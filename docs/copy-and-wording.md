@@ -8,7 +8,9 @@ AGENTS.md on 2026-10-08 (the wording) and 2026-10-18 (the mechanics), wording un
 
 - **Domain language is German** (Atemschutz, Trupp, Einsatz, Verlauf, …); keep terms
   accurate. **All user-facing strings live in `appConfig.copy.*`** – never hard-code UI text in
-  a component; add a key and reference it.
+  a component; add a key and reference it. Lint enforces it (`kp/no-literal-copy`, an error):
+  units and coordinate systems that read the same in every language (km/h, mm/h, km, bar, min,
+  ppm, LV95, WGS84) and names inside `<code>`/`<kbd>` may stay literal.
 - **Prose language split: technical English, user-facing German.** Everything technical –
   `docs/`, READMEs, `CHANGELOG.md`, code comments, commit messages – is written in English;
   German appears there only as domain terms and as «quoted» UI copy. User-facing text is German
@@ -31,6 +33,15 @@ AGENTS.md on 2026-10-08 (the wording) and 2026-10-18 (the mechanics), wording un
   fields, intake `kategorien` mirrors the backend) – leave these untranslated
   (German fallback). The document language follows the displayed catalogue, including a fallback
   to German when a requested overlay cannot load.
+- **The /admin texts are not in `Copy`.** `copy.admin.*` (`de/admin.ts` and its overlays) is a
+  part of its own (`copy/admin.ts`), so the field app's start files and precache never carry
+  it. A file in `src/admin/` that reads `copy.admin` imports `appConfig` from
+  `src/admin/adminAppConfig.ts` (the same config, `copy` = field catalogue + admin part); `AdminApp`
+  awaits `loadAdminCopy()` behind its Splash, in the language the field catalogue shows, and
+  re-renders when a language lands later (each part falls back to German on its own). A text
+  the field app shows too belongs in a field surface module, even when /admin uses it as well
+  (`roles`, `objectVisits.deliveryStates`, `capturePdf`); `copy/admin.test.ts` fails when
+  anything the field app loads reaches an admin copy module.
 - Help text is per device (`lib/helpDevice`).
 
 ## Removing is «Entfernen», «gelöscht» is a Feuer
@@ -163,6 +174,19 @@ follow with their own word for each idea.
 - **A door that shows only a number says WHAT is counted in its title / screen-reader name** –
   «Verlauf – 3 Pendenzen offen», «Rapport: 2 offen», «Offene Einsätze: 1». A head that stands next
   to its noun («Pendenzen · 3 offen») keeps the short count.
+- **A time of day ends on «Uhr», a duration never** (owner pick UX journeys B2·43, 25.11.2026: a
+  walker read the Notfall banner's «00:15» as the Einsatz clock's «5:00»): «Notfall seit 00:15 Uhr»,
+  «drin seit 00:15 Uhr», «letzter Kontakt 22:10 Uhr» – «5:00», «drin 10:00 min» stay bare. The
+  heads stay wordless (the Einsatz clock's ⌛ and the save stamp «✓ 22:09», 13.11.2026). A bare
+  clock that stands alone in a line takes `lib/format · timeOfDay` («22:10 Uhr»: the bell's due
+  time `dueClock`, the alarm banners' «Adresse · 00:15 Uhr»); a template that frames the time says
+  «{t} Uhr» in its own words. Outside the Trupps that is the Verlauf rows' «Korrigiert 22:10 Uhr»,
+  «fällig 06:30 Uhr», the Rapportangaben's rows («TLF ausgerückt … Uhr», «Alarmzeit …»), the
+  photo's «aufgenommen», the GPS return, the «anderen Gerät abgeschlossen (14:45 Uhr)» banner and
+  the Rapport screen's hints and signature line. `copy.test` holds both lists. A column of times
+  (the Verlauf's and the Pendenzen block's time column, the Rapport's tables under «Zeit», the
+  Trupp's own log, the Anwesenheit's «bis 09:00» column) needs no word per cell, and the PDF keeps
+  its own formats (docs/rapport.md › Times).
 
 ## Failure, clear and search copy
 

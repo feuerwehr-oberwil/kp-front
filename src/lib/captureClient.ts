@@ -6,15 +6,20 @@
 
 import type { AttendanceEntry, AttendanceOrt, MittelEntry, TimelineEvent } from '../types'
 import type { ReportMeta } from './workspace'
+import type { ReportMetaLines } from './report'
 import type { IncidentMeta, Workspace } from './incidents'
+import type { DeploymentConfig } from './deploymentConfig'
 import { closePresence, currentIntervalIndex, isPresent, openPresence, setIntervalTime } from './attendanceIntervals'
 import { ortOf } from './attendanceOrt'
+import { setFahrzeugZeit, setGruppeZeit } from './alarmzeiten'
 import { currentLineFor } from './mittel'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate, hhmm, unitLabel } from './format'
 import { newId } from './ids'
+import { isIncidentRunning } from './incidentRunning'
+import { jsonEqual } from './jsonEqual'
 import { linkSessionHeaders } from './linkMode'
-import { isFreshSampleSource, noteServerTime } from './serverClock'
+import { isFreshSampleSource, noteServerTime, serverNowIso } from './serverClock'
 
 // --- pure mutations -------------------------------------------------------------------
 
@@ -39,6 +44,10 @@ export type CaptureAction =
    *  per-incident field the Anwesenheit view writes; presence itself stays untouched */
   | { kind: 'setAttendanceNote'; personId: string; note?: string }
   | { kind: 'setMeta'; patch: Partial<ReportMeta> }
+  /** One row of the Zeiten grid (a group's alarm time, a vehicle's Ausrückzeit; null clears it).
+   *  Its own action, not a `setMeta` with the whole array: `saveAction` applies it to the list it
+   *  has just re-read, so a row another device wrote since this page loaded stays. */
+  | { kind: 'setZeit'; grid: 'gruppen' | 'fahrzeuge'; id: string; iso: string | null }
   /** `by` is what the tablet fills with the signed-in name. The poster has none — it stopped
    *  asking «Wer erfasst?» (2026-08-15) — so its lines carry no author and say «(QR)» instead. */
   | { kind: 'setMittel'; materialId?: string; label: string; unit: string; sourceId?: string; sourceLabel?: string; menge: number; by?: string }
@@ -47,34 +56,31 @@ export type CaptureAction =
   | { kind: 'addAttachment'; id: string; url: string; caption?: string }
   | { kind: 'removeAttachment'; id: string }
 
-/** Which Rapportangaben are short enough to quote, and which are prose — the tablet's rule, applied
- *  to the subset the poster can reach (lib/report · META_SHORT / META_PROSE). */
-const META_SHORT = new Set(['einsatzleiter', 'kontaktperson', 'kontaktpersonTelefon', 'endedAt', 'ausgeruecktAt'])
-const META_PROSE = new Set(['summary', 'remarks', 'lehren'])
-
 /**
- * The Verlaufszeile for one capture action — the poster's half of the record.
+ * The Verlaufszeilen for one capture action — the poster's half of the record.
  *
  * Everything the poster can change is incident RECORD (who was there, what was used, what the
  * rapport says), and all of it used to land in the workspace blob without a single journal row:
  * the same tap on the tablet logged, the same tap on the phone did not. `erfasser` is the one
  * exception — it is bookkeeping about the capture itself, not about the Einsatz.
  *
- * Pure, so the wording is testable without a server. Returns null for an action that records
- * nothing worth a line.
+ * Pure, so the wording is testable without a server. One row per action, except `setMeta`, which
+ * writes what the tablet writes for the same change (several rows, or none).
  */
 export interface CaptureLogContext {
   /** what the attendance cycle actually DID — only knowable from the resulting entry */
   outcome?: 'station' | 'present' | 'left' | 'cleared'
   /** display name behind a personId, so a row reads «Meier Anna» and not a uuid */
   name?: string
+  /** `setMeta` only: the tablet's own diff of the Rapportangaben (lib/report ·
+   *  changedReportMetaLines). Handed in, because lib/report stays out of the poster's first chunk. */
+  metaLines?: ReportMetaLines
 }
 
-export function captureJournalRow(
+export function captureJournalRows(
   action: CaptureAction, nowIso: string, ctx: CaptureLogContext = {},
-): TimelineEvent | null {
+): TimelineEvent[] {
   const C = appConfig.copy.capture
-  const P = appConfig.copy.preflight
   const row = (icon: string, text: string): TimelineEvent => ({
     // two rows in the same millisecond must not share an id, or the server's idempotency skip
     // swallows the second one. ⚠️ A per-page counter kept one phone's rows apart but not two
@@ -96,65 +102,55 @@ export function captureJournalRow(
           // building yet is the half-truth this whole feature exists to end
           : ctx.outcome === 'station' ? appConfig.copy.anwesenheit.logOrtStation
             : C.logAttendancePresent
-      return row('user', fillTemplate(tpl, { name: action.name }))
+      return [row('user', fillTemplate(tpl, { name: action.name }))]
     }
     case 'setAttendanceOrt':
-      return row('user', fillTemplate(
+      return [row('user', fillTemplate(
         action.ort === 'station' ? appConfig.copy.anwesenheit.logOrtStation : appConfig.copy.anwesenheit.logOrtScene,
         { name: action.name },
-      ))
+      ))]
     case 'restoreAttendance':
-      return row('user', fillTemplate(C.logAttendanceRestored, {
+      return [row('user', fillTemplate(C.logAttendanceRestored, {
         name: ctx.name ?? action.entry.displayNameSnapshot ?? '',
-      }))
+      }))]
     // the same line the tablet writes for the same act, so a Gast reads identically in the
     // Verlauf whoever recorded them (lib/useAttendanceActions · addGuest)
     case 'addGuest':
-      return row('user', fillTemplate(appConfig.copy.anwesenheit.logGuestAdded, { name: action.name }))
+      return [row('user', fillTemplate(appConfig.copy.anwesenheit.logGuestAdded, { name: action.name }))]
     case 'setTimes':
-      return row('clock', fillTemplate(C.logTimes, { name: ctx.name ?? action.personId }))
+      return [row('clock', fillTemplate(C.logTimes, { name: ctx.name ?? action.personId }))]
     case 'setAttendanceNote':
       // same event and therefore the same wording as the tablet's Anwesenheit view — a
       // Bemerkung reads identically in the Verlauf no matter which surface wrote it
-      return row('user', fillTemplate(appConfig.copy.anwesenheit.logNote, {
+      return [row('user', fillTemplate(appConfig.copy.anwesenheit.logNote, {
         name: ctx.name ?? action.personId, note: action.note ?? '–',
-      }))
+      }))]
     case 'setMittel':
-      return row('box', fillTemplate(C.logMittel, {
+      return [row('box', fillTemplate(C.logMittel, {
         label: action.label, menge: String(action.menge), unit: unitLabel(action.unit),
-      }))
+      }))]
     // ⚠️ 'attach', not 'photo' (23.08.): a Beilage is a Rapport row, while #photo is also what a
     // composer photo entry wears, and that one is «Info». One glyph, two Bereiche — invisible
     // on paper (the print has a Bereich column) but fatal on the Verlauf, where the disc is now
     // the whole classification. Rows written before the change keep #photo and `journalArea`
     // keeps reading them as Rapport; the record is append-only.
     case 'addAttachment':
-      return row('attach', C.logAttachmentAdd)
+      return [row('attach', C.logAttachmentAdd)]
     case 'removeAttachment':
-      return row('attach', C.logAttachmentRemove)
-    case 'setMeta': {
-      const keys = Object.keys(action.patch).filter((k) => k !== 'erfasser')
-      // «Erfasser» alone is bookkeeping about the capture, not a change to the Einsatz
-      if (!keys.length) return null
-      // Same rule as the tablet (lib/report · changedReportMetaFields): a short field carries
-      // its new value, free text says only that it was written. A row reading «Rapportangaben
-      // geändert (QR): Bemerkungen» is one nobody can act on — the poster's whole point is that
-      // the person at the magazine records something the command post has not seen.
-      const patch = action.patch as Record<string, unknown>
-      const fields = keys.map((k) => {
-        // the copy catalogue's one Rapportangaben map, shared with the tablet (lib/report)
-        const label = appConfig.copy.report.metaFieldLabels[k] ?? k
-        const v = patch[k]
-        if (META_PROSE.has(k)) return `${label} ${typeof v === 'string' && v.trim() ? P.metaWritten : P.metaCleared}`
-        if (META_SHORT.has(k) && typeof v === 'string' && v.trim()) {
-          return fillTemplate(P.metaValue, { label, value: v.trim() })
-        }
-        return label
-      })
-      return row('clipboard', fillTemplate(C.logMeta, { fields: fields.join(', ') }))
+      return [row('attach', C.logAttachmentRemove)]
+    case 'setMeta':
+    case 'setZeit': {
+      // the tablet's rule, word for word (IncidentWorkspace · saveReportMeta): the scalar fields
+      // share one row, each structured statement («Partnerorganisation Polizei ergänzt») is a row
+      // of its own. «Erfasser» is bookkeeping about the capture and yields nothing.
+      const { fields, statements } = ctx.metaLines ?? { fields: [], statements: [] }
+      return [
+        ...(fields.length ? [row('clipboard', fillTemplate(C.logMeta, { fields: fields.join(', ') }))] : []),
+        ...statements.map((statement) => row('clipboard', fillTemplate(C.logMetaStatement, { statement }))),
+      ]
     }
     default:
-      return null
+      return []
   }
 }
 
@@ -287,7 +283,8 @@ export function applyAction(ws: Workspace | null, action: CaptureAction, nowIso:
  * The tablet's side does the same thing in the same shape (lib/useAttendanceActions).
  *
  * Only entries that actually CHANGED — re-stamping a row this action never touched would claim
- * the poster wrote it.
+ * the poster wrote it. An entry rebuilt with the same values (a time confirmed as it stood) is
+ * put back as it was, so it keeps its author and the save stays a no-op.
  */
 function stampCaptureSource(before: Workspace | null, after: Workspace): Workspace {
   const next = (after as { attendance?: Record<string, AttendanceEntry> }).attendance
@@ -295,9 +292,11 @@ function stampCaptureSource(before: Workspace | null, after: Workspace): Workspa
   const prev = ((before ?? {}) as { attendance?: Record<string, AttendanceEntry> }).attendance ?? {}
   let out: Record<string, AttendanceEntry> | undefined
   for (const [id, e] of Object.entries(next)) {
-    if (e === prev[id] || e.source === 'capture') continue
+    if (e === prev[id]) continue
+    const unchanged = jsonEqual(e, prev[id])
+    if (!unchanged && e.source === 'capture') continue
     out ??= { ...next }
-    out[id] = { ...e, source: 'capture' }
+    out[id] = unchanged ? prev[id] : { ...e, source: 'capture' }
   }
   return out ? { ...(after as Record<string, unknown>), attendance: out } : after
 }
@@ -306,6 +305,8 @@ function _applyAction(ws: Workspace | null, action: CaptureAction, nowIso: strin
   const base: Record<string, unknown> = { ...(ws ?? {}) }
   if (action.kind === 'addAttachment' || action.kind === 'removeAttachment') {
     const list = [...((base.attachments as { id: string }[] | undefined) ?? [])]
+    // a stale page removing a photo that is already gone changes nothing
+    if (action.kind === 'removeAttachment' && !list.some((a) => a.id === action.id)) return base
     base.attachments = action.kind === 'removeAttachment'
       ? list.filter((a) => a.id !== action.id)
       // append-then-dedupe by id: a retried save (409 → re-read → re-apply) must not add twice
@@ -373,6 +374,14 @@ function _applyAction(ws: Workspace | null, action: CaptureAction, nowIso: strin
     base.reportMeta = { ...((base.reportMeta as Record<string, unknown> | undefined) ?? {}), ...action.patch }
     return base
   }
+  if (action.kind === 'setZeit') {
+    const rm = (base.reportMeta as ReportMeta | undefined) ?? {}
+    const rows = action.grid === 'gruppen'
+      ? setGruppeZeit(rm.gruppen, action.id, action.iso)
+      : setFahrzeugZeit(rm.fahrzeuge, action.id, 'ausgerueckt', action.iso)
+    base.reportMeta = { ...rm, [action.grid]: rows.length ? rows : undefined }
+    return base
+  }
   // setMittel: append-only running total, no-op when unchanged (mirrors App.saveMittel)
   const mittel = [...((base.mittel as MittelEntry[] | undefined) ?? [])]
   const menge = Math.max(0, Math.round(action.menge))
@@ -389,16 +398,27 @@ function _applyAction(ws: Workspace | null, action: CaptureAction, nowIso: strin
 /**
  * Which incident the capture view opens without asking. The list now carries the whole
  * unreported backlog (any age), so "exactly one listed" is no longer the same as "the one
- * we just came back from": auto-open the single FRESH incident (started within the default
- * capture window) even when stale backlog rows sit below it. A lone backlog incident still
- * opens directly — with one row the picker adds nothing. Ties/ambiguity → show the list.
+ * we just came back from". A lone incident opens directly — with one row the picker adds
+ * nothing. Else the single RUNNING one; with none running, the single FRESH one (started within
+ * the default capture window) above stale backlog rows. Ties/ambiguity → show the list.
+ *
+ * ⚠️ Running before age (Astra hunt kp-front-10, 12.12.2026): a relief crew scanned for an
+ * Einsatz 13 h in, and a one-hour-old Übung was the single «fresh» row – they landed in the
+ * drill. Two running (real and Übung, or two calls) ask «Welcher Einsatz?».
  */
 export const CAPTURE_FRESH_MS = 12 * 60 * 60 * 1000 // mirrors alarms.captureWindowHours default
 export function autoOpenTarget(incidents: IncidentMeta[], nowMs: number): IncidentMeta | null {
   if (incidents.length === 1) return incidents[0]
-  const fresh = incidents.filter((i) => nowMs - Date.parse(i.started_at) < CAPTURE_FRESH_MS)
+  const running = incidents.filter(isIncidentRunning)
+  if (running.length) return running.length === 1 ? running[0] : null
+  const fresh = incidents.filter((i) => isCurrentCapture(i, nowMs))
   return fresh.length === 1 ? fresh[0] : null
 }
+
+/** The picker's «current» group: running, or started within the capture window – a long
+ *  Einsatz still running is no backlog row (kp-front-10). */
+export const isCurrentCapture = (i: IncidentMeta, nowMs: number): boolean =>
+  isIncidentRunning(i) || nowMs - Date.parse(i.started_at) < CAPTURE_FRESH_MS
 
 export class CaptureError extends Error {
   constructor(public status: number, message: string) { super(message) }
@@ -471,6 +491,8 @@ export interface CapturePerson { id: string; display_name: string; rank?: string
 export const captureApi = {
   incidents: (token: string) => req<IncidentMeta[]>(token, '/incidents'),
   roster: (token: string) => req<CapturePerson[]>(token, '/roster'),
+  /** the parts of the deployment config this page reads (backend api/config · CAPTURE_PARTS) */
+  config: (token: string) => req<DeploymentConfig>(token, '/config'),
   /** cross-visibility poll: has the KP tablet opened this incident (latched — once true,
    *  stays true, so the caller stops polling) */
   status: (token: string, id: string) => req<{ kp_active: boolean }>(token, `/incidents/${id}/status`),
@@ -511,12 +533,16 @@ export async function saveAction(
   let attempt = 0
   for (;;) {
     const { workspace, workspace_rev } = await captureApi.workspace(token, incidentId)
-    const nowIso = new Date().toISOString()
+    // the deployment's clock, like every other «Jetzt» (docs/rapport.md › Times): a phone that
+    // runs 7 min fast must not stamp a departure 7 min late. Typed times ride in the action.
+    const nowIso = serverNowIso()
     const next = applyAction(workspace, action, nowIso)
     try {
       const saved = await captureApi.putWorkspace(token, incidentId, next, workspace_rev)
       const ws = saved.workspace ?? next
-      void logCaptureAction(token, incidentId, action, nowIso, workspace, ws)
+      // a save that changed nothing (the tablet removed the person whose times this edits) has
+      // nothing for the Verlauf to say
+      if (!jsonEqual(workspace ?? {}, next)) void logCaptureAction(token, incidentId, action, nowIso, workspace, ws)
       return { workspace: ws, rev: saved.workspace_rev }
     } catch (e) {
       if (e instanceof CaptureError && e.status === 409 && attempt < 2) { attempt += 1; continue }
@@ -547,11 +573,16 @@ async function logCaptureAction(
   if (action.kind === 'setTimes' || action.kind === 'restoreAttendance' || action.kind === 'setAttendanceNote') {
     ctx.name = att(after, action.personId)?.displayNameSnapshot ?? att(before, action.personId)?.displayNameSnapshot
   }
-  const row = captureJournalRow(action, nowIso, ctx)
-  if (!row) return
+  const meta = (ws: Workspace | null) => (ws as { reportMeta?: ReportMeta } | null)?.reportMeta ?? {}
+  let rows: TimelineEvent[] = []
   try {
-    await captureApi.appendJournal(token, incidentId, [row])
+    if (action.kind === 'setMeta' || action.kind === 'setZeit') {
+      const { changedReportMetaLines } = await import('./report')
+      ctx.metaLines = changedReportMetaLines(meta(before), meta(after))
+    }
+    rows = captureJournalRows(action, nowIso, ctx)
+    if (rows.length) await captureApi.appendJournal(token, incidentId, rows)
   } catch (e) {
-    console.error('Verlaufszeile der Erfassung konnte nicht gespeichert werden:', row.text, e)
+    console.error('Verlaufszeile der Erfassung konnte nicht gespeichert werden:', rows.map((r) => r.text), e)
   }
 }

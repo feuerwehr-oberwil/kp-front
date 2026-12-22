@@ -80,7 +80,7 @@
 .vrail-glyph .i { width: 22px; height: 22px; }
 /* The amber dot on the «Ebenen» glyph while a CONTENT layer is off on this device (rare-user round
    17.11.2026, M6 = A · lib/layerPreset · contentLayerHidden) – the Lage rail / view bar, the phone
-   bar, the mouse twin (MapUtility) and the Karte. Amber like the Trupps tile's «fällig» dot: a
+   bar, the Wiedergabe's view bar (MapViewControls) and the Karte. Amber like the Trupps tile's «fällig» dot: a
    warning, not the alarm. Hung off the icon's top-right corner, so it sits on the glyph whatever
    box the tile gives it (46px compact, 26px over a word). */
 .vrail-glyph { position: relative; }
@@ -173,7 +173,7 @@
 :root:has(.view-bar) { --line-h: var(--view-bar-h); }
 .view-bar { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 16px; z-index: var(--z-dock);
   display: flex; align-items: center; gap: 4px; padding: var(--bar-pad);
-  background: var(--glass); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid var(--glass-line);
+  background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line);
   box-shadow: var(--e4); border-radius: var(--r-bar); }
 /* each button: glyph over its word WHEN the rails wear theirs (`.labelled`, the device pref
    «Beschriftung»), a 46px glyph tile like the rail's compact ones when they do not – one rule for
@@ -202,14 +202,13 @@
 :is(.tool-rail, .wb-tools):has(+ .view-bar) { bottom: var(--view-bar-reserve);
   max-height: calc(100dvh - var(--rail-top) - var(--view-bar-reserve)); }
 
-/* (.toputil / .tu-btn / .tu-divider / .compass migrated → MapUtility.module.css) */
 
 /* coordinate readout — subtle, bottom-centre, shown only while picking/locked. Two columns: the
    value rows on the left, the ✕ on the right, the hint spanning under both. The glass itself
    lets pointer events through (the map under it stays pannable); only the ✕ catches them. */
 .coord-read { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: var(--z-chrome-raised);
   display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px;
-  padding: 8px 8px 8px 12px; background: var(--glass); backdrop-filter: blur(14px) saturate(1.4);
+  padding: 8px 8px 8px 12px; background: var(--glass); backdrop-filter: var(--float-blur);
   border: 1px solid var(--glass-line); border-radius: var(--r-ctl); box-shadow: var(--e4); pointer-events: none; }
 .coord-read.aiming { border-color: color-mix(in srgb, var(--blue) 50%, transparent); }
 .cr-rows { display: grid; gap: 2px; }
@@ -380,8 +379,7 @@
 .sym-ghead { position: sticky; top: 0; z-index: 1;
   /* the sheet's own tone, laid opaque so a scrolled row never shows through the head */
   background: linear-gradient(var(--glass), var(--glass)), var(--surface);
-  /* a section head is an EYEBROW (29.09.2026, K9 — docs/ui-conventions.md · Fields, titles, eyebrows) */
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
+  /* a section head is an EYEBROW (29.09.2026, K9): its type is 02-base · .eyebrow */
   padding: 12px 4px 8px; }
 .sym-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); gap: 8px; align-content: start; margin-bottom: 8px; }
 /* ⚠️ The flex column lives on an INNER span (.sym-cell-in), never on the <button> itself:

@@ -2,126 +2,87 @@
 //
 // A single kp-front build serves many fire-brigade deployments. The static `appConfig`
 // (src/config/appConfig.ts) carries the sensible defaults; each deployment can OVERRIDE
-// a curated subset of them at runtime via the backend's PUBLIC `GET /api/config` endpoint
-// (no auth, like /api/auth/roster). This module fetches that override blob once at boot,
-// caches it for offline, and exposes a synchronous accessor that read sites consult BEFORE
-// falling back to appConfig.
+// a curated subset of them at runtime via the backend's `GET /api/config` endpoint. This module
+// fetches that override blob once at boot, caches it for offline, and exposes a synchronous
+// accessor that read sites consult BEFORE falling back to appConfig.
 //
-// Contract (camelCase, every field optional/possibly-empty — a fresh deployment returns
-// mostly-empty objects). This type mirrors the backend response exactly; keep in sync.
+// ⚠️ The endpoint answers a caller WITHOUT a session with the public parts only (branding and
+// two switches — backend api/config · PUBLIC_PARTS) and marks that answer `partial`. The boot
+// read is such a caller on a new device and whenever the access cookie has expired. A partial
+// answer is merged over the copy this device holds (`mergePartial`), never stored in its place,
+// and lib/auth reads again once a session is known (`ensureSessionConfig`).
+//
+// Contract: every section is the SERVER's type (backend schemas, generated into api/schema.d.ts via
+// docs/openapi.json), read as a request model – every field optional, because a fresh deployment
+// returns mostly-empty objects and a partial answer or an old cached copy lacks whole parts. Where
+// the client deliberately differs, the alias says so next to the reason: `LegacyNull` adds back a
+// `null` a cached config of an older build can hold. Field docs not on the backend models are kept
+// on the alias.
 
 import type { ObjectCategoryRule } from './karte/categories'
+import type { In } from './api/wire'
 import { isOpenableUrl, type ReportLink } from './reportLinks'
 
-export interface DeploymentAssets {
-  logo?: string | null
-  /** letterhead on the printed Einsatzrapport; falls back to `logo` when unset */
-  reportLogo?: string | null
-  iconPng192?: string | null
-  iconPng512?: string | null
-  favicon?: string | null
-}
+/** `T` with the fields `K` also allowed to be `null`: what a cached config of an older build can
+ *  hold there. */
+type LegacyNull<T, K extends keyof T> = Omit<T, K> & { [P in K]?: T[P] | null }
 
-export interface DeploymentIdentity {
-  appName?: string | null
-  /** the Karte's menu button label (≤ 8, schemas · SHORT_NAME_MAX); unset → the menu symbol */
-  shortName?: string | null
-  locale?: string | null
-  accentColor?: string | null
-  assets?: DeploymentAssets | null
-  helpIntro?: string | null
-  kommandant?: string | null // pre-fills the rapport's Kommandant signature line
-  demoMode?: boolean | null
-  demoNote?: string | null
-}
+/** The five branding slots (backend `IdentityAssets`). `reportLogo` is the letterhead on the
+ *  printed Einsatzrapport; it falls back to `logo` when unset. */
+export type DeploymentAssets = In<'IdentityAssets'>
 
-export interface DeploymentDefaultView {
-  center?: [number, number] | null // [lon, lat] WGS84
-  centerLv95?: [number, number] | null // [E, N] LV95
-  zoom?: number | null
-}
+/** The station's name and look (backend `IdentityConfig`).
+ *  - `shortName`: the Karte's menu button label (≤ 8, schemas · SHORT_NAME_MAX); unset → the menu symbol
+ *  - `kommandant`: pre-fills the rapport's Kommandant signature line */
+export type DeploymentIdentity = LegacyNull<In<'IdentityConfig'>, 'assets'>
 
-export interface DeploymentGeocoder {
-  defaultLocality?: string | null
-  bboxLv95?: string | null
-}
+/** Where the map opens (backend `MapDefaultView`): `center` is `[lon, lat]` WGS84, `centerLv95`
+ *  is `[E, N]` LV95 – at most one of the two. ⚠️ The server takes any list of numbers there (it
+ *  checks only that one CRS is set), so a reader takes the pair out itself. */
+export type DeploymentDefaultView = In<'MapDefaultView'>
 
-export interface DeploymentMap {
-  defaultView?: DeploymentDefaultView | null
-  geocoder?: DeploymentGeocoder | null
-  /** «Karte & Objekte»: the station's object colours — ordered rules, first match wins
-   *  (lib/karte/categories). Unset = every object red, a key box its FKS glyph. */
+/** The address search's defaults (backend `MapGeocoder`). */
+export type DeploymentGeocoder = In<'MapGeocoder'>
+
+/** The map section (backend `MapConfig`).
+ *  - `objectCategories`: «Karte & Objekte»: the station's object colours — ordered rules, first
+ *    match wins (lib/karte/categories). Unset = every object red, a key box its FKS glyph.
+ *  - `offlineRadiusM`: half-width (m) of the box «Alles für offline laden» caches around an Einsatz */
+export type DeploymentMap = LegacyNull<Omit<In<'MapConfig'>, 'objectCategories'>, 'defaultView' | 'geocoder'> & {
   objectCategories?: ObjectCategoryRule[] | null
-  /** half-width (m) of the box «Alles für offline laden» caches around an Einsatz – see
-   *  `offlineRadiusM` below */
-  offlineRadiusM?: number | null
 }
 
-export interface DeploymentReferenceLayer {
-  id?: string
-  group?: string
-  label?: string
-  icon?: string
-  kind?: 'wms' | 'wmts' | 'geojson'
-  tiles?: string[] | null
-  geojson?: unknown | null
-  vectorKind?: string | null
-  symbol?: string | null
-  color?: string | null
-  nightColor?: string | null
-  opacity?: number | null
-  maxzoom?: number | null
-  attribution?: string | null
-  /** Einsatz categories (German labels, see `incidentCategories`) that auto-show this layer when an
-   *  incident of that category is created / re-categorized */
-  autoActivate?: string[] | null
-}
+/** One station reference layer (backend `ReferenceLayerConfig`). `autoActivate` lists the
+ *  Einsatz categories (German labels, see `incidentCategories`) that auto-show this layer when an
+ *  incident of that category is created / re-categorized. */
+export type DeploymentReferenceLayer = In<'ReferenceLayerConfig'>
 
-export interface DeploymentPartner {
-  feuerwehr?: string[]
-  sanitaet?: string[]
-  polizei?: string[]
-  chemiewehr?: string[]
-  zivilschutz?: string[]
-}
+/** The legacy partner lists (backend `FleetPartner`). */
+export type DeploymentPartner = In<'FleetPartner'>
 
 /** One data-driven suggestion list: the options offered for a given symbol's field
  *  (combobox prefill — free typing always stays possible). `field === 'title'` targets
  *  the symbol's TITLE input; any other key targets that detail row. This replaces the old
  *  fixed vehicleTypes/luefterTypes/… fields so a deployment can attach a list to ANY
- *  symbol field, not just the six the app once hardcoded. */
-export interface FleetAttributeList {
-  symbol: string
-  field: string
-  options: string[]
-}
+ *  symbol field, not just the six the app once hardcoded (backend `FleetAttributeList`). */
+export type FleetAttributeList = In<'FleetAttributeList'>
 
 /** One station vehicle for the Alarmierungs-/Ausrückzeiten grid (rapport form, paper
  *  Erfassungsblatt, milestone matching). `id` = the sender's device name (Traccar). */
-export interface FleetVehicle {
-  id: string
-  label: string
-  winfapAlias?: string | null
-}
+export type FleetVehicle = In<'FleetVehicle'>
 
-export interface DeploymentFleet {
-  /** station vehicles for the Zeiten grid — empty/absent hides every vehicle-times surface */
-  vehicles?: FleetVehicle[]
-  /** Data-driven per-symbol suggestion lists (the editable surface going forward). */
-  attributeLists?: FleetAttributeList[]
-  /** The «Herkunft» list – where a vehicle that is not the own Feuerwehr comes from
-   *  (Stützpunkt, Zivilschutz, Wache Nord …). ONE list for every vehicle symbol and every live
-   *  GPS vehicle (lib/symbols · symbolFieldOptions); free typing stays possible. Absent or empty
-   *  = no suggestions. */
-  origins?: string[]
-  // ── legacy fixed lists (pre-attributeLists) — still read as a fallback so existing
-  // stored configs keep working; the admin editor migrates them into attributeLists on
-  // first edit. Don't add new code paths against these. ──
-  vehicleTypes?: string[]
-  luefterTypes?: string[]
-  kleinloeschTypes?: string[]
-  partner?: DeploymentPartner | null
-}
+/** The fleet section (backend `FleetConfig`).
+ *  - `vehicles`: station vehicles for the Zeiten grid — empty/absent hides every vehicle-times surface
+ *  - `attributeLists`: data-driven per-symbol suggestion lists (the editable surface going forward)
+ *  - `origins`: the «Herkunft» list – where a vehicle that is not the own Feuerwehr comes from
+ *    (Stützpunkt, Zivilschutz, Wache Nord …). ONE list for every vehicle symbol and every live
+ *    GPS vehicle (lib/symbols · symbolFieldOptions); free typing stays possible. Absent or empty
+ *    = no suggestions.
+ *  - `vehicleTypes`, `luefterTypes`, `kleinloeschTypes`, `partner`: legacy fixed lists
+ *    (pre-attributeLists) — still read as a fallback so existing stored configs keep working; the
+ *    admin editor migrates them into attributeLists on first edit. Don't add new code paths
+ *    against these. */
+export type DeploymentFleet = LegacyNull<In<'FleetConfig'>, 'partner'>
 
 /** Map a legacy fixed-field fleet config onto the data-driven attributeLists shape, so the
  *  admin editor and the symbol resolver see one uniform representation. Empty lists are
@@ -141,198 +102,94 @@ export function legacyFleetToAttributeLists(fleet: DeploymentFleet | null | unde
   return out
 }
 
-export interface DeploymentDoctrine {
-  defaultFunkkanal?: number | null
-  /** default channel for a Trupp OHNE Atemschutz — stations that run their Sektionen on a
-   *  separate channel set it here; unset means «same as defaultFunkkanal» */
-  defaultFunkkanalEinfach?: number | null
-  funkkanalMin?: number | null
-  funkkanalMax?: number | null
-  alarmBar?: number | null
-  /** the lower Alarmdruck while a Trupp is in Rückzug (lib/atemschutz · alarmBarFor) */
-  alarmBarRueckzug?: number | null
-  contactIntervalMin?: number | null
-  contactGraceSec?: number | null
-  defaultPressureBar?: number | null
-  /** the lowest Eingangsdruck taken without a question; 0 = never ask (components/TruppForm) */
-  entryPressureMin?: number | null
-  pressureStep?: number | null
-  pressureMax?: number | null
-  cylinderLiters?: number | null
-  estConsumptionLPerMin?: number | null
-  /** station colour per Auftrag (auftrag id → CSS colour) — what a Trupp with that order starts
-   *  in, still overridable per Trupp. Absent/empty = the automatic one-colour-per-Trupp palette. */
-  auftragColors?: Record<string, string> | null
-  /** the station's Ausrüstung list for a Trupp (types · Trupp.equipment), short labels as they
-   *  print on a card. Absent/empty = the shipped national default (appConfig.atemschutz.equipment). */
-  equipment?: { id: string; label: string }[] | null
-  /** metres the nearest object with plans may lie from the Einsatzadresse before the Plan warns
-   *  «nicht die Einsatzadresse» (useObjectPlans · objectNearbyOnly). Absent = 25. */
-  nearbyObjectWarnM?: number | null
-  /** the Ø a plain Leitung that stores none reads as (lib/hydraulics · hoseDefaults). Absent =
-   *  none: the Leitung has no Ø until one is picked (owner 14.11.2026). */
-  defaultLineHose?: HoseSize | null
-  /** the Ø a Wassertransport in Messen starts on, never 40 (hydraulics · RELAY_HOSE_SIZES).
-   *  Absent = 75. */
-  defaultRelayHose?: HoseSize | null
-}
+/** The station's Atemschutz / Funk doctrine (backend `DoctrineConfig`). */
+export type DeploymentDoctrine = LegacyNull<In<'DoctrineConfig'>, 'nearbyObjectWarnM'>
 
-/** One Dienstgrad in the station's ordered rank list. Mirrors backend `RankConfig`. Position
- *  in `DeploymentRoster.ranks` is the seniority order (most senior first). */
-export interface RankConfig {
-  key: string
-  label: string
-  abbr?: string
-  tier?: 'officer' | 'nco' | 'crew'
-}
+/** One Dienstgrad in the station's ordered rank list (backend `RankConfig`). Position in
+ *  `DeploymentRoster.ranks` is the seniority order (most senior first). */
+export type RankConfig = In<'RankConfig'>
 
-export interface DeploymentRoster {
-  /** Where people come from — a label, not a switch. `'snapshot'` = a roster file another
-   *  system publishes, to the contract in docs/CONFIGURATION.md §4c; what actually reads one is
-   *  the `roster_snapshot_source` credential (backend · roster_snapshot_sync). Nothing in the UI
-   *  branches on this value. */
-  source?: 'manual' | 'divera' | 'snapshot' | null
-  /** Roster-snapshot poll interval in minutes (5–1440, default 60). Mirrors backend
-   *  `schemas.RosterConfig.snapshotIntervalMin`; read only by the server. */
-  snapshotIntervalMin?: number | null
-  /** More than this share (%) of the active people deactivated by one snapshot run is held for
-   *  an admin (default 20; 0 = never unattended, 100 = no cap). Read only by the server. */
-  snapshotMaxDeactivatePct?: number | null
-  /** Ordered ranks, most senior first. Empty/absent → the in-code Swiss default in rank.ts. */
-  ranks?: RankConfig[]
-  /** How a crew member's name reads, station-wide. `'last-first'` («Müller Hans») is the
-   *  default and what Divera already delivers; a station that runs its lists the other way
-   *  round sets `'first-last'`. One order for everybody: the alternative is two operators
-   *  reading the same Trupp card differently, and a Rapport whose spelling depends on which
-   *  device printed it. The backend serves display names already in this order — the frontend
-   *  only needs it to know which token is the SURNAME (see abbreviateName). */
-  nameOrder?: 'last-first' | 'first-last' | null
-  /** How much the NIGHTLY Mannschaftsabgleich may do on its own (Divera only; every other
-   *  source ignores it). `'safe'` is the shipped level: joins, renames and Dienstgrade are
-   *  applied, a member who left is counted and reported («N Abgänge warten») but never
-   *  deactivated — a disappearance is as often a broken feed as a resignation. `'full'` also
-   *  deactivates those (never a deletion: past Einsätze keep their names), `'off'` runs
-   *  nothing unattended. Mirrors backend `schemas.RosterConfig.autoSync`. */
-  autoSync?: 'off' | 'safe' | 'full' | null
-}
+/** Where the people come from and how their names read (backend `RosterConfig`). */
+export type DeploymentRoster = LegacyNull<
+  In<'RosterConfig'>,
+  'nameOrder' | 'autoSync' | 'snapshotIntervalMin' | 'snapshotMaxDeactivatePct'
+>
 
-/** One SharePoint folder this deployment pulls one area's station data from. Addressing only —
- *  ⚠️ no credential lives in the config document (they are in the encrypted credential store).
- *  Mirrors backend `schemas.SharePointSource`; read-only in this app. */
-export interface DeploymentSharePointSource {
-  area: string
-  /** the site's address out of the browser's URL bar */
-  siteUrl?: string | null
-  /** …or the document library's id, when a tenant admin handed it over directly */
-  driveId?: string | null
-  /** display name of a non-default document library */
-  library?: string | null
-  /** folder INSIDE that library; empty = its root */
-  path?: string | null
-  /** sub-folder names the pull walks past («Grosspläne», «Archiv») */
-  ignore?: string[] | null
-}
+/** One SharePoint folder this deployment pulls one area's station data from (backend
+ *  `SharePointSource`). Addressing only — ⚠️ no credential lives in the config document (they are
+ *  in the encrypted credential store). Read-only in this app.
+ *  - `siteUrl`: the site's address out of the browser's URL bar
+ *  - `driveId`: …or the document library's id, when a tenant admin handed it over directly
+ *  - `library`: display name of a non-default document library
+ *  - `path`: folder INSIDE that library; empty = its root
+ *  - `ignore`: sub-folder names the pull walks past («Grosspläne», «Archiv») */
+export type DeploymentSharePointSource = LegacyNull<In<'SharePointSource'>, 'path' | 'ignore'>
 
-/** One entry of the station-wide Mittel (material) catalogue: a material that crews routinely
- *  use up and want billed/reported (`Stk` Lüfter, `l` Schaummittel, `Sack` Bindemittel …).
- *  `unit` is the default unit the entry seeds with (still editable per incident). */
-export interface DeploymentMittelStock {
-  /** source id (matches a DeploymentMittelSource.id) where this many are normally carried */
-  source: string
-  qty: number
-}
+/** Where `qty` of a Mittel entry are normally carried (backend `MittelStockEntry`); `source`
+ *  matches a DeploymentMittelSource.id. */
+export type DeploymentMittelStock = In<'MittelStockEntry'>
 
-export interface DeploymentMittelItem {
-  id: string
-  label: string
-  unit?: string
-  /** grouping bucket for the picker + Bestand view (e.g. "Ölwehr", "Geräte"); free string */
-  category?: string
-  /** standard load-out per source (the station's nominal stock + where it lives). Drives the
-   *  used/available readout and the Bestand overview. Sources omitted ⇒ none there. Optional. */
-  stock?: DeploymentMittelStock[]
-  /** tactical-symbol pack name this material corresponds to (e.g. "VKF Luefter mobil") —
-   *  placing that symbol on Lage/Plan offers logging the material. Without it, a loose
-   *  label↔symbol-name token match still applies (see lib/mittel · materialForSymbol). */
-  symbol?: string
-  /**
-   * …and WHICH of that symbol's variants this material is, keyed on the symbol's own fields.
-   *
-   * ⚠️ One symbol is routinely several materials. A station has «Lüfter», «Hochleistungslüfter»
-   * and «Exhauster» in its catalogue and exactly ONE «VKF Luefter mobil» to place, told apart by
-   * the `Typ` field it already configures in `fleet.attributeLists`. Matching on the symbol name
-   * alone can only ever offer the first of the three, so it offered the wrong one — and an
-   * Exhauster was simply never findable.
-   *
-   * Every entry in a clause must hold — `{ Typ: 'Exhauster' }` matches a Lüfter whose Typ says
-   * Exhauster. A LIST of clauses is an OR: any one of them matching is enough. That is not a
-   * theoretical nicety — a Lüfter set to **saugen** IS an Exhauster whatever its Typ says, so the
-   * honest rule is «Typ = Exhauster ODER Luftrichtung = saugen», and an AND-only schema could
-   * express neither half without losing the other.
-   *
-   * The pseudo-field `Luftrichtung` reads the symbol's airflow (`saugen` / `blasen`). Matching is
-   * case- and umlaut-insensitive, like every other name match here. A material carrying `when`
-   * outranks a bare `symbol` match, so the general «Lüfter» stays the fallback for a symbol that
-   * names no variant.
-   */
-  when?: Record<string, string> | Record<string, string>[]
-  /** Counted off the Atemschutz-Tafel instead of a symbol (lib/mittel · truppPlacedCount):
-   *  'person' = one per crew member of every live AS-Trupp (Atemschutzgerät), 'trupp' = one per
-   *  live AS-Trupp. File/CLI only, like `when` – the Arbeitsmappe preserves it on an id match. */
-  perAtemschutz?: 'person' | 'trupp'
-  /** An Ausrüstung id (Trupp.equipment · retthaube/wbk/multiwarn …): one per live Trupp of any
-   *  kind that carries it in. File/CLI only, like `when`. */
-  equipment?: string
-  /** true = consumable (used up → Nachschub list); false/absent = equipment that must come
-   *  back (gets the per-line Retablierung status: zurück / vor Ort / defekt). */
-  verbrauchbar?: boolean
-}
+/**
+ * One entry of the station-wide Mittel (material) catalogue (backend `MittelItem`): a material
+ * that crews routinely use up and want billed/reported (`Stk` Lüfter, `l` Schaummittel, `Sack`
+ * Bindemittel …).
+ *
+ * - `unit`: the default unit the entry seeds with (still editable per incident)
+ * - `category`: grouping bucket for the picker + Bestand view (e.g. "Ölwehr", "Geräte"); free string
+ * - `stock`: standard load-out per source (the station's nominal stock + where it lives). Drives the
+ *   used/available readout and the Bestand overview. Sources omitted ⇒ none there.
+ * - `symbol`: tactical-symbol pack name this material corresponds to (e.g. "VKF Luefter mobil") —
+ *   placing that symbol on Lage/Plan offers logging the material. Without it, a loose
+ *   label↔symbol-name token match still applies (see lib/mittel · materialForSymbol).
+ * - `when`: …and WHICH of that symbol's variants this material is, keyed on the symbol's own fields.
+ *   ⚠️ One symbol is routinely several materials. A station has «Lüfter», «Hochleistungslüfter»
+ *   and «Exhauster» in its catalogue and exactly ONE «VKF Luefter mobil» to place, told apart by
+ *   the `Typ` field it already configures in `fleet.attributeLists`. Matching on the symbol name
+ *   alone can only ever offer the first of the three, so it offered the wrong one — and an
+ *   Exhauster was simply never findable.
+ *   Every entry in a clause must hold — `{ Typ: 'Exhauster' }` matches a Lüfter whose Typ says
+ *   Exhauster. A LIST of clauses is an OR: any one of them matching is enough. That is not a
+ *   theoretical nicety — a Lüfter set to **saugen** IS an Exhauster whatever its Typ says, so the
+ *   honest rule is «Typ = Exhauster ODER Luftrichtung = saugen», and an AND-only schema could
+ *   express neither half without losing the other.
+ *   The pseudo-field `Luftrichtung` reads the symbol's airflow (`saugen` / `blasen`). Matching is
+ *   case- and umlaut-insensitive, like every other name match here. A material carrying `when`
+ *   outranks a bare `symbol` match, so the general «Lüfter» stays the fallback for a symbol that
+ *   names no variant.
+ * - `perAtemschutz`: counted off the Atemschutz-Tafel instead of a symbol (lib/mittel ·
+ *   truppPlacedCount): 'person' = one per crew member of every live AS-Trupp (Atemschutzgerät),
+ *   'trupp' = one per live AS-Trupp. File/CLI only, like `when` – the Arbeitsmappe preserves it on
+ *   an id match.
+ * - `equipment`: an Ausrüstung id (Trupp.equipment · retthaube/wbk/multiwarn …): one per live Trupp
+ *   of any kind that carries it in. File/CLI only, like `when`.
+ * - `verbrauchbar`: true = consumable (used up → Nachschub list); false/absent = equipment that must
+ *   come back (gets the per-line Retablierung status: zurück / vor Ort / defekt).
+ */
+export type DeploymentMittelItem = In<'MittelItem'>
 
-/** One configured source a material can be drawn from (vehicle / depot / …). Optional on every
- *  Mittel entry; the picker offers exactly this list. Mirrors backend `MittelSource`. */
-export interface DeploymentMittelSource {
-  id: string
-  label: string
-}
+/** One configured source a material can be drawn from (vehicle / depot / …), backend
+ *  `MittelSource`. Optional on every Mittel entry; the picker offers exactly this list. */
+export type DeploymentMittelSource = In<'MittelSource'>
 
-export interface DeploymentMittel {
-  /** station catalogue offered first in the `+ Mittel` picker */
-  catalogue?: DeploymentMittelItem[]
-  /** sources (vehicles/depot/…) offered when attributing a material to where it came from */
-  sources?: DeploymentMittelSource[]
-  /** common unit suggestions for custom («Anderes Mittel») entries; free text always allowed */
-  units?: string[]
-}
+/** The Mittel section (backend `MittelConfig`).
+ *  - `catalogue`: station catalogue offered first in the `+ Mittel` picker
+ *  - `sources`: sources (vehicles/depot/…) offered when attributing a material to where it came from
+ *  - `units`: common unit suggestions for custom («Anderes Mittel») entries; free text always allowed */
+export type DeploymentMittel = In<'MittelConfig'>
 
-export interface DeploymentIntegrations {
-  // env-derived flags — named *Configured (NOT *Enabled)
-  diveraConfigured?: boolean
-  traccarConfigured?: boolean
-  /** STT engine reachable (env stt_base_url) — gates the player's Transkribieren button */
-  sttConfigured?: boolean
-  /** CARTO Basemaps browser key; public by design and restricted to deployment domains. */
-  cartoBasemapKey?: string | null
-  /** «Mit Microsoft anmelden» is set up (backend auth/microsoft) — gates the login screen's button. */
-  microsoftLoginConfigured?: boolean
-  personnel?: ProviderCapability
-  alarms?: ProviderCapability
-  vehicles?: ProviderCapability
-  providers?: ProviderRegistration[]
-}
+/** What the server derives from its environment (backend `ConfigIntegrations`), response-only.
+ *  The flags are named *Configured (NOT *Enabled).
+ *  - `sttConfigured`: STT engine reachable (env stt_base_url) — gates the player's Transkribieren button
+ *  - `cartoBasemapKey`: CARTO Basemaps browser key; public by design and restricted to deployment domains
+ *  - `microsoftLoginConfigured`: «Mit Microsoft anmelden» is set up (backend auth/microsoft) — gates
+ *    the login screen's button */
+export type DeploymentIntegrations = In<'ConfigIntegrations'>
 
-export interface ProviderCapability {
-  provider?: string | null
-  configured: boolean
-  capabilities: string[]
-}
+/** The provider behind one domain (personnel / alarms / vehicles), backend `ProviderCapability`. */
+export type ProviderCapability = In<'ProviderCapability'>
 
-export interface ProviderRegistration {
-  provider: string
-  domain: 'personnel' | 'alarms' | 'vehicles'
-  configured: boolean
-  active: boolean
-  capabilities: string[]
-}
+/** One registered provider (backend `ProviderRegistration`). */
+export type ProviderRegistration = In<'ProviderRegistration'>
 
 /**
  * The name to put in front of a user when a sentence has to NAME the source — «übernimm einen
@@ -371,31 +228,11 @@ export function personnelProviderName(): string | null {
 export const providerLabel = (slug: string): string =>
   slug ? slug.charAt(0).toUpperCase() + slug.slice(1) : slug
 
-/** One configurable Objektplan module: its tile display + the importer's parsing rule.
- *  Mirrors backend `ModuleConfig`. The frontend uses only the display fields. */
-export interface DeploymentModule {
-  id: string
-  code?: string
-  title?: string
-  subtitle?: string
-  orientation?: 'portrait' | 'landscape'
-  order?: number
-  icon?: string
-  match?: string | null
-  combinedWith?: string[] | null
-  family?: boolean
-  /** render this module's PDF as a plain viewer (no drawing) — on a family it applies to all
-   *  its sub-slots (e.g. all Modul 5 - PV documentation sheets) */
-  viewer?: boolean
-  /** how this module's sheets get onto the Karte — see `moduleAlignment` for the default */
-  alignment?: ModuleAlignment
-  /** hide this module's tile in an Einsatz whose object has a floor pack – the Gebäude stack
-   *  shows its pages instead (decided 14.09.2026; FWO sets it on Modul 6). Default off: the
-   *  original sheet keeps sections, legend and title block the stack drops. */
-  hideWhenGebaeude?: boolean
-}
+/** One Objektplan module of the catalogue (backend `ModuleConfig`): its tile display + the
+ *  importer's parsing rule. The frontend uses only the display fields. */
+export type DeploymentModule = In<'ModuleConfig'>
 
-export type ModuleAlignment = 'auto' | 'manual' | 'none'
+export type ModuleAlignment = NonNullable<DeploymentModule['alignment']>
 
 /** The station's choice for a sheet: `auto` = the server proposes a fit (admin approves it,
  *  the field may ask for one), `manual` = reference points by hand only, `none` = never on the
@@ -435,142 +272,172 @@ export const DEFAULT_MODULES: DeploymentModule[] = [
   { id: 'modul4', code: 'M4', title: 'Spezialplan', order: 7, match: String.raw`modul\s*4` },
 ]
 
-export interface DeploymentConfig {
+/** The sections whose client type differs from the server's (see the aliases above). */
+type RetypedSections =
+  | 'identity' | 'map' | 'fleet' | 'doctrine' | 'roster' | 'journal' | 'alarms' | 'report' | 'setup'
+  | 'sharepoint' | 'objectVisits' | 'access'
+
+/** The whole config document as `GET /api/config` answers it (backend `DeploymentConfigOut`). */
+export interface DeploymentConfig extends Omit<In<'DeploymentConfigOut'>, RetypedSections> {
   identity?: DeploymentIdentity
   map?: DeploymentMap
-  referenceLayers?: DeploymentReferenceLayer[]
-  modules?: DeploymentModule[]
   fleet?: DeploymentFleet
   doctrine?: DeploymentDoctrine
   roster?: DeploymentRoster
-  mittel?: DeploymentMittel
   /** journal composer: station Textbausteine (quick phrases); empty → app defaults */
-  journal?: { quickPhrases?: string[] | null }
+  journal?: LegacyNull<In<'JournalConfig'>, 'quickPhrases'>
   /** station alarm groups for the Alarmierungs-/Ausrückzeiten grid — empty hides it */
-  alarms?: { groups?: AlarmGroup[] | null }
-  /** Einsatzrapport form presets (Partnerorganisationen checkbox row) */
-  report?: {
-    partnerOrgs?: string[] | null
-    /** how the bracketed Einsatzstunden figure rounds — see lib/attendanceHours · roundedMinutes */
-    hoursRounding?: { stepMin?: number | null; graceMin?: number | null } | null
-    /** how short a break still counts as ONE stretch on the Personalblatt — see
-     *  lib/attendanceIntervals · mergeCloseBlocks. 0 switches merging off entirely. */
-    attendanceMergeGapMin?: number | null
-    /** the station's own paperwork as links on the Rapport — see lib/reportLinks. Empty or
-     *  absent = the section does not exist on this deployment's Rapport at all. */
-    links?: ReportLink[] | null
+  alarms?: LegacyNull<In<'AlarmsConfig'>, 'groups'>
+  /** Einsatzrapport form presets (backend `ReportConfig`).
+   *  - `partnerOrgs`: the Partnerorganisationen checkbox row
+   *  - `hoursRounding`: how the bracketed Einsatzstunden figure rounds — see
+   *    lib/attendanceHours · roundedMinutes
+   *  - `attendanceMergeGapMin`: how short a break still counts as ONE stretch on the
+   *    Personalblatt — see lib/attendanceIntervals · mergeCloseBlocks. 0 switches merging off entirely.
+   *  - `links`: the station's own paperwork as links on the Rapport — see lib/reportLinks. Empty or
+   *    absent = the section does not exist on this deployment's Rapport at all. */
+  report?: LegacyNull<Omit<In<'ReportConfig'>, 'hoursRounding'>, 'partnerOrgs' | 'attendanceMergeGapMin' | 'links'> & {
+    hoursRounding?: LegacyNull<In<'HoursRoundingConfig'>, 'stepMin' | 'graceMin'> | null
   }
   /** Rows of the «Einrichtung» card this station ticked off by hand. Some rows can never
    *  become true on derived facts alone — a station happy with the built-in vehicles never
    *  writes `fleet.vehicles` — so a tick is the escape hatch, and it lives in the synced
    *  document rather than on the device (backend · schemas.SetupConfig). */
-  setup?: { acknowledged?: string[] | null }
+  setup?: LegacyNull<In<'SetupConfig'>, 'acknowledged'>
   /** Which SharePoint folders this deployment pulls, and how often. Written as config-as-code,
    *  read here — /admin shows it and never edits it. */
-  sharepoint?: {
-    intervalMinutes?: number | null
+  sharepoint?: LegacyNull<Omit<In<'SharePointConfig'>, 'sources'>, 'intervalMinutes'> & {
     sources?: DeploymentSharePointSource[] | null
   }
   /** Objektbesuche (docs/object-visits.md · «Deployment config»). Off unless `enabled`. */
   objectVisits?: DeploymentObjectVisits | null
   /** how far back a `viewer` account reads (CONFIGURATION.md §1f) – the SERVER enforces it; the
    *  app only says it, under «Alle Einsätze» (HistoryPanel · windowDays) */
-  access?: { viewerHistoryDays?: number | null }
-  integrations?: DeploymentIntegrations
+  access?: LegacyNull<In<'AccessConfig'>, 'viewerHistoryDays'>
   /** The Einsatz Kategorien, category key → the German label stored on the incident, in picker
    *  order. Response-only and derived (backend · divera.CATEGORY_LABELS): the one copy. */
   categoryLabels?: Record<string, string>
   /** Opaque version token of the document the SERVER holds, off GET/PUT. Sent back as
    *  `If-Match` on the next save, so a tab holding an hour-old draft is refused instead of
    *  silently reverting whatever anybody changed since (backend · api/config · put_config).
-   *  Response-only: the backend ignores it on the way in, and the editor never edits it. */
+   *  Response-only: the backend ignores it on the way in, and the editor never edits it.
+   *  Only a session's answer carries it — see `hasStationConfig`. */
   version?: string | null
+  /** On the answer a caller WITHOUT a session gets, and on no other: it holds the public parts
+   *  alone (backend api/config · PUBLIC_PARTS). Never kept — see `mergePartial`. Client-side
+   *  only: the schema does not name it. */
+  partial?: true
 }
 
-/** One place a visit is filed to, one-way (docs/object-visits.md · «Delivery»). */
-export interface ObjectVisitDestination {
-  id: string
-  kind: 'sharepoint'
-  enabled?: boolean
-  /** `every-sync` files every ready revision (drafts too), `completed` only completed ones */
-  timing?: 'every-sync' | 'completed'
-  siteUrl?: string | null
-  library?: string | null
-  root?: string | null
-  objectFolder?: string | null
-  visitFolder?: string | null
-  /** where a visit at a place (no object) is filed, below `root` (default
-   *  «Allgemeine Meldungen/{date} {checklist} ({short})») */
-  locationFolder?: string | null
-}
+/** One place a visit is filed to, one-way (docs/object-visits.md · «Delivery»; backend
+ *  `ObjectVisitDestination`).
+ *  - `timing`: `every-sync` files every ready revision (drafts too), `completed` only completed ones
+ *  - `locationFolder`: where a visit at a place (no object) is filed, below `root` (default
+ *    «Allgemeine Meldungen/{date} {checklist} ({short})») */
+export type ObjectVisitDestination = LegacyNull<
+  In<'ObjectVisitDestination'>,
+  'siteUrl' | 'root' | 'objectFolder' | 'visitFolder' | 'locationFolder'
+>
 
-export interface DeploymentObjectVisits {
-  enabled?: boolean | null
-  /** account roles that may capture; the rest read (default editor + el) */
-  captureRoles?: ('editor' | 'el' | 'viewer')[] | null
-  /** hours a completed visit may still be corrected before it goes view-only (default 24,
-   *  0 = at once, null = never locks). The SERVER enforces it — see objectVisits/lock. */
-  lockAfterHours?: number | null
-  /** the fields a Korrekturvorschlag can name (opaque ids for the organizer) */
-  proposalFields?: { id: string; label: string }[] | null
-  destinations?: ObjectVisitDestination[] | null
-}
+/** The Objektbesuche module (backend `ObjectVisitsConfig`).
+ *  - `captureRoles`: account roles that may capture; the rest read (default editor + el)
+ *  - `lockAfterHours`: hours a completed visit may still be corrected before it goes view-only
+ *    (default 24, 0 = at once, null = never locks). The SERVER enforces it — see objectVisits/lock.
+ *  - `proposalFields`: the fields a Korrekturvorschlag can name (opaque ids for the organizer) */
+export type DeploymentObjectVisits = LegacyNull<
+  Omit<In<'ObjectVisitsConfig'>, 'destinations'>,
+  'enabled' | 'captureRoles' | 'proposalFields'
+> & { destinations?: ObjectVisitDestination[] | null }
 
-export interface AlarmGroup {
-  id: string
-  label: string
-  /** display hint on paper/form ('Rot', 'Grün', …) */
-  color?: string | null
-  winfapAlias?: string | null
-  /** marks the day-duty group (drives the derived Tagespikett flag) */
-  tagespikett?: boolean
-}
+/** One station alarm group (backend `AlarmGroup`). `color` is a display hint on paper/form
+ *  ('Rot', 'Grün', …); `tagespikett` marks the day-duty group (drives the derived Tagespikett flag). */
+export type AlarmGroup = In<'AlarmGroup'>
 
 import { apiGet } from './api'
-import { idbGet, idbSet } from './idb'
+import { idbGet, idbSet, idbUpdate } from './idb'
+import { noteStationData, offlineFacts } from './offlineFacts'
 import { lv95ToWgs84 } from './geo'
 import { appConfig } from '../config/appConfig'
 import { DEFAULT_ATTENDANCE_MERGE_GAP_MIN } from './attendanceIntervals'
-import type { HoseSize, LayerDef, PlanDocument } from '../types'
+import type { LayerDef, PlanDocument } from '../types'
 
 const CACHE_KEY = 'kp-front-deployment-config'
+/** when the durable copy last took a FULL read (lib/offlineFacts) */
+const SAVED_AT_KEY = 'kp-front-deployment-config:savedAt'
 
 // Module-level resolved singleton. Read sites call getDeploymentConfig() which returns
 // this — it stays {} until loadDeploymentConfig() resolves at boot (before first render),
 // so an early read is always safe (every field is optional → callers fall back to appConfig).
 let resolved: DeploymentConfig = {}
+/** What this device holds of the station's config: the answers of `/api/config`, and what goes
+ *  to the offline copy. `resolved` is this plus `pageParts`. */
+let stored: DeploymentConfig = {}
+/** Parts the PAGE read with a credential of its own — the Erfassungs-Poster's token
+ *  (`applyCaptureConfig`). In memory only: they are laid over every later answer and never
+ *  written to the offline copy, which belongs to the device and outlives the page. */
+let pageParts: DeploymentConfig | null = null
 // Config can be loaded twice during demo boot: an anonymous request starts before first paint,
 // then authentication immediately asks again for the session-only capabilities. A slow first
 // response must never overwrite the newer authenticated one.
 let loadGeneration = 0
+/** The read that is on its way, if any (`ensureSessionConfig` waits for it). */
+let pendingLoad: Promise<DeploymentConfig> | null = null
+/** Whether the last answer that landed came with a session (was not `partial`). */
+let lastAnswerHadSession = false
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** `part` laid over `base`: objects merge key by key, everything else (lists, values, null) is
+ *  taken from `part`. A key `part` does not hold stays as `base` has it. */
+function overlay(base: unknown, part: unknown): unknown {
+  if (!isRecord(base) || !isRecord(part)) return part
+  const out: Record<string, unknown> = { ...base }
+  for (const [key, value] of Object.entries(part)) out[key] = overlay(base[key], value)
+  return out
+}
 
 /**
- * Keep the session-only parts of the config across an ANONYMOUS answer.
+ * Lay a PARTIAL answer over the copy this device holds.
  *
- * `/api/config` is public and withholds two things from a caller without a session, silently
- * (backend api/config · get_config): the CARTO basemap key and the Rapport's Formular links.
- * The boot fetch runs before `/me`, and when the access cookie has expired while the refresh
- * cookie is still good, it IS that anonymous caller — the endpoint never 401s, so nothing
- * refreshes the session first. The keyless answer then replaced a keyed one here and in the
- * offline cache: the basemap printed «API key required» on its tiles for the rest of the
- * session (field report 02.09.), and an OFFLINE boot afterwards built keyless tile URLs that no
- * longer matched the tiles the service worker had cached under `?key=`.
- *
- * Both values are deployment-stable, so an answer that lacks one where the previous answer had
- * it is read as «withheld», never as «removed» — a station that really rotates its key serves the
- * new one on the next session-bearing load, which every login and every boot probe makes.
+ * A partial answer holds a few parts of the document and nothing else: the public parts a caller
+ * without a session gets from `/api/config`, or the Erfassungs-Poster's parts (`/api/capture/
+ * config`). What it does not hold was WITHHELD, not removed. Storing it in place of the copy
+ * would leave a tablet whose session ran out with no fleet, the shipped Atemschutz numbers and
+ * no map layers — also offline, until the next read with a session.
+ * So the parts it holds are updated (a new logo or app name shows at once) and the rest stays.
  */
-export function carrySessionOnly(prev: DeploymentConfig, next: DeploymentConfig): DeploymentConfig {
-  let out = next
-  const prevKey = prev.integrations?.cartoBasemapKey
-  if (prevKey && !next.integrations?.cartoBasemapKey) {
-    out = { ...out, integrations: { ...out.integrations, cartoBasemapKey: prevKey } }
-  }
-  const prevLinks = prev.report?.links
-  if (prevLinks?.length && !next.report?.links?.length) {
-    out = { ...out, report: { ...out.report, links: prevLinks } }
-  }
-  return out
+export function mergePartial(prev: DeploymentConfig, part: DeploymentConfig): DeploymentConfig {
+  const { partial: _marker, ...parts } = part
+  // `overlay` works on plain JSON; both sides are config documents, so the result is one too
+  return overlay(prev, parts) as DeploymentConfig
+}
+
+const listeners = new Set<() => void>()
+// the page's own parts `resolved` was last built with
+let resolvedParts: DeploymentConfig | null = null
+
+/** The one place the config changes: `stored` is what the device holds, `resolved` what read
+ *  sites see (the page's own parts laid over it). Tells the `subscribeDeploymentConfig`
+ *  listeners when either input is a new object; the same two objects again tell nobody.
+ *  ⚠️ By reference, not by `version`: that is a hash of the STORED document, and an answer also
+ *  carries what the server derives (`integrations`, `categoryLabels`), which can change under
+ *  the same version. A fresh answer with the same content tells the listeners once. */
+function setStored(next: DeploymentConfig): void {
+  if (next === stored && pageParts === resolvedParts) return
+  stored = next
+  resolvedParts = pageParts
+  resolved = pageParts ? mergePartial(stored, pageParts) : stored
+  // a listener that throws must not break the load, which never throws
+  listeners.forEach((l) => { try { l() } catch { /* the listener's own failure */ } })
+}
+
+/** Calls `listener` whenever the resolved config changes (a late answer, a session's answer, the
+ *  admin editor's read). Returns the unsubscribe. With `getDeploymentConfig` as the snapshot it
+ *  is a `useSyncExternalStore` source: a component that must show a late answer at once, with
+ *  nothing else rendering it, subscribes. */
+export function subscribeDeploymentConfig(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
 }
 
 function readCache(): Promise<DeploymentConfig | null> {
@@ -578,30 +445,94 @@ function readCache(): Promise<DeploymentConfig | null> {
 }
 
 /**
- * Fetch the deployment override blob from the PUBLIC `/api/config`, cache it for offline,
- * and store it in the module singleton. NEVER throws — a failed fetch (offline, server down,
- * misconfigured) must never white-screen the app; it simply means unbranded appConfig
- * defaults. On a network error we fall back to the last cached value if present, else `{}`.
+ * Fetch the deployment override blob from `/api/config`, cache it for offline, and store it in
+ * the module singleton. NEVER throws — a failed fetch (offline, server down, misconfigured) must
+ * never white-screen the app; it simply means unbranded appConfig defaults. On a network error
+ * we fall back to the last cached value if present, else `{}`.
+ *
+ * A session's answer is the document and REPLACES what the device holds: a Formular link or a
+ * basemap key the station removed goes away here too. An answer without a session is `partial`
+ * and is merged over it (`mergePartial`).
  */
-export async function loadDeploymentConfig(): Promise<DeploymentConfig> {
+export function loadDeploymentConfig(): Promise<DeploymentConfig> {
+  const load = fetchDeploymentConfig()
+  pendingLoad = load
+  void load.then(() => { if (pendingLoad === load) pendingLoad = null })
+  return load
+}
+
+async function fetchDeploymentConfig(): Promise<DeploymentConfig> {
   const generation = ++loadGeneration
   try {
     const cfg = await apiGet<DeploymentConfig>('/api/config')
     const fetched = cfg && typeof cfg === 'object' ? cfg : {}
-    // what this device last knew — the singleton, or on a cold boot the offline copy
-    const prev = Object.keys(resolved).length ? resolved : (await readCache()) ?? {}
-    const next = carrySessionOnly(prev, fetched)
+    let next = fetched
+    if (fetched.partial) {
+      // what this device last knew — the singleton, or on a cold boot the offline copy
+      const prev = Object.keys(stored).length ? stored : (await readCache()) ?? {}
+      next = mergePartial(prev, fetched)
+    }
     if (generation === loadGeneration) {
-      resolved = next
-      void idbSet(CACHE_KEY, resolved) // durable copy for offline boot; in-memory singleton is enough this session
+      setStored(next)
+      lastAnswerHadSession = !fetched.partial
+      // The durable copy for an offline boot. A session's answer replaces it. A partial answer
+      // is merged into the copy AS IT IS NOW: another tab may have stored a newer document
+      // since this tab read its own, and writing this tab's snapshot back would undo that.
+      if (fetched.partial) void idbUpdate<DeploymentConfig>(CACHE_KEY, (current) => mergePartial(current ?? {}, fetched))
+      else {
+        // the stamp follows the copy it dates, never ahead of it (Sol r1 S4 on kp-front-15)
+        const at = Date.now()
+        noteStationData(at)
+        void idbSet(CACHE_KEY, stored).then((durable) => { if (durable) void idbSet(SAVED_AT_KEY, at) })
+      }
     }
     return next
   } catch {
-    // network / server failure — fall back to the cached value (offline tablets), else empty
+    // network / server failure — keep what this page already holds; only a page that holds
+    // nothing yet falls back to the cached value (offline tablets), else empty. Replacing a held
+    // document with the cache could swap the station's config for a poorer copy (public parts).
+    if (Object.keys(stored).length) return stored
     const cached = (await readCache()) ?? {}
-    if (generation === loadGeneration) resolved = cached
+    if (generation === loadGeneration) setStored(cached)
     return cached
   }
+}
+
+/**
+ * Called once a session is known to exist (lib/auth, after `/me` answered): read the config
+ * again unless the last answer already came with a session. The boot read is sent before the
+ * session exists on a link page, and before a first login; its answer is then `partial`, the
+ * public parts only. Waits for a read that is still on its way first, so its late partial
+ * answer cannot land after this check. NEVER throws.
+ */
+export async function ensureSessionConfig(): Promise<void> {
+  await pendingLoad
+  if (!lastAnswerHadSession) await loadDeploymentConfig()
+}
+
+/** True when this device holds the station's document and not only the public parts: only a
+ *  session's answer carries `version`, and a partial answer never takes it away. A device
+ *  without it has no fleet, no map layers and the shipped Atemschutz numbers. */
+export function hasStationConfig(): boolean {
+  return !!stored.version
+}
+
+/** An answer the /admin editor read itself (`GET /api/config` with the admin session) becomes
+ *  the runtime config, so its views read ranks, modules and the basemap key from the document
+ *  the editor shows. No second request, and nothing is written to the offline copy here. */
+export function adoptSessionConfig(cfg: DeploymentConfig): void {
+  loadGeneration++ // a read that is still on its way was sent earlier and must not land over this
+  setStored(cfg)
+  lastAnswerHadSession = true
+}
+
+/** The Erfassungs-Poster's parts (`GET /api/capture/config`, read with the poster token), so the
+ *  form's pickers and its Rapport-PDF read them like every other surface. They stay over every
+ *  later answer of this page (a slow boot read that lands or fails afterwards) and never reach
+ *  the offline copy. */
+export function applyCaptureConfig(parts: DeploymentConfig): void {
+  pageParts = parts
+  setStored(stored)
 }
 
 /**
@@ -612,7 +543,8 @@ export async function loadDeploymentConfig(): Promise<DeploymentConfig> {
  * background (cold-start sweep 01.11.2026). Waiting for the network first put a whole round trip –
  * on a phone waking its radio often a second or more – in front of every launch, for a document
  * that changes a few times a year. The fresh answer lands in the singleton (read sites pick it up
- * on their next render, a value read once at mount on the next launch) and is handed to
+ * on their next render – a `subscribeDeploymentConfig` listener at once –, a value read once at
+ * mount on the next launch) and is handed to
  * `onFresh`, which re-applies the branding. The locale switches from the next launch.
  *
  * **A first boot** (no cache) races the network against `budgetMs`. Past the budget it resolves
@@ -625,7 +557,9 @@ export async function bootDeploymentConfig(
 ): Promise<DeploymentConfig> {
   const cached = await readCache()
   if (cached) {
-    resolved = cached
+    setStored(cached)
+    // a full read since this page started is newer than the stored stamp
+    void idbGet<number>(SAVED_AT_KEY).then((at) => { if (typeof at === 'number' && offlineFacts().stationAt == null) noteStationData(at) }).catch(() => {})
     void loadDeploymentConfig().then(onFresh)
     return cached
   }
@@ -884,9 +818,13 @@ export function deploymentLogo(): string {
  */
 export function deploymentDefaultCenter(): [number, number] | null {
   const dv = resolved.map?.defaultView
-  if (dv?.center) return dv.center
-  if (dv?.centerLv95) return lv95ToWgs84(dv.centerLv95[0], dv.centerLv95[1]) as [number, number]
-  return null
+  // the schema says «a list of numbers»; the map needs its first two, both finite
+  const pair = (c: number[] | null | undefined): [number, number] | null =>
+    c && Number.isFinite(c[0]) && Number.isFinite(c[1]) ? [c[0], c[1]] : null
+  const wgs = pair(dv?.center)
+  if (wgs) return wgs
+  const lv95 = pair(dv?.centerLv95)
+  return lv95 ? lv95ToWgs84(lv95[0], lv95[1]) as [number, number] : null
 }
 
 /**

@@ -18,10 +18,8 @@
 /* No rule under it any more: it used to be the top of ONE long «Rapportangaben» block and the
    line was what separated the read-only dispatch facts from the fields below. The block is its
    own section now, and the section's own edge is the separator. */
-/* The same ink as every other eyebrow on this surface (.report-pre-section h3) — once it was one
-   shade apart from three headings stacked in the same column. Since 28.09.2026 all of them are
-   the app's ONE eyebrow (01-tokens · --eyebrow, --ink-faint). */
-.report-meta-dispatch-head { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+/* `.report-meta-dispatch-head` is the app's ONE eyebrow (02-base · .eyebrow), like every other
+   head on this surface – once it was one shade apart from three headings stacked in one column. */
 /* A form section's eyebrow with an open/done state carries THE status mark after its word, 8px
    off – the round-up's CheckRow head (13-incident · .rp-check-main), so «Aus den Einsatzdaten»,
    «Bericht & Beteiligte» and «Nachbearbeitung» say open/done in the language «Anwesenheit» does
@@ -50,9 +48,7 @@
    point at less than the thing it works. */
 .report-meta-dispatch-go:focus-visible { outline: none; }
 .report-meta-dispatch-click:has(.report-meta-dispatch-go:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
-/* The Rapport's ONE key column (hill climb r17, 05.11.2026): «Aus den Einsatzdaten» puts its
-   values at `--rp-key` + 12px, and the Gerettete steppers (.rz-count) start on that same edge, so
-   the eye reads label → value at one distance down the whole form. */
+/* Shared label width for Rapport read-outs. */
 .report-preflight-body { --rp-key: 116px; }
 .report-meta-readout { margin: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 /* `minmax(0, …)` and a key that breaks anywhere, as `.rz-count` (design pass D10, 18.11.2026): a
@@ -70,13 +66,16 @@
    wear this same key – one row-key voice down the form (hill climb r27, Opus 4). */
 .report-meta-readout dt, .rz-count > span { margin: 0; font: var(--field-label); color: var(--ink-faint); overflow-wrap: anywhere; }
 .report-meta-readout dd, .rp-readout { margin: 0; font-size: var(--fs-2); line-height: var(--lh-2); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
-.report-preflight-body :is(.ip-field input, .ip-input, .ip-textarea) { font-weight: var(--fw-regular); }
 .report-meta-empty { color: var(--ink-faint); }
 /* …and a REQUIRED dispatch fact that is missing (ReportPreflight · MissingFact, owner C1
    05.11.2026): the head's «4 offen» ink (`--amber-strong`, 13-incident · .head-tile.amber) at the
    value's own regular weight, led by the chip's small ⚠ – the warning stands where the gap is. */
 .report-meta-missing { display: inline-flex; align-items: baseline; gap: var(--sp-1); color: var(--amber-strong); }
 .report-meta-missing > .i { flex: none; align-self: center; }
+/* «Erneut laden» beside a dispatch text that could not be read (ReportPreflight · retryAlarm):
+   a word in the link ink on the gloved 44px floor, not a <button> – see the component. */
+.report-meta-retry { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-2); color: var(--blue-strong); font-weight: var(--fw-bold); cursor: pointer; }
+.report-meta-retry:focus-visible { outline: 2px solid var(--blue-strong); outline-offset: 2px; border-radius: var(--r-ctl); }
 /* A Rapport field on a session that cannot change it (ReportPreflight · ReadOut): the dispatch
    block's read-out type above, in the field's own place. `flex: 1` so a Kontaktperson's call
    button still sits at the end of its line. */
@@ -86,31 +85,20 @@
    was 16 / 700 above a grid of 14px ones (owner 16.11.2026). */
 .rz-clock, .rz-count > b, .rz-derived b { flex: none; font: var(--fw-bold) var(--fs-2) var(--body); font-variant-numeric: tabular-nums; color: var(--ink); }
 
-/* Right-click menu on the planning surfaces (lib/overlays/ContextMenu). Base UI's positioner
-   owns the placement, so this styles the popup only — same surface vocabulary as .ip-menu,
-   without its absolute anchoring. */
-.ui-ctxmenu-pos { z-index: var(--z-menu); }
-.ui-ctxmenu { min-width: 208px; max-width: min(320px, 92vw); padding: var(--bar-pad);
-  background: var(--surface); border: 1px solid var(--glass-edge); border-radius: var(--r-bar);
-  box-shadow: var(--e4); outline: none; }
-/* skin only — the row radius, the hover/keyboard wash, the press wash and the red row are the
-   shared `.ui-menu-item` / `.ui-menu-danger` this menu's rows also wear (13-incident.css). */
-.ui-ctxmenu-item { display: flex; align-items: center; gap: 8px; width: 100%;
-  min-height: 36px; padding: 0 var(--sp-3); border: 0; background: none;
-  font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); text-align: left; cursor: pointer; user-select: none; }
-.ui-ctxmenu-item[data-disabled] { opacity: var(--disabled); cursor: default; }
+/* Right-click menu on the planning surfaces (lib/overlays/ContextMenu). The positioner, the shell
+   and the row are THE Menu's (`.ui-menu-pos`, `ui-menu`, `ui-menu-item` – 13-incident.css · «THE
+   menu shell and row»); what is left here is this menu's own. */
+.ui-ctxmenu { outline: none; }
+.ui-ctxmenu-item { text-align: left; user-select: none; }
 /* a rule above, separating «which state is it» from «what can I do to it» */
-.ui-ctxmenu-item[data-sep] { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px solid var(--glass-edge);
+.ui-ctxmenu-item[data-sep] { margin-top: var(--sp-1); border-top: 1px solid var(--glass-edge);
   border-top-left-radius: 0; border-top-right-radius: 0; }
-/* fixed tick slot so the labels do not shift sideways as the state changes */
-.ui-ctxmenu-tick { flex: none; width: 12px; color: var(--blue); font-weight: var(--fw-heavy); }
+/* fixed tick slot so the labels do not shift sideways as the state changes; --blue-strong, a
+   glyph on the row's --blue-8 wash (4.2:1 in the plain hue by day) */
+.ui-ctxmenu-tick { flex: none; width: 12px; color: var(--blue-strong); font-weight: var(--fw-heavy); }
+/* --ink while the row is pressed: wash + press wash take the strong blue to 4.4:1 by day */
+.ui-ctxmenu-item:active:not([data-disabled]) .ui-ctxmenu-tick { color: var(--ink); }
 
-/* the body of the «Alles bereit» note (the `<details class="report-fold">` it once sat in is
-   gone; its rules went with it, 29.09.2026) */
-.report-fold-body { padding: 2px var(--sp-3) var(--sp-3); }
-.report-fold-body p { margin: 0 0 var(--sp-2); display: flex; align-items: flex-start; gap: 8px;
-  font-size: var(--fs-1); line-height: 1.45; color: var(--ink-dim); }
-.report-fold-body p .i { flex: none; width: 15px; height: 15px; margin-top: 1px; }
 /* Sofortmassnahmen under the Einsatzplan row — a real list, since that is what they are, and
    they were arriving as pre-wrapped text with the generator's two-space indent baked in. */
 .report-meta-list { margin: 4px 0 0; padding-left: var(--sp-4); display: flex; flex-direction: column; gap: 2px; }
@@ -186,11 +174,9 @@
    than at the end of their line — the control above is a pair of steppers in a two-column grid,
    and a third item on that row would have had to be a third column. The gap is the form's own
    row gap, so it reads as the next line of the same field, not as a control of its own. */
-/* …and on the steppers' own left edge, the key column's value edge (.rz-count, hill climb r17,
-   05.11.2026) — under the controls it answers for, never alone under the labels (owner,
-   05.10.2026). Until r17 it stood at the right edge, where the ✕ ended. The answered state's
-   dashed value fills the rest of the row from that edge. */
-.rz-none-trail { margin-top: 8px; padding-left: calc(var(--rp-key) + 12px); }
+/* …ending on the steppers' right edge (owner, 06.12.2026: the steppers end at the form edge), so
+   «Keine» stands under the controls it answers; the answered row takes the full width. */
+.rz-none-trail { margin-top: 8px; justify-content: flex-end; }
 /* Ende input takes the full row so it matches the Beginn field's width; "Jetzt" wraps below */
 /* min-width:0 on the flex CONTAINER too (not just the input) so it can shrink below the native
    datetime control's intrinsic width inside the grid column; input keeps flex-basis:100% so it
@@ -218,21 +204,17 @@
 .rz-row { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .rz-name { flex: 1; min-width: 0; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); }
 .rz-row input[type="time"] { flex: none; width: 112px; font-variant-numeric: tabular-nums; }
-.rz-sub { font: var(--fw-medium) var(--fs-micro) var(--body); color: var(--ink-faint); }
 .rz-derived { align-items: baseline; gap: var(--sp-2); }
 /* an impossible clock is SAID, not enforced — the field keeps the value, the print keeps going.
    THE form warning, amber and compact (`.form-warn`, 13-incident · 29.09.2026 — it was amber
    body text with no box); this only places it under the time field. */
 .rz-warn { margin-top: var(--sp-1); }
-/* Gerettete: two labelled ±steppers (Personen / Tiere), key / value like «Aus den Einsatzdaten»:
-   the label in the Rapport's key column (`--rp-key`) in its row-key type (.report-meta-readout dt,
-   above), centred on the row (44 touch / 36 laptop), the stepper — or a read-out's count — from
-   the value edge, its ✕ 8px after «+» (hill climb r17, 05.11.2026). With the stepper at the
-   column's right edge the label stood ~400px from its control on a laptop. The key column gives
-   way (minmax) before a narrow phone could push the ✕ off the card. */
+/* Gerettete keeps the read-only values in the key/value columns. Editable steppers
+   end at the form edge, including the clear button's full touch target. */
 .rz-counts { display: flex; flex-direction: column; gap: var(--sp-2); }
 .rz-count { display: grid; grid-template-columns: minmax(0, var(--rp-key)) 1fr; align-items: center;
   justify-items: start; gap: var(--sp-3); min-height: var(--tap); }
+.rz-count > .step { justify-self: end; }
 /* The recorded count is the row's emphasis (hill climb r13, 05.11.2026): at 14px between two 44px
    plates it was the smallest thing in the row. It stands in a 60×44 well at the value's size,
    bold, tabular – a FIELD between two keys, not a third key (r15 framed it 44×44 like «−» / «+»
@@ -258,15 +240,13 @@
    does) – a translucent --hover in place of the fill would show the card through it */
 .rz-count .step-input:focus { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
 @media (hover: hover) { .rz-count .step-val-btn:hover:not(:disabled, :active) { background-image: linear-gradient(var(--hover), var(--hover)); } }
-/* the reset ✕ 8px after «+» – the GLYPH, not its box (hill climb r22, Opus 6, 05.11.2026). r17 put
-   the 44px box 8px after «+», but a frameless ✕ is its 8px glyph, centred in that box: it stood
-   26px off «+» and read as detached. Now the box starts at «+»'s edge (the stepper's 8px gap taken
-   back) and the glyph leans on its left side, 8px in (4px padding + the icon's own 4px), on every
-   width. The box stays the full 44px target (36 on the laptop, below). Frameless and dim as before, so it does not read as
-   a fourth key; a hover inks the glyph (grey, never red: ✕ clears) without the tile plate, which would stand off-centre
-   round a glyph that no longer sits in its middle. */
-.rz-count .step-clear { margin-left: calc(-1 * var(--sp-2)); justify-items: start; padding-left: var(--sp-1); }
-@media (hover: hover) { .rz-count .step-clear:hover:not(:disabled) { background: transparent; } }
+/* The reset ✕ is a framed key like «−» / «+» (owner, 06.12.2026: «make it a proper (x) button»):
+   the same 44px frame (36 on the laptop, below), the ✕ centred in it, the stepper's own gap after
+   «+», and its frame ends on the form's right edge under «Entfällt». Disabled = faded like «−».
+   It used to be a frameless dim glyph (hill climb r22), which never lined up with that edge. */
+.rz-count .step-clear { border-width: 1px; border-style: solid; border-color: var(--border); border-radius: var(--r-sm); margin-left: 0;
+  background-color: transparent; color: var(--ink); }
+@media (hover: hover) { .rz-count .step-clear:hover:not(:disabled) { background: var(--surface); color: var(--ink); } }
 /* The ± are their frame, no plate (hill climb r14, 05.11.2026). `.step-btn`'s `--surface-2` is a
    .6 white: on a white sheet it is no plate at all, but on this card it stacked into a whiter one,
    and the disabled «−» (THE disabled dim, opacity only) thinned that plate into a pale tile with
@@ -276,7 +256,7 @@
 .rz-count .step-btn { background-color: transparent; }
 /* On the laptop the row is a 36px row (hill climb r26, Opus 5): «−», «+», the well and the ✕ box
    36 tall, the well 52 wide, as the laptop's Trupps tiles and editor rows
-   (#27 B, 44/36). The ✕ glyph stays 8px after «+» – its offset is the padding above, not the box.
+   (#27 B, 44/36). The framed ✕ is one of those 36px keys.
    Touch keeps the 44px targets. */
 @media (hover: hover) and (pointer: fine) {
   .rz-count { min-height: 36px; }
@@ -316,10 +296,7 @@
 [data-theme="night"] :is(.report-pre-section, .rp-check) { background-color: transparent; }
 /* section header = the SAME uppercase eyebrow as the details modal (.ctx-section-label) so every
    header across the app reads identically (was a one-off 14px sentence-case here) */
-.report-pre-section h3 {
-  margin: 0 0 12px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.report-pre-section h3 { margin: 0 0 12px; }
 /* «Stand» on the crop map: Jetzt / a time + the reconstruction hint. Top-left, opposite the
    ± buttons, so neither sits where the framing itself needs to be read. */
 .kf-at { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); }
@@ -427,8 +404,7 @@
 /* «Legende» — two columns filled down the first and then the second, the order app/report
    lays them out in (:1642). One column below the two-column breakpoint. */
 .kf-legend { padding: var(--sp-2) 2px 0; }
-.kf-legend-head { display: block; font: var(--fw-heavy) var(--fs-micro) var(--body); letter-spacing: .06em;
-  text-transform: uppercase; color: var(--ink-faint); padding-bottom: var(--sp-1); }
+.kf-legend-head { display: block; padding-bottom: var(--sp-1); }
 .kf-legend-list { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: var(--sp-4);
   font: var(--fw-medium) var(--fs-1)/1.4 var(--body); color: var(--ink); }
 .kf-legend-list li { display: flex; gap: var(--sp-2); break-inside: avoid; }
@@ -474,12 +450,12 @@
    reads as one more control under the rows rather than a field spanning the column. */
 .report-partner-add { display: flex; align-items: center; gap: 8px; align-self: flex-start; width: 100%; max-width: 280px; }
 /* on a phone the cap cost the placeholder its last letters («Organisation hinzufüge») */
-@media (max-width: 600px) { .report-partner-add { max-width: none; } }
+@media (--phone) { .report-partner-add { max-width: none; } }
 .report-partner-add .ci { flex: 1 1 auto; min-width: 0; }
 /* (its «+» is <IconButton variant="secondary">, 08.10.2026) */
 
-/* «+ Zeile» under a repeating block (Beilage). The ONE «add» look (28.09.2026 · 13-incident
-   `.cv-btn-add`): framed, --tap tall, the one corner, 14/700 ink. It was dashed and 40px — but
+/* «+ Zeile» under a repeating block (Beilage). The ONE «add» look (28.09.2026: THE button with a «+»,
+   `.ip-btn`): framed, --tap tall, the one corner, 14/700 ink. It was dashed and 40px — but
    dashed means «missing» (27.09. sweep), and an add is an action, not a gap. Since 08.10.2026 it
    wears THE button (`.ip-btn` on the <label>, 13-incident); this class keeps its place and the
    read-only hide above. */
@@ -528,7 +504,7 @@
    the title for the first glance */
 .rp-link-txt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .rp-link-title { font: var(--fw-medium) var(--fs-2) var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rp-link-note { font: var(--fw-medium) var(--fs-micro) var(--body); color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-link-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* «Öffnen» is a <Button> (08.10.2026, stage 2); the class only places it */
 .rp-link-open { flex: none; }
 @media (max-width: 640px) {
@@ -561,15 +537,15 @@
 .report-att-thumb:active { background-image: linear-gradient(var(--press), var(--press)); }
 .report-att-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .report-att-body > .jr-media-state { align-self: flex-start; }
-.report-att-x { flex: none; display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; cursor: pointer;
-  border: none; border-radius: var(--r-sm); background: transparent; color: var(--ink-faint); }
-@media (hover: hover) {
-  .report-att-x:hover { background: var(--red-12); color: var(--red-strong); }
-}
-.report-att-x:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.report-att-x .i { width: 16px; height: 16px; }
-/* the file input itself is invisible — the label IS the button (see .report-row-add) */
-.report-att-add input { display: none; }
+/* a Beilage's and a typed partner's bin: THE quiet icon button (<IconButton>, a --tap square, the
+   neutral hover – never red) in the grey of every row-end bin (docs/ui-conventions · Delete; the
+   QR-Bogen's `.cv-row-glyph`). `button.`: the IconButton module loads after this sheet. */
+button.report-att-x { color: var(--ink-faint); }
+/* the Verlauf's photos above the Beilagen (UX pick B3·13): ListRows on a card, spanning the row like
+   the Beilagen list; the thumb is the row's lead, the same 52px square as the Verlauf's own */
+.report-att-journal { align-self: stretch; width: 100%; }
+.report-att-journal-thumb { display: block; width: 52px; height: 52px; object-fit: cover; border-radius: var(--r-xs); background: var(--fill-soft); }
+/* (the file input is the off-screen `.file-picker`, 02-base – the label IS the button, see .report-row-add) */
 /* «Foto hinzufügen» STAYS dashed (owner decision D6, 28.09.2026 re-confirmed): the one add that
    is a placeholder for a file — the same look as the poster's .cv-beilagen-add (13-incident), so
    the two «Foto hinzufügen» are one control. Every other add is framed (.report-row-add). */
@@ -648,10 +624,7 @@
 @media (min-width: 560px) { .rp-conf-sides { grid-template-columns: 1fr 1fr; } }
 .rp-conf-side { border: 1px solid var(--glass-edge); border-radius: var(--r-sm);
   background: var(--surface); padding: var(--sp-2) var(--sp-3); min-width: 0; }
-.rp-conf-side h6 {
-  margin: 0 0 2px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.rp-conf-side h6 { margin: 0 0 2px; }
 /* free text («anwesend seit 14:02, Magazin»), so the body face – mono is for figures only (T1) */
 .rp-conf-val { font: var(--fw-bold) var(--fs-2) var(--body); overflow-wrap: anywhere; }
 /* the answers wrap rather than shrink — a button whose label is «Angabe vom Erfassungsbogen

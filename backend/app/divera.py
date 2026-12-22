@@ -3,7 +3,8 @@
 The keyword vocabulary is not a literal here. The shipped default lives in
 `data/alarm_keywords.json`, vendored byte-for-byte into kp-rueck and pinned by checksum in
 both — the same mechanism as `app/telemetry/`, and for the same reason: the two products may
-not share a library (`RUNNING-BOTH.md`), so the copies stay copies and a test compares them.
+not share a library (kp-rueck's `docs/RUNNING-BOTH.md`), so the copies stay copies and a test
+compares them.
 It used to be two hand-maintained tables that nobody compared, and they had already drifted.
 A station whose alarm words differ replaces the whole vocabulary from its deployment config
 (`alarmKeywords`, docs/CONFIGURATION.md §1a) — see `active_vocabulary()` below.
@@ -83,6 +84,19 @@ def category_label(category: str) -> str:
     return CATEGORY_LABELS.get(category) or CATEGORY_LABELS[SHIPPED.fallback_category]
 
 
+def own_category_label(supplied: str | None) -> str | None:
+    """A sender's Einsatzart in this app's spelling (Astra hunt kp-front-X4, 12.12.2026): KP Rück's
+    «BMA / Unechte Alarme», or the shared key `bma_unechte_alarme`, is our «BMA / unechte Alarme»,
+    so «Alle Einsätze» files both under one Einsatzart. Anything unknown is kept as sent."""
+    if not supplied:
+        return supplied
+    key = supplied.strip().casefold()
+    for k, label in CATEGORY_LABELS.items():
+        if key in (k, label.casefold()):
+            return label
+    return supplied
+
+
 # How long the resolved vocabulary is reused before the config row is read again. Same TTL,
 # same reasoning as the geocoder bias (geocode._resolve_bias): an admin edit takes effect
 # within a minute without a restart, and an alarm storm doesn't re-query per alarm.
@@ -121,6 +135,8 @@ async def active_vocabulary() -> Vocabulary:
         from .database import async_session_maker
         from .models import DeploymentConfig
 
+        # Raw on purpose: alarm intake opens Einsätze unattended, and `read_config`'s fallback on a
+        # document broken elsewhere would type them with keywords the station did not choose.
         async with async_session_maker() as db:
             row = (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
         cfg: Any = (row.config_json or {}) if row else {}
@@ -243,8 +259,10 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
     Returns the row if a *new* alarm was created, None for a known one (an update to a
     known alarm refreshes fields but is never a second alarm — dedupe by divera_id).
     """
-    from .alarms import lock_alarm_identity  # lazy — alarms imports this module's classifiers
+    from .alarms import lock_alarm_identity, lock_alarm_opening  # lazy — alarms imports this module's classifiers
 
+    # both callers go on to `maybe_auto_open` in this transaction, so its lock comes first
+    await lock_alarm_opening(db)
     await lock_alarm_identity(db, "divera", str(payload.id))
     values = {
         "divera_id": payload.id,
@@ -270,7 +288,16 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
         # Only the transaction that atomically claimed this Divera id may auto-open or push.
         return await db.get(DiveraEmergency, inserted_id)
 
+    # ⚠️ Read without a lock, on purpose (Sol r5 S1): one poll refreshes many alarms in one
+    # transaction and holds an Einsatz once it records an «Alarm aktualisiert»; locking a free
+    # row here as well would deadlock with an attach (Einsatz, then row). The price: a hand-over
+    # that claims this row in the same instant can leave this refresh's update unoffered.
     existing = (await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == payload.id))).scalar_one()
+    # A row a KP Rück hand-over inserted first (api/alarms · _claim_divera_alarm) has no Divera
+    # number or birth time yet. Both are the alarm's facts, not its words: filled whatever the
+    # Einsatz's state – the Rapport and the statistics export read the number (Sol r1 S1).
+    existing.divera_number = existing.divera_number or payload.number
+    existing.ts_create = existing.ts_create or payload.ts_create
 
     # `is_taken` used to mean «a human decided to work this», which is why a taken row
     # was frozen against later Divera edits. Since alarms auto-open on arrival
@@ -281,15 +308,22 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
     # that now. Until someone has, the mirror keeps mirroring.
     worked = await _incident_is_confirmed(db, existing.taken_incident_id)
     advanced = bool(payload.ts_update) and (existing.ts_update or 0) < (payload.ts_update or 0)
+    # A row a hand-over inserted has held no Divera payload yet: this is Divera's own alarm, the
+    # one KP Rück handed over (Sol r1/r2 on kp-front-X6). Its stamp goes on the row even on a
+    # worked Einsatz, so the next poll measures against it. It is offered like an update – an
+    # address the hand-over lacked, Divera's own words (Sol r4 S3) – unless a hand-over
+    # correction was offered (waiting, folded or taken, Sol r5 S3): that one is newer than this
+    # alarm. A delivery without a stamp waits.
+    first_delivery = existing.raw_payload_json is None and bool(payload.ts_update)
     if advanced and not worked:
         existing.title = payload.title or existing.title
         existing.text = payload.text
         existing.address = payload.address
         existing.lat = payload.lat
         existing.lng = payload.lng
-        # ts_create is the alarm's birth time — an update never moves it, it only fills
-        # it in for a row that arrived before the sender started sending it.
-        existing.ts_create = existing.ts_create or payload.ts_create
+        existing.ts_update = payload.ts_update
+        existing.raw_payload_json = payload.model_dump()
+    if first_delivery:
         existing.ts_update = payload.ts_update
         existing.raw_payload_json = payload.model_dump()
     # «Alarm aktualisiert»: an update of the alarm an open Einsatz was opened FROM waits on that
@@ -298,7 +332,12 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
     # its own stamp and does nothing twice. An attached alarm's update stays a pool matter.
     if advanced and existing.taken_incident_id is not None:
         inc = await db.get(Incident, existing.taken_incident_id)
-        if inc is not None and inc.is_open and alarm_update.is_own_alarm(inc, payload.id):
+        if (
+            inc is not None
+            and inc.is_open
+            and not (first_delivery and alarm_update.handover_answered(inc))
+            and await alarm_update.owns_alarm(db, inc, payload.id)
+        ):
             await alarm_update.record(db, inc, payload)
     return None
 
@@ -372,6 +411,26 @@ async def running_real_incident(db: AsyncSession) -> Incident | None:
     ).scalar_one_or_none()
 
 
+async def running_real_incidents(db: AsyncSession) -> list[Incident]:
+    """Every real Einsatz still running inside :data:`SPLIT_DISPATCH_WINDOW`, OLDEST first (the
+    same predicate as `running_real_incident`). The Einsatz-Link offers them while its alarm waits
+    for the EL (api/incident_link · the «awaiting» answer), the oldest marked as the first."""
+    return list(
+        (
+            await db.execute(
+                select(Incident)
+                .where(
+                    Incident.is_archived.is_(False),
+                    Incident.status.in_(INCIDENT_ACTIVE_STATUSES),
+                    Incident.is_exercise.is_(False),
+                    Incident.started_at > datetime.now(UTC) - SPLIT_DISPATCH_WINDOW,
+                )
+                .order_by(Incident.started_at.asc())
+            )
+        ).scalars()
+    )
+
+
 async def maybe_auto_open(db: AsyncSession, em: DiveraEmergency) -> Incident | None:
     """Open a NEW pool alarm into an incident. Unconditional — the split guard is the one no.
 
@@ -389,7 +448,8 @@ async def maybe_auto_open(db: AsyncSession, em: DiveraEmergency) -> Incident | N
     # operational picture in two and misroute the re-dispatch's GPS milestones (which follow
     # `taken_incident_id`) into a duplicate nobody has open. Hold it in the pool instead — the
     # incoming-alarm banner offers both open AND attach, and attach is what keeps the
-    # milestones together. What counts as running: `running_real_incident`.
+    # milestones together. What counts as running: `running_real_incident`. No other alarm opens
+    # an Einsatz between this read and ours: `upsert_emergency` holds `alarms.lock_alarm_opening`.
     running = await running_real_incident(db)
     if running is not None:
         logger.info(
@@ -502,13 +562,17 @@ async def fetch_and_upsert(db: AsyncSession) -> int:
     url = f"{settings.divera_api_url}/alarms"
     # SSRF defence-in-depth: divera_api_url is config-driven (not user input), but pin it to
     # https so a mis-set value can't be aimed at an internal endpoint with our access key.
+    # ⚠️ Both refusals RAISE (hunt 24.11.2026, ops-integrations F3): returning 0 here was
+    # recorded as a healthy poll with no new alarms, and the System card showed the intake online
+    # while it imported nothing. A successful, empty alarm list is the only «0».
     if urlsplit(url).scheme != "https":
-        logger.warning("Divera API URL is not https; skipping fetch")
-        return 0
+        raise DiveraApiError("Divera-API-Adresse ist nicht https – Abruf übersprungen")
     async with httpx.AsyncClient(timeout=30.0) as client:
         r = await client.get(url, params={"accesskey": credential("divera_access_key")})
         check_response(r)
         data = r.json()
+    if not isinstance(data, dict) or not data.get("success"):
+        raise DiveraApiError("Divera hat den Abruf abgelehnt (success=false)")
     # The Rückmeldungen ride in this same response. Their status NAMES come from /pull/all, and
     # that fetch (≤ once per 6 h) happens HERE — before the upserts take their per-alarm locks,
     # never while holding them.
@@ -554,7 +618,8 @@ async def store_responses(db: AsyncSession, responses: dict[int, dict[str, str]]
 
     Only alarms already in the pool are touched — an answer to an alarm this station never took
     in has nowhere to be shown. A poll that saw nothing new writes nothing. An answer whose status
-    nobody can classify yet (the names list not loaded) leaves what was stored before. Never
+    nobody can classify yet (the names list not loaded) leaves what was stored before, and so
+    does every answer of a poll whose station overrides cannot be read (logged). Never
     raises: the answers are a convenience on top of the alarm intake, and must not be able to
     fail it.
     """
@@ -573,6 +638,11 @@ async def store_responses(db: AsyncSession, responses: dict[int, dict[str, str]]
             if not rows:
                 return 0
             overrides = await load_divera_response_kinds(db)
+            if overrides is None:
+                # classified without the station's own readings, a «Komme» could overwrite what an
+                # override had recorded as «kommt nicht» – so this poll stores no answers at all
+                logger.error("Divera answers not stored: the stored roster.diveraResponses cannot be read")
+                return 0
             roster = await person_by_ucr(db)
             now = datetime.now(UTC)
             changed = 0
@@ -587,6 +657,6 @@ async def store_responses(db: AsyncSession, responses: dict[int, dict[str, str]]
                 em.responses_at = now
                 changed += 1
         return changed
-    except Exception:  # noqa: BLE001 — see the docstring
+    except Exception:  # see the docstring
         logger.warning("Storing Divera Rückmeldungen failed", exc_info=True)
         return 0

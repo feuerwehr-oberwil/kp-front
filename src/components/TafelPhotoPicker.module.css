@@ -1,0 +1,5 @@
+/* «Foto aus dem Verlauf» (TafelPhotoPicker): the Verlauf's uploaded pictures as square server
+   thumbnails, each one tap target well above 44px */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; padding: 4px 0; }
+.pick { aspect-ratio: 1; padding: 0; border: 1px solid var(--border-soft); border-radius: var(--r-ctl); background: var(--surface-2); overflow: hidden; cursor: pointer; }
+.pick img { display: block; width: 100%; height: 100%; object-fit: cover; }

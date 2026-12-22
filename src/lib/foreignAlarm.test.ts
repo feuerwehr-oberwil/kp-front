@@ -12,14 +12,21 @@ const overdue = [{ id: 't1', name: 'Muster Leo', reason: 'contact' as const }]
 // C10 (owner, 17.11.2026): «another real Einsatz, or an alarm there» – a parallel Übung alone never
 describe('the shut pill\'s red dot', () => {
   it('lights for another real Einsatz, and for an alarm there – which wins', () => {
-    expect(pillDot([inc('bma')])).toBe('einsatz')
-    expect(pillDot([inc('bma'), inc('brand', { atemschutz_due: overdue })])).toBe('alarm')
-    expect(pillDot([inc('uebung', { is_exercise: true, atemschutz_due: overdue })])).toBe('alarm')
+    expect(pillDot([inc('bma')], false)).toBe('einsatz')
+    expect(pillDot([inc('bma'), inc('brand', { atemschutz_due: overdue })], false)).toBe('alarm')
+    expect(pillDot([inc('uebung', { is_exercise: true, atemschutz_due: overdue })], false)).toBe('alarm')
+  })
+
+  // owner, 03.12.2026: a new alarm sat in the list and the shut pill showed nothing
+  it('lights for a Divera alarm nobody opened – under an Atemschutz alarm, over another Einsatz', () => {
+    expect(pillDot([], true)).toBe('waiting')
+    expect(pillDot([inc('bma')], true)).toBe('waiting')
+    expect(pillDot([inc('brand', { atemschutz_due: overdue })], true)).toBe('alarm')
   })
 
   it('stays dark for a parallel Übung alone, and for nothing else running', () => {
-    expect(pillDot([inc('uebung', { is_exercise: true })])).toBeNull()
-    expect(pillDot([])).toBeNull()
+    expect(pillDot([inc('uebung', { is_exercise: true })], false)).toBeNull()
+    expect(pillDot([], false)).toBeNull()
   })
 })
 

@@ -2,7 +2,7 @@
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![CI](https://github.com/feuerwehr-oberwil/kp-front/actions/workflows/ci.yml/badge.svg)](https://github.com/feuerwehr-oberwil/kp-front/actions/workflows/ci.yml)
-[![Live Demo](https://img.shields.io/badge/Demo-live-brightgreen)](https://demo.kp-front.ch)
+[![Live Demo](https://img.shields.io/badge/Demo-live-brightgreen)](https://kp-front.ch/demo/)
 
 **Einsatzführungs-app for frontline fire-service command.** KP Front replaces the physical
 Lagekarte and command table with a shared situation map, prepared plans and object data, live
@@ -14,10 +14,11 @@ exports; integrations add data but are not required to operate it.
 
 ## Try the demo
 
-The [public demo](https://demo.kp-front.ch) contains a running Zimmerbrand at the
+The [public demo](https://kp-front.ch/demo/) contains a running Zimmerbrand at the
 Schloss in fictional Musterdorf. No login is needed, and every visitor works on the same
-incident. It resets at midnight and at noon (Europe/Zurich); a nightly workflow reloads the
-station data – config, geodata and object plans – on top of that.
+incident. The demo sleeps when nobody uses it: the link wakes it (10–30 s) and opens it when it
+is ready. Every wake starts a fresh demo; while it is in use it also resets at midnight and at
+noon (Europe/Zurich).
 
 The repository includes the same synthetic station dataset in
 [`examples/demo-data/`](examples/demo-data/). No real station data is bundled.
@@ -75,7 +76,7 @@ station, one incident, one operator**, not scaled down from dispatch-center soft
   them, read-only **Anleitungen** (step-by-step guides with pictures, grouped by Gerät) that work
   offline.
 - **Trupps:** every Trupp on one board – Atemschutz or not – with its Auftragsliste; AS-Trupps
-  add pressure and return estimates, alarms, map links, and the Überwachungs-Log.
+  add reported and estimated pressure, alarms, map links, and the Überwachungs-Log.
 - **Atemschutznotfall:** Hold «Notfall» on one Trupp and every device turns it red at the top,
   with a running clock, its last place and Druck, and «Sicherungstrupp einsetzen» as the first
   offer – plus tone, OS notification and Web Push. Raising and ending it land in the Verlauf and
@@ -175,9 +176,9 @@ Run `just` without an argument to list every recipe.
 | --- | --- |
 | `just dev` | the whole stack: database + backend + frontend |
 | `just db-stop` / `just db-reset` | stop the dev database / wipe its volume |
-| `just lint` / `just test` | lint / test both stacks |
+| `just lint` / `just test` | lint / test both stacks; a first look, not the gate before a push |
 | `just test-changed` | short frontend feedback loop plus backend last failures; not a full gate |
-| `just ci` | the static, coverage and backend gates your diff can affect, in parallel; `just ci-all` runs all of them |
+| `just ci` | the gate before a push: the static, coverage, backend and static-analysis gates your diff can affect, in parallel – the recipes CI's jobs run; `just ci-all` runs all of them |
 | `just test-backend <pytest args…>` | backend tests on a disposable PostgreSQL database |
 | `just build` | type-check + production build |
 | `just config-example` | print a starting deployment config (copy & edit) |
@@ -366,7 +367,9 @@ New connectors are welcome contributions – the alarm seam is the model to copy
 
 - Offline persistence requires IndexedDB; restricted browser modes may fall back to less durable
   storage.
-- Simultaneous edits to the same object can overwrite one another.
+- Two devices that change the same fact of one map object (its position, its label) at once: the
+  change transmitted later wins, and the Verlauf names the object. A removal on one device beats an edit on the
+  other.
 - Central sign-in is Microsoft Entra ID only, and only on top of the PIN: the optional «Mit
   Microsoft anmelden» signs listed members into their existing named accounts, never creates a
   user and never grants `/admin` (see the tradeoff above and

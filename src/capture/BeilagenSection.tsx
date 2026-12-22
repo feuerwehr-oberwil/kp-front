@@ -7,10 +7,12 @@
 import { appConfig } from '../config/appConfig'
 import { fillTemplate, stripUnprintable } from '../lib/format'
 import { Icon } from '../lib/icons'
+import { IconButton } from '../components/Button'
 import { ShellLoader } from '../components/ShellLoader'
 import type { Workspace } from '../lib/incidents'
 import type { CaptureAction } from '../lib/captureClient'
 import { AccSection } from './AccSection'
+import { useFieldDraft } from '../lib/useFieldDraft'
 
 
 /** the shell's wiring for one section (CaptureApp owns which one is open) */
@@ -27,6 +29,16 @@ type Props = Shell & {
   run: (action: CaptureAction) => Promise<Workspace | null>
 }
 
+/** A photo's caption, written when it is left – also when it goes without a blur, the page left or
+ *  the section closed under it (lib/useFieldDraft, UX pattern sweep 29.11.2026). */
+function CaptionField({ saved, write, label, disabled }: { saved: string; write: (v: string) => void; label: string; disabled: boolean }) {
+  const draft = useFieldDraft(saved, write)
+  return (
+    <input className="cv-input" value={draft.value} placeholder={label} aria-label={label} disabled={disabled}
+      onChange={(e) => draft.change(e.target.value)} onBlur={draft.commit} />
+  )
+}
+
 /** The Beilagen section: the photos with their captions, and the picker. */
 export function BeilagenSection({ open, onToggle, sectionRef, busy, attachments, uploading, addBeilagen, removeBeilage, run }: Props) {
   const C = appConfig.copy.capture
@@ -40,28 +52,26 @@ export function BeilagenSection({ open, onToggle, sectionRef, busy, attachments,
             {attachments.map((a) => (
               <li key={a.id}>
                 <img src={a.url} alt="" />
-                <input
-                  className="cv-input" defaultValue={a.caption ?? ''} placeholder={C.beilagenCaption}
-                  aria-label={C.beilagenCaption} disabled={busy}
-                  onBlur={(e) => {
-                    const caption = stripUnprintable(e.target.value).trim()
+                <CaptionField saved={a.caption ?? ''} label={C.beilagenCaption} disabled={busy}
+                  write={(v) => {
+                    const caption = stripUnprintable(v).trim()
                     if (caption === (a.caption ?? '')) return
                     void run({ kind: 'addAttachment', id: a.id, url: a.url, caption: caption || undefined })
-                  }}
-                />
-                <button type="button" className="cv-btn cv-btn-ghost" aria-label={C.beilagenRemove} title={C.beilagenRemove}
-                  disabled={busy} onClick={() => removeBeilage(a)}>
+                  }} />
+                <IconButton className="cv-row-glyph" label={C.beilagenRemove} disabled={busy} onClick={() => removeBeilage(a)}>
                   <Icon id="trash" />
-                </button>
+                </IconButton>
               </li>
             ))}
           </ul>
         )}
-        <label className={`cv-btn cv-btn-add cv-beilagen-add${uploading ? ' busy' : ''}`}>
+        <label className={`ip-btn cv-beilagen-add${uploading ? ' busy' : ''}`}>
           {/* while the upload runs the control eats taps at 60% opacity — the house busy
               glyph says WHY instead of leaving a silently dead button (App.tsx idiom) */}
           {uploading ? <ShellLoader /> : <Icon id="photo" />}<span>{uploading ? C.beilagenBusy : C.beilagenAdd}</span>
-          <input type="file" accept="image/*" multiple disabled={busy || uploading}
+          {/* ⚠️ `.file-picker` (02-base), never `display: none`: Safari opens a file chooser only for
+              an input it renders – the label is the button, the input its keyboard way in */}
+          <input type="file" className="file-picker" accept="image/*" multiple disabled={busy || uploading}
             onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void addBeilagen(files) }} />
         </label>
       </div>

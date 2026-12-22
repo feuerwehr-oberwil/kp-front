@@ -11,9 +11,12 @@
 // sheet drops back to its normal place with the result, until a pick or the ✕.
 //
 // ONLY THE BODY SCROLLS (owner, review round 4, 17.10.2026: «scrolling in the main search bar is
-// rather ugly and moves everything. ensure it only scrolls the listed objects»): the grab bar and
-// the field line are the sheet's handle, the body is the list's alone — a drag over it never
-// pulls the sheet (useSwipeDismiss · headOnly), it never bounces or hands its scroll on to the
+// rather ugly and moves everything. ensure it only scrolls the listed objects»): with the keyboard
+// up the grab bar and the field line are the sheet's handle, the body is the list's alone — a drag
+// over it never pulls the sheet (useSwipeDismiss · headOnly). With the keyboard DOWN the sheet
+// closes like Ebenen (owner, 01.12.2026: the search «doesn't close properly with pulling down»):
+// a pull anywhere — the resting field included, the list at its top — takes it down; a push up
+// scrolls the list. The body never bounces or hands its scroll on to the
 // page (Karte.module.css · .keyBody), and the search sheet (`fill`) stands at its full height from
 // the start, so a growing or shrinking result list never moves the field. A body with NOTHING to
 // scroll moves nothing either (review round 6, owner: the empty search «fails» — its featured
@@ -30,6 +33,7 @@ import { useRef, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { Icon } from '../../lib/icons'
 import { cx } from '../../lib/cx'
+import { isTypingTarget } from '../../lib/hotkeys'
 import { useDragClosesKeyboard, useKeySheet } from '../../lib/iosKeyboard'
 import { SheetGrab, useSwipeDismiss } from '../../lib/overlays'
 import { useScrollOnlyIn } from '../../lib/overlays/useMobileScrollLock'
@@ -51,7 +55,9 @@ export function KarteKeySheet({ label, field, onClose, children, className, fill
   useKeySheet(ref)
   useScrollOnlyIn(ref, '.lc-body')
   useDragClosesKeyboard(ref, '.lc-body')
-  const swipe = useSwipeDismiss({ onClose, headOnly: true })
+  // the keys are up while the sheet's field has the caret: then a drag on the list closes the
+  // keyboard (useDragClosesKeyboard), never the sheet
+  const swipe = useSwipeDismiss({ onClose, headOnly: () => !!ref.current?.contains(document.activeElement) && isTypingTarget(document.activeElement) })
   // the keyboard goes first, as on every sheet with a field (overlays/fieldFirst, CONT.5): with the
   // caret in the field the first ✕ only puts the keys away, the second closes
   const { onFocusCapture, onClickCapture } = useFieldFirst(true)

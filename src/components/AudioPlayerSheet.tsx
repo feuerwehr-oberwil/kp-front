@@ -607,7 +607,7 @@ export function AudioPlayerSheet({ row, events, readOnly, canTranscribe = true, 
                   <div key={s.id} className="ap-row ap-row-editing">
                     <span className="ap-row-t">{fmtDuration(s.at)}</span>
                     <input
-                      className="ap-row-input"
+                      className="ip-input ap-row-input"
                       value={editSec.value}
                       autoFocus
                       onFocus={caretToEnd}
@@ -652,7 +652,7 @@ export function AudioPlayerSheet({ row, events, readOnly, canTranscribe = true, 
                 <div key={m.row.id} className="ap-row ap-row-editing">
                   <span className="ap-row-t">{wallClockAt(win, m.offsetSec)}</span>
                   <input
-                    className="ap-row-input"
+                    className="ip-input ap-row-input"
                     value={editMarker.value}
                     autoFocus
                     onFocus={caretToEnd}

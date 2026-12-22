@@ -21,7 +21,7 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   moved legacy operational keys over once. IndexedDB holds incident workspaces, pending sync,
   media queue metadata, reference/checklist/object metadata, and readiness; localStorage holds
   only tiny device flags (update banners, install prompts, once-per-device hints) and migration
-  flags. UI copy/locale/defaults/storage keys live in `src/config/appConfig.ts`; the neutral
+  flags. UI copy/locale/defaults live in `src/config/appConfig.ts`; the neutral
   fallback incident is `src/data/demoIncident.ts`.
 - **A half-typed form is a draft, not a record** (`src/lib/draftKeep.ts`): kept in memory across
   a surface switch or an outside tap, dropped on send, on «Abbrechen» and on an Einsatz switch.
@@ -35,6 +35,21 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   service worker's `height-profiles` cache answers the same URL offline (`vite.config` ·
   runtimeCaching: network first, 4 s timeout, 300 paths / 30 days). A path never fetched online
   has no profile and plans on flat ground, as the editor says («Ohne Höhenprofil gerechnet»).
+- **With a stored copy, the start waits 5 s for the server** (owner's rule, 27.11.2026 –
+  `lib/bootWait`). When the remembered Einsatz has a stored copy this session may read, the boot
+  waits `BOOT_STORED_WAIT_MS` for the Einsatz list; if the list is late (or comes from the
+  device's copy: silence too), it opens that copy at once (`WorkspaceSync` option `storedFirst`) and the launcher's line names its last sync
+  («Offline – gespeicherte Daten von 14:05 werden angezeigt.»). Nothing is cut off: the list and
+  the workspace request keep their 20 s bound. The late list reaches the watch (a newer alarm
+  Einsatz gets the «Neuer Einsatz» banner, never a switch). The open's own workspace request is
+  not applied: the server's state reaches the copy as after any reconnect – the live follow adopts
+  it for a clean copy, the push of a dirty one meets the 409 and three-way merges (one path, so no
+  late answer can race the poll or a save; `lib/bootWait.follow.test.ts`). A refusal within the wait is the boot's as before; after it, it is handled as during use (a 401
+  closes the cached reads and signs the device out). ⚠️ `storedFirst` serves only what open()'s
+  silence fallback would serve: a parked, unparkable, unread or denied slot waits for the server.
+  A first start, a launch into `/karte` or `/besuche`, a link session and the demo wait as
+  before. Every workspace request of the start is for the Einsatz on screen, so the editor
+  latch («KP-Tablet aktiv») lands on that one. `lib/bootWait.test.ts` drives the numbers.
 - **A failed switch keeps the active incident live.** The workspace, alarm and sync engine stay
   mounted until the requested incident is ready. Two taps on the same incident share its load.
   A superseded request for a different incident disposes its candidate, as does a session change.
@@ -49,6 +64,22 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   a miss: every hydrate that writes back reads through `idbRead` and never writes over a slot it
   could not read. Client audit events carry a stable `client_id` through retries; a beacon does
   not acknowledge delivery.
+- **An offline device says «Offline», with or without work to send** (03.12.2026). The engine's
+  status is `offline` only when a save fails. With nothing to send, the Einsatz pill's chip and
+  the card's pill show «Offline» from the network state (`useOnline`, `lib/connectivity`) instead
+  of «✓ Synchronisiert» – the other devices' work no longer arrives. Only the display changes
+  (`IncidentSwitcher · shown`): `data-sync`, the pending grace and every other engine status stay
+  the engine's. The Atemschutz-Link Tafel's own sync line follows the same rule
+  (`AtemschutzView · shownSync`): «Offline · 22:09».
+- **A sent Verlauf row stays on display until a pull holds it** (27.11.2026). The server answers
+  a POST with the rows it NEWLY took, so a retry after a lost answer (or the replay after a
+  restart inside the acknowledgement gap) is answered «nothing new» and the row leaves the
+  outbox without a pulled copy. The journal store keeps such a row in `sent` and shows it like
+  any other row: it counts as sent – not pending, not «nur auf diesem Gerät», never sent again –
+  and «Gespeichert» is unchanged. Each kept row stores `upTo`: the seq below the first row that
+  answer newly took, else the answer's `latest_seq`. It folds before every server row above
+  `upTo` (a later correction still wins). A pull that delivers it replaces it (the pulled copy
+  wins); a cursor past `upTo` without it drops it (the server holds none). `lib/syncAckGap.test.ts` pins the restart cases.
 - **A save that changed only the Trupps travels as the trupp slice** (18.10.2026). An editor's
   push whose blob differs from the server copy it is based on (`entry.base` at `baseRev`) in
   `trupps` and nothing else goes `PUT …/workspace/trupps`, the Atemschutz-Link's route, instead
@@ -113,15 +144,53 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   Only the engine whose state holds a save may send its id (never a save made around it, never a
   beacon). Guarded on the real stack by `e2e/live-follow.spec.ts`, with two real engines in
   `lib/liveFollow.twoDevice.test.ts`, and the rule in `backend/tests/test_long_poll.py`.
+- **A long poll that does not hold eases off** (27.11.2026). Both live-follow loops (workspace ·
+  Verlauf) ask with `wait=1`. A visible tab's answer «nothing new» that comes back faster than
+  `pollBackoff · QUICK_EMPTY_ANSWER_MS` (1 s) was not held – a proxy or backend that ignores
+  `wait`. The round then counts as unanswered and the loop eases off (2 → 15 s) instead of asking
+  every 250 ms (the Verlauf asked 119 times per 30 s). A held answer, or one that brings
+  something, keeps the loop hot. Guarded in `lib/useJournal.test.ts`.
+- **A pull is never saved back; an edit that renders with one is** (27.11.2026). Pushed back,
+  a pulled state would wake the other device, and two devices would save each other's pulls for
+  ever. The echo guard is content-matched (`useWorkspaceBlob · pulled`, `echoOfPull`): a pull
+  remembers every input exactly as it handed it in (a record it did not change keeps its live
+  identity), and the save skips the next build only when each input IS that (the Verlauf echo by
+  row ids). A tap, an async write (a plan binding, a seed) or a pick back to the old value that
+  React renders with the pull makes the build differ, and it is saved. It replaced «skip the next save», which such a tap spent on
+  itself: the tap showed on the screen, but was not saved. Guarded by the harness cases
+  «(f) a pull moves only what it changed» (`IncidentWorkspace.harness.writes.test.tsx`).
+- **A pull merges into a queued signature or Beilage; it does not write over it** (27.11.2026).
+  Both are appended through a functional setter after an await (the signature hash, the image
+  preparation), so the live poll's continuation can run between the append and its render. A
+  plain set queued behind it wiped the append: the Verlauf said «unterschrieben», the Rapport
+  showed no signature, and no later save carried it. Now `applyInitialState` hands these two
+  setters an updater that merges three-way by their `MERGE_POLICY` rows (ancestor = what the last
+  build held, mine = what React queued, theirs = the pull): both appends stand, a removal by
+  another device applies beside a local append. With nothing queued it hands back the incoming
+  list itself, so the echo guard sees a pull; a merged list differs and is saved – unless it came
+  out as the incoming list (the pull already held the append). Only these two slices: every other
+  slice is still a plain set. Guarded by «(f) a signature or a Beilage queued before a pull stays»
+  (`IncidentWorkspace.harness.writes.test.tsx`) and `lib/workspace.test.ts`.
 - **Sync supports task-scoped collaboration.** Multiple editors may work different domains in the
   same incident (e.g. Atemschutz + Lage drawing); this is not shared-cursor co-editing of the same
   object. Cross-domain concurrent edits must merge. Mergeable collections merge three-way **by
   `id`** (`mergeById` in `mergeWorkspace.ts`; delete beats concurrent edit; server-then-local
-  order). Same-object conflicts can stay simple for now. To add a synced field: add it to
+  order). A map or Plan object both sides changed merges body by body and field by field
+  (`mergeWorkspace · mergeTacticalBodies`, hunt 11.12.2026): its shape (bodies, plan, position,
+  path) is one fact, each written field (label, notes, …) another, and a label a drag copies into
+  a new body is no edit; a fact both changed keeps the change transmitted later (the device that
+  merges keeps its own) and writes one Verlauf row «Karte
+  «…»: auf zwei Geräten gleichzeitig geändert», like a Trupp or a Tafel cell. A delete still beats
+  an edit, silently. To add a synced field: add it to
   `Saved` and give it a row in `MERGE_POLICY` (`mergeWorkspace.ts`) – the map is checked against
   `Saved` at compile time, so a field without a policy fails `tsc` instead of silently merging
   as «this device wins» (23.09.2026). (`Person`/roster is the exception – it carries
-  `updatedAt` because it's pulled from Divera, not merged.)
+  `updatedAt` because it's pulled from Divera, not merged.) Both ends of the blob name every
+  `Saved` key (`workspace · EverySavedKey`: the load gate and `buildPayload` fail `tsc` without
+  it). ⚠️ A new synced field, `EntityKind` or `DrawKind` (26.11.2026) also gets a row in
+  `src/lib/workspaceManifest.json` with the next version and bumps `WORKSPACE_SCHEMA_VERSION`
+  (25.11.2026): a build at the SAME version deletes a key it does not know, and the server
+  refuses only older builds. `workspaceManifest.test.ts` fails on a set that changed without a bump.
 - ⚠️ **An object kind a build does not understand is a passenger, never dropped** (review of
   #338, 10.10.2026). An older build that opened a Tafel with pages on it filtered the unknown
   `form` objects out at the load gate and its next full save deleted every page. So: (1) the
@@ -172,9 +241,9 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   0, and the journal's idempotency-by-id silently dropped the second device's row. Ids
   already stored keep their old shape (never rewrite them); a reader that needs to know
   what wrote a row reads the tag (`isPlayerRowId`), never a parsed timestamp. Deliberately
-  DERIVED ids (`ght-<markerId>`, `vp-…`, `azal-`/`azcl-`) stay deterministic — two devices
-  must mint the same one ([Observed facts get derived ids](#observed-facts-get-derived-ids)).
-  Offline-friendly, no DB roundtrip; don't reach for `crypto.randomUUID()`.
+  DERIVED ids (`ght-<markerId>`, `vp-…`, `azal-`/`azcl-`, their `…-nf`) stay deterministic — two
+  devices must mint the same one ([Observed facts get derived ids](#observed-facts-get-derived-ids)).
+  Offline-friendly, no DB roundtrip; `crypto.randomUUID()` is a lint error.
 - **Incident records are append-only where it matters.** Verlauf is the human operational journal
   plus selected meaningful system events; audit/events record committed domain actions. Don't add
   mutate/delete shortcuts for production records; lifecycle changes (reminders, media transcripts,
@@ -188,6 +257,51 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   (vehicle presence, weather, Divera alarms) is recorded once by the scheduler
   ([`ARCHITECTURE.md`](ARCHITECTURE.md#the-server-observes-devices-never-write-observations)).
   What the devices still observe gets a derived id (below).
+
+## Two tabs
+
+Two tabs of one browser on one Einsatz share its cache slot. Only the tab that holds the Einsatz's
+edit lock (`lib/tabLock`, Web Locks) writes for it; the other one reads and shows, read-only. The
+lock's answers reach the writers through `TabLockAnswers`, one per tab:
+
+1. **A tab that does not hold the lock writes nothing** for that Einsatz: no cache write, no PUT, no
+   beacon, no media upload and no receipt retired (`WorkspaceSync · followed`, `useMediaQueue`).
+   Only a confirmed answer stops a writer, and nothing ever waits for one: until the lock has
+   answered, a tab writes exactly as before. «Confirmed» means the browser names the holder: after
+   a try that was not granted the tab asks `navigator.locks.query()`, and only a holder whose
+   `clientId` is another document's publishes «another tab holds it». This document holds it
+   itself (a lock restarted while its old request is still being released), nobody holds it any
+   more, or the browser cannot say (no `query`, no `clientId`, an error) – nothing is published. A tab opening behind the holder is stopped in time
+   because its first cache write is debounced (`CACHE_DEBOUNCE_MS`) and the try-acquire answers
+   in milliseconds once the Einsatz is on screen.
+2. **A tab that takes over starts from the cache as the holder left it.** The engine that followed
+   is never written from again; the App opens the Einsatz afresh (`IncidentSelection.open` with a
+   `lockLost` engine – the normal open: slot, then server), and the view stays read-only until it
+   is in place, and then sends a draft the holder left unsent without waiting for an edit
+   (`WorkspaceSync.pushOwed`: the fresh open was made holding the lock, `tabLock · heldAtOpen`). A tab
+   that opened behind the holder and did not take over never sends that copy. An open of another
+   Einsatz already in flight goes first; «Hier bearbeiten» asks again.
+3. **A tab that loses the lock stops at once**: its waiting cache write, its push and its retry
+   are dropped, not flushed – the new holder reads the slot. A media flush starts no further upload.
+   A held lock that the browser takes back is a loss only when the next try says another tab holds
+   it: WebKit also releases the lock of a lone document it suspends (back-forward cache, an iOS
+   app in the background), and then the try is granted and the tab goes on with the same engine.
+
+Without Web Locks, a lock request that rejects, a lock that has not answered yet, or a browser that
+cannot name the holder: a tab writes as if it held the lock. With one tab nothing here changes anything, not even a timing.
+
+The accepted limits (owner, 27.11.2026), none of which one tab can meet: an edit still inside the
+cache debounce (`CACHE_DEBOUNCE_MS`) when the lock is taken away is lost; a cache write or a PUT
+already on its way at that moment can land after the new holder read the slot; a save in flight
+during a handover can bring one deleted thing back once. The opening writes that park or re-home
+another account's cache entry (`loadReadableEntry`, `parkForRole`) run before the lock is asked and
+are not gated, and so do the writes of a tab whose lock has not answered yet: a tab that opens
+behind the holder and writes before its lock answered (the first cache write fires 300 ms after the
+server answered the open, and the lock is asked only once the Einsatz is on screen – a slow first
+render or the previous Einsatz's last PUT can take longer; a closed Einsatz's mount flush of a
+stale draft goes at once), a page-hide, or an open cancelled before it became the active Einsatz.
+The tab that lost the lock stops only once the browser has answered its `query()`, so it writes a
+little longer when that is slow. A capture the operator started before the loss is still enqueued: dropping it would lose the picture, and the holder picks it up from the shared queue.
 
 ## Live but never synced: the Präsentationsmodus (05.11.2026)
 
@@ -229,10 +343,16 @@ beendet». The rules: [`presentation.md`](presentation.md).
 - Blob data never falls back to JSON storage. Failed local media persistence retains bytes in
   memory and reports storage failure. Pending uploads retry by themselves, one attempt per item
   per pause (5 s doubling, capped at 5 min, with jitter). «No answer at all» (offline, timeout)
-  leaves the attempt count alone; a backend that is down (502/503/504, e.g. a deploy) grows the
-  pause but never ends `failed` – retries are safe, see `upload_id` below. Any other HTTP error
-  counts, and exhausted uploads wait for explicit retry. Rendering the queue must never trigger
-  an upload loop.
+  leaves the attempt count alone and counts a stored miss instead: the pause still doubles, the
+  item never ends `failed`, and any server answer ends the run of misses. When the server is
+  reachable again (`online`, or `connectivity · onReachable`) every waiting capture is due at
+  once, through the same flush lane (after `onReachable` at most once a minute per capture:
+  an upload that keeps failing while other requests answer would otherwise re-send its Blob per
+  poll; a signal inside that minute gets its try when the minute is over, unless the stored pause
+  ends first – one such held try per signal, which arms no further one: taken as a new signal it
+  would let two waiting captures hand each other a try a minute for ever on a dead link). A backend that is down (502/503/504, e.g. a deploy) grows the pause but never ends `failed` – retries are safe, see `upload_id` below. Any other HTTP
+  error counts, and exhausted uploads wait for explicit retry. Rendering the queue must never
+  trigger an upload loop.
 - Every attempt of one capture sends the same `upload_id` (the queue entry's `rev`, minted by
   the direct upload); the server returns the file it already stored for that id, so a retry
   after a lost response does not store a second copy.
@@ -250,6 +370,12 @@ beendet». The rules: [`presentation.md`](presentation.md).
   The server refuses an unknown `kind`/`status`, a non-text crew list and a second Trupp under
   one id on a NEW or changed row; an unchanged stored row still rides (`alarm_validation`), on the
   slice route as on the full PUT, so one old record cannot lock a tablet out of its saves.
+- **A Trupp's lifecycle merges as ONE fact** (22.12.2026, `mergeWorkspace · runOwner`): when two
+  devices moved it without each other, status, stamps and clock come from one of them. Inside beats
+  outside, whatever the times say – except a «Raus» on the same run, later than the other side's
+  last move. Sent back in on both, it is one run from the later entry on, with the pressures read
+  since. A removal does not take away a crew inside in a run, or in a Notfall, the remover never saw.
+  `mergeTruppLifecycle.test` runs every pair of moves the board offers; a new move joins its table.
 - **The load gate repairs what the server would now refuse** (`sanitizeWorkspace`, counted): an
   unknown kind is removed, an unknown status becomes the phase its stamps say, broken crew entries
   go (the crew and its clocks stay), and two different Trupps under one id are split — the second
@@ -303,14 +429,14 @@ elsewhere makes (`lib/useIncidentLifecycle` · reopenNow). It used to refetch th
 and remount, serially (3.2 s against 0.5 s for the PATCH at 300 ms latency and a 4× slower CPU).
 **«Wieder öffnen» needs the server — there is no offline reopen** (05.10.2026, asked for after an
 Übung in airplane mode). The reopen boundary row is server-owned (`sys` namespace, review
-contract above), the Atemschutz alarm HOLDS until it has arrived (`reopenPending`), and the
-crews' restart rows derive their ids from it — so an Einsatz reopened offline would run its
-Tafel with no Überfällig alarm for as long as the device stays offline. Offline the doors stay
+contract above), and the crews' restart rows derive their ids from it — so an Einsatz reopened
+offline would count its crews from another moment on every device. (A device that hears «running»
+before that row, or loses its network in between, counts from the moment it saw the reopen:
+`useReopenBoundary`; the alarm never pauses for the row.) Offline the doors stay
 (useOnline is a hint) but say so: «Braucht Verbindung zum Server» in the Einsatz card's closed fold, one
 line over «Alle Einsätze», and an unreachable server answers with `reactivateNeedsServer`, not
 a raw network error. An offline reopen would need a client-stamped reopen time and a
-precondition on the close it saw (`last_closed_at`, so a later close elsewhere wins), a local
-provisional boundary for the alarm, the reopen sent BEFORE any outbox on reconnect, and closed
+precondition on the close it saw (`last_closed_at`, so a later close elsewhere wins), the reopen sent BEFORE any outbox on reconnect, and closed
 signals for that Einsatz ignored until then — a design, not a patch.
 After the close the RAPPORT is read-only too (owner, 12.11.2026; until then it stayed editable and
 its changes printed as Nachträge): the keeper only SIGNS it (`canSignRapport` – the signature, the
@@ -325,8 +451,8 @@ honoured up to 120 s past the close, `verlauf · isNachtrag`). A reopen clears
 `report_done_at` (a running Einsatz is not «Rapport fertig»), keeps `closed_at` (the first
 Einsatzende, which marks the Nachträge — so the Einsatzuhr ignores it while the Einsatz runs),
 and writes its boundary row with `lifecycle: 'reopened'`; every crew still inside restarts its
-contact clock at that row's `at`, one `azro-<row>-<Trupp>` row each, and the alarm holds until
-the row has arrived (`lib/reopenClocks`); the alarm that restart ends names the reopen
+contact clock at that row's `at`, one `azro-<row>-<Trupp>` row each, and the alarm never
+waits for the row – only its Verlauf line does (`lib/reopenClocks`, `useReopenBoundary`); the alarm that restart ends names the reopen
 (`contactRestartedAt`), never a Funkkontakt — read off the Trupp the alarm engine EVALUATED
 (`logAlarmCleared(id, turnus, seen)`), not the parent's state, which gets the restart one effect
 later, so every tablet writes the same reason under the one derived id — and the pressure estimate skips the closed
@@ -352,8 +478,9 @@ expires after two minutes and never covers the Rapport.
   alarm clock (the one observation still on the devices: it is about the device's own Tafel,
   not the outside world). A row or event such an engine writes must carry an id every device
   computes identically from the fact itself, so the server's idempotency keeps one: Verlauf
-  rows `azal-`/`azcl-<trupp>-<turnus>` (alarm), and the audit event beside an observed row
-  `observedEventId(rowId, actor)` with a payload free of anything device-local. The server's
+  rows `azal-`/`azcl-<trupp>-<turnus>` (alarm) and `azal-`/`azcl-<trupp>-<turnus>-nf` (the
+  deadline that passed under a Notfall), built in one place (`lib/atemschutzAlarmRows`), and the
+  audit event beside an observed row `observedEventId(rowId, actor)` with a payload free of anything device-local. The server's
   own observers derive theirs the same way (`vps-<n>-<zone>-gps-<device>`, `wx:<incident>:<observed_at>`,
   `wxd-<observed_at>`), so a restart or a second worker converges.
   Audit ids are ACTOR-scoped (the server binds a `client_id` to its author; two accounts each

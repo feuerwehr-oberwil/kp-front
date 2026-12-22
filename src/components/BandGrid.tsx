@@ -112,7 +112,7 @@ function ResolveSheet({ person, bandTitle: title, cell, split, onPick, onClose }
           exactly as they are. */}
       {split.length > 0 && (
         <div className={s.splitBox}>
-          <h4>{S.splitTitle}</h4>
+          <h4 className="eyebrow">{S.splitTitle}</h4>
           {split.map((plan) => {
             const span = plan.pieces[plan.pieces.length - 1].to - plan.pieces[0].from
             return (

@@ -3,7 +3,7 @@
 // «lite»), on the tablet and in the phone's focus mode. Shared setup: AtemschutzView.setup.tsx.
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { AtemschutzView } from './AtemschutzView'
 import { useIsPhone } from '../lib/useIsPhone'
 import s from './Atemschutz.module.css'
@@ -106,6 +106,26 @@ describe('the mini sheets', () => {
     expect(editTrupp).toHaveBeenCalledWith('tr1', expect.objectContaining({ lineNo: 3 }))
   })
 
+  it('writes only its own fields after that question, and takes only the Leitung it asked about', async () => {
+    render(<Overlays />)
+    const editTrupp = vi.fn(), unlinkTruppLine = vi.fn()
+    const plain: Trupp = { ...withFacts(), kind: 'einfach' }, other: Trupp = { ...aktivTrupp(), id: 'tr2', name: 'Other Olga', lineNo: 3 }
+    const props = propsFor({ trupps: [plain, other], editTrupp, unlinkTruppLine, leitungOptions: () => [{ no: 3, onPlan: false, takenBy: 'Other Olga' }] })
+    const view = render(<AtemschutzView {...props} />)
+    fireEvent.click(screen.getAllByRole('button', { name: /^Löschen/ })[0])
+    const sheet = screen.getByRole('dialog', { name: new RegExp(`^${az.editFieldLabels.auftrag}`) })
+    fireEvent.click(within(sheet).getByRole('button', { name: new RegExp(`^${fillTemplate(az.lineChip, { n: 3 })}`) }))
+    fireEvent.click(within(sheet).getByRole('button', { name: az.save }))
+    const ask = await screen.findByRole('alertdialog')
+    // meanwhile, on another device: this crew went under PA, and the other one moved to Leitung 4
+    view.rerender(<AtemschutzView {...props} trupps={[withFacts(), { ...other, lineNo: 4 }]} />)
+    fireEvent.click(within(ask).getByRole('button', { name: fillTemplate(az.lineTakeConfirm, { n: '3', to: 'Steiner' }) }))
+    await waitFor(() => expect(editTrupp).toHaveBeenCalledTimes(1))
+    expect(editTrupp.mock.calls[0][1]).toMatchObject({ lineNo: 3 })
+    expect(editTrupp.mock.calls[0][1].kind).toBeUndefined() // absent = unter Atemschutz: the watch stays on
+    expect(unlinkTruppLine).not.toHaveBeenCalled()
+  })
+
   /* ③ — the opened PHONE card's facts are chips (TruppCard · facts): each a door, the ⋯ last, the
    * missing Auftrag a dashed «+ Auftrag», and nothing for a missing Leitung. The crew is no chip
    * since 05.11.2026 (owner pick A3): its own line under the name, still the Trupp sheet's door. */
@@ -122,6 +142,9 @@ describe('the mini sheets', () => {
     // every chip is a button; the ⋯ is NOT a chip — it ends the foot line (29.09.2026, owner pick B)
     expect(chips.every((c) => c.tagName === 'BUTTON')).toBe(true)
     expect(card.querySelector(`.${s.vfootRow}`)!.lastElementChild!.getAttribute('aria-label')).toBe(az.cardMenu)
+    // …named with its visible word first (label in name: «Mehr» → «Mehr Aktionen», Sol review PR #702)
+    const more = card.querySelector(`.${s.vfootRow}`)!.lastElementChild!
+    expect(more.getAttribute('aria-label')!.startsWith(more.textContent!)).toBe(true)
     // no colour, no labels: the Kennzeile's sentence classes are not in the strip
     expect(card.querySelector(`.${s.kenn}`)).toBeNull()
     // the Kanal chip opens the pad, the Auftrag chip the Auftrag sheet
@@ -343,6 +366,61 @@ describe('the handed-over board on a phone (focus mode)', () => {
       // the link hint is a line here now — the link board shows no toasts (sweep #23)
       expect(panel).toContain(az.linkReentryHint)
     })
+  })
+
+  // owner pick UX journeys M·13 (25.11.2026, «Nur Fehler laut»): no orange dot after every
+  // Kontakt – the last Stand stays «✓ 18:05» while a save is on its way, and only a save stuck
+  // for 10 s says «Nicht synchronisiert · 18:05» in the red chip
+  it('keeps «✓ 18:05» while a save is pending and turns loud only after 10 s', () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(useIsPhone).mockReturnValue(true)
+      const props = propsFor({ lite: { subtitle: 'Brand', title: 'Brand' }, syncStatus: 'pending', lastSyncedAt: Date.parse('2026-09-09T18:05:00') })
+      const { rerender } = render(<AtemschutzView {...props} />)
+      const line = () => document.querySelector('.az-syncline')!
+      expect(line().querySelector('.ip-status-dot')).toBeNull()
+      expect(line().textContent).toBe('18:05')
+      act(() => { vi.advanceTimersByTime(10_000) })
+      expect(line().querySelector('.ip-error-chip')?.textContent).toBe(`${appConfig.copy.incidentSwitcher.errorShort} · 18:05`)
+      // …on a line of its own under the address, no «·» before it
+      expect(line().parentElement!.className).toContain(s.headTitleSyncLoud)
+      expect(line().parentElement!.textContent).not.toMatch(/^·/)
+      // the save lands: the new Stand, quiet again
+      rerender(<AtemschutzView {...props} syncStatus="synced" lastSyncedAt={Date.parse('2026-09-09T18:06:00')} />)
+      expect(line().querySelector('.ip-error-chip')).toBeNull()
+      expect(line().textContent).toBe('18:06')
+    } finally { vi.useRealTimers() }
+  })
+
+  // sweep 03.12.2026 (block 14): the engine says `offline` only when a save fails, so a link
+  // device that lost the network with all saved said «✓ Synchronisiert» – the Einsatz card's rule
+  // (IncidentSwitcher · `shown`) makes it «Offline · 18:05», and the `online` event undoes it
+  it('says «Offline» on the Tafel\'s sync line while the device is offline and all is saved', () => {
+    mount({ lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()], syncStatus: 'synced', lastSyncedAt: Date.parse('2026-09-09T18:05:00') })
+    const line = () => document.querySelector('.az-syncline')!
+    const cp = appConfig.copy.incidentSwitcher
+    try {
+      act(() => { window.dispatchEvent(new Event('offline')) })
+      const chip = line().querySelector('.ip-offline-chip')!
+      expect(chip.classList.contains('ip-error-chip')).toBe(false)
+      expect(chip.textContent).toBe(`${cp.offlineShort} · 18:05`)
+      expect(chip.getAttribute('title')).toBe(`${cp.offlineShort} · ${fillTemplate(cp.savedAt, { t: '18:05' })}`)
+      expect(line().querySelector('.az-sync-quiet')).toBeNull()
+      act(() => { window.dispatchEvent(new Event('online')) })
+      expect(line().querySelector('.ip-offline-chip')).toBeNull()
+      expect(line().querySelector('.az-sync-quiet .fold-long')?.textContent).toBe(fillTemplate(cp.savedAt, { t: '18:05' }))
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
+  // owner pick UX journeys M·18 (25.11.2026): ↶ ↷ are glyphs on the link phone head, so the
+  // Einsatz title keeps its room – their words broke «Brand Wohnhaus» into «Wohnha / us»
+  it('draws ↶ ↷ without words on the link phone head, the words staying their names', () => {
+    vi.mocked(useIsPhone).mockReturnValue(true)
+    mount({ lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()], onUndo: noop, onRedo: noop, canUndo: true, canRedo: false })
+    for (const btn of [screen.getByRole('button', { name: /^Rückgängig/ }), screen.getByRole('button', { name: /^Wiederherstellen/ })]) {
+      expect(btn.textContent).toBe('')
+      expect(btn.hasAttribute('data-fold')).toBe(false)
+    }
   })
 
   /* ── The Notfall on the link board (R1, 30.10.2026: «red and notfall is already enough») ────

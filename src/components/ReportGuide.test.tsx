@@ -4,7 +4,7 @@
 // 15B, 28.10.2026): after a jump from «n offen» it names the next open point down the page, and as
 // soon as everything is recorded the Abschluss band names the next step – the PDF, then the close.
 import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./KrokiFramingPanel', () => ({ KrokiFramingPanel: () => null }))
 vi.mock('../lib/reportPdfDirect', async (orig) => ({
@@ -12,6 +12,11 @@ vi.mock('../lib/reportPdfDirect', async (orig) => ({
   downloadDirectReportPdf: vi.fn(async () => {}),
 }))
 vi.mock('../lib/ui', async (orig) => ({ ...(await orig<typeof import('../lib/ui')>()), toast: vi.fn() }))
+// the Alarmmeldung read answers (empty): a failed read is an open point of its own (ReportPreflight · alarmOpen)
+vi.mock('../lib/incidents', async (orig) => ({
+  ...(await orig<typeof import('../lib/incidents')>()),
+  getIncidentMeta: vi.fn(async () => ({ text: '' })),
+}))
 
 import { ReportPreflight } from './ReportPreflight'
 import { downloadDirectReportPdf } from '../lib/reportPdfDirect'
@@ -20,13 +25,6 @@ import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import type { ReportMeta } from '../lib/workspace'
 
-beforeAll(() => {
-  window.matchMedia = ((q: string) => ({
-    matches: false, media: q, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
-})
 afterEach(cleanup)
 
 const P = appConfig.copy.preflight

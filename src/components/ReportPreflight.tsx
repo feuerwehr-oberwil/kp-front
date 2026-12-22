@@ -12,40 +12,44 @@ import { Button, IconButton } from './Button'
 import { ListCard, ListRow } from './ListRow'
 import { TickRow } from './TickRow'
 import { ShellLoader } from './ShellLoader'
+import { ClosedStrip } from './ClosedStrip'
 import { cx } from '../lib/cx'
 import { parseAlarmText } from '../lib/alarmText'
 import { confirmDialog, openPhoto, toast, type ToastAction } from '../lib/ui'
-import { buildDirectReportPayload, downloadDirectReportPdf, readyDirectReportPayload, signedPartOf, usedStackFloors } from '../lib/reportPdfDirect'
-import { activeSignatures, sha256Hex, SIGNATURE_ROLES, type ReportSignature } from '../lib/reportSignature'
+import { krokiWarmupOf, signedPartOf, signPlace, signPlaceDate, usedStackFloors, type DirectReportArgs } from '../lib/reportPdfDirect'
+import { activeSignatures, sha256Hex, SIGNATURE_ROLES, signedRoster, type ReportSignature } from '../lib/reportSignature'
 import { newId } from '../lib/ids'
 import { serverNowIso } from '../lib/serverClock'
 import type { SignSubmit } from './SignatureSheet'
-import { warmTemplates, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
+import { warmTemplates, warmTemplatesNow, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
 import { downloadUrl } from '../lib/download'
+import { downloadLageGeojson } from '../lib/lageGeojson'
 import { thumbUrl } from '../lib/mediaUrl'
 import { geretteteFromLage, geretteteOffer } from '../lib/gerettete'
 import { rowPhotos } from '../lib/verlauf'
+import { reportBeforeNachtrag } from '../lib/reportNachtrag'
 // the geometry every full surface stands in — the Rapport is the fifth of them
 import surface from './Surface.module.css'
+import { readsStrip } from '../lib/laneVars'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import { KrokiFramingPanel } from './KrokiFramingPanel'
 import { ShareIncident } from './panels/ShareIncident'
-import { cancelPrint, editorPrintTransport, enqueuePrint, fetchJobStatus, fetchPrintStatus, prewarmPrint, type PrintJobStatus, type PrintRelayStatus } from '../lib/printRelay'
-import { trackPrintJob } from '../lib/printJobToast'
+import { editorPrintTransport, prewarmPrint } from '../lib/printRelay'
+import { useReportOutput } from './useReportOutput'
 import { appConfig } from '../config/appConfig'
 import { fieldWhen, fillTemplate, fmtSpanShort, hhmm, stripUnprintable, telHref, unitLabel } from '../lib/format'
-import { closeTimeOf, getIncident, type IncidentMeta } from '../lib/incidents'
+import { closeTimeOf, getIncidentMeta, type IncidentMeta } from '../lib/incidents'
 import type { FahrzeugZeit, GruppeZeit, PartnerContact, ReportMeta } from '../lib/workspace'
 import { deriveAusgerueckt, fahrzeugRows, gruppenRows, setFahrzeugZeit, setGruppeZeit, zeitIssues } from '../lib/alarmzeiten'
 import { fahrtenText } from '../lib/vehiclePresence'
 import type { ZeitKind } from '../lib/alarmzeiten'
 import type { AssignableRole } from '../lib/roleAssignment'
-import { deploymentName, getDeploymentConfig, reportLinks } from '../lib/deploymentConfig'
+import { deploymentName, getDeploymentConfig, reportLinks, attendanceMergeGapMin } from '../lib/deploymentConfig'
 import { addPartnerOrg, partnerOrgOffer, partnerOrgsFromLage } from '../lib/partnerOrgs'
 import { linkTokenValues, resolveLinkUrl, type ReportLink } from '../lib/reportLinks'
 import type { ReportDraft, ReportOptions } from '../lib/report'
 import {
-  defaultReportOptions, formatDateTime, hasVisiblePlanAnnotation, missingTranscriptCount, pendenzRows, proofLabel,
+  defaultReportOptions, formatDateTime, hasVisiblePlanAnnotation, journalPhotos, missingTranscriptCount, pendenzRows, proofLabel,
 } from '../lib/report'
 import { TAFEL_ID } from '../lib/boardForm'
 import { EF_PAGE_ID, RAPPORT_PAGE_ID, tafelKindPrints, tafelMenuKinds, tafelPrintKinds } from '../lib/tafelPicks'
@@ -61,7 +65,8 @@ import { visibleMittel } from '../lib/mittel'
 import { ClearableInput } from './ClearableInput'
 import { PersonField } from './PersonField'
 import { PhoneTabBar } from './PhoneTabBar'
-import { useIsPhone } from '../lib/useIsPhone'
+import { useIsPhone, useMediaQuery } from '../lib/useIsPhone'
+import { PHONE_LANDSCAPE_QUERY } from '../lib/breakpoints'
 import { journalVocabulary } from '../lib/journalLinks'
 import { CaptureUsageChip, type CaptureUsage } from './CaptureUsageChip'
 import { DateTimeField, When } from './TimeField'
@@ -78,8 +83,6 @@ import { PHONE_TABS, STEP_TAB, rapportKept, useReportPlace, type PhoneTab } from
 
 const NO_IDS = new Set<string>()
 const NO_SIGNATURES: ReportSignature[] = []
-/** The `kind` (lib/ui · toast) of every answer to the print job's «Prüfen»: a second press replaces the first. */
-const PRINT_CHECK = 'print-check'
 /** The Rapport head's ladder (lib/pageHeadFit): the tiles fold TOGETHER (owner pick 24a,
  *  17.11.2026 – it was one tile at a time), each to its glyph OVER its short word: «Ausdrucken» →
  *  «Drucken», «Einsatz abschliessen» → «Abschliessen» (never a bare glyph, 04.11.2026),
@@ -112,10 +115,91 @@ function ReadOut({ value }: { value?: string | null }) {
   return <div className={cx('rp-readout', !v && 'report-meta-empty')}>{v || appConfig.copy.preflight.notRecorded}</div>
 }
 
+/** The words of one ContactRow (preflight copy). */
+type ContactCopy = { label: string; placeholder: string; clear: string; tel: string; telPlaceholder: string; telClear: string; call: string }
+
+/** A person on the Rapport — the Kontaktperson, the Verursacher: the name and its number as ONE
+ *  fact on one line, the call button once the number dials, and «Entfällt» while both halves are
+ *  empty. The parent owns the synced values and writes the blob; this only draws the row.
+ *  `step` marks it for the Abschluss guide (the Kontaktperson is a Mindestangabe, the Verursacher
+ *  is not). `syncName` / `syncTel` are the useSyncedField keys of the two halves. */
+function ContactRow({ step, syncName, syncTel, name, tel, none, canEdit, copy, onName, onTel, onNone }: {
+  step?: AbschlussStep
+  syncName: string
+  syncTel: string
+  name: string
+  tel: string
+  none: boolean | undefined
+  canEdit: boolean
+  copy: ContactCopy
+  onName: (v: string) => void
+  onTel: (v: string) => void
+  onNone: (on: boolean) => void
+}) {
+  const P = appConfig.copy.preflight
+  const call = telHref(tel) && (
+    <a className="ip-btn rz-call" href={telHref(tel)} aria-label={copy.call} title={copy.call}>
+      <Icon id="phone" />
+    </a>
+  )
+  return (
+    // ⚠️ A <div>, not a <label>: the row carries a BUTTON now, and a button inside a label steals
+    // its own tap for the input's focus. The input keeps its name through `aria-label`.
+    <div className="ip-field" data-step={step} data-sync={syncName}>
+      <span>{copy.label}</span>
+      {/* «Entfällt» — the third answer. A Fehlalarm in an empty Altersheim has nobody to name,
+          and «leer» and «gibt es nicht» are two different statements: without it the step stayed
+          open for ever and «Angaben fehlen noch» stood in front of every print. A trailing
+          affordance on the input line, not a checkbox elsewhere — both answers are equally near. */}
+      {none ? (
+        <div className="rz-none">
+          {/* dashed, never a tick: ANSWERED «nicht vorhanden» rather than filled in */}
+          <span className="rz-none-val">{P.entfaellt}</span>
+          {canEdit && <button type="button" className="ip-btn" onClick={() => onNone(false)}>{P.entfaelltUndo}</button>}
+        </div>
+      ) : !canEdit ? (
+        // the name and the number as one read-out, and the call stays (owner, 22.10.2026: a viewer
+        // keeps the Kontaktperson's working `tel:`)
+        <div className="rz-none">
+          <ReadOut value={[name.trim(), tel.trim()].filter(Boolean).join(' · ')} />
+          {call}
+        </div>
+      ) : (
+        <div className="rz-none rz-kontakt">
+          {/* ✕: the Rapport is filled in after the fact and corrected as the picture settles — a
+              name written down from a first guess is normal here. */}
+          <ClearableInput value={name} placeholder={copy.placeholder} aria-label={copy.label} clearLabel={copy.clear}
+            onChange={(raw) => onName(stripUnprintable(raw))} />
+          {/* The number beside the name, because it is ONE fact — and the reason it is recorded at
+              all: the callback in the Nachbearbeitung. Its own data-sync marker, or a value
+              arriving from the iPad would overwrite mid-typing. */}
+          <div className="rz-kontakt-tel" data-sync={syncTel}>
+            <ClearableInput value={tel} placeholder={copy.telPlaceholder} aria-label={copy.tel} clearLabel={copy.telClear}
+              inputMode="tel" autoComplete="off"
+              onChange={(raw) => onTel(stripUnprintable(raw))} />
+            {call}
+          </div>
+          {/* only while BOTH halves are empty (30.08.): «Entfällt» beside a typed name contradicted
+              it — the tap would silently wipe real content. Once something is typed, the ✕ is the
+              way back to the empty state. */}
+          {!name.trim() && !tel.trim() && (
+            <button type="button" className="ip-btn" onClick={() => onNone(true)}>{P.entfaellt}</button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** A dispatch fact the Rapport needs and the Einsatzdaten do not hold yet – Stichwort, Ort,
  *  Alarmierung (owner pick C1, 05.11.2026): «Nicht erfasst» in the head chip's warning ink with
  *  its ⚠, so the gap shows where it stands, not only through «4 offen». Optional facts (the
  *  Alarmmeldung, which nobody writing is the common case) stay on faint ink. */
+/** The dispatch text this device last read per Einsatz id — what ReportPreflight shows while a
+ *  new read fails (Astra hunt kp-front-6). Per page load; the text is the server's, never edited
+ *  here, so a stale copy is at worst the message before an Einsatzdaten correction. */
+const lastDispatchText = new Map<string, string>()
+
 function MissingFact() {
   return <span className="report-meta-missing"><Icon id="warn" />{appConfig.copy.preflight.notRecorded}</span>
 }
@@ -127,14 +211,18 @@ function MissingFact() {
  * confirm (lib/abschlussOpen). A row JUMPS to the thing it names, a full 44px row, and that is all
  * it does (owner, 11.11.2026: «just open the position» – the one-tap answers are gone).
  */
-function ControlOpenList({ missing, onGo }: {
+function ControlOpenList({ missing, onGo, alarm }: {
   missing: AbschlussStep[]
   onGo: (step: AbschlussStep) => void
+  /** the failed Alarmmeldung read (ReportPreflight · alarmOpen): first row, its tap is the retry */
+  alarm?: () => void
 }) {
   const rows = abschlussOpenItems(missing.map((step) => ({ kind: 'step' as const, step })), { step: onGo })
+  const P = appConfig.copy.preflight
   // THE list row in its rail density (ListRow, LISTS.8): the label and the › of a row that goes
   return (
     <ListCard look="rail">
+      {alarm && <ListRow key="alarm" title={P.alarmNotLoaded} sub={P.alarmReload} onClick={alarm} />}
       {rows.map((it, i) => <ListRow key={missing[i]} title={it.label} onClick={it.onClick} />)}
     </ListCard>
   )
@@ -175,34 +263,8 @@ function RpStrip({ lead, count, title, icon, done = false, busy = false, onGo, o
   )
 }
 
-/** The Rapport of a closed Einsatz (owner, 12.11.2026): read-only until «Wieder öffnen», and it
- *  says so where the hand looks for the fields – with the reopen right beside it for a session
- *  that may. The reopen runs while the strip stays up (the confirm is upstream, as on the Einsatz
- *  card's closed fold); a success flips the workspace live and the strip goes with `closed`. */
-function ClosedStrip({ onReopen }: { onReopen?: () => Promise<ReactivateResult> }) {
-  const C = appConfig.copy.archived
-  const [busy, setBusy] = useState(false)
-  const alive = useRef(true)
-  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  const reopen = () => {
-    if (!onReopen || busy) return
-    setBusy(true)
-    // a failure is said by the caller's own toast; a cancelled confirm leaves the strip as it was
-    void onReopen().catch(() => {}).finally(() => { if (alive.current) setBusy(false) })
-  }
-  return (
-    <div className="rp-band rp-band-open rp-band-closed" role="note">
-      <Icon id="lock" className="rp-band-wait" />
-      <span className="rp-band-txt">{onReopen ? C.rapportClosedHint : C.rapportClosedViewOnly}</span>
-      {onReopen && (
-        <Button disabled={busy} aria-busy={busy || undefined} icon={busy ? <ShellLoader /> : undefined} onClick={reopen}>{busy ? C.reopening : C.reactivate}</Button>
-      )}
-    </div>
-  )
-}
-
 export function ReportPreflight({
-  incident, reportMeta, personnel = [], presentIds = NO_IDS, onRolePicked, onAddGuest, events, annotatedPlanCount, truppCount, attendanceCount, mittelCount, mittel = [], mapContentCount = 1, pendingMediaCount = 0, attendance = {}, trupps = [], contactIntervalMin, contactGraceSec, checklists, plans = [], scene, board, building, captureUsage, canEdit: canEditIn = true, canShare = canEditIn, attachments = [], onAddAttachments, onCaptionAttachment, onRemoveAttachment, onSaveMeta, onEditDispatch, onOpenAnwesenheit, onOpenMittel, onResolveConflict, onComplete, onFixTranscripts,
+  incident, reportMeta, personnel = [], presentIds = NO_IDS, onRolePicked, onAddGuest, events, annotatedPlanCount, truppCount, attendanceCount, mittelCount, mittel = [], mapContentCount = 1, pendingMediaCount = 0, attendance = {}, trupps = [], contactIntervalMin, contactGraceSec, checklists, plans = [], scene, board, building, captureUsage, canEdit: canEditIn = true, canShare = canEditIn, attachments = [], onAddAttachments, onCaptionAttachment, onRemoveAttachment, onSaveMeta, onEditDispatch, onOpenAnwesenheit, onOpenMittel, onResolveConflict, onComplete, onFixTranscripts, onShowEntry,
   closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign,
 }: {
   incident: IncidentMeta
@@ -254,6 +316,9 @@ export function ReportPreflight({
     /** the map's Beschriftungen setting — the printed Kroki carries the same labels the
      *  screen it was framed on did (an Einsatzleiter symbol prints its name) */
     captionMode?: CaptionMode
+    /** the entities / drawings are a Wiedergabe's past, not this device's Stand – the GeoJSON
+     *  row stays off: its file says «Stand dieses Geräts» */
+    replay?: boolean
   }
   /** what every sheet DRAWS — its own annos plus the Karte's objects projected onto it
    *  (lib/useObjectStore · board). Server-rendered as the annotated Objektplan pages. */
@@ -301,6 +366,8 @@ export function ReportPreflight({
   onComplete?: () => Promise<boolean>
   /** jump to the Verlauf to fill the still-missing audio transcripts */
   onFixTranscripts?: () => void
+  /** open the Verlauf on that row – a Verlauf photo listed under «Beilagen › Fotos» */
+  onShowEntry?: (rowId: string) => void
   /** the Einsatz is closed: the form is read-only (owner, 12.11.2026). Signing does not care
    *  (owner, 14.11.2026): a signature holds, open or closed, while the signed part is unchanged */
   closed?: boolean
@@ -343,9 +410,10 @@ export function ReportPreflight({
     return stack && building ? usedStackFloors(building, board?.[stack.id] ?? []).length : 0
   }, [plans, building, board])
   // The Auswertung names its phase bands after the checklist phases: the templates are already
-  // warm (IncidentWorkspace loads them when the Einsatz opens), so this resolves at once. Until
-  // it does — or offline with nothing cached — the PDF simply carries no phase lane.
-  const [checklistTemplates, setChecklistTemplates] = useState<ChecklistTemplate[]>([])
+  // warm (IncidentWorkspace loads them when the Einsatz opens), so the first render has them
+  // (warmTemplatesNow). Until they land — or offline with nothing cached — the PDF simply carries
+  // no phase lane.
+  const [checklistTemplates, setChecklistTemplates] = useState<ChecklistTemplate[]>(() => warmTemplatesNow() ?? [])
   useEffect(() => {
     if (!checklists) return
     let alive = true
@@ -464,7 +532,11 @@ export function ReportPreflight({
   const { proof, checking } = useAuditProof(incident.id)
   // the alarm text auto-fills from the incident's dispatch text when none was typed in the
   // Einsatzdaten panel — display + print fallback only, never persisted into the report blob.
-  const [alarmFallback, setAlarmFallback] = useState('')
+  // Seeded from the last text this device read for the Einsatz (lastDispatchText), so the sheet
+  // opened again during an outage keeps the message; `alarmLoad` says whether the read failed.
+  const [alarmFallback, setAlarmFallback] = useState(() => lastDispatchText.get(incident.id) ?? '')
+  const [alarmLoad, setAlarmLoad] = useState<'loading' | 'ok' | 'failed'>(() => (lastDispatchText.has(incident.id) ? 'ok' : 'loading'))
+  const [alarmTry, setAlarmTry] = useState(0)
 
   // Rapportangaben = the after-arrival fields, edited inline here. Every change is persisted
   // live (see persist) so nothing is lost if the sheet is closed — and every field follows the
@@ -473,9 +545,12 @@ export function ReportPreflight({
   const [summary, setSummary, summaryDirty] = useSyncedField('summary', remote.summary, normText, blurTick)
   const [kontaktperson, setKontaktperson, kontaktpersonDirty] = useSyncedField('kontaktperson', remote.kontaktperson, normText, blurTick)
   const [kontaktTel, setKontaktTel, kontaktTelDirty] = useSyncedField('kontaktTel', remote.kontaktTel, normText, blurTick)
+  const [verursacher, setVerursacher, verursacherDirty] = useSyncedField('verursacher', remote.verursacher, normText, blurTick)
+  const [verursacherTel, setVerursacherTel, verursacherTelDirty] = useSyncedField('verursacherTel', remote.verursacherTel, normText, blurTick)
   // Seeded from the Kroki when the Rapport has none of its own: the EL was already named on the
   // map (Einsatzleiter glyph / KP Front), so typing it a second time is pure duplication. A
-  // pre-fill only — the picker stays editable and the typed value wins from then on.
+  // pre-fill only — SHOWN, not stored (see «writes nothing» below); the picker stays editable
+  // and the typed value wins from then on.
   const [einsatzleiter, setEinsatzleiter, einsatzleiterDirty] = useSyncedField('einsatzleiter', remote.einsatzleiter, normText, blurTick)
   const [endedAt, setEndedAt, endedAtDirty] = useSyncedField('endedAt', remote.endedAt, normIso, blurTick)
   const [ausgerueckt, setAusgerueckt, ausgeruecktDirty] = useSyncedField('ausgerueckt', remote.ausgerueckt, normIso, blurTick)
@@ -523,11 +598,34 @@ export function ReportPreflight({
   useEffect(() => {
     if (reportMeta.alarmText) return
     let alive = true
-    getIncident(incident.id)
-      .then((full) => { if (alive && full.text) setAlarmFallback(full.text) })
-      .catch(() => {})
+    // without the workspace blob: only `text` is read here (Astra hunt kp-front-6)
+    getIncidentMeta(incident.id)
+      .then((full) => {
+        if (!alive) return
+        lastDispatchText.set(incident.id, full.text ?? '')
+        setAlarmFallback(full.text ?? '')
+        setAlarmLoad('ok')
+      })
+      // ⚠️ A failed read is NOT «Nicht erfasst» (Astra hunt kp-front-6, 12.12.2026): that is the
+      // answer to a read that worked and found no message. The last text read stays shown.
+      .catch(() => { if (alive) setAlarmLoad('failed') })
     return () => { alive = false }
-  }, [incident.id, reportMeta.alarmText])
+  }, [incident.id, reportMeta.alarmText, alarmTry])
+  // a retry keeps its control on screen until the answer is in (Sol r2 S2): a keyboard user stays
+  // on it, and a second press while it runs does nothing
+  const retryAlarm = () => { if (alarmLoad === 'loading') return; setAlarmLoad('loading'); setAlarmTry((n) => n + 1) }
+  /** where the Alarmmeldung read stands: a saved Alarmmeldung needs no read (Sol r2 S3 – one holding
+   *  only an Ausrückeordnung said nothing at all) */
+  const alarmState = reportMeta.alarmText ? 'ok' : alarmLoad
+  const alarmRetrying = alarmState === 'loading' && alarmTry > 0
+  /** The failed read is one more «noch offen» on THIS Rapport (mock pick kpf-09 C, 13.12.2026;
+   *  owner: «just like a required field»): the chip counts it, its list names it with «Erneut
+   *  laden», the print's ask lists it, and the head does not say «alle Angaben erfasst». Not an
+   *  AbschlussStep: the workspace's doors (badge, Abschluss) never made this read and cannot know.
+   *  ⚠️ The PDF has no Alarmmeldung field (backend report/compose.py), so nothing is written into
+   *  the draft for it – the pick's «nicht geladen» on the paper had no field to fill (Sol r1 S1).
+   *  A retry stays open until it is answered: «alle Angaben erfasst» waits for a good read (Sol r3 S1). */
+  const alarmOpen = alarmState === 'failed' || alarmRetrying
 
   // Header «Ausgerückt» is DERIVED (first physical departure) once any per-vehicle time
   // exists; the manual field stays authoritative only while there is no vehicle data.
@@ -535,7 +633,7 @@ export function ReportPreflight({
 
   const rueckIso = rueckAt || undefined
   const form: ReportForm = {
-    summary, kontaktperson, kontaktTel, einsatzleiter, endedAt, ausgerueckt, remarks, lehren,
+    summary, kontaktperson, kontaktTel, verursacher, verursacherTel, einsatzleiter, endedAt, ausgerueckt, remarks, lehren,
     gruppen, fahrzeuge, geretteteP, geretteteT, rueckName, rueckAt,
   }
   /** The form AS IT STANDS ON SCREEN (reportForm · formToMeta), for everything that reads the
@@ -549,17 +647,19 @@ export function ReportPreflight({
    */
   const dirtyMeta = (): Partial<ReportMeta> => ({
     ...dirtyFormMeta(form, remote, {
-      summary: summaryDirty, kontaktperson: kontaktpersonDirty, kontaktTel: kontaktTelDirty,
-      einsatzleiter: einsatzleiterDirty, endedAt: endedAtDirty, ausgerueckt: ausgeruecktDirty,
-      remarks: remarksDirty, lehren: lehrenDirty, gruppen: gruppenDirty, fahrzeuge: fahrzeugeDirty,
-      geretteteP: gerettetePDirty, geretteteT: geretteteTDirty, rueckName: rueckNameDirty, rueckAt: rueckAtDirty,
+      summary: summaryDirty(), kontaktperson: kontaktpersonDirty(), kontaktTel: kontaktTelDirty(),
+      verursacher: verursacherDirty(), verursacherTel: verursacherTelDirty(),
+      einsatzleiter: einsatzleiterDirty(), endedAt: endedAtDirty(), ausgerueckt: ausgeruecktDirty(),
+      remarks: remarksDirty(), lehren: lehrenDirty(), gruppen: gruppenDirty(), fahrzeuge: fahrzeugeDirty(),
+      geretteteP: gerettetePDirty(), geretteteT: geretteteTDirty(), rueckName: rueckNameDirty(), rueckAt: rueckAtDirty(),
     }),
-    ...(partnersDirty ? partnersMeta(partners) : {}),
+    ...(partnersDirty() ? partnersMeta(partners) : {}),
   })
 
   // The freshest blob this surface has seen, for the writes that do NOT happen inside the event
-  // that triggered them (see persist, stampReportMade). Updated in an effect rather than during
-  // render — a ref written while rendering is the pattern the immutability lint objects to.
+  // that triggered them (see persist, useReportOutput · stampReportMade). Updated in an effect
+  // rather than during render — a ref written while rendering is the pattern the immutability lint
+  // objects to.
   const metaRef = useRef(reportMeta)
   useEffect(() => { metaRef.current = reportMeta })
 
@@ -581,34 +681,14 @@ export function ReportPreflight({
     return onSaveMeta(next)
   }
 
-  // Commit the Kroki-seeded Einsatzleiter to the blob once, so the Abschluss-Checkliste and a
-  // rapport printed from another device see the same name this field shows — a value that only
-  // lives in local state would leave the checklist nagging about an Einsatzleiter that is on
-  // screen. Fills a BLANK field only, never overwrites, and only while the sheet is mounted.
-  const seededEinsatzleiter = useRef(false)
-  useEffect(() => {
-    if (seededEinsatzleiter.current || reportMeta.einsatzleiter?.trim() || !einsatzleiter.trim()) return
-    seededEinsatzleiter.current = true
-    persist({ einsatzleiter: einsatzleiter.trim() })
-    // `persist` is re-created every render (it closes over the live field state); depending on it
-    // would re-run this on every keystroke — the ref guard is what makes it once-only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reportMeta.einsatzleiter, einsatzleiter])
-
-  // …and put that Einsatzleiter on the ANWESENHEIT, once.
-  //
-  // ⚠️ The EL is the one person a rapport names on its front page — and until 10.08. that name
-  // was only ever a string on `reportMeta` (or on the Kroki symbol it was seeded from). Nothing
-  // guaranteed a matching Anwesenheits-Zeile, so an Einsatz could be led by somebody who
-  // appeared on NO list: not on the Anwesenheit, not in the Trupp picker's «schon: Einsatzleiter»
-  // hint, and not on the printed Personalblatt — which is also the Soldblatt. The interactive
-  // pick already writes it (onRolePicked · lib/roleAssignment); this covers every other route a
-  // name arrives by (seeded data, a sync from another device, the symbol).
-  //
-  // Only when the name RESOLVES to a roster row. A name that arrives this way was NOT typed
-  // here — it comes from seeded data, another device's sync or the Kroki symbol — and minting a
-  // Gast for one would put people on the Soldblatt that nobody recorded on this screen. Typing a
-  // name into the picker itself is the deliberate act, and that path files a Gast (onAddGuest).
+  // ⚠️ OPENING THE RAPPORT WRITES NOTHING (owner, sign-off of UX journeys, 25.11.2026 – «Opening
+  // is read-only»). Until then two effects wrote on the first look: the Kroki's Einsatzleiter into
+  // the blob (with a «Rapportangaben: Einsatzleiter …» Verlauf row at a minute nobody typed – owner
+  // pick B3·15 had only muted the row) and that person onto the Anwesenheit. Both went. The Kroki's
+  // name is SHOWN in the field (reportForm · remoteForm) and printed, the checklist counts it
+  // (useAbschluss · shownEinsatzleiter), and it is stored when somebody saves it: a pick or a typed
+  // name in the field, the EL's signature (both also file the Anwesenheit), or the close (which
+  // files the Anwesenheit too – useAbschluss · fileEinsatzleiterAtClose, owner, 26.11.2026).
   /** person id → the job they already hold, off their Anwesenheits-Bemerkung — shown on every
    *  option of the two person pickers below (lib/roleAssignment writes these notes). Same shape
    *  the Atemschutz board's pickers use; a roster that reads differently depending on which
@@ -621,17 +701,6 @@ export function ReportPreflight({
     ),
     [attendance],
   )
-  const linkedEinsatzleiter = useRef(false)
-  useEffect(() => {
-    if (linkedEinsatzleiter.current || !onRolePicked) return
-    const name = (reportMeta.einsatzleiter ?? einsatzleiter).trim()
-    if (!name) return
-    const p = personnel.find((x) => x.displayName.trim().toLowerCase() === name.toLowerCase())
-    if (!p || attendance[p.id]) return
-    linkedEinsatzleiter.current = true
-    onRolePicked(p.id, 'el', appConfig.copy.anwesenheit.roleEinsatzleiter)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount, guarded by the ref
-  }, [reportMeta.einsatzleiter, einsatzleiter, personnel, attendance])
 
   const meta: ReportMeta = {
     ...reportMeta,
@@ -642,6 +711,15 @@ export function ReportPreflight({
   }
   const alarm = parseAlarmText(meta.alarmText)
   const alarmiert = meta.alarmiertAt
+  // The Verlauf's photos, as the Einsatzjournal prints them (lib/report · journalPhotos, one entry per
+  // picture). «Beilagen › Fotos» lists and counts them as their own read-only group (owner pick UX
+  // journeys B3·13, 25.11.2026): it said «keine» while the PDF carried the photo, and both walkers
+  // took it a second time. They stay the Verlauf's – the group says «Verlauf», never «Beilage»
+  // (glossary, 17.11.2026) – and the PDF does not change.
+  const verlaufPhotos = useMemo(() => journalPhotos(events), [events])
+  const photoCount = attachments.length + verlaufPhotos.length
+  // the paper predates the Nachtrag of this reopened Einsatz (lib/reportNachtrag, UX pick B3·18)
+  const paperOld = useMemo(() => reportBeforeNachtrag(reportMeta.reportMadeAt, events), [reportMeta.reportMadeAt, events])
   // Plausibility of the three clocks, as a HINT under the field that is wrong. Never a block:
   // printing must not depend on what somebody typed, and an Einsatz over midnight is normal.
   //
@@ -709,18 +787,20 @@ export function ReportPreflight({
   }
   // The ONE argument list both the PDF and the signature scope are built from — so «what is
   // signed» is «what prints», field for field.
-  const pdfArgs = (draft: ReportDraft) => ({
+  const liveSigs = useMemo(() => activeSignatures(reportSignatures), [reportSignatures])
+  // the roster a signature froze, on a closed Einsatz (lib/reportSignature · signedRoster)
+  const roster = useMemo(() => signedRoster(liveSigs, closed,
+    personnel.filter((p) => p.active).map((p) => ({ id: p.id, name: p.displayName }))), [liveSigs, closed, personnel])
+  // ⚠️ No `vocab` here: only the paper's Journal reads it (paperOf), and the signed part is
+  // rebuilt on every render of a signed Rapport — the vocabulary was built for it each time.
+  const pdfArgs = (draft: ReportDraft): DirectReportArgs => ({
     incident, draft, trupps, contactIntervalMin, contactGraceSec, attendance, events, plans, mittel, attachments, scene: effScene, board, building, checklists, checklistTemplates,
-    // the printed journal marks the same terms the app marks (lib/journalLinks) — the Trupps
-    // included, or the paper would mark every name in a row except the crew it is about
-    vocab: journalVocabulary(personnel, attendance, undefined, trupps),
-    roster: personnel.filter((p) => p.active).map((p) => ({ id: p.id, name: p.displayName })),
+    roster,
   })
   // ── Unterschriften (15.10.2026) ──────────────────────────────────────────────────────────
   // The signed part as it stands in THIS render, from the very arguments the PDF is built from –
   // only while a signature exists, the one time there is anything to check (signing hashes for
   // itself, doSign). useSignatureLock hashes it whenever it changes.
-  const liveSigs = useMemo(() => activeSignatures(reportSignatures), [reportSignatures])
   const hasSigs = SIGNATURE_ROLES.some((r) => liveSigs[r])
   const signedPart = hasSigs ? signedPartOf(pdfArgs(buildDraft())) : ''
   const { sigState, anyValid, signedLock } = useSignatureLock(liveSigs, signedPart, closed)
@@ -730,8 +810,8 @@ export function ReportPreflight({
   /** this session signs the Rapport (not a viewer, a link, an archived view) – open or closed */
   const maySign = canEditIn && !!onSign
   const kdtDefault = getDeploymentConfig().identity?.kommandant ?? ''
-  // «Ort» of «Ort, Datum»: the station's town — without the postcode the setting may carry
-  const signPlace = (getDeploymentConfig().map?.geocoder?.defaultLocality ?? '').replace(/^\d{4,5}\s+/, '').trim()
+  // «Ort» of «Ort, Datum»: the station's town (reportPdfDirect · signPlace)
+  const place = signPlace()
   const doSign = async ({ role, slot, strokes }: SignSubmit): Promise<boolean> => {
     if (!onSign) return false
     try {
@@ -749,89 +829,33 @@ export function ReportPreflight({
       const scope = await sha256Hex(signedPartOf(pdfArgs({ ...buildDraft(), meta: m })))
       onSign({
         id: newId('sig'), role, name: slot.name, ...(slot.personId ? { personId: slot.personId } : {}),
-        ...(signPlace ? { place: signPlace } : {}), at: serverNowIso(), scope, strokes,
+        ...(place ? { place } : {}), at: serverNowIso(), scope, strokes, roster,
       })
       return true
     } catch {
-      toast(appConfig.copy.signature.failed, { icon: 'warn', tone: 'warn' })
+      toast(appConfig.copy.signature.failed, { icon: 'warn', tone: 'fail' })
       return false
     }
-  }
-  const [pdfBusy, setPdfBusy] = useState(false)
-  /** A rapport has just been produced (PDF in hand, or a print job on its way to the station
-   *  printer). The blob remembers WHEN, so the Rapport can tell whoever opens it next that the
-   *  paper already exists — on this device or on any other.
-   *  ⚠️ NOT through `persist`: this write lands SECONDS after the press that started it (a
-   *  server-rendered PDF takes a moment), and `persist` merges the form state of the render it
-   *  was created in — a Kurzbericht typed while the PDF was rendering would be overwritten with
-   *  the text it had when the button was hit. `metaRef` is the freshest blob instead, and every
-   *  field on this surface already persists itself on change, so there is nothing else to carry
-   *  — except `also`, the framing written by the same click (see startOutput). */
-  const stampReportMade = (also: Partial<ReportMeta>) =>
-    canRecord && onSaveMeta({ ...metaRef.current, ...also, reportMadeAt: new Date().toISOString() })
-  /** A job has been handed to the station relay and is not printed yet. Recorded on the blob,
-   *  not just in the toast: «in der Warteschlange» is a STATE and a toast is an event, and the
-   *  poll behind the toast gives up after 90 s. Whoever opens the Rapport next — after a reload,
-   *  on another device — has to see that a print is still outstanding. */
-  const holdPrintJob = (id: string, also: Partial<ReportMeta>) =>
-    canRecord && onSaveMeta({ ...metaRef.current, ...also, printJob: { id, at: new Date().toISOString() } })
-  /** Jobs already settled on THIS surface — the double-settle guard. The toast's `onSettled`
-   *  and this surface's own 15 s poll can both answer for the same job within one render, and
-   *  `metaRef` only catches up on the NEXT render — so without this, the second settler saw the
-   *  job still on the blob and wrote again, re-stamping `reportMadeAt` seconds later. A plain
-   *  synchronous Set: the first settle claims the id before any side effect, the second no-ops. */
-  const settledJobsRef = useRef(new Set<string>())
-  /** The job left the queue. `done` is the ONLY status that earns the «Rapport erstellt» stamp —
-   *  a failed or a cancelled job simply stops being outstanding, and `gone` (the relay no longer
-   *  knows the job — swept after 7 days) clears WITHOUT stamping: the outcome is unknown, and a
-   *  stamp would claim paper that may never have existed.
-   *  ⚠️ ONE write for both halves: `metaRef` only catches up on the next render, so stamping and
-   *  then clearing would merge the clear onto the blob as it was BEFORE the stamp.
-   *  ⚠️ Settles the NAMED job only: a settle that arrives late (the toast poll of a previous
-   *  job) must not clear a newer job that has since been queued. */
-  const settlePrintJob = (jobId: string, status: PrintJobStatus | 'gone') => {
-    if (!canRecord || metaRef.current.printJob?.id !== jobId || settledJobsRef.current.has(jobId)) return
-    settledJobsRef.current.add(jobId)
-    onSaveMeta({
-      ...metaRef.current,
-      ...(status === 'done' ? { reportMadeAt: new Date().toISOString() } : {}),
-      printJob: undefined,
-    })
   }
   /** The one step left after the paper exists, offered beside the fact rather than demanded:
    *  the Einsatz is still open, and nobody archives one unless they know they have to.
    *  ⚠️ `undefined` while ANY Mindestangabe is missing — printing a half-filled sheet to finish
    *  by hand, or a Zwischenausdruck taken mid-Einsatz, must never suggest closing the Einsatz.
-   *  Same condition the Band under the head uses, so the two can't disagree. */
+   *  Same condition the Band under the head uses, so the two can't disagree – the failed
+   *  Alarmmeldung read (alarmOpen) included. */
   const completeOffer = (): ToastAction | undefined =>
-    onComplete && !missing.length ? { label: A.complete, onClick: () => void complete() } : undefined
-  // ONE button (decided 2026-07-18): the server composes the complete rapport — map
-  // render included (app/kroki.py) — from pure data. No Druckansicht detour anymore.
-  // `also`: the Kroki framing and the sheet's answers of the same click (startOutput) – on the
-  // paper, and on the stamp that follows it
-  const downloadPdf = async (also: Partial<ReportMeta> = {}) => {
+    onComplete && !missing.length && !alarmOpen ? { label: A.complete, onClick: () => void complete() } : undefined
+  // The paper of one press, for the PDF and the printer alike (useReportOutput). The draft is
+  // built at the press; the arguments and the signatures settle in the promise.
+  const paperOf = (also: Partial<ReportMeta>): Promise<DirectReportArgs> => {
     const draft = buildDraft(also)
-    setPdfBusy(true)
-    try {
-      await downloadDirectReportPdf({ ...pdfArgs(draft), signatures: await signaturesFor(draft) })
-      // The PDF is the proof; the next step («Einsatz abschliessen») is the green head tile, which
-      // `reportMadeAt` turns on once nothing is open. No toast beside it (owner #31, 30.10.2026).
-      stampReportMade(also)
-    } catch {
-      toast(appConfig.copy.report.pdfFailed, { icon: 'warn', tone: 'warn' })
-    } finally {
-      setPdfBusy(false)
-    }
+    // the printed journal marks the same terms the app marks (lib/journalLinks) — the Trupps
+    // included, or the paper would mark every name in a row except the crew it is about
+    const vocab = journalVocabulary(personnel, attendance, undefined, trupps)
+    return (async () => ({ ...pdfArgs(draft), vocab, signatures: await signaturesFor(draft) }))()
   }
-  // Station print relay: hidden unless the deployment runs one (fail-closed backend);
-  // the dot mirrors the agent heartbeat, undo cancels while the job is still queued.
-  const [printStatus, setPrintStatus] = useState<PrintRelayStatus | null>(null)
-  const [printBusy, setPrintBusy] = useState(false)
-  useEffect(() => {
-    let alive = true
-    void fetchPrintStatus(editorPrintTransport()).then((s) => { if (alive) setPrintStatus(s) })
-    return () => { alive = false }
-  }, [])
+  const { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, sendToPrinter, checkPrintJob, dropPrintJob } =
+    useReportOutput({ incidentId: incident.id, meta: reportMeta, metaRef, canRecord, onSaveMeta, paper: paperOf, completeOffer })
   // Opening this surface is a strong «about to print» signal: once we know the relay is
   // available and the report carries a Kroki, warm the server's map-tile cache so the real
   // enqueue render is near-instant. Fire once, best-effort — reframes reuse overlapping tiles.
@@ -841,132 +865,13 @@ export function ReportPreflight({
     if (warmedRef.current || !printStatus?.available || !options.kroki || mapContentCount === 0 || !scene) return
     warmedRef.current = true
     // Best-effort and never surfaced: a payload that will not build costs the warm-up, never
-    // the surface. Only the Kroki matters to the warm-up, so the plain build is enough here.
+    // the surface. Only the Kroki matters to the warm-up, so it builds nothing else (krokiWarmupOf).
     try {
-      void prewarmPrint(editorPrintTransport(), incident.id, buildDirectReportPayload(pdfArgs(buildDraft())))
+      void prewarmPrint(editorPrintTransport(), incident.id, krokiWarmupOf(pdfArgs(buildDraft())))
     } catch { /* the real print builds again and reports its own failure */ }
   })
   useEffect(() => { warmTiles() }, [printStatus?.available, options.kroki, mapContentCount])
   const R = appConfig.copy.printRelay
-  const sendToPrinter = async (also: Partial<ReportMeta> = {}) => {
-    // ALWAYS confirm — «Ausdrucken» must never produce accidental paper; when the relay is
-    // offline the modal doubles as the store-and-forward warning. That one is now the TITLE and
-    // nothing else: «Stationsdrucker offline» is the whole statement, and the paragraph under it
-    // explaining that the job would be printed later was the sentence that made queuing sound
-    // like printing.
-    const ok = printStatus?.online
-      ? await confirmDialog({ title: R.confirmTitle, message: R.confirmMsg, confirmLabel: R.confirmBtn })
-      : await confirmDialog({ title: R.offlineConfirmTitle, message: '', confirmLabel: R.offlineConfirmBtn })
-    if (!ok) return
-    setPrintBusy(true)
-    try {
-      const t = editorPrintTransport()
-      // the SAME arguments the PDF download sends, signatures included — paper and PDF are one document
-      const draft = buildDraft(also)
-      const payload = await readyDirectReportPayload({ ...pdfArgs(draft), signatures: await signaturesFor(draft) })
-      const jobId = await enqueuePrint(t, incident.id, payload)
-      // ⚠️ NOT `stampReportMade`. EINGEREIHT IST NICHT GEDRUCKT: the stamp is the sole condition
-      // for the head's green «Einsatz abschliessen» (`closeReady`), and until
-      // 22.08. it was set the instant the job left this device — including straight after the
-      // dialog that had just said the printer was offline. So the app offered to close an Einsatz
-      // whose rapport existed on no sheet of paper anywhere. What is recorded here is the OPEN
-      // JOB; the stamp waits for the relay to say `done` (settlePrintJob).
-      holdPrintJob(jobId, also)
-      // …and the Abschluss offer rides the END of the job's own status chain, not a second toast
-      // beside it: the Einsatz is worth closing once the paper is out of the printer.
-      trackPrintJob(t, jobId, completeOffer(), {
-        relayOffline: !printStatus?.online,
-        onSettled: (status) => settlePrintJob(jobId, status),
-      })
-    } catch {
-      toast(R.failed, { icon: 'warn', tone: 'warn' })
-    } finally {
-      setPrintBusy(false)
-    }
-  }
-
-  // --- The print job that has NOT come out yet ------------------------------------------------
-  //
-  // `pollJobUntilDone` gives up after 90 s and its toast is gone from the screen long before
-  // that, and nothing ever read the job again — so a Rapport could sit for an hour claiming to
-  // have been printed while the relay had never come back. An unresolved job is a STATE: it
-  // lives on the blob, it shows under the head, and it is re-read for as long as this surface is
-  // open, across a reload and a change of device.
-  const pendingJob = reportMeta.printJob
-  const [jobBusy, setJobBusy] = useState(false)
-  // «Seit X min» must move. Computed from a bare Date.now() at render it froze at whatever
-  // minute the band appeared in (and read the clock during render, which the purity lint
-  // rightly flags) — a minute tick while a job is outstanding keeps the line honest. The
-  // interval only exists while the band does; an Einsatz without an open job pays nothing.
-  // No synchronous re-read when a job appears (the lint objects to setState in an effect
-  // body, and it is not needed): a just-queued job's negative span is clamped to «Seit 0 min»
-  // where the band renders it, which is the right sentence until the first tick.
-  const [jobNowMs, setJobNowMs] = useState(() => Date.now())
-  useEffect(() => {
-    if (!pendingJob) return
-    const iv = setInterval(() => setJobNowMs(Date.now()), 60_000)
-    return () => clearInterval(iv)
-  }, [pendingJob])
-  // keyed on the JOB, not on the writer: `settlePrintJob` is re-created every render, so the
-  // answer is handled in an effect event that always sees the current one
-  const onJobRead = useEffectEvent((jobId: string, s: Awaited<ReturnType<typeof fetchJobStatus>>) => {
-    // 'gone' = the relay no longer knows the job (swept after 7 days — the relay-was-down-a-
-    // week case). Waiting longer can never resolve it, so stop showing it as open and say so
-    // honestly: the outcome is unknown, no «Rapport erstellt» stamp.
-    if (s === 'gone') { settlePrintJob(jobId, 'gone'); toast(R.jobGone, { icon: 'warn', tone: 'warn' }); return }
-    // null = the relay is unreachable right now, which says nothing about the job — keep it.
-    if (!s || s.status === 'queued' || s.status === 'printing') return
-    settlePrintJob(jobId, s.status)
-  })
-  const pendingJobId = pendingJob?.id
-  useEffect(() => {
-    if (!pendingJobId || !canRecord) return
-    let alive = true
-    const t = editorPrintTransport()
-    const read = async () => {
-      const s = await fetchJobStatus(t, pendingJobId)
-      if (alive) onJobRead(pendingJobId, s)
-    }
-    void read()
-    const iv = setInterval(() => void read(), 15_000)
-    return () => { alive = false; clearInterval(iv) }
-  }, [pendingJobId, canRecord])
-  /** «Prüfen»: ask the relay once, now, and say what came back — including «nothing», which is
-   *  its own answer and used to be indistinguishable from «still queued». */
-  const checkPrintJob = async () => {
-    const job = metaRef.current.printJob
-    if (!job) return
-    setJobBusy(true)
-    const s = await fetchJobStatus(editorPrintTransport(), job.id)
-    setJobBusy(false)
-    // «nicht mehr auffindbar» and «nicht erreichbar» are different answers: the first is about
-    // the JOB (it stopped existing — clear it, outcome unknown), the second about the network.
-    // every answer to «Prüfen» is ONE pill: pressing it again replaces the last answer
-    if (s === 'gone') { settlePrintJob(job.id, 'gone'); toast(R.jobGone, { icon: 'warn', tone: 'warn', kind: PRINT_CHECK }); return }
-    if (!s) { toast(R.jobUnreachable, { icon: 'warn', tone: 'warn', kind: PRINT_CHECK }); return }
-    if (s.status === 'done') { settlePrintJob(job.id, 'done'); toast(R.printed, { icon: 'check', tone: 'success', kind: PRINT_CHECK }); return }
-    if (s.status === 'failed') { settlePrintJob(job.id, 'failed'); toast(R.printFailed, { icon: 'warn', tone: 'warn', kind: PRINT_CHECK }); return }
-    if (s.status === 'cancelled') { settlePrintJob(job.id, 'cancelled'); toast(R.cancelled, { kind: PRINT_CHECK }); return }
-    // still under way: the neutral printer glyph, red is a failure's (FEEDBACK.11)
-    toast(s.status === 'printing' ? R.printing : R.queued, { icon: 'printer', kind: PRINT_CHECK })
-  }
-  /** Give up on a job that is still in the queue. Refused once the agent has claimed it — the
-   *  paper may already be moving, and the button says so rather than pretending. */
-  const dropPrintJob = async () => {
-    const job = metaRef.current.printJob
-    if (!job) return
-    setJobBusy(true)
-    const res = await cancelPrint(editorPrintTransport(), job.id)
-    setJobBusy(false)
-    // cancelled: the job row leaves – only a refusal is said
-    if (res === 'cancelled') { settlePrintJob(job.id, 'cancelled'); return }
-    // The three refusals mean three different things (see printRelay · CancelOutcome):
-    // «zu spät» only when the relay actually SAID the job is past cancelling — a network
-    // failure used to wear the same words, claiming knowledge nobody had.
-    if (res === 'gone') { settlePrintJob(job.id, 'gone'); toast(R.jobGone, { icon: 'warn', tone: 'warn' }); return }
-    if (res === 'unreachable') { toast(R.jobUnreachable, { icon: 'warn', tone: 'warn' }); return }
-    toast(R.undoTooLate, { icon: 'warn', tone: 'warn' })
-  }
 
   /** The ONE way an option changes — it also records the deviation, which is what outlives the
    *  hop to Anwesenheit/Mittel (see rapportKept). Set an option any other way and it is back to
@@ -988,7 +893,7 @@ export function ReportPreflight({
     // building is the version that gets filed, so the gap is said out loud once, by name,
     // before it goes. Same words the Abschluss confirm uses; the only difference is that this
     // one is a warning and that one is a decision.
-    if (missing.length) {
+    if (missing.length || alarmOpen) {
       /* The rows are the Abschluss confirm's (31.10.2026, lib/abschlussOpen · abschlussSheet): the
          same order, each row a jump to its field – the same jump the «noch offen» chip makes – and
          tapping one resolves the ask false: nothing prints while the operator is off filling it in.
@@ -997,12 +902,16 @@ export function ReportPreflight({
          Zwischenausdruck, the crew is the Tafel's business), the pending uploads because the
          operator is about to walk away (here the Kontrolle chip says them). Nor is the Einsatzende
          pre-filled with «jetzt» – the close writes that one; printing sets no end. */
-      const { items } = abschlussSheet(missing.map((step) => ({ kind: 'step' as const, step })), { step: guideTo })
+      const { items: stepItems } = abschlussSheet(missing.map((step) => ({ kind: 'step' as const, step })), { step: guideTo })
+      // the failed Alarmmeldung read leads (it stands first on the page); its tap is the retry
+      const items = alarmOpen ? [{ label: P.alarmNotLoaded, sub: P.alarmReload, onClick: retryAlarm }, ...stepItems] : stepItems
       const ok = await confirmDialog({
         title: P.exportIncompleteTitle,
         message: P.exportIncompleteLead,
         items,
-        note: P.exportIncompleteMsg,
+        // «the open fields stay empty, fill them in by hand» – a Mindestangabe's; the Alarmmeldung
+        // has no field on the paper
+        note: missing.length ? P.exportIncompleteMsg : undefined,
         confirmLabel: action === 'print' ? R.send : P.pdfFull,
         cancelLabel: appConfig.copy.cancel,
       })
@@ -1045,7 +954,7 @@ export function ReportPreflight({
   /** ⚠️ Through `metaRef`, not `persist` — the tick is offered again when the operator returns
    *  from the form, which is a moment later than the render the offer was built in. `persist`
    *  would merge THAT render's form state and undo whatever was typed since (same reason as
-   *  stampReportMade). Every field on this surface persists itself already. */
+   *  useReportOutput · stampReportMade). Every field on this surface persists itself already. */
   const setLinkDone = (id: string, done: boolean) => {
     if (!canEdit) return
     const next = { ...(metaRef.current.linksDone ?? {}) }
@@ -1072,7 +981,7 @@ export function ReportPreflight({
     // ⚠️ A blocked popup returns null, and saying «geöffnet» then offering to tick it off would
     // let the checklist record a form that never came up. Say what actually happened instead.
     if (!window.open(url, '_blank', 'noopener,noreferrer')) {
-      toast(fillTemplate(P.linksOpenFailed, { title: link.title }), { icon: 'warn', tone: 'warn' })
+      toast(fillTemplate(P.linksOpenFailed, { title: link.title }), { icon: 'warn', tone: 'fail' })
       return
     }
     // The app cannot see whether the form was submitted, so it asks — but only once the
@@ -1115,7 +1024,15 @@ export function ReportPreflight({
   const conflicts = useMemo(() => openConflicts(events), [events])
   // ONE builder with the workspace's doors (the badge, the chooser, the Abschluss) — lib/abschluss
   const facts: AbschlussFacts = abschlussFacts(meta, attendanceCount, mittelCount, conflicts.length, closed)
-  const rows = hoursRows(attendance, { alarmedAt: alarmiert ?? null, endedAt: meta.endedAt ?? null })
+  // memo: it walks every presence block, and the Rapport renders on every key of every field
+  // = `alarmiert` and `meta.endedAt`, read off their sources: the compiler cannot memo off `meta`
+  const hoursFrom = reportMeta.alarmiertAt ?? incident.started_at ?? null
+  const hoursTo = endedAt || null // reportForm · formToMeta
+  // …and the station's merge gap, which hoursRows reads from the config: a refresh that changes it
+  // after the Rapport opened must reach the rows, or the screen and the PDF disagree (review of #887)
+  const mergeGapMin = attendanceMergeGapMin()
+  const rows = useMemo(() => hoursRows(attendance, { alarmedAt: hoursFrom, endedAt: hoursTo, mergeGapMin }),
+    [attendance, hoursFrom, hoursTo, mergeGapMin])
   // People whose presence blocks cannot be turned into a duration — almost always a still-open
   // block borrowing an Einsatzende that lies BEFORE it. They fall out of BOTH Einsatzstunden
   // totals. It used to print on the paper as «N Person(en) ohne verwertbare Zeiten», a count of
@@ -1182,7 +1099,9 @@ export function ReportPreflight({
    * chips to var(--tap) was tried and reverted (four 44px pills take over the head, and once the
    * strip wraps the pads of two rows overlap); one control can be 44px, four in a strip cannot.
    * So the narrow form became the only form: «⚠ 4 noch offen» opens the list of doors. */
-  const openInControl = missing.length > 0
+  const openInControl = missing.length > 0 || alarmOpen
+  /** the chip's «n offen»: the Mindestangaben plus the failed Alarmmeldung read (alarmOpen) */
+  const openCount = missing.length + (alarmOpen ? 1 : 0)
 
   // «Einsatz abschliessen» is bookkeeping, not the artefact: it stamps report_done_at and
   // archives. The PDF is its own (primary) action — decoupled by decision 2026-07-08 after
@@ -1206,11 +1125,14 @@ export function ReportPreflight({
   // «4 offen», and an EL never learnt that closing was theirs. Before that moment the close is the
   // Einsatz ▾ menu's (WorkspaceTopBar). Off the LIVE form state: an Einsatzende typed a second ago
   // turns it on without a round trip, exactly as it clears the head's «n offen».
-  const closeReady = !!onComplete && !!meta.reportMadeAt && missing.length === 0
+  // ⚠️ A paper made before the Nachtrag of a reopened Einsatz is no paper here (owner pick UX
+  // journeys B3·18, 25.11.2026, lib/reportNachtrag): the band asks for the PDF again.
+  const paperCurrent = !!meta.reportMadeAt && !paperOld
+  const closeReady = !!onComplete && paperCurrent && openCount === 0
   // …and ONE step earlier (owner pick 15B, 28.10.2026): everything recorded, no PDF yet – the band
   // names the next step, «Einsatzrapport (PDF) erstellen». No «Später» on it (15x): it goes away by
   // itself once the PDF exists, and the head's green close takes over (`closeReady`).
-  const showReadyBand = !!onComplete && canEdit && !meta.reportMadeAt && missing.length === 0
+  const showReadyBand = !!onComplete && canEdit && !paperCurrent && openCount === 0
 
   // The guide strip (owner pick 14 «top strip», 28.10.2026). A jump from the «n offen» list (or
   // from the «Angaben fehlen noch» confirm) remembers WHERE it went; the strip under the head then
@@ -1227,7 +1149,12 @@ export function ReportPreflight({
   // then «Einsatzrapport (PDF)» → «PDF» — until it fits; the Kontrolle chip's words are never cut
   // (`data-fit-check`). It was a breakpoint (words above 1080px, icons below). Where even that does
   // not fit (a phone with something open) the head takes two rows: title + chip, then the actions.
-  const headRef = useRef<HTMLElement>(null)
+  // a phone held sideways: the head scrolls with the form (see `head` below). One ref per place:
+  // a move mounts a new head, and a new ref object is what moves the fit's observers onto it
+  const headInBody = useMediaQuery(PHONE_LANDSCAPE_QUERY)
+  const headTopRef = useRef<HTMLElement>(null)
+  const headBodyRef = useRef<HTMLElement>(null)
+  const headRef = headInBody ? headBodyRef : headTopRef
   usePageHeadFit(headRef, [
     missing.length, warnCount, checking, controlOk, closeReady, printStatus?.available, printStatus?.online,
     printBusy, pdfBusy,
@@ -1244,7 +1171,7 @@ export function ReportPreflight({
       personen: attendanceCount,
       positionen: mittelCount,
     },
-    placeDate: [signPlace, formatDateTime(serverNowIso()).split(' ')[0]].filter(Boolean).join(', '),
+    placeDate: signPlaceDate(serverNowIso()),
     onViewPdf: () => void downloadPdf(),
     onSign: doSign,
     personnel, presentIds, rolesById,
@@ -1252,6 +1179,276 @@ export function ReportPreflight({
     // open and no Einsatzende yet: the close would write one and void the signature – offer it here
     onSetEndNow: !closed && !endedAt ? () => { const iso = serverNowIso(); setEndedAt(iso); persist({ endedAt: iso }) } : undefined,
   }
+
+  // The head (title, «n offen», PDF/Drucken). A phone held sideways renders it INSIDE the scroller,
+  // so it scrolls away with the form instead of standing over a strip of it (owner's mock pick
+  // kpf-01 A, 13.12.2026: at 844×390 the head and the tabs left the form 0px).
+  const head = (
+    <header ref={headRef} className="rp-head">
+      <div className="rp-head-titles">
+        {/* the nav's own word for this page once the row runs out of everything else */}
+        {/* An Übung says so here too (ENT.9, 17.11.2026): the EL signed an Übung's Rapport on the
+            phone with no sign of it while the PDF printed «ÜBUNG». The one Übung tag, FIRST in
+            the line, so the title is what ellipsises and the word never is. */}
+        <h2 data-fold={RP_FOLD.title} title={P.title}
+          aria-label={incident.is_exercise ? `${P.title} · ${appConfig.copy.exerciseBadge}` : P.title}>
+          {incident.is_exercise && <span className="ip-badge ip-badge-exercise rp-head-exercise" aria-hidden="true">{appConfig.copy.exerciseBadge}</span>}
+          <span className="fold-long">{P.title}</span><span className="fold-short" aria-hidden="true">{appConfig.copy.modes.rapport}</span>
+        </h2>
+        {/* The verdict line under the title says only the GOOD news now: «alle Angaben
+            erfasst». What is still open is counted and listed by the Kontrolle chip in the
+            actions row (see `openInControl`), at every width — the chips that stood here are
+            gone (23.09.2026). The «n Personen · m Positionen» read-out that led this line went
+            on 19.09.2026. ⚠️ Not rendered EMPTY: an empty <p> still takes its margin. */}
+        {openCount === 0 && (
+          <p className="rp-head-sum" data-fit-check>
+            <span className="rp-head-done"><Icon id="check" />{P.headAllRecorded}</span>
+          </p>
+        )}
+      </div>
+      {/* The controls sit HERE, with the other surfaces' controls, and the readiness state
+          rides with them — that pairing is not decoration. A warning about the record (a
+          broken hash chain, an audio entry with no transcript, a photo still queued) has to
+          be read before the paper exists, so it has to be in the same glance as the button
+          that makes the paper. Putting the buttons up here and leaving the warnings at the
+          bottom of a scrolling form would be exactly the failure the never-behind-a-fold rule
+          prevents; they move together or not at all. */}
+      <div className="rp-head-actions">
+        {/* ⚠️ ONE amber chip (20.09.2026 on a narrow head, 23.09.2026 on every width). «n offen»
+            used to be a Menu of its own beside the Kontrolle chip – two warning triangles side
+            by side, each truncated to «⚠ 1…», and nothing to say which was which. What is still
+            open is the first block of the Kontrolle popover, and the chip names both counts in
+            their own words («4 noch offen · 1 Hinweis», lib/abschlussOpen · controlChipLabel). */}
+        {/* The chip appears ONLY when something is wrong. A green «Alles bereit» spent a
+            control on the most contested row of the surface to announce that nothing had
+            happened — and the line under the title already says whether the Angaben are
+            complete, so it was also the second place to look for the same answer. Worse, a
+            badge that is present and green on every ordinary Einsatz teaches the eye to skip
+            exactly the spot the warning will appear in.
+            Nothing actionable is lost: every state that needs a person is a warning, and a
+            warning still lands here, amber, counted, in the same glance as the button that
+            makes the paper. The Prüfnachweis read-out goes with it while it is intact —
+            the signed paper is the record (app/report · decision E), and «intact» is not
+            news. A BROKEN chain is, and that raises the chip.
+            Not rendered while checking either: a spinner that resolves to nothing a moment
+            later is a flicker on the row, and the check is the app's business, not the
+            operator's. */}
+        {/* The Kontrolle detail is a POPOVER on the chip that opens it, not a band across the
+            page: it is a handful of lines about the record, and a full-width slab pushed the form
+            down every time anything was amiss. Anchored to the chip, so «what is wrong» and «the
+            thing that told me» are the same object. A warning still reaches the operator without
+            it — the chip itself is amber and counts them.
+            Through overlays · Popover, like the print menu beside it — NOT hand-rolled absolute
+            positioning. The hand-rolled version anchored to the chip's own edge, and on a phone
+            the wrapped action row pushes that chip far enough right that a 358px panel opening
+            leftwards from it started at roughly x=−130: the names in the Einsatzstunden warning
+            were cut off the left of the screen, hard-clipped by the surface's `overflow: hidden`.
+            Portalled + collision-aware, the panel is clamped to the viewport instead of to the
+            chip, so no breakpoint has to guess which way it should open.
+            ⚠️ Not for a session that cannot edit the Rapport (`canEdit`, RBAC audit
+            22.10.2026; nor on a closed Einsatz, whose form is read-only): «4 noch offen» is the editor's to-do list, and on the Fahrer tablet it
+            was an amber alarm about work the driver can do nothing about. */}
+        {canEdit && ((!checking && !controlOk) || openInControl) && (
+          <Popover
+            open={controlOpen}
+            onOpenChange={setControlOpen}
+            popupClassName="rp-control"
+            ariaLabel={P.controlHead}
+            trigger={(
+              <button type="button" className={cx('rp-state', 'head-tile', 'amber')}
+                title={`${P.controlHead}: ${controlChipLabel(openCount, checking ? 0 : warnCount)}`}>
+                <Icon id="warn" />
+                {/* always in words («4 offen · 1 Hinweis») — no folded bare count (RP_FOLD) */}
+                <span className="rp-state-label" data-fit-check>{controlChipLabel(openCount, checking ? 0 : warnCount)}</span>
+              </button>
+            )}
+          >
+            {openInControl && (
+              <div className="rp-control-open">
+                <div className="rp-control-open-head">{P.controlOpenHead}</div>
+                <ControlOpenList missing={missing} onGo={(st) => { setControlOpen(false); guideTo(st) }}
+                  alarm={alarmOpen ? () => { setControlOpen(false); retryAlarm() } : undefined} />
+              </div>
+            )}
+            {missTx > 0 && (
+              <p className="form-warn form-warn-amber">
+                <Icon id="warn" /> <span className="form-warn-text">{fillTemplate(P.missingTranscripts, { n: missTx })}</span>
+                {onFixTranscripts && <button type="button" className="form-warn-act" onClick={onFixTranscripts}>{P.fixTranscripts}</button>}
+              </p>
+            )}
+            {pendingMediaCount > 0 && (
+              <p className="form-warn form-warn-amber">
+                <Icon id="warn" /> <span className="form-warn-text">{fillTemplate(P.pendingMedia, { n: pendingMediaCount })}</span>
+              </p>
+            )}
+            {/* names them and says WHY — a count of «ohne verwertbare Zeiten» was the version
+                that got printed and that nobody could do anything with. The fix is one tap
+                away, on the Anwesenheit these names come from. */}
+            {unresolvedNames.length > 0 && (
+              <p className="form-warn form-warn-amber">
+                {/* joined on «·», not on a comma: the names read «Müller Hans», so every
+                    name already contains a space, and a comma between them is a weaker
+                    break than the one inside each pair — the run scanned as one long
+                    smear of words. A middot outranks the space and the list falls apart
+                    into people again. */}
+                <Icon id="warn" /> <span className="form-warn-text">{fillTemplate(P.unresolvedHours, { names: unresolvedNames.join(' · ') })}</span>
+                {onOpenAnwesenheit && <button type="button" className="form-warn-act" onClick={onOpenAnwesenheit}>{A.steps.anwesenheit}</button>}
+              </p>
+            )}
+            {/* only a BROKEN chain is said here (EL phone sweep C7, 10.11.2026): «Hash-Kette
+                intakt», the print's Stand and the plans hint were system talk in a to-do
+                list. The plans are chosen in the PDF ▾ menu, which says what prints. */}
+            {proof.intact === false && (
+              <p className="form-warn form-warn-amber">
+                <Icon id="warn" /> <span className="form-warn-text">{proofLabel(proof)}</span>
+              </p>
+            )}
+          </Popover>
+        )}
+        {/* ⚠️ Every label in this row is wrapped in `.fold-long`, not left as a bare text node:
+            where the one row runs out the head's ladder folds it (lib/pageHeadFit · `RP_FOLD`)
+            and a bare text node cannot be hidden. The label survives as `aria-label` + `title`,
+            so what is dropped is the pixels, never the naming. */}
+        {/* in the chip's place, beside the title (13-incident · .rp-head-close); folded it keeps
+            a WORD («Abschliessen»), never a bare archive box (council 04.11.2026) */}
+        {closeReady && (
+          <button className="ip-btn head-tile go rp-head-close" data-fold={RP_FOLD.tiles} onClick={() => void complete()}
+            aria-label={A.complete} title={A.complete}>
+            <Icon id="archive" /><span className="rp-btn-label fold-long">{A.complete}</span>
+            <span className="rp-btn-short fold-short" aria-hidden="true">{A.completeShort}</span>
+          </button>
+        )}
+        {printStatus?.available && (
+          <button className={`ip-btn head-tile print-send${printStatus.online ? '' : ' offline'}`} disabled={printBusy}
+            data-fold={RP_FOLD.tiles}
+            onClick={() => void startOutput('print')} aria-label={printBusy ? R.sending : printStatus.online ? R.send : `${R.send} · ${R.offline}`}
+            title={printStatus.online ? R.online : R.offline}>
+            {/* glyph + relay dot are ONE child and the words its siblings, so a folded tile
+                stacks the pair OVER the word like «PDF» beside it (13-incident · «fold» re-orders
+                direct children only; round 18.11.2026 #3 – the words sat inside this span and
+                the folded «Drucken» stayed a row). The Zeitplan's «Drucken» has the same shape. */}
+            <span className="print-send-main">
+              {printBusy ? <ShellLoader /> : <Icon id="printer" />}
+              <span className={`dot print-relay-dot${printStatus.online ? ' online' : ''}`} aria-hidden />
+            </span>
+            <span className="rp-btn-label fold-long">{printBusy ? R.sending : R.send}</span>
+            {/* folded it keeps a WORD, like «PDF» beside it (owner pick H1 A, 11.11.2026: a
+                lone glyph in a tile as wide as its neighbours «looks a bit ugly») */}
+            <span className="rp-btn-short fold-short" aria-hidden="true">{R.sendShort}</span>
+            {/* the offline reason is the dot's colour, the button's name and the confirm a
+                press raises — never a second line in the one-row head (13-incident.css) */}
+          </button>
+        )}
+        {/* Press it and it prints, with whatever is set. The ▾ is the second door: the same
+            print again (so the menu is never a dead end for the one who opened it looking
+            for «drucken»), and the way into the section picker. Split rather than two
+            buttons: the arrow belongs TO the PDF button — it modifies it — and a separate
+            ⋮ beside it would have read as the surface's menu. The pair never wraps apart
+            (it is one flex item), so at ≤720px it drops onto its own line intact.
+            ⚠️ One FRAMED tile, not a filled one (27.09.2026, slim sweep · mockup 2): on the
+            phone it reads «PDF ▾» — the word, not a doc glyph whose meaning you had to know
+            (`.rp-btn-short`); the tablet keeps its full label. Same two doors as before. */}
+        <span className="rp-split">
+          <button className="ip-btn head-tile rp-split-main" data-fold={RP_FOLD.tiles} disabled={pdfBusy} onClick={() => void startOutput('pdf')}
+            aria-busy={pdfBusy || undefined} aria-label={pdfBusy ? P.pdfBusy : P.pdfFull} title={pdfBusy ? P.pdfBusy : P.pdfFull}>
+            {/* the glyph stays when the word shortens (pick 24a): folded, the doc OVER «PDF» */}
+            {pdfBusy ? <ShellLoader /> : <Icon id="doc" className="rp-pdf-glyph" />}
+            <span className="rp-btn-label fold-long">{P.pdfFull}</span>
+            <span className="rp-btn-short fold-short">{P.pdfShort}</span>
+          </button>
+          <Menu
+            trigger={
+              <button type="button" className="ip-btn head-tile rp-split-more" aria-label={P.printMenu} title={P.printMenu}>
+                <Icon id="chevron-down" className="chev" />
+              </button>
+            }
+            popupClassName="rp-print-menu rp-pdf-menu"
+            itemClassName={() => 'rp-print-menu-item'}
+            // «Abschnitte» used to be a fold ON the page — a section of the rapport that is
+            // not part of the rapport: it is neither recorded nor printed, it is how the
+            // printing is done, and it was scrolled past on every Einsatz whose defaults were
+            // already right, which is nearly all of them (the seed follows the data).
+            // The sections are IN this menu now, not behind it: «was kommt aufs Papier» is
+            // several decisions in a row, and a dialog to open, tick and close for each one is
+            // the long way round something done while looking at the button that prints. Base
+            // UI keeps the menu open on a checkbox, so the row just flipped is still there.
+            items={[
+              // No «Einsatzrapport (PDF)» row in here. It was meant as a second door for
+              // whoever opened the ▾ looking for «drucken», but the door it repeats is the
+              // button the ▾ is physically attached to — one press to the left, already
+              // pressed to get here. A menu whose first line is the control that opened it
+              // teaches that the two do different things, and they do not.
+              // The ticks need a name. Nine of them under «Einsatzrapport (PDF)» with nothing
+              // saying what they are is a menu that has to be experimented with.
+              { kind: 'head' as const, label: P.sectionsHead },
+              { kind: 'check' as const, label: P.toggleKroki, checked: options.kroki && mapContentCount > 0, disabled: mapContentCount === 0, onChange: (v: boolean) => patchOpt({ kroki: v }) },
+              // Pläne is three-way (mit Anmerkungen / alle / keine) and does not fit a
+              // checkbox, so the menu offers the two that are actually chosen between: the
+              // annotated ones, or all of them. Off is «neither ticked».
+              { kind: 'check' as const, label: fillTemplate(P.plansAnnotated, { n: annotatedPlanCount }), checked: options.annotatedPlans && !options.allPlans, onChange: (v: boolean) => patchOpt({ annotatedPlans: v, allPlans: false }) },
+              { kind: 'check' as const, label: P.plansAll, checked: options.allPlans, onChange: (v: boolean) => patchOpt({ allPlans: v, annotatedPlans: v ? false : options.annotatedPlans }) },
+              // ⚠️ NOT one of the «Pläne»: an Objektplan is reference, the Gebäude is the Einsatz's
+              // own work (Trupp positions per storey). Only storeys that carry something print.
+              { kind: 'check' as const, label: fillTemplate(P.toggleGebaeude, { n: stackFloorCount }), checked: options.gebaeude && stackFloorCount > 0, disabled: stackFloorCount === 0, onChange: (v: boolean) => patchOpt({ gebaeude: v }) },
+              // the Tafel's pages, each kind its own tick (owner, 09.11.2026 – lib/tafelPicks): the
+              // Erste Führung and the Rapport sheet always stand here, disabled while the Tafel has
+              // none (or, the EF, nothing on it), any other kind only while it is on the Tafel
+              ...tafelMenuKinds(tafelKinds).map((k) => ({
+                kind: 'check' as const,
+                label: k.id === EF_PAGE_ID ? P.toggleErsteFuehrung : k.id === RAPPORT_PAGE_ID ? P.toggleRapportPage : fillTemplate(P.toggleTafelPage, { title: k.title, n: k.count }),
+                checked: tafelKindPrints(k, options.tafelPages),
+                disabled: k.count === 0 || (k.id !== RAPPORT_PAGE_ID && !k.filled),
+                onChange: (v: boolean) => patchOpt({ tafelPages: { ...options.tafelPages, [k.id]: v } }),
+              })),
+              ...(tafelSkizze ? [{ kind: 'check' as const, label: P.toggleTafelSkizze, checked: options.tafel !== false, onChange: (v: boolean) => patchOpt({ tafel: v }) }] : []),
+              { kind: 'sep' as const },
+              { kind: 'check' as const, label: fillTemplate(P.toggleAtemschutz, { n: truppCount }), checked: options.atemschutz, onChange: (v: boolean) => patchOpt({ atemschutz: v }) },
+              { kind: 'check' as const, label: fillTemplate(P.toggleAttendance, { n: attendanceCount }), checked: options.attendance, onChange: (v: boolean) => patchOpt({ attendance: v }) },
+              { kind: 'check' as const, label: fillTemplate(P.toggleMittel, { n: mittelCount }), checked: options.mittel, onChange: (v: boolean) => patchOpt({ mittel: v }) },
+              { kind: 'check' as const, label: P.toggleJournal, checked: options.journal, onChange: (v: boolean) => patchOpt({ journal: v }) },
+              // ⚠️ Its own row, with its own count. Folded into «Einsatzjournal» it was invisible:
+              // switching the long log off silently dropped the outstanding items too, and nothing
+              // on the sheet said so. The count is also the diagnostic — «(0)» means the Einsatz
+              // raised none, not that the section is broken.
+              { kind: 'check' as const, label: fillTemplate(P.togglePendenzen, { n: pendenzCount }), checked: options.pendenzen && pendenzCount > 0, disabled: pendenzCount === 0, onChange: (v: boolean) => patchOpt({ pendenzen: v }) },
+              { kind: 'check' as const, label: fillTemplate(P.toggleAttachments, { n: attachments.length }), checked: options.attachments && attachments.length > 0, disabled: attachments.length === 0, onChange: (v: boolean) => patchOpt({ attachments: v }) },
+              { kind: 'sep' as const },
+              { kind: 'check' as const, label: P.toggleDetailedAudit, checked: options.detailedAudit, onChange: (v: boolean) => patchOpt({ detailedAudit: v }) },
+              // the internal Beilage (lib/auswertung): key figures, swimlanes, Lehren on the
+              // LAST sheet, after everything that gets signed — so it comes off the stack
+              // before the rapport leaves the station
+              { kind: 'check' as const, label: P.toggleAuswertung, checked: options.auswertung, onChange: (v: boolean) => patchOpt({ auswertung: v }) },
+              { kind: 'sep' as const },
+              // the Beilagen in ORIGINAL quality — one ZIP with manifest + SHA-256 per file,
+              // for the digital Ablage. An ACTION among the section ticks, so it sits last;
+              // an anchor download, not a navigation (lib/download · downloadUrl) — the
+              // session cookie still does the auth. Absent (404) when the Einsatz has no
+              // stored media — the disabled state mirrors that.
+              {
+                label: P.archiveZip,
+                disabled: !hasStoredMedia,
+                onClick: () => { downloadUrl(`/api/incidents/${incident.id}/media.zip`) },
+              },
+              // the Karte as GeoJSON for Zivilschutz, Polizei, Kanton (lib/lageGeojson): built on
+              // this device from what the Karte shows now – the live Lage, not the Kroki's Stand –
+              // so it works offline. An empty Karte is an empty FeatureCollection, still a valid file.
+              // Off during a Wiedergabe: the scene then holds the past, and the file would call it the Stand.
+              {
+                label: P.geojsonExport,
+                disabled: !scene || !!scene.replay,
+                onClick: () => {
+                  if (scene) downloadLageGeojson({
+                    ...scene, exportedAt: serverNowIso(),
+                    incident: { ...incident, startedAt: reportMeta.startedAt ?? incident.started_at },
+                  })
+                },
+              },
+            ]}
+          />
+        </span>
+      </div>
+    </header>
+  )
 
   return (
     /* A SURFACE, not a dialog. The Rapport is filled in across a whole Einsatz — a sentence
@@ -1267,261 +1464,13 @@ export function ReportPreflight({
           this surface is where somebody sits and writes. */}
       <div className="rp-backdrop" aria-hidden />
       {/* `pageGrid`: the Trupps page's inset and gap (Surface.module.css · THE PAGE GRID) */}
-      <div className={cx('report-preflight report-preflight-surface', surface.shell, surface.pageGrid)}>
+      <div className={cx('report-preflight report-preflight-surface', surface.shell, surface.pageGrid)} ref={readsStrip}>
         {/* The same head every other surface wears (Anwesenheit, Mittel): a title, and under it
             one line of what is actually recorded. It carried a bare title and an ✕ — dialog
             chrome, which is what a page inherits when it used to be a sheet. No ✕ either: a
             page is left by choosing another surface in the rail, exactly like Anwesenheit and
             Mittel, and a close button on one of six surfaces asks «closed into what?». */}
-        <header ref={headRef} className="rp-head">
-          <div className="rp-head-titles">
-            {/* the nav's own word for this page once the row runs out of everything else */}
-            {/* An Übung says so here too (ENT.9, 17.11.2026): the EL signed an Übung's Rapport on the
-                phone with no sign of it while the PDF printed «ÜBUNG». The one Übung tag, FIRST in
-                the line, so the title is what ellipsises and the word never is. */}
-            <h2 data-fold={RP_FOLD.title} title={P.title}
-              aria-label={incident.is_exercise ? `${P.title} · ${appConfig.copy.exerciseBadge}` : P.title}>
-              {incident.is_exercise && <span className="ip-badge ip-badge-exercise rp-head-exercise" aria-hidden="true">{appConfig.copy.exerciseBadge}</span>}
-              <span className="fold-long">{P.title}</span><span className="fold-short" aria-hidden="true">{appConfig.copy.modes.rapport}</span>
-            </h2>
-            {/* The verdict line under the title says only the GOOD news now: «alle Angaben
-                erfasst». What is still open is counted and listed by the Kontrolle chip in the
-                actions row (see `openInControl`), at every width — the chips that stood here are
-                gone (23.09.2026). The «n Personen · m Positionen» read-out that led this line went
-                on 19.09.2026. ⚠️ Not rendered EMPTY: an empty <p> still takes its margin. */}
-            {missing.length === 0 && (
-              <p className="rp-head-sum" data-fit-check>
-                <span className="rp-head-done"><Icon id="check" />{P.headAllRecorded}</span>
-              </p>
-            )}
-          </div>
-          {/* The controls sit HERE, with the other surfaces' controls, and the readiness state
-              rides with them — that pairing is not decoration. A warning about the record (a
-              broken hash chain, an audio entry with no transcript, a photo still queued) has to
-              be read before the paper exists, so it has to be in the same glance as the button
-              that makes the paper. Putting the buttons up here and leaving the warnings at the
-              bottom of a scrolling form would be exactly the failure the never-behind-a-fold rule
-              prevents; they move together or not at all. */}
-          <div className="rp-head-actions">
-            {/* ⚠️ ONE amber chip (20.09.2026 on a narrow head, 23.09.2026 on every width). «n offen»
-                used to be a Menu of its own beside the Kontrolle chip – two warning triangles side
-                by side, each truncated to «⚠ 1…», and nothing to say which was which. What is still
-                open is the first block of the Kontrolle popover, and the chip names both counts in
-                their own words («4 noch offen · 1 Hinweis», lib/abschlussOpen · controlChipLabel). */}
-            {/* The chip appears ONLY when something is wrong. A green «Alles bereit» spent a
-                control on the most contested row of the surface to announce that nothing had
-                happened — and the line under the title already says whether the Angaben are
-                complete, so it was also the second place to look for the same answer. Worse, a
-                badge that is present and green on every ordinary Einsatz teaches the eye to skip
-                exactly the spot the warning will appear in.
-                Nothing actionable is lost: every state that needs a person is a warning, and a
-                warning still lands here, amber, counted, in the same glance as the button that
-                makes the paper. The Prüfnachweis read-out goes with it while it is intact —
-                the signed paper is the record (app/report · decision E), and «intact» is not
-                news. A BROKEN chain is, and that raises the chip.
-                Not rendered while checking either: a spinner that resolves to nothing a moment
-                later is a flicker on the row, and the check is the app's business, not the
-                operator's. */}
-            {/* The Kontrolle detail is a POPOVER on the chip that opens it, not a band across the
-                page: it is a handful of lines about the record, and a full-width slab pushed the form
-                down every time anything was amiss. Anchored to the chip, so «what is wrong» and «the
-                thing that told me» are the same object. A warning still reaches the operator without
-                it — the chip itself is amber and counts them.
-                Through overlays · Popover, like the print menu beside it — NOT hand-rolled absolute
-                positioning. The hand-rolled version anchored to the chip's own edge, and on a phone
-                the wrapped action row pushes that chip far enough right that a 358px panel opening
-                leftwards from it started at roughly x=−130: the names in the Einsatzstunden warning
-                were cut off the left of the screen, hard-clipped by the surface's `overflow: hidden`.
-                Portalled + collision-aware, the panel is clamped to the viewport instead of to the
-                chip, so no breakpoint has to guess which way it should open.
-                ⚠️ Not for a session that cannot edit the Rapport (`canEdit`, RBAC audit
-                22.10.2026; nor on a closed Einsatz, whose form is read-only): «4 noch offen» is the editor's to-do list, and on the Fahrer tablet it
-                was an amber alarm about work the driver can do nothing about. */}
-            {canEdit && ((!checking && !controlOk) || openInControl) && (
-              <Popover
-                open={controlOpen}
-                onOpenChange={setControlOpen}
-                popupClassName="rp-control"
-                ariaLabel={P.controlHead}
-                trigger={(
-                  <button type="button" className={cx('rp-state', 'head-tile', 'amber')}
-                    title={`${P.controlHead}: ${controlChipLabel(missing.length, checking ? 0 : warnCount)}`}>
-                    <Icon id="warn" />
-                    {/* always in words («4 offen · 1 Hinweis») — no folded bare count (RP_FOLD) */}
-                    <span className="rp-state-label" data-fit-check>{controlChipLabel(missing.length, checking ? 0 : warnCount)}</span>
-                  </button>
-                )}
-              >
-                {openInControl && (
-                  <div className="rp-control-open">
-                    <div className="rp-control-open-head">{P.controlOpenHead}</div>
-                    <ControlOpenList missing={missing} onGo={(st) => { setControlOpen(false); guideTo(st) }} />
-                  </div>
-                )}
-                {missTx > 0 && (
-                  <p className="form-warn form-warn-amber">
-                    <Icon id="warn" /> <span className="form-warn-text">{fillTemplate(P.missingTranscripts, { n: missTx })}</span>
-                    {onFixTranscripts && <button type="button" className="form-warn-act" onClick={onFixTranscripts}>{P.fixTranscripts}</button>}
-                  </p>
-                )}
-                {pendingMediaCount > 0 && (
-                  <p className="form-warn form-warn-amber">
-                    <Icon id="warn" /> <span className="form-warn-text">{fillTemplate(P.pendingMedia, { n: pendingMediaCount })}</span>
-                  </p>
-                )}
-                {/* names them and says WHY — a count of «ohne verwertbare Zeiten» was the version
-                    that got printed and that nobody could do anything with. The fix is one tap
-                    away, on the Anwesenheit these names come from. */}
-                {unresolvedNames.length > 0 && (
-                  <p className="form-warn form-warn-amber">
-                    {/* joined on «·», not on a comma: the names read «Müller Hans», so every
-                        name already contains a space, and a comma between them is a weaker
-                        break than the one inside each pair — the run scanned as one long
-                        smear of words. A middot outranks the space and the list falls apart
-                        into people again. */}
-                    <Icon id="warn" /> <span className="form-warn-text">{fillTemplate(P.unresolvedHours, { names: unresolvedNames.join(' · ') })}</span>
-                    {onOpenAnwesenheit && <button type="button" className="form-warn-act" onClick={onOpenAnwesenheit}>{A.steps.anwesenheit}</button>}
-                  </p>
-                )}
-                {/* only a BROKEN chain is said here (EL phone sweep C7, 10.11.2026): «Hash-Kette
-                    intakt», the print's Stand and the plans hint were system talk in a to-do
-                    list. The plans are chosen in the PDF ▾ menu, which says what prints. */}
-                {proof.intact === false && (
-                  <p className="form-warn form-warn-amber">
-                    <Icon id="warn" /> <span className="form-warn-text">{proofLabel(proof)}</span>
-                  </p>
-                )}
-              </Popover>
-            )}
-            {/* ⚠️ Every label in this row is wrapped in `.fold-long`, not left as a bare text node:
-                where the one row runs out the head's ladder folds it (lib/pageHeadFit · `RP_FOLD`)
-                and a bare text node cannot be hidden. The label survives as `aria-label` + `title`,
-                so what is dropped is the pixels, never the naming. */}
-            {/* in the chip's place, beside the title (13-incident · .rp-head-close); folded it keeps
-                a WORD («Abschliessen»), never a bare archive box (council 04.11.2026) */}
-            {closeReady && (
-              <button className="ip-btn head-tile go rp-head-close" data-fold={RP_FOLD.tiles} onClick={() => void complete()}
-                aria-label={A.complete} title={A.complete}>
-                <Icon id="archive" /><span className="rp-btn-label fold-long">{A.complete}</span>
-                <span className="rp-btn-short fold-short" aria-hidden="true">{A.completeShort}</span>
-              </button>
-            )}
-            {printStatus?.available && (
-              <button className={`ip-btn head-tile print-send${printStatus.online ? '' : ' offline'}`} disabled={printBusy}
-                data-fold={RP_FOLD.tiles}
-                onClick={() => void startOutput('print')} aria-label={printBusy ? R.sending : printStatus.online ? R.send : `${R.send} · ${R.offline}`}
-                title={printStatus.online ? R.online : R.offline}>
-                {/* glyph + relay dot are ONE child and the words its siblings, so a folded tile
-                    stacks the pair OVER the word like «PDF» beside it (13-incident · «fold» re-orders
-                    direct children only; round 18.11.2026 #3 – the words sat inside this span and
-                    the folded «Drucken» stayed a row). The Zeitplan's «Drucken» has the same shape. */}
-                <span className="print-send-main">
-                  {printBusy ? <ShellLoader /> : <Icon id="printer" />}
-                  <span className={`dot print-relay-dot${printStatus.online ? ' online' : ''}`} aria-hidden />
-                </span>
-                <span className="rp-btn-label fold-long">{printBusy ? R.sending : R.send}</span>
-                {/* folded it keeps a WORD, like «PDF» beside it (owner pick H1 A, 11.11.2026: a
-                    lone glyph in a tile as wide as its neighbours «looks a bit ugly») */}
-                <span className="rp-btn-short fold-short" aria-hidden="true">{R.sendShort}</span>
-                {/* the offline reason is the dot's colour, the button's name and the confirm a
-                    press raises — never a second line in the one-row head (13-incident.css) */}
-              </button>
-            )}
-            {/* Press it and it prints, with whatever is set. The ▾ is the second door: the same
-                print again (so the menu is never a dead end for the one who opened it looking
-                for «drucken»), and the way into the section picker. Split rather than two
-                buttons: the arrow belongs TO the PDF button — it modifies it — and a separate
-                ⋮ beside it would have read as the surface's menu. The pair never wraps apart
-                (it is one flex item), so at ≤720px it drops onto its own line intact.
-                ⚠️ One FRAMED tile, not a filled one (27.09.2026, slim sweep · mockup 2): on the
-                phone it reads «PDF ▾» — the word, not a doc glyph whose meaning you had to know
-                (`.rp-btn-short`); the tablet keeps its full label. Same two doors as before. */}
-            <span className="rp-split">
-              <button className="ip-btn head-tile rp-split-main" data-fold={RP_FOLD.tiles} disabled={pdfBusy} onClick={() => void startOutput('pdf')}
-                aria-busy={pdfBusy || undefined} aria-label={pdfBusy ? P.pdfBusy : P.pdfFull} title={pdfBusy ? P.pdfBusy : P.pdfFull}>
-                {/* the glyph stays when the word shortens (pick 24a): folded, the doc OVER «PDF» */}
-                {pdfBusy ? <ShellLoader /> : <Icon id="doc" className="rp-pdf-glyph" />}
-                <span className="rp-btn-label fold-long">{P.pdfFull}</span>
-                <span className="rp-btn-short fold-short">{P.pdfShort}</span>
-              </button>
-              <Menu
-                trigger={
-                  <button type="button" className="ip-btn head-tile rp-split-more" aria-label={P.printMenu} title={P.printMenu}>
-                    <Icon id="chevron-down" className="chev" />
-                  </button>
-                }
-                popupClassName="rp-print-menu rp-pdf-menu"
-                itemClassName={() => 'rp-print-menu-item'}
-                // «Abschnitte» used to be a fold ON the page — a section of the rapport that is
-                // not part of the rapport: it is neither recorded nor printed, it is how the
-                // printing is done, and it was scrolled past on every Einsatz whose defaults were
-                // already right, which is nearly all of them (the seed follows the data).
-                // The sections are IN this menu now, not behind it: «was kommt aufs Papier» is
-                // several decisions in a row, and a dialog to open, tick and close for each one is
-                // the long way round something done while looking at the button that prints. Base
-                // UI keeps the menu open on a checkbox, so the row just flipped is still there.
-                items={[
-                  // No «Einsatzrapport (PDF)» row in here. It was meant as a second door for
-                  // whoever opened the ▾ looking for «drucken», but the door it repeats is the
-                  // button the ▾ is physically attached to — one press to the left, already
-                  // pressed to get here. A menu whose first line is the control that opened it
-                  // teaches that the two do different things, and they do not.
-                  // The ticks need a name. Nine of them under «Einsatzrapport (PDF)» with nothing
-                  // saying what they are is a menu that has to be experimented with.
-                  { kind: 'head' as const, label: P.sectionsHead },
-                  { kind: 'check' as const, label: P.toggleKroki, checked: options.kroki && mapContentCount > 0, disabled: mapContentCount === 0, onChange: (v: boolean) => patchOpt({ kroki: v }) },
-                  // Pläne is three-way (mit Anmerkungen / alle / keine) and does not fit a
-                  // checkbox, so the menu offers the two that are actually chosen between: the
-                  // annotated ones, or all of them. Off is «neither ticked».
-                  { kind: 'check' as const, label: fillTemplate(P.plansAnnotated, { n: annotatedPlanCount }), checked: options.annotatedPlans && !options.allPlans, onChange: (v: boolean) => patchOpt({ annotatedPlans: v, allPlans: false }) },
-                  { kind: 'check' as const, label: P.plansAll, checked: options.allPlans, onChange: (v: boolean) => patchOpt({ allPlans: v, annotatedPlans: v ? false : options.annotatedPlans }) },
-                  // ⚠️ NOT one of the «Pläne»: an Objektplan is reference, the Gebäude is the Einsatz's
-                  // own work (Trupp positions per storey). Only storeys that carry something print.
-                  { kind: 'check' as const, label: fillTemplate(P.toggleGebaeude, { n: stackFloorCount }), checked: options.gebaeude && stackFloorCount > 0, disabled: stackFloorCount === 0, onChange: (v: boolean) => patchOpt({ gebaeude: v }) },
-                  // the Tafel's pages, each kind its own tick (owner, 09.11.2026 – lib/tafelPicks): the
-                  // Erste Führung and the Rapport sheet always stand here, disabled while the Tafel has
-                  // none (or, the EF, nothing on it), any other kind only while it is on the Tafel
-                  ...tafelMenuKinds(tafelKinds).map((k) => ({
-                    kind: 'check' as const,
-                    label: k.id === EF_PAGE_ID ? P.toggleErsteFuehrung : k.id === RAPPORT_PAGE_ID ? P.toggleRapportPage : fillTemplate(P.toggleTafelPage, { title: k.title, n: k.count }),
-                    checked: tafelKindPrints(k, options.tafelPages),
-                    disabled: k.count === 0 || (k.id !== RAPPORT_PAGE_ID && !k.filled),
-                    onChange: (v: boolean) => patchOpt({ tafelPages: { ...options.tafelPages, [k.id]: v } }),
-                  })),
-                  ...(tafelSkizze ? [{ kind: 'check' as const, label: P.toggleTafelSkizze, checked: options.tafel !== false, onChange: (v: boolean) => patchOpt({ tafel: v }) }] : []),
-                  { kind: 'sep' as const },
-                  { kind: 'check' as const, label: fillTemplate(P.toggleAtemschutz, { n: truppCount }), checked: options.atemschutz, onChange: (v: boolean) => patchOpt({ atemschutz: v }) },
-                  { kind: 'check' as const, label: fillTemplate(P.toggleAttendance, { n: attendanceCount }), checked: options.attendance, onChange: (v: boolean) => patchOpt({ attendance: v }) },
-                  { kind: 'check' as const, label: fillTemplate(P.toggleMittel, { n: mittelCount }), checked: options.mittel, onChange: (v: boolean) => patchOpt({ mittel: v }) },
-                  { kind: 'check' as const, label: P.toggleJournal, checked: options.journal, onChange: (v: boolean) => patchOpt({ journal: v }) },
-                  // ⚠️ Its own row, with its own count. Folded into «Einsatzjournal» it was invisible:
-                  // switching the long log off silently dropped the outstanding items too, and nothing
-                  // on the sheet said so. The count is also the diagnostic — «(0)» means the Einsatz
-                  // raised none, not that the section is broken.
-                  { kind: 'check' as const, label: fillTemplate(P.togglePendenzen, { n: pendenzCount }), checked: options.pendenzen && pendenzCount > 0, disabled: pendenzCount === 0, onChange: (v: boolean) => patchOpt({ pendenzen: v }) },
-                  { kind: 'check' as const, label: fillTemplate(P.toggleAttachments, { n: attachments.length }), checked: options.attachments && attachments.length > 0, disabled: attachments.length === 0, onChange: (v: boolean) => patchOpt({ attachments: v }) },
-                  { kind: 'sep' as const },
-                  { kind: 'check' as const, label: P.toggleDetailedAudit, checked: options.detailedAudit, onChange: (v: boolean) => patchOpt({ detailedAudit: v }) },
-                  // the internal Beilage (lib/auswertung): key figures, swimlanes, Lehren on the
-                  // LAST sheet, after everything that gets signed — so it comes off the stack
-                  // before the rapport leaves the station
-                  { kind: 'check' as const, label: P.toggleAuswertung, checked: options.auswertung, onChange: (v: boolean) => patchOpt({ auswertung: v }) },
-                  { kind: 'sep' as const },
-                  // the Beilagen in ORIGINAL quality — one ZIP with manifest + SHA-256 per file,
-                  // for the digital Ablage. An ACTION among the section ticks, so it sits last;
-                  // an anchor download, not a navigation (lib/download · downloadUrl) — the
-                  // session cookie still does the auth. Absent (404) when the Einsatz has no
-                  // stored media — the disabled state mirrors that.
-                  {
-                    label: P.archiveZip,
-                    disabled: !hasStoredMedia,
-                    onClick: () => { downloadUrl(`/api/incidents/${incident.id}/media.zip`) },
-                  },
-                ]}
-              />
-            </span>
-          </div>
-        </header>
+        {!headInBody && head}
         {/* #14 · #15: one strip under the head, one size (owner: the band «a bit smaller, same as
             the guide»). Outside the scrolling body, so it stays on screen with the keyboard up.
             ONE of them at a time (owner, 12.11.2026: «either closed or the next step»): a closed
@@ -1585,6 +1534,7 @@ export function ReportPreflight({
           })}
         />
         <div className="ip-body report-preflight-body" data-phone-tab={phoneTab} ref={bodyRef}>
+          {headInBody && head}
           {/* TWO columns on a wide screen (one below 1080px, see app.css), because the rapport is
               worked in two different ways and they interleave: the FORM is typed straight through
               — dispatch readout, Zusammenfassung, the Zeiten, Bemerkungen — while the ROUND-UP
@@ -1656,7 +1606,24 @@ export function ReportPreflight({
                     honest answer and the common one. */}
                 <div>
                   <dt>{P.alarmMessage}</dt>
-                  <dd>{alarm.message || <span className="report-meta-empty">{P.notRecorded}</span>}</dd>
+                  {/* «Nicht erfasst» only after a read that WORKED; nothing while the first read is
+                      out; on a failed one the gap says so and offers the read again. The retry is a
+                      role="button" span like the heading above, for the same two reasons: the
+                      fieldset is disabled on a read-only Rapport, and a click must not reach the
+                      card's Einsatzdaten editor. */}
+                  <dd>{alarm.message || (alarmState === 'failed' || alarmRetrying
+                    ? <>
+                        <span className="report-meta-missing"><Icon id="warn" />{P.alarmNotLoaded}</span>{' '}
+                        <span role="button" tabIndex={0} className="report-meta-retry" aria-disabled={alarmRetrying || undefined}
+                          onClick={(e) => { e.stopPropagation(); retryAlarm() }}
+                          onKeyDown={(e) => {
+                            if (e.key !== 'Enter' && e.key !== ' ') return
+                            e.preventDefault()
+                            e.stopPropagation()
+                            retryAlarm()
+                          }}>{P.alarmReload}</span>
+                      </>
+                    : alarmState === 'ok' && <span className="report-meta-empty">{P.notRecorded}</span>)}</dd>
                 </div>
                 {alarm.vehicleOrder && (
                   <div><dt>{P.vehicleOrder}</dt><dd>{alarm.vehicleOrder}</dd></div>
@@ -1728,76 +1695,28 @@ export function ReportPreflight({
                 rankFirst officerFilter
               />}
               </div>
-              {/* ⚠️ A <div>, not a <label>: the row carries a BUTTON now, and a button inside a
-                  label steals its own tap for the input's focus. Same shape the Rückmeldung-Zeit
-                  row next to it already uses; the input keeps its name through `aria-label`. */}
-              <div className="ip-field" data-step="kontaktperson" data-sync="kontaktperson">
-                <span>{P.kontaktpersonLabel}</span>
-                {/* «Entfällt» — the third answer. A Fehlalarm in an empty Altersheim has nobody
-                    to name, and «leer» and «gibt es nicht» are two different statements: without
-                    this the step stayed open for ever and the «Angaben fehlen noch» dialog stood
-                    in front of every print until it was being tapped away unread. It is a
-                    trailing affordance on the input line, not a checkbox somewhere else — the
-                    two answers are the same distance away. */}
-                {meta.kontaktpersonNone ? (
-                  <div className="rz-none">
-                    {/* dashed, never a tick: erledigt, but ANSWERED «nicht vorhanden» rather than
-                        filled in — one glance tells the two apart */}
-                    <span className="rz-none-val">{P.entfaellt}</span>
-                    {canEdit && <button type="button" className="ip-btn" onClick={() => persist({ kontaktpersonNone: undefined })}>{P.entfaelltUndo}</button>}
-                  </div>
-                ) : !canEdit ? (
-                  // the name and the number as one read-out, and the call stays (owner, 22.10.2026:
-                  // a viewer keeps the Kontaktperson's working `tel:`)
-                  <div className="rz-none">
-                    <ReadOut value={[kontaktperson.trim(), kontaktTel.trim()].filter(Boolean).join(' · ')} />
-                    {telHref(kontaktTel) && (
-                      <a className="ip-btn rz-call" href={telHref(kontaktTel)}
-                        aria-label={P.kontaktpersonCall} title={P.kontaktpersonCall}>
-                        <Icon id="phone" />
-                      </a>
-                    )}
-                  </div>
-                ) : (
-                  <div className="rz-none rz-kontakt">
-                    {/* ✕: the Rapport is filled in after the fact and corrected as the picture
-                        settles — a name written down from a first guess is normal here. */}
-                    <ClearableInput value={kontaktperson} placeholder={P.kontaktpersonPlaceholder}
-                      aria-label={P.kontaktpersonLabel}
-                      clearLabel={P.kontaktpersonClear}
-                      onChange={(raw) => { const v = stripUnprintable(raw); setKontaktperson(v); persist({ kontaktperson: v.trim() || undefined }) }} />
-                    {/* The number beside the name, because it is ONE fact — and the reason it is
-                        recorded at all: the callback in the Nachbearbeitung. Its own data-sync
-                        marker, or a value arriving from the iPad would overwrite mid-typing. */}
-                    <div className="rz-kontakt-tel" data-sync="kontaktTel">
-                      <ClearableInput value={kontaktTel} placeholder={P.kontaktpersonTelefonPlaceholder}
-                        aria-label={P.kontaktpersonTelefon}
-                        clearLabel={P.kontaktpersonTelefonClear}
-                        inputMode="tel" autoComplete="off"
-                        onChange={(raw) => { const v = stripUnprintable(raw); setKontaktTel(v); persist({ kontaktpersonTelefon: v.trim() || undefined }) }} />
-                      {telHref(kontaktTel) && (
-                        <a className="ip-btn rz-call" href={telHref(kontaktTel)}
-                          aria-label={P.kontaktpersonCall} title={P.kontaktpersonCall}>
-                          <Icon id="phone" />
-                        </a>
-                      )}
-                    </div>
-                    {/* only while BOTH halves are empty (30.08.): «Entfällt» beside a typed
-                        name contradicted it — the tap would silently wipe real content. Once
-                        something is typed, the ✕ is the way back to the empty state. */}
-                    {!kontaktperson.trim() && !kontaktTel.trim() && (
-                      <button type="button" className="ip-btn"
-                        onClick={() => { persist({ kontaktperson: undefined, kontaktpersonTelefon: undefined, kontaktpersonNone: true }) }}>
-                        {P.entfaellt}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
+              <ContactRow step="kontaktperson" syncName="kontaktperson" syncTel="kontaktTel"
+                name={kontaktperson} tel={kontaktTel} none={meta.kontaktpersonNone} canEdit={canEdit}
+                copy={{ label: P.kontaktpersonLabel, placeholder: P.kontaktpersonPlaceholder, clear: P.kontaktpersonClear,
+                  tel: P.kontaktpersonTelefon, telPlaceholder: P.kontaktpersonTelefonPlaceholder, telClear: P.kontaktpersonTelefonClear, call: P.kontaktpersonCall }}
+                onName={(v) => { setKontaktperson(v); persist({ kontaktperson: v.trim() || undefined }) }}
+                onTel={(v) => { setKontaktTel(v); persist({ kontaktpersonTelefon: v.trim() || undefined }) }}
+                onNone={(on) => persist(on
+                  ? { kontaktperson: undefined, kontaktpersonTelefon: undefined, kontaktpersonNone: true }
+                  : { kontaktpersonNone: undefined })} />
+              {/* who caused it — the bill goes to them (owner, 25.11.2026). It came back after the
+                  Eigentümer/Ursache/Verursacher trio was retired on 18.07.: the same row as the
+                  Kontaktperson, but OPTIONAL — no Abschluss step, so no `step`. */}
+              <ContactRow syncName="verursacher" syncTel="verursacherTel"
+                name={verursacher} tel={verursacherTel} none={meta.verursacherNone} canEdit={canEdit}
+                copy={{ label: P.verursacherLabel, placeholder: P.verursacherPlaceholder, clear: P.verursacherClear,
+                  tel: P.verursacherTelefon, telPlaceholder: P.kontaktpersonTelefonPlaceholder, telClear: P.kontaktpersonTelefonClear, call: P.verursacherCall }}
+                onName={(v) => { setVerursacher(v); persist({ verursacher: v.trim() || undefined }) }}
+                onTel={(v) => { setVerursacherTel(v); persist({ verursacherTelefon: v.trim() || undefined }) }}
+                onNone={(on) => persist(on
+                  ? { verursacher: undefined, verursacherTelefon: undefined, verursacherNone: true }
+                  : { verursacherNone: undefined })} />
             </div>
-            {/* one Kontaktperson carries all contact/ownership details (2026-07-18 —
-                the kantonale Eigentümer/Ursache/Verursacher trio was retired: cause is
-                not the Feuerwehr's to judge, one contact suffices) */}
             <div className="report-meta-grid">
               <div className="ip-field">
                 <span>{P.geretteteLabel}</span>
@@ -2344,7 +2263,7 @@ export function ReportPreflight({
                           {/* a free-typed organisation names itself; a listed one is already named */}
                           {on && r.custom && (
                             <ClearableInput
-                              className="ip-input" wrapClassName="report-partner-name" value={partners[r.i].org ?? ''}
+                              wrapClassName="report-partner-name" value={partners[r.i].org ?? ''}
                               placeholder={P.partnerOrgShort} aria-label={P.partnerOrgShort}
                               clearLabel={P.partnerOrgShort}
                               onChange={(v) => patchPartner(r.i, { org: stripUnprintable(v) })} maxLength={80}
@@ -2355,7 +2274,7 @@ export function ReportPreflight({
                               /* a FREE row shares its line with the Organisation field and the
                                  bin, so the example in the long placeholder gets cut mid-word
                                  («Bemerkung (z. B. ü»). A listed row has the width for it. */
-                              className="ip-input" value={partners[r.i].note ?? ''}
+                              value={partners[r.i].note ?? ''}
                               placeholder={r.custom ? P.partnerNoteShort : P.partnerNote}
                               aria-label={`${r.org || P.partnerOrgShort} – ${P.partnerNoteShort}`}
                               clearLabel={P.partnerNoteShort}
@@ -2363,12 +2282,11 @@ export function ReportPreflight({
                             />
                           )}
                           {on && r.custom && (
-                            <button
-                              type="button" className="report-att-x" aria-label={appConfig.copy.delete}
-                              title={appConfig.copy.delete}
+                            <IconButton
+                              className="report-att-x" label={appConfig.copy.delete}
                               // the delete rule (lib/removal): the row is its own ↶ step, no toast
                               onClick={() => savePartners(partners.filter((_, j) => j !== r.i))}
-                            ><Icon id="trash" /></button>
+                            ><Icon id="trash" /></IconButton>
                           )}
                         </div>
                       )
@@ -2397,7 +2315,7 @@ export function ReportPreflight({
                       are the same as on any other free row. */}
                   <div className="report-partner-add">
                     <ClearableInput
-                      className="ip-input" value={partnerDraft}
+                      value={partnerDraft}
                       placeholder={P.partnerPlaceholder} aria-label={P.partnerAdd}
                       clearLabel={P.partnerOrgShort} maxLength={80}
                       onChange={(v) => setPartnerDraft(stripUnprintable(v))}
@@ -2425,14 +2343,28 @@ export function ReportPreflight({
                 (lib/ui · openPhoto), because a 52px square is not something you can check. */}
             <CheckRow
               tab="beilagen"
-              done={attachments.length > 0}
+              done={attachments.length + verlaufPhotos.length > 0}
               label={P.attachmentsHead}
-              sub={attachments.length ? fillTemplate(P.attachmentsCount, { n: attachments.length }) : P.attachmentsNone}
+              sub={photoCount === 0 ? P.attachmentsNone : photoCount === 1 ? P.attachmentsCountOne : fillTemplate(P.attachmentsCount, { n: photoCount })}
             >
               {/* No explainer paragraph. «Fotos» with «Foto hinzufügen» under it is not a card
                   anybody needs a sentence for, and four lines of prose at the top of a row
                   pushed the pictures themselves below the fold. Same for the links row. */}
               <div className="rp-check-extra">
+                {/* the Verlauf's photos first, read-only: a tap opens their row in the Verlauf (B3·13) */}
+                {verlaufPhotos.length > 0 && (
+                  <ListCard className="report-att-journal">
+                    {verlaufPhotos.map((ph) => (
+                      <ListRow
+                        key={ph.key}
+                        lead={<img className="report-att-journal-thumb" src={thumbUrl(ph.url)} alt="" loading="lazy" decoding="async" />}
+                        title={ph.text.trim() || P.attachmentsJournalPhoto}
+                        sub={fillTemplate(options.journal ? P.attachmentsJournalPrints : P.attachmentsJournalAt, { t: hhmm(ph.iso) })}
+                        onClick={onShowEntry ? () => onShowEntry(ph.rowId) : undefined}
+                      />
+                    ))}
+                  </ListCard>
+                )}
                 {attachments.length > 0 && (
                   <ul className="report-att-list">
                     {attachments.map((a) => (
@@ -2464,8 +2396,8 @@ export function ReportPreflight({
                           {a.url.startsWith('blob:') && <span className="jr-media-state pending"><Icon id="upload" /><span>{P.attachmentsPending}</span></span>}
                         </div>
                         {onRemoveAttachment && (
-                          <button type="button" className="report-att-x" aria-label={appConfig.copy.delete}
-                            title={appConfig.copy.delete} onClick={() => onRemoveAttachment(a.id)}><Icon id="trash" /></button>
+                          <IconButton className="report-att-x" label={appConfig.copy.delete}
+                            onClick={() => onRemoveAttachment(a.id)}><Icon id="trash" /></IconButton>
                         )}
                       </li>
                     ))}
@@ -2474,7 +2406,10 @@ export function ReportPreflight({
                 {onAddAttachments && (
                   <label className="ip-btn report-row-add report-att-add">
                     <Icon id="photo" /><span>{P.attachmentsAdd}</span>
-                    <input type="file" accept="image/*" multiple
+                    {/* ⚠️ `.file-picker` (02-base), never `display: none`: Safari opens a file
+                        chooser only for an input it renders – the label is the button, the
+                        input its keyboard way in */}
+                    <input type="file" className="file-picker" accept="image/*" multiple
                       onChange={(e) => {
                         const files = [...(e.target.files ?? [])]
                         if (files.length) onAddAttachments(files)

@@ -14,7 +14,7 @@ const { apiGet, apiPost } = vi.hoisted(() => ({ apiGet: vi.fn(), apiPost: vi.fn(
 vi.mock('../lib/api', () => ({ apiGet, apiPost }))
 
 import { ConfigHistory } from './ConfigHistory'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const C = appConfig.copy.admin.backup
 

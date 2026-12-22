@@ -369,3 +369,26 @@ async def test_branding_files_are_served_with_nosniff_and_a_csp(client, editor, 
     csp = served.headers["content-security-policy"]
     assert "default-src 'none'" in csp
     assert "sandbox" in csp
+
+
+async def test_a_branding_picture_over_the_pixel_limit_is_refused_and_not_kept(
+    client, editor, admin_login, session_factory, tmp_path, monkeypatch
+):
+    """Every tablet decodes the logo on its login screen: a PNG of 13000² px is 413, like a Verlauf
+    photo (app/image_safety), and neither its blob nor the config change stays."""
+    from sqlalchemy import select
+
+    import app.storage as storage_mod
+    from app.models import DeploymentConfig
+    from tests.image_fixtures import blank_png
+
+    monkeypatch.setattr(storage_mod, "_ROOT", str(tmp_path))
+    await _login(client, editor)
+    await admin_login(client)
+    r = await client.post("/api/branding/logo", files={"file": ("logo.png", blank_png(13000, 13000), "image/png")})
+    assert r.status_code == 413
+    assert r.json()["detail"] == "Bild zu gross (zu viele Pixel)"
+    assert not list((tmp_path / "branding").rglob("*.png"))
+    async with session_factory() as db:
+        row = (await db.execute(select(DeploymentConfig))).scalar_one_or_none()
+    assert row is None or not (row.config_json.get("identity") or {}).get("assets", {}).get("logo")

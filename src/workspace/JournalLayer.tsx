@@ -3,9 +3,9 @@
 // 09.10.2026) verbatim; the rows themselves are written by the workspace (addJournal,
 // addPlayerEntry, the reminders), which hands its writers in as props.
 
-import type { Dispatch, ReactElement, ReactNode, SetStateAction } from 'react'
-import { AudioPlayerSheet } from '../components/AudioPlayerSheet'
+import { Suspense, type Dispatch, type ReactElement, type ReactNode, type SetStateAction } from 'react'
 import { Journal } from '../components/Journal'
+import { SurfaceBoundary } from '../components/SurfaceBoundary'
 import { type JournalDraft, JournalComposer } from '../components/JournalComposer'
 import { JournalDeliveryNotice } from '../components/JournalDeliveryNotice'
 import { appConfig } from '../config/appConfig'
@@ -14,12 +14,13 @@ import { type IncidentMeta, uploadMedia } from '../lib/incidents'
 import type { JournalLink } from '../lib/journalLinks'
 import type { PhotoPlacement } from '../lib/photoGeo'
 import { undoToast } from '../lib/ui'
-import type { useAuditEvents } from '../lib/useAuditEvents'
+import { useAuditView, type useAuditEvents } from '../lib/useAuditEvents'
 import type { useJournal } from '../lib/useJournal'
 import type { useMediaQueue } from '../lib/useMediaQueue'
 import type { useReminders } from '../lib/useReminders'
 import type { LiveTargets } from '../lib/verlauf'
 import type { TimelineEvent, PlanDocument } from '../types'
+import { AudioPlayerSheet } from './lazySurfaces'
 
 export interface JournalLayerProps {
   journalOpen: boolean
@@ -74,6 +75,9 @@ export interface JournalLayerProps {
   openTafelPendenzen?: () => void
   /** «Trupp N» in a row: the Atemschutz board at that Trupp's card (IncidentWorkspace · showTrupp) */
   showTrupp?: (truppId: string) => void
+  /** the Trupps in Notfall as a sentence names them (lib/notfall · notfallTerms) – the composer
+   *  offers no open Pendenz on a sentence that names one */
+  notfallNames: readonly string[]
 }
 
 export function JournalLayer({
@@ -82,8 +86,11 @@ export function JournalLayer({
   setJournalOpen, setJournalLandOn, journalFromRapport, setJournalFromRapport, openRapport, readOnly,
   enterReplay, reminders, setNoteOn, setComposerOpen, reRaisePendenz, media, setPlayer, photoOnMap,
   tacticalLocked, placePhotos, showPhotoOnMap, player, isEditor, addPlayerEntry, composerOpen, roleReadOnly,
-  addJournal, noteOn, linkScoped, openTafelPendenzen, showTrupp,
+  addJournal, noteOn, linkScoped, openTafelPendenzen, showTrupp, notfallNames,
 }: JournalLayerProps) {
+  // the audit outbox's counts, read here and not by the workspace (useAuditEvents · useAuditView):
+  // an event queued or delivered renders this layer, which is nothing while the Verlauf is shut
+  const audit = useAuditView(auditDelivery)
   return (
     <>
       {/* unified Verlauf + quick-add — rendered app-level so both open over either surface,
@@ -91,9 +98,10 @@ export function JournalLayer({
       {journalOpen && guarded('journal', (
         <Journal
           deliveryNotice={<JournalDeliveryNotice
-            status={combinedSyncStatus(journal.syncStatus, auditDelivery.status)}
-            count={journal.pendingCount + journal.rejectedCount + auditDelivery.pendingCount + auditDelivery.rejectedCount}
-            refused={auditDelivery.refusedCount + workspaceRoleParked}
+            status={combinedSyncStatus(journal.syncStatus, audit.status)}
+            // Verlauf rows, not rows plus their audit events (JournalDeliveryNotice · count)
+            count={journal.unsentIds.size || audit.pendingCount + audit.rejectedCount}
+            refused={audit.refusedCount + workspaceRoleParked}
             closedRefused={closedRefusedTotal}
             onRetry={async () => { await Promise.all([journal.retry(), auditDelivery.retry()]) }}
             onExport={exportEntries}
@@ -131,15 +139,20 @@ export function JournalLayer({
           } : undefined}
           onReminderAgain={!readOnly && !replayActive ? reRaisePendenz : undefined}
           mediaStatusOf={media.statusOf}
+          // only while the notice says they wait: an in-flight row is no news (JournalDeliveryNotice)
+          unsentIds={['offline', 'error'].includes(combinedSyncStatus(journal.syncStatus, audit.status)) ? journal.unsentIds : undefined}
           onOpenPlayer={(e, seekSec) => setPlayer({ row: e, seekSec })}
           onEditText={!readOnly ? (id, text) => journal.appendPatch(id, { textEdit: text }) : undefined}
+          onEditTime={!readOnly ? (id, at) => journal.appendPatch(id, { atEdit: at }) : undefined}
           photoPlacement={photoOnMap}
           onPhotoPlace={!tacticalLocked && !replayActive ? (e) => placePhotos(e) : undefined}
           onPhotoShow={!replayActive ? showPhotoOnMap : undefined}
         />
       ))}
+      {/* lazy (workspace/lazySurfaces): its chunk is warmed on idle; its own fault line, so a
+          chunk that fails to load never takes the workspace down – its way out closes the player */}
       {player && (
-        <AudioPlayerSheet
+        <SurfaceBoundary surface="player" onToMap={() => setPlayer(null)}><Suspense fallback={null}><AudioPlayerSheet
           row={player.row}
           events={timeline}
           readOnly={readOnly}
@@ -175,7 +188,7 @@ export function JournalLayer({
             undoToast(appConfig.copy.journal.entryRemoved, () => journal.appendPatch(rowId, { retracted: false }), undefined, { glyph: 'trash', kind: 'journal-patch' })
           } : undefined}
           onClose={() => setPlayer(null)}
-        />
+        /></Suspense></SurfaceBoundary>
       )}
       {composerOpen && !roleReadOnly && (
         <JournalComposer
@@ -194,6 +207,7 @@ export function JournalLayer({
           // sentence already names, and holds a picker for the rest.
           openPendenzen={reminders.open.map((r) => ({ id: r.id, text: r.text, urgent: !!r.urgent, createdAt: r.createdAt }))}
           onLinkPendenz={(pdz) => setNoteOn(pdz)}
+          quietTerms={notfallNames}
           incidentStartAt={incidentMeta.started_at}
           uploadAudio={(blob, filename) => uploadMedia(incidentMeta.id, blob, 'audio', filename)}
           // generic Beilagen (PDF & Co.) ride the same endpoint under kind 'file' — the server

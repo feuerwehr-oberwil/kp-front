@@ -1,6 +1,7 @@
 // German copy · the /admin deployment editor.
-// One slice of the canonical `de` catalogue, assembled in ../de.ts — read the rules at the
-// top of that file before adding or renaming a key here.
+// The German base of the admin part (../admin.ts), outside `Copy`: only /admin imports it, so
+// the field app never carries it. The rules at the top of ../de.ts apply all the same — read
+// them before adding or renaming a key here. Its overlays are ../en/admin.ts, ….
 
 export const adminCopy = {
   admin: {
@@ -79,7 +80,6 @@ export const adminCopy = {
       colAttempts: 'Versuche',
       colNext: 'Nächster Versuch',
       colError: 'Fehler',
-      deliveryStates: { pending: 'wartet', delivered: 'abgelegt', failed: 'Fehler', paused: 'pausiert' },
       retry: 'Erneut versuchen',
       retryAll: 'Alle Fehler erneut versuchen',
       retried: 'Wird erneut versucht',
@@ -150,6 +150,11 @@ export const adminCopy = {
       // Überschrift einer Listen-Zeile, solange sie noch keinen eigenen Namen trägt
       // (Alarmgruppe, Fahrzeug, Formular).
       newEntry: 'Neuer Eintrag',
+      // ein Feld über der Länge, die der Server annimmt (configGuards · tooLongNote)
+      textTooLong: '{field}: höchstens {n} Zeichen – so wird der Eintrag nicht gespeichert.',
+      // …dasselbe für eine GESPEICHERTE Zeile über der Länge: sie bleibt in jedem Speichern, und
+      // der Server nimmt die ganze Konfiguration nicht an, bis sie gekürzt oder gelöscht ist
+      textTooLongStored: '{field}: höchstens {n} Zeichen – bitte kürzen oder die Zeile löschen. Bis dahin werden keine Einstellungen gespeichert.',
       // Zeilentitel des frisch erzeugten Werts auf jeder Schlüssel-Seite. Er steht genau
       // einmal – nach dem Erzeugen –, darum sagt der Titel, dass er neu ist, und nicht bloss
       // noch einmal «Schlüssel».
@@ -404,33 +409,6 @@ export const adminCopy = {
       posterHint: 'Kein Login, keine App. Alles wird sofort gespeichert.',
       posterFoot: 'Material, Zeiten und Kurzbericht trägt die Einsatzleitung nach.',
       failed: 'Aktion fehlgeschlagen',
-      sheetHead: 'Erfassungsblatt Einsatz',
-      sheetIncident: 'Einsatz',
-      sheetAdresse: 'Adresse / Objekt',
-      sheetEigentuemer: 'Eigentümer / Verursacher',
-      sheetGerettete: 'Gerettet',
-      sheetZeiten: 'Alarmierungs- / Ausrückzeiten',
-      sheetPartner: 'Partnerorganisationen',
-      sheetPartnerOther: 'Weitere',
-      sheetRueckmeldung: 'Rückmeldung ELZ',
-      sheetZeit: 'Zeit',
-      sheetDate: 'Datum',
-      sheetAlarm: 'Alarmiert',
-      sheetEnde: 'Einsatzende',
-      sheetKontakt: 'Kontaktperson',
-      sheetKontaktTelefon: 'Telefon',
-      // ⚠️ The section names are the Einsatzrapport's (backend · app/report · L) – the sheet is
-      // its paper twin, and whoever transfers a filled-in sheet into the app reads both side by
-      // side. Instructions like «(abhaken, ggf. von–bis)» only existed here and turned the same
-      // rubric into two differently named ones.
-      sheetSignatures: 'Unterschriften',
-      sheetOrtDatum: 'Ort, Datum',
-      sheetName: 'Name',
-      sheetEl: 'Einsatzleiter',
-      sheetKdt: 'Kommandant',
-      sheetPersonen: 'Personal / Anwesenheit',
-      sheetMaterial: 'Material',
-      sheetNotizen: 'Kurzbericht / durchgeführte Arbeiten',
       hint: 'Der Link gilt für laufende und noch nicht rapportierte Einsätze; rapportierte verschwinden nach wenigen Stunden (Standard 12 h, alarms.captureWindowHours). Kein Zugriff auf Karte, Verwaltung oder archivierte Einsätze.',
       // The link IS the poster's secret — whoever sends it around hands out the whole Wache's
       // access. It says so here, because this is exactly where the link is offered for copying.
@@ -678,7 +656,7 @@ export const adminCopy = {
       // FastAPI – englisch, mit dem Feldpfad davor: «map.defaultView.center: Input should be a
       // valid list». Genau das stand bei einer Ersteinrichtung auf dem Bildschirm einer
       // Deutschsprachigen, und der angebotene Ausweg («Erneut versuchen») half nicht. Hier steht
-      // stattdessen das Feld, wie es auf der Seite heisst (ConfigContext · rejectedFieldLabel).
+      // stattdessen das Feld, wie es auf der Seite heisst (apiErrors · rejectedFieldLabel).
       rejected: 'Vom Server nicht angenommen: {fields}',
       rejectedHint: 'Bitte den genannten Wert korrigieren – die übrigen Änderungen dieser Seite sind noch nicht gespeichert.',
       // ⚠️ Der ANDERE 409: nicht «jemand war schneller», sondern «dieser Schreibvorgang würde
@@ -699,6 +677,7 @@ export const adminCopy = {
       // und eine Zeile, die auf ein anders benanntes Feld zeigt, lässt einen suchen.
       appName: 'Name der Wehr',
       appNameTip: 'Wird in Titelleiste, Login und Hilfe angezeigt. Leer = «KP Front».',
+      appNamePlaceholder: 'KP Front',
       shortName: 'Kurzname',
       shortNameHint: 'Menüknopf der Karte, max. 8 Zeichen',
       shortNameTip: 'Steht oben links auf «Karte & Objekte» auf dem Knopf, der das Menü öffnet – neben dem Logo, falls eines hochgeladen ist. Höchstens 8 Zeichen, z. B. «FWO». Leer = Menü-Symbol (bzw. nur das Logo).',
@@ -793,7 +772,9 @@ export const adminCopy = {
       catKindsTip: 'Nur Objekte dieser Arten. Keine gewählt = jede Art.',
       catModules: 'Pläne',
       catModulesTip: 'Nur Objekte mit einem Plan dieses Moduls, durch Komma getrennt; * steht für beliebig viele Zeichen (modul5-pv* trifft modul5-pv, modul5-pv15 …). Leer = egal welche Pläne.',
+      catModulesPlaceholder: 'modul5-pv*, modul5-wasser*',
       catAdd: 'Kategorie hinzufügen',
+      catId: 'Kennung',
     },
     journal: {
       quickPhrases: 'Textbausteine',
@@ -1014,7 +995,6 @@ export const adminCopy = {
       replaceRollback: 'Der bisherige Stand wird vorher als «kp-front-config-vorher.json» heruntergeladen.',
       replaceGo: 'Ersetzen',
       imported: 'Konfiguration importiert.',
-      invalidSchema: 'Konfiguration ungültig (422) – Datei passt nicht zum Schema.',
       // ⚠️ Der Server sagt genau, WAS nicht passt (`loc: ["body","mittel","sources",0]`,
       // `input: "TLF 31"`) – die Oberfläche warf das weg und zeigte nur den 422 darüber. Eine
       // Testperson brauchte damit drei blinde Anläufe, um zu finden, dass `units` Zeichenketten
@@ -1034,10 +1014,15 @@ export const adminCopy = {
       // Bestände schreibt die Arbeitsmappe (Blätter «Mittel», «Quellen», «Mittel-Bestände»),
       // die Einheiten nur eine Konfigurationsdatei. Beide Wege melden Fehler über diese Labels
       // zurück, also braucht der Abschnitt hier seine deutschen Namen
-      // (ConfigContext · rejectedFieldLabel).
+      // (apiErrors · rejectedFieldLabel).
       fieldMittelCatalogue: 'Material – Katalog',
       fieldMittelSources: 'Material – Quellen',
       fieldMittelUnits: 'Material – Einheiten',
+      // …ebenso die Abschnitte, die nur eine Konfigurationsdatei schreibt (alarmKeywords, access)
+      // und die Häkchen der «Einrichtung» (setup.acknowledged, System & Wartung)
+      fieldAlarmKeywords: 'Alarm-Stichwörter',
+      fieldSetup: 'Einrichtung',
+      fieldAccess: 'Ansicht-Konten – Rückblick',
       importFailed: 'Import fehlgeschlagen',
       histTitle: 'Letzte Änderungen',
       histCaption: 'Jede Änderung an der Konfiguration wird aufbewahrt. «Wiederherstellen» schreibt den Stand von damals zurück – auch das ist wieder rückgängig zu machen.',
@@ -1176,9 +1161,6 @@ export const adminCopy = {
       displayName: 'Anzeigename',
       displayNamePlaceholder: 'z. B. Muster Felix',
       role: 'Rolle',
-      roleViewer: 'Betrachter',
-      roleEditor: 'Bearbeiter',
-      roleEl: 'Einsatzleiter',
       elViewDefault: 'Führungsansicht',
       elViewDefaultHint: 'Taktik gesperrt, Verlauf & Details aktiv – auf jedem Gerät dieser Anmeldung',
       colorLabel: 'Farbe',
@@ -1276,6 +1258,24 @@ export const adminCopy = {
       namePlaceholder: 'z. B. Meier Hans',
       csvImport: 'CSV importieren',
       csvTemplate: 'Beispiel-CSV herunterladen',
+      // «Tags drucken» (19.11.2026): die Atemschutz-Tags für «Scan» im Trupp-Formular. Mehrere
+      // Formate, weil offen ist, wer die Plastik-Tags bedruckt (Owner: «multiple output formats
+      // including brother etc»).
+      tagsPrint: 'Tags drucken',
+      tagsTitle: 'Atemschutz-Tags drucken',
+      tagsCaption: 'Ein Tag pro aktive Person: QR-Code, Grad und Name. «Scan» im Formular «Trupp anmelden» liest ihn. Der QR-Code enthält nur die Personen-ID; der Name steht daneben im Klartext. Ein Tag bleibt gültig, auch wenn sich Name oder Grad ändern.',
+      tagsFormat: 'Format',
+      tagsFormatSingle: 'Einzeln, 150 × 35 mm – eine Seite pro Tag (Druckerei, Gravur, Etikettendrucker)',
+      tagsFormatA4: 'A4-Bogen – 7 Tags pro Seite, mit Schnittlinien',
+      tagsFormatTape36: 'Brother-Band 36 mm – eine Seite pro Tag, 150 mm lang',
+      tagsFormatTape24: 'Brother-Band 24 mm – eine Seite pro Tag, 110 mm lang',
+      // Für alle, die eigene Tags machen (Etikettenprogramm, Druckerei): was der Code enthalten
+      // muss, damit «Scan» ihn liest – und die Inhalte aller aktiven Personen als CSV.
+      tagsOwnCodes: 'Eigene Codes: ein QR-Code mit dem Text «KPF1:» und der Personen-ID, z. B. «KPF1:3df3ecde-bc2f-4b16-a866-b81cdda2cd46». Jede Fehlerkorrektur wird gelesen, Stufe Q (25 %) empfohlen; mindestens 20 mm gross. «Codes als CSV» liefert Name, Grad und diesen Text für jede aktive Person.',
+      tagsCsv: 'Codes als CSV',
+      tagsCreate: 'PDF erstellen · {n} Tags',
+      tagsNone: 'Keine aktiven Personen.',
+      tagsFailed: 'PDF konnte nicht erstellt werden.',
       importing: 'Wird importiert …',
       imported: '{n} importiert',
       skipped: '{n} übersprungen',
@@ -1447,7 +1447,6 @@ export const adminCopy = {
       // Beschriftung des Kebab neben der einen Hauptaktion einer Planzeile.
       moreActions: "Weitere Aktionen · {module}",
       back: "Objekte",
-      prepare: "Vorbereiten",
       pdf: "PDF öffnen",
       unknown: "Vorbereitung ausstehend",
       document: "Dokument",
@@ -1641,6 +1640,8 @@ export const adminCopy = {
       deleteNote: 'Tablets, die die Vorlage schon geladen haben, behalten ihre Kopie bis zum nächsten Abgleich.',
       orphans: '{n} Diagramme ohne Vorlage – Reste einer umbenannten oder gelöschten Checkliste.',
       cleanOrphans: 'Reste löschen',
+      // a failed «Reste löschen»: what did not happen, the reason in brackets, what is still there
+      cleanFailed: 'Reste nicht gelöscht ({reason}) – sie bleiben in der Liste.',
       uploadTitle: 'Checklisten-Vorlage hochladen',
       uploadHint: 'Die Datei bestimmt selbst, wohin sie gehört: ihre eigene «id» ist die Kennung. '
         + 'Gleiche Kennung heisst ersetzen.',
@@ -1787,6 +1788,7 @@ export const adminCopy = {
         revision_missing: 'Die Plandatei fehlt auf dem Server.',
         preparation_failed: 'Vorbereitung fehlgeschlagen – «Neu berechnen» versucht es erneut.',
         pdf_unavailable: 'Das PDF konnte nicht gelesen werden.',
+        config_unreadable: 'Die Stationskonfiguration konnte nicht gelesen werden – in der Verwaltung prüfen.',
       },
       // Die Marker-Diagnose (16.09.2026): was die §-Marker IM PDF falsch sagen – ein
       // geschlossener Code-Satz aus `app/plan_markers.py`, hier zu Sätzen gemacht. Jeder Satz
@@ -1917,7 +1919,7 @@ export const adminCopy = {
         parts: '{n} Zeichnungen',
         regionHint: '{floor}: Rechteck um die Zeichnung ziehen',
         joinHint1: '{floor}: einen Punkt in dieser Zeichnung antippen – Treppenhaus, Lift oder ein Achsenkreuz',
-        joinHint2: 'Anderes Geschoss in der Liste wählen, dann dieselbe Treppenstelle antippen – auch auf einer anderen Seite.',
+        joinHint2: 'Anderes Geschoss wählen, dann dieselbe Treppenstelle antippen – auch auf einer anderen Seite.',
         stateWhole: 'Ganze Seite',
         stateJoined: 'Verbunden',
         stateUnjoined: 'Nicht verbunden',
@@ -2044,9 +2046,24 @@ export const adminCopy = {
       updatedAt: 'Stand {time}',
       healthSummary: 'Systemzustand',
       // Anmeldesperre für neue Geräte (backend auth/pin_limiter · NewDeviceBudget) — nur sichtbar, solange eine gilt
-      loginLocksTitle: 'Anmeldung für neue Geräte gesperrt',
+      loginLocksTitle: 'Anmeldesperren',
       loginLocksTip: 'Auf dieses Konto wurden von unbekannten Geräten zu viele falsche PINs eingegeben. Geräte, die schon einmal mit dem Konto angemeldet waren, sind nicht betroffen. Die Sperre endet von selbst; hält das Raten an, kehrt sie zurück. Bei Verdacht: PIN des Kontos zurücksetzen.',
       loginLockRow: '{name} – neue Geräte noch {minutes} min gesperrt',
+      // «Braucht Aufmerksamkeit» (hunt 11.12.2026, kp-front-1): was eine Person anschauen muss
+      attentionTitle: 'Braucht Aufmerksamkeit',
+      attentionTip: 'Was eine Person anschauen muss: nicht abgelegte Einsätze und Rapporte, fehlgeschlagene Druckaufträge, Verbindungen, die seit über 30 Minuten nicht mehr gehen, nicht zugestellte Webhook-Meldungen, und der letzte App-Fehler eines Geräts. Dieselbe Liste – ohne die App-Fehler – meldet KP Front dem Monitor (Anbindungen), der dann per Mail alarmiert.',
+      attentionEmpty: 'Alles in Ordnung',
+      attentionToday: '{time} Uhr',
+      attentionArchiveOne: 'Einsatz-Ablage: 1 Einsatz nicht abgelegt (seit {since})',
+      attentionArchiveMany: 'Einsatz-Ablage: {count} Einsätze nicht abgelegt (seit {since})',
+      attentionReportKeepOne: 'Einsatz-Ablage: neuster Rapport von 1 Einsatz nicht gespeichert (seit {since})',
+      attentionReportKeepMany: 'Einsatz-Ablage: neuster Rapport von {count} Einsätzen nicht gespeichert (seit {since})',
+      attentionPrintOne: 'Drucken: 1 Auftrag fehlgeschlagen',
+      attentionPrintMany: 'Drucken: {count} Aufträge fehlgeschlagen',
+      attentionConnectorSince: '{name}: fehlgeschlagen seit {since}',
+      attentionConnector: '{name}: fehlgeschlagen',
+      attentionWebhookMissed: '{name}: eine Meldung nicht zugestellt ({since})',
+      attentionClientErrors: 'App-Fehler auf einem Gerät ({since})',
       server: 'Server',
       reachable: 'erreichbar',
       error: 'Systemdaten konnten nicht geladen werden.',
@@ -2218,6 +2235,15 @@ export const adminCopy = {
       cleared: 'geleert',
       clearConfirm: 'Offline-Cache auf DIESEM Gerät leeren?\n\nDie gespeicherten Karten, Pläne und App-Dateien werden gelöscht. Beim nächsten Laden werden sie neu vom Server geholt (Internet nötig). Anmeldung und Server-Daten bleiben unberührt.',
       offlineCacheCaption: 'Lokale Wartung: leert nur den Offline-Cache auf DIESEM Gerät. Beim nächsten Laden werden die Dateien neu geholt. Anmeldung und Server bleiben unberührt.',
+      // Ausgehende Alarm-Webhooks (alarms.webhooks): eine Zeile pro Empfänger, benannt nur nach
+      // dem Host – die URL kann das Token des Empfängers tragen.
+      connOutboundWebhook: 'Alarm-Webhook an {host}',
+      connLastDelivery: 'Letzter Versand: {time} ({event})',
+      // Eine Adresse, die sich nicht lesen lässt: sie bekommt nichts und wird nach ihrer Stelle in der
+      // Liste benannt, nie nach ihrem Text. Ein fehlgeschlagener Versand ist ein Versuch.
+      connReceiverN: 'Empfänger {n}',
+      connUnreadableAddress: 'Adresse nicht lesbar – dieser Empfänger bekommt nichts',
+      connLastTry: 'Letzter Versuch: {time} ({event})',
     },
     // Error reports going outside. Default: off. The tone here is deliberately sober – the
     // installation belongs to the Feuerwehr, we ask, we don't merely inform.

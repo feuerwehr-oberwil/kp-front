@@ -20,6 +20,7 @@ import { NodeDeleteChip } from './NodeDeleteChip'
 import { lineJoints } from '../lib/lineAttachments'
 import { floorSections, signedFloor } from '../lib/whiteboard'
 import { fillTemplate } from '../lib/format'
+import { useDraftAntsHold } from '../lib/draftAnts'
 import { canDropVertex } from '../lib/vertexOps'
 import { circleRing, clipStroke, edgeMarkHead, markDeg, thinMarks, type EdgeMark, type Pt, type Section } from '../lib/storeyClip'
 
@@ -150,8 +151,10 @@ export function WbInkLayer({ annos, draft, draftFloor, draftClosed, draftOpen, c
   /** the section clip of one storey — nothing off the stack, or for a storey the board does not draw */
   const clipOf = (floor: number | undefined) => (sections?.has(floor ?? 0) ? `url(#${sectionClipId(space, floor ?? 0)})` : undefined)
   const sectionOf = (floor: number | undefined) => sections?.get(floor ?? 0)
+  const layer = useRef<SVGSVGElement>(null)
+  useDraftAntsHold(layer, !!draftOpen && !!draft && draft.length >= 2)
   return (
-    <svg className="wb-ink-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+    <svg ref={layer} className="wb-ink-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
       <HatchDefs colors={COLORS} space={INK_HATCH_SPACE} />
       <SectionClips space={space} sections={sections} />
       {/* filled areas (under the lines) */}
@@ -327,8 +330,9 @@ export function WbCircleLayer({ annos, draft, sW, sH, mapY, color, selId, flashI
         // wears an edge mark wherever it leaves the section
         const section = sections?.get(a.floor ?? 0)
         const { marks, cut } = strokeCut(section ? circleRing(cx, cy, r) : [], section, true)
+        // `data-circle-id`: the body drag moves this group while the finger is down (useWbBodyDrag)
         return (
-          <g key={a.id}>
+          <g key={a.id} data-circle-id={a.id}>
             {selId === a.id && cut && <circle cx={cx} cy={cy} r={r} fill="none" stroke={ink} strokeWidth={2} strokeOpacity={0.4} strokeDasharray="3 5" style={{ pointerEvents: 'none' }} />}
             <g clipPath={section ? `url(#${sectionClipId(space, a.floor ?? 0)})` : undefined}>
               {flashId === a.id && <circle cx={cx} cy={cy} r={r} fill="none" stroke="var(--blue)" strokeWidth={w + 14} strokeOpacity={0.3} />}
@@ -377,7 +381,7 @@ export function WbCircleHandle({ anno, sW, sH, mapY, onRadiusDown, onMove, onUp 
   const cx = (anno.x ?? 0) * sW, cy = mapY(anno.floor, anno.y ?? 0) * sH
   const r = Math.max(1, (anno.radiusN ?? 0) * sW)
   return (
-    <button className="wb-vertex" title={appConfig.copy.whiteboard.dragRadius} aria-label={appConfig.copy.whiteboard.dragRadius} data-holdaction
+    <button className="wb-vertex" title={appConfig.copy.whiteboard.dragRadius} aria-label={appConfig.copy.whiteboard.dragRadius} data-holdaction data-circle-id={anno.id}
       style={{ left: 0, top: 0, transform: `translate(${cx + r}px, ${cy}px) translate(-50%, -50%)` }}
       onPointerDown={onRadiusDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
       onClick={(e) => e.stopPropagation()} />
@@ -633,16 +637,19 @@ interface DocksProps {
   truppFinder?: TruppFinderDoor
   /** the armed tool's readout – every dock but Messen's leads with it (ToolDock · armed) */
   armed?: ArmedReadout | null
+  /** the sheet is a Tafel photo page: calibrating's first step names a known length, a door, not
+   *  the scale bar */
+  photo?: boolean
 }
 
 /**
  * Right-edge tool option docks (the armed tool's readout tile, its input mode, ✓, ⓘ and ✕), each
- * top-aligned to its rail button. Built from the SHARED `ToolDock`
+ * level with the rail's top like the Karte's (ToolDock · useRailLevel). Built from the SHARED `ToolDock`
  * renderer — same control vocabulary (and look) as the Lage map; the Linie tool carries the same
  * Freihand↔Punkte input toggle, and the line style (Freihand/Messpfeil/Rettungsachse) is chosen in
  * the post-draw editor, not here.
  */
-export function WbToolDocks({ tool, lineMode, areaMode, stack, grundriss, pickInput, draftActive, setTool, onFinish, measMode, setMeasMode, measCount, onMeasClear, onMeasClose, onCalibrate, measurable, truppFinder, armed = null }: DocksProps) {
+export function WbToolDocks({ tool, lineMode, areaMode, stack, grundriss, pickInput, draftActive, setTool, onFinish, measMode, setMeasMode, measCount, onMeasClear, onMeasClose, onCalibrate, measurable, truppFinder, armed = null, photo = false }: DocksProps) {
   // Read copy per render: the deployment locale is resolved after modules are imported.
   // ✕ is a way out of the tool like any other: the tool change asks about an open drawing
   // (usePlanDraft · releaseDraft), so it only has to put the tool down
@@ -707,9 +714,9 @@ export function WbToolDocks({ tool, lineMode, areaMode, stack, grundriss, pickIn
           ],
           // no «Leeren» while calibrating: the phone's row must fit 360px without scrolling, and a
           // wrong point is undone by the length dialog's «Abbrechen», which goes back to step 1
-          tool === 'scale' ? [] : [{ type: 'action', icon: 'trash', label: appConfig.copy.measure.clear, short: appConfig.copy.measure.clearShort, disabled: !measCount, onClick: onMeasClear }],
+          tool === 'scale' ? [] : [{ type: 'action', icon: 'trash', label: appConfig.copy.clear, disabled: !measCount, onClick: onMeasClear }],
           [tool === 'scale'
-            ? { type: 'info', open: true, text: [H.scaleStep1, H.scaleStep2, H.scaleStep3].map((t, i) => `${i < measCount ? '✓' : `${i + 1}.`} ${t}`).join('\n') }
+            ? { type: 'info', open: true, text: [photo ? H.scaleStep1Photo : H.scaleStep1, H.scaleStep2, H.scaleStep3].map((t, i) => `${i < measCount ? '✓' : `${i + 1}.`} ${t}`).join('\n') }
             : { type: 'info', text: H.measure }],
         ]} />
       )}

@@ -1,12 +1,13 @@
-// The Karte's floating controls on top of the map — the map-utility cluster, the views and
-// Ebenen buttons, the replay/locked variants — plus the phone backdrop and the Ebenen dock.
+// The Karte's floating controls on top of the map — the Wiedergabe's view bar (Ebenen · Ansichten
+// · + −, MapViewControls), the replay/locked variants — plus the phone backdrop and the Ebenen dock.
 // Split out of IncidentWorkspace (E1, 09.10.2026) verbatim; `mapUI` and `panel` gate them as before.
 
 import { Suspense, type RefObject, type Dispatch, type SetStateAction } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import { BuildingFloat } from '../components/BuildingFloat'
 import { LayerPanel } from '../components/LayerPanel'
-import { MapUtility } from '../components/MapUtility'
+import { MapViewControls } from '../components/MapViewControls'
+import { ViewBar } from '../components/ToolRail'
 import type { ViewsApi } from '../components/MapViewsMenu'
 import { WeatherBadge } from '../components/TopBar'
 import { WeatherRadarControls } from '../components/weatherLazy'
@@ -17,27 +18,30 @@ import type { useGeorefMode } from '../lib/georefMode'
 import { type GeorefPlan, planRasterRows } from '../lib/georefTwins'
 import { Icon } from '../lib/icons'
 import type { useBuildingInfo } from '../lib/useBuildingInfo'
-import type { useCoordPicker } from '../lib/useCoordPicker'
+import { useCoordReadout, type CoordPicker } from '../lib/useCoordPicker'
+import { type LiveValue } from '../lib/liveValue'
 import type { useIsPhone } from '../lib/useIsPhone'
-import type { LngLat, WeatherData, LayerDef, LayerId } from '../types'
+import type { MapCamera, WeatherData, LayerDef, LayerId } from '../types'
 import type { MeasuredPoint } from '../lib/readingsList'
 import { ReadingsChip } from '../components/ReadingsChip'
 import { undergroundLayerDef } from '../lib/underground'
 import type { LayerPreset } from '../lib/layerPreset'
 import type { RailLabels } from '../lib/prefs'
 import type { KarteWeather } from './useKarteWeather'
+import { readsStrip } from '../lib/laneVars'
 
 export interface MapControlsProps {
   mapUI: boolean
   mapUtility: boolean
   mapRef: RefObject<MapRef | null>
-  view: { bearing: number; center: LngLat; zoom: number }
+  /** where the Karte looks (IncidentWorkspace · camera): the aiming read-out's centre */
+  camera: LiveValue<MapCamera>
   viewsApi: ViewsApi
   readOnly: boolean
   isEl: boolean
   viewsOpen: boolean
   toggleViews: (open: boolean) => void
-  coord: ReturnType<typeof useCoordPicker>
+  coord: CoordPicker
   panel: 'layers' | null
   layersPreset: LayerPreset
   /** «Beschriftung der Werkzeugleisten» (lib/prefs · railLabelsFor): the read-only cluster's words */
@@ -75,7 +79,7 @@ export interface MapControlsProps {
 }
 
 export function MapControls({
-  mapUI, mapUtility, mapRef, view, viewsApi, readOnly, isEl, viewsOpen, toggleViews, coord, panel,
+  mapUI, mapUtility, mapRef, camera, viewsApi, readOnly, isEl, viewsOpen, toggleViews, coord, panel,
   layersPreset, layersHidden, incidentType, togglePanel, isPhone, displayWeather, openWeatherDetails, replayActive,
   georefMode, buildingInfo, buildingFirst, setPanel, composerOpen, journalOpen, offlineReadyOpen, layers,
   toggleLayer, setOpacity, linkedPlans, twinLayers, twinLayerOpacity, setAllLayers, resetLayers,
@@ -95,29 +99,24 @@ export function MapControls({
     <>
       {mapUI && (
         <>
-          {/* zoom + locate — normally folded into the right ToolRail footer; floats
-              top-right only on desktop where the rail is gone (replay, whose scrubber the rail's
-              Messen readout would collide with). On a phone the tool bar's footer carries
-              Ebenen + the compass, so this cluster isn't rendered there. */}
+          {/* the Karte's view controls where the rail is gone – the Wiedergabe on a tablet or
+              laptop (its scrubber owns the bottom band the rail's Messen readout would land in):
+              the SAME set in the SAME bottom-right view bar as the editable Lage's
+              (MapViewControls; owner, Üben feedback 27.11.2026 – they floated top right, in
+              another order). On a phone the tool bar's footer carries them. */}
           {mapUtility && (
-            <MapUtility
-              onZoomIn={() => mapRef.current?.zoomIn()}
-              onZoomOut={() => mapRef.current?.zoomOut()}
-              bearing={view.bearing}
-              views={viewsApi}
-              // `|| isEl`: saved camera views live in the shared blob (cameraViews), which the
-              // el record slice never pushes — offering «Speichern» would fake a shared save
-              readOnly={readOnly || isEl}
-              viewsOpen={viewsOpen}
-              onViewsOpenChange={toggleViews}
-              coordsOn={coord.mode !== 'off'}
-              onToggleCoords={coord.cycle}
-              layersOn={panel === 'layers'}
-              layersPreset={layersPreset}
-              layersHidden={layersHidden}
-              onToggleLayers={() => togglePanel('layers')}
-              worded={railLabels === 'short'}
-            />
+            <ViewBar label={appConfig.copy.navRail.viewBar} labelled={railLabels === 'short'}>
+              <MapViewControls
+                onZoomIn={() => mapRef.current?.zoomIn()} onZoomOut={() => mapRef.current?.zoomOut()}
+                // `|| isEl`: saved camera views live in the shared blob (cameraViews), which the
+                // el record slice never pushes — offering «Speichern» would fake a shared save
+                views={viewsApi} readOnly={readOnly || isEl}
+                viewsOpen={viewsOpen} onViewsOpenChange={toggleViews}
+                coordsOn={coord.mode !== 'off'} onToggleCoords={coord.cycle}
+                layersOn={panel === 'layers'} onToggleLayers={() => togglePanel('layers')}
+                layersPreset={layersPreset} layersHidden={layersHidden}
+              />
+            </ViewBar>
           )}
 
           {/* phone: the wind read-out floats top-right under the bar — the top bar clipped it at
@@ -129,8 +128,8 @@ export function MapControls({
               floated here again for one day (18.09.) and came back down — above the bar its menu
               opened half a screen away from the thumb that asked for it. */}
           {isPhone && displayWeather?.wind_dir_deg != null && (
-            <div className="phone-wx">
-              <WeatherBadge weather={displayWeather} onOpenMeteo={openWeatherDetails} bearing={view.bearing} floating />
+            <div className="phone-wx" ref={readsStrip}>
+              <WeatherBadge weather={displayWeather} onOpenMeteo={openWeatherDetails} camera={camera} floating />
             </div>
           )}
 
@@ -139,7 +138,7 @@ export function MapControls({
               its right (THE `.ip-x`, 44px pad) is the same exit in both states — the mode used to
               be leavable only from the compass menu, two taps away, while it swallowed every map
               tap (02.09.). Its instruction is the readout's own last line, at the map's foot where
-              Messen's stands (MeasurePanel · MapHint). Never under Messen any more: Koordinaten
+              Messen's stands (DockInfo · MapHelpCard). Never under Messen any more: Koordinaten
               is a tool, so the two are never on together (IncidentWorkspace · coord). */}
           {/* The Karte's bottom-left chip row — the same place and recipe as the plan's
               (Whiteboard · .wb-botleft), so Lage and Plan say it in one spot: the Gebäude chip and
@@ -155,7 +154,7 @@ export function MapControls({
               {showReadings && <ReadingsChip points={readings.points} compact={isPhone} onGo={readings.go} />}
               {wxRadarInRow && (
                 <Suspense fallback={null}>
-                  <WeatherRadarControls radar={weather.radar} frameIndex={weather.playback.frameIndex}
+                  <WeatherRadarControls radar={weather.radar} picked={weather.playback.picked}
                     playing={weather.playback.playing} onPick={weather.playback.pick}
                     onTogglePlaying={weather.playback.togglePlaying} stale={weather.radarStale} now={weather.now} />
                 </Suspense>
@@ -163,18 +162,7 @@ export function MapControls({
             </div>
           )}
 
-          {coord.readout && !replayActive && (
-            <div className={`coord-read${coord.mode === 'aim' ? ' aiming' : ''}`} role="status">
-              <div className="cr-rows">
-                <div className="cr-row"><span className="cr-tag">LV95</span><span className="cr-val">{fmtLV95(coord.readout[0], coord.readout[1])}</span></div>
-                <div className="cr-row"><span className="cr-tag">WGS84</span><span className="cr-val">{fmtWGS(coord.readout[0], coord.readout[1])}</span></div>
-              </div>
-              <button type="button" className="ip-x cr-x" title={appConfig.copy.nav.coordsExit} aria-label={appConfig.copy.nav.coordsExit} onClick={() => coord.setMode('off')}>
-                <Icon id="close" />
-              </button>
-              <div className="cr-hint">{coord.mode === 'aim' ? appConfig.copy.nav.coordsHint : appConfig.copy.nav.coordsLocked}</div>
-            </div>
-          )}
+          {coord.mode !== 'off' && !replayActive && <CoordReadout coord={coord} camera={camera} />}
 
         </>
       )}
@@ -207,5 +195,24 @@ export function MapControls({
         />
       )}
     </>
+  )
+}
+
+/** The coordinate read-out, a leaf of its own: while aiming it follows the cursor and, before the
+ *  cursor has moved, the map centre – both change far more often than the Karte's controls do. */
+function CoordReadout({ coord, camera }: { coord: CoordPicker; camera: LiveValue<MapCamera> }) {
+  const at = useCoordReadout(coord, camera)
+  if (!at) return null
+  return (
+    <div className={`coord-read${coord.mode === 'aim' ? ' aiming' : ''}`} role="status">
+      <div className="cr-rows">
+        <div className="cr-row"><span className="cr-tag">LV95</span><span className="cr-val">{fmtLV95(at[0], at[1])}</span></div>
+        <div className="cr-row"><span className="cr-tag">WGS84</span><span className="cr-val">{fmtWGS(at[0], at[1])}</span></div>
+      </div>
+      <button type="button" className="ip-x cr-x" title={appConfig.copy.nav.coordsExit} aria-label={appConfig.copy.nav.coordsExit} onClick={() => coord.setMode('off')}>
+        <Icon id="close" />
+      </button>
+      <div className="cr-hint">{coord.mode === 'aim' ? appConfig.copy.nav.coordsHint : appConfig.copy.nav.coordsLocked}</div>
+    </div>
   )
 }

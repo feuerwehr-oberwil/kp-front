@@ -4,6 +4,7 @@ import { Icon } from '../lib/icons'
 import { CRASH_WINDOW_MS } from '../lib/crashLoop'
 import { reportClientError } from '../lib/reportError'
 import { recordTrouble } from '../lib/trouble'
+import { renewFailedViews } from '../workspace/lazySurfaces'
 
 // One view's own fault line. Until 02.09. the incident had ONE boundary (ErrorBoundary, mounted
 // per Einsatz in App), so a throw anywhere — a Mittel row without a label, a Verlauf text, a
@@ -74,6 +75,7 @@ export class SurfaceBoundary extends Component<Props, State> {
   }
 
   retry = () => {
+    renewFailedViews() // the crash may be a chunk that did not load: ask for it again
     this.setState((s) => ({ error: null, generation: s.generation + 1 }))
   }
 

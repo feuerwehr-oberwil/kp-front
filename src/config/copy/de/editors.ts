@@ -47,11 +47,10 @@ export const editorsCopy = {
     airflowBlow: 'Einblasen',
     airflowExtract: 'Absaugen',
     center: 'Zentrieren',
-    // Georeferenz-Zwilling: das Fenster spiegelt ein Objekt der anderen Fläche und ist deshalb
-    // ganz gesperrt. Diese eine Zeile führt dorthin, wo es wirklich liegt – und bearbeitbar ist.
-    toOriginal: 'Zum Original',
     resetGps: 'Zurück auf GPS',
     resetGpsTitle: 'Zurück auf GPS – das Fahrzeug folgt wieder seiner Live-Position',
+    // the ↶ caption of that reset (workspace/useMapActions · resetVehicleGps)
+    resetGpsStep: '{name} zurück auf GPS',
     // The Kroki is printed hours later. A Fahrzeug that has since driven home takes its symbol
     // with it — the picture then shows no TLF at an Einsatz that had one. «Festhalten» writes
     // the CURRENT position as an override; «GPS» next to it is the way back, so there is no
@@ -224,6 +223,25 @@ export const editorsCopy = {
     } as Record<string, string>,
     kemlerDoubled: 'Verstärkte Gefahr (verdoppelte Ziffer)',
     spreadBoundedWhat: 'Ausbreitung hier gestoppt',
+    /** Ein von Hand gesetztes Fahrzeug, das so heisst wie ein GPS-Fahrzeug daneben (lib/gpsTwin,
+     *  Owner-Pick UX-Journeys B3·33/34, 25.11.2026): «Zwei Symbole = zwei Fahrzeuge?» – ein Tipp
+     *  nimmt das Symbol weg und hält das GPS-Fahrzeug an seiner Stelle fest (↶ nimmt beides zurück).
+     *  `gpsTwinHint` steht hinter dem fetten Namen. */
+    gpsTwinHint: 'ist schon per GPS auf der Karte, {m} m daneben. Zwei Symbole = zwei Fahrzeuge?',
+    gpsTwinHold: 'Stattdessen GPS-{name} hier festhalten',
+    gpsTwinStep: 'GPS-{name} statt Symbol festgehalten',
+    /** Die Einsatzzeiten eines Fahrzeugs im Blatt, automatisch aus den Ausrückzeiten des Rapports
+     *  (lib/vehicleTimes, Owner 25.11.2026: «im Detailblatt, als automatisches Attribut»). */
+    vehicleTimes: {
+      ausgerueckt: 'Ausgerückt',
+      vorOrt: 'Vor Ort',
+      zurueck: 'Zurück im Magazin',
+      notYet: 'noch nicht',
+    },
+    /** …und der zweite Ausweg (Owner-Notiz zum Sign-off, 25.11.2026: «zwei TLF können wirklich da
+     *  sein»): «Sind zwei» blendet den Hinweis für dieses Symbol aus, ↶ holt ihn zurück. */
+    gpsTwinKeep: 'Sind zwei – Hinweis ausblenden',
+    gpsTwinKeepStep: 'Hinweis «zwei {name}» ausgeblendet',
   },
   drawingEditor: {
     area: 'Fläche',
@@ -372,14 +390,14 @@ export const editorsCopy = {
     gpsStoppedSubMany: 'Folgen gestoppt. {lines} zeigen die Fahrt.',
     /** the vehicle is on site again while the line still follows it (TLF went to refill) */
     gpsBackTitle: '{vehicle} wieder am Einsatzort',
-    gpsBackSub: '{lines} zeigt die Fahrt seit {time}.',
-    gpsBackSubMany: '{lines} zeigen die Fahrt seit {time}.',
+    gpsBackSub: '{lines} zeigt die Fahrt seit {time} Uhr.',
+    gpsBackSubMany: '{lines} zeigen die Fahrt seit {time} Uhr.',
     gpsRevert: 'Zurück auf Stand am Einsatzort',
-    gpsRevertAt: 'Zurück auf Stand am Einsatzort ({time})',
+    gpsRevertAt: 'Zurück auf Stand am Einsatzort ({time} Uhr)',
     /** the ↶ bubble's word for that step */
     gpsRevertStep: '{name} zurück auf Stand am Einsatzort',
     // ── The line editor while an end follows (DrawEditor · the GPS block at the top) ──
-    gpsFollowingHead: '{line} · folgt {vehicle} seit {time}',
+    gpsFollowingHead: '{line} · folgt {vehicle} seit {time} Uhr',
     gpsFollowingHeadBare: '{line} · folgt {vehicle}',
     gpsStoppedHead: '{line} · Folgen gestoppt · {vehicle}',
     gpsDistanceNow: 'jetzt {distance} entfernt',
@@ -398,6 +416,19 @@ export const editorsCopy = {
     colorNames: { '#1f6feb': 'Blau', '#e8392b': 'Rot', '#1f9d57': 'Grün', '#e2920a': 'Orange', '#1b2330': 'Schwarz', '#ffffff': 'Weiss' },
     // the selection bar's copy of ONE object, ⌘D's twin for a touch tablet (rare-user F18)
     duplicate: 'Duplizieren',
+    // ── «Enden»: was die zwei Enden einer Linie halten, in Worten (Owner-Pick UX-Journeys,
+    // 25.11.2026 · B2·49). Die oberste Zeile des Linien-Editors: «Enden ✓ Hydrant 2 m → 🔗 TLF
+    // [Lösen]». Ein Tipp auf die Zeile springt zu «Verbindungen». «Hydrant» ist der nächste
+    // Hydrant der Hydranten-Ebene bei einem FREIEN Ende, gelesen wie «In der Nähe»; ein dort
+    // angedocktes Ende heisst nach dem Hydranten selbst («Hydrant 1234», lib/layerPoints).
+    ends: 'Enden',
+    endHydrant: 'Hydrant',
+    // ein freies Ende, das auf 0 m beim Hydranten steht: «beim Hydrant» statt «Hydrant 0 m»
+    endAtHydrant: 'beim Hydrant',
+    endNone: 'nichts',
+    endsDetach: 'Lösen',
+    endsDetachLabel: 'Verbindung zu {name} lösen',
+    endsGo: 'Zu den Verbindungen',
   },
   topBar: {
     offline: 'Offline',
@@ -426,8 +457,10 @@ export const editorsCopy = {
     empty: 'Keine Auswahl',
     officersOnly: 'nur Offiziere',
     // Deliberately NOT auto-focused: this stays a tap picker, and a keyboard that opens by
-    // itself covers exactly the list it filters on a tablet.
-    searchPlaceholder: 'Person suchen …',
+    // itself covers exactly the list it filters on a tablet. Neutral on purpose: it is the
+    // fallback of EVERY Combo – «Person suchen …» stood over the Kategorie list (30.11.2026).
+    // A picker says what it searches with its own `searchPlaceholder`.
+    searchPlaceholder: 'Suchen …',
     // The Gast-door skin of the same row (Feldtest Manuel, 07.09.): with the free-type
     // escape the search field doubles as the input for a NEW value, and the query-carrying
     // commit row mirrors «als Gast hinzufügen» — short, because long values ellipsize.

@@ -91,8 +91,10 @@ export function touchMayScroll({ axis, dy, ignored, inModal, chain, anyWay = fal
   return axis === 'x' ? x() : axis === 'y' ? y() : x() || y()
 }
 
-/** The pickers portal beside the dialog, so they share its scrolling allowance. */
-const MODAL = '[role="dialog"], [role="menu"], [role="listbox"], .combo-menu'
+/** The pickers portal beside the dialog, so they share its scrolling allowance – and so does a
+ *  ConfirmCard (`alertdialog`) asked from inside the sheet: its body scrolls (08-toasts ·
+ *  `.confirm-body`), and without it here a swipe in it read as the background and was cancelled. */
+const MODAL = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], .combo-menu'
 /** A touch that starts here owns its gesture and is never cancelled: a surface that says so, and
  *  a slider (the app's own, and a native range should one ever come back). */
 const OWN_GESTURE = '[data-swipe-ignore], [role="slider"], input[type="range"]'

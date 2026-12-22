@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { notfallFacts, notfallOffered, safetyCandidates, safetyInside, safetyMissing, safetyReady, truppInNotfall, alarmBarFor, anyTruppInField, contactSeverity, deriveTruppLive, EARLY_PRESSURE_CORRECTION_MS, earlyEntryCorrection, entryPressureAsks, entryPressureConfirmed, estimatePressure, fmtClock, fmtDuration, fmtElapsedFull, isAtemschutzTrupp, isStandDownExit, peakAtemschutzAlarm, pressureAlarm, truppAlarm, truppCrewWithout, truppEditPatch, truppFieldGroupsChanged, truppFieldsOf, truppInField, truppLogName, truppNeverDeployed, truppStillDeployed, truppStillRegistered, truppTransferState } from './atemschutz'
+import { notfallFacts, notfallOffered, safetyCandidates, safetyInside, safetyMissing, safetyReady, truppInNotfall, alarmBarFor, anyTruppInField, contactSeverity, deriveTruppLive, EARLY_PRESSURE_CORRECTION_MS, earlyEntryCorrection, entryPressureAsks, entryPressureConfirmed, estimatePressure, fmtClock, fmtElapsedWithUnit, fmtElapsedFull, isAtemschutzTrupp, isStandDownExit, peakAtemschutzAlarm, pressureAlarm, truppAlarm, truppCrewWithout, truppEditPatch, truppFieldGroupsChanged, truppFieldsOf, truppInField, truppLogName, truppNeverDeployed, truppStillDeployed, truppStillRegistered, truppTransferState } from './atemschutz'
 import type { Trupp } from '../types'
-import { alarmRowKey, azChipRedundant, truppAwaitsEntry, truppHeadName, truppRegisteredAt } from './atemschutz'
+import { alarmRowKey, azChipRedundant, contactViaLink, truppAwaitsEntry, truppGroupTransfer, truppHeadName, truppRegisteredAt } from './atemschutz'
 
 // A Trupp that entered at a fixed reference time; its contact clock starts at entry.
 const REF = Date.parse('2026-06-21T10:00:00Z')
@@ -852,12 +852,12 @@ describe('estimatePressure · time spent closed does not count', () => {
 })
 
 // staging r4
-describe('fmtDuration — a duration that says it is one', () => {
+describe('fmtElapsedWithUnit — a duration that says it is one', () => {
   it('carries its unit, so «23:39» is never read as a clock time', () => {
-    expect(fmtDuration(23 * 60 + 39)).toBe('23:39 min')
-    expect(fmtDuration(3600 + 125)).toBe('1:02:05 h')
-    expect(fmtDuration(2 * 86_400 + 3 * 3600)).toBe('2 d 3 h')
-    expect(fmtDuration(null)).toBe('–:––')
+    expect(fmtElapsedWithUnit(23 * 60 + 39)).toBe('23:39 min')
+    expect(fmtElapsedWithUnit(3600 + 125)).toBe('1:02:05 h')
+    expect(fmtElapsedWithUnit(2 * 86_400 + 3 * 3600)).toBe('2 d 3 h')
+    expect(fmtElapsedWithUnit(null)).toBe('–:––')
   })
 })
 
@@ -954,5 +954,59 @@ describe('the Atemschutznotfall', () => {
     })
     // never reported: the Eingangsdruck, no age
     expect(notfallFacts({ ...base, notfallAt: N }, REF + 5 * 60_000)).toMatchObject({ bar: 300, barAt: null, barAgeSec: null, funkkanal: null })
+  })
+})
+
+/* The tag scan's «Verschieben und übernehmen» asks for several people at once (Sol review
+ * 19.11.2026): two who may each leave alone may not leave together, and a Trupp that came out or
+ * was deleted while the question was open is never rewritten. */
+describe('truppGroupTransfer', () => {
+  const two = (over: Partial<Trupp> = {}): Trupp => ({
+    id: 'T9', name: 'Keller Anna', members: ['Frei Nina'], leaderPersonId: 'p1', memberPersonIds: ['p2'],
+    entryPressureBar: 300, entryTime: '', lastContactTime: '', status: 'angemeldet', ...over,
+  })
+
+  it('lets one of a two-person crew go, not both', () => {
+    expect(truppGroupTransfer(two(), ['p2']).state).toBe('ready')
+    expect(truppGroupTransfer(two(), ['p1', 'p2']).state).toBe('blocked')
+  })
+
+  it('builds the second removal on the first', () => {
+    const r = truppGroupTransfer(two({ members: ['Frei Nina', 'Amrein Patrick'], memberPersonIds: ['p2', 'p3'] }), ['p2', 'p3'])
+    expect(r).toMatchObject({ state: 'ready', who: ['Frei Nina', 'Amrein Patrick'], crew: { name: 'Keller Anna', members: [] } })
+  })
+
+  it('never touches a Trupp that is out, deleted or inside', () => {
+    expect(truppGroupTransfer(two({ status: 'raus' }), ['p2']).state).toBe('blocked')
+    expect(truppGroupTransfer(two({ removedAt: '2026-11-19T10:00:00Z' }), ['p2']).state).toBe('blocked')
+    expect(truppGroupTransfer(two({ status: 'aktiv', entryTime: '2026-11-19T10:00:00Z' }), ['p2']).state).toBe('deployed')
+  })
+})
+
+// owner pick UX journeys M·12 (25.11.2026): the Kontakt tile says when the last Kontakt came from the link
+describe('contactViaLink', () => {
+  const T = (min: number) => new Date(Date.UTC(2026, 10, 25, 22, min)).toISOString()
+  const inside = (readings: Trupp['readings']): Trupp => ({
+    id: 'a', name: 'Weber Fabian', status: 'aktiv', entryPressureBar: 300, entryTime: T(0), lastContactTime: T(0), readings,
+  })
+
+  it('is the time of the newest clock-resetting row while it came from the link', () => {
+    expect(contactViaLink(inside([{ t: T(0), bar: 300, kind: 'entry' }, { t: T(10), bar: 300, kind: 'contact', via: 'link' }]))).toBe(T(10))
+    // a Druck from the link is a Kontakt too
+    expect(contactViaLink(inside([{ t: T(0), bar: 300, kind: 'entry' }, { t: T(9), bar: 270, kind: 'pressure', via: 'link' }]))).toBe(T(9))
+  })
+
+  it('ends with the next Kontakt logged elsewhere, and is nothing out of the field', () => {
+    const rows: Trupp['readings'] = [{ t: T(0), bar: 300, kind: 'entry' }, { t: T(10), bar: 300, kind: 'contact', via: 'link' }, { t: T(12), bar: 300, kind: 'contact' }]
+    expect(contactViaLink(inside(rows))).toBeNull()
+    // a crew row is not a Kontakt – it does not hide the link's
+    expect(contactViaLink(inside([...rows.slice(0, 2), { t: T(11), bar: 300, kind: 'crew', crew: { name: 'x', members: [] } }]))).toBe(T(10))
+    expect(contactViaLink({ ...inside(rows.slice(0, 2)), status: 'raus', exitTime: T(20) })).toBeNull()
+  })
+
+  it('ends with the upgrade to Atemschutz, which restarts the clock', () => {
+    const rows: Trupp['readings'] = [{ t: T(0), bar: 300, kind: 'entry' }, { t: T(10), bar: 300, kind: 'contact', via: 'link' },
+      { t: T(12), bar: 300, kind: 'paOff' }, { t: T(15), bar: 300, kind: 'paOn' }]
+    expect(contactViaLink(inside(rows))).toBeNull()
   })
 })

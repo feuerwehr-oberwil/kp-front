@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { StrictMode } from 'react'
+import { stubMatchMedia } from '../test/dom.test-utils'
 import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { JournalComposer, type JournalDraft } from './JournalComposer'
 import { clearAllDrafts } from '../lib/draftKeep'
 import { appConfig } from '../config/appConfig'
@@ -26,11 +27,7 @@ vi.mock('../lib/photoGeo', async (orig) => ({
 /** the time picker draws wheels on a coarse pointer (a phone) and a typed field on a fine one */
 function pointer(kind: 'coarse' | 'fine') {
   Element.prototype.scrollTo = Element.prototype.scrollTo ?? (() => {})
-  vi.stubGlobal('matchMedia', (q: string) => ({
-    matches: q.includes(kind), media: q, onchange: null,
-    addListener: () => {}, removeListener: () => {},
-    addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
-  }))
+  stubMatchMedia((q) => q.includes(kind))
 }
 
 const OPEN = [
@@ -55,10 +52,24 @@ const menuRow = async (name: RegExp) => {
 }
 
 describe('JournalComposer · the ○ switch', () => {
+  // owner pick UX journeys B2·40 (grilling 25.11.2026): clock and ring are ONE worded button, its
+  // menu in this order – the reminders first, then the state, then «Meldung zu»
+  it('is one worded «Pendenz» button whose menu reads in the owner\'s order', async () => {
+    setup()
+    expect(ring().textContent).toContain('Pendenz')
+    fireEvent.click(ring())
+    await screen.findAllByRole('menuitem')
+    expect(screen.getAllByRole('menuitem').map((r) => r.textContent)).toEqual([
+      '10 min', '30 min', '60 min', 'Uhrzeit …', 'Ohne Erinnern', 'Dringend', 'Keine Pendenz',
+      OPEN[0].text, OPEN[1].text,
+    ])
+    expect(screen.getByText('Meldung zu')).toBeTruthy()
+  })
+
   it('marks the entry as an open Pendenz', async () => {
     const { onSubmit } = setup()
     type('Werkhof stellt Absperrmaterial')
-    fireEvent.click(await menuRow(/^Neue Pendenz$/))
+    fireEvent.click(await menuRow(/^Ohne Erinnern$/))
     await waitFor(() => expect(ring().dataset.state).toBe('1'))
     send()
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ pendenz: { urgent: false } })
@@ -67,7 +78,7 @@ describe('JournalComposer · the ○ switch', () => {
   it('…or as a dringende one', async () => {
     const { onSubmit } = setup()
     type('Absperrung sofort')
-    fireEvent.click(await menuRow(/Dringende Pendenz/))
+    fireEvent.click(await menuRow(/^Dringend$/))
     await waitFor(() => expect(ring().dataset.state).toBe('2'))
     send()
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ pendenz: { urgent: true } })
@@ -260,10 +271,7 @@ describe('JournalComposer · the Art', () => {
 // ring the way a reminder time does – and only takes back a ring it opened itself
 describe('JournalComposer · «Auftrag» opens the ring', () => {
   const chip = (name: string) => screen.getByRole('button', { name })
-  const dueRow = async (name: RegExp) => {
-    fireEvent.click(document.querySelector('.jc-due-btn') as HTMLButtonElement)
-    return await screen.findByRole('menuitem', { name })
-  }
+  const dueRow = menuRow
 
   it('files an Auftrag as an open Pendenz without touching the ring', () => {
     const { onSubmit } = setup()
@@ -289,7 +297,7 @@ describe('JournalComposer · «Auftrag» opens the ring', () => {
 
   it('never closes a ring the operator opened, or one a reminder needs', async () => {
     setup()
-    fireEvent.click(await menuRow(/Dringende Pendenz/))
+    fireEvent.click(await menuRow(/^Dringend$/))
     fireEvent.click(chip('Auftrag'))
     fireEvent.click(chip('Info'))
     expect(ring().dataset.state).toBe('2')
@@ -297,7 +305,7 @@ describe('JournalComposer · «Auftrag» opens the ring', () => {
 
     setup()
     fireEvent.click(chip('Auftrag'))
-    fireEvent.click(await dueRow(/in 10 min/))
+    fireEvent.click(await dueRow(/^10 min$/))
     fireEvent.click(chip('Info'))
     expect(ring().dataset.state).toBe('1')
   })
@@ -316,17 +324,15 @@ describe('JournalComposer · «Auftrag» opens the ring', () => {
 // ⚠️ There is no «Eintrag · Erinnerung» mode any more: a due time is a property of ANY entry, so
 // «Auftrag erteilt» and «um 22:10 nachfassen» are one row rather than two rows about one thing.
 describe('JournalComposer · the clock', () => {
-  const clock = () => document.querySelector('.jc-due-btn') as HTMLButtonElement
-  const dueRow = async (name: RegExp) => {
-    fireEvent.click(clock())
-    return await screen.findByRole('menuitem', { name })
-  }
+  const dueRow = menuRow
 
   it('gives an ordinary entry a due time — with its Art and its media intact', async () => {
     const { onSubmit } = setup()
     type('Lüfter im Treppenhaus prüfen')
     fireEvent.click(screen.getByRole('button', { name: 'Auftrag' }))
-    fireEvent.click(await dueRow(/in 10 min/))
+    fireEvent.click(await dueRow(/^10 min$/))
+    // the Pendenz button names the due time as a time of day (B2·43)
+    expect(screen.getByRole('button', { name: /^Pendenz – Erinnert um \d{2}:\d{2} Uhr$/ })).toBeTruthy()
     send()
     const d = onSubmit.mock.calls[0][0]
     expect(d.entryType).toBe('auftrag')
@@ -338,7 +344,7 @@ describe('JournalComposer · the clock', () => {
   it('opens the ring with it, and drops the time when the ring is closed again', async () => {
     const { onSubmit } = setup()
     type('Lüfter prüfen')
-    fireEvent.click(await dueRow(/in 30 min/))
+    fireEvent.click(await dueRow(/^30 min$/))
     await waitFor(() => expect(ring().dataset.state).toBe('1'))
 
     fireEvent.click(ring())
@@ -485,28 +491,28 @@ describe('JournalComposer · writing a Meldung', () => {
     expect(d.pendenz).toBeUndefined()
   })
 
-  // ⚠️ The ring stays, and is the ONE place «what is this line?» is asked — with the SAME rows it
-  // offers anywhere else. Realising halfway through a sentence that it is its own thing after all
-  // is normal, and it used to take two steps.
-  it('keeps the ○ switch, and asks the same question it asks everywhere', async () => {
+  // ⚠️ The «Pendenz» button stays, and is the ONE place «what is this line?» is asked — with the
+  // SAME rows it offers anywhere else. Realising halfway through a sentence that it is its own thing
+  // after all is normal, and it used to take two steps.
+  it('keeps the «Pendenz» button, and asks the same question it asks everywhere', async () => {
     const onClearNote = vi.fn()
     const { onLinkPendenz } = setup({ noteOn, onClearNote })
     fireEvent.click(ring())
-    expect(await screen.findByRole('menuitem', { name: /Verknüpfung lösen/ })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: /^Neue Pendenz$/ })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: /Dringende Pendenz/ })).toBeTruthy()
+    expect(await screen.findByRole('menuitem', { name: /Keine Pendenz/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /^Ohne Erinnern$/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /^Dringend$/ })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('menuitem', { name: /Patient an Sanität/ }))
     expect(onLinkPendenz).toHaveBeenCalledWith(expect.objectContaining({ id: 'p2' }))
   })
 
-  // ⚠️ …and «Neue Pendenz» UNLINKS on the way. `submit` reads `noteFor` before `pendenz`, so a
+  // ⚠️ …and «Ohne Erinnern» UNLINKS on the way. `submit` reads `noteFor` before `pendenz`, so a
   // draft still carrying the link would file the line as a Meldung and drop the choice silently.
   it('turning a Meldung into its own item lets the link go first', async () => {
     const onClearNote = vi.fn()
     setup({ noteOn, onClearNote })
     fireEvent.click(ring())
-    fireEvent.click(await screen.findByRole('menuitem', { name: /^Neue Pendenz$/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^Ohne Erinnern$/ }))
     expect(onClearNote).toHaveBeenCalled()
   })
 
@@ -514,7 +520,7 @@ describe('JournalComposer · writing a Meldung', () => {
     const onClearNote = vi.fn()
     setup({ noteOn, onClearNote })
     fireEvent.click(ring())
-    fireEvent.click(await screen.findByRole('menuitem', { name: /Verknüpfung lösen/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Keine Pendenz/ }))
     expect(onClearNote).toHaveBeenCalled()
   })
 })
@@ -530,7 +536,7 @@ describe('JournalComposer · the half-written draft', () => {
     setup()
     type('Halb geschriebener Satz')
     fireEvent.click(screen.getByRole('button', { name: 'Auftrag' }))
-    fireEvent.click(await menuRow(/Dringende Pendenz/))
+    fireEvent.click(await menuRow(/^Dringend$/))
     await waitFor(() => expect(ring().dataset.state).toBe('2'))
     cleanup()
 
@@ -577,55 +583,311 @@ describe('JournalComposer · the half-written draft', () => {
   })
 })
 
-// ── the sheet gives things up in a decided order ──────────────────────────────────────────
-// jsdom has no layout, so the numbers the ladder reads are stood in for. What is tested here is
-// the WIRING — that the sheet's own height against the room it has is what flips the class; the
-// rule itself is lib/composerFit.
-describe('JournalComposer · what gives way when the room runs out', () => {
-  const sheetHeight = (px: number) =>
-    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => px })
-  const screenHeight = (px: number) => { window.innerHeight = px }
-  /** a keyboard: it takes the VISUAL viewport and leaves `innerHeight` alone, the way iOS does */
-  const keyboard = (visible: number) => {
-    Object.defineProperty(window, 'visualViewport', {
-      configurable: true,
-      value: { height: visible, addEventListener: vi.fn(), removeEventListener: vi.fn() },
-    })
-  }
-  const original = window.innerHeight
-  afterEach(() => {
-    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, value: 0 })
-    Object.defineProperty(window, 'visualViewport', { configurable: true, value: undefined })
-    window.innerHeight = original
-  })
+// ── the one row: Art · ⏱ | □ · ONE «Anhang» (owner pick B «One row», 19.11.2026) ───────────
+describe('JournalComposer · the one row under the field', () => {
+  const C = appConfig.copy.journal
 
-  it('collapses Art and media into one symbol row rather than scrolling the sheet', async () => {
-    sheetHeight(386); screenHeight(340) // the full sheet in what a keyboard leaves of a small screen
+  it('holds mic · upload · camera behind ONE «Anhang» button – the media row is gone', async () => {
     setup()
-    await waitFor(() => expect(document.querySelector('.journal-composer')?.className).toContain('is-compact'))
-    // …and the words are still what the row is CALLED, whatever it now shows
+    for (const name of [C.record, C.attachUpload, C.photo]) expect(screen.queryByRole('button', { name })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: C.attachMenu }))
+    for (const name of [C.record, C.attachUpload, C.photo]) expect(await screen.findByRole('menuitem', { name })).toBeTruthy()
+    // the Art keeps its WORD as the name, whatever the button shows (the letter on a phone)
     expect(screen.getByRole('button', { name: 'Sofortmassnahme' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Foto' })).toBeTruthy()
   })
 
-  // ⚠️ The regression this exists for: on a `pointer: fine` tablet the card was capped against the
-  // whole screen while the keyboard ate the bottom of it. Nothing overflowed anything, so a rule
-  // that only watched the card's own overflow stayed silent — and the sheet ran under the
-  // keyboard until iOS scrolled its top off the screen.
-  it('…including when only the VISUAL viewport shrank, which is all a keyboard does', async () => {
-    sheetHeight(386); screenHeight(820); keyboard(400)
+  /** a microphone that records at once and stops on `stop()`; returns the track's stop spy */
+  const fakeMic = () => {
+    const stopTrack = vi.fn()
+    vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: stopTrack }] })) } })
+    class FakeRecorder {
+      mimeType = 'audio/webm'
+      ondataavailable: ((e: { data: Blob }) => void) | null = null
+      onstop: (() => void) | null = null
+      start() {}
+      stop() { this.onstop?.() }
+    }
+    vi.stubGlobal('MediaRecorder', FakeRecorder)
+    return stopTrack
+  }
+
+  // ⚠️ The one way to stop a recording must never sit behind a menu: while it runs, the lit stop
+  // control stands where the clip was, and the clip comes back once it is stopped.
+  it('puts the stop control in the clip\'s place while recording', async () => {
+    const stopTrack = fakeMic()
+    const createObjectURL = URL.createObjectURL
+    URL.createObjectURL = vi.fn(() => 'blob:clip')
+    try {
+      setup()
+      fireEvent.click(screen.getByRole('button', { name: C.attachMenu }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: C.record }))
+      const stop = await screen.findByRole('button', { name: C.recordStop })
+      expect(screen.queryByRole('button', { name: C.attachMenu })).toBeNull()
+      fireEvent.click(stop)
+      await waitFor(() => expect(screen.getByRole('button', { name: C.attachMenu })).toBeTruthy())
+      expect(screen.queryByRole('button', { name: C.recordStop })).toBeNull()
+      expect(stopTrack).toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: C.discardAudio })).toBeTruthy()
+    } finally {
+      URL.createObjectURL = createObjectURL
+    }
+  })
+
+  // State audit 22.12.2026, D5: a recording that ran while the sheet was filed or closed was lost
+  // without a word, and a permission prompt answered after the close left the microphone on.
+  describe('a recording that still runs', () => {
+    /** a microphone whose recorder hands its clip over only when the test says so, as a real one
+     *  does a moment after `stop()` */
+    const slowMic = () => {
+      const tracks: { stop: ReturnType<typeof vi.fn> }[] = []
+      let grants: (() => void)[] = []
+      let ends: (() => void)[] = []
+      vi.stubGlobal('navigator', { ...navigator, onLine: true, mediaDevices: { getUserMedia: () => new Promise((resolve) => {
+        const track = { stop: vi.fn() }
+        tracks.push(track)
+        grants.push(() => resolve({ getTracks: () => [track] }))
+      }) } })
+      vi.stubGlobal('MediaRecorder', class {
+        mimeType = 'audio/webm'
+        onstop: (() => void) | null = null
+        start() {}
+        stop() { ends.push(() => this.onstop?.()) }
+      })
+      let n = 0
+      URL.createObjectURL = vi.fn(() => `blob:clip-${++n}`)
+      URL.revokeObjectURL = vi.fn()
+      return {
+        tracks,
+        /** answer the permission prompt */
+        grant: () => act(async () => { grants.forEach((g) => g()); grants = [] }),
+        /** the stopped recorder's data is there */
+        handOver: () => act(async () => { ends.forEach((e) => e()); ends = [] }),
+      }
+    }
+    const { createObjectURL, revokeObjectURL } = URL
+    afterEach(() => { URL.createObjectURL = createObjectURL; URL.revokeObjectURL = revokeObjectURL })
+    const tapRecord = async () => {
+      fireEvent.click(screen.getByRole('button', { name: C.attachMenu }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: C.record }))
+    }
+    const clipShown = () => screen.queryByRole('button', { name: C.discardAudio }) != null
+
+    it('is ended by «Erfassen», and the row takes the clip along – once', async () => {
+      const mic = slowMic()
+      const { onSubmit } = setup()
+      type('Rauch im Treppenhaus')
+      await tapRecord(); await mic.grant()
+      send()
+      expect(onSubmit).not.toHaveBeenCalled() // the recorder has not handed its data over yet
+      send() // a second tap meanwhile files nothing twice
+      await mic.handOver()
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({
+        text: 'Rauch im Treppenhaus', audioUrl: 'blob:clip-1', audioMeta: { source: 'recorded' },
+      })
+      expect(mic.tracks[0].stop).toHaveBeenCalled()
+      cleanup(); setup() // filed: the next sheet starts empty
+      expect(clipShown()).toBe(false)
+    })
+
+    it('is an entry on its own: «Erfassen» without a sentence files the clip', async () => {
+      const mic = slowMic()
+      const { onSubmit } = setup()
+      await tapRecord(); await mic.grant()
+      send(); await mic.handOver()
+      expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ audioUrl: 'blob:clip-1' })
+    })
+
+    it('goes along with a Beilage too', async () => {
+      const mic = slowMic()
+      const { onSubmit } = setup({ uploadFile: async () => ({ url: '/media/plan.pdf' }) })
+      type('Plan vom Eigentümer')
+      fireEvent.change(document.querySelectorAll('input[type=file]')[1], { target: { files: [new File(['x'], 'plan.pdf', { type: 'application/pdf' })] } })
+      await tapRecord(); await mic.grant()
+      send(); await mic.handOver()
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioUrl: 'blob:clip-1', files: [{ url: '/media/plan.pdf' }] })
+    })
+
+    it('stays with the draft when the sheet is closed', async () => {
+      const mic = slowMic()
+      setup()
+      type('Rauch')
+      await tapRecord(); await mic.grant()
+      cleanup()
+      await mic.handOver()
+      expect(mic.tracks[0].stop).toHaveBeenCalled()
+      setup()
+      expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Rauch')
+      expect(clipShown()).toBe(true)
+    })
+
+    it('comes to the sheet that is open again before the recorder is done, and stays with its draft', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord(); await mic.grant()
+      cleanup(); setup()
+      expect(clipShown()).toBe(false)
+      await mic.handOver()
+      expect(clipShown()).toBe(true)
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+      cleanup(); setup()
+      expect(clipShown()).toBe(true)
+    })
+
+    it.each([[false], [true]])('goes into the row of the sheet opened again, also when that is filed first (Beilage: %s)', async (beilage) => {
+      const mic = slowMic()
+      setup()
+      type('Rauch')
+      await tapRecord(); await mic.grant()
+      cleanup()
+      const { onSubmit } = setup({ uploadFile: async () => ({ url: '/media/plan.pdf' }) })
+      if (beilage) fireEvent.change(document.querySelectorAll('input[type=file]')[1], { target: { files: [new File(['x'], 'plan.pdf', { type: 'application/pdf' })] } })
+      send()
+      expect(onSubmit).not.toHaveBeenCalled()
+      await mic.handOver()
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'Rauch', audioUrl: 'blob:clip-1' })
+      cleanup(); setup() // filed: the next sheet starts empty
+      expect(clipShown()).toBe(false)
+    })
+
+    it('gives way to a memo picked on the sheet opened again', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord(); await mic.grant()
+      cleanup(); setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [new File(['x'], 'memo.m4a', { type: 'audio/mp4' })] } })
+      await mic.handOver()
+      expect(await screen.findByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+      expect(clipShown()).toBe(false)
+    })
+
+    it('is in the draft before the sheet shows it, so closing in that moment loses nothing', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord(); await mic.grant()
+      fireEvent.click(screen.getByRole('button', { name: C.recordStop }))
+      // one `act`: React has not rendered the clip yet when the sheet goes
+      await act(async () => { void mic.handOver(); for (let i = 0; i < 5; i++) await Promise.resolve(); cleanup() })
+      setup()
+      expect(clipShown()).toBe(true)
+    })
+
+    it('never lands in the draft of the Einsatz switched to', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord(); await mic.grant()
+      cleanup()
+      clearAllDrafts('other') // IncidentWorkspace, on the switch – before the recorder is done
+      setup()
+      await mic.handOver()
+      cleanup(); setup()
+      expect(clipShown()).toBe(false)
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:clip-1')
+    })
+
+    it('gives the microphone back when the sheet closed before the prompt was answered', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord()
+      cleanup()
+      await mic.grant()
+      expect(mic.tracks[0].stop).toHaveBeenCalledTimes(1)
+    })
+
+    it('starts once, however often it is asked while the prompt is open', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord(); await tapRecord()
+      await mic.grant()
+      expect(mic.tracks).toHaveLength(1)
+    })
+
+    it('goes when a memo is pasted in its place – one recording per entry', async () => {
+      const mic = slowMic()
+      setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      await tapRecord(); await mic.grant()
+      const memo = new File(['x'], 'memo.m4a', { type: 'audio/mp4' })
+      fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [memo] } })
+      await mic.handOver()
+      expect(await screen.findByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+      expect(clipShown()).toBe(false)
+      expect(screen.queryByRole('button', { name: C.recordStop })).toBeNull()
+    })
+  })
+
+  // Sol review, PR #704: «Anhang» and the stop control replace each other, and the focus went with
+  // the one that left – to the field (WebKit) when started from the menu, to the page when stopped
+  // with Enter. Focus ON the leaving control moves to the one in its place; a caret elsewhere stays.
+  it('hands the focus between «Anhang» and the stop control when one replaces the other', async () => {
+    fakeMic()
+    const createObjectURL = URL.createObjectURL
+    URL.createObjectURL = vi.fn(() => 'blob:clip')
+    try {
+      setup()
+      const attach = screen.getByRole('button', { name: C.attachMenu })
+      attach.focus()
+      fireEvent.click(attach)
+      fireEvent.click(await screen.findByRole('menuitem', { name: C.record }))
+      const stop = await screen.findByRole('button', { name: C.recordStop })
+      await waitFor(() => expect(document.activeElement).toBe(stop))
+      fireEvent.click(stop)
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: C.attachMenu })))
+
+      // …and a caret put in the field meanwhile is left where it is: the stop control did not hold it
+      fireEvent.click(screen.getByRole('button', { name: C.attachMenu }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: C.record }))
+      const field = screen.getByRole('textbox')
+      const stop2 = await screen.findByRole('button', { name: C.recordStop })
+      await waitFor(() => expect(document.activeElement).toBe(stop2))
+      field.focus()
+      fireEvent.click(stop2)
+      await waitFor(() => expect(screen.getByRole('button', { name: C.attachMenu })).toBeTruthy())
+      expect(document.activeElement).toBe(field)
+    } finally {
+      URL.createObjectURL = createObjectURL
+    }
+  })
+
+  // Sol review round 2, PR #704: started by keyboard, then the caret put in the field while the
+  // microphone prompt is still open – the stop control must not take the focus back when access
+  // resolves
+  it('leaves a caret the user moved during the microphone prompt where it is', async () => {
+    fakeMic()
+    let grant: (s: MediaStream) => void = () => {}
+    vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia: vi.fn(() => new Promise<MediaStream>((r) => { grant = r })) } })
     setup()
-    await waitFor(() => expect(document.querySelector('.journal-composer')?.className).toContain('is-compact'))
+    const attach = screen.getByRole('button', { name: C.attachMenu })
+    attach.focus()
+    fireEvent.click(attach)
+    fireEvent.click(await screen.findByRole('menuitem', { name: C.record }))
+    const field = screen.getByRole('textbox')
+    field.focus()
+    grant({ getTracks: () => [{ stop: () => {} }] } as unknown as MediaStream)
+    await screen.findByRole('button', { name: C.recordStop })
+    expect(document.activeElement).toBe(field)
   })
 
-  // ⚠️ Rendered the way the APP renders it. Both of the rungs' failures in the field were invisible
-  // to a plain render: the measure's «one frame is already pending» guard held a cancelled frame
-  // id, and StrictMode's mount → clean up → mount is exactly the sequence that leaves one behind,
-  // so the ladder never measured again in the real app while every test here passed.
-  it('…and still measures after a StrictMode mount, clean-up and mount again', async () => {
-    sheetHeight(386); screenHeight(340)
-    render(<StrictMode><JournalComposer onSubmit={vi.fn()} onClose={vi.fn()} /></StrictMode>)
-    await waitFor(() => expect(document.querySelector('.journal-composer')?.className).toContain('is-compact'))
+  // …and the same for focus in ANOTHER menu (the clock's) – only the closing «Anhang» menu counts
+  // as «nowhere of its own» (CodeRabbit on #704)
+  it('leaves focus in another menu where it is when microphone access resolves', async () => {
+    fakeMic()
+    let grant: (s: MediaStream) => void = () => {}
+    vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia: vi.fn(() => new Promise<MediaStream>((r) => { grant = r })) } })
+    setup()
+    const attach = screen.getByRole('button', { name: C.attachMenu })
+    attach.focus()
+    fireEvent.click(attach)
+    fireEvent.click(await screen.findByRole('menuitem', { name: C.record }))
+    const other = document.body.appendChild(document.createElement('div'))
+    other.setAttribute('role', 'menu')
+    const row = other.appendChild(document.createElement('button'))
+    row.focus()
+    grant({ getTracks: () => [{ stop: () => {} }] } as unknown as MediaStream)
+    await screen.findByRole('button', { name: C.recordStop })
+    expect(document.activeElement).toBe(row)
+    other.remove()
   })
 
   // ⚠️ The rows have to BE the frame's children. They sat inside a `display: contents` wrapper —
@@ -692,13 +954,6 @@ describe('JournalComposer · what gives way when the room runs out', () => {
       geoWait = null
       URL.createObjectURL = createObjectURL
     }
-  })
-
-  it('leaves the sheet alone while it fits', async () => {
-    sheetHeight(386); screenHeight(900)
-    setup()
-    await waitFor(() => expect(document.querySelector('.jc-controls')).toBeTruthy())
-    expect(document.querySelector('.journal-composer')?.className).not.toContain('is-compact')
   })
 })
 
@@ -834,21 +1089,31 @@ describe('JournalComposer · swiping the suggestion band', () => {
 
 describe('the mobile composer caret', () => {
   afterEach(() => vi.unstubAllGlobals())
-  it('keeps the sentence focused through Pendenz and relative-time picks', async () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+  it('keeps the sentence focused through a Pendenz pick', async () => {
+    stubMatchMedia(() => true)
     setup()
     const field = screen.getByRole('textbox')
     fireEvent.change(field, { target: { value: 'EL meldet' } })
     field.focus()
     fireEvent.mouseDown(ring())
     fireEvent.click(ring())
-    fireEvent.click(await screen.findByRole('menuitem', { name: /^Neue Pendenz$/ }))
+    // ONE button since B2·40: a relative time is a Pendenz pick
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^10 min$/ }))
     await waitFor(() => expect(document.activeElement).toBe(field))
-    const due = document.querySelector('.jc-due-btn')!
-    fireEvent.mouseDown(due)
-    fireEvent.click(due)
-    fireEvent.click(await screen.findByRole('menuitem', { name: /in 5 min/i }))
-    await waitFor(() => expect(document.activeElement).toBe(field))
+    expect(ring().dataset.state).toBe('1')
+  })
+})
+
+// `pnpm dev` renders under StrictMode: mount → unmount → mount. The unmount cleanup set `alive`
+// to false and nothing set it back, so a picked memo was dropped after its probe (Üben, 27.11.2026).
+describe('JournalComposer · under StrictMode', () => {
+  it('keeps a picked audio file', async () => {
+    URL.createObjectURL = URL.createObjectURL ?? (() => 'blob:memo')
+    URL.revokeObjectURL = URL.revokeObjectURL ?? (() => {})
+    render(<StrictMode><JournalComposer onSubmit={vi.fn()} onClose={vi.fn()} uploadAudio={vi.fn(async () => ({ url: '/media/memo.m4a' }))} /></StrictMode>)
+    const input = document.querySelectorAll('input[type=file]')[1] as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['x'], 'Memo.m4a', { type: 'audio/mp4' })] } })
+    expect(await screen.findByRole('button', { name: 'Aufnahme begann' })).toBeTruthy()
   })
 })
 

@@ -104,7 +104,17 @@
   font: var(--fw-bold) var(--fs-micro)/1 var(--body); letter-spacing: -.02em; }
 .topbar:is(.fit-6, [data-tiles]) .tb-act .i { width: 18px; height: 18px; }
 .topbar:is(.fit-6, [data-tiles]) .tb-act-history .i { transform: none; }
-.topbar:is(.fit-6, [data-tiles]) .tb-key { display: none; }
+/* (a bare bar keeps its letters at fit-6: its tiles have no word to fold, below) */
+.topbar:is(.fit-6:not([data-bare]), [data-tiles]) .tb-key { display: none; }
+/* ── bare (Üben feedback, owner 27.11.2026) ── «Beschriftung der Werkzeugleisten: Aus» takes the
+   actions' words as it takes the rails' (TopBar · `data-bare`, the word is not rendered): each
+   action is its glyph in a tap-wide tile, the rails' tile size, the shortcut letter in the corner
+   where a rail tile wears it (04b-rail · .rail-key). The ladder's word step (fit-6) has nothing
+   left to fold. */
+.topbar[data-bare] .tb-act { min-width: var(--tap); padding: var(--sp-1); }
+.topbar[data-bare] .tb-act .i { width: 18px; height: 18px; }
+.topbar[data-bare] .tb-act-history .i { transform: none; }
+.topbar[data-bare] .tb-act .tb-key { position: absolute; top: 3px; left: 4px; }
 .topbar.fit-8 .tb-az-name { display: none; }
 .topbar.fit-9 .ip-switch-title { display: none; }
 .topbar.fit-9 .ip-switch-glyph { display: grid; }
@@ -161,21 +171,12 @@
    THE popover shell: --r-bar over --bar-pad, the sentence a menu row's 12px further in (as
    .tb-weather-pop; it was --r-sm over 12/16), 8px clear of both screen edges */
 .tb-gps-pop { max-width: min(300px, calc(100vw - 2 * var(--float-gap))); padding: calc(var(--bar-pad) + var(--sp-3));
-  background: var(--glass); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid var(--glass-line);
+  background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line);
   border-radius: var(--r-bar); box-shadow: var(--e4); animation: popIn .15s var(--ease); }
-.tb-gps-hint { margin: 0; font: var(--fw-medium) var(--fs-2) / var(--lh-2) var(--body); color: var(--ink); }
+.tb-gps-hint { margin: 0; font: var(--msg-text); color: var(--ink); } /* THE message text (08-toasts · --msg-text) */
 @keyframes tb-az-pulse { 0%, 100% { background-color: var(--red-16); } 50% { background-color: color-mix(in srgb, var(--red) 34%, transparent); } }
 
-/* compact wind readout folded into the bar on a phone — downwind arrow + speed, no temp */
-.tb-wind { display: inline-flex; align-items: center; gap: 4px; border: none; cursor: pointer; background: transparent;
-  color: var(--ink-dim); border-radius: var(--r-sm); padding: var(--sp-1); min-height: 42px;
-  font-variant-numeric: tabular-nums; transition: background .14s var(--ease), color .14s var(--ease); }
-@media (hover: hover) {
-  .tb-wind:hover:not(:disabled) { color: var(--ink); background: var(--fill-soft); }
-}
-.tb-wind:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.tb-wind:disabled { cursor: default; }
-.tb-wind b { font-size: var(--fs-1); font-weight: var(--fw-bold); white-space: nowrap; }
+/* the downwind arrow inside the weather readout (.tb-weather, below); turned inline by TopBar */
 .tb-wind-arr { width: 16px; height: 16px; display: grid; place-items: center; flex: none; }
 .tb-wind-arr svg { width: 16px; height: 16px; display: block; }
 /* weather readout in the bar (condition · temp · downwind arrow · speed), sat next to Eintrag */
@@ -215,7 +216,7 @@
      too) — 30.09.2026, staging phone pass: «the toolbar, the weather details have
      different colors (at least in dark mode)». It was `--surface`, the raised BUTTON fill, a
      visibly lighter slate than the bar at night, with a heavier shadow of its own. */
-  background: var(--glass); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid var(--glass-line);
+  background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line);
   /* THE popover shell, the Atemschutz head's beside it (13-incident · .az-head-detail): --r-bar over the
      even --bar-pad (r35, 06.11.2026 – it was --r-ctl over 16px). What it holds is READ, not tapped
      row by row, so it stands one inset further in – a menu row's text inset (--sp-3), the one
@@ -424,6 +425,13 @@
 .jr-delivery strong { font-size: var(--fs-2); }
 .jr-delivery p { margin-block: 8px 12px; font-size: var(--fs-2); line-height: 1.5; }
 .jr-delivery-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* merely OFFLINE: one calm line – glyph, «Offline · 1 Eintrag nur auf diesem Gerät», «Herunterladen»
+   (JournalDeliveryNotice, owner pick UX journeys B2·37, 25.11.2026); no retry until the network is back */
+.jr-delivery-offline { display: flex; align-items: center; gap: var(--sp-3); padding-block: var(--sp-2); }
+.jr-delivery-offline > .i { flex: none; width: 18px; height: 18px; color: var(--amber-strong); }
+.jr-delivery-line { flex: 1; min-width: 0; }
+.jr-delivery-line p { margin: 0; font-size: var(--fs-1); color: var(--ink-dim); }
+.jr-delivery-offline > button { flex: none; }
 /* ⚠️ ONE size for every button of this head, and it is the app's --tap (30.10.2026, owner: «increase
    the size of the touch targets/buttons to match the size we have otherwise»). It was 36 to the eye
    over a 44 pad – the ✕'s house size (13-incident.css · «ONE size for the ✕») – so the Verlauf read
@@ -472,23 +480,16 @@
    fill (`--sel`, SurfaceControls · `.iconBtnOn`): it was the ink «where you are» pill plus a blue
    dot until 29.09.2026, then the fill plus a `--sel-shadow` no other filter had. Nothing of the
    pick is printed on it, so it measures the same filtered or not. */
-/* the menu: the rows' discs with ticks and counts, then the ring key (Menu `note` lines). The height cap is the one every
-   SurfaceControls menu has — a station with many plans makes this taller than a phone, and a
-   too-tall popup is repositioned, never trimmed. */
-.jr-filter-menu { min-width: 250px; max-width: min(340px, 92vw);
-  max-height: var(--menu-room, 70dvh); overflow-y: auto; overscroll-behavior: contain;
-  padding: var(--bar-pad); border-radius: var(--r-bar);   /* hugs its rows — 01-tokens · «ONE corner» */
-  background: var(--surface); box-shadow: var(--e4); border: 1px solid var(--glass-edge); }
-/* skin only — radius, hover and press ride on `.ui-menu-item` (13-incident.css · «ONE menu row») */
-.jr-filter-item { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--tap);
-  padding: 0 var(--sp-3); cursor: pointer; outline: none; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); }
-.jr-filter-item[data-disabled] { opacity: var(--disabled); cursor: default; }
+/* the menu: the rows' discs with ticks and counts, then the ring key (Menu `note` lines). Width
+   only – shell, row and the height cap every Menu has are 13-incident.css · «THE menu shell and
+   row» and `.ui-menu-pos`. */
+.jr-filter-menu { min-width: 250px; max-width: min(340px, 92vw); }
 .jr-filter-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); }
 /* the ring key at the menu's end (Menu `note`): its rings stand in the rows' disc column – past the
-   row's 12px inset, the 20px checkbox (`.ui-menu-check`) and the 12px gap, 44 in all – so the key
-   reads as the column it explains. ⚠️ `--tap` is that sum here, not a target size: change the
-   checkbox or the row's inset and this moves with them by hand. */
-.jr-filter-menu .ui-menu-note { padding-inline-start: var(--tap); }
+   Menu row's 12px inset, the 20px checkbox (`.ui-menu-check`) and the row's 8px gap, 40 in all – so
+   the key reads as the column it explains. ⚠️ The sum is spelt `--sp-6 + --sp-2` here: change the
+   checkbox or the Menu row and this moves with them by hand. */
+.jr-filter-menu .ui-menu-note { padding-inline-start: calc(var(--sp-6) + var(--sp-2)); }
 .jr-filter-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jr-filter-count { flex: none; font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 /* the one-line «Gefiltert: … · Alle zeigen» (components/FilterStrip) under the head, where the
@@ -542,7 +543,7 @@
    (lib/verlauf · rowGlyph, derived at render). The same discs in the row and the «Art» menu, so the
    two places cannot disagree. */
 :is(.hist-ev, .jr-filter-menu) .ic.jr-ic-auftrag { background: var(--blue-12);
-  border-color: var(--blue-22); color: var(--blue); }
+  border-color: var(--blue-22); color: var(--blue-strong); }
 :is(.hist-ev, .jr-filter-menu) .ic.jr-ic-sofort { background: var(--amber-16);
   border-color: var(--amber-28); color: var(--amber-strong); }
 /* ── …and on a Pendenz the disc is the Pendenz's tick box ──
@@ -571,13 +572,17 @@
 /* ⚠️ SENTENCE CASE in the secondary ink at regular weight (hill climb C13, 05.11.2026, owner): it
    was the eyebrow type – bold, tracked, uppercase – and «INSGESAMT 4×» inside a row read as a
    section head standing in the middle of the log. The copy carries the capital («Insgesamt {n}×»). */
-.jr-foot { flex: none; display: inline-flex; flex-wrap: wrap; align-items: baseline;
+.jr-foot { flex: none; display: inline-flex; flex-wrap: wrap; align-items: baseline; max-width: 100%;
   gap: var(--sp-1) var(--sp-2);
   font: var(--fw-regular) var(--fs-micro)/1.3 var(--body);
   color: var(--ink-dim); }
 .jr-foot > * { white-space: nowrap; }
 .jr-foot-nachtrag { color: var(--red-strong); font-weight: var(--fw-bold); }
 .jr-foot-rep { font-variant-numeric: tabular-nums; }
+/* the device that wrote the row (owner note on the B3·47 sign-off, 25.11.2026) – the one footnote that is a free
+   name, up to 32 characters: it breaks between its words rather than run under the chevron on a
+   320 phone («auf Führungsfahrzeug Oberwil Tab. 2»). */
+.jr-foot .jr-foot-device { white-space: normal; }
 /* ⚠️ WHICH item a Meldung answers. Without it three «PENDENZ» rows in a row are three unrelated
    sentences: the Verlauf is chronological, so each link has to carry its own anchor. Quiet and
    truncated — it is a reference, not the content of the row. */
@@ -638,10 +643,7 @@
    sentence's axis, wrapping as a group. */
 .jr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); max-width: 100%; }
 /* calendar-day separator: the Verlauf can span days (Hochwasser) or weeks (Nachträge) */
-.jr-day-sep {
-  display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 2px 4px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.jr-day-sep { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 2px 4px; }
 .jr-day-sep::before, .jr-day-sep::after { content: ''; flex: 1; height: 1px; background: var(--glass-edge); }
 
 /* quick-add composer — centred card over the modal backdrop */
@@ -654,23 +656,25 @@
    here, with the `--jc-kb` subtraction living only in the `(pointer: coarse)` rule below — so an
    iPad with a keyboard case or a trackpad, which reports `pointer: fine`, was capped against the
    whole screen while a software keyboard ate the bottom third of it. Everything still «fitted»
-   its own cap, so the sheet neither scrolled nor stepped down the ladder — and then iOS scrolled
+   its own cap, so the sheet did not scroll — and then iOS scrolled
    the layout viewport to keep
    the caret visible, which carried the top of a fixed card off the top of the screen: the head,
    the field and the whole predictive band gone, the rows below sitting comfortably. Measured at
    1180×820 with a 380px keyboard: 35px of the card under it, and at 740×620 with 260px: 93px.
    `min()` of the two, so with no keyboard the number is exactly the old one and nothing moves. */
 .journal-composer { position: fixed; left: 50%; top: 11vh; transform: translateX(-50%); z-index: var(--z-dialog);
-  width: min(460px, 92vw); overflow: hidden;
+  /* 560, not 460 (owner pick B «One row», 19.11.2026): the width where «Sofortmassnahme» stays on
+     one line beside ⏱ □ and the clip – at 460 it hyphenated */
+  width: min(560px, 92vw); overflow: hidden;
   max-height: min(calc(88dvh - 11vh), calc(100dvh - 11vh - 12px - var(--jc-kb, 0px)));
-  /* THE sheet material (13-incident · .ip-sheet, hill climb r35, 06.11.2026): --glass + its blur,
+  /* THE sheet material (13-incident · .ip-sheet, hill climb r35, 06.11.2026): --glass + --float-blur,
      no edge, --e4. It was opaque --surface (#fff / #232c3a) with a --glass-line edge and NO blur –
      at night a lighter slate than every sheet beside it. (The blur was dropped once as half of a
      desktop open-animation jank; the other half was the `transform` keyframe, fixed by `pop`'s
-     bare `scale` – 07-toolrail – and every .ip-sheet opens with this same blur.)
-     16px all round, not the sheets' 24: this card's rows are dense (the Art strip, the media
-     strip) and on a phone 24 a side squeezes them – so its ✕ stands 16 from the edge too. */
-  background: var(--glass); backdrop-filter: blur(16px);
+     bare `scale` – 07-toolrail – and every .ip-sheet opens with this same material.)
+     16px all round, not the sheets' 24: this card's rows are dense (the Art track, ⏱ □, the
+     clip) and on a phone 24 a side squeezes them – so its ✕ stands 16 from the edge too. */
+  background: var(--glass); backdrop-filter: var(--float-blur);
   border-radius: var(--r-hero); box-shadow: var(--e4); padding: 16px 16px 0;
   /* ⚠️ ONE gap on this whole sheet, sideways and downwards alike: 8px. It was 12 between the
      banks and 8 inside them, which is why «Anheften» sat closer to the media row than that row
@@ -697,7 +701,7 @@
    `> *` rule on this card carries the same condition. */
 .journal-composer > * { flex: none; }
 /* ⚠️ …and the rows are `.jc-body`'s since 15.11.2026 (scroll sweep #6): the frame was the
-   scroller, so on rung 3 below the grab bar, the title and the ✕ scrolled off the top with the
+   scroller, so on a short screen the grab bar, the title and the ✕ scrolled off the top with the
    rows, and a list at its top inside it closed the sheet (overlays/swipeDismiss). The head is the
    card's own child and stays; this ONE box under it scrolls – the card's full width (its 16px
    sides as padding, so a focus ring is not clipped). «Erfassen» (.jc-foot) is the card's child
@@ -708,75 +712,36 @@
 .journal-composer > .jc-foot { padding-bottom: 16px; }
 .jc-body > * { flex: none; }
 
-/* ── the degradation ladder: today's layout → one compact row → scrolling ──────────────────
-   `flex: none` above ended the silent squeeze, and traded it for the other failure: a sheet a
-   few px over its cap scrolls, and with the field focused the browser scrolls the CARET into
-   view — which pushes the head, the field and the whole predictive band off the top edge. The
-   Textbausteine were «cut off» either way.
-   So the sheet gives things up in a decided order instead:
-     1. by default nothing changes, and the predictive row is never what gives way;
-     2. `.is-compact` — the Art strip and the media strip become ONE row of symbols
-        («I · A · S», the clock, the ring, one paper-clip for mic · upload · camera – M9 · A,
-        17.11.2026). Worth 44px of row plus the 8px gap that went with it = 52px, which is
-        `COMPACT_SAVES` in lib/composerFit.ts;
-     3. only then the sheet scrolls – `.jc-body` above, under a head that stays.
-   ⚠️ Rung 2 is switched by MEASURING, not by a height media query: on iOS the layout viewport
-   does not shrink for the keyboard (which is why the caps have to subtract `--jc-kb` at all), so
-   `@media (max-height: …)` reports the full screen at exactly the moment half of it is gone. The
-   sheet's content height is weighed against BOTH the used cap above and the visible viewport —
-   the second is what catches a cap that is itself too big. See lib/composerFit.
-   The numbers behind the rungs, measured in the app's own Sora at 320 · 360 · 390 · 460 with an
-   empty sheet: 16+16 padding · 38 head · 92 field · 44 predictive band · 44 Art · 44 media ·
-   44 «Erfassen» · 5×8 gaps = 386px, and 334px compact. On a phone with the keyboard up the field
-   is 62 rather than 92 (15-mobile.css), so the same two are 356px and 304px. The saving is
-   exactly 52px in every case.
-   Against the card's own cap — `100dvh − 24px − --jc-kb` on a tablet — that puts rung 2 at
-   ~410px of screen left over the keyboard and rung 3 at ~358px; on a phone (cap
-   `100dvh − --jc-kb − 10px − safe-area-top`) at ~366px and ~314px above the inset. An iPad in
-   landscape with the keyboard up has ~440px and stays on rung 1; a phone in landscape has ~210px
-   and lands on rung 3 — which is why both of the lower rungs exist. */
+/* ── ONE row under the field (owner pick B «One row», 19.11.2026) ─────────────────────────────
+   The Art track · the «Pendenz» track (one worded button since 25.11.2026, UX pick B2·40) · ONE
+   «Anhang» plate (mic · upload · camera behind its menu),
+   and «Erfassen» alone below. It was two rows – Art, then Aufnehmen · Datei · Foto – with a
+   measured «compact» rung that folded them into this one when the height got tight; this is that
+   rung as the normal layout, so the ladder is down to ONE step: when the room runs out, `.jc-body`
+   above scrolls under a head that stays. The sheet is 52px shorter for it (one 44px row + its 8px
+   gap), which is room above an iPad's or an iPhone's keyboard.
+   ⚠️ One look per ROLE (owner pick 6B, 18.11.2026 – «inconsistent color use»): words to insert
+   are a borderless wash (.jc-phrase, 18-audio.css); a CHOICE is one track – the Segmented look,
+   `.useg` (06-contextpanel); an ACT is a framed plate (.jc-rec); «Erfassen» is the one primary.
+   The Art track takes the slack; «Pendenz» and the clip keep their size. On a phone the Art shows
+   «I · A · S» (15-mobile.css), the words stay the names. */
 .jc-controls { display: flex; flex-direction: column; gap: 8px; }
 /* the same «nothing shrinks» rule as the sheet's, one level down */
 .jc-controls > * { flex: none; }
-/* ⚠️ …and only where the row can BE a row. On a 360px screen the eight buttons are 37.5px
-   wide; on a 320px phone they would be 32 — so there rung 2 is simply skipped and the sheet goes
-   straight to rung 3: a row of eight controls at the edge of what a glove can hit is a worse
-   answer than one that scrolls. */
-@media (min-width: 360px) {
-  /* ONE grid of six equal columns (owner, 15.11.2026: «the buttons all the same in the I/A/S
-     line»): the three letters, the clock, the ring and the paper-clip that folds the three media
-     buttons (owner pick M9 · A, 17.11.2026 – JournalComposer · `.jc-attach`, its menu Aufnehmen ·
-     Datei · Foto) are one width and one height, glyphs centred. The Art strip spans five columns
-     and lays its buttons out on equal tracks with the SAME 4px gap, so the six line up without a
-     subgrid. `.jc-audio` dissolves into the grid (`display: contents`): the clip is its sixth
-     column, and a recorded clip's readout drops to a full-width line under the row. `start`, so
-     that clip or a photo row does not drag the letters down to its middle. */
-  .journal-composer.is-compact .jc-controls { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
-    align-items: start; gap: var(--sp-1); }
-  .journal-composer.is-compact .jc-meta { grid-column: span 5; min-width: 0; }
-  .journal-composer.is-compact .jc-audio { display: contents; }
-  .journal-composer.is-compact .jc-audio > .jc-clip { grid-column: 1 / -1; }
-  /* ⚠️ Overrides the `:has(.jc-due-btn)` template in 18-audio.css, which is imported AFTER this
-     file — hence the extra class on every selector below. A tie would go to the later file. */
-  .journal-composer.is-compact .jc-meta-row { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-1); }
-  /* the clock and the ring move with the template (five tracks now, not six) */
-  .journal-composer.is-compact .jc-meta-row > :nth-last-child(2) { grid-column: 4; }
-  .journal-composer.is-compact .jc-meta-row > :last-child { grid-column: 5; }
-  /* the letter is the whole chip: no side padding to squeeze, and big enough to read at arm's
-     length with a glove on. The SELECTED treatment is untouched — same fill, same border, same
-     ink as the full chip (see .jc-chip.on in 18-audio.css), just narrower. */
-  .journal-composer.is-compact .jc-meta-row .jc-chip { padding: var(--sp-1) 2px; font-size: var(--fs-3); }
-  .journal-composer.is-compact .jc-meta-row .jc-chip-word { display: none; }
-  .journal-composer.is-compact .jc-meta-row .jc-chip-letter { display: block; }
-  /* the three media buttons give way to the clip – all but a running recording, whose stop
-     square and seconds stay in the row (see JournalComposer · `compact && !recording`) */
-  .journal-composer.is-compact .jc-rec:not(.on, .jc-attach) { display: none; }
-  .journal-composer.is-compact .jc-rec { padding: 8px 4px; }
-  .journal-composer.is-compact .jc-rec .jc-lbl { display: none; }
-  .journal-composer.is-compact .jc-rec .i { width: 19px; height: 19px; }
-}
-/* the two halves of the Art chip: the word by default, the letter only in the compact row */
-.jc-chip-word { min-width: 0; }
+.jc-row { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
+/* the two tracks: one line each, never the `.useg` wrap */
+.jc-track { flex-wrap: nowrap; }
+.jc-art { flex: 1 1 auto; min-width: 0; display: flex; }
+.jc-art > .jc-chip { flex: 1 1 auto; min-width: 0; padding: var(--sp-1) var(--sp-3); }
+.jc-when .useg-btn { min-width: var(--tap); padding: 0 var(--sp-3); }
+/* the clip: a square plate, the row's height */
+.jc-row > .jc-rec { flex: none; width: var(--tap); height: auto; min-height: var(--tap); padding: 0; }
+.jc-row > .jc-rec .i { width: 19px; height: 19px; }
+/* …and a running recording in its place: the stop square + the seconds need a little more
+   (not on a phone – there they stack inside the clip's square, 15-mobile.css) */
+.jc-row > .jc-rec.on { width: auto; padding: 0 var(--sp-3); }
+/* the two halves of the Art option: the word by default, the letter on a phone (15-mobile.css) */
+.jc-chip-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .jc-chip-letter { display: none; font-weight: var(--fw-bold); }
 /* Touch, tablet and up: the composer opens with the text field already focused, so the OS
    keyboard is up before the card has finished animating in — and an iPad keyboard is close to
@@ -855,27 +820,14 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
 /* the field's own fill lives on the wrapper, so the marks sit between it and the text */
 .jc-text-wrap { background: var(--surface-2); border-radius: var(--r-ctl); }
 .jc-text:focus { outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
-/* ---- one rhythm for every control in the composer ----
-   The two modes are the same dialog, so they should be the same shape: a fixed grid of
-   equal-height rows instead of buttons that wrap wherever they happen to run out of room. It
-   used to wrap 2+1 (Aufnehmen · Audio / Foto) and 4+2 (chips), and the pin button was 50px
-   next to a 44px Erfassen because its label took two lines — three different heights in one
-   dialog, and a sheet that changed height when you switched mode. */
-/* 8px both ways, like the sheet around it — «Anheften» is a row of this grid, so its gap to the
-   media buttons above it has to be the same step as every other one (see .journal-composer). */
-.jc-audio { display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; gap: 8px; }
-/* the recorded-clip readout is a full-width row under the three buttons, not a fourth column */
-.jc-audio .jc-clip { grid-column: 1 / -1; }
+/* ---- the ACT plate: the clip, and the lit mic while recording ----
+   Framed (--glass-edge on --surface-2) and in --ink: an act, where a choice is a track (look B,
+   18.11.2026). A --tap tall, the row's one height. */
 .jc-rec { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); border: 1px solid var(--glass-edge); background: var(--surface-2);
-  color: var(--ink-dim); border-radius: var(--r-sm); padding: var(--sp-2); height: var(--tap); min-width: 0; font-size: var(--fs-1); font-weight: var(--fw-bold); cursor: pointer;
+  color: var(--ink); border-radius: var(--r-sm); padding: var(--sp-2); height: var(--tap); min-width: 0; font-size: var(--fs-1); font-weight: var(--fw-bold); cursor: pointer;
   white-space: nowrap; }
-.jc-rec .i { flex: none; }
+.jc-rec .i { flex: none; width: 15px; height: 15px; }
 .jc-rec-time { font-family: var(--mono); }
-.jc-rec .i { width: 15px; height: 15px; }
-/* gated on a pointer that can leave again — see .jc-phrase in 18-audio.css */
-@media (hover: hover) {
-  .jc-rec:hover { color: var(--ink); }
-}
 /* recording: red + the running .jc-rec-time say it; no pulse (design pass C6, 18.11.2026) */
 .jc-rec.on { background: var(--red-fill); border-color: var(--red-fill); color: var(--on-fill); }
 /* framed exactly like the imported-memo row below it — the two say the same thing about the same
@@ -910,10 +862,9 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
 .jc-file-name em { font-style: normal; font-size: var(--fs-1); color: var(--ink-dim); font-family: var(--mono);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jc-import-start { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-.jc-import-hint { margin: 0; font-size: var(--fs-1); color: var(--ink-dim); }
+.jc-import-hint { margin: 0; }
 /* the send, on a row of its own. Not a flex row with it pushed right – at 44px that wastes the
-   row it sits in. (The pin used to be the row above it and now sits in .jc-audio, where the
-   other three «what does this entry carry» buttons are.) */
+   row it sits in. */
 .jc-foot { display: grid; grid-template-columns: 1fr; gap: 8px; }
 /* «Erfassen» is THE button, primary + block (<Button>, design-system stage 2, 08.10.2026): it was
    `.jc-send`, a 14/800 copy of the primary at its own padding. */
@@ -923,18 +874,15 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
    as three rules that quietly style nothing. */
 
 /* ⚠️ The Erinnerung's own strip of due chips is GONE (17.08.). It belonged to a mode that no
-   longer exists — the clock beside the ring carries those answers in a menu now (see
-   .jc-due-btn), for the same reason the ring does: a row unfolding inside the sheet pushes the
+   longer exists — the «Pendenz» button carries those answers in a menu now (see
+   JournalComposer · B2·40), for the same reason the ring does: a row unfolding inside the sheet pushes the
    field it belongs to under the keyboard. What is left here serves the IMPORTED MEMO's start
    time, which is a different question on a different row. */
 /* ⚠️ «Aufnahme begann» — VISIBLE. It was `display: none`, left behind when the Erinnerung's chip
    row was deleted, which turned the one field the hard start-confirm gate forces the operator to
    confirm into an unlabelled stepper (23.08.). Its own line in the .jc-import-start row, so the
    words sit above the time field rather than fighting the confirm chip for the width. */
-.jc-due-label {
-  flex-basis: 100%;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.jc-due-label { flex-basis: 100%; }
 /* the «Aufnahme begann» confirm is THE choice chip (<Chip selected>, 08.10.2026; it was `.jc-due-chip`) */
 /* ── the Verlauf button while something is open ──
    The tint is the signal; the badge is the detail. ⚠️ The badge used to be the whole of it, and on
@@ -962,15 +910,23 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
    veil: the same ink pill, as strong as by day. */
 :root[data-theme="night"] .tb-act.on { background: color-mix(in srgb, var(--here-fill), var(--on-here) 24%); color: var(--on-here); }
 
-/* open-reminders count badge on the Verlauf button */
-.tb-rem-count { z-index: 2; }
-/* the ONE count badge (05-navrail · .nav-count, 28.09.2026): 16px, 11/800, --r-xs; amber = open.
-   ⚠️ Inside the bar's plate (05.11.2026, hill climb r13): at -5px it stood 2px under the bar's top
-   edge, where the bar's corner seemed to clip it; at -1px it sits 6px in, and a 2px ring in the
-   bar's own glass cuts it off the button's corner instead of the bar's edge (day and night). */
-.tb-rem-count { position: absolute; top: -1px; right: -1px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
-  border-radius: var(--r-xs); background: var(--amber); color: var(--on-amber); line-height: 16px; text-align: center;
-  font: var(--fw-heavy) var(--fs-micro) var(--body); box-shadow: 0 0 0 2px var(--glass); }
+/* open-Pendenzen count on the Verlauf button: «1 offen», a pill IN THE ROW after the word (owner
+   pick UX journeys B2·35, 25.11.2026 – the Pendenzen box's own words; a bare «1» in the corner read
+   as «not logged»). The ONE count badge's fill and face (05-navrail · .nav-count): amber = open,
+   11/800, --r-xs. */
+.tb-rem-count { z-index: 2; flex: none; min-width: 16px; height: 18px; padding: 0 var(--sp-2); box-sizing: border-box;
+  border-radius: var(--r-xs); background: var(--amber); color: var(--on-amber); line-height: 18px; text-align: center;
+  font: var(--fw-heavy) var(--fs-micro) var(--body); white-space: nowrap; }
+.tb-rem-n { display: none; }
+/* Folded to tiles (fit-6, a phone's `data-tiles`) or bare (`data-bare`) the tile has no row for a word: the bare number in
+   the corner, as before 25.11.2026. ⚠️ Inside the bar's plate (05.11.2026, hill climb r13): at -5px
+   it stood 2px under the bar's top edge, where the bar's corner seemed to clip it; at -1px it sits
+   6px in, and a 2px ring in the bar's own glass cuts it off the button's corner instead of the bar's
+   edge (day and night). */
+.topbar:is(.fit-6, [data-tiles], [data-bare]) .tb-rem-count { position: absolute; top: -1px; right: -1px; height: 16px; padding: 0 4px;
+  line-height: 16px; box-shadow: 0 0 0 2px var(--glass); }
+.topbar:is(.fit-6, [data-tiles], [data-bare]) .tb-rem-word { display: none; }
+.topbar:is(.fit-6, [data-tiles], [data-bare]) .tb-rem-n { display: inline; }
 
 /* ⚠️ TOMBSTONE, 23.08. — the whole banner layer that stood here is gone.
    Removed: `.reminder-banner` + 9 `rb-*` rules (the due Wiedervorlage, a 440px card at z-45 that
@@ -989,8 +945,8 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
 .ig-why { margin: 0 0 16px; font-size: var(--fs-2); line-height: 1.45; color: var(--ink-dim); }
 /* the one action is THE button, primary · lg · block (<Button>, 08.10.2026 — it was `.ig-install`, a 50px
    14/800 copy of the primary) */
-.ig-native-hint { margin: 8px 0 0; font-size: var(--fs-1); color: var(--ink-dim); text-align: center; }
-.ig-or { margin: var(--sp-4) 0 var(--sp-2); font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.ig-native-hint { margin: 8px 0 0; text-align: center; }
+.ig-or { margin: var(--sp-4) 0 var(--sp-2); }
 .ig-intro { margin: 0 0 var(--sp-2); font-size: var(--fs-2); font-weight: var(--fw-bold); color: var(--ink); }
 .ig-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); counter-reset: ig; }
 .ig-steps li { display: flex; align-items: center; gap: var(--sp-3); counter-increment: ig; }
@@ -1002,10 +958,10 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
   font: var(--fw-bold) var(--fs-1) var(--body); font-variant-numeric: tabular-nums; }
 .ig-step-text { font-size: var(--fs-2); line-height: 1.4; color: var(--ink); }
 .ig-step-text .i { width: 16px; height: 16px; vertical-align: -3px; margin: 0 2px; color: var(--ink-dim); }
-.ig-note { margin: var(--sp-3) 0 0; font-size: var(--fs-1); color: var(--ink-dim); }
+.ig-note { margin: var(--sp-3) 0 0; }
 .ig-done { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-ctl);
   background: var(--green-12); color: var(--ink); font-size: var(--fs-2); font-weight: var(--fw-bold); }
-.ig-done .i { width: 18px; height: 18px; flex: none; color: var(--green); }
+.ig-done .i { width: 18px; height: 18px; flex: none; color: var(--green-strong); }
 
 /* composer photo preview + Verlauf row thumbnail */
 /* several attached pictures, side by side — the row grows, nothing is replaced */
@@ -1046,6 +1002,9 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
 .jr-media-state .i { width: 12px; height: 12px; }
 .jr-media-state.failed { color: var(--red-strong, #d33); background: color-mix(in srgb, var(--red-strong, #d33) 14%, transparent); }
 /* `.jr-tx-miss` (missing transcript, on the row meta) rides the same amber chip — no own rule. */
+/* …and so does the row only on this device (`.jr-unsent-mark`, B2·37); the row itself wears the
+   notice's amber wash, so the one the notice counts is found at a glance */
+.hist-ev.jr-unsent { background: color-mix(in srgb, var(--amber) 12%, transparent); }
 
 /* ── the audio row's ONE inline control (29.08., Variante 2) ──
    Durchhören and Transkript moved into the row's detail sheet, so the play circle no longer

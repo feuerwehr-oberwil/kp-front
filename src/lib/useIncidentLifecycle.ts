@@ -16,10 +16,11 @@ import { toast, confirmDialog } from './ui'
 import { loadPrefs, savePrefs } from './prefs'
 import { clearUploadedMedia } from './mediaQueue'
 import type { ClosedMediaPending } from '../components/MediaPendingMeldung'
+import type { ClosedReceipt } from '../components/ClosedReceiptMeldung'
 import { closedMetaFor, closedNoticeAt, onIncidentClosed, onIncidentReopened, reopenedMetaFor, reportIncidentClosed, reportIncidentReopened, type IncidentClosedSignal, type IncidentReopenedSignal } from './incidentClosed'
 import { serverNow, serverNowIso } from './serverClock'
 import { ApiError, isUnverifiable } from './api'
-import { getIncident, isIncidentRunning, patchIncident, reactivateIncident, type IncidentMeta, type Workspace, type WorkspaceSync } from './incidents'
+import { getIncidentMeta, isIncidentRunning, patchIncident, reactivateIncident, type IncidentMeta, type Workspace, type WorkspaceSync } from './incidents'
 import { getWorkspace } from './api/workspace'
 import { sanitizeWorkspace } from './workspace'
 import { truppStillDeployed } from './atemschutz'
@@ -45,7 +46,9 @@ async function confirmListClose(incident: IncidentMeta, isSessionCurrent: () => 
       confirmLabel: abschluss.insideClose, cancelLabel: cancel, danger: true,
     } : {
       title: history.archiveConfirmTitle, message: history.archiveConfirmMsg, subject,
-      confirmLabel: history.archiveConfirmBtn, cancelLabel: cancel, danger: true,
+      // no Trupp inside: the plain confirm, focus on «Abschliessen» – an Abschluss can be reopened,
+      // so it does not wear the red of what nothing brings back (UX sweep 29.11.2026, commit.5)
+      confirmLabel: history.archiveConfirmBtn, cancelLabel: cancel,
     })
     const answer = await confirmDialog({
       title: abschluss.crewStatusUnknown, message: abschluss.crewStatusUnknownBody, subject,
@@ -100,12 +103,13 @@ export function useIncidentLifecycle({ activeMeta, incidents, setActiveMeta, set
   // IncidentWorkspace turns every writer off and says so (its IncidentClosedMeldung) — no
   // remount, so the operator keeps the surface they were on, and NEVER a jump into another
   // Einsatz. «Zurück» from here goes to «Alle Einsätze», not into whatever was open before.
-  // The server's own meta is asked for first; a signal the SERVER sent (poll header, refusal)
-  // stands on its own if that read fails, the list's mere absence does not.
+  // The server's own meta (without the workspace blob) is asked for first; a signal the SERVER
+  // sent (poll header, refusal) stands on its own if that read fails, the list's mere absence
+  // does not.
   useEffect(() => {
     const handle = async (sig: IncidentClosedSignal) => {
       if (!closedMetaFor(activeMetaRef.current, { ...sig, source: 'poll' }, null, closingLocallyRef.current)) return
-      const fresh = (await getIncident(sig.incidentId).catch(() => null)) as IncidentMeta | null
+      const fresh = await getIncidentMeta(sig.incidentId).catch(() => null)
       // re-read after the await: a switch, a local close or an earlier signal may have settled it
       const meta = closedMetaFor(activeMetaRef.current, sig, fresh, closingLocallyRef.current)
       if (!meta) return
@@ -125,7 +129,7 @@ export function useIncidentLifecycle({ activeMeta, incidents, setActiveMeta, set
   useEffect(() => {
     const handle = async (sig: IncidentReopenedSignal) => {
       if (!reopenedMetaFor(activeMetaRef.current, { ...sig, source: 'poll' }, null, reopeningLocallyRef.current)) return
-      const fresh = (await getIncident(sig.incidentId).catch(() => null)) as IncidentMeta | null
+      const fresh = await getIncidentMeta(sig.incidentId).catch(() => null)
       // re-read after the await: a switch, a local reopen or an earlier signal may have settled it
       const meta = reopenedMetaFor(activeMetaRef.current, sig, fresh, reopeningLocallyRef.current)
       if (!meta) return
@@ -167,7 +171,7 @@ export function useIncidentLifecycle({ activeMeta, incidents, setActiveMeta, set
  */
 export function useCloseReopen({
   closingLocallyRef, reopeningLocallyRef, activeId, activeMeta, incidents, syncRef, archiveReturnRef, refreshList,
-  selectIncident, markOpened, setIncidents, setClosedMedia, setActiveId, setActiveMeta, setWorkspace, setForceReadOnly,
+  selectIncident, markOpened, setIncidents, setClosedMedia, setClosedReceipt, setActiveId, setActiveMeta, setWorkspace, setForceReadOnly,
   abschlussHereRef, showEinsatz, isSessionCurrent,
 }: {
   isSessionCurrent: () => boolean
@@ -189,6 +193,8 @@ export function useCloseReopen({
   markOpened: () => void
   setIncidents: SetIncidents
   setClosedMedia: Dispatch<SetStateAction<ClosedMediaPending[]>>
+  /** the receipt of THIS device's close on the launcher (components/ClosedReceiptMeldung) */
+  setClosedReceipt: (receipt: ClosedReceipt | null) => void
   setActiveId: (id: string | null) => void
   setActiveMeta: (meta: IncidentMeta | null) => void
   setWorkspace: (ws: Workspace | null) => void
@@ -222,11 +228,11 @@ export function useCloseReopen({
       } catch (e) {
         // Offline (or the server down) is not a refusal: say what it needs. There is no queue for
         // a reopen on purpose — the server writes the reopen boundary the Atemschutz clocks restart
-        // from, and until it arrives the alarm holds (lib/reopenClocks · reopenPending), so an
-        // Einsatz reopened offline would run its Tafel without an Überfällig alarm.
+        // from (lib/reopenClocks), one moment for every device; reopened offline, each device would
+        // count from its own.
         if (!isSessionCurrent()) return 'cancelled'
         toast(isUnverifiable(e) ? appConfig.copy.archived.reactivateNeedsServer
-          : e instanceof ApiError ? e.detail : appConfig.copy.errors.updateFailed, { icon: 'warn', tone: 'warn' })
+          : e instanceof ApiError ? e.detail : appConfig.copy.errors.updateFailed, { icon: 'warn', tone: 'fail' })
         return 'failed'
       }
       // the list catches up on its own; it must not stand in front of the Einsatz
@@ -264,7 +270,9 @@ export function useCloseReopen({
   // Abschluss».
   // Resolves TRUE only when the Einsatz was actually closed — the workspace's confirm passes
   // the outcome on (a failed handover must not look like an Abschluss to anyone upstream).
-  const completeRapport = useCallback(async (id: string): Promise<boolean> => {
+  // `known`: what the workspace's confirm knew of the Rapport – the Einsatzende it kept or wrote and
+  // the time of its paper – for the receipt; a close from «Alle Einsätze» knows neither
+  const completeRapport = useCallback(async (id: string, known: Pick<ClosedReceipt, 'endedAt' | 'reportMadeAt'> = {}): Promise<boolean> => {
     if (isDemoMode()) { toast(appConfig.copy.demo.actionBlocked, { icon: 'info' }); return false }
     closingLocallyRef.current = id
     try {
@@ -278,12 +286,14 @@ export function useCloseReopen({
       if (!isSessionCurrent()) return true
       const stillQueued = await clearUploadedMedia(id)
       if (!isSessionCurrent()) return true
-      /* No «Rapport abgeschlossen» toast (owner pick 28, 17.11.2026): the operator just CONFIRMED
-         the close in its dialog, and the screen moving to the launcher says it happened. The way
-         back is «Alle Einsätze» → «Wieder öffnen» (reactivateById). Until then a 10 s toast
-         carried «Wieder öffnen» (3am sweep, 23.10.2026). */
+      /* No toast, a standing receipt (owner pick UX journeys B2·13, 25.11.2026): «Einsatz
+         abgeschlossen» with its Einsatzende and Rapport stays on the launcher until «Ausblenden»
+         (components/ClosedReceiptMeldung). It overturns pick 28 (17.11.2026: «the screen moving to
+         the launcher says it happened» – both walkers asked «Did it work? Where is my Rapport?»).
+         The way back is «Alle Einsätze» → «Wieder öffnen» (reactivateById). */
+      const title = (incidents ?? []).find((i) => i.id === id)?.title ?? activeMeta?.title ?? ''
+      setClosedReceipt({ id, title, ...known })
       if (stillQueued) {
-        const title = (incidents ?? []).find((i) => i.id === id)?.title ?? activeMeta?.title ?? ''
         setClosedMedia((cur) => [...cur.filter((p) => p.id !== id), { id, title, n: stillQueued }])
       }
       await refreshList()
@@ -311,12 +321,12 @@ export function useCloseReopen({
       // request may have landed before the answer was lost.
       if (!isSessionCurrent()) return false
       const failed = appConfig.copy.abschluss.failed
-      toast(e instanceof ApiError && e.detail ? `${failed} (${e.detail})` : failed, { icon: 'warn', tone: 'warn' })
+      toast(e instanceof ApiError && e.detail ? `${failed} (${e.detail})` : failed, { icon: 'warn', tone: 'fail' })
       return false
     } finally {
       if (closingLocallyRef.current === id) closingLocallyRef.current = null
     }
-  }, [closingLocallyRef, syncRef, refreshList, incidents, activeMeta, isSessionCurrent, setClosedMedia, archiveReturnRef, setActiveId, setActiveMeta, setWorkspace, setForceReadOnly])
+  }, [closingLocallyRef, syncRef, refreshList, incidents, activeMeta, isSessionCurrent, setClosedMedia, setClosedReceipt, archiveReturnRef, setActiveId, setActiveMeta, setWorkspace, setForceReadOnly])
 
   // Close ANY incident from the «Alle Einsätze» list (per-incident, not just the active one).
   // ⚠️ It ends the same way the Rapport does — through `completeRapport` — so an Einsatz put away

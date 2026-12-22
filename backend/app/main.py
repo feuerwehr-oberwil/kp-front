@@ -154,16 +154,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # Load the deployment locale for error-detail i18n (null-safe; stays de-CH otherwise).
     try:
-        from sqlalchemy import select
-
         from .database import async_session_maker
-        from .models import DeploymentConfig
+        from .deployment_config import read_config
 
         async with async_session_maker() as db:
-            row = (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
-        cfg = (row.config_json if (row and row.config_json) else {}) or {}
-        identity = cfg.get("identity") or {}
-        set_locale(identity.get("locale"))
+            set_locale((await read_config(db)).identity.locale)
     except Exception:
         logger.exception("Loading deployment locale failed (defaulting to de-CH)")
 
@@ -191,6 +186,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.info("Swept %d stale upload temp file(s)", swept)
     except Exception:
         logger.exception("Sweeping stale upload temp files failed (continuing)")
+
+    # The public demo starts fresh on every boot, i.e. on every wake (app/demo_sleep). Before
+    # the scheduler and before the port opens, so nobody is served a half-reset demo.
+    from .demo_sleep import reset_on_boot
+
+    await reset_on_boot()
 
     await token_blocklist.start_cleanup_task()
 
@@ -365,6 +366,12 @@ app.add_middleware(GzipRequestMiddleware, max_decompressed_bytes=settings.max_js
 # the wire, before anything inflates them.
 app.add_middleware(LimitRequestBody)
 
+# The public demo's «somebody is here» clock (app/demo_sleep). One float write per request,
+# on every deployment; only the demo ever reads it.
+from .demo_sleep import MarkUse
+
+app.add_middleware(MarkUse)
+
 
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
@@ -432,7 +439,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     server log, nothing internal leaks to the client. HTTPExceptions never reach this
     (they're handled above), so the normal error flow is untouched.
     """
-    logger.exception("Unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
+    logger.error("Unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
     return JSONResponse({"detail": translate_detail("Interner Fehler")}, status_code=500)
 
 
@@ -740,6 +747,7 @@ def _register_optional_routers() -> None:
         ("app.api.sharepoint", "router"),
         ("app.api.diag", "router"),
         ("app.api.visits", "router"),
+        ("app.api.demo", "router"),
         ("app.api.object_visits", "router"),
         ("app.api.integrations", "router"),
         ("app.api.object_visits_admin", "router"),

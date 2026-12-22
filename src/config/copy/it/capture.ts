@@ -3,12 +3,17 @@
 
 import type { Copy, Localizable } from '../index'
 
-export const captureCopy: Localizable<Pick<Copy, 'capture'>> = {
+export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
   capture: {
     title: 'Registrare l’intervento',
     invalid: 'Link non valido o rilevamento disattivato.',
     noIncidents: 'Al momento nessun intervento registrabile.',
     noIncidentsHint: 'Qui appaiono gli interventi in corso e non ancora rapportati. Manca il vostro? Annotatelo sul foglio cartaceo o segnalatelo alla condotta – potrà aggiungerlo in seguito.',
+    listLive: 'Un nuovo intervento appare da solo.',
+    listCheckedAt: 'Ultimo controllo {time}',
+    listCheckNow: 'Controlla ora',
+    listChecking: 'Controllo …',
+    listCheckFailed: 'Controllo non riuscito – l’elenco riprova da solo.',
     searchName: 'Cerca nome …',
     filterRecorded: 'Registrati {n}',
     back: 'Indietro',
@@ -99,5 +104,31 @@ export const captureCopy: Localizable<Pick<Copy, 'capture'>> = {
     groupCurrent: 'Attuale',
     groupBacklog: 'Ancora aperto',
     beilageRemoved: 'Allegato rimosso',
+    logMetaStatement: '{statement} (QR)',
+  },
+  capturePdf: {
+    sheetHead: 'Foglio di rilevamento intervento',
+    sheetIncident: 'Intervento',
+    sheetAdresse: 'Indirizzo / oggetto',
+    sheetEigentuemer: 'Proprietario / responsabile',
+    sheetGerettete: 'Salvati',
+    sheetZeiten: 'Orari di allarme / partenza',
+    sheetPartner: 'Organizzazioni partner',
+    sheetPartnerOther: 'Altre',
+    sheetRueckmeldung: 'Rapporto alla centrale',
+    sheetZeit: 'Ora',
+    sheetDate: 'Data',
+    sheetAlarm: 'Allarme',
+    sheetEnde: 'Fine intervento',
+    sheetKontakt: 'Persona di contatto',
+    sheetKontaktTelefon: 'Telefono',
+    sheetSignatures: 'Firme',
+    sheetOrtDatum: 'Luogo, data',
+    sheetName: 'Nome',
+    sheetEl: 'Capo intervento',
+    sheetKdt: 'Comandante',
+    sheetPersonen: 'Personale / presenze',
+    sheetMaterial: 'Materiale',
+    sheetNotizen: 'Breve rapporto / lavori eseguiti',
   },
 }

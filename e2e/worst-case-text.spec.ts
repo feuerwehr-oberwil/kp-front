@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
-import { EINSATZ_RAIL, dismissFirstViewGebaeude, expect, login, openApp, test } from './helpers'
+import { EINSATZ_RAIL, dismissFirstViewGebaeude, expect, login, openApp, rememberIncident, test } from './helpers'
 
 // Worst-case text never runs out of its box (design pass D, 18.11.2026). The other overflow checks
 // look at the page's `scrollWidth` with demo names, so a name clipped INSIDE an `overflow: hidden`
@@ -64,6 +64,16 @@ async function seed(api: APIRequestContext): Promise<string> {
   return id
 }
 
+/** Put the seeded Trupp an HOUR and more under air – the foot's longest time, «1:11:00 h». */
+async function goneLong(api: APIRequestContext, id: string, minAgo = 71) {
+  const cur = await (await api.get(`/api/incidents/${id}/workspace`)).json() as { workspace: { trupps: { readings: { t: string }[] }[] }; workspace_rev: number }
+  const t = new Date(Date.now() - minAgo * 60_000).toISOString()
+  const [tr] = cur.workspace.trupps
+  const trupps = [{ ...tr, entryTime: t, readings: [{ ...tr.readings[0], t }, ...tr.readings.slice(1)] }]
+  const put = await api.put(`/api/incidents/${id}/workspace`, { data: { workspace: { ...cur.workspace, trupps }, base_rev: cur.workspace_rev } })
+  expect(put.ok(), `an hour under air: ${put.status()}`).toBe(true)
+}
+
 type Box = { x: number; y: number; width: number; height: number }
 const inside = (inner: Box, outer: Box) => inner.x >= outer.x - 1 && inner.y >= outer.y - 1
   && inner.x + inner.width <= outer.x + outer.width + 1 && inner.y + inner.height <= outer.y + outer.height + 1
@@ -73,6 +83,25 @@ async function boxOf(el: Locator, what: string): Promise<Box> {
   const box = await el.boundingBox()
   if (!box) throw new Error(`${what} is not on screen`)
   return box
+}
+
+/** Wait until the open Trupp card stands still, before its boxes are read one by one. On a phone
+ *  it fades in (Atemschutz.module.css · az-cardOpen, 170ms, a transform) while the list
+ *  smooth-scrolls to it (AtemschutzView · `port.scrollTo`): boxes read during that come from
+ *  different frames and disagree – a flake under CPU load. Its animations finished, then its box
+ *  the same three frames running (at most ~5 s, then the reads report what they see). */
+async function settled(card: Locator) {
+  await card.evaluate(async (el) => {
+    await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined)))
+    const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()))
+    const key = () => JSON.stringify(el.getBoundingClientRect())
+    for (let i = 0, last = '', same = 0; same < 2 && i < 300; i++) {
+      await frame()
+      const now = key()
+      same = now === last ? same + 1 : 0
+      last = now
+    }
+  })
 }
 
 /** Every box of `parts` stands inside `container` – its text clipped by nothing. */
@@ -135,22 +164,36 @@ for (const device of [
     test.use({ ...use, serviceWorkers: 'block' })
     let incidentId = ''
 
-    test.beforeEach(async ({ page, context, browserName }) => {
+    test.beforeEach(async ({ page, browserName }) => {
       test.skip(browserName !== 'chromium', 'runs on chromium only')
       const config = await page.request.get('/api/config')
       test.skip(config.ok() && (await config.json()).identity?.demoMode === true, 'opens Einsätze — never against a shared demo')
       await login(page)
       incidentId = await seed(page.request)
       // remembered as the Einsatz picked by hand (lib/prefs), so the open lands in it
-      await context.addCookies([{
-        name: 'kp-front-prefs', url: new URL(page.url()).origin,
-        value: encodeURIComponent(JSON.stringify({ incidentId, incidentChosenAt: Date.now() })),
-      }])
+      await rememberIncident(page, incidentId)
     })
 
     test.afterEach(async ({ page }) => {
       if (incidentId) await page.request.patch(`/api/incidents/${incidentId}`, { data: { is_archived: true } })
       incidentId = ''
+    })
+
+    if (device.name === 'phone') test('the phone Trupp footer keeps its text legible and the Ziel action fits inside the field', async ({ page }) => {
+      await openEinsatz(page)
+      await go(page, 'Trupps')
+      await page.getByText(WORST.leader, { exact: true }).filter({ visible: true }).first().click()
+      const foot = page.locator('[data-az-foot]')
+      // The word «drin», the time, and the chevron all use the same ink in either theme.
+      const inks = await foot.locator('i, b, svg.chev').evaluateAll((els) => els.map((el) => getComputedStyle(el).color))
+      expect(inks.length).toBeGreaterThan(2)
+      expect(new Set(inks).size).toBe(1)
+      await page.getByRole('button', { name: 'Trupp anmelden', exact: true }).first().click()
+      const form = page.getByRole('dialog', { name: 'Trupp anmelden' })
+      const ziel = await boxOf(form.getByLabel('Ziel', { exact: true }), 'Ziel')
+      const pick = await boxOf(form.getByRole('button', { name: 'Karte', exact: true }), 'Karte')
+      expect(Math.abs(ziel.x + ziel.width - pick.x)).toBeLessThanOrEqual(1)
+      expect(pick.x + pick.width).toBeLessThanOrEqual(device.viewport.width)
     })
 
     test(`the Trupp card keeps a long crew, host and Ziel inside it (${device.name})`, async ({ page }) => {
@@ -160,6 +203,7 @@ for (const device of [
       // the phone's closed row shows no crew: open it by its name
       if (!await card.isVisible()) await page.getByText(WORST.leader, { exact: true }).filter({ visible: true }).first().click()
       await expect(card).toBeVisible()
+      await settled(card)
       await expectInside(card.locator('[class*="crewName"]'), card, 'a crew name')
       const clock = card.locator('[class*="trowClockVal"]').first()
       if (await clock.isVisible()) {
@@ -172,6 +216,78 @@ for (const device of [
       await expectInside(docked, card, 'the «bei ‹Host›» chip')
       await expectInside(docked.locator(':scope > svg'), docked, 'the ▸ of the «bei ‹Host›» chip')
       await expectInside(card.getByTitle(AUFTRAG_TITLE), card, 'the Auftrag · Ziel chip')
+    })
+
+    // Sol review, PR #702: on a narrow foot «Schätzung ≈ 263 bar» was clipped (phone, room kept for
+    // «Eintrag»), and the ⌄ followed the flex box – between the two lines – not the last value.
+    // …and a VIEWER's card the same (owner pick B, Üben feedback 27.11.2026): «drin 8:00 · 270 bar ·
+    // ≈ 263 bar» wrapped on a tablet, so a viewer's foot is the editor's «drin · ≈ bar». The session
+    // reads as a viewer through its `/api/auth/me` (the seed needs the editor's login).
+    for (const viewer of [false, true]) test(`the Trupp card foot cuts no value and ends in its ⌄${viewer ? ', a viewer\'s too' : ''} (${device.name})`, async ({ page }) => {
+      if (viewer) {
+        await page.route('**/api/auth/me', async (route) => {
+          const response = await route.fetch()
+          await route.fulfill({ response, json: { ...await response.json() as object, role: 'viewer' } })
+        })
+      }
+      await openEinsatz(page)
+      await go(page, 'Trupps')
+      const card = page.locator('[class*="trowCard"]').filter({ hasText: WORST.crew[0] })
+      if (!await card.isVisible()) await page.getByText(WORST.leader, { exact: true }).filter({ visible: true }).first().click()
+      const line = card.locator('[class*="metaLine"]')
+      await expect(line).toBeVisible()
+      // a viewer's card for sure, not the editor's drawn from the cached role while the patched
+      // `/api/auth/me` is on its way (Sol review): it has no «Raus melden»
+      if (viewer) await expect(card.getByRole('button', { name: 'Raus melden' })).toHaveCount(0)
+      await settled(card)
+      const items = line.locator(':scope > span')
+      // no value cut at its right edge (the ⌄'s 28px box overhangs its line by design, so not the height)
+      for (let i = 0; i < await items.count(); i++) {
+        const m = await items.nth(i).evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth }))
+        expect(m.sw, `foot value ${i + 1}: no text past its right edge`).toBeLessThanOrEqual(m.cw + 1)
+      }
+      // the last value's figure («≈ 263 bar»), and the ⌄ centred on ITS line, right after it
+      const value = await boxOf(items.last().locator('b'), 'the last foot value')
+      const chev = await boxOf(card.locator('[class*="logChev"]'), 'the ⌄')
+      const mid = chev.y + chev.height / 2
+      expect(mid > value.y && mid < value.y + value.height, 'the ⌄ on the last value\'s line, not between two').toBe(true)
+      expect(chev.x, 'the ⌄ stands after the last value').toBeGreaterThanOrEqual(value.x)
+      // ONE line beside «⋯ Mehr» (Üben feedback 27.11.2026: «two rows of text … feels like an afterthought»)
+      const tops = await line.evaluate((l) => new Set([...l.querySelectorAll(':is(i, b)')].map((e) => Math.round(e.getBoundingClientRect().top))).size)
+      expect(tops, 'the foot is one line').toBe(1)
+      // the measured Druck stays in the Verlauf: «drin 8:00 · ≈ 263 bar», no «270 bar» item between
+      if (viewer) {
+        await expect(items).toHaveCount(2)
+        await expect(items.last()).toHaveText(/^≈ \d+ bar$/)
+      }
+    })
+
+    // Sol review 2, PR #702: with the room kept for «Eintrag» (the FAB guard, `data-az-fab-foot`) a
+    // 360 / 375 phone broke «Schätzung ≈ 270 bar ⌄» between word and value – three lines, the foot
+    // 44 → 51. Two lines max on those, the foot its 44px row, with an hour-long time; ONE line on the
+    // 390 phone («drin 1:11:00 · ≈ … bar», Üben feedback 27.11.2026).
+    test(`the Trupp card foot keeps two lines beside «Eintrag», an hour under air (${device.name})`, async ({ page }) => {
+      test.skip(device.name !== 'phone', 'the FAB guard is the phone\'s')
+      await goneLong(page.request, incidentId)
+      for (const width of [360, 375, 390]) {
+        await page.setViewportSize({ width, height: 844 })
+        await openEinsatz(page)
+        await go(page, 'Trupps')
+        const card = page.locator('[class*="trowCard"]').filter({ hasText: WORST.crew[0] })
+        if (!await card.isVisible()) await page.getByText(WORST.leader, { exact: true }).filter({ visible: true }).first().click()
+        const line = card.locator('[class*="metaLine"]')
+        await expect(line).toContainText(/\d+:\d{2}:\d{2}/)
+        // the guard as the parking effect sets it while the row stands under the FAB – set and read
+        // in one frame, so no re-measure can take it off in between
+        const m = await card.locator('[data-az-foot]').evaluate((row) => {
+          row.setAttribute('data-az-fab-foot', '')
+          const tops = new Set([...row.querySelectorAll('[class*="metaLine"] :is(i, b)')].map((e) => Math.round(e.getBoundingClientRect().top)))
+          return { lines: tops.size, row: row.getBoundingClientRect().height, tap: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tap')), pad: getComputedStyle(row).paddingRight }
+        })
+        expect(m.pad, `${width}: the FAB guard holds the row`).not.toBe('0px')
+        expect(m.lines, `${width}: «drin 1:11:00 · ≈ … bar ⌄» on ${width < 390 ? 'two lines at most' : 'one line'}`).toBeLessThanOrEqual(width < 390 ? 2 : 1)
+        expect(m.row, `${width}: the foot stays its ${m.tap}px row`).toBeLessThanOrEqual(m.tap + 0.5)
+      }
     })
 
     test(`the Anwesenheit gives «Nachname Vorname» two lines (${device.name})`, async ({ page }) => {

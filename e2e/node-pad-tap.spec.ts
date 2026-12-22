@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { EINSATZ_RAIL, dismissFirstViewGebaeude, expect, login, openApp, test } from './helpers'
+import { EINSATZ_RAIL, dismissFirstViewGebaeude, expect, login, openApp, rememberIncident, test } from './helpers'
 
 // A tap on a node pad on the Karte is the pad's, never the map's (round 15.11.2026). Until then
 // the pad's click bubbled from its Marker to maplibre's listener on the canvas container, the map
@@ -9,7 +9,9 @@ import { EINSATZ_RAIL, dismissFirstViewGebaeude, expect, login, openApp, test } 
 // so only a browser can see the click reach the map (MapView · keepClickOnPad).
 //
 // Each tap is checked against the control that the map's own route still works: a tap on the line
-// BETWEEN two nodes adds one.
+// BETWEEN two nodes of a Messung or a Linie being drawn adds one – the NEXT point, at the end, not
+// one put into that segment (UX sweep 29.11.2026 #6: an invisible 18px hit band on the line made it
+// an insert; only the «+» inserts, the Plan's rule). A selected Linie's control is its «+».
 //
 // …and a DRAG of a node is the node's, never the «+» beside it (same round, «i still got this while
 // moving»: node pairs). The «+» and the pads stood on one z level, so mount order decided, and
@@ -35,7 +37,7 @@ const NODES: Point[] = [[60, 180], [220, 290], [280, 190], [340, 260]]
 
 let incidentId = ''
 
-test.beforeEach(async ({ page, context, browserName }, testInfo) => {
+test.beforeEach(async ({ page, browserName }, testInfo) => {
   test.skip(browserName !== 'chromium', 'runs on chromium only')
   const config = await page.request.get('/api/config')
   test.skip(config.ok() && (await config.json()).identity?.demoMode === true, 'opens Einsätze — never against a shared demo')
@@ -44,10 +46,7 @@ test.beforeEach(async ({ page, context, browserName }, testInfo) => {
   const created = await page.request.post('/api/incidents', { data: { title: `E2E ${testInfo.title.slice(0, 40)}`, lat: 47.523718, lng: 7.570345 } })
   expect(created.status(), 'creating the Einsatz').toBe(201)
   incidentId = (await created.json() as { id: string }).id
-  await context.addCookies([{
-    name: 'kp-front-prefs', url: new URL(page.url()).origin,
-    value: encodeURIComponent(JSON.stringify({ incidentId, incidentChosenAt: Date.now() })),
-  }])
+  await rememberIncident(page, incidentId)
   await openApp(page, '/')
   await expect(page.locator(EINSATZ_RAIL)).toBeVisible()
   await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible()
@@ -82,17 +81,26 @@ async function aimAt(pad: Locator): Promise<Point> {
 }
 
 /** Tap every pad but the last (on a draft that one is the double-tap guard's, mapClick ·
- *  NODE_REPEAT_PX): the count stays. Then tap a quarter of the way along the first segment –
- *  clear of the «+» at its middle: the map's insert still adds one. */
-async function padTapsKeepThePoints(page: Page, pads: Locator, what: string) {
+ *  NODE_REPEAT_PX): the count stays. Then the control: on a path being laid, a tap a quarter of the
+ *  way along the first segment – clear of the «+» at its middle – adds the next point, at the END;
+ *  on a selected Linie (`viaPlus`), a tap on a «+» adds one. */
+async function padTapsKeepThePoints(page: Page, pads: Locator, what: string, viaPlus = false) {
   await expect(pads, `${what}: one pad per node`).toHaveCount(NODES.length)
   for (let i = 0; i < NODES.length - 1; i++) {
     await tap(page, await aimAt(pads.nth(i)))
     await expect(pads, `${what}: a tap on node ${i + 1} adds no node`).toHaveCount(NODES.length)
   }
+  if (viaPlus) {
+    await tap(page, await centreOf(page.locator('.measure-insert').first()))
+    await expect(pads, `${what}: a tap on a «+» adds one`).toHaveCount(NODES.length + 1)
+    return
+  }
   const [a, b] = [await centreOf(pads.nth(0)), await centreOf(pads.nth(1))]
-  await tap(page, [a[0] + (b[0] - a[0]) / 4, a[1] + (b[1] - a[1]) / 4])
+  const beside: Point = [a[0] + (b[0] - a[0]) / 4, a[1] + (b[1] - a[1]) / 4]
+  await tap(page, beside)
   await expect(pads, `${what}: a tap on the line between two nodes still adds one`).toHaveCount(NODES.length + 1)
+  const last = await centreOf(pads.last())
+  expect(Math.hypot(last[0] - beside[0], last[1] - beside[1]), `${what}: …as the next point, not into the segment`).toBeLessThan(4)
 }
 
 async function drawLinie(page: Page) {
@@ -108,7 +116,7 @@ test('a tap on a node of a selected Linie adds no point', async ({ page }) => {
   await page.locator('.wb-dock-go').first().tap() // «Fertig» commits it and leaves it selected
   // the sheet's «{n} Punkte» – literal, so the copy guard (e2eSelectors.test) can read it; NODES has 4
   await expect(page.getByText('4 Punkte')).toBeVisible()
-  await padTapsKeepThePoints(page, page.locator('.draw-handle'), 'the selected Linie')
+  await padTapsKeepThePoints(page, page.locator('.draw-handle'), 'the selected Linie', true)
   await expect(page.getByText('5 Punkte'), 'the sheet counts what the map shows').toBeVisible()
 })
 

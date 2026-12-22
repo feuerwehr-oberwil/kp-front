@@ -5,9 +5,9 @@
 //   - independent additions to different objects all survive (ordered by server appearance);
 //   - edits to the SAME object are last-writer-wins (the device flushing later wins) — except
 //     Trupps, which merge field-level (mergeTrupp) because an SCBA record must never lose a
-//     pressure reading to a concurrent radio contact, and Anwesenheit entries, Zeitplan shifts
-//     and a live vehicle's override row, which merge per field (mergeFields) so two devices
-//     saving different fields of one record in the same second both keep their edit;
+//     pressure reading to a concurrent radio contact, and Anwesenheit entries, Zeitplan shifts,
+//     a live vehicle's override row and the map/Plan objects, which merge per field (mergeFields,
+//     mergeTacticalBodies) so two devices saving different fields of one record both keep their edit;
 //   - a delete BEATS a concurrent edit — the object stays gone, no resurrection;
 //   - two devices that minted the same «Trupp N» at once end with ONE holder of the number, the
 //     others renumbered from the one counter (lib/truppNumbers — the last step of mergeWorkspace).
@@ -394,19 +394,31 @@ function mergeReadings(base: Readingish[], mine: Readingish[], theirs: Readingis
  *   - `lastPressureBar` rides with `lastPressureTime` (a bar from one reading stamped with the
  *     other reading's time would assert a pressure at a moment it wasn't read);
  *   - `lowestBar` joins at the MIN — it is monotone-min within a run, so the union of what two
- *     devices saw is the lower one, and a low reading is never lost;
+ *     devices saw is the lower one, and a low reading is never lost; two typed Eingangsdrücke
+ *     (`entryPressureBar`) join the same way: an Alarmdruck one of them raised must not go quiet;
  *   - `readings` is the keyed union above;
- *   - `status` + `entryTime` + `exitTime` resolve as ONE unit when both sides moved the status
- *     (see below — a chimera of one side's status with the other's stamps can silence the
- *     contact clock for a crew that is inside);
+ *   - the lifecycle (`status` + stamps, and the whole run when the two sides are in different
+ *     runs) resolves as ONE unit from one side when both sides moved it (runOwner — a chimera of
+ *     one side's status with the other's stamps silences the contact clock for a crew inside);
+ *   - a removal (`removedAt`) does not take away a crew that is inside in a run, or in a Notfall,
+ *     the remover never saw (removedUnseen);
+ *   - a removed `notfallAt` stays removed unless the other side holds a LATER trigger than the
+ *     ending device saw — a Notfall raised again survives a late «Notfall beendet»;
  *   - everything else keeps the collection-wide LWW-mine precedence.
  */
 function mergeTrupp(ancestor: HasId, mine: HasId, theirs: HasId): HasId {
   const a = ancestor, m = mine, t = theirs
   const out: HasId = { id: mine.id } // the three share the id (mergeById's key)
+  const reRaised = reRaisedSide(a, m, t)
   for (const k of new Set([...Object.keys(m), ...Object.keys(t)])) {
     if (k === 'readings' || k === 'crewFiled') continue // merged below
     const inA = k in a, inM = k in m, inT = k in t
+    // ⚠️ …except a Notfall raised AGAIN (Astra hunt kp-front-2, 12.12.2026): «Notfall beendet»
+    // deletes the trigger it saw, and a late one from an offline tablet used to delete the newer
+    // Notfall the other device had raised since — the loudest alarm on the board, gone silently.
+    // The end clears only the trigger that device saw; a LATER one stays. An EARLIER one is the
+    // same Notfall, moved back by the two-holds rule below — the end covers it.
+    if (k === 'notfallAt' && inA && inM !== inT && isLater(inM ? m[k] : t[k], a[k])) { out[k] = inM ? m[k] : t[k]; continue }
     if (inA && (!inM || !inT)) continue // a shared field removed on either side → delete wins
     if (!inM) { out[k] = t[k]; continue } // their new field
     if (!inT) { out[k] = m[k]; continue } // my new field
@@ -417,9 +429,11 @@ function mergeTrupp(ancestor: HasId, mine: HasId, theirs: HasId): HasId {
     // ⚠️ …except the Notfall's trigger (F1, 08.10.2026): two devices that held «Notfall» on the
     // same crew within the same seconds raised ONE emergency, and it began at the EARLIER hold —
     // the Notfall clock must never jump forward and lose the seconds the crew has been waiting
-    if (k === 'notfallAt') out[k] = laterIso(m[k], t[k]) === m[k] ? t[k] : m[k]
+    // …unless one side ENDED the Notfall and raised a new one: that is a second emergency, and the
+    // other side's hold belongs to the first (reRaisedSide)
+    if (k === 'notfallAt') out[k] = reRaised ? reRaised[k] : laterIso(m[k], t[k]) === m[k] ? t[k] : m[k]
     else if (TRUPP_TIME_FIELDS.has(k)) out[k] = laterIso(m[k], t[k]) ?? m[k]
-    else if (k === 'lowestBar' && typeof m[k] === 'number' && typeof t[k] === 'number') {
+    else if ((k === 'lowestBar' || k === 'entryPressureBar') && typeof m[k] === 'number' && typeof t[k] === 'number') {
       out[k] = Math.min(m[k] as number, t[k] as number)
     } else out[k] = m[k] // scalar divergence stays LWW-mine (conservative)
   }
@@ -432,23 +446,39 @@ function mergeTrupp(ancestor: HasId, mine: HasId, theirs: HasId): HasId {
     const winner = eq(out.lastPressureTime, m.lastPressureTime) ? m : t
     if ('lastPressureBar' in winner) out.lastPressureBar = winner.lastPressureBar
   }
-  // The state machine is ONE fact, not three fields. When both sides moved `status` to
-  // different values, the generic loop pairs one side's status with the other side's stamps —
-  // a tablet's «Eingerückt» racing a phone's «Draussen» converged on {status:'aktiv', exitTime},
-  // which deriveTruppLive reads as raus: contact clock and überfällig alarm silently OFF for a
-  // crew that was just sent in. Resolve {status, entryTime, exitTime} from ONE side instead:
-  // the in-field side when exactly one is in the field (the louder state wins — the same
-  // doctrine that lets überfällig beat a manual Rückzug; false «drinnen» keeps the monitoring
-  // alive, false «raus» kills it), else mine.
-  const statusConflict = 'status' in m && 'status' in t &&
-    !eq(m.status, t.status) && !eq(m.status, a.status) && !eq(t.status, a.status)
-  if (statusConflict) {
-    const inField = (s: unknown) => s !== 'angemeldet' && s !== 'raus' // mirrors deriveTruppLive
-    const winner = inField(m.status) ? m : inField(t.status) ? t : m
-    for (const k of ['status', 'entryTime', 'exitTime']) {
-      if (k in winner) out[k] = winner[k]
+  // The state machine is ONE fact, not nine fields: status, stamps and clock come from ONE side
+  // whenever both sides moved it (runOwner).
+  const owner = runOwner(a, m, t)
+  if (owner) {
+    for (const k of owner.fields) {
+      if (owner.side[k] !== undefined) out[k] = owner.side[k]
       else delete out[k]
     }
+    if (owner.twin) joinRun(out, owner.side, owner.twin)
+    // ⚠️ An exit that does not stand takes along what it wrote (truppActions · setTruppStatus): the
+    // end of a running Notfall, and the Restdruck, which would clear an Alarmdruck. A held «Notfall
+    // beendet» is an answer of its own and stands.
+    const other = owner.side === m ? t : m
+    if (inField(owner.side)) {
+      if (owner.side.notfallAt && !out.notfallAt && endedByExit(a, other)) out.notfallAt = owner.side.notfallAt
+      if (rowTimes(other, 'exit').includes(String(out.lastPressureTime))) {
+        out.lastPressureTime = owner.side.lastPressureTime
+        out.lastPressureBar = owner.side.lastPressureBar
+      }
+    }
+  }
+  // ⚠️ «Ohne Atemschutz» set on a device that never saw this run was not asked about a crew inside
+  // (AtemschutzView · submitForm): it does not switch the watch of the one that went in off – nor
+  // when both sent the crew in and the entry without a watch is the later one.
+  if (out.kind === 'einfach' && inField(out) && [[m, t], [t, m]].some(([went, other]) =>
+    went.kind !== 'einfach' && inField(went) && !eq(other.entryTime, went.entryTime)
+    && (eq(went.entryTime, out.entryTime) || !eq(went.entryTime, a.entryTime)))) delete out.kind
+  // ⚠️ A removal cannot take a crew off the board that is inside in a run, or in a Notfall, the
+  // remover never saw: `removedAt` silences every alarm, on the app and on the server. The card
+  // comes back, without the marker the removal took with it (as «Entfernte Trupps» gives it back).
+  if (removedUnseen(a, m, t, out) || removedUnseen(a, t, m, out)) {
+    delete out.removedAt
+    if (eq(out.annoId, a.annoId) && eq(out.entityId, a.entityId)) for (const k of ['annoId', 'planId', 'entityId']) delete out[k]
   }
   if ('readings' in m || 'readings' in t) {
     const rows = (v: unknown): Readingish[] => (Array.isArray(v) ? (v.filter(isObj) as unknown as Readingish[]) : [])
@@ -456,7 +486,7 @@ function mergeTrupp(ancestor: HasId, mine: HasId, theirs: HasId): HasId {
     // ⚠️ Two devices holding «Notfall» at once raised ONE Notfall (the earlier hold, above) — so
     // the losing hold's `notfall` row goes too, or the Trupp's log and the Rapport print it twice
     // (review of #300). Only when both sides raised it: a Notfall ended and raised again keeps both.
-    const raisedBoth = typeof m.notfallAt === 'string' && typeof t.notfallAt === 'string' && m.notfallAt !== t.notfallAt
+    const raisedBoth = !reRaised && typeof m.notfallAt === 'string' && typeof t.notfallAt === 'string' && m.notfallAt !== t.notfallAt
       && !eq(m.notfallAt, a.notfallAt) && !eq(t.notfallAt, a.notfallAt)
     if (raisedBoth) {
       const lost = out.notfallAt === m.notfallAt ? t.notfallAt : m.notfallAt
@@ -470,6 +500,183 @@ function mergeTrupp(ancestor: HasId, mine: HasId, theirs: HasId): HasId {
   if (filed) out.crewFiled = filed
   return out
 }
+
+/** The fields a run owns: what «Wieder einrücken» answers afresh (truppActions/lifecycle ·
+ *  reactivateTrupp — the Art and the cylinder included) and the contact clock reads
+ *  (atemschutz · deriveTruppLive). */
+const RUN_FIELDS = ['status', 'entryTime', 'exitTime', 'lastContactTime', 'lastPressureTime', 'lastPressureBar',
+  'lowestBar', 'entryPressureBar', 'kind'] as const
+
+/** The side that ENDED a Notfall and raised a new one since the base — a «notfallEnde» row the
+ *  base does not have, and a trigger of its own — when only one side did (Sol review r2: the
+ *  earlier-hold rule must not fold a second emergency into the first one's dedup). */
+function reRaisedSide(a: HasId, m: HasId, t: HasId): HasId | undefined {
+  const ends = (o: HasId) => (Array.isArray(o.readings) ? o.readings.filter(isObj) : [])
+    .filter((r) => r.kind === 'notfallEnde').map((r) => String(r.t))
+  const seen = new Set(ends(a))
+  const did = (o: HasId) => typeof o.notfallAt === 'string' && !eq(o.notfallAt, a.notfallAt) && ends(o).some((x) => !seen.has(x))
+  const mDid = did(m), tDid = did(t)
+  return mDid === tDid ? undefined : mDid ? m : t
+}
+
+/** Whether `o` ended the Notfall since the base only by taking the crew out: its new «notfallEnde»
+ *  rows all stand at the instant of an «exit» row. */
+function endedByExit(a: HasId, o: HasId): boolean {
+  const seen = rowTimes(a, 'notfallEnde'), exits = rowTimes(o, 'exit')
+  const ends = rowTimes(o, 'notfallEnde').filter((x) => !seen.includes(x))
+  return ends.length > 0 && ends.every((x) => exits.includes(x))
+}
+
+/** The times of a side's reading rows of one kind. */
+const rowTimes = (o: HasId, kind: string): string[] =>
+  (Array.isArray(o.readings) ? o.readings.filter(isObj) : []).filter((r) => r.kind === kind).map((r) => String(r.t))
+
+/** Whether ISO `x` is strictly later than ISO `than`; false when either does not parse. */
+const isLater = (x: unknown, than: unknown): boolean => Date.parse(String(x)) > Date.parse(String(than))
+
+/** The side that went BACK IN — its entryTime later than the base's run — while the other
+ *  side's entryTime stayed, or while the other side's own re-entry had already ended before it
+ *  (its exit before this entry: that run is over, Sol review r2). `undefined` for a first entry
+ *  (no run in the base: the other side's edits belong to the registration and merge per field),
+ *  when neither went in (an Undo moves it back), and for two re-entries both still open, which
+ *  runOwner settles. */
+function newRunSide(a: HasId, m: HasId, t: HasId): HasId | undefined {
+  const mIn = isLater(m.entryTime, a.entryTime), tIn = isLater(t.entryTime, a.entryTime)
+  if (mIn && eq(t.entryTime, a.entryTime)) return m
+  if (tIn && eq(m.entryTime, a.entryTime)) return t
+  if (mIn && tIn) {
+    const [w, l] = isLater(m.entryTime, t.entryTime) ? [m, t] : [t, m]
+    if (isLater(w.entryTime, l.exitTime) || eq(w.entryTime, l.exitTime)) return w
+  }
+  return undefined
+}
+
+/** The fields that say WHERE the crew is; RUN_FIELDS adds what belongs to one run only. */
+const PHASE_FIELDS = ['status', 'entryTime', 'exitTime'] as const
+
+/** The reading rows a move of the lifecycle writes (truppActions · createTrupp, setTruppStatus,
+ *  reactivateTrupp). */
+const PHASE_ROWS: ReadonlySet<unknown> = new Set(['registered', 'entry', 'resume', 'rueckzug', 'exit'])
+const phaseRows = (o: HasId): Record<string, unknown>[] =>
+  (Array.isArray(o.readings) ? o.readings.filter(isObj) : []).filter((r) => PHASE_ROWS.has(r.kind))
+
+/** In the field – mirrors deriveTruppLive. */
+const inField = (o: HasId): boolean => o.status !== 'angemeldet' && o.status !== 'raus'
+
+/** Whether a side moved the lifecycle since the base. ⚠️ The rows count too: «Rückzug» then
+ *  «Fortsetzen» leaves `status` as it was, and is still a crew somebody spoke to INSIDE. */
+function movedPhase(a: HasId, o: HasId): boolean {
+  if (PHASE_FIELDS.some((k) => !eq(o[k], a[k]))) return true
+  const seen = new Set(phaseRows(a).map((r) => `${r.t}|${r.kind}`))
+  return phaseRows(o).some((r) => !seen.has(`${r.t}|${r.kind}`))
+}
+
+const latestMs = (stamps: unknown[]): number => Math.max(0, ...stamps.map((v) => Date.parse(String(v)) || 0))
+
+/** When the side last moved the lifecycle (ms; 0 = never). The stamps cover a record without rows. */
+const lastMove = (o: HasId): number => latestMs([o.entryTime, o.exitTime, ...phaseRows(o).map((r) => r.t)])
+
+/** When the side took the crew out of the run that began at `entry` (ms; 0 = it did not): its
+ *  `exitTime` while it still carries that run, else the FIRST exit row after the entry. A later row
+ *  ends the registration or the run after it («Als Reserve», then «Nicht eingesetzt») and says
+ *  nothing about this run. */
+function exitOf(o: HasId, entry: unknown): number {
+  if (eq(o.entryTime, entry)) return latestMs([o.exitTime])
+  const from = Date.parse(String(entry))
+  const exits = rowTimes(o, 'exit').map((x) => Date.parse(x)).filter((ms) => ms >= from)
+  return exits.length ? Math.min(...exits) : 0
+}
+
+/** The side of the later move. In the same millisecond the content decides, never which device
+ *  merges: both must come to the same Trupp. */
+function laterSide(m: HasId, t: HasId): HasId {
+  const diff = lastMove(t) - lastMove(m)
+  const phase = (o: HasId) => PHASE_FIELDS.map((k) => String(o[k] ?? '')).join('|')
+  return diff > 0 || (diff === 0 && phase(t) > phase(m)) ? t : m
+}
+
+/**
+ * Which side the Trupp's lifecycle comes from, and which fields go with it. `undefined` = only
+ * one side moved it (or both are inside the same way) and the per-field merge is right.
+ *
+ * ⚠️ Per field, two devices that had not seen each other built states no one device can reach,
+ * and each one switched the watch off for a crew inside (state-machine survey, 22.12.2026):
+ *   · «Als Reserve» + «Nicht eingesetzt» here, «Wieder in den Einsatz» there → `aktiv` with an
+ *     empty entryTime: no contact clock, no «Überfällig», no push;
+ *   · «Raus» at 10:10 here, «Rückzug» 10:20 + «Fortsetzen» 10:21 there → `raus`, although the
+ *     last thing anybody recorded is a crew going on inside.
+ *
+ * One side inside, one not: **inside wins** – a false «drinnen» keeps the watch alive, a false
+ * «raus» ends it. The one exception is a side that left the very run the other is in, that run's
+ * EXIT (exitOf) later than the other's last move: it is the newest thing known about this run. A
+ * side that never saw the run (a stand-down over somebody else's Eintritt, a «Raus» from the run
+ * before) cannot end it, whatever the time on it.
+ *
+ * Both inside in runs of their own (sent back in on both devices): one run, from the later entry
+ * on, with what the other device (`twin`) recorded since (joinRun).
+ *
+ * Neither inside: a run the base does not know beats an edit of the base's run; else the later
+ * move (laterSide).
+ */
+function runOwner(a: HasId, m: HasId, t: HasId): { side: HasId; fields: readonly string[]; twin?: HasId } | undefined {
+  const fieldsOf = (side: HasId, other: HasId) => ({
+    side,
+    // Same run, or a first entry the other side did not make (its edits belong to the
+    // registration): only where the crew is. Different runs: pressure, contact and Art belong to
+    // the run, so they go along.
+    fields: eq(side.entryTime, other.entryTime) || (!a.entryTime && !other.entryTime) ? PHASE_FIELDS : RUN_FIELDS,
+  })
+  const later = laterSide(m, t)
+  if (movedPhase(a, m) && movedPhase(a, t) && inField(m) !== inField(t)) {
+    const [inside, outside] = inField(m) ? [m, t] : [t, m]
+    // ⚠️ `inField(a)`: a base that was out and a side inside on the SAME run is that side's Undo of
+    // the «Raus» – the other side only knew the run as ended
+    const sawIt = eq(outside.entryTime, inside.entryTime) || (inField(a) && eq(inside.entryTime, a.entryTime))
+    return sawIt && exitOf(outside, inside.entryTime) > lastMove(inside) ? fieldsOf(outside, inside) : fieldsOf(inside, outside)
+  }
+  // One side STARTED A NEW RUN while the other still edited the old one (Astra hunt kp-front-1,
+  // 12.12.2026): everything the old run's edit says about the clock is over. Its rows stay in the
+  // readings union.
+  const run = newRunSide(a, m, t)
+  if (run) return { side: run, fields: RUN_FIELDS }
+  if (!movedPhase(a, m) || !movedPhase(a, t)) return undefined
+  if (inField(m)) {
+    // both sent it back in – or, from a registration both know, at least one did so after its first run
+    const again = a.entryTime ? isLater(m.entryTime, a.entryTime) && isLater(t.entryTime, a.entryTime)
+      : [m, t].some((o) => phaseRows(o).some((r) => r.kind === 'exit'))
+    if (again && !eq(m.entryTime, t.entryTime)) {
+      const [side, twin] = isLater(m.entryTime, t.entryTime) ? [m, t] : [t, m]
+      return { side, fields: RUN_FIELDS, twin }
+    }
+    return eq(m.status, t.status) ? undefined : { side: later, fields: PHASE_FIELDS }
+  }
+  if (eq(m.status, t.status) && eq(m.entryTime, t.entryTime)) return undefined
+  const mNew = !eq(m.entryTime, a.entryTime), tNew = !eq(t.entryTime, a.entryTime)
+  const side = mNew === tNew ? later : mNew ? m : t
+  return fieldsOf(side, side === m ? t : m)
+}
+
+/** Two devices sent the same crew back in: what `twin` recorded after the run's (later) entry is of
+ *  this run too – a pressure, a contact, a «Rückzug». What it read before that entry is not. */
+function joinRun(out: HasId, side: HasId, twin: HasId): void {
+  if (isLater(twin.lastContactTime, out.lastContactTime)) out.lastContactTime = twin.lastContactTime
+  if (laterSide(side, twin) === twin) out.status = twin.status
+  if (!isLater(twin.lastPressureTime, out.entryTime)) return
+  if (!out.lastPressureTime || isLater(twin.lastPressureTime, out.lastPressureTime)) {
+    out.lastPressureTime = twin.lastPressureTime
+    out.lastPressureBar = twin.lastPressureBar
+  }
+  const bars = [out.lowestBar, twin.lastPressureBar].filter((b) => typeof b === 'number')
+  if (bars.length) out.lowestBar = Math.min(...bars)
+}
+
+/** Whether `gone` took the Trupp off the board since the base although the merged Trupp (`out`) is
+ *  inside in a run, or in a Notfall, that `gone` did not know. (A crew removed by somebody who saw
+ *  it inside stays removed: the board asked them about exactly that.) */
+const removedUnseen = (a: HasId, gone: HasId, there: HasId, out: HasId): boolean =>
+  !!gone.removedAt && !a.removedAt && !there.removedAt && (
+    (inField(out) && (!inField(gone) || !eq(out.entryTime, gone.entryTime))) ||
+    (!!out.notfallAt && !eq(out.notfallAt, a.notfallAt) && !eq(out.notfallAt, gone.notfallAt)))
 
 const asStrings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
@@ -496,13 +703,30 @@ const humanTrupp = (o: HasId): unknown => {
  * flat, the array is one value — so the moment the operator typed a single time into the grid,
  * `fahrzeuge` differed from the ancestor, «mine wins» took the whole array, and every row the
  * webhook had written was gone. That is exactly the report from 31.08.: the Verlauf carried
- * «PIO vor Ort 20:14» (the webhook only logs a row when it WRITES the value) while the grid
+ * «PIO vor Ort 20:14 Uhr» (the webhook only logs a row when it WRITES the value) while the grid
  * stayed empty. Merged by id, a machine-written row and a hand-typed one survive each other,
  * and `manual` keeps meaning what it means on the server: human beats machine, per row.
+ *
+ * ⚠️ …and one row both sides changed merges PER TIME (Astra hunt kp-front-5, 12.12.2026): the
+ * tablet types the TLF's Ausrückzeit while the phone types its Vor-Ort- and Zurück-Zeit, and
+ * the whole-row «mine wins» kept one device's times. A row both sides ADDED merges against an
+ * empty row, so the same holds before either reached the server. A cleared time stays cleared
+ * (mergeRecord · delete wins) — a row one side removed counts as its times cleared (its `gps`
+ * kept, `manual` as the side whose time survives has it), a `manual` with no time left goes, and so does a row left with nothing. Both sides typing the same time differently stays
+ * LWW-mine.
  *
  * Every other reportMeta field is a scalar or a small value object edited as a unit, so the
  * flat merge is right for them and stays.
  */
+/** A Zeiten row's `manual` without a time to protect would only block the machine's next stamp
+ *  (backend api/alarms · apply_milestones skips a manual row) — so it goes with the last time. */
+const hasTime = (r: HasId): boolean => ['ausgerueckt', 'vorOrt', 'zurueck', 'alarmedAt'].some((k) => r[k])
+const withoutBareManual = (r: HasId): HasId => {
+  if (!('manual' in r) || hasTime(r)) return r
+  const { manual: _m, ...rest } = r
+  return rest as HasId
+}
+
 function mergeReportMeta(
   base: Record<string, unknown>,
   mine: Record<string, unknown>,
@@ -513,7 +737,29 @@ function mergeReportMeta(
   if (Object.keys(done).length) out.linksDone = done
   else delete out.linksDone
   for (const k of ['gruppen', 'fahrzeuge'] as const) {
-    const rows = mergeById(asList(base[k]), asList(mine[k]), asList(theirs[k]))
+    const b = asList(base[k]), m = asList(mine[k]), t = asList(theirs[k])
+    // A row both sides ADDED merges against an empty row, not LWW-mine (see above)
+    const known = new Set(b.map((r) => r.id)), theirIds = new Set(t.map((r) => r.id))
+    const addedBoth = m.filter((r) => theirIds.has(r.id) && !known.has(r.id)).map((r) => ({ id: r.id }))
+    // …and a row one side CLEARED – removed (setFahrzeugZeit drops a row whose last time went) or
+    // left without a time (the server keeps such a row as `{id, gps}`) – is that side clearing its
+    // times: the row it would have kept, `gps` as it was. Only the other side can leave a time,
+    // so `manual` is the other side's: a GPS Vor-Ort stays the machine's (the next stamp still
+    // lands), a hand-typed Zurück stays protected.
+    const baseRow = new Map(b.map((r) => [r.id, r]))
+    const asCleared = (r: HasId, other: HasId | undefined): HasId => {
+      const { ausgerueckt: _a, vorOrt: _v, zurueck: _z, alarmedAt: _g, manual: _m, ...rest } = r
+      return other?.manual ? { ...rest, manual: true } : rest
+    }
+    const side = (own: HasId[], other: HasId[]) => {
+      const ids = new Set(own.map((r) => r.id)), otherRow = new Map(other.map((r) => [r.id, r]))
+      const kept = own.map((r) => (known.has(r.id) && !hasTime(r) && hasTime(baseRow.get(r.id) ?? r) ? asCleared(r, otherRow.get(r.id)) : r))
+      return [...kept, ...other.filter((r) => known.has(r.id) && !ids.has(r.id)).map((r) => asCleared(baseRow.get(r.id) ?? r, r))]
+    }
+    const rows = mergeById([...b, ...addedBoth], side(m, t), side(t, m),
+      (a, mm, tt) => ({ ...mergeRecord(a, mm, tt), id: a.id }))
+      .map(withoutBareManual)
+      .filter((r) => Object.keys(r).some((key) => key !== 'id')) // a row left with nothing goes
     if (rows.length) out[k] = rows
     else delete out[k]
   }
@@ -521,7 +767,7 @@ function mergeReportMeta(
 }
 
 // (per-plan board merging is gone — since schema 2 the board is a derived view of the merged
-// `objects` collection, so a plan's annos merge as whole objects like everything else)
+// `objects` collection, so a plan's annos merge with their objects – resolveTactical)
 
 // --- The merge policy: one row per field of the blob -----------------------------------------
 //
@@ -675,6 +921,8 @@ export const MERGE_POLICY = {
 
 /** The `Saved` fields that merge (every row of MERGE_POLICY that is not `'local'`). */
 export type SyncedKey = { [K in keyof typeof MERGE_POLICY]: (typeof MERGE_POLICY)[K] extends 'local' ? never : K }[keyof typeof MERGE_POLICY]
+/** The `Saved` fields that stay with the device that holds them (the `'local'` rows). */
+export type LocalKey = Exclude<keyof typeof MERGE_POLICY, SyncedKey>
 /* ⚠️ …and each of them must also REACH THE SCREEN: a merged blob only lands through
  * deriveInitial → applyWorkspace, whose setters are typed against InitialState (lib/workspace ·
  * WorkspaceAppliers). So every synced field needs an InitialState slot of the same name, or
@@ -684,17 +932,127 @@ type SyncedWithoutSlot = Exclude<SyncedKey, keyof InitialState | 'entities' | 'd
 const everySyncedFieldHasASlot: [SyncedWithoutSlot] extends [never] ? true : SyncedWithoutSlot = true
 void everySyncedFieldHasASlot
 
+/** The fields of a body (an Entity, a Drawing, a sheet anno) that stand on their own: what the
+ *  object is CALLED and what is written on it. Everything else of the object — which bodies it
+ *  has and on which plan, where each stands and on which storey, which way a line runs, what it is
+ *  (kind, symbol, role, relay), its look — is ONE fact, its SHAPE, across all its bodies: a sheet
+ *  object's map body is baked from its sheet body, and a shape stitched from two devices is a
+ *  third shape nobody drew (Sol r1 S3/S4, r2 S1: a hose moved on the Plan here and its label
+ *  dragged on the Karte there left the Karte on the old path). A Leitung's `person` is written
+ *  on it like its label (Sol r4 S3). */
+const OWN_FIELDS = new Set(['label', 'subtitle', 'notes', 'fields', 'caption', 'text', 'abschnittLeiter', 'abschnittAuftrag', 'count', 'person'])
+const BODIES = ['entity', 'drawing', 'sheet'] as const
+
+/** One body's fields, a sheet's anno flattened beside its plan. */
+const bodyFields = (o: TacticalObject, b: (typeof BODIES)[number]): Record<string, unknown> | undefined => {
+  if (b !== 'sheet') return o[b] as unknown as Record<string, unknown> | undefined
+  return o.sheet && { ...(isObj(o.sheet.anno) ? o.sheet.anno : {}), '@plan': o.sheet.planId }
+}
+/** A body's own fields as a side WITHOUT that body last held them: its sibling body's (Sol r3 S1).
+ *  A drag between Karte and Plan builds the new body from the one it leaves — the label copied
+ *  across is no edit, and a rename made meanwhile on the other device lands on it. A note's or a
+ *  Trupp chip's anno writes its label as `text` (tacticalObjects · bakeGeoBody). */
+const TEXT_ANNOS = new Set(['text', 'resource'])
+/** The own fields a drag onto a Plan carries into the sheet body (planProjection · projectObject):
+ *  all of a symbol's; a note's or Trupp chip's label (as `text`); a Leitung's or Fläche's label and
+ *  person. A field that does not cross – a Fläche's Abschnitt-Leiter – is no clear on the sheet
+ *  (CodeRabbit on #984). */
+const crossesToSheet = (o: TacticalObject, k: string) =>
+  o.entity ? o.entity.kind === 'symbol' || k === 'label' : k === 'label' || k === 'person'
+function ownView(o: TacticalObject, b: (typeof BODIES)[number], sheetKind: unknown): Record<string, unknown> {
+  const f = bodyFields(o, b)
+  if (f) return f
+  const anno = isObj(o.sheet?.anno) ? o.sheet.anno : undefined
+  const from = b === 'sheet' ? (o.entity ?? o.drawing) : anno
+  const own: Record<string, unknown> = Object.fromEntries(Object.entries(from ?? {})
+    .filter(([k]) => OWN_FIELDS.has(k) && (b !== 'sheet' || crossesToSheet(o, k))))
+  // the anno's kind: the merged sheet body's when that body is the one missing here
+  if (!TEXT_ANNOS.has(String(b === 'sheet' ? sheetKind : anno?.kind))) return own
+  const { label, text, ...rest } = own
+  return b === 'sheet' ? { ...rest, text: label } : { ...rest, label: text ?? label }
+}
+/** The object's shape: every body's fields but its own ones (and the Messpunkt rows, a union). */
+const shapeOf = (o: TacticalObject) => Object.fromEntries(BODIES.map((b) => {
+  const f = bodyFields(o, b)
+  return [b, f && Object.fromEntries(Object.entries(f).filter(([k]) => !OWN_FIELDS.has(k) && k !== 'readings'))]
+}))
+
+/** A clash the object merge reports: what both sides hold for the facts that diverged. */
+type Clash = { mine: Record<string, unknown>; theirs: Record<string, unknown> }
+
 /**
- * Both sides changed the same tactical object: whole-object last-writer-wins (mine) — EXCEPT where
- * one side's change is only the live-GPS follower's (traced coords, `lastSafe`, a pause) and the
- * other's is not. Then the hand's change wins, whichever side it came from (24.09.2026, D3):
- * another device polling the same vehicle feed would otherwise write its follower sample over a
- * «Zurück auf Stand am Einsatzort» or an «Am Einsatzort lösen», and the drive came back.
+ * Both sides changed the same object with their hands (hunt 11.12.2026, kp-front-8). Whole-object
+ * last-writer-wins handed the object to the device that FLUSHED last: a tablet back from 40 min
+ * offline put its 40-minute-old object over everything the other device did to it since, a label
+ * written meanwhile included. Now the object's SHAPE (above) comes whole from the side that
+ * changed it — mine if both did — and each of its own fields (OWN_FIELDS) from the side that
+ * changed that field, on every body the shape has: a move here and a label there both stand.
+ * Whatever both changed to different values stays LWW-mine and is REPORTED (`report`, with both
+ * sides' values of the diverged facts alone), so the Verlauf names the object, as it does for a
+ * Trupp or a Tafel cell.
+ */
+function mergeTacticalBodies(ancestor: TacticalObject, mine: TacticalObject, theirs: TacticalObject, report: (c: Clash) => void): TacticalObject {
+  const clash: Clash = { mine: {}, theirs: {} }
+  const [sa, sm, st] = [shapeOf(ancestor), shapeOf(mine), shapeOf(theirs)]
+  const shapeM = !eq(sm, sa), shapeT = !eq(st, sa)
+  if (shapeM && shapeT && !eq(sm, st)) { clash.mine.shape = sm; clash.theirs.shape = st }
+  const base = shapeT && !shapeM ? theirs : mine
+  const out: TacticalObject = { ...base }
+  const sheetKind = (mine.sheet?.anno ?? theirs.sheet?.anno ?? ancestor.sheet?.anno)?.kind
+  // a malformed body (a sheet without its anno) is no body here: carried as the shape's side holds it
+  const has = (o: TacticalObject, b: (typeof BODIES)[number]) => isObj(o[b]) && (b !== 'sheet' || isObj(o.sheet?.anno))
+  for (const b of BODIES) {
+    // ⚠️ the clash is read on every body ANY side has, the merge written on the bodies the shape
+    // has: both merge directions then report the same facts, so one clash is one Verlauf row
+    // whichever device merges it (Sol r4 S2)
+    if (![ancestor, mine, theirs].some((o) => has(o, b))) continue
+    const [fa, fm, ft] = [ownView(ancestor, b, sheetKind), ownView(mine, b, sheetKind), ownView(theirs, b, sheetKind)]
+    const own: Record<string, unknown> = {}
+    /** one value three ways: the side that changed it, mine if both did – then reported under `key` */
+    const pick = (key: string, a: unknown, m: unknown, t: unknown, kept: unknown) => {
+      const changedM = !eq(m, a), changedT = !eq(t, a)
+      if (changedM && changedT && !eq(m, t)) { clash.mine[key] = m ?? null; clash.theirs[key] = t ?? null }
+      return changedT && !changedM ? t : changedM ? m : kept
+    }
+    const held = bodyFields(base, b) ?? {}
+    for (const k of OWN_FIELDS) {
+      const [a, m, t, kept] = [fa[k], fm[k], ft[k], held[k]]
+      // a set of named entries (a symbol's details: Fahrer, Herkunft, …) merges entry by entry (Sol r5)
+      if ([a, m, t].every((v) => v === undefined || isObj(v)) && (isObj(m) || isObj(t))) {
+        const [ra, rm, rt, rk] = [a, m, t, kept].map((v) => (isObj(v) ? v : {}))
+        const entries = [...new Set([...Object.keys(ra), ...Object.keys(rm), ...Object.keys(rt)])]
+          .map((e) => [e, pick(`${b}.${k}.${e}`, ra[e], rm[e], rt[e], rk[e])] as const)
+          .filter(([, v]) => v !== undefined)
+        own[k] = Object.fromEntries(entries)
+        continue
+      }
+      own[k] = pick(`${b}.${k}`, a, m, t, kept)
+    }
+    if (!has(base, b)) continue
+    const sheet = b === 'sheet' ? base.sheet : undefined
+    const target: Record<string, unknown> = { ...(sheet ? sheet.anno : base[b]) }
+    for (const k of OWN_FIELDS) { if (own[k] === undefined) delete target[k]; else target[k] = own[k] }
+    // a Wand carries nobody: the switch clears the person (grundriss · wallRolePatch), and a name
+    // written meanwhile on the Leitung does not ride onto the wall
+    if (target.role === 'wand') delete target.person
+    Object.assign(out, { [b]: sheet ? { ...sheet, anno: target } : target })
+  }
+  if (Object.keys(clash.mine).length) report(clash)
+  return out
+}
+
+/**
+ * Both sides changed the same tactical object: merged body by body and field by field
+ * (mergeTacticalBodies) — EXCEPT where one side's change is only the live-GPS follower's (traced
+ * coords, `lastSafe`, a pause) and the other's is not. Then the hand's change wins, whichever side
+ * it came from (24.09.2026, D3): another device polling the same vehicle feed would otherwise write
+ * its follower sample over a «Zurück auf Stand am Einsatzort» or an «Am Einsatzort lösen», and the
+ * drive came back. Two follower changes stay mine.
  */
 function resolveTactical(ancestor: TacticalObject, mine: TacticalObject, theirs: TacticalObject, onFormConflict?: (c: RecordConflict) => void): TacticalObject {
   // …and a Tafel PAGE is merged cell by cell (lib/boardFormMerge, review of #338): two devices
   // on one page must both keep what they wrote, and a cell both changed goes to the later edit
-  const page = (o: TacticalObject) => (o.sheet?.anno.kind === 'form' && isFormData(o.sheet.anno.form) ? o.sheet.anno.form : null)
+  const page = (o: TacticalObject) => (o.sheet?.anno?.kind === 'form' && isFormData(o.sheet.anno.form) ? o.sheet.anno.form : null)
   const [pa, pm, pt] = [page(ancestor), page(mine), page(theirs)]
   if (pa && pm && pt && mine.sheet && theirs.sheet) {
     const title = labelText(pm.page.title)
@@ -734,10 +1092,30 @@ function resolveTactical(ancestor: TacticalObject, mine: TacticalObject, theirs:
   }
   const mineMachine = followerOnlyChange(ancestor, mine)
   const theirsMachine = followerOnlyChange(ancestor, theirs)
-  return withMergedSymbolReadings(mineMachine && !theirsMachine ? theirs : mine, ancestor, mine, theirs)
+  const won = mineMachine !== theirsMachine ? (mineMachine ? theirs : mine)
+    : mineMachine ? mine
+    : mergeTacticalBodies(ancestor, mine, theirs, (c) => {
+      // named as the ANCESTOR named it, with each side's values of the diverged facts alone: the
+      // two devices that may merge the same episode see «mine» and «theirs» swapped, and an
+      // unrelated edit beside it must not make it a new one — both still mint one row (conflictSignature)
+      const name = tacticalName(ancestor)
+      onFormConflict?.({ key: `${mine.id}|object`, mine: { kind: 'object', ...name, values: c.mine }, theirs: { kind: 'object', ...name, values: c.theirs } })
+    })
+  return withMergedSymbolReadings(won, ancestor, mine, theirs)
 }
 
-const readingsOf = (o: TacticalObject) => o.entity?.readings ?? o.sheet?.anno.readings
+/** What a reader calls the object: its own label or text, else its symbol (the row words it). */
+function tacticalName(o: TacticalObject): { label?: string; symbol?: string } {
+  const b: { label?: unknown; text?: unknown; symbol?: unknown } = o.entity ?? o.drawing ?? o.sheet?.anno ?? {}
+  const label = [b.label, b.text].find((v): v is string => typeof v === 'string' && v.trim() !== '')
+  return { label: label?.trim(), symbol: typeof b.symbol === 'string' ? b.symbol : undefined }
+}
+
+/** The Messpunkt rows of a body: only a `symbol` carries them, and only a list of rows counts.
+ *  Any other body — a passenger above all — is never read or rewritten by the readings merge. */
+const symbolReadings = (body: { kind?: unknown; readings?: unknown } | undefined): Reading[] | undefined =>
+  body?.kind === 'symbol' && Array.isArray(body.readings) ? body.readings.filter(isObj) as unknown as Reading[] : undefined
+const readingsOf = (o: TacticalObject) => symbolReadings(o.entity) ?? symbolReadings(o.sheet?.anno)
 
 /**
  * A Messpunkt's history (SymbolProps.readings, lib/symbols · recordReading) when both sides changed
@@ -763,8 +1141,8 @@ function withMergedSymbolReadings(won: TacticalObject, base: TacticalObject, min
     .sort((a, b) => a.t - b.t)
   return {
     ...won,
-    ...(won.entity && { entity: { ...won.entity, readings } }),
-    ...(won.sheet && { sheet: { ...won.sheet, anno: { ...won.sheet.anno, readings } } }),
+    ...(won.entity?.kind === 'symbol' && { entity: { ...won.entity, readings } }),
+    ...(won.sheet?.anno?.kind === 'symbol' && { sheet: { ...won.sheet, anno: { ...won.sheet.anno, readings } } }),
   }
 }
 
@@ -779,10 +1157,12 @@ function withMergedSymbolReadings(won: TacticalObject, base: TacticalObject, min
  *     reportMeta, building, pickedObjectId) → three-way by value, so a field the resolver didn't
  *     touch yields to the server's concurrent change instead of being reverted.
  * Only genuinely LOCAL view/device state stays mine (the `'local'` rows of MERGE_POLICY:
- * activePlanId, activeModule, layerState, recent, weather, schemaVersion). A key this build does
- * not know at all rides with mine too, as it always has.
- * (Same-object field-level edits remain LWW-mine for every collection except trupps, attendance and
- * shifts — see the documented limitation in the tests, mergeTrupp and mergeFields.)
+ * activePlanId, activeModule, layerState, recent, weather, schemaVersion).
+ * ⚠️ A key this build does not know is LOST: only mine's keys are carried, and mine is this build's
+ * own payload, which never holds one. So a new key bumps WORKSPACE_SCHEMA_VERSION
+ * (lib/workspaceManifest.json), and the server refuses the older build's save instead.
+ * (Same-object field-level edits remain LWW-mine for every collection except trupps, attendance,
+ * shifts and the tactical objects — see mergeTrupp, mergeFields and mergeTacticalBodies.)
  *
  * `onAttendanceConflict` (optional) reports every attendance key BOTH sides changed to different
  * values (same person, divergent entries — e.g. QR capture vs. KP tablet). The merge result is
@@ -814,9 +1194,11 @@ export function mergeWorkspace(
   // its views), the objects merge per id like any collection, and the three legacy views
   // are then DERIVED from the merged result. Merging views independently beside the
   // objects could let the two disagree about the same id — one truth, derived twice.
+  // A row without an id is no object and is skipped, like in every other list. A row with one
+  // is kept whatever its bodies are: an object of a kind this build does not know is a passenger.
   const objectsOf = (ws: Record<string, unknown>): TacticalObject[] =>
     Array.isArray(ws.objects)
-      ? (ws.objects as TacticalObject[])
+      ? listOf<TacticalObject>(ws.objects)
       : objectsFromLegacy(
           listOf<Entity>(ws.entities),
           listOf<Drawing>(ws.drawings),
@@ -824,7 +1206,7 @@ export function mergeWorkspace(
         )
   const objects = mergeById(objectsOf(base), objectsOf(mine), objectsOf(theirs), (a, m, t) => resolveTactical(a, m, t, opts.onFormConflict))
   const cx: MergeCx = { objects, views: viewsOf(objects), onAttendanceConflict, onTruppConflict }
-  const out: Record<string, unknown> = { ...mine } // the 'local' rows (and keys this build doesn't know)
+  const out: Record<string, unknown> = { ...mine } // the 'local' rows; theirs' unknown keys are not kept (see above)
   for (const [k, policy] of Object.entries(MERGE_POLICY) as [keyof Saved, FieldPolicy][]) {
     if (policy !== 'local') out[k] = policy(base[k], mine[k], theirs[k], cx)
   }

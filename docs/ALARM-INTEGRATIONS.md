@@ -42,6 +42,25 @@ attends is kept out of the statistics afterwards (`editor_opened_at`,
   look (`api/alarms.py`): every redelivery – a retry, a timeout your side, a webhook fired twice
   – **creates another incident**. Send the upstream's own alarm id unless you genuinely have
   none.
+- **A hand-over names the alarm it came from.** When KP Rück hands an Einsatz over, it sends
+  `upstream_source` + `upstream_id` – the alarm's identity in the system both apps got it from
+  (`divera` + the Divera alarm id, or another intake's `source` + `source_id`). If an Einsatz
+  here already holds that alarm, the hand-over joins it: `200`, `"created": false`, that
+  Einsatz's id, one Verlauf row «Von KP Rück übergeben (Einsatz …)» and no second push. Without
+  such an Einsatz it opens its own and, for a Divera alarm, takes that alarm's pool row: when the
+  alarm reaches KP Front afterwards (or while its poll is opening it), it joins the hand-over's
+  Einsatz instead of opening a second one, and its vehicle times land there. Both fields or
+  neither (`422`). (Hunt 11.12.2026 kp-front-X1; both orders since 12.12.2026.)
+  A hand-over that lands on an Einsatz already here – a joined one, or a repeat of the same
+  hand-over – with another `address` changes nothing by itself: the crew gets «Alarm
+  aktualisiert» to take the address and its pin, or keep its own (Astra hunt kp-front-X6). Its
+  title and text are never compared – they are the sender's own wording. The same address is
+  offered once per card – a retry of what the card said last offers nothing, even after the crew
+  edited the address; it joins a pending Divera update; the card back at the Einsatz's own
+  address withdraws its offer (and a Divera address it covered is on offer again). Divera's first
+  delivery of an alarm the hand-over opened never replaces a correction offered before it; without
+  one it is offered like an update (an address the hand-over lacked). A later Divera update that
+  keeps the address leaves a waiting correction on offer beside its new words. Another sender's repeat stays idempotent.
 - `type`/`priority` fall back to the same keyword inference the Divera path uses – the alarm
   keyword vocabulary is not vendor-specific, and a station whose dispatch words differ replaces
   it from its deployment config (`alarmKeywords`, [`CONFIGURATION.md §1a`](CONFIGURATION.md)).
@@ -99,7 +118,8 @@ payloads have drifted. If you are writing one sender for both, stay inside the p
 | `text`, `address` | ✅ | KP Rück caps them at 5000 / 500 characters; KP Front caps `address` at 255 – keep it ≤255 |
 | `lat` + `lng` | ✅ | WGS84, both or neither |
 | `type`, `priority`, `started_at` | KP Front only | Ignored by KP Rück |
-| `number` | KP Rück only | Ignored by KP Front |
+| `number` | ✅ | KP Front keeps it for search («Alle Einsätze»); never an identity |
+| `upstream_source` + `upstream_id` | ✅ | Both or neither; `upstream_source` follows the `source` rule, `upstream_id` ≤128 chars. Names the alarm a hand-over came from, so the receiver joins the Einsatz that holds it |
 
 Avoid the union of both reserved `source` slugs: `divera`, `feld`, `intake`, `manual`,
 `migrated`, `operator`, `training` – the seven in
@@ -118,7 +138,7 @@ targets an existing incident by `divera_id` **or** the intake's `(source, source
 **404 while none matches** (send with retry/backoff; dispatch precedes take/auto-open by
 minutes at most). Idempotent per-key upsert into the incident's Rapport fields; entries an
 operator edited (`manual`) are never overwritten; unknown ids are kept verbatim. Each NEW
-value also appends a journal row («TLF ausgerückt 03:16»). Group/vehicle ids should match
+value also appends a journal row («TLF ausgerückt 03:16 Uhr»). Group/vehicle ids should match
 `alarms.groups[].id` / `fleet.vehicles[].id` in the deployment config.
 
 ```bash
@@ -146,6 +166,26 @@ the first milestone carrying it wins and no later one rewrites it, for the same 
 
 Omitting it is normal and means *unknown*, not *no*. Senders that cannot know the origin —
 notably a fallback relay running while the main service is unreachable — simply leave it out.
+
+**`address_pin` (optional)** – `"no_fit"` when the sender's geocoders answered but no hit fits
+the alarm's street, town and house (another house, another town), so the sender set no pin. The
+alarm usually opens its Einsatz here before the sender has geocoded, and this app then pins its
+own geocoder's first hit – often that other house. On `"no_fit"` that guess is taken back
+(`Incident.address_pin` `"guess"` → no coordinate, one `divera.update` audit event), and the
+«Einsatzdaten prüfen» row says «Adresse nicht eindeutig – kein Kartenpunkt». A pin from the alarm
+or one a person set stays. A body may carry only this field (no `groups`/`vehicles`): it answers
+`"applied": 0`, like `origin`.
+
+**`address` (with `address_pin`)** – the address the verdict is about, as the sender geocoded it.
+`"no_fit"` applies only while that is the Einsatz's address (whitespace-insensitive): a queued
+verdict about an address the crew has since replaced changes nothing. Every verdict is kept
+(`Incident.address_no_fit`, the latest few addresses), so taking an alarm update with such an
+address – by «Übernehmen» or in the Einsatzdaten form – or a «Rückgängig» back to one sets no
+guess of its own. Without `address`,
+`"no_fit"` is ignored. Only the Einsatz opened from the reporting alarm takes it: an alarm attached
+to another Einsatz brings its times there, never its address verdict. When the guess goes after
+the crew confirmed the Einsatzdaten, «Einsatzdaten prüfen» stands again
+(`Incident.address_pin_removed_at`).
 
 ### FireHub (Tercero) – `POST /api/firehub/webhook`
 
@@ -219,6 +259,14 @@ Two events go to every URL – **fail-open**: retried (0s/2s/8s), logged, never 
 delaying intake. **Switch on `event`:** a receiver that acts on everything it is handed
 (prints a slip, pages someone) would act twice for one Einsatz.
 
+**Is it arriving?** `/admin` → System › **Verbindungen** shows one row per receiver, named by
+its host: the last delivery's result (sent, or the HTTP status / error type after the last
+retry), its event and its time. A delivery the server could not finish – a deploy restarted it
+mid-retry – records nothing, so the row keeps the previous result with its older time. The log
+names a receiver by host only, never by URL. An address the server cannot read is skipped (the
+other receivers still get the event) and shows as a failed row «Empfänger ‹n›», by its place in
+the list.
+
 ### `incident.created`
 
 Every incident creation (manual wizard, Divera take, Divera auto-open, generic intake)
@@ -234,7 +282,8 @@ POSTs this JSON:
     "lat": 47.5, "lng": 7.5,
     "source": "leitstelle", "source_ref": "X-1",
     "started_at": "2026-07-08T14:32:00+00:00",
-    "auto_opened": true
+    "auto_opened": true,
+    "is_exercise": false
   },
   "capture_url": "https://front.example.org/e/<token>"   // null unless PUBLIC_URL is set
                                                           // AND the Erfassungs-Poster is active
@@ -242,6 +291,9 @@ POSTs this JSON:
 ```
 
 Set `PUBLIC_URL` (env) to the deployment's public origin so `capture_url` can be composed.
+
+`is_exercise` is `true` for an Übung. An Übung opened by hand fires this event too, so a
+receiver that acts on every event (a slip printer) must leave it alone on `true`.
 
 `source_ref` is the **upstream's own id** for the alarm (the `source_id` a generic intake
 sent, or the Divera alarm id) – `null` for manually created incidents. It is what lets a
@@ -260,7 +312,7 @@ is created there, so `incident.created` does not fire; this does:
 ```jsonc
 {
   "event": "alarm.attached",
-  "incident": { "id": "…", "title": "Übung Atemschutz", "source": "manual" },
+  "incident": { "id": "…", "title": "Übung Atemschutz", "source": "manual", "is_exercise": true },
   "alarm":    { "source": "divera", "source_ref": "36591264" }
 }
 ```
@@ -269,6 +321,7 @@ The attached alarm sits in its own block because the incident's own `source`/`so
 describe how the *Einsatz* was opened, which after an attach is no longer where its times
 come from. Everything a sender holds pending for `alarm.source_ref` now belongs to
 `incident.id` – the same flush as above, for the case where the incident already existed.
+`is_exercise` is `true` when that incident is an Übung – a real alarm attached to a drill.
 
 ### Example adapter: kp-rueck thermal QR slip
 
@@ -290,10 +343,13 @@ async def incident_created(req: Request):
     if p.get("event") != "incident.created":
         return {"ok": True}  # an attach is not a new Einsatz — one slip per Einsatz
     inc, url = p["incident"], p.get("capture_url")
+    if inc.get("is_exercise"):
+        return {"ok": True}  # an Übung prints no slip
     label = f"{inc['title']}\n{inc.get('address') or ''}\nAlarm: {inc['started_at'][11:16]}"
     # kp-rueck's endpoint has a TRAILING SLASH, requires `title`, calls the payload field
     # `qr_content`, and is editor-gated — so the receiver needs a logged-in kp-rueck session
-    # cookie (or a master token), not just network reachability.
+    # cookie (sign in with an editor account: POST /api/auth/login), not just network
+    # reachability. kp-rueck has no static master token any more.
     async with httpx.AsyncClient(cookies=KP_RUECK_SESSION) as c:
         await c.post(f"{KP_RUECK}/api/print/qr-code/",
                      json={"qr_content": url or inc["id"], "title": inc["title"],
@@ -381,6 +437,15 @@ read-only viewer, and the incident stays *unconfirmed* until an editor works it,
 tapped for a turnout that never happened never reaches the statistics. Still send the intake
 (§1) before or with the alert: an alarm neither the incident table nor any pool knows answers
 «nicht (mehr) verfügbar», and works on the next tap.
+
+While real Einsätze already run (within the split-dispatch window), the pooled alarm is NOT
+opened – it may be a Nachalarm for one of them or a second call beside them, and that is the
+EL's call (24.11.2026; before, the link silently opened the newest running Einsatz). The
+exchange then answers `{"status": "awaiting", "candidates": [...], "original": "<id>"}` and
+sets no cookie: the phone shows the running Einsätze, the oldest (`original`, where a Nachalarm
+is merged) marked, and keeps asking. Once the EL attaches the alarm
+(`POST /api/divera/pool/{divera_id}/attach/{incident_id}`) the next answer opens that Einsatz.
+The responder may also tap one: the same request with `incident_id` set to a candidate opens it.
 
 ```python
 # in the alerting system, at alarm time — no call to KP Front

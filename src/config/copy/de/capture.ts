@@ -24,6 +24,12 @@ export const captureCopy = {
     invalid: 'Link ungültig oder Erfassung deaktiviert.',
     noIncidents: 'Zurzeit kein erfassbarer Einsatz.',
     noIncidentsHint: 'Hier erscheinen laufende und noch nicht rapportierte Einsätze. Fehlt euer Einsatz? Auf dem Papier-Erfassungsblatt notieren oder der Einsatzleitung melden – sie kann ihn später nachtragen.',
+    // the empty list re-reads by itself (mock pick kpf-04 C, 13.12.2026)
+    listLive: 'Ein neuer Einsatz erscheint von selbst.',
+    listCheckedAt: 'Zuletzt geprüft {time} Uhr',
+    listCheckNow: 'Jetzt prüfen',
+    listChecking: 'Wird geprüft …',
+    listCheckFailed: 'Prüfen ging nicht – die Liste versucht es weiter von selbst.',
     searchName: 'Name suchen …',
     // Schnellfilter neben der Suche: alle, die schon abgehakt sind – gekommen wie gegangen
     filterRecorded: 'Erfasste {n}',
@@ -120,5 +126,38 @@ export const captureCopy = {
     groupCurrent: 'Aktuell',
     groupBacklog: 'Noch offen',
     beilageRemoved: 'Beilage entfernt',
+    // one structured Rapportangaben statement, in the tablet's words (lib/report ·
+    // changedReportMetaLines), marked like every other poster row
+    logMetaStatement: '{statement} (QR)',
+  },
+  // admin/capturePdf · downloadSheetPdf: the Erfassungsblatt (field Einstellungen and /admin)
+  capturePdf: {
+    sheetHead: 'Erfassungsblatt Einsatz',
+    sheetIncident: 'Einsatz',
+    sheetAdresse: 'Adresse / Objekt',
+    sheetEigentuemer: 'Eigentümer / Verursacher',
+    sheetGerettete: 'Gerettet',
+    sheetZeiten: 'Alarmierungs- / Ausrückzeiten',
+    sheetPartner: 'Partnerorganisationen',
+    sheetPartnerOther: 'Weitere',
+    sheetRueckmeldung: 'Rückmeldung ELZ',
+    sheetZeit: 'Zeit',
+    sheetDate: 'Datum',
+    sheetAlarm: 'Alarmiert',
+    sheetEnde: 'Einsatzende',
+    sheetKontakt: 'Kontaktperson',
+    sheetKontaktTelefon: 'Telefon',
+    // ⚠️ The section names are the Einsatzrapport's (backend · app/report · L) – the sheet is
+    // its paper twin, and whoever transfers a filled-in sheet into the app reads both side by
+    // side. Instructions like «(abhaken, ggf. von–bis)» only existed here and turned the same
+    // rubric into two differently named ones.
+    sheetSignatures: 'Unterschriften',
+    sheetOrtDatum: 'Ort, Datum',
+    sheetName: 'Name',
+    sheetEl: 'Einsatzleiter',
+    sheetKdt: 'Kommandant',
+    sheetPersonen: 'Personal / Anwesenheit',
+    sheetMaterial: 'Material',
+    sheetNotizen: 'Kurzbericht / durchgeführte Arbeiten',
   },
 } as const

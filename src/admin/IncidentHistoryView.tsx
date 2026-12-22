@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { deleteIncident, listIncidents, type IncidentMeta } from '../lib/incidents'
-import { appConfig } from '../config/appConfig'
+import { deleteIncident, listAllIncidents, type IncidentMeta } from '../lib/incidents'
+import { appConfig } from './adminAppConfig'
 import { ConfirmCard } from '../lib/overlays/ConfirmCard'
 import { Card, CopyChip, EmptyState, StatusBadge, Table, fmtDateTime } from './ui'
 import { fillTemplate } from '../lib/format'
 import { apiGet, apiPost } from '../lib/api'
 import type { Out } from '../lib/api/wire'
+import { apiErrorText } from './apiErrors'
 
 /** Herkunft in words – the backend stores a slug (`Incident.source`: 'manual', 'divera', an intake
  *  slug …) and printed it raw («MANUAL»). An unknown slug still shows as itself. */
@@ -74,16 +75,16 @@ export function IncidentHistoryView() {
   const retryArchive = async (incidentId: string) => {
     try {
       await apiPost('/api/admin/incident-archive/retry', { incidentId })
-    } catch {
-      setErr(C.archive.retryFailed)
+    } catch (e) {
+      setErr(apiErrorText(e, C.archive.retryFailed))
     }
     loadArchive()
   }
 
   useEffect(() => {
     let alive = true
-    // 500 is the backend's hard page cap — enough history for years of station operation.
-    void listIncidents(undefined, 500).then((data) => { if (alive) setState({ kind: 'ok', data }) })
+    // every page – 500 is only the backend's page cap (lib/api/incidents · listAllIncidents)
+    void listAllIncidents().then((data) => { if (alive) setState({ kind: 'ok', data }) })
       .catch(() => { if (alive) setState({ kind: 'error' }) })
     return () => { alive = false }
   }, [])
@@ -94,16 +95,17 @@ export function IncidentHistoryView() {
     try {
       await deleteIncident(id)
       setState((cur) => (cur.kind === 'ok' ? { kind: 'ok', data: cur.data.filter((i) => i.id !== id) } : cur))
-    } catch {
-      setErr(C.deleteFailed)
+    } catch (e) {
+      setErr(apiErrorText(e, C.deleteFailed))
     }
   }
 
   const rows = useMemo(() => {
     if (state.kind !== 'ok') return []
     const q = query.trim().toLocaleLowerCase()
-    // the search finds what the row SAYS («manuell», «Übung») as well as the stored slug
-    return q ? state.data.filter((i) => `${i.title} ${i.address ?? ''} ${i.type ?? ''} ${i.source} ${sourceLabel(i.source)} ${i.is_exercise ? appConfig.copy.exerciseBadge : ''}`
+    // the search finds what the row SAYS («manuell», «Übung») as well as the stored slug, and the
+    // sender's Einsatz number (KP Rück's «14», Astra hunt kp-front-X5)
+    return q ? state.data.filter((i) => `${i.title} ${i.address ?? ''} ${i.type ?? ''} ${i.source} ${sourceLabel(i.source)} ${i.is_exercise ? appConfig.copy.exerciseBadge : ''} ${i.source_number ?? ''}`
       .toLocaleLowerCase().includes(q)) : state.data
   }, [query, state])
 

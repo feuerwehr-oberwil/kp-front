@@ -22,7 +22,9 @@ import type { AtemschutzAlarmState } from '../lib/atemschutz'
 import type { AuthUser } from '../lib/auth'
 import type { useGpsNotices, GpsEnd } from '../lib/gpsReturn'
 import { Icon } from '../lib/icons'
-import type { IncidentMeta, SyncStatus } from '../lib/incidents'
+import type { IncidentMeta } from '../lib/incidents'
+import { useIsPhone } from '../lib/useIsPhone'
+import { useSaveStatus, type SaveState, type SaveStatusStore } from '../lib/saveStatus'
 import type { useJournal } from '../lib/useJournal'
 import type { useReminders } from '../lib/useReminders'
 import type { useSymbols } from '../lib/useSymbols'
@@ -58,6 +60,10 @@ export interface WorkspaceMeldungenProps {
   revertAll: (ends: readonly GpsEnd[]) => void
   followAll: (ends: readonly GpsEnd[]) => void
   replayActive: boolean
+  /** leave the replay — the Atemschutz rows' way in goes to the LIVE board (useReplay · exit) */
+  exitReplay: () => void
+  /** this device can end the Atemschutz alarm on the LIVE board — `canEditTrupps`, as if no replay ran */
+  canEndAzAlarm: boolean
   incidentMeta: IncidentMeta
   journal: ReturnType<typeof useJournal>
   rapportReturn: boolean
@@ -68,34 +74,48 @@ export interface WorkspaceMeldungenProps {
   followingPresentation: boolean
   user: AuthUser | null
   onTakeOverTab: () => void
-  needsReview: boolean
+  /** «Einsatzdaten prüfen» stands (IncidentWorkspace · reviewShown) */
+  reviewShown: boolean
   readOnly: boolean
-  intakeReviewedAt: string | undefined
   onEditMeta: () => void
   onReviewDone: () => void
+  /** «Rückgängig» on the review row – only while this device's fresh take may still be undone */
+  onUndoTake?: () => void
   azAlarmActive: boolean
   truppPlace: ReturnType<typeof useTruppActions>['truppPlace']
   setTruppStatus: ReturnType<typeof useTruppActions>['setTruppStatus']
-  /** the badge's one sync status (useMediaOutbox) — `storage` raises the «Speicher voll» row */
-  syncStatus: SyncStatus
+  /** the Einsatz's save state (lib/saveStatus) — the badge's `storage` raises the «Speicher voll» row */
+  saveStatus: SaveStatusStore
   /** «Einträge sichern» (useLifecycleElsewhere) and «Jetzt synchronisieren» (useMediaOutbox) */
   exportEntries: () => void
   syncNow: () => Promise<void>
 }
 
+const badgeIsStorage = (s: SaveState) => s.badge === 'storage'
+
 export function WorkspaceMeldungen({
   reminders, setJournalOpen, setJournalLandOn, sym, symbolsRowHidden, setSymbolsRowHidden, noBasemap,
   setNoBasemap, setOfflineReadyOpen, trupps, azAlarm, canEditTrupps, azIntervalMin, azGraceSec, mode,
   setAzRowsShown, muteAtemschutz, setMode, setPanel, setTruppFocus, mapUI, tacticalLocked, gpsMeld,
-  releaseOnSite, revertAll, followAll, replayActive, incidentMeta, journal, rapportReturn,
-  setRapportReturn, openRapport, tabLockLost, followingPresentation, user, onTakeOverTab, needsReview,
-  readOnly, intakeReviewedAt, onEditMeta, onReviewDone, azAlarmActive, truppPlace, setTruppStatus,
-  syncStatus, exportEntries, syncNow,
+  releaseOnSite, revertAll, followAll, replayActive, exitReplay, canEndAzAlarm, incidentMeta, journal, rapportReturn,
+  setRapportReturn, openRapport, tabLockLost, followingPresentation, user, onTakeOverTab, reviewShown,
+  readOnly, onEditMeta, onReviewDone, onUndoTake, azAlarmActive, truppPlace, setTruppStatus,
+  saveStatus, exportEntries, syncNow,
 }: WorkspaceMeldungenProps) {
+  // renders the Meldeleiste only when the row comes or goes, not on every save
+  const storageFull = useSaveStatus(saveStatus, badgeIsStorage)
+  // the way in of every Atemschutz row: the LIVE board. A replay shows the past's Trupps, and the
+  // alarm is about the crews inside now — so it ends first, then the board opens on the Trupp.
+  const toLiveBoard = () => { if (replayActive) exitReplay(); setMode('atemschutz'); setPanel(null) }
+  const toLiveTrupp = (id: string) => { toLiveBoard(); setTruppFocus({ id, nonce: Date.now() }) }
+  // the rows step aside for the board only where it is the LIVE one: a replayed board names
+  // nobody's alarm now
+  const isPhone = useIsPhone()
+  const onLiveBoard = mode === 'atemschutz' && !replayActive
   return (
     <>
       {/* local storage is full: nothing typed now survives a close (components/StorageFullMeldung) */}
-      {syncStatus === 'storage' && <StorageFullMeldung onExport={exportEntries} onSyncNow={syncNow} />}
+      {storageFull && <StorageFullMeldung onExport={exportEntries} onSyncNow={syncNow} />}
 
       <ReminderBanner
         due={reminders.due}
@@ -109,10 +129,11 @@ export function WorkspaceMeldungen({
       />
 
       {/* One row per Trupp in Alarm — the tone's own message. Fed from the SAME fold that drives
-          the tone (azAlarm.severities), so the strip cannot be silent while the app is not; and
-          empty during replay, where the fold is silent too. «Zum Trupp» points at the card the
-          Funkkontakt / die Druckmeldung is entered on — the same gesture the Anwesenheit's locked
-          rows already use (onJumpToTrupp below). */}
+          the tone (azAlarm.severities), so the strip cannot be silent while the app is not. It
+          stands during a replay of a running Einsatz too, marked «Jetzt» (`live`): the fold reads
+          the live Trupps. «Zum Trupp» points at the card the Funkkontakt / die Druckmeldung is
+          entered on — the same gesture the Anwesenheit's locked rows already use (onJumpToTrupp
+          below) — on the live board (toLiveTrupp). */}
       {/* the two degraded-map rows (see the state above): symbols that did not load, a basemap
           that is not cached for this view — each says what still works */}
       {sym.error && !symbolsRowHidden && (
@@ -124,45 +145,43 @@ export function WorkspaceMeldungen({
       <AtemschutzAlarmMeldungen
         trupps={trupps}
         severities={azAlarm.severities}
-        // a device that cannot end the alarm gets «Zur Kenntnis genommen» (see the component)
-        canEdit={canEditTrupps}
+        // a device that cannot end the alarm gets «Zur Kenntnis genommen» (see the component) –
+        // judged on the live board, where «Zum Trupp» goes even from a replay
+        canEdit={canEndAzAlarm}
         intervalMin={azIntervalMin}
         graceSec={azGraceSec}
         // withheld while the board itself is on screen — it shows the alarm in full and the
         // strip only covered its controls (see AtemschutzAlarmMeldung's header)
-        onBoard={mode === 'atemschutz'}
+        onBoard={onLiveBoard}
         onShown={setAzRowsShown}
         // Reaching the named card is acknowledgement enough to stop the room's tone and tray
         // re-notifications. The row itself stays until a real contact/pressure event clears it.
         onAcknowledge={muteAtemschutz}
-        onGoToTrupp={(id) => {
-          setMode('atemschutz'); setPanel(null)
-          setTruppFocus({ id, nonce: Date.now() })
-        }}
+        onGoToTrupp={toLiveTrupp}
+        live={replayActive}
       />
       {/* The Atemschutznotfall's row — the TOP of the strip (MELDUNG_RANK.notfall), on every
           surface but the Tafel, whose own banner stands there instead (F1, 08.10.2026). Not while
-          the Einsatz is closed or replayed: those alarm nothing (azAlarmActive). */}
+          the Einsatz is closed: that alarms nothing (azAlarmActive). */}
       {azAlarmActive && (
         <AtemschutzNotfallMeldungen
           trupps={trupps}
           placeOf={truppPlace}
           canEdit={canEditTrupps}
-          onBoard={mode === 'atemschutz'}
+          canEnd={canEndAzAlarm}
+          onBoard={onLiveBoard}
           onAcknowledge={muteAtemschutz}
-          onGoToTrupp={(id) => {
-            setMode('atemschutz'); setPanel(null)
-            setTruppFocus({ id, nonce: Date.now() })
-          }}
+          onGoToTrupp={toLiveTrupp}
+          live={replayActive}
           onDeploySafety={(id) => setTruppStatus(id, 'aktiv')}
         />
       )}
 
-      {/* «Kein Sicherungstrupp bereit» – standing while a PA crew is inside uncovered, on every
-          surface, the board and the Link included (components/SafetyMissingMeldung, FEEDBACK.1) */}
-      {azAlarmActive && (
-        <SafetyMissingMeldung trupps={trupps}
-          onGoToBoard={mode === 'atemschutz' ? undefined : () => { setMode('atemschutz'); setPanel(null) }} />
+      {/* «Kein Sicherungstrupp bereit» – standing while a PA crew is inside uncovered, except on the live
+          phone board, where the amber Sicherungstrupp row carries it. */}
+      {azAlarmActive && !(isPhone && onLiveBoard) && (
+        <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps}
+          onGoToBoard={onLiveBoard ? undefined : toLiveBoard} />
       )}
 
       {/* one row per GPS end with something to say — they queue behind each other instead of
@@ -192,8 +211,10 @@ export function WorkspaceMeldungen({
       )}
 
       {/* one-tap way back after a Rapport checklist row navigated here — without it, the
-          round trip went through the incident menu every time (feedback 2026-07-08) */}
-      {rapportReturn && (mode === 'anwesenheit' || mode === 'mittel') && (
+          round trip went through the incident menu every time (feedback 2026-07-08). Material
+          only: the Anwesenheit carries «‹ Rapport» in its page head (owner pick UX journeys M·8,
+          25.11.2026 – the pill covered the list's last row; it stood there since 08.07.2026) */}
+      {rapportReturn && mode === 'mittel' && (
         <button
           type="button"
           className="rp-return"
@@ -233,11 +254,11 @@ export function WorkspaceMeldungen({
           wizard between the crew and the Lage, which is the whole point (2026-08-02). */}
       {/* ⚠️ …and it is asked ONCE of the crew, not once of every device: `intakeReviewedAt` is the
           shared stamp on the workspace blob (lib/workspace). App decides `needsReview` from the
-          blob as it stood when the Einsatz was opened — the live-follow poll only lands HERE, so
-          this is the gate that retires the banner mid-Einsatz the moment someone else confirms on
-          their tablet. */}
-      {needsReview && !readOnly && !intakeReviewedAt && (
-        <ReviewBanner meta={incidentMeta} onEdit={onEditMeta} onDone={onReviewDone} />
+          blob as it stood when the Einsatz was opened — the live-follow poll only lands in the
+          workspace, so its `reviewShown` is the gate that retires the banner mid-Einsatz the
+          moment someone else confirms on their tablet. */}
+      {reviewShown && (
+        <ReviewBanner meta={incidentMeta} onEdit={onEditMeta} onDone={onReviewDone} onUndo={onUndoTake} />
       )}
     </>
   )

@@ -5,7 +5,6 @@ import type { Copy, Localizable } from '../index'
 
 export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | 'notes' | 'whiteboard' | 'tafel'>> = {
   incidents: {
-    migratedTitle: 'État de travail migré',
     geojsonNotJson: 'Fichier JSON non valide.',
     geojsonNotFc: 'Pas une FeatureCollection GeoJSON.',
     geojsonNotWgs84: 'Les coordonnées ressemblent à du LV95, pas du WGS84 [lng, lat]. Reprojeter d’abord en EPSG:4326.',
@@ -46,6 +45,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       scaleStep1: 'Touchez une extrémité de l’échelle',
       scaleStep2: 'Touchez l’autre extrémité',
       scaleStep3: 'Saisissez la longueur réelle',
+      scaleStep1Photo: 'Touchez une extrémité d’une distance connue, p. ex. la largeur d’une porte',
     },
     scale: {
       tool: 'Échelle',
@@ -74,6 +74,9 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       promptWhy: 'Ce plan n’a pas encore d’échelle – indiquer d’abord une distance connue',
       /** the Verlauf row when «Rückgängig» on «Massstab kalibriert» takes it back */
       undone: 'Échelle annulée',
+      promptBodyPhoto: 'Longueur réelle de la distance relevée, p. ex. une porte (≈ 0,9 m) :',
+      promptWhyPhoto: 'Cette photo n’a pas encore d’échelle – indiquer d’abord une distance connue',
+      needsCalibrationPhoto: 'Définir l’échelle : touchez les deux extrémités d’une distance connue, p. ex. la largeur d’une porte',
     },
     georef: {
       chipLinked: 'lié',
@@ -160,6 +163,8 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       clearTitle: 'Réinitialiser tous les points ?',
       clearBody: 'Les points posés sont retirés, et avec eux le lien entre ce plan et la carte. Tout est à reposer.',
       removePoint: 'Retirer le point',
+      removePointTitle: 'Retirer le point {n} ?',
+      removePointBody: 'Le point est retiré du lien de ce plan de la station – pour toutes les interventions. Impossible d’annuler.',
       layerGroupPlans: 'Plans',
       layerPlanImage: 'Plan ({plan})',
       twinFromMap: '{name} – reflété depuis la carte. Toucher pour les indications, glisser déplace l’original.',
@@ -220,7 +225,6 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
     floorShow: 'afficher',
     floorHidden: 'masqué',
     removeFloor: 'Retirer l’étage',
-    floorRemoved: 'Étage retiré',
     floorRemovedLog: 'Étage {floor} retiré',
     floorRemovedLogMarks: 'Étage {floor} retiré – {n} marquages retirés ou raccourcis',
     floorRestoredLog: 'Étage {floor} rétabli',
@@ -285,9 +289,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
     nearbyBannerBody: 'Intervention : {incident} · plan : {object} ({distance}).',
     nearbyBannerNoAddress: 'sans adresse',
     objectReset: 'Réinitialiser sur l’objet suivant',
-    objectSwitchConfirmTitle: 'Charger un autre objet',
-    objectSwitchConfirm: 'Les plans de tous les modules basculent sur « {name} ». Changer l’objet actuel ?',
-    objectSwitchConfirmCta: 'Charger l’objet',
+    objectSwitched: 'Objet changé',
     northLabel: 'N',
     northTitle: 'Direction du nord – bâtiment pivoté sur son grand axe',
     orientAsDrawn: 'Tel que dessiné',
@@ -348,5 +350,16 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
     rowDeleted: '«{text}» supprimé',
     rowDeletedEmpty: 'Ligne supprimée',
     rowDeletedTick: '«{text}» supprimé – coche retirée de la check-list',
+    photoTitle: 'Photo',
+    photoKind: 'Photos',
+    photoTake: 'Prendre une photo',
+    photoLibrary: 'Photo de la photothèque',
+    photoVerlauf: 'Photo du journal',
+    photoPending: 'Photo en cours d’envoi …',
+    photoFailed: 'La photo n’a pas pu être envoyée',
+    photoMissing: 'Photo manquante',
+    photoOffline: 'Photo non disponible hors ligne',
+    photoLoadFailed: 'La photo n’a pas pu être chargée',
+    photoNone: 'Aucune photo envoyée dans le journal',
   },
 }

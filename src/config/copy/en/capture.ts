@@ -3,12 +3,17 @@
 
 import type { Copy, Localizable } from '../index'
 
-export const captureCopy: Localizable<Pick<Copy, 'capture'>> = {
+export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
   capture: {
     title: 'Record incident',
     invalid: 'Link invalid or capture disabled.',
     noIncidents: 'No recordable incident right now.',
     noIncidentsHint: 'Ongoing and not-yet-reported incidents appear here. Yours is missing? Note it on the paper capture sheet or tell incident command – they can add it later.',
+    listLive: 'A new incident appears by itself.',
+    listCheckedAt: 'Last checked {time}',
+    listCheckNow: 'Check now',
+    listChecking: 'Checking …',
+    listCheckFailed: 'Could not check – the list keeps trying by itself.',
     searchName: 'Search name …',
     filterRecorded: 'Recorded {n}',
     back: 'Back',
@@ -99,5 +104,31 @@ export const captureCopy: Localizable<Pick<Copy, 'capture'>> = {
     beilagenCount: '{n} photo(s)',
     beilagenNone: 'none',
     beilageRemoved: 'Attachment removed',
+    logMetaStatement: '{statement} (QR)',
+  },
+  capturePdf: {
+    sheetHead: 'Incident capture sheet',
+    sheetIncident: 'Incident',
+    sheetAdresse: 'Address / object',
+    sheetEigentuemer: 'Owner / responsible party',
+    sheetGerettete: 'Rescued',
+    sheetZeiten: 'Alarm / turnout times',
+    sheetPartner: 'Partner organisations',
+    sheetPartnerOther: 'Other',
+    sheetRueckmeldung: 'Report back to dispatch',
+    sheetZeit: 'Time',
+    sheetDate: 'Date',
+    sheetAlarm: 'Alarmed',
+    sheetEnde: 'Incident end',
+    sheetKontakt: 'Contact person',
+    sheetKontaktTelefon: 'Phone',
+    sheetSignatures: 'Signatures',
+    sheetOrtDatum: 'Place, date',
+    sheetName: 'Name',
+    sheetEl: 'Incident commander',
+    sheetKdt: 'Commander',
+    sheetPersonen: 'Personnel / attendance',
+    sheetMaterial: 'Material',
+    sheetNotizen: 'Brief report / work carried out',
   },
 }

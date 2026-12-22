@@ -34,6 +34,12 @@ describe('readingAct — a Messpunkt reading and its Verlauf row (owner pick 2A)
     expect(at('8', '0')).toBe('Messung Messpunkt: CO 0 ppm')
   })
 
+  it('says what changed against the last usable reading — a broken stored row behind it does not count', () => {
+    // no gate checks the stored rows (lib/symbols · isUsableReading); the row stays stored
+    const p = mp({ CO: '95' }, [{ t: 1, v: { CO: '95' } }, { t: 2, v: null }] as unknown as Reading[])
+    expect(readingAct(p, { CO: '8' }, { now: 3, place: '' })?.text).toBe('Messung Messpunkt: CO 8 ppm – wieder im Normalbereich')
+  })
+
   it('records over range as the Hauptalarm and an unreadable older value as unreadable', () => {
     const at = (prev: string, next: string) =>
       readingAct(mp({ CO: prev }, [{ t: 1, v: { CO: prev } }]), { CO: next }, { now: 2, place: '' })?.text
@@ -102,6 +108,15 @@ describe('reading rows on paper – in the «Messungen» table only', () => {
     const onStack = { id: 'p', kind: 'symbol', symbol: 'FW Messpunkt', x: 0.5, y: 0.5, floor: 1, fields: { Raum: 'Treppenhaus', CO: '65' }, readings } as BoardAnno
     const { points } = readingsForReport([onMap], { [GEBAEUDE_PLAN_ID]: [onStack] })
     expect(points.map((p) => [p.name, p.place, p.rows.length])).toEqual([['Treppenhaus', '1. OG', 1]])
+  })
+
+  it('a row holding only a gas the station no longer measures does not hide the measured row before it', () => {
+    // NH₃ was a configured gas when it was typed, 30 s after the CO report; it is not one now
+    const p = point('k', { fields: { Raum: 'Keller', CO: '180' }, readings: [reading(2, { CO: '180' }), { t: reading(2, {}).t + 30_000, v: { 'NH₃': '5' } }] })
+    const { points } = readingsForReport([p], {})
+    expect(points.map((x) => x.rows.map((r) => [r.gas, r.value]))).toEqual([[['CO', '180 ppm']]])
+    // the stored row stays where it is
+    expect(p.readings).toHaveLength(2)
   })
 
   it('no reading anywhere: no points, no limits line', () => {

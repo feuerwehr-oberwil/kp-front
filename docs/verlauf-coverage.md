@@ -38,7 +38,7 @@ device (`docs/ARCHITECTURE.md` · «The server observes»). Their rows carry der
 
 | Row | Id | `at` | When |
 |---|---|---|---|
-| «TLF vor Ort» | `vps-<n>-scene-gps-<device>` | the tracker's FIRST report inside 150 m (Traccar `deviceTime`) | the vehicle's first arrival only; later arrivals are trips, counted in `reportMeta.fahrzeuge[].gps.fahrten` and printed as «3 Fahrten», never rows. No row when the external geofence already wrote «TLF vor Ort 19:23» for it (first writer wins) |
+| «TLF vor Ort» | `vps-<n>-scene-gps-<device>` | the tracker's FIRST report inside 150 m (Traccar `deviceTime`) | the vehicle's first arrival only; later arrivals are trips, counted in `reportMeta.fahrzeuge[].gps.fahrten` and printed as «3 Fahrten», never rows. No row when the external geofence already wrote «TLF vor Ort 19:23 Uhr» for it (first writer wins) |
 | «TLF hat den Einsatzort verlassen» | `vps-<n>-away-gps-<device>` | the tracker's FIRST report beyond 300 m | the LAST departure only: written once the vehicle stayed away 20 min, or when observation ends — so it appears late but stands where it happened. A tracker the config cannot name writes no row where the external geofence is writing (it may name it differently) |
 | «Wind dreht: W → NO (286° → 66°) · Lüfter prüfen» | `wxd-<observed_at>` | the confirming reading | a turn ≥ 45° at ≥ 10 km/h, held over two readings on the same side, from one source + station; the devices show it once on the Meldeleiste for 30 min from the row's `writtenAt` (`WindShiftMeldung`, ✕ is remembered per device) |
 | «Automatische Beobachtung beendet (24 h ohne Eintrag) …» | `obs-end-<last activity>` | 24 h after the last human write | once per quiet spell of an OPEN, observed Einsatz; observation resumes at the next human write |
@@ -86,7 +86,7 @@ Atemschutz-Trupp on Auftrag «Sichern» writes «Trupp N (…): Sicherungstrupp 
 (`logSafetyEntry`) instead of the plain «Eintritt» – whether it came from the phone slot's
 «Einsetzen» or the card's «Im Einsatz». Derived from the Trupp, not from the button. The log row
 underneath is an ordinary `entry`, and ↶ takes it back like any Eintritt. The Abschluss's
-«Als «nicht eingesetzt» schliessen» writes the existing «Trupp … nicht eingesetzt» row, one per
+«#2 nicht eingesetzt – weiter» writes the existing «Trupp … nicht eingesetzt» row, one per
 Trupp still angemeldet. «Bestimmen» at the Sicherungstrupp head on an existing Trupp is an
 ordinary edit («Auftrag Sichern»). The Notfall banner's «Sicherungstrupp bestimmen» (2026-10-30)
 can also name a crew that is inside: its own row «Trupp N (…): als Sicherungstrupp bestimmt –
@@ -354,9 +354,8 @@ Karte does). Review item 21b split the two acts (`src/lib/objectDone.ts`):
 - **Audited app-wide after the second staging walk-through (2026-09-25).** Every other template
   that takes something off the picture says «entfernt» too: `atemschutz.logRemoved` «Trupp {name}
   entfernt» (the Trupp leaves the board; the Rapport already said «Von Tafel entfernt»),
-  `whiteboard.trailCleared` «{name}: Spur entfernt», `whiteboard.floorRemoved` «Geschoss
-  entfernt» (the ↶ label) plus the storey removal's own new row `floorRemovedLog` /
-  `floorRemovedLogMarks`; and the buttons and confirms before them («Spur entfernen», «Marker und
+  `whiteboard.trailCleared` «{name}: Spur entfernt», the storey removal's own row
+  `floorRemovedLog` / `floorRemovedLogMarks` (also its ↶ label); and the buttons and confirms before them («Spur entfernen», «Marker und
   Spur entfernen», «Geschoss entfernen», «… entfernt oder gekürzt»). Kept on «gelöscht»: records
   that are not on the picture – a Verlauf Eintrag, a Schicht, an Anwesenheits-Zeit, a Mittel
   line, a saved Ansicht, an Übung. `config/copy/removalWords.test.ts` pins the picture's set.
@@ -434,7 +433,8 @@ taken back. Two causes, both closed:
 
 ## What a Verlauf row can carry since 17.08.
 
-The row is no longer just text and a timestamp. Four properties have been added, and all four
+The row is no longer just text and a timestamp. Four properties have been added (the
+Zeitkorrektur and the Gerät on 25.11.2026), and all of them
 are **properties of an entry**, not row kinds of their own – which is why they fit existing
 incidents without a migration:
 
@@ -443,7 +443,9 @@ incidents without a migration:
 | **Pendenz** (open ring) | the row is not done; its own thread of **Meldungen** | at the top of the Verlauf, urgent first; on the Rapport as «Aufträge / Pendenzen» with «offen» |
 | **Fälligkeit** (reminder) | Wiedervorlage with **day** and time; a moment in the past is rejected | clock in the meta row; on the Rapport «fällig HH:MM» |
 | **Korrektur** | a typed row was rewritten; both wordings stay in the record and in the hash chain | «korrigiert HH:MM»; on the Rapport additionally «ursprünglich: ‹…›» |
+| **Zeitkorrektur** (25.11.2026, UX pick B2·6) | a typed row's event happened at another time; an `atEdit` patch, the written `at` stays in the record and the hash chain | the row sorts and prints at the corrected time; «Zeit korrigiert HH:MM · erfasst HH:MM» under it, on screen and on paper |
 | **Transcript sections** | the words of a voice memo, each with an offset into the recording | subtitle lines under the row, same on paper |
+| **Gerät** (25.11.2026, UX pick B3·47) | the name of the device that wrote the row («Tablet 2», `lib/deviceName`), stamped at append; self-declared, absent on older rows | «auf Tablet 2» under the row, beside its other footnotes (owner note on the sign-off, 25.11.2026) – only on the first row of a run, like the print: where the row shown above has another device or none, after search and filter (`lib/verlauf` · `deviceRunStarts`, morning round 26.11.2026); always in its detail line; on paper under the time, where it changes |
 
 ⚠️ **Only what a human typed is correctable** – composer entries, Meldungen,
 Nachdokumentation. **Never** what the app wrote about an action: «Trupp 2 eingerückt»
@@ -487,9 +489,13 @@ lands.
   (`src/lib/captureClient.ts`), which appends a row after the accepted workspace write –
   with «(QR)», because the legal document has to state that no signed-in person is behind it.
   Best effort: the state is already saved, and a poster is a phone at the station door – a
-  failed journal write must not make the tap fail, but it is logged loudly.
-- **Rapport details and partner organisations write a row** – one per save, naming
-  *which* fields changed (`changedReportMetaFields`, `src/lib/report.ts`).
+  failed journal write must not make the tap fail, but it is logged loudly. A save that changed
+  nothing (the tablet removed the person whose times the poster edits) writes no row (25.11.2026).
+- **Rapport details and partner organisations write the tablet's rows** – the scalar fields in
+  one row, each structured statement («Partnerorganisation Polizei ergänzt») in its own, each
+  with «(QR)» (`changedReportMetaLines`, `src/lib/report.ts`). Until 25.11.2026 the poster kept
+  its own copy of that rule, and it drifted: a Polizei tick wrote «Rapportangaben geändert (QR):
+  Partnerorganisationen».
 
 ⚠️ **Superseded 2026-08-28 (commit `99c4348`):** this section used to also list the Atemschutz
 safety values (contact interval, grace period, default Funkkanal) writing a row with old and

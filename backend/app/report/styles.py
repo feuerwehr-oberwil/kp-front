@@ -30,6 +30,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from .. import image_safety
 from .labels import _TIME_STUB
 from .schema import SignatureStrokesIn
 
@@ -367,7 +368,7 @@ def safe_markup(markup: str | None) -> str:
         f.feed(markup)
         f.close()
         return f.result()
-    except Exception:  # noqa: BLE001 — a malformed row must not cost the whole Rapport
+    except Exception:  # a malformed row must not cost the whole Rapport
         logger.warning("Journal-Markup unlesbar — die Zeile wird als reiner Text gedruckt", exc_info=True)
         return _esc(re.sub(r"<[^>]*>", "", markup))
 
@@ -741,7 +742,7 @@ def _logo_flowable(data: bytes | None) -> Image | None:
             b = io.BytesIO()
             img.save(b, "PNG")
             data = b.getvalue()
-        except Exception:  # noqa: BLE001 — a logo never fails a rapport
+        except Exception:  # a logo never fails a rapport
             logger.warning("Logo konnte nicht gerendert werden — Rapport wird ohne Logo gedruckt.", exc_info=True)
             return None
     out = _fit_image(data, _LOGO_MAX_W, _LOGO_H)
@@ -786,20 +787,84 @@ def _exif_upright(data: bytes) -> bytes:
         return data
 
 
+#: The long edge a picture over the full-decode limit is printed at – well above the 2200 px the
+#: app uploads and above what 180 mm of paper shows.
+_PRINT_EDGE = 4096
+
+
+def _bounded(data: bytes) -> bytes | None:
+    """``data`` as it is, or a JPEG over `image_safety.MAX_PIXELS` reduced to `_PRINT_EDGE` and
+    turned upright; None for a format outside `image_safety.OPEN_FORMATS` or a picture over its
+    limit (any non-JPEG over the full-decode limit). ReportLab opens what it is given with every
+    Pillow plugin and decodes it in full, so it gets only a known format up to the full-decode
+    limit – a camera photo up to 64 MP prints exactly as it always did."""
+    head = image_safety.header(data)
+    if head is None:
+        logger.warning("report: a picture is not JPEG, PNG, WebP or GIF and is left out")
+        return None
+    fmt, width, height = head
+    if width * height <= image_safety.MAX_PIXELS:
+        return data
+    if fmt not in image_safety.JPEG_FORMATS:  # only a JPEG decodes reduced
+        logger.warning("report: a %s of %d × %d px is over the pixel limit and is left out", fmt, width, height)
+        return None
+    buf = io.BytesIO()
+    try:
+        im = image_safety.upright_thumbnail(data, _PRINT_EDGE)
+        im.convert("RGB").save(buf, format="JPEG", quality=_UPRIGHT_QUALITY, optimize=True)
+    except Exception:
+        logger.warning("report: a picture is over the pixel limit and is left out", exc_info=True)
+        return None
+    return buf.getvalue()
+
+
 def _fit_image(data: bytes | None, max_w: float, max_h: float) -> Image | None:
     if not data:
+        return None
+    data = _bounded(data)
+    if data is None:
         return None
     data = _exif_upright(data)
     try:
         iw, ih = ImageReader(io.BytesIO(data)).getSize()
-    except Exception:  # noqa: BLE001 — unreadable image → no image, never a failed rapport
+    except Exception:  # unreadable image → no image, never a failed rapport
         # …but never a silent one: a photo missing from a signed Rapport has to be explainable.
         logger.warning("report: a picture could not be decoded and is left out", exc_info=True)
         return None
     if iw <= 0 or ih <= 0:
         return None
     scale = min(max_w / iw, max_h / ih)
-    return Image(io.BytesIO(data), width=iw * scale, height=ih * scale)
+    return _Picture(data, width=iw * scale, height=ih * scale)
+
+
+class _Picture(Image):
+    """A placed picture that holds a decoder only while it is drawn.
+
+    `canvas.drawImage` decodes every placed picture in full to name it in the PDF (it hashes the
+    RGB data, also for a JPEG it then embeds as it is), and the reader keeps that raster until the
+    whole document is built: six Beilagen of a 50 MP photo held 2.2 GB. A WebP's reader holds its
+    decoder's full canvases from the moment it opens. So the reader `Image` opens to measure is
+    released at once, `Image` opens a new one from the bytes for the draw, and that one is
+    released after it – the PDF stays the same, and the peak is one picture instead of the sum."""
+
+    def __init__(self, data: bytes, width: float, height: float) -> None:
+        super().__init__(io.BytesIO(data), width=width, height=height)
+        self._source = data
+        self._release()
+
+    def draw(self) -> None:
+        super().draw()
+        self._release()
+
+    def _release(self) -> None:
+        """Empty the open reader and hand `Image` the bytes to open the next one from (its own
+        fields `_img` and `_file`, which only `Image` reads – hence through `__dict__`)."""
+        reader = self.__dict__.pop("_img", None)
+        # ⚠️ Emptied, not only dropped: a reader refers to itself (`jpeg_fh`), so a dropped one
+        # waits for the cyclic GC – with its raster – and that rarely runs during a build.
+        if reader is not None:
+            reader.__dict__.clear()
+        self.__dict__["_file"] = io.BytesIO(self._source)
 
 
 # --- the numbered legend under a picture ---------------------------------------------------
@@ -809,10 +874,49 @@ def _fit_image(data: bytes | None, max_w: float, max_h: float) -> Image | None:
 # from one sheet to the next reads the same thing the same way.
 
 
-def _legend_height(lines: list[str]) -> float:
+#: the number column and the gap between the two columns of `_legend_table`
+_LEGEND_NUM_W, _LEGEND_COL_GAP = 7 * mm, 6 * mm
+
+
+def _legend_text_w(width: float) -> float:
+    """The width one legend text cell wraps to – shared by the table and its measure."""
+    return (width - _LEGEND_COL_GAP) / 2 - _LEGEND_NUM_W
+
+
+def _caption_extra(caption: str, width: float, st: dict[str, ParagraphStyle]) -> float:
+    """The height a figure page's caption wraps to beyond its first line. The room a figure page
+    holds above its picture fits ONE caption line, so the caller takes every further line off the
+    picture – or the legend's last rows land on a sheet of their own. One line (or a blank caption,
+    which wraps to none) returns 0.0."""
+    one_line = Paragraph("x", st["muted"]).wrap(width, 1e6)[1]
+    return max(0.0, Paragraph(_esc(caption), st["muted"]).wrap(width, 1e6)[1] - one_line)
+
+
+def _legend_height(lines: list[str], width: float, room: float, st: dict[str, ParagraphStyle]) -> float:
     """The room a legend claims BELOW its picture, so the picture is sized to what is left over
-    instead of pushing the block onto a second sheet. Two columns, hence half the rows."""
-    return (5 * mm + ((len(lines) + 1) // 2) * 4.6 * mm) if lines else 0.0
+    instead of pushing the block onto a second sheet. Two columns, hence half the rows.
+
+    A row whose longer text wraps adds the extra lines it wraps to, measured the way
+    `_legend_table` lays them out: four long symbol captions once pushed their last rows onto a
+    sheet of their own. A legend with no wrapping row claims exactly what it always did.
+
+    `room` is the height picture and legend share. A legend with wrapping rows claims at most
+    three quarters of it: a dense legend of long captions would otherwise leave the picture no
+    height at all. The picture keeps a quarter, and the rest of such a legend continues on the
+    next sheet.
+    """
+    if not lines:
+        return 0.0
+    text_w = _legend_text_w(width)
+    one_line = Paragraph("x", st["cell"]).wrap(text_w, 1e6)[1]
+    half = (len(lines) + 1) // 2
+    # row i holds lines i and i + half (`_legend_table`)
+    extra = sum(
+        max(0.0, max(Paragraph(_esc_sub(t), st["cell"]).wrap(text_w, 1e6)[1] for t in lines[i::half]) - one_line)
+        for i in range(half)
+    )
+    base = 5 * mm + half * 4.6 * mm
+    return min(base + extra, room * 3 / 4) if extra else base
 
 
 def _legend_table(lines: list[str], width: float, st: dict[str, ParagraphStyle]) -> Table:
@@ -828,8 +932,7 @@ def _legend_table(lines: list[str], width: float, st: dict[str, ParagraphStyle])
     """
     half = (len(lines) + 1) // 2
     left, right = lines[:half], lines[half:]
-    num_w, col_gap = 7 * mm, 6 * mm
-    text_w = (width - col_gap) / 2 - num_w
+    num_w, text_w = _LEGEND_NUM_W, _legend_text_w(width)
     rows = [
         [
             Paragraph(f"<b>{i + 1}</b>", st["cell"]),

@@ -3,6 +3,7 @@
 // hook lives in useIncidentWatch.ts.
 
 import type { IncidentMeta } from './incidents'
+import type { TimelineEvent } from '../types'
 import { isLooping, readCrash, type CrashRecord } from './crashLoop'
 
 // Everything that is not human-created counts as alarm-created: 'divera' (taken OR
@@ -17,6 +18,19 @@ const ts = (iso: string): number => {
   const n = new Date(iso).getTime()
   return Number.isFinite(n) ? n : 0
 }
+
+/** The sender slug of a KP Rück hand-over (KP Rück's backend/app/services/kp_front_handoff.py · SOURCE). */
+const HANDOVER_SOURCE = 'kp-rueck'
+
+/**
+ * When an Einsatz became NEWS on this deployment — what every freshness window and «newest» rule
+ * below compares. The alarm time (`started_at`) for everything but a KP Rück hand-over, which
+ * carries the CARD's creation as its start: a card created four hours ago and handed over now is
+ * new here, and the windows read it as stale — no banner, no intake review (Astra hunt
+ * kp-front-X1, 12.12.2026). For a hand-over it is our receipt (`created_at`); the Rapport keeps
+ * the alarm time.
+ */
+const newsAt = (i: IncidentMeta): number => ts(i.source === HANDOVER_SOURCE ? i.created_at : i.started_at)
 
 /**
  * Cold-start incident selection. The remembered incident normally wins, but a NEWER
@@ -55,17 +69,17 @@ export function pickBootIncident(
   const saved = savedId ? open.find((i) => i.id === savedId) : undefined
   const newestAlarm = open
     .filter(isAlarmCreated)
-    .reduce<IncidentMeta | undefined>((best, i) => (!best || ts(i.started_at) > ts(best.started_at) ? i : best), undefined)
+    .reduce<IncidentMeta | undefined>((best, i) => (!best || newsAt(i) > newsAt(best) ? i : best), undefined)
   if (opts.landedAt != null && !saved) {
     const fresh = newestAlarm != null
-      && opts.now - ts(newestAlarm.started_at) < INCIDENT_ALERT_MAX_AGE_MS
-      && ts(newestAlarm.started_at) > opts.landedAt
+      && opts.now - newsAt(newestAlarm) < INCIDENT_ALERT_MAX_AGE_MS
+      && newsAt(newestAlarm) > opts.landedAt
     return fresh ? newestAlarm : undefined
   }
   const overrides = newestAlarm != null
-    && opts.now - ts(newestAlarm.started_at) < INCIDENT_ALERT_MAX_AGE_MS
-    && (opts.chosenAt == null || ts(newestAlarm.started_at) > opts.chosenAt)
-    && (!saved || ts(newestAlarm.started_at) > ts(saved.started_at))
+    && opts.now - newsAt(newestAlarm) < INCIDENT_ALERT_MAX_AGE_MS
+    && (opts.chosenAt == null || newsAt(newestAlarm) > opts.chosenAt)
+    && (!saved || newsAt(newestAlarm) > newsAt(saved))
   if (overrides) return newestAlarm
   return saved ?? open[0]
 }
@@ -128,9 +142,9 @@ export function freshAlarmCandidate(
           i.id !== opts.activeId &&
           !opts.baselineIds.has(i.id) &&
           !opts.dismissed.has(i.id) &&
-          opts.now - ts(i.started_at) < INCIDENT_ALERT_MAX_AGE_MS,
+          opts.now - newsAt(i) < INCIDENT_ALERT_MAX_AGE_MS,
       )
-      .reduce<IncidentMeta | null>((best, i) => (!best || ts(i.started_at) > ts(best.started_at) ? i : best), null)
+      .reduce<IncidentMeta | null>((best, i) => (!best || newsAt(i) > newsAt(best) ? i : best), null)
   )
 }
 
@@ -145,6 +159,17 @@ export function sameIncidentList(a: IncidentMeta[] | null, b: IncidentMeta[]): b
     && dueKey(x) === dueKey(b[n]))
 }
 const dueKey = (i: IncidentMeta) => (i.atemschutz_due ?? []).map((t) => `${t.id}:${t.reason}`).join('|')
+
+/** The list as the OPEN Einsatz's workspace sees it (App · useKept): every field of every row,
+ *  except the open Einsatz's own save stamps. Its own saves move its `updated_at`, the 30 s watch
+ *  hands App a new list after every one of them, and nothing in the workspace reads that stamp
+ *  (it reads its row's QR counts, the other rows whole) – a new list then rendered all of it
+ *  (perf sweep 2, KP phone 29.11.2026: ~290 components on the Karte per answer, at CPU ÷4). */
+export function sameForWorkspace(a: IncidentMeta[], b: IncidentMeta[], activeId: string | null): boolean {
+  if (a.length !== b.length) return false
+  const key = (i: IncidentMeta) => JSON.stringify(i.id === activeId ? { ...i, updated_at: null, workspace_rev: null } : i)
+  return a.every((x, n) => x === b[n] || key(x) === key(b[n]))
+}
 
 // Per-device dismissal (same pattern as the Divera pool banner's kp.divera.dismissed):
 // a given incident only nags once on this device, across reloads. Capped so the tiny
@@ -217,7 +242,31 @@ export function needsIntakeReview(
 ): boolean {
   if (!inc || !opts.isEditor || !inc.auto_opened || inc.is_archived) return false
   if (opts.reviewedAt || opts.reviewed.has(inc.id)) return false
-  return opts.now - ts(inc.started_at) < INCIDENT_ALERT_MAX_AGE_MS
+  return opts.now - newsAt(inc) < INCIDENT_ALERT_MAX_AGE_MS
+}
+
+/**
+ * A late «no_fit» took back the pin this app had guessed AFTER the crew confirmed the
+ * Einsatzdaten (backend · Incident.address_pin_removed_at, later than `reviewedAt`, the shared
+ * stamp): the pin they confirmed is gone, so «Einsatzdaten prüfen» stands again and names why
+ * (Sol S6, 13.12.2026). «Passt» moves the stamp past the removal; a pin set by anyone ends it.
+ */
+export function pinTakenBackAfterReview(inc: IncidentMeta, reviewedAt: string | undefined): boolean {
+  const removed = inc.address_pin_removed_at
+  return inc.address_pin === 'no_fit' && inc.lat == null && inc.lng == null && !!removed && !!reviewedAt &&
+    ts(removed) > ts(reviewedAt)
+}
+
+/**
+ * The open Einsatz's meta with a guess removal the list watch brought (backend ·
+ * Incident.address_pin_removed_at), or null when there is none new. The workspace's meta changes
+ * only on open or a correction, so App reflects this one like a correction: the Lage drops the
+ * pin and «Einsatzdaten prüfen» names why (Sol r2, 13.12.2026).
+ */
+export function withPinRemoval(open: IncidentMeta, listed: IncidentMeta): IncidentMeta | null {
+  const removed = listed.address_pin_removed_at
+  if (!removed || removed === open.address_pin_removed_at) return null
+  return { ...open, lat: listed.lat, lng: listed.lng, address_pin: listed.address_pin, address_pin_removed_at: removed }
 }
 
 /** Where «Rückgängig» on a one-tap take returns to: the Einsatz that was open BEFORE the take, if
@@ -226,4 +275,16 @@ export function needsIntakeReview(
  *  09.11.2026, UX.7 — the rule the close flow has had since 25.09.2026). */
 export function undoTakeReturn(open: IncidentMeta[], previousId: string | null): IncidentMeta | null {
   return (previousId && open.find((i) => i.id === previousId)) || null
+}
+
+/**
+ * Has anybody put work into this Einsatz's Verlauf? Every row a person makes carries a `kind`
+ * (Eintrag, Foto, Sprachmemo, Symbol, Trupp …) or an `entryType`; the server's 🔔 rows record a
+ * decision about the alarm (another alarm attached, an «Alarm aktualisiert» taken). The rows that
+ * write themselves – a wind reading, a GPS time, a Präsentation – are none of these. While this is
+ * false, «Rückgängig» on a fresh take may archive the Einsatz without losing anything
+ * (IncidentWorkspace · takeUndoable, App · undoTake).
+ */
+export function hasCrewRows(rows: readonly TimelineEvent[]): boolean {
+  return rows.some((r) => r.kind != null || r.entryType != null || r.icon === 'bell')
 }

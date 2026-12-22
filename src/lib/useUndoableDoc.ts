@@ -14,10 +14,21 @@ export interface UndoableDoc<D> {
   setDocRaw: Dispatch<SetStateAction<D>>
   /** checkpoint the current doc, then apply the update — one undo step (no-op if readOnly) */
   commit: (updater: (d: D) => D) => void
-  /** snapshot once at the start of a drag/transform gesture (silent setDocRaw during the move) */
-  beginDrag: () => void
-  /** fold the whole gesture into a single undo step on release */
-  endDrag: () => void
+  /** snapshot once at the start of a drag/transform gesture (silent setDocRaw during the move).
+   *  Answers the gesture's token, for a caller that ends it with `endDrag(token)` / `dropDrag`. */
+  beginDrag: () => number
+  /** fold the whole gesture into a single undo step on release; answers whether a step was laid.
+   *  With its `token` it ends only THAT gesture – a newer one that took the slot is left alone –
+   *  and lays NO step when a ↶ / ↷ ran while it was open: the history already holds the truth,
+   *  and a step from the old snapshot would undo the ↶'s work on ↶ and clear ↷ (a Notiz typed
+   *  through a ↶, IncidentWorkspace · noteTextEnd). */
+  endDrag: (token?: number) => boolean
+  /** end gesture `token` with NO step, if it is still the open one – a Notiz a ↶ or another
+   *  device took away while it was typed */
+  dropDrag: (token: number) => void
+  /** gesture `token` is still the open one, and a ↶ / ↷ ran while it was open – its snapshot is
+   *  stale, so a caller still writing (a Notiz typed on after a ↶) begins a fresh one */
+  steppedOver: (token: number) => boolean
   /** is a `beginDrag` gesture open right now (read live, not a render snapshot) */
   dragging: () => boolean
   /** step back one checkpoint; returns true if the doc changed (so the caller can log it).
@@ -51,14 +62,16 @@ export interface UndoableDoc<D> {
 
 /**
  * `onCheckpoint` is told every time a step is actually laid down – a `commit`, or a gesture folded
- * by `endDrag` – with the step's id. It exists so the ONE global timeline (`lib/undoTimeline`) can
+ * by `endDrag` – with the step's id and the document before and after it (the after is the live
+ * document at that moment; a `checkpoint` caller may not have written yet, so it can equal the
+ * before). The two states are what lets the ↶ name a step its writer left unnamed (lib/undoStepWords). It exists so the ONE global timeline (`lib/undoTimeline`) can
  * record that the Karte moved, in the same chronology as everything else; the document's own stack
  * keeps working exactly as before and stays the thing that answers `undo()`.
  *
  * `shape` says how the document is made of records (lib/undoKeys). With it, a remote merge keeps
  * the steps it did not invalidate (`rebase`); without it, a merge drops the history.
  */
-export function useUndoableDoc<D>(init: D, readOnly: boolean, onCheckpoint?: (step: string) => void, shape?: RecordShape<D>): UndoableDoc<D> {
+export function useUndoableDoc<D>(init: D, readOnly: boolean, onCheckpoint?: (step: string, before: D, after: D) => void, shape?: RecordShape<D>): UndoableDoc<D> {
   const [doc, setDoc] = useState<D>(init)
   // ⚠️ The live value, advanced synchronously by every write below — `doc` (state) is a
   // per-render snapshot and only feeds renders. Reading the snapshot in commit() meant two
@@ -101,21 +114,29 @@ export function useUndoableDoc<D>(init: D, readOnly: boolean, onCheckpoint?: (st
     const snap = docRef.current
     const id = lay(snap)
     setDocRaw(updater(snap))
-    onCheckpoint?.(id)
+    onCheckpoint?.(id, snap, docRef.current)
   }
-  const beginDrag = () => { dragSnap.current = docRef.current }
-  const endDrag = () => {
+  // the open gesture's token, and whether a ↶ / ↷ ran while it was open (see endDrag)
+  const dragToken = useRef(0)
+  const dragStepped = useRef(false)
+  const beginDrag = () => { dragSnap.current = docRef.current; dragStepped.current = false; return ++dragToken.current }
+  const endDrag = (token?: number): boolean => {
+    if (token !== undefined && token !== dragToken.current) return false
     const snap = dragSnap.current
     dragSnap.current = null
-    if (!snap || readOnly) return
+    if (!snap || readOnly || (token !== undefined && dragStepped.current)) return false
     const id = lay(snap) // ⚠️ not inside `onCheckpoint?.(…)`: an absent callback skips its arguments
-    onCheckpoint?.(id)
+    onCheckpoint?.(id, snap, docRef.current)
+    return true
   }
+  const dropDrag = (token: number) => { if (token === dragToken.current) dragSnap.current = null }
+  const steppedOver = (token: number) => token === dragToken.current && dragSnap.current !== null && dragStepped.current
   const undo = (expect?: string): boolean => {
     const top = past.current[past.current.length - 1]
     if (readOnly || !top || (expect !== undefined && top.id !== expect)) return false
     past.current = past.current.slice(0, -1)
     future.current = [{ id: top.id, snap: docRef.current }, ...future.current]
+    dragStepped.current = true
     setDocRaw(top.snap); bump()
     return true
   }
@@ -124,6 +145,7 @@ export function useUndoableDoc<D>(init: D, readOnly: boolean, onCheckpoint?: (st
     if (readOnly || !next || (expect !== undefined && next.id !== expect)) return false
     future.current = future.current.slice(1)
     past.current = [...past.current, { id: next.id, snap: docRef.current }]
+    dragStepped.current = true
     setDocRaw(next.snap); bump()
     return true
   }
@@ -153,12 +175,12 @@ export function useUndoableDoc<D>(init: D, readOnly: boolean, onCheckpoint?: (st
   const checkpoint = (snapshot: D): string | null => {
     if (readOnly) return null
     const id = lay(snapshot)
-    onCheckpoint?.(id)
+    onCheckpoint?.(id, snapshot, docRef.current)
     return id
   }
 
   return {
-    doc, current: () => docRef.current, setDocRaw, commit, beginDrag, endDrag, dragging: () => dragSnap.current !== null,
+    doc, current: () => docRef.current, setDocRaw, commit, beginDrag, endDrag, dropDrag, steppedOver, dragging: () => dragSnap.current !== null,
     undo, redo, canUndo: depth.past > 0, canRedo: depth.future > 0, replace, rebase, stepKeys, checkpoint,
   }
 }

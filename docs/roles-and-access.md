@@ -101,7 +101,9 @@ wording unchanged.
   and the device's own «Abmelden» **does** clear the link cookie — headerless requests (typed
   address, `<img>`, service worker) answer as the link guest otherwise. That «Abmelden» **always
   confirms** (23.09.2026, `lib/logoutConfirm`), in one card that adds the offline and the
-  unsent-entries cost when there is one.
+  unsent-entries cost when there is one. It also drops this browser's push registration
+  (`lib/push` · `forgetPushRegistration`, beside the logout POST) without an opt-out, so the next
+  sign-in registers again; a first registration still running at the sign-out can survive it.
 - **Alerts and requests per session** (RBAC audit, 22.10.2026). A due Wiedervorlage rings – tone
   and OS notification – only for the sessions that can tick it off, `editor` and `el`
   (`RemindersHost · alert`); a viewer or a link shows the due row silently and its Pendenzen ring
@@ -165,15 +167,25 @@ their offline copy already lives in IndexedDB (`lib/api/stationReference`).
   `atemschutz-fix`, the Erfassungs-Poster's `capture`, everyone else's none – a client-sent `via`
   is dropped. A link or the poster may `patchOf` (retract, reword) only a row of its own channel;
   the poster writes no `kind` at all.
-- **`GET /api/config`**: `alarms.webhooks` and `sharepoint.sources` reach an admin session only;
-  `objectVisits.destinations` every PIN session, no anonymous caller, no link
+- **`GET /api/config`**: a caller without a session gets a fixed allow-list – the branding, the
+  demo switch and the Microsoft-login switch (`api/config · PUBLIC_PARTS`); a part added later is
+  withheld until it is listed. The Erfassungs-Poster reads its own parts with its token
+  (`GET /api/capture/config`). With a session: `alarms.webhooks` and `sharepoint.sources` reach
+  an admin session only; `objectVisits.destinations` every PIN session, no link
   (CONFIGURATION.md §1a).
 - **A role change ends the account's sessions** (`revoke_sessions`, like a PIN reset): a device
   learns its role at sign-in. The last active editor cannot be demoted to `el` or `viewer`.
+- **A route without an auth dependency is on a list.** `backend/tests/test_route_auth.py` walks
+  every mounted route and fails when one has none of the auth dependencies and is not on its
+  `PUBLIC` list, where each open route stands with its reason (the login door, the probes, the
+  machines that check their own secret in the handler). Opening a route is an edit there.
 - **A viewer's Rapport-PDF embeds its own Einsatz's media only** – the window applies to what
   the composer opens, not just to `GET /api/media`.
 - **The el reads «Anrückend»** (`GET /divera/responses`, `CurrentRecordWriter`): it marks
-  attendance like an editor. The rest of `/api/divera` stays editor-only.
+  attendance like an editor. The rest of `/api/divera` stays editor-only, with two exceptions:
+  `POST /divera/pool/refresh` also takes the deployment admin (`EditorOrAdmin` – the
+  «Aktualisieren» in /admin → Alarmierung), and `POST /divera/webhook` takes no session at all
+  but its own webhook secret.
 - **Who a push wakes** (owner's pick): the Atemschutz alarms go to every subscribed browser;
   «Neuer Einsatz» only to `editor` accounts, «Erinnerung fällig» to `editor` and `el`
   (`push.py · role_recipients`, read when the push leaves). A viewer tablet, and a kiosk

@@ -18,7 +18,7 @@ import contextlib
 import io
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import anyio
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Response, status
@@ -26,13 +26,13 @@ from pydantic import BaseModel
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..alarms import get_config_model
 from ..auth.dependencies import CurrentUser
 from ..auth.secret_token import SecretGate
 from ..auth.viewer_scope import is_viewer
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import execute_dml, get_db
+from ..deployment_config import read_config
 from ..incident_archive import keep_report_safely
 from ..models import Incident, PrintJob
 from ..report import ReportPayload
@@ -176,14 +176,14 @@ def reverse_pdf_pages(pdf: bytes) -> bytes:
                     out.close()
             finally:
                 src.close()
-    except Exception:  # noqa: BLE001 — see the docstring: never lose the print over the order
+    except Exception:  # see the docstring: never lose the print over the order
         logger.warning("Reversing the Rapport pages failed; printing in reading order", exc_info=True)
         return pdf
 
 
 async def wants_reverse_order(db: AsyncSession) -> bool:
     """Station setting `report.reversePrintOrder` (default on) — see the schema for why."""
-    report = (await get_config_model(db)).report
+    report = (await read_config(db)).report
     return bool(report is None or report.reversePrintOrder)
 
 
@@ -421,6 +421,29 @@ async def _try_claim(db: AsyncSession) -> dict | None:
     return None
 
 
+#: How long a claimed job may stay without a report. The agent waits up to 30 min for a printer that
+#: is off (its `cups_timeout_sec`), after a download of at most 2 min, and then reports either way.
+PRINT_REPORT_TIMEOUT = timedelta(minutes=35)
+
+
+async def fail_lost_print_jobs(db: AsyncSession) -> int:
+    """End the claimed jobs whose agent never reported (it died, or its report got lost). Failed,
+    never queued again: the paper may have come out, and a second Rapport in the tray is worse
+    than a look at the printer. Returns the number of jobs ended (scheduler · _print_jobs_sweep)."""
+    now = datetime.now(UTC)
+    res = await execute_dml(
+        db,
+        update(PrintJob)
+        .where(PrintJob.status == "printing", PrintJob.claimed_at < now - PRINT_REPORT_TIMEOUT)
+        .values(
+            status="failed",
+            error="Druck-Agent hat sich nicht mehr gemeldet – am Drucker nachsehen, ob das Papier da ist",
+            finished_at=now,
+        ),
+    )
+    return res.rowcount
+
+
 @router.post("/print-agent/claim")
 async def agent_claim(
     x_print_agent_secret: str | None = Header(default=None),
@@ -479,13 +502,16 @@ async def agent_job_status(
     _mark_seen()
     if body.status not in {"done", "failed"}:
         raise HTTPException(status_code=422, detail="status muss 'done' oder 'failed' sein")
-    job = (await db.execute(select(PrintJob).where(PrintJob.id == job_id))).scalar_one_or_none()
-    if job is None:
-        raise HTTPException(status_code=404, detail="Druckauftrag nicht gefunden")
-    if job.status != "printing":
-        raise HTTPException(status_code=409, detail=f"Druckauftrag ist '{job.status}', nicht 'printing'")
-    job.status = body.status
-    job.error = (body.error or "").strip()[:2000] or None
-    job.finished_at = datetime.now(UTC)
-    await db.flush()
-    return {"job_id": str(job.id), "status": job.status}
+    # one conditional write, so a report and the sweep (fail_lost_print_jobs) cannot both end the job
+    ended = await execute_dml(
+        db,
+        update(PrintJob)
+        .where(PrintJob.id == job_id, PrintJob.status == "printing")
+        .values(status=body.status, error=(body.error or "").strip()[:2000] or None, finished_at=datetime.now(UTC)),
+    )
+    if not ended.rowcount:
+        current = (await db.execute(select(PrintJob.status).where(PrintJob.id == job_id))).scalar_one_or_none()
+        if current is None:
+            raise HTTPException(status_code=404, detail="Druckauftrag nicht gefunden")
+        raise HTTPException(status_code=409, detail=f"Druckauftrag ist '{current}', nicht 'printing'")
+    return {"job_id": str(job_id), "status": body.status}

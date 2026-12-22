@@ -9,11 +9,12 @@ type Keys =
   | 'exerciseInitial' | 'keepPlacing' | 'delete' | 'remove' | 'undo' | 'redo' | 'undoNamed'
   | 'redoNamed' | 'undoLost' | 'removedToast' | 'undoDomains' | 'undoSurfaces' | 'undoTopDropped'
   | 'undoDroppedWhat' | 'play' | 'clear' | 'clearSearch' | 'noHits' | 'keepPlacingShort' | 'filterNoHits'
-  | 'filterStrip'
+  | 'filterStrip' | 'undoStep'
+  | 'filterStrip' | 'timeOfDay' | 'roles'
 
 export const commonCopy: Localizable<Pick<Copy, Keys>> = {
   baseMap: 'Base map',
-  floor: { eg: 'GF', og: '{n}F', ug: 'B{n}' },
+  floor: { eg: 'GF', og: '{n}F', ug: 'B{n}', ogShort: 'Up', ugShort: 'Down' },
   hoseHint: '~{n} hose lengths',
   symbolSearchPlaceholder: 'Search tactical symbol …',
   closeDialog: 'Close',
@@ -68,4 +69,13 @@ export const commonCopy: Localizable<Pick<Copy, Keys>> = {
     count: '{n} of {m}',
     showAll: 'Show all',
   },
+  undoStep: {
+    placed: '{name} placed',
+    removed: '{name} removed',
+    moved: '{name} moved',
+    changed: '{name} changed',
+    saved: 'saved',
+  },
+  timeOfDay: '{time}',
+  roles: { viewer: 'Viewer', editor: 'Editor', el: 'Incident commander' },
 }

@@ -6,12 +6,22 @@
  *   the board or a list underneath, so it cannot place, select or deselect anything (CONT.1). The
  *   Base UI `Menu` and `Popover` get the same from their modal backdrop; a hand-rolled container
  *   gets it here (`useLayer`).
+ * - **…except on a «Bedienleiste»** (`BARS`: the rails, the tool bar, the head) for a layer that
+ *   opts in with `throughBars` – the Gebäude-Karte (owner pick UX journeys M·2, 25.11.2026; it
+ *   narrows call 2 of 17.11.2026). A tap there closes the layer AND does what it says: a rail tile
+ *   has nothing under it to protect, and a button that does nothing on the first tap reads as a
+ *   frozen app at 3am. A tap on the map beside the layer still only closes it.
  * - **One Esc closes one thing.** The key is taken in the CAPTURE phase on `window` and stopped, so
  *   no surface ladder (Lage, Plan, Karte) peels a second layer with the same press (CONT.2). A
  *   field keeps its own Esc (it leaves the field first), a dialog or menu with the focus keeps its.
  * - **The native back closes the top layer** (Android's back, the iOS edge swipe), one per press;
  *   with nothing open it does what it did before (CONT.4, `useBackLayer`). Every primitive – Sheet,
- *   Overlay, ConfirmCard, Menu, Popover – and every `useLayer` container registers.
+ *   Overlay, ConfirmCard, Menu, Popover – and every `useLayer` container registers; so do the
+ *   hand-rolled things that close on Esc by themselves and stand on a surface that never changes
+ *   its address while they are open (UX pattern sweep 29.11.2026: the `.ctx` editors, the Passung
+ *   dock, the time wheel, the dock ⓘ), each with the very close its Esc
+ *   runs – back = Esc. ⚠️ A layer over a surface that REPLACES its address (the Karte's `?objekt=`)
+ *   or pushes a page while it is open (the admin) leaves its entry behind on this model.
  * - **Focus goes back to the opener** when a hand-rolled layer closes with the focus inside it, so
  *   the next key press after Esc lands somewhere (CONT.8).
  *
@@ -71,6 +81,14 @@ function onPop(e: PopStateEvent): void {
 }
 // after objectVisits/route's own listener (imported above), which turns a FORWARD step around first
 if (typeof window !== 'undefined') window.addEventListener('popstate', onPop)
+
+/**
+ * Is a layer open right now – a sheet, the composer, a dialog, a confirm, a menu, a popover, a
+ * hand-rolled container? Every one of them joins the back stack while it is open.
+ */
+export function layerOpen(): boolean {
+  return backStack.length > 0
+}
 
 /** Test seam – the stack is module state. */
 export function resetBackLayers(): void {
@@ -151,6 +169,9 @@ export function swallowGesture(down: PointerEvent): void {
 const ABOVE = '[role="dialog"], [role="alertdialog"], [role="menu"], [data-base-ui-inert], .ui-backdrop, .help-scrim, .confirm-backdrop, .toaster'
 /** Where the focus says somebody else owns Escape: a dialog, a menu. */
 const KEY_OWNER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+/** The «Bedienleisten» a `throughBars` layer lets a tap reach (owner pick M·2, 25.11.2026): the
+ *  surface rail (`.navrail`), the tool rail and the Plan's tools (`.vrail`), the head (`.topbar`). */
+const BARS = '.navrail, .vrail, .topbar'
 
 type HandLayer = { inside: (t: Node) => boolean }
 const handStack: HandLayer[] = []
@@ -168,13 +189,18 @@ export interface LayerOptions {
   returnFocus?: RefObject<HTMLElement | null>
   /** A sheet opened FROM this layer holds the screen: the layer waits under it, deaf to taps and Esc. */
   suspended?: boolean
-  /** `false`: the container answers Escape itself (ComboMenu: Esc in its search row closes the
-   *  list, it does not merely leave the field). It still counts as the top layer for the others. */
+  /** `false`: the container answers Escape itself (ComboMenu: in its search row the first Esc
+   *  empties a query – SearchField's – and the next closes the list; it never merely leaves the
+   *  field). It still counts as the top layer for the others. */
   escape?: boolean
   /** `false`: no outside-tap rule (a mode, not a container – the armed ✥ ⟳, a fanned pile). */
   outside?: boolean
   /** `false`: the native back leaves it alone (a mode is not a layer the back gesture closes). */
   back?: boolean
+  /** `true`: a tap on a Bedienleiste (`BARS`) closes the layer and is NOT swallowed – the tile
+   *  does what it says in the same tap. Only for a layer none of whose toggles sits on a bar
+   *  (a bar toggle outside `inside` would close the layer and then open it again). */
+  throughBars?: boolean
 }
 
 /**
@@ -189,7 +215,7 @@ export interface LayerOptions {
  * `{ inside: [], outside: false, back: false }`: its Esc is taken first and alone, the selection
  * under it stays.
  */
-export function useLayer({ open, onClose, inside, returnFocus, suspended = false, escape = true, outside = true, back = true }: LayerOptions): void {
+export function useLayer({ open, onClose, inside, returnFocus, suspended = false, escape = true, outside = true, back = true, throughBars = false }: LayerOptions): void {
   const latest = useRef({ onClose, inside, returnFocus })
   useEffect(() => { latest.current = { onClose, inside, returnFocus } })
   useBackLayer(open && back, onClose)
@@ -205,6 +231,8 @@ export function useLayer({ open, onClose, inside, returnFocus, suspended = false
       // ComboMenu's own sheet: a tap on the next field there is «beside» the list)
       const host = t.closest(ABOVE)
       if (host && !inHandLayer(t) && !latest.current.inside.some((r) => !!r.current && host.contains(r.current))) return
+      // a Bedienleiste's tile: close, and let the press go on to the tile
+      if (throughBars && t.closest(BARS)) { latest.current.onClose(); return }
       swallowGesture(e)
       latest.current.onClose()
     }
@@ -228,7 +256,7 @@ export function useLayer({ open, onClose, inside, returnFocus, suspended = false
       const i = handStack.indexOf(layer)
       if (i >= 0) handStack.splice(i, 1)
     }
-  }, [open, suspended, escape, outside])
+  }, [open, suspended, escape, outside, throughBars])
   // closing – or unmounting – with the focus inside (or already dropped to <body>): back to the
   // opener. A LAYOUT effect, so the opener is read before a layer's own effect moves the focus in
   // (Ebenen focuses its first row).
@@ -242,6 +270,34 @@ export function useLayer({ open, onClose, inside, returnFocus, suspended = false
       if (to && to.isConnected && (!now || now === document.body || latest.current.inside.some((r) => r.current?.contains(now)))) to.focus({ preventScroll: true })
     }
   }, [open])
+}
+
+/**
+ * A surface-wide MODE in the Esc ladder – the Wiedergabe («Zurück zu Live»), «Zeigen» (off): Esc
+ * leaves it while `on`. Its turn comes after every layer – it waits while anything is in the back
+ * stack (a sheet, a card, the Passung dock, an open object, a tapped ⓘ: their Esc, or the surface
+ * ladder's, closes them first) – and after every control with an Esc of its own (those stop the
+ * key on its way up); it listens on `document` as the key bubbles, before the surface's ladder
+ * (lib/hotkeyRoute, on `window`). A field, a dialog or a menu with the focus keeps the key, as
+ * everywhere. The native back leaves a mode alone: it is no layer.
+ */
+export function useEscapeMode(on: boolean, leave: () => void): void {
+  const latest = useRef(leave)
+  useEffect(() => { latest.current = leave })
+  useEffect(() => {
+    if (!on) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || layerOpen()) return
+      const t = e.target instanceof Element ? e.target : null
+      if (t && (isTextField(t) || t.closest(KEY_OWNER))) return
+      if (document.querySelector('.confirm-card')) return
+      e.preventDefault()
+      e.stopPropagation()
+      latest.current()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [on])
 }
 
 /** Test seam – the stacks are module state. */

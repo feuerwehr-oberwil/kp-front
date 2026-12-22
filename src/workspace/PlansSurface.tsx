@@ -3,12 +3,15 @@
 // Trupps, the Georeferenz). Split out of IncidentWorkspace (E1, 09.10.2026); mounted only while
 // `mode === 'plans'` — which is why the plan STACKS live in the workspace, not here. The
 // workspace's hooks come in as their own result objects (the store, the object's plans, the
-// georeferenced fits, the map actions, the roster, the Trupp actions).
+// georeferenced fits, the map actions, the roster, the Trupp actions). The Tafel's photo pages
+// (lib/tafelPhoto) get their board half here – the Tafel's sheet, its writer, the sheet switch –
+// beside the Verlauf half the workspace hands in (`tafelPhotos`).
 
 import { type ReactNode, type Dispatch, type SetStateAction, Suspense } from 'react'
 import type { JSX } from 'react/jsx-runtime'
 import { LoadingStatus } from '../components/ShellLoader'
-import type { TafelPagesProps } from '../components/Whiteboard'
+import type { TafelPagesProps, TafelPhotoPort } from '../components/Whiteboard'
+import { TAFEL_ID } from '../lib/boardForm'
 import type { VehicleOverrides } from '../lib/useVehicleLayer'
 import type { TruppFinderDoor } from '../components/WbControls'
 import { appConfig } from '../config/appConfig'
@@ -26,6 +29,7 @@ import type { ObjectStore } from '../lib/useObjectStore'
 import type { useSymbols } from '../lib/useSymbols'
 import type { useTruppActions } from '../lib/useTruppActions'
 import type { PlanScales } from '../lib/workspace'
+import type { PlanScale } from '../lib/planScale'
 import type { PlanDocument, BoardDoc, BuildingDoc, TimelineEvent, Entity, Trupp, CaptionMode } from '../types'
 import { Whiteboard } from './lazySurfaces'
 import type { useGebaeudeActions } from './useGebaeudeActions'
@@ -35,6 +39,7 @@ import type { usePlanStacks } from './usePlanStacks'
 import type { BoardPresentation } from './usePresentation'
 import type { useRosterRoles } from './useRosterRoles'
 import { useZielPick } from '../lib/zielPick'
+import { useMapSuppressedCaptions } from '../lib/mapCaptions'
 
 export interface PlansSurfaceProps {
   mode: WorkspaceMode
@@ -58,7 +63,6 @@ export interface PlansSurfaceProps {
   setPickerOpen: Dispatch<SetStateAction<boolean>>
   symbolScale: Record<SymbolSurface, number>
   symbolCaptions: CaptionMode
-  mapSuppressedCaptions: ReadonlySet<string>
   /** the «Messungen» chip (components/ReadingsChip) for the plan's bottom-left row; null = none */
   readingsChip: ReactNode
   /** the georeferenced sheets and what they project (lib/useGeorefFits) */
@@ -83,7 +87,7 @@ export interface PlansSurfaceProps {
   emit: (op_type: string, payload?: Record<string, unknown>, opts?: { observed?: string }) => void
   /** the Plan's per-document undo stacks and the handles the Whiteboard reports up (workspace/usePlanStacks) */
   planStacks: ReturnType<typeof usePlanStacks>
-  planFocus: { x: number; y: number; floor: number; annoId?: string; twinEntityId?: string; flash?: boolean; scale?: number; span?: { w: number; h: number }; nonce: number } | null
+  planFocus: { x: number; y: number; floor: number; annoId?: string; flash?: boolean; scale?: number; span?: { w: number; h: number }; nonce: number } | null
   /** the Präsentationsmodus on the Plan (workspace/usePresentation · board) */
   presentation?: BoardPresentation
   effTrupps: Trupp[]
@@ -95,9 +99,16 @@ export interface PlansSurfaceProps {
   /** «Im Atemschutz zeigen»: the board, landed on that Trupp's card */
   showTrupp: (truppId: string) => void
   planScale: PlanScales
-  setPlanScale: Dispatch<SetStateAction<PlanScales>>
+  /** open ONE step on the global ↶ timeline over several writes (Whiteboard · historyGroup) */
+  historyGroup: () => () => void
+  /** …the plain one, whose parts keep their own steps (Whiteboard · undoGroup) */
+  undoGroup: () => () => void
+  /** a hand calibration, as one undo step (workspace/planCalibration) */
+  calibratePlan: (planId: string, sc: PlanScale) => () => boolean
   /** the Tafel's pages (workspace/useTafelPages) — absent for a link session */
   tafel: TafelPagesProps | undefined
+  /** the Verlauf half of the Tafel's photo pages (IncidentWorkspace) — absent for a link session */
+  tafelPhotos: Pick<TafelPhotoPort, 'background' | 'take' | 'uploaded'> | undefined
   /** «Trupp finden» on the plan's Trupp dock, the Karte's finder (UX sweep M9) */
   truppFinder: TruppFinderDoor
 }
@@ -105,14 +116,16 @@ export interface PlansSurfaceProps {
 export function PlansSurface({
   mode, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
   linkScoped, activePlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
-  setPickerOpen, symbolScale, symbolCaptions, mapSuppressedCaptions, readingsChip, georefFits, mapActions,
+  setPickerOpen, symbolScale, symbolCaptions, readingsChip, georefFits, mapActions,
   replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, gebaeude, logPlan,
   roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
-  azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, setPlanScale, tafel, truppFinder, presentation,
+  azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan, historyGroup, undoGroup, tafel, tafelPhotos, truppFinder, presentation,
   vehicleOverrides,
 }: PlansSurfaceProps) {
   const { activeObjectName, activeObjectAddress, activeObjectNearby } = objectPlans
-  const { activeLinkedPlan, floorPack, sheetPack, planLive, planPhotos } = georefFits
+  // the captions the Karte's label pass hid – its twins here hide the same ones (lib/mapCaptions)
+  const mapSuppressedCaptions = useMapSuppressedCaptions()
+  const { activeLinkedPlan, floorPack, sheetFloors, planLive, planPhotos } = georefFits
   const { moveLiveOnSheet } = mapActions
   const { board, setBoard } = store
   const zielPick = useZielPick() === 'picking'
@@ -135,6 +148,7 @@ export function PlansSurface({
           // the plan read-only while Verlauf is open (there it's a full-width bottom sheet).
           // …and while the Trupp form's Ziel is picked on it (lib/zielPick): a tap answers, nothing moves
           readOnly={tacticalLocked || (isPhone && journalOpen) || zielPick}
+          locked={tacticalLocked}
           // …but a locked plan still offers the tool that changes nothing (Auswahl; the plan
           // lost Messen 29.08.). Not during replay (the scrubber owns the bottom band) and not
           // behind the phone's Verlauf sheet, which parks the plan entirely.
@@ -186,9 +200,10 @@ export function PlansSurface({
           // «Marker und Spur löschen» on a chip: arm the ghosting to write it already deleted
           onTrailDrop={tacticalLocked ? undefined : armTrailDrop}
           onChange={(next, opts) => { if (tacticalLocked) return; setBoard((b) => ({ ...b, [activePlanId]: next }), opts) }}
+          sheetNow={replayActive ? undefined : () => store.liveViews().board[activePlanId] ?? []}
           building={replayActive ? replayBuilding : building}
           floorPack={floorPack}
-          sheetPack={sheetPack}
+          sheetFloors={sheetFloors}
           // ⚠️ Every writer below that changes the shared blob is wired WITH the lock (RBAC audit
           // 22.10.2026, hardening): the Whiteboard already withholds the doors on a locked plan, but
           // a writer that cannot be reached is the second wall, not the first one's replacement.
@@ -204,7 +219,7 @@ export function PlansSurface({
           sym={sym}
           rosterNames={rosterNames}
           rosterRank={rosterRank}
-          onRosterField={tacticalLocked ? undefined : (symbol, label, key, name) => linkRosterFields({ symbol, label } as Entity, { [key]: name })}
+          onRosterFields={tacticalLocked ? undefined : linkRosterFields}
           // the same two roster read-outs the Lage's symbol panel has shown all along: who that
           // name already is ON the dropdown entry, and the contradiction a filled field carries
           // UNDER it. A plan symbol is not an Entity, so the hint call is fed its parts.
@@ -223,6 +238,7 @@ export function PlansSurface({
           onStepEnd={planStacks.endPlanStep}
           onStepLabel={planStacks.onPlanStepLabel}
           views={planStacks.planViews}
+          measures={planStacks.planMeasures}
           fitRef={planStacks.planFit}
           keysRef={planStacks.planKeys}
           focus={planFocus}
@@ -249,14 +265,25 @@ export function PlansSurface({
           // a Leitung end snapped onto a Trupp's chip IS the Leitung pick (15.09.) — the same
           // call the Karte makes from its own magnet (lib/useMapDrawing · onLineAttached)
           onLineAttached={tacticalLocked ? undefined : (annoId, attachment) => { linkLineToAttachedTrupp(annoId, attachment) }}
+          historyGroup={historyGroup}
+          undoGroup={undoGroup}
           onLineDetached={tacticalLocked ? undefined : (annoId, previous) => { unlinkLineFromDetachedTrupp(annoId, previous) }}
           onLineRenumber={tacticalLocked ? undefined : syncLineNoToTrupp}
           // the plan chip's twin of the map marker's jump — it points at the card too
           onShowTrupp={showTrupp}
           tafel={tafel}
+          // a photo page's sheet writes the Tafel's own pages from here, on the live sheet and with
+          // the lock (the second wall, as `onChange`); during replay it reads the recorded Tafel
+          tafelPhotos={tafelPhotos && {
+            ...tafelPhotos,
+            sheet: (replayActive ? replayBoard : board)?.[TAFEL_ID] ?? [],
+            sheetNow: () => store.liveViews().board[TAFEL_ID] ?? [],
+            write: (fn) => { if (!tacticalLocked) setBoard((b) => ({ ...b, [TAFEL_ID]: fn(b[TAFEL_ID] ?? []) })) },
+            open: setActivePlanId,
+          }}
           truppFinder={truppFinder}
           planScale={planScale}
-          onCalibrate={(planId, sc) => { if (tacticalLocked) return; setPlanScale((m) => { if (!sc) { const { [planId]: _drop, ...rest } = m; return rest } return { ...m, [planId]: sc } }) }}
+          onCalibrate={tacticalLocked ? undefined : calibratePlan}
         /></Suspense>
       ))}
     </>

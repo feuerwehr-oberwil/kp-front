@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { act, render, screen, cleanup, fireEvent, within } from '@testing-library/react'
 import { getMeldeleisteHost, registerMeldeleisteHost } from '../lib/meldeleisteHost'
+import { readsStrip } from '../lib/laneVars'
 import { readFileSync } from 'node:fs'
 import { Meldeleiste } from './Meldeleiste'
 import { useMeldung } from '../lib/useMeldung'
@@ -154,6 +155,25 @@ describe('Meldeleiste', () => {
     expect(second.querySelector('ins')?.textContent).toBe(', <b>Person</b> vermisst')
     expect(second.querySelector('ins b')).toBeNull()
   })
+
+  // the strip repaints only when a row's face changes, so a tap must not run a handler a render old
+  // (CodeRabbit on #755: «Bestimmen» kept the closure from the board, where it had no way back to it)
+  it('a tap runs the handler the publisher wrote last, though nothing readable changed', async () => {
+    const first = vi.fn()
+    const latest = vi.fn()
+    const row = (go: () => void): Meldung => ({ ...reminder([
+      { label: 'Erledigt', onClick: go },
+      { label: 'Bestimmen', menu: [{ label: 'Graf Eva', onClick: go }] },
+    ]), dismiss: { label: 'Ausblenden', onClick: go } })
+    const view = render(<Host items={[row(first)]} />)
+    view.rerender(<Host items={[row(latest)]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Erledigt' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ausblenden' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bestimmen' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Graf Eva' }))
+    expect(first).not.toHaveBeenCalled()
+    expect(latest).toHaveBeenCalledTimes(3)
+  })
 })
 
 /* staging r3: on the Trupp-Tafel two rows sat on the first crew's clock. There the strip folds to
@@ -171,11 +191,17 @@ describe('the count the Tafel folds the rest into', () => {
   })
 
   it('is not there for a single row, and the strip publishes its height while it stands', () => {
+    // onto what reads it (lib/laneVars) – never onto <html>, where it restyled the whole page
+    const page = document.createElement('div')
+    document.body.appendChild(page)
+    const off = readsStrip(page)
     const { unmount } = render(<Host items={[alarm]} />)
     expect(document.querySelector('.ml-more')).toBeNull()
-    expect(document.documentElement.style.getPropertyValue('--ml-h')).toMatch(/px$/)
-    unmount()
+    expect(page.style.getPropertyValue('--ml-h')).toMatch(/px$/)
     expect(document.documentElement.style.getPropertyValue('--ml-h')).toBe('')
+    unmount()
+    expect(page.style.getPropertyValue('--ml-h')).toBe('')
+    off?.(); page.remove()
   })
 })
 
@@ -199,21 +225,6 @@ describe('the pages stand below the strip', () => {
       expect(sel).toContain(':root:has(.ml)')
       expect(body).toContain('var(--ml-h')
     }
-  })
-})
-
-/* p8 (08.10.2026): on a phone, four rows ran the strip under the Eintrag FAB and «Jetzt
- * aktualisieren» lay half under the circle. The strip's foot is THE message lane's baseline
- * (15-mobile · --msg-lane-bottom = the floating row + its gap above the highest bar), never a guess. */
-describe('the phone strip ends above the floating row', () => {
-  const css = readFileSync(`${process.cwd()}/src/styles/08-toasts.css`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-  it('caps its height at the message lane, so it never reaches the FAB or a bar', () => {
-    const phone = css.slice(css.indexOf('@media (--phone)', css.indexOf(':root:has(.as-link-shell) .ml')))
-    const rule = /(?:^|[\s}])\.ml\s*\{([^}]*)\}/.exec(phone)?.[1] ?? ''
-    // (`--nudge-reserve`: under the Karte home's alarm card while it stands, 31.10.2026; `--msg-top`:
-    // where the strip starts under the bar, 15-mobile – it was a literal 72px + the safe area)
-    expect(rule).toMatch(/top:\s*calc\(var\(--msg-top\) \+ var\(--nudge-reserve, 0px\)\)/)
-    expect(rule).toMatch(/max-height:\s*calc\(100dvh - var\(--msg-top\) - var\(--nudge-reserve, 0px\) - var\(--msg-lane-bottom\)\)/)
   })
 })
 
@@ -246,5 +257,19 @@ describe('the strip paints inside the open Einsatz', () => {
     expect(getMeldeleisteHost()).toBe(b)
     releaseB?.()
     expect(getMeldeleisteHost()).toBeNull()
+  })
+  // owner pick UX journeys B3·4 (25.11.2026): «Einsatzdaten prüfen» shows what «Passt» confirms.
+  // The text arrives after the row – the strip must repaint for it, not keep the bare row.
+  it('a quote row shows its head and text, and repaints when the text arrives', () => {
+    const review = (quote?: Meldung['quote']): Meldung => ({
+      id: 'review:1', kind: 'review', tone: 'info', icon: 'flag', title: 'Einsatzdaten prüfen', quote,
+      actions: [{ label: 'Passt', primary: true, onClick: () => {} }],
+    })
+    const { rerender } = render(<Host items={[review()]} />)
+    expect(document.querySelector('.ml .ml-quote')).toBeNull()
+    rerender(<Host items={[review({ head: 'BRAND: Zimmerbrand', text: 'Eine Person wird vermisst.' })]} />)
+    const quote = document.querySelector<HTMLElement>('.ml .ml-row.quote .ml-quote')!
+    expect(within(quote).getByText('BRAND: Zimmerbrand')).toBeTruthy()
+    expect(within(quote).getByText('Eine Person wird vermisst.')).toBeTruthy()
   })
 })

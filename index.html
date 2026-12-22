@@ -21,7 +21,7 @@
          surfaces still follow the root's CSS `color-scheme: only light|dark` (01-tokens.css),
          which overrides this document-level default, so the iOS accessory bar is unaffected. -->
     <meta name="color-scheme" content="light dark" />
-    <meta name="description" content="Operative Lagekarte der Feuerwehr – Einsätze, Pläne, Fahrzeuge." />
+    <meta name="description" content="KP Front ist der digitale Kommandoposten am Einsatzort: Karte, Pläne, Trupps, Verlauf und Rapport – offline-fähig und quelloffen." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <!-- Installed-app feel on iOS/Android: launch standalone with our own home-screen label. -->
@@ -38,7 +38,7 @@
       top cannot be reclaimed. The bar takes its colour from the theme-color meta the boot script
       below keeps in sync with day/night, which is the best available outcome.
     -->
-    <title>KP Front – Lagekarte</title>
+    <title>KP Front</title>
     <!-- Fonts are self-hosted (see src/fonts.css) so they precache for offline cold-start. -->
     <!--
       Colour scheme BEFORE first paint. `html { background: var(--app-bg) }` resolves to the
@@ -74,7 +74,7 @@
       an unstyled flash of raw German text on white.
 
       Same selectors as src/styles/08-toasts.css (.login/.boot-splash/.loading-card/
-      .loading-stuck/.boot-hint) and src/styles/02-base.css (html background) on purpose: once
+      .loading-stuck/.boot-hint) and src/styles/02-base.css (html background, body font) on purpose: once
       the real stylesheet loads it sits AFTER this block in the cascade, so at equal specificity
       it simply wins and takes over — no !important tug-of-war, no double-maintenance beyond
       keeping the two copies' declarations in sync (a pointing comment sits at both). The theme
@@ -113,8 +113,11 @@
       }
       html, body { margin: 0; }
       html { background: var(--app-bg); }
+      /* the fallback face on BODY, where 02-base sets the app's: on `.login` it outlived the real
+         sheet (12-login's .login sets no font) and the real login came up in system-ui */
+      body { font-family: system-ui, sans-serif; }
       .login { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px;
-        background: var(--app-bg); color: var(--ink); font-family: system-ui, sans-serif; }
+        background: var(--app-bg); color: var(--ink); }
       /* Paint immediately so the snail's entrance is visible. It sits OVER #root, where React
          mounts beneath it, until the arrival has finished and the app is on screen
          (lib/snailLaunch · liftBootCover). Same rule in 08-toasts.css. */

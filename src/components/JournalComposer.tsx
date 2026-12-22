@@ -1,8 +1,9 @@
 import { ShellLoader } from './ShellLoader'
 import { Button } from './Button'
 import { Chip } from './Chip'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { pointAtField } from '../lib/pointAtField'
+import { scrollBehavior } from '../lib/reducedMotion'
 import { useIsPhone } from '../lib/useIsPhone'
 import { Icon } from '../lib/icons'
 import { Menu, Overlay } from '../lib/overlays'
@@ -10,7 +11,8 @@ import { appConfig } from '../config/appConfig'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { fillTemplate, fmtFileSize, formatTime, hhmm, pad2, stripUnprintable, formatLocale } from '../lib/format'
 import { toast } from '../lib/ui'
-import { micFailedText } from '../lib/permissionPath'
+import type { MicClip, MicTake } from '../lib/micTake'
+import { useMicTake } from '../lib/useMicTake'
 import { ApiError } from '../lib/api'
 import { forgetLocalThumb, mintLocalThumb, thumbUrl } from '../lib/mediaUrl'
 import { forgetPhotoGeo, photoGeoSettled, rememberPhotoGeo } from '../lib/photoGeo'
@@ -35,7 +37,7 @@ import { TimeField } from './TimeField'
 import { WheelPopover, type WheelValue } from './WheelPicker'
 import { dayRange } from '../lib/zeitplanFormat'
 import { keyboardMargin, useKeyboardInset } from '../lib/useKeyboardInset'
-import { nextCompact } from '../lib/composerFit'
+import { useStableHandlers } from '../lib/useStableHandlers'
 
 // `C` (appConfig.copy.journal) is read at the top of each component below rather than captured
 // here at module-load, so the locale resolved at boot (config/copy) applies.
@@ -49,6 +51,8 @@ const REMIND_DAYS = 7
  *  going out, «EL ← Sanität» is a message coming in, and rewriting the second as the first means
  *  reversing the sentence you just heard. */
 const ARROW = '→'
+/** the tap area every control keeps (docs/ui-conventions.md · touch targets) */
+const HIT_PX = 44
 
 export interface JournalDraft {
   text: string
@@ -62,13 +66,13 @@ export interface JournalDraft {
   /** Beilagen that are neither picture nor recording (PDF, Dokument …). ALREADY server urls —
    *  like the imported memo, a generic file is uploaded during save and never queued offline. */
   files?: { url: string; name: string }[]
-  /** ISO time this entry becomes due — the clock beside the ring. ANY entry can carry one: an
+  /** ISO time this entry becomes due — a reminder row of the «Pendenz» menu. ANY entry can carry one: an
    *  Erinnerung is not a second kind of row, it is an open item that additionally says when it
    *  should come back (see lib/reminders · the dueAt distinction). */
   dueAt?: string
   /** Info · Auftrag · Sofortmassnahme; absent = an ordinary entry */
   entryType?: JournalEntryType
-  /** the ○ switch: this entry stays open until it is ticked off. `urgent` sorts it to the top.
+  /** the «Pendenz» button: this entry stays open until it is ticked off. `urgent` sorts it to the top.
    *  Absent = an ordinary entry that nothing tracks. */
   pendenz?: { urgent: boolean }
   /** this entry is a Meldung ON an existing Pendenz (the composer was opened from its row) */
@@ -94,7 +98,15 @@ type KeptRest = {
   clip: { url: string; secs: number; startedAt: string } | null
   photos: string[]
 }
+/** A recording that still runs (memory only, under `take:<draftKey>`). A sheet that closes over it
+ *  gets the clip a moment later, in the kept draft, and may be open again by then: `show` puts it on
+ *  that sheet too, and a save of it waits for `ended`. `clearAllDrafts` drops the record, so the
+ *  clip never reaches another Einsatz. */
+type RunningTake = { show?: (c: MicClip) => void } & Pick<MicTake, 'ended'>
 const EMPTY_REST: KeptRest = { dueSel: null, openState: 0, entryType: null, clip: null, photos: [] }
+/** the default of every list prop: ONE array, so a render without the prop hands the memo'd menus
+ *  and the useMemo deps the same one, not a new `[]` each time */
+const NONE: never[] = []
 
 /** local YYYY-MM-DD — never `toISOString().slice(0,10)`, which is UTC and jumps a day every
  *  evening west of Greenwich (and every morning east of it). */
@@ -147,7 +159,7 @@ function dayLabel(day: string): string {
 // coordinate, which is the weak version of what the Wiedergabe does — scrub to the moment and
 // the entire picture is the one from back then. The row still records its surface; that is
 // addJournal's business, not this sheet's.
-export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudio, uploadFile, vocab = [], timeline = [], noteOn, onClearNote, openPendenzen = [], onLinkPendenz }: {
+export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudio, uploadFile, vocab = NONE, timeline = NONE, noteOn, onClearNote, openPendenzen = NONE, onLinkPendenz, quietTerms }: {
   onSubmit: (d: JournalDraft) => void
   onClose: () => void
   /** opened from a Pendenz row: everything written here becomes a Meldung ON that item rather
@@ -163,6 +175,9 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   openPendenzen?: Pick<OpenReminder, 'id' | 'text' | 'urgent' | 'createdAt'>[]
   /** attach the entry being written to one of them (the workspace owns `noteOn`) */
   onLinkPendenz?: (p: { id: string; text: string }) => void
+  /** the Trupps in Notfall, as a sentence names them (lib/notfall · notfallTerms): a sentence
+   *  naming one is offered no open Pendenz (lib/reminders · suggestPendenzen) */
+  quietTerms?: readonly string[]
   /** this incident's own rows, for the chips offered while the field is still empty (see
    *  lib/startChips). Absent ⇒ the station's list is offered as it stands. */
   timeline?: TimelineEvent[]
@@ -243,7 +258,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       el.setSelectionRange(edit.caret, edit.caret)
     })
   }
-  // ── the clock: any entry may say when it has to come back ─────────────────────────────────
+  // ── the reminder: any entry may say when it has to come back (the «Pendenz» menu) ─────────
   // ⚠️ There is no «Eintrag · Erinnerung» switch any more. Asking for the KIND of row first cost
   // the Erinnerung everything the ordinary sheet has — Art, Foto, Sprachnotiz, the ring — and made
   // «Auftrag erteilt» and «um 22:10 nachfassen» two rows about one thing. The clock is now a
@@ -252,13 +267,13 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // it is saved, and the sheet can stand open for a while (unchanged behaviour).
   const [dueSel, setDueSel] = useState<DueSel>(rest0.dueSel)
   const dueAt = resolveDueAt(dueSel) ?? undefined
-  // the exact due picker (day + time), opened from the clock menu's «Uhrzeit …» row — what it
-  // opens on; null = closed. Anchored to the clock button, which `dueWrapRef` holds.
+  // the exact due picker (day + time), opened from the «Pendenz» menu's «Uhrzeit …» row — what it
+  // opens on; null = closed. Anchored to the «Pendenz» button, which `dueWrapRef` holds.
   const [exact, setExact] = useState<{ day: string; hhmm: string; anchor: DOMRect } | null>(null)
   const dueWrapRef = useRef<HTMLSpanElement>(null)
   /** the imported memo's «Startzeit» row – what a blocked «Erfassen» points at */
   const importStartRef = useRef<HTMLDivElement>(null)
-  // ── the ○ switch: aus → offen → dringend → aus ────────────────────────────────────────────
+  // ── whether it stays open: aus → offen → dringend (the «Pendenz» button, B2·40) ──────────
   // ⚠️ THREE states on ONE control, not a second chip appearing beside it. A chip that shows up
   // on tap pushes the row onto a second line — the sheet grows under the thumb on the one surface
   // already fighting the keyboard for every row it has. The switch reserves the width of its
@@ -287,8 +302,8 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // …and the open Pendenzen this sentence already names. Offered only while writing an ordinary
   // entry: once it IS a Meldung the question is answered.
   const pendenzHits = useMemo(
-    () => (noteOn ? [] : suggestPendenzen(text, openPendenzen)),
-    [text, openPendenzen, noteOn],
+    () => (noteOn ? [] : suggestPendenzen(text, openPendenzen, 2, quietTerms)),
+    [text, openPendenzen, noteOn, quietTerms],
   )
   const canLink = openPendenzen.length > 0 && !!onLinkPendenz
   // ── the ○ opens a menu; it no longer cycles ───────────────────────────────────────────────
@@ -299,24 +314,28 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // ⚠️ It costs the common case a second tap («offen halten» was one). Worth it: «Neue Pendenz»
   // is the first row every time, so it is two taps in the same two places rather than one tap
   // whose result depends on how many times you pressed before.
-  /** one row of that menu: the ring in the state it stands for, the words, and a tick when it is
-   *  the state the switch is in right now. */
-  const menuRow = (state: 0 | 1 | 2, label: string, active: boolean) => (
-    <>
-      <span className="jc-menu-ring" data-state={state}>{state === 2 && <span className="jc-bang" />}</span>
-      <span className="jc-menu-label">{label}</span>
-      {active && <Icon id="check" />}
-    </>
-  )
-  /** …and one row of the clock's menu, laid out the same way so the two popups read as siblings:
-   *  a leading slot (empty for the plain minute rows), the words, a tick when it is the choice. */
-  const dueRow = (lead: React.ReactNode, label: string, active: boolean) => (
-    <>
-      <span className="jc-menu-ring jc-menu-lead">{lead}</span>
-      <span className="jc-menu-label">{label}</span>
-      {active && <Icon id="check" />}
-    </>
-  )
+  /** the «Pendenz» button's name: the word, and what it is set to (B2·40 – a name that carries the
+   *  visible word, so a voice and a finger find the same control) */
+  const pendenzName = fillTemplate(C.pendenzButtonTitle, {
+    state: noteOn ? `${C.linkPendenzTitle} ${noteOn.text}`
+      : dueAt ? fillTemplate(C.dueSetTitle, { t: formatTime(new Date(dueAt)) })
+      : openState === 2 ? C.pendenzStateUrgent : openState === 1 ? C.pendenzStateOpen : C.pendenzStateNone,
+  })
+  // what the «Pendenz» menu's rows do – stable, so the menu renders for what it shows and not on
+  // every keystroke (PendenzMenu)
+  const pendenzActs = useStableHandlers({
+    due: (sel: DueSel) => setDue(sel),
+    exact: () => {
+      const anchor = dueWrapRef.current?.getBoundingClientRect()
+      if (anchor) setExact({ ...(dueSel?.kind === 'at' ? { day: dueSel.day, hhmm: dueSel.hhmm } : defaultExact()), anchor })
+      // the wheels need no keyboard, and on a phone it would cover them
+      if (phone) textRef.current?.blur()
+    },
+    noRemind: () => { if (noteOn) onClearNote?.(); setDueSel(null); setOpen(openState === 2 ? 2 : 1) },
+    urgent: () => { if (noteOn) onClearNote?.(); setOpenState(2); setRingByKind(false) },
+    notOpen: () => { if (noteOn) onClearNote?.(); setOpen(0) },
+    link: (r: { id: string; text: string }) => onLinkPendenz?.(r),
+  })
   // What kind of statement it is: ONE of three, «Info» picked from the start (29.09.2026, owner
   // pick A). Nothing picked and «Info» picked said the same thing two ways, and three unlit chips
   // read as a question still waiting for its answer. The sentence is still all the sheet needs —
@@ -336,9 +355,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       setRingByKind(false)
     }
   }
-  const [recording, setRecording] = useState(false)
-  const [elapsed, setElapsed] = useState(0)
-  const [clip, setClip] = useState<{ url: string; secs: number; startedAt: string } | null>(rest0.clip)
+  const [clip, setClip] = useState<MicClip | null>(rest0.clip)
   // SEVERAL photos per entry: one damage is rarely one picture, and the picker used to REPLACE
   // what was already attached — the second pick silently threw the first away.
   const [photos, setPhotos] = useState<string[]>(rest0.photos)
@@ -356,8 +373,13 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   }
   // …and one write per change. Cheap enough (draftKeep), and it is the only thing that has to
   // stay in step with the five states above.
-  useEffect(() => { keepDraft<KeptRest>(restKey, { dueSel, openState, entryType, clip, photos }) },
-    [restKey, dueSel, openState, entryType, clip, photos])
+  // whether the row was filed: from then on nothing here is a draft any more. (Not after a failed
+  // upload: there the sheet stays open with everything on it.)
+  const filedRef = useRef(false)
+  useEffect(() => {
+    if (filedRef.current) return // the clip of a recording «Erfassen» ended lands with the filing
+    keepDraft<KeptRest>(restKey, { dueSel, openState, entryType, clip, photos })
+  }, [restKey, dueSel, openState, entryType, clip, photos])
   // Generic Beilagen picked with the upload button — anything that is neither picture nor
   // recording (PDF vom Eigentümer, Stoffdatenblatt, Liste). ⚠️ Deliberately NOT in `KeptRest`,
   // for the same reason the imported memo is not: these hold a File, which no draft store can
@@ -378,6 +400,9 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // a picture picked a moment ago is still having its position read (lib/photoGeo): «Erfassen»
   // waits for it, BUSY – it used to stay pressable for those up to 1.5 s and file the row twice
   const [locating, setLocating] = useState(false)
+  // «Erfassen» while the recording runs ends it first and waits for its clip (`withClip`)
+  const [ending, setEnding] = useState(false)
+  const saving = uploading || locating || ending
   const [clipPlaying, setClipPlaying] = useState(false)
   const clipAudio = useRef<HTMLAudioElement | null>(null)
   // recorded clip and imported memo are exclusive, so one preview player serves both
@@ -391,7 +416,6 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     a.onpause = () => setClipPlaying(false)
     void a.play().then(() => setClipPlaying(true)).catch(() => setClipPlaying(false))
   }
-  const recRef = useRef<{ rec: MediaRecorder; startedAt: number } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const focusedOnAttach = useRef(false)
   // ⚠️ STABLE (useCallback): an inline ref is detached and re-attached on every render, which
@@ -409,9 +433,35 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
    *  next pick, a removal, or the next save attempt. */
   const [attachWarn, setAttachWarn] = useState<{ text: string; skip?: boolean } | null>(null)
   const sayAttach = (text: string, skip?: boolean) => setAttachWarn({ text, skip })
+  // ⚠️ …and the line has to be SEEN. It sits under the row, and on a phone with the keyboard up
+  // that is below the visible part of `.jc-body`: a refused «Erfassen» (offline, a Beilage
+  // staged) then looked like a save that did nothing, with «Ohne Datei erfassen» out of sight
+  // (Sol review, PR #704). Each new warning scrolls the scroller just far enough to show it –
+  // the scroller alone, never `scrollIntoView`, which on iOS pans the page under a fixed sheet.
+  // Taller than the room (95px in 71 at 390×250), the action wins: as much of the reason from its
+  // top as still leaves «Ohne Datei erfassen» whole.
+  const attachWarnRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    const el = attachWarnRef.current
+    const box = el?.closest<HTMLElement>('.jc-body')
+    if (!el || !box) return
+    const r = el.getBoundingClientRect(), b = box.getBoundingClientRect()
+    if (!r.height || !b.height) return // not laid out (hidden, or a test DOM): nothing to show
+    // the action's TAP area, not its face: `.form-warn-act` is 36px with a 44px hit centred on it
+    // (13-incident.css), and a face flush with the scroller's edge left 4px of the hit clipped
+    // (Sol review round 2, PR #704)
+    const act = el.querySelector('.form-warn-act')?.getBoundingClientRect()
+    const actEnd = act ? act.bottom + Math.max(0, (HIT_PX - act.height) / 2) : r.bottom
+    const end = Math.max(r.bottom, actEnd)
+    const by = end - r.top > b.height ? Math.max(r.top - b.top, actEnd - b.bottom)
+      : end > b.bottom ? end - b.bottom : r.top < b.top ? r.top - b.top : 0
+    if (by) box.scrollBy({ top: by, behavior: scrollBehavior() })
+  }, [attachWarn])
   // closing the composer mid-upload means "cancel": the upload may finish server-side (the
   // orphaned blob is harmless) but no journal row is created after unmount. The unmount also
   // revokes the imported preview URL — saves/closes must not pin up to 100 MB per import.
+  // ⚠️ The mount sets `alive` again: StrictMode (`pnpm dev`) mounts, unmounts and mounts once
+  // more, and a ref that only the cleanup wrote stayed false – every picked memo was dropped.
   const alive = useRef(true)
   // ⚠️ The url AND the name, on one ref: the cleanup below needs both, and this is the only
   // assignment the component makes during render — one is a documented exception, two is a habit.
@@ -420,38 +470,85 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // the staged Beilagen, for the same cleanup — they hold a File, so they cannot be kept either
   const filesRef = useRef<{ name: string }[]>([])
   useEffect(() => { filesRef.current = files.map((f) => ({ name: f.name })) }, [files])
-  // …and whether the row was actually filed. The memo is the one piece of the draft that cannot
-  // be kept (see restKey), so closing with one staged loses it — and a loss nobody is told about
-  // is exactly the failure the draft guard exists to end. Not after a save, and not after a
-  // failed upload either: there the sheet stays open with the memo still on it.
-  const filedRef = useRef(false)
-  useEffect(() => () => {
-    alive.current = false
-    const pending = importedRef.current
-    if (pending) URL.revokeObjectURL(pending.url)
-    if (filedRef.current) return
-    // ONE toast for everything the close dropped (toast diet, 17.11.2026 – it was one per file).
-    // Read here rather than off the render closure, so the resolved locale applies (config/copy).
-    const J = appConfig.copy.journal
-    const names = [...(pending ? [pending.name] : []), ...filesRef.current.map((f) => f.name)]
-    const said = names.length > 1 ? fillTemplate(J.attachDroppedMany, { n: names.length, names: names.map((n) => `«${n}»`).join(', ') })
-      : pending ? fillTemplate(J.audioImportDropped, { name: pending.name })
-        : names.length ? fillTemplate(J.attachDropped, { name: names[0] }) : null
-    if (said) toast(said, { icon: 'warn', tone: 'warn' })
+  // The memo is the one piece of the draft that cannot be kept (see restKey), so closing with one
+  // staged loses it — and a loss nobody is told about is exactly the failure the draft guard exists
+  // to end. Not after a save (`filedRef`).
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+      const pending = importedRef.current
+      if (pending) URL.revokeObjectURL(pending.url)
+      if (filedRef.current) return
+      // ONE toast for everything the close dropped (toast diet, 17.11.2026 – it was one per file).
+      // Read here rather than off the render closure, so the resolved locale applies (config/copy).
+      const J = appConfig.copy.journal
+      const names = [...(pending ? [pending.name] : []), ...filesRef.current.map((f) => f.name)]
+      const said = names.length > 1 ? fillTemplate(J.attachDroppedMany, { n: names.length, names: names.map((n) => `«${n}»`).join(', ') })
+        : pending ? fillTemplate(J.audioImportDropped, { name: pending.name })
+          : names.length ? fillTemplate(J.attachDropped, { name: names[0] }) : null
+      if (said) toast(said, { icon: 'warn', tone: 'warn' })
+    }
   }, [])
 
   // In-app voice-to-text dictation was removed — use the native OS keyboard dictation
   // (e.g. iPadOS mic key) to fill the text field instead.
 
-  // live recording timer
+  // the recording (lib/useMicTake). One that ends because the sheet CLOSED lands a moment after
+  // the unmount: it joins the kept draft, like the sentence and the photos beside it – or the sheet,
+  // when that is open again already (RunningTake). Dropped only with the draft itself, on a change
+  // of Einsatz.
+  const takeKey = `take:${draftKey}`
+  const ownTake = useRef<RunningTake | null>(null)
+  const landClip = (c: MicClip) => {
+    const take = ownTake.current
+    ownTake.current = null
+    const kept = take != null && readDraft<RunningTake | null>(takeKey, null) === take
+    if (kept) {
+      // the draft first: a sheet that closes before it has rendered the clip loses nothing
+      keepDraft<KeptRest>(restKey, { ...readDraft(restKey, EMPTY_REST), clip: c })
+      clearDraft(takeKey)
+    }
+    if (alive.current) setClip(c)
+    else if (kept) take.show?.(c)
+    else URL.revokeObjectURL(c.url)
+  }
+  const mic = useMicTake(landClip)
+  // …and one the sheet BEFORE this one closed over comes here
   useEffect(() => {
-    if (!recording) return
-    const id = setInterval(() => { const s = recRef.current; if (s) setElapsed(Math.round((Date.now() - s.startedAt) / 1000)) }, 250)
-    return () => clearInterval(id)
-  }, [recording])
+    const take = readDraft<RunningTake | null>(takeKey, null)
+    if (!take) return
+    take.show = (c) => { if (!filedRef.current) setClip(c) }
+    return () => { take.show = undefined }
+  }, [takeKey])
+  const { recording } = mic
 
-  // stop any in-flight recording + release the stream when the composer unmounts
-  useEffect(() => () => { try { recRef.current?.rec.stop() } catch { /* already stopped */ } }, [])
+  // ⚠️ «Anhang» and the stop control REPLACE each other (see the row below), and a focused
+  // control that leaves takes the focus with it: started from the menu by keyboard, the focus
+  // fell to the field (WebKit); stopped with Enter, to the page (Sol review, PR #704). When the
+  // focus is ON the control being replaced, it moves to the one taking its place. `handFocus` is
+  // state for the «Aufnehmen» row (`keepsFocus`: the menu must not take it back to a trigger that
+  // is about to go) and a ref for the effect. A tap on a phone leaves the caret in the field
+  // (neither control takes the focus there), so nothing moves for it.
+  const [handFocus, setHandFocus] = useState(false)
+  const handFocusRef = useRef(false)
+  const attachBtnRef = useRef<HTMLButtonElement>(null)
+  const stopBtnRef = useRef<HTMLButtonElement>(null)
+  const markHandFocus = (on: boolean) => { handFocusRef.current = on; setHandFocus(on) }
+  /** The focus has nowhere of its own: the page, the closing «Anhang» menu (only that one – focus in
+   *  the clock menu is the user's, CodeRabbit on #704), or one of the two controls. A
+   *  caret the user put elsewhere while the microphone prompt was open stays where it is (Sol
+   *  review round 2, PR #704: Stop took the focus back from the field when access resolved). */
+  const focusIsAdrift = () => {
+    const a = document.activeElement
+    return !a || a === document.body || a === attachBtnRef.current || a === stopBtnRef.current || !!a.closest('.jc-attach-menu')
+  }
+  useEffect(() => {
+    if (!handFocusRef.current) return
+    handFocusRef.current = false; setHandFocus(false)
+    if (!focusIsAdrift()) return
+    ;(recording ? stopBtnRef : attachBtnRef).current?.focus()
+  }, [recording])
 
   // ⚠️ Caret at the END of a restored draft — driven by the FOCUS EVENT, not by a frame counted
   // from mount. A focused textarea puts the caret at position 0, so re-opening a half-written
@@ -469,22 +566,24 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   }
 
   const toggleRecord = async () => {
-    if (recording) { recRef.current?.rec.stop(); return }
-    discardImport() // one audio per entry — a fresh recording replaces an imported memo
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const rec = new MediaRecorder(stream); const chunks: Blob[] = []
-      const startedAt = Date.now()
-      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
-      rec.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop())
-        const url = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))
-        setClip({ url, secs: Math.max(1, Math.round((Date.now() - startedAt) / 1000)), startedAt: new Date(startedAt).toISOString() })
-        setRecording(false); setElapsed(0)
-      }
-      recRef.current = { rec, startedAt }; setRecording(true); rec.start()
-    } catch (e) { toast(micFailedText(e), { icon: 'mic', tone: 'warn' }) }
+    if (recording) { void mic.stop(); return }
+    pickSeq.current++; discardImport() // one audio per entry — a fresh recording replaces an imported memo
+    const take = await mic.start()
+    if (take) {
+      ownTake.current = { ended: take.ended }
+      keepDraft<RunningTake>(takeKey, ownTake.current)
+      return
+    }
+    // no recording, so nothing took «Anhang»'s place – its focus goes back to it
+    if (handFocusRef.current) { markHandFocus(false); if (focusIsAdrift()) attachBtnRef.current?.focus() }
   }
+  // …and the «Anhang» menu's (AttachMenu)
+  const attachActs = useStableHandlers({
+    record: () => { void toggleRecord() },
+    upload: () => attachRef.current?.click(),
+    photo: () => fileRef.current?.click(),
+    opened: () => markHandFocus(document.activeElement === attachBtnRef.current),
+  })
 
   const discardClip = () => { clipAudio.current?.pause(); setClipPlaying(false); if (clip) URL.revokeObjectURL(clip.url); setClip(null) }
   const discardImport = () => {
@@ -500,7 +599,8 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       sayAttach(v.reason === 'size' ? fillTemplate(C.audioTooLarge, { max: MAX_AUDIO_UPLOAD_MB }) : C.audioUnsupported)
       return
     }
-    discardClip(); discardImport() // one audio per entry — the new pick replaces both
+    // one audio per entry — the new pick replaces all of them, a recording still on its way included
+    mic.drop(); clearDraft(takeKey); discardClip(); discardImport()
     const seq = ++pickSeq.current
     const url = URL.createObjectURL(f)
     const durationSec = await probeAudioDuration(url)
@@ -657,29 +757,41 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const canSend = imported != null
     // hard gate: an imported memo saves only with a confirmed, valid start time
     ? startConfirmed && importStartAt != null && !uploading
-    : text.trim().length > 0 || clip != null || photos.length > 0 || files.length > 0
+    : text.trim().length > 0 || clip != null || recording || photos.length > 0 || files.length > 0
+  /** Every way to file the sheet goes through here: a recording that still runs ends first, and
+   *  the row takes its clip along – it used to be filed without it, with nothing said. So does one
+   *  the sheet before this one closed over: its clip is a moment away (RunningTake). */
+  const withClip = (file: (audio: MicClip | null) => void) => {
+    const ended = recording ? mic.stop() : readDraft<RunningTake | null>(takeKey, null)?.ended
+    if (!ended) { file(clip); return }
+    setEnding(true)
+    void ended.then((c) => { if (!alive.current) return; setEnding(false); file(c ?? clip) })
+  }
   const submit = () => {
-    if (!canSend || uploading || locating) return
+    if (!canSend || saving) return
     setAttachWarn(null) // this attempt answers for itself
     if (imported) { void submitImported(); return } // …which clears the draft once the upload lands
-    if (files.length) { void submitWithFiles(); return } // …ditto, once the Beilagen land
-    submitRow([])
+    withClip((audio) => {
+      if (files.length) void submitWithFiles(audio) // …ditto, once the Beilagen land
+      else submitRow([], audio)
+    })
   }
   /** the ordinary save — staged Beilagen have already been uploaded when this runs, so the row
    *  is created with server URLs and nothing here can fail. */
-  const submitRow = (attached: { url: string; name: string }[], geoSettled = false) => {
+  const submitRow = (attached: { url: string; name: string }[], audio: MicClip | null, geoSettled = false) => {
     // a one-time action's busy state (docs/ui-conventions.md · One-time actions): the press is
     // taken at once and the button cannot be pressed again until the row is filed (the wait ends
     // at PHOTO_GEO_WAIT_MS at the latest – a row without its position beats no row)
     const geoWait = geoSettled ? null : photoGeoSettled(photos)
     if (geoWait) {
       setLocating(true)
-      void geoWait.then(() => { if (!alive.current) return; setLocating(false); submitRow(attached, true) })
+      void geoWait.then(() => { if (!alive.current) return; setLocating(false); submitRow(attached, audio, true) })
       return
     }
+    filedRef.current = true
     clearDraft(draftKey); clearDraft(restKey) // filed — the next open starts empty
     onSubmit({
-      text: text.trim(), audioUrl: clip?.url, secs: clip?.secs, photoUrls: photos.length ? photos : undefined,
+      text: text.trim(), audioUrl: audio?.url, secs: audio?.secs, photoUrls: photos.length ? photos : undefined,
       files: attached.length ? attached : undefined,
       entryType: writtenType,
       dueAt,
@@ -690,7 +802,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       ...(noteOn
         ? { noteFor: { id: noteOn.id } }
         : openState > 0 ? { pendenz: { urgent: openState === 2 } } : {}),
-      audioMeta: clip ? { source: 'recorded', startedAt: clip.startedAt, durationSec: clip.secs } : undefined,
+      audioMeta: audio ? { source: 'recorded', startedAt: audio.startedAt, durationSec: audio.secs } : undefined,
     })
   }
   // «Ohne Beilage erfassen» (the attach row's offline line) files the sheet as it stands at the
@@ -698,19 +810,18 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const fileWithoutRef = useRef(() => {})
   useEffect(() => {
     fileWithoutRef.current = () => {
-      if (!alive.current || filedRef.current) return
-      filedRef.current = true
-      submitRow([])
+      if (!alive.current || filedRef.current || saving) return
+      withClip((audio) => submitRow([], audio))
     }
   })
   /** save WITH Beilagen: they go up first, and only a complete upload files the row — offline is
    *  an explicit refusal here (not a queued promise), exactly as it is for an imported memo. */
-  const submitWithFiles = async () => {
+  const submitWithFiles = async (audio: MicClip | null) => {
     if (!navigator.onLine) {
       // ⚠️ The refusal holds the typed Eintrag back too, so it offers the way forward (sweep
       // 09.11.2026, UX.12): «Ohne Beilage erfassen» files what was written, as it stands when the
       // button is pressed. Only where there IS something besides the Beilage.
-      const rest = text.trim().length > 0 || clip != null || photos.length > 0
+      const rest = text.trim().length > 0 || audio != null || photos.length > 0
       sayAttach(C.attachOffline, rest)
       return
     }
@@ -721,12 +832,11 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       sayFileUploadFailed(e); setUploading(false); return
     }
     if (!alive.current) return // closed mid-upload — cancelled, no row
-    filedRef.current = true
-    submitRow(attached)
+    submitRow(attached, audio)
   }
 
   const kbInset = useKeyboardInset()
-  // the «Uhrzeit …» picker hangs off the clock button, and on a phone opening it drops the
+  // the «Uhrzeit …» picker hangs off the «Pendenz» button, and on a phone opening it drops the
   // keyboard (see the menu row) — which moves the sheet, and the button with it. Re-anchor once
   // the sheet has settled, or the wheels float where the button USED to be.
   const pickerOpen = exact != null
@@ -735,62 +845,11 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     const r = dueWrapRef.current?.getBoundingClientRect()
     if (r) setExact((e) => (e ? { ...e, anchor: r } : e))
   }, [kbInset, pickerOpen])
-  // …and which rung of the degradation ladder the sheet stands on (see lib/composerFit): with
-  // the keyboard up this card is regularly taller than what is left of the screen, and it used to
-  // answer that by scrolling — which, with the field focused, scrolled the CARET into view and
-  // pushed the head, the field and the whole predictive band off the top edge.
-  // ⚠️ Measured against BOTH the card's own cap and the screen: a cap that is itself too big —
-  // which is what the `pointer: fine` card had (see 10-journal.css) — hides the overflow from the
-  // first limit but not from the second. The element measured is the popup itself — `cardRef` is
-  // filled by the `setCard` callback ref handed to `<Overlay popupRef>` below, so it is the box
-  // that carries the cap, with no boxless wrapper to climb out of; its `.jc-body` does the scrolling.
+  // The card itself — `setCard` below fills it from `<Overlay popupRef>`, and the paste listener
+  // hangs off it. (It also fed a measured «compact» rung until 19.11.2026: the one-row layout is
+  // the normal one now, so there is nothing left to switch, and when the room runs out `.jc-body`
+  // scrolls under a head that stays – 10-journal.css.)
   const cardRef = useRef<HTMLDivElement | null>(null)
-  const [compact, setCompact] = useState(false)
-  const frameRef = useRef(0)
-  const remeasure = useCallback(() => {
-    // coalesced into one frame: a burst of resize events — or a render per keystroke — costs
-    // ONE layout read, taken right before the paint that needs it anyway
-    if (frameRef.current) return
-    frameRef.current = requestAnimationFrame(() => {
-      frameRef.current = 0
-      const card = cardRef.current
-      if (!card) return
-      // ⚠️ `visualViewport.height`, not `innerHeight`: it is the screen MINUS the keyboard, which
-      // is the only number that says how much room the sheet actually has. `innerHeight` does not
-      // move for a keyboard on iOS at all (see useKeyboardInset).
-      const screen = window.visualViewport?.height ?? window.innerHeight
-      // …and the card's USED cap, not the height it happens to have right now: «would the full
-      // layout fit» has to answer the same from either rung, or the sheet flips between them.
-      const cap = parseFloat(getComputedStyle(card).maxHeight)
-      // what the whole sheet needs: the card's used height plus what its one scroller hides
-      // (`.jc-body`, since 15.11.2026 — the frame itself no longer scrolls)
-      const body = card.querySelector<HTMLElement>('.jc-body')
-      const hidden = body ? body.scrollHeight - body.clientHeight : card.scrollHeight - card.clientHeight
-      setCompact((cur) => nextCompact(cur, {
-        needed: card.clientHeight + hidden, cap: Number.isNaN(cap) ? Infinity : cap, screen,
-      }))
-    })
-  }, [])
-  // after every render — a photo, a memo, a longer sentence all change what has to fit
-  useEffect(remeasure)
-  // …and whenever the ROOM changes rather than the content: the keyboard opening is a
-  // visualViewport resize, a rotation is a window one
-  useEffect(() => {
-    const vv = window.visualViewport
-    vv?.addEventListener('resize', remeasure)
-    window.addEventListener('resize', remeasure)
-    return () => {
-      // ⚠️ …and CLEAR it, not just cancel it. The id doubles as «a measure is already pending»,
-      // so a cancelled one left behind latched the guard shut: every later call returned early
-      // and the ladder never measured again. React's StrictMode mounts, cleans up and mounts
-      // again — which is exactly this sequence, on every dev boot, in the app rather than in a
-      // test. The rungs were dead in the real app while every unit test passed.
-      if (frameRef.current) cancelAnimationFrame(frameRef.current)
-      frameRef.current = 0
-      vv?.removeEventListener('resize', remeasure)
-      window.removeEventListener('resize', remeasure)
-    }
-  }, [remeasure])
   // ── paste (a copied Voice Memo or photo) ──────────────────────────────────────────────────
   // ⚠️ A NATIVE listener on the card, where React's `onPaste` used to sit on a `display: contents`
   // wrapper around the whole sheet. That wrapper is gone: an element with no box between a flex
@@ -806,15 +865,13 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // portal, so the element is NOT there on the first commit: an effect with `[]` runs once, finds
   // null and attaches nothing — which is precisely how the paste handler was lost for a while
   // (the sheet took a pasted photo everywhere except where it was pasted). This fires the moment
-  // the element exists, and again when it goes; measuring is kicked off from the same place, so
-  // the ladder does not have to wait for a second render to see the card either.
+  // the element exists, and again when it goes.
   const setCard = useCallback((el: HTMLDivElement | null) => {
     cardRef.current?.removeEventListener('paste', onPasteEvent)
     cardRef.current = el
     if (!el) return
     el.addEventListener('paste', onPasteEvent)
-    remeasure()
-  }, [onPasteEvent, remeasure])
+  }, [onPasteEvent])
   return (
     // <Overlay> (Base UI) owns focus-trap + scroll-lock + backdrop-close; its pointerdown-based
     // outside-press already ignores the opening tap, so the old Android `armed` delay is gone.
@@ -825,11 +882,9 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     // `--jc-kb` carries the measured keyboard height into CSS as well as the phone sheet's
     // marginBottom: on a TABLET the card is top-anchored, so a bottom margin does nothing —
     // the height has to be capped against the keyboard instead (see 10-journal.css).
-    // `is-kb` is the same fact as a class: on a PHONE it collapses the four media buttons to
-    // icons so the whole sheet still fits in what the keyboard leaves (see 15-mobile.css).
-    // `is-compact` is the rung below that and asks a different question — not «is a keyboard up»
-    // but «does the card still fit», measured (see lib/composerFit · 10-journal.css).
-    <Overlay open onClose={onClose} className={`journal-composer ${kbInset > 0 ? 'is-kb' : ''}${compact ? ' is-compact' : ''}`} backdropClassName="modal-backdrop"
+    // `is-kb` is the same fact as a class: on a PHONE it shortens the field so the whole sheet
+    // still fits in what the keyboard leaves (see 15-mobile.css).
+    <Overlay open onClose={onClose} className={`journal-composer${kbInset > 0 ? ' is-kb' : ''}`} backdropClassName="modal-backdrop"
       ariaLabel={C.composerTitle} initialFocus={textRef} grab
       // the lift is the keyboard LESS iOS's pan (keyboardMargin · --vv-foot, 30.09.2026), the cap
       // (--jc-kb) the whole keyboard — so the sheet stands on the keys and never outgrows the band
@@ -840,8 +895,8 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
             of row this would be BEFORE the sentence was written — and the answer stripped the
             Erinnerung of Art, Foto, Sprachnotiz and the ring, so «Auftrag erteilt» and «um 22:10
             nachfassen» had to be written as two rows about one thing. Whether something has to come
-            back is a property of the entry, like the open ring, and it is asked by the clock down
-            in the meta row. The title takes the space the tabs had. */}
+            back is a property of the entry, like the open ring, and it is asked by the «Pendenz»
+            button down in the meta row. The title takes the space the tabs had. */}
         <div className="jc-mode">
           {noteOn
             ? (
@@ -959,287 +1014,122 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
             </div>
           )}
 
-          {/* ── Who said it, what kind of statement it is, and whether it has to come back ──
-              All of it lives BELOW the text and above the media, in one quiet strip: the sentence is
-              still what this surface is for, and none of these may look like a field that has to be
-              filled in before it will accept one. */}
-          {/* ⚠️ ONE wrapper around the Art strip and the media strip, and that is what it is for:
-              rung 2 of the ladder lays the two out side by side on a single line (see
-              10-journal.css · .jc-controls). Stacked, it is the sheet's own 8px column and changes
-              nothing. */}
+          {/* ── what kind of statement it is, whether it has to come back, and what it carries ──
+              ONE row under the text (owner pick B «One row», 19.11.2026): the Art track, the ⏱ | □
+              track, and ONE «Anhang» button for mic · upload · camera. The media row it replaced
+              (Aufnehmen · Datei · Foto) is gone – that was 52px of sheet on the surface that fights
+              the keyboard for every row it has, and the compact rung had already shown the clip
+              works. None of it may look like a field that has to be filled in before the sentence
+              is accepted.
+              ⚠️ One look per ROLE (owner pick 6B, 18.11.2026): a CHOICE is a track (`.useg`, the
+              Segmented look – not <Segmented> itself: its options cannot carry the keep-the-caret
+              mousedown, a word-or-letter label with the word as the name, or a Menu trigger), an
+              ACT is a framed plate (`.jc-rec`), and «Erfassen» is the one primary. */}
           <div className="jc-controls">
-            <div className="jc-meta">
-              {/* Art — quiet by design: three small chips, one of three, «Info» preselected
-                  (29.09.2026). «Info» is the ordinary case and prints no marker at all
-                  (lib/journalEntry); a tap on the lit chip leaves it lit — «Info» is the way back.
-                  ⚠️ No «ART» eyebrow above them. Info · Auftrag · Sofortmassnahme say what they
-                  are; a heading that only repeated it cost a row on the one surface fighting the
-                  keyboard for every row it has. The group keeps the word as its accessible name,
-                  so a screen reader still hears it. */}
-              <div className="jc-meta-row" role="group" aria-label={C.typeLabel}>
+            <div className="jc-row">
+              {/* Art — one of three, «Info» preselected (29.09.2026). «Info» is the ordinary case and
+                  prints no marker at all (lib/journalEntry); a tap on the lit one leaves it lit —
+                  «Info» is the way back. No «ART» eyebrow: the three words say what they are, and
+                  the group keeps the word as its accessible name. */}
+              <div className="useg jc-track jc-art" role="group" aria-label={C.typeLabel}>
                 {(['info', 'auftrag', 'sofort'] as const).map((t) => (
                   <button
                     key={t}
                     type="button"
                     onMouseDown={(e) => { if (phone && document.activeElement === textRef.current) e.preventDefault() }}
-                    className={`jc-chip jc-type-${t}${entryType === t ? ' on' : ''}`}
+                    className={`useg-btn jc-chip jc-type-${t}${entryType === t ? ' on' : ''}`}
                     aria-pressed={entryType === t}
-                    // ⚠️ The WORD is the accessible name on both rungs of the ladder — the compact
-                    // row shows the initial alone, and «I» is not something anybody can be asked to
-                    // tap. The plain label, never the hyphenated one: a soft hyphen has no business
-                    // in what a screen reader reads out or a tooltip shows.
+                    // ⚠️ The WORD is the accessible name on every screen — the phone shows the
+                    // initial alone, and «I» is not something anybody can be asked to tap.
                     title={C.entryTypes[t]}
                     aria-label={C.entryTypes[t]}
                     onClick={() => pickEntryType(t)}
                   >
-                    {/* ⚠️ …the label with its break points written in (copy · entryTypesWrap), never
-                        the plain one. This chip is the narrowest control on the sheet; the word that
-                        has to wrap in it is a doctrine word, and where it breaks is not the browser's
-                        guess to make. What gets WRITTEN is still `entryTypes` (lib/journalEntry). */}
-                    <span className="jc-chip-word">{C.entryTypesWrap[t] ?? C.entryTypes[t]}</span>
-                    {/* …and the single letter that stands for the word once there is no room for it
-                        (see 10-journal.css · .is-compact). Taken off the LOCALE's own label, so it is
-                        «I · A · S» in German and whatever the other three read in theirs. Back in
-                        the compact row since round 2 of the rare-user round (owner, 17.11.2026: a
-                        crew that uses it knows the letters; the two-line «Sofort-massnahme» was not
-                        better) */}
+                    {/* the word on a tablet or desktop (the 560px card holds «Sofortmassnahme» on one
+                        line beside ⏱ □ and the clip) … */}
+                    <span className="jc-chip-word">{C.entryTypes[t]}</span>
+                    {/* …and the single letter on a phone (owner, 19.11.2026: «on mobile … just with
+                        I/A/S»; 15-mobile.css). Taken off the LOCALE's own label, so it is «I · A · S»
+                        in German and whatever the other three read in theirs. The selected tone
+                        (blue Info, amber Auftrag, red Sofort) and the name carry the rest. */}
                     <span className="jc-chip-letter" aria-hidden>{C.entryTypes[t].charAt(0)}</span>
                   </button>
                 ))}
-                {/* ── … and whether anything has to come back to it ──
-                    Separated from the three by a rule, because it answers a DIFFERENT question.
-                    The chips say what kind of statement this is; the ring says whether it stays
-                    open. Folding it in as a fourth chip would pretend the four are alternatives —
-                    and then «Auftrag» and «Pendenz» would both be true of the same sentence.
-                    ⚠️ The ring, not a word: it is the same ring that appears on the Verlauf row and
-                    in the Pendenzen list, where tapping it fills it in. Three sightings of one shape
-                    carry further than a label that only exists here.
-                    ⚠️ It stays while writing a MELDUNG, and carries that mode's menu — re-target the
-                    item, or let the link go. It was hidden there for a while and the same choices
-                    lived on the header link instead, which meant the control moved to the other end
-                    of the sheet depending on how the sheet had been opened. One place for «what is
-                    this line?», whatever the answer currently is.
-                    ⚠️ What it does NOT do while a Meldung is linked is set urgency ON THAT ITEM. That
-                    was tried, as a two-state switch, and it re-ranked the whole Pendenz the Meldung
-                    merely reports on. «Dringende Pendenz» in that menu means something else: let the
-                    link go and make THIS line a dringende one. */}
-                {/* ── … and WHEN it has to come back ──
-                    A second round control beside the ring, and deliberately a second one: the ring
-                    says «bleibt offen», the clock says «meldet sich». It carries a MENU rather than a
-                    strip of chips, for the same reason the ring does — a row that unfolds inside the
-                    sheet pushes the field it belongs to under the keyboard, and the answers here are
-                    one-of-N. The preset minutes and «Uhrzeit …» live in that one popup.
-                    ⚠️ The two controls are not independent (see setDue/setOpen): a Fälligkeit implies
-                    an open item, because a banner nobody can tick off has no answer. */}
-                <span className="jc-openwrap" ref={dueWrapRef}>
-                <Menu
-                  keepFocusRef={phone ? textRef : undefined}
-                  side="top"
-                  align="end"
-                  popupClassName="rp-print-menu jc-pendenz-menu"
-                  itemClassName={() => 'rp-print-menu-item'}
-                  // ASCENDING, always — «Uhrzeit …», then the minutes short-to-long, and never the
-                  // other way round: these rows are read as a scale, and a scale that flips with the
-                  // menu's open direction has to be re-read every time. The order does NOT depend on
-                  // which way the popup opens (unlike the ring's menu, a different physical control).
-                  items={[
-                    { kind: 'head' as const, label: C.dueHead },
-                    { label: dueRow(<Icon id="clock" />, C.reminderExact, dueSel?.kind === 'at'),
-                      onClick: () => {
-                        const anchor = dueWrapRef.current?.getBoundingClientRect()
-                        if (anchor) setExact({ ...(dueSel?.kind === 'at' ? { day: dueSel.day, hhmm: dueSel.hhmm } : defaultExact()), anchor })
-                        // the wheels need no keyboard, and on a phone it would cover them
-                        if (phone) textRef.current?.blur()
-                      } },
-                    ...C.reminderChips.map((n) => ({
-                      label: dueRow(null, C.reminderChipLabel.replace('{n}', String(n)), dueSel?.kind === 'in' && dueSel.mins === n),
-                      onClick: () => setDue({ kind: 'in', mins: n }),
-                    })),
-                    // …and the way back out, pinned under the thumb — only once there is one
-                    ...(dueSel ? [{ label: dueRow(null, C.dueNone, false), onClick: () => setDueSel(null), sticky: true }] : []),
-                  ]}
-                  trigger={(
-                    <button
-                      type="button"
-                      onMouseDown={(e) => { if (phone && document.activeElement === textRef.current) e.preventDefault() }}
-                      className="jc-due-btn"
-                      data-on={dueAt ? '1' : undefined}
-                      title={dueAt ? fillTemplate(C.dueSetTitle, { t: formatTime(new Date(dueAt)) }) : C.dueHead}
-                      aria-label={dueAt ? fillTemplate(C.dueSetTitle, { t: formatTime(new Date(dueAt)) }) : C.dueHead}
-                    >
-                      <Icon id="clock" />
-                      {/* the time itself on the button, not just a lit icon: «meldet sich» without
-                          «wann» is the half of the answer nobody can act on */}
-                      {dueAt && <span className="jc-due-badge">{formatTime(new Date(dueAt))}</span>}
-                    </button>
-                  )}
-                />
-                </span>
-                <span className="jc-openwrap">
-                <Menu
-                  keepFocusRef={phone ? textRef : undefined}
-                  side="top"
-                  align="end"
-                  popupClassName="rp-print-menu jc-pendenz-menu"
-                  itemClassName={() => 'rp-print-menu-item'}
-                  // ⚠️ BOTTOM-UP, because this menu opens UPWARDS (side="top"): the ring sits low in
-                  // the sheet — on a phone right above the thumb — so a list read top-first put its
-                  // most-used row furthest from the finger that just pressed. The nearest row to the
-                  // control is the one it is usually reached for: «Neue Pendenz» is LAST here, which
-                  // on screen means bottom, which means under the thumb.
-                  // The «Meldung zu» group keeps its heading ABOVE its own rows: a label under the
-                  // things it names is not a heading, whichever way the list is read.
-                  items={noteOn
-                    ? [
-                      // Writing a Meldung — and the menu asks the SAME question it asks anywhere
-                      // else, with the same rows in the same places. «this is its own thing after
-                      // all» is a normal thing to realise halfway through a sentence, and it was
-                      // two steps: let the link go, then say what the line is instead.
-                      { kind: 'head' as const, label: C.linkPendenzTitle },
-                      ...openPendenzen.map((r) => ({
-                        label: menuRow(r.urgent ? 2 : 1, r.text, r.id === noteOn.id),
-                        onClick: () => onLinkPendenz?.(r),
-                      })),
-                      ...(onClearNote
-                        ? [
-                          { label: menuRow(0, C.noteOnClear, false), onClick: onClearNote, sticky: true },
-                          // ⚠️ Both of these UNLINK first. `submit` reads `noteFor` before `pendenz`,
-                          // so a draft still carrying the link would quietly ignore the choice just
-                          // made and file the line as a Meldung anyway.
-                          { label: menuRow(2, C.pendenzNewUrgent, false), onClick: () => { onClearNote(); setOpen(2) }, sticky: true },
-                          { label: menuRow(1, C.pendenzNew, false), onClick: () => { onClearNote(); setOpen(1) }, sticky: true },
-                        ]
-                        : []),
-                    ]
-                    : [
-                    // ⚠️ Every row carries THE RING, in the state it produces — empty, amber, or red
-                    // with the bang. The menu is opened from that ring and sets that ring, so a list
-                    // of bare sentences made the two look like unrelated things; the same shape in
-                    // three fills says what the words would have to spell out.
-                    ...(canLink
-                      ? [
-                        { kind: 'head' as const, label: C.linkPendenzTitle },
-                        // the open items in the order the Pendenzen block itself uses: dringend
-                        // first, then the oldest. An item shows ITS OWN urgency, the block's red.
-                        ...openPendenzen.map((r) => ({ label: menuRow(r.urgent ? 2 : 1, r.text, false), onClick: () => onLinkPendenz?.(r) })),
-                        // …no separator: the pinned block below carries its own edge, and one in the
-                        // flow would scroll away from the boundary it is supposed to mark
-                      ]
-                      : []),
-                    // ⚠️ PINNED to the bottom, not merely last. Last alone meant one of the two ends
-                    // of a scrolling list had to lose: opening at the top hid «Neue Pendenz» below
-                    // the fold, opening at the bottom hid the most pressing items above it. Pinned,
-                    // the list keeps its own order — dringend first, then oldest, read from the top —
-                    // while the rows you nearly always want stay under the thumb.
-                    ...(openState > 0 ? [{ label: menuRow(0, C.pendenzNotOpen, false), onClick: () => setOpen(0), sticky: true }] : []),
-                    { label: menuRow(2, C.pendenzNewUrgent, openState === 2), onClick: () => setOpen(2), sticky: true },
-                    { label: menuRow(1, C.pendenzNew, openState === 1), onClick: () => setOpen(1), sticky: true },
-                    ]}
-                  // ⚠️ The ring IS the trigger. It was an invisible anchor beside it for a while,
-                  // with the open state held here — and then a second press on the ring counted as
-                  // an OUTSIDE press, so Base UI closed the menu and the click handler opened it
-                  // again on the same tap. Base UI's own trigger toggles, and it is the only thing
-                  // that can: it knows about the press before the outside-press handler runs.
-                  trigger={(
-                    <button
-                      type="button"
-                      onMouseDown={(e) => { if (phone && document.activeElement === textRef.current) e.preventDefault() }}
-                      className="jc-open"
-                      data-state={noteOn ? 1 : openState}
-                      title={noteOn ? C.linkPendenzTitle : C.openStates[openState]}
-                      aria-label={noteOn ? C.linkPendenzTitle : C.openStates[openState]}
-                    >
-                      {/* ⚠️ Not the `warn` triangle. A triangle's optical centre sits below its
-                          bounding box, so inside a ring it reads as hanging — and a triangle inside
-                          a circle is two outlines fighting at 21px. Solid disc + a drawn bang. */}
-                      <span className="jc-ring">{openState === 2 && <span className="jc-bang" />}</span>
-                    </button>
-                  )}
-                />
-                </span>
               </div>
+              {/* ── ONE «Pendenz» button, ONE menu (owner pick UX journeys B2·40, 25.11.2026) ──
+                  It answers a DIFFERENT question than the Art: not what kind of statement this is,
+                  but whether it stays open and when it comes back. Folding it in as a fourth Art
+                  chip would pretend the four are alternatives.
+                  ⚠️ Replaces the two-track ⏱ | □ of 23.08. – «the ring says bleibt offen, the clock
+                  says meldet sich», two unlabelled icons. Both walkers found the clock only by
+                  trying it and neither read the amber square as «Pendenz». A reminder already
+                  implies a Pendenz (setDue/setOpen), so it is one worded button whose menu says the
+                  whole model: erinnern in 10 / 30 / 60 min, «Uhrzeit …», «Ohne Erinnern»,
+                  «Dringend», «Keine Pendenz», then the «Meldung zu» group (owner, grilling
+                  25.11.2026). The ring stays on the button, in the state the menu set – the same
+                  box the Verlauf row and the Pendenzen block draw.
+                  ⚠️ While writing a MELDUNG the same button carries that mode: the item it reports
+                  on is ticked in «Meldung zu», and «Dringend» / «Ohne Erinnern» / «Keine Pendenz»
+                  let the link go first – `submit` reads `noteFor` before `pendenz`, so a draft
+                  still carrying the link would quietly ignore the choice. It never sets urgency ON
+                  the item a Meldung reports on (tried once: it re-ranked the whole Pendenz). A
+                  reminder time on a Meldung moves the item's Wiedervorlage (types · reminder.dueAt
+                  on a `note`).
+                  ⚠️ A MENU, not a strip of chips: a row that unfolds inside the sheet pushes the
+                  field it belongs to under the keyboard. The minutes read as a scale, short to
+                  long, whichever way the popup opens. */}
+              <div className="useg jc-track jc-when">
+                <PendenzMenu phone={phone} textRef={textRef} wrapRef={dueWrapRef} dueSel={dueSel} noteId={noteOn?.id ?? null}
+                  openState={openState} openPendenzen={openPendenzen} canLink={canLink}
+                  dueTime={dueAt ? formatTime(new Date(dueAt)) : null} name={pendenzName} on={pendenzActs} />
+              </div>
+              {/* the one ACT in the row: the paper-clip and its menu (owner pick M9 · A, 17.11.2026,
+                  the normal layout since pick B, 19.11.2026). The rows carry glyph + word.
+                  ⚠️ NOT while recording: then the lit mic (stop square + seconds) stands here instead
+                  – the one way to end a recording never hides behind a menu. A red button with a
+                  square and a clock reads as «tap to stop» without a word, as the TopBar's does. */}
+              {recording
+                ? (
+                  <button
+                    ref={stopBtnRef}
+                    type="button"
+                    // the caret and the keyboard stay, as on «Anhang» whose place it took
+                    onMouseDown={(e) => { if (phone && document.activeElement === textRef.current) e.preventDefault() }}
+                    onClick={(e) => { markHandFocus(document.activeElement === e.currentTarget); void toggleRecord() }}
+                    className="jc-rec on" title={C.recordStop} aria-label={C.recordStop}
+                  >
+                    <span className="tb-stop" /><span className="jc-rec-time">{mic.elapsed}s</span>
+                  </button>
+                )
+                : (
+                  <AttachMenu phone={phone} textRef={textRef} buttonRef={attachBtnRef} handFocus={handFocus} on={attachActs} />
+                )}
             </div>
-
-            {/* media: record a voice memo or attach a photo — on EVERY entry now, including one that
-                carries a due time. An Erinnerung used to be text-only, which is why «Foto vom
-                Zähler, in 10 min nachschauen» had to be two rows. */}
-            <div className="jc-audio">
-              {/* recording shows the stop square + the running time, NOT «Aufnahme stoppen · 22s»:
-                  this button is one of three in a fixed 1fr grid and that label never fitted, so it
-                  ran out past the red rounded corner. It is also what the TopBar and the FAB already
-                  turn into while recording — a red pulsing button with a square and a clock reads as
-                  «tap to stop» without spending a third of the row saying so. */}
-              {/* ⚠️ Every label in this row sits in its own <span class="jc-lbl">. On a phone with
-                  the keyboard up the row shrinks to four icons (see 15-mobile.css · .is-kb), and a
-                  bare text node cannot be hidden by CSS. The `title` carries the word for anyone
-                  hovering, and the labels come straight back the moment the keyboard closes. */}
-              <button className={`jc-rec ${recording ? 'on' : ''}`} onClick={toggleRecord} title={recording ? C.recordStop : C.record} aria-label={recording ? C.recordStop : C.record}>
-                {recording
-                  ? <><span className="tb-stop" /><span className="jc-rec-time">{elapsed}s</span></>
-                  : <><Icon id="mic" /><span className="jc-lbl">{C.record}</span></>}
-              </button>
-              {/* ONE upload button for everything that already exists as a file — a picture from
-                  the gallery, an externally recorded memo, the PDF the Eigentümer just sent. It
-                  used to accept audio only, so the commonest Beilage of all had no way in at all.
-                  What was picked decides where it lands (lib/audioImport · classifyPick).
-                  The media buttons share one row at a third of the width each — not even a desktop
-                  third fits «Datei hochladen», so the short form labels the button and the full one
-                  stays as its tooltip. The upload arrow carries the rest. */}
-              <button className="jc-rec" onClick={() => attachRef.current?.click()} title={C.attachUpload} aria-label={C.attachUpload}>
-                <Icon id="upload" /><span className="jc-lbl">{C.attachUploadShort}</span>
-              </button>
-              <button className="jc-rec" onClick={() => fileRef.current?.click()} title={C.photo} aria-label={C.photo}><Icon id="cam" /><span className="jc-lbl">{C.photo}</span></button>
-              {/* ── rung 2 folds the three into ONE paper-clip (owner pick M9 · A, 17.11.2026) ──
-                  «I · A · S» beside three bare media glyphs was eight marks to decode; now it is
-                  the letters, the clock, the ring and the clip. The menu rows carry glyph + word.
-                  ⚠️ Not while recording: the lit mic (stop + seconds) stays in the row – the one
-                  way to end a recording cannot hide behind a menu. 10-journal.css · .is-compact */}
-              {compact && !recording && (
-                <Menu
-                  keepFocusRef={phone ? textRef : undefined}
-                  side="top"
-                  align="end"
-                  popupClassName="rp-print-menu jc-pendenz-menu"
-                  itemClassName={() => 'rp-print-menu-item'}
-                  items={[
-                    { label: dueRow(<Icon id="mic" />, C.record, false), onClick: toggleRecord },
-                    { label: dueRow(<Icon id="upload" />, C.attachUpload, false), onClick: () => attachRef.current?.click() },
-                    { label: dueRow(<Icon id="cam" />, C.photo, false), onClick: () => fileRef.current?.click() },
-                  ]}
-                  trigger={(
-                    <button
-                      type="button"
-                      // the caret and the keyboard stay, as on the clock and the ring beside it
-                      onMouseDown={(e) => { if (phone && document.activeElement === textRef.current) e.preventDefault() }}
-                      className="jc-rec jc-attach" title={C.attachMenu} aria-label={C.attachMenu}
-                    ><Icon id="attach" /></button>
-                  )}
-                />
-              )}
-              {clip && (
-                <span className="jc-clip">
-                  <button className={`tl-play ${clipPlaying ? 'playing' : ''}`} title={clipPlaying ? C.recordStop : appConfig.copy.play} aria-label={clipPlaying ? C.recordStop : appConfig.copy.play} onClick={toggleClip}><Icon id={clipPlaying ? 'pause' : 'play'} /></button>
-                  <span className="jc-clip-name">
-                    <strong>{C.audioClipLabel}</strong>
-                    <em>{clip.secs}s</em>
-                  </span>
-                  <button className="jc-clip-x" title={C.discardAudio} aria-label={C.discardAudio} onClick={discardClip}><Icon id="close" /></button>
+            {/* a recorded clip: its readout on a line of its own under the row */}
+            {clip && (
+              <span className="jc-clip">
+                <button className={`tl-play ${clipPlaying ? 'playing' : ''}`} title={clipPlaying ? C.recordStop : appConfig.copy.play} aria-label={clipPlaying ? C.recordStop : appConfig.copy.play} onClick={toggleClip}><Icon id={clipPlaying ? 'pause' : 'play'} /></button>
+                <span className="jc-clip-name">
+                  <strong>{C.audioClipLabel}</strong>
+                  <em>{clip.secs}s</em>
                 </span>
-              )}
-            </div>
+                <button className="jc-clip-x" title={C.discardAudio} aria-label={C.discardAudio} onClick={discardClip}><Icon id="close" /></button>
+              </span>
+            )}
           </div>
 
           {/* ⚠️ `.file-picker`, never `hidden`: Safari opens a file chooser only for an input it
               actually renders, so `.click()` on a display:none input is a silent no-op on iOS
               (see 02-base.css). Off-screen and transparent, both pickers work on a phone.
-              Fixed-positioned, so they are out of the sheet's flow wherever they sit. */}
+              Fixed-positioned, so they are out of the sheet's flow wherever they sit. Out of the
+              accessibility tree: the attach menu's «Datei anhängen» and «Foto» rows are the controls. */}
           <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple
-            className="file-picker" tabIndex={-1} onChange={onPhotoPicked} />
+            className="file-picker" tabIndex={-1} aria-hidden onChange={onPhotoPicked} />
           <input ref={attachRef} type="file" accept={MEDIA_IMPORT_ACCEPT} multiple
-            className="file-picker" tabIndex={-1} onChange={onAttachPicked} />
+            className="file-picker" tabIndex={-1} aria-hidden onChange={onAttachPicked} />
           {/* THE form warning at the attach row (see `attachWarn`): what did not attach, and why */}
           {attachWarn && (
-            <p className="form-warn form-warn-amber form-warn-compact jc-attach-warn" role="status">
+            <p ref={attachWarnRef} className="form-warn form-warn-amber form-warn-compact jc-attach-warn" role="status">
               <Icon id="warn" /><span className="form-warn-text">{attachWarn.text}</span>
               {attachWarn.skip && (
                 <button type="button" className="form-warn-act" onClick={() => fileWithoutRef.current()}>{C.attachOfflineSkip}</button>
@@ -1301,25 +1191,25 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           )}
 
         </div>
-        {/* the send, alone. The pin moved up into the media row (see .jc-audio) — it describes
-            the entry, not the act of saving it, and «Erfassen» is the one thing on this sheet
-            that must never share a row with anything else. It stands BELOW the scroller, pinned
+        {/* the send, alone: «Erfassen» is the one thing on this sheet that must never share a row
+            with anything else (a 3am mis-tap beside it sends instead of attaching). It stands BELOW the scroller, pinned
             like every sheet's footer: on a short screen the rows scroll, the send never does. */}
         <div className="jc-foot">
           {/* `aria-disabled` while it waits on input (ui-conventions · F2, duck sweep ELEM.4): the tap
               points at what is missing – an imported memo's start time, else the text – instead of
-              being swallowed. Only a save in flight (upload, position) is natively disabled. */}
-          <Button variant="primary" block aria-disabled={!canSend} disabled={uploading || locating}
+              being swallowed. Only a save in flight (the recording's end, upload, position) is
+              natively disabled. */}
+          <Button variant="primary" block aria-disabled={!canSend} disabled={saving}
             onClick={canSend ? submit : () => (imported
               ? pointAtField(importStartRef.current)
               : pointAtField(textRef.current, { focus: textRef.current }))}
-            icon={uploading || locating ? <ShellLoader /> : <Icon id="check" />}>
+            icon={saving ? <ShellLoader /> : <Icon id="check" />}>
             {uploading ? C.audioUploading : locating ? C.photoLocating : C.send}
           </Button>
         </div>
       {/* «Uhrzeit …» — the one answer that is not a row in a menu. It opens THE time picker
           (WheelPopover: wheels for a finger, a typed field for a keyboard, a day column) straight
-          from the clock button. It was a dialog with a ± stepper of its own (owner, 08.10.2026:
+          from the «Pendenz» button. It was a dialog with a ± stepper of its own (owner, 08.10.2026:
           «use our normal picker, to avoid having another one») — one picker, no dialog-in-dialog.
           The popover joins the dismissal guard, so its Esc / outside tap closes only it, never
           the composer underneath. */}
@@ -1360,3 +1250,149 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     </Overlay>
   )
 }
+
+/** one row of the «Pendenz» menu: the ring in the state it stands for, the words, and a tick when
+ *  it is the state the switch is in right now. */
+const menuRow = (state: 0 | 1 | 2, label: string, active: boolean) => (
+  <>
+    <span className="jc-menu-ring" data-state={state}>{state === 2 && <span className="jc-bang" />}</span>
+    <span className="jc-menu-label">{label}</span>
+    {active && <Icon id="check" />}
+  </>
+)
+/** …and a reminder row of the same menu, laid out the same way so the rows share one axis:
+ *  a leading slot (empty for the plain minute rows), the words, a tick when it is the choice. */
+const dueRow = (lead: ReactNode, label: string, active: boolean) => (
+  <>
+    <span className="jc-menu-ring jc-menu-lead">{lead}</span>
+    <span className="jc-menu-label">{label}</span>
+    {active && <Icon id="check" />}
+  </>
+)
+
+/** a press on a control beside the field keeps the caret and the keyboard on a phone */
+const keepCaret = (phone: boolean, textRef: RefObject<HTMLTextAreaElement | null>) => (e: React.MouseEvent) => {
+  if (phone && document.activeElement === textRef.current) e.preventDefault()
+}
+
+/** The «Pendenz» button and its menu (the composer's row, B2·40 – the WHY is at its mount).
+ *  ⚠️ `memo` with plain values and stable handlers (useStableHandlers): inline, its two Base UI
+ *  layers re-rendered on every keystroke of the sentence (KP phone, 29.11.2026: 28 components a
+ *  key for both menus). `dueTime` and `name` are strings, so a ticking «+10 min» moves them only
+ *  when the minute shown changes. */
+const PendenzMenu = memo(function PendenzMenu({ phone, textRef, wrapRef, dueSel, noteId, openState, openPendenzen, canLink, dueTime, name, on }: {
+  phone: boolean
+  textRef: RefObject<HTMLTextAreaElement | null>
+  /** the button's wrapper – what the «Uhrzeit …» wheels anchor to */
+  wrapRef: RefObject<HTMLSpanElement | null>
+  dueSel: DueSel
+  /** the Pendenz this sheet writes a Meldung on, if it does */
+  noteId: string | null
+  openState: 0 | 1 | 2
+  openPendenzen: readonly Pick<OpenReminder, 'id' | 'text' | 'urgent'>[]
+  canLink: boolean
+  /** the reminder's time on the button, formatted; null = none */
+  dueTime: string | null
+  name: string
+  on: { due: (sel: DueSel) => void; exact: () => void; noRemind: () => void; urgent: () => void; notOpen: () => void; link: (r: { id: string; text: string }) => void }
+}) {
+  const C = appConfig.copy.journal
+  const noteOn = noteId !== null
+  return (
+    <span className="jc-openwrap" ref={wrapRef}>
+      <Menu
+        keepFocusRef={phone ? textRef : undefined}
+        side="bottom"
+        align="end"
+        popupClassName="rp-print-menu jc-pendenz-menu"
+        itemClassName={() => 'rp-print-menu-item'}
+        items={[
+          { kind: 'head' as const, label: C.pendenzRemindHead },
+          ...C.reminderChips.map((n) => ({
+            label: dueRow(null, fillTemplate(C.pendenzRemindMins, { n }), dueSel?.kind === 'in' && dueSel.mins === n),
+            onClick: () => on.due({ kind: 'in', mins: n }),
+          })),
+          { label: dueRow(<Icon id="clock" />, C.reminderExact, dueSel?.kind === 'at'), onClick: on.exact },
+          { kind: 'sep' as const },
+          { label: menuRow(1, C.pendenzNoRemind, !noteOn && openState === 1 && !dueSel), onClick: on.noRemind },
+          { label: menuRow(2, C.pendenzUrgent, !noteOn && openState === 2), onClick: on.urgent },
+          { kind: 'sep' as const },
+          { label: menuRow(0, C.pendenzNotOpen, !noteOn && openState === 0), onClick: on.notOpen },
+          // the open items in the order the Pendenzen block itself uses: dringend first,
+          // then the oldest. An item shows ITS OWN urgency, the block's red.
+          ...((noteOn || canLink) && openPendenzen.length
+            ? [
+              { kind: 'head' as const, label: C.linkPendenzTitle },
+              ...openPendenzen.map((r) => ({
+                label: menuRow(r.urgent ? 2 : 1, r.text, r.id === noteId),
+                onClick: () => on.link(r),
+              })),
+            ]
+            : []),
+        ]}
+        // ⚠️ The button IS the trigger: Base UI's own trigger toggles, and a second press
+        // on an anchor beside it counted as an OUTSIDE press, closed the menu and the click
+        // handler opened it again on the same tap.
+        trigger={(
+          <button
+            type="button"
+            onMouseDown={keepCaret(phone, textRef)}
+            className="useg-btn jc-open"
+            data-state={noteOn ? 1 : openState}
+            title={name}
+            aria-label={name}
+          >
+            {/* ⚠️ Not the `warn` triangle. A triangle's optical centre sits below its
+                bounding box, so inside a ring it reads as hanging — and a triangle inside
+                a circle is two outlines fighting at 21px. Solid disc + a drawn bang. */}
+            <span className="jc-ring">{openState === 2 && !noteOn && <span className="jc-bang" />}</span>
+            <span className="jc-open-word">{C.pendenzButton}</span>
+            {/* the time itself on the button: «meldet sich» without «wann» is the half of
+                the answer nobody can act on */}
+            {dueTime && <span className="jc-due-badge">{dueTime}</span>}
+          </button>
+        )}
+      />
+    </span>
+  )
+})
+
+/** The paper-clip and its «Anhang» menu (the composer's row – the WHY is at its mount). `memo`
+ *  for the same reason as PendenzMenu: inline it re-rendered on every keystroke. */
+const AttachMenu = memo(function AttachMenu({ phone, textRef, buttonRef, handFocus, on }: {
+  phone: boolean
+  textRef: RefObject<HTMLTextAreaElement | null>
+  buttonRef: RefObject<HTMLButtonElement | null>
+  /** the menu was opened by a hand on the button (not the keyboard): «Aufnehmen» keeps its focus */
+  handFocus: boolean
+  on: { record: () => void; upload: () => void; photo: () => void; opened: () => void }
+}) {
+  const C = appConfig.copy.journal
+  return (
+    <Menu
+      keepFocusRef={phone ? textRef : undefined}
+      onOpenChange={(open) => { if (open) on.opened() }}
+      side="top"
+      align="end"
+      popupClassName="rp-print-menu jc-pendenz-menu jc-attach-menu"
+      itemClassName={() => 'rp-print-menu-item'}
+      items={[
+        { label: dueRow(<Icon id="mic" />, C.record, false), onClick: on.record, keepsFocus: handFocus },
+        // ONE picker for everything that already exists as a file — a picture from the
+        // gallery, an externally recorded memo, the PDF the Eigentümer just sent. What
+        // was picked decides where it lands (lib/audioImport · classifyPick).
+        { label: dueRow(<Icon id="upload" />, C.attachUpload, false), onClick: on.upload },
+        { label: dueRow(<Icon id="cam" />, C.photo, false), onClick: on.photo },
+      ]}
+      trigger={(
+        <button
+          ref={buttonRef}
+          type="button"
+          // the caret and the keyboard stay, as on the «Pendenz» button beside it
+          onMouseDown={keepCaret(phone, textRef)}
+          className="jc-rec jc-attach" title={C.attachMenu} aria-label={C.attachMenu}
+        ><Icon id="attach" /></button>
+      )}
+    />
+  )
+})

@@ -13,7 +13,7 @@ import { confirmDialog, toast } from '../lib/ui'
 import type { fitSimilarity } from '../lib/georef'
 import { incidentBindingApproved } from '../lib/incidentPlanBindings'
 import { georefForPlan } from '../lib/stationPlanScale'
-import { georefChip, georefDispatch, setGeorefSaveErrorHandler, startGeorefMode, transferGeorefPlan, type GeorefModeState } from '../lib/georefMode'
+import { georefChip, georefDispatch, georefSnapshot, startGeorefMode, transferGeorefPlan, type GeorefModeState } from '../lib/georefMode'
 import type { GeorefTransferTarget } from './GeorefTransfer'
 
 interface Args {
@@ -80,15 +80,24 @@ export function usePlanGeoref({
   const georefQuality = qualityFor === activeId
   const [georefTransferOpen, setGeorefTransferOpen] = useState(false)
   const georefPanelPlan = useRef(activeId)
+  const georefPanelSheet = useRef(activeGeorefKey)
   // These overlays describe one concrete document. A real document switch closes them for good;
   // merely hiding them and reopening the old state when the operator later returns is dangerous
   // because transfer would then act on a source they are no longer looking at.
+  // …and so does another SHEET under the same Modul slot: an object switch (or its ↶) keeps
+  // «Modul 2» on the rail and puts another building's paper under it. A pairing mode armed for the
+  // sheet just left ends too – its «Punkt entfernen» would write that sheet's key (review of #893).
+  // Only on a CHANGE, never on mount: on a phone this surface mounts again mid-pairing.
   useEffect(() => {
-    if (georefPanelPlan.current === activeId) return
+    const leftSheet = georefPanelSheet.current
+    if (georefPanelPlan.current === activeId && leftSheet === activeGeorefKey) return
     georefPanelPlan.current = activeId
+    georefPanelSheet.current = activeGeorefKey
+    const mode = georefSnapshot()
+    if (leftSheet !== activeGeorefKey && mode.planId && mode.storageKey === leftSheet) georefDispatch({ type: 'dismiss' })
     setQualityFor(null)
     setGeorefTransferOpen(false)
-  }, [activeId])
+  }, [activeId, activeGeorefKey])
   // A coverage check opened from Passung keeps its mode alive just long enough for the phone to
   // navigate back from Karte and mount this surface again. Restore the panel, then retire that
   // temporary mode; on desktop the same transition is immediate and produces identical UI.
@@ -124,26 +133,10 @@ export function usePlanGeoref({
       toast(fillTemplate(C.transferDone, { target: target.plan.code }))
       return true
     } catch {
-      toast(C.saveFailed, { icon: 'warn', tone: 'warn' })
+      toast(C.saveFailed, { icon: 'warn', tone: 'fail' })
       return false
     }
   }
-  // an offline PUT must not lose the pairs: they stay in the store and the next save writes the
-  // whole list again (saveGeoref replaces the document), so the retry needs no queue of its own.
-  // ⚠️ Said ONCE per offline spell (toast diet, 17.11.2026): offline every pair drag fails, and
-  // each used to add a pill. Online, a failure is said every time – as one pill (`kind`).
-  useEffect(() => {
-    let saidOffline = false
-    const back = () => { saidOffline = false }
-    window.addEventListener('online', back)
-    setGeorefSaveErrorHandler(() => {
-      const offline = !navigator.onLine
-      if (offline && saidOffline) return
-      saidOffline = offline
-      toast(appConfig.copy.whiteboard.georef.saveFailed, { icon: 'warn', tone: 'warn', kind: 'georef-save' })
-    })
-    return () => { setGeorefSaveErrorHandler(null); window.removeEventListener('online', back) }
-  }, [])
   // switching to another plan document ends the mode — the references belong to ONE sheet, and
   // a half-placed pair carried onto a different one would be nonsense
   useEffect(() => {

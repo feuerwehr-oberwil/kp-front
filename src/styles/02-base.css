@@ -115,8 +115,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
    and alarm launch rows are often the FIRST tap at an alarm. `button.ip-launch`: the alarm card
    is a <div class="ip-launch"> around its own `.ip-launch-hit`, and a wash on both would stack */
 button.ip-launch:active:not(:disabled), .ip-launch-hit:active:not(:disabled),
-.ctx-x:active:not(:disabled), .jc-rec:active:not(:disabled), .ap-btn:active:not(:disabled),
-.timefield-now:active:not(:disabled), .wheelpop-btn:active:not(:disabled), .cv-btn:active:not(:disabled) {
+.ctx-x:active:not(:disabled), .jc-rec:active:not(:disabled), .ap-btn:active:not(:disabled) {
   background-image: linear-gradient(var(--press), var(--press));
 }
 /* …and it never stays where the finger has LEFT (round 18.11.2026): iOS keeps `:active` on the
@@ -148,16 +147,12 @@ button.ip-launch:active:not(:disabled), .ip-launch-hit:active:not(:disabled),
    Adding one here is the default; reach for (3) when the control sits in a dense row. */
 .ctx-x, .sym-close, .tl-play,
 .journal-x, .wb-dock-x, .ip-x, .jc-clip-x,
-.wb-dock-tog, .wb-dock-go,
-/* the Hilfe overlay's ✕ — a phone surface, alone in a padded row, so a pad cannot reach a
-   neighbour (34px until 27.08.). The search fields' ✕ is a full --tap square (`.ui-search-x`). */
-.help-x { position: relative; }
+.wb-dock-tog, .wb-dock-go { position: relative; }
 .ctx-x::after, .sym-close::after,
-.tl-play::after, .wb-del::after,
+.tl-play::after,
 .journal-x::after, .wb-dock-x::after, .ip-x::after,
 .jc-clip-x::after,
-.wb-dock-tog::after, .wb-dock-go::after,
-.help-x::after {
+.wb-dock-tog::after, .wb-dock-go::after {
   content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px;
   transform: translate(-50%, -50%);
 }
@@ -170,6 +165,13 @@ button.ip-launch:active:not(:disabled), .ip-launch-hit:active:not(:disabled),
    `tabindex="-1"` keep it out of every other way. */
 .file-picker { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px;
   opacity: 0; pointer-events: none; z-index: -1; overflow: hidden; }
+/* …except one inside the <label> that IS its button («Foto hinzufügen» in the QR-Bogen and the
+   Rapport): no `tabindex="-1"` there, it is the keyboard's way in. It lies over its label, still
+   transparent and click-through, so a Tab scrolls the whole label into view, and the label shows
+   its focus. */
+label:has(> .file-picker) { position: relative; }
+label > .file-picker { position: absolute; inset: 0; width: auto; height: auto; }
+label:has(> .file-picker:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 /* ── «this one» ────────────────────────────────────────────────────────────────────────────
    The two-beat ink ring every surface uses to point at the thing it just scrolled to: the
@@ -256,9 +258,36 @@ input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
  *
  * ⚠️ It goes on the ICON, never on a positioned wrapper: several of these chevrons sit in an
  * absolutely placed span that centres itself with a translate, and a rotation here would replace
- * that. Where the state lives on a SIBLING rather than an ancestor (PersonField swaps its trigger
- * for an input while typing), the surface hands the state down itself — see `.comboChev`. */
+ * that. So the chevron lives INSIDE the control that carries the state (THE pick field's
+ * `.combo-chev`, 06-contextpanel). */
 .chev { transition: transform .16s var(--ease); }
 :is([aria-expanded='true'], [data-popup-open], .open) .chev,
 details[open] > summary .chev { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+
+/* ── THE eyebrow ───────────────────────────────────────────────────────────────────────────────
+ * The small uppercase head over a section or a menu group (docs/ui-conventions.md · «Fields,
+ * titles, eyebrows, warnings», token `--eyebrow` in 01-tokens). ONE definition of its type and
+ * its colour; a head only places itself. Three ways to wear it:
+ *   - markup: `className="eyebrow"`;
+ *   - a module: `composes: eyebrow from global;` (and a `color` of its own where the colour
+ *     carries a meaning or the head inherits a tone);
+ *   - a global rule: its selector joins the list below. The list keeps each selector's own
+ *     specificity, so a head's phone or state override further down still wins as before.
+ * `.eyebrow-alarm` (and the red list) is the alarm kicker: the same type in `--red-strong`.
+ * NOT an eyebrow: a badge, a state word or caption in a row (the Trupp clock's `.trowSub`), a
+ * count, a brand wordmark. */
+.eyebrow, .eyebrow-alarm,
+.lgroup, .ctx-section-label, .combo-group-head, .sym-ghead, .dw-sec h3, .wb-readings h4,
+.jr-day-sep, .jc-due-label, .ig-or, .draw-editor .de-conn-title, .login-hint,
+.ip-menu-label, .ip-menu-kicker, .set-group-t, .ip-menu-userrole, .ip-card-alarm-head,
+.list-group-label, .einsatz-row-alarm, .rp-check-label, .sl-kicker, .cv-list-head,
+.cv-matgroup-head, .ui-menu-head, .rp-control-open-head, .ip-launch-kicker, .help-toc-h,
+.report-meta-dispatch-head, .report-pre-section h3, .kf-legend-head, .rp-conf-side h6,
+.ap-list-head, .fb-prompt-kicker {
+  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.eyebrow-alarm, .ip-menu-kicker, .ip-card-alarm-head, .einsatz-row-alarm, .ip-launch-kicker {
+  color: var(--red-strong);
+}

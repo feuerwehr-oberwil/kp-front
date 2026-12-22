@@ -10,7 +10,6 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
   measure: {
     modeLine: 'Distance',
     modeArea: 'Surface',
-    clear: 'Réinitialiser',
     insertPoint: 'Insérer un point',
     extendLine: 'Prolonger la ligne',
     deleteNode: 'Maintenir retire le point',
@@ -34,7 +33,6 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
     hintArea: 'Au moins 3 points pour la surface',
     adoptLine: 'Reprendre comme ligne',
     adoptArea: 'Reprendre comme surface',
-    clearShort: 'Effacer',
   },
   relay: {
     title: 'Transport d’eau',
@@ -102,6 +100,8 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
     cornersRound: 'Arrondis',
     cornersSharp: 'Droits',
     names: { arrow: 'Flèche', cloud: 'Fumée', square: 'Rectangle', rotation: 'Rotation' },
+    // très dézoomé : une forme trop petite, en point avec nom et taille
+    dotLabel: '{name} · {m} m',
 
     size: 'Taille',
     sizeSmaller: 'Plus petit',
@@ -183,13 +183,13 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
       fire: { title: 'Éteint', inline: 'éteint' },
       other: { title: 'Terminé', inline: 'terminé' },
     },
-    action: 'Terminé',
-    actionHint: 'Terminé – reste en gris sur la carte et dans le rapport',
-    reopenHint: 'Terminé – remettre actif',
     state: '{word} {time}',
     removeHint: 'seulement en cas d’erreur, aussi du croquis',
     logDone: '{name} : état {word}',
     logReopened: '{name} : état actif',
+    stateLabel: 'État',
+    stateActive: { fire: 'En feu', other: 'Actif' },
+    stateDoneHint: '{word} – reste en gris sur la carte et dans le rapport',
   },
   readingLog: {
     row: 'Mesure {name} : {values}',
@@ -199,7 +199,7 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
     backTo: 'retour à {stage}',
     calmAgain: 'de nouveau dans la plage normale',
   },
-  addSheet: { tile: 'Ajouter', tools: 'Dessin & équipe' },
+  addSheet: { tile: 'Ajouter', tools: 'Dessin & équipe', ownVehicles: 'Véhicules propres' },
   toolDock: {
     autoCommitted: '{name} enregistré',
     draftDiscarded: 'Dessin incomplet abandonné',

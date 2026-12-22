@@ -14,7 +14,7 @@ import { useCloseReopen, useIncidentLifecycle } from './useIncidentLifecycle'
 const server = vi.hoisted(() => ({ meta: null as IncidentMeta | null }))
 vi.mock('./incidents', async (orig) => ({
   ...(await orig<typeof import('./incidents')>()),
-  getIncident: vi.fn(async () => server.meta),
+  getIncidentMeta: vi.fn(async () => server.meta),
   reactivateIncident: vi.fn(async () => server.meta),
   patchIncident: vi.fn(),
 }))
@@ -88,7 +88,7 @@ describe('useCloseReopen · reopenNow', () => {
       closingLocallyRef: { current: null }, reopeningLocallyRef: { current: null }, activeId, activeMeta: null,
       incidents: [], syncRef: { current: null }, archiveReturnRef: { current: 'inc-0' as string | null },
       refreshList: vi.fn(() => new Promise<IncidentMeta[]>(() => {})), // never answers: must not be waited for
-      selectIncident: vi.fn(async () => {}), markOpened: vi.fn(), setIncidents: vi.fn(), setClosedMedia: vi.fn(),
+      selectIncident: vi.fn(async () => {}), markOpened: vi.fn(), setIncidents: vi.fn(), setClosedMedia: vi.fn(), setClosedReceipt: vi.fn(),
       setActiveId: vi.fn(), setActiveMeta: vi.fn(), setWorkspace: vi.fn(), setForceReadOnly: vi.fn(),
       abschlussHereRef: { current: null }, showEinsatz: vi.fn(),
     }
@@ -125,7 +125,7 @@ describe('useCloseReopen · archiveFromList', () => {
       closingLocallyRef: { current: null }, reopeningLocallyRef: { current: null }, activeId, activeMeta: null,
       incidents, syncRef: { current: null as WorkspaceSync | null }, archiveReturnRef: { current: null },
       refreshList: vi.fn(async () => []), selectIncident: vi.fn(async () => {}), markOpened: vi.fn(),
-      setIncidents: vi.fn(), setClosedMedia: vi.fn(), setActiveId: vi.fn(), setActiveMeta: vi.fn(),
+      setIncidents: vi.fn(), setClosedMedia: vi.fn(), setClosedReceipt: vi.fn(), setActiveId: vi.fn(), setActiveMeta: vi.fn(),
       setWorkspace: vi.fn(), setForceReadOnly: vi.fn(),
       abschlussHereRef: { current: abschlussHere }, showEinsatz: vi.fn(),
     }
@@ -164,6 +164,19 @@ describe('useCloseReopen · archiveFromList', () => {
     expect(deps.refreshList).toHaveBeenCalledOnce()
   })
 
+  // UX pick B2·13 (25.11.2026): the close leaves a standing receipt on the launcher, with what the
+  // confirm knew of the Rapport – and none when the close failed
+  it('a close that went through leaves its receipt; a failed one none', async () => {
+    vi.mocked(patchIncident).mockResolvedValueOnce({ ...meta({ is_archived: true }), text: null, map_workspace_json: null, details_json: null })
+    const { result, deps } = list(null, null, [meta()])
+    await expect(result.current.completeRapport('inc-1', { endedAt: '2026-11-25T13:27:00Z', reportMadeAt: '2026-11-25T13:30:00Z' })).resolves.toBe(true)
+    expect(deps.setClosedReceipt).toHaveBeenCalledWith({ id: 'inc-1', title: 'Brand', endedAt: '2026-11-25T13:27:00Z', reportMadeAt: '2026-11-25T13:30:00Z' })
+    vi.mocked(patchIncident).mockRejectedValueOnce(new Error('offline'))
+    deps.setClosedReceipt.mockClear()
+    await expect(result.current.completeRapport('inc-1')).resolves.toBe(false)
+    expect(deps.setClosedReceipt).not.toHaveBeenCalled()
+  })
+
   it('names the Trupps still inside another Einsatz before closing it', async () => {
     getWorkspace.mockResolvedValue({ workspace_rev: 4, workspace: { trupps: [
       { id: 't1', no: 1, name: 'Muster Leo', members: ['Graf Eva'], status: 'aktiv', entryTime: '2026-11-09T02:10:00Z' },
@@ -184,6 +197,15 @@ describe('useCloseReopen · archiveFromList', () => {
     const { result } = list(null)
     await result.current.archiveFromList(other)
     expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ title: appConfig.copy.history.archiveConfirmTitle }))
+    // an Abschluss can be reopened: no red card, the focus lands on «Abschliessen»
+    expect(confirmDialog.mock.calls[0][0].danger).toBeFalsy()
+  })
+
+  it('keeps the red card when Trupps are still inside', async () => {
+    getWorkspace.mockResolvedValue({ workspace: { trupps: [{ id: 't1', no: 1, name: 'A', status: 'aktiv', entryTime: '2026-11-17T03:00:00Z' }] } })
+    const { result } = list(null)
+    await result.current.archiveFromList(other)
+    expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ title: appConfig.copy.abschluss.insideTitle, danger: true }))
   })
 
   it.each([[], { trupps: 'unreadable' }])('treats a malformed roster as unknown', async (workspace) => {

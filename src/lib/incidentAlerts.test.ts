@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { freshAlarmCandidate, needsIntakeReview, pickBootIncident, sameIncidentList, shouldReopenClosed, undoTakeReturn } from './incidentAlerts'
+import { freshAlarmCandidate, hasCrewRows, needsIntakeReview, pickBootIncident, pinTakenBackAfterReview, sameForWorkspace, sameIncidentList, shouldReopenClosed, undoTakeReturn, withPinRemoval } from './incidentAlerts'
 import type { IncidentMeta } from './incidents'
+import type { TimelineEvent } from '../types'
 
 const NOW = new Date('2026-07-08T12:00:00Z').getTime()
 
@@ -218,6 +219,53 @@ describe('sameIncidentList', () => {
   })
 })
 
+// Perf sweep 2 (29.11.2026): the open Einsatz's own save is no news to its workspace – anything else is
+describe('sameForWorkspace', () => {
+  const later = '2026-07-08T12:05:00Z'
+  it('ignores the open Einsatz\'s own save stamps', () => {
+    expect(sameForWorkspace([inc({ id: 'a' })], [inc({ id: 'a', updated_at: later, workspace_rev: 9 })], 'a')).toBe(true)
+  })
+
+  it('sees every other change: another row\'s save, its own QR count or alarm, a title', () => {
+    const a = inc({ id: 'a' }), b = inc({ id: 'b' })
+    expect(sameForWorkspace([a, b], [a, inc({ id: 'b', updated_at: later })], 'a')).toBe(false)
+    expect(sameForWorkspace([a], [inc({ id: 'a', updated_at: later, capture_writes: 1 })], 'a')).toBe(false)
+    expect(sameForWorkspace([a], [inc({ id: 'a', atemschutz_due: [{ id: 't', name: 'A', reason: 'contact' }] })], 'a')).toBe(false)
+    expect(sameForWorkspace([a], [inc({ id: 'a', title: 'Brand B3' })], 'a')).toBe(false)
+    expect(sameForWorkspace([a], [a, b], 'a')).toBe(false)
+  })
+})
+
+// Sol S6, 13.12.2026: a «no_fit» that took back the guessed pin after «Passt» brings the row back
+describe('pinTakenBackAfterReview', () => {
+  const taken = inc({ address_pin: 'no_fit', address_pin_removed_at: '2026-07-08T11:10:00Z' })
+
+  it('is true when the guess went after the crew confirmed the Einsatzdaten', () => {
+    expect(pinTakenBackAfterReview(taken, '2026-07-08T11:05:00Z')).toBe(true)
+  })
+
+  it('is false once «Passt» moved the stamp past it, before any review, or with a pin again', () => {
+    expect(pinTakenBackAfterReview(taken, '2026-07-08T11:12:00Z')).toBe(false)
+    expect(pinTakenBackAfterReview(taken, undefined)).toBe(false)
+    expect(pinTakenBackAfterReview({ ...taken, lat: 47.5, lng: 7.5 }, '2026-07-08T11:05:00Z')).toBe(false)
+    expect(pinTakenBackAfterReview(inc({ address_pin: 'no_fit' }), '2026-07-08T11:05:00Z')).toBe(false)
+  })
+})
+
+describe('withPinRemoval', () => {
+  const open = inc({ lat: 47.51, lng: 7.56, address_pin: 'guess' })
+  const listed = inc({ address_pin: 'no_fit', address_pin_removed_at: '2026-07-08T11:10:00Z' })
+
+  it('brings the list watch\'s removal into the open Einsatz', () => {
+    expect(withPinRemoval(open, listed)).toMatchObject({ lat: null, lng: null, address_pin: 'no_fit', address_pin_removed_at: listed.address_pin_removed_at })
+  })
+
+  it('changes nothing without a new removal', () => {
+    expect(withPinRemoval(open, open)).toBeNull()
+    expect(withPinRemoval({ ...open, address_pin_removed_at: listed.address_pin_removed_at }, listed)).toBeNull()
+  })
+})
+
 describe('needsIntakeReview', () => {
   const base = { isEditor: true, reviewed: new Set<string>(), now: NOW }
   const auto = inc({ id: 'a', source: 'divera', auto_opened: true })
@@ -265,5 +313,44 @@ describe('undoTakeReturn', () => {
   it('is home when that Einsatz is gone, or when there was none', () => {
     expect(undoTakeReturn([uebung], 'r')).toBeNull()
     expect(undoTakeReturn([uebung, real], null)).toBeNull()
+  })
+})
+
+describe('hasCrewRows', () => {
+  const row = (over: Partial<TimelineEvent>): TimelineEvent => ({ id: 'r', t: '12:00', icon: 'wind', text: 'Wind 3 m/s', ...over })
+  it('rows that write themselves are no work – a take stays undoable', () => {
+    expect(hasCrewRows([])).toBe(false)
+    expect(hasCrewRows([row({}), row({ icon: 'truck', text: 'TLF ab Magazin' })])).toBe(false)
+  })
+  it('a row a person made is', () => {
+    expect(hasCrewRows([row({}), row({ kind: 'journal', text: 'Lage erkundet' })])).toBe(true)
+    expect(hasCrewRows([row({ entryType: 'auftrag' })])).toBe(true)
+    // «Alarm hinzugefügt» – the server writes it, a person decided it
+    expect(hasCrewRows([row({ icon: 'bell', text: 'Alarm hinzugefügt (12:03): BMA' })])).toBe(true)
+  })
+})
+
+// Astra hunt kp-front-X1 (12.12.2026): KP Rück hands a card over with started_at = the card's
+// creation. A card created four hours ago and handed over NOW is new to this tablet — the windows
+// used to read the old alarm time and stayed silent.
+describe('a KP Rück hand-over is as fresh as its receipt here', () => {
+  const handover = inc({ id: 'h', source: 'kp-rueck', auto_opened: true, started_at: '2026-07-08T08:00:00Z', created_at: '2026-07-08T11:59:00Z' })
+  const base = { activeId: null, baselineIds: new Set<string>(), dismissed: new Set<string>(), now: NOW }
+
+  it('raises the banner, asks for the intake review and opens on a cold start', () => {
+    expect(freshAlarmCandidate([handover], base)?.id).toBe('h')
+    expect(needsIntakeReview(handover, { isEditor: true, reviewed: new Set(), now: NOW })).toBe(true)
+    expect(pickBootIncident([inc({ id: 'a', started_at: '2026-07-08T09:00:00Z' }), handover], 'a', { now: NOW, crash: null })?.id).toBe('h')
+  })
+
+  it('orders by receipt: the hand-over just received beats a Divera alarm from an hour ago', () => {
+    const divera = inc({ id: 'd', source: 'divera', started_at: '2026-07-08T11:00:00Z' })
+    expect(freshAlarmCandidate([divera, handover], base)?.id).toBe('h')
+  })
+
+  it('keeps the dismissal and the alarm time of a Divera alarm as they were', () => {
+    expect(freshAlarmCandidate([handover], { ...base, dismissed: new Set(['h']) })).toBeNull()
+    const oldDivera = inc({ id: 'd', source: 'divera', started_at: '2026-07-08T08:00:00Z', created_at: '2026-07-08T11:59:00Z' })
+    expect(freshAlarmCandidate([oldDivera], base)).toBeNull()
   })
 })

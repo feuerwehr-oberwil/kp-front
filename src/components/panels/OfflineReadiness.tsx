@@ -1,5 +1,5 @@
 import { ShellLoader } from '../ShellLoader'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '../../lib/icons'
 import { SyncGlyph } from '../SyncGlyph'
 import { fillTemplate, fmtFileSize } from '../../lib/format'
@@ -9,6 +9,7 @@ import { isStorageDegraded, onStorageDegraded } from '../../lib/idb'
 import { getInstallPlatform, isStandalone } from '../../lib/installPrompt'
 import { installOffered } from '../../lib/installPolicy'
 import { estimateStorage } from '../../lib/storageBudget'
+import { hasTile } from '../../lib/tileStore'
 import { InstallSteps } from '../InstallGuide'
 import { useReportOfflineState } from './deviceState'
 
@@ -29,16 +30,26 @@ const READY_META: Record<ReadyState, { dot: string; cls: string }> = {
   unknown: { dot: '·', cls: 'unknown' }, // still probing
 }
 
-function ReadyRow({ label, state, note }: { label: string; state: ReadyState; note: string }) {
+/** One line of the list. `sub` = a part of the row above (one plan PDF under «Pläne»);
+ *  `noteState` colours the note apart from the dot – a plan the server lacks is ○, but its
+ *  «Verwaltung melden» is a call to act, so amber. */
+function ReadyRow({ label, state, note, noteState = state, sub }: {
+  label: string; state: ReadyState; note: string; noteState?: ReadyState; sub?: boolean
+}) {
   const m = READY_META[state]
   return (
-    <div className="or-row">
+    <div className={sub ? 'or-row or-sub' : 'or-row'}>
       <span className={`or-dot or-${m.cls}`} aria-hidden>{m.dot}</span>
       <span className="or-label">{label}</span>
-      <span className={`or-note or-${m.cls}`}>{note}</span>
+      <span className={`or-note or-${READY_META[noteState].cls}`}>{note}</span>
     </div>
   )
 }
+
+/** A plan PDF of the Objekt as the sheet lists it (workspace/useOfflinePrefetch): its URL, its
+ *  name, and whether the last download got a 404 for it – then no retry helps, the station's
+ *  Verwaltung has to put it back (mock pick kpf-07 C, 13.12.2026). */
+export interface OfflinePlan { url: string; name: string; gone: boolean }
 
 function fmtAgo(ms: number | null): string {
   const o = appConfig.copy.offline
@@ -51,24 +62,29 @@ function fmtAgo(ms: number | null): string {
   return fillTemplate(o.agoHour, { n: h })
 }
 
+/** How many of a set of URLs the device holds. */
+type Coverage = { cached: number; total: number }
+/** A row that is not whole: nothing, or only part (a partial set used to pass as «ok»). */
+const short = (s: ReadyState): boolean => s === 'missing' || s === 'online'
+
 export function OfflineReadiness({
-  probeUrls, symbolsReady, planCount, objectLabel,
+  probeUrls, symbolsReady, objectLabel,
   weatherOk, weatherError, personnelCount, syncStatus, lastSyncedAt,
   onLoadAll, onCancel, loading, progress,
 }: {
   /** URLs probed against the SW Cache for real offline presence. tiles = the incident-centre
    *  tile across all base subdomains (any hit = cached); references = every vector/raster layer. */
-  probeUrls: { tiles: string[]; plan: string | null; references: string[] }
+  probeUrls: { tiles: string[]; plans: OfflinePlan[]; references: string[] }
   symbolsReady: boolean
-  planCount: number
   objectLabel: string | null
   weatherOk: boolean
   weatherError: boolean
   personnelCount: number
   syncStatus: SyncStatus
   lastSyncedAt: number | null
-  /** warm everything cacheable (tiles, plans, symbols, geojson) + refresh the roster */
-  onLoadAll: () => void
+  /** warm everything cacheable (tiles, plans, symbols, geojson) + refresh the roster; true when
+   *  every fetchable part came back (workspace/useOfflinePrefetch · downloadOffline) */
+  onLoadAll: () => Promise<boolean>
   /** abort a running download — what is already stored stays stored, the button returns */
   onCancel: () => void
   loading: boolean
@@ -79,32 +95,65 @@ export function OfflineReadiness({
   // «bereit» is exactly the stale reassurance this sheet exists to remove — so outside the
   // installed app it says what is missing and how to fix it, and nothing else.
   const browserOnly = !isStandalone()
+  // A finished «Alles laden» used to just vanish: the bar hit 100 % and the button was back, with
+  // nothing saying it worked. For a moment the bar's place speaks the sync-glyph vocabulary
+  // instead — closed ring, tick, «bereit» — before the button returns. The rows above stay the
+  // authority on WHAT is ready (a partial download also toasts its own warning); this only closes
+  // the gesture, and only while the rows say everything is there (Sol r1 S1 on kp-front-9: a PDF
+  // that answered 404 flashed «bereit»). Not persisted: reopening the sheet later shows the rows.
+  // …and only after THIS sheet's «Alles laden» came back whole – not a cancel, not «Teilweise
+  // geladen» over a tile the rows do not probe, not a later self-warm (Sol r2 S2, r3 S1 on
+  // kp-front-9). Holds the time of that load; 0 = no tick.
+  const [loadedAt, setLoadedAt] = useState(0)
+  const justLoaded = loadedAt > 0
+  const loadAll = () => { setLoadedAt(0); void onLoadAll().then((whole) => { if (whole) setLoadedAt(Date.now()) }, () => {}) }
+  useEffect(() => {
+    if (!loadedAt) return
+    const t = setTimeout(() => setLoadedAt(0), 2500)
+    return () => clearTimeout(t)
+  }, [loadedAt])
+
   // Probe the Cache Storage for the runtime-cached resources (tiles/plans/geojson). undefined
   // while probing → 'unknown'; re-run after a load via the nonce so the rows update live.
-  const [probe, setProbe] = useState<{ tile?: boolean; plan?: boolean; geo?: { cached: number; total: number } }>({})
+  // `plan` per PDF URL: the sub-rows read each, the «Pläne» row their sum. By URL, not position –
+  // a changed plan list must not borrow another PDF's hit until its own probe is back (Sol r1 S2)
+  const [probe, setProbe] = useState<{ tile?: boolean; plan?: Record<string, boolean | undefined>; geo?: Coverage }>({})
   const referenceKey = probeUrls.references.join(',')
+  const planKey = probeUrls.plans.map((p) => p.url).join(',')
   useEffect(() => {
     if (browserOnly) return // no readiness list is rendered there — don't probe for it
     let alive = true
+    // ⚠️ Map and raster tiles live in the worker's IndexedDB tile store (public/sw-tile-store.js),
+    // not in Cache Storage (hunt 24.11.2026, offline-sync F5 / karte F10: a downloaded map read
+    // «nicht geladen»). The store first, Cache Storage (plans, Ebenen, legacy tile caches) after.
+    // …and the store once more after a Cache Storage miss: the worker migrates legacy tiles out of
+    // Cache Storage, and a tile in flight between the two is in neither for a moment
     const has = async (url: string | null): Promise<boolean | undefined> => {
-      if (!url || typeof caches === 'undefined') return undefined
-      try { return !!(await caches.match(url)) } catch { return undefined }
+      if (!url) return undefined
+      if (await hasTile(url).catch(() => false)) return true
+      if (typeof caches === 'undefined') return undefined
+      try { if (await caches.match(url)) return true } catch { return undefined }
+      return hasTile(url).catch(() => false)
     }
     void (async () => {
-      const [tileHits, plan] = await Promise.all([
+      const coverage = async (urls: string[]): Promise<Coverage | undefined> => {
+        if (!urls.length) return undefined
+        const hits = await Promise.all(urls.map((u) => has(u)))
+        return { cached: hits.filter(Boolean).length, total: urls.length }
+      }
+      const [tileHits, planHits, geo] = await Promise.all([
         Promise.all(probeUrls.tiles.map((u) => has(u))),
-        has(probeUrls.plan),
+        Promise.all(probeUrls.plans.map((p) => has(p.url))),
+        coverage(probeUrls.references),
       ])
       const tile = probeUrls.tiles.length ? tileHits.some(Boolean) : undefined
-      let geo: { cached: number; total: number } | undefined
-      if (probeUrls.references.length) {
-        const hits = await Promise.all(probeUrls.references.map((u) => has(u)))
-        geo = { cached: hits.filter(Boolean).length, total: probeUrls.references.length }
-      }
+      const plan = Object.fromEntries(probeUrls.plans.map((p, i) => [p.url, planHits[i]]))
       if (alive) setProbe({ tile, plan, geo })
     })()
     return () => { alive = false }
-  }, [probeUrls.tiles.join(','), probeUrls.plan, referenceKey, loading, progress?.done])
+    // …and again when «Alles laden» resolves and when its tick ends: the worker writes a PDF to
+    // Cache Storage after the fetch answered, so the probe at the end of the bar can miss the last one
+  }, [probeUrls.tiles.join(','), planKey, referenceKey, loading, progress?.done, loadedAt])
 
   // Free space is itself a readiness fact, and the one nothing used to report: a full device
   // caches NOTHING for offline no matter how green every other row is. Re-probed after a load so
@@ -122,47 +171,41 @@ export function OfflineReadiness({
   const [degraded, setDegraded] = useState(isStorageDegraded)
   useEffect(() => onStorageDegraded(setDegraded), [])
 
-  // A finished «Alles laden» used to just vanish: the bar hit 100 % and the button was back, with
-  // nothing saying it worked. For a moment the bar's place speaks the sync-glyph vocabulary
-  // instead — closed ring, tick, «bereit» — before the button returns. The rows above stay the
-  // authority on WHAT is ready (a partial download also toasts its own warning); this only closes
-  // the gesture. Not persisted: reopening the sheet later shows the rows, not a stale tick.
-  const [justLoaded, setJustLoaded] = useState(false)
-  const wasLoading = useRef(loading)
-  useEffect(() => {
-    const was = wasLoading.current
-    wasLoading.current = loading
-    if (was && !loading) {
-      setJustLoaded(true)
-      const t = setTimeout(() => setJustLoaded(false), 2500)
-      return () => clearTimeout(t)
-    }
-  }, [loading])
-
   const o = appConfig.copy.offline
   const probed = (v: boolean | undefined, readyNote: string): { s: ReadyState; n: string } =>
     v === undefined ? { s: 'unknown', n: o.checking } : v ? { s: 'ready', n: readyNote } : { s: 'missing', n: o.notLoaded }
 
   const tile = probed(probe.tile, o.ready)
-  const plan = planCount === 0
-    ? { s: 'missing' as ReadyState, n: o.noObject }
-    : probed(probe.plan, o.ready)
-  // every Leitungs/Hydranten layer: all cached → bereit, some → "X/N geladen", none → nicht geladen
-  const geo: { s: ReadyState; n: string } = probeUrls.references.length === 0
-    ? { s: 'missing', n: o.noLayer }
-    : probe.geo === undefined
-      ? { s: 'unknown', n: o.checking }
-      : probe.geo.cached === 0
-        ? { s: 'missing', n: o.notLoaded }
-        : probe.geo.cached >= probe.geo.total
-          ? { s: 'ready', n: fillTemplate(o.geoAllReady, { n: probe.geo.total }) }
-          : { s: 'online', n: fillTemplate(o.geoSome, { cached: probe.geo.cached, total: probe.geo.total }) }
+  /** all cached → bereit, some → "X/N geladen", none → nicht geladen */
+  const covered = (c: Coverage | undefined): { s: ReadyState; n: string } =>
+    c === undefined ? { s: 'unknown', n: o.checking }
+      : c.cached === 0 ? { s: 'missing', n: o.notLoaded }
+        : c.cached >= c.total ? { s: 'ready', n: fillTemplate(o.geoAllReady, { n: c.total }) }
+          : { s: 'online', n: fillTemplate(o.geoSome, { cached: c.cached, total: c.total }) }
+  // every plan PDF of the Objekt (Astra hunt kp-front-9: the first one stood for all of them)
+  const planCount = probeUrls.plans.length
+  // the hits of THIS list – none yet while a probe of the current URLs is out
+  const probedPlans = probe.plan
+  const planHits = probedPlans && probeUrls.plans.every((p) => p.url in probedPlans)
+    ? probeUrls.plans.map((p) => probedPlans[p.url]) : undefined
+  const plan = planCount === 0 ? { s: 'missing' as ReadyState, n: o.noObject }
+    : covered(planHits && { cached: planHits.filter(Boolean).length, total: planCount })
+  /** one plan PDF's line: «bereit», «nicht auf dem Server – Verwaltung melden» (a 404 – no retry
+   *  fixes it), else «nicht geladen» */
+  const planLine = (p: OfflinePlan, hit: boolean | undefined): { s: ReadyState; n: string; tone?: ReadyState } =>
+    hit ? { s: 'ready', n: o.ready }
+      // the server's 404 is known without the cache: a lookup that failed must not hide it
+      : p.gone ? { s: 'missing', n: o.planGone, tone: 'online' }
+        : hit === undefined ? { s: 'unknown', n: o.checking } : { s: 'missing', n: o.notLoaded }
+  // every Leitungs/Hydranten layer
+  const geo = probeUrls.references.length === 0 ? { s: 'missing' as ReadyState, n: o.noLayer } : covered(probe.geo)
   // the Einstellungen' summary (panels/deviceState): no map stored, or storage refusing writes =
   // nothing offline, the operator is needed; a browser tab, a plan or a layer missing is a hint
-  useReportOfflineState(browserOnly ? 'warn'
+  const overall = browserOnly ? 'warn'
     : degraded || tile.s === 'missing' ? 'red'
       : tile.s === 'unknown' ? null
-        : (plan.s === 'missing' && planCount > 0) || (geo.s === 'missing' && probeUrls.references.length > 0) ? 'warn' : 'ok')
+        : (planCount > 0 && short(plan.s)) || (probeUrls.references.length > 0 && short(geo.s)) ? 'warn' : 'ok'
+  useReportOfflineState(overall)
 
   const syncMark = syncStatus === 'synced'
     ? <Icon id="check" />
@@ -223,6 +266,10 @@ export function OfflineReadiness({
         <ReadyRow label={o.rowHazmat} state="ready" note={o.ready} />
         <ReadyRow label={`${o.rowMap}${probeUrls.tiles.length ? '' : ` (${o.noLayer})`}`} state={probeUrls.tiles.length ? tile.s : 'unknown'} note={tile.n} />
         <ReadyRow label={planCount > 0 ? `${o.rowPlans} · ${objectLabel ?? `${planCount}`}` : o.rowPlans} state={plan.s} note={plan.n} />
+        {probeUrls.plans.map((p, i) => {
+          const l = planLine(p, planHits?.[i])
+          return <ReadyRow key={p.url} sub label={p.name} state={l.s} note={l.n} noteState={l.tone} />
+        })}
         <ReadyRow label={o.rowLeitung} state={geo.s} note={geo.n} />
         <ReadyRow label={o.rowWeather} state={weatherError ? 'missing' : weatherOk ? 'online' : 'unknown'} note={weatherError ? o.weatherUnreachable : weatherOk ? o.onlineOnly : o.loading} />
         <ReadyRow label={o.rowPersonnel} state={personnelCount > 0 ? 'ready' : 'missing'} note={personnelCount > 0 ? fillTemplate(o.personnelCount, { n: personnelCount }) : o.notLoaded} />
@@ -256,13 +303,13 @@ export function OfflineReadiness({
             </span>
           </div>
         </div>
-      ) : justLoaded ? (
+      ) : justLoaded && overall === 'ok' ? (
         <div className="or-done" role="status">
           <SyncGlyph done label={o.ready} />
           <span>{o.ready}</span>
         </div>
       ) : (
-        <button className="or-load" onClick={onLoadAll}>
+        <button className="or-load" onClick={loadAll}>
           <Icon id="map" /> {o.loadAll}
         </button>
       )}

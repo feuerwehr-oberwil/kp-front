@@ -4,16 +4,24 @@ import logging
 import math
 import re
 import uuid
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    GetCoreSchemaHandler,
     TypeAdapter,
+    ValidationError,
     ValidationInfo,
+    ValidatorFunctionWrapHandler,
     WithJsonSchema,
+    WrapValidator,
     field_validator,
     model_validator,
 )
@@ -21,6 +29,59 @@ from pydantic import (
 from .alarm_validation import CONTACT_GRACE_SEC, CONTACT_INTERVAL_MIN, TruppStatus, in_range, validate_reminder_row
 
 logger = logging.getLogger(__name__)
+
+#: Set in a serve context by `LengthCap` when it keeps a value past its cap: the document is one
+#: main refused as a whole, and only such a document gets the new read rules (`load_stored_config`).
+OVER_CAP = "over_cap"
+
+
+def serve_context() -> dict[str, bool]:
+    """A FRESH context for reading a stored config document to be SERVED: stored mode, plus
+    `LengthCap` keeping a value past its cap as it lies and marking ``OVER_CAP``. Fresh because
+    the mark is written into it."""
+    return {"stored": True, "serve": True, OVER_CAP: False}
+
+
+@dataclass(frozen=True)
+class LengthCap:
+    """The length cap of a string in the CONFIG DOCUMENT: ``Annotated[str, LengthCap(120, min_length=1)]``
+    instead of ``Field(min_length=1, max_length=120)``.
+
+    New input is held to it exactly as ``Field`` would — the same ``string_too_long`` error, the
+    same ``maxLength`` in the OpenAPI schema (the /admin guards read both). A stored document READ
+    to be served (`serve_context`, see `load_stored_config`) keeps the value as it lies, and marks
+    the context ``OVER_CAP``:
+    a length cap is input hygiene, not integrity, so a label typed before a cap existed must not
+    take the document down, and leaving it out or cutting it would change what the rest MEANS.
+    ``min_length`` and ``pattern`` hold in both modes, and so does every list cap. A WRITER that
+    merges into the stored document holds the cap (`stored_config_for_write`): it must not store
+    what only a read may let pass.
+
+    Every capped string of the document goes through this type; `test_config_length_caps` fails
+    on a ``Field(max_length=…)`` that does not."""
+
+    max_length: int
+    min_length: int | None = None
+    pattern: str | None = None
+
+    def __get_pydantic_core_schema__(self, source: Any, handler: GetCoreSchemaHandler) -> Mapping[str, object]:
+        # The constraints first, so they sit INSIDE the wrap and keep pydantic's own errors and
+        # JSON schema; the wrap only decides what a stored value's length costs.
+        uncapped = TypeAdapter(Annotated[str, Field(min_length=self.min_length, pattern=self.pattern)])
+
+        def as_stored(value: Any, validate: ValidatorFunctionWrapHandler, info: ValidationInfo) -> str:
+            try:
+                return validate(value)
+            except ValidationError as exc:
+                context = info.context or {}
+                if context.get("serve") and all(e["type"] == "string_too_long" for e in exc.errors()):
+                    kept = uncapped.validate_python(value)
+                    context[OVER_CAP] = True
+                    return kept
+                raise
+
+        capped = Field(max_length=self.max_length, min_length=self.min_length, pattern=self.pattern)
+        return handler(Annotated[str, capped, WrapValidator(as_stored)])
 
 
 # --- Auth ---------------------------------------------------------------------------
@@ -173,6 +234,9 @@ class IncidentPatch(_IncidentInput):
     is_archived: bool | None = None
     is_exercise: bool | None = None
     report_done_at: datetime | None = None
+    #: «guess»: the coordinate of this save is the form's own geocode of a dispatch address it took
+    #: («Bearbeiten → Übernehmen»), not a point a person chose (models · Incident.address_pin)
+    address_pin: Literal["guess"] | None = None
 
     @model_validator(mode="after")
     def _no_null_on_required(self) -> "IncidentPatch":
@@ -222,6 +286,11 @@ class AlarmUpdateAccept(BaseModel):
     fields: list[Literal["title", "address", "text"]] | None = None
 
 
+#: models · Incident.address_pin – «guess»: this app's own geocode pinned the alarm's address;
+#: «no_fit»: the alerting system found no geocoder hit that fits it, so there is no pin.
+AddressPin = Literal["guess", "no_fit"]
+
+
 class IncidentMeta(BaseModel):
     """List/metadata view — never carries the workspace blob."""
 
@@ -237,11 +306,17 @@ class IncidentMeta(BaseModel):
     status: str
     source: str
     source_ref: str | None = None
+    #: the sender's Einsatz number (models · Incident.source_number)
+    source_number: str | None = None
     auto_opened: bool = False
     started_at: datetime
     closed_at: datetime | None = None
     #: the CURRENT close (models · Incident.last_closed_at) — what the Einsatzende defaults to
     last_closed_at: datetime | None = None
+    #: the Rapport's Einsatzende (workspace `reportMeta.endedAt`), for a CLOSED Einsatz – filled by
+    #: the list route only, so «Alle Einsätze» shows the end the Rapport and the PDF print, not the
+    #: last close (owner pick UX journeys B3·20, 25.11.2026). Null elsewhere and when none was set.
+    report_ended_at: str | None = None
     is_archived: bool
     is_exercise: bool = False
     #: Übung since creation, never marked real — the only kind an editor may hard-delete
@@ -264,6 +339,11 @@ class IncidentMeta(BaseModel):
     #: a Divera update of the alarm this Einsatz came from, waiting for the crew (models ·
     #: Incident.alarm_update) – rides the list poll, so every device sees it within a tick
     alarm_update: AlarmUpdateOut | None = None
+    #: models · Incident.address_pin – «no_fit» makes «Einsatzdaten prüfen» name why there is no pin
+    address_pin: AddressPin | None = None
+    #: models · Incident.address_pin_removed_at – a «no_fit» took back the guess at this time;
+    #: later than the crew's review, «Einsatzdaten prüfen» stands again
+    address_pin_removed_at: datetime | None = None
 
 
 class IncidentFull(IncidentMeta):
@@ -312,10 +392,15 @@ _NUMERIC_DRAWING_KEYS = frozenset(
 # a `<![CDATA[ … ]]>` survives an XML round-trip and the HTML sink then re-parses its body as live
 # markup (`<title><text><![CDATA[><img onerror=…>]]>`). The client's HTML-context DOMParser is the
 # authoritative gate; stripping them here keeps the stored blob and the server raster path clean.
-_CDATA_RE = re.compile(r"<!\[CDATA\[.*?\]\]>", re.DOTALL | re.IGNORECASE)
-_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+# ⚠️ Each closer has a `|\Z` twin: an UNTERMINATED comment, section or tag runs to the end, as an
+# HTML parser reads it at end-of-file. Without it the match failed after scanning the whole tail,
+# and `sub` rescanned that tail from every opener — quadratic (CodeQL py/polynomial-redos: 128 KB
+# of `<!--` took 16 s). Now every attempt that starts at an opener succeeds and consumes what it
+# scanned, so each pass is linear.
+_CDATA_RE = re.compile(r"<!\[CDATA\[.*?(?:\]\]>|\Z)", re.DOTALL | re.IGNORECASE)
+_COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 _SCRIPTISH_TAG_RE = re.compile(
-    r"</?\s*(?:script|foreignobject|title|desc|metadata|style|animate\w*|set)\b[^>]*>", re.IGNORECASE
+    r"</?\s*(?:script|foreignobject|title|desc|metadata|style|animate\w*|set)\b[^>]*(?:>|\Z)", re.IGNORECASE
 )
 # ⚠️ Keyed on whitespace OR a slash before `on…`: `<img/onerror=…>` is a valid HTML start tag whose
 # `/` separates attributes, so a whitespace-only anchor (the round-1/2 regex) missed it — the exact
@@ -332,8 +417,10 @@ def _scrub_svg(markup: str) -> str:
     behaviour-carrying / integration tags (`script`, `foreignObject`, `title`, `desc`, `metadata`,
     `style`, `animate*`, `set`), the `on*=` event handlers (whitespace- OR slash-separated), the
     `javascript:` scheme, and any `href`/`xlink:href` that is not a `#fragment` or a `data:image/…`
-    raster. The client's HTML-context DOMParser sanitiser is what actually decides what renders;
-    this only has to make sure nothing dangerous is persisted or handed to the raster path.
+    raster. An unterminated comment, CDATA section or such tag is dropped to the end of the string,
+    as an HTML parser reads it at end-of-file; every pass is linear in the length. The client's
+    HTML-context DOMParser sanitiser is what actually decides what renders; this only has to make
+    sure nothing dangerous is persisted or handed to the raster path.
     """
 
     def _href(m: re.Match[str]) -> str:
@@ -573,6 +660,11 @@ class JournalAppendIn(BaseModel):
             target = e.get("patchOf")
             if "lifecycle" in e or rid.startswith("sys") or (isinstance(target, str) and target.startswith("sys")):
                 raise ValueError("Systemzeilen des Einsatzverlaufs dürfen nicht vom Gerät geschrieben werden")
+            # «Tablet 2» – the writing device's name (src/lib/deviceName, UX pick B3·47): a label,
+            # printed in the Einsatzjournal, so a short string or nothing
+            device = e.get("device")
+            if device is not None and (not isinstance(device, str) or len(device) > 32):
+                raise ValueError("Gerätename der Journalzeile: Text, höchstens 32 Zeichen")
             if len(_json.dumps(e)) > 32_768:
                 raise ValueError(f"Journalzeile {rid!r} zu gross (max. 32 KB)")
             _validate_row_urls(e, rid)
@@ -597,6 +689,9 @@ class SnapshotOut(BaseModel):
     occurred_at: datetime | None = None
     seq_at: int | None = None
     workspace: dict[str, Any] | None = None
+    #: when the NEXT snapshot was taken (null: none after this one) – every instant up to it folds
+    #: from this same anchor, so the Wiedergabe reuses it instead of asking again per frame
+    next_at: datetime | None = None
 
 
 class VehicleSampleOut(BaseModel):
@@ -672,7 +767,7 @@ class DiveraTakeBody(BaseModel):
 # running both feeds one dispatch system into both apps, and a slug accepted here but
 # rejected there would be a trap that only shows up on the second integration. Reserving a
 # name Front doesn't use costs nothing; it was never a valid external sender name anyway.
-# Keep in sync with kp-rueck's app/schemas/alarms.py. See docs/RUNNING-BOTH.md.
+# Keep in sync with kp-rueck's app/schemas/alarms.py. See kp-rueck's docs/RUNNING-BOTH.md.
 #
 # "feld" was missing until 2026-08-19, so the comment above claimed a union this set did not
 # hold: a sender calling itself `feld` was accepted here and rejected there. Both sides
@@ -709,12 +804,20 @@ class AlarmIn(BaseModel):
     type: str | None = None
     priority: Literal["HIGH", "LOW"] | None = None
     started_at: datetime | None = None
-    # Accepted so one payload validates against both apps. KP Rück shows this in its alarm
-    # pool ("E-123"); an Einsatz here has no such field, so it is ACCEPTED AND IGNORED rather
-    # than rejected. Said out loud because a silently dropped field is worse than a 422.
+    # The sender's Einsatz number as people say it ("E-123", KP Rück's card number). Stored as
+    # `Incident.source_number` for search (Astra hunt kp-front-X5, 12.12.2026); never an identity.
     number: str | None = Field(default=None, max_length=50)
+    # The UPSTREAM alarm this one hands over (hunt 11.12.2026, kp-front-X1): KP Rück hands a card
+    # over under its own identity (`source` kp-rueck, `source_id` its card id), and a card that
+    # came from a Divera alarm is an alarm this app has usually opened already. With the pair
+    # (e.g. `divera` + the Divera alarm id) the intake answers with that Einsatz instead of opening
+    # a second one (api/alarms · intake). Both or neither; `upstream_source` is the same slug shape
+    # as `source`, and a reserved slug is allowed here – it names where the alarm came from, not
+    # who sends it. Pinned in docs/alarm-intake-conformance.json, which KP Rück mirrors.
+    upstream_source: str | None = Field(default=None, min_length=1, max_length=16, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    upstream_id: str | None = Field(default=None, min_length=1, max_length=128)
 
-    @field_validator("title", "text", "address", "source_id", "number", mode="before")
+    @field_validator("title", "text", "address", "source_id", "number", "upstream_id", mode="before")
     @classmethod
     def strip_strings(cls, v: object) -> object:
         """Trim, and treat an all-whitespace value as absent — as KP Rück already did.
@@ -732,6 +835,13 @@ class AlarmIn(BaseModel):
         if not isinstance(v, str):
             return v
         return v.strip() or None
+
+    @model_validator(mode="after")
+    def upstream_pair(self) -> "AlarmIn":
+        """An upstream identity is a source AND an id – half of one matches nothing."""
+        if (self.upstream_source is None) != (self.upstream_id is None):
+            raise ValueError("upstream_source und upstream_id nur gemeinsam")
+        return self
 
 
 class AlarmOut(BaseModel):
@@ -820,11 +930,24 @@ class FireHubWebhook(BaseModel):
         )
 
 
+def _station_time(v: datetime | None) -> datetime | None:
+    """A milestone without an offset is the station's wall clock (Europe/Zurich), as every
+    browser on the station reads it – stored WITH its offset, so the stats export and the
+    Rapport agree on it (hunt 24.11.2026, records-rapport F8)."""
+    if v is None or v.tzinfo is not None:
+        return v
+    # through UTC, so a wall time the spring change skips (02:15) becomes the real instant (03:15)
+    # and the Verlauf's «ausgerückt 03:15» says what its row's time says
+    return v.replace(tzinfo=ZoneInfo("Europe/Zurich")).astimezone(ZoneInfo("UTC"))
+
+
 class MilestoneGroup(BaseModel):
     """One alarmed group: id matches `alarms.groups[].id` in the deployment config."""
 
     id: str = Field(min_length=1, max_length=32)
     alarmedAt: datetime
+
+    _aware = field_validator("alarmedAt")(_station_time)
 
 
 class MilestoneVehicle(BaseModel):
@@ -834,6 +957,8 @@ class MilestoneVehicle(BaseModel):
     ausgerueckt: datetime | None = None
     vorOrt: datetime | None = None
     zurueck: datetime | None = None
+
+    _aware = field_validator("ausgerueckt", "vorOrt", "zurueck")(_station_time)
 
 
 class MilestonesIn(BaseModel):
@@ -853,6 +978,13 @@ class MilestonesIn(BaseModel):
     #: (``Incident.alarm_origin``); omitting it is normal and means «unknown», not «no».
     #: Same charset rule as ``AlarmIn.source``: a short lowercase identifier.
     origin: str | None = Field(default=None, min_length=1, max_length=32, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    #: «no_fit»: the alerting system's geocoders answered, but no hit fits the alarm's street,
+    #: town and house – it set no pin, and this app must not pin its own first hit either. Takes
+    #: back a pin this app guessed (``Incident.address_pin`` «guess»), never one a person set.
+    address_pin: Literal["no_fit"] | None = None
+    #: The address the «no_fit» is about, as the alerting system geocoded it. It applies only while
+    #: that is the Einsatz's address (or once an alarm update brings it); without it, it is ignored.
+    address: str | None = Field(default=None, max_length=1000)
 
 
 class MilestonesOut(BaseModel):
@@ -1226,6 +1358,20 @@ class PersonnelOut(BaseModel):
     updated_at: datetime
 
 
+class CapturePersonOut(BaseModel):
+    """One row of the Erfassungs-Poster's roster: what its form reads, and nothing else.
+
+    The poster ticks names off and sorts them by rank (src/lib/captureClient · CapturePerson).
+    No Divera id, no external identities, no name parts: the token goes to people outside the
+    command post.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    display_name: str
+    rank: str | None = None
+
+
 class PersonnelCreate(BaseModel):
     """Manually add a crew member. ``divera_id`` is normally null (hand entry); a bare
     name is enough."""
@@ -1354,6 +1500,23 @@ _ACCENT_HEX = re.compile(r"^#?(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})
 _ACCENT_ERROR = "Akzentfarbe muss ein Hex-Farbwert sein, z. B. #e8392b (leer = Standardfarbe)"
 
 
+def _is_http_url(text: str) -> bool:
+    """An absolute http(s) URL with a host and no whitespace – what `identity.clipsUrl` may hold."""
+    if any(c.isspace() for c in text):
+        return False
+    try:
+        parts = urlsplit(text)
+        _ = parts.port  # raises ValueError on a port the browser would refuse («:video», «:65536»)
+        return parts.scheme.lower() in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        return False
+
+
+_CLIPS_URL_ERROR = (
+    "Videoanleitungen: eine http(s)-Adresse, z. B. https://lernen.kp-front.ch – oder «off» für keine Links"
+)
+
+
 #: `identity.shortName`: the station's short label on the Karte's menu button (owner, review
 #: round 5: «a new short name like "fwo" that others can configure»). The button shares a 44 px
 #: bar with the search on a 390 px phone, so the cap is what fits there beside the mark and the ▾.
@@ -1365,7 +1528,7 @@ class IdentityConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
     appName: str | None = None
     #: the menu button's label at the top left of «Karte & Objekte»; unset → a neutral menu symbol
-    shortName: str | None = Field(default=None, max_length=SHORT_NAME_MAX)
+    shortName: Annotated[str, LengthCap(SHORT_NAME_MAX)] | None = None
     locale: str | None = None
 
     @field_validator("shortName", mode="before")
@@ -1373,8 +1536,8 @@ class IdentityConfig(BaseModel):
     def _short_name_fits(cls, v: Any, info: ValidationInfo) -> str | None:
         """Trim, «» → unset, and refuse a label longer than the button holds — in German, with
         the rule in the message (it reaches the Verwaltung and `admin_config load`). A STORED
-        value longer than the cap (a row written by hand, or before a lower cap) is cut, never
-        refused: refusing would empty the whole document on read (see `_accent_is_a_colour`)."""
+        value longer than the cap (a row written by hand, or before a lower cap) is served as it
+        lies, like every capped string of the document (`LengthCap`)."""
         if v is None:
             return None
         if not isinstance(v, str):
@@ -1382,10 +1545,9 @@ class IdentityConfig(BaseModel):
         text = " ".join(v.split())
         if not text:
             return None
-        if len(text) > SHORT_NAME_MAX:
-            if (info.context or {}).get("stored"):
-                logger.warning("identity.shortName %r is longer than %d — serving it cut", text, SHORT_NAME_MAX)
-                return text[:SHORT_NAME_MAX].rstrip()
+        # only a read to serve keeps it (`LengthCap`); every write – a PUT, a merging writer –
+        # refuses it with the same German sentence
+        if len(text) > SHORT_NAME_MAX and not (info.context or {}).get("serve"):
             raise ValueError(_SHORT_NAME_ERROR)
         return text
 
@@ -1435,6 +1597,29 @@ class IdentityConfig(BaseModel):
     # mode off also retires the «PIN 000000 für alle» line without anyone having to clear it.
     demoMode: bool | None = None
     demoNote: str | None = None
+    #: The Lern-Clips site the help sections and the menu row «Videoanleitungen» link to
+    #: (src/lib/lernen.ts). Unset → the app's built-in default (https://lernen.kp-front.ch);
+    #: «off» (or «») → no clip links anywhere; anything else must be an http(s) URL.
+    clipsUrl: str | None = None
+
+    @field_validator("clipsUrl", mode="before")
+    @classmethod
+    def _clips_url_or_off(cls, v: Any, info: ValidationInfo) -> str | None:
+        """Trim; «» and «off» are stored as «off» (switched off – NOT unset, which means the
+        default); a URL must be http(s). A STORED value that is neither is served unset, like
+        `accentColor`, so an old row cannot lock a station out of /admin."""
+        if v is None:
+            return None
+        if isinstance(v, str):
+            text = v.strip()
+            if not text or text.lower() == "off":
+                return "off"
+            if _is_http_url(text):
+                return text
+        if (info.context or {}).get("stored"):
+            logger.warning("identity.clipsUrl %r is not an http(s) URL – serving it unset", v)
+            return None
+        raise ValueError(_CLIPS_URL_ERROR)
 
 
 class MapDefaultView(BaseModel):
@@ -1466,7 +1651,7 @@ class ObjectCategoryMatch(BaseModel):
     #: never matches — a rule naming only ``depot`` matches nothing (lib/karte/categories)
     kinds: list[Literal["einsatzobjekt", "objekt", "depot"]] | None = None
     #: one of the object's plan modules matches one of these globs (``modul5-pv*``, ``modul6``)
-    modules: list[Annotated[str, Field(min_length=1, max_length=60)]] | None = Field(default=None, max_length=30)
+    modules: list[Annotated[str, LengthCap(60, min_length=1)]] | None = Field(default=None, max_length=30)
 
 
 class ObjectCategoryConfig(BaseModel):
@@ -1474,7 +1659,7 @@ class ObjectCategoryConfig(BaseModel):
     wins; an object no rule matches keeps the default look (ink, grey without plans)."""
 
     model_config = ConfigDict(extra="ignore")
-    id: str = Field(min_length=1, max_length=40, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    id: Annotated[str, LengthCap(40, min_length=1, pattern=r"^[a-z0-9][a-z0-9_-]*$")]
     #: one string, or one per language (``{"de": "Photovoltaik", "fr": "Photovoltaïque"}``)
     label: str | dict[Literal["de", "fr", "it", "en"], str]
     #: ``#rrggbb``, or ``ink``: the default look's colour (the theme's ``--obj-plans`` — near-white
@@ -1635,8 +1820,8 @@ class EquipmentItem(BaseModel):
     """One entry of ``doctrine.equipment`` — the id a Trupp stores, the label people read."""
 
     model_config = ConfigDict(extra="ignore")
-    id: str = Field(min_length=1, max_length=40)
-    label: str = Field(min_length=1, max_length=40)
+    id: Annotated[str, LengthCap(40, min_length=1)]
+    label: Annotated[str, LengthCap(40, min_length=1)]
 
 
 #: The upper bound of ``doctrine.nearbyObjectWarnM`` – beyond it the nearest object is no
@@ -2039,11 +2224,11 @@ class ReportLinkConfig(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
     #: stable id — an incident's tick state is filed under it
-    id: str = Field(min_length=1, max_length=64)
-    title: str = Field(min_length=1, max_length=120)
-    url: str = Field(min_length=1, max_length=2048)
+    id: Annotated[str, LengthCap(64, min_length=1)]
+    title: Annotated[str, LengthCap(120, min_length=1)]
+    url: Annotated[str, LengthCap(2048, min_length=1)]
     #: when this has to be filled in ("nur bei Gebäudeschaden, innert 48 h")
-    note: str | None = Field(default=None, max_length=200)
+    note: Annotated[str, LengthCap(200)] | None = None
 
     @field_validator("id", "title", "url")
     @classmethod
@@ -2362,18 +2547,34 @@ _OV_DEST_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _OV_FIELD_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 
 
+def _plain_path(value: str, info: ValidationInfo) -> str:
+    """A folder path with ``\\`` as ``/`` and no outer spaces or slashes.
+
+    One pass, exactly as main trims it – except in a document that has already kept a value past
+    its cap (``OVER_CAP``, a document main refused as a whole): there it is stripped until nothing
+    changes, because such a document is served only if it reads back as itself."""
+    value = value.replace("\\", "/")
+    if not (info.context or {}).get(OVER_CAP):
+        return value.strip().strip("/")
+    while value != (trimmed := value.strip().strip("/")):
+        value = trimmed
+    return value
+
+
 class ObjectVisitProposalField(BaseModel):
     """One entry of the Korrekturvorschlag field list. The id is opaque to KP Front — the
     organizer maps it to its own master data (docs/object-visits.md)."""
 
     model_config = ConfigDict(extra="ignore")
-    id: str = Field(min_length=1, max_length=64)
-    label: str = Field(min_length=1, max_length=120)
+    id: Annotated[str, LengthCap(64, min_length=1)]
+    label: Annotated[str, LengthCap(120, min_length=1)]
 
     @field_validator("id")
     @classmethod
     def _plain_id(cls, v: str) -> str:
-        if not _OV_FIELD_ID_RE.match(v):
+        # `match`, not `fullmatch`: a stored «kontakt\n» has always passed. The length rule is a
+        # validator, not the cap: a visit proposal holds the field id in 64 characters
+        if not _OV_FIELD_ID_RE.match(v) or len(v) > 64:
             raise ValueError("objectVisits.proposalFields: 'id' must be letters, digits, '.', '_' or '-'")
         return v
 
@@ -2386,26 +2587,24 @@ class ObjectVisitDestination(BaseModel):
     """
 
     model_config = ConfigDict(extra="ignore")
-    id: str = Field(min_length=1, max_length=64)
+    id: Annotated[str, LengthCap(64, min_length=1)]
     kind: Literal["sharepoint"] = "sharepoint"
     enabled: bool = True
     timing: Literal["every-sync", "completed"] = "every-sync"
-    siteUrl: str = Field(min_length=1, max_length=_SHAREPOINT_URL_MAX)
+    siteUrl: Annotated[str, LengthCap(_SHAREPOINT_URL_MAX, min_length=1)]
     #: Display name of the document library, when it is not the site's default one.
-    library: str | None = Field(default=None, max_length=200)
+    library: Annotated[str, LengthCap(200)] | None = None
     #: Folder inside the library that holds the object folders; empty = the library root.
-    root: str = Field(default="", max_length=_SHAREPOINT_PATH_MAX)
-    objectFolder: str = Field(default="{object.folder}", min_length=1, max_length=200)
-    visitFolder: str = Field(default="Objektbesuche/{date} {checklist} ({short})", min_length=1, max_length=200)
+    root: Annotated[str, LengthCap(_SHAREPOINT_PATH_MAX)] = ""
+    objectFolder: Annotated[str, LengthCap(200, min_length=1)] = "{object.folder}"
+    visitFolder: Annotated[str, LengthCap(200, min_length=1)] = "Objektbesuche/{date} {checklist} ({short})"
     #: Where a visit at a PLACE (no catalogue object) is filed, below ``root`` and instead of
     #: objectFolder/visitFolder: one general folder, no year subdivision (16.10.2026).
-    locationFolder: str = Field(
-        default="Allgemeine Meldungen/{date} {checklist} ({short})", min_length=1, max_length=200
-    )
+    locationFolder: Annotated[str, LengthCap(200, min_length=1)] = "Allgemeine Meldungen/{date} {checklist} ({short})"
 
     @model_validator(mode="after")
-    def _addressable(self) -> "ObjectVisitDestination":
-        if not _OV_DEST_ID_RE.match(self.id):
+    def _addressable(self, info: ValidationInfo) -> "ObjectVisitDestination":
+        if not _OV_DEST_ID_RE.match(self.id) or len(self.id) > 64:  # the delivery tables hold 64
             raise ValueError(
                 f"objectVisits destination {self.id!r}: 'id' must be lower-case letters, digits, '-' or '_'"
             )
@@ -2413,13 +2612,13 @@ class ObjectVisitDestination(BaseModel):
         if not site.startswith("https://"):
             raise ValueError(f"objectVisits destination {self.id!r}: 'siteUrl' must start with https://")
         self.siteUrl = site
-        root = (self.root or "").replace("\\", "/").strip().strip("/")
+        root = _plain_path(self.root or "", info)
         if any(part in ("..", ".") for part in root.split("/") if part):
             raise ValueError(f"objectVisits destination {self.id!r}: 'root' must be a plain folder path")
         self.root = root
         self.library = (self.library or "").strip() or None
         for name in ("objectFolder", "visitFolder", "locationFolder"):
-            value = getattr(self, name).replace("\\", "/").strip().strip("/")
+            value = _plain_path(getattr(self, name), info)
             if not value or any(part.strip() in ("..", ".") for part in value.split("/")):
                 raise ValueError(f"objectVisits destination {self.id!r}: '{name}' must be a plain folder pattern")
             setattr(self, name, value)
@@ -2467,20 +2666,20 @@ class IncidentArchiveDestination(BaseModel):
     """
 
     model_config = ConfigDict(extra="ignore")
-    id: str = Field(min_length=1, max_length=64)
+    id: Annotated[str, LengthCap(64, min_length=1)]
     kind: Literal["sharepoint"] = "sharepoint"
     enabled: bool = True
-    siteUrl: str = Field(min_length=1, max_length=_SHAREPOINT_URL_MAX)
+    siteUrl: Annotated[str, LengthCap(_SHAREPOINT_URL_MAX, min_length=1)]
     #: Display name of the document library, when it is not the site's default one.
-    library: str | None = Field(default=None, max_length=200)
+    library: Annotated[str, LengthCap(200)] | None = None
     #: Below the library. The segments before the first placeholder must already exist.
-    photoFolder: str = Field(default="Fotoarchiv/{year}/{date} {stichwort}", min_length=1, max_length=300)
-    reportFolder: str = Field(default="Einsätze/{year}/{date} {stichwort}", min_length=1, max_length=300)
+    photoFolder: Annotated[str, LengthCap(300, min_length=1)] = "Fotoarchiv/{year}/{date} {stichwort}"
+    reportFolder: Annotated[str, LengthCap(300, min_length=1)] = "Einsätze/{year}/{date} {stichwort}"
 
     @model_validator(mode="after")
-    def _addressable(self) -> "IncidentArchiveDestination":
+    def _addressable(self, info: ValidationInfo) -> "IncidentArchiveDestination":
         where = f"incidentArchive destination {self.id!r}"
-        if not _OV_DEST_ID_RE.match(self.id):
+        if not _OV_DEST_ID_RE.match(self.id) or len(self.id) > 64:  # the delivery tables hold 64
             raise ValueError(f"{where}: 'id' must be lower-case letters, digits, '-' or '_'")
         site = self.siteUrl.strip()
         if not site.startswith("https://"):
@@ -2488,7 +2687,7 @@ class IncidentArchiveDestination(BaseModel):
         self.siteUrl = site
         self.library = (self.library or "").strip() or None
         for name in ("photoFolder", "reportFolder"):
-            value = getattr(self, name).replace("\\", "/").strip().strip("/")
+            value = _plain_path(getattr(self, name), info)
             parts = value.split("/")
             if not value or any(part.strip() in ("", "..", ".") for part in parts):
                 raise ValueError(f"{where}: '{name}' must be a plain folder pattern")
@@ -2734,12 +2933,52 @@ def load_stored_config(raw: Any) -> DeploymentConfigIn:
     must not take the whole document down with it. A field that has grown a rule since the row
     was written (`identity.accentColor`, or a station-level zero Alarmdruck) is dropped to its
     unset default and logged, instead of
-    raising — because every reader of the stored row falls back to an EMPTY config when
-    validation fails, and losing a station's fleet, roster and doctrine is not a proportionate
-    answer to one bad colour.
+    raising — because a reader whose validation fails falls back to the shipped defaults, and
+    losing a station's fleet, roster and doctrine is not a proportionate answer to one bad colour.
+    A string past its length cap is kept AS IT LIES (`LengthCap`): nothing about it is wrong
+    but its length, and leaving it out or cutting it would change what the rest of the document
+    means. Every other rule — patterns, list caps, the validators — holds on the original values.
 
-    ⚠️ Use this for every read of the singleton row. A fresh WRITE (`PUT /api/config`, an
-    `admin_config load`) validates strictly through `DeploymentConfigIn` itself — that is where
-    a value is still being chosen, and where refusing it costs nothing but a corrected keystroke.
+    It still RAISES on a document that fails even this. A reader does not call it bare: it takes
+    `deployment_config.read_config` (or `safe_config` on a document it already holds), which
+    catches that and answers with the defaults. Call it bare only where a raise is the right
+    answer — a write that merges into the stored document, or an unattended job that must not
+    act on defaults the station did not choose.
+
+    A fresh WRITE (`PUT /api/config`, an `admin_config load`) validates strictly through
+    `DeploymentConfigIn` itself — that is where a value is still being chosen, and where
+    refusing it costs nothing but a corrected keystroke. A writer that merges ITS key into the
+    stored document takes `stored_config_for_write`.
+
+    ⚠️ New behaviour only for a document that main refused as a whole. A document with no value
+    past its cap reads EXACTLY as on main: one validation, main's path trim, no further demand —
+    the cost of a second rule here would be a station's whole config as defaults on every device.
+    (`identity.shortName` is the one cap main cut on a read instead of refusing; it is served
+    whole now, under the rules below.)
+
+    A document that kept a value past its cap (``OVER_CAP``) is accepted only as a FIXED POINT: its
+    own dump must validate again, as stored, to the same value. A validator that normalises after
+    it checks (a folder root whose «.. » segment is only trimmed to «..» on the second pass) would
+    otherwise serve a document the response then refuses — a 500 on every read instead of the
+    defaults. Its folder paths are trimmed until nothing changes, so a kept «..» is refused.
+    """
+    context = serve_context()
+    doc = DeploymentConfigIn.model_validate(raw, context=context)
+    if not context[OVER_CAP]:
+        return doc
+    dumped = doc.model_dump(mode="json")
+    if DeploymentConfigIn.model_validate(dumped, context=serve_context()).model_dump(mode="json") != dumped:
+        raise ValueError("the stored config document does not read back as itself")
+    return doc
+
+
+def stored_config_for_write(raw: Any) -> DeploymentConfigIn:
+    """The stored document with ONE writer's key merged in, validated for storing.
+
+    Stored mode (a field that has grown a rule since it was written is dropped, as in
+    `load_stored_config`), but the length caps HOLD: what only a read may let pass must not be
+    written back. A merged document with a value past its cap anywhere therefore raises, and
+    the writer refuses — the branding upload, the workbook import, the rank adoption, the
+    direct geodata load. An API caller answers with `api.config · refused_as_input`.
     """
     return DeploymentConfigIn.model_validate(raw, context={"stored": True})

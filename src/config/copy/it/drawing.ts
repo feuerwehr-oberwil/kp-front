@@ -10,7 +10,6 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
   measure: {
     modeLine: 'Distanza',
     modeArea: 'Superficie',
-    clear: 'Reimposta',
     insertPoint: 'Inserisci punto',
     extendLine: 'Prolungare la linea',
     deleteNode: 'Tenere premuto rimuove il punto',
@@ -34,7 +33,6 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
     hintArea: 'Almeno 3 punti per l’area',
     adoptLine: 'Riprendi come linea',
     adoptArea: 'Riprendi come superficie',
-    clearShort: 'Svuota',
   },
   relay: {
     title: 'Trasporto d’acqua',
@@ -102,6 +100,8 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
     cornersRound: 'Arrotondati',
     cornersSharp: 'Vivi',
     names: { arrow: 'Freccia', cloud: 'Fumo', square: 'Rettangolo', rotation: 'Rotazione' },
+    // molto rimpicciolito: una forma troppo piccola, come punto con nome e misura
+    dotLabel: '{name} · {m} m',
 
     size: 'Dimensione',
     sizeSmaller: 'Più piccolo',
@@ -183,13 +183,13 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
       fire: { title: 'Spento', inline: 'spento' },
       other: { title: 'Concluso', inline: 'concluso' },
     },
-    action: 'Concluso',
-    actionHint: 'Concluso – resta in grigio sulla carta e nel rapporto',
-    reopenHint: 'Concluso – rimettere attivo',
     state: '{word} {time}',
     removeHint: 'solo in caso di errore, anche dallo schizzo',
     logDone: '{name}: stato {word}',
     logReopened: '{name}: stato attivo',
+    stateLabel: 'Stato',
+    stateActive: { fire: 'Brucia', other: 'Attivo' },
+    stateDoneHint: '{word} – resta in grigio sulla carta e nel rapporto',
   },
   readingLog: {
     row: 'Misura {name}: {values}',
@@ -199,7 +199,7 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
     backTo: 'ritorno a {stage}',
     calmAgain: 'di nuovo nel campo normale',
   },
-  addSheet: { tile: 'Aggiungi', tools: 'Disegno & squadra' },
+  addSheet: { tile: 'Aggiungi', tools: 'Disegno & squadra', ownVehicles: 'Veicoli propri' },
   toolDock: {
     autoCommitted: '{name} salvato',
     draftDiscarded: 'Disegno incompleto scartato',

@@ -10,7 +10,7 @@
 
 import type { RosterEntry } from './auth'
 import { idbGet, idbSet } from './idb'
-import { unsentWorkspaces } from './api/workspaceSync'
+import { unsentWorkspaces } from './api/workspaceCacheOwner'
 import { unsentJournals } from './journalSlots'
 
 /** The roster as the login screen last received it, so a name can be put to an account id while

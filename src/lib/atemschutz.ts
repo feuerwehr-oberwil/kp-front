@@ -268,6 +268,30 @@ export function truppTransferState(from: Trupp | undefined, personId: string, sl
 }
 
 /**
+ * `truppTransferState` for SEVERAL people leaving one Trupp together – the tag scan's
+ * «Verschieben und übernehmen» (components/TagScan) and the move behind it (useTruppActions ·
+ * transferOutOfTrupp), so the question promises exactly what the move will do (Sol review
+ * 19.11.2026). Each is taken out of the crew the one before left: two who could each go alone
+ * may not go together when they are all there is (`blocked`). The source must still be on the
+ * board and not out – a Trupp that came out or was deleted while the question was open holds
+ * nobody any more, and its finished crew is never rewritten. `crew`/`who` is the checked result.
+ */
+export function truppGroupTransfer(from: Trupp | undefined, personIds: readonly string[], slotsOf?: (t: Trupp) => readonly CrewSlot[] | undefined):
+  { state: 'ready'; crew: Trupp; who: string[] } | { state: 'deployed' | 'blocked' } {
+  if (!from || from.status === 'raus' || from.removedAt || !personIds.length) return { state: 'blocked' }
+  if (truppStillDeployed(from)) return { state: 'deployed' }
+  let crew = from
+  const who: string[] = []
+  for (const id of personIds) {
+    const left = truppCrewWithout(crew, id, slotsOf?.(crew))
+    if (!left) return { state: 'blocked' }
+    who.push(left.who)
+    crew = { ...crew, name: left.name, members: left.members, leaderPersonId: left.leaderPersonId, memberPersonIds: left.memberPersonIds }
+  }
+  return { state: 'ready', crew, who }
+}
+
+/**
  * Registered at the Tafel and still standing there — angemeldet, never eingerückt.
  *
  * The one state where putting the Trupp's symbol somewhere and its record disagree: the picture
@@ -502,6 +526,27 @@ export function entryPressureConfirmed(t: Pick<Trupp, 'readings'>): boolean {
     return r.kind === 'registered' && !!r.measured
   }
   return false
+}
+
+/** The log rows that reset the contact clock – what «the last Kontakt» is made of. `paOn` too: the
+ *  upgrade to Atemschutz stamps the clock (truppActions/lifecycle · editTrupp · kindPatch). */
+const CONTACT_KINDS: ReadonlySet<TruppReading['kind']> = new Set(['entry', 'contact', 'pressure', 'alarm', 'rueckzug', 'resume', 'paOn'])
+
+/**
+ * When the LAST Kontakt of a crew inside came from the handed-over Atemschutz board, its time –
+ * else null (owner pick UX journeys M·12, 25.11.2026). The card's Kontakt tile says «🔗 22:10 ·
+ * über Link» with it, so the tablet does not log a second Kontakt for a call the Eingang already
+ * answered; the next Kontakt logged anywhere else is newer and ends it. Read off the log
+ * (types · TruppReading.via), the newest clock-resetting row of the running deployment.
+ */
+export function contactViaLink(t: Trupp): string | null {
+  if (!truppInField(t)) return null
+  const readings = t.readings ?? []
+  for (let i = readings.length - 1; i >= currentRunStart(readings); i--) {
+    const r = readings[i]
+    if (CONTACT_KINDS.has(r.kind)) return r.via === 'link' ? r.t : null
+  }
+  return null
 }
 
 /* ── Atemschutznotfall (F1, 08.10.2026) ───────────────────────────────────────────────────────
@@ -920,7 +965,7 @@ export function fmtElapsedFull(sec: number | null): string {
 /** A DURATION that says it is one (staging r4): «Einsatzzeit 23:39» on the Link, read at 23:58, was
  *  taken for a clock time. Under an hour the value carries «min», under a day «h»; beyond that
  *  fmtElapsedFull already names its units. The safety clock stays the bare fmtClock. */
-export function fmtDuration(sec: number | null): string {
+export function fmtElapsedWithUnit(sec: number | null): string {
   const v = fmtElapsedFull(sec)
   if (sec == null) return v
   const s = Math.max(0, sec)

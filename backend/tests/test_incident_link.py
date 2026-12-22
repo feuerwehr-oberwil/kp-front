@@ -853,32 +853,65 @@ async def test_deleting_the_key_ends_sessions_that_are_already_open(client, db_s
     _forget_link(client)
 
 
-async def test_a_link_during_a_running_einsatz_joins_it_instead_of_forking(client, link_key, pooled_alarm, db_session):
-    """The interaction between auto-open and the split-dispatch guard.
-
-    A Nachalarm to a second group is parked in the pool on purpose: an Einsatz is already
-    running and a second incident for it would split the Lage, the Zeiten and the GPS
-    milestones in two. The guard covers the poller — but the link bypasses it, and the link
-    is the likeliest way to trip it, because the re-dispatched group taps it within seconds
-    while the EL is still working the first alarm.
-
-    Joining the running Einsatz is not a lesser answer than opening one: a Nachalarm wants
-    that Einsatz's Lage, not a fresh empty one. The pool row is deliberately left alone so
-    the EL can still attach it properly afterwards.
-    """
-    running = Incident(title="Zimmerbrand", source="divera", source_ref="999000", status="offen")
-    db_session.add(running)
+async def test_a_link_during_running_einsaetze_waits_for_the_assignment(client, link_key, pooled_alarm, db_session):
+    """The split-dispatch guard parks a Nachalarm while an Einsatz runs – a second incident would
+    split the Lage. But «the» running Einsatz is a guess (hunt 24.11.2026, access-control F1): a
+    second, unrelated call landed its responders on the first one. So the phone WAITS for the EL's
+    assignment and is shown every running Einsatz, the oldest (where a Nachalarm is merged) marked;
+    a tapped one opens there, and once the EL assigns the alarm the poll opens that Einsatz."""
+    now = datetime.now(UTC)
+    older = Incident(
+        title="Zimmerbrand",
+        source="divera",
+        source_ref="999000",
+        status="offen",
+        started_at=now - timedelta(minutes=40),
+    )
+    newer = Incident(title="Ölspur", source="manual", status="offen", started_at=now - timedelta(minutes=5))
+    db_session.add_all([older, newer])
     await db_session.commit()
-    await db_session.refresh(running)
+    await db_session.refresh(older)
+    await db_session.refresh(newer)
 
     before = len(await _incidents(db_session))
-    r = await client.post("/api/incident-link/session", json={"token": _mint_divera()})
+    token = _mint_divera()
+    r = await client.post("/api/incident-link/session", json={"token": token})
     assert r.status_code == 200, r.text
-    assert r.json()["incident_id"] == str(running.id), "the link must land on the running Einsatz"
-
+    body = r.json()
+    assert body["status"] == "awaiting" and "incident_id" not in body, "no Einsatz is guessed"
+    assert LINK_COOKIE not in r.cookies, "and no session while it waits"
+    assert [c["id"] for c in body["candidates"]] == [str(older.id), str(newer.id)]
+    assert body["original"] == str(older.id)
     assert len(await _incidents(db_session)) == before, "no second Einsatz may be created"
     await db_session.refresh(pooled_alarm)
     assert pooled_alarm.is_taken is False, "the pool row stays, so the EL can still attach it"
+
+    # the responder taps the second card: that Einsatz opens on this phone
+    picked = await client.post("/api/incident-link/session", json={"token": token, "incident_id": str(newer.id)})
+    assert picked.json() == {"incident_id": str(newer.id)}
+    assert (await client.get(f"/api/incidents/{newer.id}")).status_code == 200, "the session is the chosen Einsatz's"
+    _forget_link(client)
+    # an id that is not a running candidate opens nothing
+    stray = await client.post("/api/incident-link/session", json={"token": token, "incident_id": str(uuid.uuid4())})
+    assert stray.json()["status"] == "awaiting"
+
+    # the EL attaches the alarm to the first Einsatz: the next poll opens it
+    pooled_alarm.taken_incident_id = older.id
+    pooled_alarm.is_taken = True
+    await db_session.commit()
+    assigned = await client.post("/api/incident-link/session", json={"token": token})
+    assert assigned.json() == {"incident_id": str(older.id)}
+
+
+async def test_a_pick_from_a_list_that_emptied_opens_nothing_of_its_own(client, link_key, pooled_alarm, db_session):
+    """The responder tapped a running Einsatz that closed in the meantime: no new Einsatz is opened
+    from the alarm on that tap – the next plain poll decides as usual."""
+    before = len(await _incidents(db_session))
+    r = await client.post(
+        "/api/incident-link/session", json={"token": _mint_divera(), "incident_id": str(uuid.uuid4())}
+    )
+    assert r.status_code == 404
+    assert len(await _incidents(db_session)) == before
 
 
 @pytest.mark.parametrize(
@@ -951,6 +984,21 @@ async def test_a_link_cannot_read_media_from_another_incident(client, link_key, 
     assert b"not-a-real-photo" not in r.content
 
 
+async def test_a_link_cannot_read_a_tafel_page_rendition(client, link_key, incident, db_session):
+    """`/api/media/{id}/page` is on no link allowlist (an Einsatz-Link session has no Tafel
+    pages): another Einsatz's picture is refused, never rendered."""
+    other = Incident(title="Anderer Einsatz", source="manual", status="offen")
+    db_session.add(other)
+    await db_session.commit()
+    await db_session.refresh(other)
+    theirs = await _media_on(db_session, other.id)
+
+    await _open_link(client)
+    r = await client.get(f"/api/media/{theirs.id}/page")
+    assert r.status_code == 403
+    assert b"not-a-real-photo" not in r.content
+
+
 async def test_a_link_session_receives_the_carto_basemap_key(client, link_key, incident, monkeypatch):
     """The regression this gate could introduce, and the reason it is not `actor is not None`.
 
@@ -965,7 +1013,7 @@ async def test_a_link_session_receives_the_carto_basemap_key(client, link_key, i
     )
 
     # anonymous first: same endpoint, same station, no key
-    assert (await client.get("/api/config")).json()["integrations"]["cartoBasemapKey"] is None
+    assert "carto-browser-key" not in (await client.get("/api/config")).text
 
     await _open_link(client)
     r = await client.get("/api/config")
@@ -974,7 +1022,66 @@ async def test_a_link_session_receives_the_carto_basemap_key(client, link_key, i
 
     # …and it goes away again with the link
     _forget_link(client)
-    assert (await client.get("/api/config")).json()["integrations"]["cartoBasemapKey"] is None
+    assert "carto-browser-key" not in (await client.get("/api/config")).text
+
+
+async def test_a_link_page_gets_the_link_projection_beside_a_login_and_an_admin_cookie(
+    client, link_key, incident, editor, admin_login, put_config
+):
+    """A page that speaks for its link is that link and nothing more. Its guest used to count as
+    a PIN account when the phone was signed in too (`report.links`, the filing destinations),
+    and an admin cookie in the same browser handed it the whole admin projection."""
+    hook = "https://hooks.example.org/alarm?sig=SECRETSIG"
+    form = {"id": "f1", "title": "Formular", "url": "https://forms.example.org/x"}
+    await admin_login(client)
+    r = await put_config(
+        client,
+        {
+            "report": {"links": [form]},
+            "alarms": {"webhooks": [hook]},
+            "objectVisits": {"destinations": [{"id": "sp", "siteUrl": "https://contoso.sharepoint.com/sites/x"}]},
+        },
+    )
+    assert r.status_code == 200, r.text
+    assert (await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})).status_code == 200
+    await _open_link(client)
+
+    r = await client.get("/api/config", headers=LINK_PAGE)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert "partial" not in body and body["version"]  # a session: the document …
+    assert body["report"]["links"] == []  # … as a link reads it
+    assert body["objectVisits"]["destinations"] == []
+    assert body["alarms"]["webhooks"] == []
+    assert "SECRETSIG" not in r.text and "sharepoint.com" not in r.text
+
+    # the ordinary app on the same device is still the account and the admin
+    body = (await client.get("/api/config", headers=BARE_SITE)).json()
+    assert [link["id"] for link in body["report"]["links"]] == ["f1"]
+    assert body["alarms"]["webhooks"] == [hook]
+
+
+async def test_a_link_beside_only_a_refresh_cookie_reads_as_the_link_on_every_route(
+    client, link_key, incident, editor, admin_login, put_config
+):
+    """The phone was signed in, its 8 h access cookie ran out, and somebody taps the alarm link.
+    `/api/auth/me` is then the link's guest — so `/api/config` must be the link's projection too,
+    not the PIN account's (its refresh cookie still lies in the jar)."""
+    await admin_login(client)
+    form = {"id": "f1", "title": "Formular", "url": "https://forms.example.org/x"}
+    assert (await put_config(client, {"report": {"links": [form]}})).status_code == 200
+    client.cookies.clear()
+    assert (await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})).status_code == 200
+    client.cookies.delete(ACCESS_COOKIE)
+    # refresh cookie alone, on the ordinary app: the device's own account, with the Formular links
+    assert [link["id"] for link in (await client.get("/api/config", headers=BARE_SITE)).json()["report"]["links"]] == [
+        "f1"
+    ]
+
+    await _open_link(client)
+    assert (await client.get("/api/auth/me")).json()["link_scoped"] is True
+    body = (await client.get("/api/config")).json()
+    assert "partial" not in body and body["report"]["links"] == []
 
 
 # --- the Rapport's view-only link ---------------------------------------------------------

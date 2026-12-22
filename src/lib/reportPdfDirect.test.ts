@@ -1,8 +1,11 @@
-import { formatDateTime } from './report'
+import { defaultReportOptions, formatDateTime } from './report'
 import { fillTemplate, formatTime } from './format'
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect } from 'vitest'
+import { adoptSessionConfig } from './deploymentConfig'
+import { signatureScope } from './reportSignature'
 import { closeTimeOf } from './api/incidents'
-import { buildDirectReportPayload, einsatzleiterForPdf, floorStackPages, forPaper, planAnnosForPdf, usedStackFloors } from './reportPdfDirect'
+import { buildDirectReportPayload, einsatzleiterForPdf, floorStackPages, forPaper, krokiWarmupOf, planAnnosForPdf, usedStackFloors } from './reportPdfDirect'
+import { FAT_PRESETS, fatIncident } from './fatIncident'
 import { TILE_AR } from './whiteboard'
 import { appConfig } from '../config/appConfig'
 import type { BoardAnno, BuildingDoc, PlanDocument, TimelineEvent, Trupp } from '../types'
@@ -551,5 +554,69 @@ describe('buildDirectReportPayload · Messungen', () => {
     const out = build({ gebaeude: [{ id: 'f', kind: 'symbol', symbol: 'VKF Feuer', x: 0.2, y: 0.3 }] })
     expect(out.messungen).toEqual([])
     expect(out.messungenLimits).toBeUndefined()
+  })
+})
+
+// Unterschriften signed by pen (25.11.2026, owner): the Einsatzleiter's «Ort, Datum» comes filled
+// in — the station's place and the day it prints — and that never touches what a signature covers
+describe('buildDirectReportPayload · Verursacher and the EL\'s Ort, Datum', () => {
+  const build = (generatedAt: string, meta: Record<string, unknown> = {}) => buildDirectReportPayload({
+    incident: { id: 'i1', title: 'Ölspur', started_at: '2026-11-25T08:00:00.000Z' } as never,
+    draft: { meta, generatedAt, proof: {}, options: {} } as never,
+    trupps: [], attendance: {}, events: [], plans: [],
+  }) as { elPlaceDate: string; meta: Record<string, unknown> }
+  afterEach(() => adoptSessionConfig({}))
+
+  it('prefills «Oberwil, <day of printing>» for the EL and «Oberwil» for the Kdt, without the postcode', () => {
+    adoptSessionConfig({ map: { geocoder: { defaultLocality: '4104 Oberwil' } } } as never)
+    const out = build('2026-11-25T11:00:00.000Z') as { elPlaceDate: string; signPlace?: string }
+    expect(out.elPlaceDate).toBe('Oberwil, 25.11.2026')
+    expect(out.signPlace).toBe('Oberwil') // the Kommandant's: the place, his date by pen
+  })
+
+  it('a reprint on another day changes the Ort, Datum but not the signed part', () => {
+    const today = build('2026-11-25T11:00:00.000Z')
+    const later = build('2026-11-27T11:00:00.000Z')
+    expect(later.elPlaceDate).not.toBe(today.elPlaceDate)
+    expect(signatureScope(later)).toBe(signatureScope(today))
+  })
+
+  it('carries the Verursacher like the Kontaktperson — and an unset one leaves the signed part as it was', () => {
+    const out = build('2026-11-25T11:00:00.000Z', { verursacher: 'Max Muster', verursacherTelefon: '076 555 11 22' })
+    expect(out.meta).toMatchObject({ verursacher: 'Max Muster', verursacherTelefon: '076 555 11 22' })
+    expect(signatureScope(build('2026-11-25T11:00:00.000Z'))).not.toContain('verursacher')
+  })
+})
+
+// The Rapport-open tile warm-up (ReportPreflight · warmTiles): the server reads only the Kroki and
+// its two options from it (backend/app/report/kroki_view.py · warm_report_tiles), so those must
+// be the print's own — the same tiles — and nothing else is worth building on every open.
+describe('krokiWarmupOf', () => {
+  const fat = fatIncident(FAT_PRESETS.real)
+  const ws = fat.workspace
+  const at = ws.entities[0].coord
+  const args = {
+    incident: { id: 'fat', title: 'Fat', started_at: fat.startedAt, closed_at: null, is_archived: false } as never,
+    draft: { meta: { startedAt: fat.startedAt }, generatedAt: fat.endedAt, proof: {},
+      options: { ...defaultReportOptions, kroki: true, krokiLandscape: true, krokiView: { center: at, zoom: 17.5, bearing: 12 } } } as never,
+    trupps: ws.trupps ?? [], attendance: ws.attendance ?? {}, events: [...fat.journal].reverse(), plans: [], mittel: ws.mittel ?? [],
+    scene: { entities: ws.entities, drawings: ws.drawings, byName: {}, center: at, view: { center: at, zoom: 17 },
+      layers: [{ id: 'base', name: 'Base', base: true, visible: true, tiles: ['https://tiles.example/{z}/{x}/{y}.png'] }] as never },
+  }
+  const print = buildDirectReportPayload(args) as Record<string, unknown> & { options: Record<string, unknown> }
+  const warm = krokiWarmupOf(args) as Record<string, unknown> & { options: Record<string, unknown> }
+
+  it('carries the print\'s own Kroki, crop and orientation', () => {
+    expect(print.kroki).toBeTruthy()
+    expect(warm.kroki).toEqual(print.kroki)
+    expect([warm.options.kroki, warm.options.krokiLandscape]).toEqual([true, true])
+  })
+
+  it('builds no Journal, Pendenzen or other Beilage', () => {
+    expect((print.journal as unknown[]).length).toBeGreaterThan(0)
+    expect([warm.journal, warm.pendenzen, warm.planPages, warm.boardPages, warm.attachments]).toEqual([[], [], [], [], []])
+    expect(warm.trupps).toEqual([])
+    expect(warm.auswertung).toBeUndefined()
+    expect(JSON.stringify(warm).length).toBeLessThan(JSON.stringify(print).length / 3)
   })
 })

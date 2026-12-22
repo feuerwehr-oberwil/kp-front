@@ -17,6 +17,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA, type VitePWAOptions } from 'vite-plugin-pwa'
 import { resolveCustomMedia } from './src/lib/breakpoints.ts'
 import { gradientPngs, splashGradients, startupImages } from './scripts/startup-images.mjs'
+import { precompress } from './scripts/precompress.mjs'
 
 type RuntimeCache = NonNullable<NonNullable<VitePWAOptions['workbox']>['runtimeCaching']>[number]
 type RuntimePlugin = NonNullable<NonNullable<RuntimeCache['options']>['plugins']>[number]
@@ -292,9 +293,12 @@ export default defineConfig(({ mode }) => {
         // App shell is precached for offline launch on station/vehicle tablets.
         includeAssets: ['icons/apple-touch-icon.png'],
         manifest: {
-          name: 'kp-front Einsatzkarte',
-          short_name: 'kp-front',
-          description: 'Operative Einsatzkarte der Feuerwehr — Einsätze, Pläne, Fahrzeuge.',
+          // The defaults a fresh station installs; a station's own identity.appName overlays
+          // name and short_name (backend/app/webmanifest.py). The description is the landing
+          // page's (site/content/de.json), word for word.
+          name: 'KP Front',
+          short_name: 'KP Front',
+          description: 'KP Front ist der digitale Kommandoposten am Einsatzort: Karte, Pläne, Trupps, Verlauf und Rapport – offline-fähig und quelloffen.',
           lang: 'de-CH',
           display: 'standalone',
           orientation: 'any',
@@ -322,6 +326,13 @@ export default defineConfig(({ mode }) => {
           // 'journal' opens the Verlauf once the incident is mounted. German like the
           // rest of the manifest — it's baked at build time, before the deployment
           // locale is known.
+          // Android's rich install sheet needs one wide and one narrow picture. The landing
+          // page's «Karte» shots (site/shots), copied – webp is outside globPatterns, so the
+          // service worker never precaches them.
+          screenshots: [
+            { src: 'screenshots/wide.webp', sizes: '1600x1090', type: 'image/webp', form_factor: 'wide', label: 'Karte eines Einsatzes auf dem Tablet' },
+            { src: 'screenshots/narrow.webp', sizes: '780x1592', type: 'image/webp', form_factor: 'narrow', label: 'Karte eines Einsatzes auf dem Telefon' },
+          ],
           shortcuts: [
             { name: 'Neuer Einsatz', url: '/?kpn=divera', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
             { name: 'Verlauf', url: '/?kpn=journal', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
@@ -346,7 +357,9 @@ export default defineConfig(({ mode }) => {
           // precache. Field report 2026-08-25 («PDF konnte nicht geladen werden», all PDFs, a
           // few devices, no pattern). Adding an extension here is never cosmetic — check what
           // is emitted with it (`ls dist/assets`) before removing one.
-          globPatterns: ['**/*.{js,mjs,css,html,svg,woff2,json}'],
+          // `wasm` (19.11.2026) is the QR decoder behind «Scan» in the Trupp form (lib/tagDecoder,
+          // ~0.9 MB): a scan in a cellar without network must still read the tags.
+          globPatterns: ['**/*.{js,mjs,css,html,svg,woff2,json,wasm}'],
           // ⚠️ The build writes hidden sourcemaps (build.sourcemap below). None of them may be
           // precached: they are for the person reading a crash, never for the tablet, and together
           // they are several times the size of the code they describe. `**/*.map` is not matched
@@ -446,13 +459,18 @@ export default defineConfig(({ mode }) => {
               // symbol/geojson entries of the rule below within one Einsatz.
               // ⚠️ Listed FIRST: Workbox takes the first matching route.
               // ⚠️ And purged with the others on an explicit denial (public/sw-media-cache.js).
+              // ⚠️ No `maxAgeSeconds` (Astra hunt kp-front-8, 12.12.2026): the worker refused a
+              // copy older than 90 days by its Date header while the plan lamp (karte/availability
+              // · openPlanProbe) still said «auf dem Gerät» — the tablet unused for a quarter, in a
+              // cellar without signal. The bytes of a revision never go stale; `maxEntries` bounds
+              // the cache, and an evicted copy is gone for the lamp as well.
               urlPattern: /\/api\/reference\/plan(%3A|:)[^?]*\?(?:[^#]*&)?v=\d+/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'reference-plans',
                 plugins: [referenceSessionPlugin],
                 cacheableResponse: { statuses: [200] },
-                expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 90 },
+                expiration: { maxEntries: 60 },
               },
             },
             {
@@ -507,6 +525,7 @@ export default defineConfig(({ mode }) => {
       adminPrecache.plugin,
       // MUST stay after VitePWA — it rewrites the sw.js that plugin has just written.
       dropManifestFromPrecache(),
+      precompress(), // last: .br/.gz copies of the finished files (scripts/precompress.mjs)
     ],
     server: {
       // Loopback-only by default (SEC-11): a bare `pnpm dev` no longer exposes the dev server —
@@ -524,6 +543,8 @@ export default defineConfig(({ mode }) => {
       // the DOM (the hook test); most run in the default node environment.
       environment: 'node',
       include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.mjs'],
+      // jsdom files start with a matchMedia that matches no query (the file says why)
+      setupFiles: ['src/test/jsdom.setup.ts'],
       // Coverage (08.10.2026): CI runs the suite ONCE, with coverage (`pnpm test:coverage`), and
       // fails below the floor in scripts/coverage-floor.json. The floor only goes up —
       // `pnpm coverage:raise` after a run lifts it to what was measured (minus half a point of

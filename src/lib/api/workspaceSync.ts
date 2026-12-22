@@ -28,7 +28,13 @@ import {
 } from './workspace'
 import type { Trupp } from '../../types'
 import { isIncidentClosedRefusal, refusalClosedAt, reportIncidentClosed } from '../incidentClosed'
+import { tabLockAnswers, type TabLockAnswers } from '../tabLock'
 import { isOlderBuildRefusal } from '../olderBuild'
+import {
+  cacheDenied, cacheKey, cacheOwner, denyWorkspaceCache, ownerEpoch, pendingCacheWrites, quotaPrefix,
+} from './workspaceCacheOwner'
+
+export { denyWorkspaceCache, setWorkspaceCacheOwner, unsentWorkspaces } from './workspaceCacheOwner'
 
 // --- Workspace sync: offline cache + debounced save with three-way merge -------------
 // `base` is the last server revision we shared with everyone else — the common ancestor a
@@ -60,14 +66,12 @@ type CacheEntry = {
    *  entries written before 22.10.2026 — read as «unknown», never parked. */
   shape?: 'all' | Slice
 }
-const cacheKey = (id: string) => `kp-front-ws-${id}`
 // A fallback slot, one per (incident, owner). Another user's UNSYNCED work is parked here so the
 // main slot can be reused without destroying it, and so its owner recovers it on their next
 // sign-in (see loadReadableEntry). NEVER read across owners — the key IS the ownership proof.
 const ownerCacheKey = (id: string, owner: string) => `kp-front-ws-${id}::${owner}`
 // One exceptional final draft per incident and author, distinct from the shared main slot and
 // routine owner parking. Another tab may already be editing either while map tiles are evicted.
-const quotaPrefix = '__quota__:'
 const quotaKey = (id: string, owner: string | undefined) => ownerCacheKey(id, quotaPrefix + (owner ?? ''))
 type QuotaDraft = CacheEntry & {
   quotaId: string
@@ -99,38 +103,6 @@ const refusedOwnerPrefix = (key: string, owner: string) => `${key}:owner:${encod
 // sichern»; the record part still goes up as before. Same shape as the refused slot.
 const roleCacheKey = (id: string, owner: string) => `kp-front-ws-${id}::__role__:${owner}`
 
-/** One Einsatz's unsent workspace edits on this device and whose they are. */
-export interface UnsentWorkspace {
-  /** AuthUser.id of the account that made the edits */
-  owner: string
-  incidentId: string
-  /** when the newest edit was made (server-aligned clock); 0 on an entry from before the stamp */
-  editedAt: number
-}
-
-/**
- * Every owner-stamped, unsynced workspace entry this device holds: the main slots (a session that
- * was refused or signed out leaves its work there), owner parking and terminal quota recoveries. For the login
- * screen, which has no engine to ask and must say WHOSE work is waiting (sweep 09.11.2026, UX.2).
- * It reports who and when, never what: the blobs stay under their keys, untouched. The orphan,
- * refused and role slots are not listed (no sign-in sends them). An unreadable store or slot
- * lists nothing — the answer only informs, it never decides anything.
- */
-export async function unsentWorkspaces(): Promise<UnsentWorkspace[]> {
-  const prefix = cacheKey('')
-  const keys = await idbKeys(prefix)
-  if (!keys.ok) return []
-  const found = await Promise.all((keys.value ?? []).map(async (key): Promise<UnsentWorkspace | null> => {
-    const [incidentId, slot] = key.slice(prefix.length).split('::')
-    if (!incidentId || (slot?.startsWith('__') && !slot.startsWith(quotaPrefix))) return null
-    const read = await idbRead<CacheEntry>(key)
-    const entry = read.ok ? read.value : null
-    if (!entry?.dirty || !entry.owner) return null
-    return { owner: entry.owner, incidentId, editedAt: entry.editedAt ?? 0 }
-  }))
-  return found.filter((u) => u !== null)
-}
-
 /** One save the server refused because the Einsatz was closed — the blob as this device had it. */
 export interface RefusedWorkspace {
   /** Older entries carried only refusedAt; new entries have their own immutable storage key. */
@@ -144,40 +116,7 @@ export interface RefusedWorkspace {
   owner?: string
 }
 
-// --- Who may read this device's offline cache ----------------------------------------
-// The cache is the product's core promise, so exactly two things close it, and NEITHER of them
-// is a lost connection: a session a reachable server has explicitly refused (SEC-10 — a revoked
-// or signed-out login must not keep reading the device's copy), and a cache another user filled.
-// Silence — airplane mode, a restarting server — refuses nothing and still reads.
-//
-// Device state, not per-instance: one engine exists per open incident, but the answer is about
-// the browser session. lib/auth is the only writer, because it is the only place that knows.
-let cacheOwner: string | null = null
-let cacheDenied = false
-let ownerEpoch = 0
-// Only engines with an armed disk write register. Start those writes before the incoming
-// engine reads the shared slot to park its predecessor's work (including the last keystroke).
-const pendingCacheWrites = new Set<() => Promise<boolean>>()
-
-/** The signed-in user settled (boot probe, login, logout). A real user id also LIFTS a denial —
- *  the account is back, and the edits it left behind are its own again; `null` only drops
- *  ownership, so a logout keeps the lock it set. */
-export function setWorkspaceCacheOwner(userId: string | null): void {
-  if (userId !== cacheOwner) {
-    for (const flush of pendingCacheWrites) void flush()
-    ownerEpoch++
-  }
-  cacheOwner = userId
-  if (userId) cacheDenied = false
-}
-
-/** A reachable server explicitly refused this session (401 / logout). Cached workspaces stop
- *  being readable at once. Nothing is deleted: unsynced edits stay on the device and are handed
- *  back the moment the same user signs in — writing is never locked, only reading. */
-export function denyWorkspaceCache(): void {
-  cacheDenied = true
-}
-
+// --- Who may read this device's offline cache (the state: ./workspaceCacheOwner) -------
 /** May this session be answered from what the cache holds, as-is? A refusal closes every read.
  *
  *  The two guarantees this balances: offline-first (a device reopened with no reachable server
@@ -325,6 +264,25 @@ export interface WorkspaceSyncOptions {
    * reason about the WHOLE blob (the server's copy carries everything).
    */
   slice?: 'trupps' | 'record'
+  /** Where this tab's edit-lock answer is read (lib/tabLock). Default: the tab's own; a test of
+   *  two tabs gives each its own. */
+  tabLock?: TabLockAnswers
+  /**
+   * The boot that stopped waiting for the server (lib/bootWait): init() answers from the stored
+   * copy at once when open() may serve it, and the workspace request goes on. Its body is not
+   * applied: the server's state reaches the open Einsatz the way it does after any reconnect – the
+   * live follow adopts it for a clean copy (useIncidentSync), the push of a dirty one meets the
+   * 409 and three-way merges. Without a servable copy the open waits for the server as usual.
+   */
+  storedFirst?: boolean
+}
+
+/** Does this device hold a stored copy of the Einsatz that this session may read? `null` for
+ *  none; else the time of its last sync (null when never synced). Only a hint for the boot's
+ *  wait (lib/bootWait): what an open actually serves is decided by open(), with every guard. */
+export async function storedCopy(id: string): Promise<{ lastSyncedAt: number | null } | null> {
+  const read = await readCache(id)
+  return read.ok && read.value && mayRead(read.value) ? { lastSyncedAt: read.value.lastSyncedAt } : null
 }
 
 /** The trupp slice of an opaque workspace blob. The engine treats the blob as data it only
@@ -356,10 +314,11 @@ function onlyTruppsChanged(base: Workspace | undefined, ws: Workspace): boolean 
   return true
 }
 
-/** The keys of the `el` role's record slice — MUST mirror the server's allowlist
- *  (backend api/incidents · RECORD_WORKSPACE_KEYS); anything else would be silently dropped
- *  there, so sending it would only fake a successful save. Absent keys mean «no change». */
-const RECORD_SLICE_KEYS = ['attendance', 'shifts', 'bands', 'mittel', 'checklists', 'reportMeta', 'attachments', 'reportSignatures'] as const
+/** The keys of the `el` role's record slice — exactly the server's allowlist, one file both sides
+ *  are tested against (backend/app/data/record_slice_keys.json, lib/api/recordSliceKeys.test.ts);
+ *  anything else would be silently dropped there, so sending it would only fake a successful
+ *  save. Absent keys mean «no change». */
+export const RECORD_SLICE_KEYS = ['attendance', 'shifts', 'bands', 'mittel', 'checklists', 'reportMeta', 'attachments', 'reportSignatures'] as const satisfies readonly (keyof typeof MERGE_POLICY)[]
 
 /** The crew filing's markers riding the record slice (22.10.2026, RBAC audit S4) — mirrors the
  *  server's `RECORD_CREW_FILED_KEY`. `trupps[].crewFiled` says whom the ANWESENHEIT was told
@@ -568,10 +527,21 @@ export class WorkspaceSync {
    *  device — see `subscribeForeignParked`. */
   private foreignParkedListeners = new Set<(owners: string[]) => void>()
 
+  /** The tab lock answered «another tab holds this Einsatz» (lib/tabLock): from then on this engine
+   *  writes nothing – no cache write, no PUT, no beacon. Never cleared: a tab that takes the lock
+   *  over opens a fresh engine from the cache (IncidentSelection.open), docs/sync-and-offline.md
+   *  › Two tabs. */
+  private followed = false
+  private readonly lockAnswers: TabLockAnswers
+  private readonly offLock: () => void
+
   constructor(
     readonly incidentId: string,
     private readonly opts: WorkspaceSyncOptions = {},
   ) {
+    this.lockAnswers = opts.tabLock ?? tabLockAnswers
+    this.followed = this.lockAnswers.anotherTabHolds(incidentId)
+    this.offLock = this.lockAnswers.on(incidentId, (held) => { if (!held) this.follow() })
     this.debounceMs = opts.debounceMs ?? 3000
     // The cache lives in IndexedDB (async), so it can't be read in the constructor; init()
     // loads it before the first edit. Start empty/synced until then.
@@ -609,10 +579,28 @@ export class WorkspaceSync {
    *  synchronously first: teardown, an owner change and the server push (the cache ancestor
    *  has to be the one we pushed). */
   private writeCache() {
-    if (!this.ownsCache) return
+    if (!this.ownsCache || this.followed) return
     if (this.cacheTimer) clearTimeout(this.cacheTimer)
     this.cacheTimer = setTimeout(this.flushCache, CACHE_DEBOUNCE_MS)
     pendingCacheWrites.add(this.flushCache)
+  }
+
+  /** This tab lost the edit lock, or opened behind its holder: drop every write still waiting – the
+   *  holder reads the slot now. A write already handed to the browser may still land. */
+  private follow() {
+    this.followed = true
+    if (this.cacheTimer) clearTimeout(this.cacheTimer)
+    this.cacheTimer = null
+    pendingCacheWrites.delete(this.flushCache)
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = null
+  }
+
+  /** true once this tab's lock said another tab holds the Einsatz (see `followed`) */
+  get lockLost(): boolean {
+    return this.followed
   }
 
   /** Write the current entry to the offline cache NOW (a no-op when nothing is waiting). */
@@ -637,6 +625,7 @@ export class WorkspaceSync {
     const writes = writingCache.get(this.incidentId) ?? new Set<Promise<boolean>>()
     writingCache.set(this.incidentId, writes)
     const write = withTileEviction(async () => {
+      if (this.followed) return false // the retry after an eviction, once another tab holds the lock
       const entry = { ...this.entry, cacheWriter: this.writerId }
       if (this.quotaRecovery) return this.writeQuotaRecovery(this.quotaRecovery, entry)
       if (this.ownsCache) return idbSet(key, entry)
@@ -662,7 +651,7 @@ export class WorkspaceSync {
       if (!writes.size) writingCache.delete(this.incidentId)
     }).then((ok) => {
       if (ok && this.ownsCache) this.inheritedDirty = undefined
-      if (this.ownsCache && this.cacheDurable !== ok) {
+      if (this.ownsCache && !this.followed && this.cacheDurable !== ok) {
         this.cacheDurable = ok
         this.publish()
       }
@@ -679,7 +668,7 @@ export class WorkspaceSync {
    *  it used to sit in the slot until a reload, neither merged nor pushed, under a green badge).
    *  Unsynced and someone else's ⇒ park it for its owner first, durable-or-abort, as init() does. */
   private async probeUnreadSlot() {
-    if (this.probing || !this.sessionActive) return
+    if (this.probing || !this.sessionActive || this.followed) return
     this.probing = true
     try {
       const read = await readCache(this.incidentId)
@@ -968,7 +957,7 @@ export class WorkspaceSync {
     // Fold in concurrent changes to the SAME owner's cache against what the view saw.
     // A different owner keeps the shared slot, including if ownership changes inside IDB.
     const seq = this.saveSeq
-    const currentAck = () => this.sessionActive && this.saveSeq === seq && !this.entry.dirty
+    const currentAck = () => this.sessionActive && !this.followed && this.saveSeq === seq && !this.entry.dirty
     if (!currentAck()) return false
     const reconcile = (latest: CacheEntry | null): CacheEntry => {
       if (latest && latest.baseRev > entry.baseRev) return latest // a newer server acknowledgement too
@@ -1106,8 +1095,20 @@ export class WorkspaceSync {
       this.entry = cached
       this.setStatus(cached.dirty ? 'pending' : 'synced')
     }
+    const request = getWorkspace(this.incidentId)
+    // The boot stopped waiting (storedFirst): serve what the silence fallback below would serve,
+    // now; the request goes on for the editor latch and its refusal (WorkspaceSyncOptions ·
+    // storedFirst). Only a copy every guard above let through: a parked or unparkable entry, an
+    // unread slot and a denial all wait as before.
+    if (this.opts.storedFirst && cached && !parkBlocked && mayRead(cached)) {
+      // ⚠️ Its refusal does what a refusal does to any request during use: a 401 closes the
+      // cached reads device-wide (as flush() does), and the session path signs the device out
+      // (api · SESSION_EXPIRED_EVENT). Silence leaves the stored copy as it is.
+      request.catch((e: unknown) => { if (this.ownsCache && e instanceof ApiError && e.status === 401) denyWorkspaceCache() })
+      return { workspace: cached.workspace, rev: cached.baseRev, fromCache: true }
+    }
     try {
-      const { workspace, workspace_rev } = await getWorkspace(this.incidentId)
+      const { workspace, workspace_rev } = await request
       this.requireOpeningOwner()
       const ws = workspace ?? {}
       // The main slot holds an unserved dirty entry loadReadableEntry could NOT park durably. It is
@@ -1210,7 +1211,7 @@ export class WorkspaceSync {
 
   private run(): Promise<void> {
     if (this.flushing) return this.flushing
-    if (!this.entry.dirty || !this.sessionActive) return Promise.resolve()
+    if (!this.entry.dirty || !this.sessionActive || this.followed) return Promise.resolve()
     this.flushing = (async () => {
       do {
         this.flushRequested = false
@@ -1223,6 +1224,14 @@ export class WorkspaceSync {
       if (this.entry.dirty && !this.timer && this.sessionActive) this.scheduleRetry()
     })
     return this.flushing
+  }
+
+  /** Push what this engine holds unsynced, after the usual debounce — for an editor that opened
+   *  with a restored dirty entry and edits nothing (useIncidentSync). Nothing armed that push
+   *  before (hunt 24.11.2026, offline-sync F4): on a healthy link the badge said «wird
+   *  gespeichert» until the next edit, and the edit stayed on this device. */
+  pushOwed(): void {
+    if (this.entry.dirty && this.sessionActive && !this.timer && !this.flushing) this.armDebounce()
   }
 
   private async drain(): Promise<void> {
@@ -1242,7 +1251,7 @@ export class WorkspaceSync {
         }
         await this.pushCurrent()
       } catch (e) {
-        if (!this.sessionActive) return
+        if (!this.sessionActive || this.followed) return
         // ⚠️ BEFORE the 409 branch: this 409 is not a revision conflict — merging and retrying
         // would only collect it again (N3). The save is parked and the view goes back to the record.
         if (isIncidentClosedRefusal(e)) {
@@ -1268,7 +1277,7 @@ export class WorkspaceSync {
 
   /** Exponential-backoff re-flush: 5s · 10s · 20s · 40s · then every 60s while dirty. */
   private scheduleRetry() {
-    if (this.disposed) return
+    if (this.disposed || this.followed) return
     if (this.retryTimer) clearTimeout(this.retryTimer)
     const delay = Math.min(60_000, 5_000 * 2 ** this.retryCount)
     this.retryCount++
@@ -1296,7 +1305,7 @@ export class WorkspaceSync {
    * for the next open (15.11.2026). */
   flushKeepalive(): void {
     this.flushCache() // the page is dying — the debounce would never fire
-    if (!this.entry.dirty || !this.sessionActive) return
+    if (!this.entry.dirty || !this.sessionActive || this.followed) return
     const v = versionOf(this.entry.workspace)
     if (this.opts.slice === 'record') putWorkspaceRecordBeacon(this.incidentId, recordSlice(this.entry.workspace), this.entry.baseRev, v)
     else if (this.opts.slice === 'trupps' || onlyTruppsChanged(this.entry.base, this.entry.workspace)) putWorkspaceTruppsBeacon(this.incidentId, truppSlice(this.entry.workspace), this.entry.baseRev, this.editedAtIso(), v)
@@ -1308,6 +1317,7 @@ export class WorkspaceSync {
    *  Both callers set `entry.base` to the server's copy at `baseRev` before they push, so an
    *  editor's save that changed only Trupps goes the slice route as well (onlyTruppsChanged). */
   private async push(workspace: Workspace, baseRev: number) {
+    if (this.followed) throw new Error('Another tab holds the edit lock') // caught quietly: drain, resolveConflict
     const v = versionOf(workspace)
     if (this.opts.slice === 'trupps') return putWorkspaceTrupps(this.incidentId, truppSlice(workspace), baseRev, this.editedAtIso(), this.writerId, v)
     if (this.opts.slice === 'record') return putWorkspaceRecord(this.incidentId, recordSlice(workspace), baseRev, this.writerId, v)
@@ -1318,7 +1328,7 @@ export class WorkspaceSync {
         // ⚠️ The slice validates EVERY Trupp it is sent; the full save keeps an unchanged legacy
         // row it would refuse (backend alarm_validation · retained rows). A 422 here may be one
         // of those, so the whole document goes as it always did — and answers for itself.
-        if (!this.sessionActive || !(e instanceof ApiError && e.status === 422)) throw e
+        if (!this.sessionActive || this.followed || !(e instanceof ApiError && e.status === 422)) throw e
       }
     }
     return putWorkspace(this.incidentId, workspace, baseRev, this.editedAtIso(), this.writerId)
@@ -1429,7 +1439,7 @@ export class WorkspaceSync {
         this.opts.onMerged?.()
         return true
       } catch (e) {
-        if (!this.sessionActive) return false
+        if (!this.sessionActive || this.followed) return false
         // the merge landed on a closed Einsatz — the same answer as a plain push gets (see drain)
         if (isIncidentClosedRefusal(e) || isOlderBuildRefusal(e)) {
           const parked = isIncidentClosedRefusal(e) ? await this.parkRefused(e) : await this.parkOlderBuild()
@@ -1496,7 +1506,7 @@ export class WorkspaceSync {
 
     // (2) the record part, on its own route — only the full-document engine can have one to save
     let landed: { workspace: Workspace; rev: number } | null = null
-    if (this.sessionActive && !this.opts.slice && base) {
+    if (this.sessionActive && !this.followed && !this.opts.slice && base) {
       const record = recordSlice(pushed)
       const changed = RECORD_SLICE_KEYS.some((k) => !jsonEqual(record[k], base[k]))
       if (changed) {
@@ -1664,7 +1674,7 @@ export class WorkspaceSync {
     // ⚠️ Only once every slot was actually read: emptying a slot that could not be read would
     // destroy what an earlier session parked there. Unread ⇒ nothing is re-sent now; the next
     // attempt (the next render that sees the Einsatz running) reads again.
-    if (!(await this.loadRefused())) return
+    if (!(await this.loadRefused()) || this.followed) return
     const parked = this.ownRefused()
     if (!parked.length) return
     const transferred = new Set(this.entry.requeuedRefused)
@@ -1680,18 +1690,19 @@ export class WorkspaceSync {
     this.handToView(ws, this.entry.baseRev)
     // Commit the replacement FIRST. Even a quota failure or a reload in this await leaves
     // one durable copy. The marker above makes retry after a failed clear idempotent.
-    if (!(await this.flushCache()) || !this.sessionActive) return
+    // …and only a write of THIS draft: a follower's save writes nothing (see `followed`)
+    if (!(await this.flushCache()) || !this.sessionActive || this.followed) return
     const markers = new Set(parked.map((p) => p.id ?? p.refusedAt))
     const main = refusedCacheKey(this.incidentId)
     for (const key of this.refusedKeys) {
       const read = await idbRead<RefusedWorkspace[]>(key)
-      if (!read.ok || !this.sessionActive) return
+      if (!read.ok || !this.sessionActive || this.followed) return
       if (!read.value) continue
       const keep = read.value.filter((p) => p.owner !== this.sessionOwner || !markers.has(p.id ?? p.refusedAt))
       if (keep.length === read.value.length) continue
       // A plain delete acknowledges no durability. First persist the filtered contents so
       // even a failed cleanup cannot replay this copy over a later edit on the next launch.
-      if (!(await idbSet(key, keep)) || !this.sessionActive) return
+      if (!(await idbSet(key, keep)) || !this.sessionActive || this.followed) return
       if (!keep.length && key !== main) {
         await idbDel(key)
         if (!this.sessionActive) return
@@ -1808,6 +1819,7 @@ export class WorkspaceSync {
   dispose() {
     this.flushCache() // land the last edit before the debounce is torn down with the instance
     this.disposed = true
+    this.offLock()
     if (this.timer) clearTimeout(this.timer)
     if (this.retryTimer) clearTimeout(this.retryTimer)
     if (this.probeTimer) clearTimeout(this.probeTimer)

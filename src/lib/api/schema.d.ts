@@ -305,33 +305,29 @@ export interface paths {
         };
         /**
          * Get Config
-         * @description PUBLIC (no auth) — the login screen needs branding before login.
+         * @description Open to every caller, but a caller WITHOUT a session gets a short list only.
          *
-         *     Some sections are withheld from ANONYMOUS (and some from non-admin) callers, each for its own
-         *     reason:
+         *     * No session — ``PUBLIC_PARTS``: the branding and two switches, what the start cover and the
+         *       login screen draw. The answer holds those keys, ``"partial": true`` and nothing else — it
+         *       is NOT the whole ``DeploymentConfigOut``, and ``partial`` is on no other answer.
+         *     * A session of any kind (PIN login, Einsatz-Link, terminal, admin) — the document, minus
+         *       what ``_projection`` refuses that kind of session:
          *
-         *     * ``alarmKeywords`` — admin only; nothing in the frontend reads it (see ``_projection``).
-         *     * ``report.links`` — the station's own Formulare. Withheld from anonymous callers but
-         *       served to any SIGNED-IN one (PIN user or admin), because the Rapport that shows them is
-         *       itself behind the PIN. A prefill URL is a capability — whoever has it can submit to that
-         *       form — so «anyone who can reach the login screen» is the wrong audience for it.
-         *     * ``integrations.cartoBasemapKey`` — the CARTO browser key. Served to anyone with a session
-         *       OF ANY KIND, including an incident-LINK session, and withheld from a caller with none.
-         *       See ``_projection`` for why the link case is the one that matters.
-         *     * ``alarms.webhooks`` + ``sharepoint.sources`` — admin only: server-side destinations, the
-         *       webhooks often capabilities. ``objectVisits.destinations`` — like ``report.links``.
+         *       * ``alarmKeywords``, ``alarms.webhooks``, ``sharepoint.sources`` and
+         *         ``incidentArchive.destinations`` — admin only.
+         *       * ``report.links`` and ``objectVisits.destinations`` — a PIN session or admin, not a link:
+         *         a prefill URL is a capability, and the Rapport that shows the links is behind the PIN.
          *
-         *     ⚠️ The app reads this at BOOT, before login, so a first fetch on a fresh device legitimately
-         *     comes back without the links; ``AuthProvider.login`` re-reads the config on the way in (see
-         *     lib/auth), and every later boot already carries the session cookie.
+         *     ⚠️ The app reads this at BOOT, before `/me`. A signed-in device whose access cookie has
+         *     expired still counts as its account here, by its refresh cookie (auth/dependencies ·
+         *     ``get_device_user``) — this route never answers 401, so nothing renews the session before
+         *     it. A device that is not signed in (a new one, a link page before its exchange) gets the
+         *     partial answer; the client MERGES that over the copy it holds and reads again once a
+         *     session is known (src/lib/deploymentConfig · mergePartial, lib/auth). Replacing with it
+         *     would empty a tablet's fleet and map layers.
          *
-         *     Last-good fallback: if the persisted ``config_json`` is missing or fails validation
-         *     (e.g. a hand-edited bad row), serve a safe empty config and log a warning. Never raises.
-         *
-         *     ⚠️ Read through ``load_stored_config``, not the strict PUT-body model: a field that has
-         *     grown a rule since the row was written (``identity.accentColor``) must be dropped, not
-         *     refused. Refusing it lands in the fallback below — and answering one bad colour by serving
-         *     the login screen a station with no name, no logo and no fleet is the wrong trade.
+         *     On a missing or invalid stored row every caller gets the safe empty config
+         *     (``stored_document``). Never raises.
          */
         get: operations["get_config_api_config_get"];
         /**
@@ -633,7 +629,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Incident */
+        /**
+         * Get Incident
+         * @description The Einsatz. `?workspace=false` leaves the blob out (hunt 24.11.2026, performance F4): the
+         *     link boot only needs the metadata – WorkspaceSync reads the workspace itself right after, and
+         *     a responder's phone downloaded it twice before the Einsatz opened.
+         */
         get: operations["get_incident_api_incidents__incident_id__get"];
         put?: never;
         post?: never;
@@ -1114,9 +1115,33 @@ export interface paths {
         /**
          * Get Media Thumb
          * @description A small JPEG for list chips and map markers. Photos only — everything else is a 404, so a
-         *     caller can never make this route decode an arbitrary stored blob.
+         *     caller can never make this route decode an arbitrary stored blob. A photo that cannot be
+         *     thumbnailed is a 404 too («Kein Vorschaubild»), never the original; a render that takes too
+         *     long is a 503 (`ensure_thumbnail`).
          */
         get: operations["get_media_thumb_api_media__media_id__thumb_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media/{media_id}/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Media Page
+         * @description The picture of a Tafel photo page: an upright JPEG at most `PAGE_EDGE` px on its long side.
+         *     Photos only, like the thumbnail; a photo that cannot be rendered is a 404 («Kein
+         *     Vorschaubild»), never the original; a render that takes too long is a 503.
+         */
+        get: operations["get_media_page_api_media__media_id__page_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1199,7 +1224,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Transcription */
+        /**
+         * Get Transcription
+         * @description The transcription job and its UNREVIEWED segments – editor-only like starting and deciding
+         *     them (hunt 24.11.2026, access-control F8): an el or viewer read the drafts nobody had checked,
+         *     and a status read could mark an orphaned job failed.
+         */
         get: operations["get_transcription_api_media__media_id__transcription_get"];
         put?: never;
         post?: never;
@@ -1377,6 +1407,11 @@ export interface paths {
          *     routing (`/api/alarms/milestones`) follows it there via `taken_incident_id`.
          *     The incident's own title/address/coords are deliberately NOT touched — the
          *     alarm's Meldung lands as a Verlauf row instead.
+         *
+         *     ⚠️ Onto an Übung only with `?exercise=true` (Astra hunt kp-front-3, 12.12.2026): the client
+         *     asked «zur Übung hinzufügen?» and the operator said yes. A real alarm attached to a drill
+         *     went where the drill went, and an editor may delete a drill (api/incidents · delete_incident,
+         *     which now hands its attached alarms back to the pool).
          */
         post: operations["attach_api_divera_pool__divera_id__attach__incident_id__post"];
         delete?: never;
@@ -1522,6 +1557,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/capture/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Capture Config
+         * @description The parts of the deployment config the poster's form and its Rapport-PDF read
+         *     (api/config · ``CAPTURE_PARTS``), in the config document's own shape.
+         */
+        get: operations["capture_config_api_capture_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/capture/roster": {
         parameters: {
             query?: never;
@@ -1532,6 +1588,7 @@ export interface paths {
         /**
          * Capture Roster
          * @description Active Mannschaft for the attendance checklist and the Einsatzleiter/Rückmeldung pickers.
+         *     Names and ranks only: no Divera id (``CapturePersonOut``).
          */
         get: operations["capture_roster_api_capture_roster_get"];
         put?: never;
@@ -1715,7 +1772,7 @@ export interface paths {
          *
          *     PHOTOS ONLY, and only for an incident this token may reach — the poster records paperwork,
          *     and a Beilage is paperwork. Everything else about the upload is the editor route's rules
-         *     (`api/media`): the same content-type allowlist, the same size cap, the same storage. No
+         *     (`api/media`): the same content-type allowlist, the same size and pixel caps, the same storage. No
          *     `kind` parameter, because there is exactly one kind the poster may add: audio would be a
          *     recording of people, which is not what the clipboard by the door is for.
          *
@@ -2491,7 +2548,12 @@ export interface paths {
         };
         /** Download Reference */
         get: operations["download_reference_api_reference__dataset_id__get"];
-        /** Replace Reference */
+        /**
+         * Replace Reference
+         * @description Replace one reference dataset's file. An Objektplan (``plan:…``) waits for its object at most
+         *     `plans.LOCK_WAIT_MS` – also on its first import, while a run's own insert of the row is not
+         *     visible yet and the generic path below would wait on its key.
+         */
         put: operations["replace_reference_api_reference__dataset_id__put"];
         post?: never;
         delete?: never;
@@ -2807,7 +2869,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retry Alignment */
+        /**
+         * Retry Alignment
+         * @description «Neu berechnen»: requeues the job – status, reason, lease and attempts reset; the stored
+         *     fit stays until the worker writes a new one. A replaced revision, an approved fit and one
+         *     the worker already holds are refused, each saying which it is.
+         */
         post: operations["retry_alignment_api_admin_plan_alignments__item_id__retry_post"];
         delete?: never;
         options?: never;
@@ -3268,6 +3335,10 @@ export interface paths {
          *     registration — a caller who presents all three IS that browser. Nothing is created and no
          *     owner changes: an unknown endpoint or a key mismatch answers the same 404, so this cannot be
          *     used to probe which endpoints exist. The row keeps its user (and so its alarm audience).
+         *
+         *     Callers: the readiness card's button, and the service worker on every delivered push
+         *     (public/sw-notify.js · renewOnPush, hunt 11.12.2026) – a phone that still receives alarms
+         *     stays in the audience without being opened.
          */
         post: operations["renew_api_push_subscriptions_renew_post"];
         delete?: never;
@@ -3753,7 +3824,8 @@ export interface paths {
          *     The same mechanism the scheduler runs, not a shortcut around it — an operator pressing the
          *     button gets the mechanism (app/plans · pull_one_plan takes the same line). A full run is the
          *     answer to «the file is in SharePoint and the app still has the old one»: it re-imports
-         *     everything rather than trusting what we recorded.
+         *     everything rather than trusting what we recorded. While another run (or a merge) holds the
+         *     plans, nothing starts: 409 with RUN_BUSY, which the System card shows as it is.
          */
         post: operations["run_sync_api_sharepoint_sync_post"];
         delete?: never;
@@ -3954,6 +4026,29 @@ export interface paths {
          * @description Raw photo bytes. 201 new · 200 the same bytes were already stored · 409 another body.
          */
         put: operations["put_attachment_api_object_visits__visit_id__attachments__att_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/object-visits/{visit_id}/attachments/{att_id}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Attachment View
+         * @description The photo for the Foto sheet: an upright JPEG at most 2200 px on its long side (the Tafel
+         *     page rendition, api/media · ensure_page_copy), stored once next to the original. A photo it
+         *     cannot render is a 404 («Kein Vorschaubild»), never the original; a render that takes too long
+         *     is a 503. Read like the original: the same readers, nobody else.
+         */
+        get: operations["get_attachment_view_api_object_visits__visit_id__attachments__att_id__view_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -4525,6 +4620,10 @@ export interface components {
             started_at?: string | null;
             /** Number */
             number?: string | null;
+            /** Upstream Source */
+            upstream_source?: string | null;
+            /** Upstream Id */
+            upstream_id?: string | null;
         };
         /**
          * AlarmKeywordCategories
@@ -5071,6 +5170,25 @@ export interface components {
             north: number;
             /** East */
             east: number;
+        };
+        /**
+         * CapturePersonOut
+         * @description One row of the Erfassungs-Poster's roster: what its form reads, and nothing else.
+         *
+         *     The poster ticks names off and sorts them by rank (src/lib/captureClient · CapturePerson).
+         *     No Divera id, no external identities, no name parts: the token goes to people outside the
+         *     command post.
+         */
+        CapturePersonOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string;
+            /** Rank */
+            rank?: string | null;
         };
         /**
          * ClientError
@@ -5757,6 +5875,8 @@ export interface components {
             demoMode?: boolean | null;
             /** Demonote */
             demoNote?: string | null;
+            /** Clipsurl */
+            clipsUrl?: string | null;
         };
         /**
          * IncidentArchiveConfig
@@ -5905,6 +6025,8 @@ export interface components {
             source: string;
             /** Source Ref */
             source_ref?: string | null;
+            /** Source Number */
+            source_number?: string | null;
             /**
              * Auto Opened
              * @default false
@@ -5919,6 +6041,8 @@ export interface components {
             closed_at?: string | null;
             /** Last Closed At */
             last_closed_at?: string | null;
+            /** Report Ended At */
+            report_ended_at?: string | null;
             /** Is Archived */
             is_archived: boolean;
             /**
@@ -5962,6 +6086,10 @@ export interface components {
              */
             atemschutz_due?: components["schemas"]["AtemschutzDue"][];
             alarm_update?: components["schemas"]["AlarmUpdateOut"] | null;
+            /** Address Pin */
+            address_pin?: ("guess" | "no_fit") | null;
+            /** Address Pin Removed At */
+            address_pin_removed_at?: string | null;
             /** Text */
             text?: string | null;
             /** Details Json */
@@ -6003,6 +6131,8 @@ export interface components {
             source: string;
             /** Source Ref */
             source_ref?: string | null;
+            /** Source Number */
+            source_number?: string | null;
             /**
              * Auto Opened
              * @default false
@@ -6017,6 +6147,8 @@ export interface components {
             closed_at?: string | null;
             /** Last Closed At */
             last_closed_at?: string | null;
+            /** Report Ended At */
+            report_ended_at?: string | null;
             /** Is Archived */
             is_archived: boolean;
             /**
@@ -6060,6 +6192,10 @@ export interface components {
              */
             atemschutz_due?: components["schemas"]["AtemschutzDue"][];
             alarm_update?: components["schemas"]["AlarmUpdateOut"] | null;
+            /** Address Pin */
+            address_pin?: ("guess" | "no_fit") | null;
+            /** Address Pin Removed At */
+            address_pin_removed_at?: string | null;
         };
         /**
          * IncidentPatch
@@ -6092,6 +6228,8 @@ export interface components {
             is_exercise?: boolean | null;
             /** Report Done At */
             report_done_at?: string | null;
+            /** Address Pin */
+            address_pin?: "guess" | null;
         };
         /**
          * JournalAppendIn
@@ -6244,6 +6382,10 @@ export interface components {
             vehicles?: components["schemas"]["MilestoneVehicle"][];
             /** Origin */
             origin?: string | null;
+            /** Address Pin */
+            address_pin?: "no_fit" | null;
+            /** Address */
+            address?: string | null;
         };
         /** MilestonesOut */
         MilestonesOut: {
@@ -6559,6 +6701,160 @@ export interface components {
             measures_source?: string | null;
         };
         /**
+         * ObjectVisitAdminSummaryOut
+         * @description One row of ``GET /api/admin/object-visits``: the summary plus where the visit was filed.
+         */
+        ObjectVisitAdminSummaryOut: {
+            /** Id */
+            id: string;
+            /** Objectid */
+            objectId: string | null;
+            /** Objectname */
+            objectName: string | null;
+            /**
+             * Target Kind
+             * @enum {string}
+             */
+            target_kind: "object" | "location";
+            location: components["schemas"]["ObjectVisitLocationOut"] | null;
+            /** Workref */
+            workRef: string | null;
+            /**
+             * Lifecycle
+             * @enum {string}
+             */
+            lifecycle: "draft" | "completed" | "discarded";
+            /** Revision */
+            revision: number;
+            /** Ready */
+            ready: boolean;
+            /** Visitedat */
+            visitedAt: string;
+            /** Updatedat */
+            updatedAt: string | null;
+            by: components["schemas"]["ObjectVisitPersonOut"];
+            /** With */
+            with: string[];
+            /** Findings */
+            findings: number;
+            checklist: components["schemas"]["ObjectVisitChecklistRefOut"] | null;
+            /** Deliveries */
+            deliveries: components["schemas"]["ObjectVisitFilingOut"][];
+        };
+        /**
+         * ObjectVisitAttachmentOut
+         * @description ``PUT /{id}/attachments/{attId}``: the photo the server now holds (201 new · 200 already there).
+         */
+        ObjectVisitAttachmentOut: {
+            /** Id */
+            id: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
+        };
+        /**
+         * ObjectVisitCatalogueObjectOut
+         * @description One station object as the field app caches it.
+         */
+        ObjectVisitCatalogueObjectOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Address */
+            address: string | null;
+            /** Lat */
+            lat: number | null;
+            /** Lng */
+            lng: number | null;
+            /** Folder */
+            folder: string;
+            /** Refs */
+            refs: components["schemas"]["ObjectVisitRefOut"][];
+            /** Hasplans */
+            hasPlans: boolean;
+            lastVisit: components["schemas"]["ObjectVisitLastVisitOut"] | null;
+        };
+        /**
+         * ObjectVisitCatalogueOut
+         * @description ``GET /catalogue``: everything the field app caches for offline use.
+         */
+        ObjectVisitCatalogueOut: {
+            /** Generatedat */
+            generatedAt: string;
+            /** Cancapture */
+            canCapture: boolean;
+            /** Objects */
+            objects: components["schemas"]["ObjectVisitCatalogueObjectOut"][];
+            /** Templates */
+            templates: {
+                [key: string]: unknown;
+            }[];
+            /** Lists */
+            lists: components["schemas"]["ObjectVisitListOut"][];
+            /** Proposalfields */
+            proposalFields: components["schemas"]["ObjectVisitProposalField"][];
+        };
+        /**
+         * ObjectVisitChecklistRefOut
+         * @description The checklist a visit was made with; ``title`` null when the snapshot has none.
+         */
+        ObjectVisitChecklistRefOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string | null;
+        };
+        /**
+         * ObjectVisitDeliveryOut
+         * @description One destination's state for one visit, as the visit itself reports it.
+         */
+        ObjectVisitDeliveryOut: {
+            /** Destination */
+            destination: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "pending" | "delivered" | "failed" | "paused";
+            /** Revision */
+            revision: number;
+            /** At */
+            at: string | null;
+            /** Error */
+            error?: string | null;
+        };
+        /**
+         * ObjectVisitDeliveryRowOut
+         * @description One row of the delivery outbox (``GET /deliveries``).
+         */
+        ObjectVisitDeliveryRowOut: {
+            /** Destination */
+            destination: string;
+            /** Visitid */
+            visitId: string;
+            /** Objectname */
+            objectName: string | null;
+            /** Wantedrevision */
+            wantedRevision: number;
+            /** Deliveredrevision */
+            deliveredRevision: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "pending" | "delivered" | "failed" | "paused";
+            /** Attempts */
+            attempts: number;
+            /** Nextattemptat */
+            nextAttemptAt: string | null;
+            /** Lasterror */
+            lastError: string | null;
+            /** Updatedat */
+            updatedAt: string | null;
+        };
+        /**
          * ObjectVisitDestination
          * @description Where the server files a copy of every visit (docs/object-visits.md «Delivery»).
          *
@@ -6611,6 +6907,191 @@ export interface components {
             locationFolder?: string;
         };
         /**
+         * ObjectVisitDestinationTestOut
+         * @description ``POST /destinations/{id}/test``: Graph's answer to the test upload, or why none was tried.
+         */
+        ObjectVisitDestinationTestOut: {
+            /** Ok */
+            ok: boolean;
+            /** Status */
+            status: number | null;
+            /** Detail */
+            detail: string;
+            /** Weburl */
+            webUrl?: string | null;
+        };
+        /**
+         * ObjectVisitFilingOut
+         * @description One destination's filing of a visit, as the admin list reports it.
+         */
+        ObjectVisitFilingOut: {
+            /** Destination */
+            destination: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "pending" | "delivered" | "failed" | "paused";
+            /** Revision */
+            revision: number;
+            /** At */
+            at: string | null;
+            /** Folder */
+            folder: string | null;
+            /** Error */
+            error?: string | null;
+        };
+        /**
+         * ObjectVisitLastVisitOut
+         * @description The latest visit to a catalogue object that was not discarded.
+         */
+        ObjectVisitLastVisitOut: {
+            /** Id */
+            id: string;
+            /** Visitedat */
+            visitedAt: string;
+            /**
+             * Lifecycle
+             * @enum {string}
+             */
+            lifecycle: "draft" | "completed" | "discarded";
+        };
+        /**
+         * ObjectVisitListOut
+         * @description A work list (visit programme): its stops resolved to object ids, the refs nothing knows yet.
+         */
+        ObjectVisitListOut: {
+            /** Ref */
+            ref: string;
+            /** Title */
+            title: string;
+            /** Note */
+            note: string | null;
+            /** Closesat */
+            closesAt: string | null;
+            /** Scheduledon */
+            scheduledOn: string | null;
+            /** Archived */
+            archived: boolean;
+            /** Objectids */
+            objectIds: string[];
+            /** Unresolved */
+            unresolved: components["schemas"]["ObjectVisitRefOut"][];
+            /** Done */
+            done: {
+                [key: string]: components["schemas"]["ObjectVisitPriorDoneOut"];
+            };
+        };
+        /**
+         * ObjectVisitLocationOut
+         * @description Where a visit was (contract C2): the place of a location visit, the object for an object visit.
+         */
+        ObjectVisitLocationOut: {
+            /** Label */
+            label: string | null;
+            /** Address */
+            address: string | null;
+            /** Lat */
+            lat: number | null;
+            /** Lng */
+            lng: number | null;
+        };
+        /**
+         * ObjectVisitNotifyAccountOut
+         * @description One active account: whether it gets «Neuer Objektbesuch», and how many browsers can receive it.
+         */
+        ObjectVisitNotifyAccountOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Username */
+            username: string;
+            /** Role */
+            role: string;
+            /** Notify */
+            notify: boolean;
+            /** Devices */
+            devices: number;
+        };
+        /**
+         * ObjectVisitNotifyOut
+         * @description ``GET``/``PUT /notify``: who is told about a new visit.
+         */
+        ObjectVisitNotifyOut: {
+            /** Pushenabled */
+            pushEnabled: boolean;
+            /** Accounts */
+            accounts: components["schemas"]["ObjectVisitNotifyAccountOut"][];
+        };
+        /**
+         * ObjectVisitOut
+         * @description ``GET /{id}``: the document plus the server's fields (docs/object-visits.md «Server-added on read»).
+         *
+         *     Only ``revision``/``ready``/``missing`` are required: the same model reads the visit inside a
+         *     replayed PUT answer, stored by whichever server version accepted the revision.
+         */
+        ObjectVisitOut: {
+            /** Revision */
+            revision: number;
+            /** Ready */
+            ready: boolean;
+            /** Missing */
+            missing: string[];
+            createdBy?: components["schemas"]["ObjectVisitPersonOut"] | null;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Updatedat */
+            updatedAt?: string | null;
+            updatedBy?: components["schemas"]["ObjectVisitPersonOut"] | null;
+            /**
+             * Findings
+             * @default 0
+             */
+            findings?: number;
+            /** Url */
+            url?: string | null;
+            /** Deliveries */
+            deliveries?: components["schemas"]["ObjectVisitDeliveryOut"][];
+            /**
+             * Target Kind
+             * @default object
+             * @enum {string}
+             */
+            target_kind?: "object" | "location";
+            location?: components["schemas"]["ObjectVisitLocationOut"] | null;
+            /** Completedat */
+            completedAt?: string | null;
+            /** Lockedat */
+            lockedAt?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ObjectVisitPersonOut
+         * @description Who did it: an account's id and display name; both null for the admin session or an organizer.
+         */
+        ObjectVisitPersonOut: {
+            /** Id */
+            id: string | null;
+            /** Name */
+            name: string | null;
+        };
+        /**
+         * ObjectVisitPriorDoneOut
+         * @description A completion the organizer already holds for a stop (``at`` YYYY-MM-DD); never a visit.
+         */
+        ObjectVisitPriorDoneOut: {
+            /** At */
+            at: string;
+            /** By */
+            by?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Note */
+            note?: string | null;
+        };
+        /**
          * ObjectVisitProposalField
          * @description One entry of the Korrekturvorschlag field list. The id is opaque to KP Front — the
          *     organizer maps it to its own master data (docs/object-visits.md).
@@ -6620,6 +7101,109 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+        };
+        /**
+         * ObjectVisitPutOut
+         * @description ``PUT /{id}`` accepted (200) — also the replay of a known ``opId``.
+         */
+        ObjectVisitPutOut: {
+            /** Revision */
+            revision: number;
+            /** Ready */
+            ready: boolean;
+            /** Missing */
+            missing: string[];
+            visit: components["schemas"]["ObjectVisitOut"];
+        };
+        /**
+         * ObjectVisitRefOut
+         * @description An object's id in another system (the organizer's ``source`` + its own ``id``).
+         */
+        ObjectVisitRefOut: {
+            /** Source */
+            source: string;
+            /** Id */
+            id: string;
+        };
+        /**
+         * ObjectVisitRetryOut
+         * @description ``POST /deliveries/retry``: how many deliveries went back to ``pending``.
+         */
+        ObjectVisitRetryOut: {
+            /** Retried */
+            retried: number;
+        };
+        /**
+         * ObjectVisitRevisionDocOut
+         * @description ``GET /{id}/revisions/{n}``: that revision's document plus when and by whom it was accepted.
+         */
+        ObjectVisitRevisionDocOut: {
+            /** Revision */
+            revision: number;
+            /** Ready */
+            ready: boolean;
+            /** Acceptedat */
+            acceptedAt: string;
+            acceptedBy: components["schemas"]["ObjectVisitPersonOut"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ObjectVisitRevisionOut
+         * @description One row of ``GET /{id}/revisions``.
+         */
+        ObjectVisitRevisionOut: {
+            /** Revision */
+            revision: number;
+            /**
+             * Lifecycle
+             * @enum {string}
+             */
+            lifecycle: "draft" | "completed" | "discarded";
+            /** Acceptedat */
+            acceptedAt: string;
+            acceptedBy: components["schemas"]["ObjectVisitPersonOut"];
+            /** Ready */
+            ready: boolean;
+        };
+        /**
+         * ObjectVisitSummaryOut
+         * @description One row of ``GET /api/object-visits`` (newest first).
+         */
+        ObjectVisitSummaryOut: {
+            /** Id */
+            id: string;
+            /** Objectid */
+            objectId: string | null;
+            /** Objectname */
+            objectName: string | null;
+            /**
+             * Target Kind
+             * @enum {string}
+             */
+            target_kind: "object" | "location";
+            location: components["schemas"]["ObjectVisitLocationOut"] | null;
+            /** Workref */
+            workRef: string | null;
+            /**
+             * Lifecycle
+             * @enum {string}
+             */
+            lifecycle: "draft" | "completed" | "discarded";
+            /** Revision */
+            revision: number;
+            /** Ready */
+            ready: boolean;
+            /** Visitedat */
+            visitedAt: string;
+            /** Updatedat */
+            updatedAt: string | null;
+            by: components["schemas"]["ObjectVisitPersonOut"];
+            /** With */
+            with: string[];
+            /** Findings */
+            findings: number;
+            checklist: components["schemas"]["ObjectVisitChecklistRefOut"] | null;
         };
         /**
          * ObjectVisitsConfig
@@ -6692,6 +7276,173 @@ export interface components {
             distance_m?: number | null;
             /** Address Match */
             address_match?: boolean | null;
+        };
+        /**
+         * OrganizerCatalogueOut
+         * @description ``GET /object-visits/catalogue``: the field catalogue (``canCapture`` false) plus the map key.
+         */
+        OrganizerCatalogueOut: {
+            /** Generatedat */
+            generatedAt: string;
+            /** Cancapture */
+            canCapture: boolean;
+            /** Objects */
+            objects: components["schemas"]["ObjectVisitCatalogueObjectOut"][];
+            /** Templates */
+            templates: {
+                [key: string]: unknown;
+            }[];
+            /** Lists */
+            lists: components["schemas"]["ObjectVisitListOut"][];
+            /** Proposalfields */
+            proposalFields: components["schemas"]["ObjectVisitProposalField"][];
+            /** Cartobasemapkey */
+            cartoBasemapKey: string | null;
+        };
+        /**
+         * OrganizerFeedItemOut
+         * @description One visit at its latest state in the change feed (docs/object-visits.md «FeedItem»).
+         */
+        OrganizerFeedItemOut: {
+            /** Seq */
+            seq: number;
+            /** Id */
+            id: string;
+            /** Objectid */
+            objectId: string | null;
+            /** Objectrefs */
+            objectRefs: unknown[];
+            /** Objectname */
+            objectName: string | null;
+            /** Workref */
+            workRef: string | null;
+            /** Revision */
+            revision: number;
+            /**
+             * Lifecycle
+             * @enum {string}
+             */
+            lifecycle: "draft" | "completed" | "discarded";
+            /** Ready */
+            ready: boolean;
+            /** Visitedat */
+            visitedAt: string;
+            /** Updatedat */
+            updatedAt: string | null;
+            by: components["schemas"]["ObjectVisitPersonOut"];
+            /** With */
+            with: string[];
+            /** Findings */
+            findings: number;
+            /** Proposals */
+            proposals: {
+                [key: string]: unknown;
+            }[];
+            /** Deliveries */
+            deliveries: components["schemas"]["ObjectVisitDeliveryOut"][];
+            /** Url */
+            url: string;
+            /**
+             * Target Kind
+             * @enum {string}
+             */
+            target_kind: "object" | "location";
+            location: components["schemas"]["ObjectVisitLocationOut"] | null;
+        };
+        /**
+         * OrganizerFeedOut
+         * @description ``GET /object-visits/changes``: poll again with ``after=nextAfter``.
+         */
+        OrganizerFeedOut: {
+            /** Items */
+            items: components["schemas"]["OrganizerFeedItemOut"][];
+            /** Nextafter */
+            nextAfter: number;
+        };
+        /**
+         * OrganizerObjectDeleteOut
+         * @description ``DELETE /objects/{source}/{externalId}``: what went (idempotent).
+         */
+        OrganizerObjectDeleteOut: {
+            /**
+             * Removed
+             * @enum {string}
+             */
+            removed: "ref" | "object" | "none";
+        };
+        /**
+         * OrganizerObjectOut
+         * @description ``GET /objects/by-ref/{source}/{externalId}``: the station object behind the organizer's id.
+         */
+        OrganizerObjectOut: {
+            /** Objectid */
+            objectId: string;
+            /** Name */
+            name: string;
+            /** Address */
+            address: string | null;
+            /** Lat */
+            lat: number | null;
+            /** Lng */
+            lng: number | null;
+            /** Folder */
+            folder: string;
+            /** Refs */
+            refs: components["schemas"]["ObjectVisitRefOut"][];
+            /** Hasplans */
+            hasPlans: boolean;
+        };
+        /**
+         * OrganizerObjectPutOut
+         * @description ``PUT /objects/{source}/{externalId}``: the object the id resolved to, or was created as.
+         */
+        OrganizerObjectPutOut: {
+            /** Objectid */
+            objectId: string;
+            /** Created */
+            created: boolean;
+        };
+        /**
+         * OrganizerPlanOut
+         * @description One row of ``GET /objects/{id}/plans``: the current plan of one Modul-Slot.
+         */
+        OrganizerPlanOut: {
+            /** Module */
+            module: string;
+            /** Title */
+            title: string | null;
+            /** Revision */
+            revision: number;
+            /** Contenttype */
+            contentType: string;
+            /** Size */
+            size: number | null;
+        };
+        /**
+         * OrganizerVisitListDeleteOut
+         * @description ``DELETE /visit-lists/{ref}``: whether a list was there (idempotent).
+         */
+        OrganizerVisitListDeleteOut: {
+            /** Ref */
+            ref: string;
+            /** Deleted */
+            deleted: boolean;
+        };
+        /**
+         * OrganizerVisitListPutOut
+         * @description ``PUT /visit-lists/{ref}``: the stops resolved now, the refs nothing knows yet.
+         */
+        OrganizerVisitListPutOut: {
+            /** Ref */
+            ref: string;
+            /** Objectids */
+            objectIds: string[];
+            /** Unresolved */
+            unresolved: components["schemas"]["ObjectVisitRefOut"][];
+            /** Done */
+            done: {
+                [key: string]: components["schemas"]["ObjectVisitPriorDoneOut"];
+            };
         };
         /**
          * PersonnelCreate
@@ -7961,6 +8712,8 @@ export interface components {
             workspace?: {
                 [key: string]: unknown;
             } | null;
+            /** Next At */
+            next_at?: string | null;
         };
         /** SubscriptionIn */
         SubscriptionIn: {
@@ -8197,6 +8950,34 @@ export interface components {
             enabled: boolean;
             /** Token */
             token?: string | null;
+        };
+        /**
+         * VisitProgrammeOut
+         * @description ``GET``/``PUT …/visit-programmes/{ref}…``: the routes and the years published from them.
+         *
+         *     An unknown ref reads as revision 0 with no routes; ``revision`` guards the next write.
+         */
+        VisitProgrammeOut: {
+            /** Revision */
+            revision: number;
+            /** Routes */
+            routes: components["schemas"]["VisitProgrammeRouteOut"][];
+            /** Years */
+            years: number[];
+        };
+        /**
+         * VisitProgrammeRouteOut
+         * @description A reusable route: its ordered stops by the organizer's ids. Retired routes stay listed.
+         */
+        VisitProgrammeRouteOut: {
+            /** Code */
+            code: string;
+            /** Title */
+            title: string;
+            /** Objects */
+            objects: components["schemas"]["ObjectVisitRefOut"][];
+            /** Retired */
+            retired: boolean;
         };
         /** WeatherData */
         WeatherData: {
@@ -8816,6 +9597,7 @@ export interface operations {
             cookie?: {
                 admin_session?: string | null;
                 access_token?: string | null;
+                refresh_token?: string | null;
             };
         };
         requestBody?: never;
@@ -9262,7 +10044,10 @@ export interface operations {
     };
     get_incident_api_incidents__incident_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description false: without the workspace blob */
+                workspace?: boolean;
+            };
             header?: never;
             path: {
                 incident_id: string;
@@ -10237,6 +11022,39 @@ export interface operations {
             };
         };
     };
+    get_media_page_api_media__media_id__page_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     download_media_archive_api_incidents__incident_id__media_zip_get: {
         parameters: {
             query?: never;
@@ -10622,7 +11440,9 @@ export interface operations {
     };
     attach_api_divera_pool__divera_id__attach__incident_id__post: {
         parameters: {
-            query?: never;
+            query?: {
+                exercise?: boolean;
+            };
             header?: never;
             path: {
                 divera_id: number;
@@ -10928,6 +11748,39 @@ export interface operations {
             };
         };
     };
+    capture_config_api_capture_config_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-capture-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     capture_roster_api_capture_roster_get: {
         parameters: {
             query?: never;
@@ -10945,7 +11798,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonnelOut"][];
+                    "application/json": components["schemas"]["CapturePersonOut"][];
                 };
             };
             /** @description Validation Error */
@@ -15248,9 +16101,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ObjectVisitCatalogueOut"];
                 };
             };
             /** @description Validation Error */
@@ -15288,9 +16139,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["ObjectVisitSummaryOut"][];
                 };
             };
             /** @description Validation Error */
@@ -15324,9 +16173,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ObjectVisitOut"];
                 };
             };
             /** @description Validation Error */
@@ -15366,9 +16213,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ObjectVisitPutOut"];
                 };
             };
             /** @description Validation Error */
@@ -15437,8 +16282,52 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description The same bytes were already stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectVisitAttachmentOut"];
+                };
+            };
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectVisitAttachmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_attachment_view_api_object_visits__visit_id__attachments__att_id__view_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                visit_id: string;
+                att_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15477,9 +16366,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["ObjectVisitRevisionOut"][];
                 };
             };
             /** @description Validation Error */
@@ -15514,9 +16401,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ObjectVisitRevisionDocOut"];
                 };
             };
             /** @description Validation Error */
@@ -15585,9 +16470,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["VisitProgrammeOut"];
                 };
             };
             /** @description Validation Error */
@@ -15624,9 +16507,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["VisitProgrammeOut"];
                 };
             };
             /** @description Validation Error */
@@ -15664,9 +16545,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["VisitProgrammeOut"];
                 };
             };
             /** @description Validation Error */
@@ -15697,9 +16576,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["OrganizerCatalogueOut"];
                 };
             };
             /** @description Validation Error */
@@ -15733,9 +16610,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["OrganizerFeedOut"];
                 };
             };
             /** @description Validation Error */
@@ -15768,9 +16643,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ObjectVisitOut"];
                 };
             };
             /** @description Validation Error */
@@ -15875,9 +16748,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["OrganizerObjectOut"];
                 };
             };
             /** @description Validation Error */
@@ -15910,9 +16781,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["OrganizerPlanOut"][];
                 };
             };
             /** @description Validation Error */
@@ -15988,9 +16857,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["OrganizerObjectPutOut"];
                 };
             };
             /** @description Validation Error */
@@ -16024,9 +16891,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["OrganizerObjectDeleteOut"];
                 };
             };
             /** @description Validation Error */
@@ -16065,9 +16930,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["OrganizerVisitListPutOut"];
                 };
             };
             /** @description Validation Error */
@@ -16100,9 +16963,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["OrganizerVisitListDeleteOut"];
                 };
             };
             /** @description Validation Error */
@@ -16138,9 +16999,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["ObjectVisitAdminSummaryOut"][];
                 };
             };
             /** @description Validation Error */
@@ -16171,9 +17030,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ObjectVisitNotifyOut"];
                 };
             };
             /** @description Validation Error */
@@ -16210,9 +17067,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ObjectVisitNotifyOut"];
                 };
             };
             /** @description Validation Error */
@@ -16246,9 +17101,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["ObjectVisitDeliveryRowOut"][];
                 };
             };
             /** @description Validation Error */
@@ -16285,9 +17138,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ObjectVisitRetryOut"];
                 };
             };
             /** @description Validation Error */
@@ -16320,9 +17171,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ObjectVisitDestinationTestOut"];
                 };
             };
             /** @description Validation Error */

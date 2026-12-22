@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { useLayer } from '../../lib/overlays/layer'
 import { appMenuSlide } from '../../lib/overlays/menuSlide'
 import { Icon } from '../../lib/icons'
@@ -7,11 +7,15 @@ import { appConfig } from '../../config/appConfig'
 import { toast } from '../../lib/ui'
 import { SyncGlyph } from '../SyncGlyph'
 import { useOnline } from '../../lib/useOnline'
+import { offlineAge } from '../../lib/offlineFacts'
 import { closeTimeOf, type IncidentMeta, type SyncStatus } from '../../lib/incidents'
 import type { ReactivateResult } from '../../types'
 import { useIsPhone } from '../../lib/useIsPhone'
 import { useEinsatzuhr } from '../../lib/einsatzuhr'
 import { useLate } from '../../lib/useLate'
+import { useLateText } from '../../lib/useLateText'
+import { useLocalDay } from '../../lib/localDay'
+import { useAlarmMessage } from '../../lib/useAlarmMessage'
 import { AppMenuRows, type AppMenuAlarms, type FoldedMenuRow } from './AppMenuRows'
 import { pillDot } from '../../lib/foreignAlarm'
 import { runningOthers } from '../../lib/switcherLists'
@@ -32,8 +36,39 @@ function fmtClock(ms: number): string {
 // (the SyncGlyph — the shared activity and completion vocabulary — now lives
 // in ../SyncGlyph, shared with the Offline-Bereitschaft load and the Anwesenheit reload)
 
+/** The Einsatz's Alarmmeldung in its menu card, as sent (lib/useAlarmMessage): mounted while the
+ *  menu is open, so it reads the text then. Nothing when the alarm carried no words of its own. */
+function CardAlarmMessage({ id, updatedAt }: { id: string; updatedAt: string }) {
+  const msg = useAlarmMessage(id, updatedAt)
+  if (!msg) return null
+  return (
+    <div className="ip-card-alarm" data-card-alarm="">
+      <span className="ip-card-alarm-head">{appConfig.copy.intake.alarmMessage}</span>
+      <p className="ip-card-alarm-text ui-selectable">{msg}</p>
+    </div>
+  )
+}
+
+/** The Einsatz card's ⚠ «Stationsdaten vom …» + «Für den Abgleich voraussichtlich neu anmelden.»
+ *  (lib/offlineFacts · offlineAge) – the first fact in bold, the second under it; nothing when
+ *  neither is known. */
+function CardOfflineAge({ now }: { now: number }) {
+  const lines = Object.values(offlineAge(now, 0)).filter((l): l is string => l != null)
+  if (!lines.length) return null
+  const [head, ...rest] = lines
+  return (
+    <p className="ip-card-age" role="status">
+      <Icon id="warn" />
+      <span><strong>{head}</strong>{rest.map((l) => <small key={l}>{l}</small>)}</span>
+    </p>
+  )
+}
+
 // --- TopBar switcher ----------------------------------------------------------------
-export function IncidentSwitcher({
+/** The Einsatz pill in the top bar and its Einsatz-Menü. `memo`: the bar hands it steady
+ *  handlers (workspace/WorkspaceTopBar), so a workspace commit renders it only when it shows
+ *  something new. */
+export const IncidentSwitcher = memo(function IncidentSwitcher({
   active, incidents, isEditor, syncStatus, lastSyncedAt, user, startedAt, endedAt, onSettings, onSwitch, onHistory, onObjectVisits, onKarte, onDivera, onEditMeta, onArchive, onShare, archiveOpenCount = 0, onHelp, onInstall, onSyncNow, onLogout, onLogin, onPresent, alarms, folded, navKey, sheetOpen = false, syncDetail,
   onBackFromArchive, onReactivate, viewOnly = null,
 }: {
@@ -114,13 +149,14 @@ export function IncidentSwitcher({
    *  viewOnlyReason) — «Nur ansehen» takes the ✓'s place */
   viewOnly?: ViewOnlyReason | null
 }) {
+  useLateText()
   const cp = appConfig.copy.incidentSwitcher
   // «Jetzt synchronisieren» reports what it did on the button itself: Shell trail runs for the
   // round trip, then gives way to a tick. Success needs no words — a toast for «alles
   // synchronisiert» was a sentence to read for the most boring outcome there is. Offline and
   // failure still get one, because those change what the operator should do next.
   const [syncPhase, setSyncPhase] = useState<'idle' | 'busy' | 'done'>('idle')
-  // offline the button is not drawn at all (see `syncButton`)
+  // offline the button is not drawn at all (see `syncButton`), and a saved Einsatz shows «Offline» (`shown`)
   const online = useOnline()
   const doneTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => { if (doneTimer.current) clearTimeout(doneTimer.current) }, [])
@@ -141,7 +177,7 @@ export function IncidentSwitcher({
       doneTimer.current = setTimeout(() => setSyncPhase('idle'), 2500)
     } catch {
       setSyncPhase('idle')
-      toast(cp.syncErrorToast, { icon: 'warn', tone: 'warn' })
+      toast(cp.syncErrorToast, { icon: 'warn', tone: 'fail' })
     }
   }
   const badgeTitle: Record<Exclude<SyncStatus, 'synced'>, string> = {
@@ -159,7 +195,7 @@ export function IncidentSwitcher({
   // a tablet, open and closed; the name stays the menu card's head and the button's name. It was
   // «Stichwort · street» since 12.11., and a squeezed Stichwort left «· Allschwilerstrasse 10…».
   const isPhone = useIsPhone()
-  const uhr = useEinsatzuhr(startedAt, endedAt, undefined, !isPhone)
+  const uhr = useEinsatzuhr(startedAt, endedAt, !isPhone)
   const U = appConfig.copy.einsatzuhr
   const twoLine = isPhone && !!active
   const headName = active ? einsatzHeadName(active.title, active.address) : cp.noIncident
@@ -185,29 +221,38 @@ export function IncidentSwitcher({
   // leave the menu sitting on the new surface — any surface change closes it
   useEffect(() => { setOpen(false) }, [navKey])
 
+  // What the head and the card SHOW. The engine says `offline` only when a save fails, so a device
+  // that lost the link with nothing to send stayed «✓ Gespeichert» while the other devices' work
+  // stopped arriving (sweep 03.12.2026). The network state (useOnline) turns that `synced` into
+  // «Offline»; every other engine status – unsent edits above all – shows as it is. `data-sync`
+  // and the pending grace keep the engine's own status. Its words are «Offline» alone, never
+  // «… auf diesem Gerät gespeichert»: nothing waits to be sent, and the title keeps the last sync.
+  const netOffline = syncStatus === 'synced' && !online
+  const shown = netOffline ? 'offline' : syncStatus
   // Sync state surfaced two ways: a FIXED-WIDTH coloured mark in the header (so the constant
   // saving↔saved flip never shifts the title/chevron — no inline time/label), and the full
   // text + save time in the dropdown the user taps open (hover tooltips don't fire on a tablet).
-  const savedText = syncStatus === 'synced'
-    ? (lastSyncedAt != null ? fillTemplate(cp.savedAt, { t: fmtClock(lastSyncedAt) }) : cp.saved)
-    : syncDetail ?? badgeTitle[syncStatus]
+  const syncedText = lastSyncedAt != null ? fillTemplate(cp.savedAt, { t: fmtClock(lastSyncedAt) }) : cp.saved
+  const savedText = netOffline ? `${cp.offlineShort} · ${syncedText}`
+    : shown === 'synced' ? syncedText
+      : syncDetail ?? badgeTitle[shown]
   // The CARD's pill says «Gespeichert» without the time (27.09.2026, slim sweep · decision D1):
   // one wording for one fact, the same the Trupps head shows; the time stays in the title (it
   // was «Gespeichert um 23:16»). The other states keep their words — they are warnings.
-  const savedPill = syncStatus === 'synced' ? cp.saved : savedText
+  const savedPill = netOffline ? cp.offlineShort : shown === 'synced' ? cp.saved : savedText
   // «Speicher voll» wears its own glyph (lib/icons · #storage, S1): on a phone the chip is its
   // glyph alone, and the ⚠ it shared with «Sync-Fehler» made the worse state read as the milder.
   // Not yet synced is a cloud in the quiet ink (M2, owner's pick A, 13.11.2026: amber is the open
   // count's alone), Offline the same cloud struck through (round 2b: a plain cloud reads «online»).
   // The ✓ is the CARD's alone (round 2b, owner's pick «Only show problems»): the head shows no mark
   // while all is saved – see `headMark`.
-  const statusMark = syncStatus === 'synced'
+  const statusMark = shown === 'synced'
     ? <Icon id="check" />
-    : syncStatus === 'storage'
+    : shown === 'storage'
       ? <Icon id="storage" />
-      : syncStatus === 'error'
+      : shown === 'error'
         ? <Icon id="warn" />
-        : <Icon id={syncStatus === 'offline' ? 'cloud-off' : 'wx-cloud'} />
+        : <Icon id={shown === 'offline' ? 'cloud-off' : 'wx-cloud'} />
   // «Nicht synchronisiert» in the head only once it outlasts a normal save (the 3 s debounce + the
   // round trip): every edit is «pending» for a moment, and with the ✓ gone that flicker would be
   // the head's only movement
@@ -225,6 +270,9 @@ export function IncidentSwitcher({
   const C = appConfig.copy.archived
   const closed = !!active?.is_archived
   const closedAt = active ? closeTimeOf(active) : null
+  // The lock's time is the bare clock only on the day of the close; at midnight it gains its
+  // date. The switcher no longer renders with the workspace (memo), so it wakes itself then.
+  useLocalDay(!!closedAt)
   const closedWord = closedAt ? fillTemplate(C.closedAt, { t: fmtWhen(closedAt, { todayShort: true }) }) : C.title
   const [closedOpen, setClosedOpen] = useState(false)
   // «Wieder öffnen» runs while the card stays up and says so (#6) — the confirm is upstream
@@ -243,24 +291,25 @@ export function IncidentSwitcher({
       .catch(() => {})
       .finally(() => { if (alive.current) setReopening(false) })
   }
-  const closedMark = closed && syncStatus === 'synced'
+  const closedMark = closed && shown === 'synced'
   // ── «Nur ansehen» (13.11.2026, owner pick M6 A) ── a session that writes nothing here says so
   // in the ✓'s slot (a viewer saw the green ✓ for work it cannot do); the reason (Betrachter ·
   // Einsatzleitung · Einsatz-Link) is the card's pill. Neutral, not amber: it is not a problem.
   // Never beside the closed lock (viewOnlyReason is null then) and never over a sync warning. On
   // a phone it rides the clock line — in the title row it cut the Einsatz name.
-  const viewOnlyMark = active && viewOnly && syncStatus === 'synced' && (
+  const viewOnlyMark = active && viewOnly && shown === 'synced' && (
     <span className="ip-offline-chip ip-viewonly-chip" title={`${cp.viewOnly} · ${cp.viewOnlyWhy[viewOnly]}`}>
       <Icon id="eye" /><span className="ip-chip-word">{cp.viewOnly}</span>
     </span>
   )
   // ── the CLOSED pill's red dot at its chevron, a reason to open the list (M11 B, C10 17.11.2026):
   // another Einsatz's Atemschutz alarm (its row carries the red mark, AppMenuRows · foreignMark),
-  // or another REAL Einsatz running – never a parallel Übung alone. No tone, no Meldeleiste row
-  // (lib/foreignAlarm · pillDot). The alarm goes with the mark: the server's list drops a Trupp
-  // once it is acknowledged or out.
-  const dot = pillDot(runningOthers(incidents, active?.id ?? null))
-  const dotWord = dot === 'alarm' ? cp.foreignAlarmDot : dot === 'einsatz' ? cp.otherEinsatzDot : ''
+  // a Divera alarm nobody opened (its bell row in the list, 03.12.2026), or another REAL Einsatz
+  // running – never a parallel Übung alone. No tone, no Meldeleiste row (lib/foreignAlarm ·
+  // pillDot). The alarm goes with the mark: the server's list drops a Trupp once it is
+  // acknowledged or out.
+  const dot = pillDot(runningOthers(incidents, active?.id ?? null), (alarms?.list.length ?? 0) > 0)
+  const dotWord = dot ? { alarm: cp.foreignAlarmDot, waiting: appConfig.copy.intake.newDiveraAlarm, einsatz: cp.otherEinsatzDot }[dot] : ''
   /**
    * «Jetzt synchronisieren» — offered whenever the device has a link, not only on error: it forces a push AND an
    * immediate pull, the "make everything fresh right now" action when things feel stale. It has
@@ -291,10 +340,11 @@ export function IncidentSwitcher({
       {/* data-sync: the state for what waits on «saved» (e2e/visual/harness · settled) – the head
           draws no mark for it any more */}
       <button ref={triggerRef} className={`ip-switch-btn${twoLine ? ' ip-switch-two' : ''}`} data-sync={active ? syncStatus : undefined} onClick={() => { setClosedOpen(false); setOpen((v) => !v) }}
-        // what the pill says, then the Einsatz's own name where that is not it
+        // what the pill says, then the Einsatz's own name where that is not it. This label hides the
+        // children's names, so it repeats the word of the chip that shows (storage, offline, error)
         aria-label={active
-          ? [headName, headName === active.title.trim() ? '' : active.title, active.is_exercise ? appConfig.copy.exerciseBadge : '', closed ? C.title : '', viewOnlyMark ? cp.viewOnly : '', twoLine && uhr ? `${U.label} ${uhr}` : '', dotWord].filter(Boolean).join(', ')
-          : cp.noIncident}
+          ? [headName, headName === active.title.trim() ? '' : active.title, active.is_exercise ? appConfig.copy.exerciseBadge : '', closed ? C.title : '', shown === 'storage' ? cp.storageShort : shown === 'offline' ? cp.offlineShort : shown === 'error' ? cp.errorShort : '', viewOnlyMark ? cp.viewOnly : '', twoLine && uhr ? `${U.label} ${uhr}` : '', dotWord].filter(Boolean).join(', ')
+          : [cp.noIncident, dotWord].filter(Boolean).join(', ')}
         aria-expanded={open && !sheetOpen}>
         {twoLine ? (
           <span className="ip-switch-lines">
@@ -326,25 +376,23 @@ export function IncidentSwitcher({
         {/* Offline and sync-error get a LOUD text chip (not just the tiny mark) — offline
             blocks switching incidents to the server, and a failing sync means edits are
             stranded on this device; the operator needs to recognise both at a glance
-            WITHOUT opening the dropdown. (Since 07.09. an offline spell past 60 s also
-            raises a standing Meldung — components/OfflineMeldung; this chip stays the
-            immediate, always-on indicator.) */}
+            WITHOUT opening the dropdown. Offline shows from the network state too (`shown`). */}
         {/* Storage-full is the loudest of the three: offline and sync-error both still mean the
             work is safely cached on this device, this one means it is not saved ANYWHERE. */}
-        {active && syncStatus === 'storage' ? (
+        {active && shown === 'storage' ? (
           <span className="ip-offline-chip ip-error-chip" title={savedText} aria-label={savedText}>
             <Icon id="storage" /><span className="ip-chip-word">{cp.storageShort}</span>
           </span>
-        ) : active && syncStatus === 'offline' ? (
+        ) : active && shown === 'offline' ? (
           <span className="ip-offline-chip ip-sync-word" title={savedText} aria-label={savedText}>
             <Icon id="cloud-off" />{cp.offlineShort}
           </span>
-        ) : active && syncStatus === 'error' ? (
+        ) : active && shown === 'error' ? (
           <span className="ip-offline-chip ip-error-chip" title={savedText} aria-label={savedText}>
             <Icon id="warn" /><span className="ip-chip-word">{cp.errorShort}</span>
           </span>
         ) : viewOnlyMark ? (twoLine ? null : viewOnlyMark) : active && (closedMark || pendingLate) && (
-          <span className={`ip-status ip-status-${closedMark ? 'closed' : syncStatus}`}
+          <span className={`ip-status ip-status-${closedMark ? 'closed' : shown}`}
             title={closedMark ? `${closedWord} · ${savedText}` : savedText} aria-label={closedMark ? closedWord : savedText}>
             {closedMark ? <Icon id="lock" /> : statusMark}
           </span>
@@ -360,7 +408,7 @@ export function IncidentSwitcher({
         <div className="ip-menu" ref={appMenuSlide}>
           {/* The menu is about what is RUNNING, in two weights (field feedback: every row carried
               the same one): ① THIS Einsatz as a CARD — Titel, Adresse, zwei
-              Status-Pills — carrying its OWN actions inside it; ② the other running Einsätze as
+              Status-Pills, the Alarmmeldung — carrying its OWN actions inside it; ② the other running Einsätze as
               rows led by their laufende Zeit. The card needs no label — it names itself.
               Nothing that is OVER is listed here (a «Frühere» section was tried and dropped on
               2026-08-26): you either switch to something that is still running, or you go looking
@@ -397,8 +445,8 @@ export function IncidentSwitcher({
                     <Icon id="lock" /><span>{closedWord}</span><Icon id="chevron-down" className="chev" />
                   </button>
                 )}
-                {(closed ? syncStatus !== 'synced' : user.role !== 'viewer' || syncStatus !== 'synced') && (
-                  <span className={`ip-card-pill ip-status-${syncStatus}`} title={savedText}>{statusMark}<span>{savedPill}</span></span>
+                {(closed ? shown !== 'synced' : user.role !== 'viewer' || shown !== 'synced') && (
+                  <span className={`ip-card-pill ip-status-${shown}`} title={savedText}>{statusMark}<span>{savedPill}</span></span>
                 )}
                 {/* «🕓 21:22 · 1 h 54» — the clock glyph is the label; «Einsatzbeginn» is the title */}
                 {active.started_at && (() => {
@@ -409,6 +457,11 @@ export function IncidentSwitcher({
                   return <span className="ip-card-pill" title={title}>{body}</span>
                 })()}
               </div>
+              {/* Offline – the device, or a sync that found no server – whatever else the pill
+                  says: how old the station's data is and whether the login has run out (mock pick
+                  kpf-08 A, 13.12.2026 – a tablet back after three months said «Offline» and
+                  nothing else; the launcher's line says the same, lib/bootWait · offlineLine). */}
+              {(!online || syncStatus === 'offline') && <CardOfflineAge now={now} />}
               {/* the closed pill's fold: the sentence, then the exits on one line — «Wieder öffnen»
                   first and wider, the tile family of the card's own acts (neutral since M2: a button
                   is not a state) */}
@@ -440,11 +493,15 @@ export function IncidentSwitcher({
                   )}
                 </div>
               )}
+              {/* the Alarmmeldung, read-only (owner pick UX journeys B3·4, 25.11.2026): one tap on
+                  the title answers «is someone in danger?» – also after «Passt» retired the
+                  review row that showed it first */}
+              <CardAlarmMessage id={active.id} updatedAt={active.updated_at} />
               {/* The Einsatz's own actions, inside its own card. Short labels: the card names the
                   Einsatz one line above, so «Einsatz abschliessen» would say it twice — the full
                   wording rides along as the button's title/aria-label. Glyph + word on EVERY
                   device, full ink (owner, button sweep SHEETS.11, 17.11.2026 – the phone hid them);
-                  «Teilen» wears the app's share glyph, not the «Zum Original» door.
+                  «Teilen» wears the app's share glyph.
                   ⚠️ ONE LINE, always (decision 01.09.): three verbs that wrap to a second row
                   stop reading as one set of choices. The label is its own <span> (the badge is
                   the tile's other child) — see .ip-card-acts, which carries the measured widths.
@@ -526,4 +583,4 @@ export function IncidentSwitcher({
       )}
     </div>
   )
-}
+})

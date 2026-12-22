@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
+import { afterPaint } from '../lib/idle'
 import { activityMoments, loadReplay, stateAt, vehiclesAt, type ReplayBundle } from '../lib/replay'
 import { autoRotation, vehicleSymbolSvg } from '../lib/useVehiclePositions'
 import type { Drawing, Entity, TimelineEvent } from '../types'
@@ -92,16 +93,18 @@ export function useKrokiMoment({ incidentId, startedAt, initialAt, shown, events
   // Loaded when the crop becomes visible, not on the first drag: the ticks exist to aim that
   // drag, so arriving after it would be arriving too late. Best-effort — a replay bundle that
   // will not load costs the marks, never the slider.
+  // A frame after the mount (lib/idle · afterPaint): the Rapport mounts this hook whatever its tab,
+  // and the bundle's two GETs held up the phone's first picture of the Rapport (29.11.2026).
   useEffect(() => {
     if (!shown) return
     let alive = true
-    void (async () => {
+    const cancel = afterPaint(() => void (async () => {
       try {
         const bundle = await loadBundle()
         if (alive) setAuditMoments(activityMoments(bundle.events))
       } catch { /* no marks from the audit side; the slider still works */ }
-    })()
-    return () => { alive = false }
+    })())
+    return () => { alive = false; cancel() }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the panel becoming visible
   }, [shown, incidentId])
   // ⚠️ The journal moments come from the LIVE timeline (the same rows the Verlauf's own strip

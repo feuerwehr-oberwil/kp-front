@@ -14,14 +14,12 @@
 /* ⚠️ A fixed title that truncates is a bug, not a graceful degradation: these are fixed strings,
    and the head's ladder (lib/pageHeadFit) checks every <h2> — a cut one makes the tiles give up
    their words, and last the tiles take a second row. The shared ellipsis (Surface.module.css) is
-   only the safety net under it. Font and spacing are the shared spec. */
-.headTitles h2 { margin: 0; font: var(--head-title); color: var(--ink); }
-.headTitles p { margin: var(--head-sub-gap) 0 0; font-size: var(--head-sub); color: var(--ink-dim); }
+   only the safety net under it. Font and spacing are the shared spec (Surface.module.css). */
 /* ── ONE tile family in the head (27.09.2026, slim sweep item 1) ─────────────────────────────
    The head's controls used to be three recipes in one row — a red-FILLED alarm pill, framed
    squares (1px border), a light-filled «+ Trupp» — and the alarm chip was as loud as the alarm
    itself. Now every one of them is the phone card's tile (`.trowPressBtn` / `.trowCard .actBtn`):
-   44px, the one corner, ONE 1px inset edge, 700/14 in ink with a 16px glyph – THE secondary
+   44px, the one corner, ONE 1px edge, 700/14 in ink with a 16px glyph – THE secondary
    button's type (13-incident · .ip-btn, the Rapport's head tiles; it was --ink-dim and a 17px glyph
    until hill climb r21, so «Abgeben» read muted beside «+ Trupp» and «Bestimmen») – meaning by
    text colour + a faint tint only.
@@ -32,13 +30,20 @@
    word). The sheet chips' «on» used to be this same fill; since 28.09.2026 they wear the blue
    choice fill (--sel), so an ACTION and a CHOSEN answer no longer look alike. */
 .headTile { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
-  height: 44px; min-width: 44px; padding: 0 12px; border: none; cursor: pointer; border-radius: var(--r-sm);
-  background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--glass-edge);
+  height: 44px; min-width: 44px; padding: 0 calc(var(--sp-3) - 1px); border: 1px solid var(--glass-edge); cursor: pointer; border-radius: var(--r-sm);
+  background: var(--surface); color: var(--ink);
   font: var(--fw-bold) var(--fs-2) var(--body); white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+/* the edge is a 1px BORDER, as on `.head-tile` and SurfaceControls · `.iconBtn` – one drawing for
+   the three head-tile rules: the 12px inside count the edge (`- 1px`), so no tile moved when the
+   inset ring became this border. A state recolours `border-color`, never adds a `box-shadow` ring. */
 /* glyphs: one size, centred by the flex box — never a baseline-sensitive inline SVG */
 .headTile :global(.i) { flex: none; width: 16px; height: 16px; }
 .headTile:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-@media (hover: hover) { .headTile:hover:not(:disabled) { color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink-faint); } }
+/* THE head-tile hover (13-incident · .head-tile, owner pick A, 29.11.2026): THE button's grey wash;
+   the ink and the edge stay, so a state (the amber or red bell) still reads under the pointer. A
+   tile with a fill of its own keeps it, an open trigger keeps THE open look. `background-color`:
+   the shorthand would reset the press wash. */
+@media (hover: hover) { .headTile:hover:not(:disabled, [data-popup-open], .newBtn, .muteBlocked, .shareOn, .overdueBadge) { background-color: var(--hover-strong); } }
 /* OPEN while its menu is up (Base UI's `data-popup-open`): THE open look of every menu trigger –
    the blue wash and a `--blue-strong` glyph (docs/ui-conventions.md · Small roles (6), button
    sweep HEADS.5, 17.11.2026; it was an `--ink-faint` edge of its own) */
@@ -46,19 +51,18 @@
 /* «+ Trupp» — THE filled tile, in the app's one primary fill (01-tokens · --btn-primary). It was
    --ink until 23.10.2026: the glaring near-white at night that --btn-primary exists to avoid, so
    a routine «+ Trupp» outshone the overdue Trupps on the board. */
-.newBtn { composes: headTile; background: var(--btn-primary); color: var(--on-btn-primary); box-shadow: none; font-weight: var(--fw-heavy); }
-@media (hover: hover) { .newBtn:hover:not(:disabled) { color: var(--on-btn-primary); box-shadow: none; background: var(--btn-primary-hover); } }
+.newBtn { composes: headTile; background: var(--btn-primary); color: var(--on-btn-primary); border-color: transparent; font-weight: var(--fw-heavy); }
+@media (hover: hover) { .newBtn:hover:not(:disabled) { background-color: var(--btn-primary-hover); } }
 /* per-device alarm-sound toggle (visual alarm + wake-lock stay on either way) */
 .muteBtn { composes: headTile; }
 /* (folded it is the bell OVER its word on every device – 13-incident · «fold», owner pick 24a,
    17.11.2026; the 20px bare bell a tablet's fold drew is gone with the bare glyph) */
-.muteOn { color: var(--amber-strong); box-shadow: inset 0 0 0 1px var(--amber-45); }
+.muteOn { color: var(--amber-strong); border-color: var(--amber-45); }
 /* the browser has not released audio: the bell is on, and it cannot make a sound. Red, because
    this is the one bell state that needs a tap — see AtemschutzView · bellLabel. */
-.muteBlocked { color: var(--red-strong); box-shadow: inset 0 0 0 1px var(--red-45);
+.muteBlocked { color: var(--red-strong); border-color: var(--red-45);
   background: color-mix(in srgb, var(--red) 10%, var(--surface)); }
-/* the head's plain tile: the archive menu and the lite ↶ ↷ (the QR: `.shareBtn`; the board's
-   arrangement left the head for the list row, `.listRow`, pick 26) */
+/* the head's plain tile: «Reihenfolge», the archive menu and the lite ↶ ↷ (the QR: `.shareBtn`) */
 .orderBtn { composes: headTile; }
 /* «Trupps teilen»: a head tile that, folded (lib/pageHeadFit · its first rank), keeps a word
    — «Teilen» (hill climb r8, 04.11.2026: the bare QR glyph on the phone head did not say «hand
@@ -73,7 +77,7 @@
 /* «Trupps teilen», while a link IS live. Green = a running, healthy state, the same
    reading the contact clock gives — not an alarm and not the primary action of the header.
    Tokens only, so it survives the day/night flip and a station's own accent. */
-.shareOn { color: var(--green); box-shadow: inset 0 0 0 1px var(--green-45);
+.shareOn { color: var(--green-strong); border-color: var(--green-45);
   background: color-mix(in srgb, var(--green) 12%, var(--surface)); }
 
 /* surface-level escalation: an überfällig count badge that's unmissable even if the tone is muted */
@@ -87,11 +91,11 @@
    which every surface shows. */
 .overdueBadge { composes: headTile; color: var(--red-strong);
   background: color-mix(in srgb, var(--red) 11%, var(--surface));
-  box-shadow: inset 0 0 0 1px var(--red-45);
+  border-color: var(--red-45);
   font-variant-numeric: tabular-nums; }
-@media (hover: hover) { .overdueBadge:hover:not(:disabled) { color: var(--red-strong); box-shadow: inset 0 0 0 1px var(--red-62); } }
+@media (hover: hover) { .overdueBadge:hover:not(:disabled) { color: var(--red-strong); border-color: var(--red-62); } }
 /* muted: the same tile in plain grey — the count still stands, the tone does not */
-.overdueQuiet { color: var(--ink-dim); background: var(--surface); box-shadow: inset 0 0 0 1px var(--glass-edge); }
+.overdueQuiet { color: var(--ink-dim); background: var(--surface); border-color: var(--glass-edge); }
 
 /* The board's insets – ONE rhythm with the card gap (hill climb r20, 05.11.2026): 16px at the top
    and the sides, 12 under the last row, 12 between the cards (`.grid`). The sides and the gap are
@@ -145,10 +149,7 @@
    (AtemschutzView · `sectioned`), so an ordinary Einsatz never pays a heading for a distinction
    it does not make. */
 .sect { display: flex; align-items: center; gap: var(--sp-1); margin: 0 0 var(--sp-3); }
-.sectTitle {
-  display: inline-flex; align-items: center; gap: 8px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.sectTitle { composes: eyebrow from global; display: inline-flex; align-items: center; gap: 8px; }
 .sectTitle :global(.i) { width: 15px; height: 15px; color: var(--ink-faint); }
 /* The section's count is part of the EYEBROW – «DRIN 3», its type and its muted ink, 4px after the
    word (+ the word's own tracking) – not a badge (hill climb r21, 05.11.2026). It wore the app's
@@ -173,8 +174,10 @@
 .phoneBoard > * + :is(.sect, .safetyZone) { margin-top: var(--sp-5); }
 /* …and the wide grid under the same heads (AtemschutzView · `gridGrouped`, «Dringlichkeit» /
    «Auftrag»): each section is one wrapper (head + grid), the same 24px between them. */
-.stateBoard > * + * { margin-top: var(--sp-5); }
-.sectEmpty { margin: 0; font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-dim); }
+.stateBoard > :where(:not(:first-child)) { margin-top: var(--sp-5); } /* = `* + *` – styles/selectorCost.test.ts */
+/* a section with nothing in it: the one «nothing here» voice, 14/500 in --ink-faint (13-incident ·
+   .no-hits, EmptyState's line) – placed under its head, not centred */
+.sectEmpty { margin: 0; font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-faint); }
 
 
 /* --- monitoring card --- */
@@ -203,6 +206,13 @@
 .kontaktCrit { background: color-mix(in srgb, var(--red) 15%, var(--surface)); color: var(--red-strong);
   box-shadow: inset 0 0 0 1.5px var(--red-45); }
 @media (hover: hover) { .kontaktCrit:hover { background: color-mix(in srgb, var(--red) 24%, var(--surface)); } }
+/* «🔗 22:10 · über Link» under «Kontakt» while the last Kontakt came from the Atemschutz-Link (owner
+   pick UX journeys M·12, 25.11.2026 – TruppCard · TruppPair): the tile stacks its two lines in the
+   height it already has; the second in the tile's own tone, a step smaller. */
+.kontaktViaTile { flex-direction: column; gap: 0; padding-block: 2px; }
+.kontaktMain { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: inherit; }
+.kontaktVia { display: inline-flex; align-items: center; gap: var(--sp-1); font: var(--fw-bold) var(--fs-1)/1.2 var(--body); white-space: nowrap; }
+.kontaktBtn .kontaktVia :global(.i) { width: 13px; height: 13px; }
 
 /* (`.metaRow` retired 09.09. — it WAS the stacked Sockel row. `.metaAlarm` below outlives it:
    the red an alarming pressure wears is still worn, now by a value on `.metaLine`.) */
@@ -227,45 +237,36 @@
    centring — one gap, not two stacked ones — and takes 5px off the card while doing it.
    (8/0 since 08.10.2026, the 4/8 grid; on the card's foot line the padding is the line's, 0.) */
 /* ⚠️ The «·» stands IN the gap, not in the item after it: inside the item it travelled with it,
-   so a wrapped line (the portrait iPad's «22:01 min · Schätzung ≈ 135 bar») STARTED with the
+   so a wrapped line (a viewer's «drin 22:01 · 210 bar · ≈ 135 bar») STARTED with the
    dot. Placed in the gap, a line-leading dot falls left of the line's own box and
    `overflow-x: clip` drops it; a line break between two values shows no separator at all
    (UI sweep 07.10.2026). Where `clip` is unknown (iOS < 16) the dot simply stays visible.
    20px of gap (16 until hill climb r20): ~8px clear either side of the dot, well over the ~3px
-   between a figure and its unit (TruppCard · UnitVal), so «29:00 min · raus mit 175 bar» groups
-   as two items, not as «29:00 | min · raus». */
+   between a figure and its unit (TruppCard · UnitVal), so «29:00 · 175 bar» groups as two items,
+   not as «29:00 · 175 | bar». */
 .metaLine { --meta-gap: calc(var(--sp-4) + var(--sp-1));
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px var(--meta-gap); overflow-x: clip;
   padding: var(--sp-2) var(--sp-3) 0; font: var(--fw-medium) var(--fs-1)/17px var(--body); color: var(--ink-dim); }
-.metaLine > span { display: inline-flex; align-items: baseline; gap: var(--sp-1); white-space: nowrap; }
+/* An item is ONE unit, but an item wider than the whole line breaks between its word and its
+   value – never inside either, so «263 bar» stays together (Sol review, PR #702; it was clipped). */
+.metaLine > span { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-1); min-width: 0; }
+.metaLine > span > * { white-space: nowrap; }
 .metaLine > span + span { position: relative; }
 .metaLine > span + span::before { content: '·'; position: absolute; right: 100%; width: var(--meta-gap); text-align: center;
   color: var(--ink-faint); opacity: .7; }
-/* a value's WORD («Schätzung ≈», «Draussen seit») in its value's ink and 700 (hill climb r11,
-   04.11.2026): at the line's 500/dim ink the word read lighter than the number it names, against
-   the owner's «full ink, full weight» Schätzung. Only the figures stay mono. */
+/* a WORD on the line in the values' ink and 700 (hill climb r11, 04.11.2026) – today only the
+   «Verlauf» of a line with no value. Only the figures stay mono. */
 .metaLine i { font-style: normal; font-weight: var(--fw-bold); color: var(--ink); }
-/* …but an OUT card's joining words, «drin» / «raus mit» (owner pick C18), step back to the line's
-   own dim ink, regular (hill climb r13 → r27, 05.11.2026): at the values' 700 ink the words read
-   first, and at 500 – beside the out card's figures, dim too (.trowOut below) – words and figures
-   ran together as one grey line; the 400 / 700 mono step is the split. Set per item
-   (TruppCard · sockelLine `quiet`), so the Schätzung's word can never wear it. */
-.metaLine i.metaWordQuiet { font-weight: var(--fw-regular); color: var(--ink-dim); }
-/* …and a crew inside says «drin» the same way (round 2b, 13.11.2026: M3's eyebrow «UNTER
-   ATEMSCHUTZ» wrapped the foot to two lines). The foot is ONE line: where the card's foot row is too
-   narrow for «drin 1:11:51 h · Schätzung ≈ 263 bar», the Schätzung's word drops (`.metaDrop`,
-   TruppCard · sockelLine `drop`) before anything wraps – the «≈» still marks it as no reading, and
-   its title keeps the Planungshilfe sentence. The wrap stays the safety net for a viewer's
-   three-item line, never a cut number. */
-.vrowTerse { container-type: inline-size; }
-/* 320px: the foot row the word needs – «drin 19:41 min · Schätzung ≈ 152 bar» is ~252px of line,
-   and the row gives the line its width less the ⌄ and the padding (~60px); measured on the 1180
-   tablet's three-column grid, where the row is 285px and the word goes */
-@container (max-width: 320px) { .metaLine i.metaDrop { display: none; } }
+/* The joining word «drin» shares the figures' ink. Its regular weight separates it from the clock. */
+.metaLine i.metaWordQuiet { font-weight: var(--fw-regular); }
+/* …and a crew inside says «drin» the same way (round 2b, 13.11.2026). The line is ONE line on
+   every board (Üben feedback 27.11.2026: «drin 1:11:51 · ≈ 263 bar» – no units on the duration, no
+   word on the Schätzung). Where a foot row is still too narrow (a viewer's three values) it wraps
+   between its items – two 17px lines stand inside the touch foot's 36 / 44px. Never a cut number. */
 .metaLine b { font: var(--fw-bold) var(--fs-1) var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
 /* (`.metaEst`, the Schätzung's dimmed + lighter value, went on 29.09.2026, T2: the owner wants the
-   Schätzung CLEARLY visible, so it keeps full ink and its WORD — «Schätzung ≈ 0 bar» — and the word
-   is what keeps it from being read as a logged Druck. TruppCard · sockelLine `labelled`.) */
+   Schätzung CLEARLY visible, so it keeps full ink — «≈ 0 bar» — and its «≈» is what keeps it from
+   being read as a logged Druck; its word «Schätzung» went 27.11.2026. TruppCard · sockelAt.) */
 /* (`.metaEstimate` / `.metaEstLabel` / `.metaEstSource` retired 09.09. with the stacked Sockel
    row they dressed. The Schätzung's number lives on `.metaLine`, its provenance is the value of
    a `.zonePanelRow` in the opened Verlauf — `.zoneNote` — where it sits against the label it
@@ -330,7 +331,7 @@
 .zoneNote { flex: 0 1 auto; min-width: 0; text-align: right; font-style: normal;
   font-size: var(--fs-micro); line-height: 1.35; color: var(--ink-faint); }
 /* the VERLAUF footer — the card's bottom row: latest event as preview, tap expands the log */
-.vfoot { border-top: 1px solid var(--glass-edge); background: var(--fill-soft, rgba(0, 0, 0, .045)); }
+.vfoot { border-top: 1px solid var(--glass-edge); background: color-mix(in srgb, var(--ink) 14%, var(--surface)); }
 /* a Trupp created without Atemschutz starts with NO readings and has no contact times either
    (useTruppActions), so this zone can be genuinely empty — and an empty zone must cost nothing
    at all, not a hairline and a grey strip across the foot of the card */
@@ -341,7 +342,7 @@
 .vrow:active { background-image: linear-gradient(var(--press), var(--press)); }
 .vrow :global(.i) { width: 14px; height: 14px; flex: none; }
 /* the foot's disclosure: the row chevron's glyph (`.trowChevron` · THE card disclosure glyph) */
-.vrow .logChev { width: 28px; height: 28px; stroke-width: 1.5; color: var(--ink-dim); }
+.vrow .logChev { width: 28px; height: 28px; stroke-width: 1.5; color: var(--ink); }
 /* An OPENED card on the phone list is parked at the top of the port (AtemschutzView · the
    `--az-open-pad` effect), and a card about a port tall comes to rest with this row in the FAB's
    corner: the circle sat on the chevron (field checks 24.09.2026). The effect measures where the
@@ -351,17 +352,25 @@
 .vfootRow { display: flex; align-items: center; }
 .vfootRow > .vrow { flex: 1 1 auto; min-width: 0; }
 .vfootRow[data-az-fab-foot] { padding-right: var(--fab-safe, 0px); }
-/* the card's ⋯ — a quiet glyph at the end of the foot line, a full --tap target, no chip frame */
-.footMore { flex: none; width: var(--tap); height: var(--tap); display: grid; place-items: center; padding: 0;
-  border: none; background: transparent; color: var(--ink-dim); cursor: pointer; border-radius: var(--r-sm);
+/* …and under that guard the row is 68px narrower (Sol review 2, PR #702; 360 / 375). The guard
+   already keeps the FAB's column, so «⋯ Mehr» closes up to 8px either side of its word, and the
+   line ends 4px before the rule. */
+.vfootRow[data-az-fab-foot] > .vrow { padding-right: var(--sp-1); }
+.vfootRow[data-az-fab-foot] > .footMore { padding: 0 var(--sp-2); }
+/* the card's «⋯ Mehr» at the foot line's end, the glyph BESIDE the word (pick 4C, 18.11.2026),
+   with NO frame: a thin vertical rule splits the foot into Verlauf | Mehr (Üben feedback
+   27.11.2026, pick B – the owner on the framed chip: «looks a bit ugly»). It stretches to its
+   row's full height, so its tap is the foot line's: 44 on the phone list and an opened Verlauf,
+   the touch grid's 36 + the pad under the card (below), a mouse's 28. The word ends at the card's
+   own inset, in line with the tiles above. */
+.footMore { flex: none; align-self: stretch; position: relative; display: inline-flex; align-items: center; gap: var(--sp-1);
+  padding: 0 var(--sp-3) 0 var(--sp-4); border: 0; background: transparent;
+  color: var(--ink); font: var(--fw-bold) var(--fs-1)/1 var(--body); white-space: nowrap; cursor: pointer;
   -webkit-tap-highlight-color: transparent; }
+/* the rule: 1px of the card's hairline ink, 8px clear of the row's top and bottom */
+.footMore::after { content: ''; position: absolute; left: 0; top: var(--sp-2); bottom: var(--sp-2); width: 1px; background: var(--glass-edge); }
 .footMore:active { background-image: linear-gradient(var(--press), var(--press)); }
-.footMore :global(.i) { width: 18px; height: 18px; }
-/* …a tile: ⋯ over «Mehr» at 11/700 (pick 24, 17.11.2026), in the foot's 36px – the dots draw in
-   the glyph box's middle 4px, so the box gives its air to the word */
-.footMore { grid-auto-flow: row; align-content: center; row-gap: 0; }
-.footMore :global(.i) { margin-block: -4px 0; }
-.footMore > span { font: var(--fw-bold) var(--fs-micro)/1 var(--body); letter-spacing: -.02em; }
+.footMore :global(.i) { width: 16px; height: 16px; flex: none; }
 /* the expanded per-Trupp contact/pressure log, inside the footer */
 /* ⚠️ The seam under the look-up panel is this border (09.09., ex-`.readHead`): without it the
    first reading butts straight against «Schätzung …» and the two read as one list. `:first-child`
@@ -441,7 +450,7 @@
 /* --- shared create / edit / re-deploy form modal --- */
 /* centered dialog frame — Base UI (<Overlay>) supplies the scrim (.ui-backdrop), focus trap,
    scroll-lock and Esc; the popup owns its own fixed centering (siblings, no grid parent). */
-/* ⚠️ The HOUSE dialog material and geometry (.ip-sheet): --glass + blur, --r-hero, a 19/800
+/* ⚠️ The HOUSE dialog material and geometry (.ip-sheet): --glass + --float-blur, --r-hero, a 19/800
    title. This modal used to be a parallel design system inside a shared primitive — flat
    --surface, --r-surface, a 17px title and three private button classes — so opening «Trupp
    anlegen» straight after any other dialog was the most visible break in the app. */
@@ -460,7 +469,7 @@
      scale with it — the Mannschaftsliste and the Auftrag tiles. Still inside an iPad's
      1024px landscape with air around it. */
   width: min(820px, calc(100vw - 32px)); height: min(760px, calc(100dvh - 32px)); overflow: hidden;
-  background: var(--glass); backdrop-filter: blur(16px); border-radius: var(--r-hero); box-shadow: var(--e4);
+  background: var(--glass); backdrop-filter: var(--float-blur); border-radius: var(--r-hero); box-shadow: var(--e4);
   display: flex; flex-direction: column; }
 /* Keyboard up (Overlay · useKeyboardInset) — same signal, same shape of fix `.ip-sheet` already
    uses (13-incident.css `.is-kb`): ride up to a fixed top instead of a vertical centre (whose
@@ -604,10 +613,11 @@
   min-height: 0; overflow-y: auto; }
 .placeOpt { display: flex; align-items: center; gap: 12px; border: 2px solid var(--glass-edge); background: var(--surface);
   border-radius: var(--r-ctl); cursor: pointer; padding: var(--sp-3) var(--sp-4); font: var(--fw-bold) var(--fs-3) var(--body); color: var(--ink); min-height: 56px; }
-@media (hover: hover) { .placeOpt:hover { border-color: var(--blue); color: var(--blue); } }
+/* the strong tier: the hovered word stays ≥4.5:1 under the press wash too (plain --blue: 3.9:1) */
+@media (hover: hover) { .placeOpt:hover { border-color: var(--blue); color: var(--blue-strong); } }
 .placeOpt:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .placeOpt :global(.i) { width: 20px; height: 20px; color: var(--ink-faint); flex: none; }
-@media (hover: hover) { .placeOpt:hover :global(.i) { color: var(--blue); } }
+@media (hover: hover) { .placeOpt:hover :global(.i) { color: var(--blue-strong); } }
 /* «oder einen Trupp übernehmen, der schon steht» — the second half of «Wohin platzieren?».
    A rule with a word on it, because the two halves answer the same question in different ways:
    above, a surface to put a new symbol on; below, a symbol that is already standing there. */
@@ -655,11 +665,11 @@
 }
 /* a labelled field that CONTAINS the flexing Trupp block passes the room through */
 .formCol > .field:has(> .team) { flex: 1 1 0; min-height: 0; }
-.field > span { font: var(--field-label); color: var(--ink-dim); }
+/* a field's label <span> wears THE field label (`field-label`, 13-incident) */
 /* the Ziel and its «Karte» beside it (TruppForm, owner pick M5a A): the field takes the row */
-.zielRow { display: flex; gap: var(--sp-2); align-items: stretch; }
+.zielRow { display: flex; min-width: 0; align-items: stretch; }
 .zielRow > :global(.ci) { flex: 1 1 auto; min-width: 0; }
-.zielRow > :global(.ip-btn) { flex: none; }
+.zielRow:has(.fieldAction) :global(.ci-input) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 /* (a field's note – the locked Austritt, the Eingangsdruck hint, an older record's free-text
    Leitung – is THE hint, `.ip-hint`, since 15.11.2026; it was 11px --ink-faint) */
 /* Eingangsdruck and Funkkanal: ONE row each, «Eingangsdruck 300 bar ›» / «Funkkanal 11 ›», that
@@ -691,8 +701,6 @@
    same weight as the ring around the dots themselves. The row is dragged with a thumb and the
    dots are cut off at the edge, which is the affordance; the rail added nothing but noise.
    Same treatment the phone tool dock gets. */
-/* the colour a Trupp actually wears on the Lage / plan, beside its name on the card */
-.nameDot { flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1px var(--glass-edge); }
 /* label row for a REMOVABLE slot (AdF n): the ✕ sits beside the label, not inside the field,
    so it stays clearly apart from the in-field ✕ that only clears the chosen name. */
 .fieldLabelRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -703,11 +711,16 @@
 .slotRemove :global(.i) { width: 14px; height: 14px; }
 @media (hover: hover) { .slotRemove:hover { background: var(--red-12); color: var(--red-strong); } }
 .slotRemove:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.field input { border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); padding: var(--sp-3);
+/* A typed field here is THE typed field (`.ip-input`, 13-incident – the Ziel's ClearableInput wears
+   it). This copy is what is left of an older form field. It must NOT reach the Kanal stepper's
+   typed value (`.stepInput`): there it drew a white box, the body face and ink over the stepper's
+   mono blue figure, because one class + one element outranks `.stepInput` (UI sweep follow-ups
+   29.11.2026). `:where` keeps the specificity it had for anything else. */
+.field input:where(:not(:global(.ip-input), .stepInput)) { border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); padding: var(--sp-3);
   background: var(--surface); font-family: var(--body); font-size: var(--fs-3); color: var(--ink); outline: none; }
 /* the app's ONE field focus (01-tokens · --focus-*, 28.09.2026) — it was a solid ink edge, the
    only form in the app that did not answer «where am I typing» in blue */
-.field input:focus { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
+.field input:where(:not(:global(.ip-input), .stepInput)):focus { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
 /* Auftrag picker uses the shared <Segmented>, but with gloved-size tap targets in the wizard
    (the canonical .useg-btn is 34px; here we keep the ≥46px 2-up grid the wizard had). */
 .field :global(.useg) { display: flex; flex-wrap: wrap; width: 100%; }
@@ -754,7 +767,8 @@
 .stepper { display: grid; grid-template-columns: 64px 1fr 64px; align-items: stretch; gap: var(--sp-2); }
 .stepBtn { display: grid; place-items: center; border: 2px solid var(--glass-edge); background: var(--surface);
   border-radius: var(--r-sm); cursor: pointer; color: var(--ink); min-height: 64px; }
-@media (hover: hover) { .stepBtn:hover { border-color: var(--blue); color: var(--blue); } }
+/* the strong tier: the small stepper's 18px glyph keeps 4.5:1 under the press wash (plain --blue: 3.9:1) */
+@media (hover: hover) { .stepBtn:hover { border-color: var(--blue); color: var(--blue-strong); } }
 .stepBtn:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .stepBtn :global(.i) { width: 22px; height: 22px; }
 .stepVal { display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -765,6 +779,9 @@ button.stepVal { width: 100%; font: inherit; color: inherit; cursor: pointer; pa
 button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .stepVal b { font: var(--fw-heavy) 28px/1 var(--mono); color: var(--ink); }
 .stepVal span { font-size: var(--fs-micro); font-weight: var(--fw-bold); color: var(--ink-faint); margin-top: var(--sp-1); }
+/* while a value is typed, its box takes THE field focus (a box around a bare input wears it,
+   the input nothing – docs/ui-conventions · Fields) */
+div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
 /* inline numeric input shown when typing an exact value (matches the .stepVal b look) */
 .stepInput { width: 90%; box-sizing: border-box; text-align: center; border: none; background: transparent;
   outline: none; font: var(--fw-heavy) 28px/1 var(--mono); color: var(--blue); padding: 0; }
@@ -778,33 +795,9 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
 .stepperSmall .stepVal b, .stepperSmall .stepInput { font-size: var(--fs-5); }
 .stepperSmall .stepVal span { margin-top: 1px; }
 
-/* leader/AdF combobox — type freely or pick from the dropdown (present crew first) */
-.combo { position: relative; display: flex; flex-direction: column; }
-/* clear / change the chosen name (item: no way to clear once entered) */
-.comboClear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: grid; place-items: center;
-  width: 30px; height: 30px; border: none; background: transparent; color: var(--ink-faint); cursor: pointer;
-  border-radius: var(--r-sm); }
-/* centred transparent pad — 30px visible ✕, 44px touch target */
-.comboClear::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
-@media (hover: hover) { .comboClear:hover { background: var(--fill-soft); color: var(--ink); } }
-.comboClear :global(.i) { width: 15px; height: 15px; }
-/* roster-first picker: a tap-to-open control styled like the input; typing a new name happens
-   in the menu's own search field, so no keyboard until the menu is open */
-.comboPick { width: 100%; box-sizing: border-box; display: flex; align-items: center; text-align: left;
-  border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); padding: var(--sp-3) var(--sp-7) var(--sp-3) var(--sp-3);
-  background: var(--surface); font-family: var(--body); font-size: var(--fs-3); color: var(--ink); cursor: pointer;
-  min-height: var(--tap); }
-@media (hover: hover) { .comboPick:hover { border-color: var(--ink-faint); } }
-.comboPick:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.comboPickName { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.comboPickEmpty .comboPickName { color: var(--ink-faint); }
-.comboChev { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: grid; place-items: center;
-  color: var(--ink-faint); pointer-events: none; }
-.comboChev :global(.i) { width: 16px; height: 16px; }
-/* the ▾ flip: the shared `.chev` (02-base.css) reads the state off an ANCESTOR, and this chevron
-   is a SIBLING of the button that carries it, so the state is handed down from the wrapper here.
-   The rotation + transition stay the shared ones — this rule only says when. */
-.combo:has([aria-expanded='true']) :global(.chev) { transform: rotate(180deg); }
+/* leader/AdF combobox — type freely or pick from the dropdown (present crew first). The field is THE
+   pick field (global `.combo-pick` + `.ci-clear`, 06-contextpanel / 13-incident); only its LIST skin
+   is below. */
 /* «„…" übernehmen» – an action row, so ink, never blue (blue only ever means «chosen»; style
    sweep T2, 15.11.2026 – twin of 06-contextpanel · .combo-type) */
 .comboType { color: var(--ink); font-weight: var(--fw-bold); border-top: 1px solid var(--glass-edge); margin-top: 2px; }
@@ -849,7 +842,11 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
   color: var(--ink-dim); font-weight: var(--fw-bold); border-bottom: 1px solid var(--glass-edge);
   margin-bottom: 2px;
 }
-.comboToggle :global(.i) { width: 15px; height: 15px; color: var(--blue); }   /* as 06-contextpanel · .combo-toggle .i */
+/* the strong tier: a glyph on the row's --blue-8 hover (4.2:1 in the plain hue by day) */
+.comboToggle :global(.i) { width: 15px; height: 15px; color: var(--blue-strong); }
+/* …and --ink while pressed: on the chosen row's --sel-wash under the press wash the strong blue is
+   4.1:1 by day (ink 11:1); the washes stay */
+.comboToggle:active:not(:disabled) :global(.i) { color: var(--ink); }
 /* --blue: this is a SELECTED state, and --accent is the brand red — the note two rules up in
    this same file says so. */
 .comboToggleOn { color: var(--ink); background: var(--sel-wash); }
@@ -901,6 +898,11 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
   background: color-mix(in srgb, var(--amber) 9%, var(--surface)); }
 .teamName { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink); }
+/* «Gruppenführer» on the leader's row, the role in words (owner pick UX journeys B2·20, 25.11.2026;
+   no badge since 08.09.2026 until then): the amber of the outline as a filled pill, at the row's
+   end before the ✕. A tablet row has the width; the phone chip keeps colour only (`.chipLead`). */
+.teamLeadPill { flex: none; padding: 2px var(--sp-2); border-radius: var(--r-pill);
+  background: var(--amber); color: var(--on-amber); font: var(--fw-heavy) var(--fs-1) var(--body); white-space: nowrap; }
 
 /* ── The PHONE skin of the same Trupp: a wrapping row of chips (05.09.) ───────────────────────
    Same control, same labels, same `value[0]` record — see TruppTeam · `skin`. What changes is
@@ -1003,6 +1005,14 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
    white box with a 28px ✕). `.teamSearch` stays as the NAME the phone's keyboard takeover finds it
    by (`:has(.teamSearch input:focus)` below) and carries no look of its own. */
 .teamSearch { flex: none; }
+/* «Scan» at the search's far end (TruppTeam, owner pick 1A, 19.11.2026): the pill's full height
+   (the 44px floor), flush with its rounded end, in the plain secondary look of «Karte» beside the
+   Ziel (owner, sign-off round 19.11.2026: the primary fill «screams a bit too much») – a door
+   beside the search, not the form's answer. Doubled with the button class so it outranks
+   `.ip-btn`'s own size. */
+.teamSearch > :global(.ui-search-input) { width: 0; }
+.fieldAction:global(.ip-btn) { flex: none; align-self: stretch; min-height: 0; height: auto; margin: 0;
+  padding: 0 var(--sp-3); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
 /* «Trupp erstellen» with nobody in it yet: the one field that has to be answered first says so,
    in the focus ring's own colour – it is where the form starts, with or without the keyboard.
    Doubled with the global class so it outranks the pill's resting look. */
@@ -1113,11 +1123,15 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
   .modalStack:global(.is-kb) .modalBody { padding: 2px var(--sp-5) var(--sp-2); }
   .modalStack:global(.is-kb) .modalFoot { padding: var(--sp-2) var(--sp-5); }
   .modalStack:global(.is-kb) .formBlocked { margin: 0 var(--sp-5) var(--sp-2); }
-  /* Every `.stack` row but the Mannschaft block (the `.field` holding `.team`) goes: «Art des
-     Trupps» above it (16.11.2026 – it leads the column now), Auftrag/Ziel/Leitung and the folded
-     Standard row below. The `assignedConflict` warning and the `blocked` line deliberately stay:
-     both are about the very list on screen, and both already sit below it. */
-  .modalStack:global(.is-kb):has(.teamSearch input:focus) .stack > :not(:has(> .team)),
+  /* Every `.stack` row but the Mannschaft block goes: «Art des Trupps» above it (16.11.2026 – it
+     leads the column now), Auftrag/Ziel/Leitung and the folded Standard row below – each row that
+     goes wears `.searchHides` (TruppForm). The `assignedConflict` warning and the `blocked` line
+     deliberately stay: both are about the very list on screen, and both already sit below it.
+     ⚠️ The hidden rows are named by a CLASS, never as `> :not(…)`: a `:has()` on an ancestor over
+     a subject without a class of its own makes the phone restyle the whole page on every DOM
+     change – each key typed into the Meldung composer cost ~890 elements and ~30 ms at CPU ÷4
+     (perf sweep 27.11.2026; styles/selectorCost.test.ts counts the shape). */
+  .modalStack:global(.is-kb):has(.teamSearch input:focus) .stack > .searchHides,
   .modalStack:global(.is-kb):has(.teamSearch input:focus) .modalFoot,
   .modalStack:global(.is-kb) .formHintWaiting { display: none; }
   /* …and the amber «Auftrag fehlt» line goes with the keys in EVERY field (occlusion sweep O2,
@@ -1144,17 +1158,17 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
      ⚠️ The height transition is on the FRAME, and only here: `.modal` is a fixed box whose
      children are a pinned head, a `flex: none` foot and one scroller, so the animated frames
      re-measure a scrollport — the form inside it does not re-flow. */
-  .modalStack:global(.is-kb) .stack > :not(:has(> .team)),
+  .modalStack:global(.is-kb) .stack > .searchHides,
   .modalStack:global(.is-kb) .modalFoot { transition: opacity 160ms ease-out; }
   @starting-style {
-    .modalStack:global(.is-kb) .stack > :not(:has(> .team)),
+    .modalStack:global(.is-kb) .stack > .searchHides,
     .modalStack:global(.is-kb) .modalFoot { opacity: 0; }
   }
   .modal { transition: height 160ms ease, max-height 160ms ease; }
   /* the movement carries nothing the colour and the words do not already say */
   @media (prefers-reduced-motion: reduce) {
     .modal,
-    .modalStack:global(.is-kb) .stack > :not(:has(> .team)),
+    .modalStack:global(.is-kb) .stack > .searchHides,
     .modalStack:global(.is-kb) .modalFoot { transition: none; }
   }
 }
@@ -1167,14 +1181,11 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
    height doing it — taller than a phone's entire 575px scroll port, so a Trupp's clock and its
    Rückzug/Raus row can never be seen at once. These rows are the phone's answer to that.
 
-   ⚠️ Only phones use them (AtemschutzView · `compact` = useIsPhone = `max-width: 600px`), so a
-   row is NEVER rendered above 600px — both media steps below always apply and the 760px one
-   always wins. The base tracks and the 1023px set are therefore unreachable as final values;
-   they are kept as the readable derivation of the narrow one, not as live breakpoints. (An
-   earlier note here claimed landscape phones at 852px used them; at 852px `useIsPhone()` is
-   false and the board renders CARDS.) Consequence worth knowing: `.trowPress` is always hidden,
-   so the row's pressure lives on the phone-only second line under the name (see `.trowEst` and
-   TruppCard · TruppRow, which puts the MEASURED bar there on a pressure alarm).
+   ⚠️ Every rendered row is one of four shapes, each with its own tracks: `.trowOne` and
+   `.trowTwo` (a Trupp – identity · clock · chevron, the second with an action line), `.trowCard`
+   (flex) and `.trowSafety` (the Sicherungstrupp). The generic six-, five- and four-track
+   templates and the pressure / state / estimate cells of the first row design are gone (hunt
+   24.11.2026, simplification F4): no row rendered them any more.
 
    ⚠️ GRID, not flex. The first version laid each row out with flex, which meant every row sized
    its own columns from its own content: a Trupp with no Kontakt button (angemeldet) let its
@@ -1184,16 +1195,11 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
    one still occupies its track), so the eye can run straight down the clock column. */
 .rowList { display: flex; flex-direction: column; gap: 8px; }
 
-/* (outline and lift read `--item-edge` / `--item-lift`: none on a phone page – Surface.module.css · the phone block) */
+/* (edge and lift: the shared `--item-ring` and `--item-lift`, none on a phone page – Surface.module.css · the phone block) */
 .trow { display: grid; align-items: center; gap: var(--sp-3); width: 100%; text-align: left;
-  /* identity · state · clock · pressure · action · chevron.
-     ⚠️ the identity track carries a real MINIMUM, not `minmax(0, 1fr)`. With a 0 minimum the fixed
-     tracks win every argument, and at 640px they left ~26px for the name — every Trupp rendered as
-     a single letter («M», «S.», «H»), which is worse than the flex version it replaced. */
-  grid-template-columns: minmax(140px, 1fr) 104px 132px 84px 148px var(--tap);
   background: var(--surface); border: none; position: relative; isolation: isolate;
   border-radius: var(--r-ctl); padding: var(--sp-3); cursor: pointer; font-family: var(--body);
-  box-shadow: 0 0 0 1px var(--item-edge, var(--border-soft)), var(--item-lift, var(--e3));
+  box-shadow: var(--item-ring), var(--item-lift, var(--e3));
   /* the Truppfarbe ring, and the indent that hangs a second line under the NAME past it */
   --trow-dot: 11px; }
 /* ── The tone edge only where it says something (grid hill climb r11; the phone too since owner
@@ -1242,13 +1248,12 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
    time only) keeps its 800: it has no crew line and no filled tile beside it. */
 .grid .trowOut .trowName { font-weight: var(--fw-bold); }
 .grid .trowOut .crewLine { color: var(--ink-faint); }
-/* …and the rest of the card's text with it (hill climb r15, 05.11.2026): the fact chips and the
-   foot's values in full ink kept the grid's top row of out cards as loud as the crews inside.
+/* …and the rest of the card's text with it (hill climb r15, 05.11.2026): the fact chips in full ink kept the grid's top row of out cards as loud as the crews inside.
    The out tone is the phone row's — the dim ink, NOT `--done-opacity` (that took the text under
    AA, see above). The dashed amber «+ Auftrag» keeps its tone (a gap is a gap), a red low Druck
    keeps its red (`.metaAlarm`), and «Wieder in den Einsatz» stays the card's one full-strength
    filled tile (owner, 27.09.2026). No Schätzung ever stands on an out card (TruppCard · estimate). */
-.trowOut .fact:not(.factDash), .trowOut .metaLine b { color: var(--ink-dim); }
+.trowOut .fact:not(.factDash) { color: var(--ink-dim); }
 /* ⚠️ …and SMALL, not merely grey (04.09., the card's `.bandQuiet` read once more on the row). A
    row that is out has no contact clock, so the cell holds «–:––» — 25px of mono nothing, in the
    size the board reserves for the crews it is watching. Grey alone did not take it out of the
@@ -1277,18 +1282,6 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
   border-radius: var(--r-pill); background: var(--amber); color: var(--on-amber); }
 .rueckzugBadge :global(.i) { width: 15px; height: 15px; }
 
-/* the Planungshilfe under the name. Hidden by default — on a wide row the pressure has its own
-   column; this is the phone's substitute for it, in space that is already there. */
-/* indented past the colour dot (--trow-dot + the name's 8px gap) so it hangs under the NAME rather than under the
-   dot — the two lines then read as one block instead of two things that happen to be stacked */
-.trowEst { display: none; font-family: var(--mono); font-size: var(--fs-1); font-weight: var(--fw-bold);
-  color: var(--ink-dim); font-variant-numeric: tabular-nums; margin-top: 2px; padding-left: calc(var(--trow-dot) + var(--sp-2)); }
-.trowEstLow { color: var(--red-strong); }
-
-.trowState { font-size: var(--fs-micro); font-weight: var(--fw-heavy); letter-spacing: .05em; text-transform: uppercase;
-  color: var(--ink-faint); }
-.trowWarn .trowState { color: var(--amber-strong); }
-.trowCrit .trowState { color: var(--red-strong); }
 
 /* the number the whole surface exists for — mono and tabular so the digits line up down the column.
    A calm clock in the STRONG green on every board (hill climb r19, 05.11.2026): the phone row's plain
@@ -1326,9 +1319,6 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
    since 30.10.2026 – the digits' colour (amber / red) is the tier. */
 .trowClockLine { display: flex; justify-content: flex-end; align-items: center; gap: var(--sp-2); }
 
-.trowPress { text-align: right; font-family: var(--mono); font-size: var(--fs-3); font-weight: var(--fw-bold);
-  color: var(--ink); font-variant-numeric: tabular-nums; }
-.trowPressUnit { font-family: var(--body); font-size: var(--fs-micro); font-weight: var(--fw-medium); color: var(--ink-faint); }
 
 /* the action track is reserved whether or not this Trupp has a Kontakt button — an angemeldeter
    Trupp leaving a hole here is what pulled every other column out of line */
@@ -1350,9 +1340,7 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
      «SEIT LETZTEM KONTAKT», ~118px that ran out under the Kontakt button, and the row hid it; one
      wording on both form factors now, «SEIT KONTAKT». The clock cell is a right-aligned column, so
      a caption wider than its track («DRAUSSEN SEIT») reaches left into the gap, never right. */
-  .trow { grid-template-columns: minmax(120px, 1fr) 96px 92px 140px var(--tap); }
   .trow .trowClock { display: flex; flex-direction: column; align-items: flex-end; }
-  .trowPress { display: none; }
 }
 @media (max-width: 760px) {
   /* the state word goes too — the left border colour and the clock colour already carry it, and
@@ -1360,10 +1348,8 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
   /* Tracks trimmed to the minimum each cell actually needs, because «Widmer Céline» wanted ~108px
      of the ~102px the name had and ellipsised one character short. Clock 25px mono × 5 chars ≈ 72,
      icon-only Kontakt 52, chevron 24, gap 7 — together ~15px handed back to the name. */
-  .trow { grid-template-columns: minmax(90px, 1fr) 72px 46px 24px; gap: var(--sp-2); }
-  .trowState { display: none; }
+  .trow { gap: var(--sp-2); }
   .trowClockVal { font-size: 25px; }
-  .trowEst { display: block; }
   /* trimmed to 44px — the repo's --tap floor exactly, not below it. The 3am tenet asks primary actions
      for 48–56px and this is the surface's primary action, so it sits at the bottom of what is
      allowed rather than in the comfortable band; deliberate, to buy the name its width back. */
@@ -1416,12 +1402,10 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
 /* the ladder's «close up» step (lib/pageHeadFit): a worded tile 8px inside — still ≥ a tap wide.
    A FOLDED tile is 8px inside already (hill climb r26, Sol 3 / Opus 4): the short word is the
    crowded head's form, and on the 390px phone the 16px the two worded tiles give back keep «Teilen» its
-   QR glyph without folding «✓ Gespeichert» to its mark (an icon-only tile stays the 44px square). */
-.head[data-fit-tight] .headTile, .head .headTile[data-folded] { padding: 0 var(--sp-2); }
-/* the board's list row under the head: «Reihenfolge» (owner pick 26, 17.11.2026) – SurfaceControls'
-   `.controls` row and tile, like the Verlauf's «Art»; placement only here */
-.listRow { flex: none; padding-bottom: 0; }
-/* the «Sortiert: Name · Wie gesetzt» strip under that row (components/FilterStrip, button sweep
+   QR glyph without folding «✓ Gespeichert» to its mark (an icon-only tile stays the 44px square).
+   The 8px count the tile's 1px edge (`.headTile` at the top of the file). */
+.head[data-fit-tight] .headTile, .head .headTile[data-folded] { padding: 0 calc(var(--sp-2) - 1px); }
+/* the «Sortiert: Name · Wie gesetzt» strip under the head (components/FilterStrip, button sweep
    HEADS.3, 17.11.2026) – in the head's gutter, the body's own top padding under it */
 .sortStrip { flex: none; padding: var(--sp-2) var(--head-pad-x) 0; }
 /* the sync line under the title is ONE line: the quiet state gives its time to the ladder first,
@@ -1505,7 +1489,7 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
    AtemschutzView · the trigger). It costs the head nothing — the row is already 44px because of
    the three controls beside it — and it turns a line of text that happened to be clickable into
    a button somebody can hit with a glove. The negative side margin keeps the title's first
-   letter on the head's own 14px inset despite the button's padding. */
+   letter on the head's own inset despite the button's padding. */
 .headTitleBtn { flex: 1 1 auto; min-width: 0; min-height: var(--tap);
   display: inline-flex; align-items: center; gap: var(--sp-2);
   border: none; background: none; padding: 0 2px; margin: 0 -2px; cursor: pointer;
@@ -1538,10 +1522,19 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
 .headTitle2 small { display: block; font: var(--fw-medium) var(--fs-1)/1.3 var(--body); color: var(--ink-dim); overflow-wrap: anywhere; }
 .headTitle2 .headTitleSync { gap: var(--sp-1); white-space: nowrap; vertical-align: bottom; }
 .headTitle2 .headTitleAddr + .headTitleSync { margin-left: var(--sp-1); }
+/* the loud chip on its own line (M·13 – «⚠ Nicht synchronisiert · 22:09» cut at the column's edge
+   when it rode after a wrapped address); the chip may wrap its words inside the title column */
+.headTitle2 .headTitleSyncLoud { display: flex; margin: 2px 0 0; white-space: normal; max-width: 100%; }
+.headTitle2 .headTitleSyncLoud :global(.ip-offline-chip) { flex: 0 1 auto; white-space: normal; line-height: 1.2; }
 .headTitle2 :global(.az-sync-quiet) { font-size: inherit; gap: 4px; }
 /* ↶ ↷ 🔔 without frames on this head (R1): three framed squares beside a two-line title read as a
    toolbar of their own. A bell that is muted or blocked keeps its tint — that state needs eyes. */
-.head.headCompact .headActs > :is(.orderBtn, .muteBtn):not(.muteOn, .muteBlocked) { background: transparent; box-shadow: none; }
+.head.headCompact .headActs > :is(.orderBtn, .muteBtn):not(.muteOn, .muteBlocked) { background-color: transparent; border-color: transparent; }
+/* …and under a pointer they take THE head-tile hover like every other head tile (the rule above
+   outranks `.headTile:hover`) */
+@media (hover: hover) {
+  .head.headCompact .headActs > :is(.orderBtn, .muteBtn):not(.muteOn, .muteBlocked):hover:not(:disabled, [data-popup-open]) { background-color: var(--hover-strong); }
+}
 .bodyFocus { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 /* the port: the body's height under the head and the Notfall strips. (Its 6–10px padding — 05.09.
    and 09.09., which kept a card's coloured edge off the head's hairline — went with the card on
@@ -1585,7 +1578,7 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
    «Binggeli Michae» against this chip's min-width before this (round 2 review). `.tab`'s
    min-height is a minimum, not a cap, so the chip grows with it. */
 .tabNameWrap { display: block; width: 100%; white-space: normal; overflow-wrap: break-word; text-align: center; }
-.tabClock { display: inline-flex; align-items: center; gap: var(--sp-1); font-family: var(--mono); font-size: var(--fs-2); font-weight: var(--fw-heavy); color: var(--green); }
+.tabClock { display: inline-flex; align-items: center; gap: var(--sp-1); font-family: var(--mono); font-size: var(--fs-2); font-weight: var(--fw-heavy); color: var(--green-strong); }
 /* ⚠️ ONE quiet format for every clock that is NOT running (05.09.): a Trupp that is angemeldet,
    one that is back out, and a work squad with no contact clock at all are all «nothing is
    ticking here», and the placeholder was carrying the same 800-weight mono presence as a live
@@ -1596,7 +1589,7 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
    the door has no clock, and a dimmed «–:––» still read as a value — and «Rückzug 0:49» amber. The
    word in the body face, the clock beside it in mono. A tier (amber/red) still wins the colour. */
 .tabWord { font: var(--fw-heavy) var(--fs-1) var(--body); }
-.tabReady { color: var(--green); }
+.tabReady { color: var(--green-strong); }
 .tabRueckzug { color: var(--amber-strong); }
 /* ⚠️ The WHOLE chip, not just its clock (11.09., field ask on the Atemschutz-Link). The amber
    «Kontakt fällig» tier used to tint four mono digits and nothing else, so on the one screen
@@ -1675,6 +1668,7 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
 .focusCard > .trow.trowCard > .vfoot { margin: var(--sp-3) calc(-1 * var(--sp-4)) 0 calc(-1 * var(--page-in)); background: transparent; }
 .focusCard > .trow.trowCard > .vfoot :is(.vrow, .zonePanel, .logList) { padding-left: var(--page-in); }
 .focusCard > .trow.trowCard > .vfoot :is(.zonePanel, .logList) { padding-right: var(--sp-4); }
+.focusCard > .trow.trowCard > .vfoot .footMore { padding-right: var(--sp-4); }
 /* every page opens with its NAME big (the scale's 32px; the mock's 30), the Notfall Trupp's
    included (NotfallPageHead) */
 .focusCard .trowHead .trowNameTxt { font-size: var(--fs-6); line-height: 1.1; }
@@ -1709,8 +1703,10 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
 /* ── The phone form is ONE flat column (08.09., field ask) ───────────────────────────────────
    The three collapsible sections (04.09.–08.09.) went with the space problem they were built
    for: the Mannschaft is the search + a populate-on-pick list, Druck/Kanal sit folded in the
-   Standard line, so the whole form stands in one scroll. This container is just the column. */
-.stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+   Standard line, so the whole form stands in one scroll. This container is just the column.
+   `.stackRest` holds the rows below the Mannschaft as one `.searchHides` block and is the same
+   column, so the rows stand exactly where they stood as children of `.stack`. */
+.stack, .stackRest { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
 /* ⚠️ LAST in the file on purpose: the phone/landscape media queries above re-`inset` the
    floating `.surface`, and at equal specificity source order is the whole rule.
@@ -1781,12 +1777,17 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
 /* the tier as WORDS, one line under the tiles (TruppCard · stateLine); amber for «fällig», red for
    overdue / Alarmdruck (`.kennCrit`), grey for a stopped clock or a work squad (`.kennQuiet`) */
 .stateLine { margin-top: 8px; font: var(--fw-heavy) var(--fs-1)/1.35 var(--body); color: var(--amber-strong); }
-/* the card's foot as ONE terse line: values with units (the Schätzung and «Draussen seit» with
-   their word), the Verlauf's chevron at the end, and the whole line is the tap (TruppCard · footZone) */
+/* the card's foot as ONE terse line: «drin» and the values, the Verlauf's chevron at the end, and
+   the whole line is the tap (TruppCard · footZone) */
 .vrowTerse { padding: 0 var(--sp-3); gap: var(--sp-2); }
-.vrowTerse .metaLine { flex: 1 1 auto; min-width: 0; padding: 0; }
+/* the ⌄ HUGS the times (owner pick 4C, 18.11.2026): it is the last value's last glyph
+   (TruppCard · footChev), so a wrapped line ends in it; the button still spans the row up to
+   «⋯ Mehr», so the tap is as wide. Its 28px box gives 8px over and under back (the glyph is ~14),
+   so it sits inside the line – the touch line's 17px, the mouse line's 14 – and never makes a
+   line taller. */
+.vrowTerse .metaLine { flex: 0 1 auto; min-width: 0; padding: 0; }
 .trowCard .vrowTerse .metaLine { padding: 0; }
-.vrowTerse .logChev { margin-left: auto; }
+.vrowTerse .metaLine .logChev { margin: calc(-1 * var(--sp-2)) 0 calc(-1 * var(--sp-2)) var(--sp-1); vertical-align: middle; }
 
 /* ── The opened card on the phone board IS the row, grown downwards (26.09.2026, owner) ─────────
    Same frame, tone and padding as `.trow` at this width (12px since 08.10.2026, 10/11 before), the
@@ -2041,7 +2042,9 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
 @media (hover: hover) and (pointer: fine) {
   .grid .trowCard :is(.trowPressBtn, .trowKontakt, .actBtn) { min-height: 36px; }
   .grid .trowCard .vrow { min-height: 28px; }
-  .grid .trowCard .footMore { width: 32px; height: 28px; }
+  /* a wrapped foot (a 3-column board in a narrow window) keeps the 28: two 14px lines, no row gap */
+  .grid .trowCard .vrowTerse .metaLine { row-gap: 0; line-height: 14px; }
+  .grid .trowCard .vrowTerse .metaLine b { line-height: 14px; }
 }
 /* Touch: the foot line DRAWN 36px, its 44px owned by an invisible 8px pad BELOW the card (hill climb
    r17, 05.11.2026 – on the 1180×820 iPad the second row's foot stood on the panel's edge, 1px of
@@ -2059,8 +2062,8 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
   .grid .trowCard .vfoot { border-radius: 0 0 var(--r-ctl) var(--r-ctl); }
   .grid .trowCard .vfoot:has(> .vopen) { overflow: hidden; }
   .grid .trowCard .vfootRow:last-child > .vrow { position: relative; min-height: 36px; border-bottom-left-radius: var(--r-ctl); }
-  .grid .trowCard .vfootRow:last-child > .footMore { position: relative; height: 36px; }
-  .grid .trowCard .vfootRow:last-child > :is(.vrow, .footMore)::before { content: ''; position: absolute; inset: 0 0 calc(-1 * var(--sp-2)); }
+  /* the pad reaches 9px under the row: the card's 1px edge and the 8px of air under it (Sol review round 3, S2) */
+  .grid .trowCard .vfootRow:last-child > :is(.vrow, .footMore)::before { content: ''; position: absolute; inset: 0 0 calc(-1 * var(--sp-2) - 1px); }
 }
 
 /* the Sicherungstrupp — one place, between the crews inside and everybody else */
@@ -2085,7 +2088,7 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
    head reads as a head with a door in it, not as a box. The dashed «Kein Sicherungstrupp» slot
    (D1 ⑦, 24.09.2026) went with the slim-down: an empty section under its own head says the same
    in no words. `.sectDue`: a crew is inside and nobody stands ready — the title wears the warn
-   tone, a hint (the alarm rules do not know it), never a fill. */
+   tone on the warning row. */
 /* 4 + the zone's 8px row gap = the 12px every other head keeps above its first card (30.09.2026) */
 .sectSafety { margin-bottom: 4px; }
 .sectAct { position: relative; margin-left: auto; flex: none; min-height: 36px; padding: 0 var(--sp-3); border: none; cursor: pointer; border-radius: var(--r-sm);
@@ -2093,6 +2096,7 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
 .sectAct:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 /* 36px drawn, --tap under a finger — the same 4px pad as `.fact` */
 @media (pointer: coarse) { .sectAct::before { content: ''; position: absolute; inset: -4px 0; } }
+.sectDue { padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); background: var(--amber-22); }
 .sectDue .sectTitle { color: var(--amber-strong); }
 
 /* (`.cardPressBtn`, the opened phone card's own Druck row, is gone since 26.09.2026: the opened
@@ -2212,7 +2216,7 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
     background: none; backdrop-filter: none; box-shadow: none; border-radius: 0;
     display: flex; flex-direction: column; }
   .sheetFrame { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
-    background: var(--glass); backdrop-filter: blur(16px); box-shadow: var(--e4);
+    background: var(--glass); backdrop-filter: var(--float-blur); box-shadow: var(--e4);
     border-radius: var(--r-hero) var(--r-hero) 0 0; }
   /* the grab bar is the sheet's top gutter now — the head needs none of its own (15-mobile.css
      · `.ui-sheet-grab`), and a head under a bar is the handle, as on every other bottom sheet */
@@ -2241,14 +2245,14 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
 .pinState { font-size: var(--fs-1); font-weight: var(--fw-bold); color: var(--ink-dim); margin-top: var(--sp-1); white-space: nowrap; }
 .trowWarn .pinState { color: var(--amber-strong); }
 .trowCrit .pinState { color: var(--red-strong); }
-.pinClock { font: var(--fw-heavy) var(--fs-5) var(--mono); line-height: 1; font-variant-numeric: tabular-nums; color: var(--green); }
+.pinClock { font: var(--fw-heavy) var(--fs-5) var(--mono); line-height: 1; font-variant-numeric: tabular-nums; color: var(--green-strong); }
 .trowWarn .pinClock { color: var(--amber-strong); }   /* a hue as TEXT is its -strong tier: plain amber was 2.5:1 by day (sweep 09.11.2026, UI.2) */
 .trowCrit .pinClock { color: var(--red-strong); }
 .pinKontakt { min-height: 48px; padding: 0 var(--sp-4); border-radius: var(--r-ctl); font-size: var(--fs-2); }
 .pinKontakt :global(.i) { width: 16px; height: 16px; }
 /* confirmed during the hold: the calm tone of a fresh clock (PinnedRow · done) */
 .pinRowDone { border-left-color: var(--green); background: var(--surface); }
-.pinRowDone .pinClock { color: var(--green); }
+.pinRowDone .pinClock { color: var(--green-strong); }
 .pinRowDone .pinState { color: var(--green-strong); }
 /* just confirmed: the green of a fresh clock, and visibly not a button any more */
 .pinDone, .pinDone:disabled { opacity: 1; cursor: default; background: color-mix(in srgb, var(--green) 10%, var(--surface));
@@ -2305,7 +2309,6 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
 .surfaceFrozen .trow::before { content: none; }
 .surfaceFrozen .trowHead { background: transparent; }
 .surfaceFrozen .trowClockVal, .surfaceFrozen .tabClock { color: var(--ink-dim); animation: none; }
-.surfaceFrozen .trowState { color: var(--ink-faint); }
 /* …and the SICHERUNGSTRUPP head (staging r6, F3; a head since 26.09.2026): a missing
    Sicherungstrupp is a fact about the board at the close, not a call to act — the amber title was
    the one coloured warning left on a neutral closed Tafel. Same word, the frozen tone. */
@@ -2434,3 +2437,28 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
   padding-left: 24px; }
 /* …and the cards it names wear the same amber as a steady ring, so they can be found on the board */
 .cardConflict { box-shadow: 0 0 0 2px var(--amber); }
+
+/* ── The phone turned sideways (hunt 24.11.2026, ux-3am F2, owner pick «Namen in der Meldung») ──
+   844×390 leaves the board ~120px under the Meldeleiste and its head, and one crew per line showed
+   only the top half of the first clock, its Kontakt below the fold. The crews INSIDE (`.rowListIn`,
+   not the Sicherungstrupp zone with its heading in the list) stand SIDE BY SIDE,
+   each still two lines (name + clock, then Druck | Kontakt), and the list stops short of the
+   «Eintrag» button that floats over the right edge (--fab-safe, 15-mobile). An opened card takes
+   the whole line: its tiles need the width.
+   Measured at 844×390 with the warning standing: 105px of board under the head for a 112px row,
+   so the head, the section line and the row each give up their air – and the row its «SEIT
+   KONTAKT» word, which the green clock in the row says anyway. */
+@media (--phone-landscape) {
+  .head { min-height: 0; padding-block: var(--sp-1); }
+  .body { padding-top: var(--sp-1); }
+  .phoneBoard .sect { margin-bottom: var(--sp-1); }
+  .rowListIn { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); align-items: start;
+    margin-right: var(--fab-safe); }
+  .rowListIn .trowCard { grid-column: 1 / -1; }
+  .rowListIn .trow.trowTwo { padding-block: var(--sp-1); row-gap: var(--sp-1); }
+  .rowListIn .trow.trowTwo .trowSub { display: none; }
+  .rowListIn .trow.trowTwo .trowClockVal { font-size: 24px; }
+  /* the chevron is a glyph inside the row's button, not a target of its own: 32px tall, not 44 */
+  .rowListIn .trow.trowTwo .trowChevron { height: 32px; }
+  .rowListIn .trow.trowTwo .trowAct :is(.trowKontakt, .trowPressBtn) { min-height: var(--tap); height: var(--tap); }
+}

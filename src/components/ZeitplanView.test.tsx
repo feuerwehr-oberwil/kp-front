@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { ZeitplanView } from './ZeitplanView'
 import { appConfig } from '../config/appConfig'
@@ -7,17 +7,6 @@ import { fillTemplate, hhmm } from '../lib/format'
 import type { AttendanceState, Person, Shift } from '../types'
 
 afterEach(cleanup)
-
-// TimeField picks its input mode from the pointer type; jsdom has no matchMedia, so pin it to
-// the desktop (typing) variant — the wheel popover is TimeField's own concern, not this surface's
-beforeAll(() => {
-  window.matchMedia = ((q: string) => ({
-    matches: false, media: q, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
-})
-
 
 // jsdom implements no PointerEvent, and fireEvent.pointerDown silently drops clientX with it —
 // a gesture test that cannot say WHERE the finger landed tests nothing. MouseEvent carries the
@@ -53,20 +42,10 @@ const base = {
 }
 
 describe('ZeitplanView', () => {
-  // 30.09.2026: a phone hands the Zeitraum zoom to the grid, which draws it in the clock row's
-  // empty corner over the names — no row of its own above the grid
-  it('draws a handed-in zoom in the clock row, over the names', () => {
-    const { container } = render(<ZeitplanView {...base} attendance={{}} shifts={[]}
-      zoom={<button type="button" aria-label="Zeitraum weiter">−</button>} />)
-    const head = container.querySelector('[class*="headRow"]')!
-    expect(head.className).toMatch(/headRowZoom/)
-    expect(within(head as HTMLElement).getByRole('button', { name: 'Zeitraum weiter' })).toBeTruthy()
-  })
-
-  it('keeps the corner an empty, hidden spacer without one', () => {
+  // the zoom is the page head's on every device (Sol review 2, PR #702), never in this corner
+  it('keeps the corner over the names an empty, hidden spacer', () => {
     const { container } = render(<ZeitplanView {...base} attendance={{}} shifts={[]} />)
     const head = container.querySelector('[class*="headRow"]')!
-    expect(head.className).not.toMatch(/headRowZoom/)
     expect(head.querySelector('[aria-hidden]')?.childElementCount).toBe(0)
   })
 

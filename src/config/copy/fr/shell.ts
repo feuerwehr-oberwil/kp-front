@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'loading' | 'loadingSubtitle' | 'modes' | 'navRail' | 'truppFinder' | 'panels' | 'layerPanel'
+  | 'loading' | 'loadingSubtitle' | 'modes' | 'navRail' | 'truppFinder' | 'help' | 'panels' | 'layerPanel'
 
 export const shellCopy: Localizable<Pick<Copy, Keys>> = {
   loading: 'Chargement …',
@@ -16,6 +16,11 @@ export const shellCopy: Localizable<Pick<Copy, Keys>> = {
   },
   navRail: { map: 'Carte', plansGroup: 'Plans', plansChoose: 'Choisir le plan', pageGroup: 'Choisir la page', assign: 'Attribuer le plan', expand: 'Déplier', collapse: 'Replier', resize: 'Ajuster la barre',
     scrollMore: 'Afficher plus', viewBar: 'Affichage',
+  },
+  help: {
+    menu: 'Fonctions et aide',
+    videos: 'Tutoriels vidéo (en allemand)',
+    introFallback: 'PC Front est la conduite d’intervention numérique de votre corps de sapeurs-pompiers : carte de situation tactique, plans d’objet, surveillance de la protection respiratoire et un journal partagé – le tout en direct sur plusieurs appareils à la fois.',
   },
   panels: { layers: 'Couches', history: 'Journal' },
   layerPanel: {

@@ -5,8 +5,9 @@ import { Icon } from '../lib/icons'
 import { Menu } from '../lib/overlays'
 import { InfoTip } from './InfoTip'
 import { useCellLabels } from './useCellLabels'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate, localeDate, localeDateTime } from '../lib/format'
+import { apiErrorText } from './apiErrors'
 
 // Shared admin presentational primitives. One source of truth for the card, field,
 // status-badge, metric and usage-bar shapes that every admin surface reuses — they
@@ -732,31 +733,32 @@ export function ActionMenu({ actions, ariaLabel, disabled }: {
           </button>
         }
         items={actions.map((a) => ({
-          label: <span className="adm-menu-item-label">{a.label}</span>,
+          label: <span>{a.label}</span>,
           onClick: a.onClick,
           danger: a.danger,
           disabled: a.disabled,
           // a disabled item keeps its reason visible (native title never shows on a disabled control)
           reason: a.title,
         }))}
-        popupClassName="adm-menu-list adm-menu-portal"
-        itemClassName={(danger) => `adm-menu-item${danger ? ' danger' : ''}`}
+        popupClassName="adm-menu-list"
+        itemClassName={() => 'adm-menu-item'}
         reasonClassName="adm-menu-reason"
       />
     </span>
   )
 }
 
-export interface SelectOption { value: string; label: string }
+export interface SelectOption<V extends string = string> { value: V; label: string }
 
 // Custom listbox dropdown — replaces the native <select> so the open list is themed
 // (tokens, day/night) instead of the OS chrome. Keyboard-accessible: ↑/↓ move, Enter/␣
 // open & choose, Esc closes; click-away dismisses. Same value/onChange contract as a
-// native select, so it drops into existing controlled fields.
-export function Select({ value, onChange, options, ariaLabel, mono }: {
-  value: string
-  onChange: (v: string) => void
-  options: SelectOption[]
+// native select, so it drops into existing controlled fields. `V` is the options' value type: a
+// list of literal values hands `onChange` that literal union, not a bare string.
+export function Select<V extends string>({ value, onChange, options, ariaLabel, mono }: {
+  value: V
+  onChange: (v: V) => void
+  options: SelectOption<V>[]
   ariaLabel?: string
   mono?: boolean
 }) {
@@ -778,7 +780,7 @@ export function Select({ value, onChange, options, ariaLabel, mono }: {
     return () => document.removeEventListener('pointerdown', onDoc)
   }, [open, options, value])
 
-  const choose = (v: string) => { onChange(v); setOpen(false) }
+  const choose = (v: V) => { onChange(v); setOpen(false) }
 
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
@@ -792,7 +794,9 @@ export function Select({ value, onChange, options, ariaLabel, mono }: {
       e.preventDefault()
       if (open) choose(options[active].value)
       else setOpen(true)
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && open) {
+      // the open list's Esc is its own: it must not also close the drawer or sheet around it
+      e.stopPropagation()
       setOpen(false)
     }
   }
@@ -973,7 +977,7 @@ export function useSecret(basePath: string, said: { rotated: string; disabled: s
     try {
       setState(await apiPost<SecretState>(`${basePath}/rotate`, {}))
       setResult({ tone: 'ok', text: said.rotated })
-    } catch { setResult({ tone: 'err', text: said.failed }) } finally { setBusy(false) }
+    } catch (e) { setResult({ tone: 'err', text: apiErrorText(e, said.failed) }) } finally { setBusy(false) }
   }
 
   const disable = async () => {
@@ -982,7 +986,7 @@ export function useSecret(basePath: string, said: { rotated: string; disabled: s
       await apiDelete(basePath)
       setState({ configured: false })
       setResult({ tone: 'ok', text: said.disabled })
-    } catch { setResult({ tone: 'err', text: said.failed }) } finally { setBusy(false) }
+    } catch (e) { setResult({ tone: 'err', text: apiErrorText(e, said.failed) }) } finally { setBusy(false) }
   }
 
   return {

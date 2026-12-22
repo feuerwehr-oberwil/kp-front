@@ -62,6 +62,21 @@ it('opens only the selected object and its current plan; returning preserves sea
   fireEvent.click(screen.getByRole('button', { name: 'Objekte' }))
   expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('Testweg')
 })
+it('searches with the shared matcher: umlauts either way and one typo find the object', async () => {
+  vi.mocked(listObjects).mockResolvedValue([{ ...object, id: 'o2', name: 'Alte Mühle', address: 'Mühleweg 3' }, object])
+  mount()
+  await screen.findByText('Alte Mühle')
+  const search = (value: string) => fireEvent.change(screen.getByRole('searchbox'), { target: { value } })
+  search('Muehle')
+  expect(screen.queryByText('Alte Mühle')).not.toBeNull()
+  expect(screen.queryByText('Testhaus')).toBeNull()
+  search('Tsethaus')
+  expect(screen.queryByText('Testhaus')).not.toBeNull()
+  expect(screen.queryByText('Alte Mühle')).toBeNull()
+  search('Alte Mühle Mühleweg') // a query that runs from the name into the address
+  expect(screen.queryByText('Alte Mühle')).not.toBeNull()
+})
+
 it('never presents an older approved PDF revision as approved or editable', async () => {
   vi.mocked(loadAlignmentQueue).mockResolvedValue({ items: [{ ...item, plan_version: 1, status: 'approved' }], capability: { available: true, reason: null } })
   const open = vi.fn()
@@ -152,6 +167,24 @@ it('keeps «PDF öffnen» and «PDF ersetzen» in the row’s kebab, never as a 
   expect(screen.getByRole('menuitem', { name: 'PDF ersetzen' })).toBeTruthy()
   fireEvent.click(await screen.findByRole('menuitem', { name: 'PDF öffnen' }))
   expect(open).toHaveBeenCalledWith('/api/reference/p1?v=2', '_blank', 'noopener')
+  vi.unstubAllGlobals()
+})
+
+it('«PDF ersetzen» only opens the picker: the row behind the menu opens neither the PDF nor the editor', async () => {
+  const open = vi.fn()
+  vi.stubGlobal('open', open)
+  // the real click still runs, so its event bubbles the way the browser's does
+  const realClick = HTMLInputElement.prototype.click
+  const pick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) { realClick.call(this) })
+  mount()
+  await screen.findByText('Testhaus')
+  fireEvent.click(row())
+  fireEvent.click(screen.getByRole('button', { name: 'Weitere Aktionen · M6' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'PDF ersetzen' }))
+  expect(pick).toHaveBeenCalledTimes(1)
+  expect(open).not.toHaveBeenCalled()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  pick.mockRestore()
   vi.unstubAllGlobals()
 })
 

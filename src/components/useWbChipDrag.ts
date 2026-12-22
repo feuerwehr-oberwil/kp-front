@@ -6,8 +6,7 @@ import { formatTime } from '../lib/format'
 import { serverNow } from '../lib/serverClock'
 import { applyRouting, nearestFreeEndpoint, objectAttachment, type AttachableLine } from '../lib/lineAttachments'
 import { normalizeStackEdit } from '../lib/stackFloors'
-import { storeyMove, withDrawingStorey } from '../lib/floorPackBinding'
-import type { SheetDrawing } from '../lib/floorPackDrawings'
+import { storeyMove, withDrawingStorey, type SheetDrawing } from '../lib/floorPackBinding'
 import { DOOR_SNAP_PX, isDoor, nearestWall, seatDoor } from '../lib/grundriss'
 import { fanOffsets, type PilePoint } from '../lib/labelPass'
 import { useLayer } from '../lib/overlays/layer'
@@ -96,7 +95,8 @@ export function useWbChipDrag({
     /** the chip as the press found it – a storey drawing's storey is worked out from it */
     orig: BoardAnno | null
   } | null>(null)
-  const hold = useHoldToDrag()
+  // a tool armed mid-press drops the press: no selection under a tool (lib/pruneSelection)
+  const hold = useHoldToDrag({ enabled: tool === 'pan' })
 
   // ── the fanned pile: screen-px offsets per instance key (`id:floor`), computed ONCE at the tap.
   // They ride along with a pan (the pile moves as one) and expire by DERIVATION on a zoom or when

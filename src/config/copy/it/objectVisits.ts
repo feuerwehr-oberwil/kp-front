@@ -209,5 +209,7 @@ export const objectVisitsCopy: Localizable<Pick<Copy, 'objectVisits'>> = {
     storageWait: 'Non è stato possibile leggere la memoria del dispositivo. Per non creare una seconda bozza, ora non viene avviata nessuna nuova visita.',
     sendOffline: 'Offline – verrà sincronizzato appena c’è rete',
     listClosed: 'Chiusa – nessuna nuova visita',
+    deliveryStates: { pending: 'in attesa', delivered: 'archiviato', failed: 'errore', paused: 'in pausa' },
+    photoTooLarge: 'Foto troppo grande per l’anteprima su questo dispositivo',
   },
 }

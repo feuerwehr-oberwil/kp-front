@@ -19,7 +19,7 @@ const { apiGet, apiPost, apiPatch, ApiError } = vi.hoisted(() => {
 vi.mock('../lib/api', () => ({ apiGet, apiPost, apiPatch, ApiError }))
 
 import { MembersView } from './MembersView'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const C = appConfig.copy.admin.members
 const Cc = appConfig.copy.admin.common2
@@ -78,7 +78,7 @@ describe('Mitglied anlegen — die Rolle ist eine Frage, keine Voreinstellung', 
     // neither card starts selected
     expect(screen.getAllByRole('radio').every((r) => r.getAttribute('aria-checked') === 'false')).toBe(true)
 
-    fireEvent.click(screen.getByRole('radio', { name: new RegExp(C.roleEditor) }))
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(appConfig.copy.roles.editor) }))
 
     expect((createBtn() as HTMLButtonElement).disabled).toBe(false)
     expect(screen.queryByText(C.rolePickFirst)).toBeNull()
@@ -86,7 +86,7 @@ describe('Mitglied anlegen — die Rolle ist eine Frage, keine Voreinstellung', 
 
   it('sends the CHOSEN role — «Bearbeiter» does not silently become a viewer', async () => {
     await fillFormWithoutRole()
-    fireEvent.click(screen.getByRole('radio', { name: new RegExp(C.roleEditor) }))
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(appConfig.copy.roles.editor) }))
     fireEvent.click(createBtn())
 
     await waitFor(() => expect(apiPost).toHaveBeenCalled())
@@ -96,7 +96,7 @@ describe('Mitglied anlegen — die Rolle ist eine Frage, keine Voreinstellung', 
 
   it('sends viewer when viewer is the card that was picked', async () => {
     await fillFormWithoutRole()
-    fireEvent.click(screen.getByRole('radio', { name: new RegExp(C.roleViewer) }))
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(appConfig.copy.roles.viewer) }))
     fireEvent.click(createBtn())
 
     await waitFor(() => expect(apiPost).toHaveBeenCalled())
@@ -113,8 +113,8 @@ describe('die Rolle in der Tabelle', () => {
     await renderMembers()
 
     expect(screen.getByText('el1')).toBeTruthy()
-    expect(document.querySelector('.adm-members-role')?.textContent).toBe(C.roleEl)
-    expect(screen.queryByText(C.roleViewer)).toBeNull()
+    expect(document.querySelector('.adm-members-role')?.textContent).toBe(appConfig.copy.roles.el)
+    expect(screen.queryByText(appConfig.copy.roles.viewer)).toBeNull()
   })
 
   it('unterscheidet Bearbeiter und Betrachter weiterhin', async () => {
@@ -126,7 +126,7 @@ describe('die Rolle in der Tabelle', () => {
 
     expect(screen.getByText('kunz')).toBeTruthy()
     expect(Array.from(document.querySelectorAll('.adm-members-role')).map((e) => e.textContent))
-      .toEqual([C.roleEditor, C.roleViewer])
+      .toEqual([appConfig.copy.roles.editor, appConfig.copy.roles.viewer])
   })
 })
 
@@ -157,12 +157,12 @@ describe('Mitglied bearbeiten — dort EXISTIERT der Wert', () => {
     fireEvent.click(screen.getByRole('button', { name: `Geschützte Aktionen für Kunz Bea` }))
     fireEvent.click(await screen.findByText(Cc.edit))
 
-    const viewerCard = screen.getByRole('radio', { name: new RegExp(C.roleViewer) })
+    const viewerCard = screen.getByRole('radio', { name: new RegExp(appConfig.copy.roles.viewer) })
     expect(viewerCard.getAttribute('aria-checked')).toBe('true')
 
     // switching to Bearbeiter and saving asks first — a new role signs the person out, through
     // this door as through the ⋯ menu's (sweep 09.11.2026) — and patches the role after «Ja»
-    fireEvent.click(screen.getByRole('radio', { name: new RegExp(C.roleEditor) }))
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(appConfig.copy.roles.editor) }))
     apiPatch.mockResolvedValue({})
     fireEvent.click(screen.getByRole('button', { name: Cc.save }))
     expect(apiPatch).not.toHaveBeenCalled()
@@ -183,11 +183,11 @@ describe('Mitglied bearbeiten — dort EXISTIERT der Wert', () => {
 
   it('«Abbrechen» on the role question writes nothing and leaves the form as it was typed', async () => {
     await editKunz()
-    fireEvent.click(screen.getByRole('radio', { name: new RegExp(C.roleEl) }))
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(appConfig.copy.roles.el) }))
     fireEvent.click(screen.getByRole('button', { name: Cc.save }))
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common.confirmNo }))
     expect(apiPatch).not.toHaveBeenCalled()
-    expect(screen.getByRole('radio', { name: new RegExp(C.roleEl) }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('radio', { name: new RegExp(appConfig.copy.roles.el) }).getAttribute('aria-checked')).toBe('true')
     expect(screen.getByRole('button', { name: Cc.save })).toBeTruthy()
   })
 

@@ -23,7 +23,9 @@ vi.mock('../lib/download', () => ({ downloadBlob: (b: Blob, n: string) => downlo
 
 import { ChecklistsView } from './ChecklistsView'
 import { parseChecklistTemplate } from './stationDataApi'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
+import { ApiError } from '../lib/api'
+import { fillTemplate } from '../lib/format'
 
 const C = appConfig.copy.admin.checklists
 
@@ -125,6 +127,44 @@ describe('Checklisten — deleting, because uploading alone leaves ghosts', () =
     // re-read at delete time, so a template uploaded from another tab meanwhile is not collateral
     expect(apiGet).toHaveBeenCalledWith('/api/reference')
     expect(apiPost).toHaveBeenCalledWith('/api/reference/checklists/prune', ['checklists:fu-aktion'])
+  })
+})
+
+// Sweep 26.11.2026: a failed «Reste löschen» said nothing – the card had no place for it.
+describe('Checklisten — cleaning up the leftovers', () => {
+  it('shows why a cleanup failed and lists what is still there', async () => {
+    const orphans = [ds('checklists:alt:p1', { content_type: 'image/png' }), ds('checklists:alt:p2', { content_type: 'image/png' })]
+    apiGet
+      .mockResolvedValueOnce([...REGISTRY, ...orphans]) // the page
+      .mockResolvedValueOnce([...REGISTRY, ...orphans]) // the fresh read the prune is built from
+      .mockResolvedValue([...REGISTRY, orphans[1]]) // after the failure: one went, one stayed
+    apiPost.mockRejectedValue(new ApiError(503, 'Datenbank nicht erreichbar'))
+    render(<ChecklistsView />)
+    fireEvent.click(await screen.findByRole('button', { name: C.cleanOrphans }))
+
+    expect(await screen.findByText(fillTemplate(C.cleanFailed, { reason: 'Datenbank nicht erreichbar' }))).toBeTruthy()
+    expect(screen.getByText('checklists:alt:p2')).toBeTruthy()
+    expect(screen.queryByText('checklists:alt:p1')).toBeNull()
+  })
+
+  // Sweep 26.11.2026: offline, the line carried the field app's «Gespeicherte Einsätze bleiben
+  // offline verfügbar.», and the failed re-read took the list away that it said was still there.
+  it('offline: says what was not deleted and keeps the leftovers listed, without the field app\'s hint', async () => {
+    const E = appConfig.copy.errors
+    // as lib/api · networkError builds it
+    const offline = Object.assign(new ApiError(0, E.serverUnreachable), { hint: E.serverUnreachableHint, transportHint: true })
+    const orphan = ds('checklists:alt:p1', { content_type: 'image/png' })
+    apiGet.mockResolvedValueOnce([...REGISTRY, orphan]).mockRejectedValue(offline)
+    render(<ChecklistsView />)
+    fireEvent.click(await screen.findByRole('button', { name: C.cleanOrphans }))
+
+    const line = await screen.findByText(fillTemplate(C.cleanFailed, { reason: E.serverUnreachable }))
+    expect(line.textContent).not.toContain(E.serverUnreachableHint)
+    // the re-read has settled once the button is back
+    await waitFor(() => expect(screen.getByRole('button', { name: C.cleanOrphans }).hasAttribute('disabled')).toBe(false))
+    expect(screen.getByText('checklists:alt:p1')).toBeTruthy()
+    expect(screen.queryByText(C.loadError)).toBeNull()
+    expect(apiPost).not.toHaveBeenCalled()
   })
 })
 

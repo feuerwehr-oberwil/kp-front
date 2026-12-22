@@ -1,8 +1,8 @@
-import type { Trupp } from '../../types'
+import type { Trupp, TruppReading } from '../../types'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate, formatTime } from '../format'
 import { atemschutzDoctrine } from '../deploymentConfig'
-import { alarmBarFor, currentRunStart, earlyEntryCorrection, fmtDuration, isAtemschutzTrupp, notfallFacts, notfallOffered, truppInNotfall, truppLogName } from '../atemschutz'
+import { alarmBarFor, currentRunStart, earlyEntryCorrection, fmtElapsedWithUnit, isAtemschutzTrupp, notfallFacts, notfallOffered, truppInNotfall, truppLogName } from '../atemschutz'
 // ⚠️ Every Trupp timestamp below is stamped in the DEPLOYMENT's time, not the device's
 // (lib/serverClock). These are the safety clocks and the legal record: written device-local, a
 // tablet six seconds ahead put contact times into the Rapport that no other device agreed with,
@@ -11,7 +11,10 @@ import { alarmBarFor, currentRunStart, earlyEntryCorrection, fmtDuration, isAtem
 // unaffected.
 import { serverNowIso } from '../serverClock'
 import { noteOwnContact, recentOwnContact } from '../contactEcho'
+import { onAtemschutzLink } from '../linkMode'
+import { refuse } from '../meldungenRefusal'
 import { auftragText, withDetails, type TruppActionCore, type TruppActionDeps } from './core'
+import { alarmRowId } from '../atemschutzAlarmRows'
 
 // The Trupp CLOCK family — the safety-critical rules: Funkkontakt, Druckmeldung, the lifecycle
 // transitions that start, reset or stop the contact clock (setTruppStatus), the Notfall, and the
@@ -52,11 +55,16 @@ export const correctEntryPressure = (t: Trupp, bar: number): Partial<Trupp> => {
   return { entryPressureBar: bar, readings, lowestBar }
 }
 
-type ClockDeps = Pick<TruppActionDeps, 'trupps' | 'setTrupps' | 'log' | 'emit' | 'placeOf'>
+/** The row's source (types · TruppReading.via): `link` on the handed-over Atemschutz board, so the
+ *  tablet's Kontakt tile can say «über Link» (owner pick UX journeys M·12). Read from the address
+ *  bar at write time, like every link question (lib/linkMode). */
+const viaHere = (): { via?: 'link' } => (onAtemschutzLink() ? { via: 'link' } : {})
+
+type ClockDeps = Pick<TruppActionDeps, 'trupps' | 'setTrupps' | 'log' | 'emit' | 'placeOf' | 'liveTrupps'>
   & Pick<TruppActionCore, 'remember' | 'recorded'>
 
 export function truppClockActions(deps: ClockDeps) {
-  const { trupps, setTrupps, log, emit, placeOf, remember, recorded } = deps
+  const { trupps, setTrupps, log, emit, placeOf, remember, recorded, liveTrupps } = deps
 
   // record a Funkkontakt: resets the contact clock (the core FKS safety signal) and appends a
   // log row carrying the current pressure (so the Verlauf shows the trend even at radio checks)
@@ -75,7 +83,7 @@ export function truppClockActions(deps: ClockDeps) {
      * OWN_REPEAT_MS writes nothing — on every board, because it is decided here, where the
      * contact is written. Another device's contact is the echo question (lib/contactEcho). */
     if (recentOwnContact(id, Date.parse(now))) return
-    const apply = (t: Trupp): Trupp => ({ ...t, lastContactTime: now, readings: [...(t.readings ?? []), { t: now, bar: t.lastPressureBar ?? t.entryPressureBar, kind: 'contact' }] })
+    const apply = (t: Trupp): Trupp => ({ ...t, lastContactTime: now, readings: [...(t.readings ?? []), { t: now, bar: t.lastPressureBar ?? t.entryPressureBar, kind: 'contact', ...viaHere() }] })
     setTrupps((ts) => ts.map((t) => (t.id === id ? apply(t) : t)))
     // this device's own confirmation — what lets a second device's tap within a minute ask first
     // instead of writing a second contact (lib/contactEcho, 24.09.2026)
@@ -94,8 +102,15 @@ export function truppClockActions(deps: ClockDeps) {
 
   // record a cylinder pressure reading — logged for the record, and counts as a contact. All
   // derived state (lowestBar, the log row) is computed INSIDE the updater so it never reads stale.
-  const recordPressure = (id: string, bar: number) => {
-    const tr = trupps.find((t) => t.id === id)
+  // `as`: what the operator said this early value IS, when the board asked (owner pick UX journeys
+  // B2·18, 25.11.2026 – below the station's minimum, AtemschutzView · pickPressure). `reading` skips
+  // the early correction below; `entry` asks for it. Absent: the rule decides, as before.
+  // ⚠️ The answer comes after a question, so the Trupp is read as it stands NOW (`liveTrupps`): a
+  // measured Druck or the end of the window while the question stood makes `entry` no longer
+  // possible. Then the value is still a gauge read at a radio call – it is written as the
+  // Druckmeldung, and the board SAYS so (refuse), never a silent switch.
+  const recordPressure = (id: string, bar: number, { as }: { as?: 'entry' | 'reading' } = {}) => {
+    const tr = (liveTrupps?.() ?? trupps).find((t) => t.id === id)
     const now = serverNowIso()
     // Crossing the Alarmdruck is the moment the Trupp has to turn round, and it was visible on
     // the card and nowhere else — the reconstruction afterwards could not say when it happened.
@@ -103,9 +118,10 @@ export function truppClockActions(deps: ClockDeps) {
     // contact — and as ONE row, not a second one after the reading: the crossing IS this reading,
     // and two lines in the same minute read as two Druckmeldungen on the printed Journal.
     const doctrine = atemschutzDoctrine()
-    const alarmBar = tr ? alarmBarFor(tr, doctrine) : doctrine.alarmBar
-    const wasAbove = (tr?.lastPressureBar ?? tr?.entryPressureBar ?? Infinity) > alarmBar
-    const crossed = !!tr && alarmBar > 0 && wasAbove && bar <= alarmBar
+    const crossedOn = (t: Trupp) => {
+      const alarmBar = alarmBarFor(t, doctrine)
+      return alarmBar > 0 && (t.lastPressureBar ?? t.entryPressureBar) > alarmBar && bar <= alarmBar
+    }
     /* ⚠️ A Druck in the first minutes after the Eintritt, before any other reading, is the
      * Eingangsdruck being asked for late — not a measurement (14.09., field observation: the
      * Trupp goes in on the default 300, the real gauge is recorded a minute later, and the
@@ -120,43 +136,82 @@ export function truppClockActions(deps: ClockDeps) {
      * appends a `contact` row carrying the new bar, beside the corrected baseline, in ONE Verlauf
      * row that says both. It never touches an Eingangsdruck set on purpose
      * (earlyEntryCorrection → entryPressureConfirmed); the PressureSheet names the rule. */
-    if (tr && !crossed && earlyEntryCorrection(tr, Date.parse(now))) {
+    const correctsOn = (t: Trupp) => !crossedOn(t) && as !== 'reading' && earlyEntryCorrection(t, Date.parse(now))
+    // the Druckmeldung's patch, for the reading path below and the correction's fallback
+    const asReading = (t: Trupp, kind: 'alarm' | 'pressure'): Trupp => ({ ...t, lastPressureBar: bar, lastPressureTime: now, lastContactTime: now, lowestBar: Math.min(t.lowestBar ?? t.entryPressureBar, bar),
+      readings: [...(t.readings ?? []), { t: now, bar, kind, ...viaHere() }] })
+    // the early correction's patch: the Eingangsdruck replaced, and the Kontakt it also is
+    const asCorrection = (t: Trupp): Trupp => {
+      const c = { ...t, ...correctEntryPressure(t, bar) }
+      return { ...c, lastContactTime: now, readings: [...(c.readings ?? []), { t: now, bar, kind: 'contact' as const, ...viaHere() }] }
+    }
+    // What the board says for a Druckmeldung: the notice when the operator had said «Eingangsdruck»,
+    // the Verlauf row, the event and the ↶ step. `alarm`: this reading crossed the Alarmdruck;
+    // `before` / `apply`: what the ↶ restores and the ↷ re-applies.
+    const tellReading = (alarm: boolean, before: Trupp | undefined, apply: (t: Trupp) => Trupp) => {
+      if (as === 'entry') refuse(fillTemplate(appConfig.copy.atemschutz.earlyLowTooLate, { bar, edit: appConfig.copy.edit }))
+      // …and the LOG ROW says so too, so the printed Atemschutz-Journal can name the moment
+      // instead of leaving a reader to compare a column of numbers against the station's doctrine
+      const line = fillTemplate(
+        alarm ? appConfig.copy.atemschutz.logPressureAlarm : appConfig.copy.atemschutz.logPressure,
+        { name: tr ? truppLogName(tr) : '', bar },
+      )
+      log(alarm ? 'warn' : 'drop', line, 'team', undefined, undefined, { subjectId: id })
+      emit('atemschutz.pressure', { id, bar })
+      // The way back: a fat-fingered reading ("20" for "200") would otherwise permanently poison
+      // lowestBar → a false red «tiefster Druck» on the legal record. Undo restores the Trupp's
+      // pre-reading state (pressure, contact clock, lowestBar, per-Trupp readings); the Verlauf
+      // line stays (append-only doctrine — the record shows the correction happened).
+      // ⚠️ On the GLOBAL ↶ timeline only, since 09.09.: the confirm-with-undo toast that used to
+      // double it is gone — the board raised one for every Kontakt/Druck/Statuswechsel and the
+      // steady popping read as noise over the very board being watched. The header pair (which
+      // the handed-over Tafel carries too) names the step and does not expire.
+      remember(id, line, before, apply)
+    }
+    if (tr && correctsOn(tr)) {
+      /* ⚠️ Decided again on the Trupp the UPDATER gets: `liveTrupps` is the last render, and a
+       * merged update queued before the next one (a first Druck from another device) may already
+       * have measured the Eingangsdruck. Then this value is written as the Druckmeldung it also
+       * is, never over that baseline – and the board says what the updater APPLIED: the notice,
+       * the Verlauf row and the ↶ step wait for it. Mostly the updater runs inside setTrupps and
+       * they follow at once; when React queues it, the updater hands them to a microtask. The ↶
+       * step holds the Trupp the updater REPLACED and the patch it chose: ↶ never brings back
+       * the pre-merge baseline, ↷ never turns the Druckmeldung into a correction. */
+      let applied: { before: Trupp; patch: (t: Trupp) => Trupp; corrected: boolean; alarm: boolean } | undefined
       const apply = (t: Trupp): Trupp => {
-        const c = { ...t, ...correctEntryPressure(t, bar) }
-        return { ...c, lastContactTime: now, readings: [...(c.readings ?? []), { t: now, bar, kind: 'contact' as const }] }
+        const corrected = correctsOn(t), alarm = crossedOn(t)
+        const patch = corrected ? asCorrection : (u: Trupp) => asReading(u, alarm ? 'alarm' : 'pressure')
+        applied = { before: t, patch, corrected, alarm }
+        return patch(t)
       }
-      setTrupps((ts) => ts.map((t) => (t.id === id ? apply(t) : t)))
+      let told = false
+      const tell = () => {
+        if (told || !applied) return
+        told = true
+        if (!applied.corrected) return tellReading(applied.alarm, applied.before, applied.patch)
+        const az = appConfig.copy.atemschutz, from = applied.before.entryPressureBar
+        const line = fillTemplate(bar === from ? az.logFirstPressureSame : az.logFirstPressure,
+          { name: truppLogName(applied.before), bar, from })
+        log('radio', line, 'team', undefined, undefined, { subjectId: id })
+        emit('atemschutz.contact', { id })
+        if (bar !== from) emit('atemschutz.edit', { id })
+        remember(id, line, applied.before, applied.patch)
+      }
+      setTrupps((ts) => ts.map((t) => {
+        if (t.id !== id) return t
+        const next = apply(t)
+        if (!told) queueMicrotask(tell)
+        return next
+      }))
       noteOwnContact(id, now)
-      const az = appConfig.copy.atemschutz
-      const line = fillTemplate(bar === tr.entryPressureBar ? az.logFirstPressureSame : az.logFirstPressure,
-        { name: truppLogName(tr), bar, from: tr.entryPressureBar })
-      log('radio', line, 'team', undefined, undefined, { subjectId: id })
-      emit('atemschutz.contact', { id })
-      if (bar !== tr.entryPressureBar) emit('atemschutz.edit', { id })
-      remember(id, line, tr, apply)
+      tell()
       return
     }
-    // …and the LOG ROW says so too, so the printed Atemschutz-Journal can name the moment
-    // instead of leaving a reader to compare a column of numbers against the station's doctrine
-    const apply = (t: Trupp): Trupp => ({ ...t, lastPressureBar: bar, lastPressureTime: now, lastContactTime: now, lowestBar: Math.min(t.lowestBar ?? t.entryPressureBar, bar),
-      readings: [...(t.readings ?? []), { t: now, bar, kind: crossed ? 'alarm' : 'pressure' }] })
+    const alarm = !!tr && crossedOn(tr)
+    const apply = (t: Trupp): Trupp => asReading(t, alarm ? 'alarm' : 'pressure')
     setTrupps((ts) => ts.map((t) => (t.id === id ? apply(t) : t)))
     noteOwnContact(id, now) // a Druckmeldung confirms the contact too (lib/contactEcho)
-    const line = fillTemplate(
-      crossed ? appConfig.copy.atemschutz.logPressureAlarm : appConfig.copy.atemschutz.logPressure,
-      { name: tr ? truppLogName(tr) : '', bar },
-    )
-    log(crossed ? 'warn' : 'drop', line, 'team', undefined, undefined, { subjectId: id })
-    emit('atemschutz.pressure', { id, bar })
-    // The way back: a fat-fingered reading ("20" for "200") would otherwise permanently poison
-    // lowestBar → a false red «tiefster Druck» on the legal record. Undo restores the Trupp's
-    // pre-reading state (pressure, contact clock, lowestBar, per-Trupp readings); the Verlauf
-    // line stays (append-only doctrine — the record shows the correction happened).
-    // ⚠️ On the GLOBAL ↶ timeline only, since 09.09.: the confirm-with-undo toast that used to
-    // double it is gone — the board raised one for every Kontakt/Druck/Statuswechsel and the
-    // steady popping read as noise over the very board being watched. The header pair (which
-    // the handed-over Tafel carries too) names the step and does not expire.
-    remember(id, line, tr, apply)
+    tellReading(alarm, tr, apply)
   }
 
   // advance a Trupp's lifecycle phase: angemeldet → aktiv (eingerückt, starts the contact clock +
@@ -174,7 +229,9 @@ export function truppClockActions(deps: ClockDeps) {
    * (types · TruppReading.measured) and the Trupp's pressure state takes it like a Druckmeldung —
    * without touching the contact clock, which stops at the Austritt anyway. */
   const setTruppStatus = (id: string, status: Trupp['status'], exitBar?: number) => {
-    const tr = trupps.find((t) => t.id === id)
+    // LIVE, not this render's copy: a confirm answered late runs the transition from an old
+    // render, and its guard and ↶ snapshot must see what another tablet wrote since (askTruppEntry)
+    const tr = (liveTrupps?.() ?? trupps).find((t) => t.id === id)
     const measuredExit = status === 'raus' && exitBar != null && exitBar > 0 && !!tr?.entryTime
     const az = appConfig.copy.atemschutz
     /* ⚠️ A transition INTO the state the Trupp is already in does nothing at all (04.09.,
@@ -214,7 +271,7 @@ export function truppClockActions(deps: ClockDeps) {
     // action instead would stamp `now` a second time and move a safety clock forward.
     const apply = (t: Trupp): Trupp => {
       if (status === 'aktiv' && !t.entryTime) {
-        return { ...t, status, entryTime: now, lastContactTime: now, readings: [...(t.readings ?? []), { t: now, bar: t.entryPressureBar, kind: 'entry' }] }
+        return { ...t, status, entryTime: now, lastContactTime: now, readings: [...(t.readings ?? []), { t: now, bar: t.entryPressureBar, kind: 'entry', pa: isAtemschutzTrupp(t), ...viaHere() }] }
       }
       // ⚠️ The Austritt is a ROW too (19.08.). It lived only in the sheet's header, so the
       // printed pressure log simply stopped mid-Einsatz and the reader had to look up to find
@@ -237,7 +294,7 @@ export function truppClockActions(deps: ClockDeps) {
         // is the other half of the Rückzug, and printing it as one of twenty radio checks left
         // the sheet saying a Trupp withdrew and never went back. Same clock reset, own word.
         const kind = status === 'rueckzug' ? 'rueckzug' as const : 'resume' as const
-        return { ...t, status, lastContactTime: now, readings: [...(t.readings ?? []), { t: now, bar: t.lastPressureBar ?? t.entryPressureBar, kind }] }
+        return { ...t, status, lastContactTime: now, readings: [...(t.readings ?? []), { t: now, bar: t.lastPressureBar ?? t.entryPressureBar, kind, ...viaHere() }] }
       }
       return { ...t, status }
     }
@@ -272,7 +329,7 @@ export function truppClockActions(deps: ClockDeps) {
     const icon = status === 'raus' ? 'logout' : status === 'rueckzug' ? 'undo' : 'flag'
     const line = tpl ? fillTemplate(tpl, {
       name: tr ? truppLogName(tr) : '', bar: exitBar ?? '',
-      ...(notfallFor ? { target: truppLogName(notfallFor), dur: fmtDuration(notfallFacts(notfallFor, Date.parse(now)).sinceSec) } : {}),
+      ...(notfallFor ? { target: truppLogName(notfallFor), dur: fmtElapsedWithUnit(notfallFacts(notfallFor, Date.parse(now)).sinceSec) } : {}),
     }) : null
     // ⚠️ `subjectId`: the row NAMES this Trupp without becoming a jump target — which is what lets
     // the Verlauf tell a repeated line from a second, real cycle (lib/verlauf · repeatRuns).
@@ -281,7 +338,7 @@ export function truppClockActions(deps: ClockDeps) {
     // …and the Notfall it ended, in its own row beside the Austritt (see `endsNotfall`)
     if (endsNotfall && tr) {
       const nf = az.notfall
-      log('flag', fillTemplate(nf.logEndOut, { name: truppLogName(tr), dur: fmtDuration(notfallFacts(tr, Date.parse(now)).sinceSec) }),
+      log('flag', fillTemplate(nf.logEndOut, { name: truppLogName(tr), dur: fmtElapsedWithUnit(notfallFacts(tr, Date.parse(now)).sinceSec) }),
         'team', undefined, undefined, { subjectId: id })
       emit('atemschutz.notfallEnde', { id })
     }
@@ -379,7 +436,7 @@ export function truppClockActions(deps: ClockDeps) {
     }
     setTrupps((ts) => ts.map((t) => (t.id === id ? apply(t) : t)))
     const nf = appConfig.copy.atemschutz.notfall
-    const line = fillTemplate(nf.logEnd, { name: truppLogName(tr), dur: fmtDuration(notfallFacts(tr, Date.parse(now)).sinceSec) })
+    const line = fillTemplate(nf.logEnd, { name: truppLogName(tr), dur: fmtElapsedWithUnit(notfallFacts(tr, Date.parse(now)).sinceSec) })
     log('flag', line, 'team', undefined, undefined, { subjectId: id })
     emit('atemschutz.notfallEnde', { id })
     remember(id, line, tr, apply)
@@ -404,18 +461,30 @@ export function truppClockActions(deps: ClockDeps) {
    * `client_id` from the row id and the actor (lib/eventScope · observedEventId), and the
    * payload carries nothing device-local, so the copies are byte-identical and the server keeps
    * one. Only `occurred_at` differs between observers, and the server keeps the first.
+   *
+   * `notfall`: the deadline passed UNDER a Notfall (useAtemschutzAlarm · prevClock) — the same line,
+   * as an alarm of its own under ids and words of its own (`…-nf`, «Atemschutz-Alarm (Notfall)»), so it
+   * never dedupes against the rows above, nor folds into one of them in the Verlauf (repeatRuns).
    */
-  const logTruppAlarm = (id: string, status: Trupp['status'], turnus = '') => {
+  const logTruppAlarm = (id: string, status: Trupp['status'], turnus = '', notfall = false) => {
     const tr = trupps.find((t) => t.id === id)
-    const rowId = `azal-${id}-${turnus}`
-    log('warn', fillTemplate(appConfig.copy.atemschutz.logAlarm, { name: tr ? truppLogName(tr) : '', status: appConfig.copy.atemschutz.status[status] ?? status }), 'team',
+    const rowId = alarmRowId('open', id, turnus, notfall)
+    const az = appConfig.copy.atemschutz
+    log('warn', fillTemplate(notfall ? az.notfall.logAlarm : az.logAlarm, { name: tr ? truppLogName(tr) : '', status: az.status[status] ?? status }), 'team',
       undefined, undefined, { rowId, subjectId: id })
     emit('atemschutz.alarm', { id, status }, { observed: rowId })
   }
   /** …and the line that ends it, naming what ended it. Read off the Trupp's OWN log — the same
    *  readings the printed Druckprotokoll shows — so the row can never claim a Funkkontakt where
-   *  the record holds a Druckmeldung. Idempotent the same way, on the same turnus. */
-  const logTruppAlarmCleared = (id: string, turnus: string, seen?: Trupp) => {
+   *  the record holds a Druckmeldung. Idempotent the same way, on the same turnus. `notfall` ends
+   *  the Notfall line (see logTruppAlarm) and reads past the Notfall's own readings: «Raus» under a
+   *  Notfall writes `exit` and then `notfallEnde`, and the end is the Austritt.
+   *  `end: 'setting'`: no report ended it — a setting moved the deadline past the clock (the engine
+   *  knows that, useAtemschutzAlarm · endedBySetting), and the row says so instead of naming a reading.
+   *  `end` a reading: the report that ended the line, made BEFORE the alarm was raised and
+   *  delivered after it (useAtemschutzAlarm · lateReport) — the row names that report with its own
+   *  time (hunt 11.12.2026, kp-front-2). */
+  const logTruppAlarmCleared = (id: string, turnus: string, seen?: Trupp, notfall = false, end?: 'setting' | TruppReading) => {
     // ⚠️ THE TRUPP THE ALARM ENGINE SAW, not this hook's state (F1, 26.09.2026). The engine runs on
     // the Tafel with the reopen's clock restart already laid over it (IncidentWorkspace
     // `alarmTrupps`, derived from the reopen ROW), while the restart is written into `trupps` by
@@ -427,7 +496,16 @@ export function truppClockActions(deps: ClockDeps) {
     const tr = seen ?? trupps.find((t) => t.id === id)
     const az = appConfig.copy.atemschutz
     // the last MEASURED or lifecycle row — a crew row says nothing about how the alarm ended
-    const last = tr?.readings?.filter((r) => r.kind !== 'crew').slice(-1)[0]?.kind
+    const last = tr?.readings?.filter((r) => r.kind !== 'crew' && !(notfall && (r.kind === 'notfall' || r.kind === 'notfallEnde'))).slice(-1)[0]?.kind
+    // …and the Notfall line is credited to the FIRST report after its turnus, not the last one: a
+    // Funkkontakt and a Druckmeldung synced in together, the Funkkontakt ended it
+    // (a legacy empty contact stamp: the clock counts from the entry)
+    const from = Date.parse(turnus || tr?.entryTime || '')
+    const first = notfall
+      ? tr?.readings?.find((r) => (r.kind in az.alarmClearedBy || r.kind === 'alarm') && Date.parse(r.t) > from)?.kind
+      : undefined
+    // …and a late end names the report the engine judged, at its own time
+    const late = typeof end === 'object' ? end : undefined
     // ⚠️ …unless the clock was RESTARTED by «Wieder öffnen» (D5, 25.09.2026): then nobody reached
     // the crew, and the last reading's «Funkkontakt» would put a radio call on paper that never
     // happened. The restart says what it was.
@@ -439,9 +517,16 @@ export function truppClockActions(deps: ClockDeps) {
     // written now would put the end at the moment this device heard the reopen, and blame the
     // wrong cause: nothing is written.
     if (restarted && tr!.contactBeforeRestart != null && tr!.contactBeforeRestart !== turnus) return
-    const reason = restarted ? az.alarmClearedByReopen : (last && az.alarmClearedBy[last]) || az.alarmClearedOther
-    const rowId = `azcl-${id}-${turnus}`
-    log('radio', fillTemplate(az.logAlarmCleared, { name: tr ? truppLogName(tr) : '', reason }), 'team',
+    // …a reading AT the Alarmdruck is a Druckmeldung too (the Notfall line's clock runs past it)
+    const cause = late?.kind ?? first ?? last
+    const by = (notfall || late) && cause === 'alarm' ? 'pressure' : cause
+    const named = (by && az.alarmClearedBy[by]) || az.alarmClearedOther
+    const reason = restarted ? az.alarmClearedByReopen
+      : end === 'setting' ? az.alarmClearedBySetting
+      : late ? fillTemplate(az.alarmClearedLate, { reason: named, time: formatTime(new Date(late.t)) })
+      : named
+    const rowId = alarmRowId('end', id, turnus, notfall)
+    log('radio', fillTemplate(notfall ? az.notfall.logAlarmCleared : az.logAlarmCleared, { name: tr ? truppLogName(tr) : '', reason }), 'team',
       undefined, undefined, { rowId, subjectId: id })
     emit('atemschutz.alarm.cleared', { id }, { observed: rowId })
   }

@@ -8,7 +8,7 @@
 /* On the type scale (owner 16.11.2026, «slightly oversized» sweep): the lead is a sheet's lede
    (14), the facts below and the note the hint voice (12.5) – they were 15 · 13.5 · 13, off every step. */
 .lead { margin: 0; font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink); }
-.note { margin: 0; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
+.note { composes: ip-hint from global; }
 
 /* The three facts somebody needs BEFORE tapping Ja: who sees it, how long, and what a locked
    phone does. Listed, not prose — this is read once, under stress, on a small screen. */

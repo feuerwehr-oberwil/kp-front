@@ -25,7 +25,7 @@
 // where a shortcut nobody can guess is worth less than none.
 // Bare letters are also the tools/panels/view; Cmd/Ctrl is reserved for the doc-level ops
 // (undo/redo/duplicate) and the OS-conventional Einstellungen (Cmd+,). The cheatsheet lives in
-// appConfig.copy.help ("Tastaturkürzel", all four languages) — keep the three (here, SURFACE_KEY,
+// config/copy/<locale>/help.ts ("Tastaturkürzel", all four languages) — keep the three (here, SURFACE_KEY,
 // help) in sync.
 //
 // The letters are SHOWN on the rails (31.10.2026, owner: «clear, uniform and configurable»): a

@@ -169,6 +169,7 @@ for this?"; the German names are the pages in the left-hand `/admin` nav.
 |---------|---------|-------|
 | `identity.*` (`appName`, `shortName`, `locale`, `accentColor`, `helpIntro`, `kommandant`) | ✅ | Station › **Station & Karte** |
 | `identity.assets` | ✅ | the branding uploads – **not** part of this document (see the ⚠️ below and §3a) |
+| `identity.clipsUrl` | ❌ | config-as-code only (`admin_config`); the Lern-Clips site the help sections and the menu row «Videoanleitungen» link to – unset = `https://lernen.kp-front.ch`, `"off"` = no clip links at all (`src/lib/lernen.ts`) |
 | `map.defaultView`, `map.geocoder.*` | ✅ | Station › **Station & Karte** |
 | `map.offlineRadiusM` | ✅ | Station › **Station & Karte** › «Offline-Umkreis (m)» – the box (half-width) every device caches around an Einsatz and crops the Leitungskataster to; 500–3000, unset = 1200 m. A device slider until 13.11.2026 |
 | `map.buildingRegister` | ❌ | config-as-code only (`admin_config`); unset = on in CH ([`building-card.md`](building-card.md)) |
@@ -294,9 +295,15 @@ both now have browser pages – §9e and §9f.
     },
     "helpIntro": "… ist die digitale Lage- und Einsatzführung der Feuerwehr Musterdorf …",
     "kommandant": "Maj Hans Muster",            // pre-fills the Kommandant signature line on the Einsatzrapport
-    "demoNote": null                            // demo deployments only: a note on the login screen
+    "demoNote": null,                           // demo deployments only: a note on the login screen
                                                 //    (e.g. the shared PIN), shown only while
                                                 //    identity.demoMode is true
+    "clipsUrl": null                            // the Lern-Clips site (narrated videos, German):
+                                                //    a line under each help section with a clip
+                                                //    and the menu row «Videoanleitungen» link to
+                                                //    it. null/unset = https://lernen.kp-front.ch,
+                                                //    "off" (or "") = no clip links anywhere, else
+                                                //    an http(s) URL (anything else → 422)
   },
 
   "map": {
@@ -710,7 +717,10 @@ is rejected, because those alarms would silently file under «Diverse Einsätze�
 **Checking which vocabulary is running**, without opening the database:
 
 ```bash
-curl -s http://localhost:8001/api/config | jq .alarmVocabulary
+# with a session: the summary is not in the public answer (see «Who can read it back» below)
+curl -s -c kp.jar -X POST -H 'Content-Type: application/json' \
+  -d '{"secret":"<ADMIN_SECRET>"}' http://localhost:8001/api/admin/login
+curl -s -b kp.jar http://localhost:8001/api/config | jq .alarmVocabulary
 # { "source": "shipped", "schemaVersion": 1, "titleKeywords": 25,
 #   "highPriorityKeywords": 41, "fallbackCategory": "diverse_einsaetze" }
 ```
@@ -724,25 +734,51 @@ substring – the shipped file records where kp-rueck differs) and the German ca
 which are the app's, not the station's. And `alarmKeywords` is deployment data: unlike the
 shipped file it is never checksummed and never compared against kp-rueck.
 
-**Who can read it back.** `GET /api/config` is public – the login screen needs branding before
-anyone can log in – and `alarmKeywords` is withheld from anonymous callers. The
-words are not secret (the shipped vocabulary is on GitHub), but nothing in the frontend reads
-them: matching is entirely server-side, so publishing a station's wording pre-login would be
-surface for nothing. An **admin session gets the full block**, which is not a detail: the admin
-UI does a full-document `PUT`, so a section the admin never received is a section the next
-unrelated edit would silently delete.
+**Who can read it back.** `GET /api/config` answers every caller, but a caller **without a
+session gets a short, fixed list** (since 20.11.2026) – what the start cover and the login screen
+draw, and nothing else:
 
-Three more are withheld (RBAC audit, 22.10.2026), emptied rather than removed so the answer looks
-like a station that configured none: **`alarms.webhooks`, `sharepoint.sources` and
-`incidentArchive.destinations` reach an admin session only** – addresses the server talks to, and a webhook URL is often a capability (a
-`sig=`, a `?secret=`); no client but `/admin` reads them. **`objectVisits.destinations` reaches
-every PIN session** (the Objektbesuch's «Ablage» line reads it) but no anonymous caller and no
-link, like `report.links`.
+| Without a session | |
+|---|---|
+| `identity.appName`, `identity.shortName`, `identity.locale`, `identity.accentColor`, `identity.assets` | the branding |
+| `identity.demoMode`, `identity.demoNote` | the demo ribbon, the demo's automatic login and its note |
+| `integrations.microsoftLoginConfigured` | draws «Mit Microsoft anmelden» |
 
-What stays public either way is the `alarmVocabulary` **summary** – `source`
-(`shipped` | `deployment`), `schemaVersion` and counts, never the words – so "is my override
-live?" is answerable without a session. The CLI is unaffected: `admin_config` reads the
-database directly rather than through the API.
+That answer carries `"partial": true` and holds no other key – it is not the whole document
+with empty sections. The list is an allow-list in the code (`app/api/config.py` ·
+`PUBLIC_PARTS`), so **a section or field that is added later is withheld until somebody lists
+it**. Before, the route withheld a few named sections and served the rest: the fleet, the radio
+channels, the alarm groups and the Kommandant's name were public.
+
+The **Erfassungs-Poster** has no session either. It reads the parts its form and its
+Rapport-PDF need with the poster token, from `GET /api/capture/config` (`CAPTURE_PARTS`):
+`fleet.vehicles`, `alarms.groups`, `roster.ranks`, `mittel.catalogue`, `report.partnerOrgs`,
+`report.hoursRounding`, `report.attendanceMergeGapMin` and `identity.kommandant`.
+
+**A session of any kind** – PIN login, Einsatz-Link, Stations-Terminal, admin – gets the
+document, minus what that kind of session is refused. A signed-in device whose 8 h access cookie
+has run out still counts as its account, by its refresh cookie: this route never answers 401, so
+nothing renews the session before the app's first read of the day.
+
+- `alarmKeywords` reaches an **admin session only**. The words are not secret (the shipped
+  vocabulary is on GitHub), but nothing in the frontend reads them: matching is entirely
+  server-side. An admin gets the full block, which is not a detail: the admin UI does a
+  full-document `PUT`, so a section the admin never received is a section the next unrelated
+  edit would silently delete.
+- **`alarms.webhooks`, `sharepoint.sources` and `incidentArchive.destinations` reach an admin
+  session only** (RBAC audit, 22.10.2026) – addresses the server talks to, and a webhook URL is
+  often a capability (a `sig=`, a `?secret=`); no client but `/admin` reads them. They are
+  emptied rather than removed, so the answer looks like a station that configured none.
+- **`objectVisits.destinations` and `report.links` reach every PIN session** (the
+  Objektbesuch's «Ablage» line and the Rapport read them) but no link.
+
+Every session also gets the `alarmVocabulary` **summary** – `source` (`shipped` |
+`deployment`), `schemaVersion` and counts, never the words – so "is my override live?" is
+answerable without the admin secret. The CLI is unaffected: `admin_config` reads the database
+directly rather than through the API.
+
+A script that reads the config over HTTP must sign in first (`POST /api/admin/login`, or a PIN
+login), or it sees the public list only.
 
 ---
 
@@ -884,12 +920,11 @@ Use the narrow tokens (`{datum}`, `{stichwort}`, `{wehr}`) for third-party forms
 `{kurzbericht}`, `{ort}` and the two names for forms your own Gemeinde or Kanton hosts. A
 Google Form means Google. See [`PRIVACY.md`](../PRIVACY.md).
 
-**The links are withheld from anonymous callers.** `GET /api/config` is unauthenticated by
-design (the login screen needs the station's branding before anyone logs in), but `report.links`
-is served only to a **signed-in** session – a PIN user or an admin. A prefill URL is a
-capability: whoever holds it can submit to that form. An anonymous caller sees `links: []`,
-byte-identical to a station that has configured none, so the withholding does not announce
-itself either.
+**The links need a signed-in session.** `report.links` is served only to a PIN user or an
+admin – not to a caller without a session (who gets the short public list, §1a «Who can read it
+back») and not to an Einsatz-Link. A prefill URL is a capability: whoever holds it can submit to
+that form. A link session sees `links: []`, byte-identical to a station that has configured
+none, so the withholding does not announce itself either.
 
 The app reads the config at boot, *before* login, so the very first fetch on a fresh device
 comes back without them; the login re-reads it (`lib/auth` · `login`), and every later boot
@@ -989,7 +1024,12 @@ Two kinds, mirroring the existing `LayerDef`:
   "geojson": "/api/reference/geo:hydrant",  // same-origin reference-store URL; a browser
                                         //   upload appends `?v=<version>` (see below)
   "vectorKind": "point",                // "point" | "line"
-  "symbol": "SI Ueberflurhydrant",       // optional: render points as this FKS symbol
+  "symbol": "SI Ueberflurhydrant",       // optional: render points as this FKS symbol, in
+                                        //   `color`, on an outlined white plate (≈ 14 px
+                                        //   from z16, owner 30.11.2026); a
+                                        //   Linie end then snaps to a point like to a placed
+                                        //   symbol, named by the feature's `name`/`nr`/…
+                                        //   field (lib/layerPoints)
   "color": "#0f52b5",
   "nightColor": "#5b9bff",
   "attribution": "© Wasserversorgung Musterdorf",
@@ -1513,8 +1553,8 @@ Four rules, and none of them is optional reading:
    check), and `CARTO_API_KEY`. The CARTO key is the deliberate exception: CARTO requires it in
    every browser tile URL, so domain restrictions in CARTO – not secrecy – prevent use
    elsewhere. **Readable is not public**, though: `/api/config` serves it only to a caller that
-   already holds a session (PIN user, admin, or an incident link) and withholds it from
-   anonymous ones – see the row in the table below. `TRACCAR_EMAIL` is *not* readable – it is
+   already holds a session (PIN user, admin, or an incident link); it is not on the public list
+   (§1a «Who can read it back») – see the row in the table below. `TRACCAR_EMAIL` is *not* readable – it is
    half of a credential pair – and neither is `HEALTHCHECK_PING_URL`, whose one misuse is
    pinging it so the monitor believes a dead station is alive.
 3. **Rotating `SECRET_KEY` now costs more than the PINs.** It is the key the credentials are
@@ -1559,7 +1599,7 @@ and locks the field – see the rule above).
 | 🔐 `ALARM_WEBHOOK_SECRET` | generic alarm intake `POST /api/alarms` for non-Divera alerting systems – auto-opens an incident per alarm, idempotent on `source`+`source_id` (nothing set anywhere = endpoint disabled, fail-closed). Create it during the integration handoff and paste the same value into `/admin` → Anbindungen and the sender; it is write-only and deliberately not pre-generated at install – [`ALARM-INTEGRATIONS.md`](ALARM-INTEGRATIONS.md) §1 |
 | 🔐 `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push for killed-app alarms + new-alarm push. Generate the pair once – on a Docker-only host `docker compose exec app uv run python -m app.gen_vapid`, or `cd backend && uv run python -m app.gen_vapid` where the toolchain is installed – then paste both halves into `/admin` → Anbindungen, which takes effect without a restart. `./scripts/setup.sh` does exactly that on a fresh install, into the credential store rather than into `.env`. Nothing set anywhere = push disabled, fail-closed. ⚠️ Generate **once** and keep the pair stable: rotating it invalidates every stored subscription |
 | 🔐 `PRINT_AGENT_SECRET` | station print relay: «Ausdrucken» queues the Einsatzrapport-PDF for an on-site agent (any always-on box with a CUPS queue). The agent serves KP Front *and* KP Rück from one install – see [`tools/PRINT-AGENT.md`](../tools/PRINT-AGENT.md). Nothing set anywhere = agent endpoints 403 and the button never renders, fail-closed. It is deliberately not minted by the installer: this secret *is* the switch, so setting it renders «An Stationsdrucker» on the Rapport and on the capture poster for a station that owns no printer, and turns the System card's print-relay row from «nicht konfiguriert» into a permanently offline connector. Generate it on the agent's own machine with `openssl rand -hex 32` and paste the same value into `/admin` → Anbindungen |
-| 🔐 `HEALTHCHECK_PING_URL` | dead-man's switch: **the job GETs this URL every 60 s** (healthchecks.io or any cron monitor), so the monitor alerts when the pings *stop*. Catches the class an HTTP probe of `/ready` cannot: a container stopped with nothing replacing it, or a wedged event loop. Point it at a check with a **1 min period and ~3 min grace** – matching the 60 s cadence, so two missed pings raise it. Nothing set anywhere = the heartbeat job still runs but returns on its first line, so nothing is pinged; a failed ping is logged and swallowed, so a monitoring outage never disturbs the deployment. The «Einrichtung» card on the admin landing page links straight to this field |
+| 🔐 `HEALTHCHECK_PING_URL` | dead-man's switch: **the job GETs this URL every 60 s** (healthchecks.io or any cron monitor), so the monitor alerts when the pings *stop*; while the «Braucht Aufmerksamkeit» list has an item it POSTs to `<URL>/fail` with the list instead ([DEPLOYMENT.md §5.5](DEPLOYMENT.md)). Catches the class an HTTP probe of `/ready` cannot: a container stopped with nothing replacing it, or a wedged event loop. Point it at a check with a **1 min period and ~3 min grace** – matching the 60 s cadence, so two missed pings raise it. Nothing set anywhere = the heartbeat job still runs but returns on its first line, so nothing is pinged; a failed ping is logged and swallowed, so a monitoring outage never disturbs the deployment. The «Einrichtung» card on the admin landing page links straight to this field |
 | 🔐 `SHAREPOINT_TENANT_ID`, `SHAREPOINT_CLIENT_ID`, `SHAREPOINT_CLIENT_SECRET`, `SHAREPOINT_SECRET_EXPIRES` | the Azure app registration behind the SharePoint pull ([§6c](#6c-sharepoint-pull-the-stations-own-folders-imported-on-a-schedule)), read-only, client-credentials flow. ⚠️ These four – like every 🔐 credential from here down to `ENTRA_LOGIN_*`, sixteen in all – have **no `Settings` field**: they were introduced after the credential table existed, so the environment half is read straight off the process environment and the normal path is the browser. The two ids are readable (an operator compares them against the Azure portal); the secret is write-only. `SHAREPOINT_SECRET_EXPIRES` is not a credential but the ISO date (`JJJJ-MM-TT`) the secret lapses on – Azure caps it at 24 months and says nothing when it does, so this is what the System card counts down. Nothing set = no pull, fail-closed |
 | 🔐 `OBJECT_VISITS_INTEGRATION_KEY` | the Objektbesuche organizer's bearer key for `/api/integrations` ([`object-visits.md`](object-visits.md)); ≥ 24 characters, write-only, no `Settings` field (read off the environment, normally set in the browser). Unset = the organizer API answers 403 |
 | 🔐 `SHAREPOINT_EXPORT_TENANT_ID`, `SHAREPOINT_EXPORT_CLIENT_ID`, `SHAREPOINT_EXPORT_CLIENT_SECRET` | a SECOND Azure app registration, the only one KP Front writes with: the Objektbesuche delivery files visit reports into a destination folder ([`object-visits-sharepoint.md`](object-visits-sharepoint.md)) and the Einsatz-Ablage files closed Einsätze ([`incident-archive.md`](incident-archive.md)), `Sites.Selected` **write** on one site. Separate from the pull's read-only registration on purpose. No `Settings` fields; ids readable, secret write-only. Incomplete = no delivery, fail-closed |
@@ -1601,11 +1641,14 @@ and locks the field – see the rule above).
 > leaves lying in `.env`.
 >
 > If you add one yourself, note the second half of the trap: compose materialises a named
-> variable as an **empty string** when `.env` does not set it, and only some of these fields
-> tolerate that. `EXPOSE_API_DOCS`, `VISIT_STATS` and `TRACCAR_FAKE` have
-> an explicit blank-is-false coercion in `app/config.py`; `REQUIRE_PLAN_DIGEST`, `DEV_CREATE_ALL`
-> and every numeric setting do **not**, so a blank fallback for those crashes the boot with a
-> pydantic validation error. Give them a fallback that parses – which is what the file does.
+> variable as an **empty string** when `.env` does not set it (Railway and `docker run -e X=` do
+> the same). For the optional typed settings in this table an **empty value means the default**:
+> `TRUSTED_FORWARDED_HOPS`, `SEED_DATABASE`, `DEV_CREATE_ALL`, `MAX_UPLOAD_MB`,
+> `PLANS_PULL_INTERVAL_MINUTES`, `DEMO_RESET_SECONDS`, `REQUIRE_PLAN_DIGEST`, `TRACCAR_FAKE`,
+> `WEATHER_LAYER_ENABLED`, `VISIT_STATS` and `EXPOSE_API_DOCS` (`app/config.py` ·
+> `_blank_is_default`). A value that does not parse (`MAX_UPLOAD_MB=abc`) still stops the start
+> with a validation error that names the variable, and so does an empty value for any other
+> number or flag – add a new optional one to that list, or give it a fallback that parses.
 
 Weather (MeteoSwiss/Open-Meteo) and the swisstopo geocoder need **no** credentials – public
 endpoints, national, work everywhere *in Switzerland*. The same holds for the Karte's weather

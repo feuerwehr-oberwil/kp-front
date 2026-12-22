@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# The full dependency audit, with the temporary Picomatch exception from pnpm-workspace.yaml.
+# The two guards of the temporary Picomatch exception in pnpm-workspace.yaml (`just ci-frontend`,
+# a required check): it expires, and it covers development tooling only. The audit of the whole
+# tree runs daily in .github/workflows/upstream-apis.yml, where a new advisory opens an issue
+# instead of turning every PR red.
 set -euo pipefail
 
 # GHSA-fc5q-39xc-vjpf: this parser runs on repository patterns in development and CI.
@@ -14,4 +17,3 @@ if [[ -n "$production_paths" ]]; then
   echo "$production_paths" >&2
   exit 1
 fi
-pnpm audit --audit-level moderate

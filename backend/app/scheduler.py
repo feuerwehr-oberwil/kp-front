@@ -2,6 +2,9 @@
 
 Started/stopped from the FastAPI lifespan. Only the process holding the deployment-wide
 advisory lock runs jobs; standby replicas retry and take over after leader failure.
+
+On the public demo every job and the leadership probe stand still while nobody uses it, so
+the demo can fall asleep (app/demo_sleep). Both schedulers are a `QuietScheduler` for that.
 """
 
 import asyncio
@@ -9,6 +12,7 @@ import logging
 import time
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -18,6 +22,7 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
+from . import demo_sleep
 from .config import settings
 from .database import async_session_maker, engine, execute_dml
 from .models import INCIDENT_ACTIVE_STATUSES
@@ -60,7 +65,7 @@ async def _refresh_credentials() -> None:
 
     try:
         await load(force=True)
-    except Exception:  # noqa: BLE001 — a stale snapshot is survivable, a wedged scheduler is not
+    except Exception:  # a stale snapshot is survivable, a wedged scheduler is not
         logger.warning("Credential refresh failed (keeping the previous snapshot)", exc_info=True)
 
 
@@ -155,7 +160,7 @@ async def _prune_divera_responses() -> None:
             await db.commit()
             if cleared:
                 logger.info("Divera Rückmeldungen cleared on %d alarm(s) (Einsatz over or past retention)", cleared)
-        except Exception:  # noqa: BLE001 — a failed sweep is retried on the next one
+        except Exception:  # a failed sweep is retried on the next one
             await db.rollback()
             logger.warning("Clearing Divera Rückmeldungen failed", exc_info=True)
 
@@ -178,7 +183,7 @@ async def _divera_tick() -> None:
             # …except while the crew is still answering the alarm (divera · RESPONSE_WINDOW_SECONDS)
             if running and await response_window_open(db, now):
                 running = False
-        except Exception:  # noqa: BLE001 — unsure is «running»: the slower, cheaper cadence
+        except Exception:  # unsure is «running»: the slower, cheaper cadence
             logger.warning("Divera cadence check failed; polling at the running cadence", exc_info=True)
             running = True
     due = max(settings.divera_poll_interval_seconds, DIVERA_IDLE_POLL_SECONDS) if running else DIVERA_IDLE_POLL_SECONDS
@@ -248,12 +253,31 @@ async def _object_footprints_tick() -> None:
             logger.exception("Houses tick failed")
 
 
+#: Consecutive runs skipped because another one held the plans (`plans.try_plan_maintenance`),
+#: per job. The third in a row logs one WARNING – once, until a run gets through again.
+SKIPS_BEFORE_WARNING = 3
+_busy_skips: dict[str, int] = {}
+
+
+def _note_skip(job: str, busy: bool) -> None:
+    """Count a run that was skipped while another held the plans, or reset the count."""
+    if not busy:
+        _busy_skips.pop(job, None)
+        return
+    skips = _busy_skips[job] = _busy_skips.get(job, 0) + 1
+    if skips == SKIPS_BEFORE_WARNING:
+        logger.warning("%s: skipped %d times in a row — another run keeps holding the plans", job, skips)
+    else:
+        logger.info("%s: another run holds the plans — skipped", job)
+
+
 async def _plan_pull() -> None:
     from .plans import pull_plans
 
     async with async_session_maker() as db:
         try:
             res = await pull_plans(db)
+            _note_skip("Objektplan-Pull", res.get("status") == "busy")
             await db.commit()
             if res.get("updated"):
                 logger.info("Objektplan-Pull: %s plan(s) updated", res["updated"])
@@ -333,8 +357,13 @@ async def _sharepoint_pull() -> None:
             now = datetime.now(UTC)
             if _sharepoint_last_run is not None and now - _sharepoint_last_run < due:
                 return
-            _sharepoint_last_run = now
+            previous, _sharepoint_last_run = _sharepoint_last_run, now
             res = await sync_sharepoint(db)
+            busy = res.get("status") == "busy"
+            _note_skip("SharePoint-Pull", busy)
+            if busy:
+                # not a run: the next tick tries again, and the status card keeps the last REAL run
+                _sharepoint_last_run = previous
             # ⚠️ ONE commit, and it persists the state rows as much as the imported data. An
             # area that failed does NOT reach here as an exception any more — it rolled back its
             # own writes inside a savepoint (sharepoint_sync · _sync_one) and reports `error`,
@@ -388,12 +417,15 @@ async def _incident_archive_tick() -> None:
 
 
 PRINT_JOB_RETENTION_DAYS = 7  # the paper is the artefact — the queue is transient
-PRINT_JOB_SWEEP_SECONDS = 3600
+PRINT_JOB_SWEEP_SECONDS = 300
 
 
 async def _print_jobs_sweep() -> None:
+    """Two ends of the print queue: a claimed job the agent never reported becomes `failed`, and
+    a row past the retention window is deleted."""
     from sqlalchemy import delete
 
+    from .api.print_relay import fail_lost_print_jobs
     from .models import PrintJob
 
     # Not gated on the relay secret: every row is a full Rapport-PDF with names in it, and a
@@ -402,7 +434,10 @@ async def _print_jobs_sweep() -> None:
         try:
             cutoff = datetime.now(UTC) - timedelta(days=PRINT_JOB_RETENTION_DAYS)
             res = await execute_dml(db, delete(PrintJob).where(PrintJob.created_at < cutoff))
+            lost = await fail_lost_print_jobs(db)
             await db.commit()
+            if lost:
+                logger.warning("Print-job sweep: %d claimed job(s) never reported by the agent", lost)
             if res.rowcount:
                 logger.info("Print-job sweep: %d job(s) removed", res.rowcount)
         except Exception:
@@ -742,9 +777,10 @@ async def _roster_snapshot_tick() -> None:
 
 async def _demo_reset() -> None:
     """DEMO ONLY: wipe + reseed the synthetic Musterdorf incident/roster (see demo_reset.reset).
-    Runs in-process so the public demo self-cleans on an exact cadence, instead of relying on the
-    GitHub Actions cron, which delays/skips scheduled runs (the demo drifted to 2.5 h+ between
-    resets). `reset()` owns its own session + commit, so there's nothing to manage here.
+    The demo resets on every boot (demo_sleep · reset_on_boot), and a boot is every wake after
+    it slept. This timed run is for a demo that stays in use for hours: like every job it only
+    runs while somebody is using it, so it never keeps a sleeping demo awake.
+    `reset()` owns its own session + commit, so there's nothing to manage here.
 
     `wipe_objects=False`: the in-process job never reloads the reference Einsatzobjekte (only the
     GitHub workflow's `scripts/demo-reset.sh` does), so it must NOT delete them — otherwise the
@@ -755,6 +791,10 @@ async def _demo_reset() -> None:
         await reset(wipe_objects=False)
     except Exception:
         logger.exception("Demo reset sweep failed")
+
+
+#: The attention list's read inside the 60 s heartbeat: past this the ping goes out as success.
+HEARTBEAT_ATTENTION_TIMEOUT_SECONDS = 5
 
 
 async def _heartbeat() -> None:
@@ -781,9 +821,30 @@ async def _heartbeat() -> None:
     if any(value != "ok" for value in (await check_readiness(engine)).values()):
         logger.warning("Heartbeat success withheld: station data layer is unavailable")
         return
+    # ⚠️ …and a station that runs but needs a person is not «up» either (hunt 11.12.2026,
+    # kp-front-1): with something on the «Braucht Aufmerksamkeit» list the ping goes to `/fail`
+    # (the Healthchecks convention) with the list as its body, so the alert mail says WHY.
+    # The list is read under a deadline: a stalled query must not swallow the ping itself.
+    from .attention import attention_items, heartbeat_items
+
+    async def read() -> list:
+        async with async_session_maker() as db:
+            return heartbeat_items(await attention_items(db))
+
+    try:
+        concerns = await asyncio.wait_for(read(), timeout=HEARTBEAT_ATTENTION_TIMEOUT_SECONDS)
+    except Exception:
+        logger.warning("Heartbeat: attention list unreadable (pinging success)", exc_info=True)
+        concerns = []
     try:
         async with httpx.AsyncClient(timeout=10) as client:
-            await client.get(url)
+            if concerns:
+                body = "\n".join(item.line() for item in concerns)
+                parts = urlsplit(url)
+                fail = parts._replace(path=parts.path.rstrip("/") + "/fail").geturl()
+                await client.post(fail, content=body.encode())
+            else:
+                await client.get(url)
     except Exception:  # noqa: BLE001 — fail-open: a dead monitor must not disturb the app
         logger.warning("Heartbeat ping failed (non-fatal)")
 
@@ -801,7 +862,7 @@ def _start_scheduler_jobs() -> None:
 
     reset_state()
     jobs: list[str] = []
-    _scheduler = AsyncIOScheduler()
+    _scheduler = demo_sleep.QuietScheduler()
     # ⚠️ EVERY CREDENTIAL-DRIVEN JOB BELOW IS REGISTERED UNCONDITIONALLY, and each no-ops on a
     # tick where its credential is missing. They used to be gated here, at boot, off `settings`
     # — which is exactly why none of these integrations could be connected from a browser: the
@@ -1016,8 +1077,9 @@ def _start_scheduler_jobs() -> None:
         next_run_time=datetime.now(UTC) + timedelta(seconds=90),
     )
     jobs.append(f"object footprints ({FOOTPRINT_TICK_SECONDS}s, idle once every object is asked)")
-    # DEMO daily hard-reset. Prefer a crontab (Europe/Zurich local midnight) so the demo persists
-    # edits during the day and only resets nightly; fall back to the legacy fixed-interval job.
+    # DEMO timed reset, on top of the reset on every boot (demo_sleep · reset_on_boot). Prefer a
+    # crontab (Europe/Zurich, `0 0,12 * * *` on the demo) over the legacy fixed interval. It runs
+    # only while somebody uses the demo – a sleeping demo resets when it next wakes.
     if settings.demo_reset_cron:
         _scheduler.add_job(
             _demo_reset,
@@ -1081,7 +1143,7 @@ def _start_process_jobs() -> None:
         logger.info("Weather layer disabled (WEATHER_LAYER_ENABLED=false)")
         return
     now = datetime.now(UTC)
-    _process_scheduler = AsyncIOScheduler()
+    _process_scheduler = demo_sleep.QuietScheduler()
     _process_scheduler.add_job(
         _weather_radar_round,
         # :01:30, :06:30, … – 90 s after each 5-minute slot (MeteoSwiss publishes ~1 min after it)
@@ -1152,7 +1214,7 @@ async def _release_scheduler_lock() -> None:
             {"lock_id": SCHEDULER_ADVISORY_LOCK_ID},
         )
         await conn.commit()
-    except Exception:  # noqa: BLE001 — cleanup must tolerate any broken-driver failure
+    except Exception:  # cleanup must tolerate any broken-driver failure
         # A dead connection has already caused PostgreSQL to release its session locks.
         logger.warning("Scheduler leadership connection was lost during release", exc_info=True)
     finally:
@@ -1163,10 +1225,15 @@ async def _leadership_loop() -> None:
     """Monitor the held connection or promote this standby when the lock becomes free."""
     global _scheduler_leader_connection
     while True:
+        if demo_sleep.idle():
+            # The probe and the election are database traffic, and the idle demo must make
+            # none. A connection that died meanwhile is found on the first probe after use.
+            await asyncio.sleep(SCHEDULER_LEADERSHIP_RETRY_SECONDS)
+            continue
         if _scheduler_leader_connection is None:
             try:
                 _scheduler_leader_connection = await _acquire_scheduler_lock()
-            except Exception:  # noqa: BLE001 — election is retried; app serving must continue
+            except Exception:  # election is retried; app serving must continue
                 logger.warning("Scheduler leadership election failed; retrying", exc_info=True)
             if _scheduler_leader_connection is not None:
                 _start_scheduler_jobs()
@@ -1195,7 +1262,7 @@ async def start_scheduler(app: FastAPI) -> None:
     # every process, before (and whatever the outcome of) the election — see _start_process_jobs
     try:
         _start_process_jobs()
-    except Exception:  # noqa: BLE001 — the weather layer must never keep the app from starting
+    except Exception:  # the weather layer must never keep the app from starting
         logger.warning("Weather layer jobs failed to start", exc_info=True)
 
     # Tests and the reloadable dev server run jobs in-process directly. Leadership is a
@@ -1207,7 +1274,7 @@ async def start_scheduler(app: FastAPI) -> None:
 
     try:
         _scheduler_leader_connection = await _acquire_scheduler_lock()
-    except Exception:  # noqa: BLE001 — election is retried; app serving must continue
+    except Exception:  # election is retried; app serving must continue
         logger.warning("Initial scheduler leadership election failed; entering standby", exc_info=True)
     if _scheduler_leader_connection is not None:
         _start_scheduler_jobs()

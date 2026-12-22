@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../lib/icons'
+import { useEscapeMode } from '../lib/overlays/layer'
 import { fillTemplate, fmtElapsedHM, fmtSpanShort, formatTime } from '../lib/format'
 import { appConfig } from '../config/appConfig'
 import { Segmented } from './Segmented'
@@ -26,8 +27,9 @@ interface Props {
   incidentId: string
   /** incident start (ISO) — slider domain start */
   startedAt: string
-  /** reconstructed workspace at the playhead → App renders this instead of live `doc` */
-  onState: (ws: Saved | null) => void
+  /** reconstructed workspace at the playhead → App renders this instead of live `doc`; `at` is
+   *  the instant it was folded for (the replayed Trupps board counts its clocks against it) */
+  onState: (ws: Saved | null, at: number) => void
   /** interpolated vehicle positions at the playhead (empty when no samples) */
   onVehicles: (v: VehicleAt[]) => void
   /** leave replay → back to live */
@@ -82,6 +84,10 @@ const startMsOf = (iso: string) => { const n = Date.parse(iso); return Number.is
 
 export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, running = false, onShowEntry, onPlayhead, seekRef, journal = [] }: Props) {
   const rp = appConfig.copy.replay
+  // Esc is «Zurück zu Live» (UX pattern sweep 29.11.2026): the Wiedergabe is a MODE on the surface
+  // (lib/overlays/layer · useEscapeMode) – after whatever opened over it, before the surface's own
+  // ladder (lib/hotkeyRoute); the native back leaves it alone
+  useEscapeMode(true, onExit)
   const [bundle, setBundle] = useState<ReplayBundle | null>(null)
   const [loadError, setLoadError] = useState(false)
   // where the playhead opens (below) already before the bundle loads — otherwise it visibly
@@ -186,11 +192,12 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   }, [jrMoments, pieces, trackW, current])
 
   // Reconstruct + push state whenever the playhead (or bundle) changes. Folds locally —
-  // no per-frame server call; snapshots are memoised inside the bundle.
+  // no per-frame server call: an anchor snapshot serves its whole interval (lib/replay ·
+  // loadSnapshotAt), and a superseded frame's answer is dropped (`alive`).
   useEffect(() => {
     if (!bundle) return
     let alive = true
-    void stateAt(bundle, tMs).then((ws) => { if (alive) onState(ws) })
+    void stateAt(bundle, tMs).then((ws) => { if (alive) onState(ws, tMs) })
     onVehicles(vehiclesAt(bundle.samples, tMs))
     return () => { alive = false }
   }, [bundle, tMs, onState, onVehicles])

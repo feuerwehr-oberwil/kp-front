@@ -1,15 +1,14 @@
 // Italian copy · the «Funktionen & Hilfe» overlay.
-// One slice of the `it` overlay, assembled in ../it.ts; the German base is ../de/help.ts.
+// The `it` overlay of the help part (../help.ts); the German base is ../de/help.ts.
 
-import type { Copy, Localizable } from '../index'
+import type { HelpCopy } from '../help'
+import type { Localizable } from '../index'
 
-export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
-  help: {
-    menu: 'Funzioni e aiuto',
+export const helpCopy: Localizable<HelpCopy> = {
+  helpText: {
     title: 'Cosa può fare KP Front?',
     contents: 'Indice',
     close: 'Chiudi',
-    introFallback: 'KP Front è la conduzione digitale della situazione e dell’intervento dei tuoi pompieri: carta della situazione tattica, piani degli oggetti, sorveglianza dell’autoprotezione e un diario condiviso – tutto in tempo reale su più dispositivi contemporaneamente.',
     sections: [
       {
         id: 'ueberblick', title: 'Panoramica', icon: 'info',
@@ -17,14 +16,25 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'intro' },
           { kind: 'sub', text: 'Le aree di lavoro (barra sinistra)', only: 'wide' },
           { kind: 'sub', text: 'Le aree di lavoro (barra in basso)', only: 'phone' },
-          { kind: 'list', items: [
+          { kind: 'list', only: 'wide', items: [
             '**Mappa** – la carta tattica con simboli, linee, superfici e i livelli delle condotte.',
-            '**Piani** – moduli e viste degli edifici di questo corpo come superfici di lavoro tattiche, piano per piano.',
+            '**Moduli** – i piani dell’oggetto di questo intervento, ogni modulo in un proprio campo con il suo nome (p. es. «Modulo 1», «Modulo 2/3»).',
+            '**Tafel** – la lavagna vuota per gli schizzi e le pagine modulo del corpo, anche senza piano dell’oggetto.',
+            '**Edificio** – prima la scelta dell’edificio sulla mappa, poi la sua pila di piani.',
             '**Checklist** – checklist d’intervento eseguibili.',
             '**Squadre** – sorveglianza delle squadre impiegate con tempo e pressione, con e senza autoprotezione.',
             '**Presenza** – chi è in intervento, con orari e osservazione; anche ospiti che non sono nell’elenco del personale.',
             '**Materiale** – ciò che è stato impiegato, dal catalogo o registrato liberamente.',
-            '**Rapporto** – il rapporto d’intervento: un modulo precompilato, completato lungo tutto l’intervento e stampato alla fine.',
+            '**Rapporto** – il rapporto d’intervento: un modulo precompilato, completato lungo tutto l’intervento – creato in PDF o stampato.',
+          ] },
+          { kind: 'list', only: 'phone', items: [
+            '**Mappa** – la carta tattica con simboli, linee, superfici e i livelli delle condotte.',
+            '**Piani** – la Tafel, i moduli dell’oggetto di questo intervento e l’edificio con i suoi piani.',
+            '**Checklist** – checklist d’intervento eseguibili.',
+            '**Squadre** – sorveglianza delle squadre impiegate con tempo e pressione, con e senza autoprotezione.',
+            '**Presenza** (tramite **Rapporto**) – chi è in intervento, con orari e osservazione; anche ospiti che non sono nell’elenco del personale.',
+            '**Materiale** (tramite **Rapporto**) – ciò che è stato impiegato, dal catalogo o registrato liberamente.',
+            '**Rapporto** – il rapporto d’intervento: un modulo precompilato, completato lungo tutto l’intervento – creato in PDF o stampato.',
           ] },
           { kind: 'note', text: 'Principio guida: utilizzabile alle 3 di notte, dopo sei mesi senza pratica. Riconoscere invece di ricordare, usabile con i guanti e offline.' },
         ],
@@ -85,13 +95,13 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'Tutto nel **Menu** in alto a sinistra – nell’intervento porta il nome dell’intervento, su «Mappa & oggetti» il segno del corpo.' },
           { kind: 'list', items: [
-            'In cima l’intervento aperto: **Modifica** (i dati dell’intervento), **Chiudi** con il numero di ciò che è ancora aperto, e **Condividi**.',
-            'Sotto, gli altri interventi in corso – toccarne uno per passarci. Se ne sono in corso diversi, l’intervento in alto mostra un **+N**.',
+            'In cima l’intervento aperto: **Modifica** (i dati dell’intervento), **Condividi**, **Presentare** e **Chiudi** – il suo numero conta i dati obbligatori che mancano ancora nel rapporto.',
+            'Sotto, gli altri interventi in corso – toccarne uno per passarci. Se ne sono in corso diversi, l’intervento in alto su «Mappa & oggetti» mostra un **+N**; durante un intervento il pulsante del menu porta un punto rosso quando è in corso un altro intervento reale, attende un nuovo allarme o un altro intervento ha un allarme di autoprotezione.',
             '**Nuovo allarme** – un allarme arrivato che non è ancora un intervento: **Apri** lo apre. La **✕** nasconde solo il messaggio su questo dispositivo; sotto **Interventi** resta elencato con la campana finché qualcuno non lo apre. Un **Allarme aggiornato** nascosto torna con **Mostra** nel menu dell’intervento.',
             '**Apri intervento** – un intervento a mano, senza allarme. La prima domanda è **Reale | Esercitazione**, poi luogo (oggetto, indirizzo o sulla carta) e parola chiave. Ciò che è stato digitato a metà resta, anche se l’app si ricarica.',
             '**Tutti gli interventi** – anche quelli chiusi: toccarne uno lo apre in lettura, **Riapri** per completarlo.',
             '**Lascia l’intervento** – torna alla mappa; l’intervento continua.',
-            '**Chiudi intervento** chiude l’intervento in corso – lo stesso dialogo del rapporto, con lo stesso elenco di ciò che resta aperto. Senza PDF né stampa conclusa, in cima sta **Rapporto non ancora creato** – di nuovo anche se poi il rapporto viene modificato; **Chiudere comunque** resta possibile.',
+            '**Chiudi** chiude l’intervento in corso – lo stesso dialogo del rapporto, con lo stesso elenco di ciò che resta aperto. Senza PDF né stampa conclusa, vi sta **Rapporto non ancora creato**; con un rapporto creato prima di un’aggiunta, **Rapporto delle … – prima dell’aggiunta**. **Chiudere comunque** resta possibile.',
           ] },
           { kind: 'sub', text: 'Esercitazione' },
           { kind: 'list', items: [
@@ -159,11 +169,11 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'list', items: [
             'I numeri aprono il modulo di piano con quel numero – quali esistono dipende dai moduli di questo corpo: [[1]] modulo 1, [[2]] o [[3]] il modulo «2/3», [[4]] modulo 4 …',
             '[[K]] Mappa · [[C]] Checklist · [[A]] Squadre (A come Atemschutz) · [[P]] Presenza · [[M]] Materiale · [[R]] Rapporto – ogni volta la prima lettera del nome tedesco dell’area (Presenza: P come Personal).',
-            '[[⌘]] [[[]] / [[⌘]] [[]]] scorre tutte le aree una alla volta (anche Dintorni ed Edificio, che non hanno numero).',
+            '[[⌘]] [[[]] / [[⌘]] [[]]] scorre tutte le aree una alla volta (anche Tafel ed Edificio, che non hanno numero).',
           ] },
           { kind: 'sub', text: 'Strumenti (uguali su mappa e piano)' },
           { kind: 'list', items: [
-            '[[V]] Selezione · [[W]] Multiplo · [[S]] Simbolo · [[L]] Linea · [[F]] Superficie · [[U]] Perimetro di sicurezza · [[N]] Nota · [[T]] Squadra · [[D]] Misura.',
+            '[[V]] Selezione · [[W]] Multiplo · [[S]] Simbolo · [[L]] Linea · [[F]] Superficie · [[U]] Perimetro · [[N]] Nota · [[T]] Squadra · [[D]] Misura.',
           ] },
           { kind: 'sub', text: 'Modifica' },
           { kind: 'list', items: [
@@ -190,7 +200,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'lead', text: 'La carta tattica sopra lo sfondo cartografico reale (area d’intervento e dintorni).' },
           { kind: 'list', items: [
             '**Mappa di base** (in cima al pannello Livelli) cambia lo sfondo: Carto, OpenStreetMap o satellite.',
-            '**Viste** – la bussola (in basso a destra, sul telefono nella barra degli strumenti accanto a Livelli) – offre **Verso nord**, **Adatta**, **La mia posizione**, **Rileva coordinate** e le viste salvate; con il mouse ci sono accanto **−** e **+**. Durante il rilevamento, toccare la carta per fissare un punto (LV95 + WGS84).',
+            '**Viste** – la bussola (in basso a destra, sul telefono nella barra degli strumenti accanto a Livelli) – offre **Verso nord** (solo se la carta è ruotata), **Adatta**, **La mia posizione**, **Rileva coordinate** e le viste salvate; con il mouse ci sono accanto **−** e **+**. Durante il rilevamento, toccare la carta per fissare un punto (LV95 + WGS84).',
             '**Meteo** sta in continuo nella barra dell’intervento: temperatura, una freccia nella direzione verso cui tira il vento, e la sua forza – la direzione di propagazione a colpo d’occhio. Un tocco mostra raffiche e direzione in gradi.',
             '**Veicoli** appaiono in tempo reale via GPS (nome + orientamento), la propria posizione come punto blu fisso.',
             '**Info edificio** in basso a sinistra indica i pericoli dell’edificio sul luogo d’intervento (⚠ gas · PV) – il numero accanto conta le misure immediate – e apre la sua scheda: pericoli, **Misure immediate** e osservazioni in alto, sotto i dati del registro. La prima volta che questo dispositivo apre l’intervento, la scheda si apre da sola perché venga letta – la carta resta utilizzabile. ✕ la chiude; poi la riapre il chip. Un altro luogo d’intervento o oggetto con contenuto la mostra di nuovo.',
@@ -202,7 +212,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'Tramite **Livelli** mostri i dati delle condotte e dei pericoli – ordinati per tipo.' },
           { kind: 'list', items: [
-            '**Inhalte** – Taktische Zeichen, Fahrzeuge, Fahrzeugspuren, Personen (live), Skizzen & Notizen: i contenuti dell’intervento. Se uno di essi è nascosto, il pulsante **Livelli** porta un punto.',
+            '**Inhalte** – Taktische Zeichen, Fahrzeuge, Fahrzeugspuren, Personen (live), Skizzen & Notizen: i contenuti dell’intervento. Se Taktische Zeichen, Fahrzeuge o Skizzen & Notizen sono nascosti, il pulsante **Livelli** porta un punto.',
             '**Corpo** – costruzioni sotterranee (autorimesse, rifugi, gallerie) dalla misurazione ufficiale, tratteggiate dallo zoom strada; visibili per impostazione predefinita.',
             'Quali livelli esistono dipende dai geodati di questo corpo – nulla è incluso di serie. Di solito:',
             '**Acque reflue** – acque nere/miste, acque chiare/meteoriche, pozzetti / caditoie.',
@@ -222,8 +232,8 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'Gli strumenti della mappa – sul piano gli stessi.' },
           { kind: 'list', items: [
-            '**Simbolo** – il segno tattico (FKS/VKF). Selezione rapida dei segni più comuni o ricerca in tutta la libreria. Tocca per posizionare; con «Posiziona più» ne metti più di seguito.',
-            '**Forme** – nella stessa finestra, dopo i pericoli: **Freccia**, **Rettangolo** e **Rotazione** (con vettore Eli o TLF), per tutto ciò che non ha un segno tattico. La maniglia ruota; sul rettangolo maniglie proprie tirano larghezza e altezza, sulla freccia l’estremità fissa distanza e direzione. Sulla freccia, **Barra di arresto** aggiunge la barra di traverso alla punta – il limite di propagazione: fin qui, e lì fermato.',
+            '**Simbolo** – il segno convenzionale (FKS/VKF). Selezione rapida dei segni più comuni o ricerca in tutta la libreria. Tocca per posizionare; con «Posiziona più» ne metti più di seguito.',
+            '**Forme** – nella stessa finestra, dopo i pericoli: **Freccia**, **Rettangolo** e **Rotazione** (con vettore Eli o TLF), per tutto ciò che non ha un segno convenzionale. La maniglia ruota; sul rettangolo maniglie proprie tirano larghezza e altezza, sulla freccia l’estremità fissa distanza e direzione. Sulla freccia, **Barra di arresto** aggiunge la barra di traverso alla punta – il limite di propagazione: fin qui, e lì fermato.',
             '**Selezione** – tocca gli oggetti, spostali, modificali nell’editor.',
             '**Multiplo** – tocca di nuovo **Selezione** mentre è attiva: il pulsante passa a Multiplo (simbolo e parola) e trascinando un riquadro selezioni più simboli/disegni in una volta. Un ulteriore tocco riporta a Selezione.',
             '**Linea** – trascina (**Mano libera**) o tocca i punti (**Punti**, ✓ Fatto). Nell’editor prima l’**Estremità** – freccia, freccia con stop (limite di propagazione), Teilstück (la condotta si divide) –, sotto il **Tipo di linea**: continua, tratteggiata, linea d’arresto, zona di sgancio. **Inverti il senso** porta l’estremità all’altro capo senza spostare la linea.',
@@ -272,7 +282,8 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'list', items: [
             '**Pompa 1: pressione in entrata sotto 2 bar** – una pompa messa a mano sta troppo lontano; avvicinarla alla fonte o **Tutte le pompe automatiche**. **Nessuna pressione**: lì non arriva più acqua.',
             '**Più del solito** – moltissime pompe; accanto, quante ne servirebbero con un altro Ø del tubo.',
-            '**Calcolato senza profilo altimetrico** (offline, fuori dalla Svizzera) e **fuori dalla tabella AGV** – i numeri sono stimati.',
+            '**Calcolato senza profilo altimetrico** – una condotta ottiene il suo profilo altimetrico online da swisstopo appena le sue **Dimensioni** sono aperte o disegna le sue pompe, e il dispositivo lo conserva fino a 30 giorni. Un tracciato mai caricato online – disegnato o spostato offline, per esempio – o fuori dalla Svizzera non ne ha: il trasporto d’acqua viene allora calcolato senza pendenza, e i numeri sono stimati.',
+            '**Fuori dalla tabella AGV** – la portata per tubo supera la tabella; anche qui i numeri sono stimati.',
             'Un avviso di pompa viene annotato una volta nel **Diario** quando compare, e così arriva nel rapporto.',
           ] },
         ],
@@ -287,7 +298,8 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             '**Piani** dell’edificio come pila: con i pulsanti **PS/PI** sul piano aggiungi un piano sopra/sotto.',
             '**Adatta** e la freccia del nord nella barra di visualizzazione, come sulla mappa.',
             '**Squadre** come marcatori colorati; le **Tracce** di una squadra mostrano il suo percorso: **Segna** sul suo marcatore aggiunge il punto successivo, **Altro** le mostra o nasconde. I chip delle squadre «fuori» vengono attenuati/barrati.',
-            '**Scala** – sotto **Misura** scegliere «Scala» (o calibrare dalla riga **Scala** dietro il chip dell’oggetto), i passi compaiono in basso da soli: toccare le due estremità della barra di scala stampata, poi inserire la lunghezza reale; **Annulla** la interrompe. Da lì linee, superfici e **Misura** indicano metri veri. Su un piano senza scala **Misura** comincia da lì – il campo resta vuoto finché non si digita una lunghezza, poi **Distanza** misura, e **Annulla** ritira una calibrazione sbagliata.',
+            '**Pagine foto** – sulla **Tafel**, sotto **+ Pagina** scegliere **Scatta foto**, **Foto dalla libreria** o **Foto dal diario**, es. per il piano di fuga nella tromba delle scale. Tutti gli strumenti del piano e i chip delle squadre funzionano anche lì. Il rapporto stampa la pagina con il suo disegno finché **Foto** è spuntato sotto **Altre opzioni di stampa**. Sotto **+ Pagina**, **Rimuovi pagina** rimuove la pagina foto aperta, ↶ la riporta con il suo disegno.',
+            '**Scala** – sotto **Misura** scegliere «Scala» (o calibrare dalla riga **Scala** dietro il chip dell’oggetto), i passi compaiono in basso da soli: toccare le due estremità della barra di scala stampata, poi inserire la lunghezza reale; **Annulla** la interrompe. Da lì linee, superfici e **Misura** indicano metri veri. Su un piano senza scala **Misura** comincia da lì – il campo resta vuoto finché non si digita una lunghezza, poi **Distanza** misura, e **Annulla** ritira una calibrazione sbagliata. Su una pagina **Foto** della **Tafel**, toccare i due estremi di una distanza nota, es. la larghezza di una porta – ogni foto ha la propria scala.',
             'Un foglio **collegato** alla mappa misura già da sé – così come la pila dei piani dell’edificio, che conosce la propria dimensione dalla pianta. Lì la riga **Scala** dietro il chip dell’oggetto dice da dove viene. A mano si calibra solo ciò che non è collegato.',
             '**Una nota veloce a mano?** Il piano è la superficie da schizzo: disegna liberamente, barra, scarabocchia. La mappa resta strutturata (simboli, linee, note), così rapporto e diario restano puliti.',
           ] },
@@ -295,12 +307,12 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'list', items: [
             '**Collega alla mappa** (dietro il chip dell’oggetto) posa questo foglio sulla mappa: il piano cede metà della superficie, accanto sta la mappa. Sul telefono non c’è spazio per entrambe – lì la barra in basso passa tra **Mappa** e il piano, si porta il punto sotto il mirino e si tocca **+**; la lente in basso a sinistra mostra su cosa sta, e lo stato **0/2** apre i passi. Posare lo stesso punto su entrambe le superfici – uno spigolo di casa, un idrante, un incrocio. **L’ordine non conta**: le metà posate trovano da sé la loro controparte, e si può passare da una superficie all’altra a piacere. Due punti bastano per posare il foglio.',
             'Il **semaforo** nella barra dice in ogni momento a che punto si è: due punti risolvono in modo esatto e sono quindi **non verificati** – solo il terzo misura lo scarto («4 punti · ⌀ 1.2 m»). **Verifica la sovrapposizione** posa il foglio sulla mappa per un controllo a vista.',
-            '**Trascinare** una croce posata la sposta, **toccarla** apre **Sposta**, **Rimuovi punto** o **Mantieni**. Un tocco su **collegato** apre la **Precisione** con coppie e scarto; **Copia** copia i punti su un altro modulo dello stesso oggetto, **Rimuovi** li toglie (con richiesta di conferma). **Chiudi** non scarta nulla – ciò che è posato è già salvato.',
+            '**Trascinare** una croce posata la sposta, **toccarla** apre **Sposta**, **Rimuovi punto** o **Mantieni**. Un tocco su **collegato** apre la **Precisione** con coppie e scarto; **Copia** copia i punti su un altro modulo dello stesso oggetto, **Rimuovi** li toglie (con richiesta di conferma solo su un piano della caserma; altrimenti ↶). **Chiudi** non scarta nulla – ciò che è posato è già salvato.',
             'Da lì **entrambe le superfici mostrano gli stessi oggetti** – non una copia, lo stesso oggetto: toccarlo mostra i dati, trascinarlo lo sposta, vertici e maniglie sono gli stessi da entrambe le parti.',
             'Dove un oggetto **sta** lo decide l’ultima mano che lo ha posato: trascinato su un foglio, sta sul foglio – e si sposta con esso quando il collegamento viene corretto. Trascinato sulla mappa, sta a terra. Un collegamento corretto riposiziona tutto ciò che sta sul foglio – una riga nel diario, che un ↶ annulla. **Forma del foglio misurata** è lo stesso riposizionamento senza alcun gesto: l’app ha misurato il foglio aperto e risolto il collegamento nella forma giusta. **Rimuovere** il collegamento non perde nulla: foglio e mappa mantengono entrambi ciò che mostrano.',
             'Nei **Livelli** ogni foglio collegato riceve una riga propria («Piano (Modulo 2)»): il foglio stesso, come immagine sotto la mappa. Gli oggetti posati su di esso non hanno più bisogno di una riga propria – appartengono al livello su cui sono stati posati.',
           ] },
-          { kind: 'note', text: '**Edificio** è UNA casella nella barra delle aree: finché non ne è scelto nessuno (simbolo del contorno), mostra i contorni degli edifici in tempo reale da OpenStreetMap – toccare un edificio, adottarlo, e la casella diventa la pila dei piani. Se l’intervento ha un luogo, l’edificio lì è già segnato – basta verificare e adottare. In basso a sinistra «Scegli un altro edificio» riporta alla scelta. Il **Modulo 6** (piani dei piani) è di norma un semplice visualizzatore da sfogliare/ingrandire – si annota sulla pila dei piani dell’edificio, non sul PDF del modulo 6. Se un modulo è un visualizzatore lo dice la configurazione dei moduli di questo corpo.' },
+          { kind: 'note', text: '**Edificio** è UNA casella nella barra delle aree: finché non ne è scelto nessuno (simbolo del contorno), mostra i contorni degli edifici in tempo reale da OpenStreetMap – toccare un edificio, adottarlo, e la casella diventa la pila dei piani. Se l’intervento ha un luogo, l’edificio lì è già segnato – basta verificare e adottare. Dove l’account può scegliere edifici, il chip dell’edificio in basso a sinistra riporta poi alla scelta attraverso «Piano · …» e la sua prima riga, **scegli un altro edificio**. Il **Modulo 6** (piani dei piani) è di norma un semplice visualizzatore da sfogliare/ingrandire – si annota sulla pila dei piani dell’edificio, non sul PDF del modulo 6. Se un modulo è un visualizzatore lo dice la configurazione dei moduli di questo corpo.' },
           { kind: 'note', text: '**Da che parte è girato l’edificio?** Un tocco sulla **Freccia nord** della pila dei piani (nella barra di visualizzazione) apre la finestrella «Ruota l’edificio»: un cursore **Rotazione** con anteprima, più **Nord in alto** e **Ruota sull’asse maggiore** con un tocco ciascuno. Il contorno gira con essa, le marcature restano dove stanno sull’edificio – e le pagine dei piani stampate mostrano l’angolo impostato.' },
         ],
       },
@@ -310,10 +322,10 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'lead', text: 'Sorveglianza senza lacune di ogni squadra ARA secondo FKS – il segnale di sicurezza è il **tempo dall’ultimo contatto radio**, non un tempo residuo stimato.' },
           { kind: 'sub', text: 'Annunciare una squadra' },
           { kind: 'list', items: [
-            '**Chi entra**: tre posti, quello in alto è il **CS** – toccare l’intera riga designa qualcuno capogruppo, la **✕** lo toglie. Una squadra più grande aggiunge semplicemente altre righe.',
-            'La **ricerca persona** trova tutto il personale, non solo i presenti; accanto a ogni nome sta ciò che lo sconsiglia (non presente, rimessa, già in una squadra). **(+)** registra un ospite (pompieri vicini) – che finisce nello stesso momento nella presenza e lì vale come la stessa persona.',
+            'Sotto **Squadra**, ogni persona si aggiunge con **Cerca persona …**. Un tocco su un nome nella squadra lo designa capogruppo (**CS**), la **✕** accanto lo toglie dalla squadra.',
+            'La ricerca trova tutto il personale, non solo i presenti; accanto a ogni nome sta ciò che lo sconsiglia (non presente, rimessa, già in una squadra). Per un ospite (pompieri vicini), digitare il nome e scegliere **Aggiungi «…» come ospite** – al salvataggio finisce anche nella presenza e lì vale come la stessa persona.',
             'La **Pressione d’ingresso** (bar) e il **Canale radio** stanno di fianco.',
-            'Sotto il **Compito**: tipo (con autoprotettore Salvare, Spegnere, Perlustrare, Mettere in sicurezza, Ricognizione, Altro; senza autoprotettore Traffico, Sanitario, Approvvigionamento idrico, Mettere in sicurezza, Messa a disposizione, Altro), **Obiettivo / luogo** in chiaro, **Linea n.** (le linee già disegnate sono proposte di fianco) e il **Colore** su mappa e piano.',
+            'Sotto il **Compito**: tipo (con autoprotettore Salvare, Spegnere, Perlustrare, Mettere in sicurezza, Ricognizione, Altro; senza autoprotettore Traffico, Sanitario, Approvvigionamento idrico, Mettere in sicurezza, Messa a disposizione, Altro), **Obiettivo** in chiaro e **Condotta** (le condotte già disegnate come scelta rapida, **N. …** per una non ancora disegnata). Il colore su mappa e piano non si sceglie: viene dal compito, altrimenti è il prossimo libero.',
             'Il compito non trattiene nessuno: **Annuncia squadra** funziona anche senza. La scheda riporta allora **«Incarico aperto»**, e toccandolo si apre il modulo.',
             'Quanto digitato resta se la finestra si chiude con **✕** o con un clic di fianco – solo **Annulla** lo scarta.',
           ] },
@@ -326,10 +338,10 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             'Le squadre fuori stanno in grigio sotto **Fuori**. Nell’ordine «Come posate» mantengono invece il loro posto.',
             'Una **squadra rimossa** sparisce solo dalla sorveglianza: sul rapporto resta, con tutto ciò che è stato misurato, e come **«Rimosso»**. Con **Squadre rimosse** nell’intestazione torna indietro – l’avviso «Annulla» è la porta veloce, non l’unica.',
             '**Diario** per squadra (espandibile) mostra ogni contatto con ora e pressione.',
-            'Il **⋯** in fondo alla scheda: **Modifica** adatta compito / obiettivo o squadra durante l’intervento, **Posiziona** mette la squadra sulla mappa o sul piano (poi **Mostra sul piano**), inoltre linea, ordinamento e **Rimuovi**.',
+            'Il **⋯ Altro** in fondo alla scheda: **Modifica** adatta compito / obiettivo o squadra durante l’intervento, **Posiziona** mette la squadra sulla mappa o su un piano (poi **Mostra sulla carta** o **Mostra sul piano** porta al suo marcatore), inoltre linea, ordinamento e **Rimuovi**.',
             'Chi è in una squadra non si può congedare nella **Presenza** – toccando la riga si salta invece alla scheda di quella squadra, evidenziata per un momento.',
             'Le squadre in ritardo salgono in alto e in cima appare un contatore. La **campanella** silenzia l’allarme per dispositivo – suono **e** notifica, e solo fino alla fine di questo intervento. Se è rossa, il browser non ha sbloccato l’audio: toccarla. La sorveglianza stessa non è mai muta. Tutto finisce nel diario.',
-            '**Condividi squadre** (il QR accanto alla campanella) porta le squadre anche su un altro dispositivo – vedi «Condividere e presentare».',
+            '**Condividi squadre** (il QR accanto alla campanella, o in alto sotto **Altro** quando manca spazio) porta le squadre anche su un altro dispositivo – vedi «Condividere e presentare».',
           ] },
           { kind: 'sub', text: 'Emergenza autoprotezione' },
           { kind: 'list', items: [
@@ -402,12 +414,12 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'Un diario condiviso e continuo su mappa e piano – il decorso dell’intervento.' },
           { kind: 'list', items: [
-            '**Voce**: un tocco breve apre l’immissione testo. **Tenere premuto** apre due campi – **Nota vocale** e **Foto** – che restano finché non se ne tocca uno; il pulsante stesso diventa una **✕** e annulla. Nella voce stessa registrazione, file e foto allegano qualcosa; quando lo spazio è poco (di solito con la tastiera aperta) stanno insieme sotto la **graffetta**.',
-            'Da **due lettere** in poi vengono proposti nomi – personale, materiale, organizzazioni partner, veicoli e gruppi d’allarme, più i posti **CI** e **Sost. CI**. Toccandone uno si inserisce il nome intero; nel diario e sul rapporto stampato è evidenziato. Chi scrive il posto ottiene anche il nome («CI (Widmer Céline)»), chi scrive il nome ottiene il posto. Non c’è un campo «da» separato: la frase dice già chi ha segnalato.',
+            '**Voce**: un tocco breve apre l’immissione testo. **Tenere premuto** apre due campi – **Registra** e **Foto** – che restano finché non se ne tocca uno; il pulsante stesso diventa una **✕** e annulla. Nella voce stessa la **graffetta** allega qualcosa: **Registra**, **Allega file** e **Foto**.',
+            'Da **una lettera** in poi vengono proposti nomi – personale, materiale, organizzazioni partner, veicoli e gruppi d’allarme, più i posti **CI** e **Sost. CI**. Toccandone uno si inserisce il nome intero; nel diario e sul rapporto stampato è evidenziato. Chi scrive il posto ottiene anche il nome («CI (Widmer Céline)»), chi scrive il nome ottiene il posto. Non c’è un campo «da» separato: la frase dice già chi ha segnalato.',
             'Appena la frase termina con un nome, accanto compaiono **→** e **←** come proposta: un tocco scrive la freccia, e «CI → sanità: paziente stabile» si legge come il protocollo radio che il diario è. Sulla carta diventa «->».',
             'Finché il campo è **vuoto**, sono pronti i chip iniziali: prima **CI →**, poi le formulazioni già scritte in questo intervento (altrimenti la lista del corpo). Restano finché non si digita davvero – un secondo chip si aggiunge al primo.',
             'Le azioni rilevanti (simbolo posato, disegno creato/rimosso …) finiscono automaticamente nel diario.',
-            '**Annulla/Ripristina** vale per mappa, piano, squadre – e per la **Presenza**: lì ritira l’ultimo tocco.',
+            '**Annulla/Ripristina** vale per tutto l’intervento – mappa, piano, squadre, materiale, checklist, rapporto – e per la **Presenza**: lì ritira l’ultimo tocco.',
             'Una voce del diario con un luogo, se toccata, riporta al punto sulla mappa o sul piano; foto e note vocali si aprono/riproducono direttamente nel diario.',
             'Un **errore di battitura** si può correggere: la **matita** nella riga sta su tutto ciò che qualcuno ha digitato di persona – non su ciò che l’app ha scritto su un’azione («Squadra 2 entrata»). La riga porta poi **Corretto HH:MM**; il testo originale resta nel verbale e nella catena di verifica.',
             '**Riproduzione** (▶ nel diario) riproduce mappa e piano a un momento precedente (cursore temporale; la modifica è bloccata). Nell’intervento in corso si apre su «Adesso», e **Riproduci** riparte dall’inizio; in quello chiuso si apre all’inizio. Sul telefono ▶ sta sul righello del tempo.',
@@ -415,13 +427,13 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           ] },
           { kind: 'sub', text: 'Pendenze' },
           { kind: 'list', items: [
-            'L’**anello** accanto a «Info · Ordine · Misura immediata» fa di una voce una **Pendenza**: resta aperta finché non è spuntata. Un tocco sull’anello apre la scelta – **Nuova pendenza**, **Pendenza urgente**, oppure una già aperta, a cui questa voce viene appesa come **Segnalazione**.',
+            'Il pulsante **Pendenza** accanto a «Info · Ordine · Misura immediata» fa di una voce una pendenza: resta aperta finché non è spuntata. Il suo menu: **Senza promemoria**, **Urgente** o **Nessuna pendenza** – e sotto **Segnalazione su** le pendenze già aperte, a cui questa voce viene appesa come **Segnalazione**.',
             'Le pendenze aperte stanno **in cima al diario**, le urgenti per prime, poi le più vecchie. L’ora dice **quando sono state impartite**; un tocco mostra invece l’età. L’anello a sinistra le spunta.',
             'Una pendenza raccoglie **Messaggi**: toccare la riga ne scrive uno – con tutto ciò che una voce sa fare, quindi anche come nota vocale o foto. Tutti i messaggi stanno sotto la loro pendenza, e nel diario ognuno porta l’inizio della pendenza come rimando; un tocco salta a essa.',
-            'Una pendenza di per sé **non ha scadenza** – sul luogo del sinistro nessuno si rifà vivo all’ora esatta. Chi ne vuole una tocca l’**orologio** accanto all’anello: **tra 5/10/15/30/60 min** o **Ora …** con giorno e ora – nella stessa scelta dell’ora che ovunque (rulli, o digitare l’ora), oggi o in uno dei prossimi giorni; un momento già passato non si può applicare. Un promemoria non è quindi più un tipo di riga a sé, ma una voce che in più si fa sentire da sola – con tipo, foto e nota vocale come ogni altra. Nell’elenco la scadenza sta come ora accanto alla riga.',
+            'Una pendenza di per sé **non ha scadenza** – sul luogo del sinistro nessuno si rifà vivo all’ora esatta. Chi ne vuole una la sceglie nello stesso menu sotto **Pendenza – ricorda tra**: **10 min**, **30 min**, **60 min** o **Ora …** con giorno e ora – nella stessa scelta dell’ora che ovunque (rulli, o digitare l’ora), oggi o in uno dei prossimi giorni; un momento già passato non si può applicare. Un promemoria fa della voce anche una pendenza; su una **Segnalazione** imposta o sposta invece il promemoria della sua pendenza. Un promemoria non è quindi più un tipo di riga a sé, ma una voce che in più si fa sentire da sola – con tipo, foto e nota vocale come ogni altra. Nell’elenco la scadenza sta come ora accanto alla riga.',
             'Sul rapporto compaiono come **«Ordini / pendenze»** con Cosa, Chi, Impartito ed Evaso; quelle ancora aperte compaiono come **aperto**. La sezione si può deselezionare in **Altre opzioni di stampa** (il **▾** accanto al PDF). Sulla **lavagna** lo stesso elenco è la pagina «Ordini / pendenze» – spuntato da una parte è spuntato anche dall’altra.',
           ] },
-          { kind: 'note', text: '**Chi** non viene chiesto: lo nomina la frase. «Werkhof Oberwil fornisce materiale di sbarramento» basta – il nome evidenziato finisce come Chi sul rapporto.' },
+          { kind: 'note', text: 'La persona o il servizio responsabile viene riconosciuto dalla descrizione e inserito sotto **Chi**: il primo nome o link nel testo che l’app riconosce ed evidenzia. Con «Werkhof Oberwil fornisce materiale di sbarramento», per esempio, viene ripreso Werkhof Oberwil – purché sia registrato come organizzazione partner.' },
         ],
       },
       {
@@ -430,16 +442,16 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'lead', text: 'Il **Rapporto d’intervento** è un’area propria nella barra delle aree, dopo Materiale – un foglio di rilevamento precompilato, non un modulo da zero. Si completa lungo tutto l’intervento, non solo alla fine.' },
           { kind: 'list', items: [
             'Su schermi larghi due colonne: a sinistra il **modulo** da compilare (allarme, rapporto breve, orari, osservazioni, rapporto alla centrale), a destra il **confronto** da spuntare (presenze, materiale, organizzazioni partner, foto).',
-            'Sotto il titolo sta ciò che è stato rilevato – e un chip **Controlli** che conta ciò che è **ancora aperto** («4 aperti · 1 avviso»): orari, presenze, materiale, capo intervento, rapporto breve, rapporto alla centrale. Un tocco apre l’elenco. Nulla di tutto ciò blocca mai la stampa.',
+            'Sotto il titolo sta ciò che è stato rilevato – e un chip **Controlli** che conta ciò che è **ancora aperto** («4 aperti · 1 avviso»). Un tocco apre l’elenco di ciò che resta aperto tra: rapporto breve, capo intervento, persona di contatto, fine intervento, riscontro alla CO, presenze, materiale, divergenze. Nulla di tutto ciò blocca mai la stampa.',
             'Il **Ritaglio dello schizzo** sta come campo accanto al modulo: spostare, ingrandire, **Verticale/Orizzontale** e lo stato del kroki (**Kroki al**) – quale momento mostra l’immagine, con tacche dove è successo qualcosa. Si stampa esattamente ciò che è a schermo; non c’è un passaggio di conferma.',
             '**Rapporto d’intervento (PDF)** genera il rapporto finito – reso lato server, un solo pulsante. Il **▾** accanto, **Altre opzioni di stampa**, sceglie le sezioni – cosa finisce sulla carta (schizzo, piani, edificio, autoprotezione, presenze, materiale, diario d’intervento, ordini / pendenze, foto …) – e scarica gli allegati come ZIP. Il menu resta aperto mentre si spunta.',
             'Dove un corpo gestisce una **stampante di caserma**: **Stampa** mette il rapporto in coda lì. In coda non è stampato – finché il lavoro è in sospeso compare **Stampa in sospeso** sotto la testata del rapporto, con **Verifica** e **Annulla**. Il rapporto vale come creato solo quando la stampante annuncia «stampato».',
             'Se il corpo ha depositato moduli propri (Amministrazione › Rapporto), alla fine, sotto il ritaglio dello schizzo, compare **Moduli e link** – un elenco da spuntare. **Apri** richiama il modulo con parola chiave, luogo, data e capo intervento già compilati, per quanto il link lo preveda. La spunta si mette a mano: l’app non vede se un modulo è stato inviato.',
             'Se qualcosa non torna nel record – una catena di verifica interrotta, una nota vocale senza trascrizione, una foto ancora in coda – i **Controlli** lo contano come **avviso**; se tutto è in ordine, il chip non compare affatto.',
-            'Persona di contatto e rapporto alla centrale hanno a fine riga un **Non applicabile** – per il falso allarme o la perdita d’olio dove non esistono. È una risposta, non un salto: viene registrata e appare così nel rapporto.',
-            '**Chiudi intervento** chiude l’intervento e fissa la fine dell’intervento – nella testata del rapporto, appena c’è un PDF o una stampa, altrimenti nel menu (il dialogo nomina allora il rapporto mancante come punto aperto). Dopo, il rapporto si può solo leggere e firmare. Le foto e le note vocali non ancora sincronizzate vengono sincronizzate prima; se non è possibile (offline) **restano salvate su questo dispositivo** e vengono sincronizzate alla prossima apertura – la conferma dice quante.',
+            'Persona di contatto, responsabile e rapporto alla centrale hanno a fine riga un **Non applicabile** – per il falso allarme o la perdita d’olio dove non esistono. È una risposta, non un salto: viene registrata e appare così nel rapporto.',
+            '**Chiudere l’intervento** chiude l’intervento e fissa la fine dell’intervento – nella testata del rapporto quando tutti i dati obbligatori sono compilati e il rapporto è creato in PDF o stampato; altrimenti **Chiudi** nel menu, e il dialogo nomina ciò che manca ancora. Dopo, il rapporto si può solo leggere e firmare. Le foto e le note vocali non ancora sincronizzate vengono sincronizzate prima; se non è possibile (offline) **restano salvate su questo dispositivo** e vengono sincronizzate alla prossima apertura – la conferma dice quante.',
             '**Firme** (facoltative): capo intervento e comandante firmano con il dito – nell’intervento in corso come in quello chiuso. Se dopo cambia qualcosa nella parte firmata, la firma compare come **non valida**; un tocco firma di nuovo.',
-            '**Condividi** (in fondo al rapporto, e nel menu sotto **Condividi l’intervento**): un link a questo solo intervento, in sola lettura – di più in «Condividere e presentare».',
+            '**Condividi** (nel menu, o in fondo al rapporto – sul telefono sotto **Allegati**), poi **Crea link**: un link a questo solo intervento, in sola lettura – di più in «Condividere e presentare».',
           ] },
           { kind: 'note', text: 'Un intervento chiuso si può **riaprire** – le aggiunte successive compaiono nel diario e nel rapporto come **aggiunte**, e nulla va perso.' },
         ],
@@ -447,7 +459,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
       {
         id: 'links', title: 'Condividere e presentare', icon: 'link',
         blocks: [
-          { kind: 'lead', text: '**Condividi l’intervento** (nel menu dell’intervento aperto, e nel rapporto) dà un link come codice QR e come indirizzo. **Revoca link** lo rende subito non valido.' },
+          { kind: 'lead', text: '**Condividi** nel menu di un intervento aperto, o la sezione **Condividi** del rapporto (sul telefono sotto **Allegati**), apre la condivisione: dove appare la scelta, scegliere **Intervento · leggere**; **Crea link** dà il codice QR e l’indirizzo. **Revoca link** lo rende non valido dopo una conferma.' },
           { kind: 'list', items: [
             '**Intervento · leggere** – mappa, piani, diario, foto, orari. Nessun login, nulla è modificabile. Per la centrale, il CI e i corpi vicini durante l’intervento, per il comune e i corpi vicini dopo: resta valido oltre la chiusura.',
             '**Squadre · operare** – solo le squadre di questo intervento, da portare su un proprio dispositivo (nelle squadre: **Condividi squadre**). Ciò che vi si registra finisce nel rapporto. Vale fino alla chiusura.',
@@ -480,7 +492,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'list', items: [
             'Le modifiche vengono sincronizzate automaticamente; l’indicatore in alto mostra lo stato.',
             'La modifica simultanea viene unita per oggetto (vince la modifica più recente).',
-            '**Sola lettura**: gli osservatori vedono la mappa in tempo reale, senza gli strumenti tattici.',
+            '**Solo visualizzazione**: gli osservatori vedono la mappa in tempo reale, senza gli strumenti tattici.',
           ] },
           { kind: 'sub', text: 'Offline' },
           { kind: 'list', items: [
@@ -515,7 +527,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           ] },
           { kind: 'sub', text: 'Barre con etichette' },
           { kind: 'list', items: [
-            'Nelle **Impostazioni** ([[⌘]] [[,]]) sotto «Etichette delle barre»: **Attivo** scrive sotto ogni simbolo la sua parola – nella barra sinistra e destra, nella barra dello strumento scelto (per la linea «Mano libera» · «Punti» · «Annulla») e nella barra di visualizzazione in basso a destra, nell’intervento come su «Mappa & oggetti». **Nessuna** lascia ovunque solo i simboli. Per chi non conosce ancora i simboli a memoria – le barre diventano un po’ più larghe, e nell’intervento «Espandi» non serve più. Sul **Telefono** è su **Attivo** fin dall’inizio.',
+            'Nelle **Impostazioni** ([[⌘]] [[,]]) sotto «Etichette delle barre»: **Attivo** scrive sotto ogni simbolo la sua parola – nella barra sinistra e destra, nella barra dello strumento scelto (per la linea «Mano libera» · «Punti» · «Annulla») e nella barra di visualizzazione in basso a destra, nell’intervento come su «Mappa & oggetti». **Nessuna** lascia ovunque solo i simboli – anche sui pulsanti della barra in alto («Annulla», «Ripristina», «Diario», «Voce») e sui pulsanti fluttuanti al bordo della mappa («Info edificio», «Misurazioni»). «Diario», «Info edificio» e «Misurazioni» aprono con un tocco ciò che sono; tenendo premuto «Voce» si offrono memo vocale e foto. Per chi non conosce ancora i simboli a memoria – le barre diventano un po’ più larghe, e nell’intervento «Espandi» non serve più. Sul **Telefono** è su **Attivo** fin dall’inizio.',
             'Se è spenta, resta il simbolo; un tocco su **Espandi** mostra i nomi finché la barra resta aperta.',
             'Ovunque altrove vale: **tenere premuto** un pulsante che porta solo un simbolo – dopo un breve istante la sua parola compare come fumetto sopra di esso, su touch con una breve vibrazione. Rilasciando il pulsante **non** si attiva: chiedere che cosa sia una cosa non deve anche farla. Con il mouse basta passarci sopra.',
           ] },
@@ -531,8 +543,8 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'lead', text: 'Tutto ciò che vale per l’intero corpo – personale, gradi, veicoli, materiale, livelli cartografici, piani degli oggetti, checklist – si gestisce in **Amministrazione**, non durante un intervento. L’accesso è una **Chiave admin** propria, non il PIN d’intervento.' },
           { kind: 'sub', text: 'La cartella di lavoro (Excel)' },
           { kind: 'list', items: [
-            'In **Dati › Cartella di lavoro** gli elenchi del corpo stanno in un unico file Excel: scaricarlo, modificarlo in Excel, Numbers o LibreOffice, ricaricarlo. Otto fogli – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (i fogli si chiamano come nel file, in tedesco).',
-            'Prima di scrivere arriva sempre un’**Anteprima**: foglio per foglio, che cosa sarebbe nuovo, che cosa cambia, che cosa scompare – e ogni riga rifiutata con foglio e numero di riga. Fino alla conferma non viene scritto nulla, e annullare non scrive nulla.',
+            'In **Veicoli e materiale › Cartella di lavoro** gli elenchi del corpo stanno in un unico file Excel: scaricarlo, modificarlo in Excel, Numbers o LibreOffice, ricaricarlo. Otto fogli – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (i fogli si chiamano come nel file, in tedesco).',
+            'Prima di scrivere arriva sempre un’**Anteprima**: foglio per foglio, che cosa sarebbe nuovo, che cosa cambia, che cosa scompare – e ogni riga rifiutata con foglio e numero di riga. Finché una riga è rifiutata non viene importato nulla, nemmeno le righe corrette. Fino alla conferma non viene scritto nulla, e annullare non scrive nulla.',
             'Ricaricare lo stesso file non cambia proprio nulla. Il download è quindi anche il modello – e si può prendere senza rischi solo per guardarlo.',
           ] },
           { kind: 'note', text: '**Un foglio assente non è un foglio vuoto.** Togliere un intero foglio dal file lascia quell’elenco invariato. Cancellarne solo le righe lasciando la riga di intestazione lo svuota – ed è esattamente così che si svuota un elenco di proposito.' },
@@ -549,5 +561,6 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
 
     search: 'Cerca nella guida …',
     searchHint: 'Prova un\'altra parola chiave – la ricerca copre titoli e testo.',
+    clip: 'Video (in tedesco):',
   },
 }

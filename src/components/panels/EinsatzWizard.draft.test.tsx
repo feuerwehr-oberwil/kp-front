@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import { appConfig } from '../../config/appConfig'
 import { defuseAutofill } from '../../lib/typingField'
-import { clearAllDrafts } from '../../lib/draftKeep'
+import { clearAllDrafts, keepDraft, readDraft } from '../../lib/draftKeep'
 import type { IncidentMeta } from '../../lib/incidents'
 
 // Sweep 09.11.2026, UX.5: an outside tap, a swipe or Esc closed the sheet and everything typed
@@ -17,13 +17,21 @@ vi.mock('../../lib/incidents', () => ({
   geocodeReverse: vi.fn(() => Promise.resolve(null)),
 }))
 vi.mock('../MapPicker', () => ({ MapPicker: () => null }))
+// a station with categories: the picker then defaults one even for an Einsatz that has none
+vi.mock('../../lib/deploymentConfig', async (orig) => ({
+  ...(await orig<typeof import('../../lib/deploymentConfig')>()),
+  incidentCategories: () => ['Brandbekämpfung', 'Technische Hilfe'],
+}))
 // the Sheet portals and traps focus; body + footer as plain markup is all this needs
 vi.mock('./_shared', async (orig) => ({
   ...(await orig<typeof import('./_shared')>()),
-  Modal: ({ children, footer }: { children: React.ReactNode; footer?: React.ReactNode }) => <div>{children}{footer}</div>,
+  Modal: ({ children, footer, onClose }: { children: React.ReactNode; footer?: React.ReactNode; onClose: () => void }) => (
+    <div>{children}{footer}<button aria-label={appConfig.copy.closeDialog} onClick={onClose} /></div>
+  ),
 }))
 
 const { EinsatzWizard } = await import('./EinsatzWizard')
+const { createIncident, getIncident, patchIncident } = await import('../../lib/incidents')
 const ix = appConfig.copy.intake
 afterEach(() => { cleanup(); clearAllDrafts() })
 
@@ -75,6 +83,130 @@ describe('«Einsatz eröffnen» closed by an outside tap', () => {
     const other = open(b)
     expect(stichwort().value).toBe('Ölspur')
     other.unmount()
+    open(a)
+    expect(stichwort().value).toBe('Gebäudebrand Schulhaus')
+  })
+})
+
+// UX pattern sweep 29.11.2026, block 4: «Einsatzdaten bearbeiten» is an EDIT sheet – any close
+// (✕, a tap beside, Esc, back – the Sheet hands them all to onClose) SAVES; only «Abbrechen» discards
+// Astra hunt kp-front-7 (12.12.2026): «Server nicht erreichbar», a reload 40 minutes later, and
+// the retry sent the reload's «now» as the Alarmierungszeit.
+describe('a new Einsatz whose create failed', () => {
+  afterEach(() => { vi.useRealTimers(); vi.mocked(createIncident).mockReset() })
+  /** a reload: only the browser's stored copy of the draft survives (Sol r1/r2 S2) */
+  const reload = () => {
+    const stored = sessionStorage.getItem('kp-draft:einsatz-wizard:new')
+    if (!stored) throw new Error('missing wizard draft')
+    clearAllDrafts()
+    sessionStorage.setItem('kp-draft:einsatz-wizard:new', stored)
+  }
+
+  it('retries with the Alarmierungszeit the first attempt sent', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-12T00:16:00Z'))
+    vi.mocked(createIncident).mockRejectedValueOnce(new Error('offline'))
+    const first = open()
+    fireEvent.change(stichwort(), { target: { value: 'Kellerbrand' } })
+    fireEvent.click(screen.getByRole('button', { name: ix.open }))
+    await vi.waitFor(() => expect(createIncident).toHaveBeenCalledOnce())
+    const sent = vi.mocked(createIncident).mock.calls[0][0].started_at
+    first.unmount()
+    reload()
+
+    vi.setSystemTime(new Date('2026-12-12T00:56:00Z'))
+    vi.mocked(createIncident).mockResolvedValueOnce({ id: 'n' } as Awaited<ReturnType<typeof createIncident>>)
+    open()
+    fireEvent.click(screen.getByRole('button', { name: ix.open }))
+    await vi.waitFor(() => expect(createIncident).toHaveBeenCalledTimes(2))
+    expect(sent).toBe('2026-12-12T00:16:00.000Z')
+    expect(vi.mocked(createIncident).mock.calls[1][0].started_at).toBe(sent)
+  })
+
+  it('retries a cleared Alarmierungszeit cleared', async () => {
+    vi.mocked(createIncident).mockRejectedValueOnce(new Error('offline'))
+    const first = open()
+    fireEvent.change(stichwort(), { target: { value: 'Kellerbrand' } })
+    fireEvent.click(screen.getByRole('button', { name: ix.alarmTime }))
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.clear }))
+    fireEvent.click(screen.getByRole('button', { name: ix.open }))
+    await vi.waitFor(() => expect(createIncident).toHaveBeenCalledOnce())
+    first.unmount()
+    reload()
+    vi.mocked(createIncident).mockResolvedValueOnce({ id: 'n' } as Awaited<ReturnType<typeof createIncident>>)
+    open()
+    fireEvent.click(screen.getByRole('button', { name: ix.open }))
+    await vi.waitFor(() => expect(createIncident).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(createIncident).mock.calls[1][0]).not.toHaveProperty('started_at')
+  })
+})
+
+describe('«Einsatzdaten bearbeiten» closed by the ✕', () => {
+  const a = { id: 'a', title: 'Gebäudebrand', address: 'Schulstrasse 4', started_at: '2026-09-18T03:14:00.000Z' } as IncidentMeta
+  const close = () => fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+  afterEach(() => vi.mocked(patchIncident).mockReset())
+
+  it('saves the correction', async () => {
+    const saved = { ...a, title: 'Gebäudebrand Schulhaus' }
+    vi.mocked(patchIncident).mockResolvedValue(saved as never)
+    const onCreated = vi.fn()
+    render(<EinsatzWizard edit={a} onClose={() => {}} onCreated={onCreated} />)
+    fireEvent.change(stichwort(), { target: { value: 'Gebäudebrand Schulhaus' } })
+    close()
+    await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith(saved))
+    expect(patchIncident).toHaveBeenCalledWith('a', { title: 'Gebäudebrand Schulhaus' })
+  })
+
+  it('writes nothing and closes when nothing changed', () => {
+    const onClose = vi.fn()
+    render(<EinsatzWizard edit={a} onClose={onClose} onCreated={() => {}} />)
+    close()
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(patchIncident).not.toHaveBeenCalled()
+  })
+
+  // Sol review r1: a Kategorie the picker only defaulted (the Einsatz has none) is no change
+  it('writes nothing for an untouched Einsatz without a Kategorie', () => {
+    const onClose = vi.fn()
+    render(<EinsatzWizard edit={{ ...a, type: null }} onClose={onClose} onCreated={() => {}} />)
+    close()
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(patchIncident).not.toHaveBeenCalled()
+  })
+
+  // Sol review r1: an Alarmmeldung kept in the draft cannot be saved while the stored one is unread
+  it('keeps a drafted Alarmmeldung while the stored one is not read yet', () => {
+    vi.mocked(getIncident).mockReturnValueOnce(new Promise(() => {}))
+    keepDraft('einsatz-wizard:a', { title: a.title, address: a.address, kategorie: 'Brandbekämpfung', isExercise: false, text: 'Rauch aus Keller' })
+    const onClose = vi.fn()
+    render(<EinsatzWizard edit={{ ...a, type: 'Brandbekämpfung' }} onClose={onClose} onCreated={() => {}} />)
+    close()
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(patchIncident).not.toHaveBeenCalled()
+    expect(readDraft<{ text?: string } | null>('einsatz-wizard:a', null)?.text).toBe('Rauch aus Keller')
+  })
+
+  // lead's Sol check (#906, item 4): a cleared Alarmzeit blocks the save – the Stichwort alone
+  // would drop the cleared time silently
+  it('saves nothing and stays open while the Alarmzeit is cleared', () => {
+    const onClose = vi.fn()
+    render(<EinsatzWizard edit={a} onClose={onClose} onCreated={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: ix.alarmTime }))
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.clear }))
+    fireEvent.change(stichwort(), { target: { value: 'Gebäudebrand Schulhaus' } })
+    close()
+    expect(patchIncident).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('closes into the draft when the save fails', async () => {
+    vi.mocked(patchIncident).mockRejectedValue(new Error('offline'))
+    const onClose = vi.fn()
+    const first = render(<EinsatzWizard edit={a} onClose={onClose} onCreated={() => {}} />)
+    fireEvent.change(stichwort(), { target: { value: 'Gebäudebrand Schulhaus' } })
+    close()
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    first.unmount()
     open(a)
     expect(stichwort().value).toBe('Gebäudebrand Schulhaus')
   })

@@ -3,12 +3,17 @@
 
 import type { Copy, Localizable } from '../index'
 
-export const captureCopy: Localizable<Pick<Copy, 'capture'>> = {
+export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
   capture: {
     title: 'Saisir l’intervention',
     invalid: 'Lien invalide ou saisie désactivée.',
     noIncidents: 'Aucune intervention saisissable pour le moment.',
     noIncidentsHint: 'Les interventions en cours et pas encore rapportées apparaissent ici. La vôtre manque ? Notez-la sur la feuille de saisie papier ou informez la conduite – elle peut la saisir plus tard.',
+    listLive: 'Une nouvelle intervention apparaît d\'elle-même.',
+    listCheckedAt: 'Dernière vérification {time}',
+    listCheckNow: 'Vérifier maintenant',
+    listChecking: 'Vérification …',
+    listCheckFailed: 'Vérification impossible – la liste réessaie d’elle-même.',
     searchName: 'Chercher un nom …',
     filterRecorded: 'Saisis {n}',
     back: 'Retour',
@@ -99,5 +104,31 @@ export const captureCopy: Localizable<Pick<Copy, 'capture'>> = {
     groupCurrent: 'Actuel',
     groupBacklog: 'Encore ouvert',
     beilageRemoved: 'Annexe retirée',
+    logMetaStatement: '{statement} (QR)',
+  },
+  capturePdf: {
+    sheetHead: 'Feuille de saisie d’intervention',
+    sheetIncident: 'Intervention',
+    sheetAdresse: 'Adresse / objet',
+    sheetEigentuemer: 'Propriétaire / responsable',
+    sheetGerettete: 'Sauvés',
+    sheetZeiten: 'Heures d’alarme / de départ',
+    sheetPartner: 'Organisations partenaires',
+    sheetPartnerOther: 'Autres',
+    sheetRueckmeldung: 'Retour à la centrale',
+    sheetZeit: 'Heure',
+    sheetDate: 'Date',
+    sheetAlarm: 'Alarme',
+    sheetEnde: 'Fin d’intervention',
+    sheetKontakt: 'Personne de contact',
+    sheetKontaktTelefon: 'Téléphone',
+    sheetSignatures: 'Signatures',
+    sheetOrtDatum: 'Lieu, date',
+    sheetName: 'Nom',
+    sheetEl: 'Chef d’intervention',
+    sheetKdt: 'Commandant',
+    sheetPersonen: 'Personnel / présences',
+    sheetMaterial: 'Matériel',
+    sheetNotizen: 'Description brève / travaux effectués',
   },
 }

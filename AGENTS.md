@@ -37,15 +37,18 @@ Alembic, one service that serves the frontend same-origin – **uv** ([`backend/
 - `just dev` – the full local stack.
 - While you edit, run `just test-changed`. After a batch of edits, run `just check` (incremental
   tsc). For one backend area, run `just test-backend -x tests/test_<area>.py`.
+  pytest refuses a `DATABASE_URL` that is not a local `kpfront_test*` database (`backend/tests/db_guard.py`).
 - Before you push, run `just ci` for the stacks your diff can affect, or `just ci-all` for all
-  stacks. They run lint, build, the full unit suite + coverage floor and the backend with
-  migration drift, in parallel. What each covers and what stays CI's: [`docs/testing/ci.md`](docs/testing/ci.md).
+  stacks. They run lint, build, the full unit suite + coverage floor, the backend with
+  migration drift and the static analysis, in parallel – the same recipes CI's jobs call. What each covers and what stays CI's: [`docs/testing/ci.md`](docs/testing/ci.md).
+  `just hooks` (once per clone) makes every `git push` run `just ci-static` first (lint, types,
+  build; ruff + mypy; the static analysis – the test suites stay CI's).
 
 ## Working in this repo
 
 - **Every change goes through a branch and a fully green PR.** Nothing reaches `main` red. Branch
-  protection requires the seven `ci.yml` checks (frontend, backend, image + e2e, secrets, visual,
-  performance, shared files). «Visual» is advisory since 15.11.2026: it reports a changed
+  protection requires the eight `ci.yml` checks (frontend, backend, image + e2e, secrets, visual,
+  performance, shared files, static analysis). «Visual» is advisory since 15.11.2026: it reports a changed
   screenshot and does not fail on one. «Performance» does not fail a Dependabot PR. The one
   intended bypass is a 3am prod hotfix, after `just ci` locally (`enforce_admins` is off for
   that). What each check runs and how to read a red one: [`docs/testing/ci.md`](docs/testing/ci.md).
@@ -72,7 +75,9 @@ Alembic, one service that serves the frontend same-origin – **uv** ([`backend/
   everywhere). Never put them in `site/`, because `site/` is published.
 - Match the surrounding code's style, naming and comment density. Write technical prose (docs,
   comments, commits) in English and user-facing text in German. Convert relative dates to absolute.
-- **A new rule goes where the next editor meets it**: the module's header, or, when it spans
+- **A correction becomes a check.** When the owner corrects a change and a lint rule
+  (`scripts/eslint-kp.mjs`), a test or a type can hold it, build that check in the same PR and name
+  the correction in the PR body. Prose comes last: the module's header, or, when the rule spans
   modules, the `docs/` page of its topic. Add a line here only for something every change must know.
 
 ## Before you change …
@@ -97,8 +102,8 @@ rules that break silently.
 - **Anything that mutates** → [`docs/undo.md`](docs/undo.md): one undo timeline for the Einsatz, the
   three ways to join it, what is deliberately not undoable.
 - **Synced state, storage, ids, the Verlauf, the record** → [`docs/sync-and-offline.md`](docs/sync-and-offline.md):
-  - ⚠️ a new synced field needs a `MERGE_POLICY` row (`mergeWorkspace.ts`);
-  - ⚠️ every minted id comes from `newId(prefix)` (`src/lib/ids.ts`), never `crypto.randomUUID()`;
+  - ⚠️ a new synced field needs a `MERGE_POLICY` row (`mergeWorkspace.ts`). It, a new `EntityKind` and
+    a new `DrawKind` bump `WORKSPACE_SCHEMA_VERSION` and join `src/lib/workspaceManifest.json`;
   - ⚠️ a board object kind that a build does not draw is a passenger, never dropped. A new kind
     bumps `WORKSPACE_SCHEMA_VERSION` and joins `backend/app/data/board_kinds.json`;
   - operational state in IndexedDB, «saved» means every queue acknowledged, records append-only,

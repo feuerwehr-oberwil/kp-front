@@ -1,19 +1,26 @@
 // @vitest-environment jsdom
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { hasLegacyAlignmentContext, inheritPlanBinding, type IncidentPlanBinding } from './incidentPlanBindings'
 import { sanitizeWorkspace } from './workspace'
 import { useObjectPlans } from './useObjectPlans'
 import type { ObjectWithPlans } from './api/objects'
 import type { LngLat } from '../types'
+import { createUndoTimeline } from './undoTimeline'
+import { georefSnapshot, startGeorefMode } from './georefMode'
+import { appConfig } from '../config/appConfig'
 
-const { near, metadata, legacy, onBind } = vi.hoisted(() => ({ near: vi.fn(), metadata: vi.fn(), legacy: vi.fn(), onBind: vi.fn() }))
+const { near, getObject, metadata, legacy, onBind, loaded, load, subscribe } = vi.hoisted(() => ({
+  near: vi.fn(), getObject: vi.fn(), metadata: vi.fn(), legacy: vi.fn(), onBind: vi.fn(), loaded: vi.fn(), load: vi.fn(), subscribe: vi.fn(),
+}))
 vi.mock('./incidents', () => ({
-  objectsNearIncidentResilient: near, getObjectResilient: vi.fn(),
+  objectsNearIncidentResilient: near, getObjectResilient: getObject,
   referenceUrl: (id: string, version: number) => `/api/reference/${encodeURIComponent(id)}?v=${version}`,
 }))
 vi.mock('./api/reference', () => ({ getApprovedPlanAlignments: metadata }))
-vi.mock('./stationPlanScale', () => ({ georefForPlan: legacy }))
+vi.mock('./stationPlanScale', () => ({
+  georefForPlan: legacy, stationPlanScalesLoaded: loaded, loadStationPlanScales: load, subscribeStationPlanScales: subscribe,
+}))
 
 const center: LngLat = [7.5, 47.5]
 const noBindings: IncidentPlanBinding[] = []
@@ -31,7 +38,10 @@ const object: ObjectWithPlans = {
     feature_count: null, current_version: 4, fetch_url: null, updated_at: '2026-09-09',
   }],
 }
-beforeEach(() => { vi.clearAllMocks(); near.mockResolvedValue([object]); legacy.mockReturnValue(null) })
+beforeEach(() => {
+  vi.clearAllMocks(); near.mockResolvedValue([object]); legacy.mockReturnValue(null)
+  loaded.mockReturnValue(true); load.mockResolvedValue({}); subscribe.mockReturnValue(() => {})
+})
 
 describe('object plans bind before field use', () => {
   it('preserves annotated legacy alignment offline without waiting for approval metadata', async () => {
@@ -74,6 +84,50 @@ describe('object plans bind before field use', () => {
     expect(metadata).not.toHaveBeenCalled()
     hook.unmount()
   })
+  it('reads the station document before freezing a binding on a cold start', async () => {
+    // the station fit only exists once the boot load lands – freezing before it froze «none»
+    let landed = false
+    loaded.mockImplementation(() => landed)
+    load.mockImplementation(async () => { landed = true; return {} })
+    legacy.mockImplementation(() => (landed ? knownLegacy : null))
+    metadata.mockResolvedValue({ alignments: [] })
+    const hook = renderHook(() => useObjectPlans('incident', center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds: new Set() }))
+    await waitFor(() => expect(onBind).toHaveBeenCalled())
+    expect(load).toHaveBeenCalled()
+    expect(hook.result.current.effectiveBindings[0]).toMatchObject({ source: 'legacy', georef: knownLegacy })
+    hook.unmount()
+  })
+  it('stays unbound while the station document is unknown, and binds once it lands', async () => {
+    // the read failed and nothing is cached: binding now would freeze «none» for the whole Einsatz
+    let landed = false
+    let notify = () => {}
+    loaded.mockImplementation(() => landed)
+    load.mockResolvedValue({})
+    subscribe.mockImplementation((fn: () => void) => { notify = fn; return () => {} })
+    legacy.mockImplementation(() => (landed ? knownLegacy : null))
+    metadata.mockResolvedValue({ alignments: [] })
+    const hook = renderHook(() => useObjectPlans('incident', center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds: new Set() }))
+    await waitFor(() => expect(load).toHaveBeenCalled())
+    expect(onBind).not.toHaveBeenCalled()
+    landed = true
+    act(() => notify())
+    await waitFor(() => expect(onBind).toHaveBeenCalled())
+    expect(hook.result.current.effectiveBindings[0]).toMatchObject({ source: 'legacy', georef: knownLegacy })
+    hook.unmount()
+  })
+  it('keeps the legacy fit when ink arrives on the sheet while the approval is being asked', async () => {
+    legacy.mockReturnValue(knownLegacy)
+    let answer = (_: unknown) => {}
+    metadata.mockImplementation(() => new Promise((r) => { answer = r }))
+    const props = { legacyPlanIds: new Set<string>() }
+    const hook = renderHook(({ legacyPlanIds }) => useObjectPlans('incident', center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds }), { initialProps: props })
+    await waitFor(() => expect(metadata).toHaveBeenCalled())
+    hook.rerender({ legacyPlanIds: new Set(['modul2']) }) // somebody draws on Modul 2 meanwhile
+    answer({ alignments: [{ id: 9, page: 0, aspect: 1.6, approved_at: '2026-09-08', pairs: [] }] })
+    await waitFor(() => expect(onBind).toHaveBeenCalled())
+    expect(hook.result.current.effectiveBindings[0]).toMatchObject({ source: 'legacy', georef: knownLegacy })
+    hook.unmount()
+  })
 })
 
 describe('a module the catalogue hides behind the Gebäude', () => {
@@ -94,5 +148,163 @@ describe('a module the catalogue hides behind the Gebäude', () => {
     await waitFor(() => expect(b.result.current.resolvedPlanDocs.some((p) => p.id === 'modul2')).toBe(true))
     b.unmount()
     vi.unstubAllGlobals()
+  })
+})
+
+// sweep 25.11.2026 #7: another tablet picks object B; if B cannot be loaded HERE, the plans of the
+// object picked before (A) must not stay on the rail while the Einsatz points at B
+describe('a picked object that fails to load', () => {
+  it('drops the object held before, back to the auto-surfaced one', async () => {
+    const picked: ObjectWithPlans = {
+      ...object, id: 'a', name: 'A',
+      plans: [{ ...object.plans[0], id: 'plan:a:modul1', object_id: 'a', module: 'modul1', title: 'Modul 1' }],
+    }
+    getObject.mockImplementation(async (id: string) => { if (id === 'a') return picked; throw new Error('unreachable') })
+    const hook = renderHook(({ pick }) => useObjectPlans('incident', center, noop, pick, noop), { initialProps: { pick: 'a' } })
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('a'))
+    expect(hook.result.current.backendPlans.modul1).toBeTruthy()
+    hook.rerender({ pick: 'b' })
+    await waitFor(() => expect(hook.result.current.plansSettled).toBe(true))
+    expect(hook.result.current.activeObjectId).toBe('house')
+    expect(hook.result.current.backendPlans.modul1).toBeUndefined()
+    hook.unmount()
+  })
+})
+
+// UX sweep 29.11.2026, commit.4: an object switch swaps the plans of every module, so it acts and
+// is one ↶ step (the picker's ask went) – for a pick and for «Automatisch: nächstes Objekt» alike,
+// guarded against a pick made elsewhere since.
+describe('an object switch on the ↶ timeline', () => {
+  const school: ObjectWithPlans = {
+    ...object, id: 'school', name: 'School',
+    plans: [{ ...object.plans[0], id: 'plan:school:modul2', object_id: 'school' }],
+  }
+  function switching() {
+    const history = createUndoTimeline()
+    const onPick = vi.fn()
+    const onActivePlan = vi.fn()
+    const hook = renderHook(({ pick }) => useObjectPlans('incident', center, onActivePlan, pick, onPick, undefined, history),
+      { initialProps: { pick: undefined as string | undefined } })
+    // the parent's synced slice follows each pick, as IncidentWorkspace's does
+    onPick.mockImplementation((id?: string) => hook.rerender({ pick: id }))
+    return { history, onPick, onActivePlan, hook }
+  }
+
+  it('a pick is one step: ↶ goes back to the auto-surfaced object, ↷ picks again', async () => {
+    const { history, onPick, hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    act(() => hook.result.current.pickObject(school))
+    expect(onPick).toHaveBeenLastCalledWith('school')
+    expect(hook.result.current.activeObjectId).toBe('school')
+    expect(history.peekUndo()?.label).toBe(appConfig.copy.whiteboard.objectSwitched)
+    act(() => { history.undo() })
+    expect(onPick).toHaveBeenLastCalledWith(undefined)
+    expect(hook.result.current.activeObjectId).toBe('house')
+    act(() => { history.redo() })
+    expect(onPick).toHaveBeenLastCalledWith('school')
+    expect(hook.result.current.activeObjectId).toBe('school')
+    hook.unmount()
+  })
+
+  it('«Automatisch: nächstes Objekt» is one step too, and re-picking the same object writes none', async () => {
+    const { history, onPick, hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    act(() => hook.result.current.pickObject(school))
+    act(() => hook.result.current.pickObject(school))
+    act(() => hook.result.current.resetObject())
+    expect(hook.result.current.activeObjectId).toBe('house')
+    act(() => { history.undo() })
+    expect(onPick).toHaveBeenLastCalledWith('school')
+    act(() => { history.undo() })
+    expect(hook.result.current.activeObjectId).toBe('house')
+    expect(history.canUndo()).toBe(false)
+    hook.unmount()
+  })
+
+  it('goes back to the SAVED pick, also while its plans still load here', async () => {
+    const { history, onPick, hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    getObject.mockReturnValue(new Promise(() => {})) // another device's pick B, not loaded here yet
+    hook.rerender({ pick: 'b' })
+    act(() => hook.result.current.pickObject(school))
+    act(() => { history.undo() })
+    expect(onPick).toHaveBeenLastCalledWith('b')
+    expect(hook.result.current.activeObjectId).toBe('house') // not the School taken back
+    hook.unmount()
+  })
+
+  it('a pick of the saved object it had not loaded yet shows its plans, without a step', async () => {
+    const { history, onPick, hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    let fail!: (e: Error) => void
+    getObject.mockReturnValue(new Promise((_, reject) => { fail = reject }))
+    hook.rerender({ pick: 'school' }) // saved elsewhere, still loading here
+    onPick.mockClear()
+    act(() => hook.result.current.pickObject(school))
+    expect(hook.result.current.activeObjectId).toBe('school')
+    expect(onPick).not.toHaveBeenCalled()
+    expect(history.canUndo()).toBe(false)
+    // …and the load failing afterwards keeps the plans the picker handed over
+    await act(async () => { fail(new Error('offline')) })
+    expect(hook.result.current.activeObjectId).toBe('school')
+    hook.unmount()
+  })
+
+  // review of #893: re-selecting the object already shown refreshes its plans and jumps to its
+  // first module (as before the ↶ step) – without a synced write or a step
+  it('re-selecting the loaded object applies the picker\'s plans and jumps, with no write', async () => {
+    const { history, onPick, onActivePlan, hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    act(() => hook.result.current.pickObject(school))
+    onPick.mockClear(); onActivePlan.mockClear()
+    const fresher = { ...school, plans: [...school.plans, { ...school.plans[0], id: 'plan:school:modul1', module: 'modul1', title: 'Modul 1' }] }
+    act(() => hook.result.current.pickObject(fresher))
+    expect(hook.result.current.backendPlans.modul1).toBeTruthy()
+    expect(onActivePlan).toHaveBeenCalledOnce() // the jump to its first module, as every pick
+    expect(onPick).not.toHaveBeenCalled()
+    act(() => { history.undo() })
+    expect(history.canUndo()).toBe(false) // still the one step of the first pick
+    hook.unmount()
+  })
+
+  // review of #893: the detail load of a saved pick may answer from an older cache after the
+  // picker handed over this very object – the picker's plans stay
+  it('a pending load that settles after a same-object pick keeps the picker\'s plans', async () => {
+    const { hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    let answer!: (o: ObjectWithPlans) => void
+    getObject.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    hook.rerender({ pick: 'school' })
+    act(() => hook.result.current.pickObject(school))
+    await act(async () => { answer({ ...school, plans: [{ ...school.plans[0], id: 'plan:school:modul7', module: 'modul7' }] }) })
+    expect(hook.result.current.backendPlans.modul2).toBeTruthy()
+    expect(hook.result.current.backendPlans.modul7).toBeUndefined()
+    hook.unmount()
+  })
+
+  // Sol re-check of #893: the switch – and its ↶ – end a pairing armed for one of the old sheets,
+  // also where the Plan is not mounted (a phone on the Karte)
+  it('a switch and its ↶ end a «Karte verknüpfen» pairing of the old sheets', async () => {
+    const { history, hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    startGeorefMode('modul2', 1.4, { storageKey: 'object:house:plan:modul2' })
+    act(() => hook.result.current.pickObject(school))
+    expect(georefSnapshot().planId).toBeNull()
+    startGeorefMode('modul2', 1.4, { storageKey: 'object:school:plan:modul2' })
+    act(() => { history.undo() })
+    expect(georefSnapshot().planId).toBeNull()
+    hook.unmount()
+  })
+
+  it('writes nothing back over a pick made elsewhere since', async () => {
+    const { history, onPick, hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    act(() => hook.result.current.pickObject(school))
+    getObject.mockResolvedValue({ ...object, id: 'other', name: 'Other' })
+    hook.rerender({ pick: 'other' }) // another device's pick, arrived through the blob
+    onPick.mockClear()
+    act(() => { history.undo() })
+    expect(onPick).not.toHaveBeenCalled()
+    hook.unmount()
   })
 })

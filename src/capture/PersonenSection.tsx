@@ -5,6 +5,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
+import { Button } from '../components/Button'
 import { SearchField } from '../components/SearchField'
 import { InfoToggle } from '../components/InfoToggle'
 import c from '../components/SurfaceControls.module.css'
@@ -154,11 +155,9 @@ export function PersonenSection({
             carries the typed name itself, so it says what the tap will do instead of
             opening a second field to ask for the name again. */}
         {guestOffer && (
-          <button type="button" className="cv-btn cv-btn-add" disabled={busy}
-            onClick={() => { void addGuest(guestOffer) }}>
-            <Icon id="plus" />
+          <Button disabled={busy} icon={<Icon id="plus" />} onClick={() => { void addGuest(guestOffer) }}>
             <span>{fillTemplate(A.addGuest, { name: guestOffer })}</span>
-          </button>
+          </Button>
         )}
       </div>
     </AccSection>

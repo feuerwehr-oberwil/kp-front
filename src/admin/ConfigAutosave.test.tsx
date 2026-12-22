@@ -10,6 +10,8 @@ const { apiGet, apiPut, ApiError } = vi.hoisted(() => {
     status: number
     detail: string
     hint?: string
+    /** the hint is the field app's line on a dead link (lib/api · ApiError.transportHint) */
+    transportHint?: boolean
     /** the structured half of a 422 — what the German message is built from (lib/api) */
     fields?: { path: string; msg: string }[]
     /** the NAMED refusal and its payload — what tells the two 409s apart (lib/api · ApiError) */
@@ -27,12 +29,13 @@ const { apiGet, apiPut, ApiError } = vi.hoisted(() => {
 })
 vi.mock('../lib/api', () => ({ apiGet, apiPut, ApiError }))
 vi.mock('../lib/deploymentConfig', () => ({
+  adoptSessionConfig: vi.fn(),
   loadDeploymentConfig: vi.fn(async () => ({})),
   applyDeploymentBranding: vi.fn(),
 }))
 
-import { ConfigProvider, ConfigAutosaveStatus, useConfig } from './ConfigContext'
-import { appConfig } from '../config/appConfig'
+import { ConfigGate, ConfigProvider, ConfigAutosaveStatus, useConfig } from './ConfigContext'
+import { appConfig } from './adminAppConfig'
 
 /** A control that edits one field, so the autosave has something to fire on. Plus the seams the
  *  «one bad field took the whole page down» tests need: an arbitrary path write, the branding
@@ -99,6 +102,19 @@ describe('Verwaltung autosave — it must stop trying', () => {
     await edit()
     await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
     expect(screen.getByText('Bild verkleinern und erneut hochladen.')).toBeTruthy()
+  })
+
+  it('offline: says why, without the field app\'s «Gespeicherte Einsätze …»', async () => {
+    const E = appConfig.copy.errors
+    const offline = new ApiError(0, E.serverUnreachable, E.serverUnreachableHint)
+    offline.transportHint = true
+    apiPut.mockRejectedValue(offline)
+    setup()
+    await waitFor(() => expect(apiGet).toHaveBeenCalled())
+    await edit()
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(screen.getByText(E.serverUnreachable)).toBeTruthy()
+    expect(screen.queryByText(E.serverUnreachableHint)).toBeNull()
   })
 
   it('offers «Erneut versuchen» only once it has actually stopped', async () => {
@@ -303,5 +319,15 @@ describe('Verwaltung autosave — «würde Abschnitte leeren» asks instead of h
 
     await waitFor(() => expect(screen.getByText('Konfiguration wurde anderswo geändert')).toBeTruthy())
     expect(screen.queryByText(A.emptyTitle)).toBeNull()
+  })
+})
+
+describe('Verwaltung — an admin session that ran out before the first read', () => {
+  it('says so instead of editing the public parts as if they were the document', async () => {
+    apiGet.mockReset().mockResolvedValue({ partial: true, identity: { appName: 'Wehr' } })
+    render(<ConfigProvider><ConfigGate><Edit /></ConfigGate></ConfigProvider>)
+    expect(await screen.findByText(appConfig.copy.admin.autosave.sessionExpired)).toBeTruthy()
+    expect(screen.queryByText('edit')).toBeNull()
+    expect(apiPut).not.toHaveBeenCalled()
   })
 })

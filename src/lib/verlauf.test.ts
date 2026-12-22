@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupByDay, otherDay, isHandWritten, rowGlyph, isNachtrag, rowText, rowTime, rowPhotos, rowTarget, liveTargets, swapUrl, repeatRuns, stripScale, stripRuns, pendenzenCut, pendenzenBelow } from './verlauf'
+import { groupByDay, otherDay, isHandWritten, rowGlyph, isNachtrag, rowText, rowTime, rowPhotos, rowTarget, liveTargets, swapUrl, repeatRuns, stripScale, stripRuns, pendenzenCut, pendenzenBelow, deviceRunStarts } from './verlauf'
 import type { BoardAnno, TimelineEvent } from '../types'
 
 const row = (id: string, at?: string): TimelineEvent =>
@@ -56,6 +56,11 @@ describe('isNachtrag', () => {
     expect(isNachtrag(row('no-at'), closed)).toBe(false) // legacy rows can't be judged
   })
 
+  // owner pick UX journeys B2·6: a time correction moves the event, not when the row was written
+  it('judges a time-corrected row by when it was written', () => {
+    expect(isNachtrag({ ...row('moved', '2026-07-02T17:50:00Z'), atOriginal: '2026-07-02T18:20:00Z' }, closed)).toBe(true)
+  })
+
   // staging r3
   it('flags a row the server RECEIVED after the close, whatever time it carries', () => {
     // a Kontakt from 17:55 that reached the server at 18:05, after an 18:00 close: in its time
@@ -106,6 +111,14 @@ describe('rowPhotos / swapUrl', () => {
   it('appends when the local url is already gone (a late upload must not vanish)', () => {
     expect(swapUrl(['/api/media/1'], 'blob:gone', '/api/media/2')).toEqual(['/api/media/1', '/api/media/2'])
     expect(swapUrl(undefined, 'blob:gone', '/api/media/2')).toEqual(['/api/media/2'])
+  })
+
+  // offline-sync F3: after a reload, slot 0 an unlinked receipt, slot 1 a queued capture, slot 2
+  // already in the record — worked in slot order, each lands at its captured index
+  it('puts a picture whose url is gone back at its captured slot, counting receipts still to link', () => {
+    const restored = swapUrl(['/s2'], 'blob:dead1', 'blob:b1', { slot: 1, ahead: ['/s0'] })
+    expect(restored).toEqual(['blob:b1', '/s2'])
+    expect(swapUrl(restored, 'blob:dead0', '/s0', { slot: 0 })).toEqual(['/s0', 'blob:b1', '/s2'])
   })
 })
 
@@ -319,6 +332,31 @@ describe('repeatRuns', () => {
     ]
     expect(repeatRuns(rows).hidden.size).toBe(0)
   })
+
+  // #960 review S1: a device that had not heard of the Notfall yet wrote the plain «Überfällig» row,
+  // another the Notfall row — one deadline, two lines. The reader shows the Notfall one.
+  describe('one deadline, one alarm line', () => {
+    const turnus = '2026-12-05T10:00:00.000Z'
+    const alarm = (id: string, at: string, text: string) => row(id, at, text, { subjectId: 'tr1-0ab' })
+    const plainOpen = alarm(`azal-tr1-0ab-${turnus}`, '2026-12-05T10:06:01.000Z', 'Atemschutz-Alarm: Trupp Fabich – Überfällig')
+    const nfOpen = alarm(`azal-tr1-0ab-${turnus}-nf`, '2026-12-05T10:06:02.000Z', 'Atemschutz-Alarm (Notfall): Trupp Fabich – Überfällig')
+    const plainEnd = (at: string) => alarm(`azcl-tr1-0ab-${turnus}`, at, 'Atemschutz-Alarm beendet: Trupp Fabich – Funkkontakt')
+    const nfEnd = alarm(`azcl-tr1-0ab-${turnus}-nf`, '2026-12-05T10:09:01.000Z', 'Atemschutz-Alarm (Notfall) beendet: Trupp Fabich – Funkkontakt')
+
+    it('shows the plain alarm and its end as their Notfall twins', () => {
+      const end = plainEnd('2026-12-05T10:09:00.000Z')
+      expect(repeatRuns([plainOpen, nfOpen, end, nfEnd]).hidden).toEqual(new Set([plainOpen.id, end.id]))
+      // …and the plain end stays the end while the Notfall line has none of its own
+      expect(repeatRuns([plainOpen, nfOpen, end]).hidden).toEqual(new Set([plainOpen.id]))
+    })
+
+    // the stamps are when each device wrote its row: a replay's owed Notfall row can land after the
+    // other device's end, and it is still the same deadline (Sol r2 S4)
+    it('folds by Trupp and turnus, whatever order the rows were written in', () => {
+      const end = plainEnd('2026-12-05T10:06:00.500Z')
+      expect(repeatRuns([plainOpen, end, nfOpen, nfEnd]).hidden).toEqual(new Set([plainOpen.id, end.id]))
+    })
+  })
 })
 
 // Reversed 31.08.: a wordless picture row reads «Foto» again. Blanking it left the Verlauf — and
@@ -506,5 +544,16 @@ describe('stripRuns', () => {
 
   it('unmeasured, every row is its own run', () => {
     expect(stripRuns([0, 5, 10], 0, 10, 0)).toEqual({ runs: [{ from: 0, to: 0 }, { from: 0.5, to: 0.5 }, { from: 1, to: 1 }], busy: [] })
+  })
+})
+
+describe('deviceRunStarts', () => {
+  const on = (id: string, device?: string): TimelineEvent => ({ ...row(id), device })
+  it('names a device on the first row of its run, like the print', () => {
+    expect([...deviceRunStarts([on('a', 'Tablet 2'), on('b', 'Tablet 2'), on('c', 'Tablet 1'), on('d', 'Tablet 2')])])
+      .toEqual(['a', 'c', 'd'])
+  })
+  it('skips rows without a device: Tablet 2 · server row · Tablet 2 names Tablet 2 once', () => {
+    expect([...deviceRunStarts([on('a', 'Tablet 2'), on('s'), on('b', 'Tablet 2')])]).toEqual(['a'])
   })
 })

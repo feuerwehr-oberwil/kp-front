@@ -28,7 +28,13 @@ One object, two surfaces: how a tactical object is stored, anchored, projected a
   (`useTacticalSelection · usePlacement`, `lib/useHiddenTrails`, `lib/useNotePanelClosing`).
 - **«Ring lädt, dann schnappt es» has three speeds** (`lib/lineAttachments`): a line end on a
   symbol or vehicle waits `MAGNET_DWELL_MS` (500 ms), on a Trupp `TRUPP_AIM_DWELL_MS` (1 s), on
-  another line's end 0 (`dwellFor`);
+  another line's end 0 (`dwellFor`). A point of a symbol point Ebene that is on (a Hydrant of
+  «Hydranten», on its white plate) is a target exactly like a placed symbol – Karte only, the Plan
+  draws no Ebenen (`lib/layerPoints`, owner 27.11.2026). Its attachment (`types · LayerPointTarget`)
+  carries the point and its name, so the end stays put with the Ebene off or the point gone.
+  ⚠️ Hidden is no magnet, for every kind (owner 27.11.2026): a symbol, vehicle or Trupp marker on
+  a layer switched off, an Ebene that is off, and the line ends with the Zeichnungen off are no
+  targets (`components/mapMagnetTargets`) – an end already coupled to one stays coupled;
   a Trupp MARKER in the hand – docked to a symbol or joined to a free hose end
   (`components/useTruppMarkerAim`) – waits `TRUPP_AIM_DWELL_MS` (1 s, round 18.11.2026: it docked
   «a bit too often» with its 120 px reach). The ring fills over the same duration (`ConnectRing · ms`).
@@ -46,7 +52,11 @@ One object, two surfaces: how a tactical object is stored, anchored, projected a
   (a Linie / Fläche / Kreis body has no drag there – the bar's ✥ moves it). Plan: every kind,
   Trupp chips, symbols, notes, Linien, Flächen, Kreise and a Linie's label (`useWbChipDrag`,
   `useWbBodyDrag`, the pan from `useBoardGestures · panFrom`). So a pan that starts on a Trupp
-  never moves it and never stamps it a new time. A pan never deselects either: only a stationary
+  never moves it and never stamps it a new time. A held object moves its own picture while the
+  finger is down (Lage `lib/useHeldMarker`, the MapLibre Marker; Plan the chip's node) and is
+  written ONCE, on release, as one undo step – except where the picture around it must follow
+  live: a Leitung end on it, a docked follower, its ERG rings (`useMapActions · writesLive`, `useWbChipDrag ·
+  live`; perf sweep 26.11.2026). A pan never deselects either: only a stationary
   tap on empty map / board does (`useMapActions` after `MapView`'s pan-click drop;
   `useBoardGestures · panUp`). The lasso is one-shot on both: after any box you are back in
   Auswahl (`useMapActions · onMarquee`, `useBoardGestures · marqueeUp`). A tap on a pile of compact
@@ -62,7 +72,11 @@ One object, two surfaces: how a tactical object is stored, anchored, projected a
   `lib/mapView · TEAM_PLATE_TUCK`) – and the dot stands on the Trupp's coordinate, on the Karte,
   the Plan and the Gebäude strip alike. A Trupp docked onto a symbol (Karte only, `lib/docking`)
   is drawn beside the tile, to its right, on a tether from a ring round the tile in the Trupp's
-  colour (`dockSlotOffset`, `EntityMarker · DockTether`); several stack downwards; no 🔗 chip. Below
+  colour (`dockSlotOffset`, `EntityMarker · DockTether`); several stack downwards; no 🔗 chip.
+  ⚠️ What starts from «where the Trupp is» starts from that slot, not the stored drop point (up to
+  one dock radius off): the drag and «Position markieren»'s stamp (`EntityMarker · dockShownAt`,
+  round 18.11.2026 evening – the time chip used to land far from the Trupp). While docked (or on a
+  Leitung), the selected Trupp's bar carries «Lösen» as a tile of its own (`TwinTeamPill · release`). Below
   `TEAM_NAME_MIN_ZOOM` (17 – the names pile from ~16.7 around a Zimmerbrand; the Einsatz opens at 17.6) the Karte's resting Trupps are dots only
   and the trail times go with their names (`useLabelPass`); the selected Trupp and one in alarm
   (`truppMarkerTone` `crit`) keep the name. The Plan has no such threshold: its zoom is a drawing's
@@ -79,10 +93,26 @@ One object, two surfaces: how a tactical object is stored, anchored, projected a
   element (`MapView · keepClickOnPad`; check: `e2e/node-pad-tap.spec.ts`). The Plan's `.wb-vertex`
   never had it: its pads take the pointer themselves (`useWbVertexEdit · vertDown`) and only the
   «+» inserts.
+- **A tap is the next point, never an insert** (UX sweep 29.11.2026 #6, the Plan's rule on every
+  map): while Messen or a Punkte-Linie / -Fläche is laid, a tap beside an earlier segment adds the
+  NEXT point; a selected drawing's edge tapped is the drawing, not a reshape. A node goes into a
+  path only through its «+» midpoint (`MapView · NewNodeHandle`, `WbVertexHandles`). The Karte's
+  invisible 18px hit bands on the Messen path, the draft and the selected edge put a gloved tap
+  ~9px off a segment INTO the path (`components/mapClick · routeMapClick`).
+- **A measurement stays until «Leeren»** (UX sweep 29.11.2026 #10, owner pick B), on the Karte,
+  the Plan and the station viewer alike: the dock's ✕, Escape, the tool again, another tool, another
+  sheet or a surface switch put Messen down and KEEP its path; armed again it shows it, and a tap
+  extends it. «Leeren» (`copy.clear`, the app's one wipe word) is the only wipe, and it clears the
+  shown path (Strecke or Fläche). The Plan keeps a path per sheet, in that sheet's space, and the
+  workspace holds it across a trip to the Karte (`usePlanMeasure · PlanMeasures`). It is kept per
+  DRAWING, not per slot: another Einsatzobjekt's Modul in the same slot, or a Gebäude with a storey
+  added, folded or turned or a new footprint, has a measurement (and mode) of its own. «Als Linie / Fläche übernehmen»
+  ends the adopted path by making it a drawing; the other mode's stays.
 - **Nothing stays armed across a pause** (rare-user round 17.11.2026, C3 – `lib/useOnResume`, one
   hook for the Lage, the Plan and the Karte): when the app comes back from the background (the
   page visible again after it was hidden), the armed tool, symbol or shape is put down, «Mehrere
-  platzieren» and «Zeigen» go off; a committable draft asks «Speichern · Verwerfen ·
+  platzieren» and «Zeigen» go off (a switch to another plan sheet puts the tool down too, after an
+  open drawing settled on its own sheet – UX sweep 29.11.2026 #14); a committable draft asks «Speichern · Verwerfen ·
   Weiterzeichnen» exactly as leaving it any other way. No idle timer; the Wiedergabe is untouched.
 - **What this device makes, it sees** (F3, 17.11.2026): a symbol, shape, note, drawing or Trupp
   marker placed into a layer this device has switched off switches that layer back on
@@ -99,14 +129,18 @@ One object, two surfaces: how a tactical object is stored, anchored, projected a
   tile – no fill, no sentence, no button, pointer events pass through; the input mode is the lit
   toggle beside it. ONE builder for both surfaces (`armedReadout`), so Lage and Plan name a tool
   alike. The symbol tool has a dock for it: [Unfall · «Mehrere» («Mehrere platzieren») · ✕
-  «Abbrechen»], worded by «Beschriftung»; the way out is that ✕ or Escape on the Karte and the Plan alike (27.10.2026: with «Mehrere platzieren» on, the
+  «Abbrechen»], worded by «Beschriftung». «Mehrere» belongs to the pick it was switched on for:
+  the next symbol or Form pick starts one-shot, on both surfaces (`lib/useTacticalSelection ·
+  usePlacement`, UX sweep 29.11.2026 #15) – only the Gebäude's Durchgang starts with it on; the way out is that ✕ or Escape on the Karte and the Plan alike (27.10.2026: with «Mehrere platzieren» on, the
   Plan's Escape did nothing and there was no ✕ – no way to stop placing Durchgänge). **Escape is one
   ladder on the Karte, the Plan and the station viewer** (`lib/hotkeyRoute · routeEscape`, duck sweep
   17.11.2026): the top layer (Ebenen, Ansichten, the Passung dock, the viewer's search) → what is
   half-made (a placement, a rotation, a line or circle being laid, the Koordinaten crosshair) → the
   armed tool, with no draft too (the Plan kept an armed Notiz, Trupp, Mehrfach or Messen until then)
   → the note panel → the selection; one layer per press. A sheet, menu or card over the surface, and
-  the ✥ ⟳ mode, take their Esc first and alone (ui-conventions › Overlays). Delete/Backspace has the
+  the ✥ ⟳ mode, take their Esc first and alone (ui-conventions › Overlays); so do the two modes
+  that span both surfaces, right after them: a running Wiedergabe goes «Zurück zu Live», «Zeigen»
+  goes off (UX pattern sweep 29.11.2026). Delete/Backspace has the
   same guard: never from a field, a dialog or a menu (`lib/hotkeys · keyOwnedElsewhere`). The other tools keep their option docks (Freihand ↔ Punkte, «✓ Fertig» – the one commit, ui-conventions › Close and commit –,
   Strecke ↔ Fläche, Trupp finden) – each led by the readout. Messen's dock has no readout tile, on
   any size: its results panel names the tool (sweep 30.10.2026 #3). On a phone a busy dock scrolls
@@ -114,14 +148,26 @@ One object, two surfaces: how a tactical object is stored, anchored, projected a
   (phone-layout.md · «The floating row»).
 - **One detail card, one set of controls** (`components/ContextPanel`, owner decisions
   31.10.2026). The Karte and every plan open the SAME card for a symbol, so a control added or
-  removed there is added or removed on both surfaces. «Erledigt» is ONE toggle in the foot, in
+  removed there is added or removed on both surfaces. ⚠️ Its writes leave through ONE door
+  (`ContextPanel · onPatch`, sweep 25.11.2026 #27): the changed fields as a `SymbolPatch` in the
+  card's own vocabulary, plus the few acts that are no field change (remove, centre, release,
+  «Übernehmen» …). Each surface turns the patch into its own commit and its own ↶ step
+  (`MapDetailPanels · patchSelected`, `Whiteboard · patchSymbol`) – 31 callbacks mapped by hand
+  on each surface had let the Anwesenheit filing drift (#762). What a card offers follows its
+  `subject` (`symbol` · `object` · `live` · `note`), never which callbacks a surface wired. The
+  differences that are on purpose: the Schutzabstand rings and «Übernehmen» are the Karte's
+  (`erg`, a plan has no metric scale); the Plan maps the card's storey to `storey`, and on the
+  Gebäude stack, where the tile is the storey, to nothing; the Plan draws a name being typed
+  and writes it on the blur, the Karte writes every keystroke silently and folds them on the
+  blur – one ↶ step either way. «Erledigt» is ONE toggle in the foot, in
   the same spot whether the matter is open or over: set, the tile stands pressed (check, green
   tint) and a tap reopens it; when it was set is the header's subtitle («Schadenlage · erledigt
   10:57»), which a read-only card shows too. Both directions stay ordinary undoable prop edits
   (`lib/objectDone`). There is no «Auf {plan} zeigen» / «Auf Karte zeigen» door any more: every
   object is drawn on the Karte and on its linked plans alike, so the door showed the same thing
   again. And no «+ Feld»: a symbol's rows are its preset; a free row an older Einsatz carries still
-  renders with its editable key and ✕, but nothing adds a new one – a remark goes into Notizen.
+  renders with its editable key and its row-end bin, but nothing adds a new one – a remark goes into
+  Notizen. (A ✕ only ever closes or empties: the value's own field ✕ empties it, ClearableInput.)
 - **A new line starts from the plain default, always** (`useMapDrawing · DRAW_DEFAULTS`,
   `usePlanDraft · INK_DEFAULTS`, 23.10.2026): the surface's colour, width, solid, no marker, no
   arrowhead – whatever the last line was edited to. Until then the DrawEditor wrote every style

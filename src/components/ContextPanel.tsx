@@ -17,16 +17,18 @@ import { DEFAULT_ERG_RING_MODE } from '../lib/ergRings'
 import { UnHazardSection } from './UnHazardSection'
 import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
 import { Combo } from './Combo'
+import { ClearableInput } from './ClearableInput'
 import { Stepper } from './Stepper'
 import { Segmented } from './Segmented'
 import { Button, IconButton } from './Button'
 import { compositeSpec } from '../lib/symbolRender'
 import { bareBlack } from '../lib/glyphTile'
-import { UN_CAPABLE, countFieldValue, isMeasuredSymbol, symbolFieldKind } from '../lib/symbols'
+import { UN_CAPABLE, countFieldValue, isFigureValue, isMeasuredSymbol, symbolFieldKind } from '../lib/symbols'
 import { MeasuredField, ReadingAgain, ReadingHistory, ReadingInfo, ReadingOverHead } from './ReadingParts'
 import { sanitizeSvg } from '../lib/sanitizeSvg'
 import { bearing360 } from '../lib/planProjection'
-import { doneStatusText } from '../lib/objectDone'
+import { doneStatusText, isFireFamily } from '../lib/objectDone'
+import { smartHyphens } from '../lib/smartHyphens'
 
 // note ink colours = the drawing palette, so a red warning note matches a red line
 const NOTE_COLORS = appConfig.drawing.colors
@@ -71,14 +73,16 @@ function FieldControl({ fieldKey, value, kind, options, placeholder, officerFilt
         ariaLabel={fieldKey} />
     )
   }
-  // no options → a plain free-text field (commits on blur). A measured gas (the Messpunkt's CO, Ex,
-  // O₂, H₂S) never comes here: its row is ReadingParts · MeasuredField.
+  // no options → THE one-line field, in the panel's grey: its ✕ empties it, and it commits when
+  // left. A measured gas (the Messpunkt's CO, Ex, O₂, H₂S) never comes here: its row is
+  // ReadingParts · MeasuredField.
   if (!options?.length) {
     return (
-      <input className="kv-val" value={value} placeholder={placeholder}
-        onChange={(e) => onInput(e.target.value)}
-        onBlur={() => onCommit(value)}
-        {...ONE_LINE} />
+      // an emptied count text commits at once: the stepper takes the row over, and this field
+      // goes without a blur
+      <ClearableInput className={isFigureValue(value) ? 'kv-val kv-figure' : 'kv-val'} value={value} placeholder={placeholder}
+        onChange={(v) => (kind === 'count' && !v.trim() ? onCommit('') : onInput(v))}
+        onCommit={(v) => { if (kind !== 'count' || v.trim()) onCommit(v) }} />
     )
   }
   // any list, short or long, roster or station list → the dropdown with free typing: the search
@@ -123,75 +127,50 @@ export interface SymbolView extends SymbolProps {
   takenAt?: string
 }
 
+/** The fields this panel writes, in its own vocabulary (`SymbolView` – the Plan maps `floor` to
+ *  its `storey`, a note's `label` to its `text`). ONE door for every edit: a field the panel
+ *  offers reaches both surfaces' commits by construction, where 31 callbacks mapped by hand on
+ *  each surface had let one drift (the Anwesenheit filing of #762). Values arrive normalised –
+ *  an empty or default value is `undefined`, so the record stores it as absent on both surfaces. */
+export type SymbolPatch = Partial<Pick<SymbolView,
+  | 'label' | 'fields' | 'notes' | 'floor' | 'floorFrom' | 'floorTo' | 'spread' | 'count' | 'rotation'
+  | 'rotation2' | 'caption' | 'extract' | 'ergRings' | 'noteSize' | 'notePlain' | 'color'>>
+
+/** `typing` – a keystroke in the name, shown on the surface but not yet a step; `commit` – the
+ *  edit is done (a blur, a pick, a tap): the surface's ONE ↶ step for it. */
+export type PatchPhase = 'typing' | 'commit'
+
+/** What the panel is open on, which decides the fields it offers – the surface says it once:
+ *  - `symbol` – a placed tactical symbol: name, details, Notizen and every glyph control its
+ *    preset lists (`controls`); the Schutzabstand rings where the surface passes `erg`
+ *  - `object` – a placed object that is no symbol (a photo marker): name, details, Notizen
+ *  - `live` – a feed-sourced object (a GPS vehicle, a person's own dot): its details, read out
+ *  - `note` – a Notiz: its text and the Notiz row (size, look, ink) */
+export type PanelSubject = 'symbol' | 'object' | 'live' | 'note'
+
 export interface ContextPanelProps {
   entity: SymbolView
+  subject: PanelSubject
+  /** every field edit (see SymbolPatch); the surface commits it and lays its own ↶ step */
+  onPatch: (patch: SymbolPatch, phase: PatchPhase) => void
   svg?: string
   onClose: () => void
   /** recenter the surface on this object — absent where the surface can't (yet) recenter */
   onCenter?: () => void
-  /** «Zum Original» — an explicit jump to this object on the other surface. Absent on a surface
-   *  that has nowhere to send it. (It is the SAME object either way now; what the row offers is a
-   *  different view of it, not a different copy.) */
-  onOriginal?: () => void
-  originalLabel?: string
-  // (no «Auf {plan} zeigen» / «Auf Karte zeigen» any more, 31.10.2026: every object is drawn on
-  // the Karte and on its linked plans alike, so a door to «the same thing over there» said nothing)
-  /** commit the final label on blur (folds the whole edit into one undo step / audit event) */
-  onTitle: (label: string) => void
-  /** stream the label on every keystroke so the on-surface glyph/note updates live while
-   *  typing; the surface keeps it silent (no per-keystroke undo/audit) and finalises on
-   *  onTitle. Absent → legacy commit-only-on-blur behaviour. */
-  onTitleLive?: (label: string) => void
-  /** replace the whole detail map (rows are added / edited / removed locally) */
-  onFields: (fields: Record<string, string>) => void
-  /** commit the general free-text notes (absent for read-only entities) */
-  onNotes?: (notes: string) => void
-  /** set/clear the storey the symbol is on (null clears the badge). Absent for
-   *  entities where a floor makes no sense (e.g. live vehicles, plan tiles). */
-  /** @deprecated the single «Geschoss» stepper is gone (15.09.2026) – Von/Bis is the storey control */
-  onFloor?: (floor: number | null) => void
-  /** set/clear the lower / upper storey of a vertical span (stairs, lift). Wired on
-   *  both surfaces (the span renders on the glyph everywhere). */
-  onFloorFrom?: (floor: number | null) => void
-  onFloorTo?: (floor: number | null) => void
-  /** set/clear the FKS Entwicklung (spread) arrows (null clears them). Absent where
-   *  spread makes no sense (only Feuer/Wasser/Gefahrstoffe wire it). */
-  onSpread?: (spread: Spread | null) => void
-  /** set/clear the quantity (null or 1 clears the badge). Absent where it makes no sense. */
-  onCount?: (count: number | null) => void
-  /** set/clear the rotation in degrees (null resets to 0). Absent where rotation
-   *  makes no sense (e.g. live vehicles, whose heading comes from the GPS feed). */
-  onRotate?: (deg: number | null) => void
-  /** ERG Schutzabstand rings around a Gefahrentafel (SymbolProps.ergRings, lib/ergRings) —
-   *  Aus / Klein / Gross. Wired only on the Karte (the Plan has no metric scale), and the
-   *  control only renders where the UN number actually resolves to TIH distances. */
-  onErgRings?: (mode: 'off' | 'small' | 'large') => void
-  /** where the rings stand ([lng, lat], the placard's coord): the sun there decides whether the
-   *  ring uses the day or the night distance, and the control names the reason
-   *  (lib/ergRings · ergDayNote). Absent → the national fallback coordinate. */
-  ergCoord?: [number, number]
-  /** «Übernehmen» on an ERG distance row (Feldtest 07.09.): turn that distance into a REAL
-   *  Absperrkreis drawing around this symbol — editable, printable, synced — instead of the
-   *  derived preview ring. Karte-only, like the rings. */
-  onAdoptRadius?: (radiusM: number) => void
-  /** the radii already adopted around this symbol (lib/ergAdopt) – their row shows ✓ instead */
-  ergAdopted?: readonly number[]
-  /** secondary rotation (the composite Grosslüfter's fan/airflow). Absent on every other
-   *  symbol; when wired AND the symbol's preset lists 'rotation2', the rotation control
-   *  splits into a Fahrzeug (body) + Lüfter (fan) pair. */
-  onRotate2?: (deg: number | null) => void
-  /** set this symbol's on-canvas caption mode (Aus / Auto / Alle). Absent for non-symbols.
-   *  See SymbolProps.caption / lib/symbols. */
-  onCaption?: (mode: CaptionMode) => void
+  /** The ERG Schutzabstand around a Gefahrentafel (SymbolProps.ergRings, lib/ergRings) – Karte
+   *  only, because the Plan has no metric scale. `coord` is where the rings stand ([lng, lat]):
+   *  the sun there decides the day or the night distance (lib/ergRings · ergDayNote); absent →
+   *  the national fallback coordinate. The Aus / Klein / Gross control renders on a `symbol`
+   *  whose UN number resolves to TIH distances. `onAdopt` («Übernehmen», Feldtest 07.09.) turns
+   *  a distance into a REAL Absperrkreis around the symbol; `adopted` are the radii already
+   *  adopted (lib/ergAdopt) – their row shows ✓ instead. */
+  erg?: { coord?: [number, number]; adopted?: readonly number[]; onAdopt?: (radiusM: number) => void }
   /** the device-wide caption default, shown as active when this symbol has no explicit override
-   *  (so the picker never needs a separate "Standard/inherit" option). Defaults to 'auto'. */
+   *  (so the picker never needs a separate "Standard/inherit" option). Defaults to 'auto'.
+   *  See SymbolProps.caption / lib/symbols. */
   captionDefault?: CaptionMode
-  /** set the Lüfter airflow direction (false = Einblasen, true = Absaugen). Wired only where
-   *  the symbol's preset lists 'airflow' (the mobile Lüfter). See SymbolProps.extract. */
-  onAirflow?: (extract: boolean) => void
-  /** which built-in steppers this symbol declares as meaningful (its preset). A
-   *  stepper shows only if BOTH its callback is wired (surface supports it) AND it
-   *  is in this set. Absent = show every wired stepper (back-compat / non-symbols). */
+  /** which built-in steppers this symbol declares as meaningful (its preset). A `symbol` shows a
+   *  stepper only if it is in this set. Absent = every stepper. */
   controls?: Set<SymbolControl>
   /** combobox suggestions for the title input (e.g. common vehicle types) */
   titleOptions?: string[]
@@ -225,7 +204,7 @@ export interface ContextPanelProps {
    *  still on, or a phone dies holding its last fix, and the dot then claims a crew is
    *  somewhere they are not. Removing it takes data away and shows nothing new. */
   onStopSharing?: () => void
-  /** entity is externally sourced (live GPS) — title/fields are not editable and it can't be deleted */
+  /** nothing on the panel is editable (a locked session, a feed-sourced object) */
   readOnly?: boolean
   /** Löschen stays available on a panel that is otherwise read-only. The one caller is a
    *  Georeferenz twin whose kind has no editor on THIS surface: «read-only» there means «no
@@ -249,6 +228,15 @@ export interface ContextPanelProps {
   /** …and its «Herkunft» (05.11.2026), the row under the Fahrer: same reason, same override map,
    *  `options` = the station's `fleet.origins`. Without `onChange` a read-out. */
   origin?: { value: string; options?: string[]; onChange?: (v: string) => void }
+  /** A vehicle's Einsatz clocks («Ausgerückt 13:40», «Vor Ort 13:48») – automatic, read-only rows
+   *  from the Rapport's vehicle times (lib/vehicleTimes, owner 25.11.2026: «Sheet only»), shown
+   *  after the editable rows, below «Herkunft» (owner sign-off note, 25.11.2026). */
+  vehicleTimes?: { label: string; value: string }[]
+  /** A placed Fahrzeug named like a GPS vehicle beside it (lib/gpsTwin, owner picks UX journeys
+   *  B3·33/34): the hint under «Bezeichnung», and `onHold` – the symbol goes, the GPS vehicle is
+   *  held at its spot. `onKeep` («Sind zwei», owner sign-off note, 25.11.2026): it is a second
+   *  vehicle, and the hint goes for this symbol. Without either (a locked session) the hint alone. */
+  gpsTwin?: { name: string; distM: number; onHold?: () => void; onKeep?: () => void }
   connectedLines?: { id: string; label: string }[]
   /** Angedockte Gefahrentafel (SymbolProps.dockedTo, lib/docking): the host's display name.
    *  Rendered with a «Lösen» action when `onUndock` is wired — the panel is the one place the
@@ -261,21 +249,14 @@ export interface ContextPanelProps {
    *  bond as a glyph on the tile; this is the one place it is in words with a door out. */
   dockedTeams?: { id: string; label: string; onRelease?: () => void }[]
   onFocusLine?: (id: string) => void
-  // --- free-text note (Lage 'note' / Plan 'text') -------------------------------------------
-  // Wiring ANY of these turns the panel into a note editor: the Notiz section appears and the
-  // symbol-only chrome (steppers, hazard readout) stays hidden.
-  onNoteSize?: (size: NoteSize) => void
   /** the note was just PLACED: open with the caret in its text field, so putting a Notiz down
    *  and writing it are one act. Read once, on mount — the panel is keyed by the note's id. */
   autoFocusNote?: boolean
-  onNotePlain?: (plain: boolean) => void
-  /** note ink colour ('' clears back to the default note ink). */
-  onColor?: (color: string) => void
-  /** recolour a placed Atemschutz-Trupp (null = back to automatic). Present only for a team
-   *  marker that is bound to a Trupp — it writes the TRUPP's colour, not just this marker. */
 }
 
-// signed storey label for the badge / stepper readout: +2, -1, 0 (EG)
+// signed storey label for the badge / stepper readout: +2, -1, 0 (EG). The Von/Bis steppers keep
+// the signed number, the fire service's own word for a storey (owner, 25.11.2026: «Use ‹+1› /
+// ‹-1›, which is the normal fire-service term» – the «1. OG» read-out of UX pick B3·43 was undone).
 const floorStr = (f: number) => (f > 0 ? `+${f}` : `${f}`)
 const FLOOR_MIN = -9
 const FLOOR_MAX = 40
@@ -304,23 +285,14 @@ function LabeledStepper({ label, ...rest }: { label: string } & React.ComponentP
   )
 }
 
-/** A door to the object's original («Zum Original») – the foot's link tone. Its label may not
- *  outgrow its tile (30.09.2026, owner: a door's label ran out of its frame into «Zentrieren»): it
- *  is cut at its end, and the whole label is the title. */
-function LinkBtn({ onClick, text }: { onClick: () => void; text: string }) {
-  return (
-    <Button className="link" icon={<Icon id="external" />} onClick={onClick} title={text} aria-label={text}>
-      <span className="btn-t" aria-hidden><span className="btn-t-cut">{text}</span></span>
-    </Button>
-  )
-}
-
-export function ContextPanel({ entity, svg, onClose, onCenter, onOriginal, originalLabel, onTitle, onTitleLive, onFields, onNotes, onReadingAgain, onFloorFrom, onFloorTo, onSpread, onCount, onRotate, onErgRings, ergCoord, onAdoptRadius, ergAdopted, onRotate2, onCaption, captionDefault = 'auto', onAirflow, controls, titleOptions, fieldOptions, rosterRank, protectedKeys, onDelete, onDone, onStopSharing, readOnly, allowDelete = false, hasOverride, onPinGps, onResetGps, driver, origin, personStatus, fieldHints, connectedLines = [], onFocusLine, dockedToLabel, onUndock, dockedTeams = [], onNoteSize, autoFocusNote = false, onNotePlain, onColor }: ContextPanelProps) {
+export function ContextPanel({ entity, subject, onPatch, svg, onClose, onCenter, onReadingAgain, erg, captionDefault = 'auto', controls, titleOptions, fieldOptions, rosterRank, protectedKeys, onDelete, onDone, onStopSharing, readOnly, allowDelete = false, hasOverride, onPinGps, onResetGps, driver, origin, vehicleTimes = [], gpsTwin, personStatus, fieldHints, connectedLines = [], onFocusLine, dockedToLabel, onUndock, dockedTeams = [], autoFocusNote = false }: ContextPanelProps) {
   // read per-render (not module-load) so the resolved locale is applied — see config/copy
   const C = appConfig.copy.contextPanel
   const N = appConfig.copy.notes
-  // repaint the ADR/ERG readout when the fetched hazard datasets land (lib/useHazardData)
-  const hazVersion = useHazardData()
+  // a UN-speaking symbol's panel (lib/symbols · UN_CAPABLE) has the UN field and the Stoff search:
+  // both tables load as it opens, not on the first key, and the readout repaints when they land
+  const unPanel = !!entity.symbol && UN_CAPABLE.has(entity.symbol)
+  const hazVersion = useHazardData({ un: unPanel, erg: unPanel })
   // leadership glyph → its roster picker offers the officer-first sort + "nur Offiziere" filter
   const officerSym = !!entity.symbol && OFFICER_ROSTER_SYMBOLS.has(entity.symbol)
   const rankOf = officerSym && rosterRank ? (n: string) => rosterRank[n] : undefined
@@ -357,15 +329,19 @@ export function ContextPanel({ entity, svg, onClose, onCenter, onOriginal, origi
 const SPREAD_GLYPH = { left: 'spread-left', right: 'spread-right', up: 'spread-up', down: 'spread-down' } satisfies Record<SpreadDir, string>
 const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', down: 'grenze-down' } satisfies Record<SpreadDir, string>
 
-  // a stepper is offered only where its callback is wired (the surface supports it)
-  // AND the symbol's preset lists it; no preset passed ⇒ show all wired steppers.
-  const allow = (c: SymbolControl) => !controls || controls.has(c)
+  // What the subject offers (PanelSubject): the glyph controls are a symbol's, each one only where
+  // its preset lists it (no preset passed ⇒ all of them); the Notizen a placed object's.
+  const isSymbol = subject === 'symbol'
+  const isNote = subject === 'note'
+  const offersNotes = isSymbol || subject === 'object'
+  const allow = (c: SymbolControl) => isSymbol && (!controls || controls.has(c))
+  const commit = (patch: SymbolPatch) => onPatch(patch, 'commit')
 
   // ⚠️ normalized, not raw: a symbol placed before 2026-08 carries the old exclusive
   // `h`/`hBounded`/`vBounded` shape (lib/spread.ts). Reading it raw would show no arrows and
   // then SAVE that emptiness over a spread somebody had set.
   const sp = normalizeSpread(entity.spread)
-  const setSpread = (patch: Partial<Spread>) => onSpread?.(tidySpread({ ...sp, ...patch }))
+  const setSpread = (patch: Partial<Spread>) => commit({ spread: tidySpread({ ...sp, ...patch }) ?? undefined })
   /** Turning an arrow off takes its own Grenze with it — a bar without its arrow cannot print. */
   const toggleDir = (d: SpreadDir) =>
     setSpread(sp[d] ? { [d]: false, [boundedKey(d)]: false } : { [d]: true })
@@ -466,9 +442,8 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // live-title editing: stream each keystroke to onTitleLive (silent surface update) and
-  // finalise on blur via onTitle (one undo step + audit). Without onTitleLive we fall back
-  // to the legacy "commit only on blur" path.
+  // live-title editing: every keystroke goes out as `typing` (the surface shows it, silently) and
+  // the blur finalises it as ONE `commit` (one undo step + audit).
   const liveEdited = useRef(false)
   const changeTitle = (raw: string) => {
     // ⚠️ Emoji are stripped where text ENTERS, not where it prints: this label rides onto the
@@ -476,11 +451,23 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     // (lib/format · stripUnprintable). Same guard on the detail fields and the notes below.
     const v = stripUnprintable(raw)
     setTitle(v)
-    if (onTitleLive) { liveEdited.current = true; onTitleLive(v) }
+    liveEdited.current = true
+    onPatch({ label: v }, 'typing')
+    return v
   }
+  /** Ends a live title edit that is still open. Only a Notiz's text stays open between
+   *  keystrokes (a symbol's name commits with each pick), and its typing holds an open undo step
+   *  on the surface: the field leaving without a blur – ✕, a swipe, another selection, the
+   *  tactical lock taking it (EndsWithField) – closes it here, so the edit is its own ↶ step and
+   *  never folds into the next act. «Entfernen» hands it to `onDelete` instead: the surface ends
+   *  it there without its Verlauf row (the removal's own row says the text), then removes. */
+  const endLiveTitle = () => { if (liveEdited.current) { liveEdited.current = false; commit({ label: title }) } }
   const blurTitle = () => {
-    if (liveEdited.current) { liveEdited.current = false; onTitle(title) }
-    else if (title !== (entity.label ?? '')) onTitle(title)
+    if (liveEdited.current) endLiveTitle()
+    // nothing typed here: nothing to write – a focus alone must not write this field's text back
+    // over another device's, which the label-follow above skips while the field has the focus.
+    // From now on the field shows that text.
+    else setTitle(entity.label ?? '')
   }
   // Committed against a ref, not `entity.notes`: the unmount commit below re-runs blurNotes
   // after a normal blur→close, when the entity prop may not have caught up yet — the ref keeps
@@ -489,7 +476,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
   const blurNotes = () => {
     if (notes === notesCommitted.current || notes === (entity.notes ?? '')) return
     notesCommitted.current = notes
-    onNotes?.(notes)
+    commit({ notes: notes || undefined })
   }
   // A swipe-dismiss / slot swap unmounts the focused textarea without a blur — commit the draft
   // then, or the typed Notiz dies with the sheet (Feldtest 07.09.).
@@ -506,7 +493,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
   // UN-speaking symbols (Tafel, Gas, Chemie — lib/symbols · UN_CAPABLE): the Stoff row turns
   // into a substance search over the station's common list plus the full ADR table, and a
   // committed Stoff resolves its UN number the same way a committed UN resolves its Stoff.
-  const unCapable = !!entity.symbol && UN_CAPABLE.has(entity.symbol)
+  const unCapable = unPanel
   const commons = (unCapable && appConfig.symbols.unCommons[entity.symbol!]) || []
   const stoffOptions = useMemo(() => {
     if (!unCapable) return []
@@ -528,6 +515,17 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
       (Object.entries(entity.fields ?? {}).find(([k]) => normKey(k) === key)?.[1] ?? '').trim()
     const unChanged = un !== storedVal(UN_KEY)
     const stoffChanged = stoff !== storedVal(STOFF_KEY)
+    // A ✕ on either half empties the pair (owner, UX sweep #894, 29.11.2026): refilled from the
+    // other half, the two could only be emptied together by hand. «Emptied» is measured against
+    // the panel's OWN copy (`writtenRef`), not the stored record: a half another device filled
+    // while this field held the caret was never shown here, and a blur on the untouched blank
+    // must not take the other half with it. A removed row empties nothing.
+    const shown = JSON.parse(writtenRef.current) as Record<string, string>
+    const emptied = (key: string, now: string) => !now && rs.some((r) => normKey(r.k) === key)
+      && !!(Object.entries(shown).find(([k]) => normKey(k) === key)?.[1] ?? '').trim()
+    if (emptied(UN_KEY, un) || emptied(STOFF_KEY, stoff)) {
+      return rs.map((r) => (normKey(r.k) === UN_KEY || normKey(r.k) === STOFF_KEY ? { ...r, v: '' } : r))
+    }
     // The swap check runs BEFORE lookupUN(un): lookupUN zero-pads, so a transcribed
     // Kemler like «30» would otherwise resolve to the class-1 UN 0030 (detonators) and
     // mask the far likelier reading of the pair.
@@ -574,7 +572,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     // …this is now what the entity says, as far as this panel is concerned (see the sync effect)
     writtenRef.current = JSON.stringify(rec)
     rowsDirty.current = false
-    onFields(rec)
+    commit({ fields: rec })
   }
   const setRow = (i: number, patch: Partial<Row>) => {
     rowsDirty.current = true
@@ -626,22 +624,30 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
   // symbol that knows storeys at all – a single storey is Von = Bis. The old single «Geschoss»
   // stepper is gone; on the Gebäude the tile seeds both ends (Whiteboard), on the Karte they
   // start empty. The `floor`/`storey` fields stay readable for what older records carry.
-  const showFloorRange = (onFloorFrom || onFloorTo) && (allow('floorRange') || allow('floor'))
-  const showCount = onCount && allow('count')
-  const showRotate = onRotate && allow('rotation')
-  const showRotate2 = onRotate2 && allow('rotation2')   // composite Grosslüfter: body + fan
-  const showAirflow = onAirflow && allow('airflow')     // mobile Lüfter: Einblasen / Absaugen
-  const showSpread = onSpread && allow('spread')
+  const showFloorRange = allow('floorRange') || allow('floor')
+  const showCount = allow('count')
+  const showRotate = allow('rotation')
+  const showRotate2 = allow('rotation2')   // composite Grosslüfter: body + fan
+  const showAirflow = allow('airflow')     // mobile Lüfter: Einblasen / Absaugen
+  const showSpread = allow('spread')
+  /** one end of the Von/Bis span: the other end keeps what the panel shows, and the old single
+   *  `floor` goes (the span replaces it) */
+  const setFloor = (end: 'from' | 'to', f: number | null) => commit({
+    floor: undefined,
+    floorFrom: end === 'from' ? f ?? undefined : entity.floorFrom ?? entity.floor,
+    floorTo: end === 'to' ? f ?? undefined : entity.floorTo ?? entity.floor,
+  })
+  /** a bearing from a stepper (null = ✕), stored in [0, 360) and 0 as absent */
+  const turn = (v: number | null) => (v == null ? undefined : bearing360(v))
   // live ADR hazard readout — derived from the current UN-Nr row, so it updates as you
   // type. Only present when this symbol carries a UN-Nr field with a value. The block itself is
   // UnHazardSection, shared with the Gefahrgut lookup of «Karte & Objekte».
   const unValue = findVal(rows, UN_KEY).trim()
   const showUnHazard = unValue.length > 0
-  // A note reuses this panel, but none of the symbol chrome applies to it: it has no glyph to
-  // rotate, no preset fields, and its own text already IS the free-text field — a second
+  // A note reuses this panel (`isNote`), but none of the symbol chrome applies to it: it has no
+  // glyph to rotate, no preset fields, and its own text already IS the free-text field — a second
   // "Notizen" box inside a note would be a riddle. So the details block is suppressed outright
   // and the Notiz section below is all a note gets.
-  const isNote = !!(onNoteSize || onNotePlain)
   /** A symbol whose LABEL is its identity — today exactly the generic Fahrzeug, recognised by the
    *  fact that the station configured a title list for it. Those keep an editable name (as a
    *  «Bezeichnung» field below); every other symbol's header is its own name and read-only. */
@@ -653,7 +659,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
   /** the symbol's own name, for the header of everything that is NOT user-labelled */
   const symbolName = entity.symbol ? formatSymbolName(entity.symbol) : ''
   // a live vehicle's Fahrer / Herkunft count as details too – a read-only sheet with no other row hid them
-  const showDetails = !isNote && (showFloorRange || showCount || showRotate || showSpread || showAirflow || onNotes || rows.length > 0 || showUnHazard || !readOnly || !!driver || !!origin)
+  const showDetails = !isNote && (showFloorRange || showCount || showRotate || showSpread || showAirflow || offersNotes || rows.length > 0 || showUnHazard || !readOnly || !!driver || !!origin || vehicleTimes.length > 0)
 
   /* on-canvas caption override for THIS symbol — small + de-emphasised down by the actions
      (the field values matter first; visibility is a rare tweak). Standard follows the device
@@ -665,47 +671,43 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
   const capMode = entity.caption ?? captionDefault
   const capWord = { off: C.captionOff, auto: C.captionAuto, all: C.captionAll } as const
   // a locked panel STATES the mode (RBAC audit 22.10.2026): a read-out, not three faded buttons
-  const caprow = onCaption && (
+  const caprow = isSymbol && (
     <div className="ctx-caprow">
       <span className="ctx-caprow-lbl">{C.caption}</span>
       {readOnly ? <b className="kv-val-ro">{capWord[capMode]}</b> : (
         <Segmented ariaLabel={C.caption} value={capMode}
           options={(['off', 'auto', 'all'] as const).map((value) => ({ value, label: capWord[value] }))}
-          onChange={(v) => onCaption(v)} />
+          onChange={(v) => commit({ caption: v })} />
       )}
     </div>
   )
-  /* ── «Erledigt» (lib/objectDone, review item 21b 24.09.2026; slim sweep 27.09.2026, item 9 / D8;
-     ONE toggle since 31.10.2026) ── the foot's middle tile, in the same spot in both states: one
-     word for every family (the fire is gelöscht, the symbol erledigt). Open, its title says what the
-     press will NOT do – the symbol stays, grey. Set, the SAME tile stands pressed (the check, the
-     choice fill – done is blue, like the Pendenz tick: duck sweep ELEM.2), and a tap takes it back – its name says so («Erledigt – wieder aktiv setzen»).
-     The foot is pinned on a phone, so it is at hand on every symbol without a reflex tap landing
-     on it. WHEN it was set is the header's subtitle («Schadenlage · erledigt 20:40», doneAt), so a
-     read-only panel, which has no tile, still states it. (Until 31.10.2026 the set state was a
-     row at the top of the body with its own «Wieder aktiv» – two places for one switch.)
-     The ✓ stands in BOTH states (button sweep SHEETS.8, 17.11.2026): a toggle keeps its anatomy and
-     only its fill says «set» – the word moved 24px and the tile changed shape when it came and went.
-     ⚠️ An `aria-pressed` <Button>, not a Chip or Segmented: it is one of the foot's ACTION tiles
-     and has to stand in their row with their look; a Chip is a choice. */
+  /* ── «Zustand» (lib/objectDone, review item 21b 24.09.2026) ── a row like «Beschriftung»:
+     «Zustand [Brennt | Gelöscht]» on a Feuer, «[Aktiv | Erledigt]» on the other damage and hazard
+     symbols (owner pick UX journeys M·6, 25.11.2026). It replaces the foot's «Erledigt» tile
+     (31.10.2026, SHEETS.9 of 17.11.2026: [Zentrieren · toggle · Entfernen] on every card) for
+     symbols: a walker left a burnt-out Feuer standing because the tile read like «close the
+     panel». Read as a STATE, not an action; the foot is [Zentrieren · Entfernen]. The second half
+     keeps its hold sentence («bleibt grau auf Karte und Rapport», `data-holdexplain`). WHEN it was
+     set is the header's subtitle («Schadenlage · gelöscht 20:40», doneAt), so a read-only panel,
+     which has no row, still states it. */
   const doneAt = !isNote ? doneStatusText(entity) : null
   const O = appConfig.copy.objectDone
-  const doneTile = onDone && !readOnly && !isNote ? (
-    // its meaning in the HOLD (`data-holdexplain`, the sentence word first, no `title` – a tablet
-    // never shows one; button sweep audit A1, 17.11.2026): «Erledigt» or «Entfernen» is the 3am
-    // choice when a Feuer is out, and only a mouse ever read why
-    <Button className="ctx-done" aria-pressed={!!doneAt} onClick={() => onDone(!doneAt)}
-      data-holdexplain aria-label={doneAt ? O.reopenHint : O.actionHint} icon={<Icon id="check" />}>
-      {O.action}
-    </Button>
+  const family = isFireFamily(entity.symbol) ? 'fire' : 'other'
+  const stateRow = onDone && !readOnly && !isNote ? (
+    <div className="ctx-caprow">
+      <span className="ctx-lbl">{O.stateLabel}</span>
+      <Segmented ariaLabel={O.stateLabel} value={!!doneAt} explain
+        options={[
+          { value: false, label: O.stateActive[family], title: O.stateActive[family] },
+          { value: true, label: O.word[family].title, title: fillTemplate(O.stateDoneHint, { word: O.word[family].title }) },
+        ]}
+        onChange={(v) => { if (v !== !!doneAt) onDone(v) }} />
+    </div>
   ) : null
   // rendered twice: pinned at the sheet bottom on desktop/tablet, and again inside the
   // scrolling body for phones (.ctx-footer-inline) — CSS shows exactly one copy
   const actions = (
     <div className="ctx-actions">
-      {/* first, and in the link tone: on a read-only panel it is the only thing that DOES anything,
-          and what it does is leave for the real object. */}
-      {onOriginal && <LinkBtn onClick={onOriginal} text={originalLabel ?? C.toOriginal} />}
       {onCenter && <Button icon={<Icon id="cross" />} onClick={onCenter}>{C.center}</Button>}
       {/* «GPS» (reset a vehicle's manual override) and «Löschen» are alternatives, and a live
           entity gets neither — `readOnly` is already true for anything externally sourced.
@@ -721,16 +723,18 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
           Their sentences are the HOLD's (`data-holdexplain`, button sweep audit A5/A6/A11): a
           `title` was the mouse's alone. */}
       {onPinGps && <Button icon={<Icon id="coords" />} onClick={onPinGps} data-holdexplain aria-label={C.pinGpsTitle}>{C.pinGps}</Button>}
-      {doneTile}
       {onResetGps
         ? <Button icon={<Icon id="compass" />} disabled={!hasOverride} onClick={onResetGps} data-holdexplain aria-label={C.resetGpsTitle}>{C.resetGps}</Button>
         // «Entfernen», the one word for taking a tactical object off the picture (25.09.2026) —
         // «gelöscht» is what a Feuer becomes (objectDone), so it can no longer name this press.
         // Bin + word, like every other card's remove (owner, button sweep SHEETS.1, 17.11.2026 – the
-        // bin SQUARE of 27.09.2026 was the one remove you could not read without guessing); beside
-        // «Erledigt» its HOLD says what it is for (`data-holdexplain`, button sweep audit A1).
+        // bin SQUARE of 27.09.2026 was the one remove you could not read without guessing); on a
+        // symbol with a «Zustand» its HOLD says what it is for (`data-holdexplain`, audit A1).
         : (!readOnly || allowDelete) && !onStopSharing && (
-          <Button variant="danger" icon={<Icon id="trash" />} onClick={onDelete}
+          <Button variant="danger" icon={<Icon id="trash" />} onClick={() => { liveEdited.current = false; onDelete() }}
+            // a mouse press would blur the Notiz text first and end its typing as an act of its own
+            // (with its row) before the removal; a tap keeps the caret. Same on both: the focus stays.
+            onMouseDown={isNote ? (e) => e.preventDefault() : undefined}
             {...(onDone ? { 'data-holdexplain': true, 'aria-label': `${appConfig.copy.remove} – ${O.removeHint}` } : {})}>
             {appConfig.copy.remove}
           </Button>
@@ -782,7 +786,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
           {/* a note's subtitle IS «Notiz», which the title above already says – one word is enough.
               A symbol declared over says when, beside its type: «Schadenlage · erledigt 20:40» –
               on a read-only panel too, where the Führungsansicht wants to know that the fire was
-              declared out, and when (see doneTile). */}
+              declared out, and when (see stateRow). */}
           {!isNote && (entity.subtitle || doneAt) && (
             <p>{entity.subtitle}{entity.subtitle && doneAt && ' · '}{doneAt && <span className="ctx-done-at">{doneAt}</span>}</p>
           )}
@@ -815,6 +819,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                 stays the fast path; this is for when you want room. */}
             <div className="ctx-note-text">
               <span className="ctx-section-label">{N.content}</span>
+              <EndsWithField end={endLiveTitle} />
               <textarea
                 ref={noteTextRef}
                 className="ctx-note-input"
@@ -834,45 +839,39 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                 onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); (e.target as HTMLTextAreaElement).blur() } }}
               />
             </div>
-            {onNoteSize && (
-              <div className="field">
-                <span>{N.size}</span>
-                <Segmented
-                  ariaLabel={N.size}
-                  options={[{ value: 's', label: N.sizeS }, { value: 'm', label: N.sizeM }, { value: 'l', label: N.sizeL }]}
-                  value={entity.noteSize ?? 'm'}
-                  onChange={(v) => onNoteSize(v as NoteSize)}
-                />
+            <div className="field">
+              <span>{N.size}</span>
+              <Segmented
+                ariaLabel={N.size}
+                options={[{ value: 's', label: N.sizeS }, { value: 'm', label: N.sizeM }, { value: 'l', label: N.sizeL }]}
+                value={entity.noteSize ?? 'm'}
+                onChange={(v) => commit({ noteSize: v as NoteSize })}
+              />
+            </div>
+            <div className="field">
+              <span>{N.look}</span>
+              <Segmented
+                ariaLabel={N.look}
+                // «Klartext» said nothing on its own: the hold says both (audit A10, 17.11.2026)
+                explain
+                options={[{ value: false, label: N.lookPill, title: N.lookPillWhat }, { value: true, label: N.lookPlain, title: N.lookPlainWhat }]}
+                value={!!entity.notePlain}
+                onChange={(v) => commit({ notePlain: v || undefined })}
+              />
+            </div>
+            <div className="field">
+              <span>{N.color}</span>
+              {/* the drawing palette, plus a "default note ink" swatch first — same colours as
+                  every other coloured thing on the surface, so there is no second palette */}
+              <div className="ctx-note-colors">
+                <button className={`dh-color note-ink${entity.color ? '' : ' on'}`} title={N.color} aria-label={N.color}
+                  aria-pressed={!entity.color} onClick={() => commit({ color: undefined })} />
+                {NOTE_COLORS.map((c) => (
+                  <button key={c} className={`dh-color${entity.color === c ? ' on' : ''}`} style={{ background: c }}
+                    aria-pressed={entity.color === c} aria-label={colorName(c)} onClick={() => commit({ color: c })} />
+                ))}
               </div>
-            )}
-            {onNotePlain && (
-              <div className="field">
-                <span>{N.look}</span>
-                <Segmented
-                  ariaLabel={N.look}
-                  // «Klartext» said nothing on its own: the hold says both (audit A10, 17.11.2026)
-                  explain
-                  options={[{ value: false, label: N.lookPill, title: N.lookPillWhat }, { value: true, label: N.lookPlain, title: N.lookPlainWhat }]}
-                  value={!!entity.notePlain}
-                  onChange={(v) => onNotePlain(v)}
-                />
-              </div>
-            )}
-            {onColor && (
-              <div className="field">
-                <span>{N.color}</span>
-                {/* the drawing palette, plus a "default note ink" swatch first — same colours as
-                    every other coloured thing on the surface, so there is no second palette */}
-                <div className="ctx-note-colors">
-                  <button className={`dh-color note-ink${entity.color ? '' : ' on'}`} title={N.color} aria-label={N.color}
-                    aria-pressed={!entity.color} onClick={() => onColor('')} />
-                  {NOTE_COLORS.map((c) => (
-                    <button key={c} className={`dh-color${entity.color === c ? ' on' : ''}`} style={{ background: c }}
-                      aria-pressed={entity.color === c} aria-label={colorName(c)} onClick={() => onColor(c)} />
-                  ))}
-                </div>
-              </div>
-            )}
+            </div>
           </div>
         )}
         {showDetails && <>
@@ -881,7 +880,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
               made the mirrored object's sidebar a different, mostly empty object. */}
           {driver && !driver.onChange && (
             // the locked session's read-out: the same row, the value as every read-only field shows it
-            <div className="field"><span className="kv-key-ro">{C.driverLabel}</span><b className="kv-val-ro">{driver.value || '–'}</b></div>
+            <div className="field"><span className="kv-key-ro" ref={smartHyphens}>{C.driverLabel}</span><b className="kv-val-ro">{driver.value || '–'}</b></div>
           )}
           {driver?.onChange && (
             // The SAME row as the placed vehicle's preset «Fahrer» (label left, picker right —
@@ -889,7 +888,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
             // offers looked like a different kind of thing than the identical field next door.
             // A <label>, so tapping the word opens the picker.
             <label className="field">
-              <span className="kv-key-ro">{C.driverLabel}</span>
+              <span className="kv-key-ro" ref={smartHyphens}>{C.driverLabel}</span>
               {/* ⚠️ The SAME picker as every other roster field (sweep, 10.08.). This one had no
                   Dienstgrad, no «unter AS / Magazin / nicht anwesend» and no rank ordering — on
                   the one field where naming somebody who is already under Atemschutz is the
@@ -907,12 +906,12 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
             </label>
           )}
           {origin && !origin.onChange && (
-            <div className="field"><span className="kv-key-ro">{ORIGIN_FIELD}</span><b className="kv-val-ro">{origin.value || '–'}</b></div>
+            <div className="field"><span className="kv-key-ro" ref={smartHyphens}>{ORIGIN_FIELD}</span><b className="kv-val-ro">{origin.value || '–'}</b></div>
           )}
           {origin?.onChange && (
             // the SAME control as a placed vehicle's preset «Herkunft» row below (FieldControl)
             <label className="field">
-              <span className="kv-key-ro">{ORIGIN_FIELD}</span>
+              <span className="kv-key-ro" ref={smartHyphens}>{ORIGIN_FIELD}</span>
               <FieldControl fieldKey={ORIGIN_FIELD} value={originDraft} options={origin.options}
                 placeholder={valuePlaceholder(ORIGIN_FIELD)}
                 onInput={setOriginDraft} onCommit={(v) => { setOriginDraft(v); if (v !== origin.value) origin.onChange?.(v) }} />
@@ -930,22 +929,22 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
               {showFloorRange && (
                 <>
                   <LabeledStepper label={C.floorFrom} value={entity.floorFrom ?? entity.floor ?? null} format={floorStr} placeholder={C.floorNone} seed={0} seedOnDec
-                    onChange={(v) => onFloorFrom!(v)} onClear={() => onFloorFrom!(null)} canClear={entity.floorFrom != null || entity.floor != null}
+                    onChange={(v) => setFloor('from', v)} onClear={() => setFloor('from', null)} canClear={entity.floorFrom != null || entity.floor != null}
                     min={FLOOR_MIN} max={FLOOR_MAX} readOnly={readOnly} ariaLabel={C.floorFrom} />
                   <LabeledStepper label={C.floorTo} value={entity.floorTo ?? entity.floor ?? null} format={floorStr} placeholder={C.floorNone} seed={0} seedOnDec
-                    onChange={(v) => onFloorTo!(v)} onClear={() => onFloorTo!(null)} canClear={entity.floorTo != null || entity.floor != null}
+                    onChange={(v) => setFloor('to', v)} onClear={() => setFloor('to', null)} canClear={entity.floorTo != null || entity.floor != null}
                     min={FLOOR_MIN} max={FLOOR_MAX} readOnly={readOnly} ariaLabel={C.floorTo} />
                 </>
               )}
               {showCount && (
                 <LabeledStepper label={countLabel} value={entity.count ?? 1}
-                  onChange={(v) => onCount!(v)} onClear={() => onCount!(null)} canClear={(entity.count ?? 1) > 1}
+                  onChange={(v) => commit({ count: v > 1 ? v : undefined })} onClear={() => commit({ count: undefined })} canClear={(entity.count ?? 1) > 1}
                   min={1} max={COUNT_MAX} readOnly={readOnly} ariaLabel={countLabel} />
               )}
               {showRotate && (
                 // when a fan rotation is also present (Grosslüfter) the body stepper reads «Fahrzeug»
                 <LabeledStepper label={showRotate2 ? C.rotationVehicle : C.rotation} value={signedDeg(entity.rotation ?? 0)} step={ROT_STEP} snap format={fmtDeg}
-                  onChange={(v) => onRotate!(bearing360(v))} onClear={() => onRotate!(null)} canClear={(entity.rotation ?? 0) !== 0}
+                  onChange={(v) => commit({ rotation: turn(v) })} onClear={() => commit({ rotation: turn(null) })} canClear={(entity.rotation ?? 0) !== 0}
                   min={-180} max={180} readOnly={readOnly} ariaLabel={showRotate2 ? C.rotationVehicle : C.rotation} />
               )}
               {showRotate2 && (() => {
@@ -953,7 +952,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                 const partLabel = C[compositeSpec(entity.symbol)?.partLabel ?? 'rotationFan']
                 return (
                   <LabeledStepper label={partLabel} value={signedDeg(entity.rotation2 ?? 0)} step={ROT_STEP} snap format={fmtDeg}
-                    onChange={(v) => onRotate2!(bearing360(v))} onClear={() => onRotate2!(null)} canClear={(entity.rotation2 ?? 0) !== 0}
+                    onChange={(v) => commit({ rotation2: turn(v) })} onClear={() => commit({ rotation2: turn(null) })} canClear={(entity.rotation2 ?? 0) !== 0}
                     min={-180} max={180} readOnly={readOnly} ariaLabel={partLabel} />
                 )
               })()}
@@ -967,7 +966,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                   {readOnly ? <b className="kv-val-ro">{entity.extract ? C.airflowExtract : C.airflowBlow}</b> : (
                     <Segmented ariaLabel={C.airflow} value={entity.extract ?? false}
                       options={[{ value: false, label: C.airflowBlow }, { value: true, label: C.airflowExtract }]}
-                      onChange={(v) => onAirflow!(v)} />
+                      onChange={(v) => commit({ extract: v || undefined })} />
                   )}
                 </div>
               )}
@@ -1040,10 +1039,26 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
               <Combo
                 value={title} options={titleOptions ?? []} placeholder={C.titlePlaceholder}
                 allowCustom
-                onChange={(v) => { changeTitle(v); onTitle(v) }}
+                onChange={(raw) => { const v = changeTitle(raw); liveEdited.current = false; commit({ label: v }) }}
               />
             </label>
           ))}
+          {/* …and the double it makes beside the GPS vehicle of that name: THE amber form warning,
+              its two ways out (lib/gpsTwin) – hold the GPS one here instead, or «Sind zwei», which
+              silences it for this symbol (owner sign-off note, 25.11.2026: «two TLFs can really be
+              there»). Under the name it is about, on every device. */}
+          {labelled && gpsTwin && (
+            <div className="form-warn form-warn-amber ctx-gps-twin" role="note">
+              <Icon id="warn" />
+              <span className="form-warn-text"><b>{gpsTwin.name}</b> {fillTemplate(C.gpsTwinHint, { m: Math.max(1, Math.round(gpsTwin.distM)) })}</span>
+              {gpsTwin.onHold && (
+                <button type="button" className="form-warn-act" onClick={gpsTwin.onHold}>{fillTemplate(C.gpsTwinHold, { name: gpsTwin.name })}</button>
+              )}
+              {gpsTwin.onKeep && (
+                <button type="button" className="form-warn-act" onClick={gpsTwin.onKeep}>{C.gpsTwinKeep}</button>
+              )}
+            </div>
+          )}
 
           {/* labelled key/value detail rows: the symbol's preset, plus any free row an older record
               carries. No new free rows (31.10.2026, «+ Feld» is gone) – what is worth saying about
@@ -1101,8 +1116,8 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                   <Fragment key={i}>
                     {overHead}
                     <div className="field">
-                      <span className="kv-key-ro">{rowLabel(r.k)}</span>
-                      {readOnly ? <b className="kv-val-ro">{r.v || '–'}</b> : field}
+                      <span className="kv-key-ro" ref={smartHyphens}>{rowLabel(r.k)}</span>
+                      {readOnly ? <b className={isFigureValue(r.v) ? 'kv-val-ro kv-figure' : 'kv-val-ro'}>{r.v || '–'}</b> : field}
                     </div>
                   </Fragment>
                 ) : (
@@ -1114,7 +1129,8 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                         onChange={(e) => setRow(i, { k: e.target.value })} onBlur={() => commitRows(rows)}
                         {...ONE_LINE} />
                       {field}
-                      <IconButton label={C.removeField} onClick={() => removeRow(i)}><Icon id="close" /></IconButton>
+                      {/* removing the row is the quiet row-end bin – a ✕ only ever empties (ui-conventions) */}
+                      <IconButton label={C.removeField} onClick={() => removeRow(i)}><Icon id="trash" /></IconButton>
                     </div>
                     {dupRow[i] && (
                       <p className="kv-dup-hint" role="alert">
@@ -1135,6 +1151,13 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
               )}
             </div>
           )}
+          {/* the vehicle's Einsatz clocks (lib/vehicleTimes): automatic, so a read-out on every
+              session – and LAST, under every row one can edit, below «Herkunft» (owner sign-off
+              note, 25.11.2026; it opened the sheet before: «is it vor Ort?» is the radio's
+              question, but the inputs come first). */}
+          {vehicleTimes.map((t) => (
+            <div key={t.label} className="field"><span className="kv-key-ro" ref={smartHyphens}>{t.label}</span><b className="kv-val-ro kv-figure">{t.value}</b></div>
+          ))}
 
           {/* a Messpunkt's «Gleich gemessen», its limits behind an ⓘ, then its readings, one row per
               radio report (ReadingParts). A value still in a box is committed first: the button's
@@ -1148,23 +1171,25 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
           {showUnHazard && (
             <UnHazardSection
               un={unValue}
-              ringMode={onErgRings ? (entity.ergRings ?? DEFAULT_ERG_RING_MODE) : undefined}
-              // a locked panel reads the Schutzabstand, it does not switch it (UnHazardSection)
-              onRingMode={readOnly ? undefined : onErgRings}
-              ergCoord={ergCoord}
-              onAdoptRadius={onAdoptRadius}
-              adoptedRadii={ergAdopted}
+              ringMode={isSymbol && erg ? (entity.ergRings ?? DEFAULT_ERG_RING_MODE) : undefined}
+              // a locked panel reads the Schutzabstand, it does not switch it (UnHazardSection).
+              // 'small' is the default and is stored as absent, so a fresh placard syncs the same
+              // in both directions.
+              onRingMode={readOnly || !isSymbol || !erg ? undefined : (mode) => commit({ ergRings: mode === 'small' ? undefined : mode })}
+              ergCoord={erg?.coord}
+              onAdoptRadius={erg?.onAdopt}
+              adoptedRadii={erg?.adopted}
             />
           )}
 
           {/* one general free-text notes field — static text in view state (a readOnly
               textarea still takes focus), and only when there ARE notes */}
-          {readOnly ? ((onNotes || notes.trim()) && (
+          {readOnly ? ((offersNotes || notes.trim()) && (
             <div className="ctx-section ctx-notes">
               <span className="ctx-section-label">{C.notes}</span>
               <p className="ctx-notes-ro">{notes || '–'}</p>
             </div>
-          )) : (onNotes || notes) && (
+          )) : (offersNotes || notes) && (
             <div className="ctx-section ctx-notes">
               <span className="ctx-section-label">{C.notes}</span>
               <textarea
@@ -1214,11 +1239,20 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
           <span className="ctx-section-label">{appConfig.copy.drawingEditor.connectedLines.replace('{n}', String(connectedLines.length))}</span>
           {connectedLines.map((line) => <button key={line.id} onClick={() => onFocusLine?.(line.id)}><span>{line.label}</span><Icon id="chevron" className="ctx-conn-go" /></button>)}
         </div>}
-        <div className="ctx-footer-inline">{caprow}{actions}</div>
+        <div className="ctx-footer-inline">{caprow}{stateRow}{actions}</div>
       </div>
 
       {caprow}
+      {stateRow}
       {actions}
     </CtxShell>
   )
+}
+
+/** Runs `end` once, when it unmounts. Rendered beside the Notiz text field, so the field's typing
+ *  session ends with the FIELD: the panel closing takes it, and so does the tactical lock, which
+ *  swaps the field for its read-only text while the panel stays (`readOnly`). */
+function EndsWithField({ end }: { end: () => void }) {
+  useCommitDraftOnUnmount(end)
+  return null
 }

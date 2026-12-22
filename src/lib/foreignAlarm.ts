@@ -16,7 +16,8 @@
 //
 // The pill's red dot says one more thing (owner, C10, 17.11.2026: «another real Einsatz, or an alarm
 // there»): it also lights while another REAL Einsatz runs at all. A parallel Übung alone never
-// lights it. Its title names which; the alarm wins when both hold (`pillDot`).
+// lights it. Since 03.12.2026 a Divera alarm nobody opened lights it too. Its title names which;
+// the Atemschutz alarm wins, then the waiting alarm (`pillDot`).
 //
 // ⚠️ Not on the Atemschutz-Link: it is bound to one Einsatz and its list is not polled.
 
@@ -39,10 +40,13 @@ export function foreignMark(i: IncidentMeta): { word: string; names: string } | 
 }
 
 /** Why the shut Einsatz pill wears its red dot, given the OTHER running Einsätze
- *  (lib/switcherLists · runningOthers): a Trupp there at the alarm tier (`'alarm'`, also an
- *  Übung's), else another real Einsatz running (`'einsatz'`); null when only Übungen run. */
-export function pillDot(others: readonly IncidentMeta[]): 'alarm' | 'einsatz' | null {
+ *  (lib/switcherLists · runningOthers) and whether a Divera alarm waits to be opened (the menu's
+ *  bell rows, AppMenuRows): a Trupp there at the alarm tier (`'alarm'`, also an Übung's), else
+ *  the waiting alarm (`'waiting'`, owner 03.12.2026: the list held one and the pill said nothing),
+ *  else another real Einsatz running (`'einsatz'`); null when only Übungen run. */
+export function pillDot(others: readonly IncidentMeta[], alarmWaiting: boolean): 'alarm' | 'waiting' | 'einsatz' | null {
   if (others.some((i) => foreignMark(i) != null)) return 'alarm'
+  if (alarmWaiting) return 'waiting'
   return others.some((i) => !i.is_exercise && isIncidentRunning(i)) ? 'einsatz' : null
 }
 

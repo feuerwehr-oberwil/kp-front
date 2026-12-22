@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TafelPagesProps } from '../components/Whiteboard'
 import { boardSeedFrom } from '../lib/boardSeed'
-import { warmTemplates, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
+import { warmTemplates, warmTemplatesNow, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
 import type { TickWrite } from '../lib/problemLink'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import type { FahrzeugZeit } from '../lib/workspace'
@@ -51,8 +51,8 @@ export function useTafelPages(src: TafelPagesSources): TafelPagesProps | undefin
   const latest = useRef(src)
   useEffect(() => { latest.current = src })
   const { mapEntities, drawings, layers, isVisible, byName, center, symMul, captionMode, trupps, checklists, enabled } = src
-  // the checklist templates: already warm when the Einsatz opened, so this resolves at once
-  const [templates, setTemplates] = useState<readonly ChecklistTemplate[]>([])
+  // the checklist templates: already warm when the Einsatz opened, so the first render has them
+  const [templates, setTemplates] = useState<readonly ChecklistTemplate[]>(() => warmTemplatesNow() ?? [])
   useEffect(() => {
     if (!enabled) return
     let alive = true

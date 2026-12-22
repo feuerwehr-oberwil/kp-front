@@ -7,7 +7,9 @@
 // What it renders, top to bottom: the «Einsätze» group (the running ones as rows, the alarms
 // waiting to be opened, a hidden «Alarm aktualisiert» – `FoldedRow` –,
 // «Einsatz verlassen», «Alle Einsätze», «Einsatz eröffnen»),
-// the «App» group (Objektbesuche, «Dieses Gerät», Hilfe, Installieren), who is signed in with
+// the «App» group (Objektbesuche, «Dieses Gerät», Hilfe, «Videoanleitungen» – a link to the
+// Lern-Clips site in a new tab, absent when the station switched it off (lib/lernen) –,
+// Installieren), who is signed in with
 // «Abmelden» – or «Anmelden» for a view-link guest without a login –, the build label and a
 // waiting update. Every row is drawn only when its handler is
 // handed in — a door the session cannot go through is not drawn (docs/roles-and-access.md) — and
@@ -27,7 +29,10 @@ import { shortAddress } from '../../lib/deploymentConfig'
 import { runningOthers } from '../../lib/switcherLists'
 import { foreignMark } from '../../lib/foreignAlarm'
 import { loadKarteView } from '../../lib/karte/session'
+import { useDeviceName } from '../../lib/deviceName'
+import { clipsBase, clipsHref } from '../../lib/lernen'
 import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
+import { loadHelpOverlay, prefetchOn } from '../../workspace/lazySurfaces'
 
 export interface AppMenuAlarms {
   /** the alarms waiting to be opened (lib/diveraDismiss · waitingAlarms – the banner's ✕ hides none) */
@@ -114,9 +119,12 @@ export function AppMenuRows({
   folded?: FoldedMenuRow[]
 }) {
   const cp = appConfig.copy.incidentSwitcher
+  // which tablet this is, beside who holds it – «Führungsunterstützung · Tablet 2» (B3·47)
+  const { name: device } = useDeviceName()
   const cu = appConfig.copy.update
   const ci = appConfig.copy.intake
   const hasCard = activeId != null
+  const clips = clipsBase()
   // A waiting build, and whether this device may take it in place (iOS wedges — updatePolicy).
   // `onUpdateAvailable` answers at once when a build is already waiting, so subscribing while the
   // menu is open is enough; it also flips the moment a deploy lands with the menu standing open.
@@ -184,7 +192,7 @@ export function AppMenuRows({
           })}
           {alarms && alarmList.map((a) => {
             // An alarm nobody opened (owner, 17.11.2026: «Just list it, no hidden state»): a running
-            // row's shape and weights, the bell where the age stands – a tap on the row opens it,
+            // row's shape and weights, the bell in the action rows' glyph slot – a tap on the row opens it,
             // like every row of this list (owner, 17.11.2026: no «Öffnen» word, «it's pretty obvious
             // that you should open it»; the word stays as the row's accessible name). No ✕: the
             // banner's ✕ puts only the banner away.
@@ -192,7 +200,7 @@ export function AppMenuRows({
             return (
               <button key={a.id} type="button" className="ip-menu-row ip-menu-alarm" disabled={alarms.taking != null}
                 aria-label={`${opening ? ci.alarmOpening : ci.alarmOpen}: ${a.title}`} onClick={() => alarms.onTake(a)}>
-                <span className="ip-menu-when ip-menu-alarm-mark">{opening ? <ShellLoader /> : <Icon id="bell" />}</span>
+                <span className="ip-menu-alarm-mark">{opening ? <ShellLoader /> : <Icon id="bell" />}</span>
                 <span className="ip-menu-rowmain">
                   <span className="ip-menu-titleline"><span className="ip-menu-title" title={a.title}>{a.title}</span></span>
                   <span className="ip-menu-rowsub">{shortAddress(a.address) ?? ci.addressUnknown}</span>
@@ -237,7 +245,12 @@ export function AppMenuRows({
         </button>
       )}
       {onDevice && <button type="button" className="ip-menu-act" onClick={onDevice}><Icon id="gear" /><ActLabel>{appConfig.copy.settings.sheetTitle}</ActLabel></button>}
-      <button type="button" className="ip-menu-act" onClick={onHelp}><Icon id="info" /><ActLabel>{appConfig.copy.help.menu}</ActLabel></button>
+      <button type="button" className="ip-menu-act" {...prefetchOn(loadHelpOverlay)} onClick={onHelp}><Icon id="info" /><ActLabel>{appConfig.copy.help.menu}</ActLabel></button>
+      {clips && (
+        <a className="ip-menu-act ip-menu-ext" href={clipsHref(clips)} target="_blank" rel="noopener">
+          <Icon id="play-circle" /><ActLabel>{appConfig.copy.help.videos}</ActLabel><Icon id="external" />
+        </a>
+      )}
       {onInstall && <button type="button" className="ip-menu-act" onClick={onInstall}><Icon id="share-ios" /><ActLabel>{appConfig.copy.install.menu}</ActLabel></button>}
       {/* ONE hairline in this menu, above the identity row (22.09.2026): the small-caps label
           heads «App» on its own, but the row under the actions is not an action — it is who
@@ -247,7 +260,7 @@ export function AppMenuRows({
         <span className="ip-menu-av" style={{ background: user.color ?? 'var(--ink-faint)' }}>{initials(user.display_name)}</span>
         <span className="ip-menu-userinfo">
           <span className="ip-menu-username">{user.display_name}</span>
-          <span className="ip-menu-userrole">{roleLabel(user.role)}</span>
+          <span className="ip-menu-userrole">{roleLabel(user.role)}{device ? ` · ${device}` : ''}</span>
         </span>
         {onLogout && <button type="button" className="ip-menu-logout" onClick={onLogout}><Icon id="logout" /> {cp.logout}</button>}
         {onLogin && <button type="button" className="ip-menu-logout ip-menu-login" onClick={onLogin}>{cp.login}</button>}

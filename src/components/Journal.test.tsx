@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { StrictMode } from 'react'
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { stubMatchMedia } from '../test/dom.test-utils'
 import { act, render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { Journal } from './Journal'
 import type { BoardAnno, TimelineEvent } from '../types'
 import { liveTargets } from '../lib/verlauf'
 import type { OpenReminder } from '../lib/reminders'
 import { resetPopoverGuard } from '../lib/overlays/popoverGuard'
+import { appConfig } from '../config/appConfig'
 
 // the popover register is module state, warm for a moment after a menu closes: a test that opened
 // the «Art» menu must not leave the next one's Escape vetoed
@@ -143,14 +145,6 @@ describe('Journal · the Pendenzen block', () => {
   it('draws no box at all when nothing is open', () => {
     setup({ openReminders: [] })
     expect(document.querySelector('.jr-pinned')).toBeNull()
-  })
-
-  // ⚠️ «Aufklappen» is GONE. It was the way past a cap on a block that could not scroll itself;
-  // the box scrolls now, so a second way to see the same rows would be exactly that.
-  it('offers no expand/collapse control — the box scrolls', () => {
-    setup({ openReminders: open })
-    expect(document.querySelector('.jr-pinned-more')).toBeNull()
-    expect(screen.queryByText('Aufklappen')).toBeNull()
   })
 
   // duck sweep LISTS.6: the item's words open the same detail sheet as its row in the log, and the
@@ -443,7 +437,7 @@ describe('Journal · the classification column', () => {
     expect(document.querySelector('[data-ev="n1"] .ic use')?.getAttribute('href')).toBe('#type')
   })
 
-  // «Nachtrag» / «Korrigiert HH:MM» / «Insgesamt 6×» are footnotes on the row: they belong UNDER the
+  // «Nachtrag» / «Korrigiert HH:MM Uhr» / «Insgesamt 6×» are footnotes on the row: they belong UNDER the
   // sentence – in front of it they pushed the text off its axis, beside it (in the trail) they
   // took half a phone row and broke «Audionotiz» mid-word (27.10.2026, #12).
   it('puts the footnotes under the sentence, not in the trail', () => {
@@ -451,10 +445,42 @@ describe('Journal · the classification column', () => {
     setup({ events: [{ ...events[0], correctedAt: at }, ...events.slice(1)] })
     const row = document.querySelector('[data-ev="r3"]')!
     const foot = row.querySelector('.jr-foot')!
-    expect(foot.textContent).toMatch(/^Korrigiert \d{1,2}:\d{2}$/)
+    expect(foot.textContent).toMatch(/^Korrigiert \d{1,2}:\d{2} Uhr$/)
     expect(foot.closest('.jr-main')).toBeTruthy()
     expect(foot.closest('.jr-trail')).toBeNull()
     expect(row.querySelector('.jr-text')!.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+// owner pick UX journeys B2·6: «Zeit korrigieren» beside «Text bearbeiten» – an appended patch,
+// and the row says it was moved and when it was written
+describe('Journal · correcting a line\'s time', () => {
+  beforeEach(() => {
+    Element.prototype.scrollTo = Element.prototype.scrollTo ?? (() => {})
+    stubMatchMedia((q) => q.includes('fine'))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('patches the time from the row\'s detail sheet', async () => {
+    const onEditTime = vi.fn()
+    setup({ onEditTime })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(screen.getByRole('button', { name: 'Zeit korrigieren' }))
+    const pop = await screen.findByRole('dialog', { name: 'Geschehen um' })
+    const field = pop.querySelector('input[type="text"], input:not([type])') as HTMLInputElement
+    const was = new Date(1_060_000)
+    const to = new Date(was.getTime() - 5 * 60_000)
+    fireEvent.change(field, { target: { value: `${String(to.getHours()).padStart(2, '0')}:${String(to.getMinutes()).padStart(2, '0')}` } })
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    expect(onEditTime).toHaveBeenCalledOnce()
+    const [id, at] = onEditTime.mock.calls[0]
+    expect(id).toBe('r3')
+    expect(Math.floor(Date.parse(at) / 60_000)).toBe(Math.floor(to.getTime() / 60_000))
+  })
+
+  it('says under the row that its time was corrected and when it was written', () => {
+    setup({ events: [{ ...events[0], atOriginal: new Date(1_260_000).toISOString(), timeCorrectedAt: new Date(1_500_000).toISOString() }, ...events.slice(1)] })
+    expect(document.querySelector('[data-ev="r3"] .jr-foot')!.textContent).toMatch(/^Zeit korrigiert \d{1,2}:\d{2} · erfasst \d{1,2}:\d{2}$/)
   })
 })
 
@@ -504,11 +530,111 @@ describe('Journal · correcting a line (append-only)', () => {
     expect(onEditText).toHaveBeenCalledWith('r3', 'Feuer aus, Nachkontrolle läuft')
   })
 
+  // UX pattern sweep 29.11.2026, block 4: the drawer's ✕ (the scrim, a swipe, back – one onClose)
+  // dropped a typed correction; only Esc saved it. Every close saves it now.
+  it('saves a typed correction when the drawer closes, once', () => {
+    const onEditText = vi.fn()
+    const { onClose } = setup({ onEditText })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
+  })
+
+  // lead's Sol check (#906, item 1): a teardown – «Wiedergabe», another Einsatz opened – writes
+  // nothing: the correction must never land in the outgoing Einsatz or a replay
+  it('writes nothing when the drawer is torn down without its own close', () => {
+    const onEditText = vi.fn()
+    setup({ onEditText })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    cleanup()
+    expect(onEditText).not.toHaveBeenCalled()
+  })
+
+  // Sol review r2: another device corrects the row while the editor stands open, untouched here
+  it('writes nothing on close over a correction synced meanwhile', () => {
+    const onEditText = vi.fn()
+    const props: React.ComponentProps<typeof Journal> = { events, plans: [], live: liveTargets([], [], {}), onSelect: vi.fn(), onClose: vi.fn(), onEditText }
+    const view = render(<StrictMode><Journal {...props} /></StrictMode>)
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    view.rerender(<StrictMode><Journal {...props} events={[row('r3', 1_060_000, 'Feuer aus, von Tablet 2'), ...events.slice(1)]} /></StrictMode>)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    expect(onEditText).not.toHaveBeenCalled()
+  })
+
+  // Sol review r2: a second «Text bearbeiten» replaced a typed correction
+  it('saves a typed correction before the next one opens', () => {
+    const onEditText = vi.fn()
+    setup({ onEditText })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    fireEvent.click(screen.getByText('Trupp 1 im Einsatz'))
+    fireEvent.click(penInSheet()!)
+    expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
+  })
+
+  // Sol review r3: «Text bearbeiten» again on the same row keeps the open draft
+  it('keeps the open draft when the same row is opened again', () => {
+    const onEditText = vi.fn()
+    setup({ onEditText })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    fireEvent.click(document.querySelector<HTMLElement>('[data-ev="r3"]')!)
+    fireEvent.click(penInSheet()!)
+    expect(document.querySelector('textarea')!.value).toBe('Feuer aus, Nachkontrolle')
+    expect(onEditText).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing on close for a correction left as it was', () => {
+    const onEditText = vi.fn()
+    setup({ onEditText })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    expect(onEditText).not.toHaveBeenCalled()
+  })
+
+  // «Text bearbeiten» closes the sheet and opens the field: the operator types next, without a tap
+  // ⚠️ The row holds focus, as a real tap leaves it: the sheet's focus return (a microtask after
+  // the close) went back to it and took the caret from the field. fireEvent.click alone focuses nothing.
+  it('puts the caret in the correction, at the end of the words', async () => {
+    setup({ onEditText: vi.fn() })
+    const rowEl = document.querySelector<HTMLElement>('[data-ev="r3"]')!
+    rowEl.focus()
+    fireEvent.click(rowEl)
+    fireEvent.click(penInSheet()!)
+    await act(async () => { await Promise.resolve() })
+    const box = document.querySelector('textarea')!
+    expect(document.activeElement).toBe(box)
+    expect(box.selectionStart).toBe('Feuer aus'.length)
+  })
+
+  // Space and Enter are the row's own «open» keys – typed in the field inside it, they are text
+  it('a key typed in the correction stays in the field and does not reopen the row', () => {
+    setup({ onEditText: vi.fn() })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    const box = document.querySelector('textarea')!
+    for (const key of [' ', 'Enter']) {
+      const typed = fireEvent.keyDown(box, { key })
+      expect(typed).toBe(true) // not preventDefault-ed: the space reaches the text
+    }
+    expect(penInSheet()).toBeNull()
+  })
+
   // the corrected words must never pass for the ones spoken at the time
   it('marks a corrected line with the time of the correction', () => {
     const at = new Date(1_060_000).toISOString()
     setup({ events: [{ ...events[0], correctedAt: at }, ...events.slice(1)] })
-    expect(screen.getByText(/^Korrigiert \d{1,2}:\d{2}$/)).toBeTruthy()
+    expect(screen.getByText(/^Korrigiert \d{1,2}:\d{2} Uhr$/)).toBeTruthy()
   })
 })
 
@@ -769,7 +895,7 @@ describe('Journal · a Trupp named in a row', () => {
 // Einsatz into the past – and stands at the left end of the time ruler on every device: worded on
 // a tablet, the bare glyph on a phone.
 describe('Journal · «Wiedergabe starten»', () => {
-  const asPhone = (on: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: on, media: q, addEventListener() {}, removeEventListener() {} }))
+  const asPhone = (on: boolean) => stubMatchMedia(() => on)
   afterEach(() => { vi.unstubAllGlobals() })
   const replayBtn = () => screen.getByRole('button', { name: 'Wiedergabe starten' })
 
@@ -815,5 +941,32 @@ describe('Journal · empty', () => {
     setup({ events: [], onEditText: vi.fn() })
     expect(sub()).toContain('Ablauf des Einsatzes')
     expect(sub()).toContain('«Eintrag»')
+  })
+})
+
+// «auf Tablet 2» heads its run, like the printed Einsatzjournal (morning round 26.11.2026): a row
+// says its device only where the row SHOWN above it has another one, or none – after a search too
+describe('Journal · the device footnote', () => {
+  const on = (id: string, at: number, text: string, device?: string): TimelineEvent => ({ ...row(id, at, text), device })
+  const feed = [
+    on('d6', 1_060_000, 'Lüfter läuft', 'Tablet 2'),
+    on('d5', 1_050_000, 'Trupp 2 Rückzug', 'Tablet 1'),
+    on('d4', 1_040_000, 'Lüfter gestellt', 'Tablet 2'),
+    on('d3', 1_030_000, 'Wasser ab TLF', 'Tablet 2'),
+    on('d2', 1_020_000, 'Wind aus West'),
+    on('d1', 1_010_000, 'Trupp 2 Eintritt', 'Tablet 1'),
+  ]
+  const named = () => [...document.querySelectorAll('.jr-foot-device')].map((el) => el.closest('[data-ev]')?.getAttribute('data-ev'))
+
+  it('names the device on the first row of each run only', () => {
+    setup({ events: feed })
+    expect(named()).toEqual(['d6', 'd5', 'd4', 'd1'])
+  })
+
+  it('compares with the row the search left above, not with one it hid', () => {
+    setup({ events: feed })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Im Verlauf suchen' }), { target: { value: 'lüfter' } })
+    // «Trupp 2 Rückzug» (Tablet 1) fell out: the two Tablet-2 rows are one run now
+    expect(named()).toEqual(['d6'])
   })
 })

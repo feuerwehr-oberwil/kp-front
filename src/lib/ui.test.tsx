@@ -242,7 +242,7 @@ describe('sticky/updatable toast (live print status)', () => {
     const activity = pill.querySelector('.toast-step.now svg')
     expect(activity?.getAttribute('aria-hidden')).toBe('true')
     expect([...activity!.querySelectorAll('path')].some(path => path.getAttribute('pathLength') === '100')).toBe(true)
-    act(() => updateToast(id, 'Druck fehlgeschlagen', { steps: null, icon: 'warn', tone: 'warn' }))
+    act(() => updateToast(id, 'Druck fehlgeschlagen', { steps: null, icon: 'warn', tone: 'fail' }))
     expect(pill.querySelector('.toast-step.now')).toBeNull()
     act(() => dismissToast(id))
   })
@@ -257,11 +257,16 @@ describe('sticky/updatable toast (live print status)', () => {
     const pill = () => screen.getByText(/Stationsdrucker|Druck fehlgeschlagen/).closest('.toast')!
     expect(pill().className).not.toContain('toast-warn')
     expect(pill().className).not.toContain('toast-fail')
-    act(() => updateToast(id, 'Druck fehlgeschlagen', { icon: 'warn', tone: 'warn' }))
+    act(() => updateToast(id, 'Druck fehlgeschlagen', { icon: 'warn', tone: 'fail' }))
     expect(pill().className).toContain('toast-fail')
     // …and an ordinary failure toast is one too
-    act(() => { toast('Synchronisierung fehlgeschlagen', { tone: 'warn' }) })
+    act(() => { toast('Synchronisierung fehlgeschlagen', { tone: 'fail' }) })
     expect(screen.getByText('Synchronisierung fehlgeschlagen').closest('.toast')!.className).toContain('toast-fail')
+    // a WARNING is not a failure (UI sweep 29.11.2026): amber like the strip's warn row, no red trace
+    act(() => { toast('Teilweise geladen', { tone: 'warn' }) })
+    const warn = screen.getByText('Teilweise geladen').closest('.toast')!.className
+    expect(warn).toContain('toast-warn')
+    expect(warn).not.toContain('toast-fail')
   })
 
   it('dismissToast removes a sticky toast and updateToast on an unknown id is a no-op', async () => {
@@ -373,18 +378,26 @@ describe('swiping the whole toast pill', () => {
     await waitFor(() => expect(screen.queryByText('weggewischte Nachricht')).toBeNull())
   })
 
-  it('springs back below the threshold — the pill stays, a tap on it keeps it, only the ✕ closes', async () => {
-    render(<Overlays />)
-    act(() => { toast('kaum bewegt') })
-    swipe(pillFor('kaum bewegt'), 10)
-    expect(screen.getByText('kaum bewegt')).toBeTruthy()
-    // 05.10.2026, owner: «close on tapping the close button not the entire toast»
-    fireEvent.click(pillFor('kaum bewegt'))
-    fireEvent.click(screen.getByText('kaum bewegt'))
-    await new Promise((r) => setTimeout(r, 250))
-    expect(screen.getByText('kaum bewegt')).toBeTruthy()
-    fireEvent.click(pillFor('kaum bewegt').querySelector('.toast-x')!)
-    await waitFor(() => expect(screen.queryByText('kaum bewegt')).toBeNull())
+  it('springs back below the threshold — the pill stays, a tap on it keeps it, only the ✕ closes', () => {
+    // one clock for the whole case: a dismissal drops the node .16s later (lib/ui · dismissToast),
+    // and the toast's own time (2.8 s) never runs out in the 750 ms advanced here
+    vi.useFakeTimers()
+    try {
+      const settle = () => act(() => { vi.advanceTimersByTime(250) })
+      render(<Overlays />)
+      act(() => { toast('kaum bewegt') })
+      swipe(pillFor('kaum bewegt'), 10)
+      settle()
+      expect(screen.getByText('kaum bewegt')).toBeTruthy()
+      // 05.10.2026, owner: «close on tapping the close button not the entire toast»
+      fireEvent.click(pillFor('kaum bewegt'))
+      fireEvent.click(screen.getByText('kaum bewegt'))
+      settle()
+      expect(screen.getByText('kaum bewegt')).toBeTruthy()
+      fireEvent.click(pillFor('kaum bewegt').querySelector('.toast-x')!)
+      settle()
+      expect(screen.queryByText('kaum bewegt')).toBeNull()
+    } finally { vi.useRealTimers() }
   })
 
   it('dragging the message area of an action toast dismisses it without running the undo', async () => {

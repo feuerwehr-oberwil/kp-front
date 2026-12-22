@@ -14,7 +14,8 @@ import { besidePanel, cameraOnClose, returnOnSelect, type Camera, type CameraRet
 import { coordOf } from '../../lib/karte/search'
 import type { Sel } from '../../lib/karte/selection'
 import type { StationObject } from '../../lib/api/stationReference'
-import type { LngLat } from '../../types'
+import type { LngLat, MapCamera } from '../../types'
+import type { LiveValue } from '../../lib/liveValue'
 import type { ViewsApi } from '../MapViewsMenu'
 import { toast } from '../../lib/ui'
 import { locateFailedText } from '../../lib/permissionPath'
@@ -99,8 +100,9 @@ export function useFrameOnReturn(mapRef: RefObject<MapRef | null>, p: { openDoc:
   }, [openDoc])
 }
 
-/** The compass menu's handlers: north up, the whole village, where I stand. */
-export function useCompassViews(mapRef: RefObject<MapRef | null>, objects: readonly StationObject[], view: { center: LngLat; zoom: number; bearing: number }, holdHint: string): ViewsApi {
+/** The compass menu's handlers: north up, the whole village, where I stand. `camera` is the same
+ *  view as a store, for the open menu (MapViewsMenu · ViewsApi.camera). */
+export function useCompassViews(mapRef: RefObject<MapRef | null>, objects: readonly StationObject[], view: MapCamera, camera: LiveValue<MapCamera>, holdHint: string): ViewsApi {
   const fitAll = () => {
     const pts = objects.map(coordOf).filter((c): c is LngLat => !!c)
     if (pts.length < 2) { mapRef.current?.easeTo({ center: deploymentDefaultCenter() ?? view.center, zoom: 15, duration: CAMERA_MS }); return }
@@ -113,11 +115,11 @@ export function useCompassViews(mapRef: RefObject<MapRef | null>, objects: reado
     navigator.geolocation.getCurrentPosition((p) => mapRef.current?.easeTo({ center: [p.coords.longitude, p.coords.latitude], zoom: Math.max(view.zoom, 17) }), orElse, { enableHighAccuracy: true, timeout: 10_000 })
   }
   return {
-    list: [], current: view, onGo: NOOP, onSave: NOOP, onRename: NOOP, onDelete: NOOP,
+    list: [], camera, onGo: NOOP, onSave: NOOP, onRename: NOOP, onDelete: NOOP,
     onResetNorth: () => mapRef.current?.easeTo({ bearing: 0 }),
     onFit: fitAll,
     // «Mein Standort» never does nothing: blocked names where to allow it (lib/permissionPath)
-    onLocate: () => locate((err) => toast(locateFailedText(err), { icon: 'locate', tone: 'warn' })),
+    onLocate: () => locate((err) => toast(locateFailedText(err), { icon: 'locate', tone: 'fail' })),
     // holding the compass goes to where I stand – more often wanted than the whole village (owner,
     // Karte Haus round 2); no position (denied, timed out, no GPS) fits the village as before
     hold: { run: () => locate(fitAll), hint: holdHint },

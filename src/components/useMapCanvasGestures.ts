@@ -6,14 +6,18 @@ import { rdpIndices, isTapStroke, FREEHAND_SIMPLIFY_PX } from '../lib/lineStyle'
 import { isMarqueeTap, marqueeContains, type MarqueeRect } from '../lib/marquee'
 import { isTypingTarget } from '../lib/hotkeys'
 import { createTapDragZoom } from '../lib/tapDragZoom'
+import { frameBatch } from '../lib/frameBatch'
+import { liveValue } from '../lib/liveValue'
 
 type Rect = MarqueeRect
-type Circle = { center: LngLat; radiusM: number }
+/** the Absperrkreis being sized: its centre and geodesic radius (components/MapView · CirclePreview) */
+export type Circle = { center: LngLat; radiusM: number }
 
 interface Args {
   mapInst: RefObject<MlMap | null>
   mapReady: boolean
-  freehand: boolean
+  /** the freehand tool armed, by kind; null = the drag pans. A change of kind ends the stroke. */
+  freehand: 'line' | 'area' | null
   onFreehand: (coords: LngLat[], attachments?: { startAttachment?: LineAttachment; endAttachment?: LineAttachment }) => void
   onFreehandPointer?: (phase: 'start' | 'move' | 'end', coord: LngLat) => { startAttachment?: LineAttachment; endAttachment?: LineAttachment } | void
   marqueeEnabled: boolean
@@ -39,7 +43,8 @@ interface Args {
 /**
  * Canvas-level pointer gestures that run directly on the MapLibre instance
  * (freehand drawing + marquee multi-select), toggling dragPan per gesture.
- * Returns the live freehand path and the in-progress marquee box for rendering.
+ * Returns the live freehand path and the in-progress marquee box for rendering, and the
+ * Absperrkreis preview as a live value its one leaf reads (lib/liveValue).
  *
  * IMPORTANT — every gesture's draw-complete callbacks (onFreehand/onCircle/onMarquee) and the
  * marquee's drawings/entities are read through REFS, not effect deps. App re-renders on a 15s
@@ -48,6 +53,11 @@ interface Args {
  * gesture's active flag + re-enables dragPan — silently killing the in-progress stroke (no
  * commit, no editor, the map pans out from under the finger). Keeping the listeners bound for
  * the whole gesture (deps = enable-flag + mapReady only) is what makes the map match the Plan.
+ *
+ * A freehand stroke commits when the operator releases it – a lifted finger or a mouse button let
+ * go, on the map or off it (a finger that slid onto the rail still ends its line). Every other
+ * end drops it – a second finger, a system-cancelled touch, and a tool change (Escape, another
+ * tool, Linie ↔ Fläche): nothing is committed and the preview is emptied.
  */
 export function useMapCanvasGestures({ mapInst, mapReady, freehand, onFreehand, onFreehandPointer, marqueeEnabled, drawings, entities, twinPoints = [], onMarquee, circleEnabled = false, onCircle, circleMinRadiusM = 5, circleInitialRadiusM = 25 }: Args) {
   const [fhPath, setFhPath] = useState<LngLat[] | null>(null)
@@ -130,32 +140,39 @@ export function useMapCanvasGestures({ mapInst, mapReady, freehand, onFreehand, 
     const onMouseDown = (e: MapMouseEvent) => { if (usingTouch.current || spaceHeld.current) return; start([e.lngLat.lng, e.lngLat.lat]) }
     const onMouseMove = (e: MapMouseEvent) => { if (!fhActive.current || usingTouch.current) return; addPoint([e.lngLat.lng, e.lngLat.lat]) }
     const onMouseUp = () => { if (!usingTouch.current) finish(true) }
+    // MapLibre's `mouseup` fires on the canvas only; a release anywhere else (a marker, a control,
+    // off the map) lands here, after it, and commits like a finger lifted there does.
+    const onDocMouseUp = () => { if (!usingTouch.current) finish(true) }
+    const onTouchCancel = () => finish(false)
+    const doc = map.getCanvas().ownerDocument
     // hybrid device (iPad + trackpad): a REAL mouse press reclaims the tool after a finger set the
     // latch – the compat mousedown a touch synthesizes never fires a 'mouse' pointerdown, so this
     // can't unlatch the very events the latch exists to swallow.
     const onPtrDown = (ev: PointerEvent) => { if (ev.pointerType === 'mouse') usingTouch.current = false }
     map.getCanvas().addEventListener('pointerdown', onPtrDown, true)
-    map.on('touchstart', onTouchStart); map.on('touchmove', onTouchMove); map.on('touchend', onTouchEnd)
+    doc.addEventListener('mouseup', onDocMouseUp)
+    map.on('touchstart', onTouchStart); map.on('touchmove', onTouchMove); map.on('touchend', onTouchEnd); map.on('touchcancel', onTouchCancel)
     map.on('mousedown', onMouseDown); map.on('mousemove', onMouseMove); map.on('mouseup', onMouseUp)
     return () => {
       map.getCanvas().removeEventListener('pointerdown', onPtrDown, true)
-      map.off('touchstart', onTouchStart); map.off('touchmove', onTouchMove); map.off('touchend', onTouchEnd)
+      doc.removeEventListener('mouseup', onDocMouseUp)
+      map.off('touchstart', onTouchStart); map.off('touchmove', onTouchMove); map.off('touchend', onTouchEnd); map.off('touchcancel', onTouchCancel)
       map.off('mousedown', onMouseDown); map.off('mousemove', onMouseMove); map.off('mouseup', onMouseUp)
-      cancelRaf()
-      map.dragPan.enable(); fhActive.current = false; fhPoints.current = []
+      finish(false)
     }
-  }, [freehand, mapReady]) // eslint-disable-line react-hooks/exhaustive-deps -- mapInst stable; onFreehand read via ref so a mid-stroke App re-render can't rebind
+  }, [freehand, mapReady]) // eslint-disable-line react-hooks/exhaustive-deps -- mapInst stable; onFreehand read via ref so a mid-stroke App re-render can't rebind; a change of kind rebinds on purpose (cleanup drops the stroke)
   // desktop: hold Space to pan instead of drawing. Bound to the WINDOW, so it needs the same
   // typing guard every other bare-key shortcut has (lib/hotkeys): a space typed into a note or a
   // Trupp name is a word break, not a pan grip. `keyup` stays unguarded so the latch always
   // clears, even if focus moved into a field while the key was down.
+  const freehandArmed = freehand != null
   useEffect(() => {
-    if (!freehand) return
+    if (!freehandArmed) return
     const down = (e: KeyboardEvent) => { if (e.code === 'Space' && !isTypingTarget(document.activeElement)) spaceHeld.current = true }
     const up = (e: KeyboardEvent) => { if (e.code === 'Space') spaceHeld.current = false }
     window.addEventListener('keydown', down); window.addEventListener('keyup', up)
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); spaceHeld.current = false }
-  }, [freehand])
+  }, [freehandArmed])
 
   // marquee multi-select — only active while the dedicated lasso tool is chosen, so the
   // gesture is unambiguous: ONE finger / a plain mouse drag boxes (two fingers still
@@ -237,13 +254,29 @@ export function useMapCanvasGestures({ mapInst, mapReady, freehand, onFreehand, 
   // Same gesture grammar as the marquee: ONE finger / plain mouse drag draws, TWO fingers
   // still pan/zoom on touch. The radius is the geodesic distance centre→pointer, so the
   // ring edge tracks the finger. Released below the min radius = a stray tap, discarded.
-  const [circle, setCircle] = useState<Circle | null>(null)
+  // ⚠️ The preview is NOT state of the map's owner: as state it rendered all of MapView – label
+  // pass, every marker, 53 layers – per pointer move (KP phone, 29.11.2026). It is a live value
+  // (lib/liveValue) read by the one preview leaf (MapView · CirclePreview), pushed at most once
+  // per frame (lib/frameBatch); `circleRef` stays the gesture's own truth.
+  const [circlePreview] = useState(() => liveValue<Circle | null>(null))
   const circleRef = useRef<Circle | null>(null)
+  const [circleFrame] = useState(() => {
+    let next: Circle | null = null
+    const frame = frameBatch(() => circlePreview.set(next))
+    return {
+      push: (c: Circle) => { next = c; frame.schedule() },
+      clear: () => { frame.cancel(); circlePreview.set(null) },
+    }
+  })
   const cUsingTouch = useRef(false)
   useEffect(() => {
     const map = mapInst.current
     if (!map || !mapReady || !circleEnabled) return
-    const set = (c: Circle | null) => { circleRef.current = c; setCircle(c) }
+    const set = (c: Circle | null) => {
+      circleRef.current = c
+      if (c) circleFrame.push(c)
+      else circleFrame.clear()
+    }
     // start the preview at the default radius so the ring is visible the instant the
     // finger lands ("something is here, drag to size it") instead of a zero-size point.
     const begin = (ll: LngLat) => { set({ center: ll, radiusM: circleInitialRadiusM }); map.dragPan.disable() }
@@ -281,8 +314,9 @@ export function useMapCanvasGestures({ mapInst, mapReady, freehand, onFreehand, 
       map.off('touchstart', onTouchStart); map.off('touchmove', onTouchMove); map.off('touchend', onTouchEnd)
       map.off('mousedown', onMouseDown); map.off('mousemove', onMouseMove); map.off('mouseup', onMouseUp)
       map.dragPan.enable(); circleRef.current = null
+      circleFrame.clear()
     }
   }, [circleEnabled, mapReady, circleMinRadiusM, circleInitialRadiusM]) // eslint-disable-line react-hooks/exhaustive-deps -- mapInst stable; onCircle read via ref so a poll mid-drag can't rebind
 
-  return { fhPath, marquee, circle }
+  return { fhPath, marquee, circlePreview }
 }

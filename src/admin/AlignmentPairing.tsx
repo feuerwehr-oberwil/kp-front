@@ -7,7 +7,7 @@ import { GeorefBoardLayer, GeorefInstrument, type PlanViewApi } from '../compone
 import { GeorefCheckOutline, GeorefMapLoupe, GeorefMapMarks } from '../components/GeorefMapLayer'
 import { PdfViewport } from '../components/PdfViewport'
 import { useBoardView } from '../components/useBoardView'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { adminGeorefKey, registerAdminGeoref } from '../lib/adminGeorefSink'
 import { referenceUrl } from '../lib/incidents'
 import { cartoRasterTiles } from '../lib/carto'

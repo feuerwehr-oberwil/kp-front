@@ -11,7 +11,7 @@ export const sessionCopy = {
     welcome: {
       title: 'Willkommen bei KP Front',
       intro: 'Ein vorbereiteter Einsatz mit erfundenen Daten. Zeichne, führe Trupps und probiere die Lageführung frei aus.',
-      reloadWarn: 'Keine echten Einsatz-, Personen-, Standort- oder Organisationsdaten eingeben. Alle Besucher arbeiten gemeinsam. Die Demo wird um Mitternacht und Mittag zurückgesetzt.',
+      reloadWarn: 'Keine echten Einsatz-, Personen-, Standort- oder Organisationsdaten eingeben. Alle Besucher arbeiten gemeinsam. Die Demo wird nach jeder Pause zurückgesetzt, sonst um Mitternacht und Mittag.',
       canTitle: 'Das kannst du ausprobieren',
       can: [
         'Karte und Plan bearbeiten',
@@ -38,6 +38,10 @@ export const sessionCopy = {
     unsentMore: 'und {n} weitere',
     unsentBody: 'Sie liegen nur auf diesem Gerät und werden erst synchronisiert, wenn sich dieses Konto hier anmeldet.',
     loginFailed: 'Nicht angemeldet – PIN erneut eingeben',
+    // unter dem Ziffernblock, sobald eine PIN falsch war – wer sie neu setzt (LoginScreen · LoginPinPad)
+    pinForgotten: 'PIN vergessen? Die Verwaltung setzt sie neu.',
+    // the PIN was right but the station's config did not load on a device that never held it
+    configFailed: 'Stationsdaten nicht geladen – PIN erneut eingeben',
     pleaseWait: 'Bitte kurz warten …',
     clearDigit: 'Letzte Ziffer entfernen',
     // the ✓ key on the pad — a PIN submits deliberately, never on some Nth digit

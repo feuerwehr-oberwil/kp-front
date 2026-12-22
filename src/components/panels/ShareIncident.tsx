@@ -1,6 +1,7 @@
 import { ShellLoader } from '../ShellLoader'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
+import { afterPaint } from '../../lib/idle'
 import { Icon } from '../../lib/icons'
 import { cx } from '../../lib/cx'
 import { confirmDialog, toast } from '../../lib/ui'
@@ -40,6 +41,11 @@ import { Modal } from './_shared'
 // Everything below the tabs — QR, address, Senden, Aufheben — is the same block for both; only
 // the sentences differ, because what the link hands over is the ONE thing somebody has to have
 // read before sending it on.
+//
+// ⚠️ So the amber «what the link hands over» sentence stands ABOVE «Link erstellen» too, not only
+// under the live address: both walkers read «Namen der Anwesenden, Fotos …» only once the link
+// already existed (owner pick UX journeys, 25.11.2026 · B2·55). Once the link exists it stays
+// where it was, under the address. The one-link rule of 03.09. is untouched.
 //
 // The QR is what makes the handover work at all. The realistic handover in an Einsatz is
 // «Tablet hinhalten», not «Adresse kopieren» — and the code is drawn from the address as soon
@@ -237,13 +243,15 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
      pure render. `doorKeys` rather than `doors` as the dep — `shareDoors` builds a fresh array
      every render. */
   const doorKeys = doors.map((d) => d.kind).join(',')
-  useEffect(() => {
+  // …a frame after the mount (lib/idle · afterPaint): inside the Rapport this section is on its
+  // Beilagen tab, and the two GETs held up the phone's first picture of the Rapport.
+  useEffect(() => afterPaint(() => {
     for (const d of doors) {
       if (links[d.kind]) continue // already known — switching kinds must not re-ask
       load(d.kind)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `links` is the cache this reads, not a trigger
-  }, [incidentId, doorKeys])
+  }), [incidentId, doorKeys])
 
   // Empty until there IS a link — `viewLinkUrl` returns '' for a disabled one, and every
   // branch below keys off this rather than off a half-built URL.
@@ -251,7 +259,7 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
 
   const run = async (fn: () => Promise<ShareLink>, failure: string) => {
     setBusy(true)
-    try { setLink(kind, await fn()) } catch { toast(failure, { icon: 'warn', tone: 'warn' }) } finally { setBusy(false) }
+    try { setLink(kind, await fn()) } catch { toast(failure, { icon: 'warn', tone: 'fail' }) } finally { setBusy(false) }
   }
 
   /* ONE TAP (18.09.2026). The QR beside the Atemschutz bell is pressed by somebody already
@@ -338,6 +346,8 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
       <>
         {picker}
         <p className="esh-lede">{kc.lede}</p>
+        {/* read BEFORE the link exists (B2·55) — the button that mints it is right below */}
+        <p className="esh-warn"><Icon id="warn" />{kc.warn}</p>
       </>,
       <button type="button" className="ip-btn primary" disabled={busy}
         onClick={() => void run(() => createShareLink(incidentId, kind), C.shareCreateFailed)}>
@@ -361,7 +371,8 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
         </button>
       </ShareLinkCode>
       {/* Says what the link actually hands over. It is the one thing somebody has to have read
-          BEFORE sending it, so it stands under the address, not behind a tooltip. */}
+          BEFORE sending it, so it stands under the address, not behind a tooltip — and above
+          «Link erstellen» before there is an address (B2·55). */}
       <p className="esh-warn"><Icon id="warn" />{kc.warn}</p>
     </>,
     null,

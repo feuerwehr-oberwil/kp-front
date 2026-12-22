@@ -58,6 +58,7 @@ export const reportCopy = {
       partnerContacts: 'Partnerorganisationen', gruppen: 'Alarmzeiten', fahrzeuge: 'Fahrzeugzeiten',
       mittelConfirmedNone: 'Material «keine»', erfasser: 'Erfasser', krokiPrint: 'Kroki-Ausschnitt',
       kontaktpersonNone: 'Kontaktperson', rueckmeldungNone: 'Rückmeldung ELZ',
+      verursacher: 'Verursacher', verursacherTelefon: 'Telefon Verursacher', verursacherNone: 'Verursacher',
     } as Record<string, string>,
     erfasser: 'Erfasst durch',
     // print view chrome
@@ -130,17 +131,11 @@ export const reportCopy = {
     // the export for «Kroki», found a column full of «Lage», and concluded the entries were
     // gone. The word people look for wins over the taxonomy.
     areaLage: 'Kroki',
-    // describeDrawing — short tactical labels for a drawing in the report
-    drawCircle: 'Absperrkreis',
-    drawAreaLabeled: 'Abschnitt «{label}»',
-    drawArea: 'Fläche',
-    drawRescueAxis: 'Rettungsachse',
-    drawMeasureArrow: 'Masspfeil',
-    drawLine: 'Linie',
   },
   // Einsatzrapport drucken — preflight sheet (ReportPreflight)
   wheel: {
-    invalidTime: 'Bitte eine gültige Uhrzeit eingeben (00:00–23:59).',
+    invalidTime: 'Zeit als HH:MM, z. B. 23:53',
+    skippedTime: 'Diese Uhrzeit gibt es wegen der Zeitumstellung nicht – bitte 03:00 oder später wählen.',
     day: 'Tag',
     hour: 'Stunde',
     minute: 'Minute',
@@ -162,7 +157,7 @@ export const reportCopy = {
     locked: 'Rapport gesperrt',
     sheetTitle: 'Rapport unterschreiben',
     viewPdf: 'PDF ansehen',
-    zeiten: 'Zeit Alarmierung {from} · Ende {to}',
+    zeiten: 'Zeit Alarmierung {from} Uhr · Ende {to} Uhr',
     personen: '{n} anwesend',
     positionen: '{n} Positionen',
     signsAs: 'Unterschreibt als',
@@ -215,6 +210,9 @@ export const reportCopy = {
     alarmMessage: 'Alarmmeldung',
     alarmierung: 'Zeit Alarmierung',
     notRecorded: 'Nicht erfasst',
+    /** the Einsatz's dispatch text could not be read (offline, a server error) – not «Nicht erfasst» */
+    alarmNotLoaded: 'Alarmmeldung nicht geladen',
+    alarmReload: 'Erneut laden',
     summaryLabel: 'Kurzbericht',
     summaryPlaceholder: 'Was ist passiert / was wurde angetroffen?',
     einsatzleiterLabel: 'Einsatzleiter',
@@ -237,8 +235,8 @@ export const reportCopy = {
     entfaelltUndo: 'Ändern',
     incidentEndLabel: 'Einsatzende',
     // Plausibility of the Einsatzzeiten — a hint, not a block: printing always happens.
-    zeitBeforeAlarm: 'Liegt vor der Alarmierung ({t})',
-    zeitBeforeAusgerueckt: 'Liegt vor dem Ausrücken ({t})',
+    zeitBeforeAlarm: 'Liegt vor der Alarmierung ({t} Uhr)',
+    zeitBeforeAusgerueckt: 'Liegt vor dem Ausrücken ({t} Uhr)',
     zeitFuture: 'Liegt in der Zukunft',
     now: 'Jetzt',
     // Printing ALWAYS happens — a half-filled Rapport that gets finished by hand in the Magazin
@@ -344,8 +342,8 @@ export const reportCopy = {
     // taps on the Partnerliste printed three byte-identical rows, which read as a bug in the log
     // rather than as three decisions. A row that names the organisation is both useful AND
     // distinguishable from the row before it, so this fixes the duplicates by fixing the text.
-    metaRueckmeldung: 'Rückmeldung ELZ durch {name} um {t}',
-    metaRueckmeldungTime: 'Rückmeldung ELZ um {t}',
+    metaRueckmeldung: 'Rückmeldung ELZ durch {name} um {t} Uhr',
+    metaRueckmeldungTime: 'Rückmeldung ELZ um {t} Uhr',
     metaRueckmeldungName: 'Rückmeldung ELZ durch {name}',
     metaGerettete: 'Gerettete: {value}',
     // «Keine» ist eine ausgesprochene Antwort und wird als solche festgehalten – wie bei
@@ -358,11 +356,11 @@ export const reportCopy = {
     metaPartnerNoteCleared: 'Partnerorganisation {org} – Bemerkung entfernt',
     // an organisation whose name is still being typed: named as such rather than as «‹› ergänzt»
     metaPartnerUnnamed: 'Partnerorganisation erfasst',
-    metaGruppe: 'Alarmzeit {gruppe}: {t}',
+    metaGruppe: 'Alarmzeit {gruppe}: {t} Uhr',
     metaGruppeCleared: 'Alarmzeit {gruppe} entfernt',
-    metaFahrzeugAus: '{fahrzeug} ausgerückt {t}',
-    metaFahrzeugVorOrt: '{fahrzeug} vor Ort {t}',
-    metaFahrzeugZurueck: '{fahrzeug} zurück {t}',
+    metaFahrzeugAus: '{fahrzeug} ausgerückt {t} Uhr',
+    metaFahrzeugVorOrt: '{fahrzeug} vor Ort {t} Uhr',
+    metaFahrzeugZurueck: '{fahrzeug} zurück {t} Uhr',
     metaFahrzeugCleared: '{fahrzeug}: Zeit entfernt',
     // the two states read identically as «Material «keine»» — one of them says the opposite
     metaMittelNoneOn: 'Material: «keine verwendet» bestätigt',
@@ -417,10 +415,13 @@ export const reportCopy = {
     // ⚠️ EINE Zeile (29.09.2026): der Reiter sagt schon «lesen»; die fünf Zeilen darunter sagten
     // es nochmals und schoben «Link erstellen» auf dem Handy unter den Falz – im Teilen-Blatt und
     // wortgleich in «Teilen». Die lange Erklärung (beide Zielgruppen, beide Zeiträume) steht
-    // jetzt in der Hilfe, «Rapport & Abschluss». Vor und nach dem Erstellen derselbe Satz: «bis du
-    // ihn aufhebst» sagt der Knopf «Link aufheben» direkt darunter.
+    // jetzt in der Hilfe, «Rapport & Abschluss».
+    // VOR dem Erstellen sagt der Satz selbst «bis du den Link aufhebst» – den Knopf «Link aufheben»
+    // gibt es da noch nicht, und «gilt auch nach dem Abschluss» allein las sich als «für immer»
+    // (Owner-Pick UX-Journeys, 25.11.2026 · B2·55; ersetzt «vor und nach dem Erstellen derselbe
+    // Satz», 29.09.2026). NACH dem Erstellen sagt es der Knopf direkt darunter.
     shareHead: 'Teilen',
-    shareLede: 'Kein Login, gilt auch nach dem Abschluss.',
+    shareLede: 'Kein Login. Gilt auch nach dem Abschluss – bis du den Link aufhebst.',
     shareLiveLede: 'Kein Login, gilt auch nach dem Abschluss.',
     shareCreate: 'Link erstellen',
     shareBusy: 'Link wird erstellt …',
@@ -498,7 +499,7 @@ export const reportCopy = {
     // wurde, darum setzt sie ihn nie selbst.
     linksMarkDone: '{title} als erledigt markieren',
     linksMarkOpen: '{title} wieder als offen markieren',
-    linksDoneAt: 'erledigt · {at}',
+    linksDoneAt: 'erledigt · {at} Uhr',
     // Nach dem Öffnen einmal nachfragen: der Tab ist weg, der Haken wäre sonst vergessen.
     linksOpened: '{title} geöffnet.',
     linksOpenedAction: 'Erledigt',
@@ -557,6 +558,23 @@ export const reportCopy = {
     // letzte Moment, in dem gefragt wird. Ohne Zahlwort-Plural: «Noch im Einsatz: 1» liest sich
     // genauso wie «Noch im Einsatz: 3».
     truppsDeployedConfirm: 'Noch im Einsatz: {n} – nie rausgemeldet',
+    // Verursacher (25.11.2026): wer den Einsatz verursacht hat – an ihn geht die Rechnung. Gleiche
+    // Zeile wie die Kontaktperson (Name + Telefon + «Entfällt»), aber freiwillig.
+    verursacherLabel: 'Verursacher',
+    verursacherClear: 'Verursacher leeren',
+    verursacherPlaceholder: 'Name / Firma / Kennzeichen',
+    verursacherTelefon: 'Telefon Verursacher',
+    verursacherCall: 'Verursacher anrufen',
+    // «Beilagen › Fotos» lists the Verlauf's photos too, read-only (owner pick UX journeys B3·13,
+    // 25.11.2026) – «Verlauf», never «Beilage»: they print in the Einsatzjournal, not as a Beilage
+    attachmentsCountOne: '1 Foto',
+    attachmentsJournalPhoto: 'Foto',
+    attachmentsJournalPrints: 'Verlauf {t} · druckt im Einsatzjournal',
+    attachmentsJournalAt: 'Verlauf {t}',
+    // the Karte as a GeoJSON file for Zivilschutz, Polizei, Kanton (lib/lageGeojson) – a row of the
+    // PDF ▾ menu; `geojsonStand` goes INTO the file and says whose state it holds
+    geojsonExport: 'Karte herunterladen (GeoJSON)',
+    geojsonStand: 'Stand dieses Geräts – auch noch nicht gesendete Änderungen',
   },
   // Station print relay — «Drucken» (preflight + capture)
   printRelay: {

@@ -4,14 +4,14 @@
 // this hook and a real JournalStore over a fake server, a fake workspace save and a fake
 // IndexedDB that outlive each «session».
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SyncStatus } from '../lib/incidents'
 import type { ReportAttachment, TimelineEvent } from '../types'
 
 const disk = vi.hoisted(() => ({
   store: new Map<string, unknown>(),
-  hang: (_key: string): boolean => false,
+  hang: (_key: string, _value: unknown): boolean => false,
   /** a read that has to wait for this (a slow IndexedDB on a cold start) */
   held: null as { key: string; until: Promise<void> } | null,
 }))
@@ -26,7 +26,7 @@ vi.mock('../lib/idb', async (importOriginal) => ({
   },
   // a hung write never lands: the page is killed before IndexedDB commits it
   idbSet: async (key: string, value: unknown) => {
-    if (disk.hang(key)) return new Promise<boolean>(() => {})
+    if (disk.hang(key, value)) return new Promise<boolean>(() => {})
     disk.store.set(key, value)
     return true
   },
@@ -56,6 +56,7 @@ vi.mock('../lib/incidents', () => ({ uploadMedia: upload }))
 vi.mock('../lib/mediaUrl', () => ({ forgetLocalThumb: vi.fn(), mintLocalThumb: async () => {} }))
 
 import { JournalStore } from '../lib/journalStore'
+import { createSaveStatus } from '../lib/saveStatus'
 import { __resetMediaQueueForTests, enqueueMedia, flushMediaQueue, type MediaQueueItem } from '../lib/mediaQueue'
 import { rowPhotos } from '../lib/verlauf'
 import { useMediaOutbox } from './useMediaOutbox'
@@ -89,6 +90,9 @@ function useWorkspace(store: JournalStore, watched: ReturnType<typeof watch>, wo
     saved.current = body
     workspace.save(attachments)
   }, [attachments, workspace])
+  // the records' part of the save state, as the workspace feeds it after each render (lib/saveStatus)
+  const [saveStatus] = useState(() => createSaveStatus())
+  useLayoutEffect(() => { saveStatus.set({ journal: store.syncStatus }) })
   const outbox = useMediaOutbox({
     swapPhoto: (id, from, to) => store.swapPhoto(id, from, to),
     // useRowMediaUpload · swapAttachmentMedia: a deleted Beilage is never recreated
@@ -96,7 +100,7 @@ function useWorkspace(store: JournalStore, watched: ReturnType<typeof watch>, wo
     overlayRow: (id, fields) => store.overlaySession(id, fields),
     patchRow: (id, fields) => store.appendPatch(id, fields),
     incidentMeta: { id: INC }, canWriteRecord: true, closedRefusedTotal: 0, exportedClosedRefused: 0,
-    recordsSyncStatus: store.syncStatus, syncWorkspaceNow: async () => {},
+    saveStatus, syncWorkspaceNow: async () => {},
     journal: { rows, getStatus: () => store.syncStatus, rowShown: (id) => store.rowShown(id), retry: () => store.retry(), flush: () => store.flush() },
     auditDelivery: { retry: async () => {}, getStatus: () => 'synced' },
     sync: workspace, flushEvents: async () => {},
@@ -169,10 +173,16 @@ afterEach(() => {
 })
 
 it('killed after the upload answered, before the queue write: the capture uploads again and links once', async () => {
-  disk.hang = (key) => key === QUEUE
+  // every queue write hangs; the page dies once the one holding the upload's receipt did
+  let receiptHung = false
+  disk.hang = (key, value) => {
+    if (key !== QUEUE) return false
+    if ((value as MediaQueueItem[]).some((item) => item.status === 'uploaded')) receiptHung = true
+    return true
+  }
   const first = await open()
   await waitFor(() => expect(upload).toHaveBeenCalledTimes(1))
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+  await waitFor(() => expect(receiptHung).toBe(true))
   first.kill()
   disk.hang = () => false
   // nothing was written: still the capture, bytes and all

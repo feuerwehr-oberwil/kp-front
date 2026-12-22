@@ -131,6 +131,19 @@ describe('LoginScreen — auto-login at the remembered PIN length', () => {
     expect(JSON.parse(localStorage.getItem('kp.pinlen')!)).toEqual({ u1: 8 }) // re-learned
   })
 
+  // hunt 11.12.2026, kp-front-3: a PIN typed once, months ago — the pad says who resets one
+  it('after a wrong PIN says who resets one, and keeps saying it while the next try is typed', async () => {
+    login.mockRejectedValueOnce(await pinWrong())
+    await openPad()
+    expect(screen.queryByText('PIN vergessen? Die Verwaltung setzt sie neu.')).toBeNull()
+    typePin('123457')
+    fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }))
+    await act(async () => {})
+    expect(screen.getByText('PIN vergessen? Die Verwaltung setzt sie neu.')).toBeTruthy()
+    typePin('1')
+    expect(screen.getByText('PIN vergessen? Die Verwaltung setzt sie neu.')).toBeTruthy()
+  })
+
   it('ends the pad with ⌫ on the left and ✓ on the right of the 0', async () => {
     await openPad()
     const lastRow = [...document.querySelectorAll('.pin-grid > *')].slice(-3)
@@ -247,5 +260,38 @@ describe('LoginScreen — a roster that failed to load', () => {
     await act(async () => {})
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByText('Keller Anna')).toBeTruthy()
+  })
+})
+
+// main.tsx starts the field app's chunk on it: earlier, the request for the accounts waited behind it.
+describe('LoginScreen — onRosterAnswered', () => {
+  it.each([
+    ['the accounts are in', () => []],
+    ['they could not be loaded', () => { throw new ApiError(503, 'weg') }],
+  ])('says so once %s, not before', async (_, answer) => {
+    let arrive = () => {}
+    vi.mocked(apiGet).mockReturnValueOnce(new Promise<void>((resolve) => { arrive = resolve }).then(answer))
+    const onRosterAnswered = vi.fn()
+    render(<LoginScreen onRosterAnswered={onRosterAnswered} />)
+    await act(async () => {})
+    expect(onRosterAnswered).not.toHaveBeenCalled()
+    await act(async () => arrive())
+    expect(onRosterAnswered).toHaveBeenCalledOnce()
+  })
+})
+
+// A role account named after its role would read its name twice (sweep 03.12.2026): its tile drops
+// the role tag; every other tile keeps it.
+describe('LoginScreen — roster role tag', () => {
+  it('is left out where it says the account name again, in any case or with a soft hyphen', async () => {
+    vi.mocked(apiGet).mockResolvedValueOnce([
+      { id: 'u1', display_name: 'einsatzleiter ', color: null, role: 'el' },
+      { id: 'u2', display_name: 'Einsatz\u00ADleiter', color: null, role: 'el' },
+      { id: 'u3', display_name: 'Keller Anna', color: null, role: 'el' },
+    ])
+    render(<LoginScreen />)
+    await act(async () => {})
+    const tags = [...document.querySelectorAll('.roster-tile')].map((t) => t.querySelector('.roster-role')?.textContent ?? null)
+    expect(tags).toEqual([null, null, 'Einsatzleiter'])
   })
 })

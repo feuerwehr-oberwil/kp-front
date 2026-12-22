@@ -3,9 +3,8 @@
 // top of that file before adding or renaming a key here.
 
 export const whiteboardCopy = {
-  // data-layer messages (lib/incidents): generated incident title + client-side GeoJSON checks
+  // data-layer messages (lib/incidents): client-side GeoJSON checks
   incidents: {
-    migratedTitle: 'Migrierter Arbeitsstand',
     geojsonNotJson: 'Keine gültige JSON-Datei.',
     geojsonNotFc: 'Kein GeoJSON FeatureCollection.',
     geojsonNotWgs84: 'Koordinaten wirken wie LV95, nicht WGS84 [lng, lat]. Vorher nach EPSG:4326 umprojizieren.',
@@ -52,6 +51,8 @@ export const whiteboardCopy = {
       scaleStep1: 'Ein Ende des Massstabs antippen',
       scaleStep2: 'Das andere Ende antippen',
       scaleStep3: 'Die reale Länge eingeben',
+      /** a Tafel photo page (lib/tafelPhoto): its scale is a known length on the photo, a door's width */
+      scaleStep1Photo: 'Ein Ende einer bekannten Strecke antippen, z. B. einer Türbreite',
     },
     // Plan-Massstab (calibrate against a printed scale bar so plan lines read in metres)
     scale: {
@@ -87,6 +88,12 @@ export const whiteboardCopy = {
       promptWhy: 'Dieser Plan hat noch keinen Massstab – zuerst eine bekannte Strecke angeben',
       /** the Verlauf row when «Rückgängig» on «Massstab kalibriert» takes it back */
       undone: 'Massstab zurückgenommen',
+      /** a Tafel photo page (lib/tafelPhoto): escape plans rarely carry a scale bar – a door does */
+      promptBodyPhoto: 'Reale Länge der abgegriffenen Strecke, z. B. eine Türe (≈ 0,9 m):',
+      /** the «why» line on a Tafel photo page: a photo, not a plan */
+      promptWhyPhoto: 'Dieses Foto hat noch keinen Massstab – zuerst eine bekannte Strecke angeben',
+      /** the label of an unmeasured Linie / Fläche on a Tafel photo page: no scale bar to tap */
+      needsCalibrationPhoto: 'Massstab festlegen: die zwei Enden einer bekannten Strecke antippen, z. B. einer Türbreite',
     },
     // «Karte verknüpfen» – die Paarung markanter Punkte, die den Plan auf die Karte legt
     // (lib/georef · fitSimilarity, lib/georefMode). Zwei Punkte genügen; erst der dritte misst.
@@ -243,6 +250,9 @@ export const whiteboardCopy = {
       clearBody: 'Die gesetzten Punkte werden entfernt, die Verknüpfung des Plans mit der Karte fällt damit weg. Das Setzen beginnt von vorn.',
       // ein aufgenommener Punkt: entweder neu setzen (antippen) oder ganz weg
       removePoint: 'Punkt entfernen',
+      // dieselbe Frage für EINEN Punkt eines Stationsplans: er gilt für jeden Einsatz, kein ↶
+      removePointTitle: 'Punkt {n} entfernen?',
+      removePointBody: 'Der Punkt wird aus der Verknüpfung dieses Stationsplans entfernt – für alle Einsätze. Das lässt sich nicht rückgängig machen.',
       // In den Ebenen bekommt jedes verknüpfte Blatt seine eigene Zeile (lib/georefTwins ·
       // planRasterRows): das Blatt selbst als Bild unter der Tinte der Karte. Der Plan-Code steht
       // drin, damit «welches Blatt liegt hier?» keine Rückfrage ist. Die Objekte darauf brauchen
@@ -337,7 +347,6 @@ export const whiteboardCopy = {
     floorShow: 'einblenden',
     floorHidden: 'ausgeblendet',
     removeFloor: 'Geschoss entfernen',
-    floorRemoved: 'Geschoss entfernt',
     /** the Verlauf row for the act itself (25.09.2026) — it used to write only its ↶ row */
     floorRemovedLog: 'Geschoss {floor} entfernt',
     floorRemovedLogMarks: 'Geschoss {floor} entfernt – {n} Markierungen entfernt oder gekürzt',
@@ -440,11 +449,9 @@ export const whiteboardCopy = {
     nearbyBannerBody: 'Einsatz: {incident} · Plan: {object} ({distance}).',
     nearbyBannerNoAddress: 'ohne Adresse',
     objectReset: 'Auf nächstes Objekt zurücksetzen',
-    // tapping an object in the picker swaps the plans of EVERY module at once, so it
-    // is gated behind a confirmation to avoid an accidental tap blowing away context.
-    objectSwitchConfirmTitle: 'Anderes Objekt laden',
-    objectSwitchConfirm: 'Die Pläne aller Module werden auf «{name}» umgestellt. Aktuelles Objekt wechseln?',
-    objectSwitchConfirmCta: 'Objekt laden',
+    // ein Objektwechsel tauscht die Pläne ALLER Module – er wirkt sofort und ist ein ↶-Schritt
+    // (wie «Gebäude ersetzt»); das ist sein Name in «Rückgängig: …»
+    objectSwitched: 'Objekt gewechselt',
     // Gebäudeview orientation: the footprint auto-rotates so its longest axis runs
     // horizontal; the north arrow shows the applied rotation; the toggle is reversible.
     northLabel: 'N',
@@ -518,5 +525,19 @@ export const whiteboardCopy = {
     rowDeleted: '«{text}» gelöscht',
     rowDeletedEmpty: 'Zeile gelöscht',
     rowDeletedTick: '«{text}» gelöscht – Haken in der Checkliste entfernt',
+    // a photo as a Tafel page (lib/tafelPhoto, docs/board-templates.md · Foto-Seiten): the page's
+    // title («Foto», «Foto 2» …), its kind in the Rapport's print menu, the three «+ Seite» items,
+    // what the page says while its picture is not there, and «Foto aus dem Verlauf»
+    photoTitle: 'Foto',
+    photoKind: 'Fotos',
+    photoTake: 'Foto aufnehmen',
+    photoLibrary: 'Foto aus der Mediathek',
+    photoVerlauf: 'Foto aus dem Verlauf',
+    photoPending: 'Foto wird hochgeladen …',
+    photoFailed: 'Foto konnte nicht hochgeladen werden',
+    photoMissing: 'Foto fehlt',
+    photoOffline: 'Foto nicht offline verfügbar',
+    photoLoadFailed: 'Foto konnte nicht geladen werden',
+    photoNone: 'Noch kein hochgeladenes Foto im Verlauf',
   },
 } as const

@@ -90,6 +90,26 @@ describe('truppLifecycleActions — stamps in server time', () => {
     expect(b.t().readings?.find((r) => r.kind === 'paOff')?.t).toBe(serverAt(5))
   })
 
+  it('refuses to take a Trupp off PA while it is in a Notfall, and keeps every other edit out with it', () => {
+    const b = board([trupp({ status: 'aktiv', entryTime: serverAt(0), lastContactTime: serverAt(0), notfallAt: serverAt(1) })])
+    const before = b.t()
+    b.act().editTrupp('T1', fields(b.t(), { kind: 'einfach', auftrag: 'retten' }))
+    expect(b.t()).toEqual(before)
+    expect(b.lines).toEqual([])
+    // …while any other edit of the crew in the Notfall goes through
+    b.act().editTrupp('T1', fields(b.t(), { auftrag: 'retten' }))
+    expect(b.t()).toMatchObject({ auftrag: 'retten', notfallAt: serverAt(1) })
+  })
+
+  it('refuses it on the way back in too: a crew the merge left out and in a Notfall', () => {
+    const b = board([trupp({ status: 'raus', entryTime: serverAt(0), exitTime: serverAt(1), notfallAt: serverAt(1) })])
+    const before = b.t()
+    b.act().reactivateTrupp('T1', fields(before, { kind: 'einfach' }))
+    expect(b.t()).toEqual(before)
+    b.act().reactivateTrupp('T1', fields(before))
+    expect(b.t()).toMatchObject({ status: 'aktiv', notfallAt: serverAt(1) })
+  })
+
   it('a crew edited in the form gets its crew row at server time', () => {
     const b = board([trupp()])
     tick(5)
@@ -100,7 +120,7 @@ describe('truppLifecycleActions — stamps in server time', () => {
   it('a person moved to another Trupp leaves a crew row at server time', () => {
     const b = board([trupp()])
     tick(5)
-    expect(b.act().transferOutOfTrupp('T1', 'p2', 'Huber Leo')).toBe(true)
+    expect(b.act().transferOutOfTrupp('T1', ['p2'], 'Huber Leo')).toBe(true)
     expect(last(b.t())).toMatchObject({ kind: 'crew', t: serverAt(5) })
   })
 

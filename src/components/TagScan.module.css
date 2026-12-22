@@ -1,0 +1,54 @@
+/* «Tags scannen» (components/TagScan) – FULL SCREEN on every width, in MapPicker's frame: the
+   frame, the head with its ‹ and the foot with its one «Übernehmen» ARE MapPicker's global classes
+   (14-intake · .mp-sheet / .mp-head / .mp-act), so the safe areas are paid the same way (head:
+   top and sides, foot: bottom) and the foot keeps its inset and hairline. This module holds what
+   is the scan's own: the picture, the people read, the torch. Opaque – it opens OVER the Trupp
+   form, whose words must not show through. */
+/* the title takes the head's rest, so the torch stands at its right end */
+.title { flex: 1; }
+.torch { flex: none; }
+/* lit = the light is ON: THE «selected» of the app, so it reads like every other pressed answer */
+.torchOn, .torchOn:hover { background: var(--sel); color: var(--on-sel); box-shadow: var(--sel-shadow); }
+
+/* the picture: black whatever the theme – it is a camera, and a grey page around it reads as a
+   picture that failed to load. `contain`, never `cover`: what you see is exactly what is decoded. */
+.view { position: relative; flex: 1; min-height: 0; background: #000; }
+.video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.hint, .state {
+  position: absolute; left: 50%; transform: translateX(-50%); z-index: 1; box-sizing: border-box;
+  width: max-content; max-width: calc(100% - 32px); margin: 0; text-align: center;
+  padding: var(--sp-2) var(--float-pad-x); border-radius: var(--r-sm);
+  background: var(--float-bg); backdrop-filter: var(--float-blur); box-shadow: var(--float-edge);
+  font: var(--msg-text); color: var(--ink);
+}
+/* the aiming hint is the quieter of the two: one line on a phone, it sits over the picture. It
+   keeps 12.5px of the message text (280px); at 14px it measures 315 and wraps on a 360–375 phone */
+.hint { bottom: var(--sp-3); pointer-events: none; font-size: var(--fs-1); }
+.state { top: 50%; translate: 0 -50%; }
+
+/* who was read: a wrapping row, the same shape and size as the form's crew chips will be after the
+   take – but read-only (see the component: these are not choices) */
+.hits {
+  flex: none; display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0; list-style: none;
+  padding: var(--sp-3) max(var(--sp-4), env(safe-area-inset-right)) var(--sp-2) max(var(--sp-4), env(safe-area-inset-left));
+  max-height: 30dvh; overflow-y: auto; overscroll-behavior: contain;
+}
+.hits:empty { display: none; }
+.hit {
+  display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--tap); box-sizing: border-box;
+  padding: 0 var(--sp-3); border-radius: var(--r-sm); background: var(--ink-8); color: var(--ink);
+  font: var(--fw-bold) var(--fs-2)/1.2 var(--body); animation: hitIn .16s var(--ease);
+}
+.rank { color: var(--ink-dim); font-weight: var(--fw-medium); }
+/* an unknown tag – said, and visibly not part of the take */
+.hitOff { background: transparent; box-shadow: inset 0 0 0 1px var(--red); color: var(--ink-dim); }
+/* already in another active Trupp: taken too, but ringed in the amber the board's
+   DoubleAssignment cards wear – «look at this one»; the why on its own quieter line under the
+   name (owner, sign-off round 2: «below, in a slightly cleaner font») */
+.hitTaken { box-shadow: inset 0 0 0 2px var(--amber); padding-block: var(--sp-1); }
+.who { display: flex; flex-direction: column; min-width: 0; }
+.note { font: var(--fw-medium) var(--fs-1)/1.25 var(--body); color: var(--ink-dim); }
+/* the ✕ that drops a wrong read: the form's crew-chip ✕, flush with the row's right end */
+.drop { margin-right: calc(-1 * var(--sp-3)); }
+@keyframes hitIn { from { opacity: 0; transform: scale(.9); } }
+@media (prefers-reduced-motion: reduce) { .hit { animation: none; } }

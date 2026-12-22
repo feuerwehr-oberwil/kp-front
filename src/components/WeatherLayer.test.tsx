@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { WeatherRadarControls } from './WeatherLayer'
 import type { WeatherRadar } from '../lib/weatherLayer'
+import { liveValue } from '../lib/liveValue'
 
 // Ported from kp-rueck (R5, weather-radar-controls.test.tsx).
 
@@ -27,20 +28,22 @@ const radar: WeatherRadar = {
 
 describe('WeatherRadarControls', () => {
   it('opens on the newest frame, says how old a scrubbed one is, and names the source', () => {
-    const { rerender } = render(<WeatherRadarControls radar={radar} frameIndex={1} playing={false} onPick={() => {}} onTogglePlaying={() => {}} stale={false} now={NOW} />)
+    const picked = liveValue<string | null>(null)
+    render(<WeatherRadarControls radar={radar} picked={picked} playing={false} onPick={() => {}} onTogglePlaying={() => {}} stale={false} now={NOW} />)
     expect(screen.getByText('aktuell')).toBeTruthy()
     expect(screen.getByText('MeteoSchweiz')).toBeTruthy()
-    rerender(<WeatherRadarControls radar={radar} frameIndex={0} playing={false} onPick={() => {}} onTogglePlaying={() => {}} stale={false} now={NOW} />)
+    // a scrub (or a step of the loop) is a store write the pill follows by itself
+    act(() => picked.set('202610081620'))
     expect(screen.getByText('vor 60 min')).toBeTruthy()
   })
 
   it('says «veraltet» with the time of the data once the radar went stale', () => {
-    render(<WeatherRadarControls radar={radar} frameIndex={1} playing={false} onPick={() => {}} onTogglePlaying={() => {}} stale now={NOW + 30 * 60_000} />)
+    render(<WeatherRadarControls radar={radar} picked={liveValue<string | null>(null)} playing={false} onPick={() => {}} onTogglePlaying={() => {}} stale now={NOW + 30 * 60_000} />)
     expect(screen.getByText(/Stand \d{2}:20 – veraltet/)).toBeTruthy()
   })
 
   it('without frames says so instead of showing an empty scrubber', () => {
-    render(<WeatherRadarControls radar={{ ...radar, frames: [], status: { ...radar.status, last_error: 'HTTP 500' } }} frameIndex={-1} playing={false} onPick={() => {}} onTogglePlaying={() => {}} stale now={NOW} />)
+    render(<WeatherRadarControls radar={{ ...radar, frames: [], status: { ...radar.status, last_error: 'HTTP 500' } }} picked={liveValue<string | null>(null)} playing={false} onPick={() => {}} onTogglePlaying={() => {}} stale now={NOW} />)
     expect(screen.getByText('Radar zurzeit nicht verfügbar.')).toBeTruthy()
   })
 })

@@ -12,6 +12,7 @@ import { atemschutzDoctrine } from '../lib/deploymentConfig'
 import { fillTemplate } from '../lib/format'
 import { appConfig } from '../config/appConfig'
 import type { Trupp, TruppFields, TruppReading } from '../types'
+import { requestSafetyPick } from '../lib/safetyPick'
 import { registerAtemschutzViewHooks, az, firstBtn, lastBtn, iso, aktivTrupp, mount, typeGuest, pressureRow, kanalRow, pickAuftrag } from './AtemschutzView.setup'
 
 vi.mock('../lib/useIsPhone', async (original) => ({ ...await original<typeof import('../lib/useIsPhone')>(), useIsPhone: vi.fn(() => false) }))
@@ -156,6 +157,16 @@ describe('the board with Trupps that are not under Atemschutz', () => {
     expect(screen.queryByText(az.sectionPlain)).toBeNull()
     fireEvent.click(firstBtn(az.newTrupp))
     expect(screen.queryByRole('radiogroup', { name: az.kindLabel })).toBeNull()
+  })
+
+  // …but somebody in one of those hidden Trupps is still in a Trupp: the picker (and the tag scan
+  // beside it) must not offer them for an Atemschutz crew (Sol review 19.11.2026).
+  it('still counts the people of a hidden plain Trupp as taken', () => {
+    const upd = '2026-11-19T06:00:00.000Z'
+    const personnel = [{ id: 'pg', displayName: 'Gerber Ueli', active: true, updatedAt: upd }]
+    mount({ lite: { subtitle: 'Brand' }, trupps: [aktivTrupp(), { ...plainTrupp(), name: 'Gerber Ueli', leaderPersonId: 'pg' }], personnel })
+    fireEvent.click(firstBtn(az.newTrupp))
+    expect(screen.getByRole('option', { name: /Gerber Ueli/ })).toHaveProperty('disabled', true)
   })
 
   /* ⚠️ Changeable while EDITING since 04.09. A Verkehrstrupp that ends up going in under PA, and a
@@ -519,6 +530,8 @@ describe('the Trupp form on the main board’s phone layout', () => {
     const stack = document.querySelector(`.${s.stack}`)!
     expect(stack.firstElementChild?.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe(az.kindLabel)
     expect(stack.children[1].querySelector(`.${s.team}`)).toBeTruthy()
+    // the keyboard rule hides every row but the Mannschaft by this class (Atemschutz.module.css)
+    expect([...stack.children].map((c) => c.classList.contains(s.searchHides))).toEqual([true, false, true])
     // …and everything stands in one column, in reading order
     const txt = stack.textContent ?? ''
     const order = [az.kindAtemschutz, az.sectionTeam, az.auftragLabel, az.lineNoLabel, az.pressureLabel, az.funkkanalSection].map((t) => txt.indexOf(t))
@@ -659,19 +672,17 @@ describe('the Reihenfolge menu', () => {
     expect(screen.queryByText(F.sorted)).toBeNull()
   })
 
-  // owner pick 26 (17.11.2026): the order is the LIST's question – it stands in the row under the
-  // head, worded, and the head keeps what acts on the whole board
-  it('stands in the list row under the head, not in the head, and the strip follows that row', () => {
+  // owner pick 2A (18.11.2026 evening, «Acts up»): every action stands in the head – the order sits
+  // beside «Trupps teilen», worded, and the «Sortiert:» strip comes right under the head
+  it('stands in the head beside «Trupps teilen», and the strip follows the head', () => {
     vi.mocked(useIsPhone).mockReturnValue(false)
-    mount({ order: 'name', onOrder: vi.fn(), trupps: [plain('t1', 'Berta'), plain('t2', 'Anna')] })
+    mount({ order: 'name', onOrder: vi.fn(), onShareLink: vi.fn(), trupps: [plain('t1', 'Berta'), plain('t2', 'Anna')] })
     const trigger = screen.getByRole('button', { name: az.orderLabel })
     const head = document.querySelector('header')!
-    expect(head.contains(trigger)).toBe(false)
-    const row = trigger.closest(`.${s.listRow}`)!
-    expect(row.previousElementSibling).toBe(head)
+    expect(head.contains(trigger)).toBe(true)
     expect(trigger.textContent).toBe(az.orderLabel)
-    expect(row.nextElementSibling?.textContent).toContain(appConfig.copy.filterStrip.sorted)
-    expect(head.querySelector('button[aria-label="' + az.newTrupp + '"]')).toBeTruthy()
+    expect(trigger.nextElementSibling?.textContent).toContain(az.shareLink)
+    expect(head.nextElementSibling?.textContent).toContain(appConfig.copy.filterStrip.sorted)
   })
 })
 
@@ -790,7 +801,7 @@ describe('the Reihenfolge menu', () => {
     expect(warn.textContent).toContain(fillTemplate(az.assignedConflict, { name: 'Steiner' }))
     fireEvent.click(screen.getByRole('button', { name: az.assignedTransfer }))
     // …out of THAT Trupp, naming the one being formed here so its Verlauf row can say where to
-    expect(transferOutOfTrupp).toHaveBeenCalledWith('tr2', 'p1', 'Steiner')
+    expect(transferOutOfTrupp).toHaveBeenCalledWith('tr2', ['p1'], 'Steiner')
   })
 
   /* ONE placeholder for every Auftrag (03.09.): «z. B. 2OG links» proposed a storey to a
@@ -802,5 +813,41 @@ describe('the Reihenfolge menu', () => {
     expect(ziel()).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: az.auftragLabels.anderes }))
     expect(ziel()).toBeTruthy()
+  })
+})
+
+/* ── The «Kein Sicherungstrupp bereit» row's «Bestimmen» (owner pick UX journeys M·16, 25.11.2026)
+ * The row stands on every surface; its pick is a request the board answers once it is in front
+ * (lib/safetyPick) – the ordinary edit to «Sichern» without a Notfall, the form for a new Trupp. */
+describe('a Sicherungstrupp picked from the Meldeleiste', () => {
+  it('turns a waiting crew «Sichern» once the board is in front, and answers the pick only once', async () => {
+    const waiting: Trupp = { ...aktivTrupp(), id: 'w', name: 'Graf Eva', status: 'angemeldet', entryTime: '', lastContactTime: '', auftrag: 'loeschen' }
+    requestSafetyPick({ kind: 'crew', id: 'w' })
+    const editTrupp = vi.fn()
+    mount({ trupps: [aktivTrupp(), waiting], editTrupp })
+    await waitFor(() => expect(editTrupp).toHaveBeenCalledOnce())
+    expect(editTrupp.mock.calls[0][0]).toBe('w')
+    expect((editTrupp.mock.calls[0][1] as TruppFields).auftrag).toBe('sichern')
+    // a board mounted later does not answer it again
+    cleanup()
+    mount({ trupps: [aktivTrupp(), waiting], editTrupp })
+    expect(editTrupp).toHaveBeenCalledOnce()
+  })
+
+  it('a crew that went out before the board answered gets the re-entry form, not a bare «Sichern»', async () => {
+    const out: Trupp = { ...aktivTrupp(), id: 'w', name: 'Graf Eva', status: 'raus', exitTime: iso(60_000), auftrag: 'loeschen' }
+    requestSafetyPick({ kind: 'crew', id: 'w' })
+    const editTrupp = vi.fn()
+    mount({ trupps: [aktivTrupp(), out], editTrupp })
+    await screen.findByRole('button', { name: az.reenterSubmit })
+    expect(within(screen.getByRole('group', { name: az.auftragLabel })).getByRole('button', { name: 'Sichern' }).getAttribute('aria-pressed')).toBe('true')
+    expect(editTrupp).not.toHaveBeenCalled()
+  })
+
+  it('opens the form on «Sichern» for a new Trupp', async () => {
+    requestSafetyPick({ kind: 'new' })
+    mount({ trupps: [aktivTrupp()] })
+    const sichern = await waitFor(() => within(screen.getByRole('group', { name: az.auftragLabel })).getByRole('button', { name: 'Sichern' }))
+    expect(sichern.getAttribute('aria-pressed')).toBe('true')
   })
 })

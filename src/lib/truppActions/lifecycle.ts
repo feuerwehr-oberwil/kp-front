@@ -2,7 +2,7 @@ import type { Trupp, TruppFields } from '../../types'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate } from '../format'
 import { truppEquipmentLabels } from '../report'
-import { isAtemschutzTrupp, truppCrewWithout, truppInNotfall, truppLogName, truppTransferState } from '../atemschutz'
+import { isAtemschutzTrupp, truppCrewWithout, truppGroupTransfer, truppInNotfall, truppLogName } from '../atemschutz'
 // stamped in the DEPLOYMENT's time, like every Trupp timestamp (why: truppActions/clock)
 import { serverNowIso } from '../serverClock'
 import { nextTruppNo } from '../placedTrupps'
@@ -198,14 +198,14 @@ export function truppDeploymentDetails(
   ].filter(Boolean).join(' · ')
 }
 
-type LifecycleDeps = Pick<TruppActionDeps, 'trupps' | 'setTrupps' | 'entities' | 'board' | 'log' | 'emit' | 'undoTimeline' | 'liveTrupps' | 'counterNames' | 'slotsOf'>
+type LifecycleDeps = Pick<TruppActionDeps, 'trupps' | 'setTrupps' | 'entities' | 'board' | 'log' | 'emit' | 'undoTimeline' | 'liveTrupps' | 'counterNames' | 'slotsOf' | 'checkpointStore'>
   & Pick<TruppActionCore, 'remember' | 'logStep' | 'recorded'>
   & Pick<TruppPlacementActions, 'dropPlacements' | 'syncPlacementLabel'>
   & Pick<TruppColorActions, 'recolorPlacement'>
   & Pick<TruppLineActions, 'clearLineAnchor'>
 
 export function truppLifecycleActions(deps: LifecycleDeps) {
-  const { trupps, setTrupps, entities, board, log, emit, undoTimeline, liveTrupps, counterNames, slotsOf, remember, logStep, recorded, dropPlacements, syncPlacementLabel, recolorPlacement, clearLineAnchor } = deps
+  const { trupps, setTrupps, entities, board, log, emit, undoTimeline, liveTrupps, counterNames, slotsOf, checkpointStore, remember, logStep, recorded, dropPlacements, syncPlacementLabel, recolorPlacement, clearLineAnchor } = deps
 
   // Registering a Trupp does NOT place a marker — Atemschutz teams belong on the building
   // plan, not the Lage map. The EL places one manually later via "Platzieren" (placeTruppOnPlan),
@@ -292,10 +292,14 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
     // «Weitere Trupps» apart (AtemschutzView), so a card whose neighbour in the global key space
     // sits in the other section jumped over something invisible — the same dead button in a new
     // costume. One key space, two sections: a move steps to the next card of the same kind.
+    // ⚠️ Key first, section second: a Trupp without `order` is keyed by its position in the whole
+    // visible list, as the board's comparator does (AtemschutzView · orderKey). Keyed after the
+    // kind filter, [PA a, plain x, PA b] gave a the slot 2 that b already holds on the board, so
+    // «nach unten» left a above b (CodeRabbit on #755).
     const self = ts.find((t) => t.id === id)
     if (!self) return ts
-    const ordered = handOrder(ts.filter((t) =>
-      !t.removedAt && isAtemschutzTrupp(t) === isAtemschutzTrupp(self)))
+    const ordered = handOrder(ts.filter((t) => !t.removedAt))
+      .filter((e) => isAtemschutzTrupp(e.t) === isAtemschutzTrupp(self))
     const next = nextMoveOrder(ordered, ordered.findIndex((e) => e.t.id === id), dir)
     if (next === null) return ts
     return ts.map((t) => (t.id === id ? { ...t, order: next } : t))
@@ -306,6 +310,18 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
   const colorPatch = (f: TruppFields): Partial<Trupp> =>
     (f.color === undefined ? {} : { color: f.color ?? undefined })
 
+  /** The Trupp as it stands NOW: the form's saves run after its questions, from an older render. */
+  const liveTrupp = (id: string) => (liveTrupps?.() ?? trupps).find((t) => t.id === id)
+
+  /** ⚠️ Never «ohne Atemschutz» in a NOTFALL (state-machine survey, 22.12.2026): the Notfall kept
+   *  ringing in the app while its banner went and the server stopped its push. As for the removal
+   *  below, «Notfall beendet» comes first, and the refusal stands here as well as in the form. */
+  const refusedInNotfall = (live: Trupp | undefined, f: TruppFields): boolean => {
+    if (f.kind !== 'einfach' || !live || !isAtemschutzTrupp(live) || !truppInNotfall(live)) return false
+    refuse(appConfig.copy.atemschutz.notfall.removeBlocked)
+    return true
+  }
+
   // edit a Trupp's Auftrag / team mid-incident (job changed, moved floor, crew swapped). Never
   // touches the live CLOCK. Keeps the plan chip label in sync.
   //
@@ -315,7 +331,8 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
   // does and deliberately does not do is written at `correctEntryPressure`, which the card's own
   // Druck shares in the first minutes after the Eintritt (recordPressure).
   const editTrupp = (id: string, f: TruppFields) => {
-    const tr = trupps.find((t) => t.id === id)
+    const tr = liveTrupp(id)
+    if (refusedInNotfall(tr, f)) return
     const bar = f.pressure
     const pressurePatch = (t: Trupp): Partial<Trupp> => correctEntryPressure(t, bar)
     /**
@@ -354,7 +371,12 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
     // row to the new Eingangsdruck — claiming the Trupp went in under PA all along.
     // ⚠️ Built once and kept: the timeline's ↷ re-applies THIS patch rather than re-running the
     // edit, so `kindPatch`'s Hochstuf-Zeitstempel is the one the record already carries.
-    const patch = { name: f.name, members: f.members, auftrag: f.auftrag, ziel: f.ziel, lineNo: f.lineNo, funkkanal: f.funkkanal, leaderPersonId: f.leaderPersonId, memberPersonIds: f.memberPersonIds, equipment: f.equipment, ...colorPatch(f), ...(tr ? pressurePatch(tr) : {}), ...(tr ? kindPatch(tr) : {}) }
+    // Clearing (or changing) the Leitung number in the form IS how a Trupp lets go of a hose —
+    // that is where the operator already is when they change their mind, so the card needs no
+    // «lösen» icon. The anchor goes with it, or the tag would survive its own number.
+    // ⚠️ …in the PATCH, so ↷ cannot put the old anchor back (hunt 24.11.2026, frontend-state F6)
+    const dropsAnchor = !!tr && f.lineNo !== tr.lineNo && !!tr.lineId
+    const patch = { name: f.name, members: f.members, auftrag: f.auftrag, ziel: f.ziel, lineNo: f.lineNo, funkkanal: f.funkkanal, leaderPersonId: f.leaderPersonId, memberPersonIds: f.memberPersonIds, equipment: f.equipment, ...colorPatch(f), ...(tr ? pressurePatch(tr) : {}), ...(tr ? kindPatch(tr) : {}), ...(dropsAnchor ? { lineId: undefined } : {}) }
     // a changed crew is a `crew` row too, on top of whatever readings the two patches above
     // settled on — the Rapport reads the crew off the log, not off the card (see crewRow)
     const crewChanged = !!tr && (f.name !== tr.name || (f.members ?? []).join('\u0000') !== (tr.members ?? []).join('\u0000'))
@@ -363,40 +385,44 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
       const next = { ...t, ...patch }
       return crewChanged ? { ...next, readings: [...(next.readings ?? []), crewRow(next, crewAt)] } : next
     }
-    setTrupps((ts) => ts.map((t) => (t.id === id ? withCrew(t) : t)))
-    // Clearing (or changing) the Leitung number in the form IS how a Trupp lets go of a hose —
-    // that is where the operator already is when they change their mind, so the card needs no
-    // «lösen» icon. The anchor goes with it, or the tag would survive its own number.
-    if (tr && f.lineNo !== tr.lineNo && tr.lineId) clearLineAnchor(id)
-    if (tr && f.name !== tr.name) syncPlacementLabel(tr, f.name)
-    // colour follows the Trupp, so a repaint (or a new Auftrag under a station colour rule) has
-    // to reach the already-placed marker/chip too — otherwise board and map disagree
-    if (tr) recolorPlacement({ ...tr, color: f.color === null ? undefined : f.color ?? tr.color, auftrag: f.auftrag })
-    // «Trupp X: Auftrag angepasst» covered every field the form touches and named none of them —
-    // so removing an AdF, swapping the Gruppenführer or changing the Funkkanal all read as the
-    // same nothing, and a Trupp whose Auftrag was untouched said the opposite of what happened.
-    // The line now lists what actually changed (same shape as the Sicherheitswerte line).
-    /* ⚠️ NOTHING changed ⇒ NO row (04.09., Manuel's Rapport: «Trupp Brunner Thomas: bearbeitet»
-     * at 16:20). The fallback line was written whenever the form was saved without touching a
-     * tracked field — opening «Bearbeiten» to look at something and pressing Speichern, or moving
-     * an AdF within the crew — and it named nothing at all. A Verlauf row that says a change was
-     * made without saying what is worse than no row: the reader has to go looking for a change
-     * that is not there. What DID change always has its own words (truppEditChanges). The audit
-     * event still fires: that stream records the action, not the sentence. */
-    const changes = truppEditChanges(tr, f)
-    const line = changes.length
-      ? fillTemplate(appConfig.copy.atemschutz.logEditFields, { name: truppLogName({ no: tr?.no, name: f.name, members: f.members }), changes: changes.join(', ') })
-      : null
-    if (line) log('pen', line, 'team', undefined, undefined, { subjectId: id })
-    emit('atemschutz.edit', { id })
-    // ⚠️ Undoable like every other Atemschutz mutation (Kontakt, Druck, raus, löschen) — via the
-    // GLOBAL ↶ timeline (the board's confirm toasts went 09.09.). It rewrites the Eingangsdruck
-    // that «Verbrauch» and «tiefster Druck» are measured against, and an AdF removed from the
-    // crew here is removed from the record. Only the derived state comes back; the Verlauf keeps
-    // its line, because the correction did happen.
-    // Nothing changed ⇒ no row, and nothing on the timeline either: ↶ must never offer to take
-    // back a save that wrote nothing (the operator would watch it do visibly nothing).
-    if (line) remember(id, line, tr, withCrew)
+    // ONE ↶ step over the card and, where the anchor goes, the hose's mirror (lib/truppActions/
+    // lines · linkStep): a store step laid BEFORE the mirror is cleared, in one group
+    const end = dropsAnchor ? undoTimeline?.group('trupps') ?? (() => {}) : () => {}
+    if (dropsAnchor) checkpointStore?.()
+    try {
+      setTrupps((ts) => ts.map((t) => (t.id === id ? withCrew(t) : t)))
+      // …and the hose's mirror with it
+      if (dropsAnchor) clearLineAnchor(id)
+      if (tr && f.name !== tr.name) syncPlacementLabel(tr, f.name)
+      // colour follows the Trupp, so a repaint (or a new Auftrag under a station colour rule) has
+      // to reach the already-placed marker/chip too — otherwise board and map disagree
+      if (tr) recolorPlacement({ ...tr, color: f.color === null ? undefined : f.color ?? tr.color, auftrag: f.auftrag })
+      // «Trupp X: Auftrag angepasst» covered every field the form touches and named none of them —
+      // so removing an AdF, swapping the Gruppenführer or changing the Funkkanal all read as the
+      // same nothing, and a Trupp whose Auftrag was untouched said the opposite of what happened.
+      // The line now lists what actually changed (same shape as the Sicherheitswerte line).
+      /* ⚠️ NOTHING changed ⇒ NO row (04.09., Manuel's Rapport: «Trupp Brunner Thomas: bearbeitet»
+       * at 16:20). The fallback line was written whenever the form was saved without touching a
+       * tracked field — opening «Bearbeiten» to look at something and pressing Speichern, or moving
+       * an AdF within the crew — and it named nothing at all. A Verlauf row that says a change was
+       * made without saying what is worse than no row: the reader has to go looking for a change
+       * that is not there. What DID change always has its own words (truppEditChanges). The audit
+       * event still fires: that stream records the action, not the sentence. */
+      const changes = truppEditChanges(tr, f)
+      const line = changes.length
+        ? fillTemplate(appConfig.copy.atemschutz.logEditFields, { name: truppLogName({ no: tr?.no, name: f.name, members: f.members }), changes: changes.join(', ') })
+        : null
+      if (line) log('pen', line, 'team', undefined, undefined, { subjectId: id })
+      emit('atemschutz.edit', { id })
+      // ⚠️ Undoable like every other Atemschutz mutation (Kontakt, Druck, raus, löschen) — via the
+      // GLOBAL ↶ timeline (the board's confirm toasts went 09.09.). It rewrites the Eingangsdruck
+      // that «Verbrauch» and «tiefster Druck» are measured against, and an AdF removed from the
+      // crew here is removed from the record. Only the derived state comes back; the Verlauf keeps
+      // its line, because the correction did happen.
+      // Nothing changed ⇒ no row, and nothing on the timeline either: ↶ must never offer to take
+      // back a save that wrote nothing (the operator would watch it do visibly nothing).
+      if (line) remember(id, line, tr, withCrew)
+    } finally { end() }
   }
 
   /**
@@ -467,6 +493,10 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
   /**
    * Take one person OUT of the Trupp they are still recorded in, because they are being written
    * into another one — the tap behind «bereits in einem anderen Trupp» (components/TruppForm).
+   * Or SEVERAL of one crew at once: the tag scan's «Verschieben und übernehmen» (components/TagScan)
+   * can bring two of the same Trupp, and two single calls in one tick would each start from the
+   * original crew, the second putting the first back (Sol review 19.11.2026). One patch, one row
+   * naming everyone who went, one undo step.
    *
    * The warning used to be a dead end: it named the obstacle, and clearing it meant throwing this
    * form away, finding the other card, editing it and starting over. This is that round trip, as
@@ -487,14 +517,18 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
    * reading — the safety clocks of the other Trupp keep running exactly as they were, which is
    * the invariant that lets this be a one-tap action at all.
    */
-  const transferOutOfTrupp = (fromId: string, personId: string, toName?: string): boolean => {
-    const tr = trupps.find((t) => t.id === fromId)
-    if (!tr || truppTransferState(tr, personId, slotsOf?.(tr)) !== 'ready') return false
+  const transferOutOfTrupp = (fromId: string, personIds: readonly string[], toName?: string): boolean => {
+    // the record as it stands NOW, not as this closure last saw it: the tag scan's question can be
+    // open while another device deploys that Trupp, and a deployed crew is never touched
+    const tr = (liveTrupps?.() ?? trupps).find((t) => t.id === fromId)
+    // every person must be movable from the crew the ones before them leave – two of one crew in a
+    // single scan must not empty it, and the second removal must build on the first
+    if (!tr || truppGroupTransfer(tr, personIds, slotsOf).state !== 'ready') return false
     const az = appConfig.copy.atemschutz
     const to = (toName ?? '').trim()
     // …and «in Trupp Frei Nina gewechselt» on the row about Frei Nina is not an answer: that is
     // the case where the transferred person IS the new Trupp's Gruppenführer (copy · logMovedOutPlain)
-    takeOut(tr, personId, (who) => fillTemplate(to && to !== who ? az.logMovedOut : az.logMovedOutPlain,
+    takeOut(tr, personIds, (who) => fillTemplate(to && to !== who ? az.logMovedOut : az.logMovedOutPlain,
       { name: truppLogName(tr, 'leader'), person: who, to }))
     return true
   }
@@ -518,19 +552,35 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
     if (!keep || !others.length || others.some((t) => !truppCrewWithout(t, personId, slotsOf?.(t)))) return false
     const az = appConfig.copy.atemschutz
     for (const tr of others) {
-      takeOut(tr, personId, (who) => fillTemplate(az.logDoubleResolved,
+      takeOut(tr, [personId], (who) => fillTemplate(az.logDoubleResolved,
         { name: truppLogName(tr, 'leader'), person: who, to: truppLogName(keep, 'leader') }))
     }
     return true
   }
 
-  /** The crew edit both of the above make: `personId` out of `tr`, one Verlauf row, one undo step. */
-  const takeOut = (tr: Trupp, personId: string, lineFor: (who: string) => string) => {
+  /** `tr`'s crew with `personIds` taken out ONE AFTER THE OTHER – each from the crew the one
+   *  before left – and the names that went; null when the crew would empty. Whether they MAY go
+   *  is the caller's (transferOutOfTrupp: lib/atemschutz · truppGroupTransfer). */
+  const crewWithoutAll = (tr: Trupp, personIds: readonly string[]) => {
+    let cur = tr
+    const who: string[] = []
+    for (const id of personIds) {
+      const crew = truppCrewWithout(cur, id, slotsOf?.(cur))
+      if (!crew) return null
+      who.push(crew.who)
+      cur = { ...cur, name: crew.name, members: crew.members, leaderPersonId: crew.leaderPersonId, memberPersonIds: crew.memberPersonIds }
+    }
+    return { crew: cur, who }
+  }
+
+  /** The crew edit both of the above make: `personIds` out of `tr`, one Verlauf row, one undo step. */
+  const takeOut = (tr: Trupp, personIds: readonly string[], lineFor: (who: string) => string) => {
     const fromId = tr.id
-    const crew = truppCrewWithout(tr, personId, slotsOf?.(tr))
-    if (!crew) return
-    // `who` is the NAME that went — read off the roster-resolved slots (see truppCrewWithout)
-    const { who } = crew
+    const out = crewWithoutAll(tr, personIds)
+    if (!out) return
+    // `who` is the NAME(S) that went — read off the roster-resolved slots (see truppCrewWithout)
+    const who = out.who.join(', ')
+    const crew = out.crew
     const patch: Partial<Trupp> = {
       name: crew.name, members: crew.members,
       leaderPersonId: crew.leaderPersonId, memberPersonIds: crew.memberPersonIds,
@@ -560,13 +610,14 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
   // not under PA. Standby mirrors the create path exactly (angemeldet, no entryTime, empty log),
   // so the later «Eingerückt» stamps the entry the same way it does for a brand-new Trupp.
   const reactivateTrupp = (id: string, f: TruppFields, standby = false) => {
-    const tr = trupps.find((t) => t.id === id)
+    const tr = liveTrupp(id)
     /* ⚠️ Only ONTO a Trupp that is out — the same guard `setTruppStatus` carries, for the same
      * reason (04.09., Feldtest: «erneuter Eintritt 2×»). «Wieder einrücken» is offered on a
      * `raus` card alone, so a second run of it can only be a second tap or a second device on a
      * card the merge has already moved on — and this one does not merely repeat a row: it resets
      * the contact clock, the Eingangsdruck and the whole running deployment. */
     if (tr && !isOutTrupp(tr)) return
+    if (refusedInNotfall(tr, f)) return // «Raus» here and a Notfall there merge to a crew that is out, in a Notfall
     if (recorded.get(id) === 'redeploy') return // the same tap twice in one frame (see `recorded`)
     recorded.set(id, 'redeploy')
     const now = serverNowIso()
@@ -613,7 +664,10 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
           // and the Rapport reads each cycle's crew off the log
           // `measured` when the form's Eingangsdruck was set on purpose (a bottle answer, a
           // dialled value) — the first Druckmeldung then never «corrects» it (entryPressureConfirmed)
+          // `pa` on the Eintritt: the Art of THIS run, which the card's `kind` stops saying once
+          // the next re-entry changes it (types · TruppReading.pa)
           readings: [...(t.readings ?? []), { t: now, bar: f.pressure, kind: standby ? 'registered' : 'entry',
+            ...(standby ? {} : { pa: nowPa }),
             ...(f.pressureMeasured && nowPa ? { measured: true as const } : {}) },
             crewRow({ name: f.name, members: f.members, entryPressureBar: f.pressure }, now)] })
     setTrupps((ts) => ts.map((t) => (t.id === id ? apply(t) : t)))

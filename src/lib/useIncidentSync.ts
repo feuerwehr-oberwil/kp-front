@@ -3,11 +3,13 @@ import { pollWorkspaceSince, type WorkspaceSync, type Workspace, type SyncStatus
 import { appConfig } from '../config/appConfig'
 import { onWorkspaceServerTime } from './api/workspace'
 import { onReachable } from './connectivity'
+import { QUICK_EMPTY_ANSWER_MS } from './pollBackoff'
 import { attendanceConflictRows, conflictRows } from './attendanceConflict'
-import { fillTemplate } from './format'
+import { fillTemplate, formatSymbolName } from './format'
 import type { RecordConflict } from './mergeWorkspace'
 import { createClockSkewAlert, createSyncAlertTracker } from './syncAlert'
 import { recordTrouble } from './trouble'
+import { createSaveStatus } from './saveStatus'
 import { serverNowIso } from './serverClock'
 import { renumberRow, type TruppRenumbering } from './truppNumbers'
 import { toast } from './ui'
@@ -28,23 +30,26 @@ const truppConflictRows = (conflicts: RecordConflict[], seen: Set<string>) =>
   })
 
 /** …and for a Tafel page (mergeWorkspace · onFormConflict): one row per cell two devices changed at
- *  once — the merge kept the later edit, the row says which value went, so nothing is lost silently. */
+ *  once — the merge kept the later edit, the row says which value went, so nothing is lost silently.
+ *  The same channel carries a map object two devices changed in the same fact (`kind: 'object'`). */
 const formConflictRows = (conflicts: RecordConflict[], seen: Set<string>) =>
   conflictRows(conflicts, seen, {
     idPrefix: 'fc',
     text: (c) => {
-      const m = c.mine as { kind?: string; page?: string; where?: string; kept?: string; cells?: string }
+      const m = c.mine as { kind?: string; page?: string; where?: string; kept?: string; cells?: string; label?: string; symbol?: string }
       const t = c.theirs as { lost?: string }
       const J = appConfig.copy.journal
+      // a map object both devices changed in the same fact (lib/mergeWorkspace · mergeTacticalBodies)
+      if (m.kind === 'object') {
+        const name = m.label || (m.symbol ? formatSymbolName(m.symbol) : '') || appConfig.copy.entities.fallbackObjectName
+        return fillTemplate(J.objectConflict, { name })
+      }
       // a page removed on one device while another wrote on it (lib/mergeWorkspace · resolveTactical)
       if (m.kind === 'removedKept') return fillTemplate(J.tafelRemovedKept, { page: m.page ?? '' })
       if (m.kind === 'removedLost') return fillTemplate(J.tafelRemovedLost, { page: m.page ?? '', cells: m.cells ?? '' })
       return fillTemplate(J.tafelConflict, { page: m.page ?? '', where: m.where ?? '', kept: m.kept ?? '', lost: t.lost ?? '' })
     },
   })
-
-/** A held poll that answers «nothing new» faster than this did not hold (see the round). */
-const QUICK_EMPTY_ANSWER_MS = 1_000
 
 interface IncidentSyncDeps {
   sync: WorkspaceSync
@@ -53,8 +58,13 @@ interface IncidentSyncDeps {
   /** Build the workspace blob from the current document/state slices. A useCallback whose
    *  identity changes exactly when a persisted slice changes — that's what re-fires the save. */
   buildPayload: () => Saved
-  /** Write an authoritative workspace into App's state (the old hydrate body, minus skipSave). */
+  /** Write an authoritative workspace (a pull or a merge) into App's state. */
   applyWorkspace: (ws: Workspace) => void
+  /** THE ECHO GUARD: whether a payload `buildPayload` just built comes from nothing but what
+   *  `applyWorkspace` handed in. That save is skipped — pushed back, the other device would pull
+   *  its own state, and the two would save each other's pulls for ever. A payload with anything
+   *  else folded in is a local edit and is saved, in whatever order React committed the two. */
+  echoOfPull: (payload: Saved) => boolean
   flushEvents: () => void
   flushEventsBeacon: () => void
   /** Append one Verlauf row (journal store) — used for the attendance-divergence note when a
@@ -83,17 +93,22 @@ interface IncidentSyncDeps {
   /** Follow once a minute instead of long-polling — the Atemschutz-Link of a CLOSED Einsatz,
    *  whose every request is refused until a reopen (pollBackoff · minDelayMs). Read through a ref. */
   slowFollow?: boolean
+  /** This tab held the incident's edit lock when `sync` opened it (lib/tabLock · heldAtOpen): it got
+   *  the lock at once, or `sync` is the fresh engine of a takeover. Only then is a restored dirty
+   *  entry pushed without a new edit: a tab that opened behind another one and did not take over
+   *  holds a COPY of that tab's draft. Optional: omitted → false (no push). */
+  lockHeldAtOpen?: boolean
 }
 
 /**
  * Everything that reads or writes the synced workspace blob, lifted out of App's god-component:
- * the persistence push (debounced save, skip-first/skip-rehydrate guards), the teardown keepalive
+ * the persistence push (debounced save, skip-first and echo guards), the teardown keepalive
  * beacons, the live-follow poll (with the tablet sync-race guard — re-check `hasUnsynced` AFTER
  * the round-trip so a tap that lands mid-poll isn't clobbered), the in-place auto-merge apply, and
  * the reactive sync-status badge. State writes stay in App via `applyWorkspace`/`buildPayload`; this
- * hook owns the sync-internal refs (skip/first/liveRev) + effects so the wiring is one unit.
+ * hook owns the sync-internal refs (first/liveRev) + effects so the wiring is one unit.
  */
-export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, applyWorkspace, flushEvents, flushEventsBeacon, appendJournal, appendTeamRow, alarmUrgent, gestureOpen, incidentOpen, slowFollow }: IncidentSyncDeps) {
+export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, applyWorkspace, echoOfPull, flushEvents, flushEventsBeacon, appendJournal, appendTeamRow, alarmUrgent, gestureOpen, incidentOpen, slowFollow, lockHeldAtOpen = false }: IncidentSyncDeps) {
   const incidentOpenRef = useRef(incidentOpen)
   useEffect(() => { incidentOpenRef.current = incidentOpen }, [incidentOpen])
   /** What the SERVER last said about the lifecycle (its `X-Incident-Open`), which is what the next
@@ -105,9 +120,6 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
   useEffect(() => { heardOpenRef.current = null }, [incidentOpen])
   const claimOpen = () => heardOpenRef.current ?? incidentOpenRef.current
   const onLifecycle = (open: boolean) => { heardOpenRef.current = open }
-  // re-hydrate flags one save to skip — otherwise an editor would immediately push the
-  // just-pulled blob back, bumping the rev and triggering an endless pull→push→pull echo.
-  const skipSave = useRef(false)
   /** ⚠️ The last blob this device pushed or was handed, serialized. The save effect fires on
    *  `buildPayload`'s IDENTITY, and a hydrate re-seeds every slice — so a merge that changed
    *  nothing this device cares about still produced a fresh identity and a push. Two devices
@@ -119,7 +131,6 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
    *  Held as the serialized string — or, after a skipped mid-gesture compare (below), as the
    *  payload itself, serialized only when the next compare needs it. */
   const lastPushed = useRef<string | Saved | null>(null)
-  const hydrate = (ws: Workspace) => { skipSave.current = true; applyWorkspace(ws) }
 
   // Attendance divergence → ONE Verlauf note per affected person: a merge kept LWW but saw
   // both sides (e.g. KP tablet and QR-Erfassung) change the same person's entry. The seen-set
@@ -197,7 +208,8 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
   useEffect(() => {
     const payload = buildPayload()
     if (firstSave.current) { firstSave.current = false; lastPushed.current = JSON.stringify(payload); return }
-    if (skipSave.current) { skipSave.current = false; lastPushed.current = JSON.stringify(payload); return }
+    // an echo of a pull is not pushed back (`echoOfPull`) — but it is what the server holds now
+    if (echoOfPull(payload)) { lastPushed.current = JSON.stringify(payload); return }
     // ⚠️ Mid-gesture, with a push already owed, the compare is skipped (perf sweep 23.09.2026).
     // A Karte drag writes the document per pointer move, a plan chip drag per sample, the Rapport
     // per keystroke — and each of those re-serialized the WHOLE workspace here, 60 times a second
@@ -252,6 +264,13 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
       flushEvents(); void sync.flush()
     }
   }, [flushEvents, flushEventsBeacon, sync])
+
+  // An editor that opened with a restored dirty entry pushes it without waiting for its next edit:
+  // nothing else armed that push on a healthy link (WorkspaceSync · pushOwed, hunt 24.11.2026).
+  // Only for an engine opened while this tab held the edit lock — see `lockHeldAtOpen`.
+  useEffect(() => {
+    if (lockHeldAtOpen && !readOnly) sync.pushOwed()
+  }, [sync, lockHeldAtOpen, readOnly])
 
   // Reconnect resume: when the device comes back online, push any edits queued while offline.
   // save()/page-hide/incident-switch are the only other flush triggers, so without this an edit
@@ -334,7 +353,7 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
         liveRev.current = res.workspace_rev
         const ws = (res.workspace ?? {}) as Workspace
         if (!readOnly) sync.adoptServer(ws, res.workspace_rev)
-        hydrate(ws)
+        applyWorkspace(ws)
       }
       // ⚠️ …and a held poll that came back at once with NOTHING new did not hold (N1): whatever
       // the reason, answering «unanswered» lets the loop ease off instead of spinning. A real
@@ -358,7 +377,7 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
   // let the sync engine apply an auto-merged conflict result IN PLACE (no remount), so the
   // resolver smoothly gains the other device's edits instead of having the screen rebuilt.
   useEffect(() => {
-    const onApplyMerged = (ws: Workspace, rev: number) => { liveRev.current = rev; hydrate(ws) }
+    const onApplyMerged = (ws: Workspace, rev: number) => { liveRev.current = rev; applyWorkspace(ws) }
     sync.onApplyMerged = onApplyMerged
     return () => { if (sync.onApplyMerged === onApplyMerged) sync.onApplyMerged = undefined }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -366,11 +385,12 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
 
   // Reactive sync-status badge: the engine flushes debounced/out-of-band, so the old
   // one-shot `sync.hasUnsynced` read went stale after a flush. Subscribe instead so
-  // pending/offline/error/synced is always reflected live in the TopBar.
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>(sync.syncStatus)
-  // last successful save timestamp — surfaced as a positive "gespeichert HH:MM" trust
-  // signal next to the sync badge. Read alongside the status (it lands together).
-  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(sync.lastSyncedAt)
+  // pending/offline/error/synced is always reflected live in the TopBar – with the last
+  // successful save («gespeichert HH:MM»), which lands together with it.
+  // ⚠️ Into the save-status store, not React state (lib/saveStatus, perf sweep 2, 29.11.2026):
+  // state here rendered the whole workspace twice per save; the store renders the chip alone.
+  // The workspace adds the other outboxes' parts to the same store.
+  const [saveStatus] = useState(() => createSaveStatus({ workspace: sync.syncStatus, lastSyncedAt: sync.lastSyncedAt }))
   // Sync-trouble surfacing: entering 'error' fires ONE toast per episode; the «● Offline» /
   // «Sync-Fehler» chip in the head stays the always-visible indicator, and there is no standing
   // banner (the 07.09. one was removed 05.10.2026). Staying offline says nothing more (toast diet
@@ -386,15 +406,15 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
       if (kind !== 'error') return
       const cp = appConfig.copy.incidentSwitcher
       toast(cp.syncErrorToast, {
-        icon: 'warn', tone: 'warn',
+        icon: 'warn', tone: 'fail',
         ...(navigator.onLine !== false ? { action: { label: cp.syncNow, onClick: () => { void syncNowRef.current() } } } : {}),
       })
     })
-    const onStatus = (s: SyncStatus) => { setSyncStatus(s); setLastSyncedAt(sync.lastSyncedAt); tracker.onStatus(s) }
+    const onStatus = (s: SyncStatus) => { saveStatus.set({ workspace: s, lastSyncedAt: sync.lastSyncedAt }); tracker.onStatus(s) }
     sync.onStatus = onStatus
     onStatus(sync.syncStatus)
     return () => { if (sync.onStatus === onStatus) sync.onStatus = undefined; tracker.dispose() }
-  }, [sync])
+  }, [sync, saveStatus])
 
   // Device-vs-server clock skew, sampled from X-Server-Time on every live-follow poll answer
   // (api/workspace · onWorkspaceServerTime — the backend stamps all /api/ responses). This is
@@ -435,5 +455,5 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
     return () => onWorkspaceServerTime(null)
   }, [])
 
-  return { syncStatus, lastSyncedAt, syncNow, clockSkewMs }
+  return { saveStatus, syncNow, clockSkewMs }
 }

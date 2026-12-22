@@ -7,6 +7,7 @@ import { IncidentWorkspace } from './IncidentWorkspace'
 import { WorkspaceSync } from './lib/api/workspaceSync'
 import type { IncidentMeta } from './lib/api/incidents'
 import type { Saved } from './lib/workspace'
+import { loadRecordSurfaces } from './workspace/lazySurfaces'
 
 /*
  * The workspace as ONE component, mounted whole (23.09.2026) — the safety net for splitting
@@ -59,13 +60,11 @@ class RO { observe() {} unobserve() {} disconnect() {} }
 export function registerHarnessHooks() {
   beforeAll(() => {
     ;(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver ??= RO
-    window.matchMedia = ((q: string) => ({
-      matches: false, media: q, onchange: null, addListener: () => {}, removeListener: () => {},
-      addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia
     // jsdom has none; the Atemschutz board scrolls an alarmed card into view
     Element.prototype.scrollIntoView = () => {}
-  })
+    // lazy chunks the app warms on idle: in, so a mode switch shows its surface at once
+    return loadRecordSurfaces()
+  }, 60_000)
   beforeEach(() => {
     rec.map.length = 0; rec.board.length = 0; rec.order.length = 0; rec.boardDoc = null; rec.mittel.length = 0
     rec.answer = false; rec.answers.length = 0; rec.confirms = 0; rec.report = null; rec.reported.length = 0
