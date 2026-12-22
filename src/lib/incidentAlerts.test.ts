@@ -180,6 +180,15 @@ describe('freshAlarmCandidate', () => {
     expect(freshAlarmCandidate([older, newer], base)?.id).toBe('b')
   })
 
+  it('leaves an Einsatz opened as an Übung alone – here and at the boot – but not a real alarm marked as one', () => {
+    const uebung = inc({ id: 'u', source: 'kp-rueck', is_exercise: true, exercise_since_creation: true })
+    expect(freshAlarmCandidate([uebung], base)).toBeNull()
+    const einsatz = inc({ id: 'e', started_at: '2026-07-08T10:00:00Z', created_at: '2026-07-08T10:00:00Z' })
+    expect(pickBootIncident([uebung, einsatz], 'e', { now: NOW })?.id).toBe('e')
+    const marked = inc({ id: 'm', source: 'divera', is_exercise: true, exercise_since_creation: false })
+    expect(freshAlarmCandidate([marked], base)?.id).toBe('m')
+  })
+
   it('ignores manual incidents, the active one, baseline members, and dismissed ones', () => {
     const manual = inc({ id: 'm', source: 'manual' })
     const active = inc({ id: 'act', source: 'divera' })

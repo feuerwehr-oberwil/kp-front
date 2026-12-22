@@ -66,7 +66,8 @@ attends is kept out of the statistics afterwards (`editor_opened_at`,
   Übung, so a crew can practise the step. ⚠️ Never send a practice card to `/api/alarms` with a
   marker in the body – unknown fields are ignored and it opens as a real Einsatz. A KP Front
   without this endpoint answers `404`/`405`: tell the operator, do not fall back. An `upstream_source`
-  is refused (`422`), and a card whose identity a real Einsatz holds changes nothing on it.
+  is refused (`422`), and a card whose identity a real Einsatz holds changes nothing on it. The Übung
+  is kept under `source_ref` `exercise:<source_id>`, so a real alarm with the same id opens its own Einsatz.
 - `type`/`priority` fall back to the same keyword inference the Divera path uses – the alarm
   keyword vocabulary is not vendor-specific, and a station whose dispatch words differ replaces
   it from its deployment config (`alarmKeywords`, [`CONFIGURATION.md §1a`](CONFIGURATION.md)).

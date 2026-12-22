@@ -187,6 +187,10 @@ async def intake(
     return AlarmOut(incident_id=inc.id, created=True)
 
 
+#: What a practice card's id is kept under (`Incident.source_ref`), so no real alarm finds it.
+_EXERCISE_REF = "exercise:"
+
+
 @router.post("/exercise", response_model=AlarmOut, status_code=201)
 async def exercise_intake(
     payload: AlarmIn,
@@ -201,7 +205,9 @@ async def exercise_intake(
     ⚠️ An address of its own, not a flag in the body: a KP Front from before this endpoint ignores
     unknown fields, so a flag would open the practice card as a REAL Einsatz and page the crew. Here
     it answers 404 / 405 and nothing opens. The two never meet either: a practice card names no upstream
-    alarm (422), and one whose identity a real Einsatz holds changes nothing on it."""
+    alarm (422), one whose id a real Einsatz holds changes nothing on it, and the Übung is kept under
+    an identity of its own (`_EXERCISE_REF`) – a real alarm or its milestones with the same id neither
+    land in the drill nor wait for it."""
     await load_credentials(db)
     _check_secret(request, x_webhook_secret)
     if payload.source in RESERVED_ALARM_SOURCES:
@@ -212,11 +218,18 @@ async def exercise_intake(
     # Not `lock_alarm_opening`: an Übung waits for no alarm, and a slow address lookup in here must
     # never hold a real one up.
     if payload.source_id is not None:
+        real = await _incident_handed_over(db, payload)
+        if real is None:
+            real = await find_by_source_ref(db, payload.source, payload.source_id)
+        if real is not None:
+            response.status_code = status.HTTP_200_OK
+            return AlarmOut(incident_id=real.id, created=False)
+        # from here on the practice card's own identity: lock, Einsatz and Verlauf row
+        payload = payload.model_copy(update={"source_id": _EXERCISE_REF + payload.source_id})
         await lock_alarm_identity(db, payload.source, payload.source_id)
         existing = await find_by_source_ref(db, payload.source, payload.source_id)
         if existing is not None:
-            if existing.is_exercise:
-                await _offer_address(db, existing, payload)
+            await _offer_address(db, existing, payload)
             response.status_code = status.HTTP_200_OK
             return AlarmOut(incident_id=existing.id, created=False)
 

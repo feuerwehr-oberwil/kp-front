@@ -392,6 +392,40 @@ async def test_a_practice_card_opens_as_uebung_and_pages_nobody(client, alarm_se
     assert inc.alarm_update_json["alarm"]["address"] == "Industriestrasse 7"
 
 
+async def test_an_uebung_never_swallows_a_real_alarm(client, alarm_secret, db_session, monkeypatch):
+    """Sol r1 S1: the real card with the practice card's id opens its own Einsatz and pages the crew;
+    its milestones go there too."""
+    paged = []
+
+    async def page(*_, **kw):
+        paged.append(kw["title"])
+
+    monkeypatch.setattr("app.api.alarms.notify_new_alarm", page)
+    card = {**PAYLOAD, "source": "kp-rueck", "source_id": "karte-1"}
+    uebung = await client.post("/api/alarms/exercise?secret=alarm-secret-123", json=card)
+    times = {
+        "source": "kp-rueck",
+        "source_id": "karte-1",
+        "vehicles": [{"id": "TLF", "vorOrt": "2026-06-01T10:00:00Z"}],
+    }
+    assert (await client.post("/api/alarms/milestones?secret=alarm-secret-123", json=times)).status_code == 404
+    real = await client.post("/api/alarms?secret=alarm-secret-123", json=card)
+    assert (real.status_code, real.json()["created"]) == (201, True)
+    assert real.json()["incident_id"] != uebung.json()["incident_id"]
+    assert paged == [PAYLOAD["title"]]
+
+
+async def test_a_card_handed_over_onto_a_divera_einsatz_opens_no_uebung(client, alarm_secret, db_session):
+    """Sol r1 S2: that Einsatz is known by the hand-over's Verlauf row, not by the card's id."""
+    held = Incident(title="Brand Dachstock", source="divera", source_ref="36591264", status="offen")
+    db_session.add(held)
+    await db_session.commit()
+    await client.post("/api/alarms?secret=alarm-secret-123", json=HANDOVER)
+    card = {k: v for k, v in HANDOVER.items() if not k.startswith("upstream_")}
+    r = await client.post("/api/alarms/exercise?secret=alarm-secret-123", json=card)
+    assert (r.status_code, r.json()) == (200, {"incident_id": str(held.id), "created": False})
+
+
 async def test_a_practice_card_never_touches_a_real_einsatz(client, alarm_secret, db_session):
     card = {**PAYLOAD, "source": "kp-rueck", "source_id": "karte-1"}
     real = (await client.post("/api/alarms?secret=alarm-secret-123", json=card)).json()["incident_id"]

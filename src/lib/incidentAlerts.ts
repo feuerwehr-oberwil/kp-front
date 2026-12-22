@@ -7,9 +7,11 @@ import type { TimelineEvent } from '../types'
 import { isLooping, readCrash, type CrashRecord } from './crashLoop'
 
 // Everything that is not human-created counts as alarm-created: 'divera' (taken OR
-// auto-opened) and any generic-intake source slug.
+// auto-opened) and any generic-intake source slug. Not an Einsatz opened AS an Übung: a practice
+// card from KP Rück alarms nobody (backend · exercise_intake). A real alarm somebody marked as
+// Übung later still counts.
 const HUMAN_SOURCES = new Set(['manual', 'migrated'])
-export const isAlarmCreated = (i: IncidentMeta): boolean => !HUMAN_SOURCES.has(i.source)
+export const isAlarmCreated = (i: IncidentMeta): boolean => !HUMAN_SOURCES.has(i.source) && !i.exercise_since_creation
 
 // Same freshness window as the Divera pool banner: don't announce stale alarms.
 export const INCIDENT_ALERT_MAX_AGE_MS = 3 * 60 * 60 * 1000
