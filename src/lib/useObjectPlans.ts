@@ -381,7 +381,13 @@ export function useObjectPlans(
       if (!stationPlanScalesLoaded()) await loadStationPlanScales()
       if (!alive) return
       if (!stationPlanScalesLoaded()) { bindDeferred.current = true; return }
-      const out: IncidentPlanBinding[] = []
+      // ⚠️ Each sheet's binding is decided when they all bind, below, not when its answer lands:
+      // a slow answer for one sheet leaves time to mark another, and that ink keeps its legacy fit
+      const out: (() => IncidentPlanBinding)[] = []
+      const inked = (planId: string) => {
+        const now = bindingRef.current ?? opts
+        return now.legacyPlanIds.has(planId) || !!now.preserveLegacy
+      }
       for (const [planId, ds] of targets) {
         if (!alive) return // superseded by a newer pass – it asks for whatever is still unbound
         const sheet = {
@@ -395,7 +401,7 @@ export function useObjectPlans(
         const legacy = georefForPlan(sheet.id)
         const annotated = opts.legacyPlanIds.has(planId) || !!opts.preserveLegacy
         if (legacy?.pairs.length && annotated) {
-          out.push(inheritPlanBinding(sheet, undefined, legacy, true))
+          out.push(() => inheritPlanBinding(sheet, undefined, legacy, true))
           continue
         }
         try {
@@ -404,16 +410,13 @@ export function useObjectPlans(
           const floors = metadata.floors?.length ? metadata.floors : undefined
           const approved = metadata.alignments.find((a) => a.page === 0 && a.aspect > 0)
             ?? (floors ? metadata.alignments.find((a) => a.aspect > 0) : undefined)
-          // read the board again: ink may have arrived on this sheet while the answers were out,
-          // and an annotated sheet keeps its legacy fit (inheritPlanBinding)
-          const now = bindingRef.current ?? opts
-          const inkedNow = now.legacyPlanIds.has(planId) || !!now.preserveLegacy
-          out.push(inheritPlanBinding(sheet, approved ?? undefined, georefForPlan(sheet.id), inkedNow, floors, metadata.page_count))
+          out.push(() => inheritPlanBinding(sheet, approved ?? undefined, georefForPlan(sheet.id), inked(planId), floors, metadata.page_count))
         } catch { /* offline and uncached — retry on the next resolve instead of freezing 'none' */ }
       }
       if (alive && out.length) {
-        setProposed((prev) => addPlanBindings(prev, out))
-        bindingRef.current?.onBind(out)
+        const bindings = out.map((bind) => bind())
+        setProposed((prev) => addPlanBindings(prev, bindings))
+        bindingRef.current?.onBind(bindings)
       }
     })()
     return () => { alive = false }
