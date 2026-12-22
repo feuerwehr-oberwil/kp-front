@@ -345,8 +345,8 @@ describe('resetVehicleGps', () => {
 // symbol goes, the GPS vehicle is held at its spot, and ONE ↶ gives both back
 describe('holdGpsInstead', () => {
   /** a placed TLF at [7.5, 47.5], the store and the vehicle overrides on ONE timeline */
-  const twin = (drawings: Drawing[]) => {
-    let overrides: VehicleOverrides = {}
+  const twin = (drawings: Drawing[], before: VehicleOverrides = {}) => {
+    let overrides = before
     const timeline = createUndoTimeline()
     const { deps, given, live } = makeDeps([{ ...ent('p', [7.5, 47.5]), label: 'TLF' }], drawings)
     let doc = live()
@@ -380,13 +380,22 @@ describe('holdGpsInstead', () => {
     expect(timeline.canUndo()).toBe(false)
   })
 
+  it('keeps a heading turned by hand, also after ↶ and ↷', () => {
+    const { timeline, overrides } = twin([], { 'gps-7': { rotation: 90 } })
+    expect(overrides()).toEqual({ 'gps-7': { coord: [7.5, 47.5], rotation: 90 } })
+    timeline.undo()
+    expect(overrides()).toEqual({ 'gps-7': { rotation: 90 } })
+    timeline.redo()
+    expect(overrides()).toEqual({ 'gps-7': { coord: [7.5, 47.5], rotation: 90 } })
+  })
+
   // backlog 22.12.2026: the hose came off the placed TLF (or the whole act waited for an answer)
   it('docks the Leitungen of the symbol onto the vehicle in the same step, and asks nothing', () => {
     const hose = leitung({ startAttachment: onObject('p'), endAttachment: onObject('other') })
     const { timeline, given, doc } = twin([hose])
     const docked = { target: { kind: 'object', id: 'gps-7', live: true }, routing: 'direct', gps: { state: 'guarded', confirmedAt: [7.5, 47.5], lastSafe: [7.5, 47.5] } }
-    expect(doc().drawings).toEqual([{ ...hose, coords: [[7.5, 47.5], [5, 5], [9, 9]], startAttachment: docked }])
-    expect(given.emit).toHaveBeenCalledWith('draw.edit', { id: 'h', patch: { coords: [[7.5, 47.5], [5, 5], [9, 9]], startAttachment: docked } })
+    expect(doc().drawings).toEqual([{ ...hose, startAttachment: docked }])
+    expect(given.emit).toHaveBeenCalledWith('draw.edit', { id: 'h', patch: { startAttachment: docked } })
     timeline.undo()
     expect(doc().drawings).toEqual([hose])
     expect(doc().entities.map((e) => e.id)).toEqual(['p'])

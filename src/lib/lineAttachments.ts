@@ -636,15 +636,16 @@ export function detachAnnos(annos: readonly BoardAnno[], release: Release<BoardA
 
 /**
  * The Leitungen on the placed symbol `fromId`, docked onto the live GPS vehicle that takes its place
- * at `at` (useMapActions · holdGpsInstead): one `draw.edit` patch per line, both ends in it. The
- * twin of `detachDrawings` – every end it would let go of gets the vehicle instead.
+ * at `at` (useMapActions · holdGpsInstead): one `draw.edit` patch per line, both ends in it.
+ * Only the coupling changes hands, never the stored points: a docked end is drawn at its target
+ * anyway, and a moved point would tear a Leitung drawn on a plan off its sheet (tacticalObjects ·
+ * movedOnMap).
  */
 export function redockOntoVehicle(drawings: readonly Drawing[], fromId: string, vehicleId: string, at: LngLat): Map<string, Partial<Drawing>> {
-  const onSymbol = detachDrawings(drawings, (_, __, a) => (a.target.kind === 'object' && a.target.id === fromId ? at : null))
-  return new Map([...onSymbol].map(([id, patch]) => [id, {
-    coords: patch.coords,
-    ...('startAttachment' in patch ? { startAttachment: vehicleAttachment(vehicleId, at) } : {}),
-    ...('endAttachment' in patch ? { endAttachment: vehicleAttachment(vehicleId, at) } : {}),
+  const onSymbol = (a?: LineAttachment) => a?.target.kind === 'object' && a.target.id === fromId
+  return new Map(linesOnObjects(drawings, [fromId]).map((d) => [d.id, {
+    ...(onSymbol(d.startAttachment) ? { startAttachment: vehicleAttachment(vehicleId, at) } : {}),
+    ...(onSymbol(d.endAttachment) ? { endAttachment: vehicleAttachment(vehicleId, at) } : {}),
   }]))
 }
 

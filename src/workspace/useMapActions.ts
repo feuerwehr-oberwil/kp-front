@@ -879,7 +879,7 @@ export function useMapActions({
     const ent = doc.entities.find((e) => e.id === symbolId)
     if (tacticalLocked || !ent) return
     const was = positionOverride(vehicleOverrides[vehicleId])
-    const at: VehiclePosition = { coord: ent.coord }
+    const at: VehiclePosition = { ...was, coord: ent.coord } // a heading turned by hand stays, also through ↷
     const put = (p: VehiclePosition | null) => setVehicleOverrides((m) => withVehiclePosition(m, vehicleId, p))
     const label = fillTemplate(appConfig.copy.contextPanel.gpsTwinStep, { name })
     const end = historyGroup()
