@@ -1,1 +1,9 @@
 CAPACITOR_DEBUG = true
+
+// Debug builds are the lab app. A free Apple ID binds an app ID to its personal team, so the
+// store ID (Release: ch.kpfront.app) is never signed with one.
+PRODUCT_BUNDLE_IDENTIFIER = ch.kpfront.lab
+KP_DISPLAY_NAME = KP Labor
+
+// DEVELOPMENT_TEAM of this machine, not committed.
+#include? "local.xcconfig"

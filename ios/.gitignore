@@ -13,3 +13,6 @@ App/App/capacitor.config.json
 App/App/config.xml
 *.p12
 *.mobileprovision
+
+# Signing team of this machine
+local.xcconfig
