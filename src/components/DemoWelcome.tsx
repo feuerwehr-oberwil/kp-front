@@ -24,7 +24,8 @@ export function DemoWelcome({ onClose }: { onClose: () => void }) {
         </div>
         {/* `dw-cta` has no rule any more: it is the e2e's handle (e2e/helpers · demo.spec) */}
         <Button variant="primary" size="lg" block className="dw-cta" onClick={onClose}>{C.cta}</Button>
-        <p className="dw-meta">{C.meta}{demoInTranslation() && ` ${appConfig.copy.demo.unverified}`}</p>
+        <p className="dw-meta">{C.meta}</p>
+        {demoInTranslation() && <p className="dw-meta">{appConfig.copy.demo.unverified}</p>}
     </Overlay>
   )
 }

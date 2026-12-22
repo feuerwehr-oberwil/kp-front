@@ -1342,12 +1342,17 @@ export interface EinsatzleiterSpan {
 }
 
 /** «Einsatzleiter» as each language of the app writes it into a Rapportangaben row (copy ·
- *  report.metaFieldLabels), held against the catalogues by report.test.ts. Spelled out and not read
- *  from `recordCopies`: the succession is part of what a signature covers, so it must not depend on
- *  the language of the device or on what it has loaded. */
+ *  report.metaFieldLabels), held against the catalogues by report.test.ts. For the public demo,
+ *  whose one record is written in two languages: the succession is part of what a signature covers,
+ *  so there it depends neither on the device's language nor on what it has loaded. */
 export const EINSATZLEITER_WORDS = ['Einsatzleiter', 'Incident commander', 'Chef d’intervention', 'Capo intervento']
-/** the «Einsatzleiter «Name»» fragment such a row carries (copy · preflight.metaValue) */
-const EINSATZLEITER_ROW = new RegExp(`(?:${EINSATZLEITER_WORDS.join('|')}) «(.+?)»`, 'g')
+
+/** Matches the «Einsatzleiter «Name»» fragment a Rapportangaben row carries (copy ·
+ *  preflight.metaValue). A station's rows are in its own language. */
+function einsatzleiterRow(): RegExp {
+  const words = getDeploymentConfig().identity?.demoMode === true ? EINSATZLEITER_WORDS : [metaFieldLabels().einsatzleiter]
+  return new RegExp(`(?:${words.join('|')}) «(.+?)»`, 'g')
+}
 
 /**
  * The Einsatzleiter SUCCESSION, read out of the incident's own Verlauf — the rapport field only
@@ -1359,13 +1364,14 @@ const EINSATZLEITER_ROW = new RegExp(`(?:${EINSATZLEITER_WORDS.join('|')}) «(.+
  * «Einsatzleitung: A (bis 14:20), B (ab 14:20)».
  */
 export function einsatzleiterSuccession(events: TimelineEvent[], fallbackDate?: string): EinsatzleiterSpan[] {
+  const pattern = einsatzleiterRow()
   const out: EinsatzleiterSpan[] = []
   // oldest → newest, same iteration as pendenzRows — the Verlauf array is newest-first
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]
     let name: string | undefined
     // the LAST mention in a row wins — one debounced row can carry several joined fields
-    for (const m of e.text.matchAll(EINSATZLEITER_ROW)) name = m[1]?.trim() || name
+    for (const m of e.text.matchAll(pattern)) name = m[1]?.trim() || name
     if (!name) continue
     if (out.length && out[out.length - 1].name === name) continue
     out.push({ name, fromTs: eventIso(e, fallbackDate) })

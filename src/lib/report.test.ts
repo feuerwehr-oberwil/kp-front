@@ -6,6 +6,7 @@ import type { BoardDoc, Drawing, Entity, MittelEntry, PlanDocument, TimelineEven
 // The Zeiten grid is built from the deployment's Gruppen/Fahrzeuge, so the rows have to come
 // from a config. Oberwil's shape in miniature: two groups (one with a colour), two vehicles.
 const deployment = {
+  identity: undefined as { demoMode: boolean } | undefined,
   alarms: { groups: [{ id: 'g1', label: 'Gr. 1', color: 'Rot' }, { id: 'tgp', label: 'Gr. 9' }] },
   fleet: { vehicles: [{ id: 'tlf', label: 'TLF' }, { id: 'pio', label: 'Pio' }] },
 }
@@ -1378,11 +1379,18 @@ describe('a Verlauf written in two languages', () => {
   ]
   afterEach(() => applyLocale('de-CH'))
 
-  it('names every Einsatzleiter, on the French screen and on its German paper', async () => {
-    await applyLocale('fr')
+  // the signature covers who led and since when: no device of the demo may read it differently
+  it('the demo names every Einsatzleiter on every device; a station reads its own language', async () => {
     const names = () => einsatzleiterSuccession(events).map((s) => s.name)
-    expect(names()).toEqual(['Widmer Céline', 'Meier Hans'])
-    expect(inGerman(names)).toEqual(['Widmer Céline', 'Meier Hans'])
+    expect(names()).toEqual(['Widmer Céline'])
+    deployment.identity = { demoMode: true }
+    try {
+      expect(names()).toEqual(['Widmer Céline', 'Meier Hans'])
+      await applyLocale('fr')
+      expect(names()).toEqual(['Widmer Céline', 'Meier Hans'])
+      expect(inGerman(names)).toEqual(['Widmer Céline', 'Meier Hans'])
+    } finally { deployment.identity = undefined }
+    expect(names()).toEqual(['Meier Hans'])
   })
 
   it('files a row under its Bereich and drops the doubled prefix, whichever language wrote it', async () => {
@@ -1394,9 +1402,7 @@ describe('a Verlauf written in two languages', () => {
     expect(withoutAreaPrefix('Auftrag · Halle')).toBe('Halle')
   })
 
-  // the signature covers who led and since when: no device may read it differently
-  it('the succession needs no catalogue: its words are the ones every language writes', async () => {
-    expect(einsatzleiterSuccession(events).map((s) => s.name)).toEqual(['Widmer Céline', 'Meier Hans'])
+  it('EINSATZLEITER_WORDS are the words the catalogues write', async () => {
     const words: string[] = []
     for (const locale of ['de-CH', 'en', 'fr', 'it']) {
       await applyLocale(locale)
