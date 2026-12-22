@@ -12,6 +12,7 @@ as before, which passes an answer that already has a ``Content-Encoding`` untouc
 """
 
 import asyncio
+import hashlib
 import logging
 import mimetypes
 import os
@@ -33,7 +34,8 @@ logger = logging.getLogger(__name__)
 # The PWA update chain lives or dies on these files being revalidated on every fetch: without
 # an explicit Cache-Control the browser applies HEURISTIC freshness (10% of file age), so hours
 # after a deploy a tablet could keep re-reading a stale sw.js/index.html from its HTTP cache and
-# never learn a new build exists. ETag/Last-Modified make the forced revalidation a cheap 304.
+# never learn a new build exists. A device asks again every 5 minutes (src/lib/swUpdate.ts), so an
+# unchanged file is answered with a 304 (`_revalidated`).
 # sw-media-cache.js is an importScripts of sw.js: with the default `updateViaCache: 'imports'`
 # the browser fetches it THROUGH the HTTP cache, so a new sw.js could install with an hour-old
 # import. Same rule as sw-notify.js.
@@ -115,6 +117,33 @@ def _precompressed_response(
     return response
 
 
+def _revalidated(request: Request, built: str) -> Response:
+    """The `_NO_CACHE_FILES` file at `built`, or the 304 when the caller has this very content.
+
+    ⚠️ The ETag is the CONTENT's hash, not the file's date and size as `FileResponse` makes it: two
+    builds write a `sw.js` of the same length, and an image build may set every date alike. A 304
+    across them would keep a device on the old build for good. For the same reason no `Last-Modified`.
+    Weak and without the coding in it: a proxy or the gzip middleware may still encode the answer, and
+    Caddy cuts a «-gzip» off the tag it hands back."""
+    cache_control = _cache_control(os.path.basename(built))
+    sibling = _precompressed(built, request.scope)
+    response = (
+        _precompressed_response(built, sibling, cache_control)
+        if sibling is not None
+        else FileResponse(built, stat_result=os.stat(built), headers={"Cache-Control": cache_control})
+    )
+    with open(built, "rb") as f:
+        etag = f'W/"{hashlib.sha256(f.read()).hexdigest()[:32]}"'
+    response.headers["etag"] = etag
+    del response.headers["last-modified"]
+    known = {tag.strip().removeprefix("W/") for tag in request.headers.get("if-none-match", "").split(",")}
+    if etag.removeprefix("W/") not in known:
+        return response
+    unchanged = NotModifiedResponse(response.headers)
+    unchanged.headers.setdefault("vary", "Accept-Encoding")
+    return unchanged
+
+
 _IMMUTABLE = "public, max-age=31536000, immutable"
 
 
@@ -181,11 +210,16 @@ def mount_spa(app: FastAPI) -> None:
     if os.path.isdir(assets_dir):
         app.mount("/assets", ImmutableStaticFiles(directory=assets_dir), name="assets")
 
+    revalidated = {name: os.path.join(spa_dir, name) for name in _NO_CACHE_FILES}
+
     @app.get("/{full_path:path}", response_model=None, include_in_schema=False)
-    async def spa_fallback(request: Request, full_path: str) -> FileResponse | HTMLResponse | JSONResponse:
+    async def spa_fallback(request: Request, full_path: str) -> Response:
         # Never swallow API routes.
         if full_path.startswith("api/"):
             return JSONResponse({"detail": "Not Found"}, status_code=404)
+        built = revalidated.get(full_path)
+        if built is not None and os.path.isfile(built):
+            return await asyncio.to_thread(_revalidated, request, built)
         # Serve a real file if it exists (favicon, plans, leitungskataster, …), but only
         # if it resolves to within spa_dir — never let "../" escape the build directory.
         candidate = os.path.abspath(os.path.join(spa_dir, full_path))
