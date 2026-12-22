@@ -1,8 +1,9 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { appConfig } from '../config/appConfig'
 import { sayPrintFailed, trackPrintJob } from './printJobToast'
 import { editorPrintTransport, type PrintJobStatus } from './printRelay'
-import { toast, updateToast } from './ui'
+import { dismissToast, toast, updateToast } from './ui'
 
 vi.mock('./ui', () => ({ toast: vi.fn(() => 'pill'), updateToast: vi.fn(), dismissToast: vi.fn() }))
 
@@ -34,7 +35,18 @@ describe('trackPrintJob after its toast gave up (90 s)', () => {
     expect(saidFailed()).toBe(0)
     status = 'failed'
     await minutes(10)
+    expect(saidFailed()).toBe(1)
     sayPrintFailed('late') // the Rapport's own read
+    expect(saidFailed()).toBe(1)
+  })
+
+  it('a tablet that slept goes on asking when it wakes', async () => {
+    trackPrintJob(editorPrintTransport(''), 'asleep')
+    await minutes(5)
+    vi.setSystemTime(Date.now() + 60 * 60_000) // no timer runs while the device sleeps
+    await minutes(1)
+    status = 'failed'
+    await minutes(1)
     expect(saidFailed()).toBe(1)
   })
 
@@ -62,10 +74,35 @@ describe('trackPrintJob after its toast gave up (90 s)', () => {
   })
 })
 
-it('a failure the toast itself has said is not said again', async () => {
-  status = 'failed'
-  trackPrintJob(editorPrintTransport(''), 'jam')
-  await minutes(1)
-  sayPrintFailed('jam')
+describe('a failure while the toast still stands', () => {
+  it('is said once, on a pill of its own (the live one may be closed)', async () => {
+    status = 'failed'
+    trackPrintJob(editorPrintTransport(''), 'jam')
+    await minutes(1)
+    expect(dismissToast).toHaveBeenCalledWith('pill')
+    expect(saidFailed()).toBe(1)
+    sayPrintFailed('jam')
+    expect(saidFailed()).toBe(1)
+  })
+
+  it('«Prüfen» said it first: the live pill only leaves', async () => {
+    trackPrintJob(editorPrintTransport(''), 'checked')
+    await vi.advanceTimersByTimeAsync(100)
+    sayPrintFailed('checked')
+    status = 'failed'
+    await minutes(1)
+    expect(dismissToast).toHaveBeenCalledWith('pill')
+    expect(saidFailed()).toBe(1)
+  })
+})
+
+it('in a background tab it waits until the page is looked at again', () => {
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  sayPrintFailed('away')
+  expect(saidFailed()).toBe(0)
+  hidden.mockReturnValue(false)
+  document.dispatchEvent(new Event('visibilitychange'))
+  document.dispatchEvent(new Event('visibilitychange'))
   expect(saidFailed()).toBe(1)
+  hidden.mockRestore()
 })
