@@ -1263,14 +1263,22 @@ describe('KarteApp', () => {
   // owner, Karte Haus round 2: «when tapping the closest hydrant, the hydrant ebene should be activated»
   it('a tap on a hydrant row of In der Nähe switches the Hydranten Ebene on', async () => {
     rec.extraLayers = [{ id: 'hydranten', group: 'Referenz', label: 'Hydranten', icon: 'drop', visible: false, geojson: '/hydranten.geojson', vectorKind: 'point' }]
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('hydranten')
-      ? new Response(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [7.5703, 47.5239] } }] }), { headers: { 'content-type': 'application/json' } })
-      : new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } }))))
+    let answer = () => {}
+    const answered = new Promise<void>((resolve) => { answer = resolve })
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!String(url).includes('hydranten')) return new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })
+      await answered
+      return new Response(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [7.5703, 47.5239] } }] }), { headers: { 'content-type': 'application/json' } })
+    }))
     mount()
     const hydrantsOn = () => (lastMap() as unknown as { layers: LayerDef[] }).layers.find((l) => l.id === 'hydranten')?.visible
     fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
     const near = await waitFor(() => document.querySelector('[data-section="nearby"]') as HTMLElement)
+    // until the layer has answered the list says neither «none» nor half of what it will hold
+    expect(within(near).getByTestId('nearby-loading')).toBeTruthy()
+    answer()
     const row = await within(near).findByRole('button', { name: /Hydrant/ })
+    expect(within(near).queryByTestId('nearby-loading')).toBeNull()
     expect(hydrantsOn()).toBe(false)
     fireEvent.click(row)
     await waitFor(() => expect(hydrantsOn()).toBe(true))
