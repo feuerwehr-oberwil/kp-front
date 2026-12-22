@@ -9,6 +9,11 @@ class AppController: CAPBridgeViewController {
         for part in [PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox()] as [CAPPlugin] {
             bridge?.registerPluginInstance(part)
         }
+        // the start screen's ground, until the page paints its own
+        let ground = UIColor(named: "Boot")
+        view.backgroundColor = ground
+        webView?.backgroundColor = ground
+        webView?.scrollView.backgroundColor = ground
     }
 
     /// Capacitor's web view with the station's proxy in front of the files. A scheme can only get
