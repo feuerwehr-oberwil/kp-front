@@ -117,15 +117,16 @@ def _precompressed_response(
     return response
 
 
-def _not_modified(request: Request, response: FileResponse) -> Response:
-    """`response` for a `_NO_CACHE_FILES` file, or the 304 when the caller has these very bytes.
+def _not_modified(request: Request, response: FileResponse, built: str) -> Response:
+    """`response` for the `_NO_CACHE_FILES` file at `built`, or the 304 when the caller has this very
+    content.
 
     ⚠️ The ETag is the CONTENT's hash, not the file's date and size as `FileResponse` makes it: two
     builds write a `sw.js` of the same length, and an image build may set every date alike. A 304
     across them would keep a device on the old build for good. For the same reason no `Last-Modified`.
     Weak and without the coding in it: a proxy or the gzip middleware may still encode the answer, and
     Caddy cuts a «-gzip» off the tag it hands back."""
-    with open(response.path, "rb") as f:
+    with open(built, "rb") as f:
         etag = f'W/"{hashlib.sha256(f.read()).hexdigest()[:32]}"'
     response.headers["etag"] = etag
     del response.headers["last-modified"]
@@ -203,6 +204,8 @@ def mount_spa(app: FastAPI) -> None:
     if os.path.isdir(assets_dir):
         app.mount("/assets", ImmutableStaticFiles(directory=assets_dir), name="assets")
 
+    revalidated = {name: os.path.join(spa_dir, name) for name in _NO_CACHE_FILES}
+
     @app.get("/{full_path:path}", response_model=None, include_in_schema=False)
     async def spa_fallback(request: Request, full_path: str) -> Response:
         # Never swallow API routes.
@@ -212,17 +215,15 @@ def mount_spa(app: FastAPI) -> None:
         # if it resolves to within spa_dir — never let "../" escape the build directory.
         candidate = os.path.abspath(os.path.join(spa_dir, full_path))
         if full_path and (candidate == spa_dir or candidate.startswith(spa_dir + os.sep)) and os.path.isfile(candidate):
-            basename = os.path.basename(candidate)
-            cache_control = _cache_control(basename)
+            cache_control = _cache_control(os.path.basename(candidate))
             sibling = _precompressed(candidate, request.scope)
             response = (
                 _precompressed_response(candidate, sibling, cache_control)
                 if sibling is not None
                 else FileResponse(candidate, stat_result=os.stat(candidate), headers={"Cache-Control": cache_control})
             )
-            if basename in _NO_CACHE_FILES:
-                return await asyncio.to_thread(_not_modified, request, response)
-            return response
+            built = revalidated.get(full_path)
+            return response if built is None else await asyncio.to_thread(_not_modified, request, response, built)
         if settings.is_public_demo:
             html = await asyncio.to_thread(_read_text, index)
             return HTMLResponse(with_demo_og(html, settings.public_url), headers={"Cache-Control": "no-cache"})
