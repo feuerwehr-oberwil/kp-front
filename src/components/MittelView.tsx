@@ -30,6 +30,8 @@ import { useIsPhone } from '../lib/useIsPhone'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import c from './SurfaceControls.module.css'
 import { FilterStrip } from './FilterStrip'
+import { ToolHits } from './inventory/ToolHits'
+import { findTools, useInventory, type LoadedInventory } from '../lib/inventory'
 
 /** (the draft type lives with the Mittel rules, lib/mittel; re-exported for the view's callers) */
 export type { MittelDraft }
@@ -98,7 +100,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
    * carries the search query straight into the Bezeichnung — see `createRow` below. Null is
    * closed. It was a boolean until 11.09., when «suchen heisst erfassen» made the query the
    * first field's value rather than something to type a second time. */
-  const [composer, setComposer] = useState<{ seed?: string } | null>(null)
+  const [composer, setComposer] = useState<{ seed?: string; source?: string } | null>(null)
   // multi-source rows expanded to their per-source stepper sub-rows
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   // Row keys whose full ±form is standing. A row at 0 renders COMPACT (see the `compact` flags
@@ -148,6 +150,15 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
   const bySourceShown = useMemo(() => (needle
     ? bySource.map((g) => ({ ...g, items: g.items.filter((c) => matchesQuery(needle, c.label)) })).filter((g) => g.items.length)
     : bySource), [bySource, needle])
+
+  // «Auf den Fahrzeugen» (owner pick 1A, 22.12.2026): the same search also says where a tool lies –
+  // everything the vehicles carry, not only what the catalogue records
+  const inventory = useInventory()
+  const toolHits = useMemo(() => findTools(inventory, q), [inventory, q])
+  const recordTool = (label: string, vehicle: LoadedInventory) => {
+    const source = sources.find((x) => x.id === vehicle.id || x.label === vehicle.label)
+    setComposer({ seed: label, source: source?.label ?? vehicle.label })
+  }
 
   // expanding a multi-source row opens its sub-rows BELOW it, which on a full catalogue is
   // regularly below the fold — so the row that was just opened scrolls itself into view.
@@ -286,6 +297,10 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
     </button>
   ) : null
 
+  const toolRows = toolHits.length > 0 && !sourceView
+    ? <ToolHits hits={toolHits} label={appConfig.copy.inventory.onVehicles} onRecord={canEdit ? recordTool : undefined} />
+    : null
+
   // ONE ROW (lib/pageHeadFit)
   const headRef = useRef<HTMLElement>(null)
   usePageHeadFit(headRef, [lines, captureUsage?.writes, captureUsage?.lastAt, canEdit].join('|'))
@@ -413,7 +428,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
       {composer && canEdit && (
         <MittelComposer
           M={M} catalogue={catalogue} sources={sources} units={units} entries={entries} categorised={categorised}
-          seed={composer.seed}
+          seed={composer.seed} seedSource={composer.source}
           onCancel={() => setComposer(null)}
           onSubmit={(d) => { onSave(d); setComposer(null) }}
         />
@@ -432,8 +447,8 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
           <EmptyState className="empty-fill" icon="box" title={M.emptyReadonly} />
         )
       ) : !(sourceView ? bySourceShown : groups).length ? (
-        <div className={s.noHits}>
-          <div className="no-hits">{fillTemplate(appConfig.copy.noHits, { q: q.trim() })}</div>
+        <div className={cx(s.noHits, toolRows && s.toolsOnly)}>
+          {toolRows ?? <div className="no-hits">{fillTemplate(appConfig.copy.noHits, { q: q.trim() })}</div>}
           {createRow}
         </div>
       ) : sourceView ? (
@@ -616,6 +631,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
               })}
             </section>
           ))}
+          {toolRows}
           {createRow}
         </div>
       )}
@@ -869,7 +885,7 @@ const EMPTY_DRAFT = {
   sourceId: undefined as string | undefined, sourceLabel: undefined as string | undefined, menge: 1,
 }
 
-function MittelComposer({ M, catalogue, sources, units, entries, categorised, seed, onCancel, onSubmit }: {
+function MittelComposer({ M, catalogue, sources, units, entries, categorised, seed, seedSource, onCancel, onSubmit }: {
   M: typeof appConfig.copy.mittel
   catalogue: DeploymentMittelItem[]
   sources: DeploymentMittelSource[]
@@ -880,6 +896,8 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
    *  Bezeichnung, resolved against the catalogue exactly as picking it would have been.
    *  It outranks a kept draft: the operator has just said what they are recording. */
   seed?: string
+  /** …and the vehicle it lies on, when it came from the vehicles' tool lists */
+  seedSource?: string
   onCancel: () => void
   onSubmit: (d: MittelDraft) => void
 }) {
@@ -894,8 +912,8 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
   // same fallback chain as `pickMaterial` below, so a seeded name and a picked one land on the
   // same Einheit — the catalogue's, else whatever the draft carried, else the first configured
   const [unit, setUnit] = useState(unitLabel(seeded ? (seedItem?.unit || kept.unit || units[0] || appConfig.mittel.defaultUnit) : kept.unit))
-  const [sourceId, setSourceId] = useState<string | undefined>(kept.sourceId)
-  const [sourceLabel, setSourceLabel] = useState<string | undefined>(kept.sourceLabel)
+  const [sourceId, setSourceId] = useState<string | undefined>(seedSource ? sources.find((x) => x.label === seedSource)?.id : kept.sourceId)
+  const [sourceLabel, setSourceLabel] = useState<string | undefined>(seedSource ?? kept.sourceLabel)
   const [menge, setMenge] = useState(kept.menge)
   useEffect(() => {
     keepDraft(DRAFT_KEY, { label, materialId, unit, sourceId, sourceLabel, menge })

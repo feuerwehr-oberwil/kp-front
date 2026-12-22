@@ -378,6 +378,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Ce qui a été engagé – depuis le catalogue du corps ou saisi librement. Le rapport en imprime la liste de matériel.' },
           { kind: 'list', items: [
             'Le **Catalogue** vient de l’administration, avec unité et stock («sur le TLF», «Pio»). **+** augmente la quantité, la ligne reste.',
+            'La **recherche** montre aussi **où se trouve un engin** : le véhicule, le casier et une photo. La même recherche se trouve dans le menu sous **Engins**, sans intervention, dès que le corps a chargé sa liste d’inventaire.',
             '**Autre matériel** saisit ce que le catalogue ne connaît pas – une désignation et une quantité suffisent.',
             'Si un symbole de matériel (ventilateur, absorbant) est posé sur la carte ou le plan sans être encore saisi, une **barre au-dessus de la liste** le dit : «Posé, mais pas saisi». **Reprendre** saisit tout ce qui manque avec la provenance du stock – un toucher plutôt que la même chose saisie deux fois. S’il y a plus d’une possibilité, le bouton s’appelle **Saisir …** et demande.',
             'Mettre une quantité à **0** ne retire pas la ligne du procès-verbal – le rapport montre ce qui a été engagé et ce qui a été repris.',

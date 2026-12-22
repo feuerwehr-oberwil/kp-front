@@ -11,10 +11,10 @@ import {
   isTickable,
   loadTemplates,
   manualGroups,
-  resetWarmManualImages,
   warmManualImages,
   type ChecklistTemplate,
 } from './checklists'
+import { resetWarmImages } from './warmImages'
 
 // Anleitungen (kind: manual, 05.10.2026): read-only device instructions, grouped by device in the
 // Checkliste picker, their step pictures prefetched for offline.
@@ -94,7 +94,7 @@ describe('loadTemplates', () => {
 })
 
 describe('warmManualImages', () => {
-  afterEach(() => { vi.unstubAllGlobals(); resetWarmManualImages() })
+  afterEach(() => { vi.unstubAllGlobals(); resetWarmImages() })
 
   const stub = (opts: { controller: boolean; onLine?: boolean; cached?: string[] }) => {
     const fetchMock = vi.fn(async () => new Response('img'))

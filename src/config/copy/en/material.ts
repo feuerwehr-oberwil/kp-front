@@ -3,7 +3,22 @@
 
 import type { Copy, Localizable } from '../index'
 
-export const materialCopy: Localizable<Pick<Copy, 'mittel' | 'checklists'>> = {
+export const materialCopy: Localizable<Pick<Copy, 'inventory' | 'mittel' | 'checklists'>> = {
+  inventory: {
+    title: 'Equipment',
+    launcher: 'Equipment',
+    search: 'Find a tool …',
+    onVehicles: 'On the vehicles',
+    inBox: 'in: {box}',
+    samePlace: 'In the same compartment:',
+    more: 'and {n} more',
+    moreHits: '{n} more results – search more precisely',
+    record: 'Record as material',
+    noPhoto: 'No photo of this compartment yet',
+    noPlace: 'No compartment',
+    photoAlt: '{vehicle}, {side}',
+    closeUpAlt: 'Enlarged part',
+  },
   mittel: {
     title: 'Material',
     summary: (n: number) => (n === 1 ? '1 entry' : `${n} entries`),

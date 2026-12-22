@@ -1,0 +1,28 @@
+const started = new Set<string>()
+
+/**
+ * Fetch pictures once in the background, so they are there when somebody opens them offline for
+ * the first time: an Anleitung's step pictures (lib/checklists), the vehicle photos (lib/inventory).
+ *
+ * The fetches only pass through the service worker, whose `checklist-assets` route keeps them
+ * (vite.config) — same pattern as lib/planTilePrefetch. No controlling worker (dev server, first
+ * visit), offline, or «Datensparmodus» → nothing fetched. One at a time; each URL once a session.
+ */
+export async function warmImages(urls: readonly string[]): Promise<void> {
+  if (typeof navigator === 'undefined' || typeof caches === 'undefined') return
+  if (!navigator.serviceWorker?.controller) return
+  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true) return
+  for (const url of urls) {
+    if (started.has(url)) continue
+    if (!navigator.onLine) return
+    started.add(url)
+    try {
+      if (await caches.match(url)) continue
+      await fetch(url, { credentials: 'same-origin' }).then((r) => r.arrayBuffer())
+    } catch {
+      started.delete(url) // try again on the next warm
+    }
+  }
+}
+/** test seam */
+export function resetWarmImages() { started.clear() }

@@ -484,7 +484,9 @@ export default defineConfig(({ mode }) => {
               // address – so no request on every open (stale-while-revalidate asked the server
               // each time, and the device cards popped in). ⚠️ Before the generic reference rule;
               // purged on an explicit denial with the others (public/sw-media-cache.js).
-              urlPattern: /\/api\/reference\/checklists(%3A|:)[^/?:%]+(%3A|:)p\d+(\?v=\d+)?$/i,
+              // The vehicle photos of «Geräte» (`inventory:<vehicle>:<side>`, lib/inventory) are the
+              // same case and share the cache.
+              urlPattern: /\/api\/reference\/(?:checklists(%3A|:)[^/?:%]+(%3A|:)p\d+|inventory(%3A|:)[^/?:%]+(%3A|:)[^/?:%]+)(\?v=\d+)?$/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'checklist-assets',

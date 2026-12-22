@@ -31,6 +31,7 @@
  * asset for is refused by `admin_checklists validate`.
  */
 
+import { warmImages } from './warmImages'
 import { apiGet } from './api'
 import { readThrough } from './idb'
 import genericAction from '../data/checklists/generic-action.json'
@@ -334,36 +335,13 @@ export function checklistImageUrls(templates: ChecklistTemplate[]): string[] {
   return [...urls]
 }
 
-const imagesStarted = new Set<string>()
-
 /**
- * Fetch every Anleitung step image (and playbook diagram) once in the background, so an
- * Anleitung opened for the first time in a cellar shows its pictures (05.10.2026). The JSON was
- * already offline (`loadTemplates`); the pictures were only cached once LOOKED at, which is the
- * wrong moment for a manual: you read it when you need it, not beforehand.
- *
- * The fetches only pass through the service worker, whose `checklist-assets` route keeps them
- * (vite.config) — same pattern as lib/planTilePrefetch. No controlling worker (dev server, first
- * visit), offline, or «Datensparmodus» → nothing fetched. One at a time; each URL once a session.
+ * Fetch every Anleitung step image (and playbook diagram) once in the background (lib/warmImages),
+ * so an Anleitung opened for the first time in a cellar shows its pictures (05.10.2026). The JSON
+ * was already offline (`loadTemplates`); the pictures were only cached once LOOKED at, which is
+ * the wrong moment for a manual: you read it when you need it, not beforehand.
  */
-export async function warmManualImages(templates: ChecklistTemplate[]): Promise<void> {
-  if (typeof navigator === 'undefined' || typeof caches === 'undefined') return
-  if (!navigator.serviceWorker?.controller) return
-  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true) return
-  for (const url of checklistImageUrls(templates)) {
-    if (imagesStarted.has(url)) continue
-    if (!navigator.onLine) return
-    imagesStarted.add(url)
-    try {
-      if (await caches.match(url)) continue
-      await fetch(url, { credentials: 'same-origin' }).then((r) => r.arrayBuffer())
-    } catch {
-      imagesStarted.delete(url) // try again on the next warm
-    }
-  }
-}
-/** test seam */
-export function resetWarmManualImages() { imagesStarted.clear() }
+export const warmManualImages = (templates: ChecklistTemplate[]) => warmImages(checklistImageUrls(templates))
 
 // --- pure logic (unit-tested) ----------------------------------------------------
 

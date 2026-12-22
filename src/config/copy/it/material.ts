@@ -3,7 +3,22 @@
 
 import type { Copy, Localizable } from '../index'
 
-export const materialCopy: Localizable<Pick<Copy, 'mittel' | 'checklists'>> = {
+export const materialCopy: Localizable<Pick<Copy, 'inventory' | 'mittel' | 'checklists'>> = {
+  inventory: {
+    title: 'Attrezzi',
+    launcher: 'Attrezzi',
+    search: 'Cerca un attrezzo …',
+    onVehicles: 'Sui veicoli',
+    inBox: 'in: {box}',
+    samePlace: 'Nello stesso vano:',
+    more: 'e altri {n}',
+    moreHits: 'altri {n} risultati – cercare in modo più preciso',
+    record: 'Registra come materiale',
+    noPhoto: 'Manca ancora una foto di questo vano',
+    noPlace: 'Senza vano',
+    photoAlt: '{vehicle}, {side}',
+    closeUpAlt: 'Parte ingrandita',
+  },
   checklists: {
     railLabel: 'Checklist',
     showList: 'Mostra elenco',
