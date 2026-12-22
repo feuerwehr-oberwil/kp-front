@@ -39,7 +39,10 @@
       below keeps in sync with day/night, which is the best available outcome.
     -->
     <title>KP Front</title>
-    <!-- Fonts are self-hosted (see src/fonts.css) so they precache for offline cold-start. -->
+    <!-- Fonts are self-hosted (see src/fonts.css) so they precache for offline cold-start. Latin Sora
+         is asked for here, beside the stylesheet: found only inside it, on a slow link the first
+         screen came up in the fallback face and changed letterforms a second later. -->
+    <link rel="preload" href="/node_modules/@fontsource-variable/sora/files/sora-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <!--
       Colour scheme BEFORE first paint. `html { background: var(--app-bg) }` resolves to the
       day value until main.tsx runs applyTheme(), so a night launch used to show a light screen
@@ -128,8 +131,8 @@
       /* the reserved (empty) text lines below the snail — same METRICS as 08-toasts.css, so
          the line boxes are the right height before the real stylesheet arrives and nothing
          moves when it does (the fonts differ, the geometry must not) */
-      .loading-name { font-size: 16px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); }
-      .loading-sub { font-family: ui-monospace, monospace; font-size: 12.5px; color: var(--ink-dim); }
+      .loading-name { font-size: 16px; font-weight: 700; line-height: 21px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); }
+      .loading-sub { font-family: ui-monospace, monospace; font-size: 12.5px; line-height: 15px; color: var(--ink-dim); }
       /* the snail loader needs no rules here: its animation rides in the SVG's own style block */
       .loading-stuck { display: flex; flex-direction: column; align-items: center; gap: 8px;
         max-width: 30ch; text-align: center; padding-top: 16px; border-top: 1px solid var(--border-soft); }
