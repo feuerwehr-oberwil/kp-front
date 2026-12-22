@@ -166,6 +166,11 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     await screen.findByText(C.retry)
     fireEvent.click(screen.getByText(A.ortStation))
     await waitFor(() => expect(workspace.attendance).toMatchObject({ p2: { ort: 'station' } }))
+    // An older API can return the workspace without answering the receipt question.
+    vi.mocked(captureApi.workspace).mockResolvedValueOnce({ workspace, workspace_rev: 2 })
+    fireEvent.click(screen.getByText(C.retry))
+    await screen.findByText(C.saveFailed)
+    expect(captureApi.putWorkspace).toHaveBeenCalledTimes(2)
     fireEvent.click(screen.getByText(C.retry))
     await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
     expect(captureApi.putWorkspace).toHaveBeenCalledTimes(2)
@@ -174,8 +179,7 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     expect(captureApi.appendJournal).toHaveBeenCalledTimes(3)
   })
 
-  async function pickWithLostReply() {
-    loseReply()
+  async function pickAndAwaitRetry() {
     fireEvent.click(screen.getByText(appConfig.copy.modes.rapport))
     fireEvent.click(screen.getByText(C.sectionAngaben))
     fireEvent.click(screen.getByText(C.rueckName))
@@ -189,7 +193,8 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     fireEvent.click(await screen.findByRole('button', { name: A.ortScene + ' – ' + name }))
     await waitFor(() => expect(captureApi.appendJournal).toHaveBeenCalledTimes(1))
     const first = workspace.attendance
-    fireEvent.click(await pickWithLostReply())
+    loseReply()
+    fireEvent.click(await pickAndAwaitRetry())
     await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
     expect(captureApi.putWorkspace).toHaveBeenCalledTimes(2)
     await waitFor(() => expect(vi.mocked(captureApi.appendJournal).mock.calls[1]?.[2]).toHaveLength(3))
@@ -203,17 +208,35 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     vi.mocked(captureApi.roster).mockResolvedValue([{ id: 'p2', display_name: 'Graf Simon' }])
     render(<CaptureApp />)
     await screen.findByText(A.ortStation)
-    const retry = await pickWithLostReply()
+    loseReply()
+    const retry = await pickAndAwaitRetry()
     expect(workspace.attendance).toHaveProperty('p2')
     workspace = { ...workspace, attendance: {} }
     vi.mocked(captureApi.workspace).mockResolvedValueOnce({ workspace, workspace_rev: 2, receipt: 'superseded' })
     fireEvent.click(retry)
-    await screen.findByText(C.attendanceChanged)
+    await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
     const sentId = vi.mocked(captureApi.putWorkspace).mock.calls[0][4]
     expect(sentId).toBeTruthy()
     expect(captureApi.workspace).toHaveBeenLastCalledWith('posterTesttoken01', 'i1', sentId)
     expect(captureApi.putWorkspace).toHaveBeenCalledTimes(1)
     expect(workspace.attendance).toEqual({})
+  })
+
+  it.each(['read', 'write'])('keeps a tablet removal when a role-only pick failed on the %s', async (stage) => {
+    vi.mocked(captureApi.roster).mockResolvedValue([{ id: 'p2', display_name: 'Graf Simon' }])
+    const entry = { status: 'present', checkedInAt: alarm, displayNameSnapshot: 'Graf Simon', note: 'Fahrer' }
+    workspace = { attendance: { p2: entry } }
+    render(<CaptureApp />)
+    await screen.findByText('Graf Simon')
+    const request = stage === 'read' ? vi.mocked(captureApi.workspace) : vi.mocked(captureApi.putWorkspace)
+    request.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const retry = await pickAndAwaitRetry()
+    workspace = { attendance: {} }
+    fireEvent.click(retry)
+    await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
+    expect(captureApi.putWorkspace).toHaveBeenCalledTimes(stage === 'read' ? 0 : 1)
+    expect(captureApi.appendJournal).not.toHaveBeenCalled()
+    expect(workspace).toEqual({ attendance: {} })
   })
 
   it('jumps from Abschluss to the missing field inside Rapport', async () => {

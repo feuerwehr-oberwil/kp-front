@@ -655,6 +655,15 @@ describe('saveAction', () => {
   })
 
   const pick = { roster: [{ id: 'p1', display_name: 'Meier Anna' }], vonIso: ALARM }
+  it('a 409 cannot turn an ELZ name change into a new arrival after a tablet removal', async () => {
+    blob = { attendance: { p1: present } }
+    racer = () => { blob = { attendance: {} } }
+    const out = await saveAction('tok', 'i1', { kind: 'setMeta', pick, patch: { rueckmeldungElz: { name: 'Meier Anna' } } })
+    expect(out.stale).toBe(true)
+    expect(putBodies).toEqual([])
+    expect(journal).toEqual([])
+  })
+
   it('saves and undoes the role, arrival and remark in one write each', async () => {
     blob = { reportMeta: { einsatzleiter: 'Huber Franz' } }
     const role = await saveAction('tok', 'i1', { kind: 'setMeta', pick, patch: { einsatzleiter: 'Meier Anna' } })

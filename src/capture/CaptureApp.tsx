@@ -387,6 +387,11 @@ export default function CaptureApp() {
   const rememberFailure = (action: CaptureAction, error: unknown, retry?: FailedSave) => {
     const cause = error instanceof UnconfirmedSave ? error.cause : error
     const pending = error instanceof UnconfirmedSave ? error.write : retry?.pending
+    // A failed first read has no attempted PUT. Keep the workspace the operator saw
+    // so Retry still detects a removal or a new role assignment on the tablet.
+    if (!retry && !pending && action.kind === 'setMeta' && action.pick) {
+      action = { ...action, pick: { ...action.pick, retryFrom: ws } }
+    }
     const item: FailedSave = { action, pending, reason: !navigator.onLine || isNetworkFailure(cause) ? 'offline' : 'error' }
     setFailures((old) => {
       if (retry) return old.map((f) => f === retry ? item : f)

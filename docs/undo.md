@@ -65,6 +65,9 @@ a toast beside it only doubled the ↶ (docs/ui-conventions.md › «The toast r
   page keeps the attempted attendance or role change through unrelated saves. Retry recovers
   the inverse of a confirmed change without repeating the write. A subsequent edit to those
   keys refreshes the page's data and warns the operator without restoring old attendance.
+  If the role write never landed, a retry also stops when it would check a removed person
+  back in. If an older server omits a requested receipt, the open page keeps the pending
+  change and its inverse for another attempt.
 - The ConfirmCard stays where nothing brings it back: Einsatz löschen, Link widerrufen, Besuch
   verwerfen, the Atemschutz Notfall, the Abschluss checks, admin (peacetime) — and the Passung
   of a STATION sheet, which saves to the station (`GeorefQuality · undoable`) – its reset and one
