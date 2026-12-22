@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The KP Front mark (public/favicon.svg) for the adaptive icon and the start screen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.16" android:scaleY="0.16" android:translateX="12.88" android:translateY="11.04">
+        <path android:fillColor="#B9C4D2" android:pathData="M96,222 L198,196 L198,392 L96,418 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M208,196 L306,222 L306,418 L208,392 Z" />
+        <path android:fillColor="#B9C4D2" android:pathData="M316,222 L418,196 L418,392 L316,418 Z" />
+        <path android:fillColor="#E8392B" android:pathData="M257,372 C214,308 172,266 172,204 A85,85 0 1 1 342,204 C342,266 300,308 257,372 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M223,200 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0 Z" />
+    </group>
+</vector>

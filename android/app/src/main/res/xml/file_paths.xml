@@ -2,5 +2,6 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="shared_downloads" path="downloads/" />
     <cache-path name="plan_cache" path="Einsatzpläne/" />
+    <cache-path name="photos" path="capture/" />
     <external-files-path name="capture" path="Pictures/" />
 </paths>

@@ -176,7 +176,7 @@ class PlanFolder : Plugin() {
         try {
             val resource = requireNotNull(call.getString("resource"))
             require(resource.startsWith("/api/reference/"))
-            val url = URL(URL(bridge.serverUrl), resource)
+            val url = URL(requireNotNull(StationAddress.chosen(context)) + resource)
             val connection = url.openConnection() as HttpURLConnection
             try {
                 connection.connectTimeout = 30000

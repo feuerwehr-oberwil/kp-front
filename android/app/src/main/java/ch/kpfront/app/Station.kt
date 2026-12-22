@@ -1,0 +1,193 @@
+// The station the app belongs to, and how its page runs.
+//
+// The page's address IS the station's (https://<station>/), but every file of the page comes out
+// of this app: StationFiles answers the web view's requests itself, and only «/api/…» goes over the
+// network. So the login is the browser's, unchanged: the station's own cookies in the web view, its
+// real origin on every request, one origin for page and API. The station's server never supplies
+// code or a document to this page, which is what keeps the native plugins out of its reach.
+//
+// Without a station the page runs at https://localhost and shows the choice (src/native/StationDoor).
+package ch.kpfront.app
+
+import android.content.Context
+import android.content.res.AssetManager
+import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.MimeTypeMap
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebStorage
+import android.webkit.WebView
+import androidx.webkit.WebStorageCompat
+import androidx.webkit.WebViewFeature
+import com.getcapacitor.Bridge
+import com.getcapacitor.BridgeWebViewClient
+import com.getcapacitor.JSObject
+import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.CapacitorPlugin
+import java.io.ByteArrayInputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import java.util.Locale
+import org.json.JSONException
+import org.json.JSONObject
+
+object StationAddress {
+    const val NONE = "https://localhost"
+    private fun prefs(context: Context) = context.getSharedPreferences("station", Context.MODE_PRIVATE)
+
+    fun chosen(context: Context): String? = prefs(context).getString("url", null)
+    fun name(context: Context): String? = prefs(context).getString("name", null)
+    fun save(context: Context, url: String?, name: String?) =
+        prefs(context).edit().putString("url", url).putString("name", name).commit()
+
+    /** An HTTPS origin and nothing else: no path, user, query or fragment. Null for anything else. */
+    fun origin(text: String): String? {
+        val uri = runCatching { URI(text.trim()) }.getOrNull() ?: return null
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return null
+        val plain = uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null && uri.rawPath.orEmpty() in listOf("", "/")
+        if (!uri.scheme.equals("https", true) || !plain || !host.contains('.') || host.endsWith(".localhost")) return null
+        return "https://$host" + if (uri.port in listOf(-1, 443)) "" else ":${uri.port}"
+    }
+}
+
+/** Who answers a request of the page. */
+enum class Source { NETWORK, CAPACITOR, SHELL, FILE, REFUSED }
+
+object StationRoutes {
+    /**
+     * [document]: the page itself or a frame would show the answer. The station's API never does
+     * that here: a document from the network would run at the page's own origin.
+     */
+    fun source(origin: String, url: String, document: Boolean): Source {
+        if (url != origin && !url.startsWith("$origin/")) return Source.NETWORK
+        val path = url.removePrefix(origin).substringBefore('#').substringBefore('?')
+        return when {
+            path.startsWith("/_capacitor_") -> Source.CAPACITOR
+            path == "/api" || path.startsWith("/api/") ->
+                if (document || origin == StationAddress.NONE) Source.REFUSED else Source.NETWORK
+            path.substringAfterLast('/').contains('.') -> Source.FILE
+            else -> Source.SHELL
+        }
+    }
+}
+
+/** Answers for one page: the files in assets/public, at the station's address. */
+class StationFiles(private val assets: AssetManager, private val origin: String, private val capacitor: (WebResourceRequest) -> WebResourceResponse?) {
+    fun answer(request: WebResourceRequest): WebResourceResponse? {
+        val document = request.isForMainFrame || request.requestHeaders.orEmpty().keys.any { it.equals("Upgrade-Insecure-Requests", true) }
+        return when (StationRoutes.source(origin, request.url.toString(), document)) {
+            Source.NETWORK -> null
+            Source.CAPACITOR -> capacitor(request)
+            Source.SHELL -> file("index.html")
+            Source.FILE -> file(request.url.path.orEmpty().trimStart('/'))
+            Source.REFUSED -> nothing(403, "Forbidden")
+        }
+    }
+
+    private fun file(path: String): WebResourceResponse {
+        val stream = try { assets.open("public/$path") } catch (_: IOException) { return nothing(404, "Not Found") }
+        val type = mime(path)
+        val text = type.startsWith("text/") || type == "application/json" || type == "application/manifest+json" || type == "image/svg+xml"
+        val headers = mapOf("Cache-Control" to "no-cache", "X-Content-Type-Options" to "nosniff", "Referrer-Policy" to "strict-origin-when-cross-origin")
+        return WebResourceResponse(type, if (text) "UTF-8" else null, 200, "OK", headers, stream)
+    }
+
+    private fun nothing(status: Int, reason: String) = WebResourceResponse(
+        "text/plain", "UTF-8", status, reason,
+        mapOf("Cache-Control" to "no-store", "Content-Security-Policy" to "sandbox; frame-ancestors 'none'"), ByteArrayInputStream(ByteArray(0)),
+    )
+
+    /** The platform's table has gaps on old versions, and a script with a wrong type does not run. */
+    private fun mime(path: String) = when (val ending = path.substringAfterLast('.').lowercase(Locale.ROOT)) {
+        "html" -> "text/html"
+        "js", "mjs" -> "text/javascript"
+        "css" -> "text/css"
+        "json" -> "application/json"
+        "webmanifest" -> "application/manifest+json"
+        "wasm" -> "application/wasm"
+        "svg" -> "image/svg+xml"
+        "woff2" -> "font/woff2"
+        else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ending) ?: "application/octet-stream"
+    }
+}
+
+class StationWebViewClient(private val bridge: Bridge, private val origin: String, private val files: StationFiles) : BridgeWebViewClient(bridge) {
+    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = files.answer(request)
+
+    /** A link to an API answer would replace the app by an empty page. */
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+        StationRoutes.source(origin, request.url.toString(), true) == Source.REFUSED || bridge.launchIntent(request.url)
+}
+
+/** The way in and out for the page (src/native/android/station.ts). */
+@CapacitorPlugin(name = "Station")
+class Station : Plugin() {
+    @PluginMethod fun current(call: PluginCall) = call.resolve(
+        JSObject().put("url", StationAddress.chosen(context) ?: JSONObject.NULL).put("name", StationAddress.name(context) ?: JSONObject.NULL))
+
+    /** Whether a KP Front answers at `url`. `take`: the app belongs to it from now on and starts there. */
+    @PluginMethod fun choose(call: PluginCall) {
+        val url = StationAddress.origin(call.getString("url").orEmpty())
+            ?: return call.resolve(JSObject().put("ok", false).put("reason", "address"))
+        val name = try { stationName(url) } catch (e: Exception) {
+            val reason = if (e is JSONException || e is NotKpFront) "other" else "unreachable"
+            return call.resolve(JSObject().put("ok", false).put("reason", reason))
+        }
+        if (call.getBoolean("take") == true) {
+            // the way to another station leads through leave(), which clears the first one's data
+            if (StationAddress.chosen(context).let { it != null && it != url }) return call.reject("Leave the station first")
+            StationAddress.save(context, url, name)
+            restart()
+        }
+        call.resolve(JSObject().put("ok", true).put("url", url).put("name", name ?: JSONObject.NULL))
+    }
+
+    /** Drop everything of the station on this device, then start again at the choice. */
+    @PluginMethod fun leave(call: PluginCall) {
+        val url = StationAddress.chosen(context)
+        TruppWatch.clear(context)
+        Inbox.clear(context)
+        context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+        context.getSharedPreferences("plan-folder", Context.MODE_PRIVATE).edit().clear().commit()
+        activity.runOnUiThread {
+            val done = {
+                StationAddress.save(context, null, null)
+                call.resolve()
+                restart()
+            }
+            // the page must be gone before its databases are, or they stay open and survive
+            bridge.webView.loadUrl("about:blank")
+            if (url != null && WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+                WebStorageCompat.deleteBrowsingData(WebStorage.getInstance(), context.mainExecutorCompat(), done)
+            } else {
+                WebStorage.getInstance().deleteAllData()
+                bridge.webView.clearCache(true)
+                CookieManager.getInstance().removeAllCookies { CookieManager.getInstance().flush(); done() }
+            }
+        }
+    }
+
+    private class NotKpFront : IOException()
+
+    /** The station's public settings; a redirect is no answer. */
+    private fun stationName(url: String): String? {
+        val connection = URL("$url/api/config").openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 15_000
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            connection.setRequestProperty("Accept", "application/json")
+            if (connection.responseCode != 200) throw NotKpFront()
+            val body = connection.inputStream.use { it.readUpTo(4_000_000) }
+            return JSONObject(String(body, Charsets.UTF_8)).getJSONObject("identity").optString("name").ifBlank { null }
+        } finally { connection.disconnect() }
+    }
+
+    private fun restart() = activity.runOnUiThread { activity.window.decorView.post { activity.recreate() } }
+}
