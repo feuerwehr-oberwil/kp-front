@@ -73,6 +73,9 @@ export function InstallSteps({ lead = true }: { lead?: boolean }) {
             {guide.steps.map((s, i) => <li key={i}><span className="ig-step-text">{renderStep(s)}</span></li>)}
           </ol>
           {guide.note && <p className="ig-note">{guide.note}</p>}
+          {platform === 'ios' && appConfig.stores.ios && (
+            <p className="ig-note"><a href={appConfig.stores.ios} target="_blank" rel="noopener">{C.store}</a></p>
+          )}
         </>
       )}
     </>

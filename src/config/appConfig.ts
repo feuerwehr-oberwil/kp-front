@@ -60,6 +60,9 @@ const base = {
   // The Lern-Clips site (narrated videos per help section, a separate site – the app only links
   // to it). Station override or «off»: `identity.clipsUrl` (lib/lernen · clipsBase).
   lernen: { url: 'https://lernen.kp-front.ch' },
+  // The app's page in the App Store. «Als App installieren» names it on an iPhone or iPad once it
+  // is set, after «Zum Home-Bildschirm», which stays the first way.
+  stores: { ios: null as string | null },
   defaults: {
     operationalLayerId: 'taktisch', // placed symbols
     drawingLayerId: 'markup',   // freehand/area drawings, notes, photos

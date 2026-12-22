@@ -112,6 +112,7 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     manualIntro: 'Or manually:',
     installed: 'Installed – from now on, launch KP Front from the app icon.',
     alreadyStandalone: 'KP Front is already running as an installed app.',
+    store: 'Or get the app from the App Store',
     ios: {
       intro: 'On iPad/iPhone:',
       steps: [
