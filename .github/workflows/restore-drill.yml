@@ -1,0 +1,146 @@
+name: Restore drill (weekly)
+
+# Proves that a backup can be RESTORED, with its photos and plans – not only taken. It walks the
+# way a station walks (docs/DEPLOYMENT.md §6): scripts/backup.sh on a filled deployment, then
+# scripts/restore.sh into an empty one, then every row count and every file compared.
+#
+# Weekly, and on a PR that touches the backup path or a migration: nothing in an ordinary change
+# can break it. It never gates a merge. It covers the scripts and the image on a clean machine, not
+# the real box (disk, permissions, the SECRET_KEY kept outside the backup).
+
+on:
+  schedule:
+    - cron: "47 4 * * 1" # Mondays, 04:47 UTC
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "scripts/backup.sh"
+      - "scripts/restore.sh"
+      - "scripts/lib.sh"
+      - "backend/app/backup.py"
+      - "backend/app/storage.py"
+      - "backend/alembic/versions/**"
+      - "docker-compose.yml"
+      - ".github/scripts/drill-inventory.sh"
+      - ".github/workflows/restore-drill.yml"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: restore-drill-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drill:
+    name: Back up, restore into an empty copy, compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      COMPOSE_FILE: docker-compose.yml
+      # Throwaway values for a stack that lives as long as this job.
+      SEED_PIN: "194731"
+      ADMIN_SECRET: ci-only-admin-secret-not-a-credential
+      ALARM_WEBHOOK_SECRET: ci-only-fleet-secret-not-a-credential
+      BACKUPS: ${{ github.workspace }}/drill-backups
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Boot the deployment that gets backed up (:8000)
+        uses: ./.github/actions/stack
+
+      - name: Fill it with the example data, one Einsatz and a photo
+        run: |
+          set -euo pipefail
+          # the Tafel templates it loads live in src/, which the image leaves out
+          docker compose run --rm --no-deps -T -v "$PWD/src/data:/app/src/data:ro" app bash /app/examples/demo-data/load.sh </dev/null
+          docker compose exec -T -e KP_DEMO_RESET=1 app uv run python -m app.demo_reset
+          # the demo reset clears the objects; their plans are half of what this drill is about
+          docker compose exec -T app uv run python -m app.admin_objects load /app/examples/demo-data/objects.manifest.json
+          user=$(curl -fsS http://localhost:8000/api/auth/roster | jq -er 'map(select(.display_name == "Führungsunterstützung"))[0].id')
+          curl -fsS -c /tmp/source.jar -o /dev/null http://localhost:8000/api/auth/login \
+            -H 'Content-Type: application/json' -d "{\"user_id\":\"$user\",\"pin\":\"000000\"}"
+          incident=$(curl -fsS -b /tmp/source.jar http://localhost:8000/api/incidents | jq -er 'map(select(.status == "offen"))[0].id')
+          media=$(curl -fsS -b /tmp/source.jar "http://localhost:8000/api/incidents/$incident/media" \
+            -F kind=photo -F 'file=@examples/demo-data/report-logo.png;type=image/png' | jq -er '.id')
+          curl -fsS -b /tmp/source.jar -o /tmp/source.photo "http://localhost:8000/api/media/$media"
+          echo "DRILL_USER=$user" >> "$GITHUB_ENV"
+          echo "DRILL_MEDIA=$media" >> "$GITHUB_ENV"
+
+      - name: Count what is there
+        run: |
+          set -euo pipefail
+          # stopped, so no background job writes between the count and the backup
+          docker compose stop app
+          .github/scripts/drill-inventory.sh | tee /tmp/source.txt
+          # an empty deployment restores perfectly: refuse to compare nothing with nothing
+          for table in incidents users media objects reference_datasets; do
+            grep -Eq "^rows $table [1-9]" /tmp/source.txt || { echo "::error::the example data has no $table"; exit 1; }
+          done
+          grep -q '^file .*\.pdf ' /tmp/source.txt || { echo "::error::the example data has no plan PDF"; exit 1; }
+
+      - name: Take the backup
+        run: ./scripts/backup.sh "$BACKUPS" && ls -l "$BACKUPS"
+
+      - name: Restore it into a freshly installed, empty deployment (:8001)
+        env:
+          COMPOSE_PROJECT_NAME: kp-front-copy
+        run: |
+          set -euo pipefail
+          sed 's/^APP_PORT=.*/APP_PORT=8001/' .env > .env.copy   # same SECRET_KEY, as the docs demand
+          docker compose --env-file .env.copy up -d --wait --wait-timeout 180
+          ./scripts/restore.sh --env-file .env.copy --no-start --yes "$BACKUPS"/db-*.sql.gz
+
+      - name: Compare every row count and every file
+        env:
+          COMPOSE_PROJECT_NAME: kp-front-copy
+          COMPOSE_ENV_FILES: .env.copy
+        run: |
+          set -euo pipefail
+          .github/scripts/drill-inventory.sh > /tmp/copy.txt
+          diff -u /tmp/source.txt /tmp/copy.txt
+          echo "identical: $(grep -c '^rows ' /tmp/copy.txt) tables, $(grep -c '^file ' /tmp/copy.txt) files"
+
+      - name: The copy starts, takes the same PIN and shows the photo
+        env:
+          COMPOSE_PROJECT_NAME: kp-front-copy
+          COMPOSE_ENV_FILES: .env.copy
+        run: |
+          set -euo pipefail
+          docker compose up -d --wait --wait-timeout 180
+          curl -fsS -c /tmp/copy.jar -o /dev/null http://localhost:8001/api/auth/login \
+            -H 'Content-Type: application/json' -d "{\"user_id\":\"$DRILL_USER\",\"pin\":\"000000\"}"
+          curl -fsS -b /tmp/copy.jar -o /tmp/copy.photo "http://localhost:8001/api/media/$DRILL_MEDIA"
+          cmp /tmp/source.photo /tmp/copy.photo
+
+      - name: Container logs (on failure)
+        if: failure()
+        run: |
+          docker compose logs --no-color --tail 80
+          COMPOSE_PROJECT_NAME=kp-front-copy docker compose --env-file .env.copy logs --no-color --tail 80 || true
+
+      - name: Open or update the issue
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --label restore-drill --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "Still red: $RUN_URL"
+          else
+            gh label create restore-drill --color d93f0b --description "Weekly restore of a backup" 2>/dev/null || true
+            gh issue create --title "Restore drill is failing" --label restore-drill \
+              --body "A backup of the example data could not be restored completely ([run]($RUN_URL)). Until this is green, do not count on a backup of the current version."
+          fi
+
+      - name: Close the issue when green
+        if: success() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          for n in $(gh issue list --label restore-drill --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "Green again: $RUN_URL"
+          done
