@@ -339,6 +339,22 @@ describe('«Nur Atemschutz» aus dem QR — ein Tipp', () => {
     expect(screen.queryByText(C.shareCreate)).toBeNull()
   })
 
+  // the sheet opened on a loading line, grew to the question and grew again to the QR (22.12.2026)
+  it('waits in the size of the link, not on a question it answers itself', async () => {
+    let made!: (l: ShareLink) => void
+    vi.mocked(createShareLink).mockReturnValue(new Promise<ShareLink>((r) => { made = r }))
+    render(<ShareIncident incidentId="i1" initialKind="atemschutz" autoCreate />)
+    await waitFor(() => expect(createShareLink).toHaveBeenCalled())
+    expect(screen.getByText(C.shareLoading)).toBeTruthy()
+    expect(screen.queryByText(C.shareCreate)).toBeNull()
+    expect(screen.getByText(C.shareAsWarn).closest('[inert]')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: C.shareRevoke })).toBeNull()
+
+    made(on)
+    await screen.findByRole('button', { name: C.shareRevoke })
+    expect(document.querySelector('[inert]')).toBeNull()
+  })
+
   it('leaves a link that already exists alone', async () => {
     vi.mocked(fetchShareLink).mockResolvedValue(on)
     render(<ShareIncident incidentId="i1" initialKind="atemschutz" autoCreate />)
@@ -392,10 +408,10 @@ describe('«Link aufheben» – one confirmation from every door', () => {
     vi.mocked(fetchShareLink).mockResolvedValue(on)
     confirmDialog.mockResolvedValue(true)
     render(<ShareIncident incidentId="i1" {...props} />)
-    await screen.findByText(C.shareRevoke)
+    await screen.findByRole('button', { name: C.shareRevoke })
     if (opens !== kind) fireEvent.click(screen.getByText(tab))
 
-    fireEvent.click(await screen.findByText(C.shareRevoke))
+    fireEvent.click(await screen.findByRole('button', { name: C.shareRevoke }))
     await screen.findByText(C.shareCreate)
     expect(screen.getByText(lede)).toBeTruthy()
     expect(confirmDialog).toHaveBeenCalledTimes(1)

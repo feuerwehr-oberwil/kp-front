@@ -64,7 +64,7 @@ import { Modal } from './_shared'
 function ShareLinkCode({ url, children }: { url: string; children?: React.ReactNode }) {
   const C = appConfig.copy.preflight
   // The caller keys this component by URL. A new tab or token gets fresh QR and copy feedback.
-  const [qr, setQr] = useState<string | null>(null)
+  const [qr, setQr] = useState<string | 'none' | null>(null)
   const [feedback, setFeedback] = useState<'copied' | 'manual' | null>(null)
   const manualInput = useRef<HTMLInputElement>(null)
   const latestCopy = useRef(0)
@@ -86,7 +86,7 @@ function ShareLinkCode({ url, children }: { url: string; children?: React.ReactN
     void import('qrcode')
       .then(({ toDataURL }) => toDataURL(url, { width: 512, margin: 1 }))
       .then((src) => { if (alive) setQr(src) })
-      .catch(() => { /* no QR is not no link — the address below it still works */ })
+      .catch(() => { if (alive) setQr('none') /* no QR is not no link — the address below it still works */ })
     return () => { alive = false }
   }, [url])
 
@@ -112,10 +112,12 @@ function ShareLinkCode({ url, children }: { url: string; children?: React.ReactN
 
   return (
     <>
-      {qr && (
+      {/* its white tile stands before the picture does: the address, «Teilen» and «Link aufheben»
+          under it slid 260px down when the QR was drawn (22.12.2026) */}
+      {qr !== 'none' && (
         <div className="esh-qr">
           {/* decorative: the address right below it is the accessible copy of the same thing */}
-          <img src={qr} alt="" />
+          {qr ? <img src={qr} alt="" /> : <span className="esh-qr-wait" />}
           <span className="esh-qr-cap">{C.shareScan}</span>
         </div>
       )}
@@ -199,6 +201,9 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
   // into one `null` is what made this sheet flash. See the pending branch below.
   const pending = links[kind] === undefined && !failed[kind]
   const [busy, setBusy] = useState(false)
+  /** the `autoCreate` door until its link stands or could not be made: the sheet waits in the
+   *  link's own size instead of growing twice – by the question, then by the QR */
+  const [opening, setOpening] = useState(!!autoCreate)
 
   // `onState` is read through a ref: a caller passing an inline arrow must not re-run the fetch.
   const report = useRef(onState)
@@ -206,6 +211,7 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
 
   const setLink = (k: ShareLinkKind, l: ShareLink) => {
     setLinks((prev) => ({ ...prev, [k]: l }))
+    if (k === initialKind && l.enabled) setOpening(false)
     // an answer clears the failure it replaces — a retry that lands must leave no trace of the
     // attempt that did not
     setFailed((prev) => (prev[k] ? { ...prev, [k]: false } : prev))
@@ -283,7 +289,7 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
     if (known === undefined || failed[kind]) return
     decided.current = true
     if (known.enabled && viewLinkUrl(known)) return
-    void run(() => createShareLink(incidentId, kind), C.shareCreateFailed)
+    void run(() => createShareLink(incidentId, kind), C.shareCreateFailed).then(() => { if (mounted.current) setOpening(false) })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `run`/`C` are re-made every render
   }, [autoCreate, incidentId, initialKind, kind, links, failed, busy])
 
@@ -306,17 +312,43 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
     </div>
   )
 
+  /** what stands once there is a link; `''` = its size only (see `waitsForLink`) */
+  const live = (address: string) => (
+    <>
+      <p className="esh-lede">{kc.liveLede}</p>
+      <ShareLinkCode key={address} url={address}>
+        <button type="button" className="ip-btn esh-revoke" disabled={busy}
+          onClick={() => void confirmDialog({
+            title: kc.revokeTitle,
+            message: kc.revokeBody,
+            confirmLabel: C.shareRevokeConfirm,
+            danger: true,
+          }).then(async (ok) => { if (ok) await run(() => revokeShareLink(incidentId, kind), C.shareRevokeFailed) })}>
+          {C.shareRevoke}
+        </button>
+      </ShareLinkCode>
+      {/* Says what the link actually hands over. It is the one thing somebody has to have read
+          BEFORE sending it, so it stands under the address, not behind a tooltip — and above
+          «Link erstellen» before there is an address (B2·55). */}
+      <p className="esh-warn"><Icon id="warn" />{kc.warn}</p>
+    </>
+  )
+
   /* ⚠️ Nothing to press until the answer is in. Drawing the «Link erstellen» layout for a link
      that may well already exist is not just the flash somebody reported — the button offered in
      that window MINTS, so a fast thumb could rotate an address that had already been handed out.
      A quiet row instead, in the place the sentence will take, and no control at all. */
-  if (pending) {
+  const waitsForLink = opening && kind === initialKind && !url && !failed[kind]
+  if (pending || waitsForLink) {
     return frame(
       <>
         {picker}
-        <p className="esh-lede esh-pending" aria-busy="true">
-          <ShellLoader />{C.shareLoading}
-        </p>
+        <div className="esh-wait">
+          <p className="esh-lede esh-pending" aria-busy="true">
+            <ShellLoader />{C.shareLoading}
+          </p>
+          {waitsForLink && <div className="esh" aria-hidden inert>{live('')}</div>}
+        </div>
       </>,
       null,
     )
@@ -358,22 +390,7 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
   return frame(
     <>
       {picker}
-      <p className="esh-lede">{kc.liveLede}</p>
-      <ShareLinkCode key={url} url={url}>
-        <button type="button" className="ip-btn esh-revoke" disabled={busy}
-          onClick={() => void confirmDialog({
-            title: kc.revokeTitle,
-            message: kc.revokeBody,
-            confirmLabel: C.shareRevokeConfirm,
-            danger: true,
-          }).then(async (ok) => { if (ok) await run(() => revokeShareLink(incidentId, kind), C.shareRevokeFailed) })}>
-          {C.shareRevoke}
-        </button>
-      </ShareLinkCode>
-      {/* Says what the link actually hands over. It is the one thing somebody has to have read
-          BEFORE sending it, so it stands under the address, not behind a tooltip — and above
-          «Link erstellen» before there is an address (B2·55). */}
-      <p className="esh-warn"><Icon id="warn" />{kc.warn}</p>
+      {live(url)}
     </>,
     null,
   )
