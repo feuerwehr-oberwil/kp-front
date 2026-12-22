@@ -28,6 +28,7 @@ import { fileGuestSlots, teamConflict, truppSheetSub } from '../lib/truppQuickEd
 import { crewAfterChange, type CrewChange } from '../lib/truppLeader'
 import { rankOrder } from '../lib/rank'
 import { pointAtField } from '../lib/pointAtField'
+import { truppOut } from '../lib/truppPhase'
 
 const cfg = appConfig.atemschutz // static, non-doctrine parts only (the two auftrag lists)
 // `az` (appConfig.copy.atemschutz) and the doctrine numbers (`atemschutzDoctrine()`) are read
@@ -345,7 +346,7 @@ export function TruppForm({
    * (PressureSheet), and a finished run's entry reading is locked: it says so, and points at the
    * Restdruck where there is one. A correction to a finished sortie is an appended Verlauf row,
    * never an overwrite. While the Trupp is inside or still registered the field stays open. */
-  const pressureLocked = isEdit && !!initial && initial.status === 'raus' && isAtemschutzTrupp(initial) && isPa
+  const pressureLocked = isEdit && !!initial && truppOut(initial) && isAtemschutzTrupp(initial) && isPa
   const lockedExit = pressureLocked
     ? [...(initial?.readings ?? [])].reverse().find((r) => r.kind === 'exit' && r.measured)
     : undefined

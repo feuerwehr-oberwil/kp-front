@@ -4,10 +4,11 @@ import { fillTemplate } from '../format'
 import { objectAttachment, wireFreed } from '../lineAttachments'
 import { lineTakesTrupp, resolveLinkNumber, truppForLine, truppIdForAttachment, type LinkableLine, type TruppMarker } from '../truppLines'
 import { truppLogName } from '../atemschutz'
-import { isOutTrupp, type TruppActionCore, type TruppActionDeps } from './core'
+import { type TruppActionCore, type TruppActionDeps } from './core'
 import type { TruppPlacementActions } from './placement'
 import { refuse } from '../meldungenRefusal'
 import { withoutRemovedPhotoSheets } from '../tafelPhoto'
+import { truppOut } from '../truppPhase'
 
 // The Trupp LINES family — a Trupp and its Leitung: link / unlink from every door (form, line
 // editor, marker menu, magnet), the number kept in sync, and the reads the card shows (which
@@ -141,14 +142,14 @@ export function truppLineActions(deps: LineDeps) {
     // The form's own Ablösung path releases the holder FIRST (AtemschutzView · submitForm), so a
     // confirmed takeover still lands here with the line free.
     const holder = truppForLine(line, trupps)
-    if (holder && holder.id !== truppId && !isOutTrupp(holder)) {
+    if (holder && holder.id !== truppId && !truppOut(holder)) {
       refuse(fillTemplate(az.lineHeldToast, { name: holder.name }))
       return false
     }
     const no = resolveLinkNumber(tr, line, lines, trupps)
     // whoever else claims this number or this hose lets go of it (below) — so their cards are
     // in the step too
-    const claims = (t: Trupp) => t.id !== truppId && ((no != null && t.lineNo === no) || (!!t.lineId && t.lineId === lineId)) && !isOutTrupp(t)
+    const claims = (t: Trupp) => t.id !== truppId && ((no != null && t.lineNo === no) || (!!t.lineId && t.lineId === lineId)) && !truppOut(t)
     const said = fillTemplate(az.logLineLinked, { name: truppLogName(tr, 'leader'), n: no != null ? String(no) : '–' })
     // the OTHER hoses this crew is on, as their surfaces hold them — they let go of it (writeLink),
     // and replay has to hear that: a hose on the Karte as a `draw.edit`, one anchored on a sheet as

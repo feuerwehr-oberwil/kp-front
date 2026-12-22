@@ -14,6 +14,7 @@ import { intervalsOf, isPresent } from './attendanceIntervals'
 import { ortOf } from './attendanceOrt'
 import { isAtemschutzTrupp } from './atemschutz'
 import type { AttendanceState, Trupp, TruppKind } from '../types'
+import { truppOut } from './truppPhase'
 
 /** The roles a conflict is checked for. `el` covers leading the Einsatz and reporting to the
  *  ELZ; `fahrer` covers driving / operating a vehicle. */
@@ -130,7 +131,7 @@ export function roleConflictHint(
   // what being in a Trupp or driving a vehicle already says
   if (role === 'presence') return undefined
   const A = appConfig.copy.anwesenheit
-  const inTrupp = trupps.find((t) => t.status !== 'raus'
+  const inTrupp = trupps.find((t) => !truppOut(t)
     && (t.leaderPersonId === personId || (t.memberPersonIds ?? []).includes(personId)))
   if (inTrupp) {
     // ⚠️ «unter AS» only when they actually are (03.09.): a Trupp without Atemschutz (types ·
@@ -166,7 +167,7 @@ export function personStatusHint(
 ): { label: string; tone?: 'warn' | 'muted' | 'info' } | undefined {
   if (!personId) return undefined
   const A = appConfig.copy.anwesenheit
-  const inTrupp = trupps.find((t) => t.status !== 'raus'
+  const inTrupp = trupps.find((t) => !truppOut(t)
     && (t.leaderPersonId === personId || (t.memberPersonIds ?? []).includes(personId)))
   // same rule as roleConflictHint: only a PA Trupp earns «unter AS»
   if (inTrupp) return { label: isAtemschutzTrupp(inTrupp) ? A.statusUnderPa : A.statusInTrupp, tone: 'warn' }

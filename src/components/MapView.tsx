@@ -84,6 +84,7 @@ import { toast } from '../lib/ui'
 import { locateFailedText } from '../lib/permissionPath'
 import { trailingClickGuard } from '../lib/trailingClick'
 import { M_PER_DEG_LAT, mPerDegLng } from '../lib/metresPerDegree'
+import { truppOut } from '../lib/truppPhase'
 
 /** The ink a ghost «Spur» is drawn in — neutral grey, not the Trupp's colour: colour means
  *  IDENTITY on this map (lib/teamColors), and a trail whose marker is gone must not claim that a
@@ -1400,7 +1401,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     .filter((e) => e.kind === 'team' && isVisible(effectiveLayer(e)) && (e.trail?.length ?? 0) >= 2 && !hiddenTrails.has(e.id))
     .map((e) => lineFeat((e.trail ?? []).map((p) => p.coord), {
       color: shownTeamColor(e.color),
-      done: !!e.truppId && !!trupps?.some((t) => t.id === e.truppId && t.status === 'raus'),
+      done: !!e.truppId && !!trupps?.some((t) => t.id === e.truppId && truppOut(t)),
     }))), [entities, isVisible, hiddenTrails, trupps])
   const doneOpacity = Number(themeToken('--done-opacity', '.5')) || 0.5
   // …and the same dashed line for a ghost trail, in the neutral ink: the marker is gone, so the
@@ -2012,7 +2013,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       {nativeDrawingChrome && endpointDrag && !endpointDrag.carry && entities
         .filter((e) => e.kind === 'team' && !!e.truppId && Array.isArray(e.coord) && isVisible(effectiveLayer(e))
           && endpointDrag.candidate?.key !== `object:${e.id}`
-          && (trupps ?? []).some((t) => t.id === e.truppId && !t.removedAt && t.status !== 'raus'))
+          && (trupps ?? []).some((t) => t.id === e.truppId && !t.removedAt && !truppOut(t)))
         .map((e) => (
           <Marker key={`ts${e.id}`} longitude={e.coord[0]} latitude={e.coord[1]} anchor="center" style={{ zIndex: MARKER_Z.tag }}>
             <span className="free-coupling team-socket" style={{ '--line': e.color || 'var(--blue)' } as CSSProperties} />

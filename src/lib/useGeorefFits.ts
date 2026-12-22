@@ -17,7 +17,7 @@ import { georefForPlan, getStationPlanScales, loadStationPlanScales, stationPlan
 import { setGeorefLinkedHandler, useGeorefStorage } from './georefMode'
 import { planPreviewUrl, regionInkBox } from './pdfRaster'
 import { stackGroundFit } from './stackFit'
-import { floorPackOf, packBuildingDoc, PACK_TRIM_MS, sheetFloorsOf, trimmedPackFrame } from './floorPackBinding'
+import { floorPackOf, joinedDrawings, packBuildingDoc, PACK_TRIM_MS, sheetFloorsOf, trimmedPackFrame } from './floorPackBinding'
 import { stackPackBinding } from './buildingPackBinding'
 import { tileAspectOf } from './whiteboard'
 import { fillTemplate } from './format'
@@ -106,8 +106,11 @@ export function useGeorefFits({
   const linkedPlans = useMemo(
     // …plus whether the station APPROVED each fit, which is what lets an approved automatic
     // alignment's Ebenen row read «Verknüpft» instead of «ungemessen» (18.09.2026)
-    () => georefPlans(planDocs, georefForPlan, (p) => planAspect(p, stationScales, planScale[p.id]), incidentBindingApproved),
-    [planDocs, planScale, stationScales],
+    () => georefPlans(
+      planDocs, georefForPlan, (p) => planAspect(p, stationScales, planScale[p.id]), incidentBindingApproved,
+      (p) => joinedDrawings(planBindings, p.imageUrl ?? ''),
+    ),
+    [planDocs, planScale, stationScales, planBindings],
   )
   // …the same fits, keyed for the unified-object bake (the store's writers read this through
   // `getFits` — see the note there). aspect = widthM / scaleMPerU inverts planGroundWidthM.
@@ -192,7 +195,7 @@ export function useGeorefFits({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [building, floorPack, packBinding, canWriteBlob, board.gebaeude?.length])
   const fitsMap = useMemo(() => {
-    const m = new Map<string, PlanFit>(linkedPlans.map((p) => [p.id, { fit: p.fit, aspect: p.widthM / p.fit.scaleMPerU }]))
+    const m = new Map<string, PlanFit>(linkedPlans.map((p) => [p.id, { fit: p.fit, aspect: p.widthM / p.fit.scaleMPerU, ...(p.drawings ? { drawings: p.drawings } : {}) }]))
     if (stackFit && building) m.set(gebaeudeDoc.id, { fit: stackFit, aspect: 1 / tileAspectOf(building), stack: { floors: building.floors } }) // aspect = width / height, like every sheet's
     return m
   }, [linkedPlans, stackFit, building])

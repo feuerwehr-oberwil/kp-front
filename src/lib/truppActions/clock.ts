@@ -3,6 +3,7 @@ import { appConfig } from '../../config/appConfig'
 import { fillTemplate, formatTime } from '../format'
 import { atemschutzDoctrine } from '../deploymentConfig'
 import { alarmBarFor, currentRunStart, earlyEntryCorrection, fmtElapsedWithUnit, isAtemschutzTrupp, notfallFacts, notfallOffered, truppInNotfall, truppLogName } from '../atemschutz'
+import { truppPhase } from '../truppPhase'
 // ⚠️ Every Trupp timestamp below is stamped in the DEPLOYMENT's time, not the device's
 // (lib/serverClock). These are the safety clocks and the legal record: written device-local, a
 // tablet six seconds ahead put contact times into the Rapport that no other device agreed with,
@@ -246,7 +247,7 @@ export function truppClockActions(deps: ClockDeps) {
      * (The guard reads the Trupp as this render sees it, so it also catches the second device
      * once the merge has arrived. Two taps inside ONE frame are still two rows — the repeat
      * folding in the Verlauf is what covers that, see lib/verlauf · repeatRuns.) */
-    if (tr && tr.status === status) return
+    if (tr && truppPhase(tr) === status) return
     if (recorded.get(id) === status) return // …and the same tap twice inside one frame (see `recorded`)
     recorded.set(id, status)
     const now = serverNowIso()

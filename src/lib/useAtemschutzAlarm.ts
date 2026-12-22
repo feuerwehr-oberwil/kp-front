@@ -6,6 +6,7 @@ import { fillTemplate, formatTime } from './format'
 import { atemschutzDoctrine, isDemoMode } from './deploymentConfig'
 import { serverNow } from './serverClock'
 import { alarmRowId, openAlarmLines } from './atemschutzAlarmRows'
+import { truppOut } from './truppPhase'
 import type { TimelineEvent, Trupp, TruppReading } from '../types'
 
 const SILENT: AtemschutzAlarmState = { peak: 0, urgent: null, severities: {} }
@@ -379,7 +380,7 @@ export function useAtemschutzAlarm({
       const { sev, reason, line } = truppAlarm(t, l, intervalMin, graceSec, { alarmBar, alarmBarRueckzug })
       recoverLines(t, sev)
       // a Trupp in a Notfall is never «out» for the alarm, whatever its status says (F1)
-      if ((l.status ?? t.status) === 'raus' && !truppInNotfall(t)) {
+      if (truppOut(t) && !truppInNotfall(t)) {
         // …the Austritt included: a crew standing outside is the strongest answer an alarm can
         // get, and it is the one the record used to swallow (Fabich, 03.09. 06:50).
         closeAlarm(t)
@@ -441,7 +442,7 @@ export function useAtemschutzAlarm({
       if (sev < 2) { closeAlarm(t); owedFor.current.delete(t.id) }
       // the Notfall line (see prevClock): the contact clock as it would stand without the Notfall —
       // an Alarmdruck still answers first and hides «Überfällig», with or without one (owner, 05.12.)
-      const clock = notfall ? truppAlarm({ status: t.status }, l, intervalMin, graceSec, { alarmBar, alarmBarRueckzug }) : { sev, reason }
+      const clock = notfall ? truppAlarm({ status: t.status, exitTime: t.exitTime }, l, intervalMin, graceSec, { alarmBar, alarmBarRueckzug }) : { sev, reason }
       // a setting end held by a replay is void once the contact deadline is overdue again
       if (clock.sev >= 2 && clock.reason === 'contact') heldSetting.current.delete(t.id)
       // it ends when the clock leaves tier 2, or the clock now counts from a LATER contact (an end

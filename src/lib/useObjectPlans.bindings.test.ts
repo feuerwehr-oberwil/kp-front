@@ -128,6 +128,53 @@ describe('object plans bind before field use', () => {
     expect(hook.result.current.effectiveBindings[0]).toMatchObject({ source: 'legacy', georef: knownLegacy })
     hook.unmount()
   })
+  it('…also when its own answer was in and another sheet\'s was still out', async () => {
+    legacy.mockReturnValue(knownLegacy)
+    near.mockResolvedValue([{ ...object, plans: [object.plans[0], { ...object.plans[0], id: 'plan:house:modul6', module: 'modul6', title: 'Modul 6' }] }])
+    const floors = [{ page: 0, index: 0, name: 'EG' }]
+    const approved = { alignments: [{ id: 9, page: 0, aspect: 1.6, approved_at: '2026-09-08', pairs: [] }], floors, page_count: 1 }
+    let late = (_: unknown) => {}
+    metadata.mockImplementation((id: string) => (id === 'plan:house:modul2' ? Promise.resolve(approved) : new Promise((r) => { late = r })))
+    const hook = renderHook(({ legacyPlanIds }) => useObjectPlans('incident', center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds }), { initialProps: { legacyPlanIds: new Set<string>() } })
+    await waitFor(() => expect(metadata).toHaveBeenCalledWith('plan:house:modul6', 4))
+    hook.rerender({ legacyPlanIds: new Set(['modul2']) })
+    late(approved)
+    await waitFor(() => expect(onBind).toHaveBeenCalled())
+    const [m2, m6] = ['modul2', 'modul6'].map((id) => hook.result.current.effectiveBindings.find((b) => b.planId === id))
+    expect(m2).toMatchObject({ source: 'legacy', georef: knownLegacy, floors })
+    expect(m2).not.toHaveProperty('pageCount')
+    expect(m6).toMatchObject({ source: 'approved', pageCount: 1 })
+    hook.unmount()
+  })
+})
+
+// A one-page floor pack bakes its symbols through its storey drawings (floorPackBinding ·
+// joinedDrawings), and only the revision's page count says that it has one page.
+describe('the page count of a floor pack', () => {
+  const floors = [{ page: 0, index: 0, name: 'EG' }, { page: 0, index: 1, name: '1. OG' }]
+  const approval = { id: 1, page: 0, aspect: 1.6, approved_at: '2026-12-01', pairs: knownLegacy.pairs }
+
+  it('is frozen with the floors when the sheet binds', async () => {
+    metadata.mockResolvedValue({ alignments: [approval], floors, page_count: 1 })
+    const legacyPlanIds = new Set<string>()
+    const hook = renderHook(() => useObjectPlans('incident', center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds }))
+    await waitFor(() => expect(onBind).toHaveBeenCalled())
+    expect(onBind.mock.calls[0][0][0]).toMatchObject({ planId: 'modul2', floors, pageCount: 1 })
+    hook.unmount()
+  })
+
+  it('stays away from a sheet that was bound before the station published its floors', async () => {
+    metadata.mockResolvedValue({ alignments: [approval], floors, page_count: 1 })
+    const bindings = [inheritPlanBinding({
+      id: 'object:house:plan:modul2', objectId: 'house', planId: 'modul2', datasetId: 'plan:house:modul2', planVersion: 4, title: 'Modul 2',
+    }, approval, null, false)]
+    const legacyPlanIds = new Set<string>()
+    const hook = renderHook(() => useObjectPlans('incident', center, noop, undefined, noop, { bindings, onBind, legacyPlanIds }))
+    await waitFor(() => expect(onBind).toHaveBeenCalled())
+    expect(onBind.mock.calls[0][0][0]).toMatchObject({ planId: 'modul2', floors })
+    expect(onBind.mock.calls[0][0][0]).not.toHaveProperty('pageCount')
+    hook.unmount()
+  })
 })
 
 describe('a module the catalogue hides behind the Gebäude', () => {
