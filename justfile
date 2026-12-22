@@ -330,7 +330,9 @@ ci-backend:
 # Backend checks against the database in DATABASE_URL: ruff, mypy, audits, migration drift, pytest.
 [group('Quality')]
 ci-backend-checks: ci-backend-static _schema
-    cd backend && uv run --with pip-audit pip-audit
+    # GHSA-rr9w-vmjp-9cg9 (Pillow, medium, no fixed version on 2026-12-22): ImageMath divide/modulo can
+    # crash the process; nothing here or in a dependency calls ImageMath. Lapses on 2027-02-01.
+    cd backend && uv run --with pip-audit pip-audit $([ "$(date +%Y%m%d)" -lt 20270201 ] && echo --ignore-vuln GHSA-rr9w-vmjp-9cg9)
     python3 scripts/check_licenses.py backend
     cd backend && uv run pytest -q -n 4 --durations=15
 
