@@ -1279,6 +1279,7 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
 /* «Rückzug» (31.10.2026, owner: a filled pill in the head, just with an icon): a filled amber
    circle after the name. `flex: none` — the name ellipsises first, the badge is never squeezed out. */
 .rueckzugBadge { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 26px; height: 26px;
+  margin-block: -4px; /* it overhangs the 19px name line: at its full height it pushed every tile of the card down under the finger that had just pressed «Rückzug» */
   border-radius: var(--r-pill); background: var(--amber); color: var(--on-amber); }
 .rueckzugBadge :global(.i) { width: 15px; height: 15px; }
 

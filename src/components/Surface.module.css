@@ -92,7 +92,7 @@
    handed-over Tafel's kicker row, the focus board's title door) and restates only what differs, as
    a phone restates its quiet line's size. */
 :where(.headTitles) :where(h1, h2) { margin: 0; font: var(--head-title); color: var(--ink); }
-:where(.headTitles) :where(p) { margin: var(--head-sub-gap) 0 0; font-size: var(--head-sub); color: var(--ink-dim); }
+:where(.headTitles) :where(p) { margin: var(--head-sub-gap) 0 0; font-size: var(--head-sub); font-variant-numeric: tabular-nums; color: var(--ink-dim); }
 /* the quiet line: 16px tall */
 :where(.headTitles) > :where(p, span) { line-height: 16px; }
 /* ROW 1 · ONE centre line for the title and the tiles (hill climb r23, Opus 2, 05.11.2026). The

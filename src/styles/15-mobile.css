@@ -549,7 +549,10 @@
   /* the Atemschutz chip is the last thing in the bar, so its own trailing margin is what tips it
      over the edge on a 390px phone — and the name floor that keeps it readable on a tablet is
      wider than a phone can spare. Both give here; the countdown still never truncates. */
-  .tb-az { margin-right: 0; }
+  /* …and it stands FIRST here (22.12.2026): this bar is as wide as the screen and its actions end on
+     its right edge, so a chip that came last pushed ↶ and «Verlauf» 76px to the left – under the
+     thumb that was on its way to them. The Einsatz pill gives the room instead. */
+  .tb-az { margin-right: 0; order: -1; }
   .tb-az-name { min-width: 3.5rem; }
   /* tighten the right cluster (wind · locate/fit · Verlauf) so it reads as one group —
      the vertical separators are dropped entirely: on a bar this narrow they read as
@@ -809,18 +812,6 @@
   .jr-pinned-row .jr-when { width: 40px; }
   .jr-pinned-row .jr-pin-tick { width: 24px; }
   .jr-pinned-row button.jr-pin-tick { width: var(--tap); margin-inline: -10px; }
-
-  /* The suggestion row keeps its space even when it has nothing to suggest. The composer is
-     bottom-anchored here, so a row that comes and goes between the field and the chips moves
-     the FIELD — and matches come and go on nearly every keystroke, which is what made typing
-     with a photo attached feel like the text was hopping under the caret. One reserved row
-     (its own height, no border, no fill) costs nothing and holds the field still.
-     ⚠️ QUALIFIED with .journal-composer, and that is the whole rule. As a bare
-     `.jc-phrases.is-empty` it tied with the `display: none` in 18-audio.css — which is imported
-     AFTER this file, so the later one won and this row has never been reserved on a phone. The
-     hop it was written to stop was still there, silently, and no amount of reading either rule
-     showed it: only the load order in app.css does. */
-  .journal-composer .jc-phrases.is-empty { display: block; min-height: 44px; }
 
   /* journal composer → full-width bottom sheet that lifts above the keyboard (the inline
      marginBottom = keyboard height keeps the actions + send reachable).
@@ -1122,7 +1113,9 @@
      bottom chrome, on whichever page shows one. `:has`, like every other lane state here, because
      the host is a root sibling of `.app`. Inside this media query a rendered strip is always
      shown (13-incident.css turns it on here), so the element itself is the whole condition. */
-  :root:has(.app .rp-tabs) { --rp-tabs-safe: calc(var(--tap) + 2 * 3px + 2 * var(--bar-pad) + 2px + 6px); }
+  /* …and the Rapport's lane is there from the first frame, before its page has loaded: the FAB
+     dropped onto the nav bar and climbed back up when the strip arrived (22.12.2026) */
+  :root:has(.app:is(.mode-rapport, :has(.rp-tabs))) { --rp-tabs-safe: calc(var(--tap) + 2 * 3px + 2 * var(--bar-pad) + 2px + 6px); }
   /* ── THE floating row (26.09.2026) ── the one line just above the bars where the phone's small
      floating pieces stand: the plan's chips (09-whiteboard · .wb-botleft) and the Eintrag FAB. They stood at three heights of their own (6px,
      14px and 14px above the tool bar) in three looks; now they are ONE family (01-tokens ·
