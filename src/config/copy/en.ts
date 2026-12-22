@@ -21,7 +21,6 @@
 
 import type { Copy, Localizable } from './index'
 import { shellCopy } from './en/shell'
-import { helpCopy } from './en/help'
 import { symbolsCopy } from './en/symbols'
 import { commonCopy } from './en/common'
 import { mapCopy } from './en/map'
@@ -45,7 +44,6 @@ import { karteCopy } from './en/karte'
 
 export const en: Localizable<Copy> = {
   ...shellCopy,
-  ...helpCopy,
   ...symbolsCopy,
   ...commonCopy,
   ...mapCopy,

@@ -4,6 +4,7 @@ import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { initServiceWorker } from './lib/swUpdate'
 import { initInstallPrompt } from './lib/installPrompt'
+import { installStylesheetRetry } from './lib/lazyStyles'
 import { installGlobalErrorReporting } from './lib/reportError'
 // maplibre's stylesheet BEFORE app.css, as it was when App was a static import: app.css overrides
 // `.maplibregl-*` at equal specificity, and a lazy chunk's CSS would otherwise land after it.
@@ -39,6 +40,9 @@ installPressRelease()
 // Report uncaught errors (outside the render tree) to the server log so a field crash on a
 // solo operator's tablet isn't invisible. The ErrorBoundary reports render throws separately.
 installGlobalErrorReporting()
+
+// before the first lazy import: a view's stylesheet that did not load asks again by itself
+installStylesheetRetry()
 
 // Night ergonomics: resolve the colour scheme before first paint so the app never
 // flashes the wrong chrome. Default 'auto' tracks daylight (brigade region at boot,

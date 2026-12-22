@@ -5,6 +5,7 @@ import { matchesQuery, searchQuery } from '../lib/search'
 import { Overlay } from '../lib/overlays'
 import { scrollBehavior } from '../lib/reducedMotion'
 import { appConfig } from '../config/appConfig'
+import { getHelpText } from '../config/copy/help'
 import { fillTemplate, fmtDuration } from '../lib/format'
 import { atemschutzDoctrine, getDeploymentConfig } from '../lib/deploymentConfig'
 import { DEFAULT_HOURS_ROUNDING } from '../lib/attendanceHours'
@@ -16,8 +17,9 @@ import { clipsBase, clipsHref, helpClip } from '../lib/lernen'
 // In-app capabilities/help overlay reached from the incident menu ("Funktionen &
 // Hilfe"). One scrollable column of feature sections with a sticky TOC + scroll-spy
 // (lib/scrollSpy: the TOC follows the reading position both ways and keeps its entry in view).
-// Content is authored as data in appConfig.copy.help.sections (no markdown dependency)
-// so it bundles offline; inline markup is **bold** + [[key]] keyboard chips.
+// Content is authored as data in config/copy/<locale>/help.ts · sections (no markdown dependency);
+// inline markup is **bold** + [[key]] keyboard chips. ⚠️ Mount it through workspace/HelpSheet: the
+// overlay and its text are a lazy chunk (precached, so it opens offline).
 // Under a section's title: the link to its clip on the Lern-Clips site (lib/lernen) – none when
 // the section has no clip or the station switched the links off.
 
@@ -97,7 +99,7 @@ function renderInline(text: string, q = ''): ReactNode[] {
 // Everything in a section that a search should be able to hit: its heading plus every block's
 // text, with the inline markup stripped — searching «Ebenen» has to match «**Ebenen**», and a
 // keyboard chip's [[Esc]] has to match «esc».
-type HelpSection = (typeof appConfig.copy.help.sections)[number]
+type HelpSection = ReturnType<typeof getHelpText>['sections'][number]
 function sectionHaystack(s: HelpSection, intro: string): string {
   const parts: string[] = [s.title]
   for (const b of s.blocks) {
@@ -109,7 +111,7 @@ function sectionHaystack(s: HelpSection, intro: string): string {
 }
 
 export function HelpOverlay({ onClose }: { onClose: () => void }) {
-  const C = appConfig.copy.help
+  const C = getHelpText()
   const phone = useIsPhone()
   // a finger and nothing else = no keyboard to speak of. ⚠️ Two plain queries rather than one
   // with a nested `not (…)`, which older WebKit does not parse; and where there is no matchMedia
@@ -122,7 +124,7 @@ export function HelpOverlay({ onClose }: { onClose: () => void }) {
       .filter((sec) => helpShows(sec.only, d))
       .map((sec) => ({ ...sec, blocks: sec.blocks.filter((b) => b.kind === 'intro' || helpShows(b.only, d)) }))
   }, [C.sections, phone, coarse, anyFine])
-  const intro = getDeploymentConfig().identity?.helpIntro ?? C.introFallback
+  const intro = getDeploymentConfig().identity?.helpIntro ?? appConfig.copy.help.introFallback
   const clips = clipsBase()
   const [query, setQuery] = useState('')
   // The help is long and gets opened WITH a question, not to be read. The filter narrows the
