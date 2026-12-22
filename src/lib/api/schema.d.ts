@@ -2718,8 +2718,7 @@ export interface paths {
         /**
          * Prune Inventory
          * @description Delete every ``inventory:*`` dataset (tool lists and vehicle photos) whose id is NOT in
-         *     ``keep`` – how /admin › Fahrzeugfotos removes a vehicle or a photo. Same shape as the
-         *     checklists' prune.
+         *     ``keep`` – how /admin › Fahrzeugfotos deletes a vehicle. Same shape as the checklists' prune.
          */
         post: operations["prune_inventory_api_reference_inventory_prune_post"];
         delete?: never;

@@ -9,14 +9,14 @@ import type { InventoryPlace, VehicleInventory } from '../lib/inventory'
 export interface ParsedVehicle { title: string; places: InventoryPlace[] }
 
 /** What an import does to one vehicle's list, by name. */
-export interface ImportChange { added: string[]; removed: string[]; /** tools whose spot on the photo goes with them */ spotsLost: string[]; framesLost: string[] }
+export interface ImportChange { added: string[]; removed: string[]; /** tools whose count is another one */ recounted: string[]; /** tools whose spot on the photo goes with them */ spotsLost: string[]; framesLost: string[] }
 
-/** The third part of a dataset id: «Ölwehranhänger» → `oelwehranhaenger`. */
+/** The third part of a dataset id: «Löschanhänger» → `loeschanhaenger`. */
 export const inventorySlug = (name: string): string =>
   fold(name).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '')
 
 /** Which vehicle a sheet is about: one of the station's own when its name stands in the title
- *  («TraWa mit Modulen» → TraWa), else the title itself. */
+ *  («RW mit Modulen» → RW), else the title itself. */
 export function vehicleOfSheet(title: string, fleet: readonly { id: string; label: string }[]): { id: string; label: string } {
   const words = ` ${fold(title).replace(/[^a-z0-9]+/g, ' ')} `
   const own = fleet.find((v) => words.includes(` ${fold(v.label).replace(/[^a-z0-9]+/g, ' ')} `))
@@ -31,7 +31,7 @@ const byName = <T extends { label: string }>(list: readonly T[]) => {
 }
 
 export function mergeImport(stored: VehicleInventory | undefined, sheet: ParsedVehicle, vehicle: { id: string; label: string }): { doc: VehicleInventory; change: ImportChange } {
-  const change: ImportChange = { added: [], removed: [], spotsLost: [], framesLost: [] }
+  const change: ImportChange = { added: [], removed: [], recounted: [], spotsLost: [], framesLost: [] }
   const places = byName(stored?.places ?? [])
   const next = sheet.places.map((p): InventoryPlace => {
     const old = places.take(p.label)
@@ -39,6 +39,7 @@ export function mergeImport(stored: VehicleInventory | undefined, sheet: ParsedV
     const merged = p.items.map((i) => {
       const was = items.take(i.label)
       if (!was) change.added.push(i.label)
+      else if ((was.qty ?? '') !== (i.qty ?? '')) change.recounted.push(i.label)
       return was?.at ? { label: i.label, qty: i.qty, at: was.at } : { label: i.label, qty: i.qty }
     })
     for (const gone of items.rest()) { change.removed.push(gone.label); if (gone.at) change.spotsLost.push(gone.label) }

@@ -1,11 +1,12 @@
 """«Geräte» (22.12.2026): the tool lists of the vehicles and their photos.
 
 The list is read from the station's own Excel and never edited in the app; the photos, the frames
-and the spots are the app's. Both ride the reference registry (`inventory:<vehicle>[:<side>]`).
+and the spots are the app's. Both ride the reference registry (`inventory:<vehicle>[:<photo>]`).
 """
 
 import io
 import json
+import zipfile
 
 import pytest
 from openpyxl import Workbook
@@ -85,6 +86,17 @@ def test_a_file_without_a_list_says_what_is_missing():
         parse_inventory_workbook(_xlsx({"Tabelle1": [["a", "b"], [1, 2]]}))
     with pytest.raises(WorkbookFileError, match="Excel"):
         parse_inventory_workbook(b"PK not a workbook")
+
+
+def test_a_damaged_sheet_is_a_sentence_too():
+    good = _xlsx({"Rüstwagen": [HEAD, ["Heck", 1, "Seil"]]})
+    bad = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(good)) as src, zipfile.ZipFile(bad, "w") as out:
+        for name in src.namelist():
+            body = src.read(name)
+            out.writestr(name, body[: len(body) // 2] if name.endswith("sheet1.xml") else body)
+    with pytest.raises(WorkbookFileError, match="Excel"):
+        parse_inventory_workbook(bad.getvalue())
 
 
 @pytest.mark.parametrize(

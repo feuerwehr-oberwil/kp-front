@@ -1,20 +1,22 @@
 /* «Geräte»: the vehicle photos and what stands on them (VehiclePhoto), the hits and the sheet.
    The mark is one yellow with a dark edge, day and night: it lies on a photo of a red vehicle,
    not on the app's own ground. */
-.photo, .mini { --mark: #ffd60a; --mark-edge: #141a24; background: var(--mark-edge); }
+.pair, .mini { --mark: #ffd60a; --mark-edge: #141a24; background: var(--mark-edge); }
 
-.photo { position: relative; overflow: hidden; }
+.photo { position: relative; overflow: hidden; width: min(100%, 50vh * var(--shape)); aspect-ratio: var(--shape); margin-inline: auto; }
 .photo img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; max-width: none; }
 .photo svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.photo + .photo { border-top: 3px solid #ffd60a; }
+/* a shadow, not a border: a border would take its width from the picture and not from the drawing */
+.photo + .photo { box-shadow: 0 -3px 0 var(--mark); }
 .dim { fill: var(--mark-edge); fill-opacity: .45; }
 .beam { fill: var(--mark); fill-opacity: .16; }
 .edge { fill: none; stroke: var(--mark-edge); }
 .line { fill: none; stroke: var(--mark); }
 .arrow { fill: var(--mark); stroke: var(--mark-edge); stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
 
-.mini { position: relative; display: block; flex: none; width: 88px; height: 44px; overflow: hidden; border-radius: var(--r-xs); }
-.mini img { width: 100%; height: 100%; object-fit: cover; display: block; filter: brightness(.62); }
+.mini { display: grid; place-content: center; flex: none; width: 88px; height: 44px; overflow: hidden; border-radius: var(--r-xs); }
+.mini > span { position: relative; width: min(88px, 44px * var(--shape)); aspect-ratio: var(--shape); }
+.mini img { width: 100%; height: 100%; display: block; filter: brightness(.62); }
 .mini i { position: absolute; background: var(--mark); border-radius: 2px; box-shadow: 0 0 0 1px var(--mark-edge); }
 
 /* no photo (yet): the same place, hatched, with what is missing in words */
@@ -22,17 +24,18 @@
   color: var(--ink-dim); font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); text-align: center;
   background: repeating-linear-gradient(135deg, var(--ink-5) 0 9px, transparent 9px 18px); }
 .none:not(.mini) :global(.i) { width: 28px; height: 28px; }
-.none.mini { display: grid; min-height: 0; padding: 0; background: repeating-linear-gradient(135deg, var(--ink-5) 0 6px, transparent 6px 12px); color: var(--ink-faint); }
+.none.mini { min-height: 0; padding: 0; background: repeating-linear-gradient(135deg, var(--ink-5) 0 6px, transparent 6px 12px); color: var(--ink-faint); }
 
-/* the photos run to the sheet's edge and head it; the title follows */
-.sheet :global(.ip-body) { padding-top: 0; }
+/* the photos run to the sheet's edge, so no lane is kept free for a scroll bar beside them
+   (02-base.css keeps one on every other sheet) */
+.sheet :global(.ip-body) { padding-top: 0; scrollbar-gutter: auto; }
 .photos { flex: none; margin: 0 -24px var(--sp-2); }
 .toBeside { display: none; }
 /* a tablet has the width and not the height: side by side, both as tall as each other */
 @media (min-width: 900px) {
-  .photos { display: flex; }
-  .photos > .photo { flex: 2 1 0; }
-  .photos > .photo + .photo { flex-grow: 1.3333; border-top: 0; border-left: 3px solid #ffd60a; }
+  .pair { display: flex; align-items: flex-start; }
+  .pair > .photo { flex: var(--shape) 1 0; width: auto; }
+  .pair > .photo + .photo { box-shadow: -3px 0 0 var(--mark); }
   .toBelow { display: none; }
   .toBeside { display: inline; }
   .toBeside .beam { fill-opacity: .08; }

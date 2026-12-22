@@ -2423,7 +2423,8 @@ tool. A station that has loaded nothing sees neither. It is set up on `/admin` â
    name of a fleet vehicle belongs to it; a trailer the fleet does not know gets its own list. The
    page shows per vehicle what is new and what falls away, and saves only the ticked sheets.
 2. **One photo per vehicle side**, the whole vehicle in the picture with its shutters open. It is
-   stored with at most 2560 px on the long edge.
+   stored with at most 2560 px on the long edge, under an id of its own: a new picture of the same
+   side never overwrites the old one, which stays stored until its vehicle is deleted.
 3. **A frame per compartment**, dragged on the photo. **A point per tool** where it helps: the
    arrow needs one, and without it the search shows the whole compartment.
 
@@ -2432,8 +2433,9 @@ are the app's own; the next import carries them over by the names of compartment
 renamed compartment has to be framed again (the preview says so).
 
 Stored as reference datasets, like the checklists: `inventory:<vehicle>` (a `vehicle-inventory/1`
-document, `backend/app/services/vehicle_inventory.py`) and `inventory:<vehicle>:<side>` (a photo).
-Every device keeps lists and photos for offline (`src/lib/inventory.ts`).
+document, `backend/app/services/vehicle_inventory.py`) and `inventory:<vehicle>:<photo>` (a photo).
+Every device with a login keeps lists and photos for offline (`src/lib/inventory.ts`); an
+Einsatz-Link may read neither.
 
 ## 10. Out of scope for this doc
 - **Device preferences** and **per-incident settings** (`IncidentSettings`) â€“ neither is part of

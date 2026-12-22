@@ -2,6 +2,8 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { apiGet } from './api'
 import { listReference, referenceUrl } from './api/reference'
 import { idbGet, readThrough } from './idb'
+import { whenIdle } from './idle'
+import { onLinkPage } from './linkMode'
 import { fold, matchesQuery, searchQuery } from './search'
 import { warmImages } from './warmImages'
 
@@ -11,7 +13,7 @@ import { warmImages } from './warmImages'
  * arrow at the tool. Found from the search on Material and from «Geräte» in the menu.
  *
  * One document per vehicle, distributed like the checklists: the reference dataset
- * `inventory:<vehicle>`, its photos as `inventory:<vehicle>:<side>`; read through IndexedDB, the
+ * `inventory:<vehicle>`, its photos as `inventory:<vehicle>:<photo>`; read through IndexedDB, the
  * photos kept by the service worker. The list comes from the station's Excel, the frames and
  * spots from /admin › Fahrzeugfotos (admin/VehiclePhotosView; the contract:
  * backend/app/services/vehicle_inventory.py).
@@ -24,6 +26,7 @@ export type Frame = [number, number, number, number]
 
 export interface InventoryItem { label: string; qty?: string; at?: Spot | null }
 export interface InventoryPlace { label: string; side?: string | null; frame?: Frame | null; items: InventoryItem[] }
+/** one photo of the vehicle; `id` is the photo's own – a new picture of the side gets a new one */
 export interface InventorySide { id: string; label: string; w: number; h: number }
 export interface VehicleInventory {
   schema: 'vehicle-inventory/1'
@@ -32,61 +35,58 @@ export interface VehicleInventory {
   sides: InventorySide[]
   places: InventoryPlace[]
 }
-/** …as the field app holds it: each photo with its address, which carries the version */
-export interface LoadedInventory extends Omit<VehicleInventory, 'sides'> { sides: (InventorySide & { url: string })[] }
 
 const PREFIX = 'inventory:'
 const CACHE_KEY = 'kp-front-inventory'
 
-/** `inventory:pio` is a list, `inventory:pio:links` one of its photos. */
-export const isInventoryList = (id: string): boolean => id.startsWith(PREFIX) && !id.slice(PREFIX.length).includes(':')
+/** `inventory:pio` is a list, `inventory:pio:<photo>` one of its photos. */
+const isInventoryList = (id: string): boolean => id.startsWith(PREFIX) && !id.slice(PREFIX.length).includes(':')
 
-export const isInventory = (v: unknown): v is VehicleInventory => {
+const isInventory = (v: unknown): v is VehicleInventory => {
   const d = v as VehicleInventory | null
   return !!d && typeof d === 'object' && d.schema === 'vehicle-inventory/1' && Array.isArray(d.sides) && Array.isArray(d.places)
 }
-const isLoaded = (v: unknown): v is LoadedInventory[] => Array.isArray(v) && v.every(isInventory)
+const areLists = (v: unknown): v is VehicleInventory[] => Array.isArray(v) && v.every(isInventory)
 
-/** Every vehicle's list. NEVER throws: offline the last set answers, on a station without lists
+/** The address of one photo. It is stored once and never written over, so an answer is kept for good. */
+export const photoUrl = (vehicle: string, photo: string): string => referenceUrl(`${PREFIX}${vehicle}:${photo}`, 1)
+
+/** Every stored list. Throws when one did not arrive: it must not pass for «this vehicle has none». */
+export async function fetchInventory(): Promise<VehicleInventory[]> {
+  const lists = (await listReference()).filter((d) => isInventoryList(d.id))
+  return Promise.all(lists.map(async (d) => {
+    // the time beside the version: a vehicle that was deleted and read in anew counts from 1 again,
+    // and the browser keeps an answer under its address for a year
+    const doc = await apiGet<unknown>(`${referenceUrl(d.id, d.current_version)}&at=${Date.parse(d.updated_at)}`)
+    if (!isInventory(doc)) throw new Error(`${d.id} is not readable`)
+    return doc
+  }))
+}
+
+/** …for the field app. NEVER throws: offline the last set answers, on a station without lists
  *  nothing does – and then nothing of «Geräte» shows. */
-export async function loadInventory(): Promise<LoadedInventory[]> {
-  const { value } = await readThrough<LoadedInventory[]>(
-    CACHE_KEY,
-    async () => {
-      const list = await listReference()
-      const version = new Map(list.map((d) => [d.id, d.current_version]))
-      // all or nothing, like the board templates: a list that did not arrive must not be cached
-      // as «this vehicle has none»
-      return Promise.all([...version.keys()].filter(isInventoryList).sort().map(async (id) => {
-        const doc = await apiGet<unknown>(referenceUrl(id, version.get(id)))
-        if (!isInventory(doc)) throw new Error(`${id} is not readable`)
-        return {
-          ...doc,
-          sides: doc.sides.filter((s) => version.has(`${id}:${s.id}`))
-            .map((s) => ({ ...s, url: referenceUrl(`${id}:${s.id}`, version.get(`${id}:${s.id}`)) })),
-        }
-      }))
-    },
-    { validate: isLoaded, fallback: () => [], shouldFallback: () => true },
-  )
+export async function loadInventory(): Promise<VehicleInventory[]> {
+  const { value } = await readThrough<VehicleInventory[]>(CACHE_KEY, fetchInventory, { validate: areLists, fallback: () => [], shouldFallback: () => true })
   return value
 }
 
 /** how long a loaded set is handed out before the registry is asked again (as the checklists') */
 const FRESH_MS = 5 * 60_000
-let warm: { at: number; list: Promise<LoadedInventory[]> } | null = null
-let landed: LoadedInventory[] = []
+let warm: { at: number; list: Promise<VehicleInventory[]> } | null = null
+let landed: VehicleInventory[] = []
 const readers = new Set<() => void>()
-const publish = (list: LoadedInventory[]) => { landed = list; for (const tell of readers) tell() }
+const publish = (list: VehicleInventory[]) => { landed = list; for (const tell of readers) tell() }
 
 /** Load the lists, and their photos behind them. The device's own copy answers at once: on a bad
- *  connection the search must not wait for the registry to time out. */
-export function warmInventory(now = Date.now()): Promise<LoadedInventory[]> {
+ *  connection the search must not wait for the registry to time out. An Einsatz-Link may not read
+ *  them (backend auth/incident_link · _LINK_FURNITURE_KINDS), so its page does not ask. */
+export function warmInventory(now = Date.now()): Promise<VehicleInventory[]> {
+  if (onLinkPage()) return Promise.resolve([])
   if (!warm || now - warm.at > FRESH_MS) {
-    if (!landed.length) void idbGet<unknown>(CACHE_KEY).then((own) => { if (!landed.length && isLoaded(own) && own.length) publish(own) })
+    if (!landed.length) void idbGet<unknown>(CACHE_KEY).then((own) => { if (!landed.length && areLists(own) && own.length) publish(own) })
     const list = loadInventory()
     warm = { at: now, list }
-    void list.then((l) => { publish(l); void warmImages(l.flatMap((v) => v.sides.map((s) => s.url))) })
+    void list.then((l) => { publish(l); void warmImages(l.flatMap((v) => v.sides.map((side) => photoUrl(v.id, side.id)))) })
   }
   return warm.list
 }
@@ -94,21 +94,28 @@ export function warmInventory(now = Date.now()): Promise<LoadedInventory[]> {
 export function resetInventory() { warm = null; landed = [] }
 
 /** The lists for a surface: what this device has, then the current ones when they arrive. */
-export function useInventory(): LoadedInventory[] {
+export function useInventory(): VehicleInventory[] {
   useEffect(() => { void warmInventory() }, [])
   return useSyncExternalStore((tell) => { readers.add(tell); return () => { readers.delete(tell) } }, () => landed)
 }
 
-/** The photo a compartment is framed on – null while it has none. */
-export function placePhoto(vehicle: LoadedInventory, place: InventoryPlace): { side: LoadedInventory['sides'][number]; frame: Frame } | null {
+/** Lists and photos on the device before the first search, once the surface is at rest. */
+export function useInventoryWarmUp(signedIn: boolean) {
+  useEffect(() => (signedIn ? whenIdle(() => { void warmInventory() }) : undefined), [signedIn])
+}
+
+/** a compartment's picture: the photo it is framed on, and the frame */
+export interface PlacePhoto { url: string; side: InventorySide; frame: Frame }
+/** …null while it has none. */
+export function placePhoto(vehicle: VehicleInventory, place: InventoryPlace): PlacePhoto | null {
   const side = place.frame && vehicle.sides.find((s) => s.id === place.side)
-  return side && place.frame ? { side, frame: place.frame } : null
+  return side && place.frame ? { url: photoUrl(vehicle.id, side.id), side, frame: place.frame } : null
 }
 
 // ── finding a tool ───────────────────────────────────────────────────────────────
 
 export interface ToolHit {
-  vehicle: LoadedInventory
+  vehicle: VehicleInventory
   place: InventoryPlace
   item: InventoryItem
   /** what the search found: the tool itself, also when the list only names the box it lies in */
@@ -131,7 +138,7 @@ function named(label: string, term: string): Pick<ToolHit, 'name' | 'box'> {
 
 /** Every tool the query finds, the best first: a word that BEGINS with it before one that only
  *  contains it («zieh» → Ziehfix, then Schraubenzieher), one with a photo before one without. */
-export function findTools(list: readonly LoadedInventory[], raw: string): ToolHit[] {
+export function findTools(list: readonly VehicleInventory[], raw: string): ToolHit[] {
   const q = searchQuery(raw)
   if (!q || q.term.length < 2) return []
   const hits: (ToolHit & { rank: number })[] = []
@@ -167,7 +174,3 @@ export function closeUp(side: Pick<InventorySide, 'w' | 'h'>, frame: Frame, at: 
   const y = Math.min(Math.max(cy - h / 2, 0), side.h - h)
   return [x / side.w, y / side.h, w / side.w, h / side.h]
 }
-
-/** Is an enlarged picture worth its space? A tool's spot always; a compartment only when it is
- *  open to look into – a closed roof box is a thin strip, larger it shows no more. */
-export const worthCloseUp = (frame: Frame, at?: Spot | null): boolean => !!at || frame[3] > 0.14

@@ -9111,7 +9111,7 @@
           "reference"
         ],
         "summary": "Prune Inventory",
-        "description": "Delete every ``inventory:*`` dataset (tool lists and vehicle photos) whose id is NOT in\n``keep`` – how /admin › Fahrzeugfotos removes a vehicle or a photo. Same shape as the\nchecklists' prune.",
+        "description": "Delete every ``inventory:*`` dataset (tool lists and vehicle photos) whose id is NOT in\n``keep`` – how /admin › Fahrzeugfotos deletes a vehicle. Same shape as the checklists' prune.",
         "operationId": "prune_inventory_api_reference_inventory_prune_post",
         "parameters": [
           {

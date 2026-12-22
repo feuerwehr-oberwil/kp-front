@@ -3,8 +3,9 @@
 The «Geräte» search answers «where is the …?» with a photo of the whole vehicle side: the
 compartment framed, below it the same photo enlarged with an arrow at the tool. The data travels
 like the checklists: one JSON document per vehicle as the reference dataset ``inventory:<vehicle>``,
-its photos as ``inventory:<vehicle>:<side>`` (one per vehicle side), cached on every device
-(src/lib/inventory). It is written on /admin › Fahrzeugfotos (src/admin/VehiclePhotosView).
+its photos as ``inventory:<vehicle>:<photo>`` (one per vehicle side), cached on every device
+(src/lib/inventory). A photo is stored once under an id of its own and never written over: a new
+picture of the same side gets a new id, so a list always shows the picture its frames were drawn on. It is written on /admin › Fahrzeugfotos (src/admin/VehiclePhotosView).
 
 Two halves, two owners:
 
@@ -29,9 +30,11 @@ from .station_workbook import WorkbookFileError, _check_archive
 
 SCHEMA_ID = "vehicle-inventory/1"
 _MAX_ROWS = 5_000
+#: a format set on a whole row makes Excel report 16,384 columns
+_MAX_COLUMNS = 40
 _MAX_PLACES, _MAX_ITEMS = 200, 500
 
-#: vehicle and side ids: the second and third segment of the dataset id
+#: vehicle and photo ids: the second and third segment of the dataset id
 Ident = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]*$", max_length=40)]
 #: a position on the photo, as a share of its width or height
 Share = Annotated[float, Field(ge=0, le=1)]
@@ -68,6 +71,7 @@ class InventoryPlace(_Strict):
 
 
 class InventorySide(_Strict):
+    #: the photo's own id
     id: Ident
     label: str = Field(min_length=1, max_length=40)
     #: the photo's size in pixels: the app lays the picture out before the photo has loaded
@@ -76,7 +80,7 @@ class InventorySide(_Strict):
 
 
 class VehicleInventory(_Strict):
-    schema_id: Literal["vehicle-inventory/1"] = Field(alias="schema")
+    schema_: Literal["vehicle-inventory/1"] = Field(alias="schema")
     id: Ident
     label: str = Field(min_length=1, max_length=60)
     sides: list[InventorySide] = Field(max_length=20)
@@ -86,7 +90,7 @@ class VehicleInventory(_Strict):
     def _sides_exist(self) -> VehicleInventory:
         ids = [s.id for s in self.sides]
         if len(set(ids)) != len(ids):
-            raise ValueError("eine Fahrzeugseite kommt zweimal vor")
+            raise ValueError("ein Foto kommt zweimal vor")
         for p in self.places:
             if p.side is not None and p.side not in ids:
                 raise ValueError(f"das Fach «{p.label}» verweist auf ein Foto, das es nicht gibt")
@@ -146,7 +150,7 @@ def _read_sheet(ws: Any) -> list[ParsedPlace]:
     places: dict[str, ParsedPlace] = {}
     columns: tuple[int, int, int] | None = None
     current: ParsedPlace | None = None
-    for n, raw in enumerate(ws.iter_rows(values_only=True)):
+    for n, raw in enumerate(ws.iter_rows(max_col=_MAX_COLUMNS, values_only=True)):
         if n >= _MAX_ROWS:
             raise WorkbookFileError(f"Das Blatt «{ws.title}» hat mehr als {_MAX_ROWS} Zeilen.")
         cells = [_text(v) for v in raw]
@@ -181,15 +185,16 @@ def parse_inventory_workbook(data: bytes) -> list[ParsedVehicle]:
     that is stored. Sheets without such a header row are left out.
     """
     _check_archive(data)
-    unreadable = "Die Datei konnte nicht als Excel-Arbeitsmappe geöffnet werden."
     try:
         wb = load_workbook(BytesIO(data), data_only=True, read_only=True)
+        try:  # a sheet is only parsed while it is read
+            vehicles = [ParsedVehicle(title=ws.title.strip(), places=_read_sheet(ws)) for ws in wb.worksheets]
+        finally:
+            wb.close()
+    except WorkbookFileError:
+        raise
     except Exception as exc:  # openpyxl raises a zoo; the operator gets one sentence
-        raise WorkbookFileError(unreadable) from exc
-    try:
-        vehicles = [ParsedVehicle(title=ws.title.strip(), places=_read_sheet(ws)) for ws in wb.worksheets]
-    finally:
-        wb.close()
+        raise WorkbookFileError("Die Datei konnte nicht als Excel-Arbeitsmappe geöffnet werden.") from exc
     vehicles = [v for v in vehicles if v.places]
     if not vehicles:
         raise WorkbookFileError(

@@ -31,7 +31,7 @@ import { usePageHeadFit } from '../lib/pageHeadFit'
 import c from './SurfaceControls.module.css'
 import { FilterStrip } from './FilterStrip'
 import { ToolHits } from './inventory/ToolHits'
-import { findTools, useInventory, type LoadedInventory } from '../lib/inventory'
+import { findTools, useInventory, type VehicleInventory } from '../lib/inventory'
 
 /** (the draft type lives with the Mittel rules, lib/mittel; re-exported for the view's callers) */
 export type { MittelDraft }
@@ -155,7 +155,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
   // everything the vehicles carry, not only what the catalogue records
   const inventory = useInventory()
   const toolHits = useMemo(() => findTools(inventory, q), [inventory, q])
-  const recordTool = (label: string, vehicle: LoadedInventory) => {
+  const recordTool = (label: string, vehicle: VehicleInventory) => {
     const source = sources.find((x) => x.id === vehicle.id || x.label === vehicle.label)
     setComposer({ seed: label, source: source?.label ?? vehicle.label })
   }
@@ -342,7 +342,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
       {/* the search line — the search and its filters, nothing else (pick 2A, 18.11.2026: «+ Anderes
           Material» went up into the head). «ich suche X – X gibt es nicht – also erfasse ich X»
           stays one motion through the create row under the list, which carries the typed name. */}
-      {!empty && (
+      {(!empty || inventory.length > 0) && (
         <div className={c.controls}>
           <SearchField className={c.search} value={q} onChange={setQ} placeholder={M.searchPlaceholder}
             aria-label={M.searchPlaceholder} inputMode="search" />
@@ -434,7 +434,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
         />
       )}
 
-      {empty ? (
+      {empty && !needle ? (
         canEdit ? (
           // the taught action right where the teaching text is (recognition over recall)
           <EmptyState className="empty-fill" icon="box" title={M.emptyTitle} sub={M.emptyHint}

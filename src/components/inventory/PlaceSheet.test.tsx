@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { LoadedInventory } from '../../lib/inventory'
+import type { VehicleInventory } from '../../lib/inventory'
 import PlaceSheet from './PlaceSheet'
 import { ToolHits } from './ToolHits'
 import { findTools } from '../../lib/inventory'
 
-const rw: LoadedInventory = {
+const rw: VehicleInventory = {
   schema: 'vehicle-inventory/1', id: 'rw', label: 'Rüstwagen',
-  sides: [{ id: 'links', label: 'Links', w: 2000, h: 1000, url: '/photo.jpg' }],
+  sides: [{ id: 'links', label: 'Links', w: 2000, h: 1000 }],
   places: [
     { label: 'Rolladen vorne', side: 'links', frame: [0.1, 0.2, 0.2, 0.6], items: [{ label: 'Tauchpumpe', at: [0.2, 0.5] }, { label: 'Kiste mit: Ziehfix / Keile' }] },
     { label: 'Heck', items: [{ label: 'Bolzenschneider' }] },

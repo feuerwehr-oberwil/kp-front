@@ -110,21 +110,21 @@ def _validate_board_template(dataset_id: str, data: bytes) -> None:
         )
 
 
-_INVENTORY_ID = re.compile(r"^inventory:(?P<vehicle>[a-z0-9][a-z0-9-]{0,39})(?::(?P<side>[a-z0-9][a-z0-9-]{0,39}))?$")
+_INVENTORY_ID = re.compile(r"^inventory:(?P<vehicle>[a-z0-9][a-z0-9-]{0,39})(?::(?P<photo>[a-z0-9][a-z0-9-]{0,39}))?$")
 _ALLOWED_PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
 
 def _inventory_role(dataset_id: str) -> str | None:
-    """'list' (`inventory:pio`, a `vehicle-inventory/1` document) vs 'photo' (`inventory:pio:links`,
+    """'list' (`inventory:pio`, a `vehicle-inventory/1` document) vs 'photo' (`inventory:pio:<photo>`,
     one vehicle side); None for every other id. Anything else under `inventory:` is a 422."""
     if not dataset_id.startswith("inventory:"):
         return None
     m = _INVENTORY_ID.match(dataset_id)
     if m is None:
         raise HTTPException(
-            status_code=422, detail=f"Ungültige Kennung {dataset_id!r} – erwartet inventory:<Fahrzeug>[:<Seite>]"
+            status_code=422, detail=f"Ungültige Kennung {dataset_id!r} – erwartet inventory:<Fahrzeug>[:<Foto>]"
         )
-    return "photo" if m["side"] else "list"
+    return "photo" if m["photo"] else "list"
 
 
 def _validate_inventory(dataset_id: str, data: bytes) -> None:
@@ -714,8 +714,7 @@ async def prune_checklists(keep: list[str], _admin: CurrentAdmin, db: AsyncSessi
 @router.post("/inventory/prune")
 async def prune_inventory(keep: list[str], _admin: CurrentAdmin, db: AsyncSession = Depends(get_db)) -> dict:
     """Delete every ``inventory:*`` dataset (tool lists and vehicle photos) whose id is NOT in
-    ``keep`` – how /admin › Fahrzeugfotos removes a vehicle or a photo. Same shape as the
-    checklists' prune."""
+    ``keep`` – how /admin › Fahrzeugfotos deletes a vehicle. Same shape as the checklists' prune."""
     keepset = set(keep)
     rows = (await db.execute(select(ReferenceDataset).where(ReferenceDataset.id.like("inventory:%")))).scalars().all()
     pruned: list[str] = []

@@ -8,7 +8,7 @@ import type { DeploymentConfig } from '../lib/deploymentConfig'
 import type { MittelEntry } from '../types'
 import type { MittelDraft } from './MittelView'
 import { clearAllDrafts } from '../lib/draftKeep'
-import type { LoadedInventory } from '../lib/inventory'
+import type { VehicleInventory } from '../lib/inventory'
 
 // MittelView reads the deployment catalogue through the getDeploymentConfig() singleton — mock
 // just that accessor so each test can put its own catalogue/sources under the component.
@@ -17,7 +17,7 @@ vi.mock('../lib/deploymentConfig', async () => {
   const actual = await vi.importActual<typeof import('../lib/deploymentConfig')>('../lib/deploymentConfig')
   return { ...actual, getDeploymentConfig: () => cfg.current }
 })
-const tools: { current: LoadedInventory[] } = { current: [] }
+const tools: { current: VehicleInventory[] } = { current: [] }
 vi.mock('../lib/inventory', async () => ({ ...(await vi.importActual<typeof import('../lib/inventory')>('../lib/inventory')), useInventory: () => tools.current }))
 const { MittelView } = await import('./MittelView')
 
@@ -422,7 +422,7 @@ describe('«+ Anderes Material» in the head', () => {
 })
 
 describe('«Auf den Fahrzeugen» — the search also says where a tool lies', () => {
-  const tlf: LoadedInventory = {
+  const tlf: VehicleInventory = {
     schema: 'vehicle-inventory/1', id: 'tlf', label: 'TLF', sides: [],
     places: [{ label: 'Heck', items: [{ label: 'Kiste mit: Ziehfix / Keile' }, { label: 'Tauchpumpe klein' }] }],
   }
@@ -438,6 +438,13 @@ describe('«Auf den Fahrzeugen» — the search also says where a tool lies', ()
     search('ziehf')
     expect(screen.getByText('Ziehfix')).toBeTruthy()
     expect(document.querySelector('.no-hits')).toBeNull()
+  })
+  it('can be searched on a station whose own Material list is empty', () => {
+    cfg.current = { mittel: { catalogue: [], sources } }
+    mount()
+    expect(screen.getByText(M.emptyTitle)).toBeTruthy()
+    search('ziehf')
+    expect(screen.getByText('Ziehfix')).toBeTruthy()
   })
   it('records a tool with its vehicle as the source', async () => {
     const onSave = mount()

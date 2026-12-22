@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate } from '../../lib/format'
 import { Icon } from '../../lib/icons'
-import { placePhoto, type InventoryPlace, type LoadedInventory, type ToolHit } from '../../lib/inventory'
+import { placePhoto, type InventoryPlace, type ToolHit, type VehicleInventory } from '../../lib/inventory'
 import { cx } from '../../lib/cx'
 import { ListGroup, ListRow } from '../ListRow'
 import { MiniSide } from './VehiclePhoto'
@@ -15,7 +15,7 @@ const PlaceSheet = lazy(() => import('./PlaceSheet'))
 const MAX = 20
 
 /** The small photo in front of a row – or the hatched blank while the compartment has none. */
-export function PlaceThumb({ vehicle, place }: { vehicle: LoadedInventory; place: InventoryPlace }) {
+export function PlaceThumb({ vehicle, place }: { vehicle: VehicleInventory; place: InventoryPlace }) {
   const photo = placePhoto(vehicle, place)
   return photo ? <MiniSide {...photo} /> : <span className={cx(s.mini, s.none)}><Icon id="photo" /></span>
 }
@@ -26,7 +26,7 @@ export function ToolHits({ hits, label, onRecord }: {
   hits: ToolHit[]
   label: string
   /** «Als Material erfassen» in the sheet; absent where nothing is recorded */
-  onRecord?: (label: string, vehicle: LoadedInventory) => void
+  onRecord?: (label: string, vehicle: VehicleInventory) => void
 }) {
   const I = appConfig.copy.inventory
   const [open, setOpen] = useState<PlaceTarget | null>(null)

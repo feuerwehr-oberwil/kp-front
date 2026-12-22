@@ -2,7 +2,7 @@ import { appConfig } from '../../config/appConfig'
 import { cx } from '../../lib/cx'
 import { fillTemplate } from '../../lib/format'
 import { Icon } from '../../lib/icons'
-import { placePhoto, worthCloseUp, type LoadedInventory } from '../../lib/inventory'
+import { placePhoto, type VehicleInventory } from '../../lib/inventory'
 import { Sheet } from '../../lib/overlays'
 import { Button } from '../Button'
 import { ListCard, ListRow } from '../ListRow'
@@ -21,7 +21,7 @@ export default function PlaceSheet({ target, onPick, onRecord, onClose }: {
   /** a tap on one of the compartment's tools */
   onPick: (t: PlaceTarget) => void
   /** «Als Material erfassen» – only where material is recorded */
-  onRecord?: (label: string, vehicle: LoadedInventory) => void
+  onRecord?: (label: string, vehicle: VehicleInventory) => void
   onClose: () => void
 }) {
   const I = appConfig.copy.inventory
@@ -30,17 +30,16 @@ export default function PlaceSheet({ target, onPick, onRecord, onClose }: {
   const photo = placePhoto(vehicle, place)
   const near = place.items.filter((i) => i !== item).map((i) => (i.label.length > 38 ? `${i.label.slice(0, 36).trimEnd()} …` : i.label))
   const alt = fillTemplate(I.photoAlt, { vehicle: vehicle.label, side: photo?.side.label ?? '' })
-  const close = photo && worthCloseUp(photo.frame, item?.at)
   return (
-    <Sheet open fit wide={!!close} onClose={onClose} title={name ?? (place.label || vehicle.label)} sheetClassName={s.sheet}
+    <Sheet open fit wide={!!photo} onClose={onClose} title={name ?? (place.label || vehicle.label)} sheetClassName={s.sheet}
       footer={onRecord && name
         ? <Button variant="primary" onClick={() => onRecord(name, vehicle)}><Icon id="plus" />{I.record}</Button>
         : undefined}>
       {name && <p className={s.where}><Icon id="truck" />{whereText(target)}</p>}
       {photo ? (
-        <div className={s.photos}>
-          <SideView side={photo.side} frame={photo.frame} alt={alt} open={close || undefined} />
-          {close && <CloseUp side={photo.side} frame={photo.frame} at={item?.at} alt={I.closeUpAlt} />}
+        <div className={cx(s.photos, s.pair)}>
+          <SideView {...photo} alt={alt} />
+          <CloseUp {...photo} at={item?.at} alt={I.closeUpAlt} />
         </div>
       ) : (
         <div className={cx(s.none, s.photos)}><Icon id="photo" />{I.noPhoto}</div>

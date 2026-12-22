@@ -7,14 +7,15 @@ import { cx } from '../lib/cx'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { prepareUploadImage } from '../lib/imagePrep'
-import { closeUp, type Frame, type InventoryPlace, type LoadedInventory, type Spot } from '../lib/inventory'
+import { newId } from '../lib/ids'
+import { closeUp, fetchInventory, photoUrl, type Frame, type InventoryPlace, type InventorySide, type Spot, type VehicleInventory } from '../lib/inventory'
 import { Sheet } from '../lib/overlays'
 import { useInventoryEditor } from '../lib/useInventoryEditor'
 import { appConfig } from './adminAppConfig'
 import { apiErrorText } from './apiErrors'
 import { getPath, useConfig } from './ConfigContext'
-import { inventorySlug, mergeImport, vehicleOfSheet, type ImportChange, type ParsedVehicle } from './inventoryImport'
-import { deleteInventory, parseInventoryFile, readInventories, saveInventory, saveVehiclePhoto } from './stationDataApi'
+import { mergeImport, vehicleOfSheet, type ImportChange, type ParsedVehicle } from './inventoryImport'
+import { deleteInventory, parseInventoryFile, saveInventory, saveVehiclePhoto } from './stationDataApi'
 import { ActionMenu, Card, EmptyState } from './ui'
 import './vehiclePhotos.css'
 
@@ -28,11 +29,13 @@ import './vehiclePhotos.css'
 /** the longest edge a photo is stored with: a compartment enlarged on a phone still shows its boxes */
 const PHOTO_EDGE = 2560
 
+const DOORS = { read: fetchInventory, store: saveInventory, erase: deleteInventory }
+
 export function VehiclePhotosView() {
   const C = appConfig.copy.admin.vehiclePhotos
   const { draft } = useConfig()
   const fleet = (getPath(draft, ['fleet', 'vehicles']) ?? []) as { id: string; label: string }[]
-  const { load, lists, save, change, send, reload, undo, canUndo } = useInventoryEditor(readInventories, saveInventory)
+  const { load, lists, save, change, take, send, undo, canUndo, remove } = useInventoryEditor(DOORS)
   const [vehicleId, setVehicleId] = useState('')
   const [parsed, setParsed] = useState<ParsedVehicle[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -49,7 +52,7 @@ export function VehiclePhotosView() {
       <Card className="adm-vp-card" title={C.cardTitle} caption={C.cardCaption} tip={C.importTip} action={(
         <>
           {canUndo && <button type="button" className="btn adm-int-btn" onClick={() => setVehicleId(undo() ?? vehicleId)}><Icon id="undo" />{C.undo}</button>}
-          <button type="button" className={cx('btn', lists.length ? 'adm-int-btn' : 'adm-save-btn')} disabled={load !== 'ok' || save !== 'saved'} onClick={() => excelRef.current?.click()}>{C.import}</button>
+          <button type="button" className={cx('btn', lists.length ? 'adm-int-btn' : 'adm-save-btn')} disabled={load !== 'ok'} onClick={() => excelRef.current?.click()}>{C.import}</button>
           <input ref={excelRef} type="file" accept=".xlsx" className="file-picker" tabIndex={-1} aria-hidden
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void readExcel(f) }} />
         </>
@@ -69,13 +72,13 @@ export function VehiclePhotosView() {
               {lists.map((v) => <Chip key={v.id} selected={v.id === vehicle.id} onClick={() => setVehicleId(v.id)}>{v.label}</Chip>)}
               <span className="adm-vp-save" role="status">{save === 'saving' ? C.saving : save === 'saved' ? C.saved : ''}</span>
             </div>
-            <VehicleEditor key={vehicle.id} vehicle={vehicle} onChange={(to) => change(vehicle.id, to)} onGone={() => void reload()} />
+            <VehicleEditor key={vehicle.id} vehicle={vehicle} onChange={(to) => change(vehicle.id, to)} onRemove={() => remove(vehicle.id)} />
           </>
         )}
       </Card>
       {parsed && (
         <ImportSheet parsed={parsed} lists={lists} fleet={fleet} onClose={() => setParsed(null)}
-          onDone={() => { setParsed(null); void reload() }} />
+          onTake={(next) => { setParsed(null); take(next) }} />
       )}
     </>
   )
@@ -85,19 +88,24 @@ export function VehiclePhotosView() {
 const bare = (p: InventoryPlace): InventoryPlace => ({ label: p.label, items: p.items.map((i) => ({ label: i.label, qty: i.qty })) })
 
 /** One vehicle: its photos, the photo at work with its frames, the compartments beside it. */
-function VehicleEditor({ vehicle, onChange, onGone }: { vehicle: LoadedInventory; onChange: (to: (v: LoadedInventory) => LoadedInventory) => void; onGone: () => void }) {
+function VehicleEditor({ vehicle, onChange, onRemove }: {
+  vehicle: VehicleInventory
+  onChange: (to: (v: VehicleInventory) => VehicleInventory) => void
+  onRemove: () => Promise<void>
+}) {
   const C = appConfig.copy.admin.vehiclePhotos
   const [sideId, setSideId] = useState(vehicle.sides[0]?.id ?? '')
   const [placeAt, setPlaceAt] = useState<number | null>(null)
   /** the picked compartment's tools instead of the list of compartments */
   const [inside, setInside] = useState(false)
   const [itemAt, setItemAt] = useState<number | null>(null)
-  /** a photo picked for a side: null = a new one, its name still to be asked */
-  const [photo, setPhoto] = useState<{ file: File; side: string | null } | null>(null)
+  /** a new photo whose side is still to be named */
+  const [photo, setPhoto] = useState<File | null>(null)
   const [removing, setRemoving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const forSide = useRef<string | null>(null)
+  /** the photo the next one replaces */
+  const replaces = useRef<string | null>(null)
 
   const side = vehicle.sides.find((s) => s.id === sideId) ?? vehicle.sides[0]
   const place = placeAt === null ? undefined : vehicle.places[placeAt]
@@ -112,21 +120,24 @@ function VehicleEditor({ vehicle, onChange, onGone }: { vehicle: LoadedInventory
     if (on) setSideId(on)
   }
   const pickSide = (id: string) => { setSideId(id); setPlaceAt(null); setItemAt(null); setInside(false) }
-  const pickPhoto = (id: string | null) => { forSide.current = id; fileRef.current?.click() }
-  /** Store the photo; frames stay – a new picture of the same side usually shows them in place. */
-  const storePhoto = async (file: File, label: string, id = inventorySlug(label)) => {
+  const pickPhoto = (instead: string | null) => { replaces.current = instead; fileRef.current?.click() }
+  /** Store a photo under an id of its own. The one it replaces stays stored until the vehicle goes,
+   *  for «Rückgängig» and for a device that still holds the older list. Frames and points stay: a new
+   *  picture of the same side usually shows them in place. */
+  const storePhoto = async (file: File, label: string, instead?: string) => {
     setPhoto(null); setError(null)
     try {
       const small = await prepareUploadImage(file, PHOTO_EDGE)
-      const size = await createImageBitmap(small)
-      const url = await saveVehiclePhoto(vehicle.id, id, small)
-      const next = { id, label, w: size.width, h: size.height, url }
-      onChange((v) => ({ ...v, sides: v.sides.some((s) => s.id === id) ? v.sides.map((s) => (s.id === id ? next : s)) : [...v.sides, next] }))
-      setSideId(id)
+      const { width: w, height: h } = await createImageBitmap(small)
+      const next = { id: newId('p'), label, w, h }
+      await saveVehiclePhoto(vehicle.id, next.id, small)
+      onChange((v) => (instead
+        ? { ...v, sides: v.sides.map((s) => (s.id === instead ? next : s)), places: v.places.map((p) => (p.side === instead ? { ...p, side: next.id } : p)) }
+        : { ...v, sides: [...v.sides, next] }))
+      setSideId(next.id)
     } catch (e) { setError(apiErrorText(e, C.photoFailed)) }
   }
-  /** Take a photo out of the list, with the frames and points on it. The picture itself stays stored
-   *  until the vehicle goes: «Rückgängig» brings all of it back. */
+  /** Take a photo out of the list, with the frames and points on it. */
   const removeSide = (id: string) => onChange((v) => ({ ...v, sides: v.sides.filter((s) => s.id !== id), places: v.places.map((p) => (p.side === id ? bare(p) : p)) }))
 
   const row = (p: InventoryPlace, k: number) => (
@@ -144,7 +155,7 @@ function VehicleEditor({ vehicle, onChange, onGone }: { vehicle: LoadedInventory
         {vehicle.sides.map((s) => (
           <div key={s.id} className={cx('adm-vp-side', s.id === side?.id && 'on')}>
             <button type="button" aria-pressed={s.id === side?.id} onClick={() => pickSide(s.id)}>
-              <img src={s.url} alt="" /><span>{s.label}</span>
+              <img src={photoUrl(vehicle.id, s.id)} alt="" /><span>{s.label}</span>
             </button>
             <ActionMenu ariaLabel={s.label} actions={[
               { label: C.replacePhoto, onClick: () => pickPhoto(s.id) },
@@ -156,9 +167,9 @@ function VehicleEditor({ vehicle, onChange, onGone }: { vehicle: LoadedInventory
         <input ref={fileRef} type="file" accept="image/*" className="file-picker" tabIndex={-1} aria-hidden
           onChange={(e) => {
             const f = e.target.files?.[0]; e.target.value = ''
-            const known = vehicle.sides.find((s) => s.id === forSide.current)
-            if (f && known) void storePhoto(f, known.label, known.id)
-            else if (f) setPhoto({ file: f, side: null })
+            const old = vehicle.sides.find((s) => s.id === replaces.current)
+            if (f && old) void storePhoto(f, old.label, old.id)
+            else if (f) setPhoto(f)
           }} />
       </div>
       <div className="adm-vp-work">
@@ -197,24 +208,21 @@ function VehicleEditor({ vehicle, onChange, onGone }: { vehicle: LoadedInventory
       <div className="adm-vp-foot">
         <ActionMenu ariaLabel={C.vehicleMenu} actions={[{ label: C.removeVehicle, onClick: () => setRemoving(true), danger: true }]} />
       </div>
-      {photo && <SideSheet taken={vehicle.sides.map((s) => s.label)} onClose={() => setPhoto(null)} onPick={(label) => void storePhoto(photo.file, label)} />}
-      {removing && <RemoveSheet vehicle={vehicle} onClose={() => setRemoving(false)} onGone={onGone} />}
+      {photo && <SideSheet taken={vehicle.sides.map((s) => s.label)} onClose={() => setPhoto(null)} onPick={(label) => void storePhoto(photo, label)} />}
+      {removing && <RemoveSheet name={vehicle.label} onClose={() => setRemoving(false)} onRemove={onRemove} />}
     </>
   )
 }
 
 /** The one step here without a way back, so it is asked: the list goes with its photos and frames. */
-function RemoveSheet({ vehicle, onClose, onGone }: { vehicle: LoadedInventory; onClose: () => void; onGone: () => void }) {
+function RemoveSheet({ name, onClose, onRemove }: { name: string; onClose: () => void; onRemove: () => Promise<void> }) {
   const C = appConfig.copy.admin.vehiclePhotos
   const Cc = appConfig.copy.admin.common2
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const submit = async () => {
     setBusy(true); setError(null)
-    try {
-      await deleteInventory((id) => id === `inventory:${vehicle.id}` || id.startsWith(`inventory:${vehicle.id}:`))
-      onGone()
-    } catch (e) { setError(apiErrorText(e, C.removeFailed)); setBusy(false) }
+    try { await onRemove(); onClose() } catch (e) { setError(apiErrorText(e, C.removeFailed)); setBusy(false) }
   }
   return (
     <Sheet open fit onClose={onClose} title={C.removeVehicle} footer={(
@@ -223,7 +231,7 @@ function RemoveSheet({ vehicle, onClose, onGone }: { vehicle: LoadedInventory; o
         <button type="button" className="ip-btn ip-btn-danger" disabled={busy} onClick={() => void submit()}>{busy && <ShellLoader />}{Cc.remove}</button>
       </>
     )}>
-      <p className="adm-confirm-body">{fillTemplate(C.removeBody, { name: vehicle.label })}</p>
+      <p className="adm-confirm-body">{fillTemplate(C.removeBody, { name })}</p>
       {error && <p className="adm-state adm-state-err" role="alert">{error}</p>}
     </Sheet>
   )
@@ -253,8 +261,8 @@ const tidy = (v: number) => Math.round(v * 1e4) / 1e4
 /** The photo at work. Without a tool picked: drag a frame around the picked compartment. With one:
  *  the compartment enlarged, and a tap sets the tool's point. */
 function Board({ vehicle, side, placeAt, itemAt, onFrame, onSpot }: {
-  vehicle: LoadedInventory
-  side: LoadedInventory['sides'][number]
+  vehicle: VehicleInventory
+  side: InventorySide
   placeAt: number | null
   itemAt: number | null
   onFrame: (f: Frame) => void
@@ -297,7 +305,7 @@ function Board({ vehicle, side, placeAt, itemAt, onFrame, onSpot }: {
     <svg className={cx('adm-vp-board', placeAt !== null && 'draw')} viewBox={`${view[0] * w} ${view[1] * h} ${view[2] * w} ${view[3] * h}`}
       style={{ aspectRatio: `${w} / ${h}` }} role="img" aria-label={`${vehicle.label}, ${side.label}`}
       onPointerDown={down} onPointerMove={(e) => drag && setDrag({ ...drag, to: at(e) })} onPointerUp={up} onPointerCancel={() => setDrag(null)}>
-      <image href={side.url} width={w} height={h} preserveAspectRatio="none" />
+      <image href={photoUrl(vehicle.id, side.id)} width={w} height={h} preserveAspectRatio="none" />
       {vehicle.places.map((p, k) => p.side === side.id && p.frame && (!spotting || k === placeAt) && rect(p.frame, cx('adm-vp-frame', k === placeAt && !spotting && 'on'), k))}
       {drag && rect(box(drag), 'adm-vp-frame on', 'drag')}
       {spotting?.items.map((i, k) => i.at && (
@@ -313,7 +321,7 @@ function SideSheet({ taken, onClose, onPick }: { taken: string[]; onClose: () =>
   const [own, setOwn] = useState('')
   return (
     <Sheet open fit onClose={onClose} title={C.sideTitle}
-      footer={<button type="button" className="ip-btn primary" disabled={!inventorySlug(own)} onClick={() => onPick(own.trim())}>{C.sideConfirm}</button>}>
+      footer={<button type="button" className="ip-btn primary" disabled={!own.trim()} onClick={() => onPick(own.trim())}>{C.sideConfirm}</button>}>
       <div className="adm-vp-vehicles">
         {[C.sideLeft, C.sideRight, C.sideRear, C.sideRoof, C.sideCab].filter((l) => !taken.includes(l)).map((l) => <Chip key={l} onClick={() => onPick(l)}>{l}</Chip>)}
       </div>
@@ -328,12 +336,12 @@ function SideSheet({ taken, onClose, onPick }: { taken: string[]; onClose: () =>
 const names = (list: string[], more: string) => list.slice(0, 6).join(', ') + (list.length > 6 ? ` ${fillTemplate(more, { n: list.length - 6 })}` : '')
 
 /** What the Excel would change, per vehicle and by name – nothing is saved before «Übernehmen». */
-function ImportSheet({ parsed, lists, fleet, onClose, onDone }: {
+function ImportSheet({ parsed, lists, fleet, onClose, onTake }: {
   parsed: ParsedVehicle[]
-  lists: LoadedInventory[]
+  lists: VehicleInventory[]
   fleet: { id: string; label: string }[]
   onClose: () => void
-  onDone: () => void
+  onTake: (lists: VehicleInventory[]) => void
 }) {
   const C = appConfig.copy.admin.vehiclePhotos
   const Cc = appConfig.copy.admin.common2
@@ -343,23 +351,15 @@ function ImportSheet({ parsed, lists, fleet, onClose, onDone }: {
   })
   // a second sheet for a vehicle that has one already is left out until somebody ticks it
   const [on, setOn] = useState<ReadonlySet<number>>(() => new Set(rows.flatMap((r, k) => (r.vehicle.id && rows.findIndex((x) => x.vehicle.id === r.vehicle.id) === k ? [k] : []))))
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const toggle = (k: number) => setOn((s) => {
     const next = new Set([...s].filter((x) => x === k || rows[x].vehicle.id !== rows[k].vehicle.id))
     if (!next.delete(k)) next.add(k)
     return next
   })
-  const submit = async () => {
-    setBusy(true); setError(null)
-    try {
-      for (const k of on) await saveInventory(rows[k].doc)
-      onDone()
-    } catch (e) { setError(apiErrorText(e, C.saveFailed)); setBusy(false) }
-  }
   const lines = (c: ImportChange, isNew: boolean) => [
     !isNew && c.added.length > 0 && `${C.added} ${names(c.added, C.more)}`,
     c.removed.length > 0 && `${C.removed} ${names(c.removed, C.more)}`,
+    c.recounted.length > 0 && `${C.recounted} ${names(c.recounted, C.more)}`,
     c.framesLost.length > 0 && `${C.framesLost} ${names(c.framesLost, C.more)}`,
     c.spotsLost.length > 0 && `${C.spotsLost} ${names(c.spotsLost, C.more)}`,
   ].filter((l): l is string => !!l)
@@ -367,11 +367,10 @@ function ImportSheet({ parsed, lists, fleet, onClose, onDone }: {
     <Sheet open onClose={onClose} title={C.importTitle} footer={(
       <>
         <button type="button" className="ip-btn" onClick={onClose}>{Cc.cancel}</button>
-        <button type="button" className="ip-btn primary" disabled={busy || on.size === 0} onClick={() => void submit()}>{busy && <ShellLoader />}{C.importConfirm}</button>
+        <button type="button" className="ip-btn primary" disabled={on.size === 0} onClick={() => onTake([...on].map((k) => rows[k].doc))}>{C.importConfirm}</button>
       </>
     )}>
       <p className="adm-hint">{C.importHint}</p>
-      {error && <p className="adm-state adm-state-err" role="alert">{error}</p>}
       <ul className="adm-vp-import">
         {rows.map((r, k) => {
           const isNew = !lists.some((v) => v.id === r.vehicle.id)
@@ -382,7 +381,7 @@ function ImportSheet({ parsed, lists, fleet, onClose, onDone }: {
                 <input type="checkbox" checked={on.has(k)} onChange={() => toggle(k)} />
                 <span>
                   <b>{r.vehicle.label}</b>{r.vehicle.label !== r.sheet.title && <> · {fillTemplate(C.fromSheet, { name: r.sheet.title })}</>}
-                  <small>{fillTemplate(isNew ? C.newVehicle : C.knownVehicle, { n: r.sheet.places.reduce((n, p) => n + p.items.length, 0), places: r.sheet.places.length })}</small>
+                  <small>{isNew && `${C.added} `}{C.size(r.sheet.places.reduce((n, p) => n + p.items.length, 0), r.sheet.places.length)}</small>
                   {!isNew && what.length === 0 && <small>{C.unchanged}</small>}
                   {what.map((l) => <small key={l}>{l}</small>)}
                 </span>

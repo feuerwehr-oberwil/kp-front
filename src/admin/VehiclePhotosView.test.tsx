@@ -41,7 +41,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   apiUpload.mockResolvedValue({ current_version: 2 })
   apiPost.mockResolvedValue({ pruned: [] })
-  apiGet.mockImplementation(async (p: string) => (p === '/api/reference' ? [{ id: 'inventory:rw', current_version: 1 }, { id: 'inventory:rw:links', current_version: 3 }] : doc))
+  apiGet.mockImplementation(async (p: string) => (p === '/api/reference' ? ['rw', 'rw:links'].map((id) => ({ id: `inventory:${id}`, current_version: 1, updated_at: '2026-12-22T14:00:00Z' })) : doc))
 })
 afterEach(cleanup)
 
@@ -54,7 +54,6 @@ it('frames a compartment by a drag, points at a tool by a tap, and saves both', 
   fireEvent.pointerDown(board(), { clientX: 500, clientY: 400 })
   fireEvent.pointerUp(board(), { clientX: 100, clientY: 100 }) // drawn from any corner
   await waitFor(async () => expect((await saved())[0]?.places[0]).toMatchObject({ side: 'links', frame: [0.1, 0.2, 0.4, 0.6] }))
-  expect((await saved())[0].sides).toEqual(doc.sides) // never the photo's address
 
   // framing stays in the list, ready for the next compartment; its row now opens its tools
   expect(screen.queryByText('Tauchpumpe')).toBeNull()
@@ -72,7 +71,7 @@ it('frames a compartment by a drag, points at a tool by a tap, and saves both', 
 
 it('keeps what was framed while a photo was still uploading', async () => {
   let done = (_: unknown) => {}
-  apiUpload.mockImplementation((p: string) => (p.includes('heck') ? new Promise((r) => { done = r }) : Promise.resolve({ current_version: 2 })))
+  apiUpload.mockImplementation((p: string) => (p.endsWith('inventory%3Arw') ? Promise.resolve({}) : new Promise((r) => { done = r })))
   vi.stubGlobal('createImageBitmap', async () => ({ width: 400, height: 200 }))
   render(<VehiclePhotosView />)
   await screen.findByText('Rolladen vorne')
@@ -81,23 +80,27 @@ it('keeps what was framed while a photo was still uploading', async () => {
   await waitFor(() => expect(apiUpload).toHaveBeenCalledTimes(1))
   fireEvent.click(screen.getByText('Rolladen vorne'))
   drawFrame()
-  done({ current_version: 1 })
-  await waitFor(async () => expect((await saved())[1]).toMatchObject({ sides: [{ id: 'links' }, { id: 'heck', w: 400, h: 200 }], places: [{ frame: [0.1, 0.2, 0.4, 0.6] }] }))
+  done({})
+  await waitFor(async () => expect((await saved())[1]).toMatchObject({ sides: [{ id: 'links' }, { label: C.sideRear, w: 400, h: 200 }], places: [{ frame: [0.1, 0.2, 0.4, 0.6] }] }))
   vi.unstubAllGlobals()
 })
 
-it('has no way back behind a photo that was stored over', async () => {
-  apiUpload.mockImplementation(async (p: string) => ({ current_version: p.endsWith('links') ? 4 : 2 }))
+it('stores a new picture of a side beside the old one, so that there is a way back', async () => {
   vi.stubGlobal('createImageBitmap', async () => ({ width: 400, height: 200 }))
   render(<VehiclePhotosView />)
   fireEvent.click(await screen.findByText('Rolladen vorne'))
   drawFrame()
-  expect(await screen.findByText(C.undo)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Links', expanded: false }))
   fireEvent.click(await screen.findByText(C.replacePhoto))
   fireEvent.change(document.querySelector('.adm-vp-sides input[type="file"]')!, { target: { files: [new File(['x'], 'neu.jpg', { type: 'image/jpeg' })] } })
-  await waitFor(async () => expect((await saved())[1]).toMatchObject({ sides: [{ id: 'links', w: 400, h: 200 }], places: [{ frame: [0.1, 0.2, 0.4, 0.6] }] }))
-  expect(screen.queryByText(C.undo)).toBeNull()
+  await waitFor(async () => expect(await saved()).toHaveLength(2))
+  const [before, after] = await saved()
+  const id = after.sides[0].id
+  expect(id).not.toBe('links')
+  expect(apiUpload).toHaveBeenCalledWith(`/api/reference/inventory%3Arw%3A${id}`, expect.anything(), 'PUT')
+  expect(after).toEqual({ ...before, sides: [{ id, label: 'Links', w: 400, h: 200 }], places: [{ ...before.places[0], side: id }] })
+  fireEvent.click(screen.getByText(C.undo))
+  await waitFor(async () => expect((await saved())[2]).toEqual(before))
   vi.unstubAllGlobals()
 })
 
@@ -110,6 +113,7 @@ it('asks before a vehicle is deleted, and takes its photos with it', async () =>
   expect(apiPost).not.toHaveBeenCalled()
   fireEvent.click(sheet.getByText(appConfig.copy.admin.common2.remove))
   await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/reference/inventory/prune', []))
+  expect(await screen.findByText(C.none)).toBeTruthy()
 })
 
 it('keeps a change on screen when it could not be saved, and sends it again', async () => {
@@ -124,7 +128,7 @@ it('keeps a change on screen when it could not be saved, and sends it again', as
 
 it('sends a change that could not be saved along with the next one, on another vehicle', async () => {
   apiGet.mockImplementation(async (p: string) => (p === '/api/reference'
-    ? ['rw', 'rw:links', 'tlf', 'tlf:links'].map((id) => ({ id: `inventory:${id}`, current_version: 1 }))
+    ? ['rw', 'rw:links', 'tlf', 'tlf:links'].map((id) => ({ id: `inventory:${id}`, current_version: 1, updated_at: '2026-12-22T14:00:00Z' }))
     : p.includes('tlf') ? { ...doc, id: 'tlf', label: 'TLF' } : doc))
   apiUpload.mockRejectedValueOnce(new Error('offline'))
   render(<VehiclePhotosView />)
@@ -138,7 +142,7 @@ it('sends a change that could not be saved along with the next one, on another v
   expect(apiUpload.mock.calls.map(([p]) => String(p).split('%3A')[1])).toEqual(['rw', 'rw', 'tlf'])
 })
 
-it('shows what the Excel would change and saves only the ticked sheets', async () => {
+it('shows what the Excel would change, saves only the ticked sheets, and takes them back', async () => {
   apiUpload.mockImplementation(async (p: string) => (p === '/api/station-workbook/inventory'
     ? [
         { title: 'RW 2026', places: [{ label: 'Rolladen vorne', items: [{ label: 'Tauchpumpe', qty: '1' }, { label: 'Seil', qty: '2' }] }] },
@@ -155,5 +159,6 @@ it('shows what the Excel would change and saves only the ticked sheets', async (
   expect(await saved()).toHaveLength(0)
   fireEvent.click(sheet.getByText(C.importConfirm))
   await waitFor(async () => expect((await saved())[0]?.places[0].items).toHaveLength(2))
-  expect(await saved()).toHaveLength(1)
+  fireEvent.click(screen.getByText(C.undo))
+  await waitFor(async () => expect((await saved())[1]).toEqual(doc))
 })

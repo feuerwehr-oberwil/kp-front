@@ -1,21 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { LoadedInventory } from './inventory'
+import { useEffect, useRef, useState } from 'react'
+import type { VehicleInventory } from './inventory'
 
-/** Does `old` show a photo another one has been stored over since? There is no way back to it. */
-const outdated = (old: LoadedInventory, now: LoadedInventory) =>
-  old.id === now.id && old.sides.some((s) => now.sides.some((n) => n.id === s.id && n.url !== s.url))
+/** Where the lists live (admin/stationDataApi): read them all, store one, erase one for good. */
+interface Doors {
+  read: () => Promise<VehicleInventory[]>
+  store: (list: VehicleInventory) => Promise<unknown>
+  erase: (id: string) => Promise<unknown>
+}
 
 /**
- * The tool lists at work on /admin › Fahrzeugfotos (admin/VehiclePhotosView): read once with
- * `read`, then every `change` stores the vehicle's whole document at once with `store`, in order.
- * A save that fails keeps the change on screen, is offered again (`send`) and goes along with the
- * next one. `undo` walks back through this visit's changes, up to a photo that was replaced.
+ * The tool lists at work on /admin › Fahrzeugfotos (admin/VehiclePhotosView): read once, then every
+ * change – `change` on one list, `take` for several at once (an import) – stores the whole document
+ * of each vehicle, in order. A save that fails keeps the change on screen, is offered again (`send`)
+ * and goes along with the next one. `undo` walks back through this visit's changes; only `remove`
+ * has no way back.
  */
-export function useInventoryEditor(read: () => Promise<LoadedInventory[]>, store: (list: LoadedInventory) => Promise<unknown>) {
+export function useInventoryEditor({ read, store, erase }: Doors) {
   const [load, setLoad] = useState<'loading' | 'error' | 'ok'>('loading')
-  const [lists, setLists] = useState<LoadedInventory[]>([])
+  const [lists, setLists] = useState<VehicleInventory[]>([])
   const [save, setSave] = useState<'saved' | 'saving' | { failed: unknown }>('saved')
-  const [history, setHistory] = useState<LoadedInventory[]>([])
+  /** per step the lists as they were before it */
+  const [history, setHistory] = useState<VehicleInventory[][]>([])
   /** the lists as last changed: a photo takes seconds to upload, and what was framed meanwhile must
    *  be in the document its answer writes */
   const latest = useRef(lists)
@@ -23,12 +28,10 @@ export function useInventoryEditor(read: () => Promise<LoadedInventory[]>, store
   const unsaved = useRef(new Set<string>())
   const queue = useRef(Promise.resolve())
 
-  /** Read the lists (again): what an import or a deletion left. */
-  const reload = useCallback(() => read().then((now) => {
-    latest.current = now
-    setLists(now); setHistory([]); setLoad('ok')
-  }, () => setLoad('error')), [read])
-  useEffect(() => { void reload() }, [reload])
+  const show = (now: VehicleInventory[]) => { latest.current = now; setLists(now) }
+  useEffect(() => {
+    read().then((now) => { latest.current = now; setLists(now); setLoad('ok') }, () => setLoad('error'))
+  }, [read])
 
   const send = () => {
     setSave('saving')
@@ -40,27 +43,39 @@ export function useInventoryEditor(read: () => Promise<LoadedInventory[]>, store
       }
     }).then(() => setSave(unsaved.current.size ? 'saving' : 'saved'), (failed: unknown) => setSave({ failed }))
   }
-  const put = (next: LoadedInventory) => {
-    latest.current = latest.current.map((v) => (v.id === next.id ? next : v))
-    setLists(latest.current)
-    unsaved.current.add(next.id)
+  const put = (next: VehicleInventory[]) => {
+    const known = latest.current.map((v) => next.find((n) => n.id === v.id) ?? v)
+    show([...known, ...next.filter((n) => !known.includes(n))])
+    for (const v of next) unsaved.current.add(v.id)
     send()
   }
-  const change = (id: string, to: (list: LoadedInventory) => LoadedInventory) => {
-    const from = latest.current.find((v) => v.id === id)
-    if (!from) return
-    const next = to(from)
-    setHistory((h) => [...h, from].filter((old) => !outdated(old, next)).slice(-50))
+  /** Put these lists in the place of the ones with their ids – one step back. New ones are added. */
+  const take = (next: VehicleInventory[]) => {
+    const before = latest.current.filter((v) => next.some((n) => n.id === v.id))
+    if (before.length) setHistory((h) => [...h, before].slice(-50))
     put(next)
   }
-  /** Take the last change back; answers the vehicle it was on. */
+  const change = (id: string, to: (list: VehicleInventory) => VehicleInventory) => {
+    const from = latest.current.find((v) => v.id === id)
+    if (from) take([to(from)])
+  }
+  /** Take the last change back; answers a vehicle it was on. */
   const undo = (): string | undefined => {
     const last = history[history.length - 1]
     if (!last) return undefined
     setHistory((h) => h.slice(0, -1))
     put(last)
-    return last.id
+    return last[0].id
+  }
+  /** Delete a vehicle, after the saves before it. Rejects when that failed. */
+  const remove = (id: string): Promise<void> => {
+    const done = queue.current.then(() => erase(id)).then(() => {
+      show(latest.current.filter((v) => v.id !== id))
+      setHistory((h) => h.map((step) => step.filter((v) => v.id !== id)).filter((step) => step.length))
+    })
+    queue.current = done.catch(() => {})
+    return done
   }
 
-  return { load, lists, save, change, send, reload, undo, canUndo: history.length > 0 }
+  return { load, lists, save, change, take, send, undo, canUndo: history.length > 0, remove }
 }

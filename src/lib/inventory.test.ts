@@ -2,14 +2,14 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
-import { closeUp, findTools, loadInventory, resetInventory, useInventory, worthCloseUp, type LoadedInventory } from './inventory'
+import { closeUp, findTools, loadInventory, resetInventory, useInventory, warmInventory, type VehicleInventory } from './inventory'
 import { apiGet } from './api'
 import { idbGet } from './idb'
 
 vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), apiGet: vi.fn() }))
 
-const side = { id: 'links', label: 'Links', w: 2000, h: 1000, url: '/api/reference/inventory:rw:links?v=1' }
-const rw: LoadedInventory = {
+const side = { id: 'links', label: 'Links', w: 2000, h: 1000 }
+const rw: VehicleInventory = {
   schema: 'vehicle-inventory/1', id: 'rw', label: 'Rüstwagen', sides: [side],
   places: [
     { label: 'Heck', items: [{ label: 'Ziehhaken' }] },
@@ -56,34 +56,35 @@ describe('closeUp', () => {
       expect(at[0]).toBeLessThanOrEqual(x + w + 1e-9)
     }
   })
-  it('is left out for a closed roof box without a spot', () => {
-    expect(worthCloseUp([0.1, 0.05, 0.5, 0.06])).toBe(false)
-    expect(worthCloseUp([0.1, 0.05, 0.5, 0.06], [0.2, 0.07])).toBe(true)
-  })
 })
 
 describe('loadInventory', () => {
   beforeEach(() => { resetInventory(); vi.mocked(apiGet).mockReset() })
-  const doc = { ...rw, sides: [{ id: 'links', label: 'Links', w: 2000, h: 1000 }, { id: 'heck', label: 'Heck', w: 9, h: 9 }] }
   const serve = (answer: unknown) => vi.mocked(apiGet).mockImplementation(async (path: string) =>
     (path === '/api/reference'
-      ? [{ id: 'inventory:rw', current_version: 4 }, { id: 'inventory:rw:links', current_version: 2 }, { id: 'tafel:x', current_version: 1 }]
+      ? [{ id: 'inventory:rw', current_version: 4, updated_at: '2026-12-22T14:00:00Z' }, { id: 'inventory:rw:links', current_version: 1 }, { id: 'tafel:x', current_version: 1 }]
       : answer) as never)
 
-  it('gives each photo its versioned address and drops one that is not stored', async () => {
-    serve(doc)
-    const [v] = await loadInventory()
-    expect(v.sides.map((s) => s.url)).toEqual(['/api/reference/inventory%3Arw%3Alinks?v=2'])
+  it('asks for a list by its version and its time: a vehicle read in anew counts from 1 again', async () => {
+    serve(rw)
+    expect(await loadInventory()).toEqual([rw])
+    expect(vi.mocked(apiGet).mock.calls.map(([path]) => path)).toEqual(['/api/reference', `/api/reference/inventory%3Arw?v=4&at=${Date.parse('2026-12-22T14:00:00Z')}`])
+  })
+  it('asks for nothing on an Einsatz-Link, which may not read the lists', async () => {
+    window.history.pushState({}, '', '/l/v0123456789abcdef0123456789abcdef')
+    expect(await warmInventory()).toEqual([])
+    window.history.pushState({}, '', '/')
+    expect(apiGet).not.toHaveBeenCalled()
   })
   it('answers from the last set when a list does not arrive whole', async () => {
-    serve(doc)
+    serve(rw)
     await loadInventory()
     await vi.waitFor(async () => expect(await idbGet('kp-front-inventory')).toBeTruthy())
     serve({ broken: true })
     expect((await loadInventory())[0]?.id).toBe('rw')
   })
   it('shows the device’s own copy before the registry has answered', async () => {
-    serve(doc)
+    serve(rw)
     await loadInventory()
     await vi.waitFor(async () => expect(await idbGet('kp-front-inventory')).toBeTruthy())
     vi.mocked(apiGet).mockReturnValue(new Promise(() => {})) // a connection that hangs

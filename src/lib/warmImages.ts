@@ -18,7 +18,9 @@ export async function warmImages(urls: readonly string[]): Promise<void> {
     started.add(url)
     try {
       if (await caches.match(url)) continue
-      await fetch(url, { credentials: 'same-origin' }).then((r) => r.arrayBuffer())
+      const r = await fetch(url, { credentials: 'same-origin' })
+      if (!r.ok) throw new Error(String(r.status))
+      await r.arrayBuffer()
     } catch {
       started.delete(url) // try again on the next warm
     }
