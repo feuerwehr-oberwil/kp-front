@@ -54,6 +54,12 @@ moderate, dev tooling included, runs daily in «Upstream APIs (daily)»
 `dependency-audit` issue, the next green run closes it. In the required check it turned main and
 every PR red with no code change (17.11., 01.12. and 03.12.2026).
 
+`just _audit-backend` runs `pip-audit`. Through 7 January 2027 UTC it ignores only
+[CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
+on Pillow 13.0.0. During that exception, the check fails if a Python source file in the app
+or its installed dependencies mentions `ImageMath` or `_imagingmath` outside Pillow's own
+`ImageMath.py`. A different Pillow version or the start of 8 January restores the full audit.
+
 Use `just --jobs 1 ci-all` on a memory-constrained machine or to diagnose a timing-sensitive
 test.
 TypeScript's incremental cache lives under `node_modules/.cache/typescript/`, with distinct app

@@ -1,5 +1,4 @@
-// The capture page's accordion card (CaptureApp): head row and, while open, the body. Every
-// section of the poster opens and closes through this one shell.
+// The four groups of fields on the capture page's Rapport tab share this accordion.
 
 import type { ReactNode } from 'react'
 import { Icon } from '../lib/icons'
@@ -15,19 +14,17 @@ function AccHead({ open, label, sub, onToggle }: { open: boolean; label: string;
   )
 }
 
-/** One accordion section: `step` is the `data-step` a «noch offen» chip lands on
- *  (CaptureApp · jumpToStep); `sectionRef` lets the page scroll an opened card into view. */
-export function AccSection({ open, label, sub, onToggle, step, sectionRef, children }: {
+/** Keep the heading in view when a taller group above it closes. */
+export function AccSection({ open, label, sub, onToggle, sectionRef, children }: {
   open: boolean
   label: string
   sub: string
   onToggle: () => void
-  step?: string
   sectionRef: (el: HTMLElement | null) => void
   children: ReactNode
 }) {
   return (
-    <section className="cv-card cv-acc-card" data-step={step} ref={sectionRef}>
+    <section className="cv-card cv-acc-card" ref={sectionRef}>
       <AccHead open={open} label={label} sub={sub} onToggle={onToggle} />
       {open && <div className="cv-acc-body">{children}</div>}
     </section>

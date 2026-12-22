@@ -19,6 +19,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
+from app.api.capture import capture_get_workspace
 from app.models import DeploymentConfig, Incident, Personnel
 
 TOKEN = "poster-token-123"
@@ -96,6 +97,63 @@ async def test_capture_workspace_roundtrip_and_conflict(client, capture_secret, 
     # stale base_rev → 409 exactly like the editor endpoint
     r = await client.put(f"/api/capture/incidents/{inc.id}/workspace?t={TOKEN}", json={"workspace": ws, "base_rev": 0})
     assert r.status_code == 409
+
+
+async def test_attendance_receipt_tracks_the_write_even_after_an_identical_replacement(
+    client, capture_secret, db_session
+):
+    inc = _incident()
+    db_session.add(inc)
+    await db_session.commit()
+    url = f"/api/capture/incidents/{inc.id}/workspace?t={TOKEN}"
+    person = {"status": "present", "displayNameSnapshot": "Meier", "ort": "station"}
+    arrival = {"X-Capture-Op": "qr1797890000000-01abc"}
+    removal = {"X-Capture-Op": "qr1797890000000-02xyz"}
+
+    async def write(rev, attendance, headers=None):
+        response = await client.put(
+            url, json={"workspace": {"attendance": attendance}, "base_rev": rev}, headers=headers
+        )
+        assert response.status_code == 200
+
+    async def check(headers):
+        return (await client.get(url, headers=headers)).json()["receipt"]
+
+    assert await check(arrival) == "missing"
+    await write(0, {"p1": person}, arrival)
+    await write(1, {"p1": person, "p2": person})
+    assert await check(arrival) == "current"
+    # The request already loaded revision 2 when another poster committed revision 3.
+    snapshot = Incident(id=inc.id, workspace_rev=2, map_workspace_json={"attendance": {"p1": person, "p2": person}})
+    await write(2, {"p2": person}, removal)
+    response = await capture_get_workspace(snapshot, db_session, arrival["X-Capture-Op"])
+    assert response.workspace_rev == 2 and response.receipt == "current"
+    assert await check(arrival) == "superseded"
+    assert await check(removal) == "current"  # the PUT reply could have been lost
+    await write(3, {"p1": person, "p2": person})
+    assert await check(arrival) == "superseded"
+    assert await check(removal) == "superseded"
+    assert set((await client.get(url)).json()) == {"workspace", "workspace_rev"}
+
+
+async def test_only_workspace_writes_can_supersede_a_capture_receipt(client, capture_secret, db_session, editor):
+    inc = _incident()
+    db_session.add(inc)
+    await db_session.commit()
+    url = f"/api/capture/incidents/{inc.id}/workspace?t={TOKEN}"
+    op = {"X-Capture-Op": "qr1797890000000-01abc"}
+    ws = {"attendance": {"p1": {"status": "present"}}}
+    assert (await client.put(url, json={"workspace": ws, "base_rev": 0}, headers=op)).status_code == 200
+    await _login(client, editor)
+    event = {"op_type": "workspace.save", "payload": {"rev": 2, "attendanceChanges": ["person:p1"]}}
+    submitted = await client.post(f"/api/incidents/{inc.id}/events", json={"events": [event]})
+    assert submitted.status_code == 201
+    # An actual, unrelated editor save advances the revision and triggers the receipt scan.
+    edit = f"/api/incidents/{inc.id}/workspace"
+    assert (await client.put(edit, json={"workspace": {**ws, "mittel": []}, "base_rev": 1})).status_code == 200
+    assert (await client.get(url, headers=op)).json()["receipt"] == "current"
+    assert (await client.put(edit, json={"workspace": {"attendance": {}}, "base_rev": 2})).status_code == 200
+    assert (await client.get(url, headers=op)).json()["receipt"] == "superseded"
 
 
 async def test_capture_roster_and_journal(client, capture_secret, db_session):
