@@ -75,6 +75,16 @@ describe('JournalStore — loaded', () => {
       expect(seen[seen.length - 1]).toBe(true) // …and told whoever waits
     } finally { store.dispose() }
   })
+
+  it('a device that holds the Verlauf already says so while the pull still hangs', async () => {
+    await idb.idbSet(`kp-journal-${INC}`, { rows: [{ seq: 1, row: row('held') }], latestSeq: 1, outbox: [] })
+    apiGet.mockReturnValue(new Promise(() => {}))
+    const store = new JournalStore(INC, false)
+    try {
+      void store.init([])
+      await vi.waitFor(() => expect(store.view().loaded).toBe(true))
+    } finally { store.dispose() }
+  })
 })
 
 describe('JournalStore — append/flush/pull', () => {
