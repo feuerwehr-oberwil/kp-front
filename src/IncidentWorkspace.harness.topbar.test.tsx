@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState, type ComponentType, type ReactNode } from 'react'
 import type { AttendanceState, BoardAnno, MittelEntry } from './types'
 import { AUTH, SYM, rec, registerHarnessHooks, meta, truck, workspaceTree, settle, key, mode, openPlan, lastBoard } from './IncidentWorkspace.harness.setup'
@@ -137,6 +137,9 @@ const open = async () => {
   const ws = { entities: [truck], trupps: [crew], attendance } as unknown as Saved
   const { tree } = workspaceTree(m, { sync, workspace: ws })
   const utils = render(tree)
+  // the Verlauf's first round ends in the harness's 404, and each of its steps (storage → pending →
+  // error) renders the switcher: a count starts after the last one, however slow the machine is
+  await waitFor(() => { expect(switcher().dataset.sync).toBe('error') }, { timeout: 5000 })
   await settle()
   /** the workspace again, with other props from its parent (App) */
   const rerender = async (over: Parameters<typeof workspaceTree>[1]) => { utils.rerender(workspaceTree(m, { sync, workspace: ws, ...over }).tree); await settle() }

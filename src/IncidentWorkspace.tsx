@@ -1485,8 +1485,8 @@ function IncidentWorkspaceView({
 
   // The opening cover (lib/bootCover): the boot Splash's snail stays over the whole workspace
   // until its first screen is whole — the symbol pack, the Karte framed with its first view drawn
-  // (when the Karte is the surface it opens on), the rail's plan tiles and the weather in the
-  // top bar. Each of those used to arrive in view, one jump at a time (01.10.2026).
+  // (when the Karte is the surface it opens on), the rail's plan tiles, the weather and the open
+  // Pendenzen's count in the top bar. Each of those used to arrive in view, one jump at a time (01.10.2026).
   const [mapSettled, setMapSettled] = useState(false)
   const onMapSettled = useCallback(() => setMapSettled(true), [])
   const coverPhase = useBootCover(!!openCover, {
@@ -1494,6 +1494,8 @@ function IncidentWorkspaceView({
     map: mode !== 'map' || mapSettled,
     plans: plansSettled,
     wx: !liveFeeds || !!liveWeather.data || !!liveWeather.error,
+    // «Verlauf · 1 offen»: the count came a second after the bar and pushed «Eintrag» along
+    log: journal.loaded,
   }, onOpenCoverDone)
   // The Gebäude card opens by itself the first time THIS device shows the Karte of this Einsatz
   // whose building has anything to show (lib/buildingFirstOpen): after the cover
@@ -1940,7 +1942,7 @@ function IncidentWorkspaceView({
   useEffect(() => { savePrefs({ ...loadPrefs(), ...(asLink ? {} : { mode, modeIncidentId: incidentMeta.id }), activePlanId, symbolScaleMap: symbolScale.map, symbolScaleBoard: symbolScale.board, symbolCaptions, keepScreenOn, railLabels }) }, [asLink, mode, incidentMeta.id, activePlanId, symbolScale, symbolCaptions, keepScreenOn, railLabels])
 
   // the Plan and Rapport chunks and the plan bitmaps, on idle once the opening cover is off
-  useWarmUps({ coverOff: coverPhase === 'off', asLink, resolvedPlanDocs, activePlanId })
+  useWarmUps({ incidentId: incidentMeta.id, coverOff: coverPhase === 'off', asLink, resolvedPlanDocs, activePlanId })
 
   // Layers the MAP renders: during replay, apply the reconstructed layerState so
   // `layer.toggle` history (which layer was on/off at that moment) is faithful too.

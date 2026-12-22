@@ -16,6 +16,18 @@
   justify-items: center; align-items: safe center;
   background: var(--app-bg);
   color: var(--ink); overflow: auto; padding: 24px; }
+/* The gate itself (LoginScreen): one card for three steps – loading, roster, PIN pad. All three stand
+   at the height of the tallest one, the PIN pad: centred at its own height, the card re-centred on
+   every step and carried the brand, the message and the keys up or down with it. The line that comes
+   after a wrong PIN (--pin-note) has its room from the start. A card that still grows past that
+   (many names, a demo's note) grows DOWN, its top stands still.
+   On a short screen (a phone in the browser, under its address bar) the card takes less room before
+   anything needs a scroll – «The gate on a short screen» at the end of this file.
+   ⚠️ --pin-step is what the PIN step measures: it moves with every size below (e2e/login-fit). */
+.login-gate { --gate-pad: var(--sp-5); --pin-step: 704px; align-items: start;
+  padding: max(var(--gate-pad), calc((100dvh - var(--pin-step)) / 2)) max(var(--gate-pad), env(safe-area-inset-right))
+    var(--gate-pad) max(var(--gate-pad), env(safe-area-inset-left)); }
+.login-gate .login-card { min-height: min(var(--pin-step), calc(100dvh - 2 * var(--gate-pad))); }
 .login-card { width: min(408px, 100%); display: flex; flex-direction: column; gap: 24px;
   background: var(--glass); border: 1px solid var(--glass-line);
   border-radius: var(--r-hero); padding: var(--sp-6) var(--sp-5);
@@ -60,6 +72,11 @@
 .login-hint { margin-bottom: calc(-1 * var(--sp-2)); }
 .login-state { display: flex; align-items: center; justify-content: center; gap: 8px;
   padding: var(--sp-6) 0; font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-faint); text-align: center; }
+/* «Personal wird geladen …» over the space the roster is about to take: what this device last showed
+   here lies unseen in the same grid cell, so nothing below it moves when the roster arrives. */
+.login-state.expecting { display: grid; place-items: center; padding: 0; }
+.login-state.expecting > * { grid-area: 1 / 1; }
+.login-expected { visibility: hidden; justify-self: stretch; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-5); text-align: left; }
 /* the roster-failed state is THE form warning (`.form-warn`, red: nothing to sign in to) with its
    retry as `.form-warn-act` (LoginScreen · Roster, style sweep T3, 15.11.2026). Inside its
    sentence: the instruction in the `.ip-hint` voice (advice, not alarm), the raw status in small
@@ -121,7 +138,7 @@
 .pin-backuser .i { width: 18px; height: 18px; transform: rotate(180deg); color: var(--ink-faint); flex: none; }
 .pin-avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none;
   font-size: var(--fs-2); font-weight: var(--fw-bold); color: var(--on-accent-ink); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--on-accent-ink) 22%, transparent); }
-.pin-username { font-size: var(--fs-2); font-weight: var(--fw-bold); }
+.pin-username { font-size: var(--fs-2); font-weight: var(--fw-bold); text-align: left; }
 
 /* One dot per TYPED digit, no empty slots (06.09.): the pad must not say how long a PIN is.
    min-height holds the row open while it is empty; 12px dots at an 8px gap put the 12-digit
@@ -140,15 +157,18 @@
 /* The line above the keys. Red is the default because on the login gate it is always a refusal;
    the admin PIN sheet also uses it to say what to do next (hint) and that the second entry
    matched (ok), so the tone is a modifier rather than a second element. */
-/* min-height = one line, so the keys do not move when a message appears */
-.pin-msg { min-height: calc(var(--fs-2) * 1.3); font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--red-strong); text-align: center; line-height: 1.3; }
+/* Dots over message, in a box that keeps its height: a message that wraps on a phone («Zu viele
+   Fehlversuche. Bitte 30s warten.») takes its second line from the gap above it, never from the
+   keys below. 57px = the dots row (20) over two lines. */
+.pin-status { align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; min-height: 57px; }
+.pin-msg { font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--red-strong); text-align: center; line-height: 1.3; }
 .pin-msg.hint { color: var(--ink-faint); }
 .pin-msg.ok { color: var(--green-strong); }
 /* the quiet line under the keys after a wrong PIN: who resets one (PinPad · note) */
 .pin-note { margin: 0; max-width: calc(76px * 3 + var(--sp-3) * 2); font-size: var(--fs-2); color: var(--ink-faint); text-align: center; line-height: 1.3; }
 
 .pin-grid { display: grid; grid-template-columns: repeat(3, 76px); gap: var(--sp-3); }
-.pin-key { width: 76px; height: 76px; border-radius: 50%; border: 1px solid var(--glass-edge);
+.pin-key { width: 76px; height: var(--pin-key-h, 76px); border-radius: var(--r-pill); border: 1px solid var(--glass-edge);
   background: var(--surface-2); color: var(--ink); font-family: var(--body); font-size: var(--fs-5); font-weight: var(--fw-medium);
   cursor: pointer; display: grid; place-items: center;
   transition: background .12s var(--ease), box-shadow .14s var(--ease); }
@@ -171,8 +191,52 @@
 .pin-key-ok .i { width: 26px; height: 26px; color: var(--green-strong); }
 .pin-key-ok:disabled { opacity: 1; }
 .pin-key-ok:disabled .i { opacity: var(--disabled); }
-.pin-key-spacer { width: 76px; height: 76px; }
+.pin-key-spacer { width: 76px; height: var(--pin-key-h, 76px); }
 
 /* «Mit Microsoft anmelden» (LoginScreen · MicrosoftLogin): below the roster, only where set up */
 .login-ms { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--glass-edge); }
 /* (its error is THE form warning, compact – `.login-ms-error`, red body text, is gone, T3) */
+
+/* ── The gate on a short screen ───────────────────────────────────────────────────────────
+   Every key and the line under them stay on the screen, down to a small phone in its browser
+   (320 × 454). First the air goes, then the keys get LOWER, never narrower: 76px wide, 44px at
+   the least. A key is as high as what is left once everything else stands (--pin-rest: the card's
+   other rows and its air; --pin-note: the line that comes after a wrong PIN). */
+@media (max-height: 751px) {
+  .login-gate { --gate-pad: var(--sp-3); --pin-rest: 272px; --pin-note: 50px;
+    --pin-key-h: clamp(44px, calc((100dvh - 2 * var(--gate-pad) - var(--pin-rest) - var(--pin-note)) / 4), 76px);
+    --pin-step: calc(var(--pin-rest) + var(--pin-note) + 4 * var(--pin-key-h)); }
+  /* a demo says its PIN above the pad, in up to four lines */
+  .login-gate:has(.login-demo-note) { --pin-note: 84px; }
+  .login-gate .login-card { gap: var(--sp-4); padding: var(--sp-4); }
+  .login-gate .login-brand { padding-bottom: var(--sp-3); }
+  .login-gate .pinpad { gap: var(--sp-3); }
+  .login-gate .pin-grid { row-gap: var(--sp-2); }
+  .login-gate .login-demo-note { margin: 0; }
+}
+/* A phone on its side has the width instead: who and which PIN on the left, the keys (or the names)
+   on the right at the full height. The step's own box steps aside so both columns share one grid. */
+@media (--phone-landscape) {
+  .login-gate, .login-gate:has(.login-demo-note) { --pin-rest: 58px; --pin-note: 0px; }
+  .login-gate .login-card { width: min(720px, 100%); display: grid; grid-template: repeat(5, auto) 1fr / minmax(0, 1fr) minmax(252px, auto);
+    gap: 0 var(--sp-5); }
+  .login-gate .pinpad { display: contents; }
+  .login-gate .login-card > *, .login-gate .pinpad > * { grid-column: 1; margin-block: 0 var(--sp-3); }
+  .login-gate .login-card > :is(.roster, .login-state, .login-err), .login-gate .pinpad > .pin-grid { grid-column: 2; grid-row: 1 / -1; margin: 0; }
+  .login-gate .login-card > :is(.login-state, .login-err) { align-self: center; width: min(330px, 45vw); }
+  .login-gate .pin-note { max-width: none; justify-self: center; }
+  .login-gate .roster { width: min(330px, 45vw); max-height: calc(100dvh - 2 * var(--gate-pad) - 2 * var(--sp-4)); }
+}
+/* The smallest there are – a 4-inch phone in its browser, upright and on its side: the keys stand at
+   their least, so the rows around them give the rest. */
+@media (max-height: 330px), (max-height: 521px) and (orientation: portrait) {
+  .login-gate { --gate-pad: var(--sp-1); }
+  .login-gate .login-card { padding: var(--sp-2) var(--sp-3); row-gap: var(--sp-2); }
+  .login-gate .login-brand { padding-bottom: var(--sp-2); }
+  .login-gate .login-logo { width: 32px; height: 32px; }
+  .login-gate .pinpad { gap: var(--sp-2); }
+  .login-gate .pinpad > *, .login-gate .login-card > * { margin-block-end: 0; }
+  .login-gate .pin-backuser { padding-block: var(--sp-1); }
+  .login-gate .pin-grid { row-gap: var(--sp-1); }
+}
+@media (max-height: 521px) and (orientation: portrait) { .login-gate { --pin-rest: 212px; } }

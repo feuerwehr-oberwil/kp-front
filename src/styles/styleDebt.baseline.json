@@ -61,9 +61,6 @@
   "src/components/Zeitplan.module.css": {
     "spacing": 1
   },
-  "src/fonts.css": {
-    "weight": 4
-  },
   "src/styles/06-contextpanel.css": {
     "spacing": 7
   },

@@ -4,6 +4,7 @@ import type { AttendanceState, Person, TimelineEvent, Trupp } from '../types'
 import { isPresent } from './attendanceIntervals'
 import { getDeploymentConfig } from './deploymentConfig'
 import { rankOrder } from './rank'
+import { truppOut } from './truppPhase'
 
 /**
  * Everything a journal entry can NAME — and therefore everything it can link to.
@@ -184,7 +185,7 @@ export function journalVocabulary(
   const seenTeam = new Set<string>()
   const teams: JournalLink[] = (trupps ?? []).flatMap((t) => {
     const lead = (t.name ?? '').trim()
-    const present = !t.removedAt && t.status !== 'raus'
+    const present = !t.removedAt && !truppOut(t)
     const out: JournalLink[] = []
     // the numbered term — no `role`: the leader follows in the row as a person of their own,
     // and prints their Funktion there

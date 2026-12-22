@@ -170,13 +170,23 @@ describe('windArrowRotation', () => {
   })
 })
 
+const WIND: WeatherData = {
+  wind_dir_deg: 225, wind_speed_kmh: null, wind_gust_kmh: null, temp_c: null, precip_mm: null,
+  weather_code: null, observed_at: null, source: 'test', station: null,
+}
+
+describe('WeatherBadge · without a wind direction to show', () => {
+  it.each([['no reading yet', null], ['a reading without one', { ...WIND, wind_dir_deg: null }]])('holds its room and offers nothing: %s', (_, weather) => {
+    const camera = liveValue<MapCamera>({ bearing: 0, center: INCIDENT.center, zoom: 17 })
+    render(<WeatherBadge weather={weather} camera={camera} />)
+    expect(document.querySelector('[aria-hidden] > .tb-weather.waiting')).not.toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
 // review of #902: an error boundary takes the Karte and leaves the top bar – the arrow then fell
 // back to north-up and pointed the wrong way on a rotated map.
 describe('WeatherBadge · the wind arrow', () => {
-  const WIND: WeatherData = {
-    wind_dir_deg: 225, wind_speed_kmh: null, wind_gust_kmh: null, temp_c: null, precip_mm: null,
-    weather_code: null, observed_at: null, source: 'test', station: null,
-  }
   const arrow = () => document.querySelector<HTMLElement>('.tb-wind-arr')!.style.transform
 
   it('keeps the map\'s last bearing once the Karte is gone', () => {

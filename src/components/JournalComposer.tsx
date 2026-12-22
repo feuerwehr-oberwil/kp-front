@@ -979,7 +979,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           />
           </div>
 
-          {/* A single ranked band; its empty row keeps the phone sheet steady while typing. */}
+          {/* A single ranked band; its empty row keeps the sheet steady while typing. */}
           {(suggestions.length === 0 && pendenzHits.length === 0)
             ? <div className="jc-phrases is-empty" aria-hidden /> : (
             // Keep the keyboard focused on mousedown (the chips' own onMouseDown); the row itself

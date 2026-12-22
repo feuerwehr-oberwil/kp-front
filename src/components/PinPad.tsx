@@ -74,15 +74,15 @@ export function PinPad({
     <div className="pinpad">
       {header}
 
-      <div className={`pin-dots ${tone === 'error' && message ? 'err' : ''}`}>
-        {/* one dot per typed digit — NO empty slots: the pad must not say how long the PIN is */}
-        {Array.from({ length: value.length }).map((_, i) => (
-          <span key={i} className="pin-dot on" />
-        ))}
+      <div className="pin-status">
+        <div className={`pin-dots ${tone === 'error' && message ? 'err' : ''}`}>
+          {/* one dot per typed digit — NO empty slots: the pad must not say how long the PIN is */}
+          {Array.from({ length: value.length }).map((_, i) => (
+            <span key={i} className="pin-dot on" />
+          ))}
+        </div>
+        <div className={`pin-msg ${tone}`} role="status">{message}</div>
       </div>
-
-      {/* nbsp, not a plain space: an empty line still has to hold its row open */}
-      <div className={`pin-msg ${tone}`} role="status">{message ?? ' '}</div>
 
       <div className="pin-grid">
         {keys.map((k, i) => {

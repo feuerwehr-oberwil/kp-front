@@ -37,6 +37,13 @@ describe('routeHotkey', () => {
     }
   })
 
+  it('⌘Z / ⇧⌘Z step nothing on a read-only screen, but do in the Führungsansicht, which writes the record', () => {
+    for (const type of ['undo', 'redo'] as const) {
+      expect(route({ type }, { readOnly: true, tacticalLocked: true })).toEqual({ action: { type: 'none' }, prevent: false })
+      expect(route({ type }, { tacticalLocked: true }).action).toEqual({ type })
+    }
+  })
+
   it('⌘D is each drawing surface’s own duplicate, and unclaimed anywhere else', () => {
     expect(route({ type: 'duplicate' }).action).toEqual({ type: 'duplicateMap' })
     expect(route({ type: 'duplicate' }, { mode: 'plans' }).action).toEqual({ type: 'duplicatePlan' })

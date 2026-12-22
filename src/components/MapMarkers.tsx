@@ -24,6 +24,7 @@ import { groundPxPerM, symPx, effectiveLayer } from '../lib/mapView'
 import { dockSlots, teamDockHost } from '../lib/docking'
 import { useSteadyFns } from '../lib/useSteadyFns'
 import { freeResizeLocal, rotationEnd, rotationEndDeg, rotorDeg } from '../lib/rotorMath'
+import { truppOut } from '../lib/truppPhase'
 
 /** Kinds the nearest-centre hit test arbitrates: compact glyphs, centred on their coordinate. */
 const PILE_KINDS: Entity['kind'][] = ['symbol', 'vehicle', 'person']
@@ -726,7 +727,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
             focusNote={focusNote} focusTeam={focusTeam}
             // the Trupp list goes to the one marker whose pill offers the picker
             trupps={team && selected ? trupps : undefined}
-            raus={team && !!e.truppId && !!trupps?.some((t) => t.id === e.truppId && t.status === 'raus')}
+            raus={team && !!e.truppId && !!trupps?.some((t) => t.id === e.truppId && truppOut(t))}
             tone={team ? truppMarkerTone(e.truppId, trupps, truppSeverities) : 'idle'}
             badge={teamLines?.get(e.id)} trailShown={!hiddenTrails?.has(e.id)}
             {...fns}
@@ -783,7 +784,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
           Trupp's track wears its marker's done dim (`.raus`, as EntityMarker decides it) – on
           the dot and on the time's inner span, so its plate stays opaque over a line */}
       {entities.filter((e) => e.kind === 'team' && isVisible(effectiveLayer(e)) && Array.isArray(e.coord) && e.trail?.length && !hiddenTrails?.has(e.id)).flatMap((e) => {
-        const raus = !!e.truppId && !!trupps?.some((t) => t.id === e.truppId && t.status === 'raus')
+        const raus = !!e.truppId && !!trupps?.some((t) => t.id === e.truppId && truppOut(t))
         return (e.trail ?? []).map((p, i) => (
           // style on the Marker itself: the WRAPPER div must be pointer-transparent too,
           // or a dot lying under the pill (marked without moving) swallows the pill's tap
