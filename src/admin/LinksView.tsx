@@ -49,9 +49,10 @@ import { ShellLoader } from '../components/ShellLoader'
 import { apiGet } from '../lib/api'
 import { appConfig } from './adminAppConfig'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
+import { useFirstRead } from '../lib/firstReads'
 import { InfoTip } from './InfoTip'
 import {
-  ActionMenu, Card, ConfirmPrompt, CopyChip, ResultChip, StatusBadge, useSecret,
+  ActionMenu, Card, ConfirmPrompt, CopyChip, ReadTogether, ResultChip, StatusBadge, useSecret,
   type MenuAction, type SecretApi,
 } from './ui'
 import './links.css'
@@ -245,17 +246,18 @@ function SecretCard({ copy, secret, lines, tips, tipTone, docsUrl, print }: {
  */
 function useAlarmSecretSet(): boolean | null {
   const [keySet, setKeySet] = useState<boolean | null>(null)
+  const firstRead = useFirstRead()
 
   useEffect(() => {
     let alive = true
-    void (async () => {
+    firstRead((async () => {
       try {
         const creds = await apiGet<{ name: string; configured: boolean }[]>('/api/integrations/credentials')
         if (alive) setKeySet(creds.find((c) => c.name === 'alarm_webhook_secret')?.configured ?? false)
       } catch { /* unknown stays unknown */ }
-    })()
+    })())
     return () => { alive = false }
-  }, [])
+  }, [firstRead])
 
   return keySet
 }
@@ -307,6 +309,10 @@ function AlarmCard({ name, purpose, address, keySet, onNavigate }: {
 /** The page: six cards, in the order a station meets them — the poster on the wall first, the
  *  export token last, and the two addresses somebody else calls US on at the bottom. */
 export function LinksView({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
+  return <ReadTogether><LinkCards onNavigate={onNavigate} /></ReadTogether>
+}
+
+function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
   const E = appConfig.copy.admin.erfassung
   const T = appConfig.copy.admin.terminal
   const A = appConfig.copy.admin.atemschutzUrl

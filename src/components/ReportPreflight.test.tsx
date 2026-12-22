@@ -240,7 +240,7 @@ describe('ReportPreflight · the Alarmmeldung read', () => {
     vi.mocked(getIncidentMeta).mockImplementationOnce(() => new Promise((r) => { answer = r }) as never)
     render(sheet('inc-6c'))
     await act(async () => {})
-    expect(message()?.textContent).toBe('')
+    expect(message()?.textContent?.trim()).toBe('')
     await act(async () => { answer({ text: '' }) })
     expect(message()?.textContent).toBe(P.notRecorded)
   })

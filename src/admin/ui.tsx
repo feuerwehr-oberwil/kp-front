@@ -7,6 +7,7 @@ import { InfoTip } from './InfoTip'
 import { useCellLabels } from './useCellLabels'
 import { appConfig } from './adminAppConfig'
 import { fillTemplate, localeDate, localeDateTime } from '../lib/format'
+import { FirstReads, useFirstRead, useFirstReads } from '../lib/firstReads'
 import { apiErrorText } from './apiErrors'
 
 // Shared admin presentational primitives. One source of truth for the card, field,
@@ -952,6 +953,24 @@ export interface SecretApi {
 }
 
 /**
+ * For a page of independent cards that each read their own data and cannot say beforehand how
+ * tall they will be. Shown as each answer landed, a card that filled up pushed every card under
+ * it – and the button in it – down the page. Here the cards mount at once (so all reads run in
+ * parallel) and stand together once each one's FIRST read is over (lib/firstReads – bounded, and
+ * how a card registers its read); until then the page is one loading line. A later reload never
+ * hides them again.
+ */
+export function ReadTogether({ children }: { children: ReactNode }) {
+  const { ready, register } = useFirstReads()
+  return (
+    <FirstReads value={register}>
+      {!ready && <Card><EmptyState loading message={appConfig.copy.admin.common.configLoading} /></Card>}
+      <div className="adm-editor" hidden={!ready}>{children}</div>
+    </FirstReads>
+  )
+}
+
+/**
  * The get / rotate / disable trio behind a secret-token card.
  *
  * `basePath` is the backend resource — `/api/stats/secret`, with `POST <basePath>/rotate` and
@@ -970,7 +989,8 @@ export function useSecret(basePath: string, said: { rotated: string; disabled: s
   const reload = useCallback(async () => {
     try { setState(await apiGet<SecretState>(basePath)) } catch { setState({ configured: false }) }
   }, [basePath])
-  useEffect(() => { void reload() }, [reload])
+  const firstRead = useFirstRead()
+  useEffect(() => { firstRead(reload()) }, [firstRead, reload])
 
   const rotate = async () => {
     setBusy(true)

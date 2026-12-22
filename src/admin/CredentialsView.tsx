@@ -33,9 +33,10 @@
 
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { apiDelete, apiGet, apiPut } from '../lib/api'
+import { useFirstRead } from '../lib/firstReads'
 import { appConfig } from './adminAppConfig'
 import {
-  Card, ConfirmButton, CopyChip, EmptyState, ResultChip, SettingRow, SettingsGroup, SettingsNote,
+  Card, ConfirmButton, CopyChip, EmptyState, ReadTogether, ResultChip, SettingRow, SettingsGroup, SettingsNote,
   SettingsSheet, StatusBadge, fmtDateTime, useSecret,
 } from './ui'
 import './credentials.css'
@@ -288,24 +289,30 @@ function IncidentLinkKey() {
 }
 
 export function CredentialsView() {
+  return <ReadTogether><CredentialCards /></ReadTogether>
+}
+
+function CredentialCards() {
   const C = appConfig.copy.admin.zugaenge
-  const [creds, setCreds] = useState<CredentialState[] | null>(null)
-  const [audit, setAudit] = useState<AuditEntry[]>([])
+  const [creds, setCreds] = useState<CredentialState[]>([])
+  const [audit, setAudit] = useState<AuditEntry[] | null>(null)
   const [failed, setFailed] = useState(false)
 
   const reload = useCallback(async () => {
     try {
-      setCreds(await apiGet<CredentialState[]>('/api/integrations/credentials'))
-      setAudit(await apiGet<AuditEntry[]>('/api/integrations/credentials-audit?limit=20'))
+      await Promise.all([
+        apiGet<CredentialState[]>('/api/integrations/credentials').then(setCreds),
+        apiGet<AuditEntry[]>('/api/integrations/credentials-audit?limit=20').then(setAudit),
+      ])
       setFailed(false)
     } catch {
       setFailed(true)
     }
   }, [])
-  useEffect(() => { void reload() }, [reload])
+  const firstRead = useFirstRead()
+  useEffect(() => { firstRead(reload()) }, [firstRead, reload])
 
   if (failed) return <EmptyState message={C.loadFailed} tone="err" />
-  if (creds === null) return null
 
   return (
     <>
@@ -347,7 +354,7 @@ export function CredentialsView() {
       </Card>
 
       <Card title={C.audit.title} tip={C.audit.caption}>
-        {audit.length === 0 ? (
+        {!audit ? <EmptyState loading message={appConfig.copy.admin.common.configLoading} /> : audit.length === 0 ? (
           <EmptyState message={C.audit.empty} />
         ) : (
           <ul className="adm-cred-notes">

@@ -283,7 +283,9 @@ export function ObjectPlansView({ modules, overview }: {
           })}
         </Table>}
         {objects && !visible.length && <EmptyState message={rows.length ? C.empty : C.none} />}
-        <button type="button" className="adm-formlink-add" onClick={() => setSelected('new')}><Icon id="plus" />{O.add}</button>
+        {/* under the list, so it comes with the list – offered over a loading line it would be
+            pushed away by as many rows as the station has objects */}
+        {(objects || objectsError) && <button type="button" className="adm-formlink-add" onClick={() => setSelected('new')}><Icon id="plus" />{O.add}</button>}
       </Card> : shown === 'proposals' ? <>
         {alignmentError && <div role="alert"><EmptyState tone="err" message={A.loadFailed} action={retry} /></div>}
         <PlanAlignmentReview compact embedded source={source} />

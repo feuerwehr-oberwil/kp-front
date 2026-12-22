@@ -106,6 +106,24 @@ describe('Links & Zugänge — one card per address', () => {
     expect(screen.getByRole('button', { name: A.printBtn })).toBeTruthy()
   })
 
+  // each card landing on its own pushed the ones under it down, button by button (22.12.2026)
+  it('shows the cards together, once the last key has answered or failed', async () => {
+    server(() => true)
+    const answer = apiGet.getMockImplementation()!
+    let fail = () => {}
+    apiGet.mockImplementation((path: string) => path === '/api/stats/secret'
+      ? new Promise((_, reject) => { fail = () => reject(new Error('down')) })
+      : answer(path))
+    render(<LinksView />)
+    await waitFor(() => expect(screen.getByText(`${window.location.origin}/e/cap-1`)).toBeTruthy())
+    expect(screen.queryByRole('button', { name: E.printBtn })).toBeNull()
+    expect(screen.getByRole('status')).toBeTruthy()
+
+    fail()
+    expect(await screen.findByRole('button', { name: E.printBtn })).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
   it('never hands the same secret out twice, and never puts a placeholder on a copy button', async () => {
     server(() => true)
     const { container } = render(<LinksView />)

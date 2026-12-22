@@ -127,8 +127,8 @@
      any background underneath. Built on --ink, which flips for the night theme, so the wash
      flips with it: darkens by day, lightens by night. No night override needed — var(--ink)
      resolves where the wash is used. (Declared with the tints below, on `.kf-paper` too.) */
-  --mono: 'Spline Sans Mono', ui-monospace, monospace;
-  --body: 'Sora', system-ui, sans-serif;
+  --mono: 'Spline Sans Mono', 'Spline Sans Mono Fallback', ui-monospace, monospace;
+  --body: 'Sora', 'Sora Fallback', system-ui, sans-serif;
   /* live width of the left nav rail (NavRail writes it on drag/expand); the map
      overlays track it via calc() so they slide right and never overlap the rail */
   --rail-w: 60px;

@@ -15,6 +15,7 @@ import { ShellLoader } from './ShellLoader'
 import { ClosedStrip } from './ClosedStrip'
 import { cx } from '../lib/cx'
 import { parseAlarmText } from '../lib/alarmText'
+import { lastDispatchText, readDispatchText } from '../lib/dispatchText'
 import { confirmDialog, openPhoto, toast, type ToastAction } from '../lib/ui'
 import { krokiWarmupOf, signedPartOf, signPlace, signPlaceDate, usedStackFloors, type DirectReportArgs } from '../lib/reportPdfDirect'
 import { activeSignatures, sha256Hex, SIGNATURE_ROLES, signedRoster, type ReportSignature } from '../lib/reportSignature'
@@ -38,7 +39,7 @@ import { editorPrintTransport, prewarmPrint } from '../lib/printRelay'
 import { useReportOutput } from './useReportOutput'
 import { appConfig } from '../config/appConfig'
 import { fieldWhen, fillTemplate, fmtSpanShort, hhmm, stripUnprintable, telHref, unitLabel } from '../lib/format'
-import { closeTimeOf, getIncidentMeta, type IncidentMeta } from '../lib/incidents'
+import { closeTimeOf, type IncidentMeta } from '../lib/incidents'
 import type { FahrzeugZeit, GruppeZeit, PartnerContact, ReportMeta } from '../lib/workspace'
 import { deriveAusgerueckt, fahrzeugRows, gruppenRows, setFahrzeugZeit, setGruppeZeit, zeitIssues } from '../lib/alarmzeiten'
 import { fahrtenText } from '../lib/vehiclePresence'
@@ -195,11 +196,6 @@ function ContactRow({ step, syncName, syncTel, name, tel, none, canEdit, copy, o
  *  Alarmierung (owner pick C1, 05.11.2026): «Nicht erfasst» in the head chip's warning ink with
  *  its ⚠, so the gap shows where it stands, not only through «4 offen». Optional facts (the
  *  Alarmmeldung, which nobody writing is the common case) stay on faint ink. */
-/** The dispatch text this device last read per Einsatz id — what ReportPreflight shows while a
- *  new read fails (Astra hunt kp-front-6). Per page load; the text is the server's, never edited
- *  here, so a stale copy is at worst the message before an Einsatzdaten correction. */
-const lastDispatchText = new Map<string, string>()
-
 function MissingFact() {
   return <span className="report-meta-missing"><Icon id="warn" />{appConfig.copy.preflight.notRecorded}</span>
 }
@@ -532,8 +528,8 @@ export function ReportPreflight({
   const { proof, checking } = useAuditProof(incident.id)
   // the alarm text auto-fills from the incident's dispatch text when none was typed in the
   // Einsatzdaten panel — display + print fallback only, never persisted into the report blob.
-  // Seeded from the last text this device read for the Einsatz (lastDispatchText), so the sheet
-  // opened again during an outage keeps the message; `alarmLoad` says whether the read failed.
+  // Seeded from the last text this device read for the Einsatz (lib/dispatchText, warmed when the
+  // Einsatz opens), so the sheet stands whole at once and one opened during an outage keeps the message; `alarmLoad` says whether the read failed.
   const [alarmFallback, setAlarmFallback] = useState(() => lastDispatchText.get(incident.id) ?? '')
   const [alarmLoad, setAlarmLoad] = useState<'loading' | 'ok' | 'failed'>(() => (lastDispatchText.has(incident.id) ? 'ok' : 'loading'))
   const [alarmTry, setAlarmTry] = useState(0)
@@ -598,12 +594,10 @@ export function ReportPreflight({
   useEffect(() => {
     if (reportMeta.alarmText) return
     let alive = true
-    // without the workspace blob: only `text` is read here (Astra hunt kp-front-6)
-    getIncidentMeta(incident.id)
-      .then((full) => {
+    readDispatchText(incident.id)
+      .then((text) => {
         if (!alive) return
-        lastDispatchText.set(incident.id, full.text ?? '')
-        setAlarmFallback(full.text ?? '')
+        setAlarmFallback(text)
         setAlarmLoad('ok')
       })
       // ⚠️ A failed read is NOT «Nicht erfasst» (Astra hunt kp-front-6, 12.12.2026): that is the
@@ -1623,7 +1617,8 @@ export function ReportPreflight({
                             retryAlarm()
                           }}>{P.alarmReload}</span>
                       </>
-                    : alarmState === 'ok' && <span className="report-meta-empty">{P.notRecorded}</span>)}</dd>
+                    : alarmState === 'ok' ? <span className="report-meta-empty">{P.notRecorded}</span>
+                      : '\u00a0' /* the line is there while the read is out, so the form does not move */)}</dd>
                 </div>
                 {alarm.vehicleOrder && (
                   <div><dt>{P.vehicleOrder}</dt><dd>{alarm.vehicleOrder}</dd></div>
