@@ -45,6 +45,7 @@ from .schema import (
     _trupp_heading,
 )
 from .styles import (
+    _ALARM_MAX_LINES,
     _DERIVED,
     _DIM_INK,
     _LABEL,
@@ -268,6 +269,8 @@ def compose_report_pdf(
 
     kontakt_row = person_row(L["kontaktperson"], m.kontaktperson, m.kontaktpersonTelefon, m.kontaktpersonNone)
     verursacher_row = person_row(L["verursacher"], m.verursacher, m.verursacherTelefon, m.verursacherNone)
+    # one text line per written line, blank ones dropped
+    alarm = "\n".join(" ".join(ln.split()) for ln in (m.alarmMessage or "").splitlines() if ln.strip())
     half = 0.5
     story.append(
         _FormRows(
@@ -289,6 +292,12 @@ def compose_report_pdf(
                 kontakt_row,
                 verursacher_row,
                 [{"label": L["rueckmeldungElz"], "w": 1.0, "value": rueckmeldung}],
+                # the ELZ's own words, so no write-in rule: without a message there is no row
+                *(
+                    [[{"label": L["alarmMessage"], "w": 1.0, "value": alarm, "lines": _ALARM_MAX_LINES}]]
+                    if alarm
+                    else []
+                ),
             ],
             boxed=True,
         )

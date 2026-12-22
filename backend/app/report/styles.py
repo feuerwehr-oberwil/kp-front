@@ -444,6 +444,10 @@ _WRAP_LEAD = 4.0 * mm
 #: Kurzbericht.
 _WRAP_MAX_LINES = 2
 
+#: …but the Alarmmeldung IS a paragraph, and nobody can shorten it before the print. Twelve lines
+#: (about 1200 characters) keep the box on the first page; a longer one ends in the ellipsis.
+_ALARM_MAX_LINES = 12
+
 
 def _break_at(text: str, max_w: float, font: str, size: float) -> int:
     """Where to cut ``text`` so the first piece fits ``max_w`` — after the last space that still
@@ -461,24 +465,27 @@ def _break_at(text: str, max_w: float, font: str, size: float) -> int:
     return space if space > 0 else max(1, fit)
 
 
-def _wrap_value(text: str, max_w: float, font: str = "Helvetica", size: float = 9) -> list[str]:
-    """Break a form value into the lines it will be drawn on, at most ``_WRAP_MAX_LINES``.
+def _wrap_value(
+    text: str, max_w: float, font: str = "Helvetica", size: float = 9, max_lines: int = _WRAP_MAX_LINES
+) -> list[str]:
+    """Break a form value into the lines it will be drawn on, at most ``max_lines``. A line break
+    in the value is kept.
 
     ⚠️ Measured with `_str_w` rather than a canvas, because `_FormRows` has to know its own
     height in `__init__` — long before ReportLab hands it something to draw on. Same font and
     size the drawing uses, or the box would reserve room for a different number of lines than it
     prints. The LAST line is returned whole: `draw()` runs it through `_fit_text`, so a value too
-    long even for two lines ends in an ellipsis instead of being clipped silently.
+    long even for the last line ends in an ellipsis instead of being clipped silently.
     """
-    if _str_w(text, font, size) <= max_w:
+    if "\n" not in text and _str_w(text, font, size) <= max_w:
         return [text]
     lines: list[str] = []
     rest = text
-    while rest and len(lines) < _WRAP_MAX_LINES:
-        if len(lines) == _WRAP_MAX_LINES - 1:
-            lines.append(rest)
+    while rest:
+        if len(lines) == max_lines - 1:
+            lines.append(rest.replace("\n", " "))
             break
-        cut = _break_at(rest, max_w, font, size)
+        cut = _break_at(rest.partition("\n")[0], max_w, font, size)
         lines.append(rest[:cut].rstrip())
         rest = rest[cut:].lstrip()
     return [ln for ln in lines if ln] or [text]
@@ -559,9 +566,10 @@ def _draw_signature(c, strokes: SignatureStrokesIn, x0: float, x1: float, base_y
 class _FormRows(Flowable):
     """Dotted-leader form fields exactly like the jsPDF Erfassungsblatt: `Label: ······`,
     with a recorded value printed ON the line (as handwriting would be). Each row is a list
-    of fields `{label, w (fraction), value?, time?, tel?}`; `time` fields render the `__:__`
-    stub instead of a leader, `tel` fields get a `tel:` hotspot over whatever number they
-    printed. `boxed` draws the Details frame around the block."""
+    of fields `{label, w (fraction), value?, time?, tel?, lines?}`; `time` fields render the
+    `__:__` stub instead of a leader, `tel` fields get a `tel:` hotspot over whatever number they
+    printed, `lines` lets a value wrap further than `_WRAP_MAX_LINES`. `boxed` draws the Details
+    frame around the block."""
 
     def __init__(self, width: float, rows: list[list[dict]], boxed: bool = False, pitch: float = 8.5 * mm):
         super().__init__()
@@ -615,7 +623,8 @@ class _FormRows(Flowable):
             lx = x + self._stops[round(offset, 3)] + 2 * mm
             value = f.get("value") or ""
             wrappable = bool(value) and not (f.get("time") or f.get("sign") or f.get("line"))
-            lines = _wrap_value(value, w - (lx - x) - 4 * mm) if wrappable else [value]
+            most = f.get("lines", _WRAP_MAX_LINES)
+            lines = _wrap_value(value, w - (lx - x) - 4 * mm, max_lines=most) if wrappable else [value]
             out.append((f, x, w, lx, lines))
             offset += w
         return out
@@ -676,7 +685,7 @@ class _FormRows(Flowable):
                     if value:
                         c.setFont("Helvetica", 9)
                         # the last line is the one that can still overrun — a value too long even
-                        # for `_WRAP_MAX_LINES` ends in an ellipsis rather than being clipped
+                        # for its last line ends in an ellipsis rather than being clipped
                         drawn = [*lines[:-1], _fit_text(c, lines[-1], w - (lx - x) - 4 * mm)]
                         shown = drawn[-1]  # what a rule has to start clear of
                     if not value or sig or f.get("line"):

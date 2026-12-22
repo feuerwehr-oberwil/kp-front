@@ -303,6 +303,62 @@ def test_a_kontaktperson_too_long_even_for_two_lines_ends_in_an_ellipsis():
     assert lines[1][1].endswith("…"), "the value was clipped without saying so"
 
 
+def _alarm_pdf(message: str | None) -> bytes:
+    payload = {
+        "incident": {"title": "Zimmerbrand", "id": "i"},
+        "generatedAt": "22.12.2026 09:00",
+        "proof": {"statusLabel": "intakt", "count": 1, "head": "0"},
+        "meta": {"alarmText": "Ausrückeordnung: 1. TLF", "alarmMessage": message, "summary": "Küche gelöscht"},
+    }
+    return compose_report_pdf(ReportPayload.model_validate(payload), {})
+
+
+def _alarm_lines(pdf: bytes, words: str) -> list[tuple[float, float, float, str]]:
+    """(left, bottom, right, text) of each printed line that has one of ``words``, top to bottom"""
+    tp = pdfium.PdfDocument(pdf)[0].get_textpage()
+    rects = [tp.get_rect(i) for i in range(tp.count_rects())]
+    out = [(r[0], r[1], r[2], tp.get_text_bounded(*r).strip()) for r in rects]
+    return sorted((o for o in out if any(w in o[3] for w in words.split())), key=lambda o: -o[1])
+
+
+def test_the_alarmmeldung_is_the_last_line_of_the_details_box():
+    """The ELZ's message prints under «Rückmeldung ELZ». Without one there is no row – nobody writes
+    it by hand – and the box is what it was; the rest of the dispatch text never reaches the paper."""
+    pdf = _alarm_pdf("Rauch im 2. OG")
+    rows = _details_rows(pdf)
+    order = sorted(rows, key=lambda k: -rows[k][1])
+    assert order[order.index("Rückmeldung ELZ") + 1] == "Alarmmeldung"
+    assert _alarm_lines(pdf, "Kurzbericht")[0][1] < rows["Alarmmeldung"][1]
+    assert "Rauch im 2. OG" in _text(pdf) and "Ausrückeordnung" not in _text(pdf)
+    for nothing in (None, "", " \n "):
+        without = _details_rows(_alarm_pdf(nothing))
+        assert "Alarmmeldung" not in without
+        assert without["Rückmeldung ELZ"] == rows["Rückmeldung ELZ"]
+
+
+def test_a_long_alarmmeldung_wraps_inside_the_box():
+    """Its own line breaks are kept, nothing is lost, and the Kurzbericht moves down by the lines."""
+    message = "Person vermisst\n\n" + "Rauch dringt aus dem Dachstock und dem Treppenhaus " * 8 + "Ende"
+    pdf = _alarm_pdf(message)
+    lines = _alarm_lines(pdf, "vermisst Rauch Treppenhaus Ende")
+    assert lines[0][3] == "Person vermisst" and len(lines) > 4
+    assert " ".join(ln[3] for ln in lines).split() == message.split()
+    assert max(ln[0] for ln in lines) - min(ln[0] for ln in lines) < 1.5  # one column
+    width = pdfium.PdfDocument(pdf)[0].get_width()
+    assert max(ln[2] for ln in lines) < width - (min(_details_rows(pdf).values())[0])  # the box's own inner margin
+    summary = _alarm_lines(pdf, "Kurzbericht")[0]
+    assert summary[1] < lines[-1][1] - 15
+
+
+def test_an_endless_alarmmeldung_stops_with_an_ellipsis_on_page_one():
+    """The field takes 10'000 characters; the box cannot split over two pages."""
+    pdf = _alarm_pdf("Wort " * 2000)
+    lines = _alarm_lines(pdf, "Wort")
+    assert len(lines) == 12
+    assert lines[-1][3].endswith("…") and not any("…" in ln[3] for ln in lines[:-1])
+    assert "Kurzbericht" in _text(pdf)
+
+
 def test_the_atemschutz_sheet_numbers_its_adf_the_way_the_form_does():
     """The Trupp form numbers its crew «AdF 1», «AdF 2»; the sheet printed one «AdF: A, B» line.
     Two names for the same three people, and a comma list gives nobody a position to point at

@@ -29,6 +29,7 @@ import { buildKrokiPayload, circleSvgString, shapeSvgString } from './krokiPaylo
 import { symbolLegendText } from './symbols'
 import { doneBadge, doneOf, doneWord } from './objectDone'
 import { auswertungForPdf, computeAuswertung, servedUnderPa } from './auswertung'
+import { parseAlarmText } from './alarmText'
 import { fahrzeugRows } from './alarmzeiten'
 import type { ChecklistState, ChecklistTemplate } from './checklists'
 import { formatSymbolName } from './format'
@@ -646,7 +647,8 @@ export function buildDirectReportPayload(args: DirectReportArgs): Record<string,
       isExercise: incident.is_exercise,
     },
     meta: {
-      alarmText: meta.alarmText, summary: meta.summary, lehren: meta.lehren, remarks: meta.remarks,
+      // the paper prints the message only; the whole text is what a signature has always covered
+      alarmText: meta.alarmText, alarmMessage: parseAlarmText(meta.alarmText).message || undefined, summary: meta.summary, lehren: meta.lehren, remarks: meta.remarks,
       kontaktperson: meta.kontaktperson, kontaktpersonTelefon: meta.kontaktpersonTelefon,
       verursacher: meta.verursacher, verursacherTelefon: meta.verursacherTelefon,
       // …the succession when the Einsatzleitung rotated («A (bis 14:20), B (ab 14:20)»),

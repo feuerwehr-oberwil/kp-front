@@ -109,6 +109,20 @@ describe('reportSignature · signedPartOf (the PDF payload\'s signed part)', () 
     expect(at({ is_archived: false }, { ...ended, summary: 'Keller' })).not.toBe(open)
   })
 
+  // 22.12.2026: the paper prints the message of the alarm text. The whole text was signed before
+  // that already, so a Rapport signed earlier must keep its signature.
+  it('the printed Alarmmeldung is part of the paper, and the signed part stays what it was', () => {
+    const alarmText = 'Rauch im 2. OG\nAusrückeordnung: 1. TLF -> 2. PIO\n\nLage & Pläne: https://example.org/l/abc'
+    const of = (text?: string) => { const a = args(); return { ...a, draft: { ...(a.draft as object), meta: { summary: 'Küche', alarmText: text } } as never } }
+    const meta = (text?: string) => (buildDirectReportPayload(of(text)) as { meta: Record<string, unknown> }).meta
+    expect(meta(alarmText).alarmMessage).toBe('Rauch im 2. OG')
+    expect(meta('Ausrückeordnung: 1. TLF').alarmMessage).toBeUndefined()
+    expect(meta().alarmMessage).toBeUndefined()
+    const signed = (JSON.parse(signedPartOf(of(alarmText))) as { meta: Record<string, unknown> }).meta
+    expect(signed).toMatchObject({ alarmText })
+    expect(signed).not.toHaveProperty('alarmMessage')
+  })
+
   it('the printed payload carries the signatures it was given', () => {
     const printed = [{ role: 'el' as const, name: 'Widmer Céline', placeDate: 'Oberwil, 15.10.2026', at: '15.10.2026 04:12', checksum: '3fa9 c210 7be1', strokes }]
     const out = buildDirectReportPayload({ ...args(), signatures: printed }) as { signatures: unknown[] }

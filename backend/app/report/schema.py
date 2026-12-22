@@ -50,9 +50,12 @@ class PartnerContact(BaseModel):
 
 class ReportMetaIn(BaseModel):
     #: dispatch text, not ours to edit — see _strip_pictographs
-    _no_emoji = field_validator("alarmText")(_strip_pictographs)
+    _no_emoji = field_validator("alarmText", "alarmMessage")(_strip_pictographs)
 
+    #: the whole dispatch text, marching order and Einsatz-Link included: signed, never printed
     alarmText: str | None = None
+    #: what a person wrote of it (src/lib/alarmText): the «Alarmmeldung» line of the Details box
+    alarmMessage: str | None = None
     summary: str | None = None
     endedAt: str | None = None  # already display-formatted by the client
     remarks: str | None = None
