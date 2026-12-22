@@ -7,6 +7,7 @@ equal one beside it, with its own journal row and its own webhook.
 import asyncio
 import uuid
 
+import pytest
 from sqlalchemy import func, select
 
 from app import webhooks
@@ -42,13 +43,10 @@ async def test_a_second_try_finds_the_einsatz_of_the_first(client, editor, db_se
     await _login(client, editor)
     body = {"id": str(uuid.uuid4()), "title": "Kellerbrand", "lat": 47.5, "lng": 7.6}
     first = await client.post("/api/incidents", json=body)
-    # somebody corrected it before the second try came: the Einsatz stays as it stands
-    await client.patch(f"/api/incidents/{body['id']}", json={"title": "Kellerbrand Schulhaus"})
     second = await client.post("/api/incidents", json=body)
 
     assert (first.status_code, second.status_code) == (201, 200)
     assert first.json()["id"] == second.json()["id"] == body["id"]
-    assert second.json()["title"] == "Kellerbrand Schulhaus"
     assert await _created_rows(db_session) == (1, 1)
     assert announced == [uuid.UUID(body["id"])]
 
@@ -77,6 +75,50 @@ async def test_a_second_try_waits_for_a_first_still_on_its_way(client, editor, d
     assert [(await first).status_code, (await second).status_code] == [201, 200]
     assert await _created_rows(db_session) == (1, 1)
     assert len(announced) == 1
+
+
+async def test_a_changed_form_opens_another_and_leaves_the_first_alone(client, editor, db_session, monkeypatch):
+    """The app sends a new `id` once the form was changed (lib/einsatzOpening)."""
+    _count_announcements(monkeypatch)
+    await _login(client, editor)
+    first = (await client.post("/api/incidents", json={"id": str(uuid.uuid4()), "title": "Kellerbrand"})).json()
+    second = await client.post("/api/incidents", json={"id": str(uuid.uuid4()), "title": "Ölspur"})
+
+    assert second.status_code == 201
+    assert second.json()["id"] != first["id"]
+    assert (await client.get(f"/api/incidents/{first['id']}")).json() == first
+    assert await _created_rows(db_session) == (2, 2)
+
+
+@pytest.mark.parametrize("closing", [{"is_archived": True}, {"status": "abgeschlossen"}])
+async def test_a_second_try_never_lands_in_a_closed_einsatz(client, editor, db_session, monkeypatch, closing):
+    announced = _count_announcements(monkeypatch)
+    await _login(client, editor)
+    body = {"id": str(uuid.uuid4()), "title": "Kellerbrand", "lat": 47.5, "lng": 7.6}
+    await client.post("/api/incidents", json=body)
+    closed = await client.patch(f"/api/incidents/{body['id']}", json=closing)
+    assert closed.status_code == 200
+    before = (await client.get(f"/api/incidents/{body['id']}")).json()
+    second = await client.post("/api/incidents", json=body)
+
+    assert second.status_code == 201
+    assert second.json()["id"] != body["id"]
+    assert (second.json()["is_archived"], second.json()["status"]) == (False, "offen")
+    assert (await client.get(f"/api/incidents/{body['id']}")).json() == before
+    assert announced == [uuid.UUID(body["id"]), uuid.UUID(second.json()["id"])]
+
+
+async def test_a_second_try_after_a_delete_opens_a_new_one(client, editor, db_session, monkeypatch):
+    _count_announcements(monkeypatch)
+    await _login(client, editor)
+    body = {"id": str(uuid.uuid4()), "title": "Kellerbrand", "is_exercise": True}
+    await client.post("/api/incidents", json=body)
+    assert (await client.delete(f"/api/incidents/{body['id']}")).status_code == 204
+    second = await client.post("/api/incidents", json=body)
+
+    assert second.status_code == 201
+    assert (second.json()["is_archived"], second.json()["status"]) == (False, "offen")
+    assert (await _created_rows(db_session))[0] == 1
 
 
 async def test_two_einsaetze_with_the_same_text_stay_two(client, editor, db_session, monkeypatch):

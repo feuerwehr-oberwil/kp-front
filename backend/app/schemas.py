@@ -211,8 +211,8 @@ class _IncidentInput(BaseModel):
 
 class IncidentCreate(_IncidentInput):
     #: Made by the app for ONE «Einsatz eröffnen»: a retry after a lost answer sends it again and
-    #: finds the Einsatz the first try opened (api/incidents · create_incident). Absent: a client
-    #: that never retries, the database makes the id.
+    #: finds the Einsatz the first try opened, while that one still runs (api/incidents ·
+    #: create_incident). Absent: a client that never retries, the database makes the id.
     id: uuid.UUID | None = None
     title: str = Field(min_length=1, max_length=1000)
     started_at: datetime | None = None

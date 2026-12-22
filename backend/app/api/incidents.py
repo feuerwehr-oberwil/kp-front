@@ -244,7 +244,8 @@ async def create_incident(
 ) -> Incident:
     """Open an Einsatz by hand. 201 when this call opened it; 200 with the Einsatz as it stands
     when an earlier try with the same `id` did (its answer was lost on the way) – nothing is
-    written or announced a second time."""
+    written or announced a second time. Closed since: this call opens a new one, under another
+    id, so nobody lands in a finished Einsatz."""
     # The public demo is a single living incident everyone edits — block spawning new ones
     # server-side (the UI already hides the action). Editing the existing incident stays open.
     if await is_demo_deployment(db):
@@ -255,8 +256,10 @@ async def create_incident(
         # the first try may still be in here (a slow geocode): the second waits for it, then finds it
         await lock_alarm_identity(db, "manual-create", str(body.id))
         if opened := await db.get(Incident, body.id):
-            response.status_code = status.HTTP_200_OK
-            return opened
+            if opened.is_open:
+                response.status_code = status.HTTP_200_OK
+                return opened
+            body.id = None  # the finished one stays as it is; the database makes the new id
     # Geocode the address via swisstopo when coords are missing (map-click is the fallback).
     if body.lat is None and body.address:
         coords = await geocode(body.address)

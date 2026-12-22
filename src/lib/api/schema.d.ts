@@ -618,7 +618,8 @@ export interface paths {
          * Create Incident
          * @description Open an Einsatz by hand. 201 when this call opened it; 200 with the Einsatz as it stands
          *     when an earlier try with the same `id` did (its answer was lost on the way) – nothing is
-         *     written or announced a second time.
+         *     written or announced a second time. Closed since: this call opens a new one, under another
+         *     id, so nobody lands in a finished Einsatz.
          */
         post: operations["create_incident_api_incidents_post"];
         delete?: never;

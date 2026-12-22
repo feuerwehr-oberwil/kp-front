@@ -3,7 +3,8 @@
 // On a bad network the server opens the Einsatz and only its answer is lost: the wizard says
 // «nicht erreichbar», the officer taps again, and there were two equal Einsätze. So the wizard
 // gives the Einsatz its id BEFORE the first try and sends the same one with every retry; the
-// server answers a known id with the Einsatz it already has (backend · create_incident).
+// server answers a known id with the Einsatz it already has (backend · create_incident). When that
+// one was closed or deleted since, the retry opens a new one: read the id from the answer.
 //
 // ⚠️ Only while the form still says the same. A changed form may describe another Einsatz («Ölspur»,
 // another point), and nothing is ever written onto the one that was found: somebody may have
