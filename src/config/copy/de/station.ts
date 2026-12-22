@@ -36,4 +36,8 @@ export const stationCopy = {
   changeUnsent: 'Auf diesem Gerät liegen Änderungen, die noch nicht gesendet sind. Sie gehen verloren.',
   changeConfirm: 'Abmelden und wechseln',
   cancel: 'Abbrechen',
+  privacy: 'Datenschutz',
 }
+
+/** Both stores want it inside the app: on the first screen and in the foot of the app menu. */
+export const PRIVACY_URL = 'https://github.com/feuerwehr-oberwil/kp-front/blob/main/PRIVACY.md'

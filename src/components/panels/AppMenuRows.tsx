@@ -34,7 +34,7 @@ import { loadKarteView } from '../../lib/karte/session'
 import { useDeviceName } from '../../lib/deviceName'
 import { clipsBase, clipsHref } from '../../lib/lernen'
 import { PHONE_APP } from '../../lib/appOrigin'
-import { stationCopy } from '../../config/copy/de/station'
+import { PRIVACY_URL, stationCopy } from '../../config/copy/de/station'
 import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
 import { loadHelpOverlay, prefetchOn } from '../../workspace/lazySurfaces'
 
@@ -284,6 +284,7 @@ export function AppMenuRows({
             actually waiting: the menu is where somebody looks when an app feels stale, which
             is exactly the state a dismissed banner leaves behind (16.09.2026). */}
         <span className="ip-menu-ver" title={cp.appVersion}>{buildLabel()}</span>
+        {PHONE_APP && <a className="ip-menu-ver ip-menu-privacy" href={PRIVACY_URL} target="_blank" rel="noopener">{stationCopy.privacy}</a>}
         {updateReady && (
           <button type="button" className="ip-menu-update" disabled={applyingUpdate}
             onClick={() => { setApplyingUpdate(true); void applyUpdateNow() }}>

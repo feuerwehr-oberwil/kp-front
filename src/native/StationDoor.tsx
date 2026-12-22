@@ -4,7 +4,7 @@ import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../app.css'
 import { Button, IconButton } from '../components/Button'
-import { stationCopy as C } from '../config/copy/de/station'
+import { PRIVACY_URL, stationCopy as C } from '../config/copy/de/station'
 import { fillTemplate } from '../lib/format'
 import { Icon, IconSprite } from '../lib/icons'
 import { liftBootCover } from '../lib/snailLaunch'
@@ -57,6 +57,7 @@ function StationDoor() {
             <Door icon="scan" title={C.scan} sub={C.scanSub} onClick={() => setStep({ at: 'scan' })} />
             <Door icon="pen" title={C.type} sub={C.typeSub} onClick={() => setStep({ at: 'type', text: '' })} />
             <Door icon="eye" title={C.demo} sub={C.demoSub} onClick={() => void search(DEMO_STATION)} />
+            <a className={s.privacy} href={PRIVACY_URL} target="_blank" rel="noopener">{C.privacy}</a>
           </div>
         )}
         {step.at === 'type' && (
