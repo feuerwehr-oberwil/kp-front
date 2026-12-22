@@ -4,7 +4,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LngLat } from '../types'
-import { houseIndex } from './karte/outlines'
+import { CELL_LNG, houseIndex } from './karte/outlines'
 import { addressOn, pickedAddress, PICK_LOOKUP_MS, pickKey, pickLine, usePickAddress } from './mapPickAddress'
 
 /** the outlines round a pick: the survey's houses, and the OSM cell */
@@ -42,6 +42,12 @@ describe('addressOn', () => {
     expect(addressOn(left, row, answer(['Hauptstrasse 1', [7.56, 47.499898]]))).toBe('Hauptstrasse 1') // 0.2 m
     expect(addressOn(left, row, answer(['Hauptstrasse 1', [7.5601, 47.499898]]))).toBeNull()
   })
+  it('sees the neighbour across the edge of a grid cell', () => {
+    const edge = 1680 * CELL_LNG // the shared wall runs along it, and the point stands south of both
+    const west = house([edge - 0.0001, 47.5]), east = house([edge + 0.0001, 47.5])
+    const spot = { houses: houseIndex([west, east]) }
+    expect(addressOn(west, spot, answer(['Hauptstrasse 1', [edge - 0.000001, 47.499898]]))).toBeNull()
+  })
   it('a house in a courtyard keeps its address from the block around it', () => {
     const block = house(a, 0.0005), yard = house(a)
     const hit = answer(['Hof 1', a], ['Hauptstrasse 1', [7.5604, 47.5]])
@@ -59,6 +65,11 @@ describe('pickedAddress', () => {
     const label = pickedAddress([7.56009, 47.5], async () => hit)
     land([left, right])
     expect(await label).toBe('Hauptstrasse 1')
+  })
+  it('does not wait for OpenStreetMap where the survey has the house', async () => {
+    around.houses = [left, right]
+    around.osm = () => new Promise(() => {})
+    expect(await pickedAddress([7.56009, 47.5], async () => hit)).toBe('Hauptstrasse 1')
   })
   it('on no building it is the nearest registered address', async () => {
     around.houses = [left, right]

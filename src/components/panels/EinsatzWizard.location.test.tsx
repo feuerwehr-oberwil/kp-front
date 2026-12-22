@@ -340,29 +340,36 @@ describe('a late «Hier» fix', () => {
 })
 
 // backlog 22.12.2026: the address of a map pick is the picked house's (lib/mapPickAddress), and it
-// goes when the next pick chooses another house
+// may arrive late – what the officer did meanwhile stands
 describe('the address a map pick fills in', () => {
   const pick = async (house: string) => {
     fireEvent.click(screen.getByRole('button', { name: ix.mapPickButton }))
     await act(async () => { fireEvent.click(screen.getByText(house)) })
   }
+  const late = () => {
+    let land: (label: string | null) => void = () => {}
+    pickedAddress.mockReturnValueOnce(new Promise((r) => { land = r }))
+    return (label: string) => act(async () => { land(label) })
+  }
 
-  it('is replaced by the next pick, also when that house has none', async () => {
+  it('fills the blank field, and leaves an address typed meanwhile alone', async () => {
     render(<EinsatzWizard onClose={() => {}} onCreated={() => {}} />)
-    pickedAddress.mockResolvedValueOnce('Hauptstrasse 1')
+    const land = late()
     await pick('house A')
-    expect(field()).toHaveProperty('value', 'Hauptstrasse 1')
-    pickedAddress.mockResolvedValueOnce(null)
-    await pick('house B')
-    expect(field()).toHaveProperty('value', '')
+    fireEvent.change(field(), { target: { value: 'Hinter dem Schulhaus' } })
+    await land('Hauptstrasse 1')
+    expect(field()).toHaveProperty('value', 'Hinter dem Schulhaus')
   })
 
-  it('leaves a typed address alone', async () => {
+  it('of an earlier pick does not come in after a later one', async () => {
     render(<EinsatzWizard onClose={() => {}} onCreated={() => {}} />)
-    fireEvent.change(field(), { target: { value: 'Hinter dem Schulhaus' } })
-    pickedAddress.mockResolvedValue('Hauptstrasse 1')
+    const landA = late()
     await pick('house A')
+    const landB = late()
     await pick('house B')
-    expect(field()).toHaveProperty('value', 'Hinter dem Schulhaus')
+    await landA('Hauptstrasse 1')
+    expect(field()).toHaveProperty('value', '')
+    await landB('Hauptstrasse 3')
+    expect(field()).toHaveProperty('value', 'Hauptstrasse 3')
   })
 })

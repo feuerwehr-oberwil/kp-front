@@ -370,8 +370,6 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     )
   }
 
-  /** the address the last pick filled in: it names the place that pick chose, so the next one takes it back */
-  const pickFilled = useRef<string | null>(null)
   // a coordinate from «Hier» → set it and fill the nearest registered address, not just bare coords.
   // From the map picker (`addressAt`) it is the address of the very building the pin stands on.
   const nearestAddress = async ([lng, lat]: [number, number]) => (await geocodeReverse(lat, lng))?.label ?? null
@@ -381,17 +379,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     // ⚠️ Fills a BLANK address only — the same rule the Rapport uses for the Kroki-seeded
     // Einsatzleiter. A nudge of the map pin used to overwrite an address somebody had just
     // typed by hand, and a typed address is a statement; a reverse-geocode is a guess.
-    // …and an earlier pick's guess goes with that pick, or the first house's address stayed
-    // beside the second one's coordinate.
-    const before = pickFilled.current
-    pickFilled.current = null
-    if (before) setAddress((a) => (a === before ? '' : a))
     addressAt(c)
-      .then((label) => {
-        if (!label || seq !== placeSeq.current) return
-        pickFilled.current = label
-        setAddress((a) => (a.trim() ? a : label))
-      })
+      .then((label) => { if (label && seq === placeSeq.current) setAddress((a) => (a.trim() ? a : label)) })
       .catch(() => {})
   }
 

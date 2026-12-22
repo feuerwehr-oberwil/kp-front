@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react'
 import { geocodeReverse, type ReverseHit } from './api/geo'
 import { ringEdgeDistance } from './footprintPick'
 import { fmtWGS } from './geo'
-import { buildingAt, cellOf, housesOnce, loadCell, ringsAround, type Outlines } from './karte/outlines'
+import { buildingAt, cellOf, cellsFor, housesOnce, loadCell, ringsAround, type Outlines } from './karte/outlines'
 import { M_PER_DEG_LAT, mPerDegLng } from './metresPerDegree'
 import type { LngLat } from '../types'
 
@@ -44,8 +44,10 @@ function houseOf(outlines: Outlines, p: LngLat): LngLat[] | null {
   if (inside) return inside
   const kx = mPerDegLng(p[1])
   const wallM = (ring: readonly LngLat[]) => ringEdgeDistance(ring.map(([x, y]) => [(x - p[0]) * kx, (y - p[1]) * M_PER_DEG_LAT]), [0, 0])
-  const around = [...(outlines.houses?.get(cellOf(p)) ?? []), ...ringsAround(outlines.houses, outlines.osm, p)]
-  const against = around.filter((ring) => wallM(ring) <= ON_WALL_M)
+  // the survey's houses of every cell the tolerance reaches into, each once: a wall may run along a cell's edge
+  const dx = ON_WALL_M / kx, dy = ON_WALL_M / M_PER_DEG_LAT
+  const near = cellsFor(p[0] - dx, p[1] - dy, p[0] + dx, p[1] + dy).flatMap((c) => outlines.houses?.get(c) ?? [])
+  const against = [...new Set([...near, ...ringsAround(outlines.houses, outlines.osm, p)])].filter((ring) => wallM(ring) <= ON_WALL_M)
   return against.length === 1 ? against[0] : null
 }
 
@@ -57,12 +59,12 @@ export function addressOn(building: LngLat[], outlines: Outlines, hit: ReverseHi
 
 /** The address a confirmed pick fills into the Einsatz form: the one of the building it stands on, or
  *  the nearest registered one where it stands on none. It asks for the outlines itself, so a pick
- *  confirmed before the line under the pin was there follows the same rule. */
+ *  confirmed before the line under the pin was there follows the same rule. OpenStreetMap (slow at
+ *  times) is waited for only where the survey has no house. */
 export async function pickedAddress(at: LngLat, lookup: Lookup = geocodeReverse): Promise<string | null> {
-  const [hit, houses, osm] = await Promise.all([
-    lookup(at[1], at[0]), housesOnce().catch(() => null), loadCell(cellOf(at)).catch(() => undefined),
-  ])
-  const outlines = { houses, osm }
+  const osm = loadCell(cellOf(at)).catch(() => undefined)
+  const [hit, houses] = await Promise.all([lookup(at[1], at[0]), housesOnce().catch(() => null)])
+  const outlines: Outlines = buildingAt({ houses }, at) ? { houses } : { houses, osm: await osm }
   const building = buildingAt(outlines, at)
   return building ? addressOn(building, outlines, hit) : hit?.label ?? null
 }
