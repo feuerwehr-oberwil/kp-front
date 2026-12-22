@@ -87,6 +87,8 @@ export interface JournalView {
   /** see `unsentRowIds`; the same Set until its content changes */
   unsentIds: ReadonlySet<string>
   blobTimeline: TimelineEvent[]
+  /** the first pull is over, answered or not: what the Verlauf holds is all it knows for now */
+  loaded: boolean
 }
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((id) => b.has(id))
@@ -277,6 +279,8 @@ export class JournalStore {
   private readFailed = false
   /** the server has answered a pull since this store was made (see rowShown) */
   private pulled = false
+  /** …or it has failed once (see JournalView · loaded) */
+  private pullFailed = false
   private rereadTimer: ReturnType<typeof setTimeout> | null = null
   /** bumped when the legacy set or the session overlay changes – both feed `display` (see view) */
   private legacyGen = 0
@@ -640,6 +644,7 @@ export class JournalStore {
       return 'new'
     } catch {
       /* offline (or the round was aborted) — the cached copy stands */
+      if (!this.disposed && !this.pulled && !this.pullFailed) { this.pullFailed = true; this.emit() }
       return 'failed'
     }
   }
@@ -846,6 +851,7 @@ export class JournalStore {
     const next: JournalView = {
       rowsKey, syncStatus: this.syncStatus, pendingCount: this.pendingCount, rejectedCount: this.rejectedCount,
       refusedCount: this.refusedCount, unsentIds, blobTimeline: this.blobEcho,
+      loaded: this.pulled || this.pullFailed,
     }
     if (prev && (Object.keys(next) as (keyof JournalView)[]).every((k) => prev[k] === next[k])) return prev
     this.lastView = next

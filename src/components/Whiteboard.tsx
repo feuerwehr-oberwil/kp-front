@@ -13,7 +13,7 @@
 // A Tafel PHOTO page (lib/tafelPhoto) is drawn here as a sheet of its own, `tafel:foto:<id>`,
 // over its picture (PhotoViewport) instead of a PDF – see `tafelPhotos`.
 
-import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BuildingFloat } from './BuildingFloat'
 import type { BuildingInfo } from '../lib/api/building'
 import { ConnectRing, NodeDeleteChip } from './NodeDeleteChip'
@@ -912,8 +912,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const prevTool = useRef<BoardTool>('pan')
 
   // measure viewport so the board can be sized to "contain" the plan exactly — keyed to the
-  // canvas ELEMENT, not mount, so it attaches when the canvas appears after a viewer-only doc
-  useEffect(() => {
+  // canvas ELEMENT, not mount, so it attaches when the canvas appears after a viewer-only doc.
+  // A LAYOUT effect: measured after the paint, the first frame drew the board at 0 × 0 – every
+  // storey label on one spot, the blank sheet's hint a word wide – and jumped to its size (22.12.2026)
+  useLayoutEffect(() => {
     const el = canvasEl; if (!el) return
     const ro = new ResizeObserver(() => setVp({ w: el.clientWidth, h: el.clientHeight }))
     ro.observe(el); setVp({ w: el.clientWidth, h: el.clientHeight })

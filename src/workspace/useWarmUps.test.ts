@@ -29,7 +29,7 @@ afterEach(() => {
 
 describe('useWarmUps — speculative warm-ups wait for the opening cover', () => {
   it('starts nothing under the cover, and everything once it is off', () => {
-    const { rerender } = renderHook(({ coverOff }) => useWarmUps({ coverOff, asLink: false, resolvedPlanDocs: plans, activePlanId: 'p1' }),
+    const { rerender } = renderHook(({ coverOff }) => useWarmUps({ incidentId: 'e1', coverOff, asLink: false, resolvedPlanDocs: plans, activePlanId: 'p1' }),
       { initialProps: { coverOff: false } })
     vi.advanceTimersByTime(5_000)
     expect(started()).toBe(0)
@@ -40,13 +40,13 @@ describe('useWarmUps — speculative warm-ups wait for the opening cover', () =>
   })
 
   it('warms up a session that opened without a cover', () => {
-    renderHook(() => useWarmUps({ coverOff: true, asLink: false, resolvedPlanDocs: plans, activePlanId: 'p1' }))
+    renderHook(() => useWarmUps({ incidentId: 'e1', coverOff: true, asLink: false, resolvedPlanDocs: plans, activePlanId: 'p1' }))
     vi.advanceTimersByTime(600)
     expect(started()).toBe(loaders.length + 1)
   })
 
   it('never warms up an Atemschutz-Link phone', () => {
-    renderHook(() => useWarmUps({ coverOff: true, asLink: true, resolvedPlanDocs: plans, activePlanId: 'p1' }))
+    renderHook(() => useWarmUps({ incidentId: 'e1', coverOff: true, asLink: true, resolvedPlanDocs: plans, activePlanId: 'p1' }))
     vi.advanceTimersByTime(5_000)
     expect(started()).toBe(0)
   })

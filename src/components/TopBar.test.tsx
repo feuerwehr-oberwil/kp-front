@@ -172,6 +172,15 @@ describe('windArrowRotation', () => {
 
 // review of #902: an error boundary takes the Karte and leaves the top bar – the arrow then fell
 // back to north-up and pointed the wrong way on a rotated map.
+describe('WeatherBadge · before the reading', () => {
+  it('holds its room without offering anything', () => {
+    const camera = liveValue<MapCamera>({ bearing: 0, center: INCIDENT.center, zoom: 17 })
+    render(<WeatherBadge weather={null} camera={camera} />)
+    expect(document.querySelector('.tb-weather.waiting')?.closest('[aria-hidden]')).not.toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
 describe('WeatherBadge · the wind arrow', () => {
   const WIND: WeatherData = {
     wind_dir_deg: 225, wind_speed_kmh: null, wind_gust_kmh: null, temp_c: null, precip_mm: null,

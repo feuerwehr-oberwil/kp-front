@@ -2,6 +2,7 @@
 // work no surface on screen needs yet, done ahead so the first switch to it is instant.
 
 import { useEffect } from 'react'
+import { readDispatchText } from '../lib/dispatchText'
 import { whenIdle } from '../lib/idle'
 import { prewarmPlans } from '../lib/pdfRaster'
 import { loadAudioPlayerSheet, loadReplayBar, loadReportPreflight, loadWhiteboard } from './lazySurfaces'
@@ -10,6 +11,7 @@ import { loadAudioPlayerSheet, loadReplayBar, loadReportPreflight, loadWhiteboar
  * Called once by IncidentWorkspace. Warms, on idle:
  * - the CODE of the lazy surfaces (Plan, Rapport, Wiedergabe, Durchhören — lazySurfaces), so a
  *   mode switch or a first open finds its chunk already parsed;
+ * - the Einsatz's dispatch text, so the Rapport opens with its Alarmmeldung in place (lib/dispatchText);
  * - the plan bitmaps, so the first open of the Plan tab appears instantly — the exact-fit bake
  *   reuses these unless the stage is larger. ⚠️ Only the active plan and its two rail neighbours
  *   are baked at window size; the rest get a small preview (~5 MB instead of up to ~83 MB each on
@@ -22,7 +24,8 @@ import { loadAudioPlayerSheet, loadReplayBar, loadReportPreflight, loadWhiteboar
  * surface the Einsatz OPENS on loads its own chunk (lazy) and is not waited for here. Neither for
  * an Atemschutz-Link phone (`asLink`): it is shown the Tafel and nothing else.
  */
-export function useWarmUps({ coverOff, asLink, resolvedPlanDocs, activePlanId }: {
+export function useWarmUps({ incidentId, coverOff, asLink, resolvedPlanDocs, activePlanId }: {
+  incidentId: string
   coverOff: boolean
   asLink: boolean
   resolvedPlanDocs: readonly { id: string; imageUrl: string }[]
@@ -34,8 +37,10 @@ export function useWarmUps({ coverOff, asLink, resolvedPlanDocs, activePlanId }:
     return whenIdle(() => {
       void loadWhiteboard(); void loadReportPreflight()
       void loadReplayBar(); void loadAudioPlayerSheet()
+      // a failed read is the Rapport's to say, when it is opened and reads again
+      readDispatchText(incidentId).catch(() => {})
     })
-  }, [warm])
+  }, [warm, incidentId])
 
   useEffect(() => {
     if (!warm) return

@@ -355,7 +355,8 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
             <p className="tb-gps-hint">{appConfig.copy.topBar.gpsFrozenHint}</p>
           </Popover>
         )}
-        {/* Atemschutz chip — pinned at the far right so it never shifts the other controls.
+        {/* Atemschutz chip — last on a tablet, whose bar grows to the right, and first of the actions on
+            a phone, whose bar ends there (15-mobile · .tb-az): either way it shifts no other control.
             AMBER from «Kontakt fällig» on (the quiet lead used to stay board-only, so the first
             the top bar said anything was the red alarm), RED once a Trupp is überfällig or at
             its Alarmdruck. Taps through to the Atemschutz surface. */}
@@ -402,17 +403,27 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
 
 /** The tappable wind/weather readout + its detail popover. Lives in the TopBar on
  *  desktop/tablet; on phones App floats it in the top-right .phone-wx read-out
- *  instead (the bar is too narrow — it clipped at the screen edge). */
-export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false }: { weather: WeatherData; onOpenMeteo?: () => void
+ *  instead (the bar is too narrow — it clipped at the screen edge).
+ *  `weather` null = the reading is still on its way: the chip's room is held, empty, for a bar with
+ *  something standing after it (the Karte home's «Bereit für Alarme» and running-Einsatz chip). */
+export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false }: { weather: WeatherData | null; onOpenMeteo?: () => void
   /** the host's Karte camera (lib/liveBearing · useMapBearing) – the arrow turns with the map */
   camera: LiveValue<MapCamera>
   /** the phone's .phone-wx: the chip IS the visible control (no cluster around it since hill
    *  climb r6), so the popover hangs Popover's own 8px under the chip. In the bar (default) it
    *  hangs BAR_POP_OFFSET under the chip, 8px under the bar's edge. */
   floating?: boolean }) {
-  const cond = condition(weather.weather_code)
+  const cond = condition(weather?.weather_code ?? null)
   // turns with the finger while the Karte is being rotated, not only once it is let go
   const liveBearing = useMapBearing(camera)
+  if (!weather) {
+    return (
+      <div className="tb-weather-wrap" aria-hidden>
+        <span className="tb-weather waiting"><span className="tb-weather-cond"><Icon id="wx-cloud" /></span>
+          <b className="tb-weather-temp">0°</b><span className="tb-wind-arr" /><b><span className="tb-weather-num">0</span> km/h</b></span>
+      </div>
+    )
+  }
   if (weather.wind_dir_deg == null) return null
   return (
     <div className="tb-weather-wrap">
@@ -433,7 +444,7 @@ export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false }:
             <span className="tb-wind-arr" style={{ transform: `rotate(${windArrowRotation(weather.wind_dir_deg, liveBearing)}deg)` }} aria-hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 L12 21" /><path d="M6 15 L12 21 L18 15" /></svg>
             </span>
-            {weather.wind_speed_kmh != null && <b>{Math.round(weather.wind_speed_kmh)} km/h</b>}
+            {weather.wind_speed_kmh != null && <b><span className="tb-weather-num">{Math.round(weather.wind_speed_kmh)}</span> km/h</b>}
           </button>
         }
       >
