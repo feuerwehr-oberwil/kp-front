@@ -8,7 +8,7 @@ name: Upstream APIs (daily)
 # `audit` runs the pnpm audit over the whole frontend tree, dev tooling included, at moderate
 # (exceptions in pnpm-workspace.yaml). It was part of the required «Frontend» check until
 # 04.12.2026 and turned main and every PR red with no code change (17.11., 01.12., 03.12.); the
-# required check keeps the production audit and the Picomatch guards (`just ci-frontend`).
+# required check keeps the production audit (`just ci-frontend`).
 #
 # Never gates a merge (a flaky outside service or a new advisory must not block one). A red job
 # opens its issue (label `upstream-apis` or `dependency-audit`), or comments on the open one; the
