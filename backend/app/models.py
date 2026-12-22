@@ -263,6 +263,24 @@ class Incident(Base):
         """
         return lifecycle_open(self.is_archived, self.status)
 
+    def close(self, now: datetime) -> None:
+        """The Einsatz ends – by hand, by its status, or by a clock (alarms · auto_archive_sweep).
+        With `reopen` the only writer of the lifecycle columns, FireHub's reported end aside
+        (api/firehub: `closed_at` alone, and the Einsatz runs on). The caller holds the row lock and
+        writes the Verlauf row."""
+        self.is_archived = True
+        self.closed_at = self.closed_at or now
+        self.last_closed_at = now
+
+    def reopen(self) -> None:
+        """«Wieder öffnen»: it runs again, whatever had closed it, and its Rapport is unfinished
+        (staging r3, F3: every device read the stamp as «done»). Both close times stay: `closed_at`
+        marks the Nachträge."""
+        self.is_archived = False
+        if self.status not in INCIDENT_ACTIVE_STATUSES:
+            self.status = "in_arbeit"
+        self.report_done_at = None
+
     @property
     def alarm_update(self) -> dict | None:
         """The served half of `alarm_update_json` (schemas · IncidentMeta): a PENDING update with

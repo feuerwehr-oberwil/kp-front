@@ -228,12 +228,17 @@ async def test_a_reopen_also_reopens_a_status_close(client, editor):
     assert r.status_code == 201, r.text
 
 
-async def test_a_reopen_also_reopens_an_einsatz_closed_by_its_status_alone(client, editor):
-    """Sol review (K10): closed by `status` only, «Wieder öffnen» (is_archived=false) changed nothing."""
+async def test_a_reopen_also_reopens_an_einsatz_an_older_server_closed_by_its_status_alone(client, editor, db_session):
+    """Sol review (K10): `status` closed, `is_archived` still false – a row from before 22.12.2026."""
+    from sqlalchemy import update
+
+    from app.models import Incident
+
     await _login(client, editor)
     inc = await _incident(client)
     url = f"/api/incidents/{inc}"
-    assert (await client.patch(url, json={"status": "abgeschlossen"})).status_code == 200
+    await db_session.execute(update(Incident).where(Incident.id == uuid.UUID(inc)).values(status="abgeschlossen"))
+    await db_session.commit()
     r = await client.patch(url, json={"is_archived": False})
     assert r.status_code == 200 and r.json()["status"] == "in_arbeit"
     rows = (await client.get(url + "/journal")).json()["entries"]
@@ -255,13 +260,34 @@ async def test_an_open_einsatz_is_untouched(client, editor):
     assert r.status_code == 200
 
 
-async def test_a_status_off_the_active_ones_closes_it_too(client, editor):
-    """«Closed» is `Incident.is_open` — the one definition the Einsatz-Link already dies by."""
+async def test_a_closing_status_is_the_same_close_as_the_button(client, editor):
+    """…with its Einsatzende and its Verlauf row; an active status opens it again (22.12.2026)."""
     await _login(client, editor)
     inc = await _incident(client)
-    assert (await client.patch(f"/api/incidents/{inc}", json={"status": "abgeschlossen"})).status_code == 200
-    r = await client.post(f"/api/incidents/{inc}/journal", json={"entries": [KONTAKT_ROW]})
+    url = f"/api/incidents/{inc}"
+
+    async def boundaries() -> list[str]:
+        rows = [e["row"] for e in (await client.get(f"{url}/journal")).json()["entries"]]
+        return [r["lifecycle"] for r in rows if r.get("lifecycle")]
+
+    closed = (await client.patch(url, json={"status": "abgeschlossen"})).json()
+    assert closed["is_archived"] is True and closed["closed_at"] is not None
+    assert await boundaries() == ["closed"]
+    r = await client.post(f"{url}/journal", json={"entries": [KONTAKT_ROW]})
     assert r.status_code == 409 and r.json()["detail"]["code"] == "incident_closed"
+
+    reopened = (await client.patch(url, json={"status": "offen"})).json()
+    assert (reopened["is_archived"], reopened["status"]) == (False, "offen")
+    assert reopened["closed_at"] == closed["closed_at"]  # the first Einsatzende marks the Nachträge
+    assert await boundaries() == ["closed", "reopened"]
+
+
+async def test_an_active_status_does_not_reopen_what_the_button_closed(client, editor):
+    await _login(client, editor)
+    inc = await _incident(client)
+    await _close(client, inc)
+    body = (await client.patch(f"/api/incidents/{inc}", json={"status": "in_arbeit"})).json()
+    assert body["is_archived"] is True and body["report_done_at"] is not None
 
 
 # --- every device hears it --------------------------------------------------------------------

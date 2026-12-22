@@ -465,7 +465,10 @@ per-Einsatz Atemschutz link RELOADED while closed gets the same 409 from the exc
 the alarm link's (src, ref) exchange keeps its one 404) and shows «Einsatz abgeschlossen», asking
 again once a minute so a reopen opens the board by itself (`link/LinkApp · ClosedCard`). The
 link KEY is not revoked by a close, on purpose: the QR panel shows it standing and a reopen
-revives it. `closed_at` is the FIRST close (Nachträge only); `last_closed_at` is stamped on
+revives it. The lifecycle columns have one writer, `models · Incident.close` / `.reopen` (22.12.2026):
+a closing `status` closes like the button – archived, stamped, with its Verlauf row and its copy in
+the Ablage – and an active one opens again what a status closed. `closed_at` is the FIRST close, or
+FireHub's reported end on a running Einsatz (Nachträge only); `last_closed_at` is stamped on
 every close and is the Einsatzende the clock, the Rapport and the Anwesenheit ends default to
 (`api/incidents · closeTimeOf`); the PDF prints the Nachtrag mark under the row's time. A
 closed Tafel alarms nothing (no badge, no red; «Stand beim Abschluss»), the lifecycle row
