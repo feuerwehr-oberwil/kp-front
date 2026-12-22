@@ -300,7 +300,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
       viewOnly={viewOnly}
     />
   ), [incidentMeta, incidents, isEditor, saveStatus, endedAt, switcherUser, bar, onSwitchIncident,
-    linkScoped, onOpenHistory, onOpenKarte, canEditMeta, onEditMeta, onOpenDivera, menuAlarms, menuFolded, archiveOpenCount,
+    linkScoped, onOpenHistory, onOpenInventory, onOpenKarte, canEditMeta, onEditMeta, onOpenDivera, menuAlarms, menuFolded, archiveOpenCount,
     syncNow, onBackFromArchive, onReactivateActive, navKey, sheetOpen, viewOnly])
   // On EVERY surface, unlike the GPS caveat: this says what the device in your hand
   // is doing, which does not stop being true because you switched to the Plan.
