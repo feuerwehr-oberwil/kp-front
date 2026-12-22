@@ -64,10 +64,10 @@
    button 70px to the right). Out of the flow, in the room the name makes by moving up: the pill
    keeps its width. A phone's pill has a second line already, and there it follows the clock
    (15-mobile). The Atemschutz board's line and the Karte keep the pill. */
-.ip-offline-chip.ip-sync-word { padding: 0; gap: 3px; background: none; color: var(--ink); font: var(--fw-bold) var(--fs-micro)/13px var(--body); }
+.ip-offline-chip.ip-sync-word { padding: 0; background: none; color: var(--ink); font: var(--fw-bold) var(--fs-micro)/13px var(--body); }
 .ip-switch-btn .ip-sync-word svg { width: 12px; height: 12px; opacity: 1; }
 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) { position: relative; }
-.ip-switch-btn:not(.ip-switch-two) .ip-sync-word { position: absolute; left: 12px; bottom: 4px; }
+.ip-switch-btn:not(.ip-switch-two) .ip-sync-word { position: absolute; left: var(--sp-3); bottom: var(--sp-1); }
 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) > :is(.ip-switch-title, .ip-switch-glyph) { transform: translateY(-7px); }
 .topbar.fit-9 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) > .ip-badge { transform: translateY(-7px); }
 /* sync-error variant of the chip — red-on-tint with the warn glyph, same slot/behaviour */
