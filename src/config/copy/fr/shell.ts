@@ -9,9 +9,9 @@ type Keys =
 export const shellCopy: Localizable<Pick<Copy, Keys>> = {
   loading: 'Chargement …',
   loadingSubtitle: 'Chargement de la carte et de la bibliothèque de symboles …',
-  // «Binômes», comme `atemschutz.boardTitle` — la surface porte aussi les binômes sans ARI, et
-  // «ARI» au-dessus d’un binôme circulation était faux (voir la note dans de/shell.ts).
-  modes: { map: 'Carte', plans: 'Plan', checklists: 'Checklist', atemschutz: 'Binômes', anwesenheit: 'Présence', rapport: 'Rapport',
+  // «Équipes», comme `atemschutz.boardTitle` — la surface porte aussi les équipes sans ARI, et
+  // «ARI» au-dessus d’une équipe circulation était faux (voir la note dans de/shell.ts).
+  modes: { map: 'Carte', plans: 'Plan', checklists: 'Checklist', atemschutz: 'Équipes', anwesenheit: 'Présence', rapport: 'Rapport',
     mittel: 'Matériel',
   },
   navRail: { map: 'Carte', plansGroup: 'Plans', plansChoose: 'Choisir le plan', pageGroup: 'Choisir la page', assign: 'Attribuer le plan', expand: 'Déplier', collapse: 'Replier', resize: 'Ajuster la barre',
@@ -20,7 +20,7 @@ export const shellCopy: Localizable<Pick<Copy, Keys>> = {
   help: {
     menu: 'Fonctions et aide',
     videos: 'Tutoriels vidéo (en allemand)',
-    introFallback: 'PC Front est la conduite d’intervention numérique de votre corps de sapeurs-pompiers : carte de situation tactique, plans d’objet, surveillance de la protection respiratoire et un journal partagé – le tout en direct sur plusieurs appareils à la fois.',
+    introFallback: 'KP Front est la conduite d’intervention numérique de ton corps de sapeurs-pompiers : carte de situation tactique, plans d’objet, surveillance de la protection respiratoire et un journal partagé – le tout en direct sur plusieurs appareils à la fois.',
   },
   panels: { layers: 'Couches', history: 'Journal' },
   layerPanel: {
@@ -39,11 +39,11 @@ export const shellCopy: Localizable<Pick<Copy, Keys>> = {
   },
 
   truppFinder: {
-    title: 'Trouver un binôme',
-    placeholder: 'Binôme ou nom …',
-    empty: 'Aucun binôme sur la carte ou un plan.',
-    emptyHint: 'Placer un binôme sur la carte ou un plan sous «Binômes» ou avec l’outil binôme.',
-    raus: 'sorti',
+    title: 'Trouver une équipe',
+    placeholder: 'Équipe ou nom …',
+    empty: 'Aucune équipe sur la carte ou un plan.',
+    emptyHint: 'Placer une équipe sur la carte ou un plan sous «Équipes» ou avec l’outil équipe.',
+    raus: 'sortie',
     titleShort: 'Trouver',
   },
 }
