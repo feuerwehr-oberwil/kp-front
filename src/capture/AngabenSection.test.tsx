@@ -16,7 +16,7 @@ function setup(over: Partial<ComponentProps<typeof AngabenSection>> = {}) {
     open: true, onToggle: noop, sectionRef: noop, incident: { id: 'i1' } as IncidentMeta, rm: { summary: 'Brand gelöscht' },
     roster: [], rankOf: () => undefined, kontaktperson: 'Meier Hans', kontaktTel: undefined,
     savedPersonen: null, savedTiere: 2, setGerettete: vi.fn(), run: async () => null,
-    flushMeta: vi.fn(async () => true), markPickedPresent: async () => {},
+    flushMeta: vi.fn(async () => true),
     ...over,
   }
   render(<AngabenSection {...props} />)
