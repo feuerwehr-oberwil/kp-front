@@ -23,9 +23,9 @@ import kotlin.concurrent.thread
 
 @CapacitorPlugin(name = "Inbox")
 class Inbox : Plugin() {
-    /** One item per share: its files, and what was shared as text. */
+    /** One item per share, oldest first: its files, and what was shared as text. */
     @PluginMethod fun list(call: PluginCall) {
-        val items = folder(context).listFiles().orEmpty().filter { it.isDirectory && ID.matches(it.name) }.sortedByDescending { it.name }.map { box ->
+        val items = folder(context).listFiles().orEmpty().filter { it.isDirectory && ID.matches(it.name) }.sortedBy { it.name }.map { box ->
             val files = File(box, "files").listFiles().orEmpty().sortedBy { it.name }.flatMap { it.listFiles().orEmpty().toList() }
                 .map { JSObject().put("path", it.absolutePath).put("name", it.name).put("mime", mimeOf(it.name)) }
             JSObject().put("id", box.name).put("at", box.name.toLong()).put("files", JSArray(files))

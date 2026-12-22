@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { toast } from '../ui'
-import { Capture, has } from './features'
+import { canDictate, Capture } from './features'
 import { sayRefused } from './sayRefused'
 
 /** The sentence with `heard` put in at `at`, a space on each side where a word touches it. */
@@ -14,7 +14,7 @@ export function putIn(text: string, at: number, heard: string): { text: string; 
 }
 
 export function useDictation(field: { words: () => string[]; text: string; caret: number; onText: (text: string, caret: number) => void }) {
-  const offered = has('Capture')
+  const offered = canDictate()
   const [on, setOn] = useState(false)
   const now = useRef(field)
   useEffect(() => { now.current = field })

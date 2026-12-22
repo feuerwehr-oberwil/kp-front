@@ -10,6 +10,7 @@ package ch.kpfront.app
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.location.Location
 import android.location.LocationManager
@@ -38,10 +39,24 @@ import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailabilityLight
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import java.io.File
+
+/** Only there where the phone can do it: the page draws no button without them (features · canDictate, canScan). */
+@CapacitorPlugin(name = "Dictates")
+class Dictates : Plugin() {
+    companion object { fun on(context: Context) = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }
+}
+@CapacitorPlugin(name = "Scans")
+class Scans : Plugin() {
+    companion object {
+        fun on(context: Context) = GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
+    }
+}
 
 @CapacitorPlugin(name = "Capture", permissions = [
     Permission(alias = "camera", strings = [Manifest.permission.CAMERA]),
@@ -149,7 +164,7 @@ class Capture : Plugin() {
             main.post { dictation?.stop(); call.resolve() }
             return
         }
-        if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return call.reject("No speech recognition on this phone", "old")
+        if (!Dictates.on(context)) return call.reject("No speech recognition on this phone", "old")
         if (getPermissionState("microphone") != PermissionState.GRANTED) requestPermissionForAlias("microphone", call, "mayListen") else listen(call)
     }
     @PermissionCallback private fun mayListen(call: PluginCall) {

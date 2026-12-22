@@ -73,8 +73,15 @@ fun planAlarms(before: Watch, now: Watch, rung: Map<String, Long>, restarted: Bo
 
 @CapacitorPlugin(name = "TruppWatch", permissions = [Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS])])
 class TruppWatch : Plugin() {
+    /**
+     * Asks once in the app's life. The page calls this again whenever the app comes back to the
+     * front, and a second trip into Android's settings from there would never end; it offers the
+     * settings itself when the answer is `denied`.
+     */
     @PluginMethod fun allow(call: PluginCall) {
-        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") !in listOf(PermissionState.GRANTED, PermissionState.DENIED)) {
+        if (prefs(context).getBoolean("asked", false)) return allowed(call)
+        prefs(context).edit().putBoolean("asked", true).apply()
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
             requestPermissionForAlias("notifications", call, "notificationsAsked")
         } else askExact(call)
     }

@@ -15,6 +15,8 @@ class MainActivity : BridgeActivity() {
     override fun onCreate(state: Bundle?) {
         listOf(Station::class.java, PlanFolder::class.java, AreaNetwork::class.java, TruppWatch::class.java, Capture::class.java,
             Inbox::class.java, PhoneSettings::class.java, Feel::class.java).forEach(::registerPlugin)
+        if (Dictates.on(this)) registerPlugin(Dictates::class.java)
+        if (Scans.on(this)) registerPlugin(Scans::class.java)
         config = pageConfig()
         super.onCreate(state)
     }
