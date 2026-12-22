@@ -293,6 +293,15 @@ while the head's subtitle says when («Schadenlage · erledigt 10:57»).
   A STATE is a switch, not a button (the Leitung's «Pumpen auf Karte»): a second tap of «An»
   changes nothing by construction. Tools meant for repeated placement (the palette, «Mehrere
   platzieren») are not one-time actions.
+- **Nothing moves on its own** (layout-shift sweep, 22.12.2026): what arrives late – a font, a
+  read, a badge – or swaps in place finds its room already there.
+  - a **skeleton is as tall as its usual answer** (the Karte panel's register: five lines, «In der
+    Nähe»: `NEARBY_MAX` rows), and an empty state is said only after the read has answered;
+  - a **word that swaps** keeps the room of the longest: `data-holds="<longest word>"` (02-base);
+    a badge or row that comes and goes keeps its place empty, or stands where nothing follows it;
+  - an **Admin page of independent cards** shows them together, once the first read of each has
+    settled (`ReadTogether` / `useFirstRead`, admin/ui) – not one by one, each pushing the next;
+  - a **figure that counts** is tabular (`tabular-nums`; after a `font:` shorthand, which resets it).
 
 ## Overlays
 
