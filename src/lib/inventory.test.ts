@@ -31,6 +31,8 @@ describe('findTools', () => {
   it('forgives umlauts and one typo, and waits for two letters', () => {
     expect(findTools([rw], 'hebekisen').map((h) => h.item.label)).toEqual(['Hebekissen gross'])
     expect(findTools([rw], 'tuerkeile')).toHaveLength(1)
+    // …and still names the tool, not the whole line of the box
+    expect(findTools([rw], 'türkiel')[0]).toMatchObject({ name: 'Türkeile', box: 'Rako-Behälter' })
     expect(findTools([rw], 'z')).toEqual([])
   })
 })

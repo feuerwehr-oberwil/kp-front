@@ -4,7 +4,7 @@ import { listReference, referenceUrl } from './api/reference'
 import { idbGet, readThrough } from './idb'
 import { whenIdle } from './idle'
 import { onLinkPage } from './linkMode'
-import { fold, matchesQuery, searchQuery } from './search'
+import { fold, matchesQuery, searchQuery, type SearchQuery } from './search'
 import { warmImages } from './warmImages'
 
 /**
@@ -128,11 +128,11 @@ const wordStart = (text: string, term: string) => ` ${fold(text).replace(/[^a-z0
 
 /** «Rako-Behälter mit: Ziehfix / Türkeile» is one line of the list, but nobody looks for the box:
  *  a hit inside is named by itself («Ziehfix»), the box second. */
-function named(label: string, term: string): Pick<ToolHit, 'name' | 'box'> {
+function named(label: string, q: SearchQuery): Pick<ToolHit, 'name' | 'box'> {
   const box = /^(.*?)\s*\b(?:mit|avec|con|with)\b[^:]*:\s*(.+)$/i.exec(label)
-  if (!box || wordStart(box[1], term)) return { name: label }
+  if (!box || wordStart(box[1], q.term)) return { name: label }
   const parts = box[2].split(/\s*[/,]\s*/).filter(Boolean)
-  const name = parts.find((p) => wordStart(p, term)) ?? parts.find((p) => fold(p).includes(term))
+  const name = parts.find((p) => wordStart(p, q.term)) ?? parts.find((p) => matchesQuery(q, p))
   return name ? { name, box: box[1] } : { name: label }
 }
 
@@ -147,7 +147,7 @@ export function findTools(list: readonly VehicleInventory[], raw: string): ToolH
       const photo = placePhoto(vehicle, place) ? 0 : 1
       for (const item of place.items) {
         if (!matchesQuery(q, item.label)) continue
-        const hit = named(item.label, q.term)
+        const hit = named(item.label, q)
         hits.push({ vehicle, place, item, ...hit, rank: (wordStart(hit.name, q.term) ? 0 : 2) + photo })
       }
     }

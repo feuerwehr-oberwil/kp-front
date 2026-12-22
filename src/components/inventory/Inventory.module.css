@@ -51,3 +51,6 @@
 /* the sheet scrolls, not the card: its rows keep their height in the body's column */
 .places { flex: none; }
 .group { margin-top: var(--sp-4); }
+/* no name is cut after two lines here: «Linke Fahrzeugseite …» does not say which of the three
+   shutters, and the word looked for may stand at the end of «Koffer mit Säbelsäge, Stichsäge, …» */
+.places :global(.list-row-title), .group :global(.list-row-title), .group :global(.list-row-sub) { display: block; -webkit-line-clamp: none; }
