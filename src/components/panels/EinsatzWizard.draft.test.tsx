@@ -4,7 +4,7 @@ import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import { appConfig } from '../../config/appConfig'
 import { defuseAutofill } from '../../lib/typingField'
 import { clearAllDrafts, keepDraft, readDraft } from '../../lib/draftKeep'
-import type { IncidentMeta } from '../../lib/incidents'
+import type { IncidentFull, IncidentMeta } from '../../lib/incidents'
 
 // Sweep 09.11.2026, UX.5: an outside tap, a swipe or Esc closed the sheet and everything typed
 // was gone. What was typed is kept (lib/draftKeep) and seeds the next open; «Abbrechen» drops it.
@@ -115,12 +115,39 @@ describe('a new Einsatz whose create failed', () => {
     reload()
 
     vi.setSystemTime(new Date('2026-12-12T00:56:00Z'))
-    vi.mocked(createIncident).mockResolvedValueOnce({ id: 'n' } as Awaited<ReturnType<typeof createIncident>>)
+    vi.mocked(createIncident).mockResolvedValueOnce({ incident: { id: 'n' } as IncidentFull, created: true })
     open()
     fireEvent.click(screen.getByRole('button', { name: ix.open }))
     await vi.waitFor(() => expect(createIncident).toHaveBeenCalledTimes(2))
     expect(sent).toBe('2026-12-12T00:16:00.000Z')
     expect(vi.mocked(createIncident).mock.calls[1][0].started_at).toBe(sent)
+  })
+
+  // backlog 22.12.2026: the server had opened it, only the answer was lost – the second tap opened
+  // an equal Einsatz beside it
+  it('retries for the SAME Einsatz, also after a reload, and brings what was changed since', async () => {
+    vi.mocked(createIncident).mockRejectedValueOnce(new Error('offline'))
+    const first = open()
+    fireEvent.change(stichwort(), { target: { value: 'Kellerbrand' } })
+    fireEvent.click(screen.getByRole('button', { name: ix.open }))
+    await vi.waitFor(() => expect(createIncident).toHaveBeenCalledOnce())
+    const sent = vi.mocked(createIncident).mock.calls[0][0]
+    expect(sent.id).toMatch(/^[0-9a-f-]{36}$/)
+    first.unmount()
+    reload()
+
+    const found = { ...sent } as unknown as IncidentFull
+    vi.mocked(createIncident).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ incident: found, created: false })
+    vi.mocked(patchIncident).mockResolvedValueOnce(found)
+    open()
+    const button = () => screen.getByRole<HTMLButtonElement>('button', { name: ix.open })
+    fireEvent.click(button())
+    await vi.waitFor(() => expect(createIncident).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(button().disabled).toBe(false))
+    fireEvent.change(stichwort(), { target: { value: 'Kellerbrand Schulhaus' } })
+    fireEvent.click(button())
+    await vi.waitFor(() => expect(patchIncident).toHaveBeenCalledExactlyOnceWith(sent.id, { title: 'Kellerbrand Schulhaus' }))
+    expect(vi.mocked(createIncident).mock.calls.map(([b]) => b.id)).toEqual([sent.id, sent.id, sent.id])
   })
 
   it('retries a cleared Alarmierungszeit cleared', async () => {
@@ -133,7 +160,7 @@ describe('a new Einsatz whose create failed', () => {
     await vi.waitFor(() => expect(createIncident).toHaveBeenCalledOnce())
     first.unmount()
     reload()
-    vi.mocked(createIncident).mockResolvedValueOnce({ id: 'n' } as Awaited<ReturnType<typeof createIncident>>)
+    vi.mocked(createIncident).mockResolvedValueOnce({ incident: { id: 'n' } as IncidentFull, created: true })
     open()
     fireEvent.click(screen.getByRole('button', { name: ix.open }))
     await vi.waitFor(() => expect(createIncident).toHaveBeenCalledTimes(2))

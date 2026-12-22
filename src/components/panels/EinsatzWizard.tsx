@@ -33,6 +33,7 @@ import { pointAtField } from '../../lib/pointAtField'
 import { objectPicklistSub, sortObjects, splitAddress } from '../../lib/karte/places'
 import { useOnline } from '../../lib/useOnline'
 import { clearDraft, keepDraft, readDraft } from '../../lib/draftKeep'
+import { corrections, nextTry, storedOpening, type Opening } from '../../lib/einsatzOpening'
 import { markNew } from '../../lib/alarmUpdate'
 import { Button } from '../Button'
 import { MeldungSpans } from '../Meldeleiste'
@@ -85,6 +86,13 @@ export function changedOnly(next: Record<string, unknown>, seed: Record<string, 
   return out
 }
 
+/** Open the Einsatz, or find the one an earlier try opened and bring it to what the form holds now. */
+async function openOnce(opening: Opening): Promise<IncidentFull> {
+  const { incident, created } = await createIncident({ ...opening.sent, id: opening.id })
+  const late = created ? {} : corrections(opening, incident)
+  return Object.keys(late).length ? patchIncident(incident.id, late) : incident
+}
+
 /** An instant as ISO, or undefined when there is none to read. */
 const asIso = (v: string | undefined): string | undefined => {
   const t = v ? Date.parse(v) : NaN
@@ -111,6 +119,8 @@ type WizardText = Omit<WizardFields, 'coord'> & {
   awaitingAddressPin?: true; tookDispatchAddress?: true
   /** the operator chose the point (`placedPin`) / the form geocoded a taken dispatch address (`guessedPin`) */
   placedPin?: true; guessedPin?: true
+  /** a create that was sent and not answered – the retry is for the same Einsatz */
+  opening?: Opening
 }
 
 /** Only an explicitly changed pin accompanies this exact text draft in memory. A reload,
@@ -183,7 +193,9 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // ⚠️ …and once a create was SENT, the time it sent is the Alarmierungszeit, touched or not
   // (Astra hunt kp-front-7, 12.12.2026): «Server nicht erreichbar», a reload, and the draft came
   // back with a fresh «now» – the retry filed the wait as the alarm time.
-  const sentAlarm = useRef(false)
+  const opening = useRef(draft?.opening)
+  /** a create was sent from THIS open sheet (lib/einsatzOpening · nextTry) */
+  const sentHere = useRef(false)
   // a NEW Einsatz's category defaults to the first VKF type (Brandbekämpfung) so the dropdown is
   // never empty; the list is the server's (`categoryLabels`), the option text translated per
   // locale. A correction opens on the stored one, none included: the default was written into an
@@ -228,7 +240,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     placedPin: placedPin || undefined, guessedPin: guessedPin || undefined,
     awaitingAddressPin: lookupAddress ? true : undefined,
     text: textTouched.current ? text : undefined,
-    alarmiertAt: alarmiertAt !== openedAlarm || sentAlarm.current ? alarmiertAt : undefined,
+    alarmiertAt: alarmiertAt !== openedAlarm || opening.current ? alarmiertAt : undefined,
+    opening: opening.current && storedOpening(opening.current),
   }), [title, address, kategorie, isExercise, tookDispatchAddress, placedPin, guessedPin, coord, lookupAddress, text, alarmiertAt, openedAlarm])
   /** did the operator change anything since the sheet opened – the draft's and the close's test */
   const touched = useCallback((fields: WizardText) => tookDispatchAddress || placedPin || wizardChanged({ ...fields, coord }, opened),
@@ -524,17 +537,22 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     // nothing was touched — closing is the honest outcome, and it skips a write that would
     // otherwise re-stamp the record for no reason
     if (patch && !Object.keys(patch).length) { cancel(); return }
-    if (!edit) {
-      // the draft holds the time this attempt sends (see `sentAlarm`) before it goes out: a
+    let send: () => Promise<IncidentFull>
+    if (edit && patch) send = () => patchIncident(edit.id, patch)
+    else {
+      // the draft holds the id and the time this attempt sends (see `opening`) before it goes out: a
       // failure, a reload or a close keeps it; an edit while it is on its way rewrites the draft
       // through the effect above; a success or «Abbrechen» clears it (Sol r1 S1)
-      sentAlarm.current = true
+      const attempt = nextTry(opening.current, full, sentHere.current)
+      opening.current = attempt
+      sentHere.current = true
+      send = () => openOnce(attempt)
       const kept = formNow()
       keepDraft(draftKey, kept)
       if (coord) keptCoord.set(kept, coord)
     }
     try {
-      const inc = edit && patch ? await patchIncident(edit.id, patch) : await createIncident(full)
+      const inc = await send()
       // no «Einsatz erstellt» toast (toast diet, 17.11.2026): the Einsatz opening IS the answer
       clearDraft(draftKey) // saved – the next open starts from the record
       onCreated(inc)

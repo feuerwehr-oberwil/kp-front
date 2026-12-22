@@ -22,6 +22,16 @@ export function newId(prefix: string): string {
   return `${prefix}${Date.now()}-${seq.toString(36).padStart(2, '0')}${Math.random().toString(36).slice(2, 5)}`
 }
 
+/** A random UUID (v4), for a record whose id is a UUID on the server too. Not
+ *  `crypto.randomUUID`: a station without https has no such function. */
+export function newUuid(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6] & 0x0f) | 0x40
+  b[8] = (b[8] & 0x3f) | 0x80
+  const hex = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
 // ⚠️ Every SYNCED record goes through `newId`, Verlauf rows included (24.09.2026). The Übung of
 // 23.09. ran one editor login on three devices, and the hand-rolled `e${Date.now()}-${seq}` row
 // ids met: each device's counter starts at 0, so two rows written in one millisecond on two

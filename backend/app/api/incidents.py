@@ -22,7 +22,7 @@ from sqlalchemy.orm import defer
 
 from .. import alarm_update, audit, incident_archive, live_wait, storage
 from ..alarm_validation import validate_trupp
-from ..alarms import find_by_source_ref, is_demo_deployment
+from ..alarms import find_by_source_ref, is_demo_deployment, lock_alarm_identity
 from ..auth.dependencies import (
     CurrentAtemschutzWriter,
     CurrentEditor,
@@ -233,20 +233,37 @@ async def _atemschutz_due(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.U
     return out
 
 
-@router.post("", response_model=IncidentFull, status_code=status.HTTP_201_CREATED)
-async def create_incident(body: IncidentCreate, user: CurrentEditor, db: AsyncSession = Depends(get_db)) -> Incident:
+@router.post(
+    "",
+    response_model=IncidentFull,
+    status_code=status.HTTP_201_CREATED,
+    responses={200: {"model": IncidentFull, "description": "Opened already by an earlier try with this `id`"}},
+)
+async def create_incident(
+    body: IncidentCreate, user: CurrentEditor, response: Response, db: AsyncSession = Depends(get_db)
+) -> Incident:
+    """Open an Einsatz by hand. 201 when this call opened it; 200 with the Einsatz as it stands
+    when an earlier try with the same `id` did (its answer was lost on the way) – nothing is
+    written or announced a second time."""
     # The public demo is a single living incident everyone edits — block spawning new ones
     # server-side (the UI already hides the action). Editing the existing incident stays open.
     if await is_demo_deployment(db):
         raise HTTPException(status_code=403, detail="In der Demo können keine neuen Einsätze erstellt werden.")
     if (body.lat is None) != (body.lng is None):
         raise HTTPException(status_code=422, detail="lat und lng müssen beide oder keine gesetzt sein")
+    if body.id is not None:
+        # the first try may still be in here (a slow geocode): the second waits for it, then finds it
+        await lock_alarm_identity(db, "manual-create", str(body.id))
+        if opened := await db.get(Incident, body.id):
+            response.status_code = status.HTTP_200_OK
+            return opened
     # Geocode the address via swisstopo when coords are missing (map-click is the fallback).
     if body.lat is None and body.address:
         coords = await geocode(body.address)
         if coords:
             body.lat, body.lng = coords
     inc = Incident(
+        **({"id": body.id} if body.id else {}),
         title=body.title,
         type=body.type,
         priority=body.priority,

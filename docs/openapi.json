@@ -1687,6 +1687,7 @@
           "incidents"
         ],
         "summary": "Create Incident",
+        "description": "Open an Einsatz by hand. 201 when this call opened it; 200 with the Einsatz as it stands\nwhen an earlier try with the same `id` did (its answer was lost on the way) – nothing is\nwritten or announced a second time.",
         "operationId": "create_incident_api_incidents_post",
         "parameters": [
           {
@@ -1719,6 +1720,16 @@
         "responses": {
           "201": {
             "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentFull"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Opened already by an earlier try with this `id`",
             "content": {
               "application/json": {
                 "schema": {
@@ -19943,6 +19954,18 @@
               }
             ],
             "title": "Lng"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
           },
           "title": {
             "type": "string",

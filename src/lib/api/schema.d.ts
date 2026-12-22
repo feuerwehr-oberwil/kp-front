@@ -614,7 +614,12 @@ export interface paths {
         /** List Incidents */
         get: operations["list_incidents_api_incidents_get"];
         put?: never;
-        /** Create Incident */
+        /**
+         * Create Incident
+         * @description Open an Einsatz by hand. 201 when this call opened it; 200 with the Einsatz as it stands
+         *     when an earlier try with the same `id` did (its answer was lost on the way) – nothing is
+         *     written or announced a second time.
+         */
         post: operations["create_incident_api_incidents_post"];
         delete?: never;
         options?: never;
@@ -5998,6 +6003,8 @@ export interface components {
             lat?: number | null;
             /** Lng */
             lng?: number | null;
+            /** Id */
+            id?: string | null;
             /** Title */
             title: string;
             /** Started At */
@@ -10036,6 +10043,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Opened already by an earlier try with this `id` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentFull"];
+                };
+            };
             /** @description Successful Response */
             201: {
                 headers: {
