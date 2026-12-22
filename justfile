@@ -744,7 +744,7 @@ tool script *args:
 
 # Copy the web assets and register the pinned plugins on both tablet platforms.
 native-sync:
-    pnpm build
+    pnpm android:web
     pnpm exec cap sync android
     pnpm ios:web
     pnpm exec cap sync ios
@@ -756,14 +756,20 @@ native-open-ios:
     pnpm exec cap open ios
 
 # Build a locally installable Android debug APK.
-native-apk:
+native-apk: (_android "assembleDebug")
+
+# Build the Play Store bundle and the same build as an APK, signed with the upload key.
+native-release: (_android "test" "lintRelease" "bundleRelease" "assembleRelease")
+    python3 scripts/check-android-release.py
+
+_android *tasks:
     #!/usr/bin/env bash
     set -euo pipefail
     if [[ ! -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}" && ! -f android/local.properties ]]; then
         echo 'Android SDK missing. Set ANDROID_HOME or sdk.dir in android/local.properties.' >&2
         exit 1
     fi
-    pnpm build
+    pnpm android:web
     pnpm exec cap sync android
     cd android
-    ./gradlew assembleDebug
+    ./gradlew {{tasks}}

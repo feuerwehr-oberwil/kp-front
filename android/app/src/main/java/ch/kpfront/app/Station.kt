@@ -179,13 +179,14 @@ class Station : Plugin() {
         val connection = URL("$url/api/config").openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000
-            connection.readTimeout = 15_000
+            // the public demo sleeps when nobody uses it and needs up to half a minute to wake
+            connection.readTimeout = 45_000
             connection.instanceFollowRedirects = false
             connection.useCaches = false
             connection.setRequestProperty("Accept", "application/json")
             if (connection.responseCode != 200) throw NotKpFront()
             val body = connection.inputStream.use { it.readUpTo(4_000_000) }
-            return JSONObject(String(body, Charsets.UTF_8)).getJSONObject("identity").optString("name").ifBlank { null }
+            return JSONObject(String(body, Charsets.UTF_8)).getJSONObject("identity").optString("appName").ifBlank { null }
         } finally { connection.disconnect() }
     }
 
