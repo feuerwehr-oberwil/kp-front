@@ -18,13 +18,14 @@
   color: var(--ink); overflow: auto; padding: 24px; }
 /* The gate itself (LoginScreen): one card for three steps – loading, roster, PIN pad. All three stand
    at the height of the tallest one, the PIN pad: centred at its own height, the card re-centred on
-   every step and carried the brand, the message and the keys up or down with it. A card that still
-   grows past that (many names, the demo note) grows DOWN, its top stands still.
+   every step and carried the brand, the message and the keys up or down with it. The line that comes
+   after a wrong PIN (--pin-note) has its room from the start. A card that still grows past that
+   (many names, a demo's note) grows DOWN, its top stands still.
    On a short screen (a phone in the browser, under its address bar) the card takes less room before
    anything needs a scroll – «The gate on a short screen» at the end of this file.
    ⚠️ --pin-step is what the PIN step measures: it moves with every size below (e2e/login-fit). */
-.login-gate { --gate-pad: var(--sp-5); --pin-step: 680px; --pin-note: 0px; align-items: start;
-  padding: max(var(--gate-pad), calc((100dvh - var(--pin-step) - var(--pin-note)) / 2)) max(var(--gate-pad), env(safe-area-inset-right))
+.login-gate { --gate-pad: var(--sp-5); --pin-step: 704px; align-items: start;
+  padding: max(var(--gate-pad), calc((100dvh - var(--pin-step)) / 2)) max(var(--gate-pad), env(safe-area-inset-right))
     var(--gate-pad) max(var(--gate-pad), env(safe-area-inset-left)); }
 .login-gate .login-card { min-height: min(var(--pin-step), calc(100dvh - 2 * var(--gate-pad))); }
 .login-card { width: min(408px, 100%); display: flex; flex-direction: column; gap: 24px;
@@ -198,12 +199,13 @@
 
 /* ── The gate on a short screen ───────────────────────────────────────────────────────────
    Every key and the line under them stay on the screen, down to a small phone in its browser
-   (375 × 553). First the air goes, then the keys get LOWER, never narrower: 76px wide, 44px at
-   the least. A key is as high as what is left once everything else stands (296px: the card's air
-   and its other rows; --pin-note: the line that comes after a wrong PIN). */
-@media (max-height: 727px) {
-  .login-gate { --gate-pad: var(--sp-3); --pin-note: 48px; --pin-key-h: clamp(44px, calc((100dvh - 296px - var(--pin-note)) / 4), 76px);
-    --pin-step: calc(272px + 4 * var(--pin-key-h)); }
+   (320 × 454). First the air goes, then the keys get LOWER, never narrower: 76px wide, 44px at
+   the least. A key is as high as what is left once everything else stands (--pin-rest: the card's
+   other rows and its air; --pin-note: the line that comes after a wrong PIN). */
+@media (max-height: 751px) {
+  .login-gate { --gate-pad: var(--sp-3); --pin-rest: 272px; --pin-note: 50px;
+    --pin-key-h: clamp(44px, calc((100dvh - 2 * var(--gate-pad) - var(--pin-rest) - var(--pin-note)) / 4), 76px);
+    --pin-step: calc(var(--pin-rest) + var(--pin-note) + 4 * var(--pin-key-h)); }
   /* a demo says its PIN above the pad, in up to four lines */
   .login-gate:has(.login-demo-note) { --pin-note: 84px; }
   .login-gate .login-card { gap: var(--sp-4); padding: var(--sp-4); }
@@ -215,7 +217,7 @@
 /* A phone on its side has the width instead: who and which PIN on the left, the keys (or the names)
    on the right at the full height. The step's own box steps aside so both columns share one grid. */
 @media (--phone-landscape) {
-  .login-gate, .login-gate:has(.login-demo-note) { --pin-note: 0px; --pin-key-h: clamp(44px, calc((100dvh - 82px) / 4), 76px); --pin-step: calc(58px + 4 * var(--pin-key-h)); }
+  .login-gate, .login-gate:has(.login-demo-note) { --pin-rest: 58px; --pin-note: 0px; }
   .login-gate .login-card { width: min(720px, 100%); display: grid; grid-template: repeat(5, auto) 1fr / minmax(0, 1fr) minmax(252px, auto);
     gap: 0 var(--sp-5); }
   .login-gate .pinpad { display: contents; }
@@ -225,3 +227,16 @@
   .login-gate .pin-note { max-width: none; justify-self: center; }
   .login-gate .roster { width: min(330px, 45vw); max-height: calc(100dvh - 2 * var(--gate-pad) - 2 * var(--sp-4)); }
 }
+/* The smallest there are – a 4-inch phone in its browser, upright and on its side: the keys stand at
+   their least, so the rows around them give the rest. */
+@media (max-height: 299px), (max-height: 521px) and (orientation: portrait) {
+  .login-gate { --gate-pad: var(--sp-1); }
+  .login-gate .login-card { padding: var(--sp-2) var(--sp-3); row-gap: var(--sp-2); }
+  .login-gate .login-brand { padding-bottom: var(--sp-2); }
+  .login-gate .login-logo { width: 32px; height: 32px; }
+  .login-gate .pinpad { gap: var(--sp-2); }
+  .login-gate .pinpad > *, .login-gate .login-card > * { margin-block-end: 0; }
+  .login-gate .pin-backuser { padding-block: var(--sp-1); }
+  .login-gate .pin-grid { row-gap: var(--sp-1); }
+}
+@media (max-height: 521px) and (orientation: portrait) { .login-gate { --pin-rest: 212px; } }
