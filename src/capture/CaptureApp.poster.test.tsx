@@ -239,7 +239,7 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     expect(workspace).toEqual({ attendance: {} })
   })
 
-  it('«Rückgängig» of one Einsatz tapped in the next one stays in its own', async () => {
+  it.each(['Ölspur', 'Wasser im Keller'])('«Rückgängig» on the message after a partner removed in «Wasser im Keller», tapped in «%s»', async (next) => {
     const [first] = await captureApi.incidents('t')
     vi.mocked(captureApi.incidents).mockResolvedValue([first, { ...first, id: 'i2', title: 'Ölspur' }])
     const polizei = { reportMeta: { partnerContacts: [{ org: 'Polizei' }] } }
@@ -259,11 +259,18 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     fireEvent.click(screen.getByRole('button', { name: C.partnerRemove }))
     const undo = await screen.findByRole('button', { name: appConfig.copy.undo })
     fireEvent.click(screen.getByRole('button', { name: C.back }))
-    await openRapport('Ölspur')
+    await openRapport(next)
     fireEvent.click(undo.isConnected ? undo : screen.getByRole('button', { name: appConfig.copy.undo }))
     await waitFor(() => expect(stored.i1).toMatchObject(polizei))
-    await new Promise((done) => setTimeout(done, 20)) // the answer has reached the page
-    expect(stored.i2).toEqual({})
+    if (next === 'Wasser im Keller') { // opened again: the row is back on the page too
+      await screen.findByDisplayValue('Polizei')
+      return
+    }
+    // another Einsatz: its next partner is written beside its own, not beside the other's
+    const add = screen.getByLabelText(C.partnerAdd, { selector: 'input' })
+    fireEvent.change(add, { target: { value: 'Sanität' } })
+    fireEvent.keyDown(add, { key: 'Enter' })
+    await waitFor(() => expect(stored.i2).toMatchObject({ reportMeta: { partnerContacts: [{ org: 'Sanität' }] } }))
     expect(screen.queryByDisplayValue('Polizei')).toBeNull()
   })
 

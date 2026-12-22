@@ -65,13 +65,6 @@ type FailedSave = {
   pending?: UnconfirmedSave['write']
 }
 
-/** What a save is about: a later good save of the same thing settles its failure, any other keeps it. */
-const saveSlot = (a: CaptureAction): string => JSON.stringify([a.kind,
-  a.kind === 'setMeta' ? Object.keys(a.patch).sort()
-    : a.kind === 'setMittel' ? [a.materialId ?? a.label, a.sourceId ?? a.sourceLabel]
-    : a.kind === 'setZeit' ? [a.grid, a.id]
-    : 'personId' in a ? a.personId : a.id])
-
 /** The tablet's «Zeiten» step asks for Einsatzende. Alarm and turnout times are separate. */
 const STEP_TARGET = {
   zeiten: 'abschluss',
@@ -107,26 +100,29 @@ const loadErrorMsg = (e: unknown): string => {
   return c.invalid
 }
 
-/** The open Einsatz: the four pages and every save. One per Einsatz (`key` = its id), so what it
- *  shows, what is still unsaved and what «Rückgängig» acts on belong to THIS Einsatz and end with it. */
-function CaptureForm({ token, incident, workspace, roster, skewLine, onBack }: {
+/** The open Einsatz: the four pages and every save. One per Einsatz (`key` = its id), so what is
+ *  typed, pending or not saved belongs to THIS Einsatz and ends with it. */
+function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
   token: string
   incident: IncidentMeta
-  /** as read when it was opened – from there on the form holds its own */
-  workspace: Workspace | null
+  ws: Workspace | null
+  /** the saved state of THIS Einsatz – also from a save that outlives the form («Rückgängig» on a message) */
+  setWs: (workspace: Workspace) => void
   roster: CapturePerson[]
   skewLine: ReactNode
   onBack: () => void
 }) {
   const C = appConfig.copy.capture
-  const [ws, setWs] = useState<Workspace | null>(workspace)
   const [busy, setBusy] = useState(false)
-  // One per thing that is not saved: an unrelated save must not dismiss it. A Kurzbericht that
-  // failed lost its banner to the next good tap, and printed empty (22.12.2026). For an unconfirmed
-  // write this open page holds the only copy of the inverse and the original steps.
+  // An unrelated save must not dismiss an unconfirmed write. Until its receipt is
+  // checked, this open page holds the only copy of the inverse and the original steps.
   const [failures, setFailures] = useState<FailedSave[]>([])
   const failed = failures[0]
-  const saveError = failed?.reason
+  // …nor a text that did not reach the server: a tap that failed shows on its row, but the text
+  // stands in its field as if it were saved. A Kurzbericht lost its banner to the next good tap
+  // and printed empty (22.12.2026). The newest of each field; a new save of the field takes over.
+  const [unsent, setUnsent] = useState<{ patch: Partial<ReportMeta>; reason: FailedSave['reason'] } | null>(null)
+  const saveError = failed?.reason ?? unsent?.reason
   const [page, setPage] = useState<Page>('personen')
   const [open, setOpen] = useState<Section | null>(null)
   const [undo, setUndo] = useState<AttendanceUndo | null>(null)
@@ -275,7 +271,13 @@ function CaptureForm({ token, incident, workspace, roster, skewLine, onBack }: {
   const left = useRef(false)
   useEffect(() => { left.current = false; return () => { left.current = true } }, [])
 
-  /** Hold the failure for the banner. Resolve uncertain writes individually. */
+  /** Why a save failed – said at once when the banner is gone with the form. */
+  const failureReason = (cause: unknown): FailedSave['reason'] => {
+    const reason = !navigator.onLine || isNetworkFailure(cause) ? 'offline' : 'error'
+    if (left.current) toast(reason === 'offline' ? C.saveFailedOffline : C.saveFailed, { icon: 'warn', tone: 'fail' })
+    return reason
+  }
+  /** Ordinary failures keep the last retry. Resolve uncertain writes individually. */
   const rememberFailure = (action: CaptureAction, error: unknown, retry?: FailedSave) => {
     const cause = error instanceof UnconfirmedSave ? error.cause : error
     const pending = error instanceof UnconfirmedSave ? error.write : retry?.pending
@@ -284,15 +286,14 @@ function CaptureForm({ token, incident, workspace, roster, skewLine, onBack }: {
     if (!retry && !pending && action.kind === 'setMeta' && action.pick) {
       action = { ...action, pick: { ...action.pick, retryFrom: ws } }
     }
-    const item: FailedSave = { action, pending, reason: !navigator.onLine || isNetworkFailure(cause) ? 'offline' : 'error' }
-    if (left.current) { toast(item.reason === 'offline' ? C.saveFailedOffline : C.saveFailed, { icon: 'warn', tone: 'fail' }); return }
+    const item: FailedSave = { action, pending, reason: failureReason(cause) }
     setFailures((old) => {
       if (retry) return old.map((f) => f === retry ? item : f)
-      return [...old.filter((f) => f.pending || saveSlot(f.action) !== saveSlot(action)), item]
+      return [...old.filter((f) => f.pending), item]
     })
   }
-  const acknowledge = (action: CaptureAction, retry?: FailedSave) => {
-    setFailures((old) => old.length ? old.filter((f) => retry ? f !== retry : f.pending || saveSlot(f.action) !== saveSlot(action)) : old)
+  const acknowledge = (retry?: FailedSave) => {
+    setFailures((old) => old.length ? old.filter((f) => retry ? f !== retry : !!f.pending) : old)
   }
 
   const run = async (action: CaptureAction, retry?: FailedSave): Promise<Workspace | null> => {
@@ -302,7 +303,7 @@ function CaptureForm({ token, incident, workspace, roster, skewLine, onBack }: {
       const send = action.kind === 'setMeta' ? { ...action, patch: await normalizedMetaPatch(action.patch) } : action
       const { workspace, stale, undo: inverse } = await saveAction(token, incident.id, send, retry?.pending)
       setWs(workspace)
-      acknowledge(action, retry)
+      acknowledge(retry)
       if (stale) {
         if (action.kind === 'restoreAttendance') setUndo(null)
         toast(C.attendanceChanged, { icon: 'warn', tone: 'fail' })
@@ -317,11 +318,6 @@ function CaptureForm({ token, incident, workspace, roster, skewLine, onBack }: {
       rememberFailure(action, e, retry)
       return null
     } finally { setBusy(false) }
-  }
-
-  /** the banner's one tap: everything not saved, in order, up to the first that fails again */
-  const retryAll = async () => {
-    for (const f of failures) if (!(await run(f.action, f))) return
   }
 
   // memoized because the roster filter below depends on it: the `?? {}` fallback mints a fresh
@@ -389,14 +385,19 @@ function CaptureForm({ token, incident, workspace, roster, skewLine, onBack }: {
   // from each DraftField's chained flusher)
   const flushMeta = async (patch: Partial<ReportMeta>): Promise<boolean> => {
     setMetaWrites((n) => n + 1)
+    setUnsent((old) => {
+      const rest = Object.entries(old?.patch ?? {}).filter(([field]) => !(field in patch))
+      return old && rest.length ? { ...old, patch: Object.fromEntries(rest) } : null
+    })
     try {
       // same «entfällt» normalization as run() — this is the second of the two meta funnels
       const { workspace } = await saveAction(token, incident.id, { kind: 'setMeta', patch: await normalizedMetaPatch(patch) })
       setWs(workspace)
-      acknowledge({ kind: 'setMeta', patch })
+      acknowledge()
       return true
     } catch (e) {
-      rememberFailure({ kind: 'setMeta', patch }, e)
+      const reason = failureReason(e)
+      setUnsent((old) => ({ patch: { ...patch, ...old?.patch }, reason })) // a newer save of the field wins
       return false
     } finally { setMetaWrites((n) => n - 1) }
   }
@@ -504,7 +505,7 @@ function CaptureForm({ token, incident, workspace, roster, skewLine, onBack }: {
     try {
       const { workspace } = await saveAction(token, incident.id, { ...base, menge })
       setWs(workspace)
-      acknowledge({ ...base, menge })
+      acknowledge()
       setMatPending((p) => {
         if (p[key] !== menge) return p // newer taps queued — keep the optimistic count
         const rest = { ...p }; delete rest[key]; return rest
@@ -750,11 +751,14 @@ function CaptureForm({ token, incident, workspace, roster, skewLine, onBack }: {
         </div>
       </header>
       {skewLine}
-      {failed && (
+      {saveError && (
         <div className="form-warn cv-error" role="alert">
           <Icon id="warn" />
           <span className="form-warn-text">{saveError === 'offline' ? C.saveFailedOffline : C.saveFailed}</span>
-          <button type="button" className="form-warn-act" disabled={busy} onClick={() => void retryAll()}>{C.retry}</button>
+          <button type="button" className="form-warn-act" disabled={busy} onClick={() => {
+            if (failed) void run(failed.action, failed)
+            if (unsent) void flushMeta(unsent.patch)
+          }}>{C.retry}</button>
         </div>
       )}
       <div className="cv-layout">
@@ -1084,7 +1088,8 @@ export default function CaptureApp() {
 
   // --- screen 2: the open Einsatz ---
   return (
-    <CaptureForm key={opened.incident.id} token={token} incident={opened.incident} workspace={opened.workspace}
+    <CaptureForm key={opened.incident.id} token={token} incident={opened.incident} ws={opened.workspace}
+      setWs={(workspace) => setOpened((now) => now?.incident.id === opened.incident.id ? { ...now, workspace } : now)}
       roster={roster} skewLine={skewLine} onBack={() => setOpened(null)} />
   )
 }
