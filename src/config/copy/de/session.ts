@@ -37,6 +37,9 @@ export const sessionCopy = {
     unsentLogin: 'Als {name} anmelden',
     unsentMore: 'und {n} weitere',
     unsentBody: 'Sie liegen nur auf diesem Gerät und werden erst synchronisiert, wenn sich dieses Konto hier anmeldet.',
+    // after an «Abmelden» without network (lib/auth · signOutOpen): the session still stands on the server
+    signOutOpenTitle: 'Bitte mit Netz nochmals abmelden.',
+    signOutOpenBody: 'Die Abmeldung ist nicht beim Server angekommen: Ist das Netz zurück, öffnet sich die App auf diesem Gerät wieder ohne PIN.',
     loginFailed: 'Nicht angemeldet – PIN erneut eingeben',
     // unter dem Ziffernblock, sobald eine PIN falsch war – wer sie neu setzt (LoginScreen · LoginPinPad)
     pinForgotten: 'PIN vergessen? Die Verwaltung setzt sie neu.',

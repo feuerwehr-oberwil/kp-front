@@ -20,6 +20,8 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     unsentLogin: 'Se connecter en tant que {name}',
     unsentMore: 'et {n} autres',
     unsentBody: 'Elles ne se trouvent que sur cet appareil et ne sont synchronisées que lorsque ce compte se connecte ici.',
+    signOutOpenTitle: 'Se déconnecter à nouveau dès que le réseau est là.',
+    signOutOpenBody: 'La déconnexion n’est pas parvenue au serveur : une fois le réseau revenu, l’app s’ouvre sur cet appareil sans PIN.',
     loginFailed: 'Non connecté – saisir à nouveau le PIN',
     pinForgotten: 'PIN oublié ? L’administration le réinitialise.',
     configFailed: 'Données du corps non chargées – saisir à nouveau le PIN',

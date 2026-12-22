@@ -9,8 +9,9 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 // be typed out.
 
 const login = vi.fn()
+const session = vi.hoisted(() => ({ signOutOpen: false }))
 vi.mock('../lib/auth', () => ({
-  useAuth: () => ({ login }),
+  useAuth: () => ({ login, signOutOpen: session.signOutOpen }),
 }))
 vi.mock('../lib/api', () => ({
   apiGet: vi.fn(async () => [{ id: 'u1', display_name: 'Keller Anna', color: null, role: 'editor' }]),
@@ -284,6 +285,18 @@ describe('LoginScreen — «Nicht synchronisierte Änderungen von …»', () => 
 
 // A roster that does not load is THE form warning (style sweep T3, 15.11.2026): one alert with the
 // failure, the advice and the status in its sentence, and «Erneut versuchen» as its one action.
+describe('LoginScreen — after an «Abmelden» without network', () => {
+  afterEach(() => { session.signOutOpen = false })
+
+  it('asks for another one with network, above the accounts and not over the PIN pad', async () => {
+    session.signOutOpen = true
+    await openPad()
+    expect(screen.queryByText('Bitte mit Netz nochmals abmelden.')).toBeNull()
+    fireEvent.click(document.querySelector('.pin-backuser')!)
+    expect(screen.getByText('Bitte mit Netz nochmals abmelden.')).toBeTruthy()
+  })
+})
+
 describe('LoginScreen — a roster that failed to load', () => {
   it('says so in one warning whose action loads the roster again', async () => {
     vi.mocked(apiGet).mockRejectedValueOnce(new ApiError(503, 'Server nicht erreichbar'))
