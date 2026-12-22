@@ -73,6 +73,7 @@ import { replayEmits } from '../lib/replay.test-utils'
 import { endingOf } from '../lib/drawingEdit'
 import { beginZielPick, endZielPick } from '../lib/zielPick'
 import { clearDraft, readDraft } from '../lib/draftKeep'
+import { resetGeorefMode, startGeorefMode } from '../lib/georefMode'
 
 class RO { observe() {} unobserve() {} disconnect() {} }
 
@@ -1516,6 +1517,16 @@ describe('the plan’s selection bar', () => {
     props.readOnly = false; remoteWrite([])
     expect(container.querySelector('.wb-ink')).toBeNull()
     expect(inked('note')).toBe(true)
+  })
+
+  it('no key arms a tool while the plan is being georeferenced', () => {
+    const { container, keysRef } = withKeys([])
+    act(() => { startGeorefMode('tafel', 1.4) })
+    act(() => { keysRef.current!.pickTool('line') })
+    expect(container.querySelector('.wb-ink')).toBeNull()
+    act(() => { resetGeorefMode() })
+    act(() => { keysRef.current!.pickTool('line') })
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
   })
 
   it('the tool picked by key after «Symbol» closes the palette', () => {

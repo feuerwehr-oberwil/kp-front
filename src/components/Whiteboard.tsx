@@ -1284,7 +1284,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     const MAP: Partial<Record<ToolCmd, BoardTool>> = { select: 'pan', lasso: 'lasso', symbol: 'symbol', line: 'line', area: 'area', circle: 'circle', note: 'text', team: 'resource', measure: 'measure' }
     keysRef.current = {
       pickTool: (cmd) => {
-        if (formOpen || truppPick) return // a Tafel PAGE is a form, «Welcher Trupp?» a dialog: no tool to arm
+        if (formOpen || truppPick || georefArmed) return // a Tafel PAGE is a form, «Welcher Trupp?» a dialog, Georeferenz takes the taps: no tool to arm
         if (selectOnly || (isPhone && active.id === 'tafel' && cmd === 'measure')) return // the Umrisse sheet arms nothing — by keyboard either (see selectOnly)
         const id = MAP[cmd]
         // on a parked or locked sheet only what its rail still offers, if it stands there at all.
