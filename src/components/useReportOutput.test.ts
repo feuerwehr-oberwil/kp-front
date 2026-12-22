@@ -116,6 +116,28 @@ describe('useReportOutput · the station printer', () => {
     expect(result.current.jobBusy).toBe(false)
   })
 
+  it('says a job that failed long after its toast is gone, once', async () => {
+    const { onSaveMeta, next } = setup()
+    await flush()
+    vi.mocked(fetchJobStatus).mockResolvedValueOnce({ status: 'failed', error: 'agent gone' })
+    next({ printJob: { id: 'j1', at: new Date().toISOString() } })
+    await flush()
+    expect(toast).toHaveBeenCalledExactlyOnceWith(R.printFailed, expect.objectContaining({ tone: 'fail' }))
+    expect(onSaveMeta).toHaveBeenCalledExactlyOnceWith({ printJob: undefined })
+  })
+
+  it('leaves a failure to the job toast when that one has said it', async () => {
+    const { result, next } = setup()
+    await flush()
+    await act(() => result.current.sendToPrinter())
+    let answer = (_: { status: 'failed' }) => {}
+    vi.mocked(fetchJobStatus).mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+    next({ printJob: { id: 'j1', at: new Date().toISOString() } })
+    vi.mocked(trackPrintJob).mock.calls[0][3]?.onSettled?.('failed')
+    await act(async () => answer({ status: 'failed' }))
+    expect(toast).not.toHaveBeenCalled()
+  })
+
   it('frees «Ausdrucken» and says so when the job cannot be queued', async () => {
     vi.mocked(enqueuePrint).mockRejectedValueOnce(new Error('503'))
     const { result, onSaveMeta } = setup()
