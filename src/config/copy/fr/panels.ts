@@ -89,7 +89,6 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     symbolSizeBoard: 'Taille des symboles – modules',
     symbolSizeBoardSub: 'Signes conventionnels sur les plans de module non liés',
     deviceFoot: 'S’applique uniquement à cet appareil.',
-    iosLab: 'Labo iOS',
     resetDevice: 'Rétablir les réglages par défaut de l’appareil',
     resetDeviceSub: 'Jeu de couleurs, tailles des symboles, légendes, barres d’outils, écran et ordre des Trupps. Alarme, connexion et données hors ligne restent.',
     resetDeviceBtn: 'Rétablir',

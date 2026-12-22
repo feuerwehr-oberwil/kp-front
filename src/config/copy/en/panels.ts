@@ -95,7 +95,6 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     captionsAuto: 'Short',
     captionsAll: 'All',
     deviceFoot: 'Applies to this device only.',
-    iosLab: 'iOS lab',
     resetDevice: 'Reset this device to the defaults',
     resetDeviceSub: 'Colour scheme, symbol sizes, captions, rail labels, display and Trupp order. Alarm, login and offline data stay.',
     resetDeviceBtn: 'Reset',

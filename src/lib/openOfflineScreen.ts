@@ -9,7 +9,7 @@ export function hasOfflineScreen() {
 }
 
 // Menus and readiness sheets hand navigation to the native field-app host.
-export function openOfflineScreen(action?: 'retry' | 'lab') {
+export function openOfflineScreen(action?: 'retry') {
   window.dispatchEvent(new CustomEvent('kp-open-offline', { detail: action }))
 }
 
@@ -20,14 +20,14 @@ export function markSetupShown() {
 
 /** The native field app keeps one device screen across home and incident menus. */
 export function useOfflinePage() {
-  const [page, setPage] = useState<'setup' | 'details' | 'lab' | null>(() => {
+  const [page, setPage] = useState<'setup' | 'details' | null>(() => {
     try { return localStorage.getItem(setupShownKey) ? null : 'setup' } catch { return null }
   })
   const retryRequested = useRef(false)
   useEffect(() => {
     const open = (event: Event) => {
       retryRequested.current = event instanceof CustomEvent && event.detail === 'retry'
-      setPage(event instanceof CustomEvent && event.detail === 'lab' ? 'lab' : 'details')
+      setPage('details')
     }
     window.addEventListener('kp-open-offline', open)
     const close = () => setPage(null)

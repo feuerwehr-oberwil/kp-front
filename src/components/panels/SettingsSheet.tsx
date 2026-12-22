@@ -13,7 +13,6 @@ import { Button } from '../Button'
 import { ShellLoader } from '../ShellLoader'
 import { compareText } from '../../lib/format'
 import { hasOfflineScreen, openOfflineScreen } from '../../lib/openOfflineScreen'
-import { hasIosLab } from '../../lib/nativePlatform'
 import { AlarmReadinessRows } from '../karte/AlarmReadiness'
 import { useAlarmReadiness } from '../karte/useAlarmReadiness'
 import { readinessSummary } from '../../lib/alarmReadiness'
@@ -269,7 +268,6 @@ export function SettingsSheet({
 
         {hasOfflineScreen() ? <ListCard>
           <ListRow title={appConfig.copy.karte.offlineScreen.title} onClick={() => { onClose(); openOfflineScreen() }} />
-          {hasIosLab() && <ListRow title={cp.iosLab} onClick={() => { onClose(); openOfflineScreen('lab') }} />}
           <ListRow title={appConfig.copy.incidentSwitcher.appVersion} sub={[GIT_SHA, BUILD_TIME].filter(Boolean).join(' · ')} />
         </ListCard> : <DeviceSection readiness={readiness} focus={focus} />}
 
