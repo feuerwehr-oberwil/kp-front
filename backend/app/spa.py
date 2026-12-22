@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 # an explicit Cache-Control the browser applies HEURISTIC freshness (10% of file age), so hours
 # after a deploy a tablet could keep re-reading a stale sw.js/index.html from its HTTP cache and
 # never learn a new build exists. A device asks again every 5 minutes (src/lib/swUpdate.ts), so an
-# unchanged file is answered with a 304 (`_not_modified`).
+# unchanged file is answered with a 304 (`_revalidated`).
 # sw-media-cache.js is an importScripts of sw.js: with the default `updateViaCache: 'imports'`
 # the browser fetches it THROUGH the HTTP cache, so a new sw.js could install with an hour-old
 # import. Same rule as sw-notify.js.
@@ -117,15 +117,21 @@ def _precompressed_response(
     return response
 
 
-def _not_modified(request: Request, response: FileResponse, built: str) -> Response:
-    """`response` for the `_NO_CACHE_FILES` file at `built`, or the 304 when the caller has this very
-    content.
+def _revalidated(request: Request, built: str) -> Response:
+    """The `_NO_CACHE_FILES` file at `built`, or the 304 when the caller has this very content.
 
     ⚠️ The ETag is the CONTENT's hash, not the file's date and size as `FileResponse` makes it: two
     builds write a `sw.js` of the same length, and an image build may set every date alike. A 304
     across them would keep a device on the old build for good. For the same reason no `Last-Modified`.
     Weak and without the coding in it: a proxy or the gzip middleware may still encode the answer, and
     Caddy cuts a «-gzip» off the tag it hands back."""
+    cache_control = _cache_control(os.path.basename(built))
+    sibling = _precompressed(built, request.scope)
+    response = (
+        _precompressed_response(built, sibling, cache_control)
+        if sibling is not None
+        else FileResponse(built, stat_result=os.stat(built), headers={"Cache-Control": cache_control})
+    )
     with open(built, "rb") as f:
         etag = f'W/"{hashlib.sha256(f.read()).hexdigest()[:32]}"'
     response.headers["etag"] = etag
@@ -211,19 +217,18 @@ def mount_spa(app: FastAPI) -> None:
         # Never swallow API routes.
         if full_path.startswith("api/"):
             return JSONResponse({"detail": "Not Found"}, status_code=404)
+        built = revalidated.get(full_path)
+        if built is not None and os.path.isfile(built):
+            return await asyncio.to_thread(_revalidated, request, built)
         # Serve a real file if it exists (favicon, plans, leitungskataster, …), but only
         # if it resolves to within spa_dir — never let "../" escape the build directory.
         candidate = os.path.abspath(os.path.join(spa_dir, full_path))
         if full_path and (candidate == spa_dir or candidate.startswith(spa_dir + os.sep)) and os.path.isfile(candidate):
             cache_control = _cache_control(os.path.basename(candidate))
             sibling = _precompressed(candidate, request.scope)
-            response = (
-                _precompressed_response(candidate, sibling, cache_control)
-                if sibling is not None
-                else FileResponse(candidate, stat_result=os.stat(candidate), headers={"Cache-Control": cache_control})
-            )
-            built = revalidated.get(full_path)
-            return response if built is None else await asyncio.to_thread(_not_modified, request, response, built)
+            if sibling is not None:
+                return _precompressed_response(candidate, sibling, cache_control)
+            return FileResponse(candidate, headers={"Cache-Control": cache_control})
         if settings.is_public_demo:
             html = await asyncio.to_thread(_read_text, index)
             return HTMLResponse(with_demo_og(html, settings.public_url), headers={"Cache-Control": "no-cache"})

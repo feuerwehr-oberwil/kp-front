@@ -136,6 +136,9 @@ async def test_an_update_check_gets_a_304_until_the_bytes_change(
     same, body = await _wire(client, "/sw.js", known)
     assert (same.status_code, body, same.headers["cache-control"]) == (304, b"", "no-cache")
     assert (same.headers["etag"], same.headers["vary"]) == (first.headers["etag"], "Accept-Encoding")
+    # the same content in the other coding is not sent again either
+    other = {**known, "Accept-Encoding": "identity" if accept_encoding == "br" else "br"}
+    assert (await _wire(client, "/sw.js", other))[0].status_code == 304
 
     for name in ("sw.js", "sw.js.br"):
         file = tmp_path / name
