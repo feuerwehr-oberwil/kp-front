@@ -4666,7 +4666,7 @@
           "alarms"
         ],
         "summary": "Exercise Intake",
-        "description": "An Übung in the sending app hands one of its practice cards over (owner pick, 22.12.2026):\nopens as «Übung» and alarms nobody. Same body, secret and answer as `POST /api/alarms`.\n\n⚠️ An address of its own, not a flag in the body: a KP Front from before this endpoint ignores\nunknown fields, so a flag would open the practice card as a REAL Einsatz and page the crew. Here\nit answers 404 / 405 and nothing opens. The two never meet either: a practice card names no upstream\nalarm (422), and one whose identity a real Einsatz holds changes nothing on it.",
+        "description": "An Übung in the sending app hands one of its practice cards over (owner pick, 22.12.2026):\nopens as «Übung» and alarms nobody. Same body, secret and answer as `POST /api/alarms`.\n\n⚠️ An address of its own, not a flag in the body: a KP Front from before this endpoint ignores\nunknown fields, so a flag would open the practice card as a REAL Einsatz and page the crew. Here\nit answers 404 / 405 and nothing opens. The two never meet either: a practice card names no upstream\nalarm (422), one whose id a real Einsatz holds changes nothing on it, and the Übung is kept under\nan identity of its own (`_EXERCISE_REF`) – a real alarm or its milestones with the same id neither\nland in the drill nor wait for it.",
         "operationId": "exercise_intake_api_alarms_exercise_post",
         "parameters": [
           {

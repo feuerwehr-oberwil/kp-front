@@ -1476,7 +1476,9 @@ export interface paths {
          *     ⚠️ An address of its own, not a flag in the body: a KP Front from before this endpoint ignores
          *     unknown fields, so a flag would open the practice card as a REAL Einsatz and page the crew. Here
          *     it answers 404 / 405 and nothing opens. The two never meet either: a practice card names no upstream
-         *     alarm (422), and one whose identity a real Einsatz holds changes nothing on it.
+         *     alarm (422), one whose id a real Einsatz holds changes nothing on it, and the Übung is kept under
+         *     an identity of its own (`_EXERCISE_REF`) – a real alarm or its milestones with the same id neither
+         *     land in the drill nor wait for it.
          */
         post: operations["exercise_intake_api_alarms_exercise_post"];
         delete?: never;

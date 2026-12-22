@@ -225,9 +225,10 @@ async def exercise_intake(
             response.status_code = status.HTTP_200_OK
             return AlarmOut(incident_id=real.id, created=False)
         # from here on the practice card's own identity: lock, Einsatz and Verlauf row
-        payload = payload.model_copy(update={"source_id": _EXERCISE_REF + payload.source_id})
-        await lock_alarm_identity(db, payload.source, payload.source_id)
-        existing = await find_by_source_ref(db, payload.source, payload.source_id)
+        ref = _EXERCISE_REF + payload.source_id
+        payload = payload.model_copy(update={"source_id": ref})
+        await lock_alarm_identity(db, payload.source, ref)
+        existing = await find_by_source_ref(db, payload.source, ref)
         if existing is not None:
             await _offer_address(db, existing, payload)
             response.status_code = status.HTTP_200_OK
