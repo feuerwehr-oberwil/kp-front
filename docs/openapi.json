@@ -2656,7 +2656,7 @@
           "incidents"
         ],
         "summary": "Attach Offline Original",
-        "description": "File the original of an offline Einsatz as a Beilage of this Einsatz.\n\nThe Einsatz gets one system Verlauf row that links a PDF and a ZIP of the original. Nothing\nelse changes. The same original again gets the same answer and no second Beilage.\n\nRefusals: 403 another editor's original · 404 unknown Einsatz · 409 `stale_match` (the\nEinsatz is closed or no longer matches; `matches` names the current ones) · 409\n`offline_attached` / `offline_published` (the original is filed or published already;\n`incident_id` names where) · 413 too large · 415 a file type no upload may have · 422\nincomplete or invalid.",
+        "description": "File the original of an offline Einsatz as a Beilage of this Einsatz.\n\nThe Einsatz gets one system Verlauf row that links a PDF and a ZIP of the original. Nothing\nelse changes. The same original again gets the same answer and no second Beilage.\n\nRefusals: 403 another editor's original · 409 `stale_match` (the target closed, disappeared\nor no longer matches, and `matches` names the current ones) · 409\n`offline_attached` / `offline_published` (the original is filed or published already;\n`incident_id` names where) · 413 too large · 415 a file type no upload may have · 422\nincomplete or invalid. Only `offline_not_filed` with both ids or `stale_match` releases an unanswered upload for editing.",
         "operationId": "attach_offline_original_api_incidents__incident_id__offline_attachment_post",
         "parameters": [
           {

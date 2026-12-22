@@ -873,11 +873,11 @@ export interface paths {
          *     The Einsatz gets one system Verlauf row that links a PDF and a ZIP of the original. Nothing
          *     else changes. The same original again gets the same answer and no second Beilage.
          *
-         *     Refusals: 403 another editor's original · 404 unknown Einsatz · 409 `stale_match` (the
-         *     Einsatz is closed or no longer matches; `matches` names the current ones) · 409
+         *     Refusals: 403 another editor's original · 409 `stale_match` (the target closed, disappeared
+         *     or no longer matches, and `matches` names the current ones) · 409
          *     `offline_attached` / `offline_published` (the original is filed or published already;
          *     `incident_id` names where) · 413 too large · 415 a file type no upload may have · 422
-         *     incomplete or invalid.
+         *     incomplete or invalid. Only `offline_not_filed` with both ids or `stale_match` releases an unanswered upload for editing.
          */
         post: operations["attach_offline_original_api_incidents__incident_id__offline_attachment_post"];
         delete?: never;
