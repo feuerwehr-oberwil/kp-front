@@ -7,6 +7,7 @@ import { InfoTip } from './InfoTip'
 import { useCellLabels } from './useCellLabels'
 import { appConfig } from './adminAppConfig'
 import { fillTemplate, localeDate, localeDateTime } from '../lib/format'
+import { FirstReads, useFirstRead, useFirstReads } from '../lib/firstReads'
 import { apiErrorText } from './apiErrors'
 
 // Shared admin presentational primitives. One source of truth for the card, field,
@@ -951,41 +952,21 @@ export interface SecretApi {
   disable: () => Promise<void>
 }
 
-/** The longest a page waits for its cards' first reads (ReadTogether). */
-const FIRST_READS_MAX_MS = 5000
-const FirstRead = createContext<(read: Promise<unknown>) => void>(() => {})
-
-/** Registers a card's first read with the page around it; outside a `ReadTogether` it does nothing. */
-export const useFirstRead = () => useContext(FirstRead)
-
 /**
  * For a page of independent cards that each read their own data and cannot say beforehand how
  * tall they will be. Shown as each answer landed, a card that filled up pushed every card under
  * it – and the button in it – down the page. Here the cards mount at once (so all reads run in
- * parallel) and stand together once each one's FIRST read has answered or failed – at most
- * `FIRST_READS_MAX_MS`, one stalled read must not keep the others' cards away; until then the page
- * is one loading line. A later reload never hides them again.
- *
- * Each card hands its read to `useFirstRead()` in the effect that starts it:
- * `useEffect(() => { firstRead(load()) }, [firstRead, load])`.
+ * parallel) and stand together once each one's FIRST read is over (lib/firstReads – bounded, and
+ * how a card registers its read); until then the page is one loading line. A later reload never
+ * hides them again.
  */
 export function ReadTogether({ children }: { children: ReactNode }) {
-  const [ready, setReady] = useState(false)
-  const reads = useRef<Promise<unknown>[]>([])
-  const firstRead = useCallback((read: Promise<unknown>) => { reads.current.push(read) }, [])
-  // the cards' effects run before this one, so every first read is on the list by now
-  useEffect(() => {
-    let alive = true
-    const show = () => { if (alive) setReady(true) }
-    void Promise.allSettled(reads.current).then(show)
-    const capped = setTimeout(show, FIRST_READS_MAX_MS)
-    return () => { alive = false; clearTimeout(capped) }
-  }, [])
+  const { ready, register } = useFirstReads()
   return (
-    <FirstRead value={firstRead}>
+    <FirstReads value={register}>
       {!ready && <Card><EmptyState loading message={appConfig.copy.admin.common.configLoading} /></Card>}
       <div className="adm-editor" hidden={!ready}>{children}</div>
-    </FirstRead>
+    </FirstReads>
   )
 }
 

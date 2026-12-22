@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { getIncidentMeta } from './incidents'
 
 // The text the Leitstelle sent with an Einsatz, as the Rapport reads it (ReportPreflight splits it
@@ -23,4 +24,10 @@ export function readDispatchText(id: string): Promise<string> {
   })().finally(() => running.delete(id))
   running.set(id, read)
   return read
+}
+
+/** Reads it ahead, as soon as the Einsatz opens; null = nobody here will ask for it. A failed read
+ *  is the Rapport's to say, when it is opened and reads again. */
+export function useDispatchTextAhead(id: string | null): void {
+  useEffect(() => { if (id) readDispatchText(id).catch(() => {}) }, [id])
 }

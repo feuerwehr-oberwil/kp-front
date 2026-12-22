@@ -300,7 +300,7 @@ while the head's subtitle says when («Schadenlage · erledigt 10:57»).
   - a **word that swaps** keeps the room of the longest: `data-holds="<longest word>"` (02-base);
     a badge or row that comes and goes keeps its place empty, or stands where nothing follows it;
   - an **Admin page of independent cards** shows them together, once the first read of each has
-    settled (`ReadTogether` / `useFirstRead`, admin/ui) – not one by one, each pushing the next;
+    settled (`ReadTogether`, admin/ui · `lib/firstReads`) – not one by one, each pushing the next;
   - a **figure that counts** is tabular (`tabular-nums`; after a `font:` shorthand, which resets it).
 
 ## Overlays

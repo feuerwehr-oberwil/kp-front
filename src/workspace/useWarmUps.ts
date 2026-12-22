@@ -2,7 +2,7 @@
 // work no surface on screen needs yet, done ahead so the first switch to it is instant.
 
 import { useEffect } from 'react'
-import { readDispatchText } from '../lib/dispatchText'
+import { useDispatchTextAhead } from '../lib/dispatchText'
 import { whenIdle } from '../lib/idle'
 import { prewarmPlans } from '../lib/pdfRaster'
 import { loadAudioPlayerSheet, loadReplayBar, loadReportPreflight, loadWhiteboard } from './lazySurfaces'
@@ -42,10 +42,7 @@ export function useWarmUps({ incidentId, coverOff, asLink, resolvedPlanDocs, act
     })
   }, [warm])
 
-  useEffect(() => {
-    // a failed read is the Rapport's to say, when it is opened and reads again
-    if (!asLink) readDispatchText(incidentId).catch(() => {})
-  }, [asLink, incidentId])
+  useDispatchTextAhead(asLink ? null : incidentId)
 
   useEffect(() => {
     if (!warm) return

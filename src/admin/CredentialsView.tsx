@@ -33,10 +33,11 @@
 
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { apiDelete, apiGet, apiPut } from '../lib/api'
+import { useFirstRead } from '../lib/firstReads'
 import { appConfig } from './adminAppConfig'
 import {
   Card, ConfirmButton, CopyChip, EmptyState, ReadTogether, ResultChip, SettingRow, SettingsGroup, SettingsNote,
-  SettingsSheet, StatusBadge, fmtDateTime, useFirstRead, useSecret,
+  SettingsSheet, StatusBadge, fmtDateTime, useSecret,
 } from './ui'
 import './credentials.css'
 import { apiErrorText } from './apiErrors'
@@ -294,17 +295,15 @@ export function CredentialsView() {
 function CredentialCards() {
   const C = appConfig.copy.admin.zugaenge
   const [creds, setCreds] = useState<CredentialState[]>([])
-  const [audit, setAudit] = useState<AuditEntry[]>([])
+  const [audit, setAudit] = useState<AuditEntry[] | null>(null)
   const [failed, setFailed] = useState(false)
 
   const reload = useCallback(async () => {
     try {
-      const [held, changes] = await Promise.all([
-        apiGet<CredentialState[]>('/api/integrations/credentials'),
-        apiGet<AuditEntry[]>('/api/integrations/credentials-audit?limit=20'),
+      await Promise.all([
+        apiGet<CredentialState[]>('/api/integrations/credentials').then(setCreds),
+        apiGet<AuditEntry[]>('/api/integrations/credentials-audit?limit=20').then(setAudit),
       ])
-      setCreds(held)
-      setAudit(changes)
       setFailed(false)
     } catch {
       setFailed(true)
@@ -355,7 +354,7 @@ function CredentialCards() {
       </Card>
 
       <Card title={C.audit.title} tip={C.audit.caption}>
-        {audit.length === 0 ? (
+        {!audit ? <EmptyState loading message={appConfig.copy.admin.common.configLoading} /> : audit.length === 0 ? (
           <EmptyState message={C.audit.empty} />
         ) : (
           <ul className="adm-cred-notes">

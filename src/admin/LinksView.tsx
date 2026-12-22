@@ -49,9 +49,10 @@ import { ShellLoader } from '../components/ShellLoader'
 import { apiGet } from '../lib/api'
 import { appConfig } from './adminAppConfig'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
+import { useFirstRead } from '../lib/firstReads'
 import { InfoTip } from './InfoTip'
 import {
-  ActionMenu, Card, ConfirmPrompt, CopyChip, ReadTogether, ResultChip, StatusBadge, useFirstRead, useSecret,
+  ActionMenu, Card, ConfirmPrompt, CopyChip, ReadTogether, ResultChip, StatusBadge, useSecret,
   type MenuAction, type SecretApi,
 } from './ui'
 import './links.css'

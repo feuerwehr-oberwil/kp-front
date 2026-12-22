@@ -16,6 +16,7 @@ import { fold } from '../lib/search'
 import { downloadUrl } from '../lib/download'
 import { Icon } from '../lib/icons'
 import { DEFAULT_VISIT_LOCK_HOURS, type DeploymentObjectVisits, type ObjectVisitDestination } from '../lib/deploymentConfig'
+import { useFirstRead } from '../lib/firstReads'
 import {
   adminDeliveries, adminExportUrl, adminListVisits, adminNotify, adminRetryDeliveries, adminSetNotify,
   adminTestDestination, getCatalogue, INTEGRATION_KEY_CREDENTIAL, mintIntegrationKey, OV_ROUTES,
@@ -29,7 +30,7 @@ import { useStoredRows } from './useStoredRows'
 import { apiErrorText } from './apiErrors'
 import {
   Card, ConfirmButton, CopyChip, EmptyState, ReadTogether, RecordRows, RecordTable, ResultChip, SettingRow,
-  SettingsNote, SettingsSheet, StatusBadge, Table, fmtDateTime, useFirstRead,
+  SettingsNote, SettingsSheet, StatusBadge, Table, fmtDateTime,
 } from './ui'
 import './objectVisits.css'
 

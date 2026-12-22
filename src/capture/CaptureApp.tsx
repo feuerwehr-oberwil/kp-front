@@ -42,8 +42,9 @@ import { incidentDays } from '../lib/zeitplanFormat'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import {
   CaptureError, attendanceForPickedName, attendanceForTypedName, autoOpenTarget, captureApi, isCurrentCapture,
-  isNetworkFailure, nextGuestId, onServerTime, saveAction, withTimeout, type CaptureAction, type CapturePerson,
+  isNetworkFailure, nextGuestId, onServerTime, saveAction, type CaptureAction, type CapturePerson,
 } from '../lib/captureClient'
+import { withTimeout } from '../lib/withTimeout'
 import {
   makeDebouncedFlush, serverSkewMinutes, type DebouncedFlush,
 } from '../lib/captureDraft'
