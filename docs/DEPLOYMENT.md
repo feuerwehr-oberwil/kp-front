@@ -725,7 +725,9 @@ container is still running before removing it**; the scripts never steal a lock 
 
 - **Do one restore drill** into a fresh stack before relying on the files – the incident
   record is only provably recoverable once you've actually restored it. `--dry-run` is not the
-  drill; it is the rehearsal for the drill.
+  drill; it is the rehearsal for the drill. The repository runs one every Monday with example data
+  (`.github/workflows/restore-drill.yml`): it proves the scripts and the image of the current
+  version, not your box, your disk or that your `SECRET_KEY` is written down somewhere safe.
 - On **Railway** the database is managed. A SQL dump alone is not a complete deployment
   backup. Coordinated capture requires running `uv run python -m app.backup` in an environment
   with both the deployment database connection and its mounted storage volume; its stdout is
