@@ -23,6 +23,7 @@ import {
   changedReportMetaLines,
   einsatzleiterFromScene,
   einsatzleiterSuccession,
+  EINSATZLEITER_WORDS,
   eventIso,
   normalizeReportMeta,
   hasVisiblePlanAnnotation,
@@ -1393,14 +1394,25 @@ describe('a Verlauf written in two languages', () => {
     expect(withoutAreaPrefix('Auftrag · Halle')).toBe('Halle')
   })
 
-  // last in this file: a loaded record language stays for the life of the page. The signature
-  // covers who led and since when, so both devices of the demo must read the same succession.
+  // the signature covers who led and since when: no device may read it differently
+  it('the succession needs no catalogue: its words are the ones every language writes', async () => {
+    expect(einsatzleiterSuccession(events).map((s) => s.name)).toEqual(['Widmer Céline', 'Meier Hans'])
+    const words: string[] = []
+    for (const locale of ['de-CH', 'en', 'fr', 'it']) {
+      await applyLocale(locale)
+      words.push(getCopy().report.metaFieldLabels.einsatzleiter)
+      expect(getCopy().preflight.metaValue).toBe('{label} «{value}»')
+    }
+    expect(words).toEqual(EINSATZLEITER_WORDS)
+  })
+
+  // last in this file: a loaded record language stays for the life of the page
   it('a German device that loaded the French record reads the French rows too', async () => {
-    const names = () => einsatzleiterSuccession(events).map((s) => s.name)
     const move = row('e4', '2026-08-29T15:10:00.000Z', 'Symbole «Feu» déplacé', 'hex')
-    expect(names()).toEqual(['Widmer Céline'])
+    const note = row('e6', move.at!, 'Note «PC déplacé au dépôt»', 'hex')
+    expect(journalRows([move, note], []).map((r) => r.id)).toEqual(['e4', 'e6'])
     await loadRecordCopy('fr')
-    expect(names()).toEqual(['Widmer Céline', 'Meier Hans'])
+    expect(journalRows([move, note], []).map((r) => r.id)).toEqual(['e6'])
     const undone = (e: TimelineEvent): TimelineEvent => ({ ...e, id: `${e.id}u`, icon: 'undo', kind: 'history', text: `${e.text} annulé` })
     expect(journalRows([move, undone(move), undone(row('e5', move.at!, 'Mesure Keller : CO 180 ppm'))], [])).toEqual([])
   })

@@ -175,12 +175,13 @@ export function eventIso(e: TimelineEvent, fallbackDate?: string): string | null
   return d.toISOString()
 }
 
-// Moving a drawn object is no statement of the record, so it does not print.
 // ⚠️ NOT the ↶/↷ rows any more (staging walk-through, 25.09.2026): the Verlauf is append-only, so
 // a taken-back act is TWO rows, and the paper has to print both — with only the first, the
 // printed Einsatzjournal said «Symbol «Feuer» gesetzt» about a fire the Kroki beside it did not
 // show. `journalRows` prints `kind: 'history'` rows for the same reason.
-const omitted = (text: string) => recordCopies().some((c) => text.includes(c.log.objectMoved.replace('{name}', '')))
+const OMIT_TEXT = [
+  appConfig.copy.log.objectMoved.replace('{name}', ''),
+]
 
 /** Does the act this ↶ / ↷ row names print a row of its own? The row is «{action} rückgängig
  *  gemacht» / «{action} wiederhergestellt» (copy · log.undoNamed / redoNamed); the action is held
@@ -205,8 +206,10 @@ function printableTacticalText(e: TimelineEvent): boolean {
   // a Messpunkt's reading (and its ↶ / ↷) is in the Verlauf, but on paper only in the «Messungen»
   // table (owner, 10.11.2026: «in the pdf just in the separate table») – lib/readingLog
   if (isReadingRow(e)) return false
-  if (omitted(text)) return false
+  if (OMIT_TEXT.some((p) => p && text.includes(p))) return false
   if (/verschoben$/i.test(text)) return false
+  // …and a move logged in another language of the record; only at the end, a note may say it inside
+  if (recordCopies().some((c) => text.endsWith(c.log.objectMoved.replace('{name}', '')))) return false
   return true
 }
 
@@ -1338,17 +1341,13 @@ export interface EinsatzleiterSpan {
   fromTs: string | null
 }
 
-/** Matches the «Einsatzleiter «Name»» fragment a Rapportangaben row carries (the META_SHORT
- *  quoting above) — built from the metaValue template of every catalogue the row may have been
- *  written in, the same reasoning as startsWithTemplate. */
-function _einsatzleiterPattern(): RegExp {
-  const marker = '\u0000'
-  const words = recordCopies().map((c) => {
-    const filled = fillTemplate(c.preflight.metaValue, { label: c.report.metaFieldLabels.einsatzleiter, value: marker })
-    return filled.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(marker, '(.+?)')
-  })
-  return new RegExp([...new Set(words)].join('|'), 'g')
-}
+/** «Einsatzleiter» as each language of the app writes it into a Rapportangaben row (copy ·
+ *  report.metaFieldLabels), held against the catalogues by report.test.ts. Spelled out and not read
+ *  from `recordCopies`: the succession is part of what a signature covers, so it must not depend on
+ *  the language of the device or on what it has loaded. */
+export const EINSATZLEITER_WORDS = ['Einsatzleiter', 'Incident commander', 'Chef d’intervention', 'Capo intervento']
+/** the «Einsatzleiter «Name»» fragment such a row carries (copy · preflight.metaValue) */
+const EINSATZLEITER_ROW = new RegExp(`(?:${EINSATZLEITER_WORDS.join('|')}) «(.+?)»`, 'g')
 
 /**
  * The Einsatzleiter SUCCESSION, read out of the incident's own Verlauf — the rapport field only
@@ -1360,15 +1359,13 @@ function _einsatzleiterPattern(): RegExp {
  * «Einsatzleitung: A (bis 14:20), B (ab 14:20)».
  */
 export function einsatzleiterSuccession(events: TimelineEvent[], fallbackDate?: string): EinsatzleiterSpan[] {
-  const pattern = _einsatzleiterPattern()
   const out: EinsatzleiterSpan[] = []
   // oldest → newest, same iteration as pendenzRows — the Verlauf array is newest-first
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]
     let name: string | undefined
-    pattern.lastIndex = 0
     // the LAST mention in a row wins — one debounced row can carry several joined fields
-    for (const m of e.text.matchAll(pattern)) name = m.slice(1).find(Boolean)?.trim() || name
+    for (const m of e.text.matchAll(EINSATZLEITER_ROW)) name = m[1]?.trim() || name
     if (!name) continue
     if (out.length && out[out.length - 1].name === name) continue
     out.push({ name, fromTs: eventIso(e, fallbackDate) })
