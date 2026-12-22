@@ -408,7 +408,7 @@ export function useObjectPlans(
           // and an annotated sheet keeps its legacy fit (inheritPlanBinding)
           const now = bindingRef.current ?? opts
           const inkedNow = now.legacyPlanIds.has(planId) || !!now.preserveLegacy
-          out.push(inheritPlanBinding(sheet, approved ?? undefined, georefForPlan(sheet.id), inkedNow, floors))
+          out.push(inheritPlanBinding(sheet, approved ?? undefined, georefForPlan(sheet.id), inkedNow, floors, metadata.page_count))
         } catch { /* offline and uncached — retry on the next resolve instead of freezing 'none' */ }
       }
       if (alive && out.length) {
@@ -438,7 +438,7 @@ export function useObjectPlans(
         floorsAsked.current.add(b.id)
         try {
           const metadata = await getApprovedPlanAlignments(b.datasetId, b.planVersion)
-          if (metadata.floors?.length) out.push({ ...b, floors: metadata.floors })
+          if (metadata.floors?.length) out.push({ ...b, floors: metadata.floors, ...(metadata.page_count ? { pageCount: metadata.page_count } : {}) })
         } catch { floorsAsked.current.delete(b.id) /* unreachable and uncached – ask again next time */ }
       }
       if (alive && out.length) {

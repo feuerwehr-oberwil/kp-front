@@ -2,6 +2,7 @@ import type { PlanFloor } from './api/reference'
 import { floorKey, joinKey, referenceUrl } from './api/reference'
 import { effectiveBindingGeoref, type IncidentPlanBinding } from './incidentPlanBindings'
 import { fitSimilarity, type GeorefFit } from './georef'
+import { drawingAt, type JoinedDrawing } from './floorPackDrawings'
 import { withPdfPage } from './whiteboard'
 import { sheetLayout, type PageSize } from './planTiles'
 import { bandAspect } from './footprint'
@@ -18,7 +19,9 @@ import type { BoardAnno, BuildingDoc } from '../types'
  * staircase on both drawings) – chained floor by floor until the reference is reached, in either
  * direction and across PDF pages; a region nothing joins falls back to its rectangle's top-left corner against the
  * reference's. It is clipped to its own rectangle, so neighbouring drawings never bleed in.
- * All of this is in normalized page coordinates; the pack's ONE map fit speaks the same.
+ * All of this is in normalized page coordinates; the pack's ONE map fit speaks the reference
+ * drawing's, and a one-page sheet that shows the drawings reaches the ground through the same
+ * shifts (`joinedDrawings`).
  *
  * A storey may be drawn in SEVERAL pieces (16.09.) – two wings of one 1. OG as two drawings –
  * and then it has several tiles, each with its own rectangle and its own shift. They land in the
@@ -59,10 +62,7 @@ export function floorPackOf(bindings: IncidentPlanBinding[], objectId: string | 
   if (!b?.floors) return null
   const url = referenceUrl(b.datasetId, b.planVersion)
   const pairs = effectiveBindingGeoref(b).pairs
-  const onFitPage = b.floors.filter((f) => f.page === b.page)
-  // the FRAME is one drawing: level 0's first piece, never a second wing of it
-  const first = onFitPage.filter((f) => (f.part ?? 0) === 0)
-  const ref = first.find((f) => f.index === 0) ?? first[0] ?? onFitPage[0] ?? b.floors[0]
+  const ref = packReference(b.floors, b.page)
   const shifts = joinShifts(b.floors, ref)
   const tiles: Record<number, FloorPackTile[]> = {}
   for (const f of [...b.floors].sort((a, c) => (a.part ?? 0) - (c.part ?? 0))) {
@@ -76,6 +76,14 @@ export function floorPackOf(bindings: IncidentPlanBinding[], objectId: string | 
     fit: pairs.length >= 2 && b.aspect ? fitSimilarity(pairs, b.aspect) : null,
     aspect: b.aspect ?? null,
   }
+}
+
+/** The drawing a pack's map fit is measured on (`fitPage`) and every other is joined onto: level
+ *  0's first piece on that page, never a second wing of it. The stack's FRAME is its rectangle. */
+function packReference(floors: PlanFloor[], fitPage: number): PlanFloor {
+  const onFitPage = floors.filter((f) => f.page === fitPage)
+  const first = onFitPage.filter((f) => (f.part ?? 0) === 0)
+  return first.find((f) => f.index === 0) ?? first[0] ?? onFitPage[0] ?? floors[0]
 }
 
 /** Resolve explicit joins first, in either direction and across pages. Disconnected components
@@ -211,10 +219,38 @@ export interface SheetDrawing {
  *  pack nor the selected object's first pack – a second floor-pack sheet, or a sheet after an
  *  object switch while the Gebäude stays on the old one, has floors of its own (Sol review S1,
  *  19.11.2026). Undefined for every sheet that is not a floor pack. */
-export function sheetFloorsOf(bindings: readonly IncidentPlanBinding[], imageUrl: string): PlanFloor[] | undefined {
+export const sheetFloorsOf = (bindings: readonly IncidentPlanBinding[], imageUrl: string): PlanFloor[] | undefined =>
+  sheetPackOf(bindings, imageUrl)?.floors
+
+function sheetPackOf(bindings: readonly IncidentPlanBinding[], imageUrl: string): IncidentPlanBinding | undefined {
   const url = imageUrl.replace(/#.*$/, '')
-  return url ? bindings.find((b) => b.floors?.length && referenceUrl(b.datasetId, b.planVersion) === url)?.floors : undefined
+  return url ? bindings.find((b) => b.floors?.length && referenceUrl(b.datasetId, b.planVersion) === url) : undefined
 }
+
+/**
+ * The storey drawings through which THIS sheet's symbols, notes and Formen reach the ground
+ * (lib/floorPackDrawings), or undefined when they go straight through its fit.
+ *
+ * ⚠️ Only a ONE-page revision (`pageCount`, frozen into the binding): there the board IS the page,
+ * so the drawings are the clips as they are and nothing waits for the renderer. A stitched
+ * multi-page sheet speaks another frame than the station's one-page pairs, and a binding from
+ * before 22.12.2026 has no page count; both keep the plain fit (docs/plans-and-buildings.md).
+ */
+export function joinedDrawings(bindings: readonly IncidentPlanBinding[], imageUrl: string): JoinedDrawing[] | undefined {
+  const pack = sheetPackOf(bindings, imageUrl)
+  if (!pack?.floors || pack.pageCount !== 1) return undefined
+  const ref = packReference(pack.floors, pack.page)
+  const shifts = joinShifts(pack.floors, ref)
+  return clipsFirst(pack.floors).map((f) => ({
+    storey: f.index, part: f.part ?? 0, clip: f.clip ?? WHOLE, shift: shifts.get(floorKey(f)) ?? [0, 0],
+    ...(f === ref ? { reference: true as const } : {}),
+  }))
+}
+
+/** Explicit clips before whole pages: `drawingAt` takes the first hit and the floors come in storey
+ *  order, so an EG whole page would mask a 1. OG region drawn on that same page (Sol review round 2,
+ *  S2). */
+const clipsFirst = (floors: readonly PlanFloor[]) => [...floors].sort((a, b) => Number(!a.clip) - Number(!b.clip))
 
 /** The storey drawings the board shows, laid onto it the way the board lays its pages: `pages` are
  *  the pages the sheet's URL shows, in order, as the renderer loaded them (components/PdfViewport ·
@@ -225,9 +261,7 @@ export function sheetFloorsOf(bindings: readonly IncidentPlanBinding[], imageUrl
 export function sheetDrawings(floors: readonly PlanFloor[] | undefined, pages: readonly PageSize[] | null): SheetDrawing[] {
   if (!floors?.length || !pages?.length) return []
   const { boxes } = sheetLayout(pages)
-  // explicit clips first: `drawingAt` takes the first hit and the floors come in storey order, so
-  // an EG whole page would mask a 1. OG region drawn on that same page (Sol review round 2, S2)
-  return [...floors].sort((a, b) => Number(!a.clip) - Number(!b.clip)).flatMap((f) => {
+  return clipsFirst(floors).flatMap((f) => {
     const box = boxes.find((b) => b.page.page === f.page)
     if (!box) return []
     const [x0, y0, x1, y1] = f.clip ?? WHOLE
@@ -235,10 +269,6 @@ export function sheetDrawings(floors: readonly PlanFloor[] | undefined, pages: r
     return [{ storey: f.index, part: f.part ?? 0, clip: [...at(x0, y0), ...at(x1, y1)] }]
   })
 }
-
-/** the drawing at (x, y), or null outside every drawing */
-export const drawingAt = (drawings: readonly SheetDrawing[], x: number, y: number): SheetDrawing | null =>
-  drawings.find(({ clip: [x0, y0, x1, y1] }) => x >= x0 && x <= x1 && y >= y0 && y <= y1) ?? null
 
 /**
  * A symbol placed or moved on such a sheet takes the storey of the drawing it lands in – what the

@@ -5,6 +5,7 @@ import type { GeorefFit } from './georef'
 import { planGroundWidthM, boardSymbolToEntity, entitySharedProps } from './georefTwins'
 import { directionalGlyph, directionalGlyph2, projectOnto, turnedToGround, turnedToSheet } from './planProjection'
 import { normalizeStackEdit } from './stackFloors'
+import { drawingAt, inFrame, JOINED_KINDS, onReference, type JoinedDrawing } from './floorPackDrawings'
 
 /**
  * The unified tactical object — ONE record per object, whatever surface it stands on
@@ -153,6 +154,10 @@ export interface PlanFit {
    *  storey vocabulary, Von/Bis, on both surfaces; a span shows as copies on every tile in it). A
    *  map object lands on the tile of its `floorFrom` (its `floor`, else 0). */
   stack?: { floors: number[] }
+  /** a floor pack's own ONE-page sheet (Modul 6): `fit` is measured on its reference drawing, so a
+   *  symbol, note or Form crosses to the ground and back through the storey drawing it stands in
+   *  (lib/floorPackDrawings). Everything else goes straight through `fit`. */
+  drawings?: readonly JoinedDrawing[]
 }
 
 /** A sheet point's x/y without its optional per-point floor. */
@@ -278,8 +283,10 @@ export function bakeGeoBody(o: TacticalObject, plan: PlanFit | undefined, layer:
   }
   const widthM = planGroundWidthM(plan.fit, plan.aspect)
   const at = (x: number, y: number): LngLat => { const p = plan.fit.toMap({ x, y }); return [p.lng, p.lat] }
+  /** a symbol, note or Form: through the storey drawing it stands in */
+  const atPoint = (x: number, y: number): LngLat => { const p = onReference(plan.drawings, { x, y }); return at(p.x, p.y) }
   if (anno.kind === 'symbol' && anno.x != null && anno.y != null) {
-    const born = boardSymbolToEntity(anno, at(anno.x, anno.y), o.entity?.layer ?? layer, widthM)
+    const born = boardSymbolToEntity(anno, atPoint(anno.x, anno.y), o.entity?.layer ?? layer, widthM)
     // ⚠️ …and back out of the paper's frame into north's — see planProjection · turnedToSheet
     const entity = born && {
       ...born,
@@ -291,7 +298,7 @@ export function bakeGeoBody(o: TacticalObject, plan: PlanFit | undefined, layer:
   }
   if (anno.kind === 'text' && anno.x != null && anno.y != null) {
     const entity: Entity = {
-      id: o.id, kind: 'note', layer: o.entity?.layer ?? layer, coord: at(anno.x, anno.y),
+      id: o.id, kind: 'note', layer: o.entity?.layer ?? layer, coord: atPoint(anno.x, anno.y),
       label: anno.text ?? anno.label, rotation: anno.rotation, color: anno.color,
       noteSize: anno.noteSize, noteAutoW: anno.noteAutoW, notePlain: anno.notePlain,
       floor: plan.stack ? undefined : anno.storey,
@@ -301,7 +308,7 @@ export function bakeGeoBody(o: TacticalObject, plan: PlanFit | undefined, layer:
   }
   if (anno.kind === 'shape' && anno.x != null && anno.y != null && anno.shape) {
     const entity: Entity = {
-      id: o.id, kind: 'shape', layer: o.entity?.layer ?? layer, coord: at(anno.x, anno.y),
+      id: o.id, kind: 'shape', layer: o.entity?.layer ?? layer, coord: atPoint(anno.x, anno.y),
       shape: anno.shape, rotation: turnedToGround(anno.rotation, plan.fit, true),
       rotation2: turnedToGround(anno.rotation2, plan.fit, directionalGlyph2(anno)), color: anno.color,
       sizeM: anno.sizeN != null ? anno.sizeN * widthM : undefined,
@@ -408,7 +415,16 @@ function annoAfterMapEdit(
    */
   const at = (c: LngLat) => plan!.fit.toPlan({ lng: c[0], lat: c[1] })
   const machine = movedBy === 'machine' && plan
-  const point = (c: LngLat | undefined) => (machine && c ? { x: at(c).x, y: at(c).y } : null)
+  // ⚠️ …and on a floor pack's sheet back into the drawing the object stands in. A machine never
+  // carries it over that drawing's edge (a GPS jitter at the wall would put it on another storey):
+  // a point its drawing cannot hold leaves it where it was.
+  const point = (c: LngLat | undefined) => {
+    if (!machine || !c) return null
+    const { x, y } = at(c)
+    const { drawings } = machine
+    if (!drawings || !JOINED_KINDS.has(anno.kind) || anno.x == null || anno.y == null) return { x, y }
+    return inFrame(drawings, { x, y }, drawingAt(drawings, anno.x, anno.y)) ?? { x: anno.x, y: anno.y }
+  }
   const path = (coords: LngLat[] | undefined): { pts: BoardPoint[] } | null => {
     if (!machine || !coords?.length) return null
     // a per-point storey is the paper's own answer and rides along by index; a machine write

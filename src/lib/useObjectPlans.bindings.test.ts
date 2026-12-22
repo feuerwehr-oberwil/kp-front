@@ -130,6 +130,34 @@ describe('object plans bind before field use', () => {
   })
 })
 
+// A one-page floor pack bakes its symbols through its storey drawings (floorPackBinding ·
+// joinedDrawings), and only the revision's page count says that it has one page.
+describe('the page count of a floor pack', () => {
+  const floors = [{ page: 0, index: 0, name: 'EG' }, { page: 0, index: 1, name: '1. OG' }]
+  const approval = { id: 1, page: 0, aspect: 1.6, approved_at: '2026-12-01', pairs: knownLegacy.pairs }
+
+  it('is frozen with the floors when the sheet binds', async () => {
+    metadata.mockResolvedValue({ alignments: [approval], floors, page_count: 1 })
+    const legacyPlanIds = new Set<string>()
+    const hook = renderHook(() => useObjectPlans('incident', center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds }))
+    await waitFor(() => expect(onBind).toHaveBeenCalled())
+    expect(onBind.mock.calls[0][0][0]).toMatchObject({ planId: 'modul2', floors, pageCount: 1 })
+    hook.unmount()
+  })
+
+  it('comes with floors the station published after the sheet was bound', async () => {
+    metadata.mockResolvedValue({ alignments: [approval], floors, page_count: 1 })
+    const bindings = [inheritPlanBinding({
+      id: 'object:house:plan:modul2', objectId: 'house', planId: 'modul2', datasetId: 'plan:house:modul2', planVersion: 4, title: 'Modul 2',
+    }, approval, null, false)]
+    const legacyPlanIds = new Set<string>()
+    const hook = renderHook(() => useObjectPlans('incident', center, noop, undefined, noop, { bindings, onBind, legacyPlanIds }))
+    await waitFor(() => expect(onBind).toHaveBeenCalled())
+    expect(onBind.mock.calls[0][0][0]).toMatchObject({ planId: 'modul2', floors, pageCount: 1 })
+    hook.unmount()
+  })
+})
+
 describe('a module the catalogue hides behind the Gebäude', () => {
   it('disappears from the rail once the object has a floor pack, and stays without one', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ modules: [{ id: 'modul2', code: 'M2', hideWhenGebaeude: true }] }), { status: 200, headers: { 'content-type': 'application/json' } })))
