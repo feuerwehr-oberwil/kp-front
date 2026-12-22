@@ -19,38 +19,52 @@ export type Opening = {
   id: string
   /** what the latest try sent */
   sent: Body
-  /** the fields that differed between two tries – all a retry may correct */
+  /** the fields that differed between two tries of one open sheet – all a retry may correct */
   changed: Field[]
 }
 
 const sameValue = (field: Field, a: unknown, b: unknown) => field === 'started_at'
-  ? Date.parse(String(a)) === Date.parse(String(b))
+  ? a === b || Date.parse(String(a)) === Date.parse(String(b))
   : (a ?? null) === (b ?? null)
 
-const differing = (body: Body, from: Partial<Record<Field, unknown>>) =>
-  (Object.keys(body) as Field[]).filter((f) => !sameValue(f, body[f], from[f]))
+const differing = (a: Body, b: Body) =>
+  (Object.keys({ ...a, ...b }) as Field[]).filter((f) => !sameValue(f, a[f], b[f]))
 
 /** The next try. `sameSheet`: the form has stayed open since the last one. A form that was closed
- *  or reloaded and then got another Stichwort or address may describe another Einsatz, so it gets
- *  an id of its own – the first one must never be rewritten into the second. */
+ *  or reloaded and then changed in ANY way may describe another Einsatz («Ölspur», another point),
+ *  so it gets an id of its own – the first one must never be rewritten into the second. */
 export function nextTry(before: Opening | undefined, body: Body, sameSheet: boolean): Opening {
   const now = before ? differing(body, before.sent) : []
-  const another = !sameSheet && (now.includes('title') || now.includes('address'))
-  if (!before || another) return { id: newUuid(), sent: body, changed: [] }
+  if (!before || (now.length && !sameSheet)) return { id: newUuid(), sent: body, changed: [] }
   return { id: before.id, sent: body, changed: [...new Set([...before.changed, ...now])] }
 }
 
-/** The part a draft may keep in the browser's storage: no coordinates (lib/draftKeep). */
-export function storedOpening({ id, sent: { lat: _lat, lng: _lng, ...sent }, changed }: Opening): Opening {
+/** The pin each try sent, in memory only: a draft in the browser's storage holds no coordinates
+ *  (lib/draftKeep). A sheet closed and opened again still knows it; a reload forgets it. */
+const sentPins = new Map<string, Pick<Body, 'lat' | 'lng'>>()
+
+/** The form of an opening a draft may keep in the browser's storage, and back. */
+export function openingToDraft({ id, sent: { lat, lng, ...sent }, changed }: Opening): Opening {
+  sentPins.set(id, { lat, lng })
   return { id, sent, changed }
+}
+export function openingFromDraft(kept: Opening | undefined): Opening | undefined {
+  return kept && { ...kept, sent: { ...kept.sent, ...sentPins.get(kept.id) } }
 }
 
 /** What to correct on an Einsatz an EARLIER try opened. A field that was the same in every try is
  *  left alone: somebody else may have corrected it since. */
 export function corrections({ sent, changed }: Opening, found: IncidentFull): Partial<Body> {
-  const late = differing(sent, found).filter((f) => changed.includes(f))
+  const { lat, lng, ...record } = found
+  const late = changed.filter((f) => f in sent && f !== 'lat' && f !== 'lng'
+    && !sameValue(f, sent[f], (record as Partial<Record<Field, unknown>>)[f]))
   const patch: Partial<Body> = Object.fromEntries(late.map((f) => [f, sent[f]]))
-  // the pin belongs to the address: without a new one, the old address's pin must not stay
-  if (late.includes('address') && sent.lat == null) return { ...patch, lat: null, lng: null }
+  // a cleared Alarmzeit is «now» on a create (the server stamps it): the moment it was opened
+  if (changed.includes('started_at') && !sent.started_at) patch.started_at = found.created_at
+  // One place, never half of it. An address without a pin of its own takes the old one's away.
+  const moved = changed.includes('lat') || changed.includes('lng')
+  if (sent.lat != null ? moved && (sent.lat !== lat || sent.lng !== lng) : late.includes('address')) {
+    return { ...patch, lat: sent.lat ?? null, lng: sent.lng ?? null }
+  }
   return patch
 }

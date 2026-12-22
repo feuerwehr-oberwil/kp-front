@@ -33,7 +33,7 @@ import { pointAtField } from '../../lib/pointAtField'
 import { objectPicklistSub, sortObjects, splitAddress } from '../../lib/karte/places'
 import { useOnline } from '../../lib/useOnline'
 import { clearDraft, keepDraft, readDraft } from '../../lib/draftKeep'
-import { corrections, nextTry, storedOpening, type Opening } from '../../lib/einsatzOpening'
+import { corrections, nextTry, openingFromDraft, openingToDraft, type Opening } from '../../lib/einsatzOpening'
 import { markNew } from '../../lib/alarmUpdate'
 import { Button } from '../Button'
 import { MeldungSpans } from '../Meldeleiste'
@@ -193,7 +193,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // ⚠️ …and once a create was SENT, the time it sent is the Alarmierungszeit, touched or not
   // (Astra hunt kp-front-7, 12.12.2026): «Server nicht erreichbar», a reload, and the draft came
   // back with a fresh «now» – the retry filed the wait as the alarm time.
-  const opening = useRef(draft?.opening)
+  const [kept] = useState(() => openingFromDraft(draft?.opening))
+  const opening = useRef(kept)
   /** a create was sent from THIS open sheet (lib/einsatzOpening · nextTry) */
   const sentHere = useRef(false)
   // a NEW Einsatz's category defaults to the first VKF type (Brandbekämpfung) so the dropdown is
@@ -241,7 +242,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     awaitingAddressPin: lookupAddress ? true : undefined,
     text: textTouched.current ? text : undefined,
     alarmiertAt: alarmiertAt !== openedAlarm || opening.current ? alarmiertAt : undefined,
-    opening: opening.current && storedOpening(opening.current),
+    opening: opening.current && openingToDraft(opening.current),
   }), [title, address, kategorie, isExercise, tookDispatchAddress, placedPin, guessedPin, coord, lookupAddress, text, alarmiertAt, openedAlarm])
   /** did the operator change anything since the sheet opened – the draft's and the close's test */
   const touched = useCallback((fields: WizardText) => tookDispatchAddress || placedPin || wizardChanged({ ...fields, coord }, opened),

@@ -1,43 +1,55 @@
 import { describe, expect, it } from 'vitest'
 import type { IncidentFull } from './api/incidents'
-import { corrections, nextTry, storedOpening } from './einsatzOpening'
+import { corrections, nextTry, openingFromDraft, openingToDraft, type Opening } from './einsatzOpening'
 
-const body = { title: 'Kellerbrand', address: 'Schulstrasse 4', type: null, started_at: '2026-12-12T00:16:00.000Z', is_exercise: false }
-const pin = { lat: 47.5, lng: 7.6 }
+const text = { title: 'Kellerbrand', address: 'Schulstrasse 4', type: null, started_at: '2026-12-12T00:16:00.000Z', is_exercise: false }
+const body = { ...text, lat: 47.5, lng: 7.6 }
 /** the Einsatz as the server answers it */
-const found = (over: object = {}) => ({ id: 'x', ...body, ...pin, started_at: '2026-12-12T00:16:00Z', ...over }) as IncidentFull
+const found = (over: object = {}) =>
+  ({ id: 'x', ...body, started_at: '2026-12-12T00:16:00Z', created_at: '2026-12-12T00:16:03Z', ...over }) as IncidentFull
+const reopened = (o: Opening) => openingFromDraft(openingToDraft(o))
+/** only the browser's stored copy is left, without the pin */
+const reloaded = (o: Opening): Opening => ({ ...JSON.parse(JSON.stringify(openingToDraft(o))) as Opening })
 
 describe('a retry of «Einsatz eröffnen»', () => {
-  it('is for the same Einsatz, also after a reload with the location gone', () => {
-    const first = nextTry(undefined, { ...body, ...pin }, false)
-    expect(nextTry(first, { ...body, ...pin }, true).id).toBe(first.id)
-    const reloaded = storedOpening(first)
-    expect(reloaded.sent).not.toHaveProperty('lat')
-    const again = nextTry(reloaded, body, false)
-    expect(again.id).toBe(first.id)
-    expect(corrections(again, found())).toEqual({})
+  it('is for the same Einsatz, in the open sheet, opened again and after a reload', () => {
+    const first = nextTry(undefined, body, false)
+    expect(nextTry(first, body, true).id).toBe(first.id)
+    expect(nextTry(reopened(first), body, false).id).toBe(first.id)
+    expect(openingToDraft(first).sent).not.toHaveProperty('lat')
+    expect(nextTry(reloaded(first), text, false).id).toBe(first.id)
+  })
+
+  it('leaves what somebody else corrected meanwhile, the pin too', () => {
+    const moved = found({ lat: 47.6, lng: 7.7, title: 'Kellerbrand Schulhaus' })
+    const first = nextTry(undefined, body, false)
+    expect(corrections(nextTry(reopened(first), body, false), moved)).toEqual({})
+    expect(corrections(nextTry(reloaded(first), text, false), moved)).toEqual({})
   })
 
   it('corrects only what the officer changed between the tries', () => {
     const first = nextTry(undefined, body, true)
     const second = nextTry(first, { ...body, title: 'Kellerbrand Schulhaus' }, true)
-    // somebody else corrected the time meanwhile
-    expect(corrections(second, found({ started_at: '2026-12-12T00:10:00Z' }))).toEqual({ title: 'Kellerbrand Schulhaus' })
-    // a third try whose second lost its answer too still brings the correction
-    expect(corrections(nextTry(second, second.sent, true), found())).toEqual({ title: 'Kellerbrand Schulhaus' })
+    expect(corrections(second, found({ address: 'Schulstrasse 4a' }))).toEqual({ title: 'Kellerbrand Schulhaus' })
+    // a third try, because the second lost its answer too, still brings the correction
+    expect(corrections(nextTry(reopened(second), second.sent, false), found())).toEqual({ title: 'Kellerbrand Schulhaus' })
   })
 
-  it('takes the pin of the old address away with the address', () => {
-    const second = nextTry(nextTry(undefined, body, true), { ...body, address: 'Hauptstrasse 12' }, true)
-    expect(corrections(second, found())).toEqual({ address: 'Hauptstrasse 12', lat: null, lng: null })
-    const placed = nextTry(second, { ...body, address: 'Hauptstrasse 12', lat: 47.51, lng: 7.61 }, true)
-    expect(corrections(placed, found())).toEqual({ address: 'Hauptstrasse 12', lat: 47.51, lng: 7.61 })
-  })
-
-  it('is another Einsatz when the form was closed and got another Stichwort or address', () => {
+  it('moves the pin as a pair, and takes the old address’s pin away with the address', () => {
     const first = nextTry(undefined, body, true)
-    expect(nextTry(first, { ...body, title: 'Ölspur' }, false).id).not.toBe(first.id)
-    expect(nextTry(first, { ...body, address: 'Hauptstrasse 12' }, false).id).not.toBe(first.id)
-    expect(nextTry(first, { ...body, is_exercise: true }, false).id).toBe(first.id)
+    expect(corrections(nextTry(first, { ...body, lng: 7.61 }, true), found({ lat: 47.6 }))).toEqual({ lat: 47.5, lng: 7.61 })
+    const elsewhere = nextTry(first, { ...text, address: 'Hauptstrasse 12' }, true)
+    expect(corrections(elsewhere, found())).toEqual({ address: 'Hauptstrasse 12', lat: null, lng: null })
   })
+
+  it('files a cleared Alarmierungszeit as the moment the Einsatz was opened', () => {
+    const { started_at: _, ...cleared } = body
+    expect(corrections(nextTry(nextTry(undefined, body, true), cleared, true), found())).toEqual({ started_at: '2026-12-12T00:16:03Z' })
+  })
+
+  it.each([{ title: 'Ölspur' }, { address: 'Hauptstrasse 12' }, { lat: 47.51 }])(
+    'is another Einsatz when the form was closed and then changed: %o', (change) => {
+      const first = nextTry(undefined, body, true)
+      expect(nextTry(reopened(first), { ...body, ...change }, false).id).not.toBe(first.id)
+    })
 })
