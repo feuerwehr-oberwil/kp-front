@@ -155,16 +155,14 @@ async def test_a_full_save_that_changes_the_tafel_or_the_karte_is_refused(client
 async def test_record_writes_still_land_after_the_close(client, editor):
     await _login(client, editor)
     inc, rev = await _seeded(client)
-    # the record vocabulary
+    # A device can also send server-only events. Drop those without refusing the record.
+    record = ["report.edit", "attendance.set", "journal.add", "mittel.add"]
     r = await client.post(
         f"/api/incidents/{inc}/events",
-        json={
-            "events": [
-                {"op_type": op, "payload": {}} for op in ("report.edit", "attendance.set", "journal.add", "mittel.add")
-            ]
-        },
+        json={"events": [{"op_type": op, "payload": {}} for op in ["workspace.save", *record, "weather.observe"]]},
     )
     assert r.status_code == 201, r.text
+    assert [event["op_type"] for event in r.json()] == record
     # a Meldung, and a patch row (an upload finishing, a transcript) — both Nachträge on paper
     rows = [
         {"id": "r-note", "t": "15:10", "icon": "type", "text": "Nachtrag: Hauswart informiert", "kind": "journal"},
