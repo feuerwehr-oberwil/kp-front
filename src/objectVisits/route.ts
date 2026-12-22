@@ -12,7 +12,8 @@
  * there is an entry to go back to, and no CSS or event handler can switch it off — so the Karte,
  * the Plans and the launcher never have one while NOTHING is open over them. The pushes are the
  * Objektbesuche routes, the Checkliste library's levels (lib/historyTrail – a device, its chapter:
- * the native back steps up one, owner 20.10.2026), and ONE entry while any layer is open – a sheet,
+ * the native back steps up one, owner 20.10.2026), the Karte's object sheet and the plan over it
+ * (the same trail, owner 22.12.2026), and ONE entry while any layer is open – a sheet,
  * a dialog, a menu, a popover, a card (lib/overlays/layer · useBackLayer, owner 17.11.2026: «Android
  * back = Esc», the Samsung tablet's back button left the screen instead of closing the sheet). Back
  * then closes the top layer, one per press; on iOS the edge swipe does the same, and with nothing

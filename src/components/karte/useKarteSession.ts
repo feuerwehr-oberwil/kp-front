@@ -12,17 +12,32 @@ import type { viewerPlanDocs } from '../../lib/karte/plans'
 import { karteHref } from '../../lib/karte/route'
 import { saveKarteView } from '../../lib/karte/session'
 import type { StationObject } from '../../lib/api/stationReference'
-import { navigateTo } from '../../objectVisits/route'
+import { useBackSteps } from '../../lib/historyTrail'
+import { navigateTo, useLocationKey } from '../../objectVisits/route'
 import type { LngLat } from '../../types'
 
 /** /karte?objekt=<id> follows the selection (deep-linkable, no history entry) — once the
- *  catalogue has answered (`ready`): until then the deep link is still being resolved. */
+ *  catalogue has answered (`ready`): until then the deep link is still being resolved. The native
+ *  back lands on an entry with the address of its time (`useKarteBack`), so that one is set right too. */
 export function useKarteAddress(objectId: string | null, ready: boolean) {
+  const address = useLocationKey()
   useEffect(() => {
     if (!ready) return
     const want = karteHref({ objekt: objectId })
     if (`${window.location.pathname}${window.location.search}` !== want && window.location.pathname.startsWith('/karte')) navigateTo(want, { replace: true })
-  }, [objectId, ready])
+  }, [objectId, ready, address])
+}
+
+/**
+ * The native back (Android's gesture, the iOS edge swipe) closes the plan and then the object sheet,
+ * one per press, before it leaves «Karte & Objekte» – the Checkliste's way (lib/historyTrail; owner
+ * pick, 22.12.2026: these two only). `sheet`: the panel is open, also under the plan.
+ */
+export function useKarteBack(p: { sheet: boolean; plan: boolean; closeSheet: () => void; closePlan: () => void }) {
+  useBackSteps([...(p.sheet ? ['sheet'] : []), ...(p.plan ? ['plan'] : [])], (gone) => {
+    if (gone.includes('plan')) p.closePlan()
+    if (gone.includes('sheet')) p.closeSheet()
+  })
 }
 
 /** The view kept for the way back (an Objektbesuch, an Einsatz, a reload) — with the words the
