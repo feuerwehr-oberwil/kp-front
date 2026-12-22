@@ -64,17 +64,20 @@ export function releaseDraft({ from, lineMode, count, locked = false, ask = true
   return { type: ask ? 'ask' : 'commit', kind }
 }
 
-/** The answer to «… noch offen»: the three buttons, in the owner's words. */
-export type OpenDraftAnswer = 'save' | 'discard' | 'continue'
+/** The answer to «… noch offen»: the three buttons, in the owner's words – or `locked`: the surface
+ *  was locked while the question stood open, so neither «Speichern» nor «Weiterzeichnen» can be
+ *  done any more and the drawing is gone. The caller says so and writes nothing. */
+export type OpenDraftAnswer = 'save' | 'discard' | 'continue' | 'locked'
 
 /**
  * Ask what becomes of an open drawing that is being left – «Speichern» (commits, one ↶),
  * «Verwerfen», «Weiterzeichnen» (back to the tool, the drawing in the hand). `name` is what the
  * drawing is («Linie», «Wand», «Fläche»). Dismissing the dialog is «Weiterzeichnen»: the one
  * answer that loses nothing and writes nothing. Both surfaces call this, so the question reads
- * the same on the Karte and on a Plan.
+ * the same on the Karte and on a Plan. `locked` is the surface's lock as it is NOW (lib/useLatest),
+ * read when the answer comes: a Wiedergabe, a lost tab lock or a closed Einsatz can arrive first.
  */
-export async function askOpenDraft(name: string): Promise<OpenDraftAnswer> {
+export async function askOpenDraft(name: string, locked: { readonly current: boolean }): Promise<OpenDraftAnswer> {
   const C = appConfig.copy.toolDock
   const answer = await confirmDialog({
     title: fillTemplate(C.openTitle, { name }),
@@ -85,5 +88,6 @@ export async function askOpenDraft(name: string): Promise<OpenDraftAnswer> {
     bin: true,
     cancelLabel: C.openContinue,
   })
-  return answer === true ? 'save' : answer === 'alt' ? 'discard' : 'continue'
+  if (locked.current) return 'locked' // …«Verwerfen» too: on the Plan a new piece starts behind it
+  return answer === 'alt' ? 'discard' : answer === true ? 'save' : 'continue'
 }
