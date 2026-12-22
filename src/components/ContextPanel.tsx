@@ -504,25 +504,23 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     // eslint-disable-next-line react-hooks/exhaustive-deps -- commons is derived from the symbol
   }, [unCapable, entity.symbol, hazVersion])
 
-  // The pair committed while the ADR table was still loading, and which half was changed: a miss
-  // says nothing then. It stays as typed and is resolved when the table lands (below), as if the
-  // half had just been changed. Before, the UN-Nr. was emptied and stayed empty (backlog 22.12.2026).
-  const waiting = useRef<{ half: string; un: string; stoff: string } | null>(null)
-  /** `closing`: the panel goes before the table landed, so nobody is left to resolve the pair: a
-   *  UN-Nr. of the previous substance must not stay (its ERG distances are on the map) */
-  const fillFromUN = (rs: Row[], closing = false): Row[] => {
+  /** The pair as it was committed before the ADR table had landed, and whether its UN-Nr. was the half
+   *  that changed: a miss says nothing then, so the pair is looked up again when the table lands (below).
+   *  A new Stoff still empties the UN-Nr. of the previous one at once – left standing, its ERG
+   *  distances would be on the map beside the new Stoff. */
+  const waiting = useRef<{ un: string; stoff: string; unChanged: boolean } | null>(null)
+  /** `unWaited`: the UN-Nr. was changed by a commit the table had no answer for yet */
+  const fillFromUN = (rs: Row[], unWaited = false): Row[] => {
     const un = findVal(rs, UN_KEY).trim()
     const stoff = findVal(rs, STOFF_KEY).trim()
-    const waited = waiting.current?.un === un && waiting.current.stoff === stoff ? waiting.current.half : null
-    waiting.current = null
     // «Changed» is measured against the STORED record: whichever of the pair this commit
     // touched pulls the other one along. Fill-only-if-empty left the plate lying twice over
     // (Feldtest 08.09.): a new UN-Nr. kept the previous Stoff standing, a newly picked Stoff
     // kept the previous UN-Nr. — and the readout/rings follow the UN, so the mismatch was live.
     const storedVal = (key: string) =>
       (Object.entries(entity.fields ?? {}).find(([k]) => normKey(k) === key)?.[1] ?? '').trim()
-    const unChanged = un !== storedVal(UN_KEY) || waited === UN_KEY
-    const stoffChanged = stoff !== storedVal(STOFF_KEY) || waited === STOFF_KEY
+    const unChanged = unWaited || un !== storedVal(UN_KEY)
+    const stoffChanged = stoff !== storedVal(STOFF_KEY)
     // A ✕ on either half empties the pair (owner, UX sweep #894, 29.11.2026): refilled from the
     // other half, the two could only be emptied together by hand. «Emptied» is measured against
     // the panel's OWN copy (`writtenRef`), not the stored record: a half another device filled
@@ -551,14 +549,9 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     if (stoff && stoffChanged && !unChanged) {
       const target = commons.find((c) => c.label.toLowerCase() === stoff.toLowerCase())?.un
         ?? lookupUNByName(stoff)?.un
-      if (!target && !unHazardReady() && !closing) {
-        waiting.current = { half: STOFF_KEY, un, stoff }
-        return rs
-      }
       if ((target ?? '') !== un) return rs.map((r) => (normKey(r.k) === UN_KEY ? { ...r, v: target ?? '' } : r))
       return rs
     }
-    if (un && unChanged && !unHazardReady()) waiting.current = { half: UN_KEY, un, stoff }
     const hit = lookupUN(un)
     if (hit?.name_de) {
       // A just-changed UN-Nr. replaces the substance name; an untouched one only fills a blank.
@@ -576,22 +569,45 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     }
     return rs
   }
-  // build the detail map from the editable rows (drop blank keys) and commit it
-  const writeRows = (next: Row[]) => {
-    setRows(next)
+  /** the detail map the editable rows stand for (blank keys dropped) */
+  const recordOf = (rs: Row[]) => {
     const rec: Record<string, string> = {}
-    for (const { k, v } of next) { const key = stripUnprintable(k).trim(); if (key) rec[key] = stripUnprintable(v) }
+    for (const { k, v } of rs) { const key = stripUnprintable(k).trim(); if (key) rec[key] = stripUnprintable(v) }
+    return rec
+  }
+  const commitRows = (raw: Row[]) => {
+    const next = fillFromUN(raw)
+    const un = findVal(next, UN_KEY).trim()
+    const stoff = findVal(next, STOFF_KEY).trim()
+    // a later commit of another row leaves the pair waiting as it was
+    const still = waiting.current?.un === un && waiting.current.stoff === stoff && waiting.current.unChanged
+    const unChanged = !!un && (still || findVal(raw, UN_KEY).trim() !== findVal(seedRows(entity.fields), UN_KEY).trim())
+    waiting.current = !unHazardReady() && (unChanged || (!un && stoff)) ? { un, stoff, unChanged } : null
+    setRows(next)
+    const rec = recordOf(next)
     // …this is now what the entity says, as far as this panel is concerned (see the sync effect)
     writtenRef.current = JSON.stringify(rec)
     rowsDirty.current = false
     commit({ fields: rec })
   }
-  const commitRows = (raw: Row[], closing = false) => writeRows(fillFromUN(raw, closing))
-  const resolveWaiting = (closing = false) => {
-    if (!waiting.current) return
-    const next = fillFromUN(rows, closing)
-    if (next !== rows) writeRows(next)
-  }
+  // The table landed: the waiting pair is resolved on the RECORD, not on this panel's copy, and only
+  // while the record still says that pair – another device may have changed either half since. The
+  // rows take the same half, except where something else is being typed into it.
+  useWhenUnHazardLands(() => {
+    const pair = waiting.current
+    if (!pair || readOnly) return
+    waiting.current = null
+    const stored = seedRows(entity.fields)
+    if (findVal(stored, UN_KEY).trim() !== pair.un || findVal(stored, STOFF_KEY).trim() !== pair.stoff) return
+    const next = fillFromUN(stored, pair.unChanged)
+    if (next === stored) return
+    commit({ fields: recordOf(next) })
+    setRows((rs) => rs.map((r) => {
+      const key = normKey(r.k)
+      const took = key === UN_KEY ? pair.un : key === STOFF_KEY ? pair.stoff : null
+      return r.v.trim() === took ? { ...r, v: findVal(next, key) } : r
+    }))
+  })
   const setRow = (i: number, patch: Partial<Row>) => {
     rowsDirty.current = true
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
@@ -599,9 +615,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
   // A tap on the Karte deselects and unmounts this panel while the caret still sits in a field –
   // a removed node gets no blur, so the typed value (a Messpunkt reading, 27.10.) died with the
   // panel. Same door the Notizen use.
-  useCommitDraftOnUnmount(() => { if (rowsDirty.current) commitRows(rows, true); else resolveWaiting(true) })
-  // with the caret in a field its own commit asks again, for what is typed by then
-  useWhenUnHazardLands(() => { if (!rowsDirty.current) resolveWaiting() })
+  useCommitDraftOnUnmount(() => { if (rowsDirty.current) commitRows(rows) })
   // set a row's value AND commit (used by the tab/dropdown controls, which have no blur)
   const setRowValue = (i: number, v: string) => commitRows(rows.map((r, j) => (j === i ? { ...r, v } : r)))
   /**
