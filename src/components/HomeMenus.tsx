@@ -9,6 +9,7 @@ import { buildLabel } from '../lib/buildInfo'
 import { Icon } from '../lib/icons'
 import type { DiveraAlarm, IncidentMeta } from '../lib/incidents'
 import type { TroubleEvent } from '../lib/trouble'
+import { loadHelpOverlay, prefetchOn } from '../workspace/lazySurfaces'
 import { ShellLoader } from './ShellLoader'
 import { AppMenuRows, FeedbackPrompt } from './panels'
 
@@ -157,7 +158,7 @@ export function LauncherBody({
         </div>
         <div className="ip-emptyapp-utils">
           <button className="ip-foot-util" onClick={() => onSettings()}><Icon id="gear" />{appConfig.copy.settings.sheetTitle}</button>
-          <button className="ip-foot-util" onClick={() => onHelp()}><Icon id="info" />{appConfig.copy.help.menu}</button>
+          <button className="ip-foot-util" {...prefetchOn(loadHelpOverlay)} onClick={() => onHelp()}><Icon id="info" />{appConfig.copy.help.menu}</button>
           {onInstall && (
             <button className="ip-foot-util" onClick={() => onInstall()}><Icon id="share-ios" />{appConfig.copy.install.menu}</button>
           )}

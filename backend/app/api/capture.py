@@ -64,7 +64,7 @@ if TYPE_CHECKING:  # the composer chain is heavy; this file only names the type
 #
 # Derived from what src/capture/CaptureApp.tsx actually touches: it reads ws.attendance,
 # ws.mittel and ws.reportMeta and nothing else, and its save actions (cycleAttendance,
-# restoreAttendance, setTimes, setAttendanceNote, setMittel, setMeta) write only those three.
+# restoreAttendance, setTimes, setAttendanceNote, setMittel, setMeta, setZeit) write only those three.
 # If the capture UI ever needs another key, widening this set is a deliberate decision with a
 # doc change attached — which is exactly the review step that was missing before.
 #

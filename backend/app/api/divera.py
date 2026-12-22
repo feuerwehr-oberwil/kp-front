@@ -10,13 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import audit, connector_state
 from .. import divera as divera_svc
-from ..alarms import free_pool_row_or_holder, is_demo_deployment
+from ..alarms import free_pool_row_or_holder, geocode_alarm, is_demo_deployment, lock_alarm_opening
 from ..auth.dependencies import CurrentEditor, CurrentRecordWriter, EditorOrAdmin
 from ..auth.secret_token import SecretGate
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import get_db
-from ..geocode import geocode
 from ..incident_service import get_incident_or_404
 from ..models import DiveraEmergency, Incident
 from ..push import notify_new_alarm
@@ -174,6 +173,7 @@ async def take(
     one; `taken_incident_id` is checked first, so a repeat call corrects rather than
     duplicates and answers `200` instead of `201`.
     """
+    await lock_alarm_opening(db)  # an alarm arriving meanwhile sees this Einsatz, and waits in the pool
     # locked while free, so a hand-over or a link opening it at the same moment waits (alarms ·
     # free_pool_row_or_holder)
     em, existing = await free_pool_row_or_holder(db, divera_id)
@@ -214,7 +214,7 @@ async def take(
         lat = lng = None
     geocoded = False
     if (lat is None or lng is None) and address:
-        coords = await geocode(address)
+        coords = await geocode_alarm(address)
         if coords:
             lat, lng = coords
             geocoded = True
@@ -229,6 +229,7 @@ async def take(
         address=address,
         lat=lat,
         lng=lng,
+        address_pin="guess" if geocoded else None,
         source="divera",
         source_ref=str(em.divera_id),
         status="offen",
@@ -290,6 +291,8 @@ async def _apply_corrections(
     if o.lat is not None and o.lng is not None:
         inc.lat, inc.lng = o.lat, o.lng
         changed["coord"] = [o.lng, o.lat]
+        if inc.address_pin == "guess":
+            inc.address_pin = None  # a person's pin now (models · Incident.address_pin)
     if not changed:
         return
     await db.flush()

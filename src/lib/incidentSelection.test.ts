@@ -4,13 +4,22 @@ import { WorkspaceSync, type WorkspaceSyncOptions } from './api/workspaceSync'
 import * as syncModule from './api/workspaceSync'
 import type { Workspace } from './api/workspace'
 import { clearIncidentMedia } from './mediaQueue'
-import { IncidentSelection, undoTakenIncident } from './incidentSelection'
+import { IncidentSelection, metaAfterSave, undoTakenIncident } from './incidentSelection'
 
 vi.mock('./api/incidents', () => ({ archiveIncident: vi.fn(), getIncident: vi.fn() }))
 
 vi.mock('./mediaQueue', () => ({ clearIncidentMedia: vi.fn(async () => {}) }))
 
 afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks() })
+
+it('takes the saved facts of the open Einsatz only – never those of the one just left', () => {
+  const a = { id: 'a', title: 'Brand' } as IncidentMeta
+  const b = { id: 'b', title: 'Sturm' } as IncidentMeta
+  const undone = { ...a, title: 'Rauch' }
+  expect(metaAfterSave(a, undone)).toBe(undone)
+  expect(metaAfterSave(b, undone)).toBe(b) // «Rückgängig» of A's alarm update, tapped in B
+  expect(metaAfterSave(null, undone)).toBeNull()
+})
 
 it.each(['metadata', 'workspace'])('keeps the active incident live after a failed %s read', async (failure) => {
   const original = new WorkspaceSync('a')

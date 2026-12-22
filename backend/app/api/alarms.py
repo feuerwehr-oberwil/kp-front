@@ -11,7 +11,7 @@ Fail-closed like the Divera webhook: no ALARM_WEBHOOK_SECRET → 403.
 import hashlib
 import uuid
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
@@ -25,6 +25,7 @@ from ..alarms import (
     free_pool_row_or_holder,
     incident_for_divera_alarm,
     lock_alarm_identity,
+    lock_alarm_opening,
 )
 from ..auth.secret_token import SecretGate
 from ..credentials import get as credential
@@ -78,6 +79,7 @@ async def intake(
     own = (payload.source, payload.source_id) if payload.source_id is not None else None
     if own is not None:
         await lock_alarm_identity(db, *own)
+    await lock_alarm_opening(db)
     # ⚠️ The upstream alarm's lock is NOT taken (Sol r2 S1): a Divera poll holds that alarm's lock
     # and the Einsatz it updates, and a hand-over holding it while it writes its row to that
     # Einsatz could deadlock with it. A hand-over that would OPEN an Einsatz claims the Divera
@@ -455,6 +457,64 @@ async def _apply_and_store(
     return out
 
 
+async def _opened_from(db: AsyncSession, inc: Incident, divera_id: int | None) -> bool:
+    """The Einsatz was opened from the alarm that sent this milestone – by Divera, by a KP Rück
+    hand-over that took it first (alarm_update · owns_alarm), or under the pre-provenance
+    `divera_id` – not attached to it as a Nachalarm. A source+source_id sender is its own."""
+    if divera_id is None:
+        return True
+    return inc.divera_id == divera_id or await alarm_update.owns_alarm(db, inc, divera_id)
+
+
+def _after_review(ws: dict | None, last_removed: datetime | None) -> datetime:
+    """When a guess is taken back: now, or just after the crew's «Einsatzdaten geprüft» stamp
+    (workspace `intakeReviewedAt`, a tablet's clock) when that clock ran ahead of this server's –
+    the removal must read as later than the review it undoes (lib/incidentAlerts ·
+    pinTakenBackAfterReview) – and always after the previous removal, so an open map sees each
+    one (incidentAlerts · withPinRemoval compares the stamps)."""
+    now = datetime.now(UTC)
+    floor = [now]
+    if last_removed is not None and last_removed.tzinfo is not None:
+        floor.append(last_removed + timedelta(milliseconds=1))
+    try:
+        stamp = datetime.fromisoformat(ws["intakeReviewedAt"]) if isinstance(ws, dict) else None
+    except (KeyError, TypeError, ValueError):
+        stamp = None
+    if stamp is not None and stamp.tzinfo is not None:
+        floor.append(stamp + timedelta(milliseconds=1))
+    return max(floor)
+
+
+async def _no_fitting_pin(db: AsyncSession, inc: Incident, address: str) -> None:
+    """The alerting system found no geocoder hit that fits `address`: when that is still the
+    Einsatz's address, take back the pin this app guessed on open (its first hit, often the other
+    house) and mark the Einsatz, so «Einsatzdaten prüfen» names why there is no pin. A pin from
+    the alarm or a person stays (models · Incident.address_pin). Another address – an older one
+    the crew has since replaced, or an alarm update's not yet taken – is only remembered
+    (`address_no_fit`, read by alarm_update · accept and undo). Recorded like the take's own geocode, as
+    `divera.update`.
+
+    ⚠️ Locks the row and re-reads it first: a person's pin saved after the lookup above, or a
+    retry of this same webhook, must be seen before the guess is judged – not erased, not
+    recorded twice."""
+    await db.refresh(inc, with_for_update=True)
+    alarm_update.remember_no_fit(inc, address)
+    if not alarm_update.same_address(address, inc.address) or inc.address_pin == "no_fit":
+        return
+    if inc.address_pin == "guess":
+        guessed = [float(inc.lat), float(inc.lng)] if inc.lat is not None and inc.lng is not None else None
+        inc.lat = inc.lng = None
+        inc.address_pin_removed_at = _after_review(inc.map_workspace_json, inc.address_pin_removed_at)
+        await audit.append_event(
+            db,
+            incident_id=inc.id,
+            op_type="divera.update",
+            source="divera",
+            payload={"address_pin": "no_fit", "removed_lat_lng": guessed},
+        )
+    inc.address_pin = "no_fit"
+
+
 @router.post("/milestones", response_model=MilestonesOut)
 async def milestones(
     payload: MilestonesIn,
@@ -484,6 +544,12 @@ async def milestones(
     # Server-side blob write: bumps the rev so polling clients pick it up and merge.
     # A racing client PUT can win LWW on these keys; the next milestone heals it.
     changed, journal_texts = await _apply_and_store(db, inc.id, payload, group_labels, vehicle_labels)
+
+    # «No geocoder hit fits» is about the alarm's own address: an alarm attached to another
+    # Einsatz brings its times there, never its address verdict. Before the origin below: the
+    # row is re-read there, which would drop an assignment still pending.
+    if payload.address_pin == "no_fit" and payload.address and await _opened_from(db, inc, payload.divera_id):
+        await _no_fitting_pin(db, inc, payload.address)
 
     # Where the alarm came in from. WRITE-ONCE: stamped by whichever milestone carries it
     # first and never rewritten, for the same reason `editor_opened_at` is a latch —

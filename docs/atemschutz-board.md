@@ -464,6 +464,9 @@ reworded.
   trigger also raises the confirm-with-undo toast (same counter-row). A Sicherungstrupp sent in
   while a Notfall runs writes «… Sicherungstrupp eingesetzt – Notfall Trupp N (…), m:ss min nach
   Auslösung».
+- *It keeps its watch*: «ohne Atemschutz» and «Entfernen» are refused until «Notfall beendet»
+  (`truppActions/lifecycle · editTrupp / deleteTrupp`). Where another device set the Art at the
+  same time, banner, tone and push still stand: every reader asks for the Notfall before the Art.
 - *It outranks everything*: `truppAlarm` answers tier 2 with reason `notfall` before any clock,
   in the field or not (a crew reported out on an older build keeps it until «beendet»). The tone,
   the OS notification, the TopBar chip («Notfall · name» and the Notfall clock), the hose tone, the

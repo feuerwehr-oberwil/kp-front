@@ -196,6 +196,12 @@
 .ip-card-closed-fold { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .ip-card-closed-say { margin: 0; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 .ip-card-closed-say small { display: block; margin-top: 2px; font-size: var(--fs-1); color: var(--ink-faint); }
+/* the offline card's data age (IncidentSwitcher · CardOfflineAge): ⚠ beside a bold fact, the
+   login hint under it in the quieter ink */
+.ip-card-age { display: flex; align-items: flex-start; gap: var(--sp-2); margin: var(--sp-3) 0 0;
+  font: var(--fw-bold) var(--fs-2)/var(--lh-1) var(--body); color: var(--ink); }
+.ip-card-age .i { flex: none; margin-top: 2px; color: var(--amber-strong); }
+.ip-card-age small { display: block; margin-top: 2px; font-weight: var(--fw-regular); color: var(--ink-dim); }
 .ip-card-closed-fold .ip-card-acts { margin-top: 8px; }
 /* «Wieder öffnen» is THE action of the fold: it takes the room, «Zurück» its word's width */
 .ip-card-closed-fold .ip-card-reopen { flex-grow: 2; }
@@ -476,6 +482,11 @@
 .or-note.or-ready { color: var(--green-strong); }
 .or-note.or-online { color: var(--amber-strong); }
 .or-note.or-missing { color: var(--ink-dim); }
+/* one plan PDF under «Pläne»: indented under the row's label, quieter, and its long reason
+   («nicht auf dem Server – Verwaltung melden») wraps instead of squeezing the name away */
+.or-row.or-sub { min-height: 0; padding-left: var(--sp-6); }
+.or-sub .or-label { font-weight: var(--fw-regular); color: var(--ink-dim); }
+.or-sub .or-note { flex: 0 1 auto; text-align: right; }
 /* browser-tab state: the readiness list is replaced by why it isn't one (see the component) */
 /* 12 round and an 8 gap: the 14px title «Offline zuverlässig als installierte App» stays one line at 375 */
 .or-browser { display: flex; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-ctl);
@@ -1491,6 +1502,12 @@ button.rp-sign-row:disabled { cursor: default; }
 .cv-card h2 { font: var(--fw-bold) var(--fs-3) var(--body); color: var(--ink); margin: 0; display: flex; justify-content: space-between; align-items: baseline; }
 .cv-center { align-items: center; text-align: center; padding: 32px 16px; color: var(--ink-faint); }
 .cv-hint { font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink-dim); margin: 0; }
+/* the empty poster's «live» block (mock pick kpf-04 C): under a hairline, dot line, the time of
+   the last read and «Jetzt prüfen», all on the card's centre axis */
+.cv-live-check { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); align-self: stretch;
+  margin-top: var(--sp-1); padding-top: var(--sp-4); border-top: 1px solid var(--glass-edge); }
+.cv-live-check .cv-kp-live { margin: 0; }
+.cv-live-check .ip-btn { margin-top: var(--sp-1); }
 /* the notice's own line is its TITLE: the darkest ink on the card, the hint under it grey. It was
    a bare <p> in the card's --ink-faint, so the title read lighter than its own explanation
    (UI sweep 07.10.2026, the Stations-Terminal's «nicht eingerichtet»). The glyph keeps the faint. */
@@ -2677,3 +2694,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
   :root:has(.cv-shell) .toaster {
     top: auto; bottom: max(28px, calc(16px + env(safe-area-inset-bottom))); flex-direction: column-reverse; }
 }
+
+/* a KP Rück hand-over's «KP Rück · Einsatz 14» before the place (EinsatzRow, mock pick kpf-05 A):
+   the sub-line's own voice, only bolder – the number the KP says on the radio, found by eye */
+.einsatz-row-origin { font-weight: var(--fw-bold); color: var(--ink); }

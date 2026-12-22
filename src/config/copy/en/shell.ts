@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'loading' | 'loadingSubtitle' | 'modes' | 'navRail' | 'truppFinder' | 'panels' | 'layerPanel'
+  | 'loading' | 'loadingSubtitle' | 'modes' | 'navRail' | 'truppFinder' | 'help' | 'panels' | 'layerPanel'
 
 export const shellCopy: Localizable<Pick<Copy, Keys>> = {
   loading: 'Loading …',
@@ -14,6 +14,11 @@ export const shellCopy: Localizable<Pick<Copy, Keys>> = {
   modes: { map: 'Map', plans: 'Plan', checklists: 'Checklist', atemschutz: 'Teams', anwesenheit: 'Attendance', mittel: 'Material', rapport: 'Report' },
   navRail: { map: 'Map', plansGroup: 'Plans', plansChoose: 'Choose plan', pageGroup: 'Choose page', assign: 'Assign plan', expand: 'Expand', collapse: 'Collapse', resize: 'Resize bar',
     scrollMore: 'Show more', viewBar: 'View',
+  },
+  help: {
+    menu: 'Features & help',
+    videos: 'Video tutorials (German)',
+    introFallback: 'KP Front is your brigade’s digital situation and incident command: a tactical situation map, object plans, SCBA monitoring and a shared log – all live across multiple devices at once.',
   },
   panels: { layers: 'Layers', history: 'Log' },
   layerPanel: {

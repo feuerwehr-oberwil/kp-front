@@ -25,3 +25,17 @@ export function buildingPackBinding(
   })
   return compatible.length === 1 ? compatible[0] : null
 }
+
+/** The binding whose pages the Gebäude stack shows: the stack's own frozen pack once it has one
+ *  (`buildingPackBinding`, which survives an object switch), else the selected object's floor
+ *  pack, from which the stack comes up. Read by the stack's fit (lib/useGeorefFits) and by the
+ *  offline download (workspace/useOfflinePrefetch), so both mean the same PDF. */
+export function stackPackBinding(
+  building: BuildingDoc | null | undefined,
+  bindings: IncidentPlanBinding[],
+  activeObjectId: string | null | undefined,
+): IncidentPlanBinding | null {
+  return building?.pack
+    ? buildingPackBinding(building, bindings)
+    : bindings.find((binding) => binding.objectId === activeObjectId && binding.floors?.length) ?? null
+}

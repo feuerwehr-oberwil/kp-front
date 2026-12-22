@@ -470,6 +470,38 @@ async def test_a_station_that_switched_the_relay_off_still_loses_old_jobs(db_ses
     assert len(await fresh(select(PrintJob.filename))) == 0
 
 
+async def test_a_claimed_job_the_agent_never_reports_ends_as_failed(db_session, run_job, fresh):
+    """The agent died after its claim: the job stood at «wird gedruckt» for seven days and then
+    vanished. A job still inside the agent's own wait for the printer (30 min) is not lost, and a
+    queued one has no agent to wait for."""
+    inc = await _incident(db_session)
+    now = datetime.now(UTC)
+    for name, status, claimed_ago in (
+        ("lost", "printing", timedelta(minutes=36)),
+        ("waiting-for-the-printer", "printing", timedelta(minutes=31)),
+        ("queued", "queued", None),
+        ("done", "done", timedelta(hours=2)),
+    ):
+        job = _print_job(inc.id, age_days=0.2)
+        job.filename = name
+        job.status = status
+        job.claimed_at = now - claimed_ago if claimed_ago else None
+        db_session.add(job)
+    await db_session.commit()
+
+    await run_job(scheduler._print_jobs_sweep)
+
+    async def names(status: str) -> list[str]:
+        return await fresh(select(PrintJob.filename).where(PrintJob.status == status))
+
+    assert await names("failed") == ["lost"]
+    assert await names("printing") == ["waiting-for-the-printer"]
+    assert await names("queued") == ["queued"]
+    assert await names("done") == ["done"]
+    # «Braucht Aufmerksamkeit» lists failed jobs by when they ended (attention.py)
+    assert (await fresh(select(PrintJob.finished_at).where(PrintJob.filename == "lost")))[0] is not None
+
+
 # --- visitor hashes -------------------------------------------------------------------
 
 

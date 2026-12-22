@@ -66,6 +66,14 @@ describe('applyAction', () => {
     expect(next.reportMeta).toEqual({ summary: 'BMA', endedAt: NOW, kontaktperson: 'Frau Muster' })
   })
 
+  it('setZeit edits one row of the list it is applied to, so another device\'s rows stand', () => {
+    // the page loaded before the phone typed the TLF's Vor-Ort; saveAction re-reads, then applies
+    const fresh = { reportMeta: { fahrzeuge: [{ id: 'tlf', vorOrt: NOW }], gruppen: [{ id: 'g1', alarmedAt: NOW }] } }
+    let next = applyAction(fresh, { kind: 'setZeit', grid: 'fahrzeuge', id: 'dlk', iso: NOW }, NOW)
+    next = applyAction(next, { kind: 'setZeit', grid: 'gruppen', id: 'g1', iso: null }, NOW)
+    expect(next.reportMeta).toEqual({ fahrzeuge: [{ id: 'tlf', vorOrt: NOW }, { id: 'dlk', ausgerueckt: NOW, manual: true }] })
+  })
+
   it('setTimes refines an existing entry and never creates one', () => {
     const ws = { attendance: { p1: { status: 'left', checkedInAt: NOW, leftAt: NOW, displayNameSnapshot: 'Meier' } } }
     const next = applyAction(ws, { kind: 'setTimes', personId: 'p1', to: '2026-07-08T15:30:00Z' }, NOW)

@@ -17,7 +17,7 @@ not changed to suit the agent:
 | --- | --- |
 | `POST /api/print-agent/claim` | long-poll, ~25 s hang, near-instant claim |
 | `GET /api/print-agent/jobs/{id}/file` | the composed PDF |
-| `POST /api/print-agent/jobs/{id}/status` | `done` / `failed` |
+| `POST /api/print-agent/jobs/{id}/status` | `done` / `failed`, within **35 min** of the claim: after that the backend's next sweep (every 5 min) ends the job as `failed`, and a later report gets a 409. Keep the agent's own wait for the printer (`cups_timeout_sec`, 30 min by default) below that |
 | Auth | `X-Print-Agent-Secret`, matched against `PRINT_AGENT_SECRET` |
 
 Those endpoints are documented in [`docs/CONFIGURATION.md`](../docs/CONFIGURATION.md) and stay

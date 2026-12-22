@@ -339,6 +339,16 @@ describe('(h) the phone FAB stays on the Trupps page', () => {
     expect(mode()).toBe('atemschutz')
     expect(document.querySelector('.fab-entry')).toBeTruthy()
   })
+
+  // owner's mock pick kpf-01 A (13.12.2026): held sideways the FAB gives its room to the map, and
+  // the top bar's «Eintrag» is the way in – opened the FAB's way, inside the tap
+  it('held sideways: no FAB, and the top bar\'s «Eintrag» opens the composer', async () => {
+    stubMatchMedia((q) => q.includes('orientation: landscape'))
+    await mount()
+    expect(document.querySelector('.fab-entry')).toBeNull()
+    fireEvent.click(screen.getAllByRole('button', { name: /^Eintrag/ })[0])
+    expect(document.querySelector('.journal-composer')).toBeTruthy()
+  })
 })
 
 /* Karte review round 5 (owner, 18.10.2026): «activate underground by default and also show it on the

@@ -167,6 +167,26 @@ the first milestone carrying it wins and no later one rewrites it, for the same 
 Omitting it is normal and means *unknown*, not *no*. Senders that cannot know the origin —
 notably a fallback relay running while the main service is unreachable — simply leave it out.
 
+**`address_pin` (optional)** – `"no_fit"` when the sender's geocoders answered but no hit fits
+the alarm's street, town and house (another house, another town), so the sender set no pin. The
+alarm usually opens its Einsatz here before the sender has geocoded, and this app then pins its
+own geocoder's first hit – often that other house. On `"no_fit"` that guess is taken back
+(`Incident.address_pin` `"guess"` → no coordinate, one `divera.update` audit event), and the
+«Einsatzdaten prüfen» row says «Adresse nicht eindeutig – kein Kartenpunkt». A pin from the alarm
+or one a person set stays. A body may carry only this field (no `groups`/`vehicles`): it answers
+`"applied": 0`, like `origin`.
+
+**`address` (with `address_pin`)** – the address the verdict is about, as the sender geocoded it.
+`"no_fit"` applies only while that is the Einsatz's address (whitespace-insensitive): a queued
+verdict about an address the crew has since replaced changes nothing. Every verdict is kept
+(`Incident.address_no_fit`, the latest few addresses), so taking an alarm update with such an
+address – by «Übernehmen» or in the Einsatzdaten form – or a «Rückgängig» back to one sets no
+guess of its own. Without `address`,
+`"no_fit"` is ignored. Only the Einsatz opened from the reporting alarm takes it: an alarm attached
+to another Einsatz brings its times there, never its address verdict. When the guess goes after
+the crew confirmed the Einsatzdaten, «Einsatzdaten prüfen» stands again
+(`Incident.address_pin_removed_at`).
+
 ### FireHub (Tercero) – `POST /api/firehub/webhook`
 
 FireHub has **no** public REST API for our use case, but it fires **station-configured

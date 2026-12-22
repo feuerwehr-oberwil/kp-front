@@ -19,9 +19,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
+from app import connector_state
 from app.alarms import auto_archive_sweep
 from app.config import settings
-from app.models import DeploymentConfig, DiveraEmergency, Incident, JournalEntry
+from app.models import ConnectorState, DeploymentConfig, DiveraEmergency, Incident, JournalEntry
 
 PAYLOAD = {
     "source": "leitstelle",
@@ -494,6 +495,104 @@ async def test_concurrent_divera_delivery_claims_and_pushes_once(client, webhook
     assert pushes == ["divera-4712"]
 
 
+def _slow_geocoder(monkeypatch) -> asyncio.Event:
+    """A lookup that takes a moment, as the real one does. It runs between the split-dispatch
+    guard and the insert, so a second alarm gets every chance to slip in between. The event is
+    set once a lookup runs."""
+    from app import alarms
+
+    looking = asyncio.Event()
+
+    async def slow(_address):
+        looking.set()
+        await asyncio.sleep(0.3)
+        return None
+
+    monkeypatch.setattr(alarms, "geocode", slow)
+    return looking
+
+
+async def test_two_alarms_in_the_same_moment_open_one_einsatz(client, webhook_secret, db_session, monkeypatch):
+    """One dispatch split into two alarms that arrive together: both saw no Einsatz running and
+    each opened its own. The second now waits for the first and is parked for the EL.
+
+    The connector row is there from the start, as on every deployment after its first alarm:
+    creating it makes two deliveries wait for each other by accident, updating it does not."""
+    db_session.add(ConnectorState(name=connector_state.DIVERA_ALARMS))
+    await db_session.commit()
+    _slow_geocoder(monkeypatch)
+    url = "/api/divera/webhook?secret=hook-secret-123"
+    first, second = await asyncio.gather(
+        client.post(url, json={"id": 4801, "title": "Brand gross", "address": "Hauptstrasse 4"}),
+        client.post(url, json={"id": 4802, "title": "Brand gross, Nachalarm", "address": "Hauptstrasse 4"}),
+    )
+
+    assert first.status_code == second.status_code == 200, (first.text, second.text)
+    assert len((await db_session.execute(select(Incident))).scalars().all()) == 1
+    taken = (await db_session.execute(select(DiveraEmergency.is_taken))).scalars().all()
+    assert sorted(taken) == [False, True]
+
+
+async def test_a_divera_alarm_waits_for_a_generic_one_that_is_opening(
+    client, webhook_secret, alarm_secret, db_session, monkeypatch
+):
+    """The same race against another alerting system, whose Einsatz is being opened while the
+    Divera alarm looks for a running one: parked behind it."""
+    looking = _slow_geocoder(monkeypatch)
+    generic = asyncio.create_task(client.post("/api/alarms?secret=alarm-secret-123", json=PAYLOAD))
+    await asyncio.wait_for(looking.wait(), 5)
+    divera = await client.post(
+        "/api/divera/webhook?secret=hook-secret-123",
+        json={"id": 4803, "title": "BMA Alarm", "address": "Industriestrasse 5"},
+    )
+
+    assert (await generic).status_code == 201
+    assert divera.json() == {"ok": True, "new": True, "incident_id": None}
+    assert len((await db_session.execute(select(Incident))).scalars().all()) == 1
+
+
+async def test_a_divera_alarm_waits_for_the_one_an_editor_takes_from_the_pool(
+    client, editor, webhook_secret, db_session, monkeypatch
+):
+    """…and against the EL's own «open this one»: its Einsatz counts from the tap, not from the
+    end of its address lookup."""
+    db_session.add(DiveraEmergency(divera_id=4804, title="Brand gross", address="Hauptstrasse 4"))
+    await db_session.commit()
+    await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
+    looking = _slow_geocoder(monkeypatch)
+    take = asyncio.create_task(client.post("/api/divera/pool/4804/take", json={}))
+    await asyncio.wait_for(looking.wait(), 5)
+    webhook = await client.post(
+        "/api/divera/webhook?secret=hook-secret-123",
+        json={"id": 4806, "title": "Brand gross, Nachalarm", "address": "Hauptstrasse 4"},
+    )
+
+    assert (await take).status_code == 201
+    assert webhook.json() == {"ok": True, "new": True, "incident_id": None}
+
+
+async def test_a_hanging_address_lookup_does_not_hold_the_alarm(client, webhook_secret, db_session, monkeypatch):
+    """Every other alarm waits for this one (lock_alarm_opening): past the bound the Einsatz opens
+    without a pin."""
+    from app import alarms
+
+    async def hangs(_address):
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(alarms, "geocode", hangs)
+    monkeypatch.setattr(alarms, "ALARM_GEOCODE_TIMEOUT", 0.05)
+    r = await asyncio.wait_for(
+        client.post(
+            "/api/divera/webhook?secret=hook-secret-123",
+            json={"id": 4804, "title": "Brand gross", "address": "Hauptstrasse 4"},
+        ),
+        10,
+    )
+    assert r.json()["incident_id"] is not None
+    inc = (await db_session.execute(select(Incident))).scalar_one()
+    assert (inc.lat, inc.lng, inc.address_pin) == (None, None, None)
+
+
 async def test_divera_auto_open_ignores_the_retired_config_flags(client, webhook_secret, db_session):
     """`autoOpen: false` and the keyword/priority filters are accepted and ignored. A station
     that never opted in must not keep its Einsatz-Link holders staring at «nicht verfügbar»
@@ -673,6 +772,33 @@ async def test_sweep_archives_an_incident_due_on_both_clocks_once(db_session):
     await db_session.commit()
 
     assert await auto_archive_sweep(db_session) == 1
+
+
+async def test_sweep_counts_a_kp_rueck_handover_from_its_receipt(db_session):
+    """KP Rück hands a card over with started_at = the card's creation (Sol on #991): a week-old
+    card or a 20-hour-old drill handed over NOW is new here, and no clock may sweep it on receipt."""
+    await _set_alarms_config(db_session, {"autoArchiveDays": 7, "staleIncidentDays": 0, "exerciseAutoCloseHours": 12})
+    card_start = datetime.now(UTC) - timedelta(days=8)
+    drill_start = datetime.now(UTC) - timedelta(hours=20)
+    handover = _incident(source="kp-rueck", source_ref="c1", auto_opened=True, workspace_rev=0, started_at=card_start)
+    drill = _incident(source="kp-rueck", source_ref="c2", is_exercise=True, workspace_rev=0, started_at=drill_start)
+    alarm = _incident(source_ref="a1", auto_opened=True, workspace_rev=0, started_at=card_start)
+    # a hand-over RECEIVED eight days ago and never touched is swept as before
+    received_long_ago = _incident(
+        source="kp-rueck",
+        source_ref="c3",
+        auto_opened=True,
+        workspace_rev=0,
+        started_at=card_start,
+        created_at=card_start,
+    )
+    db_session.add_all([handover, drill, alarm, received_long_ago])
+    await db_session.commit()
+
+    assert await auto_archive_sweep(db_session) == 2
+    for inc in (alarm, received_long_ago):
+        await db_session.refresh(inc)
+        assert inc.is_archived is True
 
 
 async def test_sweep_closes_an_exercise_twelve_hours_after_its_last_human_change(db_session):

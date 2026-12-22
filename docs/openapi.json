@@ -20161,6 +20161,33 @@
               }
             ]
           },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "guess",
+                  "no_fit"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
+          },
+          "address_pin_removed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin Removed At"
+          },
           "text": {
             "anyOf": [
               {
@@ -20461,6 +20488,33 @@
                 "type": "null"
               }
             ]
+          },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "guess",
+                  "no_fit"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
+          },
+          "address_pin_removed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin Removed At"
           }
         },
         "type": "object",
@@ -20631,6 +20685,18 @@
               }
             ],
             "title": "Report Done At"
+          },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "guess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
           }
         },
         "type": "object",
@@ -21052,6 +21118,30 @@
               }
             ],
             "title": "Origin"
+          },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "no_fit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
           }
         },
         "type": "object",

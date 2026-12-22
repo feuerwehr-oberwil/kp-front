@@ -48,6 +48,8 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     fromDivera: 'Repris de l’alarme',
     reviewTitle: 'Vérifier les données de l’intervention',
     noLocationOnMap: 'Aucun lieu – placer sur la carte',
+    noFittingPin: 'Adresse ambiguë – aucun point sur la carte',
+    addressOnMap: '{address} – placer sur la carte',
     ok: 'Ça convient',
     alarmUpdate: {
       title: 'Alarme mise à jour',

@@ -416,7 +416,7 @@ function TruppPair({ t, live, sev, nested = false, onPressure, onContact }: {
  * «Leitung» is exactly the knowledge that is gone after six months without practice.
  */
 export const TruppCard = memo(function TruppCard({
-  t, live, alarm, color, canEdit, intervalMin, frozen = false, focusNonce, focusScroll = true, flashSeen, onFlashed, onContact, onStatus, onStandDown, onAskExit, onAskPressure, onEdit, onQuick, onReenter, onDelete, onPlace, onShowPlan, onMove, onShowLine, hasLine, drawnLineNo, dockedAt, onCollapse, headed = false, lite = false, page = false, pageHead, pageSafety, onNotfall, onNotfallEnd, conflict = false,
+  t, live, alarm, color, canEdit, intervalMin, frozen = false, focusNonce, focusScroll = true, flashSeen, onFlashed, onContact, onStatus, onStandDown, onAskExit, onAskPressure, onEdit, onQuick, onReenter, onDelete, onStillAsked, onPlace, onShowPlan, onMove, onShowLine, hasLine, drawnLineNo, dockedAt, onCollapse, headed = false, lite = false, page = false, pageHead, pageSafety, onNotfall, onNotfallEnd, conflict = false,
 }: {
   /** the card IS the page (the handed-over phone board, AtemschutzView · focusMode): drawn flat by
    *  the board, and a crew at the door says «Bereit» where its clock would stand (Atemschutz-Link
@@ -473,6 +473,9 @@ export const TruppCard = memo(function TruppCard({
   onEdit: (id: string, focus?: 'auftrag') => void
   onReenter: (id: string) => void
   onDelete: (id: string) => void
+  /** asked after a question of this card is answered, with the entry it was asked about: false (and
+   *  said) when the crew was sent in since – the answer belongs to another run */
+  onStillAsked: (id: string, entryTime: string) => boolean
   /** present only while the hand-set order is the one on screen (see AtemschutzView) */
   onMove?: (id: string, dir: -1 | 1) => void
   onPlace: (id: string) => void
@@ -649,9 +652,9 @@ export const TruppCard = memo(function TruppCard({
         cancelLabel: az.cancel,
         safeAnswer: 'alt',
       })
-      if (a === 'alt') { askExit(); return }
-      if (a !== true) return
-      onDelete(t.id)
+      if ((a !== true && a !== 'alt') || !onStillAsked(t.id, t.entryTime)) return
+      if (a === 'alt') askExit()
+      else onDelete(t.id)
       return
     }
     if (preEntry && monitored) {
@@ -663,8 +666,10 @@ export const TruppCard = memo(function TruppCard({
         // means «nothing brings it back» (undo.md › One delete rule; duck sweep FEEDBACK.2)
         altLabel: az.remove,
       })
-      if (a === true) { onStandDown(t.id); return }
-      if (a !== 'alt') return
+      if ((a !== true && a !== 'alt') || !onStillAsked(t.id, t.entryTime)) return
+      if (a === true) onStandDown(t.id)
+      else onDelete(t.id)
+      return
     }
     onDelete(t.id)
   }

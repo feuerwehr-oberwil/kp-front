@@ -6086,6 +6086,10 @@ export interface components {
              */
             atemschutz_due?: components["schemas"]["AtemschutzDue"][];
             alarm_update?: components["schemas"]["AlarmUpdateOut"] | null;
+            /** Address Pin */
+            address_pin?: ("guess" | "no_fit") | null;
+            /** Address Pin Removed At */
+            address_pin_removed_at?: string | null;
             /** Text */
             text?: string | null;
             /** Details Json */
@@ -6188,6 +6192,10 @@ export interface components {
              */
             atemschutz_due?: components["schemas"]["AtemschutzDue"][];
             alarm_update?: components["schemas"]["AlarmUpdateOut"] | null;
+            /** Address Pin */
+            address_pin?: ("guess" | "no_fit") | null;
+            /** Address Pin Removed At */
+            address_pin_removed_at?: string | null;
         };
         /**
          * IncidentPatch
@@ -6220,6 +6228,8 @@ export interface components {
             is_exercise?: boolean | null;
             /** Report Done At */
             report_done_at?: string | null;
+            /** Address Pin */
+            address_pin?: "guess" | null;
         };
         /**
          * JournalAppendIn
@@ -6372,6 +6382,10 @@ export interface components {
             vehicles?: components["schemas"]["MilestoneVehicle"][];
             /** Origin */
             origin?: string | null;
+            /** Address Pin */
+            address_pin?: "no_fit" | null;
+            /** Address */
+            address?: string | null;
         };
         /** MilestonesOut */
         MilestonesOut: {

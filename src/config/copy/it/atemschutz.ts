@@ -339,6 +339,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     },
     removeInsideTitle: 'La squadra {name} è dentro – annunciarla fuori prima?',
     removeInsideMsg: 'Rimuovere toglie la squadra dalla sorveglianza e da ogni allarme. Di solito si intende: la squadra è uscita.',
+    wentInMeanwhile: '{name} è entrato in servizio nel frattempo – nessuna modifica',
     actEnterFirst: 'Impiegare',
     contactDone: 'Confermato',
     pressureLockedLabelPlain: 'Pressione d’entrata',
