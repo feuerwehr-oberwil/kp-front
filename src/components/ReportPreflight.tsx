@@ -40,7 +40,7 @@ import { useReportOutput } from './useReportOutput'
 import { appConfig } from '../config/appConfig'
 import { fieldWhen, fillTemplate, fmtSpanShort, hhmm, stripUnprintable, telHref, unitLabel } from '../lib/format'
 import { closeTimeOf, type IncidentMeta } from '../lib/incidents'
-import type { FahrzeugZeit, GruppeZeit, PartnerContact, ReportMeta } from '../lib/workspace'
+import type { FahrzeugZeit, GruppeZeit, PartnerContact, ReportMeta, SaveReportMeta } from '../lib/workspace'
 import { deriveAusgerueckt, fahrzeugRows, gruppenRows, setFahrzeugZeit, setGruppeZeit, zeitIssues } from '../lib/alarmzeiten'
 import { fahrtenText } from '../lib/vehiclePresence'
 import type { ZeitKind } from '../lib/alarmzeiten'
@@ -331,7 +331,7 @@ export function ReportPreflight({
   onCaptionAttachment?: (id: string, caption: string) => void
   onRemoveAttachment?: (id: string) => void
   /** persist the inline Rapportangaben edits (after-arrival fields) into the workspace */
-  onSaveMeta: (next: ReportMeta) => void
+  onSaveMeta: SaveReportMeta
   /** does this session keep this Rapport (workspace/access · canEditRapport || canSignRapport)?
    *  False for a viewer: the fields render, filled in and readable, but nothing in them can be
    *  changed. On a CLOSED Einsatz the fields are read-only for everybody and a keeper only signs
@@ -915,8 +915,8 @@ export function ReportPreflight({
     // time. What is left of the old onConfirm is the REMEMBERING: the framing rides the workspace
     // blob so the second print comes out of the same window as the first, from any device. Written
     // here rather than on every pan, because «the last print's framing» is what it claims to be —
-    // and a persist per map frame would be a workspace write per frame. Cleared for a read-only
-    // surface by `persist` itself.
+    // and a persist per map frame would be a workspace write per frame. A closed Rapport's form
+    // writes nothing (`persist`), but the framing of its paper is still kept until it is signed.
     const framing: Partial<ReportMeta> = krokiPanel && options.krokiView
       ? {
         krokiPrint: {
@@ -926,10 +926,9 @@ export function ReportPreflight({
         },
       }
       : {}
-    if (framing.krokiPrint) persist(framing)
-    // …and it rides along to the stamp that follows a successful export: that write lands after
-    // this one, merges onto its own snapshot of the blob, and would otherwise drop the framing
-    // that was just saved.
+    if (framing.krokiPrint && canEdit) persist(framing)
+    else if (framing.krokiPrint && canRecord) onSaveMeta((cur) => ({ ...cur, ...framing }))
+    // …and it goes to the paper: this render's record does not hold it yet
     if (action === 'pdf') void downloadPdf(framing)
     else void sendToPrinter(framing)
   }
