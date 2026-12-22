@@ -302,7 +302,7 @@ interface Props {
    *  rings to draw, «Zeigen»'s tap catcher, and the follower's «panned by hand» signal */
   presentation?: BoardPresentation
   /** the Wiedergabe is showing a recorded sheet: chips that come and go with the scrub never
-   *  unfold a storey (storeysToReveal) */
+   *  unfold a storey (storeysToReveal), and the object's chips leave the bottom row to the scrubber */
   replay?: boolean
   /** currently monitored Atemschutz Trupps — offered when placing a team chip on the plan. */
   trupps?: Trupp[]
@@ -2502,7 +2502,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const scaleShown = (!readOnly || (readOnlyProp && !selectOnly)) && active?.viewer !== true && !osm && !blank && !linkViewer && !active.photo
   const factsShown = scaleShown || georefChipShown
   const factsTone = planFactsTone(georefChipShown ? georefChipTone(georefState) : null, scaleShown ? scaleTone : null)
-  const factsOpen = factsShown && georefQuality && !georefArmed
+  const factsOpen = factsShown && georefQuality && !georefArmed && !replay
   const toggleFacts = () => setQualityFor(georefQuality ? null : activeId)
   const factsLamp = factsShown ? <span className="wb-lamp" data-tone={factsTone} aria-hidden="true" /> : null
   // ⚠️ ONE cue per job (duck sweep ELEM.3, 17.11.2026): a chip with a lamp opens the Plan sheet,
@@ -2792,7 +2792,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
         {nearbyBanner}
         {/* the row is the reader's to render: on a tablet its section bar stands in it (PdfScroller) */}
         <PdfScroller key={active.id} url={planUrl(active.imageUrl)} fileName={[objectName, active.title || active.code].filter(Boolean).join(' – ')}
-          row={<><span className="wb-join">{objectChip}{buildingFloat}</span>{readingsChip}</>} />
+          row={<>{!replay && <><span className="wb-join">{objectChip}{buildingFloat}</span>{readingsChip}</>}</>} />
       </div>
     )
   }
@@ -3903,7 +3903,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           chip in the top-left and a pill down here until 26.09.; then three pills, two of them
           lamps for one subject. */}
       {!georefArmed && nearbyBanner}
-      <div className="wb-botleft">
+      {/* In the Wiedergabe the scrubber stands on this row: the object's chips give way, as on the
+          Karte (MapControls · rowAllowed), and only the Tafel's pages stay. Nothing left ⇒ no row,
+          because its presence alone lifts the message lane (15-mobile · --float-row). */}
+      {(!replay || strip) && <div className="wb-botleft">
       {/* ⚠️ While «Karte verknüpfen» is armed, this row carries the INSTRUMENT and nothing else.
           One mode, one indicator: the facts that were in this row are not what anyone is reading
           mid-pairing. They come straight back when the mode ends. On a phone the instrument is the
@@ -3915,11 +3918,13 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       {/* on the stack the building chip stands where the Objekt chip does (that one is dropped
           there), sharing the glass with its Gebäude-Info */}
       {strip}
-      <span className="wb-join">{objectChip}{stack && buildingChip}{buildingFloat}</span>
-      {!stack && buildingChip}
-      {readingsChip}
+      {!replay && <>
+        <span className="wb-join">{objectChip}{stack && buildingChip}{buildingFloat}</span>
+        {!stack && buildingChip}
+        {readingsChip}
       </>}
-      </div>
+      </>}
+      </div>}
 
       {/* #3: persist a fresh calibration station-wide so plans measure out of the box next time */}
       {savePrompt && !readOnly && !active.photo && (

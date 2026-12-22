@@ -2957,6 +2957,25 @@ describe('a single Objekt plan on a phone', () => {
   })
 })
 
+// the scrubber stands on the plan's bottom row (Backlog L261): the chips give way, as on the Karte
+describe('the bottom row in the Wiedergabe', () => {
+  const eg: PlanDocument = { id: 'eg', code: 'EG', title: 'Erdgeschoss', subtitle: '', imageUrl: '/eg.png', orientation: 'landscape' }
+  const rowOf = (extra: Partial<React.ComponentProps<typeof Whiteboard>>) => {
+    const { container, unmount } = renderPlan([], { objectAddress: 'Schlossgasse 9', readOnly: true, ...extra })
+    const row = container.querySelector('.wb-botleft')
+    const seen = { row: !!row, object: !!row?.querySelector('.wb-object'), pages: !!row?.querySelector('[data-testid="tafel-strip"]') }
+    unmount()
+    return seen
+  }
+
+  it('drops the object chips and the row with them, and keeps the Tafel pages', () => {
+    const plan = { plans: [eg], activeId: 'eg' }
+    expect(rowOf(plan)).toEqual({ row: true, object: true, pages: false })
+    expect(rowOf({ ...plan, replay: true })).toEqual({ row: false, object: false, pages: false })
+    expect(rowOf({ tafel: { seed: () => ({}) }, incidentId: 'inc', replay: true })).toEqual({ row: true, object: false, pages: true })
+  })
+})
+
 // sweep 25.11.2026 #12: the Lage's seed rule (MapView · relationship, 15.09.) – a selected Trupp
 // chip lit the water source at the far end of its hose, which read as «that is selected too»
 describe('the relationship halo on the Plan', () => {
