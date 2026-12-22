@@ -112,6 +112,27 @@ nowhere else. Beyond that, the rules are deliberately narrow.
 Turning off sharing on the phone removes the position immediately — it does not merely stop
 updating it.
 
+## The apps for Android and iPhone
+
+The app from a store is the same KP Front. It talks to the server of **your** Wehr, whose address you
+give it on the first screen, and to the map services above. It has no account with the maintainer,
+no advertising and no tracking. What the phone adds stays between the phone and that server:
+
+| | |
+|---|---|
+| Camera | Photos you take for an Einsatz, and the QR code of your station. A photo goes to your own server when you add it to an Einsatz. |
+| Location | The place of such a photo, your position on the map, and [«Standort teilen»](#sharing-your-own-location-during-an-einsatz). Only while the app is open, never in the background. |
+| Microphone | Voice notes, which go to your own server. Dictation runs on the phone: no sound leaves it, only the text you save. |
+| Notifications | The alarm and the running clock of the Atemschutz-Überwachung. The phone makes them itself. They show the Trupp's name and the Einsatz on the lock screen. |
+| Files you share into the app | They wait in the app's own folder until you choose an Einsatz or discard them. |
+| Document scanner (Android) | A part of the Google Play services. The pictures stay on the phone. Google receives device and app details, an installation number and usage and error data of the scanner ([ML Kit](https://developers.google.com/ml-kit/android-data-disclosure)). |
+| On the phone | The app keeps a copy of the Einsatz data so that it works without a network. «Station wechseln» in the app deletes it, and so does uninstalling the app. Plan PDFs that you copied into a folder of the phone stay there until you delete them. |
+
+Everything between the app and the server is encrypted (HTTPS); the Android app refuses anything else.
+Your Wehr creates and deletes the accounts and holds the data, so ask your Wehr to correct or delete
+something. For the public demo, which holds invented data and starts fresh every day, write to the
+address under [Legal](#legal).
+
 ## Divera answers («Anrückend»)
 
 On a station connected to Divera 24/7, the Anwesenheit shows who answered the alarm «kommt» or
