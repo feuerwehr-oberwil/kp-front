@@ -187,6 +187,59 @@ async def intake(
     return AlarmOut(incident_id=inc.id, created=True)
 
 
+@router.post("/exercise", response_model=AlarmOut, status_code=201)
+async def exercise_intake(
+    payload: AlarmIn,
+    request: Request,
+    response: Response,
+    x_webhook_secret: str | None = Header(default=None),
+    db: AsyncSession = Depends(get_db),
+):
+    """An Übung in the sending app hands one of its practice cards over (owner pick, 22.12.2026):
+    opens as «Übung» and alarms nobody. Same body, secret and answer as `POST /api/alarms`.
+
+    ⚠️ An address of its own, not a flag in the body: a KP Front from before this endpoint ignores
+    unknown fields, so a flag would open the practice card as a REAL Einsatz and page the crew. Here
+    it answers 404 / 405 and nothing opens. The two never meet either: a practice card names no upstream
+    alarm (422), and one whose identity a real Einsatz holds changes nothing on it."""
+    await load_credentials(db)
+    _check_secret(request, x_webhook_secret)
+    if payload.source in RESERVED_ALARM_SOURCES:
+        raise HTTPException(status_code=422, detail=f"source '{payload.source}' ist reserviert")
+    if payload.upstream_source is not None:
+        raise HTTPException(status_code=422, detail="Eine Übung hat keinen echten Alarm (upstream_source)")
+
+    # Not `lock_alarm_opening`: an Übung waits for no alarm, and a slow address lookup in here must
+    # never hold a real one up.
+    if payload.source_id is not None:
+        await lock_alarm_identity(db, payload.source, payload.source_id)
+        existing = await find_by_source_ref(db, payload.source, payload.source_id)
+        if existing is not None:
+            if existing.is_exercise:
+                await _offer_address(db, existing, payload)
+            response.status_code = status.HTTP_200_OK
+            return AlarmOut(incident_id=existing.id, created=False)
+
+    inc = await create_incident_from_alarm(
+        db,
+        source=payload.source,
+        source_ref=payload.source_id,
+        source_number=payload.number,
+        title=payload.title,
+        text=payload.text,
+        address=payload.address,
+        lat=payload.lat,
+        lng=payload.lng,
+        type_=payload.type,
+        priority=payload.priority,
+        started_at=payload.started_at,
+        is_exercise=True,
+    )
+    if _is_handover(payload):
+        await alarm_update.note_handover_opened(db, inc, _handover_row_id(payload), payload)
+    return AlarmOut(incident_id=inc.id, created=True)
+
+
 async def _incident_for_upstream(db: AsyncSession, source: str, ref: str) -> Incident | None:
     """The Einsatz that holds the upstream alarm `(source, ref)` – for Divera also one the alarm
     was attached to (alarms · incident_for_divera_alarm)."""

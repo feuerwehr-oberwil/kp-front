@@ -257,6 +257,7 @@ async def create_incident_from_alarm(
     divera_id: int | None = None,
     started_at: datetime | None = None,
     started_at_source: str = "alarm",
+    is_exercise: bool = False,
 ) -> Incident:
     """Create an auto-opened incident from an alarm (no human in the loop).
 
@@ -302,6 +303,8 @@ async def create_incident_from_alarm(
         address_pin=address_pin,
         status="offen",
         auto_opened=True,
+        is_exercise=is_exercise,
+        exercise_since_creation=is_exercise,
         created_by=None,
     )
     if started_at:

@@ -366,6 +366,49 @@ async def test_a_divera_id_with_leading_zeros_is_the_same_alarm(client, alarm_se
     assert r.json() == {"incident_id": str(held.id), "created": False}
 
 
+async def test_a_practice_card_opens_as_uebung_and_pages_nobody(client, alarm_secret, db_session, monkeypatch):
+    """Owner pick 22.12.2026: an Übung in KP Rück hands over into an Übung here."""
+    paged = []
+
+    async def page(*_, **kw):
+        paged.append(kw["title"])
+
+    monkeypatch.setattr("app.api.alarms.notify_new_alarm", page)
+    card = {**PAYLOAD, "source": "kp-rueck", "source_id": "uebung-1", "number": "Ü-3"}
+    r = await client.post("/api/alarms/exercise?secret=alarm-secret-123", json=card)
+    assert (r.status_code, r.json()["created"]) == (201, True)
+    inc = await db_session.get(Incident, uuid.UUID(r.json()["incident_id"]))
+    assert (inc.is_exercise, inc.exercise_since_creation, inc.source_number) == (True, True, "Ü-3")
+    assert paged == []
+
+    # a retry lands on the same Übung; a corrected address is offered there, as in a real Einsatz
+    again = await client.post(
+        "/api/alarms/exercise?secret=alarm-secret-123", json={**card, "address": "Industriestrasse 7"}
+    )
+    assert (again.status_code, again.json()) == (200, {"incident_id": str(inc.id), "created": False})
+    await db_session.refresh(inc)
+    assert inc.address == "Industriestrasse 5"
+    assert inc.alarm_update_json["state"] == "pending"
+    assert inc.alarm_update_json["alarm"]["address"] == "Industriestrasse 7"
+
+
+async def test_a_practice_card_never_touches_a_real_einsatz(client, alarm_secret, db_session):
+    card = {**PAYLOAD, "source": "kp-rueck", "source_id": "karte-1"}
+    real = (await client.post("/api/alarms?secret=alarm-secret-123", json=card)).json()["incident_id"]
+    r = await client.post("/api/alarms/exercise?secret=alarm-secret-123", json={**card, "address": "Übungsplatz 1"})
+    assert r.json() == {"incident_id": real, "created": False}
+    inc = await db_session.get(Incident, uuid.UUID(real))
+    assert (inc.is_exercise, inc.address, inc.alarm_update_json) == (False, "Industriestrasse 5", None)
+
+    # a card that came from a real alarm is no practice card
+    r = await client.post(
+        "/api/alarms/exercise?secret=alarm-secret-123",
+        json={**card, "source_id": "karte-2", "upstream_source": "divera", "upstream_id": "4711"},
+    )
+    assert r.status_code == 422
+    assert (await client.post("/api/alarms/exercise", json=card)).status_code == 401
+
+
 async def test_half_an_upstream_identity_is_refused(client, alarm_secret):
     for half in ({"upstream_source": "divera"}, {"upstream_id": "36591264"}):
         r = await client.post("/api/alarms?secret=alarm-secret-123", json={"title": "Brand", **half})

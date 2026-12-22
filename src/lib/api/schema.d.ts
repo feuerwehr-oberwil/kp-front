@@ -1459,6 +1459,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/alarms/exercise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exercise Intake
+         * @description An Übung in the sending app hands one of its practice cards over (owner pick, 22.12.2026):
+         *     opens as «Übung» and alarms nobody. Same body, secret and answer as `POST /api/alarms`.
+         *
+         *     ⚠️ An address of its own, not a flag in the body: a KP Front from before this endpoint ignores
+         *     unknown fields, so a flag would open the practice card as a REAL Einsatz and page the crew. Here
+         *     it answers 404 / 405 and nothing opens. The two never meet either: a practice card names no upstream
+         *     alarm (422), and one whose identity a real Einsatz holds changes nothing on it.
+         */
+        post: operations["exercise_intake_api_alarms_exercise_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alarms/milestones": {
         parameters: {
             query?: never;
@@ -11526,6 +11552,41 @@ export interface operations {
         };
     };
     intake_api_alarms_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-webhook-secret"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlarmIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlarmOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exercise_intake_api_alarms_exercise_post: {
         parameters: {
             query?: never;
             header?: {
