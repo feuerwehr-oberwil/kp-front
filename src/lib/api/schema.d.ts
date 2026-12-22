@@ -2207,6 +2207,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/station-workbook/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Inventory
+         * @description Read the station's inventory Excel (one sheet per vehicle) for /admin › Fahrzeugfotos.
+         *
+         *     Writes nothing. It is the station's own file, not this module's workbook: the page compares it
+         *     with the stored tool lists, shows what would change, and saves each list on its own
+         *     (``PUT /reference/inventory:<vehicle>``, app/services/vehicle_inventory).
+         */
+        post: operations["read_inventory_api_station_workbook_inventory_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/station-workbook/import": {
         parameters: {
             query?: never;
@@ -2676,6 +2700,28 @@ export interface paths {
          *     (the push client holds only the admin-session cookie, so it can't use the CurrentUser listing).
          */
         post: operations["prune_checklists_api_reference_checklists_prune_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reference/inventory/prune": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prune Inventory
+         * @description Delete every ``inventory:*`` dataset (tool lists and vehicle photos) whose id is NOT in
+         *     ``keep`` – how /admin › Fahrzeugfotos removes a vehicle or a photo. Same shape as the
+         *     checklists' prune.
+         */
+        post: operations["prune_inventory_api_reference_inventory_prune_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4896,6 +4942,11 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_read_inventory_api_station_workbook_inventory_post */
+        Body_read_inventory_api_station_workbook_inventory_post: {
+            /** File */
+            file: string;
+        };
         /** Body_replace_reference_api_reference__dataset_id__put */
         Body_replace_reference_api_reference__dataset_id__put: {
             /** File */
@@ -6245,6 +6296,21 @@ export interface components {
             /** Address Pin */
             address_pin?: "guess" | null;
         };
+        /** InventoryItem */
+        InventoryItem: {
+            /** Label */
+            label: string;
+            /**
+             * Qty
+             * @default
+             */
+            qty?: string;
+            /** At */
+            at?: [
+                number,
+                number
+            ] | null;
+        };
         /**
          * JournalAppendIn
          * @description Batch of Verlauf rows (frontend TimelineEvent dicts, stored verbatim). The row's
@@ -7457,6 +7523,23 @@ export interface components {
             done: {
                 [key: string]: components["schemas"]["ObjectVisitPriorDoneOut"];
             };
+        };
+        /** ParsedPlace */
+        ParsedPlace: {
+            /** Label */
+            label: string;
+            /** Items */
+            items: components["schemas"]["InventoryItem"][];
+        };
+        /**
+         * ParsedVehicle
+         * @description One sheet of the workbook = one vehicle.
+         */
+        ParsedVehicle: {
+            /** Title */
+            title: string;
+            /** Places */
+            places: components["schemas"]["ParsedPlace"][];
         };
         /**
          * PersonnelCreate
@@ -13010,6 +13093,41 @@ export interface operations {
             };
         };
     };
+    read_inventory_api_station_workbook_inventory_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                admin_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_read_inventory_api_station_workbook_inventory_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParsedVehicle"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     import_workbook_api_station_workbook_import_post: {
         parameters: {
             query?: never;
@@ -13823,6 +13941,43 @@ export interface operations {
         };
     };
     prune_checklists_api_reference_checklists_prune_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                admin_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": string[];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prune_inventory_api_reference_inventory_prune_post: {
         parameters: {
             query?: never;
             header?: never;

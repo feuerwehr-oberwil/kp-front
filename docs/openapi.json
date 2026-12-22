@@ -7225,6 +7225,70 @@
         }
       }
     },
+    "/api/station-workbook/inventory": {
+      "post": {
+        "tags": [
+          "station-workbook"
+        ],
+        "summary": "Read Inventory",
+        "description": "Read the station's inventory Excel (one sheet per vehicle) for /admin › Fahrzeugfotos.\n\nWrites nothing. It is the station's own file, not this module's workbook: the page compares it\nwith the stored tool lists, shows what would change, and saves each list on its own\n(``PUT /reference/inventory:<vehicle>``, app/services/vehicle_inventory).",
+        "operationId": "read_inventory_api_station_workbook_inventory_post",
+        "parameters": [
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_read_inventory_api_station_workbook_inventory_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ParsedVehicle"
+                  },
+                  "title": "Response Read Inventory Api Station Workbook Inventory Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/station-workbook/import": {
       "post": {
         "tags": [
@@ -9024,6 +9088,72 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Prune Checklists Api Reference Checklists Prune Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reference/inventory/prune": {
+      "post": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "Prune Inventory",
+        "description": "Delete every ``inventory:*`` dataset (tool lists and vehicle photos) whose id is NOT in\n``keep`` – how /admin › Fahrzeugfotos removes a vehicle or a photo. Same shape as the\nchecklists' prune.",
+        "operationId": "prune_inventory_api_reference_inventory_prune_post",
+        "parameters": [
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Keep"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Prune Inventory Api Reference Inventory Prune Post"
                 }
               }
             }
@@ -16691,6 +16821,20 @@
         ],
         "title": "Body_preview_workbook_api_station_workbook_preview_post"
       },
+      "Body_read_inventory_api_station_workbook_inventory_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_read_inventory_api_station_workbook_inventory_post"
+      },
       "Body_replace_reference_api_reference__dataset_id__put": {
         "properties": {
           "file": {
@@ -20779,6 +20923,53 @@
         "title": "IncidentPatch",
         "description": "A partial update: an omitted field is untouched (the route reads `exclude_unset`), an\nexplicit null clears a nullable column. The lat/lng PAIR is checked by the route against\nthe stored row, since only it knows the coordinate the body did not send."
       },
+      "InventoryItem": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "qty": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Qty",
+            "default": ""
+          },
+          "at": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "number",
+                    "maximum": 1.0,
+                    "minimum": 0.0
+                  },
+                  {
+                    "type": "number",
+                    "maximum": 1.0,
+                    "minimum": 0.0
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "title": "InventoryItem"
+      },
       "JournalAppendIn": {
         "properties": {
           "entries": {
@@ -24260,6 +24451,49 @@
         ],
         "title": "OrganizerVisitListPutOut",
         "description": "``PUT /visit-lists/{ref}``: the stops resolved now, the refs nothing knows yet."
+      },
+      "ParsedPlace": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "items"
+        ],
+        "title": "ParsedPlace"
+      },
+      "ParsedVehicle": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/ParsedPlace"
+            },
+            "type": "array",
+            "title": "Places"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "places"
+        ],
+        "title": "ParsedVehicle",
+        "description": "One sheet of the workbook = one vehicle."
       },
       "PersonnelCreate": {
         "properties": {
