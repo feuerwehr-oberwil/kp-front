@@ -11,8 +11,8 @@ import { softHyphenateText } from '../lib/symbolWrap'
 import { takenClock } from '../lib/photoGeo'
 import { CtxShell, SheetGrip, useSheetDrag } from './SheetGrip'
 import { appConfig } from '../config/appConfig'
-import { allStoffNames, lookupUN, lookupUNByName } from '../lib/unHazard'
-import { useHazardData } from '../lib/useHazardData'
+import { allStoffNames, lookupUN, lookupUNByName, unHazardReady } from '../lib/unHazard'
+import { useHazardData, useWhenUnHazardLands } from '../lib/useHazardData'
 import { DEFAULT_ERG_RING_MODE } from '../lib/ergRings'
 import { UnHazardSection } from './UnHazardSection'
 import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
@@ -504,17 +504,25 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     // eslint-disable-next-line react-hooks/exhaustive-deps -- commons is derived from the symbol
   }, [unCapable, entity.symbol, hazVersion])
 
-  const fillFromUN = (rs: Row[]): Row[] => {
+  // The pair committed while the ADR table was still loading, and which half was changed: a miss
+  // says nothing then. It stays as typed and is resolved when the table lands (below), as if the
+  // half had just been changed. Before, the UN-Nr. was emptied and stayed empty (backlog 22.12.2026).
+  const waiting = useRef<{ half: string; un: string; stoff: string } | null>(null)
+  /** `closing`: the panel goes before the table landed, so nobody is left to resolve the pair: a
+   *  UN-Nr. of the previous substance must not stay (its ERG distances are on the map) */
+  const fillFromUN = (rs: Row[], closing = false): Row[] => {
     const un = findVal(rs, UN_KEY).trim()
     const stoff = findVal(rs, STOFF_KEY).trim()
+    const waited = waiting.current?.un === un && waiting.current.stoff === stoff ? waiting.current.half : null
+    waiting.current = null
     // «Changed» is measured against the STORED record: whichever of the pair this commit
     // touched pulls the other one along. Fill-only-if-empty left the plate lying twice over
     // (Feldtest 08.09.): a new UN-Nr. kept the previous Stoff standing, a newly picked Stoff
     // kept the previous UN-Nr. — and the readout/rings follow the UN, so the mismatch was live.
     const storedVal = (key: string) =>
       (Object.entries(entity.fields ?? {}).find(([k]) => normKey(k) === key)?.[1] ?? '').trim()
-    const unChanged = un !== storedVal(UN_KEY)
-    const stoffChanged = stoff !== storedVal(STOFF_KEY)
+    const unChanged = un !== storedVal(UN_KEY) || waited === UN_KEY
+    const stoffChanged = stoff !== storedVal(STOFF_KEY) || waited === STOFF_KEY
     // A ✕ on either half empties the pair (owner, UX sweep #894, 29.11.2026): refilled from the
     // other half, the two could only be emptied together by hand. «Emptied» is measured against
     // the panel's OWN copy (`writtenRef`), not the stored record: a half another device filled
@@ -543,9 +551,14 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     if (stoff && stoffChanged && !unChanged) {
       const target = commons.find((c) => c.label.toLowerCase() === stoff.toLowerCase())?.un
         ?? lookupUNByName(stoff)?.un
+      if (!target && !unHazardReady() && !closing) {
+        waiting.current = { half: STOFF_KEY, un, stoff }
+        return rs
+      }
       if ((target ?? '') !== un) return rs.map((r) => (normKey(r.k) === UN_KEY ? { ...r, v: target ?? '' } : r))
       return rs
     }
+    if (un && unChanged && !unHazardReady()) waiting.current = { half: UN_KEY, un, stoff }
     const hit = lookupUN(un)
     if (hit?.name_de) {
       // A just-changed UN-Nr. replaces the substance name; an untouched one only fills a blank.
@@ -564,8 +577,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     return rs
   }
   // build the detail map from the editable rows (drop blank keys) and commit it
-  const commitRows = (raw: Row[]) => {
-    const next = fillFromUN(raw)
+  const writeRows = (next: Row[]) => {
     setRows(next)
     const rec: Record<string, string> = {}
     for (const { k, v } of next) { const key = stripUnprintable(k).trim(); if (key) rec[key] = stripUnprintable(v) }
@@ -574,6 +586,12 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     rowsDirty.current = false
     commit({ fields: rec })
   }
+  const commitRows = (raw: Row[], closing = false) => writeRows(fillFromUN(raw, closing))
+  const resolveWaiting = (closing = false) => {
+    if (!waiting.current) return
+    const next = fillFromUN(rows, closing)
+    if (next !== rows) writeRows(next)
+  }
   const setRow = (i: number, patch: Partial<Row>) => {
     rowsDirty.current = true
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
@@ -581,7 +599,9 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
   // A tap on the Karte deselects and unmounts this panel while the caret still sits in a field –
   // a removed node gets no blur, so the typed value (a Messpunkt reading, 27.10.) died with the
   // panel. Same door the Notizen use.
-  useCommitDraftOnUnmount(() => { if (rowsDirty.current) commitRows(rows) })
+  useCommitDraftOnUnmount(() => { if (rowsDirty.current) commitRows(rows, true); else resolveWaiting(true) })
+  // with the caret in a field its own commit asks again, for what is typed by then
+  useWhenUnHazardLands(() => { if (!rowsDirty.current) resolveWaiting() })
   // set a row's value AND commit (used by the tab/dropdown controls, which have no blur)
   const setRowValue = (i: number, v: string) => commitRows(rows.map((r, j) => (j === i ? { ...r, v } : r)))
   /**

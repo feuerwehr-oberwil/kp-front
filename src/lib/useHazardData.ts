@@ -8,6 +8,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { ensureErg, subscribeErg, ergVersion } from './erg'
 import { ensureUnHazard, subscribeUnHazard, unHazardVersion } from './unHazard'
+import { useLatest } from './useLatest'
 
 function subscribe(cb: () => void): () => void {
   const offUn = subscribeUnHazard(cb)
@@ -30,4 +31,11 @@ export function useHazardData(need: { un?: boolean; erg?: boolean }): number {
   useEffect(() => { if (un) void ensureUnHazard() }, [un])
   useEffect(() => { if (erg) void ensureErg() }, [erg])
   return useSyncExternalStore(subscribe, snapshot)
+}
+
+/** Runs `fn` when the ADR table lands while the component is mounted – for a lookup that was asked
+ *  before the table was there and has to be asked again (ContextPanel · fillFromUN). */
+export function useWhenUnHazardLands(fn: () => void): void {
+  const latest = useLatest(fn)
+  useEffect(() => subscribeUnHazard(() => latest.current()), [latest])
 }

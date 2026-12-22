@@ -55,6 +55,8 @@ export async function ensureUnHazard(): Promise<void> { await ds.ensure() }
 /** For lib/useHazardData (useSyncExternalStore). */
 export const subscribeUnHazard = ds.subscribe
 export const unHazardVersion = ds.version
+/** Whether a lookup can answer yet: before the load lands, a miss says nothing about the substance. */
+export const unHazardReady = () => ds.get() !== null
 /** Tests only: inject the dataset synchronously instead of fetching. */
 export function __setUnHazardData(data: UnHazardEntry[]): void { ds.set(data) }
 
