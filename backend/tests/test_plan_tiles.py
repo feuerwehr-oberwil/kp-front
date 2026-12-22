@@ -3,6 +3,7 @@
 from io import BytesIO
 from itertools import pairwise
 
+import pypdfium2 as pdfium
 import pytest
 from PIL import Image, ImageChops
 from reportlab.pdfgen.canvas import Canvas
@@ -66,16 +67,20 @@ def _mosaic(key: str, page: int, z: int) -> Image.Image:
 
 
 def _whole(key: str, page: int, width: int, height: int) -> Image.Image:
-    import pypdfium2 as pdfium
-
+    """Render the reference page at the exact pixel dimensions of the tile mosaic."""
     with plan_tiles.pdfium_lock:
         document = pdfium.PdfDocument(storage.local_path(key))
         pdf_page = document[page]
-        w_pt, _ = pdf_page.get_size()
-        image = pdf_page.render(scale=width / w_pt).to_pil().convert("RGB")
+        w_pt, h_pt = pdf_page.get_size()
+        # PDFium rounds both dimensions up. Scaling by width alone adds a row to this page.
+        # Match render_blocks' BGRx format too. On macOS, BGR changes the edges of letters.
+        bitmap = pdf_page.render(scale=min(width / w_pt, height / h_pt), prefer_bgrx=True)
+        image = bitmap.to_pil().convert("RGB")
+        bitmap.close()
         pdf_page.close()
         document.close()
-    return image.resize((width, height)) if image.size != (width, height) else image
+    assert image.size == (width, height)
+    return image
 
 
 @pytest.mark.parametrize("rotate", [0, 90])
@@ -86,7 +91,7 @@ def test_blocks_meet_without_a_seam_and_in_the_frame_the_page_is_shown_in(stored
     assert plan_tiles.fill(key, batches=99)
     doc = plan_tiles.manifest(key)
     assert doc["complete"] is True
-    z = 3  # 2480 × 3508: two blocks wide, two high
+    z = 3  # 2479 × 3508, two blocks wide and two high
     level = plan_tiles._level(doc, 0, z)
     # (ReportLab swaps the MediaBox under a /Rotate, so the DISPLAYED page stays portrait – the
     # fixture is a turned page that must still come out upright, which the comparison proves)
