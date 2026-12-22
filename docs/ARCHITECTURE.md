@@ -343,6 +343,9 @@ sequenceDiagram
 The browser also keeps the incident in **IndexedDB** (`src/lib/idb.ts`; localStorage is only a
 fallback for small device preferences) and queues writes while offline, so the
 app keeps working without connectivity and reconciles on reconnect.
+An open that takes too long, or fails on a device that has opened it before, is «cannot be read
+right now», never an empty store: reads fail for ten seconds and then try again. What is written
+meanwhile goes to localStorage and counts as the newest copy.
 
 Workspace writes, journal rows and client audit events have separate durable queues. The
 shared saved indicator combines all three: it cannot turn green while one queue still has
