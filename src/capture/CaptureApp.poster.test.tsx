@@ -239,6 +239,51 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     expect(workspace).toEqual({ attendance: {} })
   })
 
+  it('«Rückgängig» of one Einsatz tapped in the next one stays in its own', async () => {
+    const [first] = await captureApi.incidents('t')
+    vi.mocked(captureApi.incidents).mockResolvedValue([first, { ...first, id: 'i2', title: 'Ölspur' }])
+    const polizei = { reportMeta: { partnerContacts: [{ org: 'Polizei' }] } }
+    const stored: Record<string, Workspace> = { i1: polizei, i2: {} }
+    vi.mocked(captureApi.workspace).mockImplementation(async (_t, id) => ({ workspace: stored[id], workspace_rev: 0, receipt: 'missing' }))
+    vi.mocked(captureApi.putWorkspace).mockImplementation(async (_t, id, next) => {
+      stored[id] = next
+      return { workspace: next, workspace_rev: 1 }
+    })
+    const openRapport = async (title: string) => {
+      fireEvent.click(await screen.findByText(title))
+      fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
+      fireEvent.click(screen.getByText(C.partnersHead))
+    }
+    render(<CaptureApp />)
+    await openRapport('Wasser im Keller')
+    fireEvent.click(screen.getByRole('button', { name: C.partnerRemove }))
+    const undo = await screen.findByRole('button', { name: appConfig.copy.undo })
+    fireEvent.click(screen.getByRole('button', { name: C.back }))
+    await openRapport('Ölspur')
+    fireEvent.click(undo.isConnected ? undo : screen.getByRole('button', { name: appConfig.copy.undo }))
+    await waitFor(() => expect(stored.i1).toMatchObject(polizei))
+    await new Promise((done) => setTimeout(done, 20)) // the answer has reached the page
+    expect(stored.i2).toEqual({})
+    expect(screen.queryByDisplayValue('Polizei')).toBeNull()
+  })
+
+  it('keeps «nicht gespeichert» for a Kurzbericht while other saves succeed, and one tap sends it', async () => {
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
+    fireEvent.click(screen.getByText(C.sectionAngaben))
+    const text = screen.getByLabelText(C.kurzberichtHead)
+    fireEvent.change(text, { target: { value: 'Keller ausgepumpt' } })
+    vi.mocked(captureApi.workspace).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fireEvent.blur(text)
+    await screen.findByText(C.retry)
+    fireEvent.click(screen.getByText(C.sectionPersonen))
+    fireEvent.click(await screen.findByText(A.ortStation))
+    await waitFor(() => expect(workspace.attendance).toHaveProperty('p1'))
+    fireEvent.click(await screen.findByText(C.retry))
+    await waitFor(() => expect(workspace.reportMeta).toMatchObject({ summary: 'Keller ausgepumpt' }))
+    await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
+  })
+
   it('jumps from Abschluss to the missing field inside Rapport', async () => {
     render(<CaptureApp />)
     fireEvent.click(await screen.findByText(C.abschlussHead))
