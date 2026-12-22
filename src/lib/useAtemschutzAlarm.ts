@@ -421,7 +421,10 @@ export function useAtemschutzAlarm({
       // the Verlauf already carries the pressure crossing from recordPressure (logPressureAlarm),
       // so only the contact crossing is recorded here — otherwise one reading writes two lines
       const turnus = t.lastContactTime ?? t.entryTime ?? ''
-      const owed = sev >= 2 && owedFor.current.get(t.id) === turnus
+      // …held for this clock, or for this device's own reopen time (lib/useReopenBoundary) that the
+      // server's reopen row has replaced since: still overdue, so the line goes to the clock that stands
+      const owes = (held: Map<string, string>) => held.has(t.id) && (held.get(t.id) === turnus || t.contactRestartedAt === turnus)
+      const owed = sev >= 2 && owes(owedFor.current)
       if (!demo && (justCrossed || owed) && !lowPressure && !notfall && !openedHere(t.id, turnus, false)) {
         if (logAlarm || !logHeld) {
           owedFor.current.delete(t.id)
@@ -453,7 +456,7 @@ export function useAtemschutzAlarm({
       const deadline = since + (intervalMin * 60 + graceSec) * 1000
       const clockCrossed = notfall && Date.parse(t.notfallAt ?? '') <= deadline
         && prevClock.current.has(t.id) && clock.sev >= 2 && (prevClock.current.get(t.id) ?? 0) < 2
-      if (!demo && (clockCrossed || (clock.sev >= 2 && nfOwed.current.get(t.id) === turnus)) && clock.reason === 'contact'
+      if (!demo && (clockCrossed || (clock.sev >= 2 && owes(nfOwed.current))) && clock.reason === 'contact'
         && !openedHere(t.id, turnus, true) && !openedHere(t.id, turnus, false)) {
         // open only what is WRITTEN: a session without a writer never ends a line nobody wrote
         if (logAlarm) {

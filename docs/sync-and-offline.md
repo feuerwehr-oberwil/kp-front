@@ -451,8 +451,8 @@ honoured up to 120 s past the close, `verlauf · isNachtrag`). A reopen clears
 `report_done_at` (a running Einsatz is not «Rapport fertig»), keeps `closed_at` (the first
 Einsatzende, which marks the Nachträge — so the Einsatzuhr ignores it while the Einsatz runs),
 and writes its boundary row with `lifecycle: 'reopened'`; every crew still inside restarts its
-contact clock at that row's `at`, one `azro-<row>-<Trupp>` row each, and the alarm holds until
-the row has arrived (`lib/reopenClocks`); the alarm that restart ends names the reopen
+contact clock at that row's `at`, one `azro-<row>-<Trupp>` row each, and the alarm never
+waits for the row – only its Verlauf line does (`lib/reopenClocks`, `useReopenBoundary`); the alarm that restart ends names the reopen
 (`contactRestartedAt`), never a Funkkontakt — read off the Trupp the alarm engine EVALUATED
 (`logAlarmCleared(id, turnus, seen)`), not the parent's state, which gets the restart one effect
 later, so every tablet writes the same reason under the one derived id — and the pressure estimate skips the closed

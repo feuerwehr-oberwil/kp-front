@@ -5,6 +5,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useState, type Dis
 import { AtemschutzAlarmHost } from './useAtemschutzAlarm'
 import { useTruppActions } from './useTruppActions'
 import { clocksAfterReopen, latestLifecycle } from './reopenClocks'
+import { useReopenBoundary } from './useReopenBoundary'
 import { objectsFromLegacy } from './tacticalObjects'
 import type { TimelineEvent, Trupp } from '../types'
 
@@ -21,7 +22,7 @@ import type { TimelineEvent, Trupp } from '../types'
 // parent's restart effect runs after the child's.
 //
 // Each Device below is IncidentWorkspace's wiring, cut down to what this is about: the Trupps in
-// state, the Verlauf rows, `alarmTrupps` / `reopenPending` off the newest boundary row, the real
+// state, the Verlauf rows, `alarmTrupps` off the newest boundary row, the real
 // alarm engine as a CHILD, the real `logTruppAlarmCleared`, and the restart effect in the parent.
 
 vi.mock('./alarm', async (importOriginal) => ({
@@ -41,23 +42,24 @@ const crew = (): Trupp => ({
 })
 
 /** the server's rule for a derived id: the first copy stays */
-const server = { kept: new Map<string, string>(), posts: [] as { device: string; id: string; text: string }[] }
+const server = { kept: new Map<string, string>(), posts: [] as { device: string; id: string; text: string }[], opened: [] as string[] }
 
 interface DeviceHandle { merge: (ts: Trupp[]) => void }
-interface DeviceProps { name: string; running: boolean; rows: TimelineEvent[] }
+interface DeviceProps { name: string; running: boolean; rows: TimelineEvent[]; onPeak?: (peak: number) => void }
 
-const Device = forwardRef<DeviceHandle, DeviceProps>(function Device({ name, running, rows }, ref) {
+const Device = forwardRef<DeviceHandle, DeviceProps>(function Device({ name, running, rows, onPeak }, ref) {
   const [trupps, setTrupps] = useState<Trupp[]>(() => [crew()])
   useImperativeHandle(ref, () => ({ merge: (ts) => setTrupps(ts) }), [])
   const boundary = useMemo(() => latestLifecycle(rows), [rows])
-  const reopenPending = running && boundary?.kind === 'closed'
-  const alarmTrupps = useMemo(() => clocksAfterReopen(trupps, running ? boundary : null), [trupps, running, boundary])
+  const reopened = useReopenBoundary(running, boundary)
+  const alarmTrupps = useMemo(() => clocksAfterReopen(trupps, reopened), [trupps, reopened])
   const noop = () => {}
   const actions = useTruppActions({
     trupps, drawings: [], entities: [], objects: objectsFromLegacy([], [], {}),
     setTrupps: setTrupps as Dispatch<SetStateAction<Trupp[]>>,
     board: {}, setBoard: noop, setDocRaw: noop, building: null,
     log: (_icon: string, text: string, _k?: unknown, _a?: unknown, _e?: unknown, opts?: { rowId?: string }) => {
+      if (opts?.rowId?.startsWith('azal-')) server.opened.push(opts.rowId)
       if (!opts?.rowId?.startsWith('azcl-')) return
       server.posts.push({ device: name, id: opts.rowId, text })
       if (!server.kept.has(opts.rowId)) server.kept.set(opts.rowId, text)
@@ -72,15 +74,15 @@ const Device = forwardRef<DeviceHandle, DeviceProps>(function Device({ name, run
     setTrupps((ts) => clocksAfterReopen(ts, boundary))
   }, [running, boundary])
   return (
-    <AtemschutzAlarmHost trupps={alarmTrupps} muted active={running && !reopenPending}
-      logAlarm={actions.logTruppAlarm} logAlarmCleared={actions.logTruppAlarmCleared}
-      intervalMin={5} graceSec={60} onState={noop} />
+    <AtemschutzAlarmHost trupps={alarmTrupps} muted active={running}
+      {...(running && boundary?.kind === 'closed' ? { logHeld: true } : { logAlarm: actions.logTruppAlarm, logAlarmCleared: actions.logTruppAlarmCleared })}
+      intervalMin={5} graceSec={60} onState={(s) => onPeak?.(s.peak)} />
   )
 })
 
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(T0)
-  server.kept.clear(); server.posts.length = 0
+  server.kept.clear(); server.posts.length = 0; server.opened.length = 0
 })
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
@@ -128,5 +130,46 @@ describe('the alarm a reopen ends reads the same on every tablet, in any order',
     act(() => { vi.advanceTimersByTime(1_000) })
     expect(handle).not.toBeNull()
     expect(server.posts.map((p) => p.text)).toEqual(['Atemschutz-Alarm beendet: Trupp Fabich Mischa – Kontaktuhr neu gestartet (wieder geöffnet)'])
+  })
+
+  // State-machine survey, 22.12.2026: offline, the reopen row never comes, and the alarm waited for
+  // it without an end – every alarm, a Notfall too
+  it('a tablet that never gets the reopen row counts from the reopen it saw, and takes over the row when it comes', () => {
+    const peak = vi.fn()
+    const view = render(<Device name="B" running={false} rows={[closeRow]} onPeak={peak} />)
+    act(() => { vi.advanceTimersByTime(30 * 60_000) })
+    view.rerender(<Device name="B" running rows={[closeRow]} onPeak={peak} />)
+    act(() => { vi.advanceTimersByTime(5 * 60_000) }) // the contact interval, from the reopen on
+    expect(peak).not.toHaveBeenCalledWith(2)
+    act(() => { vi.advanceTimersByTime(62_000) }) // … and its grace
+    expect(peak).toHaveBeenLastCalledWith(2)
+    expect(server.opened).toEqual([]) // it rings, and writes no row off its own clock
+    // the row came late, and it says the Einsatz runs since two minutes
+    view.rerender(<Device name="B" running rows={[closeRow, { ...reopenRow, at: iso(T0 + 34 * 60_000) }]} onPeak={peak} />)
+    act(() => { vi.advanceTimersByTime(2_000) })
+    expect(peak).toHaveBeenLastCalledWith(0)
+  })
+
+  it('…and still overdue when the row comes, it writes the line under the clock of the row, once', () => {
+    const view = render(<Device name="B" running={false} rows={[closeRow]} />)
+    act(() => { vi.advanceTimersByTime(30 * 60_000) })
+    view.rerender(<Device name="B" running rows={[closeRow]} />)
+    act(() => { vi.advanceTimersByTime(7 * 60_000) })
+    expect(server.opened).toEqual([])
+    const at = iso(T0 + 30 * 60_000 - 3_000)
+    view.rerender(<Device name="B" running rows={[closeRow, { ...reopenRow, at }]} />)
+    act(() => { vi.advanceTimersByTime(60_000) })
+    expect(server.opened).toEqual([`azal-T1-${at}`])
+  })
+
+  it('a Notfall rings at once after the reopen, before the row is there', () => {
+    let handle: DeviceHandle | null = null
+    const peak = vi.fn()
+    const view = render(<Device ref={(h) => { handle = h }} name="B" running={false} rows={[closeRow]} onPeak={peak} />)
+    act(() => { vi.advanceTimersByTime(30 * 60_000) })
+    view.rerender(<Device ref={(h) => { handle = h }} name="B" running rows={[closeRow]} onPeak={peak} />)
+    act(() => { handle!.merge([{ ...crew(), notfallAt: iso(Date.now()) }]) })
+    act(() => { vi.advanceTimersByTime(1_000) })
+    expect(peak).toHaveBeenLastCalledWith(2)
   })
 })
