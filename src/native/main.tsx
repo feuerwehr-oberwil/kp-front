@@ -5,10 +5,11 @@ import '../fonts.css'
 import { setAppOrigin } from '../lib/appOrigin'
 import { currentStation } from './station'
 
-const url = await currentStation()
-if (url) {
-  setAppOrigin(url)
-  await import('../main')
-} else {
-  (await import('./StationDoor')).showStationDoor()
+async function start() {
+  const url = await currentStation()
+  if (url) {
+    setAppOrigin(url)
+    await import('../main')
+  } else (await import('./StationDoor')).showStationDoor()
 }
+void start()

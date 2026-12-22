@@ -22,8 +22,8 @@ final class AppUITests: XCTestCase {
         XCTAssert(app.staticTexts["Station gefunden"].waitForExistence(timeout: 30))
         shot("station-found")
         app.buttons["Verbinden"].tap()
-        XCTAssert(app.staticTexts["Station gefunden"].waitForNonExistence(timeout: 30))
-        sleep(6)
+        sleep(12)
+        XCTAssertFalse(app.staticTexts["Station gefunden"].exists)
         shot("login")
     }
 

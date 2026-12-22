@@ -41,6 +41,7 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
             await before?.value
             if #available(iOS 26.1, *) { await Self.schedule(alarms) }
             if #available(iOS 16.2, *) { await Self.show(status) }
+            if #available(iOS 26.1, *), !alarms.isEmpty, AlarmManager.shared.authorizationState != .authorized { return call.reject("Alarm not allowed", "denied") }
             call.resolve()
         }
     }
