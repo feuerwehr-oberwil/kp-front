@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from app import divera as divera_mod
 from app import divera_responses
+from app.api import divera as divera_api
 from app.config import settings
 from app.models import DiveraEmergency, Incident, JournalEntry
 from app.transaction_hooks import after_commit
@@ -72,6 +73,11 @@ async def test_one_faulty_alarm_does_not_stop_the_others(session_factory, divera
     assert sorted(pushed) == ["divera-1", "divera-3"]
 
 
+def test_an_item_that_is_no_alarm_is_skipped():
+    items = {"1": {"id": 1, "title": "Brand"}, "2": None, "3": {"id": 3, "title": "Ölspur"}}
+    assert [a.id for a in divera_mod.parse_alarms_response({"success": True, "data": {"items": items}})] == [1, 3]
+
+
 async def test_an_attach_during_a_poll_goes_through_and_so_does_the_poll(
     client, editor, session_factory, divera_answers, monkeypatch
 ):
@@ -99,13 +105,22 @@ async def test_an_attach_during_a_poll_goes_through_and_so_does_the_poll(
     )
     upsert = divera_mod.upsert_emergency
     attach: list[asyncio.Task] = []
+    has_the_einsatz = asyncio.Event()
+    lock_einsatz = divera_api.get_incident_or_404
+
+    async def attach_locks_the_einsatz(*args, **kwargs):
+        found = await lock_einsatz(*args, **kwargs)
+        has_the_einsatz.set()
+        return found
 
     async def upsert_with_a_tap_before_the_second(db, payload):
         if payload.id == 11:
             await db.flush()
             attach.append(asyncio.create_task(client.post(f"/api/divera/pool/12/attach/{inc_id}")))
-            await asyncio.sleep(0.3)
+            await asyncio.wait_for(has_the_einsatz.wait(), 5)
         return await upsert(db, payload)
+
+    monkeypatch.setattr(divera_api, "get_incident_or_404", attach_locks_the_einsatz)
 
     monkeypatch.setattr(divera_mod, "upsert_emergency", upsert_with_a_tap_before_the_second)
     async with session_factory() as db:

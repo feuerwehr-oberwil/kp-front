@@ -23,6 +23,7 @@ refreshed – and if it is the alarm of an open Einsatz, the update waits on tha
 «Alarm aktualisiert» (app/alarm_update).
 """
 
+import asyncio
 import logging
 import time
 from datetime import UTC, datetime, timedelta
@@ -218,6 +219,9 @@ def parse_alarms_response(data: dict) -> list[DiveraWebhookPayload]:
     if isinstance(items, dict):
         items = list(items.values())
     for item in items:
+        if not isinstance(item, dict):
+            logger.warning("Divera listed something that is no alarm: %s", type(item).__name__)
+            continue
         if item.get("closed") or item.get("archived"):
             continue
         try:
@@ -263,6 +267,26 @@ def _brings_news(row: DiveraEmergency, payload: DiveraWebhookPayload) -> bool:
     )
 
 
+async def _lock_with_einsatz(db: AsyncSession, em: DiveraEmergency) -> None:
+    """Lock the Einsatz that holds this pool row, then the row – the order an attach and a delete
+    take them in – and read both again. One alarm per transaction (`fetch_and_upsert`), so no
+    other row is held here. The row is locked only while the same Einsatz holds it: one that was
+    attached or handed back in the meantime is tried again under its new Einsatz."""
+    while True:
+        holder = em.taken_incident_id
+        if holder is not None:
+            await db.get(Incident, holder, with_for_update=True, populate_existing=True)
+        locked = await db.execute(
+            select(DiveraEmergency)
+            .where(DiveraEmergency.id == em.id, DiveraEmergency.taken_incident_id.is_not_distinct_from(holder))
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if locked.scalar_one_or_none() is not None:
+            return
+        await db.refresh(em)
+
+
 async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> DiveraEmergency | None:
     """Insert a new pool alarm or refresh an existing one if ts_update advanced.
 
@@ -301,12 +325,7 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
     existing = (await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == payload.id))).scalar_one()
     if not _brings_news(existing, payload):
         return None  # nearly every alarm of nearly every poll: no lock on a running Einsatz
-    # Now for writing: the Einsatz first, then its row, as an attach and a delete lock them. One
-    # alarm per transaction (`fetch_and_upsert`), so nothing else is held here. Whoever attached
-    # or released the row while this waited has committed: the refresh reads what they left.
-    if existing.taken_incident_id is not None:
-        await db.get(Incident, existing.taken_incident_id, with_for_update=True, populate_existing=True)
-    await db.refresh(existing, with_for_update=True)
+    await _lock_with_einsatz(db, existing)
     # A row a KP Rück hand-over inserted first (api/alarms · _claim_divera_alarm) has no Divera
     # number or birth time yet. Both are the alarm's facts, not its words: filled whatever the
     # Einsatz's state – the Rapport and the statistics export read the number (Sol r1 S1).
@@ -569,6 +588,12 @@ def check_response(response: httpx.Response) -> None:
     raise err
 
 
+#: One poll at a time, the scheduler's or a tablet's «refresh»: the Rückmeldungen are written at the
+#: end, and an older answer list must not land after a newer one. The app runs ONE uvicorn worker
+#: (backend/start.sh), so an in-process lock is enough.
+_poll_lock = asyncio.Lock()
+
+
 async def fetch_and_upsert(db: AsyncSession) -> int:
     """Poll Divera /alarms once and upsert into the pool. Returns new-alarm count.
 
@@ -576,6 +601,11 @@ async def fetch_and_upsert(db: AsyncSession) -> int:
     attached an alarm meanwhile could fail on the locks of the others, and one alarm that could
     not be stored took every other one back with it. The first such error is raised at the END,
     when the rest is in – the caller reports the poll as failed, as before."""
+    async with _poll_lock:
+        return await _poll_once(db)
+
+
+async def _poll_once(db: AsyncSession) -> int:
     if not credential("divera_access_key"):
         return 0
     url = f"{settings.divera_api_url}/alarms"
