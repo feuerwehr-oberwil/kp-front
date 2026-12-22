@@ -257,7 +257,7 @@ the registrations).
 | `plan_alignments` · `plan_tiles` | 10 s · 15 s, idle once done | CV alignment of each plan revision; tile pyramids per plan PDF |
 | `auto_archive` | hourly | archives untouched auto-opened and stale Einsätze and idle Übungen (`alarms.autoArchiveDays`, `alarms.staleIncidentDays`, `alarms.exerciseAutoCloseHours`) |
 | `positions_sweep` · `visit_hashes_sweep` | hourly · daily | deletes expired shared positions and visit-dedup rows (privacy promises, always on) |
-| `print_jobs_sweep` | hourly | deletes station-printer jobs (each holds a Rapport PDF) after 7 days, relay configured or not |
+| `print_jobs_sweep` | 5 min | ends a job the print agent claimed and never reported (`failed` after 35 min), and deletes station-printer jobs (each holds a Rapport PDF) after 7 days, relay configured or not |
 | `object_footprints` | 120 s, idle once every object is asked | «Karte & Objekte»: the buildings of each station object, the Einsatzgebiet's houses and the underground buildings from the official sources ([`karte-objekte.md`](karte-objekte.md)) |
 | `credentials_refresh` | 30 s | keeps the credential snapshot fresh |
 | `weather_radar` | 5 min, every process | the radar display cache – not leader-only, records nothing |

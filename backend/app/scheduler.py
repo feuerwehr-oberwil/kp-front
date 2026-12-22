@@ -417,12 +417,15 @@ async def _incident_archive_tick() -> None:
 
 
 PRINT_JOB_RETENTION_DAYS = 7  # the paper is the artefact — the queue is transient
-PRINT_JOB_SWEEP_SECONDS = 3600
+PRINT_JOB_SWEEP_SECONDS = 300
 
 
 async def _print_jobs_sweep() -> None:
+    """Two ends of the print queue: a claimed job the agent never reported becomes `failed`, and
+    a row past the retention window is deleted."""
     from sqlalchemy import delete
 
+    from .api.print_relay import fail_lost_print_jobs
     from .models import PrintJob
 
     # Not gated on the relay secret: every row is a full Rapport-PDF with names in it, and a
@@ -431,7 +434,10 @@ async def _print_jobs_sweep() -> None:
         try:
             cutoff = datetime.now(UTC) - timedelta(days=PRINT_JOB_RETENTION_DAYS)
             res = await execute_dml(db, delete(PrintJob).where(PrintJob.created_at < cutoff))
+            lost = await fail_lost_print_jobs(db)
             await db.commit()
+            if lost:
+                logger.warning("Print-job sweep: %d claimed job(s) never reported by the agent", lost)
             if res.rowcount:
                 logger.info("Print-job sweep: %d job(s) removed", res.rowcount)
         except Exception:
