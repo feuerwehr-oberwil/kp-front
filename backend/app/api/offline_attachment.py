@@ -16,8 +16,8 @@ One id is an Einsatz or a Beilage, never both. The ZIP's `Media.id` is the offli
 id, and this route and the publish (api/incidents · create_incident) take the create lock of
 that id. `Media.upload_id` of the ZIP holds the receipt digest of the original.
 
-The tablet can edit the original again after a stale match. Before reporting one, check for
-a receipt from a concurrent request. A missing reply or a failed sign-in proves nothing.
+The tablet can edit the original again after a stale match or a confirmed refusal.
+Check for a concurrent receipt before either answer. A missing reply or a failed sign-in proves nothing.
 """
 
 import hashlib
@@ -46,7 +46,6 @@ from ..auth.dependencies import CurrentEditor
 from ..database import get_db
 from ..geocode import geocode
 from ..incident_duplicates import already_filed, filed_original, match_views, open_matches
-from ..incident_service import INCIDENT_NOT_FOUND
 from ..models import Incident, Media
 from ..report.schema import KrokiIn
 from ..schemas import IncidentCreate
@@ -147,13 +146,8 @@ async def _parse_form(request: Request) -> FormData:
         raise HTTPException(status_code=400, detail="Anfrage ist kein lesbares Formular") from exc
 
 
-async def _read_original(form: FormData) -> tuple[dict[str, Any], OfflineOriginal, list[_File]]:
-    """The original and its files, complete and checked – or the refusal.
-
-    One file per `media` entry, in that order, each non-empty and of a type an upload may have
-    (api/media · stored_extension). A missing or empty file would be a Beilage that claims more
-    than it holds.
-    """
+async def _read_original(form: FormData) -> tuple[dict[str, Any], OfflineOriginal, list[UploadFile]]:
+    """Identify the original and its owner before checking the files."""
     text = form.get("payload")
     uploads = [part for part in form.getlist("files") if isinstance(part, UploadFile)]
     if not isinstance(text, str) or len(uploads) != len(form.getlist("files")):
@@ -165,6 +159,11 @@ async def _read_original(form: FormData) -> tuple[dict[str, Any], OfflineOrigina
         raise RequestValidationError(exc.errors(include_url=False)) from exc
     except (ValueError, RecursionError) as exc:
         raise HTTPException(status_code=422, detail="payload ist kein gültiges JSON") from exc
+    return raw, original, uploads
+
+
+async def _read_files(original: OfflineOriginal, uploads: list[UploadFile]) -> list[_File]:
+    """Require one complete file per media entry, in order, within the upload limits."""
     if len(uploads) != len(original.media):
         raise HTTPException(
             status_code=422,
@@ -182,7 +181,7 @@ async def _read_original(form: FormData) -> tuple[dict[str, Any], OfflineOrigina
         files.append(
             _File(f"dateien/{number:03d}{media.stored_extension(item.kind, content_type, data)}", content_type, data)
         )
-    return raw, original, files
+    return files
 
 
 def _check_photos(original: OfflineOriginal, files: list[_File]) -> None:
@@ -258,7 +257,7 @@ async def _store_zip(key: str, raw: dict[str, Any], files: list[_File], manifest
 
 
 async def _held_answer(
-    db: AsyncSession, source_id: uuid.UUID, incident_id: uuid.UUID, user_id: uuid.UUID, digest: str
+    db: AsyncSession, source_id: uuid.UUID, incident_id: uuid.UUID, user_id: uuid.UUID, digest: str | None
 ) -> OfflineAttachmentOut | None:
     """The answer for an offline Einsatz the server holds already, or None when it holds none.
 
@@ -268,7 +267,7 @@ async def _held_answer(
     """
     filed = await filed_original(db, source_id)
     if filed is not None:
-        if filed.incident_id == incident_id and filed.created_by == user_id and filed.upload_id == digest:
+        if digest and filed.incident_id == incident_id and filed.created_by == user_id and filed.upload_id == digest:
             return OfflineAttachmentOut(source_id=source_id, incident_id=incident_id)
         raise already_filed(filed)
     published = (await db.execute(select(Incident.id).where(Incident.id == source_id))).scalar_one_or_none()
@@ -284,6 +283,29 @@ async def _held_answer(
     return None
 
 
+async def _checked_refusal(
+    db: AsyncSession,
+    source_id: uuid.UUID,
+    incident_id: uuid.UUID,
+    user_id: uuid.UUID,
+    digest: str | None,
+    error: HTTPException,
+) -> OfflineAttachmentOut:
+    """A retry can fail after another request filed the original. Only a matching receipt retires the device copy."""
+    await lock_alarm_identity(db, "manual-create", str(source_id))
+    if answer := await _held_answer(db, source_id, incident_id, user_id, digest):
+        return answer
+    raise HTTPException(
+        status_code=error.status_code,
+        detail={
+            "code": "offline_not_filed",
+            "message": error.detail,
+            "source_id": str(source_id),
+            "incident_id": str(incident_id),
+        },
+    ) from error
+
+
 async def _require_match(
     db: AsyncSession,
     incident_id: uuid.UUID,
@@ -296,9 +318,8 @@ async def _require_match(
     """The target must still be a match of the offline Einsatz: running, same class, same place
     and time – the question the publish asks (incident_duplicates · open_matches). `lock` takes
     the incident row first, so a close cannot commit between this check and the Verlauf row."""
-    found = select(Incident.id).where(Incident.id == incident_id)
-    if (await db.execute(found.with_for_update() if lock else found)).scalar_one_or_none() is None:
-        raise HTTPException(status_code=404, detail=INCIDENT_NOT_FOUND)
+    if lock:
+        await db.execute(select(Incident.id).where(Incident.id == incident_id).with_for_update())
     matches = await open_matches(
         db,
         own_id=source.id,
@@ -363,28 +384,32 @@ async def attach_offline_original(
     The Einsatz gets one system Verlauf row that links a PDF and a ZIP of the original. Nothing
     else changes. The same original again gets the same answer and no second Beilage.
 
-    Refusals: 403 another editor's original · 404 unknown Einsatz · 409 `stale_match` (the
-    Einsatz is closed or no longer matches; `matches` names the current ones) · 409
+    Refusals: 403 another editor's original · 409 `stale_match` (the target closed, disappeared
+    or no longer matches, and `matches` names the current ones) · 409
     `offline_attached` / `offline_published` (the original is filed or published already;
     `incident_id` names where) · 413 too large · 415 a file type no upload may have · 422
-    incomplete or invalid.
+    incomplete or invalid. Only `offline_not_filed` with both ids or `stale_match` releases an unanswered upload for editing.
     """
     # This route reads the body itself, after the sign-in check opened a transaction. An upload
     # over a field uplink takes minutes: end the transaction, so it holds no pooled connection.
     await db.commit()
     form = await _parse_form(request)
     try:
-        raw, original, files = await _read_original(form)
+        raw, original, uploads = await _read_original(form)
+        source = original.source
+        # Other tabs share the session cookie. The original belongs to the editor who opened it.
+        if original.owner != user.id:
+            raise HTTPException(status_code=403, detail="Eine andere Person ist angemeldet.")
+        if source.id is None:
+            raise HTTPException(status_code=422, detail="source.id fehlt")
+        if (source.lat is None) != (source.lng is None):
+            raise HTTPException(status_code=422, detail="lat und lng müssen beide oder keine gesetzt sein")
+        try:
+            files = await _read_files(original, uploads)
+        except HTTPException as exc:
+            return await _checked_refusal(db, source.id, incident_id, user.id, None, exc)
     finally:
         await form.close()
-    source = original.source
-    # Other tabs share the session cookie. The original belongs to the editor who opened it.
-    if original.owner != user.id:
-        raise HTTPException(status_code=403, detail="Eine andere Person ist angemeldet.")
-    if source.id is None:
-        raise HTTPException(status_code=422, detail="source.id fehlt")
-    if (source.lat is None) != (source.lng is None):
-        raise HTTPException(status_code=422, detail="lat und lng müssen beide oder keine gesetzt sein")
 
     digest, hashes = await anyio.to_thread.run_sync(_receipt, raw, files)
     if (answer := await _held_answer(db, source.id, incident_id, user.id, digest)) is not None:
@@ -406,12 +431,15 @@ async def attach_offline_original(
 
     # Release the connection while the PDF fetches tiles and the ZIP streams to storage.
     await db.commit()
-    await anyio.to_thread.run_sync(_check_photos, original, files)
     try:
+        await anyio.to_thread.run_sync(_check_photos, original, files)
         pdf = await anyio.to_thread.run_sync(offline_pdf.render_offline_pdf, raw, [file.data for file in files])
-    except Exception as exc:
+    except HTTPException as exc:
+        return await _checked_refusal(db, source.id, incident_id, user.id, digest, exc)
+    except Exception:
         logger.exception("Offline-Beilage %s: das PDF konnte nicht erstellt werden", source.id)
-        raise HTTPException(status_code=500, detail="Beilage-PDF konnte nicht erstellt werden.") from exc
+        error = HTTPException(status_code=500, detail="Beilage-PDF konnte nicht erstellt werden.")
+        return await _checked_refusal(db, source.id, incident_id, user.id, digest, error)
     now = datetime.now(UTC)
     pdf_id = uuid.uuid4()
     zip_key = storage.new_key(f"media/{incident_id}", ".zip")
@@ -439,7 +467,10 @@ async def attach_offline_original(
             for file, sha, item in zip(files, hashes, raw["media"], strict=True)
         ],
     }
-    await _store_zip(zip_key, raw, files, manifest)
+    try:
+        await _store_zip(zip_key, raw, files, manifest)
+    except HTTPException as exc:
+        return await _checked_refusal(db, source.id, incident_id, user.id, digest, exc)
     await storage.aput_bytes(pdf_key, pdf)
 
     # The create lock of the offline Einsatz's id: a publish of it, or a twin of this request,

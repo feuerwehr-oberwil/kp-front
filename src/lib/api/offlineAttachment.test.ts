@@ -93,6 +93,35 @@ it('restores the held draft with fresh matches when a retry finds the target clo
   expect(fetch).toHaveBeenCalledTimes(3)
 })
 
+it('keeps an oversized record editable without starting an upload that cannot fit', async () => {
+  const { id, slot } = await held()
+  // The server limits the UTF-8 form field, not the number of characters.
+  await idbSet('kp-front-ws-' + id, { owner, workspace: { note: 'ä'.repeat(8 * 1024 * 1024) } })
+  expect(await attachOriginal(id, 'm1')).toBe('refused')
+  expect(fetch).not.toHaveBeenCalled()
+  expect((await localIncidentList())[0].id).toBe(id)
+  expect(await idbGet(slot)).toEqual(journal)
+})
+
+it.each([413, 500])('restores the original only after the server confirms the %i refusal for this pair', async status => {
+  const { id, slot } = await held()
+  fetch.mockRejectedValueOnce(new TypeError('lost reply'))
+  expect(await attachOriginal(id, 'm1')).toBe('retry')
+  const detail = { code: 'offline_not_filed', source_id: id, incident_id: 'm1' }
+  for (const other of ['proxy', { ...detail, source_id: 'different' }, { ...detail, incident_id: 'm2' }]) {
+    fetch.mockResolvedValueOnce(Response.json({ detail: other }, { status }))
+    expect(await attachOriginal(id, 'm1')).toBe('retry')
+    expect(await localIncidentList()).toEqual([])
+  }
+  fetch.mockResolvedValueOnce(Response.json({ detail }, { status }))
+  expect(await attachOriginal(id, 'm1')).toBe('refused')
+  setCreateOwner(null)
+  setCreateOwner(owner)
+  expect((await localIncidentList())[0].id).toBe(id)
+  expect(await idbGet(slot)).toEqual(journal)
+  expect(heldCreates()[0].matches.map(m => m.id)).toEqual(['m1', 'm2'])
+})
+
 it('keeps the draft editable while still offline and ignores a late reply after sign-out', async () => {
   const { id, slot, ack } = await held()
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
