@@ -38,7 +38,7 @@ function openTafel(fields: Record<string, string>) {
     typeStoff: (value: string) => {
       fireEvent.click(document.querySelector('.combo-pick')!)
       fireEvent.change(screen.getByPlaceholderText(copy.contextPanel.stoffSearch), { target: { value } })
-      fireEvent.click(screen.getByRole('button', { name: copy.combo.useTyped.replace('{name}', value) }))
+      fireEvent.click(screen.getByRole('button', { name: copy.combo.useTyped.replace('{name}', value.replace(/\s+/g, ' ')) }))
       again()
     },
     typeUn: (value: string) => {
@@ -62,12 +62,31 @@ describe('ContextPanel – the Gefahrentafel before the ADR table has loaded', (
     expect(tafel.unField()).toHaveProperty('value', '1233')
   })
 
-  it('replaces the Stoff of a typed UN-Nr. the same way, also after another field was left', () => {
-    const tafel = openTafel({ 'UN-Nr.': '1203', Stoff: 'BENZIN oder OTTOKRAFTSTOFF' })
-    tafel.typeUn('1233')
-    fireEvent.blur(tafel.unField())
+  it('finds a Stoff typed with two spaces, which is stored with one', () => {
+    const tafel = openTafel({ 'UN-Nr.': '', Stoff: '' })
+    tafel.typeStoff('AMMONIAK,  WASSERFREI')
     land()
-    expect(tafel.stored()).toEqual({ 'UN-Nr.': '1233', Stoff: ACETAT })
+    expect(tafel.stored()['UN-Nr.']).toBe('1005')
+  })
+
+  it('a number filled under the caret can be emptied at once, and both halves go', () => {
+    const tafel = openTafel({ 'UN-Nr.': '1203', Stoff: '' })
+    tafel.typeStoff(ACETAT)
+    tafel.unField().focus()
+    land()
+    expect(tafel.unField()).toHaveProperty('value', '1233')
+    tafel.typeUn('')
+    expect(tafel.stored()).toEqual({ 'UN-Nr.': '', Stoff: '' })
+  })
+
+  it('a UN-Nr. being typed when the table lands is not replaced', () => {
+    const tafel = openTafel({ 'UN-Nr.': '1203', Stoff: '' })
+    tafel.typeStoff(ACETAT)
+    fireEvent.change(tafel.unField(), { target: { value: '100' } })
+    land()
+    expect(tafel.unField()).toHaveProperty('value', '100')
+    tafel.typeUn('1005')
+    expect(tafel.stored()['UN-Nr.']).toBe('1005')
   })
 
   it('leaves the pair alone when another device emptied it, even with the caret in the UN-Nr.', () => {

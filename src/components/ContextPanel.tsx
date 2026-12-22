@@ -112,6 +112,9 @@ const UN_KEY = normKey(appConfig.copy.contextPanel.unField)
 const STOFF_KEY = normKey(appConfig.copy.contextPanel.stoffField)
 const findVal = (rows: { k: string; v: string }[], key: string) =>
   rows.find((r) => normKey(r.k) === key)?.v ?? ''
+/** …and the same read off a stored detail map. */
+const fieldOf = (rec: Record<string, string>, key: string) =>
+  (Object.entries(rec).find(([k]) => normKey(k) === key)?.[1] ?? '').trim()
 
 /** The surface-agnostic shape this editor reads. Both a map `Entity` and a plan
  *  `BoardAnno` satisfy it (they share `SymbolProps`; `floor`/`photoUrl`/`badge`
@@ -504,22 +507,15 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     // eslint-disable-next-line react-hooks/exhaustive-deps -- commons is derived from the symbol
   }, [unCapable, entity.symbol, hazVersion])
 
-  /** The pair as it was committed before the ADR table had landed, and whether its UN-Nr. was the half
-   *  that changed: a miss says nothing then, so the pair is looked up again when the table lands (below).
-   *  A new Stoff still empties the UN-Nr. of the previous one at once – left standing, its ERG
-   *  distances would be on the map beside the new Stoff. */
-  const waiting = useRef<{ un: string; stoff: string; unChanged: boolean } | null>(null)
-  /** `unWaited`: the UN-Nr. was changed by a commit the table had no answer for yet */
-  const fillFromUN = (rs: Row[], unWaited = false): Row[] => {
+  const fillFromUN = (rs: Row[]): Row[] => {
     const un = findVal(rs, UN_KEY).trim()
     const stoff = findVal(rs, STOFF_KEY).trim()
     // «Changed» is measured against the STORED record: whichever of the pair this commit
     // touched pulls the other one along. Fill-only-if-empty left the plate lying twice over
     // (Feldtest 08.09.): a new UN-Nr. kept the previous Stoff standing, a newly picked Stoff
     // kept the previous UN-Nr. — and the readout/rings follow the UN, so the mismatch was live.
-    const storedVal = (key: string) =>
-      (Object.entries(entity.fields ?? {}).find(([k]) => normKey(k) === key)?.[1] ?? '').trim()
-    const unChanged = unWaited || un !== storedVal(UN_KEY)
+    const storedVal = (key: string) => fieldOf(entity.fields ?? {}, key)
+    const unChanged = un !== storedVal(UN_KEY)
     const stoffChanged = stoff !== storedVal(STOFF_KEY)
     // A ✕ on either half empties the pair (owner, UX sweep #894, 29.11.2026): refilled from the
     // other half, the two could only be emptied together by hand. «Emptied» is measured against
@@ -527,8 +523,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     // while this field held the caret was never shown here, and a blur on the untouched blank
     // must not take the other half with it. A removed row empties nothing.
     const shown = JSON.parse(writtenRef.current) as Record<string, string>
-    const emptied = (key: string, now: string) => !now && rs.some((r) => normKey(r.k) === key)
-      && !!(Object.entries(shown).find(([k]) => normKey(k) === key)?.[1] ?? '').trim()
+    const emptied = (key: string, now: string) => !now && rs.some((r) => normKey(r.k) === key) && !!fieldOf(shown, key)
     if (emptied(UN_KEY, un) || emptied(STOFF_KEY, stoff)) {
       return rs.map((r) => (normKey(r.k) === UN_KEY || normKey(r.k) === STOFF_KEY ? { ...r, v: '' } : r))
     }
@@ -569,44 +564,35 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     }
     return rs
   }
-  /** the detail map the editable rows stand for (blank keys dropped) */
-  const recordOf = (rs: Row[]) => {
-    const rec: Record<string, string> = {}
-    for (const { k, v } of rs) { const key = stripUnprintable(k).trim(); if (key) rec[key] = stripUnprintable(v) }
-    return rec
-  }
+  /** a Stoff committed without a UN-Nr. before the ADR table had landed: that miss said nothing */
+  const waitingStoff = useRef<string | null>(null)
+  // build the detail map from the editable rows (drop blank keys) and commit it
   const commitRows = (raw: Row[]) => {
     const next = fillFromUN(raw)
-    const un = findVal(next, UN_KEY).trim()
-    const stoff = findVal(next, STOFF_KEY).trim()
-    // a later commit of another row leaves the pair waiting as it was
-    const still = waiting.current?.un === un && waiting.current.stoff === stoff && waiting.current.unChanged
-    const unChanged = !!un && (still || findVal(raw, UN_KEY).trim() !== findVal(seedRows(entity.fields), UN_KEY).trim())
-    waiting.current = !unHazardReady() && (unChanged || (!un && stoff)) ? { un, stoff, unChanged } : null
     setRows(next)
-    const rec = recordOf(next)
+    const rec: Record<string, string> = {}
+    for (const { k, v } of next) { const key = stripUnprintable(k).trim(); if (key) rec[key] = stripUnprintable(v) }
     // …this is now what the entity says, as far as this panel is concerned (see the sync effect)
     writtenRef.current = JSON.stringify(rec)
     rowsDirty.current = false
+    waitingStoff.current = unCapable && !unHazardReady() && !fieldOf(rec, UN_KEY) ? fieldOf(rec, STOFF_KEY) : null
     commit({ fields: rec })
   }
-  // The table landed: the waiting pair is resolved on the RECORD, not on this panel's copy, and only
-  // while the record still says that pair – another device may have changed either half since. The
-  // rows take the same half, except where something else is being typed into it.
+  // The table landed: the waiting Stoff is looked up again (backlog 22.12.2026 – its UN-Nr. stayed
+  // empty for good). Read from the RECORD and only while it still says this Stoff without a UN-Nr.:
+  // another device may have changed either since. A number being typed in the row stays.
   useWhenUnHazardLands(() => {
-    const pair = waiting.current
-    if (!pair || readOnly) return
-    waiting.current = null
-    const stored = seedRows(entity.fields)
-    if (findVal(stored, UN_KEY).trim() !== pair.un || findVal(stored, STOFF_KEY).trim() !== pair.stoff) return
-    const next = fillFromUN(stored, pair.unChanged)
-    if (next === stored) return
-    commit({ fields: recordOf(next) })
-    setRows((rs) => rs.map((r) => {
-      const key = normKey(r.k)
-      const took = key === UN_KEY ? pair.un : key === STOFF_KEY ? pair.stoff : null
-      return r.v.trim() === took ? { ...r, v: findVal(next, key) } : r
-    }))
+    const stoff = waitingStoff.current
+    waitingStoff.current = null
+    const stored = entity.fields ?? {}
+    const unKey = Object.keys(stored).find((k) => normKey(k) === UN_KEY)
+    if (!stoff || readOnly || !unKey || fieldOf(stored, UN_KEY) || fieldOf(stored, STOFF_KEY) !== stoff) return
+    const un = lookupUNByName(stoff)?.un
+    if (!un) return
+    const filled = (rec: Record<string, string>) => ({ ...rec, [unKey]: un })
+    writtenRef.current = JSON.stringify(filled(JSON.parse(writtenRef.current) as Record<string, string>))
+    setRows((rs) => rs.map((r) => (normKey(r.k) === UN_KEY && !r.v.trim() ? { ...r, v: un } : r)))
+    commit({ fields: filled(stored) })
   })
   const setRow = (i: number, patch: Partial<Row>) => {
     rowsDirty.current = true
