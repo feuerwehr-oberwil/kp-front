@@ -58,8 +58,10 @@ docs/DEPLOYMENT.md §6): going back to 0.13.0 needs it.
   - An **alarm link** opened while an Einsatz runs asks which Einsatz is meant. It used to open the newest one.
   - «Abmelden» also ends the push alarms of that browser. *A phone that must be woken stays signed in.*
   - The **Anwesenheit is sorted by name**, no longer by Grad («Filter › Grad» still narrows it).
-  - A new alarm sounds a short tone on a device that shows the Karte outside an Einsatz.
-  - A picture over 64 megapixels (WebP over 24) is refused at upload; a normal camera JPEG passes.
+  - A new alarm sounds a short tone on a device that shows the Karte outside an Einsatz. *After every
+    start or reload the browser needs one tap on the page first; until then the alarm shows without a tone.*
+  - A picture over 64 megapixels (WebP over 24) is refused at upload; an ordinary camera JPEG passes up
+    to 268.
 - **`.env`:** an empty value (`MAX_UPLOAD_MB=`) now means the default instead of a failed start.
 - **API.** `POST /api/alarms` takes an optional `upstream_source` + `upstream_id`: a hand-over then
   joins the Einsatz that holds that alarm. `GET /api/system` has a list `attention`. New:
@@ -119,7 +121,8 @@ docs/DEPLOYMENT.md §6): going back to 0.13.0 needs it.
 - **Alarms.** Of two alarms at the same moment, one opens and the other waits for the Einsatzleiter. A
   KP Rück hand-over and its Divera alarm share one Einsatz, whichever comes first, and an address corrected in KP
   Rück reaches the crew. A real alarm during an Übung no longer joins the drill by default. A phone that only
-  receives alarms and never opens the app stays registered and signed in.
+  receives alarms stays registered and signed in: each push renews its login. *Open the app on it once
+  after this update*, while its login (90 days) is still good; the old version does not renew.
 - **Offline.** The offline map stores exactly the tiles the map asks for. «Alles für offline laden» fetches
   the plan versions the Einsatz uses, names each missing plan and says how old the station data is.
 - **Photos and voice memos** of the Verlauf are no longer lost during the upload.
