@@ -36,6 +36,7 @@
 
 .checkLine { display: block; }
 .explain { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4) var(--sp-4); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
 :is(.deviceSheet, .screen) [data-status="ready"] { color: var(--green-strong); }
 :is(.deviceSheet, .screen) [data-status="warn"] { color: var(--amber-strong); }
 :is(.deviceSheet, .screen) [data-status="down"] { color: var(--red-strong); }

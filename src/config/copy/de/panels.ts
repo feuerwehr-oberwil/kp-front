@@ -160,6 +160,8 @@ export const panelsCopy = {
     // Benutzer (admin · members · elViewDefault), not a per-device switch.
     deviceFoot: 'Gilt nur auf diesem Gerät.',
     // «Gerät auf Standard zurücksetzen» (lib/useDevicePrefs · resetDevicePrefs) – the sub names what resets
+    // the debug builds' test screen (components/karte/IosLabScreen)
+    iosLab: 'iOS-Labor',
     resetDevice: 'Gerät auf Standard zurücksetzen',
     resetDeviceSub: 'Farbschema, Symbolgrössen, Beschriftungen, Werkzeugleisten, Bildschirm und Reihenfolge der Trupps. Alarm, Anmeldung und Offline-Daten bleiben.',
     resetDeviceBtn: 'Zurücksetzen',
