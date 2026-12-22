@@ -52,7 +52,7 @@ import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { useFirstRead } from '../lib/firstReads'
 import { InfoTip } from './InfoTip'
 import {
-  ActionMenu, Card, ConfirmPrompt, CopyChip, ReadTogether, ResultChip, StatusBadge, useSecret,
+  ActionMenu, Card, ConfirmPrompt, CopyChip, ReadTogether, ResultChip, RetryButton, StatusBadge, useSecret,
   type MenuAction, type SecretApi,
 } from './ui'
 import './links.css'
@@ -178,8 +178,18 @@ function SecretCard({ copy, secret, lines, tips, tipTone, docsUrl, print }: {
   const L = appConfig.copy.admin.links
   const [pending, setPending] = useState<Pending | null>(null)
   const [printing, setPrinting] = useState(false)
-  const { state, busy, result, clearResult, rotate, disable } = secret
-  if (state === null) return null
+  const { state, failed, reload, busy, result, clearResult, rotate, disable } = secret
+  const tip = [copy.body, copy.hint, ...(tips ?? [])].join(' ')
+  // no answer is not «aus»: no state, and no «Aktivieren» that would replace a key in use
+  if (state === null) {
+    const C = appConfig.copy.admin.common
+    return (
+      <LinkCard name={copy.name} tip={tip} tipTone={tipTone} purpose={copy.purpose}
+        rows={[{ label: L.addressLabel, value: <span className="lnk-none">{failed ? C.loadFailed : C.configLoading}</span> }]}
+        actions={failed && <RetryButton onRetry={reload} />}
+      />
+    )
+  }
   const token = state.configured ? state.token ?? null : null
 
   const actions: MenuAction[] = [
@@ -200,7 +210,7 @@ function SecretCard({ copy, secret, lines, tips, tipTone, docsUrl, print }: {
   return (
     <LinkCard
       name={copy.name}
-      tip={[copy.body, copy.hint, ...(tips ?? [])].join(' ')}
+      tip={tip}
       tipTone={tipTone}
       purpose={copy.purpose}
       badge={<StatusBadge tone={state.configured ? 'on' : 'off'} label=""

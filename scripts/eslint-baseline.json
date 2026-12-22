@@ -12,7 +12,7 @@
     "react-hooks/preserve-manual-memoization": 5,
     "react-hooks/purity": 10,
     "react-hooks/refs": 104,
-    "react-hooks/set-state-in-effect": 68,
+    "react-hooks/set-state-in-effect": 67,
     "react-refresh/only-export-components": 102
   },
   "silenced": {

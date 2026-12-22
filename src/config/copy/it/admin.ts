@@ -125,6 +125,8 @@ export const adminCopy: Localizable<AdminCopy> = {
     },
     common: {
       configLoading: 'Caricamento configurazione…',
+      loadFailed: 'Impossibile caricare',
+      retry: 'Riprova',
       justNow: 'proprio ora',
       relMin: '{n} min fa',
       relHour: '{n} h fa',

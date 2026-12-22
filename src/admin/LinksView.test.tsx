@@ -282,3 +282,26 @@ describe('Links & Zugänge — one card per address', () => {
     await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/capture/secret/rotate', {}))
   })
 })
+
+// «Aktivieren» mints a new key: over a poster that hangs on the wall that breaks every printed code.
+describe('a key that could not be read', () => {
+  it('says so on its own card, without «off» and without «Aktivieren», and asks again', async () => {
+    let down = true
+    server(() => true)
+    const answer = apiGet.getMockImplementation()!
+    apiGet.mockImplementation((path: string) =>
+      down && path === '/api/capture/secret' ? Promise.reject(new Error('offline')) : answer(path))
+    render(<LinksView />)
+
+    const card = (await screen.findByText(E.stateLabel)).closest('article')!
+    expect(within(card).getByText(COMMON.loadFailed)).toBeTruthy()
+    expect(within(card).queryByText(E.stateOff)).toBeNull()
+    expect(within(card).queryByRole('button', { name: E.enableBtn })).toBeNull()
+    const terminal = screen.getByText(T.stateLabel).closest('article')!
+    expect(within(terminal).getByText(T.stateOn)).toBeTruthy()
+
+    down = false
+    fireEvent.click(within(card).getByRole('button', { name: COMMON.retry }))
+    await waitFor(() => expect(screen.getByText(E.stateLabel).closest('article')!.textContent).toContain('/e/cap-1'))
+  })
+})
