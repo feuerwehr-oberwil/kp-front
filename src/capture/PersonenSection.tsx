@@ -17,8 +17,7 @@ import { intervalsOf, isPresent } from '../lib/attendanceIntervals'
 import { ortOf } from '../lib/attendanceOrt'
 import type { AttendanceEntry } from '../types'
 import type { Workspace } from '../lib/incidents'
-import { serverNow, serverNowIso } from '../lib/serverClock'
-import { newId } from '../lib/ids'
+import { serverNow } from '../lib/serverClock'
 import { attendanceTimeIssue, returnTimeConflict, type AttendanceTarget, type CaptureAction, type CapturePerson } from '../lib/captureClient'
 
 /**
@@ -72,8 +71,7 @@ export function PersonenSection({
       confirmLabel: C.removeAttendance, danger: true,
     })) return
     setExpanded(null)
-    const removal = target === 'remove' ? { id: newId('qr'), at: serverNowIso() } : undefined
-    await run({ kind: 'setAttendance', personId: p.id, name, target, expected: attendance[p.id], vonIso: alarm, removal })
+    await run({ kind: 'setAttendance', personId: p.id, name, target, expected: attendance[p.id], vonIso: alarm })
   }
 
   return (

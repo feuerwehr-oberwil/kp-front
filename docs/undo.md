@@ -61,9 +61,10 @@ a toast beside it only doubled the ↶ (docs/ui-conventions.md › «The toast r
   copy, including on a 409 retry. Undo also checks the operation id. Each workspace save
   records the changed person ids and role keys in its existing audit event. A later edit
   to those keys invalidates the inverse, even if a replacement has identical values.
-  The poster receives only the receipt status. If the reply to a removal was lost, retry
-  can recover the inverse in the open page without deleting a second time. A stale action
-  refreshes the page's data and warns the operator without writing.
+  The receipt describes the revision returned to the poster. If a reply is lost, the open
+  page keeps the attempted attendance or role change through unrelated saves. Retry recovers
+  the inverse of a confirmed change without repeating the write. A subsequent edit to those
+  keys refreshes the page's data and warns the operator without restoring old attendance.
 - The ConfirmCard stays where nothing brings it back: Einsatz löschen, Link widerrufen, Besuch
   verwerfen, the Atemschutz Notfall, the Abschluss checks, admin (peacetime) — and the Passung
   of a STATION sheet, which saves to the station (`GeorefQuality · undoable`) – its reset and one

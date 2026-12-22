@@ -69,6 +69,7 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
   beforeEach(() => {
     window.history.pushState({}, '', '/e/posterTesttoken01')
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     vi.spyOn(printRelay, 'fetchPrintStatus').mockResolvedValue(null)
     vi.spyOn(captureApi, 'incidents').mockResolvedValue([{
@@ -80,12 +81,12 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     vi.spyOn(captureApi, 'roster').mockResolvedValue([{ id: 'p1', display_name: name }])
     vi.spyOn(captureApi, 'config').mockResolvedValue({})
     workspace = {}
-    let lastOp: string | undefined
+    const accepted = new Set<string>()
     vi.spyOn(captureApi, 'workspace').mockImplementation(async (_token, _id, op) => ({
-      workspace, workspace_rev: 0, receipt: op && lastOp === op ? 'current' : 'missing',
+      workspace, workspace_rev: 0, receipt: op && accepted.has(op) ? 'current' : 'missing',
     }))
     vi.spyOn(captureApi, 'putWorkspace').mockImplementation(async (_token, _id, next, _rev, op) => {
-      lastOp = op
+      if (op) accepted.add(op)
       workspace = next
       return { workspace, workspace_rev: 1 }
     })
@@ -95,6 +96,7 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     cleanup()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
     window.history.pushState({}, '', '/')
   })
 
@@ -138,42 +140,86 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     expect(captureApi.putWorkspace).not.toHaveBeenCalled()
   })
 
-  it('recovers the exact undo on retry if the removal landed but the reply was lost', async () => {
-    const from = '2026-09-20T16:45:00Z'
-    workspace = { attendance: { p1: {
-      status: 'present', checkedInAt: from, displayNameSnapshot: name, source: 'kp', note: 'Fahrer TLF',
-      intervals: [{ from, to: '2026-09-20T17:15:00Z' }, { from: '2026-09-20T18:00:00Z' }],
-    } } }
-    const before = workspace.attendance
+  /** Apply the next write, then cut the connection before the phone receives its answer. */
+  function loseReply() {
     const save = vi.mocked(captureApi.putWorkspace).getMockImplementation()
     if (!save) throw new Error('missing save stub')
     vi.mocked(captureApi.putWorkspace).mockImplementationOnce(async (...args) => {
       await save(...args)
       throw new TypeError('Failed to fetch')
     })
+  }
+
+  it('retains a lost removal across another save, then restores only the removed person', async () => {
+    const from = '2026-09-20T16:45:00Z'
+    const before = { p1: {
+      status: 'present', checkedInAt: from, displayNameSnapshot: name, source: 'kp', note: 'Fahrer TLF',
+      intervals: [{ from, to: '2026-09-20T17:15:00Z' }, { from: '2026-09-20T18:00:00Z' }],
+    } }
+    workspace = { attendance: before }
+    vi.mocked(captureApi.roster).mockResolvedValue([{ id: 'p1', display_name: name }, { id: 'p2', display_name: 'Graf Simon' }])
+    loseReply()
     render(<CaptureApp />)
     fireEvent.click(await screen.findByText(name))
     fireEvent.click(screen.getByRole('button', { name: /aus der Anwesenheit entfernen/ }))
     fireEvent.click(await screen.findByRole('button', { name: C.removeAttendance }))
-    fireEvent.click(await screen.findByRole('button', { name: C.retry }))
+    await screen.findByText(C.retry)
+    fireEvent.click(screen.getByText(A.ortStation))
+    await waitFor(() => expect(workspace.attendance).toMatchObject({ p2: { ort: 'station' } }))
+    fireEvent.click(screen.getByText(C.retry))
     await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
-    expect(workspace.attendance).toEqual({})
-    expect(captureApi.putWorkspace).toHaveBeenCalledTimes(1)
+    expect(captureApi.putWorkspace).toHaveBeenCalledTimes(2)
     fireEvent.click(screen.getByRole('button', { name: A.undoTap }))
-    await waitFor(() => expect(workspace.attendance).toEqual(before))
-    expect(captureApi.appendJournal).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(workspace.attendance).toMatchObject({ ...before, p2: { ort: 'station' } }))
+    expect(captureApi.appendJournal).toHaveBeenCalledTimes(3)
+  })
+
+  async function pickWithLostReply() {
+    loseReply()
+    fireEvent.click(screen.getByText(appConfig.copy.modes.rapport))
+    fireEvent.click(screen.getByText(C.sectionAngaben))
+    fireEvent.click(screen.getByText(C.rueckName))
+    fireEvent.click(await screen.findByText('Graf Simon'))
+    return screen.findByText(C.retry)
+  }
+
+  it('recovers the role, check-in and remark after a lost reply, replacing the older undo', async () => {
+    vi.mocked(captureApi.roster).mockResolvedValue([{ id: 'p1', display_name: name }, { id: 'p2', display_name: 'Graf Simon' }])
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByRole('button', { name: A.ortScene + ' – ' + name }))
+    await waitFor(() => expect(captureApi.appendJournal).toHaveBeenCalledTimes(1))
+    const first = workspace.attendance
+    fireEvent.click(await pickWithLostReply())
+    await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
+    expect(captureApi.putWorkspace).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(vi.mocked(captureApi.appendJournal).mock.calls[1]?.[2]).toHaveLength(3))
+    fireEvent.click(screen.getByText(C.sectionPersonen))
+    fireEvent.click(screen.getByRole('button', { name: A.undoTap }))
+    await waitFor(() => expect(workspace.attendance).toEqual(first))
+    expect(workspace.reportMeta).toEqual({})
+  })
+
+  it('never rechecks a person removed by another operator after the role was saved', async () => {
+    vi.mocked(captureApi.roster).mockResolvedValue([{ id: 'p2', display_name: 'Graf Simon' }])
+    render(<CaptureApp />)
+    await screen.findByText(A.ortStation)
+    const retry = await pickWithLostReply()
+    expect(workspace.attendance).toHaveProperty('p2')
+    workspace = { ...workspace, attendance: {} }
+    vi.mocked(captureApi.workspace).mockResolvedValueOnce({ workspace, workspace_rev: 2, receipt: 'superseded' })
+    fireEvent.click(retry)
+    await screen.findByText(C.attendanceChanged)
+    const sentId = vi.mocked(captureApi.putWorkspace).mock.calls[0][4]
+    expect(sentId).toBeTruthy()
+    expect(captureApi.workspace).toHaveBeenLastCalledWith('posterTesttoken01', 'i1', sentId)
+    expect(captureApi.putWorkspace).toHaveBeenCalledTimes(1)
+    expect(workspace.attendance).toEqual({})
   })
 
   it('jumps from Abschluss to the missing field inside Rapport', async () => {
-    const scroll = vi.fn()
-    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
-    try {
-      render(<CaptureApp />)
-      fireEvent.click(await screen.findByText(C.abschlussHead))
-      fireEvent.click(screen.getByText(C.kurzberichtHead))
-      await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(C.kurzberichtHead)))
-    } finally {
-      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
-    }
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(C.abschlussHead))
+    fireEvent.click(screen.getByText(C.kurzberichtHead))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(C.kurzberichtHead)))
   })
 })

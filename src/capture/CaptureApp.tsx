@@ -32,7 +32,7 @@ import { serverNow } from '../lib/serverClock'
 import { incidentDays } from '../lib/zeitplanFormat'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import {
-  CaptureError, attendanceForTypedName, autoOpenTarget, captureApi, isCurrentCapture,
+  CaptureError, UnconfirmedSave, attendanceForTypedName, autoOpenTarget, captureApi, isCurrentCapture,
   isNetworkFailure, nextGuestId, onServerTime, saveAction, withTimeout, type AttendanceUndo, type CaptureAction, type CapturePerson,
 } from '../lib/captureClient'
 import {
@@ -58,6 +58,11 @@ const tokenFromPath = (): string | null => {
 const KP_POLL_MS = 45_000
 type Page = 'personen' | 'material' | 'rapport' | 'abschluss'
 type Section = 'zeiten' | 'angaben' | 'partner' | 'beilagen'
+type FailedSave = {
+  action: CaptureAction
+  reason: 'offline' | 'error'
+  pending?: UnconfirmedSave['write']
+}
 
 /** The tablet's «Zeiten» step asks for Einsatzende. Alarm and turnout times are separate. */
 const STEP_TARGET = {
@@ -111,10 +116,11 @@ export default function CaptureApp() {
   const [roster, setRoster] = useState<CapturePerson[]>([])
   const [ws, setWs] = useState<Workspace | null>(null)
   const [busy, setBusy] = useState(false)
-  // offline vs. server error read differently under stress ("wait for signal" vs "try again");
-  // the failed action is kept so the banner's retry button re-runs exactly what was lost
-  const [saveError, setSaveError] = useState<null | 'offline' | 'error'>(null)
-  const [lastFailed, setLastFailed] = useState<CaptureAction | null>(null)
+  // An unrelated save must not dismiss an unconfirmed write. Until its receipt is
+  // checked, this open page holds the only copy of the inverse and the original steps.
+  const [failures, setFailures] = useState<FailedSave[]>([])
+  const failed = failures[0]
+  const saveError = failed?.reason
   const [page, setPage] = useState<Page>('personen')
   const [open, setOpen] = useState<Section | null>(null)
   const [undo, setUndo] = useState<AttendanceUndo | null>(null)
@@ -292,8 +298,7 @@ export default function CaptureApp() {
       setUndo(null)
       setSearch('')
       setPartnerDraft('')
-      setSaveError(null)
-      setLastFailed(null)
+      setFailures([])
       window.scrollTo(0, 0)
     } catch (e) { setError(loadErrorMsg(e)) }
     finally { setOpening(false) }
@@ -378,15 +383,28 @@ export default function CaptureApp() {
     return normalizeReportMeta(patch, rm ?? {}, { mittelCount: mittelLineCount(mittel) })
   }
 
-  const run = async (action: CaptureAction): Promise<Workspace | null> => {
+  /** Ordinary field failures keep the last retry. Resolve uncertain writes individually. */
+  const rememberFailure = (action: CaptureAction, error: unknown, retry?: FailedSave) => {
+    const cause = error instanceof UnconfirmedSave ? error.cause : error
+    const pending = error instanceof UnconfirmedSave ? error.write : retry?.pending
+    const item: FailedSave = { action, pending, reason: !navigator.onLine || isNetworkFailure(cause) ? 'offline' : 'error' }
+    setFailures((old) => {
+      if (retry) return old.map((f) => f === retry ? item : f)
+      return [...old.filter((f) => f.pending), item]
+    })
+  }
+  const acknowledge = (retry?: FailedSave) => {
+    setFailures((old) => old.length ? old.filter((f) => retry ? f !== retry : !!f.pending) : old)
+  }
+
+  const run = async (action: CaptureAction, retry?: FailedSave): Promise<Workspace | null> => {
     if (!token || !incident || busy) return null
     setBusy(true)
-    setSaveError(null)
     try {
       const send = action.kind === 'setMeta' ? { ...action, patch: await normalizedMetaPatch(action.patch) } : action
-      const { workspace, stale, undo: inverse } = await saveAction(token, incident.id, send)
+      const { workspace, stale, undo: inverse } = await saveAction(token, incident.id, send, retry?.pending)
       setWs(workspace)
-      setLastFailed(null)
+      acknowledge(retry)
       if (stale) {
         if (action.kind === 'restoreAttendance') setUndo(null)
         toast(C.attendanceChanged, { icon: 'warn', tone: 'fail' })
@@ -397,8 +415,8 @@ export default function CaptureApp() {
       return workspace
     } catch (e) {
       // a timed-out/aborted request reads like no signal, not like a server fault
-      setSaveError(!navigator.onLine || isNetworkFailure(e) ? 'offline' : 'error')
-      setLastFailed(action)
+      if (e instanceof UnconfirmedSave && !retry?.pending) setUndo(null)
+      rememberFailure(action, e, retry)
       return null
     } finally { setBusy(false) }
   }
@@ -463,11 +481,6 @@ export default function CaptureApp() {
   const kontaktTel = rm?.kontaktpersonTelefon
   const presentCount = Object.values(attendance).filter(isPresent).length
 
-  const retryLast = async () => {
-    if (!lastFailed) return
-    await run(lastFailed)
-  }
-
   // meta saves from the debounced text fields bypass run()'s global busy gate: a flush
   // must neither drop text nor disable the field mid-typing (per-field ordering comes
   // from each DraftField's chained flusher)
@@ -478,11 +491,10 @@ export default function CaptureApp() {
       // same «entfällt» normalization as run() — this is the second of the two meta funnels
       const { workspace } = await saveAction(token, incident.id, { kind: 'setMeta', patch: await normalizedMetaPatch(patch) })
       setWs(workspace)
-      setSaveError(null)
+      acknowledge()
       return true
     } catch (e) {
-      setSaveError(!navigator.onLine || isNetworkFailure(e) ? 'offline' : 'error')
-      setLastFailed({ kind: 'setMeta', patch })
+      rememberFailure({ kind: 'setMeta', patch }, e)
       return false
     } finally { setMetaWrites((n) => n - 1) }
   }
@@ -592,7 +604,7 @@ export default function CaptureApp() {
     try {
       const { workspace } = await saveAction(token, incident.id, { ...base, menge })
       setWs(workspace)
-      setSaveError(null)
+      acknowledge()
       setMatPending((p) => {
         if (p[key] !== menge) return p // newer taps queued — keep the optimistic count
         const rest = { ...p }; delete rest[key]; return rest
@@ -604,8 +616,7 @@ export default function CaptureApp() {
       }
       return true
     } catch (e) {
-      setSaveError(!navigator.onLine || isNetworkFailure(e) ? 'offline' : 'error')
-      setLastFailed({ ...base, menge })
+      rememberFailure({ ...base, menge }, e)
       setMatPending((p) => { const rest = { ...p }; delete rest[key]; return rest }) // reconcile to server truth
       return false
     }
@@ -925,11 +936,11 @@ export default function CaptureApp() {
         </div>
       </header>
       {skewLine}
-      {saveError && (
+      {failed && (
         <div className="form-warn cv-error" role="alert">
           <Icon id="warn" />
           <span className="form-warn-text">{saveError === 'offline' ? C.saveFailedOffline : C.saveFailed}</span>
-          {lastFailed && <button type="button" className="form-warn-act" disabled={busy} onClick={() => void retryLast()}>{C.retry}</button>}
+          <button type="button" className="form-warn-act" disabled={busy} onClick={() => void run(failed.action, failed)}>{C.retry}</button>
         </div>
       )}
       <div className="cv-layout">

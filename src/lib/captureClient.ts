@@ -45,8 +45,6 @@ export type CaptureAction =
     target: AttendanceTarget
     expected: AttendanceEntry | undefined
     vonIso?: string
-    /** A confirmed removal keeps its id and time through a lost response and retry. */
-    removal?: { id: string; at: string }
   }
   /** Undo the original change, including any role that caused this attendance entry. */
   | {
@@ -117,7 +115,7 @@ export function captureJournalRows(
     // two rows in the same millisecond must not share an id, or the server's idempotency skip
     // swallows the second one. ⚠️ A per-page counter kept one phone's rows apart but not two
     // posters' (each starts at 0 — post-mortem 23.09.2026), hence newId's random tail.
-    id: action.kind === 'setAttendance' && action.removal ? action.removal.id : newId('qr'),
+    id: newId('qr'),
     t: hhmm(new Date(nowIso)),
     at: nowIso,
     icon,
@@ -651,49 +649,63 @@ function attendanceUndo(
   return { kind: 'restoreAttendance', personId, entry, expected, opId, role }
 }
 
-/**
- * Apply the action to a fresh read. On a 409, recheck the operator's intent on the next read.
- *
- * `stale: true` when the action's `expected` entry no longer matches the fresh one (also on the
- * 409 re-read): nothing is written or logged, and the fresh blob comes back for the page to show.
- */
+/** Keep the exact attempted change while the phone is missing its reply. Reapplying
+ *  a role to a later workspace could recreate a deliberately removed entry. */
+export class UnconfirmedSave extends Error {
+  constructor(readonly write: {
+    opId: string; at: string; steps: CaptureAction[]; before: Workspace | null; after: Workspace
+  }, readonly cause: unknown) {
+    super('Missing capture save response')
+  }
+}
+
+/** Apply the action to a fresh read. On a 409, check the receipt and intent again.
+ *  A stale action returns the current workspace without making another write. */
 export async function saveAction(
-  token: string, incidentId: string, action: CaptureAction,
+  token: string, incidentId: string, action: CaptureAction, pending?: UnconfirmedSave['write'],
 ): Promise<{ workspace: Workspace; rev: number; stale?: boolean; undo?: AttendanceUndo }> {
-  const removal = action.kind === 'setAttendance' && action.target === 'remove' ? action.removal : undefined
-  const checkOp = action.kind === 'restoreAttendance' ? action.opId : removal?.id
-  const opId = removal?.id ?? newId('qr')
+  const checkOp = action.kind === 'restoreAttendance' ? action.opId : pending?.opId
+  const opId = pending?.opId ?? newId('qr')
   let attempt = 0
   for (;;) {
     const { workspace, workspace_rev, receipt } = await captureApi.workspace(token, incidentId, checkOp)
     const fresh = { workspace: workspace ?? {}, rev: workspace_rev }
-    if (receipt === 'superseded' || (action.kind === 'restoreAttendance' && receipt !== 'current')) {
+    if (pending && receipt !== 'missing') {
+      // Both statuses confirm the original commit. Only a current change is undoable.
+      // Log its own diff, never a later operator's changes from the fresh read.
+      const { steps, at, before, after } = pending
+      if (receipt) void logCaptureActions(token, incidentId, steps, at, before, after, opId)
+      if (receipt !== 'current') return { ...fresh, stale: true }
+      return { ...fresh, undo: attendanceUndo(steps, before, after, opId) }
+    }
+    if (action.kind === 'restoreAttendance' && receipt !== 'current') return { ...fresh, stale: true }
+    if (isStaleAction(workspace, action)) return { ...fresh, stale: true }
+    if (pending && action.kind === 'setMeta' && action.pick
+      && !jsonEqual(roleFields(workspace, action.patch), roleFields(pending.before, action.patch))) {
       return { ...fresh, stale: true }
     }
-    // The server committed this particular removal but the phone lost the reply.
-    // Recover the inverse without another PUT. The journal deduplicates by the same id.
-    if (removal && receipt === 'current' && action.kind === 'setAttendance' && action.expected) {
-      const { personId, expected: entry } = action
-      if ((workspace?.attendance as AttendanceState | undefined)?.[personId]) return { ...fresh, stale: true }
-      void logCaptureActions(token, incidentId, [action], removal.at, { attendance: { [personId]: entry } }, fresh.workspace)
-      return { ...fresh, undo: { kind: 'restoreAttendance', personId, entry, expected: undefined, opId } }
-    }
-    if (isStaleAction(workspace, action)) return { ...fresh, stale: true }
     // the deployment's clock, like every other «Jetzt» (docs/rapport.md › Times): a phone that
     // runs 7 min fast must not stamp a departure 7 min late. Typed times ride in the action.
-    const nowIso = removal?.at ?? serverNowIso()
+    const nowIso = pending?.at ?? serverNowIso()
     const steps = captureSteps(workspace, action)
     const next = steps.reduce<Workspace>((ws, step) => applyAction(ws, step, nowIso), workspace ?? {})
-    const changesAttendance = !jsonEqual(workspace?.attendance, next.attendance)
+    const changed = !jsonEqual(workspace ?? {}, next)
+    // A role can change without a new check-in. Its retry must still recognise the save.
+    const isPick = action.kind === 'setMeta' && !!action.pick
+    if (isPick && !changed) return fresh
+    const tracked = changed && (isPick || !jsonEqual(workspace?.attendance, next.attendance))
     try {
-      const saved = await captureApi.putWorkspace(token, incidentId, next, workspace_rev, changesAttendance ? opId : undefined)
+      const saved = await captureApi.putWorkspace(token, incidentId, next, workspace_rev, tracked ? opId : undefined)
       const ws = saved.workspace ?? next
       // a save that changed nothing (the tablet removed the person whose times this edits) has
       // nothing for the Verlauf to say
-      if (!jsonEqual(workspace ?? {}, next)) void logCaptureActions(token, incidentId, steps, nowIso, workspace, ws)
+      if (changed) void logCaptureActions(token, incidentId, steps, nowIso, workspace, ws, tracked ? opId : undefined)
       return { workspace: ws, rev: saved.workspace_rev, undo: attendanceUndo(steps, workspace, ws, opId) }
     } catch (e) {
       if (e instanceof CaptureError && e.status === 409 && attempt < 2) { attempt += 1; continue }
+      if (tracked && action.kind !== 'restoreAttendance' && (!(e instanceof CaptureError) || e.status >= 500)) {
+        throw new UnconfirmedSave({ opId, at: nowIso, steps, before: workspace, after: next }, e)
+      }
       throw e
     }
   }
@@ -709,7 +721,7 @@ export async function saveAction(
  */
 async function logCaptureActions(
   token: string, incidentId: string, steps: CaptureAction[],
-  nowIso: string, before: Workspace | null, after: Workspace,
+  nowIso: string, before: Workspace | null, after: Workspace, opId?: string,
 ): Promise<void> {
   const att = (ws: Workspace | null, id: string) =>
     ((ws as { attendance?: Record<string, AttendanceEntry> } | null)?.attendance ?? {})[id]
@@ -729,6 +741,8 @@ async function logCaptureActions(
       }
       rows.push(...captureJournalRows(action, nowIso, ctx))
     }
+    // Stable ids make a repeated receipt safe even for a pick with several rows.
+    if (opId) rows.forEach((row, i) => { row.id = i ? `${opId}-${i}` : opId })
     if (rows.length) await captureApi.appendJournal(token, incidentId, rows)
   } catch (e) {
     console.error('Verlaufszeile der Erfassung konnte nicht gespeichert werden:', rows.map((r) => r.text), e)

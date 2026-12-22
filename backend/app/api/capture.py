@@ -290,9 +290,8 @@ class CaptureWorkspaceOut(WorkspaceOut):
 
 async def _capture_receipt(db: AsyncSession, inc: Incident, op: str) -> _Receipt:
     """Check whether another save changed the same person or role after this operation."""
-    # The operation id is indexed per incident. A removal can commit between this
-    # request's workspace read and the receipt lookup. In that case the old base
-    # revision will get a 409 and the phone will read both again.
+    # A save can commit between loading the incident and either query. Bound both
+    # ends of the lookup by the revision of the workspace we actually return.
     saves = select(IncidentEvent).where(IncidentEvent.incident_id == inc.id, IncidentEvent.op_type == "workspace.save")
     saved = await db.scalar(saves.where(IncidentEvent.source == "capture", IncidentEvent.client_id == f"capture:{op}"))
     payload = saved.payload_json if saved else None
@@ -304,7 +303,9 @@ async def _capture_receipt(db: AsyncSession, inc: Incident, op: str) -> _Receipt
             saves.with_only_columns(IncidentEvent.payload_json).where(IncidentEvent.seq > saved.seq)
         )
         for row in later:
-            changes = (row or {}).get("attendanceChanges")
+            if not row or row.get("rev", 0) > inc.workspace_rev:
+                continue
+            changes = row.get("attendanceChanges")
             if isinstance(changes, list) and any(k in changes for k in keys):
                 return "superseded"
     return "current"

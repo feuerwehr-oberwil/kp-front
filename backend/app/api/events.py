@@ -87,8 +87,9 @@ EL_EVENT_PREFIXES = (
 #: scheduler every 10 min (app/observations, id `wx:<incident>:<observed_at>`). A device still
 #: running the previous build emits its own `weather.observe` per reading — up to five copies of
 #: one reading in the Übung of 23.09.2026. Acknowledged and dropped here, so a mixed-version day
-#: carries one reading per observation: the server's.
-SERVER_OBSERVED_OPS = frozenset({"weather.observe"})
+#: carries one reading per observation: the server's. Similarly only a committed workspace
+#: write can record a revision and invalidate the poster's attendance undo.
+SERVER_OBSERVED_OPS = frozenset({"weather.observe", "workspace.save"})
 
 
 def _el_event_ok(op_type: str) -> bool:
