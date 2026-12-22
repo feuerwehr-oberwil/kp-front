@@ -134,6 +134,11 @@ export const arrowEdgePadPx = (strokeWidth = 5) => arrowTipLeadPx(strokeWidth) +
 export const DEFAULT_OBJECT_ROUTING: LineRoutingMode = 'direct'
 /** A line end docked onto object `id`, routed the default way (`DEFAULT_OBJECT_ROUTING`). */
 export const objectAttachment = (id: string): LineAttachment => ({ target: { kind: 'object', id }, routing: DEFAULT_OBJECT_ROUTING })
+/** A line end docked onto the live GPS vehicle `id` standing at `at`, the follow guard armed there –
+ *  what the magnet makes of a live marker (`candidateAttachment`), for a coupling no finger made. */
+const vehicleAttachment = (id: string, at: LngLat): LineAttachment => ({
+  target: { kind: 'object', id, live: true }, routing: DEFAULT_OBJECT_ROUTING, gps: { state: 'guarded', confirmedAt: at, lastSafe: at },
+})
 
 export const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a[1])
 
@@ -627,6 +632,20 @@ export function detachDrawings(drawings: readonly Drawing[], release: Release<Dr
 /** The Plan's `detachDrawings`: one `board.edit` patch per ink line, both ends in it. */
 export function detachAnnos(annos: readonly BoardAnno[], release: Release<BoardAnno, BoardPoint>): Map<string, AnnoDetachPatch> {
   return new Map(detachLines(annos, (a) => a.pts, release).map(({ line, points, freed }) => [line.id, { pts: points, ...freed }]))
+}
+
+/**
+ * The Leitungen on the placed symbol `fromId`, docked onto the live GPS vehicle that takes its place
+ * at `at` (useMapActions · holdGpsInstead): one `draw.edit` patch per line, both ends in it. The
+ * twin of `detachDrawings` – every end it would let go of gets the vehicle instead.
+ */
+export function redockOntoVehicle(drawings: readonly Drawing[], fromId: string, vehicleId: string, at: LngLat): Map<string, Partial<Drawing>> {
+  const onSymbol = detachDrawings(drawings, (_, __, a) => (a.target.kind === 'object' && a.target.id === fromId ? at : null))
+  return new Map([...onSymbol].map(([id, patch]) => [id, {
+    coords: patch.coords,
+    ...('startAttachment' in patch ? { startAttachment: vehicleAttachment(vehicleId, at) } : {}),
+    ...('endAttachment' in patch ? { endAttachment: vehicleAttachment(vehicleId, at) } : {}),
+  }]))
 }
 
 /** A line with its `detachDrawings` / `detachAnnos` patch applied — the same object when it has none. */
