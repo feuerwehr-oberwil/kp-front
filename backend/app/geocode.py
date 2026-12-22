@@ -49,6 +49,12 @@ class GeoHit:
     lng: float
 
 
+@dataclass(frozen=True)
+class ReverseHit(GeoHit):
+    #: the registered addresses around the asked point, each with its own point, nearest first
+    nearby: tuple[GeoHit, ...] = ()
+
+
 # Cache the resolved bias briefly so every keystroke in the intake autocomplete doesn't
 # re-query the DeploymentConfig singleton. Short TTL → an admin config edit takes effect
 # within a minute without a restart.
@@ -288,9 +294,10 @@ def _label_from_gwr(attrs: dict) -> str | None:
     return label or None
 
 
-async def reverse(lat: float, lng: float) -> GeoHit | None:
-    """Nearest registered address to a WGS84 point (its label; the point echoed), or None.
-    Degrades silently."""
+async def reverse(lat: float, lng: float) -> ReverseHit | None:
+    """Nearest registered address to a WGS84 point (its label; the point echoed), or None; `nearby`
+    names the addresses around it with their OWN points, nearest first – at a shared wall the
+    nearest one can be the neighbour's, and only the caller knows the house. Degrades silently."""
     if not _GEOCODER_OK:
         logger.warning("Geocoder URL is not a valid https endpoint; skipping reverse geocode")
         return None
@@ -311,7 +318,8 @@ async def reverse(lat: float, lng: float) -> GeoHit | None:
         # 10a at 22 m before 8 at 18 m): ask for their points and take the nearest
         "returnGeometry": "true",
         "lang": "de",
-        "limit": "10",
+        # …out of all of them: in a row of houses more than ten lie within the tolerance
+        "limit": "50",
     }
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
@@ -321,24 +329,37 @@ async def reverse(lat: float, lng: float) -> GeoHit | None:
     except (httpx.HTTPError, ValueError) as e:
         logger.warning("Reverse geocode failed for %s,%s: %s", lat, lng, e)
         return None
-    best: tuple[float, str] | None = None
+    found: list[tuple[float, str, tuple[float, float] | None]] = []
     for feat in results:
         label = _label_from_gwr(feat.get("attributes", {}) or feat.get("properties", {}) or {})
-        if not label:
-            continue
-        d2 = _sq_dist_m(feat.get("geometry"), lat, lng)
-        if best is None or d2 < best[0]:
-            best = (d2, label)
-    return GeoHit(label=best[1], lat=lat, lng=lng) if best else None
+        if label:
+            point = _geojson_point(feat.get("geometry"))
+            found.append((_sq_dist_m(point, lat, lng), label, point))
+    if not found:
+        return None
+    found.sort(key=lambda f: f[0])
+    nearby = tuple(GeoHit(label=label, lat=p[1], lng=p[0]) for _d2, label, p in found[:REVERSE_NEARBY] if p)
+    return ReverseHit(label=found[0][1], lat=lat, lng=lng, nearby=nearby)
 
 
-def _sq_dist_m(geometry: object, lat: float, lng: float) -> float:
-    """Squared ground distance (m²) from a GeoJSON point to (lat, lng); no point → infinitely far."""
+#: How many addresses around the point `reverse` names. More than the few houses that touch.
+REVERSE_NEARBY = 10
+
+
+def _geojson_point(geometry: object) -> tuple[float, float] | None:
+    """(lng, lat) of a GeoJSON point, or None."""
     coords = geometry.get("coordinates") if isinstance(geometry, dict) and geometry.get("type") == "Point" else None
     if not (isinstance(coords, list) and len(coords) >= 2 and all(isinstance(c, int | float) for c in coords[:2])):
+        return None
+    return coords[0], coords[1]
+
+
+def _sq_dist_m(point: tuple[float, float] | None, lat: float, lng: float) -> float:
+    """Squared ground distance (m²) from (lng, lat) to (lat, lng); no point → infinitely far."""
+    if point is None:
         return math.inf
-    dx = (coords[0] - lng) * 111_320 * math.cos(math.radians(lat))
-    dy = (coords[1] - lat) * 110_540
+    dx = (point[0] - lng) * 111_320 * math.cos(math.radians(lat))
+    dy = (point[1] - lat) * 110_540
     return dx * dx + dy * dy
 
 

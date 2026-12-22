@@ -34,6 +34,8 @@ import { objectPicklistSub, sortObjects, splitAddress } from '../../lib/karte/pl
 import { useOnline } from '../../lib/useOnline'
 import { clearDraft, keepDraft, readDraft } from '../../lib/draftKeep'
 import { markNew } from '../../lib/alarmUpdate'
+import { addressOn } from '../../lib/mapPickAddress'
+import type { LngLat } from '../../types'
 import { Button } from '../Button'
 import { MeldungSpans } from '../Meldeleiste'
 import { defuseAutofill, typingFieldProps } from '../../lib/typingField'
@@ -370,15 +372,19 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   }
 
   // a coordinate from the map picker → set it and reverse-geocode the address (so a
-  // map-click fills the nearest registered address, not just bare coords)
-  const applyPicked = (c: [number, number]) => {
+  // map-click fills the nearest registered address, not just bare coords). On a `building` the
+  // picker highlighted only that building's own address counts: the neighbour's is a wrong one.
+  const applyPicked = (c: [number, number], building: LngLat[] | null = null) => {
     const seq = newPlace()
     setLookupAddress(null); setCoord(c); setPlacedPin(true); setGuessedPin(false); setMapOpen(false); closeMenu()
     // ⚠️ Fills a BLANK address only — the same rule the Rapport uses for the Kroki-seeded
     // Einsatzleiter. A nudge of the map pin used to overwrite an address somebody had just
     // typed by hand, and a typed address is a statement; a reverse-geocode is a guess.
     geocodeReverse(c[1], c[0])
-      .then((hit) => { if (hit?.label && seq === placeSeq.current) setAddress((a) => (a.trim() ? a : hit.label)) })
+      .then((hit) => {
+        const label = building ? addressOn(building, hit) : hit?.label
+        if (label && seq === placeSeq.current) setAddress((a) => (a.trim() ? a : label))
+      })
       .catch(() => {})
   }
 

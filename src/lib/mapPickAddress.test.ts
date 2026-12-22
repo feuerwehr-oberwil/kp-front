@@ -4,10 +4,32 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LngLat } from '../types'
-import { PICK_LOOKUP_MS, pickKey, pickLine, usePickAddress } from './mapPickAddress'
+import { addressOn, PICK_LOOKUP_MS, pickKey, pickLine, usePickAddress } from './mapPickAddress'
 
 const a: LngLat = [7.56, 47.5]
 const b: LngLat = [7.57, 47.51]
+/** a house round a point, `w` degrees wide (0.0001° is about 7.5 m) */
+const house = ([lng, lat]: LngLat, w = 0.0001): LngLat[] =>
+  [[lng - w, lat - w], [lng + w, lat - w], [lng + w, lat + w], [lng - w, lat + w]]
+/** the reverse geocoder's answer: addresses with their own points, nearest first */
+const answer = (...nearby: [string, LngLat][]) =>
+  ({ label: nearby[0][0], lat: 0, lng: 0, nearby: nearby.map(([label, [lng, lat]]) => ({ label, lng, lat })) })
+
+describe('addressOn', () => {
+  // two houses share the wall at 7.5601; the pin stands just left of it, the neighbour's address
+  // point is the nearer one
+  const left = house(a), right = house([7.5602, 47.5])
+  it('names the highlighted house, not the neighbour behind the shared wall', () => {
+    const hit = answer(['Hauptstrasse 3', [7.56012, 47.5]], ['Hauptstrasse 1', [7.55995, 47.5]])
+    expect(addressOn(left, hit)).toBe('Hauptstrasse 1')
+    expect(addressOn(right, hit)).toBe('Hauptstrasse 3')
+  })
+  it('takes a point on the wall, and none when the house has no address', () => {
+    expect(addressOn(left, answer(['Hauptstrasse 1', [7.56, 47.499898]]))).toBe('Hauptstrasse 1') // 0.2 m outside
+    expect(addressOn(left, answer(['Hauptstrasse 3', [7.56012, 47.5]]))).toBeNull()
+    expect(addressOn(left, null)).toBeNull()
+  })
+})
 
 describe('pickLine', () => {
   it('says «looking» while the map moves or until THIS centre is answered', () => {
@@ -27,8 +49,8 @@ describe('usePickAddress', () => {
   const flush = () => act(async () => { await vi.advanceTimersByTimeAsync(PICK_LOOKUP_MS) })
 
   it('asks once for the centre the map rested on, not for every centre on the way', async () => {
-    const lookup = vi.fn(async () => ({ label: 'Schlossgasse 9' }))
-    const h = renderHook(({ at }) => usePickAddress(at, true, lookup), { initialProps: { at: a as LngLat | null } })
+    const lookup = vi.fn(async () => answer(['Schlossgasse 9', b]))
+    const h = renderHook(({ at }) => usePickAddress(at, at && house(at), true, lookup), { initialProps: { at: a as LngLat | null } })
     h.rerender({ at: null }) // moving again before the delay ran out
     h.rerender({ at: b })
     await flush()
@@ -39,11 +61,11 @@ describe('usePickAddress', () => {
 
   it('a failed lookup shows the coordinates; offline asks nothing', async () => {
     const failing = vi.fn(async () => { throw new Error('502') })
-    const h = renderHook(() => usePickAddress(a, true, failing))
+    const h = renderHook(() => usePickAddress(a, house(a), true, failing))
     await flush()
     expect(h.result.current).toEqual({ kind: 'coords', text: '47.50000, 7.56000' })
-    const offline = vi.fn(async () => ({ label: 'x' }))
-    const o = renderHook(() => usePickAddress(a, false, offline))
+    const offline = vi.fn(async () => answer(['x', a]))
+    const o = renderHook(() => usePickAddress(a, house(a), false, offline))
     await flush()
     expect(offline).not.toHaveBeenCalled()
     expect(o.result.current.kind).toBe('coords')

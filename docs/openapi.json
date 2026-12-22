@@ -7873,7 +7873,7 @@
           "geocode"
         ],
         "summary": "Geocode Reverse",
-        "description": "Nearest registered address to a map-clicked point; null on no match/failure.",
+        "description": "Nearest registered address to a map-clicked point, and those around it (`nearby`), each with\nits own point; null on no match/failure.",
         "operationId": "geocode_reverse_api_geocode_reverse_get",
         "parameters": [
           {
@@ -7923,7 +7923,7 @@
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/GeoHit"
+                      "$ref": "#/components/schemas/ReverseHit"
                     },
                     {
                       "type": "null"
@@ -26829,6 +26829,38 @@
         },
         "type": "object",
         "title": "RetryIn"
+      },
+      "ReverseHit": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lng": {
+            "type": "number",
+            "title": "Lng"
+          },
+          "nearby": {
+            "items": {
+              "$ref": "#/components/schemas/GeoHit"
+            },
+            "type": "array",
+            "title": "Nearby",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "lat",
+          "lng"
+        ],
+        "title": "ReverseHit",
+        "description": "The nearest address, at the asked point, and the addresses around with their own points."
       },
       "RosterConfig": {
         "properties": {

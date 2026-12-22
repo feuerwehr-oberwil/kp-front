@@ -8,6 +8,8 @@ export type GeoHit = Out<'GeoHit'>
 export const geocodeSearch = (q: string, limit = 6) =>
   apiGet<GeoHit[]>(`/api/geocode/search?q=${encodeURIComponent(q)}&limit=${limit}`)
 
-/** Reverse geocode a map-clicked WGS84 point → nearest registered address (or null). */
+export type ReverseHit = Out<'ReverseHit'>
+/** Reverse geocode a map-clicked WGS84 point → nearest registered address (or null), and the ones
+ *  around it with their own points (`nearby`; lib/mapPickAddress · addressOn). */
 export const geocodeReverse = (lat: number, lng: number) =>
-  apiGet<GeoHit | null>(`/api/geocode/reverse?lat=${lat}&lng=${lng}`)
+  apiGet<ReverseHit | null>(`/api/geocode/reverse?lat=${lat}&lng=${lng}`)

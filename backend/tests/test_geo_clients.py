@@ -183,6 +183,9 @@ async def test_reverse_takes_the_nearest_address_not_the_first_answered(patch_ht
     assert hit is not None
     assert hit.label == "Hier 1"
     assert (hit.lat, hit.lng) == (lat, lng)
+    # …and the ones around it with their own points: at a shared wall the caller, who knows the
+    # house, picks from these
+    assert [(h.label, h.lng) for h in hit.nearby] == [("Hier 1", lng + 0.00005), ("Nachbar 3", lng + 0.0003)]
     assert seen["returnGeometry"] == "true"
 
 

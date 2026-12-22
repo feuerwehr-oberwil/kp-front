@@ -999,6 +999,12 @@ class GeoHit(BaseModel):
     lng: float
 
 
+class ReverseHit(GeoHit):
+    """The nearest address, at the asked point, and the addresses around with their own points."""
+
+    nearby: list[GeoHit] = []
+
+
 # --- Objects + reference data -------------------------------------------------------
 class ObjectIn(BaseModel):
     name: str

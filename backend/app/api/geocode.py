@@ -9,7 +9,7 @@ from fastapi import APIRouter, Query
 
 from ..auth.dependencies import CurrentUser
 from ..geocode import reverse, search
-from ..schemas import GeoHit
+from ..schemas import GeoHit, ReverseHit
 
 router = APIRouter(prefix="/geocode", tags=["geocode"])
 
@@ -24,12 +24,16 @@ async def geocode_search(
     return [GeoHit(label=h.label, lat=h.lat, lng=h.lng) for h in hits]
 
 
-@router.get("/reverse", response_model=GeoHit | None)
+@router.get("/reverse", response_model=ReverseHit | None)
 async def geocode_reverse(
     _user: CurrentUser,
     lat: float = Query(ge=-90, le=90),
     lng: float = Query(ge=-180, le=180),
-) -> GeoHit | None:
-    """Nearest registered address to a map-clicked point; null on no match/failure."""
+) -> ReverseHit | None:
+    """Nearest registered address to a map-clicked point, and those around it (`nearby`), each with
+    its own point; null on no match/failure."""
     hit = await reverse(lat, lng)
-    return GeoHit(label=hit.label, lat=hit.lat, lng=hit.lng) if hit else None
+    if hit is None:
+        return None
+    nearby = [GeoHit(label=h.label, lat=h.lat, lng=h.lng) for h in hit.nearby]
+    return ReverseHit(label=hit.label, lat=hit.lat, lng=hit.lng, nearby=nearby)

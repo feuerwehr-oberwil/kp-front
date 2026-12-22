@@ -2392,7 +2392,8 @@ export interface paths {
         };
         /**
          * Geocode Reverse
-         * @description Nearest registered address to a map-clicked point; null on no match/failure.
+         * @description Nearest registered address to a map-clicked point, and those around it (`nearby`), each with
+         *     its own point; null on no match/failure.
          */
         get: operations["geocode_reverse_api_geocode_reverse_get"];
         put?: never;
@@ -8403,6 +8404,23 @@ export interface components {
             /** Incidentid */
             incidentId?: string | null;
         };
+        /**
+         * ReverseHit
+         * @description The nearest address, at the asked point, and the addresses around with their own points.
+         */
+        ReverseHit: {
+            /** Label */
+            label: string;
+            /** Lat */
+            lat: number;
+            /** Lng */
+            lng: number;
+            /**
+             * Nearby
+             * @default []
+             */
+            nearby?: components["schemas"]["GeoHit"][];
+        };
         /** RosterConfig */
         RosterConfig: {
             /** Source */
@@ -13373,7 +13391,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GeoHit"] | null;
+                    "application/json": components["schemas"]["ReverseHit"] | null;
                 };
             };
             /** @description Validation Error */
