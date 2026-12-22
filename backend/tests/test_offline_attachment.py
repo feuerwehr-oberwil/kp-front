@@ -279,10 +279,24 @@ async def test_a_target_that_no_longer_matches_is_refused_with_the_current_match
         assert refused.status_code == 409, refused.text
         detail = refused.json()["detail"]
         assert (detail["code"], [m["id"] for m in detail["matches"]]) == ("stale_match", [str(running.id)])
-    assert (await _file(client, uuid.uuid4(), body, JPEG)).status_code == 404
+    missing = await _file(client, uuid.uuid4(), body, JPEG)
+    assert missing.status_code == 409
+    assert missing.json()["detail"]["code"] == "stale_match"
 
     assert rendered == [], "refused before the PDF is rendered"
     assert await _stored(db_session, isolated_storage) == (0, 0)
+
+
+async def test_retry_after_the_kp_deletes_the_exercise_returns_the_choice(client, editor, db_session):
+    await _login(client, editor)
+    target = await _alarm(db_session, is_exercise=True, exercise_since_creation=True)
+    body = _original(editor, source={"is_exercise": True})
+    assert (await _file(client, target.id, body, JPEG)).status_code == 201
+    assert (await client.delete(f"/api/incidents/{target.id}")).status_code == 204
+    retry = await _file(client, target.id, body, JPEG)
+    assert retry.status_code == 409, retry.text
+    assert retry.json()["detail"]["code"] == "stale_match"
+    assert retry.json()["detail"]["matches"] == []
 
 
 async def test_an_address_without_a_coordinate_is_geocoded_like_a_publish(client, editor, db_session, monkeypatch):
@@ -359,6 +373,7 @@ async def test_a_published_einsatz_is_never_filed(client, editor, db_session, re
         ("closed", (409, "stale_match"), (0, 0)),
         ("published", (409, "offline_published"), (0, 0)),
         ("filed", (201, None), (2, 2)),  # the twin's Beilage stands, this request's files are given back
+        ("filed_before_failure", (201, None), (2, 2)),
     ],
 )
 async def test_what_commits_during_the_render_decides(
@@ -380,11 +395,13 @@ async def test_what_commits_during_the_render_decides(
     async def filed() -> None:
         assert (await _file(client, target.id, body, JPEG)).status_code == 201
 
-    gap = [{"closed": closed, "published": published, "filed": filed}[meanwhile]]
+    gap = [{"closed": closed, "published": published, "filed": filed, "filed_before_failure": filed}[meanwhile]]
 
     def render(payload: dict, files: list[bytes]) -> bytes:
         if gap:
             anyio.from_thread.run(gap.pop())
+            if meanwhile == "filed_before_failure":
+                raise ValueError("PDF failed after the other request committed")
         return PDF
 
     monkeypatch.setattr(offline_pdf, "render_offline_pdf", render)
@@ -446,7 +463,9 @@ async def test_size_caps(client, editor, db_session, monkeypatch, isolated_stora
     # the files alone are over the cap of a stored file – and the ZIP is, once the JSON joins them
     for cap in (len(JPEG) - 1, len(JPEG)):
         monkeypatch.setattr(media_mod, "MAX_UPLOAD_BYTES", cap)
-        assert (await _file(client, target.id, body, JPEG)).status_code == 413
+        rejected = await _file(client, target.id, body, JPEG)
+        assert rejected.status_code == 413
+        assert rejected.json()["detail"]["code"] == "offline_not_filed"
 
     assert await _stored(db_session, isolated_storage) == (2, 2), "only the busy Tafel's Beilage"
 
@@ -475,7 +494,13 @@ async def test_a_failed_pdf_files_nothing(client, editor, db_session, monkeypatc
     monkeypatch.setattr(offline_pdf, "render_offline_pdf", broken)
     failed = await _file(client, target.id, body, JPEG)
 
-    assert (failed.status_code, failed.json()["detail"]) == (500, "Beilage-PDF konnte nicht erstellt werden.")
+    assert failed.status_code == 500
+    assert failed.json()["detail"] == {
+        "code": "offline_not_filed",
+        "message": "Beilage-PDF konnte nicht erstellt werden.",
+        "source_id": body["source"]["id"],
+        "incident_id": str(target.id),
+    }
     assert await _stored(db_session, isolated_storage) == (0, 0)
     assert await _beilagen(client, target.id) == []
 

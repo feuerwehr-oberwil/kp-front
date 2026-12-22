@@ -8,6 +8,7 @@
 // the outboxes hold it until a separate publish or «Original als Beilage sichern».
 // An unanswered attachment stays pinned to one target. Only a matching receipt may retire it.
 // A stale target returns the current matches and restores the original for editing.
+// A second tab can hold an older list in memory. Check the shared receipt before publishing.
 import { appConfig } from '../../config/appConfig'
 import { ApiError, apiPost, isUnverifiable, setCreateQueue } from '../api'
 import { commitSnapshot, idbGet, idbUpdate } from '../idb'
@@ -130,6 +131,15 @@ async function publish(receipt: Receipt, reviewed?: readonly string[]): Promise<
   const author = owner
   if (!author || receipt.meta.created_by !== author) return 'refused'
   const id = receipt.meta.id
+  const stored = await idbGet<unknown>(key(author))
+  if (owner !== author || !isReceiptList(stored)) return 'refused'
+  const current = stored.find(r => r.meta.id === id)
+  if (!current || current.meta.created_by !== author) return 'refused'
+  const review = current.review
+  if (review && (review.attachingTo || !reviewed || review.matches.some(m => !reviewed.includes(m.id)))) {
+    setReceipts(receipts.map(r => r.meta.id === id ? current : r))
+    return review.attachingTo ? 'refused' : 'held'
+  }
   try {
     await apiPost<IncidentFull>('/api/incidents', receipt.body, {
       'X-Create-Owner': author,
@@ -149,13 +159,21 @@ async function publish(receipt: Receipt, reviewed?: readonly string[]): Promise<
     const matches = err instanceof ApiError && err.status === 409 && err.code === POSSIBLE_DUPLICATE_CODE
       ? duplicateMatches(err.data?.matches) : null
     if (matches?.length) {
-      const withMatches = (rows: Receipt[]) => rows.map(r => r.meta.id === id ? { ...r, review: { matches } } : r)
-      // Kept with the receipt so a restart shows the question again without asking the server.
-      // A failed write only costs that: the next reconnect asks again.
-      await idbUpdate<Receipt[]>(key(author), rows => rows ? withMatches(rows) : null)
+      // A late 409 must not unlock a Beilage upload in another tab. Keep the same
+      // destination in memory as in the shared receipt, including after a restart.
+      let next: Receipt = { ...receipt, review: { matches } }
+      await idbUpdate<Receipt[]>(key(author), rows => {
+        const existing = rows?.find(r => r.meta.id === id)
+        if (!existing) return
+        if (existing.review?.attachingTo) {
+          next = existing
+          return
+        }
+        return rows?.map(r => r === existing ? next : r)
+      })
       if (owner !== author) return 'refused'
       errors.delete(id)
-      setReceipts(withMatches(receipts))
+      setReceipts(receipts.map(r => r.meta.id === id ? next : r))
       return 'held'
     }
     if (isUnverifiable(err)) return 'unreached'
