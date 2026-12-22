@@ -106,6 +106,26 @@ describe('the mini sheets', () => {
     expect(editTrupp).toHaveBeenCalledWith('tr1', expect.objectContaining({ lineNo: 3 }))
   })
 
+  it('writes only its own fields after that question, and takes only the Leitung it asked about', async () => {
+    render(<Overlays />)
+    const editTrupp = vi.fn(), unlinkTruppLine = vi.fn()
+    const plain: Trupp = { ...withFacts(), kind: 'einfach' }, other: Trupp = { ...aktivTrupp(), id: 'tr2', name: 'Other Olga', lineNo: 3 }
+    const props = propsFor({ trupps: [plain, other], editTrupp, unlinkTruppLine, leitungOptions: () => [{ no: 3, onPlan: false, takenBy: 'Other Olga' }] })
+    const view = render(<AtemschutzView {...props} />)
+    fireEvent.click(screen.getAllByRole('button', { name: /^Löschen/ })[0])
+    const sheet = screen.getByRole('dialog', { name: new RegExp(`^${az.editFieldLabels.auftrag}`) })
+    fireEvent.click(within(sheet).getByRole('button', { name: new RegExp(`^${fillTemplate(az.lineChip, { n: 3 })}`) }))
+    fireEvent.click(within(sheet).getByRole('button', { name: az.save }))
+    const ask = await screen.findByRole('alertdialog')
+    // meanwhile, on another device: this crew went under PA, and the other one moved to Leitung 4
+    view.rerender(<AtemschutzView {...props} trupps={[withFacts(), { ...other, lineNo: 4 }]} />)
+    fireEvent.click(within(ask).getByRole('button', { name: fillTemplate(az.lineTakeConfirm, { n: '3', to: 'Steiner' }) }))
+    await waitFor(() => expect(editTrupp).toHaveBeenCalledTimes(1))
+    expect(editTrupp.mock.calls[0][1]).toMatchObject({ lineNo: 3 })
+    expect(editTrupp.mock.calls[0][1].kind).toBeUndefined() // absent = unter Atemschutz: the watch stays on
+    expect(unlinkTruppLine).not.toHaveBeenCalled()
+  })
+
   /* ③ — the opened PHONE card's facts are chips (TruppCard · facts): each a door, the ⋯ last, the
    * missing Auftrag a dashed «+ Auftrag», and nothing for a missing Leitung. The crew is no chip
    * since 05.11.2026 (owner pick A3): its own line under the name, still the Trupp sheet's door. */

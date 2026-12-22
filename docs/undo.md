@@ -51,8 +51,23 @@ a toast beside it only doubled the ↶ (docs/ui-conventions.md › «The toast r
   bin, a Beilage, a Mittel line, a Trupp, a Zeitplan shift or band, an Anwesenheits-Block. Outside
   the timeline a removal keeps its confirm-with-undo toast with its own inverse, because it is the
   only way back: a cleared transcript section and a retracted Verlauf row (append-only patches),
-  the Rapport poster's Beilage, Partnerorganisation and a count taken to 0 (the poster has no ↶),
-  an Objektbesuch's photo and proposal.
+  the Rapport poster's Beilage, Partnerorganisation and a count taken to 0, an Objektbesuch's
+  photo and proposal.
+- The poster keeps **one attendance undo per open incident**. Removing a person first asks for
+  confirmation because it removes every block and remark. The inverse restores the previous
+  entry, including its source. If a role pick added attendance or a remark, undo restores the
+  role and that person's previous entry together. Other report fields stay untouched.
+  Every direct change and undo checks the entry the operator saw against the latest server
+  copy, including on a 409 retry. Undo also checks the operation id. Each workspace save
+  records the changed person ids and role keys in its existing audit event. A later edit
+  to those keys invalidates the inverse, even if a replacement has identical values.
+  The receipt describes the revision returned to the poster. If a reply is lost, the open
+  page keeps the attempted attendance or role change through unrelated saves. Retry recovers
+  the inverse of a confirmed change without repeating the write. A subsequent edit to those
+  keys refreshes the page's data and warns the operator without restoring old attendance.
+  If the role write never landed, a retry also stops when it would check a removed person
+  back in. If an older server omits a requested receipt, the open page keeps the pending
+  change and its inverse for another attempt.
 - The ConfirmCard stays where nothing brings it back: Einsatz löschen, Link widerrufen, Besuch
   verwerfen, the Atemschutz Notfall, the Abschluss checks, admin (peacetime) — and the Passung
   of a STATION sheet, which saves to the station (`GeorefQuality · undoable`) – its reset and one

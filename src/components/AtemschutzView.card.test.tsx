@@ -826,6 +826,20 @@ describe('a low first Druck right after «Im Einsatz»', () => {
     await waitFor(() => expect(recordPressure).toHaveBeenCalledWith('tr1', 180, { as: 'entry' }))
   })
 
+  it('records nothing on a run that began while it asked', async () => {
+    render(<Overlays />)
+    const recordPressure = vi.fn()
+    const crew = { ...justIn(), name: 'Vogt Vera' }
+    const props = propsFor({ trupps: [crew], recordPressure })
+    const view = render(<AtemschutzView {...props} />)
+    tapDruck(180)
+    const dialog = await screen.findByRole('alertdialog')
+    view.rerender(<AtemschutzView {...props} trupps={[{ ...crew, entryTime: iso(1_000) }]} />)
+    fireEvent.click(within(dialog).getByRole('button', { name: az.earlyLowAsReading }))
+    expect(await screen.findByText(fillTemplate(az.wentInMeanwhile, { name: crew.name }))).toBeTruthy()
+    expect(recordPressure).not.toHaveBeenCalled()
+  })
+
   it('asks nothing at or above the minimum – 280 replaces silently, as before', () => {
     render(<Overlays />)
     const recordPressure = vi.fn()

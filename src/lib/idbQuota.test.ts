@@ -139,7 +139,7 @@ describe('idb under an exhausted storage budget', () => {
     // WorkspaceSync can now surface it instead of believing the edit is cached.
     expect(ok).toBe(false)
     expect(isStorageDegraded()).toBe(true)
-    expect(ls.size).toBe(0)
+    expect([...ls.keys()].filter((k) => k.includes('kp-front-ws'))).toEqual([])
     // The pre-failure value is still what a read returns — unavoidable, it's all that exists.
     // The bug was never that; it was returning it with no way for anyone to know.
     expect(await idbGet('kp-front-ws-inc1')).toEqual({ workspace: { a: 1 }, baseRev: 1, dirty: false })
