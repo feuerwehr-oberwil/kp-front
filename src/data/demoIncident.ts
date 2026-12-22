@@ -23,6 +23,7 @@ export const incident: Incident = {
   title: '',
   address: '',
   center: CENTER,
+  located: false, // only ever the fallback centre (IncidentWorkspace · incidentView)
   startedAt: '14:23',
   durationSec: 47 * 60 + 12,
   offline: true,

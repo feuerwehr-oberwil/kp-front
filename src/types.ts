@@ -782,7 +782,11 @@ export interface Incident {
   type: string
   title: string
   address: string
+  /** the incident's own coordinate, or a fallback (the station's default view) when it has none */
   center: LngLat
+  /** `center` is the incident's own coordinate – false while it has no pin (none yet, or
+   *  «Adresse nicht eindeutig» took the guess back): nothing may then mark it as the Einsatzort */
+  located: boolean
   startedAt: string
   durationSec: number
   offline: boolean

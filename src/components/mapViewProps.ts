@@ -84,7 +84,8 @@ export interface MapViewBaseProps {
    *  of the map's own 21 (the Einsatz: precise placement) — lib/mapView · mapMaxZoom */
   zoomCapAtBase?: boolean
   /** the quiet Einsatzort ring at `initialCenter` — off where the centre is no incident's place
-   *  («Karte & Objekte»: just where the station view opens) */
+   *  («Karte & Objekte»: just where the station view opens; an Einsatz without a pin: the
+   *  fallback centre, Incident · located) */
   showOrigin?: boolean
   /** steps when the map must render with none of its own props changed (workspace/MapStage ·
    *  FreezableMapView): the floating chrome moved – the label pass walls its labels off it – or the
