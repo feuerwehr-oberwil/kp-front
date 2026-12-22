@@ -131,9 +131,6 @@ export const crewRow = (t: Pick<Trupp, 'name' | 'members' | 'lastPressureBar' | 
 export const hasEntryPressure = (t: { kind?: Trupp['kind'] }, bar: number | undefined): boolean =>
   isAtemschutzTrupp(t) && typeof bar === 'number' && bar > 0
 
-/** a Trupp that is already out keeps whatever it recorded — the takeover only touches the live ones */
-export const isOutTrupp = (t: Trupp) => t.status === 'raus' || !!t.exitTime
-
 /**
  * The undo plumbing the families share, plus the one plain writer (`updateTrupp`). Built once per
  * render by useTruppActions and handed to every family, so `recorded` is ONE memory across them.

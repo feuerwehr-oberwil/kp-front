@@ -455,10 +455,7 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
         if why is None:
             continue
         archived += 1
-        inc.is_archived = True
-        if inc.closed_at is None:
-            inc.closed_at = now
-        inc.last_closed_at = now
+        inc.close(now)
         await audit.append_event(
             db,
             incident_id=inc.id,

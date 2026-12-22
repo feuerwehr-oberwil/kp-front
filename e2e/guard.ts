@@ -90,8 +90,8 @@ function kindAndMessage(body: string): string {
   } catch { return '' }
 }
 
-/** Start collecting every client error `context` reports. */
-function guardClientErrors(context: BrowserContext, device: string, sink: ClientErrorSink) {
+/** Register a device with the test's sink before opening any pages, including custom visual contexts. */
+export function guardClientErrors(context: BrowserContext, device: string, sink: ClientErrorSink) {
   // this device's basemap tile requests (start, and end if one was ever reported — a cancelled
   // one often never is), and its other requests that failed for another reason than a cancel
   const tiles = new Map<Request, { start: number; end?: number }>()

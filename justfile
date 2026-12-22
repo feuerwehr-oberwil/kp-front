@@ -322,19 +322,37 @@ ci-backend:
     @just _on-test-db ci-backend-checks
 
 # (CI's «Backend» job, against its Postgres service; `ci-backend` gives it a throwaway database
-# here. pip-audit blocks on high/critical advisories – an exception is a narrow `--ignore-vuln ID`
-# with its expiry. The license audit runs from the repo root; the script cd's into backend/.
+# here. pip-audit blocks on every advisory except the one below until it expires.
+# The license audit runs from the repo root; the script cd's into backend/.
 # `-n 4` (pytest-xdist): each worker gets its own database (kpfront_test_gw0 …, tests/conftest.py)
 # and builds the schema once; `-n` is not in addopts, so a plain `uv run pytest` stays serial.
 # `--durations` keeps the slowest tests in sight – one slow test holds up a whole worker.)
 # Backend checks against the database in DATABASE_URL: ruff, mypy, audits, migration drift, pytest.
 [group('Quality')]
-ci-backend-checks: ci-backend-static _schema
-    # GHSA-rr9w-vmjp-9cg9 (Pillow, medium, no fixed version on 2026-12-22): ImageMath divide/modulo can
-    # crash the process; nothing here or in a dependency calls ImageMath. Lapses on 2027-02-01.
-    cd backend && uv run --with pip-audit pip-audit $([ "$(date +%Y%m%d)" -lt 20270201 ] && echo --ignore-vuln GHSA-rr9w-vmjp-9cg9)
+ci-backend-checks: ci-backend-static _schema _audit-backend
     python3 scripts/check_licenses.py backend
     cd backend && uv run pytest -q -n 4 --durations=15
+
+# CVE-2026-137940 requires ImageMath division or modulo. Neither the app nor its dependencies
+# use ImageMath. Only Pillow's own module may mention it. Remove this exception on upgrade
+# to 13.1.0 (unreleased on 2026-12-22). The last covered day is 2027-01-07 UTC.
+_audit-backend:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd backend
+    set --
+    today=$(date -u +%F)
+    pillow=$(uv run python -c 'from importlib.metadata import version; print(version("Pillow"))')
+    if [[ $today < 2027-01-08 && $pillow == 13.0.0 ]]; then
+      site=$(uv run python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+      refs=$(grep -rlE --include='*.py' 'ImageMath|_imagingmath' app "$site")
+      if [[ $refs != "$site/PIL/ImageMath.py" ]]; then
+        printf 'ImageMath references outside the scope of the Pillow exception:\n%s\n' "$refs" >&2
+        exit 1
+      fi
+      set -- --ignore-vuln CVE-2026-137940
+    fi
+    uv run --with pip-audit pip-audit "$@"
 
 # (Scope is `.`, not `app tests`: alembic/ is lint-clean too. mypy covers the whole app tree; it
 # went in at zero errors – fix the types, never narrow the path.)

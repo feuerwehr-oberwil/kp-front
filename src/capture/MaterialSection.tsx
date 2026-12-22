@@ -13,15 +13,11 @@ import type { ReportMeta } from '../lib/workspace'
 import type { DeploymentMittelItem } from '../lib/deploymentConfig'
 import type { Workspace } from '../lib/incidents'
 import type { CaptureAction } from '../lib/captureClient'
-import { AccSection } from './AccSection'
 
 /** What a stepper writes a line against (lib/captureClient · setMittel). */
 export type MatProbe = { materialId?: string; label: string; unit: string; sourceId?: string; sourceLabel?: string }
 
-/** the shell's wiring for one section (CaptureApp owns which one is open) */
-type Shell = { open: boolean; onToggle: () => void; sectionRef: (el: HTMLElement | null) => void }
-
-type Props = Shell & {
+type Props = {
   busy: boolean
   rm: ReportMeta | undefined
   mittel: MittelEntry[]
@@ -40,14 +36,17 @@ type Props = Shell & {
 
 /** The Material section: «Nichts verwendet», the catalogue steppers and the extra lines. */
 export function MaterialSection({
-  open, onToggle, sectionRef, busy, rm, mittel, lines, shownGroups, extraLines, matSearch, setMatSearch, matPending,
+  busy, rm, mittel, lines, shownGroups, extraLines, matSearch, setMatSearch, matPending,
   stepMittel, run,
 }: Props) {
   const C = appConfig.copy.capture
   const AB = appConfig.copy.abschluss
   return (
-    <AccSection open={open} label={C.sectionMaterial} sub={C.mittelCount(lines.length)} onToggle={onToggle}
-      step="mittel" sectionRef={sectionRef}>
+    <section className="cv-page cv-material" data-step="mittel">
+      <div className="cv-page-title">
+        <h2>{C.sectionMaterial}</h2>
+        <span>{C.mittelCount(lines.length)}</span>
+      </div>
       <div className="cv-search-row cv-sticky-search">
         <SearchField className="cv-search" placeholder={C.searchMaterial} aria-label={C.searchMaterial} value={matSearch} onChange={setMatSearch} />
       </div>
@@ -113,6 +112,6 @@ export function MaterialSection({
           </ul>
         </div>
       )}
-    </AccSection>
+    </section>
   )
 }

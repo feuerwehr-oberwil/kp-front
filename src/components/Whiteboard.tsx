@@ -13,7 +13,7 @@
 // A Tafel PHOTO page (lib/tafelPhoto) is drawn here as a sheet of its own, `tafel:foto:<id>`,
 // over its picture (PhotoViewport) instead of a PDF – see `tafelPhotos`.
 
-import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BuildingFloat } from './BuildingFloat'
 import type { BuildingInfo } from '../lib/api/building'
 import { ConnectRing, NodeDeleteChip } from './NodeDeleteChip'
@@ -158,6 +158,7 @@ import { BUNDLED_TEMPLATES, warmBoardTemplates } from '../lib/boardTemplates'
 import type { MiniKarteProps } from './MiniKarte'
 import { answerZielPick, zielPicking } from '../lib/zielPick'
 import { readsStripAndDock } from '../lib/laneVars'
+import { truppOut } from '../lib/truppPhase'
 
 const COLORS = appConfig.drawing.colors
 /** height of the strip a folded-away storey leaves behind (board px, matches 09-whiteboard.css) */
@@ -803,7 +804,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   /** Every Trupp chip on the stack that is still IN (an out one no longer stands anywhere), with
    *  its alarm tier – what the folded strip names (M7) and what unfolds a storey (F4). */
   const storeyTeams = useMemo<StoreyTeam[]>(() => (stack ? annos.flatMap((a) => {
-    if (a.kind !== 'resource' || (a.truppId && trupps.some((t) => t.id === a.truppId && t.status === 'raus'))) return []
+    if (a.kind !== 'resource' || (a.truppId && trupps.some((t) => t.id === a.truppId && truppOut(t)))) return []
     const tone = truppMarkerTone(a.truppId, trupps, truppSeverities)
     return [{ id: a.id, floor: a.floor ?? 0, name: a.text ?? '', color: a.color, tone: tone === 'warn' || tone === 'crit' ? tone : null }]
   }) : []), [stack, annos, trupps, truppSeverities])
@@ -917,8 +918,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const prevTool = useRef<BoardTool>('pan')
 
   // measure viewport so the board can be sized to "contain" the plan exactly — keyed to the
-  // canvas ELEMENT, not mount, so it attaches when the canvas appears after a viewer-only doc
-  useEffect(() => {
+  // canvas ELEMENT, not mount, so it attaches when the canvas appears after a viewer-only doc.
+  // A LAYOUT effect: measured after the paint, the first frame drew the board at 0 × 0 – every
+  // storey label on one spot, the blank sheet's hint a word wide – and jumped to its size (22.12.2026)
+  useLayoutEffect(() => {
     const el = canvasEl; if (!el) return
     const ro = new ResizeObserver(() => setVp({ w: el.clientWidth, h: el.clientHeight }))
     ro.observe(el); setVp({ w: el.clientWidth, h: el.clientHeight })
@@ -1355,7 +1358,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // The Trupp chips whose Trupp is out (anno ids): their trail – breadcrumbs and polyline – wears
   // the chip's done dim (`.raus`), so the whole group recedes together.
   const outTrails = useMemo(() => new Set(annos
-    .filter((a) => a.kind === 'resource' && a.truppId && trupps.some((t) => t.id === a.truppId && t.status === 'raus'))
+    .filter((a) => a.kind === 'resource' && a.truppId && trupps.some((t) => t.id === a.truppId && truppOut(t)))
     .map((a) => a.id)), [annos, trupps])
 
   const resolvedPts = new Map<string, BoardPoint[]>()
@@ -3699,7 +3702,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
             if (change) log('pen', fillTemplate(appConfig.copy.log.entityEdited, { name: lineLabel(selDraw), changes: change }), { annoId: selDraw.id, x, y, floor: floor ?? selDraw.floor })
           } : undefined}
           people={rosterNames}
-          trupps={trupps.filter((t) => t.status !== 'raus').map((t) => ({ id: t.id, name: t.name }))}
+          trupps={trupps.filter((t) => !truppOut(t)).map((t) => ({ id: t.id, name: t.name }))}
           usedLineNos={annos.filter((a) => a.kind === 'draw' && a.id !== selDraw.id && a.lineNo != null).map((a) => a.lineNo!)}
           truppOnLine={truppForLine(selDraw, trupps)?.name}
           truppOnLineOut={truppIsOut(truppForLine(selDraw, trupps))}
@@ -3828,7 +3831,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
                 {isAtemschutzTrupp(t) && <span className="wb-trupp-as" title={appConfig.copy.atemschutz.kindAtemschutz}>{appConfig.copy.atemschutz.asMark}</span>}
                 {here
                   ? <i>{appConfig.copy.whiteboard.truppPlacedHere}</i>
-                  : t.status === 'raus' ? <i>{truppStateWord(t)}</i>
+                  : truppOut(t) ? <i>{truppStateWord(t)}</i>
                   : (t.lineNo != null || t.lineNumber) ? <i>{fillTemplate(appConfig.copy.atemschutz.lineChip, { n: t.lineNo ?? t.lineNumber ?? '' })}</i> : null}
               </button>
             )

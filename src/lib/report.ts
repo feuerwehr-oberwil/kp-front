@@ -14,6 +14,7 @@ import { fahrzeugRows, gruppenRows } from './alarmzeiten'
 import { fahrtenText } from './vehiclePresence'
 import { intervalsOf, mergeCloseBlocks } from './attendanceIntervals'
 import { truppNeverDeployed } from './atemschutz'
+import { truppPhase } from './truppPhase'
 import { atemschutzEquipment, attendanceMergeGapMin, getDeploymentConfig } from './deploymentConfig'
 import { mittelReportRows } from './mittel'
 import { isNachtrag, repeatRuns, rowPhotos, rowText } from './verlauf'
@@ -419,6 +420,27 @@ function withFileNames(text: string, files?: { name: string }[]): string {
   return text.trim() ? `${text} · ${label}` : label
 }
 
+/** The glyphs of the poster's routine rows (lib/captureClient · captureJournalRows): 'user' for
+ *  presence, Ort, a Gast, a Bemerkung, removing and restoring; 'clock' for its Zeiten; 'box' for
+ *  a Mittel amount. Its Rapportangaben ('clipboard') and Beilagen ('attach' / 'photo') print. */
+const CAPTURE_BOOKKEEPING_ICONS: ReadonlySet<string> = new Set(['user', 'clock', 'box'])
+
+/**
+ * Is this the QR poster's attendance or material bookkeeping – the rows the tablet writes as
+ * `kind: 'team'` with 'people' / 'box' and keeps off the default print?
+ *
+ * ⚠️ By provenance, never by wording: a hand-written «Frei Anna anwesend» prints. The poster is
+ * known by the server's `via: 'capture'` stamp (since 22.10.2026), or, on rows from before it, by
+ * the id the poster minted since it first wrote rows (07.08.2026: `qr<ms>-…`, now newId('qr')).
+ * The poster writes no `kind`, and a row with a `conflict` or `reminder` is about something else.
+ * Read-only: the stored rows stay as they are.
+ */
+function isCaptureBookkeeping(e: TimelineEvent): boolean {
+  if (e.kind || e.conflict || e.reminder) return false
+  if (e.via ? e.via !== 'capture' : !/^qr\d{13}-/.test(e.id)) return false
+  return CAPTURE_BOOKKEEPING_ICONS.has(e.icon)
+}
+
 /**
  * Which Verlauf rows the Einsatzjournal prints – THE rule, shared by `journalRows` and
  * `journalPhotos` so the Rapport's photo list can never drift from the paper. `repeats` are the
@@ -435,6 +457,9 @@ function printsInJournal(
     // the Anwesenheit/Mittel sections — hidden from the default print, shown only with
     // the detailed audit option (then EVERY action counts). Decided 2026-07-14.
     if (!opts?.includeBookkeeping && e.kind === 'team' && (e.icon === 'people' || e.icon === 'box')) return false
+    // …and the same rows from the QR poster, so one act prints by one rule whoever recorded it
+    // (owner pick 3A, 21.12.2026)
+    if (!opts?.includeBookkeeping && isCaptureBookkeeping(e)) return false
     if (e.kind === 'audio' || e.kind === 'photo' || e.kind === 'journal' || e.kind === 'team') return true
     if (e.kind === 'layer') return false
     // a ↶ / ↷ row is the second half of an act that was taken back (or put back) — printed, or
@@ -689,7 +714,7 @@ export function truppStatusLabel(t: Trupp | Trupp['status']): string {
   // ever brought back out.
   if (typeof t !== 'string' && t.removedAt) return az.statusRemoved
   if (typeof t !== 'string' && truppNeverDeployed(t)) return az.statusNotDeployed
-  const status = typeof t === 'string' ? t : t.status
+  const status = typeof t === 'string' ? t : truppPhase(t)
   return az.status[status] ?? status
 }
 

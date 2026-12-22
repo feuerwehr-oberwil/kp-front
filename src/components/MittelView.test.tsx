@@ -75,6 +75,17 @@ describe('«In Verwendung» — the tick filter stays put while active', () => {
     expect(btn.getAttribute('aria-pressed')).toBe('false')
     expect(onSave).not.toHaveBeenCalled()
   })
+
+  // the filter before it left the row in the source view, and the tick slid 132px (22.12.2026)
+  it('keeps the category filter in the row, switched off', () => {
+    cfg.current = { mittel: { catalogue: [{ ...tauchpumpe, category: 'Pumpen' }, { ...oelbinder, category: 'Binder' }], sources } }
+    mount({ entries: [{ id: 'e1', materialId: 'tp', label: 'Tauchpumpe', unit: 'Stk.', sourceId: 'tlf', sourceLabel: 'TLF Oberwil', menge: 1, at: new Date().toISOString() }] })
+    const filter = screen.getByRole('button', { name: M.categoryFilterLabel }) as HTMLButtonElement
+    expect(filter.disabled).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: M.viewBySource }))
+    expect(screen.getByRole('button', { name: M.categoryFilterLabel })).toBe(filter)
+    expect(filter.disabled).toBe(true)
+  })
 })
 
 // button sweep HEADS.3 (17.11.2026): a narrowed list says WHAT narrows it, under the line, with the
