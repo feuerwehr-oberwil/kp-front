@@ -152,6 +152,38 @@ function kindCopy(kind: ShareLinkKind) {
     : { lede: C.shareLede, liveLede: C.shareLiveLede, warn: C.shareWarn, revokeTitle: C.shareRevokeTitle, revokeBody: C.shareRevokeBody }
 }
 
+/** What stands once there is a link: the QR and address, and what it hands over. `address=""` is its
+ *  size only, for the wait (ShareIncident · linkComing). */
+function LiveLink({ kind, address, busy, onRevoke }: { kind: ShareLinkKind; address: string; busy: boolean; onRevoke: () => void }) {
+  const C = appConfig.copy.preflight
+  const kc = kindCopy(kind)
+  return (
+    <>
+      <p className="esh-lede">{kc.liveLede}</p>
+      <ShareLinkCode key={address} url={address}>
+        <button type="button" className="ip-btn esh-revoke" disabled={busy}
+          onClick={() => void confirmDialog({
+            title: kc.revokeTitle,
+            message: kc.revokeBody,
+            confirmLabel: C.shareRevokeConfirm,
+            danger: true,
+          }).then((ok) => { if (ok) onRevoke() })}>
+          {C.shareRevoke}
+        </button>
+      </ShareLinkCode>
+      {/* Says what the link actually hands over. It is the one thing somebody has to have read
+          BEFORE sending it, so it stands under the address, not behind a tooltip — and above
+          «Link erstellen» before there is an address (B2·55). */}
+      <p className="esh-warn"><Icon id="warn" />{kc.warn}</p>
+    </>
+  )
+}
+
+/** Whether a link was running when this app last heard about it, by «incident/kind». Only for the
+ *  room the sheet keeps while it asks again – never shown as an answer: another device may have
+ *  revoked it since. */
+const lastHeard = new Map<string, boolean>()
+
 /** ShareIncident's default frame: the action right under the body (the Rapport's inline use). */
 const inline = (body: ReactNode, action: ReactNode) => <>{body}{action}</>
 
@@ -210,6 +242,7 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
   useEffect(() => { report.current = onState }, [onState])
 
   const setLink = (k: ShareLinkKind, l: ShareLink) => {
+    lastHeard.set(`${incidentId}/${k}`, l.enabled)
     setLinks((prev) => ({ ...prev, [k]: l }))
     if (k === initialKind && l.enabled) setOpening(false)
     // an answer clears the failure it replaces — a retry that lands must leave no trace of the
@@ -312,34 +345,27 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
     </div>
   )
 
-  /** what stands once there is a link; `''` = its size only (see `waitsForLink`) */
-  const live = (address: string) => (
+  /** what stands while there is none: read BEFORE the link exists (B2·55), the button that mints
+   *  it is the frame's action right below */
+  const create = (
     <>
-      <p className="esh-lede">{kc.liveLede}</p>
-      <ShareLinkCode key={address} url={address}>
-        <button type="button" className="ip-btn esh-revoke" disabled={busy}
-          onClick={() => void confirmDialog({
-            title: kc.revokeTitle,
-            message: kc.revokeBody,
-            confirmLabel: C.shareRevokeConfirm,
-            danger: true,
-          }).then(async (ok) => { if (ok) await run(() => revokeShareLink(incidentId, kind), C.shareRevokeFailed) })}>
-          {C.shareRevoke}
-        </button>
-      </ShareLinkCode>
-      {/* Says what the link actually hands over. It is the one thing somebody has to have read
-          BEFORE sending it, so it stands under the address, not behind a tooltip — and above
-          «Link erstellen» before there is an address (B2·55). */}
+      <p className="esh-lede">{kc.lede}</p>
       <p className="esh-warn"><Icon id="warn" />{kc.warn}</p>
     </>
   )
 
+  const revoke = () => void run(() => revokeShareLink(incidentId, kind), C.shareRevokeFailed)
+
   /* ⚠️ Nothing to press until the answer is in. Drawing the «Link erstellen» layout for a link
      that may well already exist is not just the flash somebody reported — the button offered in
      that window MINTS, so a fast thumb could rotate an address that had already been handed out.
-     A quiet row instead, in the place the sentence will take, and no control at all. */
+     A quiet row instead, in the place the sentence will take, and no control at all.
+     Under it, unseen, stands what is most likely coming: the link's block where one is about to be
+     made or was running last time, the «noch keiner» sentences and the room of their button
+     otherwise. The sheet opens at that size instead of growing when the answer lands (22.12.2026). */
   const waitsForLink = opening && kind === initialKind && !url && !failed[kind]
   if (pending || waitsForLink) {
+    const linkComing = waitsForLink || lastHeard.get(`${incidentId}/${kind}`)
     return frame(
       <>
         {picker}
@@ -347,10 +373,10 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
           <p className="esh-lede esh-pending" aria-busy="true">
             <ShellLoader />{C.shareLoading}
           </p>
-          {waitsForLink && <div className="esh" aria-hidden inert>{live('')}</div>}
+          <div className="esh" aria-hidden inert>{linkComing ? <LiveLink kind={kind} address="" busy={busy} onRevoke={revoke} /> : create}</div>
         </div>
       </>,
-      null,
+      linkComing ? null : <span className="ip-btn esh-later" aria-hidden />,
     )
   }
   /* ⚠️ …and the same restraint when the question came back unanswered. «Konnte nicht geladen
@@ -377,9 +403,7 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
     return frame(
       <>
         {picker}
-        <p className="esh-lede">{kc.lede}</p>
-        {/* read BEFORE the link exists (B2·55) — the button that mints it is right below */}
-        <p className="esh-warn"><Icon id="warn" />{kc.warn}</p>
+        {create}
       </>,
       <button type="button" className="ip-btn primary" disabled={busy}
         onClick={() => void run(() => createShareLink(incidentId, kind), C.shareCreateFailed)}>
@@ -390,7 +414,7 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
   return frame(
     <>
       {picker}
-      {live(url)}
+      <LiveLink kind={kind} address={url} busy={busy} onRevoke={revoke} />
     </>,
     null,
   )

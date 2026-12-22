@@ -292,14 +292,29 @@ describe('… und «Trupps · bedienen»', () => {
   it('offers nothing to press while a door’s state is still unknown', async () => {
     let answer!: (l: ShareLink) => void
     vi.mocked(fetchShareLink).mockReturnValue(new Promise<ShareLink>((r) => { answer = r }))
-    render(<ShareIncident incidentId="i1" />)
+    render(<ShareIncident incidentId="i-new" />)
     // «noch nicht gefragt» is not «gibt es keinen»: no mint button, no address, no claim either way
     expect(screen.getByText(C.shareLoading)).toBeTruthy()
     expect(screen.queryByText(C.shareCreate)).toBeNull()
-    expect(screen.queryByText(C.shareLede)).toBeNull()
+    // the sentences keep their room only (22.12.2026): unseen, and out of reach
+    expect(screen.getByText(C.shareLede).closest('[inert]')).not.toBeNull()
 
     answer(off)
     await screen.findByText(C.shareCreate)
+    expect(document.querySelector('[inert]')).toBeNull()
+  })
+
+  it('waits in the size of the link where one was running last time', async () => {
+    vi.mocked(fetchShareLink).mockResolvedValue(on)
+    const first = render(<ShareIncident incidentId="i-known" />)
+    await screen.findByText(/\/l\/tok123$/)
+    first.unmount()
+
+    vi.mocked(fetchShareLink).mockReturnValue(new Promise<ShareLink>(() => {}))
+    render(<ShareIncident incidentId="i-known" />)
+    expect(screen.getByText(C.shareLiveLede).closest('[inert]')).not.toBeNull()
+    // its room, never its address: another device may have revoked it since
+    expect(screen.queryByText(/\/l\/tok123$/)).toBeNull()
   })
 })
 

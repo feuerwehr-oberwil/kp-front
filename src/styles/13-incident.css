@@ -2629,10 +2629,11 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    (see ShareIncident · pending), and a mis-tap there mints a second address. */
 .esh-pending { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-faint); }
 .esh-pending .i { width: 15px; height: 15px; }
-/* …over the size of what is coming, where that is known (ShareIncident · waitsForLink) */
+/* …over the size of what is coming (ShareIncident · linkComing), its button's room included */
 .esh-wait { position: relative; align-self: stretch; }
 .esh-wait > .esh { visibility: hidden; }
-.esh-wait > .esh-pending:not(:last-child) { position: absolute; inset: 0 0 auto; }
+.esh-wait > .esh-pending { position: absolute; inset: 0 0 auto; }
+.esh-later { visibility: hidden; }
 /* The QR is the handover: the Nachbarwehr's phone scans the tablet instead of typing an
    address. Black on white in BOTH themes — it is a machine target, not a surface.
    The white tile IS the frame (29.09.2026, sweep 3 T14): the grey box with its own border around
