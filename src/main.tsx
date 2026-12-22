@@ -4,6 +4,7 @@ import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { initServiceWorker } from './lib/swUpdate'
 import { initInstallPrompt } from './lib/installPrompt'
+import { installStylesheetRetry } from './lib/lazyStyles'
 import { installGlobalErrorReporting } from './lib/reportError'
 // maplibre's stylesheet BEFORE app.css, as it was when App was a static import: app.css overrides
 // `.maplibregl-*` at equal specificity, and a lazy chunk's CSS would otherwise land after it.
@@ -39,6 +40,9 @@ installPressRelease()
 // Report uncaught errors (outside the render tree) to the server log so a field crash on a
 // solo operator's tablet isn't invisible. The ErrorBoundary reports render throws separately.
 installGlobalErrorReporting()
+
+// before the first lazy import: a view's stylesheet that did not load asks again by itself
+installStylesheetRetry()
 
 // Night ergonomics: resolve the colour scheme before first paint so the app never
 // flashes the wrong chrome. Default 'auto' tracks daylight (brigade region at boot,
@@ -122,12 +126,19 @@ const LinkApp = lazy(() => import('./link/LinkApp'))
 // kiosk login until someone is authenticated, then the app. The brand pulse +
 // wordmark instead of a blank colour flash, so the launch feels continuous with
 // the login screen that follows.
+// The field app itself, on a device nobody is signed in to (a kiosk): the accounts are on screen
+// first, and the chunk loads while the PIN is typed (performance F3 – loading it only after the PIN
+// cost the cold start half a second; a signed-in device has warmed it already). ⚠️ Not on the first
+// idle moment of the boot: the request for the accounts then waited ~0.5 s behind the chunk
+// (measured 22.12.2026).
+const warmBehindLogin = () => { whenIdle(warmApp) }
+
 function Gate() {
   const { user, loading } = useAuth()
   return (
     <>
       <DemoRibbon />
-      {loading ? <Splash /> : !user ? <LoginScreen /> : <Suspense fallback={<Splash />}><App /></Suspense>}
+      {loading ? <Splash /> : !user ? <LoginScreen onRosterAnswered={warmBehindLogin} /> : <Suspense fallback={<Splash />}><App /></Suspense>}
     </>
   )
 }
@@ -193,10 +204,6 @@ void (async () => {
     // budgeted like everything on the boot path: past the budget the app renders German
     // and the overlay applies when it lands (a reload picks it up fully).
     await withBudget(applyLocale(cfg.identity?.locale), BOOT_BUDGET_MS, undefined)
-    // The field app itself, on idle, on a device nobody is signed in to (a kiosk): its PIN pad is on
-    // screen first, and the chunk loads while the PIN is typed (performance F3 – loading it only
-    // after the PIN cost the cold start half a second; a signed-in device has warmed it already).
-    if (fieldRoute) whenIdle(warmApp)
     // Tiles cached by releases before 08.11.2026 move from Cache Storage into the worker's tile
     // store (public/sw-tile-store.js), asked on every launch until it is done – well after the boot.
     setTimeout(() => navigator.serviceWorker?.controller?.postMessage({ type: 'kp-tile-migrate' }), 10_000)

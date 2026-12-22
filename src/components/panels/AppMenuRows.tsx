@@ -32,6 +32,7 @@ import { loadKarteView } from '../../lib/karte/session'
 import { useDeviceName } from '../../lib/deviceName'
 import { clipsBase, clipsHref } from '../../lib/lernen'
 import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
+import { loadHelpOverlay, prefetchOn } from '../../workspace/lazySurfaces'
 
 export interface AppMenuAlarms {
   /** the alarms waiting to be opened (lib/diveraDismiss · waitingAlarms – the banner's ✕ hides none) */
@@ -244,7 +245,7 @@ export function AppMenuRows({
         </button>
       )}
       {onDevice && <button type="button" className="ip-menu-act" onClick={onDevice}><Icon id="gear" /><ActLabel>{appConfig.copy.settings.sheetTitle}</ActLabel></button>}
-      <button type="button" className="ip-menu-act" onClick={onHelp}><Icon id="info" /><ActLabel>{appConfig.copy.help.menu}</ActLabel></button>
+      <button type="button" className="ip-menu-act" {...prefetchOn(loadHelpOverlay)} onClick={onHelp}><Icon id="info" /><ActLabel>{appConfig.copy.help.menu}</ActLabel></button>
       {clips && (
         <a className="ip-menu-act ip-menu-ext" href={clipsHref(clips)} target="_blank" rel="noopener">
           <Icon id="play-circle" /><ActLabel>{appConfig.copy.help.videos}</ActLabel><Icon id="external" />
