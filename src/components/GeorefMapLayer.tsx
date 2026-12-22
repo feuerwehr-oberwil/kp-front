@@ -15,6 +15,7 @@ import { GeorefPopoverCard } from './GeorefMode'
 import { fitSimilarity } from '../lib/georef'
 import { motionDuration } from '../lib/reducedMotion'
 import { uiBlue } from '../lib/themeToken'
+import { tileSrc } from '../lib/appOrigin'
 import { useIsPhone } from '../lib/useIsPhone'
 import s from './GeorefMode.module.css'
 
@@ -519,7 +520,7 @@ export function GeorefMapLoupe({ map, layers, isVisible, night, atRef }: {
         }}
       >
         {alive.map((t) => (
-          <img key={t.key} src={t.url} alt="" style={{ left: t.left, top: t.top }} draggable={false}
+          <img key={t.key} src={tileSrc(t.url)} alt="" style={{ left: t.left, top: t.top }} draggable={false}
             onError={() => setDead((d) => (d[t.url] ? d : { ...d, [t.url]: true }))} />
         ))}
       </div>

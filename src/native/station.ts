@@ -1,0 +1,44 @@
+// The station the app belongs to: which one, the way in and the way out. The start file and the
+// first screen know only this module, so a platform with another way in gives it a twin
+// (scripts/native-build.ts).
+import { proxy } from './proxy'
+
+export type StationAnswer = { ok: true; url: string; name: string | null } | { ok: false; reason: 'address' | 'unreachable' | 'other' }
+
+export const currentStation = async () => (await proxy.station()).url
+/** Whether a KP Front answers there. */
+export const askStation = (url: string) => proxy.choose(url, false)
+/** The app belongs to it from now on; starts it on success. */
+export async function takeStation(url: string): Promise<StationAnswer> {
+  const answer = await proxy.choose(url, true)
+  if (answer.ok) location.replace('/')
+  return answer
+}
+
+/** Public, with invented data; the App Review uses it too. */
+export const DEMO_STATION = 'https://demo.kp-front.ch'
+
+/** The origin in what was typed or scanned: a bare host, or any link of the station. */
+export function stationAddress(text: string): string | null {
+  const typed = text.trim()
+  if (!typed) return null
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`)
+    const local = import.meta.env.MODE === 'app' && ['localhost', '127.0.0.1'].includes(url.hostname)
+    return (url.protocol === 'https:' || (local && url.protocol === 'http:')) && url.hostname.includes(local ? '' : '.') ? url.origin : null
+  } catch { return null }
+}
+
+/** Leave the station: the session, every kept answer and the page's own data. Then start again. */
+export async function leaveStation() {
+  await proxy.leaveStation()
+  localStorage.clear()
+  sessionStorage.clear()
+  const databases = await indexedDB.databases()
+  await Promise.all(databases.map(({ name }) => name && new Promise<void>((done) => {
+    const gone = indexedDB.deleteDatabase(name)
+    // an open connection blocks it until this page is gone, a moment later
+    gone.onsuccess = gone.onerror = gone.onblocked = () => done()
+  })))
+  location.replace('/')
+}
