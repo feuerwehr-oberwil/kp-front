@@ -171,8 +171,8 @@
       its inline twin above): if the boot path wedges BEFORE React mounts — an IndexedDB open
       that never answers — this pulse would otherwise run forever with nothing to read and
       nothing to tap. The cover lifts long before it on a normal launch, and never onto an
-      empty #root. German inline: the locale is a deployment setting that has not loaded at
-      this point either.
+      empty #root. The deployment locale is still unknown, so the hint uses German.
+      A device can hold the only copy of an offline Einsatz. Never suggest clearing site data.
     -->
     <div id="root"></div>
     <div class="login splash boot-splash">
@@ -190,7 +190,7 @@
         <div class="loading-sub">&nbsp;</div>
         <div class="loading-stuck boot-hint" role="status">
           <div class="loading-stuck-title">Start dauert länger als gewöhnlich</div>
-          <p class="loading-stuck-hint">App schliessen und neu öffnen. Bleibt es dabei: die Website-Daten dieser App im Browser löschen – Einsätze liegen auf dem Server.</p>
+          <p class="loading-stuck-hint">App schliessen und neu öffnen.</p>
         </div>
       </div>
     </div>
