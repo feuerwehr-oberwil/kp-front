@@ -2974,6 +2974,12 @@ describe('the bottom row in the Wiedergabe', () => {
     expect(rowOf({ ...plan, replay: true })).toEqual({ row: false, object: false, pages: false })
     expect(rowOf({ tafel: { seed: () => ({}) }, incidentId: 'inc', replay: true })).toEqual({ row: true, object: false, pages: true })
   })
+
+  it('keeps the way from the picker back to the stack', () => {
+    renderPlan([], { plans: [umrisse], activeId: 'osm', building: aBuilding, onBuildingFace: () => {}, objectAddress: 'Schlossgasse 9', readOnly: true, replay: true })
+    expect(screen.getByRole('button', { name: appConfig.copy.whiteboard.backToBuilding })).toBeTruthy()
+    expect(document.querySelector('.wb-object')).toBeNull()
+  })
 })
 
 // sweep 25.11.2026 #12: the Lage's seed rule (MapView · relationship, 15.09.) – a selected Trupp

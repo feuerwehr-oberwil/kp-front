@@ -2651,6 +2651,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     </button>
   ) : null
 
+  /** the picker face's «Zurück zum Gebäude»: the only way to the stack there, so it always stands */
+  const pickerWayBack = stack ? null : buildingChip
+
   // …and the sheet itself: the place on top, then the two facts (PlanFactsSheet).
   const closeFacts = () => setQualityFor(null)
   const C = appConfig.copy.whiteboard
@@ -3904,9 +3907,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           lamps for one subject. */}
       {!georefArmed && nearbyBanner}
       {/* In the Wiedergabe the scrubber stands on this row: the object's chips give way, as on the
-          Karte (MapControls · rowAllowed), and only the Tafel's pages stay. Nothing left ⇒ no row,
-          because its presence alone lifts the message lane (15-mobile · --float-row). */}
-      {(!replay || strip) && <div className="wb-botleft">
+          Karte (MapControls · rowAllowed). What is a way OUT stays: the Tafel's pages, the armed
+          «Karte verknüpfen» and the picker's «Zurück zum Gebäude». Nothing left ⇒ no row, because
+          its presence alone lifts the message lane (15-mobile · --float-row). */}
+      {(!replay || strip || (georefArmed && !isPhone) || pickerWayBack) && <div className="wb-botleft">
       {/* ⚠️ While «Karte verknüpfen» is armed, this row carries the INSTRUMENT and nothing else.
           One mode, one indicator: the facts that were in this row are not what anyone is reading
           mid-pairing. They come straight back when the mode ends. On a phone the instrument is the
@@ -3918,11 +3922,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       {/* on the stack the building chip stands where the Objekt chip does (that one is dropped
           there), sharing the glass with its Gebäude-Info */}
       {strip}
-      {!replay && <>
-        <span className="wb-join">{objectChip}{stack && buildingChip}{buildingFloat}</span>
-        {!stack && buildingChip}
-        {readingsChip}
-      </>}
+      {!replay && <span className="wb-join">{objectChip}{stack && buildingChip}{buildingFloat}</span>}
+      {pickerWayBack}
+      {!replay && readingsChip}
       </>}
       </div>}
 
