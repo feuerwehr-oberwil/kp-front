@@ -4,12 +4,13 @@
 import { useEffect } from 'react'
 import { whenIdle } from '../lib/idle'
 import { prewarmPlans } from '../lib/pdfRaster'
-import { loadAudioPlayerSheet, loadReplayBar, loadReportPreflight, loadWhiteboard } from './lazySurfaces'
+import { loadAudioPlayerSheet, loadHelpOverlay, loadRecordSurfaces, loadReplayBar, loadReportPreflight, loadWhiteboard } from './lazySurfaces'
 
 /**
  * Called once by IncidentWorkspace. Warms, on idle:
- * - the CODE of the lazy surfaces (Plan, Rapport, Wiedergabe, Durchhören — lazySurfaces), so a
- *   mode switch or a first open finds its chunk already parsed;
+ * - the CODE of the lazy surfaces (Plan, Rapport, Anwesenheit, Material, Checkliste,
+ *   Wiedergabe, Durchhören, Hilfe — lazySurfaces), so a mode switch or a first open finds its
+ *   chunk already parsed;
  * - the plan bitmaps, so the first open of the Plan tab appears instantly — the exact-fit bake
  *   reuses these unless the stage is larger. ⚠️ Only the active plan and its two rail neighbours
  *   are baked at window size; the rest get a small preview (~5 MB instead of up to ~83 MB each on
@@ -32,8 +33,9 @@ export function useWarmUps({ coverOff, asLink, resolvedPlanDocs, activePlanId }:
   useEffect(() => {
     if (!warm) return
     return whenIdle(() => {
-      void loadWhiteboard(); void loadReportPreflight()
-      void loadReplayBar(); void loadAudioPlayerSheet()
+      for (const load of [loadWhiteboard, loadReportPreflight, loadRecordSurfaces, loadReplayBar, loadAudioPlayerSheet, loadHelpOverlay]) {
+        load().catch(() => { /* a warm-up only: the view asks again when it opens, and says so if it fails */ })
+      }
     })
   }, [warm])
 
