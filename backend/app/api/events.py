@@ -121,13 +121,16 @@ async def ingest_events(
         raise _Denied()
     if not link and user.role == "el" and any(not _el_event_ok(e.op_type) for e in body.events):
         raise _Denied()
+    # Check permissions on the whole request, then ignore server-only events for both
+    # lifecycle validation and append. They cannot block a correction after the close.
+    events = [e for e in body.events if e.op_type not in SERVER_OBSERVED_OPS]
     # A CLOSED Einsatz takes the record vocabulary and nothing else — the same line as the `el`
     # role's (N3, 25.09.2026; see incident_service · `incident_closed`): no `atemschutz.contact`, no
     # `atemschutz.alarm`, no Karte edit lands in it after the Abschluss. Checked under the row
     # lock the chain append takes next, and only for a batch that holds such an op.
     # An event that HAPPENED before the close is recorded, and one the chain already holds (a
     # retry) is the idempotent answer it always was; only a new one from after the close is not.
-    live = [e for e in body.events if not _el_event_ok(e.op_type)]
+    live = [e for e in events if not _el_event_ok(e.op_type)]
     if live:
         lifecycle = await incident_lifecycle(db, incident_id, lock=True)
         if not lifecycle.is_open:
@@ -155,9 +158,7 @@ async def ingest_events(
     # device flushing, a status webhook) waits for it instead of colliding on
     # uq_incident_events_seq, which is what a 500 on somebody's phone mid-Einsatz used to be.
     out = []
-    for e in body.events:
-        if e.op_type in SERVER_OBSERVED_OPS:
-            continue  # acknowledged, not stored — see SERVER_OBSERVED_OPS
+    for e in events:
         try:
             ev = await audit.append_event(
                 db,
