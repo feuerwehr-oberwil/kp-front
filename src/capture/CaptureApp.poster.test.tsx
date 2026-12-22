@@ -96,6 +96,7 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     cleanup()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    sessionStorage.clear() // text drafts
     Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
     window.history.pushState({}, '', '/')
   })
@@ -289,6 +290,31 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     fireEvent.click(await screen.findByText(C.retry))
     await waitFor(() => expect(workspace.reportMeta).toMatchObject({ summary: 'Keller ausgepumpt' }))
     await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
+  })
+
+  it('a text typed while the retry of the old one runs is the one that stays', async () => {
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
+    fireEvent.click(screen.getByText(C.sectionAngaben))
+    const text = screen.getByLabelText(C.kurzberichtHead)
+    const type = (value: string) => { fireEvent.change(text, { target: { value } }); fireEvent.blur(text) }
+    vi.mocked(captureApi.workspace).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    type('Keller voll')
+    const retry = await screen.findByText(C.retry)
+    // the retry's first read hangs, the newer text overtakes it
+    const read = vi.mocked(captureApi.workspace).getMockImplementation()
+    if (!read) throw new Error('missing read stub')
+    let answer = () => {}
+    vi.mocked(captureApi.workspace).mockImplementationOnce((...args) => new Promise((done) => { answer = () => { void read(...args).then(done) } }))
+    fireEvent.click(retry)
+    await waitFor(() => expect(captureApi.workspace).toHaveBeenCalledTimes(3))
+    type('Keller ausgepumpt')
+    await new Promise((done) => setTimeout(done, 20)) // time to overtake, if it could
+    answer()
+    await waitFor(() => expect(workspace.reportMeta).toMatchObject({ summary: 'Keller ausgepumpt' }))
+    await screen.findByText(C.autoSave)
+    expect(workspace.reportMeta).toMatchObject({ summary: 'Keller ausgepumpt' })
+    expect(screen.queryByText(C.retry)).toBeNull()
   })
 
   it('jumps from Abschluss to the missing field inside Rapport', async () => {

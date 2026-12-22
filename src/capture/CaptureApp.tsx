@@ -120,7 +120,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
   const failed = failures[0]
   // …nor a text that did not reach the server: a tap that failed shows on its row, but the text
   // stands in its field as if it were saved. A Kurzbericht lost its banner to the next good tap
-  // and printed empty (22.12.2026). The newest of each field; a new save of the field takes over.
+  // and printed empty (22.12.2026). The newest of each field, held until the field is saved.
   const [unsent, setUnsent] = useState<{ patch: Partial<ReportMeta>; reason: FailedSave['reason'] } | null>(null)
   const saveError = failed?.reason ?? unsent?.reason
   const [page, setPage] = useState<Page>('personen')
@@ -274,7 +274,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
   /** Why a save failed – said at once when the banner is gone with the form. */
   const failureReason = (cause: unknown): FailedSave['reason'] => {
     const reason = !navigator.onLine || isNetworkFailure(cause) ? 'offline' : 'error'
-    if (left.current) toast(reason === 'offline' ? C.saveFailedOffline : C.saveFailed, { icon: 'warn', tone: 'fail' })
+    if (left.current) toast(reason === 'offline' ? C.saveFailedOffline : C.saveFailed, { icon: 'warn', tone: 'fail', kind: 'capture-left' })
     return reason
   }
   /** Ordinary failures keep the last retry. Resolve uncertain writes individually. */
@@ -380,15 +380,13 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
   const kontaktTel = rm?.kontaktpersonTelefon
   const presentCount = Object.values(attendance).filter(isPresent).length
 
-  // meta saves from the debounced text fields bypass run()'s global busy gate: a flush
+  // meta saves from the debounced fields bypass run()'s global busy gate: a flush
   // must neither drop text nor disable the field mid-typing (per-field ordering comes
-  // from each DraftField's chained flusher)
-  const flushMeta = async (patch: Partial<ReportMeta>): Promise<boolean> => {
+  // from each field's chained flusher)
+  const flushMeta = async (
+    patch: Partial<ReportMeta>, failed = (e: unknown) => rememberFailure({ kind: 'setMeta', patch }, e),
+  ): Promise<boolean> => {
     setMetaWrites((n) => n + 1)
-    setUnsent((old) => {
-      const rest = Object.entries(old?.patch ?? {}).filter(([field]) => !(field in patch))
-      return old && rest.length ? { ...old, patch: Object.fromEntries(rest) } : null
-    })
     try {
       // same «entfällt» normalization as run() — this is the second of the two meta funnels
       const { workspace } = await saveAction(token, incident.id, { kind: 'setMeta', patch: await normalizedMetaPatch(patch) })
@@ -396,10 +394,25 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       acknowledge()
       return true
     } catch (e) {
-      const reason = failureReason(e)
-      setUnsent((old) => ({ patch: { ...patch, ...old?.patch }, reason })) // a newer save of the field wins
+      failed(e)
       return false
     } finally { setMetaWrites((n) => n - 1) }
+  }
+  /** Save typed text, one after the other: a retry from the banner must not land after the edit
+   *  that was typed while it ran. */
+  const textLane = useRef(Promise.resolve(true))
+  const saveText = (patch: Partial<ReportMeta>): Promise<boolean> => {
+    textLane.current = textLane.current.then(() => {
+      setUnsent((old) => {
+        const rest = Object.entries(old?.patch ?? {}).filter(([field]) => !(field in patch))
+        return old && rest.length ? { ...old, patch: Object.fromEntries(rest) } : null
+      })
+      return flushMeta(patch, (e) => {
+        const reason = failureReason(e)
+        setUnsent((old) => ({ patch: { ...old?.patch, ...patch }, reason }))
+      })
+    })
+    return textLane.current
   }
 
   const flushMetaRef = useRef(flushMeta)
@@ -757,7 +770,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
           <span className="form-warn-text">{saveError === 'offline' ? C.saveFailedOffline : C.saveFailed}</span>
           <button type="button" className="form-warn-act" disabled={busy} onClick={() => {
             if (failed) void run(failed.action, failed)
-            if (unsent) void flushMeta(unsent.patch)
+            else if (unsent) void saveText(unsent.patch)
           }}>{C.retry}</button>
         </div>
       )}
@@ -793,7 +806,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
               <AngabenSection open={open === 'angaben'} onToggle={() => toggleSection('angaben')} sectionRef={(el) => { sectionRefs.current.angaben = el }}
                 incident={incident} rm={rm} roster={roster} rankOf={rankOf} kontaktperson={kontaktperson} kontaktTel={kontaktTel}
                 savedPersonen={savedPersonen} savedTiere={savedTiere} setGerettete={setGerettete}
-                run={run} flushMeta={flushMeta} />
+                run={run} saveText={saveText} />
               {hasZeiten && (
                 <ZeitenSection open={open === 'zeiten'} onToggle={() => toggleSection('zeiten')} sectionRef={(el) => { sectionRefs.current.zeiten = el }}
                   busy={busy} rm={rm} zeitDays={zeitDays} alarmIso={rm?.alarmiertAt ?? incident.started_at} gruppenCfg={gruppenCfg} fahrzeugeCfg={fahrzeugeCfg}

@@ -27,14 +27,15 @@ type Props = Shell & {
   savedTiere: number | null
   setGerettete: (personen: number | null, tiere: number | null) => void
   run: (action: CaptureAction) => Promise<Workspace | null>
-  /** the debounced text fields' meta save — bypasses run()'s busy gate (CaptureApp · flushMeta) */
-  flushMeta: (patch: Partial<ReportMeta>) => Promise<boolean>
+  /** the debounced text fields' save (CaptureApp · saveText). Text typed and taken back is sent too:
+   *  it replaces the one that may have failed or be on its way */
+  saveText: (patch: Partial<ReportMeta>) => Promise<boolean>
 }
 
 /** The Angaben section. */
 export function AngabenSection({
   open, onToggle, sectionRef, incident, rm, roster, rankOf, kontaktperson, kontaktTel, savedPersonen, savedTiere,
-  setGerettete, run, flushMeta,
+  setGerettete, run, saveText,
 }: Props) {
   const C = appConfig.copy.capture
   return (
@@ -62,19 +63,11 @@ export function AngabenSection({
           <DraftField key={`${incident.id}:kontaktperson`} incidentId={incident.id} field="kontaktperson"
             saved={kontaktperson ?? ''} className="cv-input" wrapClassName="cv-kontakt-name" placeholder={C.kontaktpersonPlaceholder}
             ariaLabel={C.kontaktperson} autoCapitalize="words" enterKeyHint="done"
-            commit={async (raw) => {
-              const v = raw.trim()
-              if (v === (kontaktperson ?? '')) return true
-              return flushMeta({ kontaktperson: v })
-            }} />
+            commit={(raw) => saveText({ kontaktperson: raw.trim() })} />
           <DraftField key={`${incident.id}:kontaktpersonTelefon`} incidentId={incident.id} field="kontaktpersonTelefon"
             saved={kontaktTel ?? ''} className="cv-input" wrapClassName="cv-kontakt-tel" placeholder={C.kontaktpersonTelefonPlaceholder}
             ariaLabel={C.kontaktpersonTelefon} tel enterKeyHint="done"
-            commit={async (raw) => {
-              const v = raw.trim()
-              if (v === (kontaktTel ?? '')) return true
-              return flushMeta({ kontaktpersonTelefon: v })
-            }} />
+            commit={(raw) => saveText({ kontaktpersonTelefon: raw.trim() })} />
           {/* dials the SAVED number — this surface lives on the phone in someone's hand */}
           {telHref(kontaktTel) && (
             <a className="cv-call" href={telHref(kontaktTel)}
@@ -109,11 +102,7 @@ export function AngabenSection({
         <DraftField key={`${incident.id}:summary`} incidentId={incident.id} field="summary"
           textarea saved={rm?.summary ?? ''} className="cv-input cv-textarea" placeholder={C.kurzberichtPlaceholder}
           ariaLabel={C.kurzberichtHead} autoCapitalize="sentences"
-          commit={async (raw) => {
-            const v = raw.trim()
-            if (v === (rm?.summary ?? '')) return true
-            return flushMeta({ summary: v || undefined })
-          }} />
+          commit={(raw) => saveText({ summary: raw.trim() || undefined })} />
       </div>
     </AccSection>
   )
