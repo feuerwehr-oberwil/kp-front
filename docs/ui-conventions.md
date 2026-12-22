@@ -1073,7 +1073,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     on a phone like a nav tile (duck sweep ELEM.13, 17.11.2026 – the Anwesenheit was worded on the
     phone only, the Mittel on the tablet only). **Every list filter is that tile** (button sweep
     HEADS.2/.8, 17.11.2026): framed, `--ink` (dim is `:disabled` only), a 16px glyph – Anwesenheit,
-    Mittel, «Alle Einsätze», the QR-Bogen's «Erfasste N» and the Verlauf's «Art». **A list's search
+    Mittel, «Alle Einsätze», the QR-Bogen's «Erfasste» and the Verlauf's «Art». **A list's search
     and filters sit in its LIST ROW under the head, never in the head** (owner pick 25 B,
     17.11.2026): the field always in view and taking the slack, the filter tiles after it – the
     Anwesenheit's, the Mittel's and the Verlauf's row (a lens and an ⓘ «Legende» in the Verlauf's

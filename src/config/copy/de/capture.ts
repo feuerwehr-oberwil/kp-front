@@ -31,7 +31,7 @@ export const captureCopy = {
     listCheckFailed: 'Prüfen ging nicht – die Liste versucht es weiter von selbst.',
     searchName: 'Name suchen …',
     // Schnellfilter neben der Suche: alle, die schon abgehakt sind – gekommen wie gegangen
-    filterRecorded: 'Erfasste {n}',
+    filterRecorded: 'Erfasste',
     back: 'Zurück',
     alarmedAt: 'Alarm {t}',
     saveFailed: 'Letzte Änderung nicht gespeichert – erneut versuchen',

@@ -15,7 +15,7 @@ export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
     listChecking: 'Vérification …',
     listCheckFailed: 'Vérification impossible – la liste réessaie d’elle-même.',
     searchName: 'Chercher un nom …',
-    filterRecorded: 'Saisis {n}',
+    filterRecorded: 'Saisis',
     back: 'Retour',
     alarmedAt: 'Alarme {t}',
     saveFailed: 'Dernière modification non enregistrée – réessayer',

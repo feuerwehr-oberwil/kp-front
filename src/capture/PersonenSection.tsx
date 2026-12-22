@@ -90,7 +90,7 @@ export function PersonenSection({
           <button type="button" className={cx(c.iconBtn, onlyRecorded && c.iconBtnOn)}
             aria-pressed={onlyRecorded} onClick={() => setOnlyRecorded((v) => !v)}>
             <Icon id="check" />
-            <span className={c.word}>{fillTemplate(C.filterRecorded, { n: recordedCount })}</span>
+            <span className={c.word}>{C.filterRecorded}</span>
           </button>
         )}
       </div>
