@@ -664,10 +664,6 @@ async def patch_incident(
     data = body.model_dump(exclude_unset=True)
     # Serialize the before/after decision with another close, reopen or pending alarm correction.
     inc = await get_incident_or_404(db, incident_id, lock=True)
-    if data.get("is_archived") is True and inc.is_archived and inc.report_done_at and data.get("report_done_at"):
-        # A repeated combined close (lost response or two tablets) acknowledges the first stamp.
-        # A deliberate standalone Rapport correction retains its normal journal semantics.
-        del data["report_done_at"]
     # An ``el`` session corrects the Einsatzdaten and closes or reopens the Einsatz, nothing else
     # (the two sets above); every other field answers with the plain editor refusal, so probing
     # this route tells an el session no more than it tells a viewer.
@@ -689,6 +685,11 @@ async def patch_incident(
     now_active = (data.get("status") or inc.status) in INCIDENT_ACTIVE_STATUSES
     closes = not inc.is_archived and (archive is True or (was_active and not now_active))
     reopens = not inc.is_open and (archive is False or (archive is None and now_active and not was_active))
+    repeated = inc.is_archived and (archive is True or ("status" in data and not now_active))
+    if repeated and inc.report_done_at and data.get("report_done_at"):
+        # A repeated combined close (lost response or two tablets) acknowledges the first stamp.
+        # A deliberate standalone Rapport correction retains its normal journal semantics.
+        del data["report_done_at"]
     # The public demo has exactly one prepared running incident and one prepared archive.
     # Visitors may edit their contents, but changing either lifecycle leaves the next magazine
     # reader with no promised entry point (or two running incidents) until the reset. The client
@@ -706,7 +707,6 @@ async def patch_incident(
     if reopens:
         data.pop("report_done_at", None)  # the reopen clears it, below
     open_before = inc.is_open
-    last_close_before = inc.last_closed_at
     status_before = inc.status
     archived_before = inc.is_archived
     exercise_before = inc.is_exercise
@@ -720,10 +720,6 @@ async def patch_incident(
     guessed = data.pop("address_pin", None) == "guess"
     for k, v in data.items():
         setattr(inc, k, v)
-    if closes:
-        inc.close(datetime.now(UTC))
-    elif reopens:
-        inc.reopen()
     if guessed and inc.lat is not None and alarm_update.no_fit_for(inc, inc.address):
         # the form's geocode of an address the alerting system said no hit fits: no pin then
         inc.lat = inc.lng = None
@@ -797,15 +793,21 @@ async def patch_incident(
             # ⚠️ «ersetzt frühere Version» only when a NEW paper exists (owner pick UX journeys
             # B3·18, 25.11.2026): a walker re-closed over the PDF of before the Nachtrag, and this
             # row claimed a version that was never made.
-            again = report_done_before is not None or last_close_before is not None
+            again = report_done_before is not None or inc.last_closed_at is not None
             text = (
                 "Rapport abgeschlossen"
                 if not again
                 else "Rapport erneut abgeschlossen (ersetzt frühere Version)"
-                if _paper_since(inc, last_close_before or report_done_before)
+                if _paper_since(inc, inc.last_closed_at or report_done_before)
                 else "Rapport erneut abgeschlossen"
             )
             await append_system_row(db, inc.id, icon="check", text=text)
+    # Only now: the Rapport row above asks for the close BEFORE this one, and written after the
+    # Einsatzende it would print as a Nachtrag.
+    if closes:
+        inc.close(datetime.now(UTC))
+    elif reopens:
+        inc.reopen()
     if inc.status != status_before:
         await audit.append_event(
             db,

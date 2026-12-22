@@ -265,7 +265,7 @@ class Incident(Base):
 
     def close(self, now: datetime) -> None:
         """The Einsatz ends – by hand, by its status, or by a clock (alarms · auto_archive_sweep).
-        With `reopen` the only writer of the lifecycle columns, FireHub's reported end aside
+        With `reopen` the one place these transitions are written; FireHub's reported end is none
         (api/firehub: `closed_at` alone, and the Einsatz runs on). The caller holds the row lock and
         writes the Verlauf row."""
         self.is_archived = True
