@@ -156,6 +156,7 @@ import { TruppFinder } from './components/TruppFinder'
 import { counterNames, freshTeamLabel, markerOptions, markerSite, teamNoTaken } from './lib/placedTrupps'
 import { serverNow, serverNowIso } from './lib/serverClock'
 import { clockRestartRowId, clocksAfterReopen } from './lib/reopenClocks'
+import { useReopenBoundary } from './lib/useReopenBoundary'
 import { IncidentClosedMeldung, LinkRefusedMeldung } from './components/IncidentClosedMeldung'
 import { useGhostTrails } from './lib/useGhostTrails'
 import { ghostRevival, ghostTrailLabel, removeGhostTrail, restoreGhostTrail, trailSources } from './lib/truppTrails'
@@ -1802,13 +1803,11 @@ function IncidentWorkspaceView({
     return () => { abschlussRef.current = null }
   }, [abschlussRef, canCloseHere, confirmAndComplete])
   // --- the Atemschutz clocks across «Wieder öffnen» (staging r3, F4; lib/reopenClocks) ----------
-  // The newest close/reopen boundary in the Verlauf, the server's own rows. Right after a reopen
-  // the meta can say «running» a moment before the Verlauf has the reopen row: the alarm HOLDS
-  // for that moment, and once the row is there it counts every crew still inside from the
-  // reopen — never across the closed interval, which rang «Überfällig» the instant it ran again.
-  const reopenPending = running && lifecycleBoundary?.kind === 'closed'
-  const alarmTrupps = useMemo(() => clocksAfterReopen(trupps, running ? lifecycleBoundary : null), [trupps, running, lifecycleBoundary])
-  const azAlarmActive = azMonitoring && !reopenPending
+  // Every crew still inside is counted from the newest reopen — never across the closed interval,
+  // which rang «Überfällig» the instant it ran again. Until the Verlauf has the reopen row, from the
+  // moment this device saw the Einsatz run (useReopenBoundary).
+  const reopened = useReopenBoundary(running, lifecycleBoundary)
+  const alarmTrupps = useMemo(() => clocksAfterReopen(trupps, reopened), [trupps, reopened])
   // …and a replayed PICTURE (the Karte's and the Plan's hose tags, drawn off `effTrupps`) is not
   // tinted by it: those are the past's Trupps, the alarm is about the live ones
   const pictureAlarm = replayActive ? NO_AZ_ALARM : azAlarm
@@ -1840,9 +1839,9 @@ function IncidentWorkspaceView({
   // (an ENDED one is forgotten, so ↶ bringing it back with its original trigger arms it again —
   // lib/notfall · freshNotfallKeys)
   useEffect(() => {
-    if (!azAlarmActive) return
+    if (!azMonitoring) return
     if (freshNotfallKeys(notfallMet.current, notfallKeys ? notfallKeys.split('|') : []).length) armAtemschutz()
-  }, [notfallKeys, azAlarmActive, armAtemschutz])
+  }, [notfallKeys, azMonitoring, armAtemschutz])
 
   /** the one-shot pusher, ref-held: the Beilagen handlers are `useCallback`s per mount and the
    *  timeline helper is created much further down — the same shape `reportSetRef` uses. */
@@ -2545,8 +2544,11 @@ function IncidentWorkspaceView({
   // owed until it ends (useAtemschutzAlarm · logHeld) — never for a device that cannot write anyway.
   // `journal`: the alarm lines the Verlauf holds open, which a writing session ends after a reload
   // (useAtemschutzAlarm · recoverLines)
-  const alarmLog = canEditTrupps ? { logAlarm: logTruppAlarm, logAlarmCleared: logTruppAlarmCleared, journal: journal.rows }
-    : replayActive && canEndAzAlarm ? { logHeld: true, journal: journal.rows } : {}
+  // …and the same hold while the clocks run from this device's own reopen time (useReopenBoundary):
+  // a row's id names its clock, and every device must write the one of the server's reopen row
+  const ownReopenClock = running && lifecycleBoundary?.kind === 'closed'
+  const alarmLog = canEditTrupps && !ownReopenClock ? { logAlarm: logTruppAlarm, logAlarmCleared: logTruppAlarmCleared, journal: journal.rows }
+    : canEditTrupps || (replayActive && canEndAzAlarm) ? { logHeld: true, journal: journal.rows } : {}
   /** a due Wiedervorlage rings (tone + OS notification) only for the sessions that can tick it
    *  off – editor and el (owner, 22.10.2026); viewers and every link see the due row silently */
   const remindersAlert = isEditor || isEl
@@ -3249,7 +3251,7 @@ function IncidentWorkspaceView({
     const goToTrupp = (id: string) => { toBoard(); setTruppFocus({ id, nonce: Date.now() }) }
     return (
       <>
-        <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azAlarmActive}
+        <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azMonitoring}
           {...alarmLog} intervalMin={azIntervalMin} graceSec={azGraceSec} onState={setAzAlarm} />
         <RemindersHost {...reminders.host} alert={remindersAlert} />
         <AtemschutzAlarmMeldungen
@@ -3263,7 +3265,7 @@ function IncidentWorkspaceView({
           live={replayActive}
         />
         <ForeignAtemschutzMeldungen incidents={foreignLoud} onGo={goToForeignTrupp} />
-        {azAlarmActive && (
+        {azMonitoring && (
           <AtemschutzNotfallMeldungen
             trupps={trupps}
             placeOf={truppPlace}
@@ -3275,7 +3277,7 @@ function IncidentWorkspaceView({
             live={replayActive}
           />
         )}
-        {azAlarmActive && <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps} onGoToBoard={toBoard} />}
+        {azMonitoring && <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps} onGoToBoard={toBoard} />}
       </>
     )
   }
@@ -3302,7 +3304,7 @@ function IncidentWorkspaceView({
             that looked read-only for no reason. The Meldeleiste is mounted at App root, so the
             row paints here too. */}
         {tabLockLost && <TabLockBanner onTakeOver={onTakeOverTab} />}
-        <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azAlarmActive}
+        <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azMonitoring}
           {...alarmLog} intervalMin={azIntervalMin} graceSec={azGraceSec} onState={setAzAlarm} />
         {/* the due row only – a link's phone never rings for a Wiedervorlage (RemindersHost) */}
         <RemindersHost {...reminders.host} alert={false} />
@@ -3325,7 +3327,7 @@ function IncidentWorkspaceView({
             stands in its place (AtemschutzNotfall) */}
         <AtemschutzNotfallMeldungen trupps={trupps} onBoard onGoToTrupp={(id) => setTruppFocus({ id, nonce: Date.now() })} />
         {/* «Kein Sicherungstrupp bereit» – the person at the door is who most needs it (FEEDBACK.1) */}
-        {azAlarmActive && <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps} />}
+        {azMonitoring && <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps} />}
       </div>
     )
   }
@@ -3434,7 +3436,7 @@ function IncidentWorkspaceView({
         <Splash sub={appConfig.copy.incidentLink.opening} leaving={coverPhase === 'leaving'} />,
         document.body,
       )}
-      <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azAlarmActive}
+      <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azMonitoring}
         {...alarmLog} intervalMin={azIntervalMin} graceSec={azGraceSec} onState={setAzAlarm} />
       <ForeignAtemschutzMeldungen incidents={foreignLoud} onGo={goToForeignTrupp} />
       {/* the reminder clock, hosted for the same reason as the alarm above (10 s ≠ 1 Hz, same shape);
@@ -3485,7 +3487,7 @@ function IncidentWorkspaceView({
         setAzRowsShown, muteAtemschutz, setMode, setPanel, setTruppFocus, mapUI, tacticalLocked, gpsMeld,
         releaseOnSite, revertAll, followAll, replayActive, exitReplay, canEndAzAlarm, incidentMeta, journal, rapportReturn,
         setRapportReturn, openRapport, tabLockLost, followingPresentation: isFollower(presentation.follow), user, onTakeOverTab, reviewShown,
-        readOnly, onEditMeta, onReviewDone, azAlarmActive, truppPlace, setTruppStatus,
+        readOnly, onEditMeta, onReviewDone, azAlarmActive: azMonitoring, truppPlace, setTruppStatus,
         saveStatus, exportEntries, syncNow, onUndoTake: takeUndoable && !workEntered ? onUndoTake : undefined,
       }} />
 

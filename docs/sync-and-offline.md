@@ -370,6 +370,12 @@ beendet». The rules: [`presentation.md`](presentation.md).
   The server refuses an unknown `kind`/`status`, a non-text crew list and a second Trupp under
   one id on a NEW or changed row; an unchanged stored row still rides (`alarm_validation`), on the
   slice route as on the full PUT, so one old record cannot lock a tablet out of its saves.
+- **A Trupp's lifecycle merges as ONE fact** (22.12.2026, `mergeWorkspace · runOwner`): when two
+  devices moved it without each other, status, stamps and clock come from one of them. Inside beats
+  outside, whatever the times say – except a «Raus» on the same run, later than the other side's
+  last move. Sent back in on both, it is one run from the later entry on, with the pressures read
+  since. A removal does not take away a crew inside in a run, or in a Notfall, the remover never saw.
+  `mergeTruppLifecycle.test` runs every pair of moves the board offers; a new move joins its table.
 - **The load gate repairs what the server would now refuse** (`sanitizeWorkspace`, counted): an
   unknown kind is removed, an unknown status becomes the phase its stamps say, broken crew entries
   go (the crew and its clocks stay), and two different Trupps under one id are split — the second
@@ -423,14 +429,14 @@ elsewhere makes (`lib/useIncidentLifecycle` · reopenNow). It used to refetch th
 and remount, serially (3.2 s against 0.5 s for the PATCH at 300 ms latency and a 4× slower CPU).
 **«Wieder öffnen» needs the server — there is no offline reopen** (05.10.2026, asked for after an
 Übung in airplane mode). The reopen boundary row is server-owned (`sys` namespace, review
-contract above), the Atemschutz alarm HOLDS until it has arrived (`reopenPending`), and the
-crews' restart rows derive their ids from it — so an Einsatz reopened offline would run its
-Tafel with no Überfällig alarm for as long as the device stays offline. Offline the doors stay
+contract above), and the crews' restart rows derive their ids from it — so an Einsatz reopened
+offline would count its crews from another moment on every device. (A device that hears «running»
+before that row, or loses its network in between, counts from the moment it saw the reopen:
+`useReopenBoundary`; the alarm never pauses for the row.) Offline the doors stay
 (useOnline is a hint) but say so: «Braucht Verbindung zum Server» in the Einsatz card's closed fold, one
 line over «Alle Einsätze», and an unreachable server answers with `reactivateNeedsServer`, not
 a raw network error. An offline reopen would need a client-stamped reopen time and a
-precondition on the close it saw (`last_closed_at`, so a later close elsewhere wins), a local
-provisional boundary for the alarm, the reopen sent BEFORE any outbox on reconnect, and closed
+precondition on the close it saw (`last_closed_at`, so a later close elsewhere wins), the reopen sent BEFORE any outbox on reconnect, and closed
 signals for that Einsatz ignored until then — a design, not a patch.
 After the close the RAPPORT is read-only too (owner, 12.11.2026; until then it stayed editable and
 its changes printed as Nachträge): the keeper only SIGNS it (`canSignRapport` – the signature, the
@@ -445,8 +451,8 @@ honoured up to 120 s past the close, `verlauf · isNachtrag`). A reopen clears
 `report_done_at` (a running Einsatz is not «Rapport fertig»), keeps `closed_at` (the first
 Einsatzende, which marks the Nachträge — so the Einsatzuhr ignores it while the Einsatz runs),
 and writes its boundary row with `lifecycle: 'reopened'`; every crew still inside restarts its
-contact clock at that row's `at`, one `azro-<row>-<Trupp>` row each, and the alarm holds until
-the row has arrived (`lib/reopenClocks`); the alarm that restart ends names the reopen
+contact clock at that row's `at`, one `azro-<row>-<Trupp>` row each, and the alarm never
+waits for the row – only its Verlauf line does (`lib/reopenClocks`, `useReopenBoundary`); the alarm that restart ends names the reopen
 (`contactRestartedAt`), never a Funkkontakt — read off the Trupp the alarm engine EVALUATED
 (`logAlarmCleared(id, turnus, seen)`), not the parent's state, which gets the restart one effect
 later, so every tablet writes the same reason under the one derived id — and the pressure estimate skips the closed

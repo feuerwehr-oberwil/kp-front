@@ -228,8 +228,8 @@ export function useCloseReopen({
       } catch (e) {
         // Offline (or the server down) is not a refusal: say what it needs. There is no queue for
         // a reopen on purpose — the server writes the reopen boundary the Atemschutz clocks restart
-        // from, and until it arrives the alarm holds (lib/reopenClocks · reopenPending), so an
-        // Einsatz reopened offline would run its Tafel without an Überfällig alarm.
+        // from (lib/reopenClocks), one moment for every device; reopened offline, each device would
+        // count from its own.
         if (!isSessionCurrent()) return 'cancelled'
         toast(isUnverifiable(e) ? appConfig.copy.archived.reactivateNeedsServer
           : e instanceof ApiError ? e.detail : appConfig.copy.errors.updateFailed, { icon: 'warn', tone: 'fail' })
