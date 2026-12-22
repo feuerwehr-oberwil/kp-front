@@ -20,7 +20,7 @@ grant.
 ## Rules that are easy to break
 
 - **Closing never waits for SharePoint.** The close (`PATCH /api/incidents/{id}` with
-  `is_archived: true`) writes one outbox row in its own transaction and nothing else; SharePoint
+  `is_archived: true`, or with a closing `status`) writes one outbox row in its own transaction and nothing else; SharePoint
   down, credentials missing or the module misconfigured changes nothing about closing.
 - **An Übung is never filed** (`is_exercise`), neither is an Einsatz that is deleted or still
   running, nor one the auto-archive sweep put away (`alarms.autoArchiveDays` – nobody closed it;

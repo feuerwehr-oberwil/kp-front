@@ -35,3 +35,24 @@ describe('PlanLineDecor — the end tag is pinned to its line', () => {
     }
   })
 })
+
+// Sign-off 9, block 20 (owner 05.12.2026): a Tafel photo page has no scale bar – its unmeasured
+// Linie names a known length (a door) instead; a plan keeps «die zwei Enden des Massstabs».
+describe('PlanLineDecor — the «calibrate first» label', () => {
+  const line: BoardAnno = { id: 'l2', kind: 'draw', pts: [[0.1, 0.5], [0.5, 0.5]], showDistance: true }
+  const label = (photo?: boolean) => {
+    const { container } = render(
+      <PlanLineDecor a={line} sW={1000} sH={800} mapY={(_f, y) => y} onSection={() => true} trupps={[]}
+        planMetres={() => null} tool="pan" labelDown={vi.fn()} labelMove={vi.fn()} labelUp={vi.fn()} photo={photo} />,
+    )
+    const text = container.textContent ?? ''
+    cleanup()
+    return text
+  }
+
+  it('names the scale bar on a plan and a known length on a photo page', () => {
+    expect(label()).toContain('die zwei Enden des Massstabs')
+    expect(label(true)).toContain('die zwei Enden einer bekannten Strecke')
+    expect(label(true)).not.toContain('des Massstabs antippen')
+  })
+})

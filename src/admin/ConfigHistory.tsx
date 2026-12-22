@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiGet, apiPost } from '../lib/api'
 import type { DeploymentConfig } from '../lib/deploymentConfig'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate, formatTime } from '../lib/format'
 import { EmptyState, fmtDateTime } from './ui'
 import { Sheet } from '../lib/overlays'
@@ -202,7 +202,7 @@ export function ConfigHistory({ onRestored }: { onRestored: (cfg: DeploymentConf
   }
 
   if (error) return <EmptyState tone="err" message={error} />
-  if (!rows) return null
+  if (!rows) return <EmptyState loading message={appConfig.copy.admin.common.configLoading} />
 
   return (
     <>

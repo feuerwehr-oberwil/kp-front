@@ -10,6 +10,7 @@ blobs. The delivery worker has its own file (test_object_visit_delivery.py).
 
 from __future__ import annotations
 
+import io
 import json
 import pathlib
 import uuid
@@ -368,6 +369,54 @@ async def test_a_crafted_huge_png_is_refused_at_photo_upload(client, editor, on,
     assert files == []
 
 
+async def test_a_photo_upload_cancelled_after_its_bytes_landed_leaves_no_file(
+    client, editor, on, obj, db_session, monkeypatch
+):
+    """The bytes are published at their key before any row or rollback hook owns them, and the
+    checks after that await: a request cancelled there (a shutdown) must take its file along."""
+    import asyncio
+    import threading
+
+    from app import image_safety
+
+    await login(client, editor)
+    vid = new_id("ov")
+    await put(client, vid, visit_doc(vid, obj), None)
+    checking, release = threading.Event(), threading.Event()
+
+    def stalled_check(_path: object) -> bool:
+        checking.set()
+        release.wait(5)
+        return True
+
+    monkeypatch.setattr(image_safety, "within_limits", stalled_check)
+    data = jpeg()
+
+    async def body():
+        yield data
+
+    upload_task = asyncio.ensure_future(
+        ov.store_attachment(
+            db_session,
+            vid,
+            new_id("ova"),
+            content_type="image/jpeg",
+            declared_sha256=sha(data),
+            chunks=body(),
+            actor=ov.Actor(id=editor.id, name=None),
+        )
+    )
+    try:
+        assert await asyncio.to_thread(checking.wait, 5), "the upload never reached its pixel check"
+        upload_task.cancel()
+    finally:
+        release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await upload_task
+    files = [p for p in pathlib.Path(storage_mod._ROOT).rglob("*") if p.is_file() and ".kp-backup" not in p.parts]
+    assert files == []
+
+
 async def test_a_stored_photo_over_the_limit_gets_no_thumbnail_never_the_original(client, editor, on, obj):
     """A photo stored before the limit: the thumbnail route answers like the Verlauf's (api/media),
     and never sends the full picture to the phone."""
@@ -381,6 +430,111 @@ async def test_a_stored_photo_over_the_limit_gets_no_thumbnail_never_the_origina
     stored.write_bytes(blank_png(13000, 13000))  # what an upload before the limit could leave
     thumb = await client.get(f"/api/object-visits/{vid}/attachments/{att}", params={"thumb": 1})
     assert thumb.status_code == 404
+
+
+# --- the Foto sheet's view: the Tafel page rendition, never the original --------------------------
+
+
+async def test_the_sheet_view_is_the_tafel_page_rendition_upright_and_stored_once(client, editor, on, obj):
+    """A device without the photo opens the Foto sheet from the server: a copy at most 2200 px,
+    turned upright, stored once next to the original – the Tafel page's own rendition."""
+    from PIL import Image
+
+    from app.api import media as media_mod
+    from tests.image_fixtures import camera_jpeg
+
+    await login(client, editor)
+    vid, att = new_id("ov"), new_id("ova")
+    await put(client, vid, visit_doc(vid, obj), None)
+    # stored 3000 × 2000 with EXIF 6: upright it is portrait, the red block top-RIGHT
+    assert (await upload(client, vid, att, camera_jpeg(3000, 2000, 6))).status_code == 201
+    view = await client.get(f"/api/object-visits/{vid}/attachments/{att}/view")
+    assert view.status_code == 200 and view.headers["content-type"] == "image/jpeg"
+    with Image.open(io.BytesIO(view.content)) as im:
+        assert im.size == (1467, media_mod.PAGE_EDGE)
+        assert im.getpixel((im.width - 20, 20))[0] > 180
+    [stored] = [
+        p
+        for p in pathlib.Path(storage_mod._ROOT).rglob("*.jpg")
+        if ".page" not in p.name and ".kp-backup" not in p.parts
+    ]
+    key = str(stored.relative_to(storage_mod._ROOT))
+    assert storage_mod.get_bytes(media_mod.page_key(key)) == view.content
+    # one renderer: the same picture as a Tafel photo page is the same bytes
+    inc = (await client.post("/api/incidents", json={"title": "Brand"})).json()["id"]
+    photo = {"file": ("foto.jpg", camera_jpeg(3000, 2000, 6), "image/jpeg")}
+    media = await client.post(f"/api/incidents/{inc}/media", files=photo, data={"kind": "photo"})
+    assert (await client.get(f"/api/media/{media.json()['id']}/page")).content == view.content
+
+
+async def test_a_stored_photo_over_the_limit_gets_no_view_never_the_original(client, editor, on, obj):
+    from tests.image_fixtures import blank_png
+
+    await login(client, editor)
+    vid, att = new_id("ov"), new_id("ova")
+    await put(client, vid, visit_doc(vid, obj), None)
+    assert (await upload(client, vid, att, jpeg())).status_code == 201
+    [stored] = [p for p in pathlib.Path(storage_mod._ROOT).rglob("*.jpg") if ".kp-backup" not in p.parts]
+    stored.write_bytes(blank_png(13000, 13000))  # what an upload before the limit could leave
+    view = await client.get(f"/api/object-visits/{vid}/attachments/{att}/view")
+    assert view.status_code == 404 and view.json()["detail"] == "Kein Vorschaubild"
+    assert [p.name for p in stored.parent.iterdir()] == [stored.name]  # no copy written
+
+
+async def test_the_sheet_view_answers_exactly_who_reads_the_original(
+    client, editor, viewer, el, on, obj, db_session, admin_login
+):
+    """Every session that reaches the original reaches the view, every refusal refuses both."""
+    from app.auth.incident_link import create_terminal_session_token
+
+    await login(client, editor)
+    vid, att = new_id("ov"), new_id("ova")
+    await put(client, vid, visit_doc(vid, obj), None)
+    assert (await upload(client, vid, att, jpeg())).status_code == 201
+    await client.post("/api/auth/logout")
+    await set_key(db_session)
+    inc = await _incident_with_link(db_session)
+    path = f"/api/object-visits/{vid}/attachments/{att}"
+
+    async def answers(headers: dict[str, str] | None = None) -> tuple[int, int]:
+        original = await client.get(path, headers=headers)
+        view = await client.get(f"{path}/view", headers=headers)
+        return original.status_code, view.status_code
+
+    seen: dict[str, tuple[int, int]] = {"no session": await answers(), "organizer key": await answers(bearer())}
+    seen["capture token"] = await answers({"X-Capture-Token": "poster-secret"})
+    for user in (editor, el, viewer):
+        await login(client, user)
+        seen[user.role] = await answers()
+        await client.post("/api/auth/logout")
+    for kind, token in (
+        ("alarm link", create_link_session_token(str(inc.id), "mint-key-0123456789-0123456789-0123")),
+        ("terminal", create_terminal_session_token(str(inc.id), "terminal-key-0123456789-0123456789-01")),
+    ):
+        client.cookies.set(LINK_COOKIE, token)
+        seen[kind] = await answers({"X-Incident-Link": "use"})
+        client.cookies.delete(LINK_COOKIE)
+    await admin_login(client)
+    seen["admin"] = await answers()
+    await set_config(db_session, {"enabled": False})
+    seen["admin, module off"] = await answers()
+    client.cookies.clear()
+    await login(client, editor)
+    seen["editor, module off"] = await answers()
+
+    assert seen == {
+        "no session": (401, 401),
+        "organizer key": (401, 401),
+        "capture token": (403, 403),
+        "editor": (200, 200),
+        "el": (200, 200),
+        "viewer": (200, 200),
+        "alarm link": (403, 403),
+        "terminal": (403, 403),
+        "admin": (200, 200),
+        "admin, module off": (200, 200),
+        "editor, module off": (404, 404),
+    }
 
 
 async def test_photo_over_the_cap_is_refused(client, editor, on, obj, monkeypatch):
@@ -841,6 +995,58 @@ def test_report_text_says_nicht_geprüft_and_stamps():
     text = "".join(page.get_textpage().get_text_range() for page in pdfium.PdfDocument(pdf))
     for needle in ("ENTWURF", "Revision 3", "nicht geprüft", "Foto ausstehend", "ov1234567-abcd", "Frei Nina"):
         assert needle in text, needle
+
+
+def _photo_report(n: int, photo: bytes) -> bytes:
+    from app.object_visit_report import render_visit_pdf
+
+    ids = [f"ova{i:07d}" for i in range(n)]
+    doc = visit_doc(
+        "ov1234567-abcd",
+        ObjectSite(id=uuid.uuid4(), name="Objekt", address="Weg 1"),
+        photos=[{"id": i, "caption": "Bild"} for i in ids],
+    )
+    return render_visit_pdf(
+        doc, revision=1, stand=None, station="S", url="u", created_by="C", photos=dict.fromkeys(ids, photo)
+    )
+
+
+def test_a_visit_report_holds_one_decoded_photo_at_a_time():
+    """ReportLab decodes every placed photo to name it in the PDF and kept each raster until the
+    whole report was built (app/report/styles · _Picture): six photos held seven rasters."""
+    import tracemalloc
+
+    raster = 1400 * 1050 * 3  # a photo as the report prints it (_PHOTO_EDGE)
+    photo = jpeg(size=(1400, 1050))
+    _photo_report(1, photo)  # fonts and styles load once, outside the measurement
+    tracemalloc.start()
+    try:
+        _photo_report(6, photo)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 3 * raster, f"peak {peak / 2**20:.0f} MB for six photos of {raster / 2**20:.0f} MB each"
+
+
+def test_a_released_visit_photo_prints_the_same_pdf(monkeypatch):
+    """The hard rule of the memory fix: the report is byte-for-byte the one ReportLab's own Image
+    flowable gives."""
+    import io
+
+    from reportlab import rl_config
+    from reportlab.platypus import Image as RLImage
+
+    from app import object_visit_report
+
+    monkeypatch.setattr(rl_config, "invariant", 1)  # no creation date or random document id
+    photo = jpeg(size=(1200, 900))
+    ours = _photo_report(3, photo)
+    monkeypatch.setattr(
+        object_visit_report,
+        "_Picture",
+        lambda data, width, height: RLImage(io.BytesIO(data), width=width, height=height),
+    )
+    assert ours == _photo_report(3, photo)
 
 
 # --- the template validator ------------------------------------------------------------------

@@ -36,4 +36,57 @@ describe('useVoiceMemo — the mic is released whatever fails', () => {
     await act(() => result.current.start())
     expect(toast).toHaveBeenCalledWith(appConfig.copy.toast.micDenied, expect.anything())
   })
+
+  // State audit 22.12.2026, D6: an Einsatz switched while the prompt was open left the mic on
+  it('gives a microphone granted after the unmount straight back', async () => {
+    const track = { stop: vi.fn() }
+    let grant: (s: unknown) => void = () => {}
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: () => new Promise((resolve) => { grant = resolve }) },
+    })
+    const Recorder = vi.fn()
+    ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = Recorder
+    const onClip = vi.fn()
+
+    const { result, unmount } = renderHook(() => useVoiceMemo(onClip))
+    let started!: Promise<void>
+    act(() => { started = result.current.start() })
+    unmount()
+    await act(async () => { grant({ getTracks: () => [track] }); await started })
+
+    expect(track.stop).toHaveBeenCalledTimes(1)
+    expect(Recorder).not.toHaveBeenCalled()
+    expect(onClip).not.toHaveBeenCalled()
+  })
+
+  it('hands the clip over once it is stopped, and drops the one an unmount cut off', async () => {
+    const track = { stop: vi.fn() }
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: async () => ({ getTracks: () => [track] }) },
+    })
+    ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = class {
+      onstop: (() => void) | null = null
+      start() {}
+      stop() { this.onstop?.() }
+    }
+    const createObjectURL = URL.createObjectURL
+    URL.createObjectURL = () => 'blob:memo'
+    try {
+      const onClip = vi.fn()
+      const { result, unmount } = renderHook(() => useVoiceMemo(onClip))
+      await act(() => result.current.start())
+      expect(result.current.recording).toBe(true)
+      await act(async () => result.current.stop())
+      expect(onClip).toHaveBeenCalledWith(expect.objectContaining({ url: 'blob:memo', secs: 1 }))
+      expect(result.current.recording).toBe(false)
+
+      await act(() => result.current.start())
+      unmount()
+      await act(async () => {})
+      expect(onClip).toHaveBeenCalledTimes(1)
+      expect(track.stop).toHaveBeenCalledTimes(2)
+    } finally { URL.createObjectURL = createObjectURL }
+  })
 })

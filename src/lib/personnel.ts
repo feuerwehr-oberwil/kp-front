@@ -4,6 +4,7 @@
 
 import type { AttendanceState, Person, Trupp } from '../types'
 import { rosterNameOrder } from './deploymentConfig'
+import { truppOut } from './truppPhase'
 
 export type Roster = Map<string, Person>
 
@@ -148,7 +149,7 @@ export function linkTrupps(trupps: Trupp[], byName: Map<string, string>, roster:
 export function assignedPersonIds(trupps: Trupp[]): Set<string> {
   const ids = new Set<string>()
   for (const t of trupps) {
-    if (t.status === 'raus') continue
+    if (truppOut(t)) continue
     if (t.leaderPersonId) ids.add(t.leaderPersonId)
     for (const id of t.memberPersonIds ?? []) ids.add(id)
   }
@@ -163,7 +164,7 @@ export function assignedPersonIds(trupps: Trupp[]): Set<string> {
 export function truppByPersonId(trupps: Trupp[]): Map<string, string> {
   const by = new Map<string, string>()
   for (const t of trupps) {
-    if (t.status === 'raus') continue
+    if (truppOut(t)) continue
     if (t.leaderPersonId) by.set(t.leaderPersonId, t.id)
     for (const id of t.memberPersonIds ?? []) by.set(id, t.id)
   }
@@ -181,7 +182,7 @@ export function truppByPersonId(trupps: Trupp[]): Map<string, string> {
 export function doubleAssignments(trupps: Trupp[]): { personId: string; truppIds: string[] }[] {
   const by = new Map<string, string[]>()
   for (const t of trupps) {
-    if (t.status === 'raus' || t.removedAt) continue
+    if (truppOut(t) || t.removedAt) continue
     for (const id of new Set([t.leaderPersonId, ...(t.memberPersonIds ?? [])])) {
       if (!id) continue
       const list = by.get(id) ?? []

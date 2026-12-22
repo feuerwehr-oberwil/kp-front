@@ -6,6 +6,11 @@ module-level rules live in `lib/storeyClip`, `lib/footprintPick`, `components/Pl
 flow is in [`objektplaene-architecture.md`](objektplaene-architecture.md). Moved here from
 AGENTS.md on 2026-10-08, wording unchanged.
 
+⚠️ A Tafel photo page's sheet (`tafel:foto:<pageId>`, `PlanDocument.photo`) is in the plan
+catalog so it can be found by id, but it is not a plan: no rail tile (`railPlanTiles`), no
+«Pläne» in the Rapport, no Kartenverknüpfung, no station-wide Massstab. See
+[`board-templates.md`](board-templates.md) · «Foto-Seiten».
+
 ## Prepared Gebäude floors
 
 - **Prepared Gebäude floors belong to their frozen plan binding.** A Modul-6 stack stores
@@ -47,9 +52,7 @@ AGENTS.md on 2026-10-08, wording unchanged.
     brings them back too; the board keeps them on every sheet, so a binding that arrives after the
     load still finds them): a sheet without `#page=` shows every page stitched top-down. An explicit
     clip wins over a whole-page drawing on the same page. Such a symbol stays on its
-    sheet: the Gebäude stack does not show another sheet's ink, and its Karte body is placed through
-    the pack's ONE fit, which is measured on the reference drawing – a symbol in another drawing
-    lands where that drawing's paper position puts it. A symbol the Gebäude OWNS (lent to the sheet)
+    sheet: the Gebäude stack does not show another sheet's ink. A symbol the Gebäude OWNS (lent to the sheet)
     and dragged into another drawing stays the Gebäude's: the new storey is written as the stack's
     tile `floor`, Von/Bis cleared, and a shifted span as its new ends. A storey the stack has no
     tile for – for a span, either end – keeps the storey or span the drag STARTED with, like a
@@ -57,6 +60,23 @@ AGENTS.md on 2026-10-08, wording unchanged.
     (1 → 2 → 3 without a tile ends on 1, not on 2); it never hands the symbol to this sheet, because the selection bar writes every frame
     and a drag only passing over such a drawing would lose it (`tacticalObjects ·
     applyBoardToObjects`).
+  - *A symbol, note or Form in ANY drawing of a ONE-page floor pack stands on the building*
+    (22.12.2026; owner, 19.11.2026: a symbol in the 2. OG drawing of Modul 6 stood in the street).
+    The pack's ONE fit is measured on the reference drawing, so such a point first gets its
+    drawing's join shift, the same one the stack uses (`lib/floorPackDrawings`, filled by
+    `floorPackBinding · joinedDrawings` into `PlanFit.drawings`). Back from the Karte it lands in
+    the drawing of its storey (Von, else Bis, else the badge), else in the reference drawing or on
+    bare paper; where the paper shows only another drawing at that point, the sheet does not draw
+    it. A machine move of a symbol the sheet OWNS follows the same rule, and where the paper cannot
+    say the point the Karte takes the symbol.
+    «One page» is the binding's `pageCount`. It is frozen when the sheet binds with its floors and
+    never filled in later: a binding from before 22.12.2026, one whose floors came later and one
+    that keeps its legacy fit beneath ink go straight through the fit. So nothing that already
+    stands on the Karte moves by itself.
+    *Not done, both go straight through the fit as before:* Leitungen, Flächen, circles and a
+    Trupp with its breadcrumbs (each vertex and crumb would have to keep its own drawing, also when
+    a machine write adds or drops samples); and multi-page packs (the station's pairs speak ONE
+    page, the stitched board all of them).
   - *A storey's acts live in its LABEL* (29.09.2026). The label shows the word only («4. OG»,
     «EG», a custom name); the signed chip comes back only when a custom name hides the order. A
     tap opens a Menu «Ausblenden · Geschoss entfernen» — Ausblenden is a way of looking

@@ -4,7 +4,7 @@
 
 import { jsPDF } from 'jspdf'
 import { toDataURL } from 'qrcode'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const A5 = { w: 148, h: 210 }
 

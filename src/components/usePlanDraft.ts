@@ -22,6 +22,7 @@ import { annoLogName } from '../lib/drawingEdit'
 import { toast } from '../lib/ui'
 import { askOpenDraft, draftActive as isDraftActive, finishKind, releaseDraft as releaseDraftOf } from '../lib/draftMachine'
 import { joinTargets, useDraftMagnet } from '../lib/useDraftMagnet'
+import { useLatest } from '../lib/useLatest'
 import type { MagneticTarget } from '../lib/lineAttachments'
 import { stackRange } from '../lib/stackFloors'
 import { GRUNDRISS_STYLE } from '../lib/grundriss'
@@ -75,6 +76,8 @@ interface Args {
   /** the tool the live draft was laid under — the Whiteboard's, which releases the draft when the
    *  tool, the mode or the document changes; «Weiterzeichnen» re-arms it here */
   prevToolRef: React.MutableRefObject<BoardTool>
+  /** the session may not write now (Whiteboard · Props.locked): an open drawing cannot be saved */
+  locked?: boolean
   /** «Weiterzeichnen» was picked: close whatever the leave opened (the symbol palette) */
   onContinue?: () => void
 }
@@ -84,7 +87,7 @@ interface Args {
  *  `releaseDraft`. Called where the create tools begin, so its effect runs where it always did. */
 export function usePlanDraft({
   tool, setTool, annos, add, log, setSelId, onLineAttached, historyGroup,
-  sW, sH, mapY, localY, stack, outlinePx, planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef, onContinue,
+  sW, sH, mapY, localY, stack, outlinePx, planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef, locked = false, onContinue,
 }: Args) {
   // Every new ink starts from the ONE plain default (INK_DEFAULTS) – the Karte's rule
   // (useMapDrawing · DRAW_DEFAULTS). Until 23.10.2026 the DrawEditor's edits were written back
@@ -94,6 +97,8 @@ export function usePlanDraft({
   // same reason (a fire's edge has no corners to tap).
   const [areaMode, setAreaMode] = useState<'nodes' | 'freehand'>('nodes')
   const [draft, setDraft] = useState<BoardPoint[] | null>(null)
+  /** the lock as it is now, for a release or an answer that comes from an earlier render */
+  const lockedNow = useLatest(locked)
   /** Absperrkreis being dragged out: centre (plan-normalized, storey-local) + radius as a
    *  fraction of the plan width. The drag IS the shape here, exactly as on the Karte
    *  (useMapCanvasGestures · circle), so it lives beside `draft` and never in the document. */
@@ -328,8 +333,9 @@ export function usePlanDraft({
       const startThere = () => { draftAttachments.current = {}; draftFloor.current = floor; setDraftRole(role); setDraft([first]) }
       // a lone first point is no piece: nothing to ask about
       if (d.length < 2) { startThere(); return }
-      void askOpenDraft(drawingName('line', role)).then((answer) => {
-        if (answer === 'continue') return
+      void askOpenDraft(drawingName('line', role), lockedNow).then((answer) => {
+        // locked meanwhile: the piece went with the tool, and its toast said so (releaseDraft)
+        if (answer === 'continue' || answer === 'locked') return
         if (answer === 'save') commitPiece(d, role)
         startThere()
       })
@@ -441,18 +447,23 @@ export function usePlanDraft({
    * the question — «Speichern» commits it through the same commitLine/commitArea the ✓ takes (one
    * ↶, no selection stolen), «Weiterzeichnen» hands it back to the hand under its re-armed tool.
    * `ask: false` is the leave nobody can answer for — the DOCUMENT goes, and with it the funnel
-   * the answer would write through: it commits at once and a toast says so. A fragment below the
-   * minimum and a mid-stroke Freihand remnant go silently.
+   * the answer would write through: it commits at once and a toast says so. Under a lock nothing
+   * can be saved, so the drawing goes and a toast says that. A fragment below the minimum and a
+   * mid-stroke Freihand remnant go silently.
    */
   const releaseDraft = (from: BoardTool, { ask = true }: { ask?: boolean } = {}) => {
     const d = draft
     if (!d?.length) return
     const role = draftRole
-    const release = releaseDraftOf({ from, lineMode: role ? 'nodes' : lineMode, count: d.length, ask })
+    // ⚠️ the lock of NOW, not of this closure: the document cleanup calls the release of the last
+    // unlocked render when the Wiedergabe takes the sheet away in the same step (releaseRef)
+    const release = releaseDraftOf({ from, lineMode: role ? 'nodes' : lineMode, count: d.length, locked: lockedNow.current, ask })
     if (release.type === 'keep') return
     setDraft(null)
     const att = { ...draftAttachments.current } // commitLine consumes the ref
     draftAttachments.current = {}
+    const sayDiscarded = () => toast(appConfig.copy.toolDock.draftDiscarded, { icon: 'info' })
+    if (release.type === 'discard') sayDiscarded()
     if (release.type === 'drop' || release.type === 'discard') return
     const kind = release.kind
     const save = () => {
@@ -466,8 +477,9 @@ export function usePlanDraft({
       toast(fillTemplate(appConfig.copy.toolDock.autoCommitted, { name }))
       return
     }
-    void askOpenDraft(name).then((answer) => {
+    void askOpenDraft(name, lockedNow).then((answer) => {
       if (answer === 'save') save()
+      else if (answer === 'locked') sayDiscarded()
       else if (answer === 'continue') {
         draftAttachments.current = att
         draftFloor.current = d[0]?.[2] ?? 0

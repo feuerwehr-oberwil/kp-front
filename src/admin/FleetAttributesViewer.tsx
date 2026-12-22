@@ -4,7 +4,7 @@ import { useSymbols } from '../lib/useSymbols'
 import { symbolConfigurableFields, symbolControls } from '../lib/symbols'
 import { formatSymbolName } from '../lib/format'
 import { sanitizeSvg } from '../lib/sanitizeSvg'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { EmptyState, Table } from './ui'
 import type { FleetAttributeList } from '../lib/deploymentConfig'
 

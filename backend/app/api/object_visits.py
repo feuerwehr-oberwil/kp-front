@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import io
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Cookie, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse, StreamingResponse
@@ -111,20 +111,30 @@ CurrentWriter = Annotated[Reader, Depends(get_writer)]
 # --- shared read helpers (the organizer router uses them too) --------------------------------
 
 
-async def attachment_response(db: AsyncSession, visit_id: str, att_id: str, thumb: bool) -> FileResponse:
-    """One stored photo of a visit, or its thumbnail – through the incident media's thumbnail path
-    (api/media · ensure_thumbnail): bounded decode, the same render gate, 404 «Kein Vorschaubild»
-    and never the original when it cannot be made."""
-    from .media import _thumb_key, ensure_thumbnail
+#: Which stored copy of a visit photo a read answers with: the original (an export, the organizer),
+#: the 320 px thumbnail (tiles) or the ≤ 2200 px view (the Foto sheet).
+AttachmentCopy = Literal["original", "thumb", "view"]
+
+
+async def attachment_response(db: AsyncSession, visit_id: str, att_id: str, copy: AttachmentCopy) -> FileResponse:
+    """One stored photo of a visit, its thumbnail or its view – the two copies through the incident
+    media's rendition path (api/media · ensure_thumbnail, ensure_page_copy): bounded decode, EXIF
+    turn, the same render gate, 404 «Kein Vorschaubild» and never the original when it cannot be
+    made, 503 while the render waits."""
+    from .media import _thumb_key, ensure_page_copy, ensure_thumbnail
 
     stored = (await ov.stored_attachments(db, visit_id)).get(att_id)
     if stored is None or not storage.exists(stored.storage_key):
         raise ov.not_found("Foto nicht gefunden")
     headers = {"Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"}
-    if not thumb:
+    label = f"visit {visit_id} photo {att_id}"
+    if copy == "original":
         return FileResponse(storage.local_path(stored.storage_key), media_type=stored.content_type, headers=headers)
-    key = _thumb_key(stored.storage_key)
-    await ensure_thumbnail(db, storage.local_path(stored.storage_key), key, f"visit {visit_id} photo {att_id}")
+    if copy == "thumb":
+        key = _thumb_key(stored.storage_key)
+        await ensure_thumbnail(db, storage.local_path(stored.storage_key), key, label)
+    else:
+        key = await ensure_page_copy(db, stored.storage_key, f"{label} view")
     return FileResponse(storage.local_path(key), media_type="image/jpeg", headers=headers)
 
 
@@ -224,7 +234,22 @@ async def get_attachment(
     db: AsyncSession = Depends(get_db),
 ) -> FileResponse:
     await ov.get_visit(db, visit_id)
-    return await attachment_response(db, visit_id, att_id, thumb)
+    return await attachment_response(db, visit_id, att_id, "thumb" if thumb else "original")
+
+
+@router.get("/{visit_id}/attachments/{att_id}/view")
+async def get_attachment_view(
+    visit_id: str,
+    att_id: str,
+    _reader: CurrentReader,
+    db: AsyncSession = Depends(get_db),
+) -> FileResponse:
+    """The photo for the Foto sheet: an upright JPEG at most 2200 px on its long side (the Tafel
+    page rendition, api/media · ensure_page_copy), stored once next to the original. A photo it
+    cannot render is a 404 («Kein Vorschaubild»), never the original; a render that takes too long
+    is a 503. Read like the original: the same readers, nobody else."""
+    await ov.get_visit(db, visit_id)
+    return await attachment_response(db, visit_id, att_id, "view")
 
 
 @router.get("/{visit_id}/revisions", response_model=list[ObjectVisitRevisionOut], response_model_exclude_unset=True)

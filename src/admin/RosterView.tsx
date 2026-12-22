@@ -16,11 +16,13 @@ import {
   type RosterImportResult,
   type RosterRankDecision,
 } from './rosterApi'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { SearchField } from '../components/SearchField'
 import { searchQuery, matchesAnyQuery } from '../lib/search'
 import { fillTemplate } from '../lib/format'
-import { loadDeploymentConfig, providerLabel } from '../lib/deploymentConfig'
+import {
+  getDeploymentConfig, loadDeploymentConfig, providerLabel, type DeploymentConfig, type DeploymentIntegrations,
+} from '../lib/deploymentConfig'
 import { activeRanks, rankAbbr, rankDisplay, rankLabel } from '../lib/rank'
 import { Icon } from '../lib/icons'
 import { Sheet } from '../lib/overlays'
@@ -735,6 +737,10 @@ function TagPrintSheet({ people, onClose }: { people: RosterPerson[]; onClose: (
   )
 }
 
+/** The personnel source of a config answer: its slug, null for none, undefined without an answer. */
+const configuredProvider = (integrations?: DeploymentIntegrations): string | null | undefined =>
+  integrations && (integrations.personnel?.configured ? integrations.personnel.provider ?? null : null)
+
 export function RosterView() {
   const tableRef = useCellLabels()
   const [state, setState] = useState<Async>({ kind: 'loading' })
@@ -742,8 +748,12 @@ export function RosterView() {
   const [editing, setEditing] = useState<string | null>(null)
   const [rowErr, setRowErr] = useState<{ id: string; detail: string } | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
-  // undefined while capability discovery is loading; null means no provider is configured.
-  const [personnelProvider, setPersonnelProvider] = useState<string | null | undefined>(undefined)
+  // null means no provider is configured, undefined that nobody knows yet. The device holds the
+  // station's answer already, so the line above the list stands from the first frame instead of
+  // pushing the list down; the read below only corrects it. What writes waits for that read:
+  // the CSV import is only offered once `providerRead`.
+  const [personnelProvider, setPersonnelProvider] = useState(() => configuredProvider(getDeploymentConfig().integrations))
+  const [providerRead, setProviderRead] = useState(false)
   const [syncOpen, setSyncOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [tagsOpen, setTagsOpen] = useState(false)
@@ -766,12 +776,12 @@ export function RosterView() {
     let alive = true
     void (async () => {
       try {
-        const cfg = await apiGet<{ integrations?: { personnel?: { provider?: string | null; configured?: boolean } } }>('/api/config')
-        const provider = cfg.integrations?.personnel
-        if (alive) setPersonnelProvider(provider?.configured ? provider.provider ?? null : null)
+        const cfg = await apiGet<Pick<DeploymentConfig, 'integrations'>>('/api/config')
+        if (alive) setPersonnelProvider(configuredProvider(cfg.integrations) ?? null)
       } catch {
         if (alive) setPersonnelProvider(null)
       }
+      if (alive) setProviderRead(true)
     })()
     return () => { alive = false }
   }, [])
@@ -946,7 +956,7 @@ export function RosterView() {
         <summary>{C.settingsAndImport}</summary>
         <NameOrderCard />
         <AutoSyncCard provider={personnelProvider} />
-        {personnelProvider === null && <CsvImportCard onImported={() => void load()} />}
+        {providerRead && personnelProvider === null && <CsvImportCard onImported={() => void load()} />}
       </details>
 
       {syncOpen && (

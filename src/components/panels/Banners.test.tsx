@@ -120,3 +120,25 @@ describe('ReviewBanner · undo of the take', () => {
     expect(actions().map((x) => x.textContent?.trim())).toEqual([appConfig.copy.edit, ix.ok])
   })
 })
+
+// «Adresse nicht eindeutig – kein Kartenpunkt» (fwo-divera mock pick B, 13.12.2026): when the alarm
+// source found no geocoder hit that fits the address, the row names that reason and the address to
+// set by hand – not the bare «Kein Standort».
+describe('ReviewBanner · no fitting pin', () => {
+  const base = { id: 'inc-2', title: 'Brand Gebäude', address: 'Oberwil (BL), Mühlemattstrasse 37', updated_at: new Date().toISOString() }
+  const subs = (meta: Partial<IncidentMeta>) => {
+    render(<><ReviewBanner meta={{ ...base, ...meta } as IncidentMeta} onEdit={() => {}} onDone={() => {}} /><Meldeleiste /></>)
+    return Array.from(document.querySelectorAll('.ml-sub'), (s) => s.textContent)
+  }
+
+  it('names the reason and the address while there is no pin', () => {
+    expect(subs({ address_pin: 'no_fit' })).toEqual([ix.noFittingPin, 'Oberwil (BL), Mühlemattstrasse 37 – auf Karte setzen'])
+    expect(document.querySelector('.ml-row')?.classList.contains('t-warn')).toBe(true)
+  })
+
+  it('reads as before once somebody set a pin, or without the reason', () => {
+    expect(subs({ address_pin: 'no_fit', lng: 7.55, lat: 47.51 })).toEqual([ix.fromDivera])
+    cleanup()
+    expect(subs({})).toEqual([ix.noLocationOnMap])
+  })
+})

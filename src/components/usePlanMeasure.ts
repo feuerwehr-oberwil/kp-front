@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState, useRef } from 'react'
 import type React from 'react'
 import { calibrate, pathMetres, polyAreaM2, isStale, type PlanScale } from '../lib/planScale'
 import { resolvePlanScale } from '../lib/stationPlanScale'
+import { isPhotoSheet } from '../lib/tafelPhoto'
 import { boardViewSignature } from './useBoardView'
 import type { FloorPackView } from '../lib/floorPackBinding'
 import type { GeorefFit } from '../lib/georef'
@@ -146,6 +147,8 @@ export function usePlanMeasure({ activeId, sheet, stack, aspect, tileAR, planSca
   // Resolve through the STATION calibration (per-incident → per-plan override → station default),
   // so a plan measures out of the box without re-calibrating each incident (#3). A field
   // calibration for this incident still wins; a stale candidate falls through.
+  // ⚠️ Not on a Tafel photo page (lib/tafelPhoto): a photo has no scale until Messen asks for one
+  // («nichts bis Messen»), and the station's plans say nothing about how far the camera stood.
   const workspaceScale: PlanScale | undefined = planScale[activeId]
   const validWorkspaceScale = workspaceScale && !isStale(workspaceScale, measureAR) ? workspaceScale : undefined
   /** «merken?» offers the calibration that STANDS: once ↶ took it back or another device's
@@ -166,7 +169,7 @@ export function usePlanMeasure({ activeId, sheet, stack, aspect, tileAR, planSca
    */
   const activeScale: PlanScale | undefined = stack && autoScale
     ? autoScale
-    : validWorkspaceScale ?? autoScale ?? resolvePlanScale(activeId, undefined, measureAR)
+    : validWorkspaceScale ?? autoScale ?? (isPhotoSheet(activeId) ? undefined : resolvePlanScale(activeId, undefined, measureAR))
   const scaleAuto = !!autoScale && activeScale === autoScale
   const scaleStale = !!workspaceScale && isStale(workspaceScale, measureAR) && !activeScale
   const calibrated = !!activeScale

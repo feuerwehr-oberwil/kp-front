@@ -1052,22 +1052,24 @@ async def store_attachment(
             hasher.update(chunk)
             yield chunk
 
+    # ⚠️ From the publish to `created_in_transaction` nothing else owns the file: every way out –
+    # a refusal, and a cancelled request too (BaseException) – deletes it.
     try:
-        size = await storage.put_astream(key, _hashed(), max_bytes=MAX_ATTACHMENT_BYTES)
-    except storage.TooLargeError:
-        raise invalid(f"Foto ist zu gross (höchstens {MAX_ATTACHMENT_BYTES // (1024 * 1024)} MB)") from None
-    refusal: ObjectVisitError | None = None
-    if size == 0:
-        refusal = invalid("Leerer Inhalt")
-    elif hasher.hexdigest() != digest_claim:
-        refusal = invalid("Inhalt passt nicht zu X-Content-SHA256")
-    elif not _matches_type(ctype, bytes(head)):
-        refusal = invalid(f"Dateiinhalt entspricht nicht dem Typ {ctype}")
-    elif not await asyncio.to_thread(image_safety.within_limits, storage.local_path(key)):
-        refusal = ObjectVisitError(413, "too_many_pixels", "Foto hat zu viele Pixel")
-    if refusal is not None:
+        try:
+            size = await storage.put_astream(key, _hashed(), max_bytes=MAX_ATTACHMENT_BYTES)
+        except storage.TooLargeError:
+            raise invalid(f"Foto ist zu gross (höchstens {MAX_ATTACHMENT_BYTES // (1024 * 1024)} MB)") from None
+        if size == 0:
+            raise invalid("Leerer Inhalt")
+        if hasher.hexdigest() != digest_claim:
+            raise invalid("Inhalt passt nicht zu X-Content-SHA256")
+        if not _matches_type(ctype, bytes(head)):
+            raise invalid(f"Dateiinhalt entspricht nicht dem Typ {ctype}")
+        if not await asyncio.to_thread(image_safety.within_limits, storage.local_path(key)):
+            raise ObjectVisitError(413, "too_many_pixels", "Foto hat zu viele Pixel")
+    except BaseException:
         storage.delete(key)
-        raise refusal
+        raise
     storage.created_in_transaction(db, key)
 
     visit = await lock_visit(db, visit_id)

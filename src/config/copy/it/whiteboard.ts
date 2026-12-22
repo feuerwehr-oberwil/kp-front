@@ -5,7 +5,6 @@ import type { Copy, Localizable } from '../index'
 
 export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | 'notes' | 'whiteboard' | 'tafel'>> = {
   incidents: {
-    migratedTitle: 'Stato di lavoro migrato',
     geojsonNotJson: 'File JSON non valido.',
     geojsonNotFc: 'Non è una FeatureCollection GeoJSON.',
     geojsonNotWgs84: 'Le coordinate sembrano LV95, non WGS84 [lng, lat]. Riproiettare prima in EPSG:4326.',
@@ -46,6 +45,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       scaleStep1: 'Tocca un estremo della scala',
       scaleStep2: 'Tocca l’altro estremo',
       scaleStep3: 'Inserisci la lunghezza reale',
+      scaleStep1Photo: 'Tocca un estremo di una distanza nota, es. la larghezza di una porta',
     },
     scale: {
       tool: 'Scala',
@@ -74,6 +74,9 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       promptWhy: 'Questo piano non ha ancora una scala – indicare prima una distanza nota',
       /** the Verlauf row when «Rückgängig» on «Massstab kalibriert» takes it back */
       undone: 'Scala annullata',
+      promptBodyPhoto: 'Lunghezza reale della distanza rilevata, es. una porta (≈ 0,9 m):',
+      promptWhyPhoto: 'Questa foto non ha ancora una scala – indicare prima una distanza nota',
+      needsCalibrationPhoto: 'Imposta la scala: tocca i due estremi di una distanza nota, es. la larghezza di una porta',
     },
     georef: {
       chipLinked: 'collegato',
@@ -347,5 +350,16 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
     rowDeleted: '«{text}» eliminato',
     rowDeletedEmpty: 'Riga eliminata',
     rowDeletedTick: '«{text}» eliminato – spunta tolta dalla checklist',
+    photoTitle: 'Foto',
+    photoKind: 'Foto',
+    photoTake: 'Scatta foto',
+    photoLibrary: 'Foto dalla libreria',
+    photoVerlauf: 'Foto dal diario',
+    photoPending: 'Caricamento della foto …',
+    photoFailed: 'Impossibile caricare la foto',
+    photoMissing: 'Foto mancante',
+    photoOffline: 'Foto non disponibile offline',
+    photoLoadFailed: 'Impossibile mostrare la foto',
+    photoNone: 'Ancora nessuna foto caricata nel diario',
   },
 }

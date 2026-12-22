@@ -10,12 +10,14 @@
 // and drag (useWbChipDrag, useWbBodyDrag, useWbVertexEdit, useWbRotor, useWbSelectionBar),
 // removal (usePlanRemoval), «Karte verknüpfen» (usePlanGeoref), the Tafel's pages
 // (usePlanTafelPages), and the render pieces PlanAnno / PlanLineDecor / WbControls.
+// A Tafel PHOTO page (lib/tafelPhoto) is drawn here as a sheet of its own, `tafel:foto:<id>`,
+// over its picture (PhotoViewport) instead of a PDF – see `tafelPhotos`.
 
-import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BuildingFloat } from './BuildingFloat'
 import type { BuildingInfo } from '../lib/api/building'
 import { ConnectRing, NodeDeleteChip } from './NodeDeleteChip'
-import type { BoardAnno, BoardPoint, BoardTool, BuildingDoc, CaptionMode, LineAttachment, LineEndpoint, LngLat, NoteSize, PlanDocument, ShapeKind, SrcGeoref, Trupp } from '../types'
+import type { BoardAnno, BoardPoint, BoardTool, BuildingDoc, CaptionMode, LineAttachment, LineEndpoint, LngLat, NoteSize, PlanDocument, ShapeKind, SrcGeoref, TafelPhotoRef, Trupp } from '../types'
 import type { SymbolsApi } from '../lib/useSymbols'
 import type { RailLabels } from '../lib/prefs'
 import { Icon } from '../lib/icons'
@@ -27,6 +29,8 @@ import { useEndSelectionOnArm, usePruneSelection } from '../lib/pruneSelection'
 import { paperMaxScale, type PageSize } from '../lib/planTiles'
 import { prefetchPlanTiles } from '../lib/planTilePrefetch'
 import { PdfViewport } from './PdfViewport'
+import { PhotoViewport } from './PhotoViewport'
+import { TafelPhotoPicker } from './TafelPhotoPicker'
 import { prewarmPlans } from '../lib/pdfRaster'
 import { PdfScroller } from './PdfScroller'
 import { OsmOutline } from './OsmOutline'
@@ -99,7 +103,7 @@ import { circleRadiusM, circleRadiusN, pathMetres, polyAreaM2, planFactsTone, sc
 import { splitAddress } from '../lib/karte/places'
 import { cx } from '../lib/cx'
 import { PlanFactsSheet, type PlanFact } from './PlanFactsSheet'
-import { slimTools, PLAN_READONLY_TOOLS } from '../lib/readOnlyTools'
+import { isPlanReadOnlyTool, slimTools, PLAN_READONLY_TOOLS } from '../lib/readOnlyTools'
 import { isSelectOnlySurface } from '../lib/useObjectPlans'
 import { useIsPhone } from '../lib/useIsPhone'
 import type { PlanScales } from '../lib/workspace'
@@ -144,6 +148,7 @@ import type { ProblemSource, TickWrite } from '../lib/problemLink'
 import { isDrawnBoardKind } from '../lib/workspace'
 import { labelText, type BoardTemplate } from '../lib/boardTemplate'
 import { SKIZZE, TAFEL_ID, useTafelPage } from '../lib/tafelPages'
+import { isPhotoPage, useTafelPhotoSheet, type PhotoBackground } from '../lib/tafelPhoto'
 import { useUserMoved, useZeigen } from '../lib/useZeigen'
 import type { BoardPresentation } from '../workspace/usePresentation'
 import { BoardRings, PageMarks } from './Presentation'
@@ -153,12 +158,15 @@ import { BUNDLED_TEMPLATES, warmBoardTemplates } from '../lib/boardTemplates'
 import type { MiniKarteProps } from './MiniKarte'
 import { answerZielPick, zielPicking } from '../lib/zielPick'
 import { readsStripAndDock } from '../lib/laneVars'
+import { truppOut } from '../lib/truppPhase'
 
 const COLORS = appConfig.drawing.colors
 /** height of the strip a folded-away storey leaves behind (board px, matches 09-whiteboard.css) */
 const FOLDED_H = 28
 /** `trupps` when the caller passes none – one identity, so the memo'd annos hold (annoBoard) */
 const NO_TRUPPS: Trupp[] = []
+/** `tafelPhotos.sheet` when there is none – one identity, for the pages' memo */
+const NO_ANNOS: readonly BoardAnno[] = []
 
 
 interface Props {
@@ -207,6 +215,11 @@ interface Props {
   onReorient?: (next: BuildingDoc) => void
   /** viewers can pan/inspect but not mutate plan structure (floors, building) */
   readOnly?: boolean
+  /** the session may not write (viewer, a running Wiedergabe, another tab's lock, a closed
+   *  Einsatz). Narrower than `readOnly`, which also parks the plan for a moment (the phone's
+   *  Verlauf sheet, the Trupp form's Ziel): only a lock puts the armed tool down and drops an open
+   *  drawing, because only a lock would refuse to save it. */
+  locked?: boolean
   /** while read-only, still render the slim tool rail (Auswahl · Messen) — the tools that
    *  change nothing. Off for replay (its scrubber owns the bottom band) and for the phone's
    *  Verlauf sheet, where the plan is parked behind a full-width overlay. */
@@ -401,6 +414,33 @@ interface Props {
    *  new page may be pre-filled with, and the live mini Karte for a «Lagekarte» box. Absent ⇒
    *  the Tafel is the free sheet only (an Einsatz-Link session). */
   tafel?: TafelPagesProps
+  /** The Tafel's PHOTO pages (lib/tafelPhoto): what a photo page's sheet needs from outside it.
+   *  Absent ⇒ no photo pages offered (an Einsatz-Link session). */
+  tafelPhotos?: TafelPhotoPort
+}
+
+/**
+ * What the Whiteboard needs for the Tafel's photo pages (lib/tafelPhoto, docs/board-templates.md ·
+ * Foto-Seiten) – workspace/PlansSurface builds it. A photo page's ink is its own sheet
+ * (`tafel:foto:<pageId>`), so while one is open `annos` is that sheet and the Tafel's pages –
+ * the strip, a page act – come from here.
+ */
+export interface TafelPhotoPort {
+  /** `board['tafel']` as rendered: its pages, for the strip on a photo sheet */
+  sheet: readonly BoardAnno[]
+  /** …and as the store holds it NOW: what a page act from a photo sheet checkpoints */
+  sheetNow: () => BoardAnno[]
+  /** write `board['tafel']` from a photo sheet, onto the live sheet */
+  write: (fn: (sheet: BoardAnno[]) => BoardAnno[]) => void
+  /** show another sheet: a photo page's, or the Tafel's own */
+  open: (planId: string) => void
+  /** what a photo page shows (lib/tafelPhoto · photoPageSrc) */
+  background: (photo: TafelPhotoRef) => PhotoBackground
+  /** a camera or library file, written as a one-photo Verlauf row (workspace/useJournalWriters ·
+   *  takeTafelPhoto); resolves with that row's id – `null` when the board locked meanwhile */
+  take: (file: File) => Promise<string | null>
+  /** «Foto aus dem Verlauf»: the uploaded pictures, newest first (lib/tafelPhoto · uploadedPhotos) */
+  uploaded: () => readonly { row: string; media: string; url: string }[]
 }
 
 export interface TafelPagesProps {
@@ -455,7 +495,7 @@ function withDragPatch(a: BoardAnno, p: Partial<BoardAnno> | undefined): BoardAn
 // timestamp updates each time they are moved. All annotation coordinates are
 // normalized 0..1 in plan-image space so they stick across zoom/pan.
 
-export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, railLabels, tafel, presentation, replay = false }: Props) {
+export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, locked = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, railLabels, tafel, tafelPhotos, presentation, replay = false }: Props) {
   // ⚠️ RIDERS: what lives on a sheet but is not drawn ON it — the Tafel's pages (kind `form`,
   // lib/boardForm) and any board object this build does not understand (lib/workspace ·
   // isPassengerAnno). Nothing positional may see them: every drawing path below reads `annos` —
@@ -511,19 +551,46 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const activeSheet = sheetOfGeorefKey(activeGeorefKey)
   // A viewer-only plan (e.g. PV/documentation PDF) is read-only regardless of role: plain
   // pan/zoom, no drawing tools or annotation surface. Folds into the existing readOnly gates.
-  const readOnly = readOnlyProp || active?.viewer === true || selectOnly
+  const sheetReadOnly = readOnlyProp || active?.viewer === true || selectOnly
+  // A photo page takes ink only once its picture is on the board (docs/board-templates.md ·
+  // Foto-Seiten): drawn on the placeholder sheet, a mark would land elsewhere on the photo. The
+  // strip – going to a page, «+ Seite», «Seite entfernen» – keeps `sheetReadOnly`. Ready means
+  // THIS page's picture at THIS src has loaded (`photoKey`); leaving the page, or another src,
+  // forgets it (React's «adjust state while rendering»): back on it, its <img> is a new one.
+  const photoBg = active?.photo && tafelPhotos ? tafelPhotos.background(active.photo) : null
+  const photoKey = photoBg && 'src' in photoBg ? `${activeId}|${photoBg.src}` : null
+  const [photoShown, setPhotoShown] = useState<string | null>(null)
+  if (photoShown !== null && photoShown !== photoKey) setPhotoShown(null)
+  const photoWaiting = !!active?.photo && (photoKey === null || photoShown !== photoKey)
+  const readOnly = sheetReadOnly || photoWaiting
   // ── the Tafel's pages (10.10.2026): «Skizze» (this very sheet) plus the template pages added
   // to the Einsatz. Which one THIS device looks at is device-local (lib/tafelPages); a page that
   // went away (↶, another device) falls back to the Skizze by construction.
-  const onTafel = active.id === TAFEL_ID && !!tafel
-  const pages = useMemo(() => (onTafel ? findForms(formAnnos) : []), [onTafel, formAnnos])
+  // A PHOTO page is not drawn on this sheet: it has a sheet of its own (`active.tafelPage` names
+  // its page there), so every page resolves to one of three kinds first – the Skizze (this
+  // board), a form (TafelFormPage, `formOpen`) or a photo (the board over its picture, on ITS
+  // sheet). On a photo sheet the pages come from the Tafel's own sheet (`tafelPhotos.sheet`).
+  const photoPage = active.tafelPage
+  const photoSheet = !!photoPage
+  const onTafel = (active.id === TAFEL_ID || photoSheet) && !!tafel
+  const tafelAnnos = photoSheet ? tafelPhotos?.sheet ?? NO_ANNOS : formAnnos
+  const pages = useMemo(() => (onTafel ? findForms(tafelAnnos) : []), [onTafel, tafelAnnos])
   /** «Konzept», «Konzept 2» … — what each page is called (lib/boardForm · pageTitles) */
-  const titles = useMemo(() => pageTitles(formAnnos), [formAnnos])
+  const titles = useMemo(() => pageTitles(tafelAnnos), [tafelAnnos])
   // the public demo opens its seeded Einsatz on the first (filled) page, not the empty Skizze;
   // every real Einsatz starts on the Skizze (lib/tafelPages · fallback)
-  const [pageSel, setPageSel] = useTafelPage(incidentId, isDemoMode() ? pages[0]?.id : undefined)
-  const page = onTafel && pages.some((p) => p.id === pageSel) ? pageSel : SKIZZE
-  const formOpen = page !== SKIZZE
+  const [pageSel, setPageSelRaw] = useTafelPage(incidentId, isDemoMode() ? pages[0]?.id : undefined)
+  const photoPageIds = useMemo(() => new Set(pages.filter(isPhotoPage).map((p) => p.id)), [pages])
+  const page = !onTafel ? SKIZZE
+    : photoPage ?? (pages.some((p) => p.id === pageSel && !photoPageIds.has(p.id)) ? pageSel : SKIZZE)
+  const formOpen = !photoSheet && page !== SKIZZE
+  /** go to a page of the strip – a photo page opens its own sheet, every other the Tafel's – and
+   *  keep the open sheet and this device's page together (lib/tafelPhoto · useTafelPhotoSheet) */
+  const setPageSel = useTafelPhotoSheet({
+    activeId: active.id, photoPage, picked: pageSel, setPicked: setPageSelRaw, photoPageIds, open: onTafel ? tafelPhotos?.open : undefined,
+  })
+  /** «+ Seite › Foto aus dem Verlauf» is open */
+  const [photoPicker, setPhotoPicker] = useState(false)
   // the station's template set — read once the Tafel is first shown (never on the boot path);
   // the bundled FKS set answers until it lands
   const [templates, setTemplates] = useState<readonly BoardTemplate[]>(BUNDLED_TEMPLATES)
@@ -737,7 +804,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   /** Every Trupp chip on the stack that is still IN (an out one no longer stands anywhere), with
    *  its alarm tier – what the folded strip names (M7) and what unfolds a storey (F4). */
   const storeyTeams = useMemo<StoreyTeam[]>(() => (stack ? annos.flatMap((a) => {
-    if (a.kind !== 'resource' || (a.truppId && trupps.some((t) => t.id === a.truppId && t.status === 'raus'))) return []
+    if (a.kind !== 'resource' || (a.truppId && trupps.some((t) => t.id === a.truppId && truppOut(t)))) return []
     const tone = truppMarkerTone(a.truppId, trupps, truppSeverities)
     return [{ id: a.id, floor: a.floor ?? 0, name: a.text ?? '', color: a.color, tone: tone === 'warn' || tone === 'crit' ? tone : null }]
   }) : []), [stack, annos, trupps, truppSeverities])
@@ -771,7 +838,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   /** how many PDF regions the stack bakes, which is what shares the device's pixel budget – a
    *  storey drawn as two wings is two rasters, not one (lib/pdfRenderBudget · pageCanvasBudget) */
   const drawings = Math.max(N, floorPack ? floorsTTB.reduce((n, f) => n + (floorPack.tiles[f]?.length ?? 0), 0) : 0)
-  const blank = !active.imageUrl && !osm && !stack
+  // (a photo page's sheet has no imageUrl either: its picture is PhotoViewport's, never a PDF)
+  const blank = !active.imageUrl && !osm && !stack && !active.photo
 
   // Active footprint view: buildings picked since auto-orientation carry `src`, so the
   // rendered rings/aspect are derived for the current orientation (oriented by default,
@@ -850,8 +918,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const prevTool = useRef<BoardTool>('pan')
 
   // measure viewport so the board can be sized to "contain" the plan exactly — keyed to the
-  // canvas ELEMENT, not mount, so it attaches when the canvas appears after a viewer-only doc
-  useEffect(() => {
+  // canvas ELEMENT, not mount, so it attaches when the canvas appears after a viewer-only doc.
+  // A LAYOUT effect: measured after the paint, the first frame drew the board at 0 × 0 – every
+  // storey label on one spot, the blank sheet's hint a word wide – and jumped to its size (22.12.2026)
+  useLayoutEffect(() => {
     const el = canvasEl; if (!el) return
     const ro = new ResizeObserver(() => setVp({ w: el.clientWidth, h: el.clientHeight }))
     ro.observe(el); setVp({ w: el.clientWidth, h: el.clientHeight })
@@ -945,7 +1015,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // read the document once, at boot. Re-reads on plan switch (and on focus, from main.tsx);
   // an unchanged answer notifies nobody, so this costs a render only when something really moved.
   useEffect(() => { void refreshStationPlanScales() }, [activeGeorefKey])
-  const canGeoref = !osm && !blank && !stack && active?.viewer !== true
+  // …never on a Tafel photo: the picture is not a plan of the object (nothing but Messen asks
+  // for its scale, docs/board-templates.md · Foto-Seiten)
+  const canGeoref = !osm && !blank && !stack && active?.viewer !== true && !active.photo
   const measureARForGeoref = stack ? 1 / tileAR : 1 / aspect
   // Armed ⇒ the live pairs; otherwise what is stored. Deliberately NOT memoised: both sides are
   // a reference to an array somebody else owns (the mode store, or the station document), so the
@@ -1099,7 +1171,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const writeBoard: typeof onChangeAll = (next, ...opts) =>
     onChangeAll(opts[0]?.gesture === false ? next : carryDoors(annosAll, next, tileAR), ...opts)
   const boardDoc = useBoardDoc({
-    annos: annosAll, onChange: writeBoard, emit, activeId, selId, setSelId, editId, setEditId, historyRef, hist, setHist, onCheckpoint, onStepEnd, onRestore,
+    annos: annosAll, onChange: writeBoard, emit, activeId, selId, setSelId, editId, setEditId, historyRef, hist, setHist, onCheckpoint, onStepEnd, onRestore, locked,
   })
   const { pushPast, add, patch, patchCommit, remove: removeOne } = boardDoc
   /** set once the sheet's unmount wrote the drag it was holding (below). A release that still
@@ -1159,9 +1231,17 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const commit = (next: BoardAnno[]) => boardDoc.commit(withForms(next))
 
   // ── a Tafel page: added, written on, printed, removed — components/usePlanTafelPages ─────────
-  const { addPage, editPage, viewOf, printPages, printing, removePage } = usePlanTafelPages({
-    onTafel, pages, titles, page, setPageSel, readOnly, tafel, incidentId, add, patchCommit, annos: annosAll, commit: boardDoc.commit, emit, log, onStepLabel,
+  const { addPage, addPhotoPage, editPage, viewOf, printPages, printing, removePage } = usePlanTafelPages({
+    onTafel, pages, titles, page, setPageSel, readOnly: sheetReadOnly, tafel, incidentId, add, patchCommit, annos: annosAll, commit: boardDoc.commit, emit, log, onStepLabel,
+    photoSheet, photos: tafelPhotos, setHist, onCheckpoint, onStepEnd,
   })
+  /** «+ Seite › Foto aufnehmen / aus der Mediathek»: the picture becomes its Verlauf row first
+   *  (the quick photo's path), then the page that names that row */
+  const takePhotoPage = (file: File) => {
+    if (!tafelPhotos || sheetReadOnly) return
+    // `null`: the board locked (replay, the tab lock) while the picture was prepared
+    void tafelPhotos.take(file).then((row) => { if (row) addPhotoPage({ row }) })
+  }
   // expose fit-to-view (the phone top bar's Fit button calls it; tablet/desktop use the view bar)
   useEffect(() => { if (fitRef) fitRef.current = () => applyView(1, { x: 0, y: 0 }); return () => { if (fitRef) fitRef.current = null } })
   /**
@@ -1216,7 +1296,11 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // (the palette's Rauch/Rechteck/Pfeil forms). Omitting 'shape' left its overlay off the
   // Plan, so arming a shape froze the surface: the tap placed nothing and, with no overlay,
   // the board couldn't pan either. placeNode already handles 'shape'.
-  const creating = tool === 'line' || tool === 'area' || tool === 'circle' || tool === 'text' || tool === 'symbol' || tool === 'shape' || tool === 'resource' || tool === 'scale' || tool === 'measure'
+  // …but none on a photo page before its picture is there (`photoWaiting`): a tool armed by key or
+  // on another sheet would place its mark on the placeholder
+  // …and on a sheet nobody may write (`readOnly`) only Messen, which writes nothing: a tool armed
+  // before the plan was locked or parked must not take the taps meant for looking
+  const creating = !photoWaiting && (tool === 'measure' || (!readOnly && (tool === 'line' || tool === 'area' || tool === 'circle' || tool === 'text' || tool === 'symbol' || tool === 'shape' || tool === 'resource' || tool === 'scale')))
   /** a two-point shape (Rotation) is armed: each of its two taps may claim a symbol, and it does
    *  so by dwelling — press, hold until the ring closes, let go (lib/shapes · SHAPE_TWO_POINT) */
   const rotPlacing = tool === 'shape' && !!pendingShape && SHAPE_TWO_POINT[pendingShape] && !readOnly
@@ -1274,7 +1358,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // The Trupp chips whose Trupp is out (anno ids): their trail – breadcrumbs and polyline – wears
   // the chip's done dim (`.raus`), so the whole group recedes together.
   const outTrails = useMemo(() => new Set(annos
-    .filter((a) => a.kind === 'resource' && a.truppId && trupps.some((t) => t.id === a.truppId && t.status === 'raus'))
+    .filter((a) => a.kind === 'resource' && a.truppId && trupps.some((t) => t.id === a.truppId && truppOut(t)))
     .map((a) => a.id)), [annos, trupps])
 
   const resolvedPts = new Map<string, BoardPoint[]>()
@@ -1378,7 +1462,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const planDraft = usePlanDraft({
     tool, setTool, annos, add, log, setSelId, onLineAttached, historyGroup,
     sW, sH, mapY, localY, stack, outlinePx: (f) => stackOutlinePx(f),
-    planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef: prevTool,
+    planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef: prevTool, locked,
     onContinue: () => setPaletteOpen(false),
   })
   const {
@@ -1389,10 +1473,17 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // Arriving on the selection-only sheet also DISARMS what was carried over: its dock went with
   // the rail, so a still-pending symbol would be an invisible armed state that fires on the next
   // document opened.
+  // A lock while a tool is armed (Wiedergabe, tab lock lost, Einsatz closed elsewhere) puts it down
+  // to what the locked rail still offers – the Karte's rule (IncidentWorkspace · disarmMapTool).
+  // Its dock is gone, so an armed Notiz stood unseen over a recorded sheet and wrote a Verlauf row
+  // for an object that never existed. The open drawing goes with it (usePlanDraft · releaseDraft).
   useEffect(() => {
-    if (!selectOnly) return
-    setTool('pan'); setPending(null); setPendingShape(null); setPaletteOpen(false); setDraft(null); setCircleDraft(null)
-  }, [selectOnly, setTool, setPending, setPendingShape, setDraft, setCircleDraft])
+    if (!selectOnly && !locked) return
+    if (locked) { setTruppPick(null); setEditId(null) }
+    if (!selectOnly && isPlanReadOnlyTool(tool)) return
+    setTool('pan'); setPending(null); setPendingShape(null); setPaletteOpen(false)
+    if (selectOnly) { setDraft(null); setCircleDraft(null) }
+  }, [selectOnly, locked, tool, setTool, setPending, setPendingShape, setDraft, setCircleDraft])
   /** Put a symbol / shape being placed down – its dock's ✕ and Escape (round 2, 27.10.2026) */
   const stopPlacing = () => { setPending(null); setPendingShape(null); setTool('pan') }
   // the armed tool's readout, the first tile of its dock (ToolDock · armed, lib/armedTool) – the
@@ -1560,7 +1651,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const { rotMagnet, clearRotMagnet, rotDown, rotMove, rotUp } = rotor
 
   // --- create-tool interactions (on the ink overlay) — components/usePlanCreate ---
-  const { inkDown, inkMove, inkUp, placeTeamChip, doorGhost, clearDoorGhost } = usePlanCreate({
+  const { inkLayer, inkDown, inkMove, inkUp, placeTeamChip, doorGhost, clearDoorGhost } = usePlanCreate({
     tool, setTool, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPaletteOpen, stack, drawings: storeyDrawings,
     toNorm, floorAt, localY, mapY, sW, sH, tileAR, scale, posRef, scaleRef, applyView, zoomTo, canvasRef, boardRef, inkTapRef: inkTap,
     planDraft, rotor, measure: planMeasure, rotPlacing, rotStart, setRotStart, rotN, noteDefaults, txtBase, setNotePanelId, setNotePlacedId,
@@ -2376,7 +2467,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // second pill nobody could act on. The blank Tafel has no plan for it to be about at all.
   // Everywhere else it stays: on a plan page nothing else names the object the sheet belongs to.
   // Field feedback 25.08.
-  const objectChipHidden = osm || !!active.floorStack || active.id === 'tafel'
+  const objectChipHidden = osm || !!active.floorStack || active.id === 'tafel' || !!active.photo
   // A nearby-only object (the nearest one with plans, not the Einsatzadresse) is a warning the
   // chip carries itself: amber, the warn glyph, and the distance after the address. Short on
   // the pill, the full sentence in the label – the chip only hints, the reader gets the meaning.
@@ -2406,7 +2497,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // session only once it is linked). A locked session READS the sheet – the same words and tones,
   // none of the actions – because an unchecked automatic fit must never look like a checked one,
   // whoever looks (roles-and-access).
-  const scaleShown = (!readOnly || (readOnlyProp && !selectOnly)) && active?.viewer !== true && !osm && !blank && !linkViewer
+  const scaleShown = (!readOnly || (readOnlyProp && !selectOnly)) && active?.viewer !== true && !osm && !blank && !linkViewer && !active.photo
   const factsShown = scaleShown || georefChipShown
   const factsTone = planFactsTone(georefChipShown ? georefChipTone(georefState) : null, scaleShown ? scaleTone : null)
   const factsOpen = factsShown && georefQuality && !georefArmed
@@ -2630,8 +2721,17 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // show a plain, natively-scrolling multi-page PDF viewer — no tools, no stitched pan/zoom board.
   // the Tafel's page strip, on the Skizze and on every page alike
   const strip = onTafel ? (
-    <TafelPageStrip pages={pages} titles={titles} current={page} templates={templates} readOnly={readOnly} onPick={setPageSel} onAdd={addPage} />
+    <TafelPageStrip pages={pages} titles={titles} current={page} labelled={railLabels !== 'off'} templates={templates} readOnly={sheetReadOnly} onPick={setPageSel} onAdd={addPage}
+      photo={tafelPhotos && { file: takePhotoPage, verlauf: () => setPhotoPicker(true) }}
+      onRemove={photoSheet ? () => removePage(page) : undefined} />
   ) : null
+  const photoPickerSheet = photoPicker && tafelPhotos ? (
+    <TafelPhotoPicker photos={tafelPhotos.uploaded()} onClose={() => setPhotoPicker(false)}
+      onPick={(p) => { setPhotoPicker(false); addPhotoPage(p) }} />
+  ) : null
+  /** what «Drucken» on a form page prints: the form pages – a photo page prints in the Rapport
+   *  only (lib/tafelPrint) */
+  const printable = pages.filter((p) => !photoPageIds.has(p.id))
   // A Tafel PAGE is a form, not a drawing surface: it takes the stage, and none of the board's
   // apparatus (rails, docks, chips) is drawn over it. The hooks above still ran, so the Tafel's
   // history and its ↶ stay wired exactly as on the Skizze.
@@ -2669,11 +2769,12 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           onChange={(next, act) => editPage(formPage.id, next, act)} onRemove={() => removePage(formPage.id)}
           // typed over another device's value for the same cell: the later stands, the Verlauf says so
           onConflict={(where, kept, lost) => log('warn', fillTemplate(appConfig.copy.journal.tafelConflict, { page: titles.get(formPage.id) ?? labelText(formPage.form.page.title), where, kept, lost }), { subjectId: formPage.id })}
-          onPrint={incidentId ? (all) => void printPages(all ? pages : [formPage]) : undefined} pageCount={pages.length} printing={printing}
+          onPrint={incidentId ? (all) => void printPages(all ? printable : [formPage]) : undefined} pageCount={printable.length} printing={printing}
           scene={tafel?.scene} onOpenKarte={tafel?.onOpenKarte} pendenzen={tafel?.pendenzen}
           // the bottom: the strip's row and its air, so the last ruling scrolls above it — on a
           // phone above THE floating row (15-mobile · --float-bottom), on a tablet above the row
           inset={{ top: topRes, left: isPhone ? 0 : side.l, right: isPhone ? 0 : side.l, bottom: isPhone ? 'calc(var(--float-bottom, 72px) + var(--line-h) + 16px)' : 'calc(16px + var(--line-h) + 24px)' }} />
+        {photoPickerSheet}
       </div>
     )
   }
@@ -2871,6 +2972,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
                 interactive={!readOnlyProp} replacing={!!building}
                 preselectSrc={building?.geo ? building.src : undefined} preselectGeo={building?.geo}
                 pin={incidentPos} onPick={onSelectBuilding} />
+            ) : active.photo ? (
+              // a Tafel photo page: its picture under the ink, measured like a PDF sheet
+              photoBg && <PhotoViewport key={active.id} bg={photoBg}
+                onAspect={(r) => { takeAspect(r); setPhotoShown(photoKey) }} />
             ) : blank ? (
               // the hint teaches the tools — a board that cannot be written on has none to teach, and
               // it steps aside the moment the first line or circle is being laid (sweep E.2)
@@ -2980,7 +3085,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
             })}
             {renderAnnos.filter((a) => a.kind === 'draw' && (a.arrow || a.marker || a.label || a.showDistance || hasLineDecor(a)) && (a.pts?.length ?? 0) >= 2).map((a) => (
               <PlanLineDecor key={`am-${a.id}`} a={a} sW={sW} sH={sH} mapY={mapY} onSection={onSection} trupps={trupps} truppSeverities={truppSeverities}
-                planMetres={planMetres} tagAt={tagSpots.get(a.id)} tool={tool} labelDown={labelDown} labelMove={labelMove} labelUp={labelUp} />
+                planMetres={planMetres} tagAt={tagSpots.get(a.id)} tool={tool} labelDown={labelDown} labelMove={labelMove} labelUp={labelUp} photo={!!active.photo} />
             ))}
 
             {/* area (Sektor/Abschnitt) labels — a labelled area renders its free text at the polygon
@@ -2999,7 +3104,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
               const areaLines: string[] = []
               if (a.showDistance) {
                 const m2 = calibrated && activeScale ? polyAreaM2(a.pts!.map(([x, y]) => [x, y]), activeScale.mPerU, measureAR) : null
-                areaLines.push(m2 != null ? fmtArea(m2) : appConfig.copy.whiteboard.scale.needsCalibration)
+                areaLines.push(m2 != null ? fmtArea(m2) : active.photo ? appConfig.copy.whiteboard.scale.needsCalibrationPhoto : appConfig.copy.whiteboard.scale.needsCalibration)
               }
               if (a.label) areaLines.push(a.label)
               return (
@@ -3210,7 +3315,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
             {/* create-tool capture layer */}
             {creating && (
-              <div className="wb-ink" onPointerDown={inkDown} onPointerMove={inkMove} onPointerUp={inkUp} onPointerCancel={inkUp}
+              <div ref={inkLayer} className="wb-ink" onPointerDown={inkDown} onPointerMove={inkMove} onPointerUp={inkUp} onPointerCancel={inkUp}
                 onPointerLeave={(e) => { clearDoorGhost(); if (e.pointerType === 'mouse') showRing(null, 0, true) }} />
             )}
             {/* the Durchgang the next click places – on its Wand, turned along it (mouse only) */}
@@ -3322,7 +3427,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
         {/* on a locked surface the rail can only arm Messen, so the only dock this can render
             there is the Messen one (its ✕ / Strecke↔Fläche / Leeren — all ephemeral) */}
-        {(!readOnly || tool === 'measure') && <WbToolDocks
+        {!calPrompt && (!readOnly || tool === 'measure') && <WbToolDocks
           tool={tool}
           lineMode={lineMode}
           areaMode={areaMode}
@@ -3343,6 +3448,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           measurable={calibrated}
           truppFinder={truppFinder}
           armed={armed}
+          photo={!!active.photo}
         />}
       </div>
 
@@ -3596,7 +3702,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
             if (change) log('pen', fillTemplate(appConfig.copy.log.entityEdited, { name: lineLabel(selDraw), changes: change }), { annoId: selDraw.id, x, y, floor: floor ?? selDraw.floor })
           } : undefined}
           people={rosterNames}
-          trupps={trupps.filter((t) => t.status !== 'raus').map((t) => ({ id: t.id, name: t.name }))}
+          trupps={trupps.filter((t) => !truppOut(t)).map((t) => ({ id: t.id, name: t.name }))}
           usedLineNos={annos.filter((a) => a.kind === 'draw' && a.id !== selDraw.id && a.lineNo != null).map((a) => a.lineNo!)}
           truppOnLine={truppForLine(selDraw, trupps)?.name}
           truppOnLineOut={truppIsOut(truppForLine(selDraw, trupps))}
@@ -3725,7 +3831,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
                 {isAtemschutzTrupp(t) && <span className="wb-trupp-as" title={appConfig.copy.atemschutz.kindAtemschutz}>{appConfig.copy.atemschutz.asMark}</span>}
                 {here
                   ? <i>{appConfig.copy.whiteboard.truppPlacedHere}</i>
-                  : t.status === 'raus' ? <i>{truppStateWord(t)}</i>
+                  : truppOut(t) ? <i>{truppStateWord(t)}</i>
                   : (t.lineNo != null || t.lineNumber) ? <i>{fillTemplate(appConfig.copy.atemschutz.lineChip, { n: t.lineNo ?? t.lineNumber ?? '' })}</i> : null}
               </button>
             )
@@ -3789,7 +3895,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
       {/* Maßstab — metre-entry popover after the two reference taps: a clean −/+ stepper */}
       {calPrompt && (
-        <PlanScalePrompt refMInput={refMInput} setRefMInput={setRefMInput} why={calPrompt.why}
+        <PlanScalePrompt refMInput={refMInput} setRefMInput={setRefMInput} why={calPrompt.why} photo={!!active.photo}
           onCommit={commitCalibration} onClose={closeCalPrompt} />
       )}
 
@@ -3819,7 +3925,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       </div>
 
       {/* #3: persist a fresh calibration station-wide so plans measure out of the box next time */}
-      {savePrompt && !readOnly && (
+      {savePrompt && !readOnly && !active.photo && (
         <PlanScalePersist scale={savePrompt} activeId={activeId} onDone={() => setSavePrompt(null)} />
       )}
 
@@ -3851,6 +3957,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           tablet and a shell-level bar on a phone (this component is unmounted for the map half
           of every pair there). See GeorefMode · GeorefSplitSeam. */}
       {georefArmed && !isPhone && <GeorefSplitSeam />}
+      {photoPickerSheet}
     </div>
   )
 }

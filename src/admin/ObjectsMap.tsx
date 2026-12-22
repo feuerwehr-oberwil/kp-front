@@ -4,7 +4,7 @@ import { QuietAttributionControl } from '../components/MapAttribution'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
 import { Icon } from '../lib/icons'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { cartoRasterTiles } from '../lib/carto'
 
 // Standalone object-locations map for the admin Objektpläne page. Lazy-loaded so MapLibre

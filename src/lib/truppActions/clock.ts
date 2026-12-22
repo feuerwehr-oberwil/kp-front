@@ -1,8 +1,9 @@
-import type { Trupp } from '../../types'
+import type { Trupp, TruppReading } from '../../types'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate, formatTime } from '../format'
 import { atemschutzDoctrine } from '../deploymentConfig'
 import { alarmBarFor, currentRunStart, earlyEntryCorrection, fmtElapsedWithUnit, isAtemschutzTrupp, notfallFacts, notfallOffered, truppInNotfall, truppLogName } from '../atemschutz'
+import { truppPhase } from '../truppPhase'
 // ⚠️ Every Trupp timestamp below is stamped in the DEPLOYMENT's time, not the device's
 // (lib/serverClock). These are the safety clocks and the legal record: written device-local, a
 // tablet six seconds ahead put contact times into the Rapport that no other device agreed with,
@@ -14,6 +15,7 @@ import { noteOwnContact, recentOwnContact } from '../contactEcho'
 import { onAtemschutzLink } from '../linkMode'
 import { refuse } from '../meldungenRefusal'
 import { auftragText, withDetails, type TruppActionCore, type TruppActionDeps } from './core'
+import { alarmRowId } from '../atemschutzAlarmRows'
 
 // The Trupp CLOCK family — the safety-critical rules: Funkkontakt, Druckmeldung, the lifecycle
 // transitions that start, reset or stop the contact clock (setTruppStatus), the Notfall, and the
@@ -245,7 +247,7 @@ export function truppClockActions(deps: ClockDeps) {
      * (The guard reads the Trupp as this render sees it, so it also catches the second device
      * once the merge has arrived. Two taps inside ONE frame are still two rows — the repeat
      * folding in the Verlauf is what covers that, see lib/verlauf · repeatRuns.) */
-    if (tr && tr.status === status) return
+    if (tr && truppPhase(tr) === status) return
     if (recorded.get(id) === status) return // …and the same tap twice inside one frame (see `recorded`)
     recorded.set(id, status)
     const now = serverNowIso()
@@ -460,18 +462,30 @@ export function truppClockActions(deps: ClockDeps) {
    * `client_id` from the row id and the actor (lib/eventScope · observedEventId), and the
    * payload carries nothing device-local, so the copies are byte-identical and the server keeps
    * one. Only `occurred_at` differs between observers, and the server keeps the first.
+   *
+   * `notfall`: the deadline passed UNDER a Notfall (useAtemschutzAlarm · prevClock) — the same line,
+   * as an alarm of its own under ids and words of its own (`…-nf`, «Atemschutz-Alarm (Notfall)»), so it
+   * never dedupes against the rows above, nor folds into one of them in the Verlauf (repeatRuns).
    */
-  const logTruppAlarm = (id: string, status: Trupp['status'], turnus = '') => {
+  const logTruppAlarm = (id: string, status: Trupp['status'], turnus = '', notfall = false) => {
     const tr = trupps.find((t) => t.id === id)
-    const rowId = `azal-${id}-${turnus}`
-    log('warn', fillTemplate(appConfig.copy.atemschutz.logAlarm, { name: tr ? truppLogName(tr) : '', status: appConfig.copy.atemschutz.status[status] ?? status }), 'team',
+    const rowId = alarmRowId('open', id, turnus, notfall)
+    const az = appConfig.copy.atemschutz
+    log('warn', fillTemplate(notfall ? az.notfall.logAlarm : az.logAlarm, { name: tr ? truppLogName(tr) : '', status: az.status[status] ?? status }), 'team',
       undefined, undefined, { rowId, subjectId: id })
     emit('atemschutz.alarm', { id, status }, { observed: rowId })
   }
   /** …and the line that ends it, naming what ended it. Read off the Trupp's OWN log — the same
    *  readings the printed Druckprotokoll shows — so the row can never claim a Funkkontakt where
-   *  the record holds a Druckmeldung. Idempotent the same way, on the same turnus. */
-  const logTruppAlarmCleared = (id: string, turnus: string, seen?: Trupp) => {
+   *  the record holds a Druckmeldung. Idempotent the same way, on the same turnus. `notfall` ends
+   *  the Notfall line (see logTruppAlarm) and reads past the Notfall's own readings: «Raus» under a
+   *  Notfall writes `exit` and then `notfallEnde`, and the end is the Austritt.
+   *  `end: 'setting'`: no report ended it — a setting moved the deadline past the clock (the engine
+   *  knows that, useAtemschutzAlarm · endedBySetting), and the row says so instead of naming a reading.
+   *  `end` a reading: the report that ended the line, made BEFORE the alarm was raised and
+   *  delivered after it (useAtemschutzAlarm · lateReport) — the row names that report with its own
+   *  time (hunt 11.12.2026, kp-front-2). */
+  const logTruppAlarmCleared = (id: string, turnus: string, seen?: Trupp, notfall = false, end?: 'setting' | TruppReading) => {
     // ⚠️ THE TRUPP THE ALARM ENGINE SAW, not this hook's state (F1, 26.09.2026). The engine runs on
     // the Tafel with the reopen's clock restart already laid over it (IncidentWorkspace
     // `alarmTrupps`, derived from the reopen ROW), while the restart is written into `trupps` by
@@ -483,7 +497,16 @@ export function truppClockActions(deps: ClockDeps) {
     const tr = seen ?? trupps.find((t) => t.id === id)
     const az = appConfig.copy.atemschutz
     // the last MEASURED or lifecycle row — a crew row says nothing about how the alarm ended
-    const last = tr?.readings?.filter((r) => r.kind !== 'crew').slice(-1)[0]?.kind
+    const last = tr?.readings?.filter((r) => r.kind !== 'crew' && !(notfall && (r.kind === 'notfall' || r.kind === 'notfallEnde'))).slice(-1)[0]?.kind
+    // …and the Notfall line is credited to the FIRST report after its turnus, not the last one: a
+    // Funkkontakt and a Druckmeldung synced in together, the Funkkontakt ended it
+    // (a legacy empty contact stamp: the clock counts from the entry)
+    const from = Date.parse(turnus || tr?.entryTime || '')
+    const first = notfall
+      ? tr?.readings?.find((r) => (r.kind in az.alarmClearedBy || r.kind === 'alarm') && Date.parse(r.t) > from)?.kind
+      : undefined
+    // …and a late end names the report the engine judged, at its own time
+    const late = typeof end === 'object' ? end : undefined
     // ⚠️ …unless the clock was RESTARTED by «Wieder öffnen» (D5, 25.09.2026): then nobody reached
     // the crew, and the last reading's «Funkkontakt» would put a radio call on paper that never
     // happened. The restart says what it was.
@@ -495,9 +518,16 @@ export function truppClockActions(deps: ClockDeps) {
     // written now would put the end at the moment this device heard the reopen, and blame the
     // wrong cause: nothing is written.
     if (restarted && tr!.contactBeforeRestart != null && tr!.contactBeforeRestart !== turnus) return
-    const reason = restarted ? az.alarmClearedByReopen : (last && az.alarmClearedBy[last]) || az.alarmClearedOther
-    const rowId = `azcl-${id}-${turnus}`
-    log('radio', fillTemplate(az.logAlarmCleared, { name: tr ? truppLogName(tr) : '', reason }), 'team',
+    // …a reading AT the Alarmdruck is a Druckmeldung too (the Notfall line's clock runs past it)
+    const cause = late?.kind ?? first ?? last
+    const by = (notfall || late) && cause === 'alarm' ? 'pressure' : cause
+    const named = (by && az.alarmClearedBy[by]) || az.alarmClearedOther
+    const reason = restarted ? az.alarmClearedByReopen
+      : end === 'setting' ? az.alarmClearedBySetting
+      : late ? fillTemplate(az.alarmClearedLate, { reason: named, time: formatTime(new Date(late.t)) })
+      : named
+    const rowId = alarmRowId('end', id, turnus, notfall)
+    log('radio', fillTemplate(notfall ? az.notfall.logAlarmCleared : az.logAlarmCleared, { name: tr ? truppLogName(tr) : '', reason }), 'team',
       undefined, undefined, { rowId, subjectId: id })
     emit('atemschutz.alarm.cleared', { id }, { observed: rowId })
   }

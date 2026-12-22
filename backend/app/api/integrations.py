@@ -138,7 +138,7 @@ async def organizer_attachment(
     visit_id: str, att_id: str, _org: Organizer, thumb: bool = False, db: AsyncSession = Depends(get_db)
 ) -> FileResponse:
     await ov.get_visit(db, visit_id)
-    return await attachment_response(db, visit_id, att_id, thumb)
+    return await attachment_response(db, visit_id, att_id, "thumb" if thumb else "original")
 
 
 @router.get(

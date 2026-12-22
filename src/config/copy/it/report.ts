@@ -177,6 +177,8 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     alarmMessage: 'Messaggio d’allarme',
     alarmierung: 'Ora dell’allarme',
     notRecorded: 'Non registrato',
+    alarmNotLoaded: 'Messaggio d’allarme non caricato',
+    alarmReload: 'Ricarica',
     summaryLabel: 'Rapporto breve',
     summaryPlaceholder: 'Cosa è successo / cosa è stato trovato?',
     einsatzleiterLabel: 'Capo intervento',
@@ -359,6 +361,8 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     attachmentsJournalPhoto: 'Foto',
     attachmentsJournalPrints: 'Diario {t} · stampata nel diario d’intervento',
     attachmentsJournalAt: 'Diario {t}',
+    geojsonExport: 'Scaricare la mappa (GeoJSON)',
+    geojsonStand: 'Stato di questo dispositivo – incluse le modifiche non ancora inviate',
   },
   printRelay: {
     send: 'Stampa',

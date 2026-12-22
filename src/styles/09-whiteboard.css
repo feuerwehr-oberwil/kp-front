@@ -580,13 +580,13 @@
   .whiteboard:not(.wb-tafel-page) .wb-botleft > .tps { max-width: calc(100vw - var(--rail-w) - 28px - var(--vrail-w, 60px) - 28px); }
 }
 .tps > * { flex: none; }
-/* «+ Seite» is THE Add, framed (button sweep HEADS.10, 17.11.2026); on a phone its word stands UNDER
-   the ＋ at 11/700 like every phone tile (HEADS.9) – it was a bare «+» since 10.10. */
+/* The floating strip frames both the scrolling pages and the pinned menu trigger. */
+.tps .useg { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; background: transparent; padding: 0; }
+.tps .useg-btn { min-height: var(--tap); }
 @media (--phone) {
-  .tps .tps-add { flex-direction: column; gap: var(--sp-1); min-width: var(--tap); padding-inline: var(--sp-2); }
+  .tps .tps-add { flex-direction: column; gap: var(--sp-1); min-width: var(--tap); padding: 0 var(--sp-2); }
   .tps .tps-add-word { font: var(--fw-bold) var(--fs-micro)/1 var(--body); letter-spacing: -.02em; }
 }
-.tps .useg { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .tps .useg::-webkit-scrollbar { display: none; }
 .tps .useg > .useg-btn { flex: none; }
 .tps-item { display: flex; align-items: center; gap: var(--sp-2); width: 100%; }

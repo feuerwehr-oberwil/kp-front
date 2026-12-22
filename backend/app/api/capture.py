@@ -25,14 +25,14 @@ import mimetypes
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile, status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .. import audit, storage
 from .. import personnel as personnel_svc
-from .. import storage
 from ..alarms import get_alarms_config
 from ..api.media import _ALLOWED_PHOTO, MAX_UPLOAD_BYTES, _matches_declared_type, refuse_too_many_pixels
 from ..api.media import _CHUNK as _MEDIA_CHUNK
@@ -42,7 +42,7 @@ from ..auth.dependencies import CurrentAdmin
 from ..auth.secret_token import SecretGate
 from ..database import get_db
 from ..deployment_config import config_row
-from ..models import DeploymentConfig, Incident, Media, Personnel
+from ..models import DeploymentConfig, Incident, IncidentEvent, Media, Personnel
 from ..schemas import (
     CapturePersonOut,
     IncidentMeta,
@@ -63,8 +63,8 @@ if TYPE_CHECKING:  # the composer chain is heavy; this file only names the type
 # logged-in editors.
 #
 # Derived from what src/capture/CaptureApp.tsx actually touches: it reads ws.attendance,
-# ws.mittel and ws.reportMeta and nothing else, and its save actions (cycleAttendance,
-# restoreAttendance, setTimes, setAttendanceNote, setMittel, setMeta) write only those three.
+# ws.mittel and ws.reportMeta and nothing else, and its save actions (setAttendance,
+# restoreAttendance, setTimes, setAttendanceNote, setMittel, setMeta, setZeit) write only those three.
 # If the capture UI ever needs another key, widening this set is a deliberate decision with a
 # doc change attached — which is exactly the review step that was missing before.
 #
@@ -278,10 +278,50 @@ async def capture_incident_status(inc: Incident = Depends(_reachable_incident)) 
     return {"kp_active": inc.editor_opened_at is not None}
 
 
-@router.get("/incidents/{incident_id}/workspace", response_model=WorkspaceOut)
-async def capture_get_workspace(inc: Incident = Depends(_reachable_incident)) -> WorkspaceOut:
-    # Projected, not the whole blob — the tactical map is not the poster's business.
-    return WorkspaceOut(workspace=_capture_view(inc.map_workspace_json), workspace_rev=inc.workspace_rev)
+_OP_HEADER = Header(default=None, alias="X-Capture-Op", pattern=r"^qr[0-9]{13}-[a-z0-9]{2,5}$")
+_Receipt = Literal["current", "superseded", "missing"]
+
+
+class CaptureWorkspaceOut(WorkspaceOut):
+    """Only a poster checking its own operation receives a receipt. No history is exposed."""
+
+    receipt: _Receipt | None = None
+
+
+async def _capture_receipt(db: AsyncSession, inc: Incident, op: str) -> _Receipt:
+    """Check whether another save changed the same person or role after this operation."""
+    # A save can commit between loading the incident and either query. Bound both
+    # ends of the lookup by the revision of the workspace we actually return.
+    saves = select(IncidentEvent).where(IncidentEvent.incident_id == inc.id, IncidentEvent.op_type == "workspace.save")
+    saved = await db.scalar(saves.where(IncidentEvent.source == "capture", IncidentEvent.client_id == f"capture:{op}"))
+    payload = saved.payload_json if saved else None
+    if not saved or not payload or payload["rev"] > inc.workspace_rev:
+        return "missing"
+    keys = payload["attendanceChanges"]
+    if payload["rev"] != inc.workspace_rev:
+        later = await db.scalars(
+            saves.with_only_columns(IncidentEvent.payload_json).where(IncidentEvent.seq > saved.seq)
+        )
+        for row in later:
+            if not row or row.get("rev", 0) > inc.workspace_rev:
+                continue
+            changes = row.get("attendanceChanges")
+            if isinstance(changes, list) and any(k in changes for k in keys):
+                return "superseded"
+    return "current"
+
+
+@router.get("/incidents/{incident_id}/workspace", response_model=CaptureWorkspaceOut, response_model_exclude_unset=True)
+async def capture_get_workspace(
+    inc: Incident = Depends(_reachable_incident),
+    db: AsyncSession = Depends(get_db),
+    op: str | None = _OP_HEADER,
+) -> CaptureWorkspaceOut:
+    view = _capture_view(inc.map_workspace_json)
+    if op is None:
+        return CaptureWorkspaceOut(workspace=view, workspace_rev=inc.workspace_rev)
+    receipt = await _capture_receipt(db, inc, op)
+    return CaptureWorkspaceOut(workspace=view, workspace_rev=inc.workspace_rev, receipt=receipt)
 
 
 @router.put("/incidents/{incident_id}/workspace", response_model=WorkspaceOut)
@@ -290,6 +330,7 @@ async def capture_put_workspace(
     body: WorkspacePut,
     inc: Incident = Depends(_reachable_incident),
     db: AsyncSession = Depends(get_db),
+    op: str | None = _OP_HEADER,
 ) -> WorkspaceOut:
     """Same optimistic-concurrency save as the editor endpoint (shared helper), so capture
     edits merge with a live KP tablet exactly like a second editor would — but only across
@@ -307,7 +348,12 @@ async def capture_put_workspace(
         workspace=_merge_capture_keys(inc.map_workspace_json, body.workspace),
         base_rev=body.base_rev,
     )
-    saved = await apply_workspace_put(db, incident_id, scoped, user_id=None, source="capture", inc=inc)
+    try:
+        saved = await apply_workspace_put(
+            db, incident_id, scoped, user_id=None, source="capture", inc=inc, capture_op=op
+        )
+    except audit.EventIdentityConflictError as exc:
+        raise HTTPException(status_code=409, detail="Ereignis-ID bereits für einen anderen Eintrag verwendet") from exc
     await _bump_capture_usage(db, incident_id)  # only after an ACCEPTED save (409 raises above)
     # Hand back the projection, not the merged blob the editor endpoint would return.
     return WorkspaceOut(workspace=_capture_view(saved.workspace), workspace_rev=saved.workspace_rev)
@@ -520,8 +566,8 @@ async def capture_append_journal(
 
     if len(body.entries) > MAX_BATCH:
         raise HTTPException(status_code=422, detail=f"Batch zu gross (max. {MAX_BATCH})")
-    # The poster writes record lines — one per capture action, no `kind` (lib/captureClient ·
-    # captureJournalRow) — and corrects only its own (RBAC audit S2, 22.10.2026): a `patchOf`
+    # The poster writes record lines without a `kind` (lib/captureClient ·
+    # captureJournalRows) and corrects only its own (RBAC audit S2, 22.10.2026): a `patchOf`
     # onto another channel's row would hide or reword it on every device and in the Rapport, and
     # a `kind` would make the line Atemschutz-Tafel or Karte. Every row is stamped `via`, the
     # server's provenance mark — never the poster's claim.

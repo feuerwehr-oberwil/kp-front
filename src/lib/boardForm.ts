@@ -133,13 +133,15 @@ export const findForms = (annos: readonly BoardAnno[]): FormAnno[] =>
  * same thing since there could be multiple concepts»): its title, and from the second instance
  * of a repeatable page on, a number — «Konzept», «Konzept 2», … — in the order they were added.
  * A number is a page's place among the pages of its kind that are there NOW (a removed one
- * leaves no hole).
+ * leaves no hole). Photo pages (lib/tafelPhoto) are a kind of their own: a station page may carry
+ * the same ids («kp-foto» / «foto»), never a `photo` section (the station schema has none).
  */
 export function pageTitles(annos: readonly BoardAnno[], locale?: string): Map<string, string> {
   const seen = new Map<string, number>()
   const out = new Map<string, string>()
   for (const a of findForms(annos)) {
-    const key = `${a.form.tpl.id}/${a.form.page.id}`
+    const types: readonly unknown[] = a.form.page.sections.map((s) => s.type)
+    const key = `${types.includes('photo') ? 'photo:' : ''}${a.form.tpl.id}/${a.form.page.id}`
     const n = (seen.get(key) ?? 0) + 1
     seen.set(key, n)
     const title = labelText(a.form.page.title, locale)

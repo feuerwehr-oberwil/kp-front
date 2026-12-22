@@ -149,6 +149,21 @@ describe('delete — the joined-lines card', () => {
     expect(given.emit.mock.calls.filter(([op]) => op === 'draw.delete').map(([, p]) => p.id)).toEqual(['h1', 'h2'])
   })
 
+  it('locked while the card stood open: nothing is written', async () => {
+    const ui = await import('../lib/ui')
+    let confirm: (v: boolean) => void = () => {}
+    vi.mocked(ui.confirmDialog).mockImplementationOnce(() => new Promise((r) => { confirm = r }) as never)
+    const { deps, given } = makeDeps([tlf()], hoses())
+    const { result, rerender } = renderHook(() => useMapActions(deps))
+    let went: Promise<boolean> = Promise.resolve(true)
+    act(() => { went = result.current.deleteEntity('a') })
+    deps.tacticalLocked = true // the Einsatz was closed, or the Wiedergabe runs
+    rerender()
+    await act(async () => { confirm(true); expect(await went).toBe(false) })
+    expect(given.commit).not.toHaveBeenCalled()
+    expect(given.emit).not.toHaveBeenCalled()
+  })
+
   it('Abbrechen: nothing is written', async () => {
     await answer(false)
     const { deps, given } = makeDeps([tlf()], hoses())

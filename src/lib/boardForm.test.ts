@@ -10,6 +10,7 @@ import { BUNDLED_TEMPLATES } from './boardTemplates'
 import { isBoardTemplate, isUsableSection, labelText, shownSections, type BoardTemplate, type TableSection } from './boardTemplate'
 import { isBoardAnno, sanitizeWorkspace } from './workspace'
 import { objectsFromLegacy, viewsOf } from './tacticalObjects'
+import { newPhotoPage } from './tafelPhoto'
 import { useBoardDoc, type BoardHistory } from '../components/useBoardDoc'
 import type { BoardAnno } from '../types'
 
@@ -243,6 +244,18 @@ describe('repeatable pages', () => {
     expect((formForPdf(b.form, WORDS, undefined, undefined, titles.get(b.id)) as { title: string }).title).toBe('Konzept 2')
     const gone = { ...b, form: { ...b.form, removedAt: 1 } }
     expect(pageTitles([a, gone, c]).get(c.id)).toBe('Konzept 2')
+  })
+})
+
+// sweep 03.12.2026, sign-off 8 block 14: a station page may carry the photo page's ids
+describe('photo pages beside a station page «Foto»', () => {
+  it('are numbered apart', () => {
+    const k = FKS.pages.find((p) => p.id === 'konzept')!
+    const station = formAnno(newFormPage({ ...FKS, id: 'kp-foto' }, { ...k, id: 'foto', title: 'Foto' }, {}, '2026-12-05T10:00:00Z'))
+    const a = formAnno(newPhotoPage({ row: 'j1' }, '2026-12-05T10:01:00Z'))
+    const b = formAnno(newPhotoPage({ row: 'j2' }, '2026-12-05T10:02:00Z'))
+    const titles = pageTitles([station, a, b])
+    expect([titles.get(station.id), titles.get(a.id), titles.get(b.id)]).toEqual(['Foto', 'Foto', 'Foto 2'])
   })
 })
 

@@ -1,7 +1,7 @@
 import { ShellLoader } from '../components/ShellLoader'
 import { useRef, useState } from 'react'
 import { apiUpload, apiDelete } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import type { DeploymentConfig, DeploymentAssets } from '../lib/deploymentConfig'
 import { ConfirmButton, SettingRow, SettingsNote } from './ui'
 import './system.css'

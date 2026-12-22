@@ -227,7 +227,7 @@ async def _webhook_receivers(db: AsyncSession) -> list[dict]:
     return rows
 
 
-async def _connectors(db: AsyncSession) -> list[dict]:
+async def connector_rows(db: AsyncSession) -> list[dict]:
     """Every consumer/producer this deployment talks to, read-only — one row each for the
     admin System card. Direction is from the backend's point of view: 'in' = something
     sends/fetches data into us (webhooks, QR capture, stats pull, print agent, the Divera and
@@ -448,9 +448,16 @@ async def get_system(
         return provider_integrations().model_dump()
 
     integrations = await _guarded(db, "integrations section", read_integrations)
-    connectors = await _guarded(db, "connectors section", lambda: _connectors(db))
+    connectors = await _guarded(db, "connectors section", lambda: connector_rows(db))
     setup = await _guarded(db, "setup section", lambda: _setup(db, counts))
     login_locks = await _guarded(db, "login-lock section", lambda: _login_locks(db))
+
+    async def read_attention() -> list[dict]:
+        from ..attention import attention_items
+
+        return [item.as_json() for item in await attention_items(db, connectors=connectors)]
+
+    attention = await _guarded(db, "attention section", read_attention)
 
     return {
         "version": version,
@@ -473,4 +480,8 @@ async def get_system(
         # (auth/pin_limiter · NewDeviceBudget). Empty on every ordinary day; null when the read
         # failed, so a failure never reads as «nobody is locked».
         "loginLocks": login_locks,
+        # «Braucht Aufmerksamkeit» (app/attention.py): what a person has to look at – the same list
+        # the heartbeat fails the monitor with. Empty on a good day; null when the read failed, so
+        # a failure never reads as «Alles in Ordnung».
+        "attention": attention,
     }

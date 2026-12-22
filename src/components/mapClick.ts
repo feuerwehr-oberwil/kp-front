@@ -21,6 +21,8 @@ export interface MapClickInput {
   draft: readonly LngLat[] | null
   /** a placement tool is armed — a click adds, it does not select */
   placing: boolean
+  /** During Ziel picking, only named drawings can answer, including locked ones. */
+  pickingZiel?: boolean
   /** locked drawings are click-through (unlock via their LockChip) */
   lockedIds: ReadonlySet<string>
 }
@@ -79,7 +81,7 @@ export function routeMapClick(c: MapClickInput, project: ((ll: LngLat) => { x: n
   // while a placement tool is active, a click adds/places — don't let a drawing's
   // fill/outline under the cursor swallow it as a selection (so symbols etc. can be
   // dropped INSIDE an area). Selection-by-click only applies in the Select tool.
-  if (!c.placing) {
+  if (c.pickingZiel || !c.placing) {
     // among every drawing under the cursor, pick the SMALLEST shape — so a small Fläche
     // drawn over a big Absperrkreis (radius) wins the click instead of the circle's fill
     // swallowing it (both are polygons in one layer, so render order alone is unreliable).
@@ -92,6 +94,7 @@ export function routeMapClick(c: MapClickInput, project: ((ll: LngLat) => { x: n
     const cands = c.features.filter((f) => {
       const p = f?.properties
       if (!p) return false
+      if (c.pickingZiel) return p.id != null && typeof p.label === 'string' && !!p.label.trim()
       if (p.twinKey != null) return !p.locked
       return p.id != null && !c.lockedIds.has(p.id as string)
     })
@@ -105,6 +108,8 @@ export function routeMapClick(c: MapClickInput, project: ((ll: LngLat) => { x: n
       return { kind: 'selectDrawing', id: best.properties?.id as string, at: { x: c.point.x, y: c.point.y } }
     }
   }
+  // An empty Ziel hit still checks for a reference point at the tap.
+  if (c.pickingZiel) return { kind: 'place', at: c.at }
   const last = c.draft?.[c.draft.length - 1]
   const lastPx = last && project?.(last)
   if (lastPx && Math.hypot(c.point.x - lastPx.x, c.point.y - lastPx.y) < NODE_REPEAT_PX) return { kind: 'none' }

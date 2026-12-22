@@ -163,4 +163,6 @@ export const commonCopy = {
   // B2·43, 25.11.2026; docs/copy-and-wording.md). A template that frames the time itself says
   // «{t} Uhr» in its own words instead.
   timeOfDay: '{time} Uhr',
+  // a backend role's display name (lib/format · roleLabel): the login tiles, the menus, /admin › Mitglieder
+  roles: { viewer: 'Betrachter', editor: 'Bearbeiter', el: 'Einsatzleiter' },
 } as const

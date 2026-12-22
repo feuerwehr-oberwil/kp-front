@@ -4,7 +4,9 @@ import { matchesQuery, type SearchQuery } from './search'
 import { abbreviateName } from './personnel'
 import type { TacticalObject } from './tacticalObjects'
 import { ghostCounterNames, type TruppTrail } from './truppTrails'
+import { isPhotoSheet } from './tafelPhoto'
 import type { LngLat, PlanDocument, Trupp, TruppKind } from '../types'
+import { truppOut } from './truppPhase'
 
 /**
  * Every Trupp that is standing somewhere on this Einsatz — the Lage map AND the plan boards,
@@ -18,8 +20,8 @@ import type { LngLat, PlanDocument, Trupp, TruppKind } from '../types'
  *
  * ⚠️ The MARKER is the source of truth here, not the Atemschutz Trupp: what «placed» means is
  * that something is drawn somewhere. A marker that happens to carry `truppId` additionally
- * borrows that Trupp's members and status, which is what makes searching for an AdF's name find
- * the Trupp they are in.
+ * borrows that Trupp's members and whether it is out, which is what makes searching for an AdF's
+ * name find the Trupp they are in.
  *
  * ⚠️ And WHICH surface it stands on is the object's ANCHOR, never which collection holds its id.
  * Those were the same question while an object lived in exactly one of them; they stopped being
@@ -39,7 +41,8 @@ export interface PlacedTrupp {
   truppId?: string
   /** …and its number (types · Trupp.no), for the badge beside the name */
   no?: number
-  status?: Trupp['status']
+  /** that Trupp is out (lib/truppPhase) – a loose marker without a Trupp never is */
+  out: boolean
   /** the Trupp's Art, when this chip is bound to one (types · TruppKind). Read through
    *  `isAtemschutzTrupp` — absent on a chip that carries no Trupp at all, and absent ON a Trupp
    *  recorded before 03.09., which MEANS «unter Atemschutz». */
@@ -169,6 +172,9 @@ export function placedTrupps(
       const a = o.sheet.anno
       if (a.kind !== 'resource') continue
       const doc = planDocs.find((p) => p.id === o.sheet!.planId)
+      // a chip on the sheet of a Tafel photo page that was taken off the Tafel stands nowhere
+      // anybody can see – until ↶ brings the page back (lib/tafelPhoto)
+      if (!doc && isPhotoSheet(o.sheet.planId)) continue
       const t = truppOf(trupps, a.truppId)
       // a floor-stack chip says which storey; a flat plan has none to say
       const floor = a.floor ?? 0
@@ -180,7 +186,7 @@ export function placedTrupps(
         where: [doc?.code ?? o.sheet.planId, stack ? floorLabel(floor) : ''].filter(Boolean).join(' · '),
         truppId: t?.id,
         no: t?.no,
-        status: t?.status,
+        out: !!t && truppOut(t),
         kind: t?.kind,
         members: membersOf(t),
         target: { kind: 'plan', planId: o.sheet.planId, annoId: a.id, x: a.x ?? 0.5, y: a.y ?? 0.5, floor },
@@ -203,7 +209,7 @@ export function placedTrupps(
       where: [appConfig.copy.modes.map, e.floor != null ? floorLabel(e.floor) : ''].filter(Boolean).join(' · '),
       truppId: t?.id,
       no: t?.no,
-      status: t?.status,
+      out: !!t && truppOut(t),
       kind: t?.kind,
       members: membersOf(t),
       target: { kind: 'map', entityId: e.id, coord: e.coord },
@@ -214,7 +220,7 @@ export function placedTrupps(
   // way the eye scans a list of Trupps: still working first, then by name (numeric-aware, so
   // «Trupp 10» sits after «Trupp 9» rather than after «Trupp 1»).
   return out.sort((a, b) =>
-    Number(a.status === 'raus') - Number(b.status === 'raus')
+    Number(a.out) - Number(b.out)
     || a.name.localeCompare(b.name, 'de', { numeric: true }))
 }
 

@@ -98,10 +98,11 @@ export function truppPlacementActions(deps: PlacementDeps) {
     // on a Gebäude floor-stack that place is a tile — «Trupp 3 auf Plan platziert» said nothing
     // about the 2. OG the Trupp was actually sent to. Appended rather than templated: the row is
     // the one string the Verlauf, the Rapport and the hash chain all read, and `floorLabel` is
-    // already the localised word for it. Off a stack there is no storey to name.
+    // already the localised word for it. Off a stack there is no storey to name. The row names
+    // the plan the chip went onto, which need not be the open one (the placement picker).
     const onStack = planId === gebaeudeDoc.id
     logPlan('flag', fillTemplate(appConfig.copy.atemschutz.logPlaced, { name: truppLogName(tr, 'leader') })
-      + (onStack ? ` · ${floorLabel(spot.floor)}` : ''), { kind: 'team', annoId, ...spot })
+      + (onStack ? ` · ${floorLabel(spot.floor)}` : ''), { kind: 'team', annoId, ...spot, planId })
     emit('atemschutz.place', { id, annoId, planId })
     void askTruppEntry(id)
     return annoId
@@ -222,9 +223,10 @@ export function truppPlacementActions(deps: PlacementDeps) {
       : { annoId: join.site.annoId, planId: join.site.planId, entityId: undefined })
 
     // the same line placing a Trupp writes: what happened IS that this Trupp now stands there,
-    // and a second vocabulary for it would only make the Verlauf harder to read
+    // and a second vocabulary for it would only make the Verlauf harder to read. A plan row names
+    // the plan the chip stands on, which need not be the open one.
     if (join.site.kind === 'map') log('flag', fillTemplate(appConfig.copy.atemschutz.logPlacedMap, { name: truppLogName(tr, 'leader') }), 'team', undefined, join.site.entityId)
-    else logPlan('flag', fillTemplate(appConfig.copy.atemschutz.logPlaced, { name: truppLogName(tr, 'leader') }), { kind: 'team', annoId: join.site.annoId })
+    else logPlan('flag', fillTemplate(appConfig.copy.atemschutz.logPlaced, { name: truppLogName(tr, 'leader') }), { kind: 'team', annoId: join.site.annoId, planId: join.site.planId })
     emit('atemschutz.place', { id: truppId, ...(join.site.kind === 'map' ? { entityId: join.site.entityId } : { annoId: join.site.annoId, planId: join.site.planId }) })
     // …and a Leitung that already ends on this symbol becomes this Trupp's — the third way into
     // the same automatic join (15.09.): the hose was coupled to a marker nobody stood on yet, so

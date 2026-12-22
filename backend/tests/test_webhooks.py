@@ -107,10 +107,12 @@ async def test_manual_create_schedules_webhooks(client, db_session, editor, monk
     await _set_webhooks(db_session, ["https://hook.example.org/b"])
     lr = await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
     assert lr.status_code == 200
-    r = await client.post("/api/incidents", json={"title": "Übung"})
+    r = await client.post("/api/incidents", json={"title": "Übung", "is_exercise": True})
     assert r.status_code == 201
     await asyncio.sleep(0)
     assert [u for u, _ in capture_deliveries] == ["https://hook.example.org/b"]
+    # …and the receiver can tell the drill apart (a slip printer must not print it)
+    assert capture_deliveries[0][1]["incident"]["is_exercise"] is True
 
 
 async def test_no_webhooks_configured_is_a_noop(client, db_session, editor, capture_deliveries):
@@ -149,7 +151,7 @@ async def test_attach_announces_which_alarm_now_routes_here(client, db_session, 
     lr = await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
     assert lr.status_code == 200
 
-    r = await client.post(f"/api/divera/pool/{em.divera_id}/attach/{inc.id}")
+    r = await client.post(f"/api/divera/pool/{em.divera_id}/attach/{inc.id}?exercise=true")
     assert r.status_code == 200
     await asyncio.sleep(0)
 
@@ -161,6 +163,8 @@ async def test_attach_announces_which_alarm_now_routes_here(client, db_session, 
     assert payload["alarm"] == {"source": "divera", "source_ref": str(em.divera_id)}
     assert payload["incident"]["id"] == str(inc.id)
     assert payload["incident"]["source"] == "manual"
+    # …and that the Einsatz it now routes to is an Übung, like incident.created says
+    assert payload["incident"]["is_exercise"] is True
 
 
 async def test_a_refused_attach_announces_nothing(client, db_session, editor, capture_deliveries):
@@ -174,7 +178,7 @@ async def test_a_refused_attach_announces_nothing(client, db_session, editor, ca
     lr = await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
     assert lr.status_code == 200
 
-    r = await client.post(f"/api/divera/pool/{em.divera_id}/attach/{inc.id}")
+    r = await client.post(f"/api/divera/pool/{em.divera_id}/attach/{inc.id}?exercise=true")
     assert r.status_code == 409
     await asyncio.sleep(0)
     assert capture_deliveries == []
@@ -306,7 +310,7 @@ async def test_a_failed_delivery_is_recorded_and_a_later_success_replaces_it(
     await webhooks._deliver(_TOKEN_URL, {"event": "incident.created"})
     failed = await _last(db_session, _TOKEN_URL)
     assert failed["lastError"] == "HTTP 503" and failed["lastSuccess"] is None
-    assert failed["counts"] == {"event": "incident.created"}
+    assert failed["counts"]["event"] == "incident.created"
 
     status["code"] = 204
     await webhooks._deliver(_TOKEN_URL, {"event": "alarm.attached"})
@@ -314,6 +318,8 @@ async def test_a_failed_delivery_is_recorded_and_a_later_success_replaces_it(
     ok = await _last(db_session, _TOKEN_URL)
     assert ok["lastError"] is None and ok["lastSuccess"] is not None
     assert ok["counts"]["event"] == "alarm.attached"
+    # …but the event it lost stays named (Astra hunt kp-front-17)
+    assert ok["counts"]["missed"] | {"at": None} == {"at": None, "event": "incident.created", "error": "HTTP 503"}
 
 
 async def test_two_receivers_keep_separate_results(patch_httpx_client, monkeypatch, db_session):

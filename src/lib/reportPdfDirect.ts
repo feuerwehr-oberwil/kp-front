@@ -43,7 +43,8 @@ import { resolvePlanAnnos } from './lineAttachments'
 import type { JournalLink } from './journalLinks'
 import { TAFEL_ID, findForms, formForPdf, pageStamp, pageTitles } from './boardForm'
 import { problemView, type ProblemSource } from './problemLink'
-import { tafelKindPrints, tafelPrintKinds } from './tafelPicks'
+import { PHOTO_KIND, tafelKindPrints, tafelPrintKinds } from './tafelPicks'
+import { isPhotoPage, photoMedia, photoOf, photoSheetId } from './tafelPhoto'
 import type { LiveSection } from './boardTemplate'
 import { isPendenzenPage, pendenzenForPdf } from './pendenzenPage'
 import { isDrawnBoardKind } from './workspace'
@@ -442,6 +443,12 @@ export function einsatzleiterForPdf(
  * «Aufträge / Pendenzen» section — same source, same columns, and that one carries the Meldungen
  * too. Printed right after it, the sheet would be the list a second time. So it is left out while
  * that section is printed (`pendenzen.inRapport`) and stands in for it when the section is off.
+ *
+ * A PHOTO page (lib/tafelPhoto) is split off FIRST – never a form, never `pageFilled`: each live
+ * one is a plan page after the Skizze (`photos`), its picture named by media id (`photo.media`,
+ * the server loads the rendition, never the original; `photo: {}` while it is not uploaded – the
+ * server prints its «konnte nicht gedruckt werden» line) and its sheet's ink, while the print
+ * menu's «Fotos» is on. The server prints at most 20 (backend · report/schema · MAX_PHOTO_PAGES).
  */
 export function tafelPayload(
   board: BoardDoc | null | undefined,
@@ -452,7 +459,7 @@ export function tafelPayload(
   problems?: ProblemSource,
   pendenzen: { timeline: readonly TimelineEvent[]; inRapport: boolean } = { timeline: [], inRapport: false },
   print: { pages?: Readonly<Record<string, boolean>>; skizze?: boolean } = {},
-): { boardPages: Record<string, unknown>[]; boardMap?: unknown; skizze?: Record<string, unknown> } {
+): { boardPages: Record<string, unknown>[]; boardMap?: unknown; skizze?: Record<string, unknown>; photos: Record<string, unknown>[] } {
   const annos = board?.[TAFEL_ID] ?? []
   const T = appConfig.copy.tafel
   const titles = pageTitles(annos)
@@ -461,8 +468,9 @@ export function tafelPayload(
   // menu has ticked (lib/tafelPicks – the Rapport sheet is off unless asked for, an empty page
   // never prints); the «Aufträge / Pendenzen» page only while the Rapport's own section does not
   // print the same list (see above)
-  const forms = findForms(annos)
   const kinds = new Map(tafelPrintKinds(annos, problems).map((k) => [k.id, k]))
+  const photoPages = findForms(annos).filter(isPhotoPage)
+  const forms = findForms(annos).filter((a) => !isPhotoPage(a))
   const printed = forms.filter((a) => tafelKindPrints(kinds.get(a.form.page.id), print.pages))
   const live = (s: LiveSection, base: Record<string, unknown>) => pendenzenForPdf(s, base, pendenzen.timeline, Date.now())
   const pages = printed
@@ -485,7 +493,20 @@ export function tafelPayload(
         annos: planAnnosForPdf(ink, scene?.captionMode ?? 'auto'),
       }
     : undefined
-  return { boardPages: pages, ...(map ? { boardMap: map } : {}), ...(skizze ? { skizze } : {}) }
+  const photos = tafel && tafelKindPrints(kinds.get(PHOTO_KIND), print.pages)
+    ? photoPages.flatMap((a) => {
+        const photo = photoOf(a.form)
+        if (!photo) return []
+        const media = photoMedia(photo, pendenzen.timeline)
+        return [{
+          label: `${tafel.code} · ${titles.get(a.id) ?? T.photoTitle}`,
+          caption: `${caption} · ${pageStamp(a.form, T)}`,
+          photo: media ? { media } : {},
+          annos: planAnnosForPdf(board?.[photoSheetId(a.id)] ?? [], scene?.captionMode ?? 'auto'),
+        }]
+      })
+    : []
+  return { boardPages: pages, ...(map ? { boardMap: map } : {}), ...(skizze ? { skizze } : {}), photos }
 }
 
 /** The local date every journal row falls on («23.10.2026»), or undefined when they span midnight
@@ -606,7 +627,8 @@ export function buildDirectReportPayload(args: DirectReportArgs): Record<string,
   // unless the operator took it off (an older draft has neither)
   const tafel = tafelPayload(board, plans, scene, trupps, figureCaption, args.checklists && args.checklistTemplates ? { checklists: args.checklists, templates: args.checklistTemplates } : undefined,
     { timeline: events, inRapport: !!draft.options.pendenzen }, { pages: draft.options.tafelPages, skizze: draft.options.tafel !== false })
-  if (tafel.skizze) planPages.unshift(tafel.skizze)
+  // the Skizze first, then the photo pages (each a figure with its ink), before the Objektpläne
+  planPages.unshift(...(tafel.skizze ? [tafel.skizze] : []), ...tafel.photos)
 
   const cfg = getDeploymentConfig()
   const catalogue = cfg.mittel?.catalogue ?? appConfig.mittel.catalogue

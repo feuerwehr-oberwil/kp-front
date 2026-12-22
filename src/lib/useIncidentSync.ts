@@ -5,7 +5,7 @@ import { onWorkspaceServerTime } from './api/workspace'
 import { onReachable } from './connectivity'
 import { QUICK_EMPTY_ANSWER_MS } from './pollBackoff'
 import { attendanceConflictRows, conflictRows } from './attendanceConflict'
-import { fillTemplate } from './format'
+import { fillTemplate, formatSymbolName } from './format'
 import type { RecordConflict } from './mergeWorkspace'
 import { createClockSkewAlert, createSyncAlertTracker } from './syncAlert'
 import { recordTrouble } from './trouble'
@@ -30,14 +30,20 @@ const truppConflictRows = (conflicts: RecordConflict[], seen: Set<string>) =>
   })
 
 /** …and for a Tafel page (mergeWorkspace · onFormConflict): one row per cell two devices changed at
- *  once — the merge kept the later edit, the row says which value went, so nothing is lost silently. */
+ *  once — the merge kept the later edit, the row says which value went, so nothing is lost silently.
+ *  The same channel carries a map object two devices changed in the same fact (`kind: 'object'`). */
 const formConflictRows = (conflicts: RecordConflict[], seen: Set<string>) =>
   conflictRows(conflicts, seen, {
     idPrefix: 'fc',
     text: (c) => {
-      const m = c.mine as { kind?: string; page?: string; where?: string; kept?: string; cells?: string }
+      const m = c.mine as { kind?: string; page?: string; where?: string; kept?: string; cells?: string; label?: string; symbol?: string }
       const t = c.theirs as { lost?: string }
       const J = appConfig.copy.journal
+      // a map object both devices changed in the same fact (lib/mergeWorkspace · mergeTacticalBodies)
+      if (m.kind === 'object') {
+        const name = m.label || (m.symbol ? formatSymbolName(m.symbol) : '') || appConfig.copy.entities.fallbackObjectName
+        return fillTemplate(J.objectConflict, { name })
+      }
       // a page removed on one device while another wrote on it (lib/mergeWorkspace · resolveTactical)
       if (m.kind === 'removedKept') return fillTemplate(J.tafelRemovedKept, { page: m.page ?? '' })
       if (m.kind === 'removedLost') return fillTemplate(J.tafelRemovedLost, { page: m.page ?? '', cells: m.cells ?? '' })

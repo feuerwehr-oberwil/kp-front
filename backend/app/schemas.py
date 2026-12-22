@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from pydantic import (
@@ -233,6 +234,9 @@ class IncidentPatch(_IncidentInput):
     is_archived: bool | None = None
     is_exercise: bool | None = None
     report_done_at: datetime | None = None
+    #: «guess»: the coordinate of this save is the form's own geocode of a dispatch address it took
+    #: («Bearbeiten → Übernehmen»), not a point a person chose (models · Incident.address_pin)
+    address_pin: Literal["guess"] | None = None
 
     @model_validator(mode="after")
     def _no_null_on_required(self) -> "IncidentPatch":
@@ -282,6 +286,11 @@ class AlarmUpdateAccept(BaseModel):
     fields: list[Literal["title", "address", "text"]] | None = None
 
 
+#: models · Incident.address_pin – «guess»: this app's own geocode pinned the alarm's address;
+#: «no_fit»: the alerting system found no geocoder hit that fits it, so there is no pin.
+AddressPin = Literal["guess", "no_fit"]
+
+
 class IncidentMeta(BaseModel):
     """List/metadata view — never carries the workspace blob."""
 
@@ -297,6 +306,8 @@ class IncidentMeta(BaseModel):
     status: str
     source: str
     source_ref: str | None = None
+    #: the sender's Einsatz number (models · Incident.source_number)
+    source_number: str | None = None
     auto_opened: bool = False
     started_at: datetime
     closed_at: datetime | None = None
@@ -328,6 +339,11 @@ class IncidentMeta(BaseModel):
     #: a Divera update of the alarm this Einsatz came from, waiting for the crew (models ·
     #: Incident.alarm_update) – rides the list poll, so every device sees it within a tick
     alarm_update: AlarmUpdateOut | None = None
+    #: models · Incident.address_pin – «no_fit» makes «Einsatzdaten prüfen» name why there is no pin
+    address_pin: AddressPin | None = None
+    #: models · Incident.address_pin_removed_at – a «no_fit» took back the guess at this time;
+    #: later than the crew's review, «Einsatzdaten prüfen» stands again
+    address_pin_removed_at: datetime | None = None
 
 
 class IncidentFull(IncidentMeta):
@@ -788,12 +804,20 @@ class AlarmIn(BaseModel):
     type: str | None = None
     priority: Literal["HIGH", "LOW"] | None = None
     started_at: datetime | None = None
-    # Accepted so one payload validates against both apps. KP Rück shows this in its alarm
-    # pool ("E-123"); an Einsatz here has no such field, so it is ACCEPTED AND IGNORED rather
-    # than rejected. Said out loud because a silently dropped field is worse than a 422.
+    # The sender's Einsatz number as people say it ("E-123", KP Rück's card number). Stored as
+    # `Incident.source_number` for search (Astra hunt kp-front-X5, 12.12.2026); never an identity.
     number: str | None = Field(default=None, max_length=50)
+    # The UPSTREAM alarm this one hands over (hunt 11.12.2026, kp-front-X1): KP Rück hands a card
+    # over under its own identity (`source` kp-rueck, `source_id` its card id), and a card that
+    # came from a Divera alarm is an alarm this app has usually opened already. With the pair
+    # (e.g. `divera` + the Divera alarm id) the intake answers with that Einsatz instead of opening
+    # a second one (api/alarms · intake). Both or neither; `upstream_source` is the same slug shape
+    # as `source`, and a reserved slug is allowed here – it names where the alarm came from, not
+    # who sends it. Pinned in docs/alarm-intake-conformance.json, which KP Rück mirrors.
+    upstream_source: str | None = Field(default=None, min_length=1, max_length=16, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    upstream_id: str | None = Field(default=None, min_length=1, max_length=128)
 
-    @field_validator("title", "text", "address", "source_id", "number", mode="before")
+    @field_validator("title", "text", "address", "source_id", "number", "upstream_id", mode="before")
     @classmethod
     def strip_strings(cls, v: object) -> object:
         """Trim, and treat an all-whitespace value as absent — as KP Rück already did.
@@ -811,6 +835,13 @@ class AlarmIn(BaseModel):
         if not isinstance(v, str):
             return v
         return v.strip() or None
+
+    @model_validator(mode="after")
+    def upstream_pair(self) -> "AlarmIn":
+        """An upstream identity is a source AND an id – half of one matches nothing."""
+        if (self.upstream_source is None) != (self.upstream_id is None):
+            raise ValueError("upstream_source und upstream_id nur gemeinsam")
+        return self
 
 
 class AlarmOut(BaseModel):
@@ -947,6 +978,13 @@ class MilestonesIn(BaseModel):
     #: (``Incident.alarm_origin``); omitting it is normal and means «unknown», not «no».
     #: Same charset rule as ``AlarmIn.source``: a short lowercase identifier.
     origin: str | None = Field(default=None, min_length=1, max_length=32, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    #: «no_fit»: the alerting system's geocoders answered, but no hit fits the alarm's street,
+    #: town and house – it set no pin, and this app must not pin its own first hit either. Takes
+    #: back a pin this app guessed (``Incident.address_pin`` «guess»), never one a person set.
+    address_pin: Literal["no_fit"] | None = None
+    #: The address the «no_fit» is about, as the alerting system geocoded it. It applies only while
+    #: that is the Einsatz's address (or once an alarm update brings it); without it, it is ignored.
+    address: str | None = Field(default=None, max_length=1000)
 
 
 class MilestonesOut(BaseModel):
@@ -1462,6 +1500,23 @@ _ACCENT_HEX = re.compile(r"^#?(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})
 _ACCENT_ERROR = "Akzentfarbe muss ein Hex-Farbwert sein, z. B. #e8392b (leer = Standardfarbe)"
 
 
+def _is_http_url(text: str) -> bool:
+    """An absolute http(s) URL with a host and no whitespace – what `identity.clipsUrl` may hold."""
+    if any(c.isspace() for c in text):
+        return False
+    try:
+        parts = urlsplit(text)
+        _ = parts.port  # raises ValueError on a port the browser would refuse («:video», «:65536»)
+        return parts.scheme.lower() in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        return False
+
+
+_CLIPS_URL_ERROR = (
+    "Videoanleitungen: eine http(s)-Adresse, z. B. https://lernen.kp-front.ch – oder «off» für keine Links"
+)
+
+
 #: `identity.shortName`: the station's short label on the Karte's menu button (owner, review
 #: round 5: «a new short name like "fwo" that others can configure»). The button shares a 44 px
 #: bar with the search on a 390 px phone, so the cap is what fits there beside the mark and the ▾.
@@ -1542,6 +1597,29 @@ class IdentityConfig(BaseModel):
     # mode off also retires the «PIN 000000 für alle» line without anyone having to clear it.
     demoMode: bool | None = None
     demoNote: str | None = None
+    #: The Lern-Clips site the help sections and the menu row «Videoanleitungen» link to
+    #: (src/lib/lernen.ts). Unset → the app's built-in default (https://lernen.kp-front.ch);
+    #: «off» (or «») → no clip links anywhere; anything else must be an http(s) URL.
+    clipsUrl: str | None = None
+
+    @field_validator("clipsUrl", mode="before")
+    @classmethod
+    def _clips_url_or_off(cls, v: Any, info: ValidationInfo) -> str | None:
+        """Trim; «» and «off» are stored as «off» (switched off – NOT unset, which means the
+        default); a URL must be http(s). A STORED value that is neither is served unset, like
+        `accentColor`, so an old row cannot lock a station out of /admin."""
+        if v is None:
+            return None
+        if isinstance(v, str):
+            text = v.strip()
+            if not text or text.lower() == "off":
+                return "off"
+            if _is_http_url(text):
+                return text
+        if (info.context or {}).get("stored"):
+            logger.warning("identity.clipsUrl %r is not an http(s) URL – serving it unset", v)
+            return None
+        raise ValueError(_CLIPS_URL_ERROR)
 
 
 class MapDefaultView(BaseModel):

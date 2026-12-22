@@ -1,4 +1,4 @@
-// «Angaben» on the capture page: Einsatzleiter, Kontaktperson (+ Telefon), Gerettete and the
+// «Einsatzangaben» on the capture page: Einsatzleiter, Kontaktperson (+ Telefon), Gerettete and the
 // Kurzbericht. Unconditional — its fields are the rapport's own, not station config.
 
 import { appConfig } from '../config/appConfig'
@@ -29,17 +29,17 @@ type Props = Shell & {
   run: (action: CaptureAction) => Promise<Workspace | null>
   /** the debounced text fields' meta save — bypasses run()'s busy gate (CaptureApp · flushMeta) */
   flushMeta: (patch: Partial<ReportMeta>) => Promise<boolean>
-  markPickedPresent: (name: string, saved: Workspace, note?: string) => Promise<void>
 }
 
 /** The Angaben section. */
 export function AngabenSection({
   open, onToggle, sectionRef, incident, rm, roster, rankOf, kontaktperson, kontaktTel, savedPersonen, savedTiere,
-  setGerettete, run, flushMeta, markPickedPresent,
+  setGerettete, run, flushMeta,
 }: Props) {
   const C = appConfig.copy.capture
   return (
-    <AccSection open={open} label={C.sectionAngaben} sub={rm?.einsatzleiter ?? '—'} onToggle={onToggle} sectionRef={sectionRef}>
+    <AccSection open={open} label={C.sectionAngaben} onToggle={onToggle} sectionRef={sectionRef}
+      sub={[C.einsatzleiter, C.kontaktperson, C.gerettete, C.kurzberichtHead].join(' · ')}>
       <div className="cv-row" data-step="einsatzleiter">
         <span>{C.einsatzleiter}</span>
         <div className="cv-rueck-name">
@@ -51,12 +51,7 @@ export function AngabenSection({
             officerFilter
             rankOf={rankOf}
             onChange={(v) => {
-              void run({ kind: 'setMeta', patch: { einsatzleiter: v || undefined } }).then(async (saved) => {
-                if (!saved) return
-                // the Einsatzleiter was there, and the Personalblatt should say WHY the
-                // name is on it — the Bemerkung only fills an empty one
-                await markPickedPresent(v, saved, appConfig.copy.anwesenheit.roleEinsatzleiter)
-              })
+              void run({ kind: 'setMeta', patch: { einsatzleiter: v || undefined }, pick: { roster, vonIso: incident.started_at } })
             }}
           />
         </div>

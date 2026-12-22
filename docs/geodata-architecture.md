@@ -117,6 +117,13 @@ the key for persisted `layerState`, the same ids in the manifest mean a station'
 visibility carries across a data refresh. GeoJSON layers fetch from the reference store
 (bbox-cropped to the incident); WMS/WMTS layers draw raster tiles straight from the canton.
 
+**The server cuts each crop once** (`api/reference · _cached_crop`): at alarm time every device
+warms the same layers for the same box, and the service worker revalidates them on every app
+start. The process keeps the gzipped crop per (storage key, box) – 25 MB cap, oldest out – and
+requests that arrive during a cut wait for it. A replaced layer gets a new storage key, so a kept
+crop is never stale. The crop carries a weak `ETag` (build + storage key + box) and
+`Cache-Control: private, no-cache`: a device that still has it gets a 304 without any cut.
+
 **Who does the GeoJSON fetch** (review round 7): the app, not MapLibre — `lib/layerData` streams
 the file while the layer is switched on, counts the bytes against the `Content-Length`, parses it
 once and hands the collection to the source. MapLibre pointed at the URL would download it a

@@ -5,7 +5,8 @@
 // `onPlanStepLabel`, closed by `endPlanStep`. Also the handles the Whiteboard reports up — its open
 // history, view and Messen memory, fit and keys — for the top bar and the keyboard layer. Split out of
 // IncidentWorkspace (A.3, 25.10.2026) verbatim; the stacks live here and not in the Whiteboard,
-// which is mounted only while the Plan is on screen.
+// which is mounted only while the Plan is on screen. A Tafel photo page that ↶ / ↷ brings back
+// while the Plan is closed becomes this device's page (lib/tafelPages · setTafelPage).
 
 import { useRef, useState, type RefObject } from 'react'
 import { planStackTouches, type BoardHistory } from '../components/useBoardDoc'
@@ -14,6 +15,8 @@ import { planMeasureMemory } from '../components/planMeasureMemory'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { createPlanStepLink, type PlanStepLink } from '../lib/planStepLink'
+import { setTafelPage, TAFEL_ID } from '../lib/tafelPages'
+import { isPhotoSheet, photoPageBack, photoSheetId } from '../lib/tafelPhoto'
 import type { UndoTimeline } from '../lib/undoTimeline'
 import type { SetBoard } from '../lib/useObjectStore'
 import type { BoardDoc, TimelineEvent } from '../types'
@@ -38,11 +41,16 @@ export interface PlanStacksDeps {
   /** A compound act is open (IncidentWorkspace · openCompound): its ONE store step takes this
    *  plan step, laid now with `label` if none stands yet. `true` = taken, lay no plan step. */
   takeIntoStore?: (label: string) => boolean
+  /** this Einsatz: a photo page a step brings back while the Plan is closed is put on screen
+   *  for it (the open Plan lands on such a page itself, usePlanTafelPages) */
+  incidentId?: string
+  /** …and when the Plan was left on another photo page's sheet, it comes back on this one's */
+  setActivePlanId?: (planId: string) => void
 }
 
 export function usePlanStacks({
   undoHist, histStep, beginSheetStep, endSheetStep, setBoard, boardRef, activePlanIdRef, planLabelRef,
-  planStepLabelRef, stepLabelRef, planStepLinkRef, takeIntoStore,
+  planStepLabelRef, stepLabelRef, planStepLinkRef, takeIntoStore, incidentId, setActivePlanId,
 }: PlanStacksDeps) {
   // the Plan keeps its own per-document history (inside Whiteboard); it reports its
   // step fns up here so the GLOBAL TopBar undo/redo drives whichever
@@ -94,6 +102,16 @@ export function usePlanStacks({
     // ⚠️ a RESTORE, not a placement (`gesture: false`): the snapshot is the sheet's whole view,
     // projections included, and read as a hand it flipped any it still held at an older spot
     setBoard((all) => ({ ...all, [planId]: to.snap }), { gesture: false })
+    // …and a photo page it brings back while the Plan is closed is the page the Tafel opens on, as
+    // the open Plan lands on it (usePlanTafelPages): this device's own step, so its own page. A
+    // Plan left on another photo page's sheet would come back on THAT page, so the sheet moves too.
+    if (!planHist.current && planId === TAFEL_ID && incidentId) {
+      const back = photoPageBack(from.snap, to.snap)
+      if (back) {
+        setTafelPage(incidentId, back)
+        if (isPhotoSheet(activePlanIdRef.current)) setActivePlanId?.(photoSheetId(back))
+      }
+    }
     return true
   }
   /** Record on the timeline that one plan document just gained a step. The Whiteboard pushes its

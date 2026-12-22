@@ -3,7 +3,7 @@ import Map, { Source, Layer, NavigationControl, type MapRef } from 'react-map-gl
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
 import { QuietAttributionControl } from '../components/MapAttribution'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { cartoRasterTiles } from '../lib/carto'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { alignmentBounds, alignmentCorners } from '../lib/planAlignmentReview'

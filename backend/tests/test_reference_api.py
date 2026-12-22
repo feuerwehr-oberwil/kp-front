@@ -255,6 +255,21 @@ async def test_checklist_diagram_slot_wants_an_image(client, admin_login):
     assert ok.json()["kind"] == "checklists"
 
 
+async def test_a_checklist_diagram_over_the_pixel_limit_is_refused_and_not_stored(
+    client, admin_login, isolated_storage
+):
+    """Every tablet that opens the checklist decodes its diagram: a PNG of 13000² px is 413, like a
+    Verlauf photo (app/image_safety), and no blob or dataset row stays."""
+    from tests.image_fixtures import blank_png
+
+    await admin_login(client)
+    r = await _put(client, "checklists:el-playbook:p12", blank_png(13000, 13000), "image/png")
+    assert r.status_code == 413
+    assert r.json()["detail"] == "Bild zu gross (zu viele Pixel)"
+    assert _blobs(isolated_storage) == []
+    assert (await client.get("/api/reference/checklists:el-playbook:p12")).status_code == 404
+
+
 # --- replace: the checklist template is validated before it is stored -------------------
 
 

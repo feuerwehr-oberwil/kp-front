@@ -7,7 +7,7 @@ import { InfoTip } from './InfoTip'
 import { ConfigProvider, ConfigGate, ConfigAutosaveStatus } from './ConfigContext'
 import { loadPrefs, savePrefs } from '../lib/prefs'
 import { ADMIN_ENTRIES, ADMIN_NAV, adminAreaOf, adminSectionFromPath, adminSectionHref, resolveAdminSection, type SectionId } from './adminNavigation'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import {
   IdentitySection,
   DoctrineSection,

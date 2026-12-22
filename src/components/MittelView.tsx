@@ -354,11 +354,13 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
               category row is only worth its space if it is used often, and in the field it is
               not: you search for the thing. What is picked is in the tooltip and ticked in the
               menu; it is never printed on the button, because a label that comes and goes
-              changes the button's width and re-anchors the dropdown. */}
-          {view === 'list' && categories.length > 1 && (
+              changes the button's width and re-anchors the dropdown. Off in the source view, which has
+              no categories, but still THERE: without it «In Verwendung» slid 132px to the right
+              under the finger that had just pressed it (22.12.2026). */}
+          {categories.length > 1 && (
             <Menu
               trigger={
-                <button className={cx(c.iconBtn, categorySel.size > 0 && c.iconBtnOn)}
+                <button className={cx(c.iconBtn, view === 'list' && categorySel.size > 0 && c.iconBtnOn)} disabled={view !== 'list'}
                   aria-label={categoryOn ? `${M.categoryFilterLabel} – ${categoryOn}` : M.categoryFilterLabel}
                   title={categoryOn ? `${M.categoryFilterLabel} – ${categoryOn}` : M.categoryFilterLabel}>
                   <Icon id="filter" /><span className={c.word} aria-hidden="true">{M.categoryFilterWord}</span>

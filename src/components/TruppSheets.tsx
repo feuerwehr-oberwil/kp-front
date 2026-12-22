@@ -359,7 +359,7 @@ export function ZielField({ label, value, onChange, pickOn, onPick, className, f
         <ClearableInput value={value} placeholder={az.zielPlaceholder} maxLength={ZIEL_MAX_LEN}
           aria-labelledby={labelId} clearLabel={az.zielClear} onChange={(v) => onChange(stripUnprintable(v))} />
         {pickOn && onPick && (
-          <Button icon={<Icon id="map" />} title={pickOn === 'plans' ? az.zielPickPlanTitle : az.zielPickMapTitle} onClick={onPick}>
+          <Button className={s.fieldAction} icon={<Icon id="map" />} title={pickOn === 'plans' ? az.zielPickPlanTitle : az.zielPickMapTitle} onClick={onPick}>
             {pickOn === 'plans' ? az.zielPickPlan : az.zielPickMap}
           </Button>
         )}

@@ -107,7 +107,12 @@ test.describe(() => {
   // A service worker can forward requests outside page.route (observed on Linux WebKit).
   // This drill needs a guaranteed server rejection; actual service-worker coverage stays
   // in the core reload and separate offline-recovery tests.
-  test.use({ serviceWorkers: 'block' })
+  test.use({
+    serviceWorkers: 'block',
+    // Its reload may cut off a Karte that is just starting: WebKit then refuses the map's workers, and
+    // the page that leaves says so (#928, #1026). Every other test still fails on a worker that breaks.
+    expectedClientErrors: [/^error: Worker failed to load\./],
+  })
 
   test('session renewal and rejected journal delivery recover', async ({ page, context }) => {
     await login(page)

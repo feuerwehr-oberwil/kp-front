@@ -44,7 +44,7 @@ vi.mock('./SetupChecklist', () => ({ SetupChecklist: () => null }))
 
 import { SystemView } from './SystemView'
 import { ApiError, CONNECTOR_TIMEOUT_MS } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 
 const C = appConfig.copy.admin.system

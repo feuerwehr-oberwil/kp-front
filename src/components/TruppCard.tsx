@@ -23,6 +23,7 @@ import s from './Atemschutz.module.css'
 import { collapsedClock, fmtTime, plainWords, tierMark } from './truppCardText'
 import { refuse } from '../lib/meldungenRefusal'
 import { truppClockRuns, useBoardClock, useBoardNow, type TickKey } from '../lib/boardClock'
+import { truppInside, truppPhase } from '../lib/truppPhase'
 
 /** What a card holds of a Trupp's live numbers: the ones that change only with the Trupp or at a
  *  threshold. The ticking seconds are not in it — only a `TruppTicking` leaf reads those, so a
@@ -130,7 +131,7 @@ export const TruppRow = memo(function TruppRow({
   const status = live.status
   const words = plainWords(t, lite)
   // the same derivations the card makes, so a row and its card never disagree about state
-  const inField = t.status === 'aktiv' || t.status === 'rueckzug'
+  const inField = truppInside(t)
   // forced to 0 off the Atemschutz section — see TruppCard for why no work squad may ever wear
   // one of the alarm tones, whatever a future alarm rule computes for it
   const sev = isAtemschutzTrupp(t) ? alarm.sev : 0
@@ -180,7 +181,7 @@ export const TruppRow = memo(function TruppRow({
   return (
     <button ref={rowRef} type="button" className={cx(s.trow, acts ? s.trowTwo : s.trowOne, tone, conflict && s.cardConflict)} onClick={() => onOpen(t.id)}
       aria-label={[t.name, tier, words.status(status === 'raus' ? truppStatusLabel(t) : (az.status[status] ?? status)),
-        t.status === 'rueckzug' ? az.status.rueckzug : '']
+        truppPhase(t) === 'rueckzug' ? az.status.rueckzug : '']
         .filter((w, i, all) => w && all.indexOf(w) === i).join(' — ')}>
       <RowLine t={t} live={live} color={color} lite={lite}
         act={canEdit && onEnter ? <RowEnter onEnter={() => onEnter(t.id)} /> : null} />
@@ -204,7 +205,7 @@ export const TruppRow = memo(function TruppRow({
  *  card's green head band (hill climb r3) — fällig / überfällig take its place, never both. On the
  *  grid only fällig / überfällig / angemeldet draw the left edge (r11); the grey ones have none. */
 function rowTone(t: Trupp, status: TruppLive['status'], sev: number): string {
-  const inField = t.status === 'aktiv' || t.status === 'rueckzug'
+  const inField = truppInside(t)
   if (!isAtemschutzTrupp(t)) return status === 'raus' ? s.trowOut : status === 'angemeldet' ? s.trowIdle : s.trowPlain
   return sev >= 2 ? s.trowCrit : sev === 1 ? s.trowWarn : inField ? s.trowIn : status === 'raus' ? s.trowOut : s.trowIdle
 }
@@ -232,7 +233,7 @@ function RowLine({ t, live, color, lite, act, headed = false }: { t: Trupp; live
   const waiting = live.status === 'angemeldet'
   // the RECORDED status: an overdue crew on Rückzug overlays live.status to `ueberfaellig`, and
   // it is still on its way out – the badge stays next to the red clock
-  const rueckzug = t.status === 'rueckzug' && isAtemschutzTrupp(t)
+  const rueckzug = truppPhase(t) === 'rueckzug' && isAtemschutzTrupp(t)
   const rueckzugLabel = az.status.rueckzug
   return (
     <>
@@ -416,7 +417,7 @@ function TruppPair({ t, live, sev, nested = false, onPressure, onContact }: {
  * «Leitung» is exactly the knowledge that is gone after six months without practice.
  */
 export const TruppCard = memo(function TruppCard({
-  t, live, alarm, color, canEdit, intervalMin, frozen = false, focusNonce, focusScroll = true, flashSeen, onFlashed, onContact, onStatus, onStandDown, onAskExit, onAskPressure, onEdit, onQuick, onReenter, onDelete, onPlace, onShowPlan, onMove, onShowLine, hasLine, drawnLineNo, dockedAt, onCollapse, headed = false, lite = false, page = false, pageHead, pageSafety, onNotfall, onNotfallEnd, conflict = false,
+  t, live, alarm, color, canEdit, intervalMin, frozen = false, focusNonce, focusScroll = true, flashSeen, onFlashed, onContact, onStatus, onStandDown, onAskExit, onAskPressure, onEdit, onQuick, onReenter, onDelete, onStillAsked, onPlace, onShowPlan, onMove, onShowLine, hasLine, drawnLineNo, dockedAt, onCollapse, headed = false, lite = false, page = false, pageHead, pageSafety, onNotfall, onNotfallEnd, conflict = false,
 }: {
   /** the card IS the page (the handed-over phone board, AtemschutzView · focusMode): drawn flat by
    *  the board, and a crew at the door says «Bereit» where its clock would stand (Atemschutz-Link
@@ -473,6 +474,9 @@ export const TruppCard = memo(function TruppCard({
   onEdit: (id: string, focus?: 'auftrag') => void
   onReenter: (id: string) => void
   onDelete: (id: string) => void
+  /** asked after a question of this card is answered, with the entry it was asked about: false (and
+   *  said) when the crew was sent in since – the answer belongs to another run */
+  onStillAsked: (id: string, entryTime: string) => boolean
   /** present only while the hand-set order is the one on screen (see AtemschutzView) */
   onMove?: (id: string, dir: -1 | 1) => void
   onPlace: (id: string) => void
@@ -533,7 +537,7 @@ export const TruppCard = memo(function TruppCard({
     // ring rather than an animation that ends by itself.
     return () => { window.clearTimeout(timer); el.classList.remove(s.cardFlash) }
   }, [focusNonce, focusScroll, t.id])
-  const inField = t.status === 'aktiv' || t.status === 'rueckzug'
+  const inField = truppInside(t)
   const auftrag = truppAuftragLabel(t.auftrag)
   // ⚠️ forced to 0 off the Atemschutz section rather than trusted from `alarm`: every tint, every
   // border and every button colour on this card keys off `sev`, and a work squad must never be
@@ -649,9 +653,9 @@ export const TruppCard = memo(function TruppCard({
         cancelLabel: az.cancel,
         safeAnswer: 'alt',
       })
-      if (a === 'alt') { askExit(); return }
-      if (a !== true) return
-      onDelete(t.id)
+      if ((a !== true && a !== 'alt') || !onStillAsked(t.id, t.entryTime)) return
+      if (a === 'alt') askExit()
+      else onDelete(t.id)
       return
     }
     if (preEntry && monitored) {
@@ -663,8 +667,10 @@ export const TruppCard = memo(function TruppCard({
         // means «nothing brings it back» (undo.md › One delete rule; duck sweep FEEDBACK.2)
         altLabel: az.remove,
       })
-      if (a === true) { onStandDown(t.id); return }
-      if (a !== 'alt') return
+      if ((a !== true && a !== 'alt') || !onStillAsked(t.id, t.entryTime)) return
+      if (a === true) onStandDown(t.id)
+      else onDelete(t.id)
+      return
     }
     onDelete(t.id)
   }
@@ -987,7 +993,7 @@ export const TruppCard = memo(function TruppCard({
                 while the Trupp is at or under its Alarmdruck (`actAlarm`), nothing else tinted.
                 The tablet's always-amber «Rückzug melden» beside a ghost «Raus melden» said
                 «warning» about a Trupp at 300 bar. */}
-            {monitored && (t.status === 'aktiv' ? (
+            {monitored && (truppPhase(t) === 'aktiv' ? (
               <button className={cx(s.actBtn, s.actRueckzug, pressureLow && s.actAlarm)} aria-label={az.actRueckzug}
                 onClick={() => onStatus(t.id, 'rueckzug')}>
                 <Icon id="rueckzug" /><span>{az.tileRueckzug}</span>

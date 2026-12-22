@@ -3,7 +3,9 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../lib/ui', () => ({ toast: vi.fn() }))
-vi.mock('../lib/stationPlanScale', () => ({ resolvePlanScale: () => null }))
+/** the station's scale every plan resolves to (lib/stationPlanScale · resolvePlanScale) – none by default */
+const station = vi.hoisted((): { scale: PlanScale | undefined } => ({ scale: undefined }))
+vi.mock('../lib/stationPlanScale', () => ({ resolvePlanScale: () => station.scale }))
 import { toast } from '../lib/ui'
 import { measureSheetKey, usePlanMeasure } from './usePlanMeasure'
 import { planMeasureMemory, type PlanMeasureMemory } from './planMeasureMemory'
@@ -12,6 +14,7 @@ import type { GeorefFit } from '../lib/georef'
 import type { BuildingDoc, PlanDocument } from '../types'
 import type { PlanScale } from '../lib/planScale'
 import { NODE_HOLD_FIRE_MS } from '../lib/nodeHold'
+import { photoSheetId } from '../lib/tafelPhoto'
 
 // C9 (rare-user round 17.11.2026): a calibration somebody got wrong makes every metre on the plan
 // wrong, so «Massstab kalibriert» carries «Rückgängig», which takes the calibration's own undo step
@@ -59,6 +62,22 @@ describe('usePlanMeasure · commitCalibration', () => {
     expect(onCalibrate).toHaveBeenCalledOnce()
     expect(vi.mocked(toast)).toHaveBeenLastCalledWith('Nicht mehr rückgängig machbar', { icon: 'warn' })
     expect(result.current.savePrompt).not.toBeNull()
+  })
+})
+
+// sweep 03.12.2026, sign-off 8 block 13: a Tafel photo page has no scale until Messen asks for one
+// («nichts bis Messen») – the station default stays the plans'
+describe('usePlanMeasure · the station default', () => {
+  afterEach(() => { station.scale = undefined })
+  it('measures a plan with it, and asks for the scale on a photo page', () => {
+    station.scale = { mPerU: 2, refM: 20, ar: 1 }
+    const setTool = vi.fn()
+    const plan = renderHook(() => usePlanMeasure(args({}, undefined, undefined, setTool)))
+    expect(plan.result.current.calibrated).toBe(true)
+    expect(setTool).not.toHaveBeenCalled()
+    const photo = renderHook(() => usePlanMeasure({ ...args({}, undefined, undefined, setTool), activeId: photoSheetId('p1'), sheet: photoSheetId('p1') }))
+    expect(photo.result.current.calibrated).toBe(false)
+    expect(setTool).toHaveBeenCalledWith('scale')
   })
 })
 

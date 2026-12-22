@@ -210,6 +210,9 @@ export const reportCopy = {
     alarmMessage: 'Alarmmeldung',
     alarmierung: 'Zeit Alarmierung',
     notRecorded: 'Nicht erfasst',
+    /** the Einsatz's dispatch text could not be read (offline, a server error) – not «Nicht erfasst» */
+    alarmNotLoaded: 'Alarmmeldung nicht geladen',
+    alarmReload: 'Erneut laden',
     summaryLabel: 'Kurzbericht',
     summaryPlaceholder: 'Was ist passiert / was wurde angetroffen?',
     einsatzleiterLabel: 'Einsatzleiter',
@@ -568,6 +571,10 @@ export const reportCopy = {
     attachmentsJournalPhoto: 'Foto',
     attachmentsJournalPrints: 'Verlauf {t} · druckt im Einsatzjournal',
     attachmentsJournalAt: 'Verlauf {t}',
+    // the Karte as a GeoJSON file for Zivilschutz, Polizei, Kanton (lib/lageGeojson) – a row of the
+    // PDF ▾ menu; `geojsonStand` goes INTO the file and says whose state it holds
+    geojsonExport: 'Karte herunterladen (GeoJSON)',
+    geojsonStand: 'Stand dieses Geräts – auch noch nicht gesendete Änderungen',
   },
   // Station print relay — «Drucken» (preflight + capture)
   printRelay: {

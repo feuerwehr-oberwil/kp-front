@@ -47,11 +47,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ShellLoader } from '../components/ShellLoader'
 import { apiGet } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
+import { useFirstRead } from '../lib/firstReads'
 import { InfoTip } from './InfoTip'
 import {
-  ActionMenu, Card, ConfirmPrompt, CopyChip, ResultChip, StatusBadge, useSecret,
+  ActionMenu, Card, ConfirmPrompt, CopyChip, ReadTogether, ResultChip, RetryButton, StatusBadge, useSecret,
   type MenuAction, type SecretApi,
 } from './ui'
 import './links.css'
@@ -177,8 +178,18 @@ function SecretCard({ copy, secret, lines, tips, tipTone, docsUrl, print }: {
   const L = appConfig.copy.admin.links
   const [pending, setPending] = useState<Pending | null>(null)
   const [printing, setPrinting] = useState(false)
-  const { state, busy, result, clearResult, rotate, disable } = secret
-  if (state === null) return null
+  const { state, failed, reload, busy, result, clearResult, rotate, disable } = secret
+  const tip = [copy.body, copy.hint, ...(tips ?? [])].join(' ')
+  // no answer is not «aus»: no state, and no «Aktivieren» that would replace a key in use
+  if (state === null) {
+    const C = appConfig.copy.admin.common
+    return (
+      <LinkCard name={copy.name} tip={tip} tipTone={tipTone} purpose={copy.purpose}
+        rows={[{ label: L.addressLabel, value: <span className="lnk-none">{failed ? C.loadFailed : C.configLoading}</span> }]}
+        actions={failed && <RetryButton onRetry={reload} />}
+      />
+    )
+  }
   const token = state.configured ? state.token ?? null : null
 
   const actions: MenuAction[] = [
@@ -199,7 +210,7 @@ function SecretCard({ copy, secret, lines, tips, tipTone, docsUrl, print }: {
   return (
     <LinkCard
       name={copy.name}
-      tip={[copy.body, copy.hint, ...(tips ?? [])].join(' ')}
+      tip={tip}
       tipTone={tipTone}
       purpose={copy.purpose}
       badge={<StatusBadge tone={state.configured ? 'on' : 'off'} label=""
@@ -245,17 +256,18 @@ function SecretCard({ copy, secret, lines, tips, tipTone, docsUrl, print }: {
  */
 function useAlarmSecretSet(): boolean | null {
   const [keySet, setKeySet] = useState<boolean | null>(null)
+  const firstRead = useFirstRead()
 
   useEffect(() => {
     let alive = true
-    void (async () => {
+    firstRead((async () => {
       try {
         const creds = await apiGet<{ name: string; configured: boolean }[]>('/api/integrations/credentials')
         if (alive) setKeySet(creds.find((c) => c.name === 'alarm_webhook_secret')?.configured ?? false)
       } catch { /* unknown stays unknown */ }
-    })()
+    })())
     return () => { alive = false }
-  }, [])
+  }, [firstRead])
 
   return keySet
 }
@@ -307,6 +319,10 @@ function AlarmCard({ name, purpose, address, keySet, onNavigate }: {
 /** The page: six cards, in the order a station meets them — the poster on the wall first, the
  *  export token last, and the two addresses somebody else calls US on at the bottom. */
 export function LinksView({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
+  return <ReadTogether><LinkCards onNavigate={onNavigate} /></ReadTogether>
+}
+
+function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
   const E = appConfig.copy.admin.erfassung
   const T = appConfig.copy.admin.terminal
   const A = appConfig.copy.admin.atemschutzUrl
@@ -328,7 +344,7 @@ export function LinksView({ onNavigate }: { onNavigate?: (id: string) => void } 
   const printPoster = async (token: string) => {
     try {
       const { downloadPosterPdf } = await import('./capturePdf')
-      await downloadPosterPdf(captureUrl(token), appName())
+      await downloadPosterPdf(captureUrl(token), appName(), appConfig.copy.admin.erfassung)
     } catch { capture.report('err', E.failed) }
   }
   const printCard = async (token: string) => {

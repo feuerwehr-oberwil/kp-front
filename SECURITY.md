@@ -35,7 +35,11 @@ the latest tagged release (or `main`) and update promptly – see [`docs/DEPLOYM
   `SECRET_KEY`) and hashed with bcrypt**; they are never stored or logged in plaintext. The
   pre-login tile endpoint necessarily exposes active login-account display names, roles and
   colours; internet-facing deployments should use functional labels where personal-name
-  enumeration is not acceptable. The personnel roster itself is not public.
+  enumeration is not acceptable. The personnel roster itself is not public: it needs a session,
+  and an incident link is one. A Rapport view-link holder reads the active roster
+  (`GET /api/personnel`: names and ranks, no Divera ids, no inactive members) because the Rapport's Personal sheet lists every
+  active member as a tick-off row, and the Rapport signatures cover that sheet: a narrower roster
+  could turn them «ungültig» ([`docs/roles-and-access.md`](docs/roles-and-access.md)).
 - **Deployment config:** a caller without a session reads a fixed allow-list of `GET /api/config`
   – the branding, the demo switch and the Microsoft-login switch. The fleet, radio channels,
   alarm groups, map layers and every part added later need a session

@@ -16,7 +16,7 @@ vi.mock('../lib/api', async () => {
 })
 
 import { RosterSnapshotDetail, type RosterSnapshotCounts } from './RosterSnapshotDetail'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 
 const C = appConfig.copy.admin.system

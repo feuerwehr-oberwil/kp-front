@@ -21,14 +21,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from weakref import WeakValueDictionary
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import audit, live_wait
 from .config import settings
 from .deployment_config import read_config
 from .geocode import geocode
-from .models import Incident
+from .models import DiveraEmergency, Incident
 from .schemas import AlarmsConfig
 from .transaction_hooks import after_completion
 from .vehicle_presence import last_activity
@@ -70,6 +70,22 @@ async def lock_alarm_identity(db: AsyncSession, source: str, source_ref: str) ->
     after_completion(db, release)
 
 
+async def lock_alarm_opening(db: AsyncSession) -> None:
+    """One alarm at a time decides whether it becomes an Einsatz, until this transaction completes.
+
+    The split-dispatch guard reads «is an Einsatz running?» and the Einsatz is inserted a geocoder
+    call later, so two alarms arriving together (webhook, poll, Einsatz-Link, another alerting
+    system) both read «no» and opened two. Every path that opens an Einsatz from an alarm takes
+    this lock, the EL's take from the pool too, and the second one then sees the Einsatz of the first. A Divera alarm
+    waits in the pool then; a generic or FireHub alarm has no pool and opens its own Einsatz beside
+    a running one, whatever the order (docs/ALARM-INTEGRATIONS.md).
+
+    ⚠️ Order: the sender's own identity, then this lock, then a Divera alarm's identity or pool
+    row, then an Einsatz. Taken later it deadlocks: a poll holds it and wants the next alarm's
+    identity, while a webhook holds that identity and wants this lock."""
+    await lock_alarm_identity(db, "alarm-opening", "")
+
+
 async def get_alarms_config(db: AsyncSession) -> AlarmsConfig:
     """The deployment's `alarms` config section; safe defaults on a missing/corrupt row."""
     return (await read_config(db)).alarms
@@ -93,6 +109,25 @@ class ParkedAlarm:
     the EL to attach it (or open it). `running` is every candidate, oldest first."""
 
     running: list[Incident]
+
+
+async def free_pool_row_or_holder(db: AsyncSession, divera_id: int) -> tuple[DiveraEmergency | None, Incident | None]:
+    """A Divera alarm's pool row, LOCKED, while no Einsatz holds it – else `(None, the holder)`;
+    `(None, None)` when the pool has no such alarm.
+
+    Every path that turns a pool row into an Einsatz or attaches it (Einsatz-Link, take, attach,
+    the KP Rück hand-over) reads it here, so two of them cannot both find it free and open two
+    Einsätze (Astra hunt wave 2, Sol r3 S1 – the owner: alarms are always joined). Only a FREE
+    row is locked: a Divera update of the holder locks the Einsatz before it writes the row, and
+    a path that locked a held row first and then wrote the Einsatz could deadlock with it."""
+    row = select(DiveraEmergency).where(DiveraEmergency.divera_id == divera_id)
+    free = (
+        await db.execute(row.where(DiveraEmergency.taken_incident_id.is_(None)).with_for_update())
+    ).scalar_one_or_none()
+    if free is not None:
+        return free, None
+    taken = (await db.execute(row.with_only_columns(DiveraEmergency.taken_incident_id))).scalar_one_or_none()
+    return None, (await db.get(Incident, taken) if taken is not None else None)
 
 
 async def open_pooled_alarm(
@@ -121,17 +156,27 @@ async def open_pooled_alarm(
         return None
 
     from .divera import open_emergency, running_real_incidents  # lazy — avoids an import cycle
-    from .models import DiveraEmergency
 
-    em = (await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == divera_id))).scalar_one_or_none()
-    if em is None or em.is_archived:
+    # Only a tap that could OPEN the alarm waits for the lock, and only one that holds it opens: a
+    # crew taps its link all at once, and the alarm before it may hold the lock through an address
+    # lookup.
+    pooled = select(DiveraEmergency.taken_incident_id.is_(None)).where(DiveraEmergency.divera_id == divera_id)
+    free = (await db.execute(pooled)).scalar_one_or_none()
+    if free is None:
         return None
-    if em.taken_incident_id is not None:
+    opens = free and may_open
+    if opens:
+        await lock_alarm_opening(db)
+    em, holder = await free_pool_row_or_holder(db, divera_id)
+    if holder is not None:
         # Already open — or ATTACHED to a running Einsatz (split dispatch), in which case the
         # alarm's own (source, ref) names no incident at all and the pool row is the only
         # thing that knows where the alarm went. Send the responder to the Einsatz that
-        # absorbed it rather than to a dead end.
-        return await db.get(Incident, em.taken_incident_id)
+        # absorbed it rather than to a dead end. Before the archive check: a hand-over may
+        # have opened an alarm somebody had hidden from the pool (Sol r3 S3).
+        return holder
+    if em is None or em.is_archived:
+        return None
     if em.is_taken or await is_demo_deployment(db):
         return None
 
@@ -149,8 +194,10 @@ async def open_pooled_alarm(
     if running:
         logger.info("Einsatz-Link für Divera %s: wartet auf Zuordnung (%d laufend)", em.divera_id, len(running))
         return ParkedAlarm(running)
-    if not may_open:
-        return None  # a pick made on a list that has since emptied opens nothing of its own
+    if not opens:
+        # a pick made on a list that has since emptied opens nothing of its own – and an alarm its
+        # Einsatz let go of in this very instant is opened by the next tap
+        return None
 
     return await open_emergency(db, em)
 
@@ -159,6 +206,39 @@ async def find_by_source_ref(db: AsyncSession, source: str, source_ref: str) -> 
     return (
         await db.execute(select(Incident).where(Incident.source == source, Incident.source_ref == source_ref))
     ).scalar_one_or_none()
+
+
+async def incident_for_divera_alarm(db: AsyncSession, divera_id: int) -> Incident | None:
+    """The Einsatz a Divera alarm belongs to: the one it opened, or – when it was attached to an
+    existing one (POST /divera/pool/…/attach/…, a split dispatch, an Übung opened by hand) – the
+    one its pool entry was taken into. Shared by the milestones (whose times must land where the
+    crew works, 2026-07-15) and the hand-over dedupe (api/alarms · intake)."""
+    inc = await find_by_source_ref(db, "divera", str(divera_id))
+    if inc is None:  # compatibility with incidents created before the provenance migration
+        inc = (await db.execute(select(Incident).where(Incident.divera_id == divera_id))).scalar_one_or_none()
+    if inc is None:
+        em = (
+            await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == divera_id))
+        ).scalar_one_or_none()
+        if em is not None and em.taken_incident_id is not None:
+            inc = await db.get(Incident, em.taken_incident_id)
+    return inc
+
+
+#: Seconds an alarm's address lookup may take in all (its requests are bounded one by one only).
+#: Every other alarm waits meanwhile (lock_alarm_opening); past it the Einsatz opens without a pin,
+#: as when the address is not found.
+ALARM_GEOCODE_TIMEOUT = 10.0
+
+
+async def geocode_alarm(address: str) -> tuple[float, float] | None:
+    """The address lookup of a path that holds `lock_alarm_opening`."""
+    try:
+        async with asyncio.timeout(ALARM_GEOCODE_TIMEOUT):
+            return await geocode(address)
+    except TimeoutError:
+        logger.warning("Alarm geocode took over %s s – opening without a pin", ALARM_GEOCODE_TIMEOUT)
+        return None
 
 
 async def create_incident_from_alarm(
@@ -173,6 +253,7 @@ async def create_incident_from_alarm(
     type_: str | None = None,
     priority: str | None = None,
     source_ref: str | None = None,
+    source_number: str | None = None,
     divera_id: int | None = None,
     started_at: datetime | None = None,
     started_at_source: str = "alarm",
@@ -186,7 +267,7 @@ async def create_incident_from_alarm(
     the server default — the insert time — and the provenance stays NULL to say so, because
     the alternative is publishing «when the webhook arrived» as an alarm time.
     """
-    from .divera import active_vocabulary, detect_type, infer_priority  # lazy — avoids an import cycle
+    from .divera import active_vocabulary, detect_type, infer_priority, own_category_label  # lazy — import cycle
 
     title = title or "(ohne Titel)"
     # The deployment's own alarm words if it set any, else the shipped default. Resolved once
@@ -197,10 +278,12 @@ async def create_incident_from_alarm(
     # generic-intake sender) — clearing it lets the address geocoder below take over.
     if lat is not None and lng is not None and abs(lat) < 1e-6 and abs(lng) < 1e-6:
         lat = lng = None
+    address_pin = None
     if (lat is None or lng is None) and address:
-        coords = await geocode(address)
+        coords = await geocode_alarm(address)
         if coords:
             lat, lng = coords
+            address_pin = "guess"  # our first hit – the alarm source may still say none fits
     if source == "divera" and source_ref is None and divera_id is not None:
         source_ref = str(divera_id)
     inc = Incident(
@@ -208,13 +291,15 @@ async def create_incident_from_alarm(
         divera_id=divera_id if source == "divera" else None,
         source=source,
         source_ref=source_ref,
+        source_number=source_number,
         title=title,
-        type=type_ or detect_type(title, vocab=vocab),
+        type=own_category_label(type_) or detect_type(title, vocab=vocab),
         priority=priority or infer_priority(title, text, vocab=vocab),
         text=text,
         address=address,
         lat=lat,
         lng=lng,
+        address_pin=address_pin,
         status="offen",
         auto_opened=True,
         created_by=None,
@@ -245,6 +330,22 @@ def _aware(dt: datetime | None) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
+#: The sender slug of a KP Rück hand-over (KP Rück's backend/app/services/kp_front_handoff.py · SOURCE).
+_HANDOVER_SOURCE = "kp-rueck"
+
+
+def _news_at(i: Incident) -> datetime:
+    """When an Einsatz became news on this deployment – what the sweep's alarm clocks count from.
+    The alarm time for everything but a KP Rück hand-over, which carries the CARD's creation as its
+    start: a card created a week ago and handed over now is new here. For a hand-over it is our
+    receipt (`created_at`) – the frontend's `newsAt` (lib/incidentAlerts) reads the same."""
+    return _aware(i.created_at if i.source == _HANDOVER_SOURCE else i.started_at)
+
+
+#: `_news_at` in SQL, for the sweep's pre-select.
+_news_at_sql = case((Incident.source == _HANDOVER_SOURCE, Incident.created_at), else_=Incident.started_at)
+
+
 async def auto_archive_sweep(db: AsyncSession) -> int:
     """Archive the incidents nobody is coming back to. Three clocks, deliberately separate.
 
@@ -257,6 +358,8 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
     * ``alarms.staleIncidentDays`` — incidents that WERE worked on and then never closed.
       Closing is a deliberate act, and an operator who does not know it exists never performs
       it, so these accumulate forever. Much longer clock, because this one sweeps real work.
+
+    The first two count from `_news_at`: a KP Rück hand-over from our receipt, not the card's age.
 
     All archive REVERSIBLY (Wieder öffnen) and none stamps ``report_done_at``: the Rapport
     was not finished, and the record must never claim otherwise. Each carries its own Verlauf
@@ -276,8 +379,8 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
             (
                 "Einsatz automatisch archiviert (nicht verwendet)",
                 cut,
-                lambda i, cut: bool(i.auto_opened) and i.workspace_rev == 0 and _aware(i.started_at) < cut,
-                and_(Incident.auto_opened.is_(True), Incident.workspace_rev == 0, Incident.started_at < cut),
+                lambda i, cut: bool(i.auto_opened) and i.workspace_rev == 0 and _news_at(i) < cut,
+                and_(Incident.auto_opened.is_(True), Incident.workspace_rev == 0, _news_at_sql < cut),
                 # the intake's own events (incident.create, a Divera update) are nobody touching it
                 True,
             )
@@ -288,8 +391,8 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
             (
                 "Automatisch abgeschlossen (Übung)",
                 cut,
-                lambda i, cut: bool(i.is_exercise) and _aware(i.started_at) < cut,
-                and_(Incident.is_exercise.is_(True), Incident.started_at < cut),
+                lambda i, cut: bool(i.is_exercise) and _news_at(i) < cut,
+                and_(Incident.is_exercise.is_(True), _news_at_sql < cut),
                 False,
             )
         )
@@ -346,16 +449,13 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
             continue
         why = None
         for text, cut, applies, _sql, humans_only in clocks:
-            if applies(inc, cut) and await last_activity(db, inc.id, inc.started_at, humans_only=humans_only) < cut:
+            if applies(inc, cut) and await last_activity(db, inc.id, _news_at(inc), humans_only=humans_only) < cut:
                 why = text
                 break
         if why is None:
             continue
         archived += 1
-        inc.is_archived = True
-        if inc.closed_at is None:
-            inc.closed_at = now
-        inc.last_closed_at = now
+        inc.close(now)
         await audit.append_event(
             db,
             incident_id=inc.id,

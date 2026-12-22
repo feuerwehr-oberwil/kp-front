@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { apiPost, CONNECTOR_TIMEOUT_MS } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 import { ConfirmButton, ResultChip, fmtDateTime } from './ui'
 import { apiErrorText } from './apiErrors'

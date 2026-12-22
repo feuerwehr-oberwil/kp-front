@@ -45,14 +45,14 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import httpx
-from sqlalchemy import and_, case, literal, or_, select, update
+from sqlalchemy import and_, case, delete, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from . import storage
+from . import connector_state, storage
 from .credentials import load as load_credentials
 from .database import async_session_maker
 from .deployment_config import read_config
-from .models import Incident, IncidentArchiveDelivery, IncidentArchiveReport, Media
+from .models import ConnectorState, Incident, IncidentArchiveDelivery, IncidentArchiveReport, Media
 from .object_visit_report import local_time
 from .object_visit_sharepoint import (
     SEGMENT_MAX,
@@ -189,44 +189,77 @@ def report_content_sha(data: ReportPayload) -> str:
     return hashlib.sha256(data.model_dump_json(exclude={"generatedAt"}).encode()).hexdigest()
 
 
-async def keep_report(db: AsyncSession, inc: Incident, data: ReportPayload, pdf: bytes) -> None:
+async def keep_report(db: AsyncSession, inc: Incident, data: ReportPayload, pdf: bytes) -> bool:
     """Keep the Rapport-PDF just composed for ``inc`` as the one the Ablage files (only while the
-    Ablage is on). A closed Einsatz is enqueued when its content changed.
+    Ablage is on). A closed Einsatz is enqueued when its content changed. Returns whether the
+    Ablage now holds this Rapport (False: the Ablage is off).
 
     ⚠️ Best-effort for its caller: the download / print must never fail because of the Ablage –
     the callers run this in a savepoint and swallow what it raises."""
     if not active(await archive_config(db)):
-        return
+        return False
     # Serialize with legacy print recovery and another compose: a newer PDF must be able to
     # replace the recovered copy, never lose its insert to that copy in the best-effort wrapper.
     await db.refresh(inc, with_for_update=True)
     sha = report_content_sha(data)
     row = await db.get(IncidentArchiveReport, inc.id)
     if row is not None and row.content_sha == sha:
-        return
+        return True
     key = storage.new_key(f"incident-archive/{inc.id}", ".pdf")
     await storage.aput_bytes(key, pdf)
+    storage.created_in_transaction(db, key)
     now = datetime.now(UTC)
+    old_key = None
     if row is None:
-        storage.created_in_transaction(db, key)
         db.add(
             IncidentArchiveReport(incident_id=inc.id, content_sha=sha, storage_key=key, size=len(pdf), composed_at=now)
         )
     else:
-        storage.replaced_in_transaction(db, new_key=key, old_key=row.storage_key)
+        old_key = row.storage_key
         row.content_sha, row.storage_key, row.size, row.composed_at = sha, key, len(pdf), now
     if is_filed(inc):
         await enqueue(db, inc.id, now=now)
     await db.flush()
+    # only now: a failed enqueue or flush rolls the savepoint back to the older PDF, and that one
+    # must survive the caller's commit (Sol r1 S2 on kp-front-14)
+    if old_key != key:
+        storage.delete_after_commit(db, old_key)
+    return True
 
 
 async def keep_report_safely(db: AsyncSession, inc: Incident, data: ReportPayload, pdf: bytes) -> None:
-    """``keep_report`` in a savepoint: whatever goes wrong is logged and rolled back alone."""
+    """``keep_report`` in a savepoint: whatever goes wrong is logged and rolled back alone.
+
+    A failure is also noted in this Einsatz's own ``connector_state.report_keep_name`` row (Astra
+    hunt kp-front-14): the Ablage holds an older Rapport or none, and «Braucht Aufmerksamkeit»
+    (app/attention.py) says so until a later keep of that Einsatz works and deletes the row. The
+    caller's transaction commits the note with the download."""
+    # read before the savepoint: a rolled-back savepoint may expire `inc`, and an async session
+    # cannot lazy-load it back inside the except
+    title, incident_id = inc.title, inc.id
+    name = connector_state.report_keep_name(incident_id)
     try:
         async with db.begin_nested():
-            await keep_report(db, inc, data, pdf)
-    except Exception:  # the Rapport the person asked for goes out regardless
-        logger.exception("Einsatz-Ablage: could not keep the Rapport-PDF of %s", inc.id)
+            kept = await keep_report(db, inc, data, pdf)
+    except Exception as exc:  # the Rapport the person asked for goes out regardless
+        logger.exception("Einsatz-Ablage: could not keep the Rapport-PDF of %s", incident_id)
+        try:
+            async with db.begin_nested():
+                error = f"{title or 'Einsatz'}: {connector_state.safe_error(exc)}"
+                detail = {"incident": str(incident_id)}
+                await connector_state.record(db, name, ok=False, error=error, detail=detail)
+        except Exception:  # noting the miss must not fail the download either
+            logger.warning("Einsatz-Ablage: could not note the missed Rapport of %s", incident_id, exc_info=True)
+        return
+    if not kept:
+        return
+    # its own savepoint: a failed clear must not roll the keep back (the older PDF is already
+    # queued for deletion at commit – Sol r3 S1 on kp-front-14)
+    try:
+        async with db.begin_nested():
+            await db.execute(delete(ConnectorState).where(ConnectorState.name == name))
+    except Exception:
+        logger.warning("Einsatz-Ablage: could not clear the missed Rapport of %s", incident_id, exc_info=True)
 
 
 # --- names ---------------------------------------------------------------------------------------

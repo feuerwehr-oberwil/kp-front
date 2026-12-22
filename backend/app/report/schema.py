@@ -9,7 +9,7 @@ import re
 import unicodedata
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..report_board import BoardPageIn
 from .labels import L
@@ -356,9 +356,23 @@ class PlanAnnoIn(BaseModel):
     notePlain: bool = False
 
 
+class PlanPhotoIn(BaseModel):
+    """The picture of a Tafel photo page (docs/board-templates.md › Foto-Seiten). `media` is the
+    media id; absent while the picture is still uploading – the page then prints the «Seite
+    fehlt» line in its place."""
+
+    media: str | None = None
+
+
+#: The most Tafel photo pages one Rapport prints (app/report/compose); the rest print one line.
+MAX_PHOTO_PAGES = 20
+
+
 class PlanPageIn(BaseModel):
     """An annotated Objektplan: the server loads the PDF from its own reference store
-    (`url` = /api/reference/<dataset_id>) and renders page 1 + annotations."""
+    (`url` = /api/reference/<dataset_id>) and renders page 1 + annotations. A Tafel photo page
+    carries `photo` instead: the server prints its own rendition of that picture
+    (api/media · ensure_page_rendition) with the annos on top."""
 
     label: str
     #: the muted line under the heading — which Einsatz, which moment (client-formatted, like
@@ -371,6 +385,10 @@ class PlanPageIn(BaseModel):
     # Gebäude floor-stack pages have no PDF: a white base of this aspect (h/w) instead,
     # with outline/labels/dial travelling as regular annos (composed client-side)
     blankAspect: float | None = None
+    # ⚠️ Left out of the dump while unset: the Einsatz-Ablage fingerprints the payload's JSON
+    # (incident_archive · fingerprint), and a `"photo": null` on every plan page would make each
+    # Rapport printed before this field existed look new – a duplicate version on reprint.
+    photo: PlanPhotoIn | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ReadingIn(BaseModel):

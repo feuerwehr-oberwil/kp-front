@@ -42,10 +42,6 @@ interface SymbolPreset {
 const base = {
   appName: 'Incident Map',
   locale: 'de-CH',
-  storage: {
-    key: 'incident-map-workspace-v1',
-    legacyKeys: ['kp-front-poc-v5'],
-  },
   // Rückmeldung (see lib/feedbackReport). Nothing is ever sent automatically — this is only the
   // address the «E-Mail schreiben» button pre-addresses, and the operator sees the whole text
   // first. Upstream by default so a fresh self-hosted station's feedback reaches the people who
@@ -61,6 +57,9 @@ const base = {
     // internally overrides `mailto` and can blank `github` to hide the route entirely.
     github: 'https://github.com/feuerwehr-oberwil/kp-front',
   },
+  // The Lern-Clips site (narrated videos per help section, a separate site – the app only links
+  // to it). Station override or «off»: `identity.clipsUrl` (lib/lernen · clipsBase).
+  lernen: { url: 'https://lernen.kp-front.ch' },
   defaults: {
     operationalLayerId: 'taktisch', // placed symbols
     drawingLayerId: 'markup',   // freehand/area drawings, notes, photos

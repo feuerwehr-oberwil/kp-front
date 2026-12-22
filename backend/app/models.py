@@ -122,6 +122,9 @@ class Incident(Base):
     source: Mapped[str] = mapped_column(String(16), nullable=False)  # 'divera' | 'manual' | 'migrated' | intake slug
     # Foreign alarm id for generic (non-Divera) intake sources; dedupe key per source.
     source_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The sender's own Einsatz number as people say it («Einsatz 14», «E-142» – AlarmIn.number),
+    # for search (Astra hunt kp-front-X5, 12.12.2026). Display only: `source_ref` stays the identity.
+    source_number: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Created by an alarm without a human (auto-open / generic intake) — only such incidents
     # are eligible for the untouched-auto-archive sweep.
     # NB: plain-string server_default — `text` here is the Text column above, not sqlalchemy.text
@@ -151,6 +154,21 @@ class Incident(Base):
     # deployment whose alerting system does not send origins all produce NULL — and none of
     # them mean "not a real alarm". A consumer that treats NULL as suspicious is wrong.
     alarm_origin: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Where a pin no person set came from, or why there is none (schemas · AddressPin):
+    # «guess» – this app geocoded the address itself when the alarm opened the Einsatz (the
+    # geocoder's first hit, which may be another house); «no_fit» – the alerting system found no
+    # geocoder hit that fits the address (milestone `address_pin`), so the guess was taken back
+    # and «Einsatzdaten prüfen» names the reason. NULL: the pin came from the alarm or a person.
+    # A person's coordinate retires «guess» (patch_incident), so «no_fit» never removes their pin.
+    address_pin: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # The addresses the alerting system said no geocoder hit fits (api/alarms · _no_fitting_pin),
+    # whitespace-normalised, the latest few. «no_fit» applies only while one is the Einsatz's
+    # address – also to an alarm update's address taken later or a «Rückgängig» back to one
+    # (alarm_update · accept, undo), which then gets no guess of its own.
+    address_no_fit: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    # When a «no_fit» took back this app's guess. Later than the shared «Einsatzdaten geprüft»
+    # stamp, it puts «Einsatzdaten prüfen» up again: the pin the crew confirmed is gone.
+    address_pin_removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # When it was closed THIS time (D2, 25.09.2026): stamped on every close, where `closed_at`
     # keeps the first. The Einsatzende, the Einsatzdauer and the end of the Anwesenheit default
@@ -244,6 +262,24 @@ class Incident(Base):
         one, still ends it immediately.
         """
         return lifecycle_open(self.is_archived, self.status)
+
+    def close(self, now: datetime) -> None:
+        """The Einsatz ends – by hand, by its status, or by a clock (alarms · auto_archive_sweep).
+        With `reopen` the one place these transitions are written; FireHub's reported end is none
+        (api/firehub: `closed_at` alone, and the Einsatz runs on). The caller holds the row lock and
+        writes the Verlauf row."""
+        self.is_archived = True
+        self.closed_at = self.closed_at or now
+        self.last_closed_at = now
+
+    def reopen(self) -> None:
+        """«Wieder öffnen»: it runs again, whatever had closed it, and its Rapport is unfinished
+        (staging r3, F3: every device read the stamp as «done»). Both close times stay: `closed_at`
+        marks the Nachträge."""
+        self.is_archived = False
+        if self.status not in INCIDENT_ACTIVE_STATUSES:
+            self.status = "in_arbeit"
+        self.report_done_at = None
 
     @property
     def alarm_update(self) -> dict | None:
@@ -445,7 +481,8 @@ class PrintJob(Base):
     """Queued Einsatzrapport-PDF for the station print relay.
 
     The backend composes the PDF at enqueue time; the on-site agent polls, claims the
-    oldest ``queued`` row, prints it, and reports back. Rows are transient — the paper is
+    oldest ``queued`` row, prints it, and reports back; a claimed row it never reports ends as
+    ``failed`` (print_relay.py · ``fail_lost_print_jobs``). Rows are transient — the paper is
     the artefact — and are swept after ``PRINT_JOB_RETENTION_DAYS`` (scheduler.py)."""
 
     __tablename__ = "print_jobs"
@@ -1362,6 +1399,9 @@ class ConnectorState(Base):
       the scheduled tick and by «Jetzt abrufen».
     * ``webhook:<hash>`` — one row per outbound alarm webhook receiver (app/webhooks.py), named
       by a hash of its URL so the token is not stored, written once its delivery has ended.
+    * ``rapport:<incident id hex[:24]>`` — one row per Einsatz whose newest Rapport-PDF the
+      Einsatz-Ablage could not keep (app/incident_archive.py · keep_report_safely); deleted
+      by the next keep of that Einsatz that works.
 
     ``detail`` carries the connector-specific numbers the UI shows beside the timestamps (the
     personnel sync's added/updated/deactivated, and the stale members a 'safe' level leaves
@@ -1375,6 +1415,8 @@ class ConnectorState(Base):
 
     #: 'divera_alarms' | 'traccar' | 'divera_personnel' | 'roster_snapshot' (app/connector_state.py)
     #: | 'webhook:<sha256(url)[:24]>' (app/webhooks.py · receiver_state_name)
+    #: | 'client_errors' (the last error a device reported, api/diag · app/attention.py)
+    #: | 'rapport:<incident id hex[:24]>' (connector_state · report_keep_name)
     name: Mapped[str] = mapped_column(String(32), primary_key=True)
     last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: NEVER touched by a failed run, and never by a run that fetched nothing.

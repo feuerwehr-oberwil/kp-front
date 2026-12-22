@@ -30,7 +30,7 @@ vi.mock('./ConfigSections', async () => {
 
 import { AdminShell } from './AdminShell'
 import { ApiError } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 const C = appConfig.copy.admin
 
 beforeEach(() => {

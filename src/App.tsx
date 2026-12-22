@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import './app.css'
 import { IconSprite } from './lib/icons'
 import { demoSeedRebase } from './lib/workspace'
@@ -14,7 +14,7 @@ import { confirmLogout } from './lib/logoutConfirm'
 import { persistedPendingRows } from './lib/journalStore'
 import { loadPrefs, savePrefs } from './lib/prefs'
 import { useAutoTheme } from './lib/useAutoTheme'
-import { IncidentSelection, undoTakenIncident } from './lib/incidentSelection'
+import { IncidentSelection, metaAfterSave, undoTakenIncident } from './lib/incidentSelection'
 import { useCloseReopen, useIncidentLifecycle } from './lib/useIncidentLifecycle'
 import { Splash } from './components/Splash'
 import { HomeMenu, LauncherBody, type HomeActions } from './components/HomeMenus'
@@ -38,7 +38,7 @@ import { isAtemschutzLinkKind, useAuth } from './lib/auth'
 import { IncidentWorkspace } from './IncidentWorkspace'
 import {
   listIncidentsResilient, getIncident, getIncidentMeta,
-  migrateLegacyWorkspace, takeDiveraAlarm, attachDiveraAlarm, discardWorkspaceCache, getJournalRows,
+  takeDiveraAlarm, attachDiveraAlarm, discardWorkspaceCache, getJournalRows,
   isIncidentRunning, showAlarmUpdate, type DiveraAlarm, type IncidentFull, type IncidentMeta, type Workspace,
 } from './lib/incidents'
 import { useArmOnAnyTap } from './lib/useArmOnAnyTap'
@@ -50,7 +50,7 @@ import { dismissAlarm, loadDismissedAlarms, shownAlarms, waitingAlarms } from '.
 import { alarmUpdateHidden } from './lib/alarmUpdate'
 import { useIncidentWatch } from './lib/useIncidentWatch'
 import { useArrivalTone } from './lib/useArrivalTone'
-import { hasCrewRows, loadReviewedIncidents, needsIntakeReview, sameForWorkspace, sameIncidentList, saveReviewedIncident, shouldReopenClosed, undoTakeReturn } from './lib/incidentAlerts'
+import { hasCrewRows, loadReviewedIncidents, needsIntakeReview, sameForWorkspace, sameIncidentList, saveReviewedIncident, shouldReopenClosed, undoTakeReturn, withPinRemoval } from './lib/incidentAlerts'
 import { useKept } from './lib/useKept'
 import { useSteadyFns } from './lib/useSteadyFns'
 import type { CloseKnown } from './lib/useAbschluss'
@@ -62,7 +62,7 @@ import { SessionExpiredMeldung } from './components/SessionExpiredMeldung'
 import { pickTrouble, readTrouble, recordTrouble, type TroubleEvent } from './lib/trouble'
 import { onStorageDegraded } from './lib/idb'
 import { loadRoster } from './lib/usePersonnel'
-import { HelpOverlay } from './components/HelpOverlay'
+import { HelpSheet } from './workspace/HelpSheet'
 import { installHoldTooltip } from './lib/holdTooltip'
 import { bootList, offlineLine, offlineLineUntimed } from './lib/bootWait'
 
@@ -360,10 +360,14 @@ function IncidentApp() {
   // publishes it into the incident's workspace blob for everyone else (lib/incidentAlerts).
   const [reviewedIncidents, setReviewedIncidents] = useState<Set<string>>(loadReviewedIncidents)
   const [reviewedStamp, setReviewedStamp] = useState<{ id: string; at: string } | null>(null)
-  const markReviewed = useCallback((id: string) => {
+  /** `pinRemovedAt`: the Einsatz's `address_pin_removed_at` as this device shows it. The review
+   *  acknowledges that removal even when this tablet's clock runs behind the server's
+   *  (lib/incidentAlerts · pinTakenBackAfterReview). */
+  const markReviewed = useCallback((id: string, pinRemovedAt?: string | null) => {
     saveReviewedIncident(id)
     setReviewedIncidents(loadReviewedIncidents())
-    setReviewedStamp({ id, at: new Date().toISOString() })
+    const now = new Date().toISOString()
+    setReviewedStamp({ id, at: pinRemovedAt && Date.parse(pinRemovedAt) > Date.parse(now) ? pinRemovedAt : now })
     setReviewPendingId(null)
     setTakeUndo(null)
   }, [])
@@ -516,7 +520,7 @@ function IncidentApp() {
     }
   }, [selectIncident])
 
-  // boot: list → migrate legacy localStorage if empty → open remembered/first incident.
+  // boot: list → open remembered/first incident.
   // Offline (network error), fall back to the cached list so the last incident reopens
   // from the WorkspaceSync cache — with an honest one-shot toast that the list is cached.
   // With a stored copy of the remembered Einsatz the wait for the list is 5 s (lib/bootWait).
@@ -566,16 +570,8 @@ function IncidentApp() {
         await bootOpen(booted.incident, { storedFirst: true })
         return
       }
-      let { list } = booted
-      const { offline } = booted
-      // re-list only when the migration created an Einsatz: an empty list is the normal peacetime
-      // boot, and asking again cost every such launch a second round trip (01.11.2026)
-      if (list.length === 0 && !offline) {
-        const migrated = await migrateLegacyWorkspace([appConfig.storage.key, ...appConfig.storage.legacyKeys]).catch(() => null)
-        if (migrated) list = (await listIncidentsResilient().catch(() => ({ list: [] as IncidentMeta[] }))).list
-      }
-      if (!alive) return
-      if (offline) setListNote(appConfig.copy.incidentSwitcher.bootOffline)
+      const { list, offline } = booted
+      if (offline) setListNote(offlineLine(null))
       setIncidents(list)
       // The decision table lives in lib/karte/home · bootPlan (tested there), in this order:
       // · a launch INTO Objektbesuche (a deep link, a reload on /besuche) — or into «Karte &
@@ -711,32 +707,36 @@ function IncidentApp() {
   // The banner only renders mid-incident, so the target is always the Einsatz being worked;
   // to attach to a different open incident, switch there first. Confirm-with-context (not a
   // picker sheet): the Meldung lands in the Verlauf, milestones follow, title/pin unchanged.
+  // ⚠️ Onto an Übung the dialog says so (Astra hunt kp-front-3): «zu diesem Einsatz» sent a real
+  // alarm into a drill, and the server refuses that attach unless the client says it asked.
   const attachToActive = useCallback(async (a: DiveraAlarm) => {
     if (!activeMeta) return
     const ix = appConfig.copy.intake
+    // the list poll's copy first: another tablet may have made it an Übung since (Sol r1 S2)
+    const exercise = !!(incidents?.find((i) => i.id === activeMeta.id) ?? activeMeta).is_exercise
     const ok = await confirmDialog({
-      title: fillTemplate(ix.attachConfirmTitle, { alarm: a.title }),
-      message: ix.attachHint,
-      confirmLabel: ix.attachConfirm,
+      title: fillTemplate(exercise ? ix.attachExerciseTitle : ix.attachConfirmTitle, { alarm: a.title, incident: activeMeta.title }),
+      message: exercise ? ix.attachExerciseHint : ix.attachHint,
+      confirmLabel: exercise ? ix.attachExerciseConfirm : ix.attachConfirm,
       cancelLabel: appConfig.copy.cancel,
     })
     if (!ok) return
     try {
       // no «hinzugefügt» toast: the banner goes and the Meldung lands in the Verlauf
-      await attachDiveraAlarm(a.divera_id, activeMeta.id)
+      await attachDiveraAlarm(a.divera_id, activeMeta.id, { exercise })
     } catch (e) {
       toast(actFailedText(e, ix.attachError), { icon: 'warn', tone: 'fail' })
     } finally {
       void refreshPool()
     }
-  }, [activeMeta, refreshPool])
+  }, [activeMeta, incidents, refreshPool])
 
   /** Show an already-saved incident's new facts without remounting anything — the active meta
    *  and its row in the list, no location/center change. Used by the Einsatzdaten correction.
    *  (It was also shared with an inline patch from the review banner until 23.08., when that
    *  banner became a Meldeleiste row and its Kategorie dropdown moved into the edit panel.) */
   const reflectMeta = useCallback((updated: IncidentMeta) => {
-    setActiveMeta(updated)
+    setActiveMeta((open) => metaAfterSave(open, updated)) // the answer may land after a switch
     setIncidents((list) => (list ?? []).map((i) => (i.id === updated.id ? updated : i)))
   }, [])
 
@@ -790,6 +790,12 @@ function IncidentApp() {
   // every device while hidden, a row for 3 h after it came, for whoever keeps the Einsatzdaten –
   // the same gate as the AlarmUpdateBanner below. «Zeigen» makes it pending again (the row).
   const activeListed = activeMeta ? incidents?.find((i) => i.id === activeMeta.id) ?? activeMeta : null
+  // The open Einsatz as its workspace and the Einsatzdaten form see it: with a guess removal the
+  // list watch brought (lib/incidentAlerts · withPinRemoval). Steady between list answers.
+  const openMeta = useMemo(
+    () => (activeMeta && activeListed ? withPinRemoval(activeMeta, activeListed) ?? activeMeta : activeMeta),
+    [activeMeta, activeListed],
+  )
   const hiddenUpdate = activeListed && (isEditor || isEl) && isIncidentRunning(activeListed)
     && alarmUpdateHidden(activeListed)
   const einsatzFolded: FoldedMenuRow[] = hiddenUpdate ? [{
@@ -833,8 +839,8 @@ function IncidentApp() {
     onReactivateActive: canLifecycle && activeMeta?.is_archived ? () => reactivateById(activeMeta.id) : undefined,
     onBackFromArchive: activeMeta?.is_archived ? () => void backFromArchive() : undefined,
     onOpenCoverDone: clearCover,
-    onReviewDone: () => { if (activeMeta) markReviewed(activeMeta.id) },
-    onEditMeta: () => { if (activeMeta) setEditMeta(activeMeta) },
+    onReviewDone: () => { if (openMeta) markReviewed(openMeta.id, openMeta.address_pin_removed_at) },
+    onEditMeta: () => { if (openMeta) setEditMeta(openMeta) },
     onUndoTake: () => { if (takeUndo && takeUndo.id === activeMeta?.id) void undoTake(takeUndo.id, takeUndo.back) },
     onTakeAlarm: (a: DiveraAlarm) => void takeAndOpen(a),
   })
@@ -964,7 +970,7 @@ function IncidentApp() {
           and the alarm's rows stand in the strip over that surface (IncidentWorkspace · covered;
           lead decision 16.10.2026). One element in one place, so covering and uncovering never
           remount it. */}
-      {(screen === 'einsatz' || (einsatzBehind && !linkScoped)) && activeId && activeMeta && syncRef.current ? (
+      {(screen === 'einsatz' || (einsatzBehind && !linkScoped)) && activeId && openMeta && syncRef.current ? (
         <ErrorBoundary
           /* Keyed on activeId ONLY (not `remount`): a background remount — the live-follow
              poll, a resolved 409 calling onServerWorkspace — must NOT reset a latched crash,
@@ -979,7 +985,7 @@ function IncidentApp() {
         <IncidentWorkspace
           key={`${activeId}:${remount}`}
           {...workspaceDoors}
-          incidentMeta={activeMeta}
+          incidentMeta={openMeta}
           incidents={workspaceIncidents}
           workspace={workspace}
           sync={syncRef.current}
@@ -990,19 +996,19 @@ function IncidentApp() {
           menuAlarms={menuAlarms}
           menuFolded={menuFolded}
           abschlussRef={abschlussHereRef}
-          lifecycleElsewhere={lifecycleElsewhere?.id === activeMeta.id ? lifecycleElsewhere : null}
+          lifecycleElsewhere={lifecycleElsewhere?.id === openMeta.id ? lifecycleElsewhere : null}
           openCover={coverId === activeId}
           needsReview={
-            reviewPendingId === activeMeta.id ||
+            reviewPendingId === openMeta.id ||
             // `intakeReviewedAt` = somebody already checked this Einsatz on another device. This
             // is the blob as it stood when the Einsatz was opened; the live poll lands inside the
             // workspace, which gates the banner on the same field.
-            needsIntakeReview(activeMeta, {
+            needsIntakeReview(openMeta, {
               isEditor, reviewed: reviewedIncidents, reviewedAt: typeof workspace?.intakeReviewedAt === 'string' ? workspace.intakeReviewedAt : undefined, now: Date.now(),
             })
           }
-          reviewedLocallyAt={reviewedStamp?.id === activeMeta.id ? reviewedStamp.at : undefined}
-          takeUndoable={takeUndo?.id === activeMeta.id}
+          reviewedLocallyAt={reviewedStamp?.id === openMeta.id ? reviewedStamp.at : undefined}
+          takeUndoable={takeUndo?.id === openMeta.id}
         />
         </ErrorBoundary>
       ) : screen === 'einsatz' ? (
@@ -1049,7 +1055,7 @@ function IncidentApp() {
           onFeedback={linkScoped ? undefined : () => setFeedbackFor('plain')}
         />
       )}
-      {screen !== 'einsatz' && landingSheet === 'help' && <HelpOverlay onClose={() => setLandingSheet(null)} />}
+      {screen !== 'einsatz' && landingSheet === 'help' && <HelpSheet onClose={() => setLandingSheet(null)} />}
       {screen !== 'einsatz' && landingSheet === 'install' && <InstallGuide onClose={() => setLandingSheet(null)} />}
       {/* «Als App installieren» nudge – browser tab only, one ✕ puts it away for good on this
           device (the menu keeps the permanent entry). Never inside an Einsatz (EL phone sweep C1,
@@ -1100,7 +1106,7 @@ function IncidentApp() {
           taking={taking}
           // ⚠️ «Anhängen» only onto an Einsatz that is RUNNING (review of #235): attached to a closed
           // one, the dispatch's Zeiten and Meldung would land in a closed record
-          attachFirst={activeMeta.source === 'manual' && isIncidentRunning(activeMeta)}
+          attachFirst={activeMeta.source === 'manual' && !activeListed?.is_exercise && isIncidentRunning(activeMeta)}
           onTake={(a) => void takeAndOpen(a)}
           onAttach={isIncidentRunning(activeMeta) ? (a) => void attachToActive(a) : undefined}
         />
@@ -1166,7 +1172,7 @@ function IncidentApp() {
           onCreated={(inc) => {
             const wasEdit = !!editMeta
             setEditMeta(null)
-            markReviewed(inc.id)
+            markReviewed(inc.id, inc.address_pin_removed_at)
             if (wasEdit) { setOverlay(null); reflectMeta(inc) } else void openCreated(inc)
           }}
         />

@@ -63,8 +63,8 @@ export const noteWPx = (w?: number) => noteWidth(w, NOTE_W_PX.def)
 
 /** The note box's own chrome: `padding: .38em .7em` + a 1 px border on each side (see app.css
  *  `.note-pill` / `.wb-text-label`) — em-based, so it scales with the font like the text does. */
-const NOTE_PAD_EM = 0.7 * 2
-const NOTE_BORDER_PX = 2
+export const NOTE_PAD_EM = 0.7 * 2
+export const NOTE_BORDER_PX = 2
 
 let measureCtx: CanvasRenderingContext2D | null | undefined
 let bodyFont: string | undefined

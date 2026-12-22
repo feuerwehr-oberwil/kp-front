@@ -4,6 +4,8 @@ import { conflictWhat } from './attendanceConflict'
 import { truppRenumberings } from './truppNumbers'
 import { nextTruppNo } from './placedTrupps'
 import type { Saved } from './workspace'
+import type { Trupp } from '../types'
+import { deriveTruppLive } from './atemschutz'
 import { serverRoundTrip } from './jsonb.test-utils'
 
 const o = (id: string, extra: Record<string, unknown> = {}) => ({ id, ...extra })
@@ -346,31 +348,185 @@ describe('mergeWorkspace – checklist ticks merge per tick (05.11.2026)', () =>
   })
 })
 
-describe('mergeById — documented LWW data-loss (whole-object replacement, non-Trupp collections)', () => {
-  // For every collection EXCEPT trupps, attendance and shifts the merge is per-OBJECT LWW with
-  // WHOLE-OBJECT replacement — it does NOT merge field-by-field within a single object. So when
-  // two devices concurrently edit DIFFERENT fields of the SAME object, the later writer
-  // ("mine") replaces the object wholesale and the other device's field change is silently
-  // lost. These lock that documented limitation in (see memory: KP Front sync limitations /
-  // per-object LWW). Trupps are the deliberate exception — see the field-level suite below.
+describe('mergeById — whole-object LWW without a resolver', () => {
+  // mergeById ALONE replaces a same-id object wholesale (mine). Every collection that needs more
+  // passes a resolver: trupps, attendance, shifts — and the tactical objects (below).
   it('loses one side when two devices edit different fields of the same object', () => {
     const base = [o('a', { label: 'Tank', floor: 0 })]
     const theirs = [o('a', { label: 'Tank', floor: 3 })] // they only changed floor
     const mine = [o('a', { label: 'TLF', floor: 0 })]    // I only changed the label
     const [merged] = mergeById(base, mine, theirs)
-    // mine wins wholesale: my label survives but THEIR floor edit is gone (not 3).
-    // The whole object is replaced, so floor is my 0, NOT their concurrent 3.
     expect(merged).toEqual(o('a', { label: 'TLF', floor: 0 }))
   })
+})
 
-  it('whole-blob: a concurrent field edit on the same entity is dropped at the workspace level too', () => {
-    const base = { entities: [o('e1', { label: 'A', rotation: 0 })] }
-    const theirs = { entities: [o('e1', { label: 'A', rotation: 90 })] } // they rotated it
-    const mine = { entities: [o('e1', { label: 'B', rotation: 0 })] }    // I renamed it
-    const merged = mergeWorkspace(base, mine, theirs) as { entities: { label: string; rotation: number }[] }
-    expect(merged.entities).toHaveLength(1)
-    expect(merged.entities[0].label).toBe('B')      // my rename survives
-    expect(merged.entities[0].rotation).toBe(0)     // their concurrent rotation is lost (not 90)
+// hunt 11.12.2026, kp-front-8: the device that flushed LAST used to win a map object wholesale —
+// a tablet back from 40 min offline put its old object over everything done to it since.
+describe('mergeWorkspace — a map object both devices changed merges body by body, field by field', () => {
+  const ent = (extra: Record<string, unknown> = {}) => ({ id: 'e1', kind: 'symbol', layer: 'taktisch', coord: [7.55, 47.51], symbol: 'FW TLF', ...extra })
+  const run = (base: Record<string, unknown>, mine: Record<string, unknown>, theirs: Record<string, unknown>) => {
+    const reported: RecordConflict[] = []
+    const out = mergeWorkspace(base, mine, theirs, undefined, undefined, { onFormConflict: (c) => reported.push(c) })
+    return { out, reported }
+  }
+
+  it('a rename here and a rotation there both stand, and nothing is reported', () => {
+    const { out, reported } = run({ entities: [ent({ label: 'A', rotation: 0 })] },
+      { entities: [ent({ label: 'B', rotation: 0 })] }, { entities: [ent({ label: 'A', rotation: 90 })] })
+    expect(out.entities).toEqual([ent({ label: 'B', rotation: 90 })])
+    expect(reported).toEqual([])
+  })
+
+  it('a fact both changed keeps mine and is reported, named as the ancestor named it', () => {
+    const { out, reported } = run({ entities: [ent({ label: 'TLF' })] },
+      { entities: [ent({ label: 'TLF 1' })] }, { entities: [ent({ label: 'TLF Nord' })] })
+    expect(out.entities).toEqual([ent({ label: 'TLF 1' })])
+    expect(reported).toHaveLength(1)
+    expect(reported[0].key).toBe('e1|object')
+    expect(reported[0].mine).toEqual({ kind: 'object', label: 'TLF', symbol: 'FW TLF', values: { 'entity.label': 'TLF 1' } })
+    expect(reported[0].theirs).toEqual({ kind: 'object', label: 'TLF', symbol: 'FW TLF', values: { 'entity.label': 'TLF Nord' } })
+  })
+
+  // Sol r1 S5: the report carries the diverged facts alone, so an unrelated edit beside them
+  // does not make the same clash a second Verlauf row
+  it('reports the same clash the same way whatever else changed beside it', () => {
+    const plain = run({ entities: [ent({ label: 'TLF' })] }, { entities: [ent({ label: 'TLF 1' })] }, { entities: [ent({ label: 'TLF Nord' })] })
+    const rotated = run({ entities: [ent({ label: 'TLF' })] }, { entities: [ent({ label: 'TLF 1' })] }, { entities: [ent({ label: 'TLF Nord', rotation: 90 })] })
+    expect(rotated.reported).toEqual(plain.reported)
+  })
+
+  // Sol r1 S4: which way a line runs and how it pumps are one fact with its path
+  it('a line reversed here and its relay edited there is never stitched: mine whole, reported', () => {
+    const line = (coords: number[][], extra: Record<string, unknown> = {}) => ({ id: 'l1', kind: 'line', coords, ...extra })
+    const { out, reported } = run({ drawings: [line([[0, 0], [1, 1]], { relay: { reverse: false } })] },
+      { drawings: [line([[1, 1], [0, 0]], { relay: { reverse: false } })] },
+      { drawings: [line([[0, 0], [1, 1]], { relay: { reverse: true } })] })
+    expect(out.drawings).toEqual([line([[1, 1], [0, 0]], { relay: { reverse: false } })])
+    expect(reported).toHaveLength(1)
+  })
+
+  // Sol r1 S3: a move to another plan is an anchor change, never merged with a move on the old one
+  it('a move to another plan here and a move on the old plan there: mine whole, reported', () => {
+    const obj = (planId: string, x: number) => ({ id: 'e1', sheet: { planId, anno: { id: 'e1', kind: 'symbol', x, y: 0.5 } } })
+    const { out, reported } = run({ objects: [obj('p1', 0.5)] }, { objects: [obj('p1', 0.6)] }, { objects: [obj('p2', 0.2)] })
+    expect(out.objects).toEqual([obj('p1', 0.6)])
+    expect(reported).toHaveLength(1)
+  })
+
+  it('where a line stands is ONE fact: two moves are never stitched into a third path', () => {
+    const line = (coords: number[][], extra: Record<string, unknown> = {}) => ({ id: 'l1', kind: 'line', coords, ...extra })
+    const { out, reported } = run({ drawings: [line([[0, 0], [1, 1]])] },
+      { drawings: [line([[0, 0], [2, 2]], { color: 'red' })] }, { drawings: [line([[5, 5], [1, 1]])] })
+    expect(out.drawings).toEqual([line([[0, 0], [2, 2]], { color: 'red' })])
+    expect(reported).toHaveLength(1)
+  })
+
+  it('a move on the Plan and a label on the Karte of one sheet object both stand', () => {
+    const obj = (anno: Record<string, unknown>, entity: Record<string, unknown>) =>
+      ({ id: 'e1', sheet: { planId: 'p1', anno: { id: 'e1', kind: 'symbol', x: 0.5, y: 0.5, ...anno } }, entity: ent(entity) })
+    const { out, reported } = run({ objects: [obj({}, {})] },
+      { objects: [obj({ label: 'Leiter' }, { label: 'Leiter' })] },
+      { objects: [obj({ x: 0.7 }, { coord: [7.56, 47.52] })] })
+    expect(out.objects).toEqual([obj({ label: 'Leiter', x: 0.7 }, { label: 'Leiter', coord: [7.56, 47.52] })])
+    expect(reported).toEqual([])
+  })
+
+  // Sol r3 S1: the label a drag copies into the new body is no edit — a rename meanwhile lands on both
+  it('a drag from the Karte onto a Plan here and a rename there: the Plan shows the new name too', () => {
+    const anno = (label: string) => ({ id: 'e1', kind: 'symbol', x: 0.5, y: 0.5, label })
+    const { out, reported } = run({ objects: [{ id: 'e1', entity: ent({ label: 'A' }) }] },
+      { objects: [{ id: 'e1', entity: ent({ label: 'B' }) }] },
+      { objects: [{ id: 'e1', sheet: { planId: 'p1', anno: anno('A') }, entity: ent({ label: 'A' }) }] })
+    expect(out.objects).toEqual([{ id: 'e1', sheet: { planId: 'p1', anno: anno('B') }, entity: ent({ label: 'B' }) }])
+    expect(reported).toEqual([])
+  })
+
+  it('…and a note\'s anno, which writes its label as `text`, takes the new wording', () => {
+    const note = (label: string) => ({ id: 'n1', kind: 'note', layer: 'taktisch', coord: [7.55, 47.51], label })
+    const anno = (text: string) => ({ id: 'n1', kind: 'text', x: 0.5, y: 0.5, text })
+    const { out, reported } = run({ objects: [{ id: 'n1', entity: note('Sammelplatz') }] },
+      { objects: [{ id: 'n1', entity: note('Sammelplatz Nord') }] },
+      { objects: [{ id: 'n1', sheet: { planId: 'p1', anno: anno('Sammelplatz') }, entity: note('Sammelplatz') }] })
+    expect(out.objects).toEqual([{ id: 'n1', sheet: { planId: 'p1', anno: anno('Sammelplatz Nord') }, entity: note('Sammelplatz Nord') }])
+    expect(reported).toEqual([])
+  })
+
+  // CodeRabbit on #984: a field the Plan does not carry is no clear made by the drag
+  it('a Fläche dragged onto a Plan here and its Abschnitt-Leiter changed there: no clash, the new Leiter stands', () => {
+    const pts = [[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]]
+    const area = (abschnittLeiter: string) =>
+      ({ id: 'a1', kind: 'polygon', coords: [[7, 47], [7.1, 47], [7.1, 47.1]], label: 'Abschnitt Nord', abschnittLeiter })
+    const { out, reported } = run({ objects: [{ id: 'a1', drawing: area('Anna') }] },
+      { objects: [{ id: 'a1', drawing: area('Bea') }] },
+      { objects: [{ id: 'a1', sheet: { planId: 'p1', anno: { id: 'a1', kind: 'area', pts, label: 'Abschnitt Nord' } }, drawing: area('Anna') }] })
+    expect(reported).toEqual([])
+    expect(out.objects).toEqual([{ id: 'a1', sheet: { planId: 'p1', anno: { id: 'a1', kind: 'area', pts, label: 'Abschnitt Nord' } }, drawing: area('Bea') }])
+  })
+
+  it('a drag that flips the anchor keeps its shape whole, and a label written meanwhile', () => {
+    const sheet = { planId: 'p1', anno: { id: 'e1', kind: 'symbol', x: 0.5, y: 0.5 } }
+    const { out, reported } = run({ objects: [{ id: 'e1', sheet, entity: ent() }] },
+      { objects: [{ id: 'e1', entity: ent({ coord: [7.6, 47.6] }) }] }, // dragged on the Karte: geo is truth now
+      { objects: [{ id: 'e1', sheet, entity: ent({ label: 'B' }) }] })
+    expect(out.objects).toEqual([{ id: 'e1', entity: ent({ coord: [7.6, 47.6], label: 'B' }) }])
+    expect(reported).toEqual([])
+  })
+
+  // Sol r2 S1: a sheet object's map body is baked from its sheet body — one shape, never two sides'
+  it('a hose moved on the Plan here and its label dragged on the Karte there: one side\'s shape, reported', () => {
+    const hose = (pts: number[][], coords: number[][], labelDx = 0) =>
+      ({ id: 'h1', sheet: { planId: 'p1', anno: { id: 'h1', kind: 'draw', pts } }, drawing: { id: 'h1', kind: 'line', coords, labelDx } })
+    const { out, reported } = run({ objects: [hose([[0, 0], [1, 1]], [[7, 47], [7.1, 47.1]])] },
+      { objects: [hose([[0, 0], [1, 1]], [[7, 47], [7.1, 47.1]], 12)] }, // label dragged on the Karte
+      { objects: [hose([[0, 0], [2, 2]], [[7, 47], [7.2, 47.2]])] }) // moved on the Plan, re-baked
+    expect(out.objects).toEqual([hose([[0, 0], [1, 1]], [[7, 47], [7.1, 47.1]], 12)])
+    expect(reported).toHaveLength(1)
+  })
+
+  // Sol r4 S2: the same clash merged from either device is the same report, sides swapped
+  it('a move + rename on both, one of them onto a Plan: the same clash from either side', () => {
+    const base = { objects: [{ id: 'e1', entity: ent({ label: 'A' }) }] }
+    const mine = { objects: [{ id: 'e1', entity: ent({ label: 'B', coord: [7.6, 47.6] }) }] }
+    const theirs = { objects: [{ id: 'e1', sheet: { planId: 'p1', anno: { id: 'e1', kind: 'symbol', x: 0.5, y: 0.5, label: 'C' } }, entity: ent({ label: 'C', coord: [7.7, 47.7] }) }] }
+    const here = run(base, mine, theirs).reported, there = run(base, theirs, mine).reported
+    expect(here).toHaveLength(1)
+    expect(here[0].mine).toEqual(there[0].theirs)
+    expect(here[0].theirs).toEqual(there[0].mine)
+  })
+
+  // Sol r4 S3: the Leitung's «Person» is written on it, not part of where it runs
+  it('a line moved here and its «Person» set there both stand', () => {
+    const line = (coords: number[][], extra: Record<string, unknown> = {}) => ({ id: 'l1', kind: 'line', coords, ...extra })
+    const { out, reported } = run({ drawings: [line([[0, 0], [1, 1]])] },
+      { drawings: [line([[0, 0], [2, 2]])] }, { drawings: [line([[0, 0], [1, 1]], { person: 'Frei Nico' })] })
+    expect(out.drawings).toEqual([line([[0, 0], [2, 2]], { person: 'Frei Nico' })])
+    expect(reported).toEqual([])
+  })
+
+  it('…but a line switched to a Wand meanwhile carries nobody', () => {
+    const line = (extra: Record<string, unknown> = {}) => ({ id: 'l1', kind: 'line', coords: [[0, 0], [1, 1]], ...extra })
+    const { out } = run({ drawings: [line({ person: 'Meier Anna' })] },
+      { drawings: [line({ role: 'wand' })] }, { drawings: [line({ person: 'Frei Nico' })] })
+    expect(out.drawings).toEqual([line({ role: 'wand' })])
+  })
+
+  // Sol r5 S3: a symbol's details are named entries – Fahrer here and Herkunft there both stand
+  it('two details written on two devices both stand; one both wrote is the only clash', () => {
+    const { out, reported } = run({ entities: [ent({ fields: { fahrer: 'Meier' } })] },
+      { entities: [ent({ fields: { fahrer: 'Müller' } })] },
+      { entities: [ent({ fields: { fahrer: 'Meier', herkunft: 'Allschwil' } })] })
+    expect(out.entities).toEqual([ent({ fields: { fahrer: 'Müller', herkunft: 'Allschwil' } })])
+    expect(reported).toEqual([])
+    const both = run({ entities: [ent({ fields: { fahrer: 'Meier' } })] },
+      { entities: [ent({ fields: { fahrer: 'Müller', herkunft: 'Basel' } })] },
+      { entities: [ent({ fields: { fahrer: 'Meier', herkunft: 'Allschwil' } })] })
+    expect(both.reported[0].mine).toEqual(expect.objectContaining({ values: { 'entity.fields.herkunft': 'Basel' } }))
+  })
+
+  // Sol r2 S3: two different clashes on one object are two rows
+  it('reports the clashing shapes, so two different clashes are two different reports', () => {
+    const at = (coord: number[]) => run({ entities: [ent()] }, { entities: [ent({ coord })] }, { entities: [ent({ coord: [8, 48] })] }).reported
+    expect(at([7.6, 47.6])).not.toEqual(at([7.7, 47.7]))
   })
 })
 
@@ -541,6 +697,317 @@ describe('mergeWorkspace — trupps: field-level three-way merge', () => {
     expect(t.status).toBe('raus')
     expect(t.exitTime).toBe(X)
   })
+
+  // Astra hunt kp-front-1 (12.12.2026): both devices logged «Raus», one sent the crew back in.
+  // The re-entry left `status` equal to the base, so the late tablet's raus + exitTime won
+  // beside the new entryTime — the contact clock went silent on a crew that was inside.
+  it('a late «Raus» from the old run cannot end the run the other device started since', () => {
+    const X2 = '2026-09-01T20:02:00.000Z', X3 = '2026-09-01T20:03:00.000Z', E35 = '2026-09-01T20:35:00.000Z'
+    const exitAt = (x: string) => ({ ...baseTrupp, status: 'raus', exitTime: x, lastPressureTime: x, lastPressureBar: 250,
+      lowestBar: 250, readings: [...baseTrupp.readings, { t: x, bar: 250, kind: 'exit' }] })
+    const tablet = exitAt(X2)
+    const again = { ...baseTrupp, entryTime: E35, lastContactTime: E35, entryPressureBar: 290, lowestBar: 290,
+      readings: [...exitAt(X3).readings, { t: E35, bar: 290, kind: 'entry' }] }
+    for (const [m, t] of [[tablet, again], [again, tablet]]) {
+      const out = mergedTrupp2(baseTrupp, m, t)
+      expect(out).toMatchObject({ status: 'aktiv', entryTime: E35, lastContactTime: E35, entryPressureBar: 290, lowestBar: 290 })
+      expect('exitTime' in out).toBe(false)
+      expect('lastPressureTime' in out || 'lastPressureBar' in out).toBe(false) // the old run's reading
+      // both runs stay in the log: the tablet's exit, the phone's exit and the new entry
+      expect((out.readings as { kind: string; t: string }[]).map((r) => `${r.kind}@${r.t}`))
+        .toEqual([`entry@${E}`, `exit@${X2}`, `exit@${X3}`, `entry@${E35}`])
+    }
+  })
+
+  // Astra hunt kp-front-2 (12.12.2026): «Notfall beendet» deletes notfallAt, and a shared
+  // field removed on one side used to stay removed — the other device's NEW Notfall with it.
+  it('a late «Notfall beendet» ends only the Notfall that device saw, not a newer one', () => {
+    const N1 = '2026-09-01T20:05:00.000Z', N2 = '2026-09-01T20:35:00.000Z'
+    const alarm = { ...baseTrupp, notfallAt: N1, readings: [...baseTrupp.readings, { t: N1, bar: 300, kind: 'notfall' }] }
+    const ended = (t: string) => {
+      const { notfallAt: _n, ...rest } = alarm
+      return { ...rest, readings: [...alarm.readings, { t, bar: 300, kind: 'notfallEnde' }] }
+    }
+    const tablet = ended('2026-09-01T20:07:00.000Z')
+    const next = { ...alarm, notfallAt: N2,
+      readings: [...ended('2026-09-01T20:08:00.000Z').readings, { t: N2, bar: 300, kind: 'notfall' }] }
+    for (const [m, t] of [[tablet, next], [next, tablet]]) {
+      const out = mergedTrupp2(alarm, m, t)
+      expect(out.notfallAt).toBe(N2)
+      expect((out.readings as { kind: string }[]).slice(-1)[0]?.kind).toBe('notfall')
+    }
+    // …while two simultaneous holds that the merge moved to the EARLIER one are still the one
+    // Notfall: ending the later hold ends it (Sol review r1)
+    const later = { ...baseTrupp, notfallAt: N2 }
+    const { notfallAt: _n, ...endedLater } = later
+    for (const [m, t] of [[endedLater, { ...baseTrupp, notfallAt: N1 }], [{ ...baseTrupp, notfallAt: N1 }, endedLater]]) {
+      expect('notfallAt' in mergedTrupp2(later, m, t)).toBe(false)
+    }
+  })
+
+  it('a Notfall ended and raised again offline is not folded into the first one\'s earlier hold', () => {
+    // the server already moved the first Notfall to the other device's EARLIER hold (20:04); this
+    // device saw 20:05, ended it and raised a new one at 20:15 (Sol review r2)
+    const N0 = '2026-09-01T20:04:00.000Z', N1 = '2026-09-01T20:05:00.000Z', N2 = '2026-09-01T20:15:00.000Z'
+    const row = (t: string, kind: string) => ({ t, bar: 300, kind })
+    const base = { ...baseTrupp, notfallAt: N1, readings: [...baseTrupp.readings, row(N1, 'notfall')] }
+    const server = { ...baseTrupp, notfallAt: N0, readings: [...baseTrupp.readings, row(N0, 'notfall')] }
+    const again = { ...base, notfallAt: N2, readings: [...base.readings, row('2026-09-01T20:10:00.000Z', 'notfallEnde'), row(N2, 'notfall')] }
+    for (const [m, t] of [[again, server], [server, again]]) {
+      const out = mergedTrupp2(base, m, t)
+      expect(out.notfallAt).toBe(N2)
+      expect((out.readings as { kind: string; t: string }[]).filter((r) => r.kind !== 'entry').map((r) => `${r.kind}@${r.t.slice(11, 16)}`))
+        .toEqual(['notfall@20:04', 'notfallEnde@20:10', 'notfall@20:15'])
+    }
+  })
+
+  it('of two re-entries, the earlier one that already ended does not end the later one', () => {
+    const out0 = { ...baseTrupp, status: 'raus', exitTime: '2026-09-01T20:05:00.000Z' }
+    const E10 = '2026-09-01T20:10:00.000Z', X14 = '2026-09-01T20:14:00.000Z', E25 = '2026-09-01T20:25:00.000Z'
+    const short = { ...out0, entryTime: E10, lastContactTime: E10, exitTime: X14 }
+    const later = { ...baseTrupp, entryTime: E25, lastContactTime: E25 }
+    for (const [m, t] of [[short, later], [later, short]]) {
+      const out = mergedTrupp2({ ...baseTrupp, status: 'aktiv' }, m, t)
+      expect(out).toMatchObject({ status: 'aktiv', entryTime: E25 })
+      expect('exitTime' in out).toBe(false)
+    }
+  })
+
+  it('a re-entry carries its own Art and cylinder over an old-run correction', () => {
+    const X = '2026-09-01T20:03:00.000Z', E35 = '2026-09-01T20:35:00.000Z'
+    const out0 = { ...baseTrupp, status: 'raus', exitTime: X }
+    // the old run corrected to «ohne Atemschutz» and 280 bar on one device …
+    const corrected = { ...out0, kind: 'einfach', entryPressureBar: 280, lowestBar: 280 }
+    // … while the other sent the crew back in under PA with a fresh 300 bar cylinder
+    const again = { ...baseTrupp, entryTime: E35, lastContactTime: E35 }
+    for (const [m, t] of [[corrected, again], [again, corrected]]) {
+      const out = mergedTrupp2(out0, m, t)
+      expect('kind' in out).toBe(false) // absent = atemschutz: the contact clock runs
+      expect(out).toMatchObject({ status: 'aktiv', entryPressureBar: 300, lowestBar: 300 })
+    }
+  })
+
+  it('a first entry keeps a registration correction made on the other device', () => {
+    const registered = { ...baseTrupp, status: 'angemeldet', entryTime: '', lastContactTime: '' }
+    const corrected = { ...registered, entryPressureBar: 330, lowestBar: 330 }
+    const entered = { ...registered, status: 'aktiv', entryTime: E, lastContactTime: E }
+    for (const [m, t] of [[corrected, entered], [entered, corrected]]) {
+      expect(mergedTrupp2(registered, m, t)).toMatchObject({ status: 'aktiv', entryTime: E, entryPressureBar: 330, lowestBar: 330 })
+    }
+  })
+
+  // State-machine survey, 22.12.2026: the lifecycle is one fact. Every move below is what the board
+  // writes (truppActions); lib/mergeTruppLifecycle.test runs all of them against each other.
+  describe('the lifecycle comes from one device, never from both', () => {
+    const at = (min: number) => new Date(Date.parse(E) + min * 60_000).toISOString()
+    const row = (min: number, kind: string) => ({ t: at(min), bar: 300, kind })
+    const both = (m: Record<string, unknown>, t: Record<string, unknown>) => [[m, t], [t, m]] as const
+    const live = (o: Record<string, unknown>, min: number) => deriveTruppLive(o as unknown as Trupp, Date.parse(at(min)), 5, 60)
+    const out = { ...baseTrupp, status: 'raus', exitTime: at(5), readings: [...baseTrupp.readings, row(5, 'exit')] }
+
+    it('a crew sent back in keeps its clock over «Als Reserve» and «Nicht eingesetzt» elsewhere', () => {
+      const tablet = { ...out, entryTime: '', lastContactTime: '', exitTime: at(12),
+        readings: [...out.readings, row(11, 'registered'), row(12, 'exit')] }
+      const { exitTime: _x, ...rest } = out
+      const phone = { ...rest, status: 'aktiv', entryTime: at(10), lastContactTime: at(10), readings: [...out.readings, row(10, 'entry')] }
+      for (const [m, t] of both(tablet, phone)) {
+        const got = mergedTrupp2(out, m, t)
+        expect(got).toMatchObject({ status: 'aktiv', entryTime: at(10), lastContactTime: at(10) })
+        expect('exitTime' in got).toBe(false)
+        expect(live(got, 30).status).toBe('ueberfaellig')
+      }
+    })
+
+    it('«Fortsetzen» after a «Raus» elsewhere keeps the crew inside, whatever the net status says', () => {
+      const left = { ...baseTrupp, status: 'raus', exitTime: at(10), readings: [...baseTrupp.readings, row(10, 'exit')] }
+      const goesOn = { ...baseTrupp, lastContactTime: at(21), readings: [...baseTrupp.readings, row(20, 'rueckzug'), row(21, 'resume')] }
+      for (const [m, t] of both(left, goesOn)) {
+        const got = mergedTrupp(m, t)
+        expect(got).toMatchObject({ status: 'aktiv', entryTime: E, lastContactTime: at(21) })
+        expect('exitTime' in got).toBe(false)
+        expect(live(got, 40).status).toBe('ueberfaellig')
+      }
+    })
+
+    it('…while a «Raus» LATER than the Rückzug of the same run is the newest thing known, and stands', () => {
+      const retreat = { ...baseTrupp, status: 'rueckzug', lastContactTime: at(10), readings: [...baseTrupp.readings, row(10, 'rueckzug')] }
+      const left = { ...baseTrupp, status: 'raus', exitTime: at(14), readings: [...baseTrupp.readings, row(14, 'exit')] }
+      for (const [m, t] of both(retreat, left)) expect(mergedTrupp(m, t)).toMatchObject({ status: 'raus', exitTime: at(14) })
+    })
+
+    it('…but «Als Reserve» after an earlier «Raus» is no newer news: the crew on its Rückzug stays inside', () => {
+      const reserve = { ...baseTrupp, status: 'angemeldet', entryTime: '', lastContactTime: '',
+        readings: [...baseTrupp.readings, row(10, 'exit'), row(30, 'registered')] }
+      const retreat = { ...baseTrupp, status: 'rueckzug', lastContactTime: at(20), readings: [...baseTrupp.readings, row(20, 'rueckzug')] }
+      for (const [m, t] of both(reserve, retreat)) {
+        const got = mergedTrupp(m, t)
+        expect(got).toMatchObject({ status: 'rueckzug', entryTime: E, lastContactTime: at(20) })
+        expect(live(got, 40).status).toBe('ueberfaellig')
+      }
+    })
+
+    it('…nor is standing that reserve down: only the exit of the run itself counts against it', () => {
+      const stoodDown = { ...baseTrupp, status: 'raus', entryTime: '', lastContactTime: '', exitTime: at(30),
+        readings: [...baseTrupp.readings, row(10, 'exit'), row(15, 'registered'), row(30, 'exit')] }
+      const retreat = { ...baseTrupp, status: 'rueckzug', lastContactTime: at(20), readings: [...baseTrupp.readings, row(20, 'rueckzug')] }
+      for (const [m, t] of both(stoodDown, retreat)) {
+        const got = mergedTrupp(m, t)
+        expect(got).toMatchObject({ status: 'rueckzug', entryTime: E })
+        expect('exitTime' in got).toBe(false)
+      }
+    })
+
+    it('an exit that does not stand does not end the Notfall either; a held «Notfall beendet» does', () => {
+      const emergency = { ...baseTrupp, notfallAt: at(5), readings: [...baseTrupp.readings, row(5, 'notfall')] }
+      const { notfallAt: _n, ...ended } = emergency
+      const left = { ...ended, status: 'raus', exitTime: at(10), readings: [...emergency.readings, row(10, 'exit'), row(10, 'notfallEnde')] }
+      const retreat = { ...emergency, status: 'rueckzug', lastContactTime: at(20), readings: [...emergency.readings, row(20, 'rueckzug')] }
+      for (const [m, t] of both(left, retreat)) expect(mergedTrupp2(emergency, m, t)).toMatchObject({ status: 'rueckzug', notfallAt: at(5) })
+      const held = { ...left, readings: [...emergency.readings, row(8, 'notfallEnde'), row(10, 'exit')] }
+      for (const [m, t] of both(held, retreat)) {
+        const got = mergedTrupp2(emergency, m, t)
+        expect(got.status).toBe('rueckzug')
+        expect('notfallAt' in got).toBe(false)
+      }
+      // the exit stands: so does the end it wrote
+      const later = { ...left, exitTime: at(30), readings: [...emergency.readings, row(30, 'exit'), row(30, 'notfallEnde')] }
+      for (const [m, t] of both(later, retreat)) {
+        const got = mergedTrupp2(emergency, m, t)
+        expect(got.status).toBe('raus')
+        expect('notfallAt' in got).toBe(false)
+      }
+    })
+
+    it('…nor does its Restdruck clear the Alarmdruck of the crew that is inside', () => {
+      const low = { ...baseTrupp, lastPressureTime: at(8), lastPressureBar: 40, lowestBar: 40, readings: [...baseTrupp.readings, row(8, 'pressure')] }
+      const left = { ...low, status: 'raus', exitTime: at(10), lastPressureTime: at(10), lastPressureBar: 150, readings: [...low.readings, row(10, 'exit')] }
+      const retreat = { ...low, status: 'rueckzug', lastContactTime: at(20), readings: [...low.readings, row(20, 'rueckzug')] }
+      for (const [m, t] of both(left, retreat)) expect(mergedTrupp2(low, m, t)).toMatchObject({ status: 'rueckzug', lastPressureBar: 40, lastPressureTime: at(8) })
+    })
+
+    it('an exit row left over from the run before does not hide the exit of this one', () => {
+      // the merge kept this run (from 10) over a «Raus» of 12 that belonged to the run before
+      const run = { ...baseTrupp, entryTime: at(10), lastContactTime: at(10), readings: [...baseTrupp.readings, row(10, 'entry'), row(12, 'exit')] }
+      const retreat = { ...run, status: 'rueckzug', lastContactTime: at(20), readings: [...run.readings, row(20, 'rueckzug')] }
+      const left = { ...run, status: 'raus', exitTime: at(30), readings: [...run.readings, row(30, 'exit')] }
+      for (const [m, t] of both(left, retreat)) expect(mergedTrupp2(run, m, t)).toMatchObject({ status: 'raus', exitTime: at(30) })
+    })
+
+    it('«ohne Atemschutz» set at the door does not switch the watch off of the crew another device sent in', () => {
+      const registered = { ...baseTrupp, status: 'angemeldet', entryTime: '', lastContactTime: '', readings: [row(0, 'registered')] }
+      const inside = { ...registered, status: 'aktiv', entryTime: at(5), lastContactTime: at(5), readings: [...registered.readings, row(5, 'entry')] }
+      const plain = { ...registered, kind: 'einfach', readings: [...registered.readings, row(4, 'paOff')] }
+      for (const [m, t] of both(plain, inside)) expect('kind' in mergedTrupp2(registered, m, t)).toBe(false)
+      // …while the Art set on the crew that is seen inside (asked about there) stands
+      const asked = { ...inside, kind: 'einfach', readings: [...inside.readings, row(9, 'paOff')] }
+      for (const [m, t] of both(asked, { ...inside, funkkanal: '11' })) expect(mergedTrupp2(inside, m, t).kind).toBe('einfach')
+    })
+
+    it('sent in on both devices for the first time: the lower Eingangsdruck, and the watch of the one that has it', () => {
+      const registered = { ...baseTrupp, status: 'angemeldet', entryTime: '', lastContactTime: '', readings: [row(0, 'registered')] }
+      const enter = (min: number, bar: number, extra = {}) => ({ ...registered, status: 'aktiv', entryTime: at(min), lastContactTime: at(min),
+        entryPressureBar: bar, lowestBar: bar, readings: [...registered.readings, row(min, 'entry')], ...extra })
+      for (const [m, t] of both(enter(5, 280), enter(7, 290)))
+        expect(mergedTrupp2(registered, m, t)).toMatchObject({ status: 'aktiv', entryTime: at(7), entryPressureBar: 280, lowestBar: 280 })
+      // …whichever entry stands: a Rückzug after both keeps the earlier one
+      const back = enter(5, 40, { status: 'rueckzug', readings: [...registered.readings, row(5, 'entry'), row(9, 'rueckzug')] })
+      for (const [m, t] of both(back, enter(7, 280)))
+        expect(mergedTrupp2(registered, m, t)).toMatchObject({ status: 'rueckzug', entryTime: at(5), entryPressureBar: 40, lowestBar: 40 })
+      for (const [m, t] of both(enter(5, 280), enter(7, 290, { kind: 'einfach' })))
+        expect('kind' in mergedTrupp2(registered, m, t)).toBe(false)
+      // …but a crew that came out of its run before the other went in may well go without
+      const outAgain = enter(5, 280, { status: 'raus', exitTime: at(6), readings: [...registered.readings, row(5, 'entry'), row(6, 'exit')] })
+      for (const [m, t] of both(outAgain, enter(7, 290, { kind: 'einfach' }))) expect(mergedTrupp2(registered, m, t).kind).toBe('einfach')
+    })
+
+    it('the pressure of a first run does not follow the crew into its second, whoever knew of it', () => {
+      const registered = { ...baseTrupp, status: 'angemeldet', entryTime: '', lastContactTime: '', readings: [row(0, 'registered')] }
+      const run = (min: number, bar: number, rows: unknown[]) => ({ ...registered, status: 'aktiv', entryTime: at(min), lastContactTime: at(min),
+        entryPressureBar: bar, lowestBar: bar, lastPressureTime: undefined, lastPressureBar: undefined, readings: [...registered.readings, ...rows] })
+      const low = { lastPressureTime: at(8), lastPressureBar: 70, lastContactTime: at(8), lowestBar: 70 }
+      const second = run(20, 280, [row(1, 'entry'), row(10, 'exit'), row(20, 'entry')])
+      const inFirst = { ...run(1, 300, [row(1, 'entry')]), ...low }
+      const outOfFirst = { ...inFirst, status: 'raus', exitTime: at(10), readings: [...registered.readings, row(1, 'entry'), row(10, 'exit')] }
+      for (const first of [inFirst, outOfFirst]) for (const [m, t] of both(first, second)) {
+        const got = mergedTrupp2(registered, m, t)
+        expect(got).toMatchObject({ status: 'aktiv', entryTime: at(20), entryPressureBar: 280, lowestBar: 280 })
+        expect(got.lastPressureBar).toBeUndefined()
+      }
+    })
+
+    it('sent back in on both devices: one run from the later entry, with the pressures read since', () => {
+      const again = (min: number, extra: Record<string, unknown> = {}, rows: unknown[] = []) => {
+        const { exitTime: _x, ...rest } = out
+        return { ...rest, status: 'aktiv', entryTime: at(min), lastContactTime: at(min), lastPressureTime: undefined, lastPressureBar: undefined,
+          entryPressureBar: 300, lowestBar: 300, readings: [...out.readings, row(min, 'entry'), ...rows], ...extra }
+      }
+      const read = (min: number, bar: number) => ({ lastPressureTime: at(min), lastPressureBar: bar, lastContactTime: at(min), lowestBar: bar })
+      // 70 bar at :15 was read before the bottle that went in at :20
+      for (const [m, t] of both(again(12, read(15, 70)), again(20))) {
+        const got = mergedTrupp2(out, m, t)
+        expect(got).toMatchObject({ status: 'aktiv', entryTime: at(20), lastContactTime: at(20), lowestBar: 300 })
+        expect(got.lastPressureBar).toBeUndefined()
+      }
+      // …120 bar and a Rückzug at :25 belong to the crew inside, whoever wrote them down
+      for (const [m, t] of both(again(12, { ...read(25, 120), status: 'rueckzug' }, [row(25, 'rueckzug')]), again(20))) {
+        expect(mergedTrupp2(out, m, t)).toMatchObject({ status: 'rueckzug', entryTime: at(20), lastContactTime: at(25), lastPressureTime: at(25), lastPressureBar: 120, lowestBar: 120 })
+      }
+    })
+
+    it('two moves in the same millisecond come out the same on both devices', () => {
+      const retreat = { ...baseTrupp, status: 'rueckzug', readings: [...baseTrupp.readings, row(10, 'rueckzug')] }
+      const goesOn = { ...retreat, status: 'aktiv', readings: [...baseTrupp.readings, row(9, 'rueckzug'), row(10, 'resume')] }
+      expect(mergedTrupp(retreat, goesOn).status).toBe(mergedTrupp(goesOn, retreat).status)
+    })
+
+    it('a later «Nicht eingesetzt» cannot end an entry that device never saw', () => {
+      const registered = { ...baseTrupp, status: 'angemeldet', entryTime: '', lastContactTime: '', readings: [row(0, 'registered')] }
+      const entered = { ...registered, status: 'aktiv', entryTime: at(3), lastContactTime: at(3), readings: [...registered.readings, row(3, 'entry')] }
+      const stoodDown = { ...registered, status: 'raus', exitTime: at(6), readings: [...registered.readings, row(6, 'exit')] }
+      for (const [m, t] of both(entered, stoodDown)) {
+        const got = mergedTrupp2(registered, m, t)
+        expect(got).toMatchObject({ status: 'aktiv', entryTime: at(3) })
+        expect('exitTime' in got).toBe(false)
+      }
+    })
+
+    it('an Undo of the «Raus» wins over what the other device did with a crew it took for out', () => {
+      const undone = { ...baseTrupp, lastContactTime: at(2) }
+      const reserve = { ...out, status: 'angemeldet', entryTime: '', lastContactTime: '', exitTime: undefined, readings: [...out.readings, row(20, 'registered')] }
+      for (const [m, t] of both(undone, reserve)) expect(mergedTrupp2(out, m, t)).toMatchObject({ status: 'aktiv', entryTime: E })
+    })
+
+    it('a removal does not take away a crew the remover never saw inside, nor one in a Notfall it did not see', () => {
+      const registered = { ...baseTrupp, status: 'angemeldet', entryTime: '', lastContactTime: '', annoId: 'chip', planId: 'modul6' }
+      const entered = { ...registered, status: 'aktiv', entryTime: at(3), lastContactTime: at(3) }
+      for (const [m, t] of both({ ...registered, removedAt: at(4) }, entered)) {
+        const got = mergedTrupp2(registered, m, t)
+        expect(got).toMatchObject({ status: 'aktiv', entryTime: at(3) })
+        // …and it does not point at the plan chip the removal took with it
+        expect(['removedAt', 'annoId', 'planId'].filter((k) => k in got)).toEqual([])
+      }
+      const emergency = { ...baseTrupp, notfallAt: at(6), readings: [...baseTrupp.readings, row(6, 'notfall')] }
+      for (const [m, t] of both({ ...baseTrupp, removedAt: at(7) }, emergency)) {
+        const got = mergedTrupp(m, t)
+        expect(got.notfallAt).toBe(at(6))
+        expect('removedAt' in got).toBe(false)
+      }
+      // removed during its old run, while another tablet took it out and sent it back in
+      const again = { ...baseTrupp, entryTime: at(20), lastContactTime: at(20), readings: [...baseTrupp.readings, row(10, 'exit'), row(20, 'entry')] }
+      for (const [m, t] of both({ ...baseTrupp, removedAt: at(15) }, again)) {
+        const got = mergedTrupp(m, t)
+        expect(got).toMatchObject({ status: 'aktiv', entryTime: at(20) })
+        expect('removedAt' in got).toBe(false)
+      }
+      // taken out and removed, a Kontakt elsewhere before that: nobody is inside, it stays removed
+      const gone = { ...baseTrupp, status: 'raus', exitTime: at(7), removedAt: at(8), readings: [...baseTrupp.readings, row(7, 'exit')] }
+      for (const [m, t] of both(gone, { ...baseTrupp, lastContactTime: at(6) })) expect(mergedTrupp(m, t)).toMatchObject({ status: 'raus', removedAt: at(8) })
+      // removed by somebody who SAW it inside, a Kontakt elsewhere: it stays removed
+      for (const [m, t] of both({ ...baseTrupp, removedAt: at(7) }, { ...baseTrupp, lastContactTime: at(6) })) {
+        expect(mergedTrupp(m, t).removedAt).toBe(at(7))
+      }
+    })
+  })
 })
 
 // Rapport-Beilagen merge like every other id-keyed collection. Worth its own case because the
@@ -592,6 +1059,80 @@ describe('mergeWorkspace — reportMeta Zeiten grid', () => {
     const mine = { reportMeta: { gruppen: [{ id: 'g2', alarmedAt: '2026-08-31T20:03:00Z', manual: true }] } }
     const out = mergeWorkspace(base, mine, theirs) as { reportMeta: { gruppen: { id: string }[] } }
     expect(out.reportMeta.gruppen.map((g) => g.id).sort()).toEqual(['g1', 'g2'])
+  })
+
+  // Astra hunt kp-front-5 (12.12.2026): two devices typed different times for the TLF while
+  // apart. A concurrent add of the same vehicle used to keep one device's row whole.
+  it('two devices adding different times to one vehicle keep all of them', () => {
+    const base = { reportMeta: { fahrzeuge: [] } }
+    const a = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', manual: true }] } }
+    const b = { reportMeta: { fahrzeuge: [{ id: 'tlf', vorOrt: '2026-12-12T03:03:00Z', zurueck: '2026-12-12T03:35:00Z', manual: true }] } }
+    for (const [m, t] of [[a, b], [b, a]]) {
+      const out = mergeWorkspace(base, m, t) as { reportMeta: { fahrzeuge: Record<string, unknown>[] } }
+      expect(out.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z',
+        vorOrt: '2026-12-12T03:03:00Z', zurueck: '2026-12-12T03:35:00Z', manual: true }])
+    }
+  })
+
+  it('a time cleared on one device stays cleared while the other adds another field', () => {
+    const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', vorOrt: '2026-12-12T03:09:00Z' }] } }
+    const cleared = { reportMeta: { fahrzeuge: [{ id: 'tlf', vorOrt: '2026-12-12T03:09:00Z', manual: true }] } }
+    const added = { reportMeta: { fahrzeuge: [{ ...base.reportMeta.fahrzeuge[0], zurueck: '2026-12-12T03:35:00Z', manual: true }] } }
+    for (const [m, t] of [[cleared, added], [added, cleared]]) {
+      const out = mergeWorkspace(base, m, t) as { reportMeta: { fahrzeuge: Record<string, unknown>[] } }
+      expect(out.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', vorOrt: '2026-12-12T03:09:00Z', zurueck: '2026-12-12T03:35:00Z', manual: true }])
+    }
+  })
+
+  it('clearing the only time of a row keeps a time the other side added meanwhile', () => {
+    // the operator clears the Ausrückzeit (setFahrzeugZeit drops the empty row) while the GPS
+    // stamps Vor-Ort on the server (Sol review r1)
+    const g0 = { zone: 'away' }, g1 = { zone: 'scene', an: '2026-12-12T03:09:00Z', owns: ['vorOrt'] }
+    const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', gps: g0 }] } }
+    const gps = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', vorOrt: '2026-12-12T03:09:00Z', gps: g1 }] } }
+    // the row dropped, or kept by the server as {id, gps}
+    for (const cleared of [{ reportMeta: { fahrzeuge: [] } }, { reportMeta: { fahrzeuge: [{ id: 'tlf', gps: g0 }] } }]) {
+      for (const [m, t] of [[cleared, gps], [gps, cleared]]) {
+        const out = mergeWorkspace(base, m, t) as { reportMeta: { fahrzeuge: Record<string, unknown>[] } }
+        // the Vor-Ort stays the machine's: no `manual` to block the Zurück stamp (Sol review r4)
+        expect(out.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', vorOrt: '2026-12-12T03:09:00Z', gps: g1 }])
+      }
+    }
+  })
+
+  it('clearing the only time of a machine row keeps a time the other side typed, protected', () => {
+    const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z' }] } }
+    const cleared = { reportMeta: { fahrzeuge: [] } }
+    const typed = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', zurueck: '2026-12-12T03:35:00Z', manual: true }] } }
+    for (const [m, t] of [[cleared, typed], [typed, cleared]]) {
+      const out = mergeWorkspace(base, m, t) as { reportMeta: { fahrzeuge: Record<string, unknown>[] } }
+      expect(out.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', zurueck: '2026-12-12T03:35:00Z', manual: true }])
+    }
+  })
+
+  it('a row the server kept as {id, gps} after the last time was cleared does not strip a new manual time', () => {
+    // Sol review r3: the server stores the cleared row with its GPS block, not as a missing row
+    const g = { zone: 'scene' }
+    const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', manual: true, gps: g }] } }
+    const cleared = { reportMeta: { fahrzeuge: [{ id: 'tlf', gps: g }] } }
+    const added = { reportMeta: { fahrzeuge: [{ ...base.reportMeta.fahrzeuge[0], zurueck: '2026-12-12T03:35:00Z' }] } }
+    for (const [m, t] of [[cleared, added], [added, cleared]]) {
+      const out = mergeWorkspace(base, m, t) as { reportMeta: { fahrzeuge: Record<string, unknown>[] } }
+      expect(out.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', zurueck: '2026-12-12T03:35:00Z', manual: true, gps: g }])
+    }
+  })
+
+  it('a row cleared to nothing on both sides goes, `manual` marker and all', () => {
+    const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', vorOrt: '2026-12-12T03:09:00Z', manual: true }] } }
+    const a = { reportMeta: { fahrzeuge: [{ id: 'tlf', vorOrt: '2026-12-12T03:09:00Z', manual: true }] } }
+    const b = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', manual: true }] } }
+    const out = mergeWorkspace(base, a, b) as { reportMeta: { fahrzeuge?: unknown[] } }
+    expect(out.reportMeta.fahrzeuge ?? []).toEqual([])
+    // …and with a GPS block left, the row stays without a `manual` that would block the next stamp
+    const g = { zone: 'scene' }
+    const withGps = (r: Record<string, unknown>) => ({ reportMeta: { fahrzeuge: [{ ...r, gps: g }] } })
+    const out2 = mergeWorkspace(withGps(base.reportMeta.fahrzeuge[0]), withGps(a.reportMeta.fahrzeuge[0]), withGps(b.reportMeta.fahrzeuge[0])) as { reportMeta: { fahrzeuge: unknown[] } }
+    expect(out2.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', gps: g }])
   })
 
   it('clearing the last field of a row still removes it', () => {

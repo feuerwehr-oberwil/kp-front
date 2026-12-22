@@ -8,9 +8,8 @@ import type { Trupp } from '../types'
 // «Kein Sicherungstrupp bereit» as a STANDING Meldeleiste row (FEEDBACK.1, 17.11.2026, lead's
 // call): while an Atemschutz-Trupp is inside and nobody stands ready to go in after it
 // (lib/atemschutz · safetyMissing). It replaces the one-shot toast at the Eintritt, which vanished
-// after a few seconds and on the Atemschutz-Link never showed at all. On EVERY surface, the board
-// and the Link included (`meldungen · MELDUNG_RANK.safety`, in `linkShowsMeldung`): the board
-// names no missing Sicherungstrupp anywhere else. No ✕ – it clears itself the moment one is ready
+// after a few seconds and on the Atemschutz-Link never showed at all. The live phone board shows the warning on its own
+// Sicherungstrupp row. Other surfaces keep the banner (`meldungen · MELDUNG_RANK.safety`, in `linkShowsMeldung`). No ✕ – it clears itself the moment one is ready
 // or the crew is out. Calm (`warn`): it is a fact about the cover, not a clock running out.
 //
 // ⚠️ The row says the state and carries the act (owner pick UX journeys M·16, 25.11.2026,

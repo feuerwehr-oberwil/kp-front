@@ -177,6 +177,8 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     alarmMessage: 'Alarm message',
     alarmierung: 'Alarm time',
     notRecorded: 'Not recorded',
+    alarmNotLoaded: 'Alarm message not loaded',
+    alarmReload: 'Reload',
     summaryLabel: 'Summary',
     summaryPlaceholder: 'What happened / what was found?',
     einsatzleiterLabel: 'Incident commander',
@@ -358,6 +360,8 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     attachmentsJournalPhoto: 'Photo',
     attachmentsJournalPrints: 'Log {t} · prints in the incident journal',
     attachmentsJournalAt: 'Log {t}',
+    geojsonExport: 'Download map (GeoJSON)',
+    geojsonStand: 'State of this device – including changes not yet sent',
   },
   printRelay: {
     send: 'Print',

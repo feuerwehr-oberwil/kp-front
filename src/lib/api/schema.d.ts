@@ -1128,6 +1128,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/media/{media_id}/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Media Page
+         * @description The picture of a Tafel photo page: an upright JPEG at most `PAGE_EDGE` px on its long side.
+         *     Photos only, like the thumbnail; a photo that cannot be rendered is a 404 («Kein
+         *     Vorschaubild»), never the original; a render that takes too long is a 503.
+         */
+        get: operations["get_media_page_api_media__media_id__page_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/incidents/{incident_id}/media.zip": {
         parameters: {
             query?: never;
@@ -1385,6 +1407,11 @@ export interface paths {
          *     routing (`/api/alarms/milestones`) follows it there via `taken_incident_id`.
          *     The incident's own title/address/coords are deliberately NOT touched — the
          *     alarm's Meldung lands as a Verlauf row instead.
+         *
+         *     ⚠️ Onto an Übung only with `?exercise=true` (Astra hunt kp-front-3, 12.12.2026): the client
+         *     asked «zur Übung hinzufügen?» and the operator said yes. A real alarm attached to a drill
+         *     went where the drill went, and an editor may delete a drill (api/incidents · delete_incident,
+         *     which now hands its attached alarms back to the pool).
          */
         post: operations["attach_api_divera_pool__divera_id__attach__incident_id__post"];
         delete?: never;
@@ -3308,6 +3335,10 @@ export interface paths {
          *     registration — a caller who presents all three IS that browser. Nothing is created and no
          *     owner changes: an unknown endpoint or a key mismatch answers the same 404, so this cannot be
          *     used to probe which endpoints exist. The row keeps its user (and so its alarm audience).
+         *
+         *     Callers: the readiness card's button, and the service worker on every delivered push
+         *     (public/sw-notify.js · renewOnPush, hunt 11.12.2026) – a phone that still receives alarms
+         *     stays in the audience without being opened.
          */
         post: operations["renew_api_push_subscriptions_renew_post"];
         delete?: never;
@@ -4002,6 +4033,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/object-visits/{visit_id}/attachments/{att_id}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Attachment View
+         * @description The photo for the Foto sheet: an upright JPEG at most 2200 px on its long side (the Tafel
+         *     page rendition, api/media · ensure_page_copy), stored once next to the original. A photo it
+         *     cannot render is a 404 («Kein Vorschaubild»), never the original; a render that takes too long
+         *     is a 503. Read like the original: the same readers, nobody else.
+         */
+        get: operations["get_attachment_view_api_object_visits__visit_id__attachments__att_id__view_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/object-visits/{visit_id}/revisions": {
         parameters: {
             query?: never;
@@ -4566,6 +4620,10 @@ export interface components {
             started_at?: string | null;
             /** Number */
             number?: string | null;
+            /** Upstream Source */
+            upstream_source?: string | null;
+            /** Upstream Id */
+            upstream_id?: string | null;
         };
         /**
          * AlarmKeywordCategories
@@ -5131,6 +5189,20 @@ export interface components {
             display_name: string;
             /** Rank */
             rank?: string | null;
+        };
+        /**
+         * CaptureWorkspaceOut
+         * @description Only a poster checking its own operation receives a receipt. No history is exposed.
+         */
+        CaptureWorkspaceOut: {
+            /** Workspace */
+            workspace?: {
+                [key: string]: unknown;
+            } | null;
+            /** Workspace Rev */
+            workspace_rev: number;
+            /** Receipt */
+            receipt?: ("current" | "superseded" | "missing") | null;
         };
         /**
          * ClientError
@@ -5817,6 +5889,8 @@ export interface components {
             demoMode?: boolean | null;
             /** Demonote */
             demoNote?: string | null;
+            /** Clipsurl */
+            clipsUrl?: string | null;
         };
         /**
          * IncidentArchiveConfig
@@ -5965,6 +6039,8 @@ export interface components {
             source: string;
             /** Source Ref */
             source_ref?: string | null;
+            /** Source Number */
+            source_number?: string | null;
             /**
              * Auto Opened
              * @default false
@@ -6024,6 +6100,10 @@ export interface components {
              */
             atemschutz_due?: components["schemas"]["AtemschutzDue"][];
             alarm_update?: components["schemas"]["AlarmUpdateOut"] | null;
+            /** Address Pin */
+            address_pin?: ("guess" | "no_fit") | null;
+            /** Address Pin Removed At */
+            address_pin_removed_at?: string | null;
             /** Text */
             text?: string | null;
             /** Details Json */
@@ -6065,6 +6145,8 @@ export interface components {
             source: string;
             /** Source Ref */
             source_ref?: string | null;
+            /** Source Number */
+            source_number?: string | null;
             /**
              * Auto Opened
              * @default false
@@ -6124,6 +6206,10 @@ export interface components {
              */
             atemschutz_due?: components["schemas"]["AtemschutzDue"][];
             alarm_update?: components["schemas"]["AlarmUpdateOut"] | null;
+            /** Address Pin */
+            address_pin?: ("guess" | "no_fit") | null;
+            /** Address Pin Removed At */
+            address_pin_removed_at?: string | null;
         };
         /**
          * IncidentPatch
@@ -6156,6 +6242,8 @@ export interface components {
             is_exercise?: boolean | null;
             /** Report Done At */
             report_done_at?: string | null;
+            /** Address Pin */
+            address_pin?: "guess" | null;
         };
         /**
          * JournalAppendIn
@@ -6308,6 +6396,10 @@ export interface components {
             vehicles?: components["schemas"]["MilestoneVehicle"][];
             /** Origin */
             origin?: string | null;
+            /** Address Pin */
+            address_pin?: "no_fit" | null;
+            /** Address */
+            address?: string | null;
         };
         /** MilestonesOut */
         MilestonesOut: {
@@ -10944,6 +11036,39 @@ export interface operations {
             };
         };
     };
+    get_media_page_api_media__media_id__page_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     download_media_archive_api_incidents__incident_id__media_zip_get: {
         parameters: {
             query?: never;
@@ -11329,7 +11454,9 @@ export interface operations {
     };
     attach_api_divera_pool__divera_id__attach__incident_id__post: {
         parameters: {
-            query?: never;
+            query?: {
+                exercise?: boolean;
+            };
             header?: never;
             path: {
                 divera_id: number;
@@ -11738,6 +11865,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Capture-Op"?: string | null;
                 "x-capture-token"?: string | null;
             };
             path: {
@@ -11753,7 +11881,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceOut"];
+                    "application/json": components["schemas"]["CaptureWorkspaceOut"];
                 };
             };
             /** @description Validation Error */
@@ -11771,6 +11899,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Capture-Op"?: string | null;
                 "x-capture-token"?: string | null;
             };
             path: {
@@ -16185,6 +16314,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ObjectVisitAttachmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_attachment_view_api_object_visits__visit_id__attachments__att_id__view_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                visit_id: string;
+                att_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

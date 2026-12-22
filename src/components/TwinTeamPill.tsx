@@ -39,6 +39,7 @@ import type { LineTone, TeamLineBadge } from '../lib/truppLines'
 import { truppStateWord } from './truppCardText'
 import { useRailLabels } from '../lib/useDevicePrefs'
 import type { Trupp } from '../types'
+import { truppOut } from '../lib/truppPhase'
 
 /**
  * The join sheet — «welcher Trupp ist dieser Marker?» — of a selected Trupp marker (Karte) or
@@ -91,7 +92,7 @@ interface TruppJoinProps {
 function truppJoinItems({ truppId, trupps, pick, create, onNone }: TruppJoinProps): MenuActionItem[] {
   return [
     ...(onNone ? [{ label: <MenuPick label={appConfig.copy.atemschutz.markerNone} on={false} />, onClick: onNone }] : []),
-    ...trupps.filter((t) => !t.removedAt && (t.status !== 'raus' || t.id === truppId)).map((t) => ({
+    ...trupps.filter((t) => !t.removedAt && (!truppOut(t) || t.id === truppId)).map((t) => ({
       label: <MenuPick label={t.name} on={t.id === truppId} />,
       onClick: () => pick(t.id),
     })),

@@ -1,7 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
-import Map, { type MapRef } from 'react-map-gl/maplibre'
+import Map, { Layer, Source, type MapRef } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
+import { usePickedBuilding } from '../lib/usePickedBuilding'
+import { polyFeat } from '../lib/mapView'
+import { uiBlue } from '../lib/themeToken'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { cx } from '../lib/cx'
@@ -25,9 +28,8 @@ import { QuietAttributionControl } from './MapAttribution'
 //   · the map moves under the pin and the map CENTRE is the pick, so «Standort übernehmen» is live
 //     from the first frame and there is nothing to explain – no hint;
 //   · one way back, the ‹ in the head (and Escape), to the form as it was – no «Abbrechen»;
-//   · under the pin, live, the address the centre would bring into an empty «Adresse» field
-//     (lib/mapPickAddress – the same lookup the wizard runs after «übernehmen»), its coordinates
-//     offline;
+//   · under the pin, the building it stands on and its reverse-geocoded address, or coordinates
+//     when there is no building or no address;
 //   · the map's attribution is a closed ⓘ in its bottom-right corner (MapAttribution);
 //   · the Lagekarte's own base, dark at night (lib/pickerBaseStyle, PlanPicker's too) with the
 //     Lagekarte's own street names over it – the dark tiles' baked ones were tiny and few – one
@@ -51,7 +53,9 @@ export function MapPicker({ initial, onCancel, onConfirm }: {
   const start = initial ?? station ?? COUNTRY_CENTER
   // the centre the map RESTS on (null while it moves): what the line under the pin is about
   const [rest, setRest] = useState<LngLat | null>(start)
-  const line = usePickAddress(rest, online)
+  const building = usePickedBuilding(rest)
+  const line = usePickAddress(rest, online && building !== null)
+  const blue = uiBlue()
   const mp = appConfig.copy.mapPicker
   const centre = (): LngLat => {
     const c = mapRef.current?.getCenter()
@@ -74,6 +78,12 @@ export function MapPicker({ initial, onCancel, onConfirm }: {
           onMoveStart={() => setRest(null)}
           onMoveEnd={(e) => { const c = e.target.getCenter(); setRest([c.lng, c.lat]) }}
         >
+          {building && (
+            <Source id="picked-building" type="geojson" data={polyFeat(building)}>
+              <Layer id="picked-building-fill" type="fill" paint={{ 'fill-color': blue, 'fill-opacity': 0.16 }} />
+              <Layer id="picked-building-outline" type="line" paint={{ 'line-color': blue, 'line-width': 2.5 }} />
+            </Source>
+          )}
           <QuietAttributionControl />
         </Map>
         {/* the pin stands still, the map moves under it: its dot IS the map's centre */}
