@@ -52,14 +52,15 @@ export function draftActive(tool: MapTool | BoardTool, modes: { lineMode: DraftM
  * 29.08.); `ask: false` is the leave nobody can answer for (the document itself goes) and
  * commits instead. `locked` (replay, lost tab lock, Führungsansicht) makes every committable
  * draft a discard, because the create funnel would refuse it. Escape is a leave like any other.
+ * `areaMode` is the Plan's: its freehand Fläche is a draft while it is dragged, the Karte's never is.
  */
-export function releaseDraft({ from, lineMode, count, locked = false, ask = true }: {
-  from: string; lineMode: DraftMode; count: number; locked?: boolean; ask?: boolean
+export function releaseDraft({ from, lineMode, areaMode = 'nodes', count, locked = false, ask = true }: {
+  from: string; lineMode: DraftMode; areaMode?: DraftMode; count: number; locked?: boolean; ask?: boolean
 }): DraftRelease {
-  if (!count) return { type: 'keep' }
-  const kind: DraftKind | null = from === 'area' ? 'area' : from === 'line' && lineMode === 'nodes' ? 'line' : null
-  if (!kind) return from === 'line' ? { type: 'drop' } : { type: 'keep' }
-  if (count < minPoints(kind)) return { type: 'drop' }
+  const kind: DraftKind | null = from === 'area' || from === 'line' ? from : null
+  if (!count || !kind) return { type: 'keep' }
+  const mode = kind === 'area' ? areaMode : lineMode
+  if (mode === 'freehand' || count < minPoints(kind)) return { type: 'drop' }
   if (locked) return { type: 'discard' }
   return { type: ask ? 'ask' : 'commit', kind }
 }
