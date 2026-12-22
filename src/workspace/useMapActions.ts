@@ -61,10 +61,10 @@ export interface UseMapActionsInputs {
   clearMapUi: (keep?: 'selection') => void
   setPaletteOpen: Dispatch<SetStateAction<boolean>>
   tool: MapTool
-  setTool: Dispatch<SetStateAction<MapTool>>
+  setTool: (tool: MapTool) => void
   /** arm a symbol, `label` = the name it is placed with (lib/useTacticalSelection · usePlacement) */
   setPending: (symbol: string | null, label?: string) => void
-  setPendingShape: Dispatch<SetStateAction<ShapeKind | null>>
+  setPendingShape: (kind: ShapeKind | null) => void
   setSelectedId: Dispatch<SetStateAction<string | null>>
   setSelectedDrawingId: Dispatch<SetStateAction<string | null>>
   setSelectedDrawIds: Dispatch<SetStateAction<string[]>>

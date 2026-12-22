@@ -47,9 +47,7 @@ interface Args {
   pending: string | null
   /** the name an armed own vehicle is placed with (components/Palette · VehicleCell) */
   pendingLabel?: string
-  setPending: (name: string | null) => void
   pendingShape: ShapeKind | null
-  setPendingShape: (kind: ShapeKind | null) => void
   placeLock: boolean
   setPaletteOpen: (open: boolean) => void
   /** the Gebäude floor stack: a press lands on the storey under it */
@@ -108,7 +106,7 @@ interface Args {
 
 /** The ink overlay's pointer handlers and the placement they make; see the file header. */
 export function usePlanCreate({
-  tool, setTool, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPaletteOpen, stack, drawings,
+  tool, setTool, pending, pendingLabel, pendingShape, placeLock, setPaletteOpen, stack, drawings,
   toNorm, floorAt, localY, mapY, sW, sH, tileAR, scale, posRef, scaleRef, applyView, zoomTo, canvasRef, boardRef, inkTapRef,
   planDraft, rotor, measure, rotPlacing, rotStart, setRotStart, rotN, noteDefaults, txtBase, setNotePanelId, setNotePlacedId,
   sym, onRecent, annos, trupps, placedTeamNames, onLinkTrupp, setTruppPick, add, log, setSelId, tapZoomPress, tapZoomOwns,
@@ -326,7 +324,7 @@ export function usePlanCreate({
       // editor + rotor are immediately usable. locked: stay armed (no selection) to
       // drop several in a row. Same one-at-a-time / lock model as the Lage map.
       if (placeLock) setSelId(null)
-      else { setPending(null); setTool('pan'); setSelId(id) }
+      else { setTool('pan'); setSelId(id) }
       return
     }
     if (tool === 'shape') {
@@ -369,7 +367,7 @@ export function usePlanCreate({
       // unlocked: place once → pan with the shape selected (its two ends usable); locked: keep
       // placing – a two-point Rotation too, as on the Lage (useMapActions · onMapClick, GESTURES.14)
       if (placeLock) setSelId(null)
-      else { setPendingShape(null); setTool('pan'); setSelId(id) }
+      else { setTool('pan'); setSelId(id) }
       return
     }
     if (tool === 'resource') {
