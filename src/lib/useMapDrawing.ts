@@ -11,6 +11,7 @@ import { fillTemplate } from './format'
 import { newId } from './ids'
 import { canDropVertex, insertAt, minPoints, removeVertex } from './vertexOps'
 import { askOpenDraft, draftActive as isDraftActive, finishKind, releaseDraft } from './draftMachine'
+import { useLatest } from './useLatest'
 import { onSiteCoords, revertCoords } from './gpsReturn'
 import { GRUNDRISS_STYLE, wallRolePatch, wallRoleWire } from './grundriss'
 import { clearLiveGeometry, patchDoc, showLiveGeometry } from './liveGeometry'
@@ -81,6 +82,8 @@ export function useMapDrawing(deps: MapDrawingDeps) {
   } = deps
 
   const [draft, setDraftRaw] = useState<LngLat[]>([])
+  /** the lock as it is now: «Speichern · Verwerfen · Weiterzeichnen» is answered in a later render */
+  const lockedNow = useLatest(tacticalLocked)
   const [draftAttachments, setDraftAttachments] = useState<{ startAttachment?: LineAttachment; endAttachment?: LineAttachment }>({})
   const setDraft = (action: SetStateAction<LngLat[]>) => setDraftRaw((prev) => {
     const next = typeof action === 'function' ? action(prev) : action
@@ -212,15 +215,14 @@ export function useMapDrawing(deps: MapDrawingDeps) {
     const wasTool = tool
     setDraft([])
     if (release.type === 'drop') return
-    if (release.type === 'discard') {
-      toast(appConfig.copy.toolDock.draftDiscarded, { icon: 'info' })
-      return
-    }
+    const sayDiscarded = () => toast(appConfig.copy.toolDock.draftDiscarded, { icon: 'info' })
+    if (release.type === 'discard') { sayDiscarded(); return }
     const kind = release.kind
     const save = () => { if (kind === 'line') createLine(coords, attachments, { select: false }); else createArea(coords, { select: false }) }
     if (release.type === 'commit') { save(); return } // (the Karte always asks – see releaseDraft)
-    void askOpenDraft(kind === 'line' ? appConfig.copy.drawingEditor.line : appConfig.copy.drawingEditor.area).then((answer) => {
+    void askOpenDraft(kind === 'line' ? appConfig.copy.drawingEditor.line : appConfig.copy.drawingEditor.area, lockedNow).then((answer) => {
       if (answer === 'save') save()
+      else if (answer === 'locked') sayDiscarded()
       else if (answer === 'continue') {
         setTool(wasTool)
         if (wasTool === 'line') setLineMode('nodes')

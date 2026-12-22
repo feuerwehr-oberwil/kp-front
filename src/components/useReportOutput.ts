@@ -171,6 +171,9 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     if (s === 'gone') { settlePrintJob(jobId, 'gone'); toast(R.jobGone, { icon: 'warn', tone: 'warn' }); return }
     // null = the relay is unreachable right now, which says nothing about the job — keep it.
     if (!s || s.status === 'queued' || s.status === 'printing') return
+    // the job's own toast is long gone by the time a dead print agent is noticed (35 min), and the
+    // open-job row leaves with the settle: said here, unless that toast has said it already
+    if (s.status === 'failed' && !settledJobsRef.current.has(jobId)) toast(R.printFailed, { icon: 'warn', tone: 'fail' })
     settlePrintJob(jobId, s.status)
   })
   const pendingJobId = pendingJob?.id

@@ -14,7 +14,7 @@ import { confirmLogout } from './lib/logoutConfirm'
 import { persistedPendingRows } from './lib/journalStore'
 import { loadPrefs, savePrefs } from './lib/prefs'
 import { useAutoTheme } from './lib/useAutoTheme'
-import { IncidentSelection, undoTakenIncident } from './lib/incidentSelection'
+import { IncidentSelection, metaAfterSave, undoTakenIncident } from './lib/incidentSelection'
 import { useCloseReopen, useIncidentLifecycle } from './lib/useIncidentLifecycle'
 import { Splash } from './components/Splash'
 import { HomeMenu, LauncherBody, type HomeActions } from './components/HomeMenus'
@@ -736,7 +736,7 @@ function IncidentApp() {
    *  (It was also shared with an inline patch from the review banner until 23.08., when that
    *  banner became a Meldeleiste row and its Kategorie dropdown moved into the edit panel.) */
   const reflectMeta = useCallback((updated: IncidentMeta) => {
-    setActiveMeta(updated)
+    setActiveMeta((open) => metaAfterSave(open, updated)) // the answer may land after a switch
     setIncidents((list) => (list ?? []).map((i) => (i.id === updated.id ? updated : i)))
   }, [])
 

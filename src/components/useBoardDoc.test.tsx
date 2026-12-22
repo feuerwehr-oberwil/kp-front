@@ -19,6 +19,18 @@ describe('discrete plan edit completion', () => {
   })
 })
 
+// state audit 22.12.2026: in a Wiedergabe `annos` is the recorded sheet
+it('a locked board lays no undo step and writes nothing', () => {
+  const onChange = vi.fn(), setHist = vi.fn(), onCheckpoint = vi.fn()
+  const { result } = renderHook(() => useBoardDoc({
+    annos: [{ id: 's', kind: 'symbol', x: .5, y: .5 }], activeId: 'modul2', locked: true,
+    onChange, onCheckpoint, emit: vi.fn(),
+    hist: {}, setHist, selId: null, setSelId: vi.fn(), editId: null, setEditId: vi.fn(),
+  }))
+  act(() => { result.current.pushPast(); result.current.add({ id: 'n', kind: 'text', x: .1, y: .1 }) })
+  for (const wrote of [onChange, setHist, onCheckpoint]) expect(wrote).not.toHaveBeenCalled()
+})
+
 // post-mortem D3, 24.09.2026
 describe('the board’s own ↶ ↷ are restores, not placements', () => {
   it('hands the snapshot back with `gesture: false`, both ways', () => {

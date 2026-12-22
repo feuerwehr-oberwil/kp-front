@@ -4,6 +4,8 @@ import { conflictWhat } from './attendanceConflict'
 import { truppRenumberings } from './truppNumbers'
 import { nextTruppNo } from './placedTrupps'
 import type { Saved } from './workspace'
+import type { Trupp } from '../types'
+import { deriveTruppLive } from './atemschutz'
 import { serverRoundTrip } from './jsonb.test-utils'
 
 const o = (id: string, extra: Record<string, unknown> = {}) => ({ id, ...extra })
@@ -792,6 +794,219 @@ describe('mergeWorkspace — trupps: field-level three-way merge', () => {
     for (const [m, t] of [[corrected, entered], [entered, corrected]]) {
       expect(mergedTrupp2(registered, m, t)).toMatchObject({ status: 'aktiv', entryTime: E, entryPressureBar: 330, lowestBar: 330 })
     }
+  })
+
+  // State-machine survey, 22.12.2026: the lifecycle is one fact. Every move below is what the board
+  // writes (truppActions); lib/mergeTruppLifecycle.test runs all of them against each other.
+  describe('the lifecycle comes from one device, never from both', () => {
+    const at = (min: number) => new Date(Date.parse(E) + min * 60_000).toISOString()
+    const row = (min: number, kind: string) => ({ t: at(min), bar: 300, kind })
+    const both = (m: Record<string, unknown>, t: Record<string, unknown>) => [[m, t], [t, m]] as const
+    const live = (o: Record<string, unknown>, min: number) => deriveTruppLive(o as unknown as Trupp, Date.parse(at(min)), 5, 60)
+    const out = { ...baseTrupp, status: 'raus', exitTime: at(5), readings: [...baseTrupp.readings, row(5, 'exit')] }
+
+    it('a crew sent back in keeps its clock over «Als Reserve» and «Nicht eingesetzt» elsewhere', () => {
+      const tablet = { ...out, entryTime: '', lastContactTime: '', exitTime: at(12),
+        readings: [...out.readings, row(11, 'registered'), row(12, 'exit')] }
+      const { exitTime: _x, ...rest } = out
+      const phone = { ...rest, status: 'aktiv', entryTime: at(10), lastContactTime: at(10), readings: [...out.readings, row(10, 'entry')] }
+      for (const [m, t] of both(tablet, phone)) {
+        const got = mergedTrupp2(out, m, t)
+        expect(got).toMatchObject({ status: 'aktiv', entryTime: at(10), lastContactTime: at(10) })
+        expect('exitTime' in got).toBe(false)
+        expect(live(got, 30).status).toBe('ueberfaellig')
+      }
+    })
+
+    it('«Fortsetzen» after a «Raus» elsewhere keeps the crew inside, whatever the net status says', () => {
+      const left = { ...baseTrupp, status: 'raus', exitTime: at(10), readings: [...baseTrupp.readings, row(10, 'exit')] }
+      const goesOn = { ...baseTrupp, lastContactTime: at(21), readings: [...baseTrupp.readings, row(20, 'rueckzug'), row(21, 'resume')] }
+      for (const [m, t] of both(left, goesOn)) {
+        const got = mergedTrupp(m, t)
+        expect(got).toMatchObject({ status: 'aktiv', entryTime: E, lastContactTime: at(21) })
+        expect('exitTime' in got).toBe(false)
+        expect(live(got, 40).status).toBe('ueberfaellig')
+      }
+    })
+
+    it('…while a «Raus» LATER than the Rückzug of the same run is the newest thing known, and stands', () => {
+      const retreat = { ...baseTrupp, status: 'rueckzug', lastContactTime: at(10), readings: [...baseTrupp.readings, row(10, 'rueckzug')] }
+      const left = { ...baseTrupp, status: 'raus', exitTime: at(14), readings: [...baseTrupp.readings, row(14, 'exit')] }
+      for (const [m, t] of both(retreat, left)) expect(mergedTrupp(m, t)).toMatchObject({ status: 'raus', exitTime: at(14) })
+    })
+
+    it('…but «Als Reserve» after an earlier «Raus» is no newer news: the crew on its Rückzug stays inside', () => {
+      const reserve = { ...baseTrupp, status: 'angemeldet', entryTime: '', lastContactTime: '',
+        readings: [...baseTrupp.readings, row(10, 'exit'), row(30, 'registered')] }
+      const retreat = { ...baseTrupp, status: 'rueckzug', lastContactTime: at(20), readings: [...baseTrupp.readings, row(20, 'rueckzug')] }
+      for (const [m, t] of both(reserve, retreat)) {
+        const got = mergedTrupp(m, t)
+        expect(got).toMatchObject({ status: 'rueckzug', entryTime: E, lastContactTime: at(20) })
+        expect(live(got, 40).status).toBe('ueberfaellig')
+      }
+    })
+
+    it('…nor is standing that reserve down: only the exit of the run itself counts against it', () => {
+      const stoodDown = { ...baseTrupp, status: 'raus', entryTime: '', lastContactTime: '', exitTime: at(30),
+        readings: [...baseTrupp.readings, row(10, 'exit'), row(15, 'registered'), row(30, 'exit')] }
+      const retreat = { ...baseTrupp, status: 'rueckzug', lastContactTime: at(20), readings: [...baseTrupp.readings, row(20, 'rueckzug')] }
+      for (const [m, t] of both(stoodDown, retreat)) {
+        const got = mergedTrupp(m, t)
+        expect(got).toMatchObject({ status: 'rueckzug', entryTime: E })
+        expect('exitTime' in got).toBe(false)
+      }
+    })
+
+    it('an exit that does not stand does not end the Notfall either; a held «Notfall beendet» does', () => {
+      const emergency = { ...baseTrupp, notfallAt: at(5), readings: [...baseTrupp.readings, row(5, 'notfall')] }
+      const { notfallAt: _n, ...ended } = emergency
+      const left = { ...ended, status: 'raus', exitTime: at(10), readings: [...emergency.readings, row(10, 'exit'), row(10, 'notfallEnde')] }
+      const retreat = { ...emergency, status: 'rueckzug', lastContactTime: at(20), readings: [...emergency.readings, row(20, 'rueckzug')] }
+      for (const [m, t] of both(left, retreat)) expect(mergedTrupp2(emergency, m, t)).toMatchObject({ status: 'rueckzug', notfallAt: at(5) })
+      const held = { ...left, readings: [...emergency.readings, row(8, 'notfallEnde'), row(10, 'exit')] }
+      for (const [m, t] of both(held, retreat)) {
+        const got = mergedTrupp2(emergency, m, t)
+        expect(got.status).toBe('rueckzug')
+        expect('notfallAt' in got).toBe(false)
+      }
+      // the exit stands: so does the end it wrote
+      const later = { ...left, exitTime: at(30), readings: [...emergency.readings, row(30, 'exit'), row(30, 'notfallEnde')] }
+      for (const [m, t] of both(later, retreat)) {
+        const got = mergedTrupp2(emergency, m, t)
+        expect(got.status).toBe('raus')
+        expect('notfallAt' in got).toBe(false)
+      }
+    })
+
+    it('…nor does its Restdruck clear the Alarmdruck of the crew that is inside', () => {
+      const low = { ...baseTrupp, lastPressureTime: at(8), lastPressureBar: 40, lowestBar: 40, readings: [...baseTrupp.readings, row(8, 'pressure')] }
+      const left = { ...low, status: 'raus', exitTime: at(10), lastPressureTime: at(10), lastPressureBar: 150, readings: [...low.readings, row(10, 'exit')] }
+      const retreat = { ...low, status: 'rueckzug', lastContactTime: at(20), readings: [...low.readings, row(20, 'rueckzug')] }
+      for (const [m, t] of both(left, retreat)) expect(mergedTrupp2(low, m, t)).toMatchObject({ status: 'rueckzug', lastPressureBar: 40, lastPressureTime: at(8) })
+    })
+
+    it('an exit row left over from the run before does not hide the exit of this one', () => {
+      // the merge kept this run (from 10) over a «Raus» of 12 that belonged to the run before
+      const run = { ...baseTrupp, entryTime: at(10), lastContactTime: at(10), readings: [...baseTrupp.readings, row(10, 'entry'), row(12, 'exit')] }
+      const retreat = { ...run, status: 'rueckzug', lastContactTime: at(20), readings: [...run.readings, row(20, 'rueckzug')] }
+      const left = { ...run, status: 'raus', exitTime: at(30), readings: [...run.readings, row(30, 'exit')] }
+      for (const [m, t] of both(left, retreat)) expect(mergedTrupp2(run, m, t)).toMatchObject({ status: 'raus', exitTime: at(30) })
+    })
+
+    it('«ohne Atemschutz» set at the door does not switch the watch off of the crew another device sent in', () => {
+      const registered = { ...baseTrupp, status: 'angemeldet', entryTime: '', lastContactTime: '', readings: [row(0, 'registered')] }
+      const inside = { ...registered, status: 'aktiv', entryTime: at(5), lastContactTime: at(5), readings: [...registered.readings, row(5, 'entry')] }
+      const plain = { ...registered, kind: 'einfach', readings: [...registered.readings, row(4, 'paOff')] }
+      for (const [m, t] of both(plain, inside)) expect('kind' in mergedTrupp2(registered, m, t)).toBe(false)
+      // …while the Art set on the crew that is seen inside (asked about there) stands
+      const asked = { ...inside, kind: 'einfach', readings: [...inside.readings, row(9, 'paOff')] }
+      for (const [m, t] of both(asked, { ...inside, funkkanal: '11' })) expect(mergedTrupp2(inside, m, t).kind).toBe('einfach')
+    })
+
+    it('sent in on both devices for the first time: the lower Eingangsdruck, and the watch of the one that has it', () => {
+      const registered = { ...baseTrupp, status: 'angemeldet', entryTime: '', lastContactTime: '', readings: [row(0, 'registered')] }
+      const enter = (min: number, bar: number, extra = {}) => ({ ...registered, status: 'aktiv', entryTime: at(min), lastContactTime: at(min),
+        entryPressureBar: bar, lowestBar: bar, readings: [...registered.readings, row(min, 'entry')], ...extra })
+      for (const [m, t] of both(enter(5, 280), enter(7, 290)))
+        expect(mergedTrupp2(registered, m, t)).toMatchObject({ status: 'aktiv', entryTime: at(7), entryPressureBar: 280, lowestBar: 280 })
+      // …whichever entry stands: a Rückzug after both keeps the earlier one
+      const back = enter(5, 40, { status: 'rueckzug', readings: [...registered.readings, row(5, 'entry'), row(9, 'rueckzug')] })
+      for (const [m, t] of both(back, enter(7, 280)))
+        expect(mergedTrupp2(registered, m, t)).toMatchObject({ status: 'rueckzug', entryTime: at(5), entryPressureBar: 40, lowestBar: 40 })
+      for (const [m, t] of both(enter(5, 280), enter(7, 290, { kind: 'einfach' })))
+        expect('kind' in mergedTrupp2(registered, m, t)).toBe(false)
+      // …but a crew that came out of its run before the other went in may well go without
+      const outAgain = enter(5, 280, { status: 'raus', exitTime: at(6), readings: [...registered.readings, row(5, 'entry'), row(6, 'exit')] })
+      for (const [m, t] of both(outAgain, enter(7, 290, { kind: 'einfach' }))) expect(mergedTrupp2(registered, m, t).kind).toBe('einfach')
+    })
+
+    it('the pressure of a first run does not follow the crew into its second, whoever knew of it', () => {
+      const registered = { ...baseTrupp, status: 'angemeldet', entryTime: '', lastContactTime: '', readings: [row(0, 'registered')] }
+      const run = (min: number, bar: number, rows: unknown[]) => ({ ...registered, status: 'aktiv', entryTime: at(min), lastContactTime: at(min),
+        entryPressureBar: bar, lowestBar: bar, lastPressureTime: undefined, lastPressureBar: undefined, readings: [...registered.readings, ...rows] })
+      const low = { lastPressureTime: at(8), lastPressureBar: 70, lastContactTime: at(8), lowestBar: 70 }
+      const second = run(20, 280, [row(1, 'entry'), row(10, 'exit'), row(20, 'entry')])
+      const inFirst = { ...run(1, 300, [row(1, 'entry')]), ...low }
+      const outOfFirst = { ...inFirst, status: 'raus', exitTime: at(10), readings: [...registered.readings, row(1, 'entry'), row(10, 'exit')] }
+      for (const first of [inFirst, outOfFirst]) for (const [m, t] of both(first, second)) {
+        const got = mergedTrupp2(registered, m, t)
+        expect(got).toMatchObject({ status: 'aktiv', entryTime: at(20), entryPressureBar: 280, lowestBar: 280 })
+        expect(got.lastPressureBar).toBeUndefined()
+      }
+    })
+
+    it('sent back in on both devices: one run from the later entry, with the pressures read since', () => {
+      const again = (min: number, extra: Record<string, unknown> = {}, rows: unknown[] = []) => {
+        const { exitTime: _x, ...rest } = out
+        return { ...rest, status: 'aktiv', entryTime: at(min), lastContactTime: at(min), lastPressureTime: undefined, lastPressureBar: undefined,
+          entryPressureBar: 300, lowestBar: 300, readings: [...out.readings, row(min, 'entry'), ...rows], ...extra }
+      }
+      const read = (min: number, bar: number) => ({ lastPressureTime: at(min), lastPressureBar: bar, lastContactTime: at(min), lowestBar: bar })
+      // 70 bar at :15 was read before the bottle that went in at :20
+      for (const [m, t] of both(again(12, read(15, 70)), again(20))) {
+        const got = mergedTrupp2(out, m, t)
+        expect(got).toMatchObject({ status: 'aktiv', entryTime: at(20), lastContactTime: at(20), lowestBar: 300 })
+        expect(got.lastPressureBar).toBeUndefined()
+      }
+      // …120 bar and a Rückzug at :25 belong to the crew inside, whoever wrote them down
+      for (const [m, t] of both(again(12, { ...read(25, 120), status: 'rueckzug' }, [row(25, 'rueckzug')]), again(20))) {
+        expect(mergedTrupp2(out, m, t)).toMatchObject({ status: 'rueckzug', entryTime: at(20), lastContactTime: at(25), lastPressureTime: at(25), lastPressureBar: 120, lowestBar: 120 })
+      }
+    })
+
+    it('two moves in the same millisecond come out the same on both devices', () => {
+      const retreat = { ...baseTrupp, status: 'rueckzug', readings: [...baseTrupp.readings, row(10, 'rueckzug')] }
+      const goesOn = { ...retreat, status: 'aktiv', readings: [...baseTrupp.readings, row(9, 'rueckzug'), row(10, 'resume')] }
+      expect(mergedTrupp(retreat, goesOn).status).toBe(mergedTrupp(goesOn, retreat).status)
+    })
+
+    it('a later «Nicht eingesetzt» cannot end an entry that device never saw', () => {
+      const registered = { ...baseTrupp, status: 'angemeldet', entryTime: '', lastContactTime: '', readings: [row(0, 'registered')] }
+      const entered = { ...registered, status: 'aktiv', entryTime: at(3), lastContactTime: at(3), readings: [...registered.readings, row(3, 'entry')] }
+      const stoodDown = { ...registered, status: 'raus', exitTime: at(6), readings: [...registered.readings, row(6, 'exit')] }
+      for (const [m, t] of both(entered, stoodDown)) {
+        const got = mergedTrupp2(registered, m, t)
+        expect(got).toMatchObject({ status: 'aktiv', entryTime: at(3) })
+        expect('exitTime' in got).toBe(false)
+      }
+    })
+
+    it('an Undo of the «Raus» wins over what the other device did with a crew it took for out', () => {
+      const undone = { ...baseTrupp, lastContactTime: at(2) }
+      const reserve = { ...out, status: 'angemeldet', entryTime: '', lastContactTime: '', exitTime: undefined, readings: [...out.readings, row(20, 'registered')] }
+      for (const [m, t] of both(undone, reserve)) expect(mergedTrupp2(out, m, t)).toMatchObject({ status: 'aktiv', entryTime: E })
+    })
+
+    it('a removal does not take away a crew the remover never saw inside, nor one in a Notfall it did not see', () => {
+      const registered = { ...baseTrupp, status: 'angemeldet', entryTime: '', lastContactTime: '', annoId: 'chip', planId: 'modul6' }
+      const entered = { ...registered, status: 'aktiv', entryTime: at(3), lastContactTime: at(3) }
+      for (const [m, t] of both({ ...registered, removedAt: at(4) }, entered)) {
+        const got = mergedTrupp2(registered, m, t)
+        expect(got).toMatchObject({ status: 'aktiv', entryTime: at(3) })
+        // …and it does not point at the plan chip the removal took with it
+        expect(['removedAt', 'annoId', 'planId'].filter((k) => k in got)).toEqual([])
+      }
+      const emergency = { ...baseTrupp, notfallAt: at(6), readings: [...baseTrupp.readings, row(6, 'notfall')] }
+      for (const [m, t] of both({ ...baseTrupp, removedAt: at(7) }, emergency)) {
+        const got = mergedTrupp(m, t)
+        expect(got.notfallAt).toBe(at(6))
+        expect('removedAt' in got).toBe(false)
+      }
+      // removed during its old run, while another tablet took it out and sent it back in
+      const again = { ...baseTrupp, entryTime: at(20), lastContactTime: at(20), readings: [...baseTrupp.readings, row(10, 'exit'), row(20, 'entry')] }
+      for (const [m, t] of both({ ...baseTrupp, removedAt: at(15) }, again)) {
+        const got = mergedTrupp(m, t)
+        expect(got).toMatchObject({ status: 'aktiv', entryTime: at(20) })
+        expect('removedAt' in got).toBe(false)
+      }
+      // taken out and removed, a Kontakt elsewhere before that: nobody is inside, it stays removed
+      const gone = { ...baseTrupp, status: 'raus', exitTime: at(7), removedAt: at(8), readings: [...baseTrupp.readings, row(7, 'exit')] }
+      for (const [m, t] of both(gone, { ...baseTrupp, lastContactTime: at(6) })) expect(mergedTrupp(m, t)).toMatchObject({ status: 'raus', removedAt: at(8) })
+      // removed by somebody who SAW it inside, a Kontakt elsewhere: it stays removed
+      for (const [m, t] of both({ ...baseTrupp, removedAt: at(7) }, { ...baseTrupp, lastContactTime: at(6) })) {
+        expect(mergedTrupp(m, t).removedAt).toBe(at(7))
+      }
+    })
   })
 })
 

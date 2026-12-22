@@ -463,7 +463,8 @@ class PrintJob(Base):
     """Queued Einsatzrapport-PDF for the station print relay.
 
     The backend composes the PDF at enqueue time; the on-site agent polls, claims the
-    oldest ``queued`` row, prints it, and reports back. Rows are transient — the paper is
+    oldest ``queued`` row, prints it, and reports back; a claimed row it never reports ends as
+    ``failed`` (print_relay.py · ``fail_lost_print_jobs``). Rows are transient — the paper is
     the artefact — and are swept after ``PRINT_JOB_RETENTION_DAYS`` (scheduler.py)."""
 
     __tablename__ = "print_jobs"

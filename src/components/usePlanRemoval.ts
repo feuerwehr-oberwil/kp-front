@@ -163,8 +163,7 @@ export function usePlanRemoval({ readOnly, tool, annos, renderAnnos, selId, setS
     removeMany(members, (freed) => (lone ? removedLine(lone, freed) : removedText(row, freed)), () => (lone ? logRemoved(lone) : log('close', row)))
   }
   // the latest render's sheet and its writers: what a removal answered on its card goes on with
-  const latest = useLatest({ annos, finishOne, finishGroup })
-
+  const latest = useLatest({ readOnly, annos, finishOne, finishGroup })
 
   // returns whether the object actually went — «Marker und Spur löschen» has to take its arming
   // back when it did not. `text` overrides the ↶ caption (that door says the Spur went too).
@@ -179,9 +178,10 @@ export function usePlanRemoval({ readOnly, tool, annos, renderAnnos, selId, setS
     if (!answer) return false
     // ⚠️ The card stood open: a ↶ or another device's merge may have changed the sheet. The removal
     // goes on in the LATEST render – its sheet, its write, its ↶ snapshot – and only while the
-    // object and its Leitungen stand exactly as the card asked about them; else nothing is written.
+    // object and its Leitungen stand exactly as the card asked about them, on a sheet that may still
+    // be written (no Wiedergabe, no closed Einsatz meanwhile); else nothing is written.
     const now = latest.current
-    return reads(now.annos) === asked ? now.finishOne(target, answer, text) : false
+    return !now.readOnly && reads(now.annos) === asked ? now.finishOne(target, answer, text) : false
   }
   /**
    * «Marker und Spur löschen» — the third row of the chip's trash menu (components/TwinTeamPill).
@@ -215,7 +215,7 @@ export function usePlanRemoval({ readOnly, tool, annos, renderAnnos, selId, setS
     if (!answer) return
     // the card stood open – see removeWithConnections: on the latest sheet, or not at all
     const now = latest.current
-    if (reads(now.annos) === asked) now.finishGroup(removable, answer)
+    if (!now.readOnly && reads(now.annos) === asked) now.finishGroup(removable, answer)
   }
   /** Remove whatever the bar is pointed at — a Mehrfach group, a single Linie/Fläche/
    *  Absperrkreis, a Form, and the mirrored members of any of those (which delete through their
