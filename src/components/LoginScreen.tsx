@@ -239,7 +239,8 @@ function Roster({ roster, error, onPick, onRetry }: {
                 {initials(r.display_name)}
               </span>
               <span className="roster-meta">
-                <span className="roster-name">{r.display_name}</span>
+                {/* demo data stays German: without `lang` a French page breaks «Führungsunterstützun-g» */}
+                <span className="roster-name" lang={demoInTranslation() ? 'de' : undefined}>{r.display_name}</span>
                 {!sameAsName && <span className={`roster-role ${r.role}`}>{role}</span>}
               </span>
               <span className="roster-go" aria-hidden><Icon id="chevron" /></span>
