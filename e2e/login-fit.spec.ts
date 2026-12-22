@@ -12,7 +12,7 @@ const ROSTER = [
 ]
 /** What a phone's browser leaves of the screen under its address bar, upright and on its side, a
  *  low window on a computer, and a screen with room to spare. */
-const SCREENS = [[320, 454], [320, 568], [375, 553], [390, 664], [390, 844], [568, 280], [667, 331], [844, 340], [1180, 600]] as const
+const SCREENS = [[320, 454], [320, 568], [375, 553], [390, 664], [390, 844], [460, 320], [568, 280], [568, 300], [667, 331], [844, 340], [1180, 600]] as const
 
 for (const [width, height] of SCREENS) {
   test.describe(() => {

@@ -229,7 +229,7 @@
 }
 /* The smallest there are – a 4-inch phone in its browser, upright and on its side: the keys stand at
    their least, so the rows around them give the rest. */
-@media (max-height: 299px), (max-height: 521px) and (orientation: portrait) {
+@media (max-height: 330px), (max-height: 521px) and (orientation: portrait) {
   .login-gate { --gate-pad: var(--sp-1); }
   .login-gate .login-card { padding: var(--sp-2) var(--sp-3); row-gap: var(--sp-2); }
   .login-gate .login-brand { padding-bottom: var(--sp-2); }
