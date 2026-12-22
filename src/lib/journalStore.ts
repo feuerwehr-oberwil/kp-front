@@ -87,7 +87,8 @@ export interface JournalView {
   /** see `unsentRowIds`; the same Set until its content changes */
   unsentIds: ReadonlySet<string>
   blobTimeline: TimelineEvent[]
-  /** the first pull is over, answered or not: what the Verlauf holds is all it knows for now */
+  /** something to show, or a first pull that is over, answered or not: a device that holds the
+   *  Verlauf already does not wait for the network to say so */
   loaded: boolean
 }
 
@@ -851,7 +852,7 @@ export class JournalStore {
     const next: JournalView = {
       rowsKey, syncStatus: this.syncStatus, pendingCount: this.pendingCount, rejectedCount: this.rejectedCount,
       refusedCount: this.refusedCount, unsentIds, blobTimeline: this.blobEcho,
-      loaded: this.pulled || this.pullFailed,
+      loaded: this.pulled || this.pullFailed || this.state.rows.length > 0,
     }
     if (prev && (Object.keys(next) as (keyof JournalView)[]).every((k) => prev[k] === next[k])) return prev
     this.lastView = next

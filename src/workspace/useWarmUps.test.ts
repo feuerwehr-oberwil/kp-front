@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readDispatchText } from '../lib/dispatchText'
 import { prewarmPlans } from '../lib/pdfRaster'
 import { loadAudioPlayerSheet, loadReplayBar, loadReportPreflight, loadWhiteboard } from './lazySurfaces'
 import { useWarmUps } from './useWarmUps'
@@ -9,6 +10,7 @@ vi.mock('./lazySurfaces', () => ({
   loadWhiteboard: vi.fn(), loadReportPreflight: vi.fn(), loadReplayBar: vi.fn(), loadAudioPlayerSheet: vi.fn(),
 }))
 vi.mock('../lib/pdfRaster', () => ({ prewarmPlans: vi.fn() }))
+vi.mock('../lib/dispatchText', () => ({ readDispatchText: vi.fn(async () => '') }))
 
 const plans = [{ id: 'p1', imageUrl: '/plans/p1.png' }]
 const loaders = [loadWhiteboard, loadReportPreflight, loadReplayBar, loadAudioPlayerSheet]
@@ -28,11 +30,12 @@ afterEach(() => {
 })
 
 describe('useWarmUps — speculative warm-ups wait for the opening cover', () => {
-  it('starts nothing under the cover, and everything once it is off', () => {
+  it('starts nothing under the cover but the dispatch text, and everything once it is off', () => {
     const { rerender } = renderHook(({ coverOff }) => useWarmUps({ incidentId: 'e1', coverOff, asLink: false, resolvedPlanDocs: plans, activePlanId: 'p1' }),
       { initialProps: { coverOff: false } })
     vi.advanceTimersByTime(5_000)
     expect(started()).toBe(0)
+    expect(readDispatchText).toHaveBeenCalledExactlyOnceWith('e1')
     rerender({ coverOff: true })
     vi.advanceTimersByTime(600)
     for (const load of loaders) expect(load).toHaveBeenCalledTimes(1)
@@ -49,5 +52,6 @@ describe('useWarmUps — speculative warm-ups wait for the opening cover', () =>
     renderHook(() => useWarmUps({ incidentId: 'e1', coverOff: true, asLink: true, resolvedPlanDocs: plans, activePlanId: 'p1' }))
     vi.advanceTimersByTime(5_000)
     expect(started()).toBe(0)
+    expect(readDispatchText).not.toHaveBeenCalled()
   })
 })
