@@ -175,13 +175,12 @@ export function eventIso(e: TimelineEvent, fallbackDate?: string): string | null
   return d.toISOString()
 }
 
+// Moving a drawn object is no statement of the record, so it does not print.
 // ⚠️ NOT the ↶/↷ rows any more (staging walk-through, 25.09.2026): the Verlauf is append-only, so
 // a taken-back act is TWO rows, and the paper has to print both — with only the first, the
 // printed Einsatzjournal said «Symbol «Feuer» gesetzt» about a fire the Kroki beside it did not
 // show. `journalRows` prints `kind: 'history'` rows for the same reason.
-const OMIT_TEXT = [
-  appConfig.copy.log.objectMoved.replace('{name}', ''),
-]
+const omitted = (text: string) => recordCopies().some((c) => text.includes(c.log.objectMoved.replace('{name}', '')))
 
 /** Does the act this ↶ / ↷ row names print a row of its own? The row is «{action} rückgängig
  *  gemacht» / «{action} wiederhergestellt» (copy · log.undoNamed / redoNamed); the action is held
@@ -190,7 +189,7 @@ const OMIT_TEXT = [
  *  statement that something was taken back. */
 function historyCountersPrintedRow(e: TimelineEvent): boolean {
   const text = e.text.trim()
-  for (const tpl of [appConfig.copy.log.undoNamed, appConfig.copy.log.redoNamed]) {
+  for (const tpl of recordCopies().flatMap((c) => [c.log.undoNamed, c.log.redoNamed])) {
     const [, suffix = ''] = tpl.split('{action}')
     if (suffix && text.endsWith(suffix)) {
       const action = text.slice(0, text.length - suffix.length).trim()
@@ -206,7 +205,7 @@ function printableTacticalText(e: TimelineEvent): boolean {
   // a Messpunkt's reading (and its ↶ / ↷) is in the Verlauf, but on paper only in the «Messungen»
   // table (owner, 10.11.2026: «in the pdf just in the separate table») – lib/readingLog
   if (isReadingRow(e)) return false
-  if (OMIT_TEXT.some((p) => p && text.includes(p))) return false
+  if (omitted(text)) return false
   if (/verschoben$/i.test(text)) return false
   return true
 }

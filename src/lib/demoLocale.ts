@@ -9,7 +9,7 @@
 // Only the interface changes – the demo data (Musterdorf, Checklisten, Tafel) and everything the
 // server writes (Rapport-PDF, Excel) stay German. Outside demo mode nothing here is read or shown.
 
-import { getLocaleId, inGerman } from '../config/copy'
+import { applyLocale, getLocaleId, inGerman, loadRecordCopy } from '../config/copy'
 import { isDemoMode } from './deploymentConfig'
 
 const KEY = 'kp-demo-locale'
@@ -58,6 +58,15 @@ function takeLinkedLocale(): DemoLocaleId | null {
 export function bootLocale(identity: { locale?: string | null; demoMode?: boolean | null } | undefined) {
   if (identity?.demoMode === true) return takeLinkedLocale() ?? readDemoLocale() ?? identity.locale
   return identity?.locale
+}
+
+/** The boot's one call (main.tsx): the language on screen, and in the demo the other one it is
+ *  written in, so a German device reads a French visitor's rows. That second one is not awaited –
+ *  no first paint waits for it. */
+export async function applyBootLocale(identity: Parameters<typeof bootLocale>[0]): Promise<void> {
+  const locale = bootLocale(identity)
+  if (identity?.demoMode === true && locale !== 'fr') void loadRecordCopy('fr')
+  await applyLocale(locale)
 }
 
 /** Which of the demo's languages is on screen now (whatever the boot applied). */

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allAuftragTypes, appConfig } from '../config/appConfig'
-import { applyLocale, getCopy, inGerman } from '../config/copy'
+import { applyLocale, getCopy, inGerman, loadRecordCopy } from '../config/copy'
 import type { BoardDoc, Drawing, Entity, MittelEntry, PlanDocument, TimelineEvent, Trupp, TruppReading } from '../types'
 
 // The Zeiten grid is built from the deployment's Gruppen/Fahrzeuge, so the rows have to come
@@ -1391,6 +1391,18 @@ describe('a Verlauf written in two languages', () => {
     expect(inGerman(() => journalArea(undone, []))).toBe('Anwesenheit')
     expect(inGerman(() => withoutAreaPrefix(`${journal.entryTypes.auftrag} · Halle`))).toBe('Halle')
     expect(withoutAreaPrefix('Auftrag · Halle')).toBe('Halle')
+  })
+
+  // last in this file: a loaded record language stays for the life of the page. The signature
+  // covers who led and since when, so both devices of the demo must read the same succession.
+  it('a German device that loaded the French record reads the French rows too', async () => {
+    const names = () => einsatzleiterSuccession(events).map((s) => s.name)
+    const move = row('e4', '2026-08-29T15:10:00.000Z', 'Symbole «Feu» déplacé', 'hex')
+    expect(names()).toEqual(['Widmer Céline'])
+    await loadRecordCopy('fr')
+    expect(names()).toEqual(['Widmer Céline', 'Meier Hans'])
+    const undone = (e: TimelineEvent): TimelineEvent => ({ ...e, id: `${e.id}u`, icon: 'undo', kind: 'history', text: `${e.text} annulé` })
+    expect(journalRows([move, undone(move), undone(row('e5', move.at!, 'Mesure Keller : CO 180 ppm'))], [])).toEqual([])
   })
 })
 
