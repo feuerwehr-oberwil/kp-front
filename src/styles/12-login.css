@@ -16,11 +16,13 @@
   justify-items: center; align-items: safe center;
   background: var(--app-bg);
   color: var(--ink); overflow: auto; padding: 24px; }
-/* The gate itself (LoginScreen): one card for three heights – loading, roster, PIN pad. Centred, it
-   re-centred on every step and carried the brand, the message and the keys up or down with it, so
-   its TOP is what stands still: where the tallest step, the PIN pad (~680px), is centred. The
-   number only places the card; a taller one scrolls from the 24px padding as before. */
+/* The gate itself (LoginScreen): one card for three steps – loading, roster, PIN pad. All three stand
+   at the height of the tallest one, the PIN pad (~680px): centred at its own height, the card
+   re-centred on every step and carried the brand, the message and the keys up or down with it. A card
+   that still grows past that (many names, the note under a wrong PIN) grows DOWN, its top stands
+   still; one taller than the screen scrolls from the padding as before. */
 .login-gate { --pin-step: 680px; align-items: start; padding-top: max(var(--sp-5), calc((100dvh - var(--pin-step)) / 2)); }
+.login-gate .login-card { min-height: min(var(--pin-step), calc(100dvh - 2 * var(--sp-5))); }
 .login-card { width: min(408px, 100%); display: flex; flex-direction: column; gap: 24px;
   background: var(--glass); border: 1px solid var(--glass-line);
   border-radius: var(--r-hero); padding: var(--sp-6) var(--sp-5);
