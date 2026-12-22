@@ -40,7 +40,7 @@ import { IncidentWorkspace } from './IncidentWorkspace'
 import {
   listIncidentsResilient, getIncident, getIncidentMeta,
   takeDiveraAlarm, attachDiveraAlarm, discardWorkspaceCache, getJournalRows,
-  isIncidentRunning, showAlarmUpdate, type DiveraAlarm, type IncidentFull, type IncidentMeta, type Workspace,
+  isIncidentRunning, showAlarmUpdate, type DiveraAlarm, type IncidentFull, type IncidentMeta,
 } from './lib/incidents'
 import { useArmOnAnyTap } from './lib/useArmOnAnyTap'
 import { CRASH_HEALTHY_MS, clearCrash } from './lib/crashLoop'
