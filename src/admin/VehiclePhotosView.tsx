@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useRef, useState, type PointerEvent } from 'react'
 import { Chip } from '../components/Chip'
 import { BackRow, ListGroup, ListRow } from '../components/ListRow'
 import { ShellLoader } from '../components/ShellLoader'
@@ -9,6 +9,7 @@ import { Icon } from '../lib/icons'
 import { prepareUploadImage } from '../lib/imagePrep'
 import { closeUp, type Frame, type InventoryPlace, type LoadedInventory, type Spot } from '../lib/inventory'
 import { Sheet } from '../lib/overlays'
+import { useInventoryEditor } from '../lib/useInventoryEditor'
 import { appConfig } from './adminAppConfig'
 import { apiErrorText } from './apiErrors'
 import { getPath, useConfig } from './ConfigContext'
@@ -22,70 +23,21 @@ import './vehiclePhotos.css'
 // PHOTOS, one per vehicle side, are uploaded here, each compartment gets one frame on its photo and
 // a tool, where it helps, its own point – that is where the arrow points (components/inventory).
 //
-// Every change saves the vehicle's whole document at once (PUT inventory:<vehicle>), in order; a
-// save that fails keeps the change on screen, offers to send it again and goes along with the next
-// one. «Rückgängig» walks back through this visit's changes, up to a photo that was replaced.
+// Every change is saved at once, with a way back (lib/useInventoryEditor).
 
 /** the longest edge a photo is stored with: a compartment enlarged on a phone still shows its boxes */
 const PHOTO_EDGE = 2560
-
-type Load = 'loading' | 'error' | 'ok'
-type Save = 'saved' | 'saving' | { failed: string }
-
-/** Does `old` show a photo another one has been stored over since? There is no way back to it. */
-const outdated = (old: LoadedInventory, now: LoadedInventory) =>
-  old.id === now.id && old.sides.some((s) => now.sides.some((n) => n.id === s.id && n.url !== s.url))
 
 export function VehiclePhotosView() {
   const C = appConfig.copy.admin.vehiclePhotos
   const { draft } = useConfig()
   const fleet = (getPath(draft, ['fleet', 'vehicles']) ?? []) as { id: string; label: string }[]
-  const [load, setLoad] = useState<Load>('loading')
-  const [lists, setLists] = useState<LoadedInventory[]>([])
+  const { load, lists, save, change, send, reload, undo, canUndo } = useInventoryEditor(readInventories, saveInventory)
   const [vehicleId, setVehicleId] = useState('')
-  const [save, setSave] = useState<Save>('saved')
-  const [undo, setUndo] = useState<LoadedInventory[]>([])
   const [parsed, setParsed] = useState<ParsedVehicle[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const excelRef = useRef<HTMLInputElement>(null)
-  const queue = useRef(Promise.resolve())
-
-  const reload = () => readInventories().then((l) => { show(l); setLoad('ok') }, () => setLoad('error'))
-  useEffect(() => { void reload() }, [])
-
   const vehicle = lists.find((v) => v.id === vehicleId) ?? lists[0]
-  /** the lists as last changed: a photo takes seconds to upload, and what was framed meanwhile must
-   *  be in the document its answer writes */
-  const latest = useRef(lists)
-  /** the vehicles whose last change is not stored yet */
-  const unsaved = useRef(new Set<string>())
-  const show = (next: LoadedInventory[]) => { latest.current = next; setLists(next) }
-  const send = () => {
-    setSave('saving')
-    queue.current = queue.current.then(async () => {
-      for (const id of [...unsaved.current]) {
-        const doc = latest.current.find((v) => v.id === id)
-        unsaved.current.delete(id)
-        try { if (doc) await saveInventory(doc) } catch (e) { unsaved.current.add(id); throw e }
-      }
-    }).then(
-      () => setSave(unsaved.current.size ? 'saving' : 'saved'),
-      (e: unknown) => setSave({ failed: apiErrorText(e, C.saveFailed) }),
-    )
-  }
-  const put = (next: LoadedInventory) => {
-    show(latest.current.map((v) => (v.id === next.id ? next : v)))
-    unsaved.current.add(next.id)
-    send()
-  }
-  const change = (id: string, to: (v: LoadedInventory) => LoadedInventory) => {
-    const from = latest.current.find((v) => v.id === id)
-    if (!from) return
-    const next = to(from)
-    setUndo((u) => [...u, from].filter((old) => !outdated(old, next)).slice(-50))
-    put(next)
-  }
-  const back = () => { const last = undo[undo.length - 1]; if (last) { setUndo((u) => u.slice(0, -1)); setVehicleId(last.id); put(last) } }
 
   const readExcel = async (file: File) => {
     setError(null)
@@ -96,7 +48,7 @@ export function VehiclePhotosView() {
     <>
       <Card className="adm-vp-card" title={C.cardTitle} caption={C.cardCaption} tip={C.importTip} action={(
         <>
-          {undo.length > 0 && <button type="button" className="btn adm-int-btn" onClick={back}><Icon id="undo" />{C.undo}</button>}
+          {canUndo && <button type="button" className="btn adm-int-btn" onClick={() => setVehicleId(undo() ?? vehicleId)}><Icon id="undo" />{C.undo}</button>}
           <button type="button" className={cx('btn', lists.length ? 'adm-int-btn' : 'adm-save-btn')} disabled={load !== 'ok' || save !== 'saved'} onClick={() => excelRef.current?.click()}>{C.import}</button>
           <input ref={excelRef} type="file" accept=".xlsx" className="file-picker" tabIndex={-1} aria-hidden
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void readExcel(f) }} />
@@ -105,7 +57,7 @@ export function VehiclePhotosView() {
         {error && <p className="adm-state adm-state-err" role="alert">{error}</p>}
         {typeof save === 'object' && (
           <p className="adm-state adm-state-err" role="alert">
-            {save.failed} <button type="button" className="btn adm-int-btn" onClick={send}>{C.retry}</button>
+            {apiErrorText(save.failed, C.saveFailed)} <button type="button" className="btn adm-int-btn" onClick={send}>{C.retry}</button>
           </p>
         )}
         {load === 'loading' && <EmptyState loading message={C.loading} />}
@@ -117,13 +69,13 @@ export function VehiclePhotosView() {
               {lists.map((v) => <Chip key={v.id} selected={v.id === vehicle.id} onClick={() => setVehicleId(v.id)}>{v.label}</Chip>)}
               <span className="adm-vp-save" role="status">{save === 'saving' ? C.saving : save === 'saved' ? C.saved : ''}</span>
             </div>
-            <VehicleEditor key={vehicle.id} vehicle={vehicle} onChange={(to) => change(vehicle.id, to)} onGone={() => { setUndo([]); void reload() }} />
+            <VehicleEditor key={vehicle.id} vehicle={vehicle} onChange={(to) => change(vehicle.id, to)} onGone={() => void reload()} />
           </>
         )}
       </Card>
       {parsed && (
         <ImportSheet parsed={parsed} lists={lists} fleet={fleet} onClose={() => setParsed(null)}
-          onDone={() => { setParsed(null); setUndo([]); void reload() }} />
+          onDone={() => { setParsed(null); void reload() }} />
       )}
     </>
   )
