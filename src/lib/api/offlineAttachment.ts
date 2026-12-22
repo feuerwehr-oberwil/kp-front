@@ -1,9 +1,10 @@
 // «Original als Beilage sichern». Only the selected server Einsatz is open. Acquire the offline
 // Einsatz's edit lock, snapshot its owner's queues and keep them until the server confirms both ids.
-// An unanswered upload can have committed, so a retry must address the same Einsatz.
+// An unanswered upload stays with one Einsatz until the server confirms success or refusal.
 import type { SymbolLibrary } from '../../types'
 import { incident as demoIncident } from '../../data/demoIncident'
 import { ApiError, apiUpload } from '../api'
+import { MAX_FILE_UPLOAD_BYTES } from '../audioImport'
 import { auditSlot, type StoredAuditEvents } from '../auditEventStore'
 import { deploymentDefaultCenter } from '../deploymentConfig'
 import { idbGet, idbKeys, idbRead, isStorageDegraded } from '../idb'
@@ -64,17 +65,22 @@ async function original(source: IncidentCreate, meta: IncidentFull, owner: strin
   }))
   const form = new FormData()
   const media = []
+  let bytes = 0
   for (const item of queue ?? []) {
     if (item.owner !== identity || item.incidentId !== id || isReceipt(item) || !item.blob?.size || !item.rev) return null
     const { rowId, kind, filename, createdAt, rev, slot, target } = item
     media.push({ rowId, kind, filename, createdAt, rev, slot, target })
+    bytes += item.blob.size
     form.append('files', item.blob, filename)
   }
-  form.append('payload', JSON.stringify({
+  const payload = JSON.stringify({
     source, owner, started_at: meta.started_at, workspace: map?.workspace ?? null,
     journal, audit, media, lines, kroki: await originalMap(meta, map),
-  }))
-  return { form, slots }
+  })
+  form.append('payload', payload)
+  // Reject before pinning. The multipart parser can refuse the field before it sees either id.
+  const tooLarge = bytes > MAX_FILE_UPLOAD_BYTES || new Blob([payload]).size > 16 * 1024 * 1024
+  return { form, slots, tooLarge }
 }
 
 export async function saveAttachment(
@@ -82,18 +88,21 @@ export async function saveAttachment(
 ): Promise<AttachOutcome> {
   async function send(): Promise<AttachOutcome> {
     const snapshot = await original(source, meta, owner)
-    if (!snapshot || !await commit('pin', snapshot.slots)) return 'storage'
+    if (!snapshot) return 'storage'
+    if (snapshot.tooLarge && !retry) return 'refused'
+    if (!await commit('pin', snapshot.slots)) return 'storage'
     try {
       const ack = await apiUpload<Out<'OfflineAttachmentOut'>>(
         `/api/incidents/${encodeURIComponent(target)}/offline-attachment`, snapshot.form)
       if (ack.source_id !== meta.id || ack.incident_id !== target) return 'retry'
       return await commit('finish', snapshot.slots) ? 'attached' : 'storage'
     } catch (e) {
-      if (!(e instanceof ApiError) || e.status < 400 || e.status >= 500 || e.status === 408) return 'retry'
-      // A stale match comes after the receipt check. An auth or proxy error on a retry
-      // cannot tell us whether the first upload committed.
+      if (!(e instanceof ApiError)) return 'retry'
+      // A proxy or login error says nothing about the previous upload. Only the server
+      // checks for a concurrent receipt before it marks a refusal for these two ids.
       const stale = e.status === 409 && e.code === 'stale_match'
-      if (retry && !stale) return 'retry'
+      const unfiled = e.code === 'offline_not_filed' && e.data?.source_id === meta.id && e.data.incident_id === target
+      if (!stale && !unfiled && (retry || e.status < 400 || e.status >= 500 || e.status === 408)) return 'retry'
       return await commit('release', snapshot.slots, stale ? e.data?.matches : undefined) ? 'refused' : 'storage'
     }
   }
