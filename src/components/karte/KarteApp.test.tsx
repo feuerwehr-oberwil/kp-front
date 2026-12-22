@@ -5,7 +5,7 @@
 // Messen offers NO «Als Linie übernehmen», a plan opens in the Einsatz's reader read-only, and
 // nothing the viewer does writes anything but its own view keys. Synthetic Musterdorf data.
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMatchMedia } from '../../test/dom.test-utils'
 import type { ReactNode } from 'react'
@@ -110,7 +110,7 @@ import { __setUnHazardData, type UnHazardEntry } from '../../lib/unHazard'
 import adr from '../../../public/un-hazard.json'
 import { loadPrefs, savePrefs } from '../../lib/prefs'
 import { LONG_PRESS_MS } from '../../lib/useLongPress'
-import { resetLayers } from '../../lib/overlays/layer'
+import { resetLayers, useBackLayer } from '../../lib/overlays/layer'
 import { appHistoryDepth, navigateTo, whenSettled } from '../../objectVisits/route'
 
 class RO { observe() {} unobserve() {} disconnect() {} }
@@ -1465,6 +1465,21 @@ describe('KarteApp · the way out', () => {
       key('Escape')
       await settle()
       expect(appHistoryDepth()).toBe(0)
+    })
+
+    // Sol review: the address set right under an open prompt left the prompt's entry behind
+    it('a deep link with extras, under an open prompt, leaves one step and no dead one', async () => {
+      window.history.replaceState(null, '', '/karte?objekt=schloss&ref=share')
+      const prompt = renderHook(({ open }) => useBackLayer(open, () => {}), { initialProps: { open: true } })
+      await settle()
+      mount()
+      await screen.findByRole('heading', { name: 'Schloss Musterdorf' })
+      await settle()
+      prompt.rerender({ open: false })
+      await settle()
+      expect([appHistoryDepth(), window.location.search]).toEqual([1, '?objekt=schloss'])
+      await back()
+      expect([heading(), appHistoryDepth()]).toEqual([null, 0])
     })
 
     it('after the native back out of an Objektbesuch one press closes the sheet again', async () => {

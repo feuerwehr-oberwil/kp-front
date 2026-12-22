@@ -135,10 +135,12 @@ export function pushAppEntry(href: string, extra?: Record<string, unknown>): voi
   standing = appHistoryDepth()
 }
 
-/** Go to an address inside the app (or `/` to leave the surface). */
-export function navigateTo(href: string, { replace = false } = {}): void {
+/** Go to an address inside the app (or `/` to leave the surface). `sameEntry`: a replace that only
+ *  corrects the address – the entry keeps its marks, or an open layer (overlays/layer) would no
+ *  longer know its own and leave a dead step behind. */
+export function navigateTo(href: string, { replace = false, sameEntry = false } = {}): void {
   if (typeof window === 'undefined') return
-  if (replace) window.history.replaceState({ [DOC]: docId, [DEPTH]: appHistoryDepth() }, '', href)
+  if (replace) window.history.replaceState({ ...(sameEntry ? window.history.state : null), [DOC]: docId, [DEPTH]: appHistoryDepth() }, '', href)
   else pushAppEntry(href)
   window.dispatchEvent(new Event(EVENT))
 }

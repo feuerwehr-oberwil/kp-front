@@ -24,7 +24,7 @@ export function useKarteAddress(objectId: string | null, ready: boolean) {
   useEffect(() => {
     if (!ready) return
     const want = karteHref({ objekt: objectId })
-    if (`${window.location.pathname}${window.location.search}` !== want && window.location.pathname.startsWith('/karte')) navigateTo(want, { replace: true })
+    if (`${window.location.pathname}${window.location.search}` !== want && window.location.pathname.startsWith('/karte')) navigateTo(want, { replace: true, sameEntry: true })
   }, [objectId, ready, address])
 }
 
