@@ -44,6 +44,7 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   The tablet takes the offline Einsatz's edit lock. It checks the owner of each queue.
   Before sending, it records the chosen destination and removes the draft from the editable list.
   A lost reply leaves that destination in place across restarts.
+  Other tabs check the shared receipt before publishing. A late duplicate warning preserves the destination.
   «Beilage erneut senden» retries only that destination.
   The [server](API.md#offline-original) checks for an existing receipt before it reports a stale match.
   A `stale_match` response restores the editable original and replaces the list of matches, including after deletion of an Übung.
