@@ -1,14 +1,15 @@
 import { test, expect, login, ensureIncidentOpen, OFFLINE_FETCH_FAILURE } from './helpers'
 
 // The workspace's lazy views (src/workspace/lazySurfaces) open OFFLINE: their chunks come out of
-// the service worker's precache, never the network. The Wiedergabe is opened for real after an
-// offline reload; the Durchhören player needs a recording to open, so its chunk and every chunk
-// it imports are checked in the worker's precache (Cache Storage, not the HTTP cache), and the
-// chunk is fetched offline. Chromium only: Playwright drives service workers there alone.
+// the service worker's precache, never the network. The record surfaces, the Hilfe and the
+// Wiedergabe are opened for real after an offline reload; the Durchhören player needs a recording
+// to open, so its chunk and every chunk it imports are checked in the worker's precache (Cache
+// Storage, not the HTTP cache), and the chunk is fetched offline. Chromium only: Playwright drives
+// service workers there alone.
 // The offline Karte's tile failures are expected (smoke.spec · offline journal entries).
 test.use({ expectedClientErrors: [OFFLINE_FETCH_FAILURE] })
 
-test('the Wiedergabe opens offline, and the Durchhören chunk answers from the precache', async ({ page, context, browserName }) => {
+test('the lazy views open offline, and the Durchhören chunk answers from the precache', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'Offline service-worker automation requires Chromium')
   await login(page)
   const config = await page.request.get('/api/config')
@@ -33,7 +34,17 @@ test('the Wiedergabe opens offline, and the Durchhören chunk answers from the p
   await context.setOffline(true)
   try {
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(page.locator('nav.navrail')).toBeVisible()
+    const rail = page.locator('nav.navrail')
+    await expect(rail).toBeVisible()
+    await rail.getByRole('button', { name: 'Checkliste', exact: true }).click()
+    await expect(page.locator('[class*="cl-surface"]')).toBeVisible()
+    for (const name of ['Anwesenheit', 'Material']) {
+      await rail.getByRole('button', { name, exact: true }).click()
+      await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+    }
+    await page.keyboard.press('?')
+    await expect(page.getByRole('dialog', { name: 'Was kann KP Front?' })).toBeVisible()
+    await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Verlauf', exact: true }).click()
     await page.getByRole('button', { name: 'Wiedergabe starten' }).click()
     await expect(page.getByRole('region', { name: 'Verlauf-Wiedergabe' })).toBeVisible()
@@ -51,4 +62,20 @@ test('the Wiedergabe opens offline, and the Durchhören chunk answers from the p
   } finally {
     await context.setOffline(false)
   }
+})
+
+test.describe(() => {
+  // a service worker's requests do not pass page.route
+  test.use({ serviceWorkers: 'block' })
+
+  test('a lazy view whose stylesheet failed once gets its layout after all', async ({ page }) => {
+    let asked = 0
+    await page.route(/assets\/AnwesenheitView-[^/]+\.css/, (route) => (++asked === 1 ? route.abort() : route.continue()))
+    await login(page)
+    await ensureIncidentOpen(page)
+    await expect.poll(() => asked, 'the idle warm-up fails, and the stylesheet asks again').toBe(2)
+    await page.locator('nav.navrail').getByRole('button', { name: 'Anwesenheit', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Anwesenheit', exact: true })).toBeVisible()
+    expect(await page.evaluate(() => [...document.styleSheets].some((s) => s.href?.includes('AnwesenheitView')))).toBe(true)
+  })
 })

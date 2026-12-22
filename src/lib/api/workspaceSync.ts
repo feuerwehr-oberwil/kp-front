@@ -30,6 +30,11 @@ import type { Trupp } from '../../types'
 import { isIncidentClosedRefusal, refusalClosedAt, reportIncidentClosed } from '../incidentClosed'
 import { tabLockAnswers, type TabLockAnswers } from '../tabLock'
 import { isOlderBuildRefusal } from '../olderBuild'
+import {
+  cacheDenied, cacheKey, cacheOwner, denyWorkspaceCache, ownerEpoch, pendingCacheWrites, quotaPrefix,
+} from './workspaceCacheOwner'
+
+export { denyWorkspaceCache, setWorkspaceCacheOwner, unsentWorkspaces } from './workspaceCacheOwner'
 
 // --- Workspace sync: offline cache + debounced save with three-way merge -------------
 // `base` is the last server revision we shared with everyone else — the common ancestor a
@@ -61,14 +66,12 @@ type CacheEntry = {
    *  entries written before 22.10.2026 — read as «unknown», never parked. */
   shape?: 'all' | Slice
 }
-const cacheKey = (id: string) => `kp-front-ws-${id}`
 // A fallback slot, one per (incident, owner). Another user's UNSYNCED work is parked here so the
 // main slot can be reused without destroying it, and so its owner recovers it on their next
 // sign-in (see loadReadableEntry). NEVER read across owners — the key IS the ownership proof.
 const ownerCacheKey = (id: string, owner: string) => `kp-front-ws-${id}::${owner}`
 // One exceptional final draft per incident and author, distinct from the shared main slot and
 // routine owner parking. Another tab may already be editing either while map tiles are evicted.
-const quotaPrefix = '__quota__:'
 const quotaKey = (id: string, owner: string | undefined) => ownerCacheKey(id, quotaPrefix + (owner ?? ''))
 type QuotaDraft = CacheEntry & {
   quotaId: string
@@ -100,38 +103,6 @@ const refusedOwnerPrefix = (key: string, owner: string) => `${key}:owner:${encod
 // sichern»; the record part still goes up as before. Same shape as the refused slot.
 const roleCacheKey = (id: string, owner: string) => `kp-front-ws-${id}::__role__:${owner}`
 
-/** One Einsatz's unsent workspace edits on this device and whose they are. */
-export interface UnsentWorkspace {
-  /** AuthUser.id of the account that made the edits */
-  owner: string
-  incidentId: string
-  /** when the newest edit was made (server-aligned clock); 0 on an entry from before the stamp */
-  editedAt: number
-}
-
-/**
- * Every owner-stamped, unsynced workspace entry this device holds: the main slots (a session that
- * was refused or signed out leaves its work there), owner parking and terminal quota recoveries. For the login
- * screen, which has no engine to ask and must say WHOSE work is waiting (sweep 09.11.2026, UX.2).
- * It reports who and when, never what: the blobs stay under their keys, untouched. The orphan,
- * refused and role slots are not listed (no sign-in sends them). An unreadable store or slot
- * lists nothing — the answer only informs, it never decides anything.
- */
-export async function unsentWorkspaces(): Promise<UnsentWorkspace[]> {
-  const prefix = cacheKey('')
-  const keys = await idbKeys(prefix)
-  if (!keys.ok) return []
-  const found = await Promise.all((keys.value ?? []).map(async (key): Promise<UnsentWorkspace | null> => {
-    const [incidentId, slot] = key.slice(prefix.length).split('::')
-    if (!incidentId || (slot?.startsWith('__') && !slot.startsWith(quotaPrefix))) return null
-    const read = await idbRead<CacheEntry>(key)
-    const entry = read.ok ? read.value : null
-    if (!entry?.dirty || !entry.owner) return null
-    return { owner: entry.owner, incidentId, editedAt: entry.editedAt ?? 0 }
-  }))
-  return found.filter((u) => u !== null)
-}
-
 /** One save the server refused because the Einsatz was closed — the blob as this device had it. */
 export interface RefusedWorkspace {
   /** Older entries carried only refusedAt; new entries have their own immutable storage key. */
@@ -145,40 +116,7 @@ export interface RefusedWorkspace {
   owner?: string
 }
 
-// --- Who may read this device's offline cache ----------------------------------------
-// The cache is the product's core promise, so exactly two things close it, and NEITHER of them
-// is a lost connection: a session a reachable server has explicitly refused (SEC-10 — a revoked
-// or signed-out login must not keep reading the device's copy), and a cache another user filled.
-// Silence — airplane mode, a restarting server — refuses nothing and still reads.
-//
-// Device state, not per-instance: one engine exists per open incident, but the answer is about
-// the browser session. lib/auth is the only writer, because it is the only place that knows.
-let cacheOwner: string | null = null
-let cacheDenied = false
-let ownerEpoch = 0
-// Only engines with an armed disk write register. Start those writes before the incoming
-// engine reads the shared slot to park its predecessor's work (including the last keystroke).
-const pendingCacheWrites = new Set<() => Promise<boolean>>()
-
-/** The signed-in user settled (boot probe, login, logout). A real user id also LIFTS a denial —
- *  the account is back, and the edits it left behind are its own again; `null` only drops
- *  ownership, so a logout keeps the lock it set. */
-export function setWorkspaceCacheOwner(userId: string | null): void {
-  if (userId !== cacheOwner) {
-    for (const flush of pendingCacheWrites) void flush()
-    ownerEpoch++
-  }
-  cacheOwner = userId
-  if (userId) cacheDenied = false
-}
-
-/** A reachable server explicitly refused this session (401 / logout). Cached workspaces stop
- *  being readable at once. Nothing is deleted: unsynced edits stay on the device and are handed
- *  back the moment the same user signs in — writing is never locked, only reading. */
-export function denyWorkspaceCache(): void {
-  cacheDenied = true
-}
-
+// --- Who may read this device's offline cache (the state: ./workspaceCacheOwner) -------
 /** May this session be answered from what the cache holds, as-is? A refusal closes every read.
  *
  *  The two guarantees this balances: offline-first (a device reopened with no reachable server
