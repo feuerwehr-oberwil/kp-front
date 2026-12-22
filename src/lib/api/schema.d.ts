@@ -922,6 +922,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/incidents/{incident_id}/atemschutz-link/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Atemschutz Handover
+         * @description A QR can read or confirm its own handover. A retry returns the original server time.
+         */
+        get: operations["atemschutz_handover_api_incidents__incident_id__atemschutz_link_confirmation_get"];
+        put?: never;
+        /**
+         * Atemschutz Handover
+         * @description A QR can read or confirm its own handover. A retry returns the original server time.
+         */
+        post: operations["atemschutz_handover_api_incidents__incident_id__atemschutz_link_confirmation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/incidents/{incident_id}/einsatz-link": {
         parameters: {
             query?: never;
@@ -4856,6 +4880,15 @@ export interface components {
              * @enum {string}
              */
             reason: "contact" | "pressure" | "notfall";
+        };
+        /** AtemschutzLinkOut */
+        AtemschutzLinkOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** Token */
+            token?: string | null;
+            /** Confirmed At */
+            confirmed_at?: string | null;
         };
         /** Body_capture_report_pdf_api_capture_incidents__incident_id__report_pdf_post */
         Body_capture_report_pdf_api_capture_incidents__incident_id__report_pdf_post: {
@@ -10577,7 +10610,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ViewLinkOut"];
+                    "application/json": components["schemas"]["AtemschutzLinkOut"];
                 };
             };
             /** @description Validation Error */
@@ -10644,6 +10677,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ViewLinkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    atemschutz_handover_api_incidents__incident_id__atemschutz_link_confirmation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string | null;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    atemschutz_handover_api_incidents__incident_id__atemschutz_link_confirmation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string | null;
+                    };
                 };
             };
             /** @description Validation Error */
