@@ -750,13 +750,14 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           )}
           {/* the weather, its room held empty until it answers and after a read that failed (the next
               one follows by itself): «Bereit für Alarme» and the running Einsatz stand after it.
-              Offline the chip lies in that same room, so they stay where they are */}
-          {!phone && (online ? <WeatherBadge weather={liveWeather.data} camera={camera} /> : (
+              Offline the chip lies OVER it, so they stay where they are. ⚠️ The weather stays mounted:
+              it grows into the bar when it mounts (10-journal · tb-chip-in) and would push them */}
+          {!phone && (
             <span className={s.offSlot}>
-              <span className={s.offRoom} inert><WeatherBadge weather={liveWeather.data} camera={camera} /></span>
+              <span className={s.offRoom} inert={!online}><WeatherBadge weather={liveWeather.data} camera={camera} /></span>
               {offlineChip}
             </span>
-          ))}
+          )}
           {/* «Bereit für Alarme» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
               while the alarm polls answer, red when they fail; a phone shows the lamp alone */}
           {(!phone || !onLibrary) && <AlarmReadyPill phone={phone} />}
