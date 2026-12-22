@@ -279,12 +279,35 @@ async def capture_incident_status(inc: Incident = Depends(_reachable_incident)) 
 
 
 _OP_HEADER = Header(default=None, alias="X-Capture-Op", pattern=r"^qr[0-9]{13}-[a-z0-9]{2,5}$")
+_Receipt = Literal["current", "superseded", "missing"]
 
 
 class CaptureWorkspaceOut(WorkspaceOut):
     """Only a poster checking its own operation receives a receipt. No history is exposed."""
 
-    receipt: Literal["current", "superseded", "missing"] | None = None
+    receipt: _Receipt | None = None
+
+
+async def _capture_receipt(db: AsyncSession, inc: Incident, op: str) -> _Receipt:
+    """Check whether another save changed the same person or role after this operation."""
+    # The operation id is indexed per incident. A removal can commit between this
+    # request's workspace read and the receipt lookup. In that case the old base
+    # revision will get a 409 and the phone will read both again.
+    saves = select(IncidentEvent).where(IncidentEvent.incident_id == inc.id, IncidentEvent.op_type == "workspace.save")
+    saved = await db.scalar(saves.where(IncidentEvent.source == "capture", IncidentEvent.client_id == f"capture:{op}"))
+    payload = saved.payload_json if saved else None
+    if not saved or not payload or payload["rev"] > inc.workspace_rev:
+        return "missing"
+    keys = payload["attendanceChanges"]
+    if payload["rev"] != inc.workspace_rev:
+        later = await db.scalars(
+            saves.with_only_columns(IncidentEvent.payload_json).where(IncidentEvent.seq > saved.seq)
+        )
+        for row in later:
+            changes = (row or {}).get("attendanceChanges")
+            if isinstance(changes, list) and any(k in changes for k in keys):
+                return "superseded"
+    return "current"
 
 
 @router.get("/incidents/{incident_id}/workspace", response_model=CaptureWorkspaceOut, response_model_exclude_unset=True)
@@ -293,30 +316,11 @@ async def capture_get_workspace(
     db: AsyncSession = Depends(get_db),
     op: str | None = _OP_HEADER,
 ) -> CaptureWorkspaceOut:
-    result = CaptureWorkspaceOut(workspace=_capture_view(inc.map_workspace_json), workspace_rev=inc.workspace_rev)
+    view = _capture_view(inc.map_workspace_json)
     if op is None:
-        return result
-    # The operation id is indexed per incident. A removal can commit between this
-    # request's workspace read and the receipt lookup. In that case the old base
-    # revision will get a 409 and the phone will read both again.
-    saves = select(IncidentEvent).where(IncidentEvent.incident_id == inc.id, IncidentEvent.op_type == "workspace.save")
-    saved = await db.scalar(saves.where(IncidentEvent.source == "capture", IncidentEvent.client_id == f"capture:{op}"))
-    payload = saved.payload_json if saved else None
-    if not saved or not payload or payload["rev"] > inc.workspace_rev:
-        result.receipt = "missing"
-        return result
-    keys = payload["attendanceChanges"]
-    result.receipt = "current"
-    if payload["rev"] != inc.workspace_rev:
-        later = await db.scalars(
-            saves.with_only_columns(IncidentEvent.payload_json).where(IncidentEvent.seq > saved.seq)
-        )
-        for row in later:
-            changes = (row or {}).get("attendanceChanges")
-            if isinstance(changes, list) and any(k in changes for k in keys):
-                result.receipt = "superseded"
-                break
-    return result
+        return CaptureWorkspaceOut(workspace=view, workspace_rev=inc.workspace_rev)
+    receipt = await _capture_receipt(db, inc, op)
+    return CaptureWorkspaceOut(workspace=view, workspace_rev=inc.workspace_rev, receipt=receipt)
 
 
 @router.put("/incidents/{incident_id}/workspace", response_model=WorkspaceOut)
