@@ -1,0 +1,20 @@
+// Under the accounts of the login screen, in the phone apps only: which station this is, and the
+// way to another one.
+import { stationCopy as C } from '../config/copy/de/station'
+import { fillTemplate } from '../lib/format'
+import { Overlays } from '../lib/ui'
+import { changeStation, stationHost } from './changeStation'
+import s from './station.module.css'
+
+export default function StationLine() {
+  return (
+    <>
+      <p className={s.line}>
+        <span>{fillTemplate(C.current, { host: stationHost() })}</span>
+        <button type="button" className={s.quiet} onClick={() => void changeStation()}>{C.change}</button>
+      </p>
+      {/* the question's host: the login screen has none */}
+      <Overlays />
+    </>
+  )
+}

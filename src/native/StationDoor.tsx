@@ -71,7 +71,7 @@ function StationDoor() {
             <Button size="lg" block onClick={() => setStep({ at: 'doors' })}>{C.back}</Button>
           </form>
         )}
-        {step.at === 'searching' && <p className={s.text} role="status">{C.searching}</p>}
+        {step.at === 'searching' && <p className={s.text} role="status">{step.url === DEMO_STATION ? C.searchingDemo : C.searching}</p>}
         {step.at === 'found' && (
           <div className={s.form}>
             <div className={s.station}>

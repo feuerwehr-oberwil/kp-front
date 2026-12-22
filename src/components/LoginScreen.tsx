@@ -11,11 +11,13 @@ import { isValidPin, PinPad } from './PinPad'
 import { Button } from './Button'
 import { useScreenBack } from '../lib/useScreenBack'
 import { isNativeApp } from '../lib/nativePlatform'
+import { PHONE_APP } from '../lib/appOrigin'
 import { cx } from '../lib/cx'
 import { cacheRoster, readCachedRoster, unsentAccounts, unsentLines, type UnsentAccount } from '../lib/unsentAccounts'
 import s from './LoginScreen.module.css'
 
 const NativeLoginUpdate = lazy(() => import('./NativeLoginUpdate'))
+const StationLine = PHONE_APP ? lazy(() => import('../native/StationLine')) : null
 
 const NEUTRAL_COLOR = '#6c7686' // --ink-faint, for roster tiles without an assigned colour
 
@@ -89,6 +91,7 @@ export function LoginScreen({ onRosterAnswered }: { onRosterAnswered?: () => voi
           : <Roster roster={roster} error={rosterError} onPick={setSelected} onRetry={() => setAttempt((n) => n + 1)} />}
 
         {!selected && <MicrosoftLogin error={msError} />}
+        {!selected && StationLine && <Suspense fallback={null}><StationLine /></Suspense>}
       </div>
     </div>
   )

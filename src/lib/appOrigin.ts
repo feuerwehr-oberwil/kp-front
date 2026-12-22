@@ -3,6 +3,9 @@
 // says which station it talks to.
 let station: string | null = null
 
+/** The web code inside one of the phone apps; a browser build drops everything behind it. */
+export const PHONE_APP = import.meta.env.MODE === 'app' || import.meta.env.MODE === 'android'
+
 export function setAppOrigin(origin: string) { station = origin }
 
 /** For an address somebody else opens: a shared link, a QR code, a file's note of its origin. */

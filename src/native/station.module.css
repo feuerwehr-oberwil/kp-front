@@ -17,6 +17,11 @@
 .station strong { font-size: var(--fs-3); }
 .station span { font: var(--fs-1) var(--mono); color: var(--ink-dim); overflow-wrap: anywhere; }
 
+/* on the login screen, under the accounts */
+.line { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); align-items: center; justify-content: space-between; margin: 0; padding-top: var(--sp-3); border-top: 1px solid var(--glass-edge); font: var(--msg-text); color: var(--ink-dim); }
+.line span { min-width: 0; overflow-wrap: anywhere; }
+.quiet { min-height: 44px; padding: 0 var(--sp-2); margin-right: calc(-1 * var(--sp-2)); border: 0; background: none; color: var(--ink); font: inherit; font-weight: var(--fw-bold); cursor: pointer; }
+
 .scan { position: fixed; inset: 0; display: flex; flex-direction: column; background: #000; }
 .scanHead {
   display: flex; align-items: center; gap: var(--sp-3); background: var(--surface);
