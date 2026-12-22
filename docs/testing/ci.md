@@ -287,7 +287,7 @@ stay CI's.
   nothing turns the guard off.
 - **The look is checked, advisory.** CI's «Visual» job shoots sixteen frozen states and compares them with
   `e2e/visual/baseline/` (`maxDiffPixels: 20`); since 15.11.2026 a difference is a warning with
-  the pictures attached, not a red check. A changed pixel you did not mean is still a regression;
+  the pictures attached, not a red check (an error the app reports in a state is one). A changed pixel you did not mean is still a regression;
   a look you changed on purpose gets new baselines from CI (`just visual-accept <run-id>`) in its
   own commit, saying why – never to turn the check green, never shot on a laptop
   ([`visual-regression.md`](visual-regression.md)).
@@ -320,7 +320,7 @@ The required checks retain their names, so branch protection needs no migration:
 | Frontend (tsc + build) | Requires both static/build checks and the complete coverage run; they start in parallel. |
 | Backend (ruff + alembic + pytest) | Locked Python install, real PostgreSQL, migrations/schema check, four-worker pytest and audits. |
 | Image (hadolint + build + smoke) | Requires the image build and all three isolated browser suites. Builds the real production image once, then drives every e2e spec against it except the journeys and screenshots – among them the white-screen smoke (`e2e/smoke.spec.ts`) and the field scenario of the Übung on 23.09.2026 (`e2e/field-scenario.spec.ts`: a parked vehicle sending GPS, a coupled Leitung, a tapped Trupp, and then three devices on one login). |
-| Visual (screenshots vs baseline) | Loads that run's image into its own stack; unchanged screenshot thresholds. Advisory: a difference warns and uploads the pictures, only a failed stack fails it. |
+| Visual (screenshots vs baseline) | Loads that run's image into its own stack; unchanged screenshot thresholds. Advisory: a difference warns and uploads the pictures; a failed stack or an error the app reports in a state fails it. |
 | Performance (user journeys vs baseline) | Loads that run's image into its own stack; unchanged journeys, calibration, confirmation and budgets. Reports without failing on a Dependabot PR. |
 | Secrets (gitleaks) | Scans the tracked tree. On a pull request it also scans the commits of that pull request, so a secret that one commit adds and a later one removes is found. |
 | Shared files match KP Rück | Compares the shared manifest against the paired/default sibling branch. |
