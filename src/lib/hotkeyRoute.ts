@@ -113,8 +113,11 @@ export function routeHotkey(cmd: HotkeyCommand | null, s: HotkeyState): HotkeyRo
     case 'fit': return claim(onPlan ? { type: 'fitPlan' } : onMap ? { type: 'centerMap' } : { type: 'none' })
     // ⚠️ The keyboard reaches the SAME one timeline the header pair does, and no longer routes
     // by surface: Cmd-Z means «take back the last thing that happened», wherever it happened.
-    case 'undo': return claim({ type: 'undo' })
-    case 'redo': return claim({ type: 'redo' })
+    // Only where the header pair stands: on a read-only screen (Wiedergabe, closed, lost tab lock)
+    // the stacks refuse the step, but the timeline has taken it off by then – and every older step
+    // of that surface was lost with it, for the time after the lock too.
+    case 'undo': return where(!s.readOnly, { type: 'undo' })
+    case 'redo': return where(!s.readOnly, { type: 'redo' })
     // both drawing surfaces duplicate their own single selection; every other surface has
     // nothing Cmd+D could mean (A22 — the key used to resolve and then do nothing on the Plan)
     case 'duplicate': return onMap ? claim({ type: 'duplicateMap' }) : onPlan ? claim({ type: 'duplicatePlan' }) : NONE
