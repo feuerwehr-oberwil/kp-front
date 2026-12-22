@@ -20,7 +20,7 @@ export function markSetupShown() {
 
 /** The native field app keeps one device screen across home and incident menus. */
 export function useOfflinePage() {
-  const [page, setPage] = useState<'setup' | 'details' | 'lab' | 'labAlarm' | null>(() => {
+  const [page, setPage] = useState<'setup' | 'details' | 'lab' | null>(() => {
     try { return localStorage.getItem(setupShownKey) ? null : 'setup' } catch { return null }
   })
   const retryRequested = useRef(false)

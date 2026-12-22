@@ -1,33 +1,27 @@
-// The iOS-Labor's reads of the native side, for components/karte/IosLabScreen (its test covers them).
-import { useCallback, useEffect, useState } from 'react'
-import { iosLab, type AlarmNote, type KeyboardMode } from './iosLab'
+// The iOS-Labor's reads of the native side, for components/karte/IosLabTests (the screen's test covers them).
+import { useEffect, useState } from 'react'
+import { useSteadyFns } from '../useSteadyFns'
+import { iosLab, type LabEvents } from './iosLab'
 
-/** The last three things that happened to a test alarm. Read again while shown: «Stopp» and
- *  «Öffnen» are logged natively, often while the page sleeps. `onLast` gets the newest one. */
-export function useAlarmLog(onLast: (note: AlarmNote) => void): AlarmNote[] {
-  const [notes, setNotes] = useState<AlarmNote[]>([])
+/** Reads now and every two seconds while shown: much of a test happens natively while the page
+ *  sleeps («Stopp» on the lock screen, a share, a walk). `onValue` gets each reading too. */
+export function useLabReading<T>(read: () => Promise<T>, onValue?: (value: T) => void): T | undefined {
+  const [value, setValue] = useState<T>()
+  const steady = useSteadyFns({ read, onValue: onValue ?? (() => {}) })
   useEffect(() => {
-    const read = () => void iosLab.alarmLog().then(({ entries }) => {
-      const recent = entries.slice(-3)
-      setNotes(recent)
-      const last = recent[recent.length - 1]
-      if (last) onLast(last)
-    }, () => {})
-    read()
-    const timer = setInterval(read, 2000)
+    const next = () => void steady.read().then(now => { setValue(now); steady.onValue(now) }, () => {})
+    next()
+    const timer = setInterval(next, 2000)
     return () => clearInterval(timer)
-  }, [onLast])
-  return notes
+  }, [steady])
+  return value
 }
 
-/** The keyboard mode the app runs in, and its setter. `run` catches a refused call. */
-export function useKeyboardMode(run: <T>(call: () => Promise<T>) => Promise<T | undefined>, onMode: (mode: KeyboardMode) => void) {
-  const [mode, setMode] = useState<KeyboardMode>()
-  const set = useCallback((change?: Partial<KeyboardMode>) => void run(() => iosLab.keyboard(change)).then(now => {
-    if (!now) return
-    setMode(now)
-    onMode(now)
-  }), [run, onMode])
-  useEffect(() => set(), [set])
-  return [mode, set] as const
+/** Listens to one of the plugin's events while shown. */
+export function useLabEvent<E extends keyof LabEvents>(event: E, listener: (data: LabEvents[E]) => void): void {
+  const steady = useSteadyFns({ listener })
+  useEffect(() => {
+    const listening = iosLab.addListener(event, data => steady.listener(data))
+    return () => void listening.then(handle => handle.remove())
+  }, [event, steady])
 }

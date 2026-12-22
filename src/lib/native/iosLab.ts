@@ -6,8 +6,20 @@ import type { iosLabCopy } from '../../config/copy/de/iosLab'
 /** What happened to a test alarm, in epoch ms. `ring` is only seen while the app is in front. */
 export type AlarmNote = { kind: 'ring' | 'stop' | 'open'; at: number; due: number; trupp: string }
 export type HapticStyle = keyof typeof iosLabCopy.haptic
-/** `shrinks`: the web view ends at the keyboard. `bar`: the ‹ › bar above the keys. */
-export type KeyboardMode = { shrinks: boolean; bar: boolean }
+/** What brought the app to the front: «Öffnen» on an alarm, the widget, the control. */
+export type LabEntry = { kind: 'open' | 'widget' | 'control'; at: number }
+export type LabPhoto = { picture?: string; lat?: number; lon?: number; accuracy?: number; heading?: number }
+export type LabShared = { name: string; bytes: number; at: number; picture?: string }
+/** A walk with the position on. `locked` counts the points that came while the iPhone was locked. */
+export type LabWalk = { running: boolean; denied: boolean; points: number; locked: number; meters: number; seconds: number; gap: number; accuracy: number }
+export type LabEvents = {
+  /** also when it started the app */
+  opened: LabEntry
+  /** the dictation so far */
+  heard: { text: string; problem: string }
+  /** who is connected; `ms` = there and back, after a ping */
+  nearby: { peers: string[]; ms?: number }
+}
 
 export const iosLab = registerPlugin<{
   alarm(o: { seconds: number; title: string; trupp: string }): Promise<{ due: number }>
@@ -15,11 +27,16 @@ export const iosLab = registerPlugin<{
   cancelAlarms(): Promise<void>
   activity(o: { action: 'start'; seconds: number; trupp: string; incident: string; others: number } | { action: 'contact' | 'end' }): Promise<void>
   haptic(o: { style: HapticStyle }): Promise<void>
-  /** Reads the mode, and changes what the call names. */
-  keyboard(o?: Partial<KeyboardMode>): Promise<KeyboardMode>
   face(o: { reason: string }): Promise<{ ok: boolean; ms: number }>
-  /** «Öffnen» on an alarm, also when it started the app. */
-  addListener(event: 'opened', listener: (note: AlarmNote) => void): Promise<PluginListenerHandle>
+  camera(): Promise<LabPhoto>
+  scan(): Promise<{ pages: number; bytes: number; picture?: string }>
+  dictate(o: { action: 'start'; words: readonly string[] }): Promise<{ locale: string; onDevice: boolean }>
+  dictate(o: { action: 'stop' }): Promise<void>
+  /** What the share extension left, newest first. */
+  inbox(o?: { clear: true }): Promise<{ entries: LabShared[] }>
+  track(o: { action: 'start' | 'stop' | 'read' }): Promise<LabWalk>
+  nearby(o: { action: 'start' | 'ping' | 'stop' }): Promise<{ name: string }>
+  addListener<E extends keyof LabEvents>(event: E, listener: (data: LabEvents[E]) => void): Promise<PluginListenerHandle>
 }>('IosLab')
 
 export type LabTest = keyof typeof iosLabCopy.tests
