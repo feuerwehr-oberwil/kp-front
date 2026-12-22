@@ -5,10 +5,19 @@ import CaptureApp from './CaptureApp'
 import type { Workspace } from '../lib/incidents'
 import * as printRelay from '../lib/printRelay'
 import { captureApi } from '../lib/captureClient'
-import { downloadDirectReportPdf } from '../lib/reportPdfDirect'
+import { loadDraft } from '../lib/captureDraft'
 import { appConfig } from '../config/appConfig'
 
-vi.mock('../lib/reportPdfDirect', () => ({ downloadDirectReportPdf: vi.fn(async () => {}) }))
+/** the PDF module, still loading until `ready()` */
+const pdf = vi.hoisted(() => {
+  let ready = () => {}
+  const loading = new Promise<void>((done) => { ready = done })
+  return { loading, ready, download: vi.fn(async () => {}) }
+})
+vi.mock('../lib/reportPdfDirect', async () => {
+  await pdf.loading
+  return { downloadDirectReportPdf: pdf.download }
+})
 
 // The empty crew poster (owner's mock pick kpf-04 C, 13.12.2026): it says that the list re-reads
 // by itself, when it last read, and offers the same read by hand.
@@ -291,19 +300,22 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     fireEvent.click(await screen.findByText(A.ortStation))
     await waitFor(() => expect(workspace.attendance).toHaveProperty('p1'))
     await screen.findByText(C.retry)
-    // the PDF carries the text that stands in the field
+    // the PDF carries the text that stood in the field at the tap, saved meanwhile or not
+    vi.spyOn(captureApi, 'journal').mockResolvedValue({ entries: [], latest_seq: 0 })
     fireEvent.click(screen.getByText(C.abschlussHead))
     fireEvent.click(screen.getByRole('button', { name: C.rapportPdf }))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: C.rapportPdf }))
-    await waitFor(() => expect(downloadDirectReportPdf).toHaveBeenCalledWith(
-      expect.objectContaining({ draft: expect.objectContaining({ meta: expect.objectContaining({ summary: 'Keller ausgepumpt' }) }) }),
-    ))
     fireEvent.click(screen.getByText(C.retry))
     await waitFor(() => expect(workspace.reportMeta).toMatchObject({ summary: 'Keller ausgepumpt' }))
     await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
+    expect(sessionStorage).toHaveLength(0) // no draft left to come back over a later edit
+    pdf.ready()
+    await waitFor(() => expect(pdf.download).toHaveBeenCalledWith(
+      expect.objectContaining({ draft: expect.objectContaining({ meta: expect.objectContaining({ summary: 'Keller ausgepumpt' }) }) }),
+    ))
   })
 
-  /** «Angaben» open, a way to type into its fields, and one save whose read hangs until `answer()` */
+  /** «Angaben» open: `type` leaves a text in a field, `during` runs steps while an earlier save hangs */
   const openAngaben = async () => {
     render(<CaptureApp />)
     fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
@@ -313,7 +325,6 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
       fireEvent.change(field, { target: { value } })
       fireEvent.blur(field)
     }
-    /** the first step's read hangs until the later steps are in */
     const during = async (first: () => void, ...later: (() => void)[]) => {
       const read = vi.mocked(captureApi.workspace).getMockImplementation()
       if (!read) throw new Error('missing read stub')
@@ -333,19 +344,31 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     return { type, during }
   }
 
-  it('the newest Kurzbericht stays, typed while the retry runs or waiting behind another field', async () => {
+  it('a Kurzbericht typed while the retry of the old one runs is the one that stays', async () => {
     const { type, during } = await openAngaben()
-    for (const [order, text] of [['retry first', 'Keller leer'], ['typed first', 'Keller ausgepumpt']]) {
-      vi.mocked(captureApi.workspace).mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      type(C.kurzberichtHead, `${text}, alt`)
-      const retry = await screen.findByText(C.retry)
-      const tap = () => { fireEvent.click(retry) }
-      const newer = () => { type(C.kurzberichtHead, text) }
-      if (order === 'retry first') await during(tap, newer)
-      else await during(() => { type(C.kontaktpersonTelefon, '061 000 00 00') }, newer, tap)
-      expect(workspace.reportMeta).toMatchObject({ summary: text })
-      expect(screen.queryByText(C.retry)).toBeNull()
-    }
+    vi.mocked(captureApi.workspace).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    type(C.kurzberichtHead, 'Keller voll')
+    const retry = await screen.findByText<HTMLButtonElement>(C.retry)
+    await during(
+      () => { fireEvent.click(retry) },
+      () => { expect(retry.disabled).toBe(true) }, // one attempt at a time
+      () => { type(C.kurzberichtHead, 'Keller ausgepumpt') },
+    )
+    expect(workspace.reportMeta).toMatchObject({ summary: 'Keller ausgepumpt' })
+    expect(screen.queryByText(C.retry)).toBeNull()
+  })
+
+  it('a retry leaves the draft of a text that is still being typed', async () => {
+    const { type, during } = await openAngaben()
+    vi.mocked(captureApi.workspace).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    type(C.kurzberichtHead, 'Keller voll')
+    const retry = await screen.findByText(C.retry)
+    await during(
+      () => { fireEvent.click(retry) },
+      () => { fireEvent.change(screen.getByLabelText(C.kurzberichtHead), { target: { value: 'Keller ausgepumpt' } }) },
+    )
+    expect(workspace.reportMeta).toMatchObject({ summary: 'Keller voll' })
+    expect(loadDraft(sessionStorage, 'i1', 'summary')).toBe('Keller ausgepumpt')
   })
 
   it('a Kurzbericht emptied while another field is being saved is emptied on the server too', async () => {

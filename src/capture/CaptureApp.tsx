@@ -37,7 +37,7 @@ import {
 } from '../lib/captureClient'
 import { withTimeout } from '../lib/withTimeout'
 import {
-  makeDebouncedFlush, serverSkewMinutes, type DebouncedFlush,
+  clearDraft, loadDraft, makeDebouncedFlush, serverSkewMinutes, type DebouncedFlush,
 } from '../lib/captureDraft'
 import { PersonenSection } from './PersonenSection'
 import { useKeyboardInset } from '../lib/useKeyboardInset'
@@ -409,7 +409,12 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       if (!Object.keys(sent).length) return true
       const ok = await flushMeta(sent, (e) => setTextFailed(failureReason(e)))
       if (!ok) return false
-      for (const field of TEXT_FIELDS) if (field in sent && typed.current[field] === sent[field]) delete typed.current[field]
+      for (const field of TEXT_FIELDS) {
+        if (!(field in sent) || typed.current[field] !== sent[field]) continue
+        delete typed.current[field]
+        // …unless a newer text is being typed: that draft is its only copy
+        if (loadDraft(sessionStorage, incident.id, field)?.trim() === (sent[field] ?? '')) clearDraft(sessionStorage, incident.id, field)
+      }
       setTextFailed(null)
       return true
     })
@@ -578,6 +583,8 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
    *  printer so both put the identical document on paper. No Kroki, no plans: this page draws
    *  neither, and the full rapport comes off the KP tablet. */
   const captureReportArgs = async () => {
+    // as it stands at the tap: a text saved while this waits is in neither of the two any more
+    const meta = { ...rm, ...typed.current, alarmiertAt: rm?.alarmiertAt ?? incident.started_at }
     const { defaultReportOptions } = await import('../lib/report')
     let events: import('../types').TimelineEvent[] = []
     // newest first, as the Rapport's own Verlauf hands it over – the report reads the Pendenzen
@@ -586,7 +593,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
     return {
       incident,
       draft: {
-        meta: { ...rm, ...typed.current, alarmiertAt: rm?.alarmiertAt ?? incident.started_at },
+        meta,
         generatedAt: new Date().toISOString(),
         proof: { intact: null, checkedAt: new Date().toISOString(), offline: true },
         options: { ...defaultReportOptions, kroki: false, annotatedPlans: false, allPlans: false, atemschutz: false, auswertung: false },
@@ -599,10 +606,10 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
     if (pdfBusy) return
     setPdfBusy(true)
     try {
+      const args = await captureReportArgs() // first: it takes the text at the tap
       const { downloadDirectReportPdf } = await import('../lib/reportPdfDirect')
       // the render fetch lives in reportPdfDirect — race it so a stall clears pdfBusy
       // into the toast instead of freezing the button (server render may take a while: 30s)
-      const args = await captureReportArgs()
       await withTimeout(downloadDirectReportPdf({
         ...args,
         // no kiosk cookie on this surface — the poster token authenticates the composer
@@ -651,8 +658,9 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
     if (printBusy) return
     setPrintBusy(true)
     try {
+      const args = await captureReportArgs() // first: it takes the text at the tap
       const { readyDirectReportPayload } = await import('../lib/reportPdfDirect')
-      const payload = await readyDirectReportPayload(await captureReportArgs())
+      const payload = await readyDirectReportPayload(args)
       const t = capturePrintTransport(token)
       // stalled enqueue must clear printBusy into the failed-toast, never freeze the button
       const jobId = await withTimeout(enqueuePrint(t, incident.id, payload), 15_000)
@@ -774,7 +782,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
         <div className="form-warn cv-error" role="alert">
           <Icon id="warn" />
           <span className="form-warn-text">{saveError === 'offline' ? C.saveFailedOffline : C.saveFailed}</span>
-          <button type="button" className="form-warn-act" disabled={busy} onClick={() => {
+          <button type="button" className="form-warn-act" disabled={busy || (!failed && metaWrites > 0)} onClick={() => {
             if (failed) void run(failed.action, failed)
             else void sendTyped()
           }}>{C.retry}</button>
