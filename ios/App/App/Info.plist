@@ -28,6 +28,12 @@
 	<string>Mit dem Mikrofon nimmst du Sprachnotizen auf.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Dein Standort wird auf der Karte angezeigt.</string>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Der Alarm klingelt, wenn der Kontakt zu einem Trupp überfällig ist – auch bei stummem iPhone.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Mit Face ID entsperrst du die App ohne PIN.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

@@ -4,12 +4,22 @@ import CryptoKit
 import Network
 import UIKit
 import UniformTypeIdentifiers
+import WebKit
 
 class PlanBridgeController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(PlanFolder())
         bridge?.registerPluginInstance(AreaNetwork())
+        #if DEBUG
+        bridge?.registerPluginInstance(IosLab())
+        #endif
     }
+
+    #if DEBUG
+    override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
+        LabWebView(frame: frame, configuration: configuration)
+    }
+    #endif
 }
 
 @objc(PlanFolder)
