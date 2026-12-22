@@ -101,9 +101,12 @@ export function useObjectVisits(objectId: string | null, enabled: boolean): Visi
     : visits && visits.id === visitObjectId ? visits.state : { state: 'loading', list: [] }
 }
 
+/** How long «In der Nähe» stands empty for the hydrants before it shows the objects alone. */
+const HYDRANTS_HOLD_MS = 5000
+
 /** The deployment's hydrant layer and its points, fetched once when first needed: for «In der
  *  Nähe» (`selected`), and for the mouse over the map's hydrants while their layer is on.
- *  `pending`: wanted, not answered yet (a failed answer is one). */
+ *  `pending`: wanted, not answered yet (a failed answer is one, and so is a stalled one). */
 export function useHydrants(layers: readonly LayerDef[], selected: boolean) {
   const hydrantLayer = useMemo(() => layers.find(isHydrantLayer), [layers])
   const [hydrants, setHydrants] = useState<NamedPoint[]>([])
@@ -112,12 +115,13 @@ export function useHydrants(layers: readonly LayerDef[], selected: boolean) {
   useEffect(() => {
     if (!wantHydrants || !hydrantLayer?.geojson || hydrants.length) return
     let alive = true
+    const stalled = setTimeout(() => setAnswered(true), HYDRANTS_HOLD_MS)
     fetch(hydrantLayer.geojson, { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : null))
       .then((fc) => { if (alive) setHydrants(pointsFromGeoJson(fc, 'h')) })
       .catch(() => {})
       .finally(() => { if (alive) setAnswered(true) })
-    return () => { alive = false }
+    return () => { alive = false; clearTimeout(stalled) }
   }, [wantHydrants, hydrantLayer, hydrants.length])
   return { hydrantLayer, hydrants, pending: wantHydrants && !answered && !hydrants.length }
 }

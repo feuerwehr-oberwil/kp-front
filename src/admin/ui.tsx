@@ -951,6 +951,8 @@ export interface SecretApi {
   disable: () => Promise<void>
 }
 
+/** The longest a page waits for its cards' first reads (ReadTogether). */
+const FIRST_READS_MAX_MS = 5000
 const FirstRead = createContext<(read: Promise<unknown>) => void>(() => {})
 
 /** Registers a card's first read with the page around it; outside a `ReadTogether` it does nothing. */
@@ -960,8 +962,9 @@ export const useFirstRead = () => useContext(FirstRead)
  * For a page of independent cards that each read their own data and cannot say beforehand how
  * tall they will be. Shown as each answer landed, a card that filled up pushed every card under
  * it – and the button in it – down the page. Here the cards mount at once (so all reads run in
- * parallel) and stand together once each one's FIRST read has answered or failed; until then the
- * page is one loading line. A later reload never hides them again.
+ * parallel) and stand together once each one's FIRST read has answered or failed – at most
+ * `FIRST_READS_MAX_MS`, one stalled read must not keep the others' cards away; until then the page
+ * is one loading line. A later reload never hides them again.
  *
  * Each card hands its read to `useFirstRead()` in the effect that starts it:
  * `useEffect(() => { firstRead(load()) }, [firstRead, load])`.
@@ -973,8 +976,10 @@ export function ReadTogether({ children }: { children: ReactNode }) {
   // the cards' effects run before this one, so every first read is on the list by now
   useEffect(() => {
     let alive = true
-    void Promise.allSettled(reads.current).then(() => { if (alive) setReady(true) })
-    return () => { alive = false }
+    const show = () => { if (alive) setReady(true) }
+    void Promise.allSettled(reads.current).then(show)
+    const capped = setTimeout(show, FIRST_READS_MAX_MS)
+    return () => { alive = false; clearTimeout(capped) }
   }, [])
   return (
     <FirstRead value={firstRead}>

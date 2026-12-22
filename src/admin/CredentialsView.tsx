@@ -299,8 +299,12 @@ function CredentialCards() {
 
   const reload = useCallback(async () => {
     try {
-      setCreds(await apiGet<CredentialState[]>('/api/integrations/credentials'))
-      setAudit(await apiGet<AuditEntry[]>('/api/integrations/credentials-audit?limit=20'))
+      const [held, changes] = await Promise.all([
+        apiGet<CredentialState[]>('/api/integrations/credentials'),
+        apiGet<AuditEntry[]>('/api/integrations/credentials-audit?limit=20'),
+      ])
+      setCreds(held)
+      setAudit(changes)
       setFailed(false)
     } catch {
       setFailed(true)
