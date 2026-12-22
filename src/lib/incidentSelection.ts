@@ -4,13 +4,6 @@ import { archiveIncident, getIncident, type IncidentMeta } from './api/incidents
 import { clearIncidentMedia } from './mediaQueue'
 import { WorkspaceSync, type WorkspaceSyncOptions } from './api/workspaceSync'
 
-/** The open Einsatz's facts after `updated` came back from a save: only the save of the Einsatz
- *  that is STILL open may replace them. An answer can land after a switch – the «Rückgängig» toast
- *  of an alarm update outlives it, a slow save too – and the facts of another Einsatz in this one's
- *  view sent its polls, media and Abschluss to that other Einsatz. */
-export const metaAfterSave = (open: IncidentMeta | null, updated: IncidentMeta): IncidentMeta | null =>
-  open?.id === updated.id ? updated : open
-
 export class IncidentSelection {
   current: WorkspaceSync | null = null
   generation = 0
