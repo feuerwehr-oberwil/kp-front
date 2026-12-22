@@ -191,8 +191,6 @@ describe('LoginScreen — «Mit Microsoft anmelden»', () => {
   })
 })
 
-// Sweep 09.11.2026, UX.2 (owner pick «5B»): unsent work of an account waits on this device, and
-// the gate says whose — with the one tap that brings that person to their PIN pad.
 describe('LoginScreen — the demo\'s «Deutsch | Français»', () => {
   const picker = () => screen.queryByRole('group', { name: 'Sprache der Demo' })
 
@@ -214,6 +212,8 @@ describe('LoginScreen — the demo\'s «Deutsch | Français»', () => {
   })
 })
 
+// Sweep 09.11.2026, UX.2 (owner pick «5B»): unsent work of an account waits on this device, and
+// the gate says whose — with the one tap that brings that person to their PIN pad.
 describe('LoginScreen — «Nicht synchronisierte Änderungen von …»', () => {
   const person = (id: string, display_name: string) => ({ id, display_name, color: null, role: 'editor' as const })
   const banner = () => document.querySelector('[role="status"].form-warn')
