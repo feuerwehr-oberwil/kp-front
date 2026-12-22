@@ -124,6 +124,8 @@ export const adminCopy = {
     },
     common: {
       configLoading: 'Konfiguration wird geladen …',
+      loadFailed: 'Konnte nicht geladen werden',
+      retry: 'Erneut versuchen',
       // Relative Zeitangaben für die ganze Verwaltung (ui · fmtRelTime): «Daten» schreibt damit
       // den Stand eines Datensatzes, «System & Wartung» den letzten geglückten Abruf einer
       // Verbindung. Einheiten überall gleich abgekürzt: min · h – «Min.» und «Std.» daneben

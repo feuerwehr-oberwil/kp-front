@@ -542,6 +542,25 @@ export function EmptyState({ message, hint, action, tone, loading = false }: {
   )
 }
 
+/** A card whose data is not there: still being read, or the read failed – then it says so and
+ *  offers the read again, and the cards around it stay. Never «nicht gesetzt»: that is an answer. */
+export function NotLoaded({ failed, message, onRetry }: { failed: boolean; message?: string; onRetry: () => Promise<void> }) {
+  const C = appConfig.copy.admin.common
+  if (!failed) return <EmptyState loading message={C.configLoading} />
+  return <EmptyState tone="err" message={message ?? C.loadFailed} action={<RetryButton onRetry={onRetry} />} />
+}
+
+/** «Erneut versuchen» for a failed read; waits on its own press. */
+export function RetryButton({ onRetry }: { onRetry: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <button type="button" className="btn adm-int-btn" disabled={busy} aria-busy={busy || undefined}
+      onClick={() => { setBusy(true); void onRetry().finally(() => setBusy(false)) }}>
+      {busy && <ShellLoader />}{appConfig.copy.admin.common.retry}
+    </button>
+  )
+}
+
 /**
  * A tinted inline panel that names a CONSEQUENCE and puts the fix right next to it.
  *
@@ -940,8 +959,12 @@ export function NameCombo({ value, onChange, options, placeholder, ariaLabel }: 
 export interface SecretState { configured: boolean; token?: string | null }
 
 export interface SecretApi {
-  /** null while the first read is in flight — the card renders nothing until then */
+  /** null until the server has answered; `failed` says whether it is still being asked */
   state: SecretState | null
+  /** the last read did not get through: whether there is a secret is UNKNOWN. A card must not say
+   *  «off» then, nor offer to enable it – that mints a new key over one that may be in use. */
+  failed: boolean
+  reload: () => Promise<void>
   busy: boolean
   result: { tone: 'ok' | 'err'; text: string } | null
   clearResult: () => void
@@ -977,17 +1000,17 @@ export function ReadTogether({ children }: { children: ReactNode }) {
  * `DELETE <basePath>`. `said` is the caller's own copy: a rotated poster and a rotated export
  * token are not the same sentence, so nothing here holds a string.
  *
- * A failed READ reports «not configured» rather than an error: that is what the surface does
- * with a missing secret anyway, and an admin card showing «fehlgeschlagen» for a secret nobody
- * has set yet reads as a broken deployment.
+ * A secret nobody has set yet is an ANSWER (`configured: false`, 200). A failed read is none, and
+ * is kept apart (`failed`): until 22.12.2026 it read as «not configured» and offered «Aktivieren».
  */
 export function useSecret(basePath: string, said: { rotated: string; disabled: string; failed: string }): SecretApi {
   const [state, setState] = useState<SecretState | null>(null)
+  const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
 
   const reload = useCallback(async () => {
-    try { setState(await apiGet<SecretState>(basePath)) } catch { setState({ configured: false }) }
+    try { setState(await apiGet<SecretState>(basePath)); setFailed(false) } catch { setFailed(true) }
   }, [basePath])
   const firstRead = useFirstRead()
   useEffect(() => { firstRead(reload()) }, [firstRead, reload])
@@ -1010,7 +1033,7 @@ export function useSecret(basePath: string, said: { rotated: string; disabled: s
   }
 
   return {
-    state, busy, result,
+    state, failed, reload, busy, result,
     clearResult: () => setResult(null),
     report: (tone, text) => setResult({ tone, text }),
     rotate,
