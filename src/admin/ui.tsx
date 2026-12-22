@@ -951,6 +951,39 @@ export interface SecretApi {
   disable: () => Promise<void>
 }
 
+const FirstRead = createContext<(read: Promise<unknown>) => void>(() => {})
+
+/** Registers a card's first read with the page around it; outside a `ReadTogether` it does nothing. */
+export const useFirstRead = () => useContext(FirstRead)
+
+/**
+ * For a page of independent cards that each read their own data and cannot say beforehand how
+ * tall they will be. Shown as each answer landed, a card that filled up pushed every card under
+ * it – and the button in it – down the page. Here the cards mount at once (so all reads run in
+ * parallel) and stand together once each one's FIRST read has answered or failed; until then the
+ * page is one loading line. A later reload never hides them again.
+ *
+ * Each card hands its read to `useFirstRead()` in the effect that starts it:
+ * `useEffect(() => { firstRead(load()) }, [firstRead, load])`.
+ */
+export function ReadTogether({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false)
+  const reads = useRef<Promise<unknown>[]>([])
+  const firstRead = useCallback((read: Promise<unknown>) => { reads.current.push(read) }, [])
+  // the cards' effects run before this one, so every first read is on the list by now
+  useEffect(() => {
+    let alive = true
+    void Promise.allSettled(reads.current).then(() => { if (alive) setReady(true) })
+    return () => { alive = false }
+  }, [])
+  return (
+    <FirstRead value={firstRead}>
+      {!ready && <Card><EmptyState loading message={appConfig.copy.admin.common.configLoading} /></Card>}
+      <div className="adm-editor" hidden={!ready}>{children}</div>
+    </FirstRead>
+  )
+}
+
 /**
  * The get / rotate / disable trio behind a secret-token card.
  *
@@ -970,7 +1003,8 @@ export function useSecret(basePath: string, said: { rotated: string; disabled: s
   const reload = useCallback(async () => {
     try { setState(await apiGet<SecretState>(basePath)) } catch { setState({ configured: false }) }
   }, [basePath])
-  useEffect(() => { void reload() }, [reload])
+  const firstRead = useFirstRead()
+  useEffect(() => { firstRead(reload()) }, [firstRead, reload])
 
   const rotate = async () => {
     setBusy(true)

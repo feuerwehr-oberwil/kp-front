@@ -639,7 +639,6 @@ export const adminCopy = {
     autosave: {
       retry: 'Erneut versuchen',
       saving: 'Wird gespeichert …',
-      pending: 'Änderungen werden gespeichert …',
       saved: 'Gespeichert',
       sessionExpired: 'Sitzung abgelaufen – bitte neu anmelden.',
       saveFailed: 'Speichern fehlgeschlagen',

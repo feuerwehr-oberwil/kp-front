@@ -35,8 +35,8 @@ import { Fragment, useCallback, useEffect, useState } from 'react'
 import { apiDelete, apiGet, apiPut } from '../lib/api'
 import { appConfig } from './adminAppConfig'
 import {
-  Card, ConfirmButton, CopyChip, EmptyState, ResultChip, SettingRow, SettingsGroup, SettingsNote,
-  SettingsSheet, StatusBadge, fmtDateTime, useSecret,
+  Card, ConfirmButton, CopyChip, EmptyState, ReadTogether, ResultChip, SettingRow, SettingsGroup, SettingsNote,
+  SettingsSheet, StatusBadge, fmtDateTime, useFirstRead, useSecret,
 } from './ui'
 import './credentials.css'
 import { apiErrorText } from './apiErrors'
@@ -288,8 +288,12 @@ function IncidentLinkKey() {
 }
 
 export function CredentialsView() {
+  return <ReadTogether><CredentialCards /></ReadTogether>
+}
+
+function CredentialCards() {
   const C = appConfig.copy.admin.zugaenge
-  const [creds, setCreds] = useState<CredentialState[] | null>(null)
+  const [creds, setCreds] = useState<CredentialState[]>([])
   const [audit, setAudit] = useState<AuditEntry[]>([])
   const [failed, setFailed] = useState(false)
 
@@ -302,10 +306,10 @@ export function CredentialsView() {
       setFailed(true)
     }
   }, [])
-  useEffect(() => { void reload() }, [reload])
+  const firstRead = useFirstRead()
+  useEffect(() => { firstRead(reload()) }, [firstRead, reload])
 
   if (failed) return <EmptyState message={C.loadFailed} tone="err" />
-  if (creds === null) return null
 
   return (
     <>

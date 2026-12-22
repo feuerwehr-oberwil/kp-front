@@ -563,7 +563,6 @@ export const adminCopy: Localizable<AdminCopy> = {
     autosave: {
       retry: 'Réessayer',
       saving: 'Enregistrement…',
-      pending: 'Enregistrement des modifications…',
       saved: 'Enregistré',
       sessionExpired: 'Session expirée – veuillez vous reconnecter.',
       saveFailed: 'Échec de l’enregistrement',
