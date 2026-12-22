@@ -1,6 +1,7 @@
-// German copy · the «Funktionen & Hilfe» overlay.
-// One slice of the canonical `de` catalogue, assembled in ../de.ts — read the rules at the
-// top of that file before adding or renaming a key here.
+// German copy · the text of the «Funktionen & Hilfe» overlay.
+// ⚠️ Not in `Copy`: a part of its own (../help.ts), loaded with the overlay, so its ~20 KB (gzipped)
+// are not in front of the first paint. What a menu or /admin shows without opening it (`help.menu`,
+// `help.videos`, `help.introFallback`) is in ./shell.ts. The rules of ../de.ts apply here too.
 
 // Help overlay content model (authored as data so it bundles offline, no markdown dep).
 // Inline markup in `lead`/`sub`/list items: **bold** for emphasis, [[Key]] for keyboard chips.
@@ -18,8 +19,7 @@ export type HelpBlock =
 export interface HelpSection { id: string; title: string; icon: string; blocks: HelpBlock[]; only?: HelpOnly }
 
 export const helpCopy = {
-  help: {
-    menu: 'Funktionen & Hilfe',
+  helpText: {
     title: 'Was kann KP Front?',
     contents: 'Inhalt',
     close: 'Schliessen',
@@ -28,8 +28,6 @@ export const helpCopy = {
     // table of contents, so filtering the sections is the whole search there).
     search: 'Hilfe durchsuchen …',
     searchHint: 'Anderes Stichwort versuchen – gesucht wird in Überschriften und Text.',
-    // Fallback intro when the station has not configured a helpIntro of its own.
-    introFallback: 'KP Front ist die digitale Lage- und Einsatzführung deiner Feuerwehr: taktische Karte, Objektpläne, Atemschutzüberwachung und ein gemeinsames Verlaufsprotokoll – alles live auf mehreren Geräten gleichzeitig.',
     // Content of the help sections. Inline markup: **bold** for emphasis, [[Taste]] for
     // keyboard chips. blocks: lead/sub/list/note are rendered in HelpOverlay.
     sections: [
@@ -607,9 +605,7 @@ export const helpCopy = {
     ] as HelpSection[],
     // «Lernen» (lib/lernen, 04.12.2026): the line under a section's title that opens its clip on
     // the Lern-Clips site – «Video: Trupp anmelden · 1:33 ↗». `clip` leads it; the title (German,
-    // the site's own) and the length follow. And the menu row under «Funktionen & Hilfe» that opens
-    // the site. Other languages say the video is German.
+    // the site's own) and the length follow. Other languages say the video is German.
     clip: 'Video:',
-    videos: 'Videoanleitungen',
   },
 } as const

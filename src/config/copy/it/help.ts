@@ -1,15 +1,14 @@
 // Italian copy · the «Funktionen & Hilfe» overlay.
-// One slice of the `it` overlay, assembled in ../it.ts; the German base is ../de/help.ts.
+// The `it` overlay of the help part (../help.ts); the German base is ../de/help.ts.
 
-import type { Copy, Localizable } from '../index'
+import type { HelpCopy } from '../help'
+import type { Localizable } from '../index'
 
-export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
-  help: {
-    menu: 'Funzioni e aiuto',
+export const helpCopy: Localizable<HelpCopy> = {
+  helpText: {
     title: 'Cosa può fare KP Front?',
     contents: 'Indice',
     close: 'Chiudi',
-    introFallback: 'KP Front è la conduzione digitale della situazione e dell’intervento dei tuoi pompieri: carta della situazione tattica, piani degli oggetti, sorveglianza dell’autoprotezione e un diario condiviso – tutto in tempo reale su più dispositivi contemporaneamente.',
     sections: [
       {
         id: 'ueberblick', title: 'Panoramica', icon: 'info',
@@ -565,6 +564,5 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
     search: 'Cerca nella guida …',
     searchHint: 'Prova un\'altra parola chiave – la ricerca copre titoli e testo.',
     clip: 'Video (in tedesco):',
-    videos: 'Video tutorial (in tedesco)',
   },
 }

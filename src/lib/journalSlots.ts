@@ -29,7 +29,7 @@ export interface UnsentJournal {
 /**
  * Every device LOGIN's outbox that still holds rows, read straight off the persisted slots — for
  * the login screen, which must say whose work is waiting on this device (sweep 09.11.2026, UX.2;
- * the workspace half is `workspaceSync · unsentWorkspaces`). Who and when, never the rows. A link
+ * the workspace half is `workspaceCacheOwner · unsentWorkspaces`). Who and when, never the rows. A link
  * page's slot and the shared pre-owner slot name no account and are not listed; rejected and
  * refused rows are not either (no sign-in sends them). An unreadable store lists nothing.
  */

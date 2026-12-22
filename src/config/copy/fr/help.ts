@@ -1,15 +1,14 @@
 // French copy · the «Funktionen & Hilfe» overlay.
-// One slice of the `fr` overlay, assembled in ../fr.ts; the German base is ../de/help.ts.
+// The `fr` overlay of the help part (../help.ts); the German base is ../de/help.ts.
 
-import type { Copy, Localizable } from '../index'
+import type { HelpCopy } from '../help'
+import type { Localizable } from '../index'
 
-export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
-  help: {
-    menu: 'Fonctions et aide',
+export const helpCopy: Localizable<HelpCopy> = {
+  helpText: {
     title: 'Que fait PC Front ?',
     contents: 'Sommaire',
     close: 'Fermer',
-    introFallback: 'PC Front est la conduite d’intervention numérique de votre corps de sapeurs-pompiers : carte de situation tactique, plans d’objet, surveillance de la protection respiratoire et un journal partagé – le tout en direct sur plusieurs appareils à la fois.',
     sections: [
       {
         id: 'ueberblick', title: 'Aperçu', icon: 'info',
@@ -565,6 +564,5 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
     search: 'Rechercher dans l\'aide …',
     searchHint: 'Essaie un autre mot-clé – la recherche porte sur les titres et le texte.',
     clip: 'Vidéo (en allemand) :',
-    videos: 'Tutoriels vidéo (en allemand)',
   },
 }

@@ -12,7 +12,7 @@ vi.mock('./api', async () => {
 })
 vi.mock('./idb', () => ({ idbGet: vi.fn().mockResolvedValue(null), idbSet: vi.fn(), idbDel: vi.fn() }))
 vi.mock('./authMediaCache', () => ({ syncMediaCacheAuth: vi.fn() }))
-vi.mock('./api/workspaceSync', () => ({ denyWorkspaceCache: vi.fn(), setWorkspaceCacheOwner: vi.fn() }))
+vi.mock('./api/workspaceCacheOwner', () => ({ denyWorkspaceCache: vi.fn(), setWorkspaceCacheOwner: vi.fn() }))
 const { forgetPushRegistration } = vi.hoisted(() => ({ forgetPushRegistration: vi.fn() }))
 vi.mock('./push', () => ({ forgetPushRegistration }))
 
