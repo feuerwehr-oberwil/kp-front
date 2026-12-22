@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { LngLat } from '../types'
-import { cellOf, loadCell, ringsAround, useHouses } from './karte/outlines'
-import { ringAt } from './karte/places'
+import { buildingAt, cellOf, loadCell, useHouses, type Outlines } from './karte/outlines'
 
-/** The intake flag uses the Karte's building-tap rule. Only its resting cell needs OSM outlines. */
-export function usePickedBuilding(at: LngLat | null): LngLat[] | null {
+/** The building under the intake flag (the Karte's building-tap rule) and the outlines it was found
+ *  in, which say whose an address point is (mapPickAddress · addressOn). Only the resting cell needs
+ *  OSM outlines. */
+export function usePickedBuilding(at: LngLat | null): { building: LngLat[] | null; outlines: Outlines } {
   const houses = useHouses()
   const key = at ? cellOf(at) : null
   const [cell, setCell] = useState<{ key: string; rings: LngLat[][] } | null>(null)
@@ -16,7 +17,6 @@ export function usePickedBuilding(at: LngLat | null): LngLat[] | null {
     }).catch(() => {})
     return () => { current = false }
   }, [key])
-  if (!at) return null
-  const osm = cell && cell.key === key ? cell.rings : undefined
-  return ringAt(ringsAround(houses, osm, at), at)
+  const outlines = { houses, osm: cell && cell.key === key ? cell.rings : undefined }
+  return { building: at && buildingAt(outlines, at), outlines }
 }

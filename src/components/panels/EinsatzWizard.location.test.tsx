@@ -26,7 +26,14 @@ vi.mock('../../lib/incidents', () => ({
   geocodeSearch: vi.fn(() => Promise.resolve([HIT])),
   geocodeReverse: vi.fn(() => Promise.resolve(null)),
 }))
-vi.mock('../MapPicker', () => ({ MapPicker: () => null }))
+vi.mock('../MapPicker', () => ({
+  MapPicker: ({ onConfirm }: { onConfirm: (c: [number, number]) => void }) => <>
+    <button onClick={() => onConfirm([7.55, 47.48])}>house A</button>
+    <button onClick={() => onConfirm([7.551, 47.48])}>house B</button>
+  </>,
+}))
+const { pickedAddress } = vi.hoisted(() => ({ pickedAddress: vi.fn<(at: [number, number]) => Promise<string | null>>() }))
+vi.mock('../../lib/mapPickAddress', () => ({ pickedAddress }))
 // the Sheet portals and traps focus; the field is plain markup inside it
 vi.mock('./_shared', async (orig) => ({
   ...(await orig<typeof import('./_shared')>()),
@@ -332,3 +339,30 @@ describe('a late «Hier» fix', () => {
   })
 })
 
+// backlog 22.12.2026: the address of a map pick is the picked house's (lib/mapPickAddress), and it
+// goes when the next pick chooses another house
+describe('the address a map pick fills in', () => {
+  const pick = async (house: string) => {
+    fireEvent.click(screen.getByRole('button', { name: ix.mapPickButton }))
+    await act(async () => { fireEvent.click(screen.getByText(house)) })
+  }
+
+  it('is replaced by the next pick, also when that house has none', async () => {
+    render(<EinsatzWizard onClose={() => {}} onCreated={() => {}} />)
+    pickedAddress.mockResolvedValueOnce('Hauptstrasse 1')
+    await pick('house A')
+    expect(field()).toHaveProperty('value', 'Hauptstrasse 1')
+    pickedAddress.mockResolvedValueOnce(null)
+    await pick('house B')
+    expect(field()).toHaveProperty('value', '')
+  })
+
+  it('leaves a typed address alone', async () => {
+    render(<EinsatzWizard onClose={() => {}} onCreated={() => {}} />)
+    fireEvent.change(field(), { target: { value: 'Hinter dem Schulhaus' } })
+    pickedAddress.mockResolvedValue('Hauptstrasse 1')
+    await pick('house A')
+    await pick('house B')
+    expect(field()).toHaveProperty('value', 'Hinter dem Schulhaus')
+  })
+})

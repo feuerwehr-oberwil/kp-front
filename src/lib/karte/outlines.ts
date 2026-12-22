@@ -120,6 +120,14 @@ export function ringsAround(houses: HouseIndex | null, osm: readonly LngLat[][] 
   return osm && houses ? osmBeside(houses, osm) : osm ?? []
 }
 
+/** What is known of the buildings around a point: the survey's houses, and the OSM outlines of its
+ *  cell (undefined: not loaded). */
+export interface Outlines { houses: HouseIndex | null; osm?: readonly LngLat[][] }
+
+/** The building `at` stands on – the outline a tap on the Karte opens and the intake flag
+ *  highlights. Null when it stands on none, never «the nearest one». */
+export const buildingAt = ({ houses, osm }: Outlines, at: LngLat): LngLat[] | null => ringAt(ringsAround(houses, osm, at), at)
+
 /** An OSM outline is a survey house traced again when the houses cover this share of it… */
 const SAME_SHARE_OF_OSM = 0.1
 /** …or it covers this share of one house (a big roof over a small house). Below both it only
@@ -190,22 +198,26 @@ function tracesAHouse(houses: HouseIndex, ring: LngLat[]): boolean {
 
 let housesLoad: Promise<HouseIndex | null> | null = null
 
-/** The Einsatzgebiet's houses, asked once per page load (a second Karte mount reuses the answer);
- *  null until they arrive, and for good when the server has none (off, not asked yet) and the
- *  device holds no copy — the Karte then taps OSM outlines. A failed or empty ask is asked again
- *  on the next mount. */
+/** The Einsatzgebiet's houses, asked once per page load; null when the server has none (off, not
+ *  asked yet) and the device holds no copy. A failed or empty ask is asked again by the next caller. */
+export function housesOnce(): Promise<HouseIndex | null> {
+  if (housesLoad) return housesLoad
+  const p = housesLoad = loadHouses().then((set) => {
+    const rings = outlineRings(set)
+    return rings.length ? houseIndex(rings) : null
+  })
+  const forget = () => { if (housesLoad === p) housesLoad = null }
+  p.then((i) => { if (!i) forget() }, forget)
+  return p
+}
+
+/** `housesOnce` for a component (a second Karte mount reuses the answer): null until they arrive,
+ *  and for good when there are none – the Karte then taps OSM outlines. */
 export function useHouses(): HouseIndex | null {
   const [index, setIndex] = useState<HouseIndex | null>(null)
   useEffect(() => {
     let alive = true
-    const p = housesLoad ??= loadHouses().then((set) => {
-      const rings = outlineRings(set)
-      return rings.length ? houseIndex(rings) : null
-    })
-    p.then((i) => {
-      if (!i && housesLoad === p) housesLoad = null
-      if (alive) setIndex(i)
-    }, () => { if (housesLoad === p) housesLoad = null })
+    housesOnce().then((i) => { if (alive) setIndex(i) }, () => {})
     return () => { alive = false }
   }, [])
   return index

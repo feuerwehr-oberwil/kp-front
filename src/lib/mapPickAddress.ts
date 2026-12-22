@@ -11,8 +11,10 @@
 //     pick is the point, never nothing.
 import { useEffect, useState } from 'react'
 import { geocodeReverse, type ReverseHit } from './api/geo'
-import { ringContains, ringEdgeDistance } from './footprintPick'
+import { ringEdgeDistance } from './footprintPick'
 import { fmtWGS } from './geo'
+import { buildingAt, cellOf, housesOnce, loadCell, ringsAround, type Outlines } from './karte/outlines'
+import { M_PER_DEG_LAT, mPerDegLng } from './metresPerDegree'
 import type { LngLat } from '../types'
 
 export const PICK_LOOKUP_MS = 400
@@ -31,27 +33,46 @@ export function pickLine(at: LngLat | null, answer: { key: string; label: string
   return answer.label ? { kind: 'address', text: answer.label } : coords
 }
 
-/** A registered address point sits in its building, now and then on its wall: of 43 points in
- *  Basel 39 lay inside an outline and the other four within 0.2 m of one (22.12.2026). */
+/** A registered address point sits in its building, now and then just outside its wall: of 43 points
+ *  in Basel 39 lay inside an outline and the other four within 0.2 m of one (22.12.2026). */
 const ON_WALL_M = 0.5
 
-/** The address OF `building` (its outline): the nearest registered one whose own point lies in it,
- *  else on its wall. Null when it has none – an annex, or the outline of another survey. */
-export function addressOn(building: readonly LngLat[], hit: ReverseHit | null): string | null {
-  const near = hit?.nearby ?? []
-  const wallM = ({ lng, lat }: { lng: number; lat: number }) => {
-    const kx = 111_320 * Math.cos((lat * Math.PI) / 180), ky = 110_540
-    return ringEdgeDistance(building.map(([x, y]) => [(x - lng) * kx, (y - lat) * ky]), [0, 0])
-  }
-  return (near.find((h) => ringContains([...building], [h.lng, h.lat])) ?? near.find((h) => wallM(h) <= ON_WALL_M))?.label ?? null
+/** The house a registered address point belongs to: the one it lies in (the pin's own rule), else
+ *  the only one it stands against. Between two houses it belongs to neither. */
+function houseOf(outlines: Outlines, p: LngLat): LngLat[] | null {
+  const inside = buildingAt(outlines, p)
+  if (inside) return inside
+  const kx = mPerDegLng(p[1])
+  const wallM = (ring: readonly LngLat[]) => ringEdgeDistance(ring.map(([x, y]) => [(x - p[0]) * kx, (y - p[1]) * M_PER_DEG_LAT]), [0, 0])
+  const around = [...(outlines.houses?.get(cellOf(p)) ?? []), ...ringsAround(outlines.houses, outlines.osm, p)]
+  const against = around.filter((ring) => wallM(ring) <= ON_WALL_M)
+  return against.length === 1 ? against[0] : null
+}
+
+/** The address OF `building` (`buildingAt` in the same `outlines`): the nearest registered one whose
+ *  point belongs to it. Null when it has none – an annex, a house whose address stands elsewhere. */
+export function addressOn(building: LngLat[], outlines: Outlines, hit: ReverseHit | null): string | null {
+  return hit?.nearby?.find((h) => houseOf(outlines, [h.lng, h.lat]) === building)?.label ?? null
+}
+
+/** The address a confirmed pick fills into the Einsatz form: the one of the building it stands on, or
+ *  the nearest registered one where it stands on none. It asks for the outlines itself, so a pick
+ *  confirmed before the line under the pin was there follows the same rule. */
+export async function pickedAddress(at: LngLat, lookup: Lookup = geocodeReverse): Promise<string | null> {
+  const [hit, houses, osm] = await Promise.all([
+    lookup(at[1], at[0]), housesOnce().catch(() => null), loadCell(cellOf(at)).catch(() => undefined),
+  ])
+  const outlines = { houses, osm }
+  const building = buildingAt(outlines, at)
+  return building ? addressOn(building, outlines, hit) : hit?.label ?? null
 }
 
 type Lookup = (lat: number, lng: number) => Promise<ReverseHit | null>
 
-/** The line for the resting centre `at` (null while the map moves) on `building` (null: it stands
- *  on none); `lookup` is a test seam. */
+/** The line for the resting centre `at` (null while the map moves) on its building, as
+ *  `usePickedBuilding` found it (null: it stands on none); `lookup` is a test seam. */
 export function usePickAddress(
-  at: LngLat | null, building: readonly LngLat[] | null, online: boolean, lookup: Lookup = geocodeReverse, delay = PICK_LOOKUP_MS,
+  at: LngLat | null, { building, outlines }: { building: LngLat[] | null; outlines: Outlines }, online: boolean, lookup: Lookup = geocodeReverse, delay = PICK_LOOKUP_MS,
 ): PickLine {
   const [answer, setAnswer] = useState<{ key: string; hit: ReverseHit | null } | null>(null)
   const canLookup = online && building !== null
@@ -68,5 +89,5 @@ export function usePickAddress(
     }, delay)
     return () => { alive = false; clearTimeout(t) }
   }, [lng, lat, canLookup, lookup, delay])
-  return pickLine(at, answer && { key: answer.key, label: building && addressOn(building, answer.hit) }, canLookup)
+  return pickLine(at, answer && { key: answer.key, label: building && addressOn(building, outlines, answer.hit) }, canLookup)
 }

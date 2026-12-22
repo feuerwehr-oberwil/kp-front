@@ -41,8 +41,7 @@ export function MapPicker({ initial, onCancel, onConfirm }: {
   /** current resolved coord, if any, to center on ([lng, lat]) */
   initial: LngLat | null
   onCancel: () => void
-  /** `building`: the outline highlighted under the pin, so the address filled in is that house's */
-  onConfirm: (c: LngLat, building: LngLat[] | null) => void
+  onConfirm: (c: LngLat) => void
 }) {
   const night = useNightTheme()
   const online = useOnline()
@@ -54,8 +53,9 @@ export function MapPicker({ initial, onCancel, onConfirm }: {
   const start = initial ?? station ?? COUNTRY_CENTER
   // the centre the map RESTS on (null while it moves): what the line under the pin is about
   const [rest, setRest] = useState<LngLat | null>(start)
-  const building = usePickedBuilding(rest)
-  const line = usePickAddress(rest, building, online)
+  const picked = usePickedBuilding(rest)
+  const { building } = picked
+  const line = usePickAddress(rest, picked, online)
   const blue = uiBlue()
   const mp = appConfig.copy.mapPicker
   const centre = (): LngLat => {
@@ -94,7 +94,7 @@ export function MapPicker({ initial, onCancel, onConfirm }: {
         </div>
       </div>
       <SheetFoot className="mp-act">
-        <Button variant="primary" size="lg" block icon={<Icon id="flag" />} onClick={() => onConfirm(centre(), building)}>{mp.confirm}</Button>
+        <Button variant="primary" size="lg" block icon={<Icon id="flag" />} onClick={() => onConfirm(centre())}>{mp.confirm}</Button>
       </SheetFoot>
     </Overlay>
   )

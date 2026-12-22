@@ -4,7 +4,15 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LngLat } from '../types'
-import { addressOn, PICK_LOOKUP_MS, pickKey, pickLine, usePickAddress } from './mapPickAddress'
+import { houseIndex } from './karte/outlines'
+import { addressOn, pickedAddress, PICK_LOOKUP_MS, pickKey, pickLine, usePickAddress } from './mapPickAddress'
+
+/** the outlines round a pick: the survey's houses, and the OSM cell */
+const around = vi.hoisted(() => ({ houses: [] as [number, number][][], osm: async (): Promise<[number, number][][]> => [] }))
+vi.mock('./karte/outlines', async (original) => {
+  const real = await original<typeof import('./karte/outlines')>()
+  return { ...real, housesOnce: async () => real.houseIndex(around.houses), loadCell: () => around.osm() }
+})
 
 const a: LngLat = [7.56, 47.5]
 const b: LngLat = [7.57, 47.51]
@@ -15,19 +23,46 @@ const house = ([lng, lat]: LngLat, w = 0.0001): LngLat[] =>
 const answer = (...nearby: [string, LngLat][]) =>
   ({ label: nearby[0][0], lat: 0, lng: 0, nearby: nearby.map(([label, [lng, lat]]) => ({ label, lng, lat })) })
 
+// two houses share the wall at 7.5601; the pin stands just left of it, and the neighbour's address
+// point is the nearer one
+const left = house(a), right = house([7.5602, 47.5])
+const row = { houses: houseIndex([left, right]) }
+
 describe('addressOn', () => {
-  // two houses share the wall at 7.5601; the pin stands just left of it, the neighbour's address
-  // point is the nearer one
-  const left = house(a), right = house([7.5602, 47.5])
   it('names the highlighted house, not the neighbour behind the shared wall', () => {
     const hit = answer(['Hauptstrasse 3', [7.56012, 47.5]], ['Hauptstrasse 1', [7.55995, 47.5]])
-    expect(addressOn(left, hit)).toBe('Hauptstrasse 1')
-    expect(addressOn(right, hit)).toBe('Hauptstrasse 3')
+    expect(addressOn(left, row, hit)).toBe('Hauptstrasse 1')
+    expect(addressOn(right, row, hit)).toBe('Hauptstrasse 3')
   })
-  it('takes a point on the wall, and none when the house has no address', () => {
-    expect(addressOn(left, answer(['Hauptstrasse 1', [7.56, 47.499898]]))).toBe('Hauptstrasse 1') // 0.2 m outside
-    expect(addressOn(left, answer(['Hauptstrasse 3', [7.56012, 47.5]]))).toBeNull()
-    expect(addressOn(left, null)).toBeNull()
+  it('names none when the house has no address, however near the neighbour’s point stands', () => {
+    expect(addressOn(left, row, answer(['Hauptstrasse 3', [7.560102, 47.5]]))).toBeNull() // 0.15 m behind the wall
+    expect(addressOn(left, row, null)).toBeNull()
+  })
+  it('a point just outside a wall belongs to the only house there, and to neither where two meet', () => {
+    expect(addressOn(left, row, answer(['Hauptstrasse 1', [7.56, 47.499898]]))).toBe('Hauptstrasse 1') // 0.2 m
+    expect(addressOn(left, row, answer(['Hauptstrasse 1', [7.5601, 47.499898]]))).toBeNull()
+  })
+  it('a house in a courtyard keeps its address from the block around it', () => {
+    const block = house(a, 0.0005), yard = house(a)
+    const hit = answer(['Hof 1', a], ['Hauptstrasse 1', [7.5604, 47.5]])
+    expect(addressOn(block, { houses: houseIndex([block, yard]) }, hit)).toBe('Hauptstrasse 1')
+  })
+})
+
+describe('pickedAddress', () => {
+  afterEach(() => { around.houses = []; around.osm = async () => [] })
+  const hit = answer(['Hauptstrasse 3', [7.56012, 47.5]], ['Hauptstrasse 1', [7.55995, 47.5]])
+
+  it('waits for the outlines, so a quick confirm does not take the neighbour’s address', async () => {
+    let land: (rings: LngLat[][]) => void = () => {}
+    around.osm = () => new Promise((r) => { land = r })
+    const label = pickedAddress([7.56009, 47.5], async () => hit)
+    land([left, right])
+    expect(await label).toBe('Hauptstrasse 1')
+  })
+  it('on no building it is the nearest registered address', async () => {
+    around.houses = [left, right]
+    expect(await pickedAddress([7.57, 47.5], async () => hit)).toBe('Hauptstrasse 3')
   })
 })
 
@@ -46,13 +81,17 @@ describe('pickLine', () => {
 describe('usePickAddress', () => {
   beforeEach(() => { vi.useFakeTimers() })
   afterEach(() => { vi.useRealTimers() })
+  const on = (at: LngLat | null) => {
+    const building = at && house(at)
+    return { building, outlines: { houses: building && houseIndex([building]) } }
+  }
   const flush = () => act(async () => { await vi.advanceTimersByTimeAsync(PICK_LOOKUP_MS) })
 
   it('asks once for the centre the map rested on, not for every centre on the way', async () => {
     const lookup = vi.fn(async () => answer(['Schlossgasse 9', b]))
-    const h = renderHook(({ at }) => usePickAddress(at, at && house(at), true, lookup), { initialProps: { at: a as LngLat | null } })
-    h.rerender({ at: null }) // moving again before the delay ran out
-    h.rerender({ at: b })
+    const h = renderHook(({ at, spot }) => usePickAddress(at, spot, true, lookup), { initialProps: { at: a as LngLat | null, spot: on(a) } })
+    h.rerender({ at: null, spot: on(null) }) // moving again before the delay ran out
+    h.rerender({ at: b, spot: on(b) })
     await flush()
     expect(lookup).toHaveBeenCalledTimes(1)
     expect(lookup).toHaveBeenCalledWith(b[1], b[0])
@@ -60,12 +99,13 @@ describe('usePickAddress', () => {
   })
 
   it('a failed lookup shows the coordinates; offline asks nothing', async () => {
+    const spot = on(a)
     const failing = vi.fn(async () => { throw new Error('502') })
-    const h = renderHook(() => usePickAddress(a, house(a), true, failing))
+    const h = renderHook(() => usePickAddress(a, spot, true, failing))
     await flush()
     expect(h.result.current).toEqual({ kind: 'coords', text: '47.50000, 7.56000' })
     const offline = vi.fn(async () => answer(['x', a]))
-    const o = renderHook(() => usePickAddress(a, house(a), false, offline))
+    const o = renderHook(() => usePickAddress(a, spot, false, offline))
     await flush()
     expect(offline).not.toHaveBeenCalled()
     expect(o.result.current.kind).toBe('coords')
