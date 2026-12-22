@@ -212,7 +212,7 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: 'Via **Couches**, on affiche les données des réseaux et des dangers – classées par type.' },
           { kind: 'list', items: [
-            '**Inhalte** – Taktische Zeichen, Fahrzeuge, Fahrzeugspuren, Personen (live), Skizzen & Notizen : les contenus de l’intervention. Si Taktische Zeichen, Fahrzeuge ou Skizzen & Notizen sont masqués, le bouton **Couches** porte un point.',
+            '**Contenu** – Signes conventionnels, Véhicules, Traces des véhicules, Personnes (en direct), Croquis et notes : les contenus de l’intervention. Si Signes conventionnels, Véhicules ou Croquis et notes sont masqués, le bouton **Couches** porte un point.',
             '**Corps** – constructions souterraines (garages, abris, tunnels) de la mensuration officielle, en tirets dès le zoom rue ; affichées par défaut.',
             'Les couches disponibles dépendent des géodonnées de ce corps – aucune n’est fournie avec l’app. Courantes sont :',
             '**Eaux usées** – eaux sales/mixtes, eaux pluviales/propres, regards / grilles.',

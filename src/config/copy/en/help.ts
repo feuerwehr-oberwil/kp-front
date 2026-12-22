@@ -214,7 +214,7 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: 'Via **Layers** you show the utility and hazard data – ordered by type.' },
           { kind: 'list', items: [
-            '**Inhalte** – Taktische Zeichen, Fahrzeuge, Fahrzeugspuren, Personen (live), Skizzen & Notizen: the incident’s own content. When Taktische Zeichen, Fahrzeuge or Skizzen & Notizen are hidden, the **Layers** button carries a dot.',
+            '**Content** – Tactical symbols, Vehicles, Vehicle tracks, People (live), Sketches & notes: the incident’s own content. When Tactical symbols, Vehicles or Sketches & notes are hidden, the **Layers** button carries a dot.',
             '**Station** – underground structures (garages, shelters, tunnels) from the official survey, dashed from street zoom; shown by default.',
             'Which layers exist depends on this brigade’s geodata – none of it ships with the app. Common ones are:',
             '**Sewer** – foul/combined, storm/clean, manholes / gullies.',

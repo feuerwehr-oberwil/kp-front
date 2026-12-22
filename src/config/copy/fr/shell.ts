@@ -36,6 +36,10 @@ export const shellCopy: Localizable<Pick<Copy, Keys>> = {
     loadEmpty: 'Aucune donnée dans cette couche',
     loadFailed: 'Non chargé – désactiver puis réactiver',
     standardFor: 'Par défaut pour {kategorie}',
+    builtin: {
+      group: 'Contenu', taktisch: 'Signes conventionnels', fahrzeuge: 'Véhicules', fahrzeugspuren: 'Traces des véhicules',
+      personen: 'Personnes (en direct)', markup: 'Croquis et notes', satellit: 'Satellite',
+    },
   },
 
   truppFinder: {

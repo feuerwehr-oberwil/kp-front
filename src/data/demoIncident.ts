@@ -1,3 +1,4 @@
+import { appConfig } from '../config/appConfig'
 import type { Incident, LayerDef, LngLat, PlanDocument } from '../types'
 
 // ---------------------------------------------------------------------------
@@ -31,35 +32,40 @@ export const incident: Incident = {
   recDurationSec: 2 * 60 + 14,
 }
 
-export const layers: LayerDef[] = [
-  // ONE base per type (testing feedback 2026-07-14): Carto (default), OSM, one satellite.
-  // The swisstopo farbig/grau, Esri-satellite, and OpenTopoMap variants were dropped — the
-  // long radio list made the Ebenen panel unnavigable. A workspace that had a removed base
-  // selected falls back to Carto in deriveInitial (workspace.ts).
-  { id: 'base-carto', group: 'Basis', label: 'Carto', icon: 'map', base: true, visible: true, opacity: 100, tiles: carto('rastertiles/voyager_nolabels'), nightTiles: CARTO_DARK, labels: true, maxzoom: 20, attribution: '© CARTO, © OpenStreetMap-Mitwirkende' },
-  { id: 'base-osm', group: 'Basis', label: 'OpenStreetMap', shortLabel: 'OSM', icon: 'map', base: true, visible: false, opacity: 100, tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], maxzoom: 19, attribution: '© OpenStreetMap-Mitwirkende' },
-  // swissimage has real z20 tiles (10 cm imagery; checked 17.10.2026, z21 answers 400): at 19
-  // the closest zoom stretched z19 four times over and the satellite was the blurriest base
-  { id: 'base-air', group: 'Basis', label: 'Satellit', icon: 'sat', base: true, visible: false, opacity: 100, tiles: [wmts('ch.swisstopo.swissimage')], maxzoom: 20, attribution: '© swisstopo' },
+/** The layers the app ships, named in the shown language: asked for when a list is built, never at
+ *  import, which is before the language is known (config/copy · applyLocale). */
+export function builtinLayers(): LayerDef[] {
+  const L = appConfig.copy.layerPanel.builtin
+  return [
+    // ONE base per type (testing feedback 2026-07-14): Carto (default), OSM, one satellite.
+    // The swisstopo farbig/grau, Esri-satellite, and OpenTopoMap variants were dropped — the
+    // long radio list made the Ebenen panel unnavigable. A workspace that had a removed base
+    // selected falls back to Carto in deriveInitial (workspace.ts).
+    { id: 'base-carto', group: 'Basis', label: 'Carto', icon: 'map', base: true, visible: true, opacity: 100, tiles: carto('rastertiles/voyager_nolabels'), nightTiles: CARTO_DARK, labels: true, maxzoom: 20, attribution: '© CARTO, © OpenStreetMap-Mitwirkende' },
+    { id: 'base-osm', group: 'Basis', label: 'OpenStreetMap', shortLabel: 'OSM', icon: 'map', base: true, visible: false, opacity: 100, tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], maxzoom: 19, attribution: '© OpenStreetMap-Mitwirkende' },
+    // swissimage has real z20 tiles (10 cm imagery; checked 17.10.2026, z21 answers 400): at 19
+    // the closest zoom stretched z19 four times over and the satellite was the blurriest base
+    { id: 'base-air', group: 'Basis', label: L.satellit, icon: 'sat', base: true, visible: false, opacity: 100, tiles: [wmts('ch.swisstopo.swissimage')], maxzoom: 20, attribution: '© swisstopo' },
 
-  // Operational layers: symbols → taktisch, vehicles → fahrzeuge, drawings/notes → markup.
-  // Wind/Wetter is always shown via the TopBar's WeatherBadge (no toggle).
-  { id: 'taktisch', group: 'Inhalte', label: 'Taktische Zeichen', icon: 'hex', visible: true },
-  { id: 'fahrzeuge', group: 'Inhalte', label: 'Fahrzeuge', icon: 'truck', visible: true },
-  // Off by default on purpose: the tracks answer "where did it come from?", which is an
-  // occasional question, and drawn permanently they compete with the tactical symbols.
-  { id: 'fahrzeugspuren', group: 'Inhalte', label: 'Fahrzeugspuren', icon: 'truck', visible: false },
-  // Crew members who are sharing their own position (Standort teilen). Visible by default —
-  // it stays empty until somebody actually opts in on their phone, and the whole point is to
-  // notice the Wassertransport without going looking for a layer toggle first.
-  { id: 'personen', group: 'Inhalte', label: 'Personen (live)', icon: 'people', visible: true },
-  { id: 'markup', group: 'Inhalte', label: 'Skizzen & Notizen', icon: 'area', visible: true },
+    // Operational layers: symbols → taktisch, vehicles → fahrzeuge, drawings/notes → markup.
+    // Wind/Wetter is always shown via the TopBar's WeatherBadge (no toggle).
+    { id: 'taktisch', group: L.group, label: L.taktisch, icon: 'hex', visible: true },
+    { id: 'fahrzeuge', group: L.group, label: L.fahrzeuge, icon: 'truck', visible: true },
+    // Off by default on purpose: the tracks answer "where did it come from?", which is an
+    // occasional question, and drawn permanently they compete with the tactical symbols.
+    { id: 'fahrzeugspuren', group: L.group, label: L.fahrzeugspuren, icon: 'truck', visible: false },
+    // Crew members who are sharing their own position (Standort teilen). Visible by default —
+    // it stays empty until somebody actually opts in on their phone, and the whole point is to
+    // notice the Wassertransport without going looking for a layer toggle first.
+    { id: 'personen', group: L.group, label: L.personen, icon: 'people', visible: true },
+    { id: 'markup', group: L.group, label: L.markup, icon: 'area', visible: true },
 
-  // Per-station REFERENCE layers (hydrants, Leitungskataster, canton WMS, …) are NOT bundled
-  // here — they're station data that lives in the config/reference store, loaded with the
-  // `admin_geodata` CLI (or added via the Datenquellen panel) and merged in at runtime by
-  // `referenceLayersFromConfig` (see src/lib/deploymentConfig.ts → src/lib/workspace.ts).
-]
+    // Per-station REFERENCE layers (hydrants, Leitungskataster, canton WMS, …) are NOT bundled
+    // here — they're station data that lives in the config/reference store, loaded with the
+    // `admin_geodata` CLI (or added via the Datenquellen panel) and merged in at runtime by
+    // `referenceLayersFromConfig` (see src/lib/deploymentConfig.ts → src/lib/workspace.ts).
+  ]
+}
 
 // Module tiles carry NO bundled PDFs: a module only appears when the deployment's nearest/
 // picked Einsatzobjekt actually provides that plan (useObjectPlans fills imageUrl from the

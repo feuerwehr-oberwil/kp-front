@@ -107,6 +107,8 @@ function resolveLocaleId(deploymentLocale?: string | null): string {
 // see the boot sequence) — the getter is therefore correct by the time anything renders.
 let activeId = resolveLocaleId()
 let active: Copy = de
+/** The catalogue on screen; `active` leaves it only inside `inGerman`. */
+let onScreen: Copy = de
 /** The registry key of the catalogue actually shown ('de' after a fallback) – `localizePart`
  *  follows it, so a part never shows another language than the rest of the screen. */
 let shownKey = normalizeKey(DEFAULT_LOCALE)
@@ -134,6 +136,7 @@ export async function applyLocale(deploymentLocale?: string | null): Promise<voi
   if (activeId !== requested) return
   const changed = catalogue !== active
   active = catalogue
+  onScreen = catalogue
   shownKey = normalizeKey(language)
   if (typeof document !== 'undefined') document.documentElement.lang = language
   if (!changed) return
@@ -181,10 +184,17 @@ export function getCopy(): Copy {
  *  that go onto paper the server prints in German (lib/demoLocale · onPaper). Synchronous only –
  *  after an `await` the screen's language would be the German one. */
 export function inGerman<T>(fn: () => T): T {
-  const shown = active, shownId = activeId
+  const shownId = activeId
   active = de
   activeId = DEFAULT_LOCALE
-  try { return fn() } finally { active = shown; activeId = shownId }
+  try { return fn() } finally { active = onScreen; activeId = shownId }
+}
+
+/** The catalogues a stored Verlauf row may have been written in: the one on screen, and German –
+ *  the demo's seed, its German visitors, a station's rows from before it changed its language.
+ *  For code that recognises a row by its words; what is SHOWN always comes from `getCopy`. */
+export function recordCopies(): readonly Copy[] {
+  return onScreen === de ? [de] : [onScreen, de]
 }
 
 /** The active locale id as resolved (e.g. 'de-CH', 'en'), for the picker's current-state. */
