@@ -88,7 +88,7 @@ import { ghostTrailLabel, type TruppTrail } from '../lib/truppTrails'
 import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
 import { carryDoors, copyGrundriss, grundrissOf, wallRolePatch, wallRoleWire, wandBlock, wandBlockHint, DOOR_SYMBOL, GEBAEUDE_CATEGORY, GRUNDRISS_STYLE } from '../lib/grundriss'
 import { StoreyCopySheet } from './StoreyCopySheet'
-import { planUrl, tileAspectOf, TOP_INSET, STACK_VPAD, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_LABEL_LANE, bottomInset, containFit, sideInsets, clamp01, floorLabel, floorGeometry, signedFloor, floorCrossings, storeyTowards, annoMiddle } from '../lib/whiteboard'
+import { planUrl, tileAspectOf, TOP_INSET, TOP_INSET_SIDEWAYS, sidewaysInsets, STACK_VPAD, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_LABEL_LANE, bottomInset, containFit, sideInsets, clamp01, floorLabel, floorGeometry, signedFloor, floorCrossings, storeyTowards, annoMiddle } from '../lib/whiteboard'
 import { shownTeamColor } from '../lib/teamColors'
 import { foldedStoreyTeams, loadHiddenFloors, saveHiddenFloors, shownFloors, storeysToReveal, type StoreyTeam } from '../lib/floorPrefs'
 import { arrowEdgePadPx, attachInsetPx, boundaryPoint, candidateAttachment, DEFAULT_OBJECT_ROUTING, DETACH_SHOW_PROGRESS, detachAnnos, dwellFor, flipLine, forkPortPoint, wireFreed, isMagnetAnno, lineEndTargets, relationshipNetwork, resolveLinePoints, withDetach, type AnnoDetachPatch, type AttachableLine, type MagneticTarget } from '../lib/lineAttachments'
@@ -105,7 +105,8 @@ import { cx } from '../lib/cx'
 import { PlanFactsSheet, type PlanFact } from './PlanFactsSheet'
 import { isPlanReadOnlyTool, slimTools, PLAN_READONLY_TOOLS } from '../lib/readOnlyTools'
 import { isSelectOnlySurface } from '../lib/useObjectPlans'
-import { useIsPhone } from '../lib/useIsPhone'
+import { useIsPhone, useMediaQuery } from '../lib/useIsPhone'
+import { PHONE_LANDSCAPE_QUERY } from '../lib/breakpoints'
 import type { PlanScales } from '../lib/workspace'
 import { fmtDistance, fmtArea } from '../lib/geo'
 import { flippedRelay } from '../lib/hydraulics'
@@ -600,10 +601,14 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     void warmBoardTemplates().then((t) => { if (live) setTemplates(t) })
     return () => { live = false }
   }, [onTafel])
+  const georef = useGeorefMode()
+  const georefArmed = georef.planId === activeId
+  const sideways = useMediaQuery(PHONE_LANDSCAPE_QUERY) && !georefArmed
   /** the top lane the fit keeps clear: the floating bar, and on the Tafel its page strip too */
   // (the Tafel's page strip stands in the bottom row the chip reserve already keeps clear —
   // `botRes`, lib/whiteboard · bottomInset — so the top reserve is the top bar's alone)
-  const topRes = TOP_INSET
+  // …a phone held sideways has a one-line head over a plan, except while «Karte verknüpfen» is armed
+  const topRes = sideways ? TOP_INSET_SIDEWAYS : TOP_INSET
   // The slim read-only rail (Auswahl · Messen) — never on a viewer-only or selection-only
   // document, which has no tool rail for ANYONE, so a locked editor and a viewer keep seeing the
   // same surface.
@@ -760,7 +765,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // (bottomInset, sweep B8 + staging review 06.11.2026);
   // `vShift` is where the centre of the lane between bar and row lies — the board transform,
   // the zoom focus (useBoardView) and «centre on» all read it
-  const botRes = stack ? STACK_CHIP_ROW : bottomInset(isPhone)
+  // …and beside the sheet, not under it, on a phone held sideways (lib/whiteboard · sidewaysInsets)
+  const botRes = sideways ? (stack ? 0 : sidewaysInsets(vp, aspect).bottom) : stack ? STACK_CHIP_ROW : bottomInset(isPhone)
   const vShift = (topRes - botRes) / 2
   // ⚠️ A sheet drawn from tiles zooms by its PAPER size (lib/planTiles · paperMaxScale): the fit it
   // is measured against is computed further down, so the ceiling lives in state and the view hook
@@ -965,7 +971,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   /** what the board DRAWS: the live preview while the slider is held, else the sheet */
   const shownAnnos = previewAnnos ?? annos
   // "contain" the plan in the area below the top bar: full width, but the usable
-  // height excludes TOP_INSET so the fitted plan never sits behind the bar. In the
+  // height excludes the top reserve so the fitted plan never sits behind the bar. In the
   // floor-stack we also reserve STACK_VPAD top & bottom so the +OG / −UG pills (which
   // straddle the stack edges) stay fully visible at the default fit.
   // …and the rails: the WINDOW decides whether they are floating side rails or bottom bars, not
@@ -1012,9 +1018,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // The alignment and the ruler solve the same physical factor. Resolve the live/stored fit
   // before the measuring hook so a linked sheet measures immediately and says «Ref. auto»;
   // there is no second persisted calibration that could drift away from the reference points.
-  const georef = useGeorefMode()
   useGeorefStorage()
-  const georefArmed = georef.planId === activeId
   // Opening a sheet is the moment its station data has to be current: the Massstab and the
   // Georeferenz are set by whoever happens to be holding a device, and every OTHER device only
   // read the document once, at boot. Re-reads on plan switch (and on focus, from main.tsx);
@@ -1871,7 +1875,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // focus so “centre” never means underneath a rail or the floating top bar.
     const surface = {
       minX: canvas.left + side.l, maxX: canvas.right - side.r,
-      minY: canvas.top + TOP_INSET, maxY: canvas.bottom - botRes,
+      minY: canvas.top + topRes, maxY: canvas.bottom - botRes,
     }
     if (!panelEl) return visibleWorkRect(surface, null, false)
     const panel = panelEl.getBoundingClientRect()
@@ -2805,7 +2809,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // gives up the right half and the map that was hidden behind it becomes visible again. No
     // second map instance — this one already carries every layer, every symbol and the operator's
     // own framing. Not on a phone: there the surfaces take turns instead (lib/georefMode).
-    <div className={`whiteboard${georefArmed ? ' wb-georef-armed' : ''}${georefArmed && georef.check ? ' wb-georef-check' : ''}${georefArmed && !georef.check && !isPhone ? ' wb-georef-split' : ''}`}>
+    <div className={`whiteboard${!readOnly && (tool === 'line' || tool === 'area') ? ' wb-drawing' : ''}${georefArmed ? ' wb-georef-armed' : ''}${georefArmed && georef.check ? ' wb-georef-check' : ''}${georefArmed && !georef.check && !isPhone ? ' wb-georef-split' : ''}`}>
       {/* the plan DOCUMENTS are picked in the global left NavRail (it is pure navigation); the
           object they all belong to is named on the chip in the bottom-left corner */}
       {/* plan canvas + annotation layer */}

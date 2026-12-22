@@ -1463,15 +1463,28 @@
   .tb-act-add { display: flex; }
   /* drawing a line or an area: its options (Linie · Freihand · Punkte · Info · Abbrechen) take the
      tool bar's place instead of a third bar above it. «Abbrechen», or the finished line handing
-     over to Auswahl (useMapDrawing · one-shot), brings the tool bar back. The Karte only. */
-  .app.phone-tools:is(.maptool-line, .maptool-area) .tool-rail { display: none; }
-  .app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock {
+     over to Auswahl (useMapDrawing · one-shot), brings the tool bar back. The Karte and a plan
+     (Whiteboard · .wb-drawing). */
+  .app.phone-tools:is(.maptool-line, .maptool-area) .tool-rail, .phone-tools .wb-drawing .wb-tools { display: none; }
+  .app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock, .app.phone-tools .wb-drawing .wb-dock {
     bottom: var(--tools-bottom); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right));
     transform: none; width: auto; max-width: none; justify-content: space-between; }
-  .app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock > :not(.wb-dock-gap) { flex: 1 1 0; }
+  .app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock > :not(.wb-dock-gap),
+  .app.phone-tools .wb-drawing .wb-dock > :not(.wb-dock-gap) { flex: 1 1 0; }
   /* the Rapport's head scrolls with the form (ReportPreflight · `head`): as the scroller's first
      child it stands where it stood, edge to edge over the body's own inset, 16px above the form */
   .report-preflight-body > .rp-head { margin: -16px calc(-1 * var(--content-pad-x)) 16px; }
   /* …and what floats over the bars counts two of them, not three */
-  :root:has(.app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock) { --float-base: calc(var(--rail-h) * 2 + 8px + var(--float-gap)); }
+  :root:has(.app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock, .app.phone-tools .wb-drawing .wb-dock) {
+    --float-base: calc(var(--rail-h) * 2 + 8px + var(--float-gap)); }
+  /* over a PLAN the head is ONE line (owner's mock pick, 22.12.2026): the street beside the clock, a
+     glyph beside its word, no air above and below. The buttons keep their --tap height, the bar's
+     own; only their fill is 3px shorter at the top and the foot. The sheet gets the height
+     (lib/whiteboard · TOP_INSET_SIDEWAYS). Not while «Karte verknüpfen» shares the screen. */
+  :root:has(.app.mode-plans:not(.georef-mode)) { --bar-foot: calc(var(--bar-top) + var(--tap) + 2px); }
+  .app.mode-plans:not(.georef-mode) > .topbar { padding-block: 0; }
+  .app.mode-plans:not(.georef-mode) > .topbar .ip-switch-lines { flex-direction: row; align-items: center; gap: var(--sp-3); }
+  .app.mode-plans:not(.georef-mode) > .topbar :is(.tb-act, .ip-switch-btn, .tb-az) {
+    border-block: 3px solid transparent; background-clip: padding-box; padding-block: 0; }
+  .app.mode-plans:not(.georef-mode) > .topbar[data-tiles] .tb-act { flex-direction: row; gap: var(--sp-2); padding-inline: var(--sp-3); }
 }

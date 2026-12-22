@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clamp01, floorGeometry, floorLabel, OFF_BOARD_Y, planUrl, storeyTowards, TILE_AR, tileAspectOf, TOP_INSET, pdfPageOf, signedFloor, withPdfPage, floorSections, floorCrossings, containFit, bottomInset, sideInsets, annoMiddle } from './whiteboard'
+import { CHIP_LANE_SIDEWAYS, clamp01, sidewaysInsets, floorGeometry, floorLabel, OFF_BOARD_Y, planUrl, storeyTowards, TILE_AR, tileAspectOf, TOP_INSET, pdfPageOf, signedFloor, withPdfPage, floorSections, floorCrossings, containFit, bottomInset, sideInsets, annoMiddle } from './whiteboard'
 
 describe('planUrl', () => {
   it('leaves absolute http(s) URLs untouched', () => {
@@ -199,6 +199,23 @@ describe('containFit — a plan opens WHOLE between the bars (sweep B8)', () => 
         expect(f.h / f.w).toBeCloseTo(ar, 6)
       }
     }
+  })
+
+  it('phone held sideways (844×390): the sheet runs from the one-line head down to the tool bar', () => {
+    // the canvas ends at the tool bar, 246px down; the sheet had 100px of it before 22.12.2026
+    const vp = { w: 844, h: 246 }
+    for (const ar of [A4P, A4L]) {
+      const inset = sidewaysInsets(vp, ar)
+      const f = containFit(vp, ar, { ...inset, l: 0, r: 0 })
+      expect(inset.top + f.h).toBe(246)
+      expect(f.h).toBe(184)
+      // the chips stand beside it, in the canvas's bottom-left corner
+      expect((vp.w - f.w) / 2).toBeGreaterThanOrEqual(CHIP_LANE_SIDEWAYS)
+    }
+  })
+
+  it('…and a sheet too wide to leave the chips a lane keeps them under its foot', () => {
+    expect(sidewaysInsets({ w: 844, h: 246 }, 1 / 3)).toEqual({ top: 62, bottom: bottomInset(true) })
   })
 
   it('degenerate inputs give an empty box rather than NaN', () => {

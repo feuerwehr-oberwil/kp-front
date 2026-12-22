@@ -6,7 +6,8 @@
  * `lib/whiteboard · containFit` contains it in the canvas less the top bar (`TOP_INSET`), the
  * side rails (`sideInsets`) and the bottom reserve (`bottomInset` — on a tablet the taller of the
  * bottom-left chip row and the bottom-right view bar, 94px; 58px on a phone, where the row stands
- * just above the tool bar; the Gebäude keeps `STACK_CHIP_ROW`). Neither the chips nor the bar
+ * just above the tool bar; the Gebäude keeps `STACK_CHIP_ROW`; a phone held sideways has its own
+ * two, `sidewaysInsets`). Neither the chips nor the bar
  * cover the sheet's legend or title block at fit, and «Einpassen» is scale 1 of the same box. The
  * constants mirror the CSS like `TOP_INSET` does: move the chip row or the bar and they move with it. (The Karte has no inset-aware fit to follow: its `fitBounds` takes a flat
  * padding.)
@@ -98,6 +99,20 @@ export const CHIP_ROW_INSET_PHONE = 66
  * is the whole width (the fit is one box), and 94 also covers the 50px tiles of a short window.
  */
 export const VIEW_BAR_INSET = 94
+/**
+ * A PHONE HELD SIDEWAYS (owner's mock pick, 22.12.2026; 15-mobile · «A PHONE HELD SIDEWAYS»): a
+ * plan's head is one line there, 8px + 46px + 8px air, and the chip row stands BESIDE the sheet in
+ * the canvas's bottom-left corner, `CHIP_LANE_SIDEWAYS` wide. Must match the CSS like TOP_INSET.
+ */
+export const TOP_INSET_SIDEWAYS = 62
+export const CHIP_LANE_SIDEWAYS = 240
+/** The top and bottom reserve of a sheet on a phone held sideways: the sheet runs down to the tool
+ *  bar while the chips fit beside it. A sheet too wide for that keeps the chip row under its foot. */
+export function sidewaysInsets(vp: { w: number; h: number }, aspect: number): { top: number; bottom: number } {
+  const top = TOP_INSET_SIDEWAYS
+  const beside = containFit(vp, aspect, { top, bottom: 0, l: 0, r: 0 }).w <= vp.w - 2 * CHIP_LANE_SIDEWAYS
+  return { top, bottom: beside ? 0 : CHIP_ROW_INSET_PHONE }
+}
 /** The fit's bottom reserve: the chip row on a phone, the taller of row and view bar elsewhere. */
 export const bottomInset = (phone: boolean): number => (phone ? CHIP_ROW_INSET_PHONE : Math.max(CHIP_ROW_INSET, VIEW_BAR_INSET))
 /**
