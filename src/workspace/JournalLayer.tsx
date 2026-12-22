@@ -18,6 +18,7 @@ import { useAuditView, type useAuditEvents } from '../lib/useAuditEvents'
 import type { useJournal } from '../lib/useJournal'
 import type { useMediaQueue } from '../lib/useMediaQueue'
 import type { useReminders } from '../lib/useReminders'
+import type { useSharedIn } from '../lib/native/useSharedIn'
 import type { LiveTargets } from '../lib/verlauf'
 import type { TimelineEvent, PlanDocument } from '../types'
 import { AudioPlayerSheet } from './lazySurfaces'
@@ -67,6 +68,8 @@ export interface JournalLayerProps {
    *  for one – the checklist's «Verlauf» link reached it past every other gate (RBAC audit V4) */
   roleReadOnly: boolean
   addJournal: (d: JournalDraft) => Promise<string>
+  /** what another app shared into the phone app and the person decides on */
+  sharedIn: ReturnType<typeof useSharedIn>
   noteOn: { id: string; text: string } | null
   /** a link session (access · linkScoped): every link is refused the audio peaks, so its player
    *  draws the flat bar without asking */
@@ -86,7 +89,7 @@ export function JournalLayer({
   setJournalOpen, setJournalLandOn, journalFromRapport, setJournalFromRapport, openRapport, readOnly,
   enterReplay, reminders, setNoteOn, setComposerOpen, reRaisePendenz, media, setPlayer, photoOnMap,
   tacticalLocked, placePhotos, showPhotoOnMap, player, isEditor, addPlayerEntry, composerOpen, roleReadOnly,
-  addJournal, noteOn, linkScoped, openTafelPendenzen, showTrupp, notfallNames,
+  addJournal, sharedIn, noteOn, linkScoped, openTafelPendenzen, showTrupp, notfallNames,
 }: JournalLayerProps) {
   // the audit outbox's counts, read here and not by the workspace (useAuditEvents · useAuditView):
   // an event queued or delivered renders this layer, which is nothing while the Verlauf is shut
@@ -199,7 +202,9 @@ export function JournalLayer({
           // that are actually being used tonight (lib/startChips)
           timeline={timeline}
           onSubmit={async draft => { await addJournal(draft) }}
-          onClose={() => { setComposerOpen(false); setNoteOn(null) }}
+          onClose={() => { setComposerOpen(false); setNoteOn(null); sharedIn.settle(false) }}
+          shared={sharedIn.draft ?? undefined}
+          onSharedSettled={sharedIn.settle}
           noteOn={noteOn ?? undefined}
           onClearNote={() => setNoteOn(null)}
           // …and the same list the Verlauf pins, so an entry being written can be attached to an

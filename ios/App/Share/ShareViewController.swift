@@ -32,7 +32,7 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
         save.setContentHuggingPriority(.required, for: .horizontal)
 
         place.font = .preferredFont(forTextStyle: .title3)
-        place.text = ShareBox.incident ?? "Nächster geöffneter Einsatz"
+        place.text = ShareBox.target?.name ?? "Nächster geöffneter Einsatz"
         what.font = .preferredFont(forTextStyle: .body)
         what.textColor = .secondaryLabel
         what.text = "Wird gelesen …"
@@ -48,7 +48,7 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
         empty.isAccessibilityElement = false
         hint.font = .preferredFont(forTextStyle: .footnote)
         hint.textColor = .secondaryLabel
-        hint.text = "Wird gesendet, sobald du KP Front öffnest."
+        hint.text = ShareBox.target == nil ? "Öffne in KP Front einen Einsatz und erfasse den Eintrag dort." : "Wird gesendet, sobald du KP Front öffnest."
         for label in [title, place, what, hint] { label.adjustsFontForContentSizeCategory = true; label.numberOfLines = 0 }
 
         let stack = UIStackView(arrangedSubviews: [head, place, what, text, hint])

@@ -14,7 +14,11 @@ import { toast } from '../lib/ui'
 import { micFailedText } from '../lib/permissionPath'
 import { ApiError } from '../lib/api'
 import { forgetLocalThumb, mintLocalThumb, thumbUrl } from '../lib/mediaUrl'
-import { forgetPhotoGeo, photoGeoSettled, rememberPhotoGeo } from '../lib/photoGeo'
+import { forgetPhotoGeo, givePhotoGeo, photoGeoSettled, rememberPhotoGeo } from '../lib/photoGeo'
+import { Capture, has, nativeFile, type PlacedPhoto } from '../lib/native/features'
+import { sayRefused } from '../lib/native/sayRefused'
+import { useDictation } from '../lib/native/useDictation'
+import type { SharedDraft } from '../lib/native/useSharedIn'
 import {
   MAX_AUDIO_UPLOAD_MB,
   MAX_FILE_UPLOAD_MB,
@@ -150,7 +154,7 @@ function dayLabel(day: string): string {
 // coordinate, which is the weak version of what the Wiedergabe does — scrub to the moment and
 // the entire picture is the one from back then. The row still records its surface; that is
 // addJournal's business, not this sheet's.
-export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudio, vocab = NONE, timeline = NONE, noteOn, onClearNote, openPendenzen = NONE, onLinkPendenz, quietTerms }: {
+export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudio, vocab = NONE, timeline = NONE, noteOn, onClearNote, openPendenzen = NONE, onLinkPendenz, quietTerms, shared, onSharedSettled }: {
   onSubmit: (d: JournalDraft) => void | Promise<void>
   onClose: () => void
   /** opened from a Pendenz row: everything written here becomes a Meldung ON that item rather
@@ -180,6 +184,10 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   incidentStartAt?: string
   /** uploads an imported memo during save (large files never enter the offline queue) */
   uploadAudio?: (blob: Blob, filename: string) => Promise<{ url: string }>
+  /** what another app shared into the phone app: the sheet starts with it (lib/native/useSharedIn).
+   *  Told whether its row was written when the sheet goes. */
+  shared?: SharedDraft
+  onSharedSettled?: (written: boolean) => void
 
 }) {
   const C = appConfig.copy.journal // read per-render so the resolved locale applies
@@ -237,6 +245,13 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     setSelection((prev) => prev.start === el.selectionStart && prev.end === el.selectionEnd
       ? prev : { start: el.selectionStart, end: el.selectionEnd })
   }
+  // the phone apps: speak the sentence instead of typing it. The app's names (vocabulary) are what
+  // the phone listens for; the browser has the keyboard's own microphone.
+  const dictation = useDictation({
+    words: () => (vocab ?? []).map((v) => v.name).slice(0, 100),
+    text, caret: selection.end,
+    onText: (next, caret) => { const v = stripUnprintable(next); setText(v); setSelection({ start: caret, end: caret }); setTyped(v.trim().length > 0) },
+  })
   const accept = (suggestion: JournalSuggestion) => {
     const edit = acceptJournalSuggestion(text, suggestion)
     setText(edit.text)
@@ -355,13 +370,14 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // file — ten full-size previews was a tab-killing amount of decode on a phone. A thumbnail
   // lands a moment after its pick; this nonce re-renders the strip when it does.
   const [, setThumbNonce] = useState(0)
-  const addPhotos = (picked: File[]) => {
+  const addPhotos = (picked: File[], place?: PlacedPhoto) => {
     const urls = picked.map((f) => URL.createObjectURL(f))
     setPhotos((ps) => [...ps, ...urls])
     picked.forEach((f, i) => void mintLocalThumb(urls[i], f).then(() => { if (alive.current) setThumbNonce((n) => n + 1) }))
     // where each was taken, read off the ORIGINAL file now — the upload re-encodes it through a
     // canvas, which keeps no metadata (lib/photoGeo). The row picks it up when it is saved.
-    picked.forEach((f, i) => void rememberPhotoGeo(urls[i], f))
+    // The phone apps' camera brings the place along.
+    picked.forEach((f, i) => { if (!place || !givePhotoGeo(urls[i], place)) void rememberPhotoGeo(urls[i], f) })
   }
   // …and one write per change. Cheap enough (draftKeep), and it is the only thing that has to
   // stay in step with the five states above.
@@ -543,7 +559,23 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const attachActs = useStableHandlers({
     record: () => { void toggleRecord() },
     upload: () => attachRef.current?.click(),
-    photo: () => fileRef.current?.click(),
+    photo: () => {
+      if (!has('Capture')) { fileRef.current?.click(); return }
+      void (async () => {
+        try {
+          const taken = await Capture.photo()
+          const file = await nativeFile(taken)
+          if (alive.current) addPhotos([file], taken)
+        } catch (e) { sayRefused(e, C.photoNotAllowed, C.photoFailed) }
+      })()
+    },
+    scan: () => void (async () => {
+      try {
+        const pages = await Capture.scan({ name: fillTemplate(C.scanName, { t: formatTime(new Date()).replace(':', '.') }) })
+        const file = await nativeFile(pages)
+        if (alive.current) attachFile(file)
+      } catch (e) { sayRefused(e, C.photoNotAllowed, C.scanFailed) }
+    })(),
     opened: () => markHandFocus(document.activeElement === attachBtnRef.current),
   })
 
@@ -596,6 +628,13 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     }
     for (const f of picked) if (classifyPick(f) === 'file') attachFile(f)
   }
+  const taken = useRef<string | null>(null)
+  useEffect(() => {
+    if (!shared || taken.current === shared.id) return
+    taken.current = shared.id
+    takePick(shared.files)
+    if (shared.note) { setText([text.trim(), shared.note].filter(Boolean).join('\n')); setTyped(true) }
+  })
   const onAttachPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = [...(e.target.files ?? [])]
     e.target.value = '' // the same file twice in a row must still fire
@@ -629,6 +668,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       if (saved) await saved
       filedRef.current = true
       clearDraft(draftKey); clearDraft(restKey)
+      onSharedSettled?.(true)
       onClose()
     } catch {
       sayAttach(appConfig.copy.capture.saveFailed)
@@ -873,6 +913,13 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
             onFocus={(e) => caretToEnd(e.currentTarget)}
             onScroll={(e) => { if (marksRef.current) marksRef.current.scrollTop = e.currentTarget.scrollTop }}
           />
+          {dictation.offered && (
+            <button type="button" className="jc-dictate" data-on={dictation.on || undefined}
+              onMouseDown={keepCaret(phone, textRef)} onClick={dictation.toggle}
+              aria-pressed={dictation.on} title={dictation.on ? C.dictateStop : C.dictate} aria-label={dictation.on ? C.dictateStop : C.dictate}>
+              <Icon id="mic" />
+            </button>
+          )}
           </div>
 
           {/* A single ranked band; its empty row keeps the phone sheet steady while typing. */}
@@ -1257,7 +1304,7 @@ const AttachMenu = memo(function AttachMenu({ phone, textRef, buttonRef, handFoc
   buttonRef: RefObject<HTMLButtonElement | null>
   /** the menu was opened by a hand on the button (not the keyboard): «Aufnehmen» keeps its focus */
   handFocus: boolean
-  on: { record: () => void; upload: () => void; photo: () => void; opened: () => void }
+  on: { record: () => void; upload: () => void; photo: () => void; scan: () => void; opened: () => void }
 }) {
   const C = appConfig.copy.journal
   return (
@@ -1274,6 +1321,8 @@ const AttachMenu = memo(function AttachMenu({ phone, textRef, buttonRef, handFoc
         // gallery, an externally recorded memo, the PDF the Eigentümer just sent. What
         // was picked decides where it lands (lib/audioImport · classifyPick).
         { label: dueRow(<Icon id="upload" />, C.attachUpload, false), onClick: on.upload },
+        // the phone apps' document camera: pages into one PDF
+        ...(has('Capture') ? [{ label: dueRow(<Icon id="scan" />, C.scan, false), onClick: on.scan }] : []),
         { label: dueRow(<Icon id="cam" />, C.photo, false), onClick: on.photo },
       ]}
       trigger={(

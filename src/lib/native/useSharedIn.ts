@@ -1,0 +1,104 @@
+// What other apps shared into this one (lib/native/features · Inbox) reaches the Verlauf. A share
+// whose sheet named THIS Einsatz becomes a row by itself; any other – another Einsatz, a recording
+// that needs its start time – opens «Neuer Eintrag» with everything in it, and the person decides.
+// It leaves the phone's box only once its row is written.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { appConfig } from '../../config/appConfig'
+import { classifyPick, validateFileImport } from '../audioImport'
+import { mintLocalThumb } from '../mediaUrl'
+import { rememberPhotoGeo } from '../photoGeo'
+import { toast } from '../ui'
+import { has, Inbox, nativeFile, type Shared } from './features'
+import type { JournalDraft } from '../../components/JournalComposer'
+
+export interface SharedDraft { id: string; note: string; files: File[] }
+
+export function useSharedIn({ incidentId, title, canWrite, addJournal, openComposer }: {
+  incidentId: string; title: string
+  /** this session writes the Verlauf */
+  canWrite: boolean
+  addJournal: (draft: JournalDraft, at: string) => Promise<unknown>
+  openComposer: () => void
+}) {
+  const on = has('Inbox') && canWrite
+  /** what «Neuer Eintrag» starts with */
+  const [draft, setDraft] = useState<SharedDraft | null>(null)
+  const latest = useRef({ addJournal, openComposer })
+  useEffect(() => { latest.current = { addJournal, openComposer } })
+  /** the share the sheet holds, until it is settled */
+  const open = useRef<string | null>(null)
+  /** taken up in this session: a share left in the box is offered again at the next start only */
+  const seen = useRef(new Set<string>())
+
+  useEffect(() => {
+    if (!on) return
+    let gone = false, busy = false, again = false
+    const write = async (share: Shared, files: File[]) => {
+      const photos = files.filter((f) => classifyPick(f) === 'photo')
+      const urls = photos.map((f) => URL.createObjectURL(f))
+      await Promise.all(photos.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
+      const documents = files.filter((f) => classifyPick(f) === 'file')
+      await latest.current.addJournal({
+        text: share.note ?? '', photoUrls: urls.length ? urls : undefined, files: documents.length ? documents : undefined,
+      }, new Date(share.at).toISOString())
+      await Inbox.remove({ ids: [share.id] })
+      toast(appConfig.copy.journal.sharedIn, { icon: 'check', tone: 'success' })
+    }
+    const look = async () => {
+      if (busy) { again = true; return }
+      busy = true
+      try {
+        const { items } = await Inbox.list()
+        for (const share of items.filter((s) => !seen.current.has(s.id))) {
+          if (gone) return
+          seen.current.add(share.id)
+          const files = await Promise.all(share.files.map(nativeFile))
+          const fits = files.every((f) => classifyPick(f) === 'photo' || (classifyPick(f) === 'file' && validateFileImport(f).ok))
+          if (share.incident === incidentId && fits) await write(share, files)
+          else { open.current = share.id; setDraft({ id: share.id, note: share.note ?? '', files }); latest.current.openComposer(); return }
+        }
+      } catch {
+        toast(appConfig.copy.journal.sharedFailed, { icon: 'warn', tone: 'fail' })
+      } finally {
+        busy = false
+        if (again && !gone) { again = false; void look() }
+      }
+    }
+    void look()
+    const listener = Inbox.addListener('shared', () => void look())
+    return () => { gone = true; void listener.then((l) => l.remove()) }
+  }, [on, incidentId])
+
+  // the share sheet names the Einsatz that is open here
+  useEffect(() => {
+    if (!on || !Inbox.expect) return
+    void Inbox.expect({ incident: incidentId, name: title }).catch(() => undefined)
+    return () => { void Inbox.expect?.({}).catch(() => undefined) }
+  }, [on, incidentId, title])
+
+  /** the sheet that held it is closed: `written` = its row exists */
+  const settle = useCallback((written: boolean) => {
+    const id = open.current
+    if (!id) return
+    open.current = null
+    setDraft(null)
+    const remove = () => void Inbox.remove({ ids: [id] }).catch(() => undefined)
+    if (written) remove()
+    else toast(appConfig.copy.journal.sharedKept, { icon: 'clock', action: { label: appConfig.copy.delete, onClick: remove } })
+  }, [])
+  return { draft, settle }
+}
+
+/** Shared while no Einsatz is open here: it waits, and the app says so. */
+export function useSharedWaiting(none: boolean) {
+  useEffect(() => {
+    if (!none || !has('Inbox')) return
+    const look = async () => {
+      const { items } = await Inbox.list()
+      if (items.length) toast(appConfig.copy.journal.sharedWaiting, { icon: 'clock' })
+    }
+    void look().catch(() => undefined)
+    const listener = Inbox.addListener('shared', () => void look().catch(() => undefined))
+    return () => { void listener.then((l) => l.remove()) }
+  }, [none])
+}

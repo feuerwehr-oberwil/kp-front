@@ -80,6 +80,17 @@ type DeviceSource = () => Promise<PhotoGeo | null>
 let deviceSource: DeviceSource | null = null
 export function setDevicePositionSource(fn: DeviceSource | null) { deviceSource = fn }
 
+/** The phone apps' camera names the place itself (lib/native/features · PlacedPhoto): kept as the
+ *  device's position. False when it had none – then the picture is read as any other. */
+export function givePhotoGeo(url: string, p: { at: number; lat?: number; lon?: number; accuracy?: number; heading?: number }): boolean {
+  if (p.lat == null || p.lon == null) return false
+  known.set(url, {
+    lat: round(p.lat, 7), lng: round(p.lon, 7), source: 'device', takenAt: new Date(p.at).toISOString(),
+    ...(p.accuracy != null && { acc: Math.round(p.accuracy) }), ...(p.heading != null && { heading: round(p.heading, 1) }),
+  })
+  return true
+}
+
 /**
  * Read `file`'s position and keep it under `url` for this session. Never rejects. Resolves with
  * the EXIF answer (milliseconds); a picture WITHOUT one that was taken just now starts a device
