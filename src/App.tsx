@@ -63,7 +63,7 @@ import { SessionExpiredMeldung } from './components/SessionExpiredMeldung'
 import { pickTrouble, readTrouble, recordTrouble, type TroubleEvent } from './lib/trouble'
 import { onStorageDegraded } from './lib/idb'
 import { loadRoster } from './lib/usePersonnel'
-import { HelpOverlay } from './components/HelpOverlay'
+import { HelpSheet } from './workspace/HelpSheet'
 import { installHoldTooltip } from './lib/holdTooltip'
 import { bootList, offlineLine, offlineLineUntimed } from './lib/bootWait'
 
@@ -1059,7 +1059,7 @@ function IncidentApp() {
           onFeedback={linkScoped ? undefined : () => setFeedbackFor('plain')}
         />
       )}
-      {screen !== 'einsatz' && landingSheet === 'help' && <HelpOverlay onClose={() => setLandingSheet(null)} />}
+      {screen !== 'einsatz' && landingSheet === 'help' && <HelpSheet onClose={() => setLandingSheet(null)} />}
       {screen !== 'einsatz' && landingSheet === 'install' && <InstallGuide onClose={() => setLandingSheet(null)} />}
       {/* «Als App installieren» nudge – browser tab only, one ✕ puts it away for good on this
           device (the menu keeps the permanent entry). Never inside an Einsatz (EL phone sweep C1,

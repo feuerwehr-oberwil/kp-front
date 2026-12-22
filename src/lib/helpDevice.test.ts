@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { helpShows } from './helpDevice'
-import { de } from '../config/copy/de'
-import { en } from '../config/copy/en'
-import { fr } from '../config/copy/fr'
-import { it as itCopy } from '../config/copy/it'
+import { helpCopy as de } from '../config/copy/de/help'
+import { helpCopy as en } from '../config/copy/en/help'
+import { helpCopy as fr } from '../config/copy/fr/help'
+import { helpCopy as itCopy } from '../config/copy/it/help'
 
 const phone = { phone: true, finePointer: false }
 const touchTablet = { phone: false, finePointer: false }
@@ -33,7 +33,7 @@ describe('the help a phone reads', () => {
   const RAIL = /linke Leiste|left rail|barre de gauche|barra sinistra|Rechte Werkzeugleiste|Right tool rail|Barre d’outils \(droite\)|Barra degli strumenti a destra|rechten Rand der Leiste|right edge of the rail|bord droit de la barre|bordo destro della barra/
   for (const [name, copy] of [['de', de], ['en', en], ['fr', fr], ['it', itCopy]] as const) {
     it(`${name}: no rail and no shortcut section`, () => {
-      const sections = (copy as typeof de).help.sections.filter((s) => helpShows(s.only, phone))
+      const sections = (copy as typeof de).helpText.sections.filter((s) => helpShows(s.only, phone))
       expect(sections.some((s) => s.id === 'tastatur')).toBe(false)
       for (const s of sections.filter((x) => x.id === 'ueberblick' || x.id === 'navigation')) {
         const text = s.blocks.filter((b) => b.kind !== 'intro' && helpShows(b.only, phone))

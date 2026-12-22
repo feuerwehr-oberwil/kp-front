@@ -10,7 +10,7 @@
  * Rapport › Weitergeben alike; audiences and lifetimes are in Hilfe › Rapport & Abschluss.
  */
 
-import type { HelpOnly } from '../config/copy/de'
+import type { HelpOnly } from '../config/copy/de/help'
 
 /**
  * Which device-specific help this screen gets (29.09.2026). On a phone the help describes the two

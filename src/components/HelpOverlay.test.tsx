@@ -23,6 +23,7 @@ import { helpCopy as en } from '../config/copy/en/help'
 import { helpCopy as fr } from '../config/copy/fr/help'
 import { helpCopy as it_ } from '../config/copy/it/help'
 import { applyLocale, getCopy } from '../config/copy'
+import { getHelpText, loadHelpCopy } from '../config/copy/help'
 import type { HelpBlock } from '../config/copy/de/help'
 // The Verwaltung's nav labels come from the admin texts' own modules: they are what /admin renders,
 // and they stay put however the catalogue loads them (the admin part is not always in `Copy`).
@@ -124,7 +125,7 @@ describe('HelpOverlay · the clip line under a section title (lib/lernen)', () =
 
   it('maps real help sections only, in every language', () => {
     for (const [locale, copy] of Object.entries({ de, en, fr, it: it_ })) {
-      const ids = new Set((copy.help?.sections ?? []).map((s) => s?.id))
+      const ids = new Set((copy.helpText?.sections ?? []).map((s) => s?.id))
       for (const key of Object.keys(HELP_CLIPS)) expect(ids.has(key), `${locale}: ${key}`).toBe(true)
     }
   })
@@ -135,11 +136,12 @@ describe('HelpOverlay · the clip line under a section title (lib/lernen)', () =
 // «Bearbeiten», «Einsatz teilen» and «[[U]] Umkreis» after the app had renamed them).
 describe('the help names the buttons by the app’s own words', () => {
   afterEach(() => applyLocale('de-CH'))
-  const section = (id: string) => getCopy().help.sections.find((s) => s.id === id)?.blocks ?? []
+  const section = (id: string) => getHelpText().sections.find((s) => s.id === id)?.blocks ?? []
   const text = (blocks: HelpBlock[]) => blocks.map((b) => ('items' in b ? b.items.join(' ') : 'text' in b ? b.text : '')).join(' ')
 
   it.each(['de-CH', 'en', 'fr', 'it'])('%s', async (locale) => {
     await applyLocale(locale)
+    await loadHelpCopy()
     const c = getCopy()
     const card = c.incidentSwitcher
     expect(text(section('einsatz'))).toContain(`**${card.editMetaShort}** (`)
@@ -174,6 +176,7 @@ describe('the help names the buttons by the app’s own words', () => {
   // the example the app's own first step gives («z. B. einer Türbreite»).
   it.each(['de-CH', 'en', 'fr', 'it'])('%s – Massstab on a photo page', async (locale) => {
     await applyLocale(locale)
+    await loadHelpCopy()
     const c = getCopy()
     const scaleItem = section('plan').flatMap((b) => ('items' in b ? b.items : [])).find((i) => i.startsWith(`**${c.whiteboard.scale.tool}**`))
     const [, example] = c.whiteboard.dockHints.scaleStep1Photo.split(', ')
@@ -186,6 +189,7 @@ describe('the help names the buttons by the app’s own words', () => {
   // the strip's own words –, the Rapport's print-menu tick that prints it, and how it goes away again.
   it.each(['de-CH', 'en', 'fr', 'it'])('%s – the Tafel photo pages', async (locale) => {
     await applyLocale(locale)
+    await loadHelpCopy()
     const c = getCopy()
     const T = c.tafel
     const items = section('plan').flatMap((b) => ('items' in b ? b.items : [])).filter((i) => i.includes(`**${T.photoTake}**`))
@@ -198,6 +202,7 @@ describe('the help names the buttons by the app’s own words', () => {
   // Rapport's open points, the Gebäude sheet, «Nur ansehen» and the Verwaltung's path.
   it.each(['de-CH', 'en', 'fr', 'it'])('%s – the rest of the help', async (locale) => {
     await applyLocale(locale)
+    await loadHelpCopy()
     const c = getCopy()
     const has = (id: string, words: string[]) => { for (const w of words) expect(text(section(id))).toContain(`**${w}**`) }
     const az = c.atemschutz
