@@ -302,9 +302,10 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
       <Icon id="eye" /><span className="ip-chip-word">{cp.viewOnly}</span>
     </span>
   )
-  // «Offline» stands under the Einsatz's name and turns the bar amber (04-topbar · [data-offline])
+  // «Offline» stands under the Einsatz's name. The bar turns amber with the connection itself, also
+  // while a sync warning keeps its own word (04-topbar · [data-offline] on the pill)
   const offlineMark = active && shown === 'offline' && (
-    <span className="ip-offline-chip ip-sync-word" data-offline="" title={savedText} aria-label={savedText}>
+    <span className="ip-offline-chip ip-sync-word" title={savedText} aria-label={savedText}>
       <Icon id="cloud-off" />{cp.offlineShort}
     </span>
   )
@@ -345,7 +346,8 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
     <div className="ip-switch" ref={ref}>
       {/* data-sync: the state for what waits on «saved» (e2e/visual/harness · settled) – the head
           draws no mark for it any more */}
-      <button ref={triggerRef} className={`ip-switch-btn${twoLine ? ' ip-switch-two' : ''}`} data-sync={active ? syncStatus : undefined} onClick={() => { setClosedOpen(false); setOpen((v) => !v) }}
+      <button ref={triggerRef} className={`ip-switch-btn${twoLine ? ' ip-switch-two' : ''}`} data-sync={active ? syncStatus : undefined}
+        data-offline={!online || shown === 'offline' ? '' : undefined} onClick={() => { setClosedOpen(false); setOpen((v) => !v) }}
         // what the pill says, then the Einsatz's own name where that is not it. This label hides the
         // children's names, so it repeats the word of the chip that shows (storage, offline, error)
         aria-label={active

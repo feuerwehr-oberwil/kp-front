@@ -11,8 +11,9 @@
    buttons' corner plus exactly this gap (01-tokens · «ONE corner»). */
 /* ⚠️ offline the WHOLE bar turns amber, on the Einsatz and on the Karte (owner, 22.12.2026) – the
    same sign as KP Rück's page head. The word stands under the name (13-incident · .ip-sync-word),
-   so no button moves when the connection goes or comes back. `data-offline` is on the chip that says it. */
-.topbar:has([data-offline]) { background: var(--bar-offline); border-color: var(--amber-45); }
+   so no button moves when the connection goes or comes back. `data-offline` is on the bar (Karte) or
+   on the Einsatz pill in it. */
+.topbar:is([data-offline], :has([data-offline])) { background: var(--bar-offline); border-color: var(--amber-45); }
 
 .ename { font-weight: var(--fw-bold); font-size: var(--fs-2); white-space: nowrap; flex: none; }
 /* address yields first: it ellipsises so a long title/address can never push the

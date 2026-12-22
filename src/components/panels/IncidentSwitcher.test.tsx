@@ -344,6 +344,7 @@ describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
       renderShut(editor)
       act(() => { window.dispatchEvent(new Event('offline')) })
       expect(pill().querySelector('.ip-sync-word')?.textContent).toBe(cp.offlineShort)
+      expect(pill().dataset.offline).toBe('')
       expect(pill().dataset.sync).toBe('synced')
       fireEvent.click(pill())
       expect(cardPill()?.className).toContain('ip-status-offline')
@@ -359,8 +360,8 @@ describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
     stubMatchMedia(() => true)
     try {
       renderShut({ syncStatus: 'offline' })
-      expect(pill().querySelector('.ip-switch-clock [data-offline]')?.textContent).toBe(cp.offlineShort)
-      expect(pill().querySelectorAll('[data-offline]')).toHaveLength(1)
+      expect(pill().querySelector('.ip-switch-clock .ip-sync-word')?.textContent).toBe(cp.offlineShort)
+      expect(pill().querySelectorAll('.ip-sync-word')).toHaveLength(1)
     } finally { vi.unstubAllGlobals() }
   })
 

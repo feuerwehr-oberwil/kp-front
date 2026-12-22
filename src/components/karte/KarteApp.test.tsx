@@ -691,16 +691,16 @@ describe('KarteApp', () => {
     expect(only.querySelector('.ip-badge-exercise')?.textContent).toBe(appConfig.copy.exerciseBadge)
   })
 
-  // owner, 22.12.2026: the bar turns amber and nothing in it moves – on a wide bar the chip lies in
-  // the weather's room, a phone's stands after the running Einsatz
-  it.each([['wide', false], ['phone', true]] as const)('says «Offline» on a %s bar without moving the lamp', (_, phone) => {
-    type Meta = KarteAppProps['running'][number]
+  // owner, 22.12.2026: the bar turns amber and nothing in it moves – «Offline» stands where the
+  // weather was: in its room on a wide bar, on a phone in the corner under the bar
+  it.each([['wide', false], ['phone', true]] as const)('says «Offline» in the weather\'s place on a %s bar', (_, phone) => {
     rec.phone = phone
-    mount({ running: [{ id: 'e1', title: 'Zimmerbrand Schloss', address: '', is_exercise: false } as unknown as Meta] })
+    mount()
     act(() => { window.dispatchEvent(new Event('offline')) })
     try {
-      const chip = document.querySelector('.topbar [data-offline]')!
-      if (phone) expect(document.querySelector('[data-karte-running-chip]')!.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      const chip = screen.getByRole('button', { name: appConfig.copy.karte.offlineChipTitle })
+      expect(document.querySelector('.topbar[data-offline]')).toBeTruthy()
+      if (phone) expect(chip.closest('.phone-wx')).toBeTruthy()
       else expect(chip.parentElement!.querySelector('[inert] .tb-weather-wrap')).toBeTruthy()
     } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
   })

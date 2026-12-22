@@ -68,7 +68,8 @@
 .ip-switch-btn .ip-sync-word svg { width: 12px; height: 12px; opacity: 1; }
 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) { position: relative; }
 .ip-switch-btn:not(.ip-switch-two) .ip-sync-word { position: absolute; left: 12px; bottom: 4px; }
-.ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) :is(.ip-switch-title, .ip-switch-glyph) { transform: translateY(-7px); }
+.ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) > :is(.ip-switch-title, .ip-switch-glyph) { transform: translateY(-7px); }
+.topbar.fit-9 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) > .ip-badge { transform: translateY(-7px); }
 /* sync-error variant of the chip — red-on-tint with the warn glyph, same slot/behaviour */
 .ip-error-chip { color: var(--red-strong); background: var(--red-16);
 }

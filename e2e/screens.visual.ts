@@ -49,7 +49,7 @@ const cutLink = async (page: Page) => {
   await settled(page)
   await page.route('**/api/**', (route) => route.abort('internetdisconnected'))
   await page.context().setOffline(true)
-  await page.locator('.topbar [data-offline]').waitFor()
+  await page.locator('.ip-switch-btn .ip-sync-word').waitFor()
 }
 
 const STATES: State[] = [
