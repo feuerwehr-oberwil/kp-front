@@ -38,7 +38,7 @@ const STATION_RANKS = [
 ]
 vi.mock('../lib/deploymentConfig', async () => {
   const actual = await vi.importActual<typeof import('../lib/deploymentConfig')>('../lib/deploymentConfig')
-  return { ...actual, getDeploymentConfig: () => ({ roster: { ranks: STATION_RANKS } }) }
+  return { ...actual, getDeploymentConfig: () => ({ roster: { ranks: STATION_RANKS }, integrations: {} }) }
 })
 
 const apiGet = vi.fn()
@@ -49,7 +49,7 @@ vi.mock('../lib/api', async () => {
 
 import { RosterView } from './RosterView'
 import { ConfigProvider } from './ConfigContext'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 import { ApiError } from '../lib/api'
 import { clearAllDrafts } from '../lib/draftKeep'
@@ -108,6 +108,20 @@ function choose(rowValue: string, optionLabel: string) {
   fireEvent.click(screen.getByRole('button', { name: fillTemplate(C.mapTargetFor, { value: rowValue }) }))
   fireEvent.click(screen.getByRole('option', { name: optionLabel }))
 }
+
+describe('CSV-Import · only where no provider writes the roster', () => {
+  // The device remembers «no provider»; the station may have set one up since.
+  it('is offered by the station’s answer, not by the remembered one', async () => {
+    let answer = (_: unknown) => {}
+    apiGet.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    const { container } = await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    expect(screen.getByText(C.providerNotConfigured)).toBeTruthy()
+    expect(container.querySelector('input[type="file"]')).toBeNull()
+    await act(async () => answer({ integrations: { personnel: { configured: true, provider: 'divera' } } }))
+    expect(screen.queryByText(C.providerNotConfigured)).toBeNull()
+    expect(container.querySelector('input[type="file"]')).toBeNull()
+  })
+})
 
 // UX pattern sweep 29.11.2026, block 28: the ✕, a tap beside, Esc and back threw the picked
 // mapping away; picking the same file again gives it back, until «Abbrechen»

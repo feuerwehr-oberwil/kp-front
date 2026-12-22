@@ -10,7 +10,7 @@ type Keys =
   | 'redoNamed' | 'undoLost' | 'removedToast' | 'undoDomains' | 'undoSurfaces' | 'undoTopDropped'
   | 'undoDroppedWhat' | 'play' | 'clear' | 'clearSearch' | 'noHits' | 'keepPlacingShort' | 'filterNoHits'
   | 'filterStrip' | 'undoStep'
-  | 'filterStrip' | 'timeOfDay'
+  | 'filterStrip' | 'timeOfDay' | 'roles'
 
 export const commonCopy: Localizable<Pick<Copy, Keys>> = {
   baseMap: 'Mappa di base',
@@ -77,4 +77,5 @@ export const commonCopy: Localizable<Pick<Copy, Keys>> = {
     saved: 'salvato',
   },
   timeOfDay: '{time}',
+  roles: { viewer: 'Osservatore', editor: 'Editore', el: 'Capo intervento' },
 }

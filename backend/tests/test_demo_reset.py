@@ -273,6 +273,39 @@ async def test_reset_removes_the_media_and_snapshot_files_of_the_wiped_incidents
     assert [key for key in files if storage.exists(key)] == []
 
 
+@pytest.mark.asyncio
+async def test_reset_removes_an_objektbesuch_photo_with_its_thumbnail_and_its_view(session_factory, monkeypatch):
+    """A visit photo has two derived copies next to it: the tile's thumbnail and the Foto sheet's
+    view (api/object_visits · `/view`, sweep 05.12.2026). The demo wipe takes all three."""
+    from app import storage
+    from app.models import ObjectVisit, ObjectVisitAttachment
+
+    monkeypatch.setenv("KP_DEMO_RESET", "1")  # this is the throwaway test database
+    monkeypatch.setattr(dr, "async_session_maker", session_factory)
+    photo = "visits/demo-visit/photo.jpg"
+    files = [photo, photo + ".thumb.jpg", photo + ".page.jpg"]
+    for key in files:
+        storage.put_bytes(key, b"x")
+    async with session_factory() as db:
+        db.add(ObjectVisit(id="demo-visit", lifecycle="draft", revision=1, doc={}))
+        await db.flush()
+        db.add(
+            ObjectVisitAttachment(
+                visit_id="demo-visit",
+                att_id="a1",
+                sha256="0" * 64,
+                size=1,
+                content_type="image/jpeg",
+                storage_key=photo,
+            )
+        )
+        await db.commit()
+
+    await dr.reset(wipe_objects=False)
+
+    assert [key for key in files if storage.exists(key)] == []
+
+
 class TestTheDemoGuardCoversEveryCaller:
     """`reset()` deletes every incident, its journal and the roster.
 

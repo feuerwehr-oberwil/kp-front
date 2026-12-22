@@ -295,6 +295,8 @@ export const panelsCopy = {
     noLayer: 'keine Ebene',
     rowPlans: 'Pläne',
     noObject: 'kein Objekt',
+    /** a plan PDF that answered 404: no retry fixes it, the station's Verwaltung must */
+    planGone: 'nicht auf dem Server – Verwaltung melden',
     rowLeitung: 'Referenzebenen',
     geoAllReady: 'alle {n} bereit',
     geoSome: '{cached}/{total} geladen',
@@ -335,10 +337,10 @@ export const panelsCopy = {
     // Drei Ergebnisse, drei Nachrichten – nicht eine Nachricht mit unterschiedlichen Zahlen.
     // «Karte offline verfügbar (0 Kacheln)» war grün, mit Haken, für einen Download, der nichts
     // geladen hatte; die Zahl in der Klammer, die alles widerlegte, liest um 03:10 niemand.
-    dlPartial: 'Teilweise geladen – {n} von {total}. Am Rand des Ausschnitts fehlt die Karte.',
+    dlPartial: 'Teilweise geladen – {n} von {total}. Karte, Pläne oder Ebenen fehlen noch.',
     // begrenzt UND unvollständig: ohne den Zusatz versprach «Weiterladen» Kacheln, die der
     // Speicher-Deckel gleich wieder ausschliesst
-    dlPartialCapped: 'Teilweise geladen – {n} von {total}, Ausschnitt begrenzt. Am Rand fehlt die Karte.',
+    dlPartialCapped: 'Teilweise geladen – {n} von {total}, Ausschnitt begrenzt. Karte, Pläne oder Ebenen fehlen noch.',
     dlNone: 'Nichts geladen – kein Netz. Die Karte ist am Einsatzort nicht verfügbar.',
     // alles 404, nichts angekommen: die Quelle HAT geantwortet – «kein Netz» wäre die falsche
     // Diagnose. Bewusst ohne «Nochmals»: dieselben 404 kämen wieder.

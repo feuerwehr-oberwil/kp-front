@@ -4,7 +4,7 @@
 2026-11-15 (owner decisions): a difference warns and uploads the pictures, it no longer fails the check
 **Audience:** anyone whose PR gets the «Visual differs» warning, and whoever accepts a new baseline
 
-Every PR shoots twenty-one frozen states of the app and compares them pixel by pixel with the baselines
+Every PR shoots thirty-one frozen states of the app and compares them pixel by pixel with the baselines
 committed in `e2e/visual/baseline/`. Unit tests and the e2e specs assert what someone thought to
 name; a screenshot catches the rest: a merged visual pass that a later merge silently undid (#231
 was lost from staging that way, 26.09.2026), a token that changed under a surface, a bar that
@@ -38,6 +38,10 @@ five hours in.
 | `alarm-karte-phone-landscape` | 844×390 | the Karte on a phone held sideways with an overdue Trupp: the compact alarm row, «Zum Trupp» on the title's line |
 | `kiosk-tablet` | 1180×820 | the kiosk login (signed out) |
 | `login-phone` | 390×844 | the login roster on a phone, from a fixed roster: a long name that wraps, a role account without its repeated tag |
+| `login-pin-wrong-phone` | 390×844 | the PIN pad after one wrong PIN: the error and «PIN vergessen? Die Verwaltung setzt sie neu.» under the keys |
+| `capture-anwesenheit-phone` | 390×844 | the Erfassungs-Poster (`/e/<token>`) right after the scan: the Anwesenheit with every row state – nobody yet, im Magazin, vor Ort, gegangen, a long double name, a Gast |
+| `capture-anwesenheit-tablet` | 1180×820 | the same form on a tablet: the side column with the open count and «Rapport-PDF» / «Drucken» |
+| `capture-abschluss-phone` | 390×844 | the poster's Abschluss: three «noch offen» (Kurzbericht, Einsatzende, Rückmeldung ELZ), PDF and Drucken |
 
 ## Keeping it deterministic
 
@@ -65,6 +69,12 @@ pinned (`e2e/visual/harness.ts`):
   (`/api/incidents/{id}/building`, whose registers the SERVER asks) are
   canned (`perf/harness · isolateFromOutside`, shared with the performance journeys). Nothing on
   screen comes from the internet.
+- **The Erfassungs-Poster.** The three `capture-*` states never reach the stack: a fictional token,
+  and every `/api/capture` read (the Einsatz, the roster, the workspace, the printer's status) is
+  answered from `screens.visual.ts · cannedCapture`. A write – a save, a Verlaufszeile, a photo, a
+  print or its prewarm – and any read the file does not know are refused and fail the state, so no
+  shot can save or print. The Abschluss state opens the tab from the roster and waits for the
+  Abschluss fields to appear.
 - **The device.** Fixed viewport, device pixel ratio 1, `de-CH` / `Europe/Zurich`, reduced motion,
   no service worker. `toHaveScreenshot` disables CSS animations and hides the caret.
 - **Fonts first.** Both faces are requested as soon as the stylesheet is in, and the shot waits

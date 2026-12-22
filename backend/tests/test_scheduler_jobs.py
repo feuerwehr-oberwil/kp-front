@@ -470,6 +470,38 @@ async def test_a_station_that_switched_the_relay_off_still_loses_old_jobs(db_ses
     assert len(await fresh(select(PrintJob.filename))) == 0
 
 
+async def test_a_claimed_job_the_agent_never_reports_ends_as_failed(db_session, run_job, fresh):
+    """The agent died after its claim: the job stood at «wird gedruckt» for seven days and then
+    vanished. A job still inside the agent's own wait for the printer (30 min) is not lost, and a
+    queued one has no agent to wait for."""
+    inc = await _incident(db_session)
+    now = datetime.now(UTC)
+    for name, status, claimed_ago in (
+        ("lost", "printing", timedelta(minutes=36)),
+        ("waiting-for-the-printer", "printing", timedelta(minutes=31)),
+        ("queued", "queued", None),
+        ("done", "done", timedelta(hours=2)),
+    ):
+        job = _print_job(inc.id, age_days=0.2)
+        job.filename = name
+        job.status = status
+        job.claimed_at = now - claimed_ago if claimed_ago else None
+        db_session.add(job)
+    await db_session.commit()
+
+    await run_job(scheduler._print_jobs_sweep)
+
+    async def names(status: str) -> list[str]:
+        return await fresh(select(PrintJob.filename).where(PrintJob.status == status))
+
+    assert await names("failed") == ["lost"]
+    assert await names("printing") == ["waiting-for-the-printer"]
+    assert await names("queued") == ["queued"]
+    assert await names("done") == ["done"]
+    # «Braucht Aufmerksamkeit» lists failed jobs by when they ended (attention.py)
+    assert (await fresh(select(PrintJob.finished_at).where(PrintJob.filename == "lost")))[0] is not None
+
+
 # --- visitor hashes -------------------------------------------------------------------
 
 
@@ -609,11 +641,12 @@ async def test_without_a_ping_url_the_heartbeat_makes_no_request_at_all(monkeypa
     await scheduler._heartbeat()
 
 
-async def test_the_heartbeat_pings_exactly_the_url_that_was_configured(monkeypatch, engine):
+async def test_the_heartbeat_pings_exactly_the_url_that_was_configured(monkeypatch, engine, session_factory):
     """A dead-man's-switch nobody could switch on without a restart is the failure it exists to
     prevent — so the URL is read from the credential snapshot on every tick, not at boot."""
     calls = _stub_httpx(monkeypatch, on_get=_ok)
     monkeypatch.setattr(scheduler, "engine", engine)
+    monkeypatch.setattr(scheduler, "async_session_maker", session_factory)  # the attention list
     monkeypatch.setattr(settings, "healthcheck_ping_url", "https://hc.example/ping/abc")
 
     await scheduler._heartbeat()
@@ -621,7 +654,7 @@ async def test_the_heartbeat_pings_exactly_the_url_that_was_configured(monkeypat
     assert calls == ["https://hc.example/ping/abc"]
 
 
-async def test_a_dead_monitor_never_disturbs_the_app(monkeypatch, caplog, engine):
+async def test_a_dead_monitor_never_disturbs_the_app(monkeypatch, caplog, engine, session_factory):
     """Fail-open, and deliberately at WARNING: the monitor being unreachable is not the
     station's problem, and it must not read as an incident in the log."""
 
@@ -630,6 +663,7 @@ async def test_a_dead_monitor_never_disturbs_the_app(monkeypatch, caplog, engine
 
     _stub_httpx(monkeypatch, on_get=_refuse)
     monkeypatch.setattr(scheduler, "engine", engine)
+    monkeypatch.setattr(scheduler, "async_session_maker", session_factory)
     monkeypatch.setattr(settings, "healthcheck_ping_url", "https://hc.example/ping/abc")
 
     with caplog.at_level(logging.WARNING, logger="app.scheduler"):

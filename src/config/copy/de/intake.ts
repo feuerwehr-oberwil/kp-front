@@ -66,6 +66,10 @@ export const intakeCopy = {
     attachConfirmTitle: '«{alarm}» zu diesem Einsatz hinzufügen?',
     attachHint: 'Die Meldung landet im Verlauf, GPS-Zeiten folgen automatisch. Stichwort und Standort des Einsatzes bleiben unverändert.',
     attachConfirm: 'Hinzufügen',
+    // …onto an Übung: a real alarm needs its own Einsatz (Astra hunt kp-front-3)
+    attachExerciseTitle: '«{alarm}» zur Übung «{incident}» hinzufügen?',
+    attachExerciseHint: 'Nur für einen Übungsalarm. Ein echter Alarm braucht einen eigenen Einsatz – dann «Öffnen».',
+    attachExerciseConfirm: 'Zur Übung hinzufügen',
     attachError: 'Alarm nicht angehängt – er bleibt in der Liste, erneut «Zu Einsatz»',
     newDiveraAlarm: 'Neuer Alarm',
     hide: 'Ausblenden',
@@ -75,6 +79,10 @@ export const intakeCopy = {
     // Bearbeiten, bestätigt wird mit «Passt».
     reviewTitle: 'Einsatzdaten prüfen',
     noLocationOnMap: 'Kein Standort – auf Karte setzen',
+    // kein Punkt, weil die Alarmquelle keinen passenden Geocoder-Treffer fand (anderes Haus,
+    // andere Gemeinde; Incident.address_pin «no_fit»): die Zeile nennt den Grund, darunter die Adresse
+    noFittingPin: 'Adresse nicht eindeutig – kein Kartenpunkt',
+    addressOnMap: '{address} – auf Karte setzen',
     ok: 'Passt',
     // «Alarm aktualisiert» (15.11.2026, Mock Variante A): die Leitstelle meldet für ein offenes
     // Einsatz nach. Nichts wird automatisch überschrieben – die Zeile zeigt alt → neu, die Mannschaft

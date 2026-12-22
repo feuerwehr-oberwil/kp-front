@@ -1,7 +1,13 @@
-import type { Page } from '@playwright/test'
+import { request as apiRequest, type Page } from '@playwright/test'
 import { expect, test } from './helpers'
+import { guardClientErrors } from './guard'
 import type { Prefs } from '../src/lib/prefs'
 import type { RosterEntry } from '../src/lib/auth'
+import type { CapturePerson } from '../src/lib/captureClient'
+import type { IncidentMeta } from '../src/lib/incidents'
+import type { ReportMeta } from '../src/lib/workspace'
+import type { AttendanceEntry, MittelEntry } from '../src/types'
+import { seedIncident, signIn } from './perf/harness'
 import { closeFrozen, frozenContext, mapDrawn, openIncident, openKarte, PHONE, retireIncident, settled, SHOT, startClock, TABLET, type Surface } from './visual/harness'
 
 // Screenshot regression tests — a handful of frozen states, compared pixel by pixel against the
@@ -108,6 +114,30 @@ const STATES: State[] = [
     await mapDrawn(page)
   } },
   { name: 'karte-home-phone-bare', device: PHONE, surface: 'karte', prefs: { railLabels: 'off', railLabelsChosen: true }, then: mapDrawn },
+  // the PDF ▾ menu open: its last row «Karte herunterladen (GeoJSON)» (full sweep 03.12.2026)
+  { name: 'rapport-pdf-menu-tablet', device: TABLET, surface: 'rapport', then: async (page) => {
+    await rapportOpen(page)
+    await page.getByRole('button', { name: 'Weitere Druckoptionen' }).click()
+    // the menu scrolls inside itself: the new row is its last
+    await page.getByRole('menuitem', { name: 'Karte herunterladen (GeoJSON)' }).scrollIntoViewIfNeeded()
+  } },
+  // «Karte & Objekte» opened in front of the running Einsatz: «Kein Sicherungstrupp bereit» stands
+  // over it like the alarm (sweep follow-up 05.12.2026). No station objects, no registers – the
+  // outside world stays out of the shot, as in openKarte.
+  { name: 'safety-cover-phone', device: PHONE, surface: 'map', then: async (page) => {
+    const context = page.context()
+    await context.route('**/api/reference/objects', (route) => route.fulfill({ json: { generatedAt: new Date(SHOT).toISOString(), objects: [] } }))
+    for (const set of ['houses', 'underground']) await context.route(`**/api/reference/${set}*`, (route) => route.fulfill({ json: { enabled: false } }))
+    await mapDrawn(page)
+    await page.locator('.ip-switch-btn').click()
+    await page.getByRole('button', { name: /Einsatz verlassen/ }).click()
+    // the home asks this unnamed device for its name once (lib/deviceName) – answered «Später»
+    const naming = page.getByRole('dialog', { name: 'Name dieses Geräts' })
+    await naming.getByRole('button', { name: 'Später' }).click()
+    await naming.waitFor({ state: 'detached' })
+    await page.locator('.ml-row', { hasText: 'Kein Sicherungstrupp bereit' }).waitFor()
+    await mapDrawn(page)
+  } },
 ]
 
 for (const state of STATES) {
@@ -130,13 +160,17 @@ for (const state of STATES) {
 /** The signed-out login. `roster` replaces the stack's own: `login-phone` serves a long one-word
  *  account name with a soft hyphen that wraps at the compound («Führungs-/unterstützung») instead of «…unterstützu…», and a role account named
  *  after its role, whose tile drops the tag that would repeat it (sweep 03.12.2026). */
-const LOGINS: { name: string; device: typeof TABLET | typeof PHONE; roster?: RosterEntry[] }[] = [
+const LOGIN_ROSTER: RosterEntry[] = [
+  { id: 'v1', display_name: 'Führungs\u00ADunterstützung', color: '#2f6fb5', role: 'editor' },
+  { id: 'v2', display_name: 'Einsatzleiter', color: '#c4161c', role: 'el' },
+  { id: 'v3', display_name: 'Keller Anna', color: null, role: 'viewer' },
+]
+/** `pinWrong`: the PIN pad after one wrong PIN – the error and «PIN vergessen? …» under the keys
+ *  (hunt 11.12.2026, kp-front-3). The login answers 401 from a route; nothing reaches the stack. */
+const LOGINS: { name: string; device: typeof TABLET | typeof PHONE; roster?: RosterEntry[]; pinWrong?: boolean }[] = [
   { name: 'kiosk-tablet', device: TABLET },
-  { name: 'login-phone', device: PHONE, roster: [
-    { id: 'v1', display_name: 'Führungs\u00ADunterstützung', color: '#2f6fb5', role: 'editor' },
-    { id: 'v2', display_name: 'Einsatzleiter', color: '#c4161c', role: 'el' },
-    { id: 'v3', display_name: 'Keller Anna', color: null, role: 'viewer' },
-  ] },
+  { name: 'login-phone', device: PHONE, roster: LOGIN_ROSTER },
+  { name: 'login-pin-wrong-phone', device: PHONE, roster: LOGIN_ROSTER, pinWrong: true },
 ]
 
 for (const login of LOGINS) {
@@ -148,8 +182,221 @@ for (const login of LOGINS) {
     await startClock(page)
     await page.goto('/')
     await page.locator('.roster-tile').first().waitFor()
+    if (login.pinWrong) {
+      await page.route('**/api/auth/login', (route) => route.fulfill({ status: 401, json: { detail: 'Falsche PIN' } }))
+      await page.locator('.roster-tile').last().click()
+      for (const d of '123456') await page.getByRole('button', { name: d, exact: true }).click()
+      await page.getByRole('button', { name: 'Anmelden' }).click()
+      await page.locator('.pin-note').waitFor()
+    }
     await settled(page)
     await expect(page).toHaveScreenshot(`${login.name}.png`)
     await closeFrozen(context)
+  })
+}
+
+/** The Atemschutz-Link Tafel on a phone while the link is gone and nothing waits to be sent: its
+ *  own sync line says «Offline · 19:05», never «✓ 19:05» (sweep 03.12.2026, the Einsatz card's
+ *  rule). The station mints the link; a fresh context opens it as the person it was handed to.
+ *  Synced first, so no save is in flight; then every /api request fails, as in
+ *  `einsatz-menu-offline-phone`. */
+test('trupps-link-offline-phone', async ({ browser, baseURL }) => {
+  if (!baseURL) throw new Error('the visual project sets baseURL')
+  const station = await apiRequest.newContext({ baseURL })
+  await signIn(station)
+  const seeded = await seedIncident(station, 'Brand Mehrfamilienhaus Hauptstrasse', SHOT)
+  const minted = await station.post(`/api/incidents/${seeded.id}/atemschutz-link`)
+  if (!minted.ok()) throw new Error(`mint the Atemschutz-Link: HTTP ${minted.status()}`)
+  const { token } = await minted.json() as { token: string }
+  await station.dispose()
+  const context = await frozenContext(browser, baseURL, PHONE)
+  const page = await context.newPage()
+  try {
+    await context.addCookies([{ name: 'kp-front-prefs', url: baseURL, value: encodeURIComponent(JSON.stringify({ theme: 'day' })) }])
+    await startClock(page)
+    await page.goto(`/l/${token}`)
+    await page.locator('.az-syncline .az-sync-quiet').waitFor({ timeout: 60_000 })
+    await settled(page)
+    await page.route('**/api/**', (route) => route.abort('internetdisconnected'))
+    await context.setOffline(true)
+    // the network's «Offline», not a failed save's «… auf diesem Gerät gespeichert»
+    await expect(page.locator('.az-syncline .ip-offline-chip')).toHaveAttribute('title', 'Offline · Synchronisiert um 19:05')
+    await settled(page)
+    await expect(page).toHaveScreenshot('trupps-link-offline-phone.png')
+  } finally {
+    await closeFrozen(context)
+    await retireIncident(baseURL, seeded.id)
+  }
+})
+
+/** A picture for «Foto aus der Mediathek», drawn in the page: the same bytes every run (an
+ *  escape plan's walls, doors and green arrows on white). */
+async function escapePlanJpeg(page: Page): Promise<Buffer> {
+  return Buffer.from(await page.evaluate(async () => {
+    const c = document.createElement('canvas')
+    c.width = 1200; c.height = 900
+    const g = c.getContext('2d')
+    if (!g) throw new Error('no 2d canvas')
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 1200, 900)
+    g.strokeStyle = '#222222'; g.lineWidth = 14
+    g.strokeRect(80, 80, 1040, 740); g.strokeRect(80, 80, 480, 360); g.strokeRect(640, 80, 480, 360)
+    g.fillStyle = '#1f9d55'
+    for (const [x, y] of [[300, 600], [860, 600]]) { g.beginPath(); g.moveTo(x, y - 40); g.lineTo(x + 90, y); g.lineTo(x, y + 40); g.fill() }
+    const blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.85))
+    if (!blob) throw new Error('no JPEG')
+    return Array.from(new Uint8Array(await blob.arrayBuffer()))
+  }))
+}
+
+/** A Tafel photo page (sweep 03.12.2026, finding 16): the fat incident's Tafel, «+ Seite › Foto
+ *  aus der Mediathek», the server's rendition under the board and the strip on «Foto». The Tafel
+ *  is opened through the device's prefs (lib/prefs · activePlanId), as a reload would land on it. */
+for (const [name, device] of [['tafel-foto-tablet', TABLET], ['tafel-foto-phone', PHONE]] as const) {
+  test(name, async ({ browser, baseURL }) => {
+    if (!baseURL) throw new Error('the visual project sets baseURL')
+    const context = await frozenContext(browser, baseURL, device)
+    const page = await context.newPage()
+    const seeded = await openIncident(page, baseURL, { surface: 'plans' })
+    try {
+      const raw = (await context.cookies(baseURL)).find((c) => c.name === 'kp-front-prefs')?.value
+      const prefs: Record<string, unknown> = raw ? JSON.parse(decodeURIComponent(raw)) : {}
+      await context.addCookies([{ name: 'kp-front-prefs', url: baseURL, value: encodeURIComponent(JSON.stringify({ ...prefs, activePlanId: 'tafel' })) }])
+      await page.reload()
+      await page.getByTestId('tafel-strip').waitFor()
+      await page.getByRole('button', { name: 'Seite hinzufügen' }).click()
+      const chooser = page.waitForEvent('filechooser')
+      await page.getByRole('menuitem', { name: 'Foto aus der Mediathek' }).click()
+      await (await chooser).setFiles({ name: 'fluchtplan.jpg', mimeType: 'image/jpeg', buffer: await escapePlanJpeg(page) })
+      // the page shows «wird hochgeladen» until the upload lands, then the rendition
+      await page.waitForFunction(() => {
+        const img = document.querySelector<HTMLImageElement>('.whiteboard img[src$="/page"]')
+        return !!img && img.complete && img.naturalWidth > 0
+      }, undefined, { timeout: 60_000 })
+      await settled(page)
+      await expect(page).toHaveScreenshot(`${name}.png`)
+    } finally {
+      await closeFrozen(context)
+      await retireIncident(baseURL, seeded.id)
+    }
+  })
+}
+
+// ── The Erfassungs-Poster (/e/<token>) ───────────────────────────────────────────────────────
+// The form a crew opens from the QR poster at the Magazin door. Nothing reaches the stack: every
+// /api/capture request is answered from here (page.route), so the token, the Einsatz, the roster
+// and the workspace are fictional and the same every run. A write – a save, a Verlaufszeile, a
+// photo, a print or its prewarm – is never answered: it is recorded and fails the state, and so
+// does a read this file does not know.
+
+/** a token that matches the page's pattern (CaptureApp · tokenFromPath) and no poster */
+const CAPTURE_TOKEN = 'visualPoster0token'
+/** 18:42 – the Alarm, 23 minutes before SHOT */
+const CAPTURE_ALARM = SHOT - 23 * 60_000
+const at = (min: number) => new Date(CAPTURE_ALARM + min * 60_000).toISOString()
+
+const CAPTURE_INCIDENT = {
+  id: '00000000-0000-4000-8000-0000000000e1', title: 'Wasser im Keller', address: 'Dorfstrasse 8, 9999 Musterdorf',
+  divera_id: null, type: null, priority: null, lat: null, lng: null, source_ref: null, auto_opened: true, closed_at: null, report_done_at: null, created_by: null,
+  status: 'in_arbeit', source: 'divera', started_at: at(0), is_archived: false, is_exercise: false, workspace_rev: 7,
+  // the KP tablet has the Einsatz open: «KP-Tablet aktiv» in the head, printing here is optional
+  editor_opened_at: at(4), created_at: at(0), updated_at: at(22),
+} satisfies IncidentMeta
+
+/** the Mannschaft as the server sorts it; one long double name that has to wrap or ellipsize
+ *  beside its state chip and time at 390 px */
+const CAPTURE_ROSTER: CapturePerson[] = [
+  { id: 'p1', display_name: 'Bach Lea' },
+  { id: 'p2', display_name: 'Bieri Luca' },
+  { id: 'p3', display_name: 'Frei Anna' },
+  { id: 'p4', display_name: 'Graf Simon' },
+  { id: 'p5', display_name: 'Huber Leon' },
+  { id: 'p6', display_name: 'Keller Nora' },
+  { id: 'p7', display_name: 'Vonlanthen-Zurkinden Maximiliane' },
+  { id: 'p8', display_name: 'Weber Jonas' },
+]
+
+const present = (name: string, ort: 'station' | 'scene', from: number): AttendanceEntry =>
+  ({ status: 'present', checkedInAt: at(from), displayNameSnapshot: name, intervals: [{ from: at(from) }], ort, source: 'capture' })
+
+/** every state a row can show: nobody yet (Bach, Graf, Weber), im Magazin, vor Ort, gegangen, the
+ *  long name vor Ort, and a Gast who is on no Mannschaftsliste */
+const CAPTURE_ATTENDANCE: Record<string, AttendanceEntry> = {
+  p2: present('Bieri Luca', 'station', 0),
+  p3: present('Frei Anna', 'scene', 0),
+  p5: { status: 'left', checkedInAt: at(0), leftAt: at(15), displayNameSnapshot: 'Huber Leon', intervals: [{ from: at(0), to: at(15) }], source: 'capture' },
+  p6: present('Keller Nora', 'scene', 6),
+  p7: present('Vonlanthen-Zurkinden Maximiliane', 'scene', 0),
+  g1: present('Brunner Reto', 'scene', 13),
+}
+
+const CAPTURE_MITTEL: MittelEntry[] = [{ id: 'm1', label: 'Ölbindemittel', unit: 'Sack', menge: 2, at: at(10) }]
+
+/** Einsatzleiter and Kontaktperson given; Kurzbericht, Einsatzende and Rückmeldung ELZ still open –
+ *  the three «noch offen» the Abschluss names */
+const CAPTURE_META: ReportMeta = { einsatzleiter: 'Keller Nora', kontaktperson: 'Roth Stefan (Hauswart)', alarmiertAt: at(0) }
+
+/**
+ * Answer every /api/capture request of the poster page. `refused` collects what must never be
+ * sent from a screenshot – any write, and any read this file does not know – each answered 503.
+ */
+async function cannedCapture(page: Page): Promise<string[]> {
+  const refused: string[] = []
+  const workspace = { attendance: CAPTURE_ATTENDANCE, mittel: CAPTURE_MITTEL, reportMeta: CAPTURE_META }
+  const incident = `/api/capture/incidents/${CAPTURE_INCIDENT.id}`
+  const reads: Record<string, unknown> = {
+    '/api/capture/incidents': [CAPTURE_INCIDENT],
+    '/api/capture/roster': CAPTURE_ROSTER,
+    '/api/capture/config': {},
+    // a printer that is there and online, so «Drucken» stands beside «Rapport-PDF»
+    '/api/capture/print/status': { available: true, online: true },
+    [`${incident}/status`]: { kp_active: true },
+    [`${incident}/workspace`]: { workspace, workspace_rev: CAPTURE_INCIDENT.workspace_rev },
+    [`${incident}/journal`]: { entries: [], latest_seq: 0 },
+    [`${incident}/verify`]: { intact: true, broken_at_seq: null, count: 0 },
+  }
+  await page.route('**/api/capture/**', (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    if (req.method() === 'GET' && path in reads) return route.fulfill({ json: reads[path] })
+    refused.push(`${req.method()} ${path}`)
+    return route.fulfill({ status: 503, json: { detail: 'screenshot test: not answered' } })
+  })
+  return refused
+}
+
+const captureAbschluss = async (page: Page) => {
+  await page.locator('.cv-tab[data-page="abschluss"]').click()
+  await page.locator('.cv-abschluss').waitFor({ state: 'visible' })
+}
+
+const CAPTURES: { name: string; device: typeof TABLET | typeof PHONE; then?: (page: Page) => Promise<void> }[] = [
+  // the first screen after the scan: the Anwesenheit with every row state
+  { name: 'capture-anwesenheit-phone', device: PHONE },
+  // the same on a tablet: the side column with the open count and PDF / Drucken
+  { name: 'capture-anwesenheit-tablet', device: TABLET },
+  { name: 'capture-abschluss-phone', device: PHONE, then: captureAbschluss },
+]
+
+for (const capture of CAPTURES) {
+  test(capture.name, async ({ browser, baseURL, clientErrorSink }) => {
+    if (!baseURL) throw new Error('the visual project sets baseURL')
+    const context = await frozenContext(browser, baseURL, capture.device)
+    guardClientErrors(context, capture.name, clientErrorSink)
+    const page = await context.newPage()
+    try {
+      await context.addCookies([{ name: 'kp-front-prefs', url: baseURL, value: encodeURIComponent(JSON.stringify({ theme: 'day' })) }])
+      const refused = await cannedCapture(page)
+      await startClock(page)
+      await page.goto(`/e/${CAPTURE_TOKEN}`)
+      // the single running Einsatz opens by itself (lib/captureClient · autoOpenTarget)
+      await page.locator('.cv-shell .cv-head').waitFor({ timeout: 60_000 })
+      await expect(page.locator('.cv-people .cv-person-row')).toHaveCount(CAPTURE_ROSTER.length + 1)
+      await capture.then?.(page)
+      await settled(page)
+      expect(refused, 'a screenshot state sent a capture write or an unknown read').toEqual([])
+      await expect(page).toHaveScreenshot(`${capture.name}.png`)
+    } finally {
+      await closeFrozen(context)
+    }
   })
 }

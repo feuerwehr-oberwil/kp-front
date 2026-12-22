@@ -12,6 +12,11 @@ vi.mock('../lib/reportPdfDirect', async (orig) => ({
   downloadDirectReportPdf: vi.fn(async () => {}),
 }))
 vi.mock('../lib/ui', async (orig) => ({ ...(await orig<typeof import('../lib/ui')>()), toast: vi.fn() }))
+// the Alarmmeldung read answers (empty): a failed read is an open point of its own (ReportPreflight · alarmOpen)
+vi.mock('../lib/incidents', async (orig) => ({
+  ...(await orig<typeof import('../lib/incidents')>()),
+  getIncidentMeta: vi.fn(async () => ({ text: '' })),
+}))
 
 import { ReportPreflight } from './ReportPreflight'
 import { downloadDirectReportPdf } from '../lib/reportPdfDirect'

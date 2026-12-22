@@ -206,6 +206,33 @@ const template = read('index.template.html')
   .replace(TEMPLATE_ONLY, '')
   .replace(STANDALONE, '$1')
 
+// ─── The stylesheet, inlined ──────────────────────────────────────────────────
+//
+// Every page carries its stylesheet in a <style> block instead of a <link>: a linked file is
+// render-blocking and the head of the critical request chain (Lighthouse, mobile ~100 ms), the
+// inline copy costs a few KB per page and no request. The source stays landing.css, written
+// for people; the page gets it minified. A relative url() in it pointed from landing.css's own
+// folder, so it is rebased onto the folder the template's href names (`../`, or `/` on the 404).
+//
+// The minifier only drops what cannot carry meaning: comments, runs of white space, the space
+// around { } ; , > and after a colon, and the last semicolon of a block. Strings pass untouched.
+const STRING_OR_COMMENT = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\/\*[\s\S]*?\*\//g
+const minifyCss = (css) =>
+  css
+    .replace(STRING_OR_COMMENT, (_, string) => string ?? '')
+    .split(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/)
+    .map((part, i) => i % 2 ? part : part
+      .replace(/\s+/g, ' ')
+      .replace(/ ?([{};,>]) ?/g, '$1')
+      .replace(/: /g, ':')
+      .replace(/;}/g, '}'))
+    .join('')
+    .trim()
+
+const inlineStyles = (html) =>
+  html.replace(/<link rel="stylesheet" href="((?:\.\.\/)*|\/)([^"/:]+\.css)">/g, (_, dir, file) =>
+    `<style>${minifyCss(read(file)).replace(/url\((?![a-z]+:|\/|#)/g, `url(${dir}`)}</style>`)
+
 const BANNER = (locale) =>
   `<!-- Built from site/index.template.html + site/content/${locale}.json.\n` +
   `     Edits here are lost on the next \`node site/build.mjs\`. -->`
@@ -249,13 +276,8 @@ const bundle = (html) => {
     .replace(/^[ \t]*<link rel="preload"[^>]*>\r?\n/gm, '')
     .replace(/<img\b[^>]*>/g, (img) => img.replace(/\s+srcset="[^"]*"/g, ''))
     .replace(/\s+sizes="[^"]*"/g, '')
-  // Stylesheet first, so the font URLs inside it come along in the same pass.
-  let out = html.replace(/<link rel="stylesheet" href="((?:\.\.\/)*[^"]+)">/g, (_, rel) => {
-    const flat = flatten(rel)
-    seen.push(flat)
-    return `<style>\n${read(flat)}</style>`
-  })
-  out = out.replace(/url\(((?:\.\.\/)*fonts\/[^)'"]+)\)/g, (_, rel) => `url(${inline(rel, seen)})`)
+  // The stylesheet is inline already (inlineStyles), so its font URLs are in the page.
+  let out = html.replace(/url\(((?:\.\.\/)*fonts\/[^)'"]+)\)/g, (_, rel) => `url(${inline(rel, seen)})`)
   // A picture's dark source must survive bundling. Keep its full-size image, without
   // a width descriptor: the offline hand-out embeds one image per theme.
   out = out.replace(/(<source\b[^>]*\bsrcset=")([^"]+)(")/g, (_, start, set, end) => {
@@ -563,7 +585,7 @@ for (const locale of config.locales) {
   // `--check` compares like with like.
   const missing = new Set()
   const htmlFor = (modified) =>
-    hideSpriteIcons(render(template, [{ ...page, jsonLd: jsonLd(modified) }], missing))
+    inlineStyles(hideSpriteIcons(render(template, [{ ...page, jsonLd: jsonLd(modified) }], missing)))
       .replace(/^<!doctype html>/i, `<!doctype html>\n${BANNER(locale.code)}`)
   const rel = `${dir}index.html`
   const committed = existsSync(join(HERE, rel)) ? read(rel) : null
@@ -628,7 +650,7 @@ for (const name of sidePages) {
     const rel = `${dirOf(locale)}${name}/`
     const up = '../'.repeat(rel.split('/').filter(Boolean).length)
     const missing = new Set()
-    const html = hideSpriteIcons(render(tpl, [{
+    const html = inlineStyles(hideSpriteIcons(render(tpl, [{
       ...typeset(locale.code, content),
       lang: locale.code,
       base: up,
@@ -643,7 +665,7 @@ for (const name of sidePages) {
         href: `${up}${dirOf(l)}${name}/`,
         current: l.code === locale.code,
       })),
-    }], missing))
+    }], missing)))
       .replace(/^<!doctype html>/i, `<!doctype html>\n${BANNER(locale.code).replace('index.template', `${name}.template`)}`)
     if (missing.size) problems.push(`${rel}: ${[...missing].join(', ')}`)
     put(`${rel}index.html`, html)
@@ -665,12 +687,12 @@ for (const name of sidePages) {
       hidden: !isBase,
     }
   })
-  const html = render(notFoundTpl, [{
+  const html = inlineStyles(render(notFoundTpl, [{
     pages,
     baseLang: baseLocale.code,
     baseTitle: base.notFound.pageTitle,
     themeScript: read('theme.js'),
-  }], missing)
+  }], missing))
     .replace(/^<!doctype html>/i, `<!doctype html>\n${BANNER(`${baseLocale.code} (+ ${config.locales.length - 1} more)`)}`)
   if (missing.size) problems.push(`404: ${[...missing].join(', ')}`)
   put('404.html', html)

@@ -887,10 +887,17 @@ export const atemschutzCopy = {
       noSafetySub: '{n} Trupps drin',
       noSafetyGo: 'Zu den Trupps',
       noSafetySubOne: '1 Trupp drin',
+      // the contact deadline passed DURING the Notfall – an alarm line of its own
+      // (useAtemschutzAlarm · prevClock), worded apart so the Verlauf never folds it into the
+      // plain alarm's line beside it (verlauf · repeatRuns)
+      logAlarm: 'Atemschutz-Alarm (Notfall): Trupp {name} – {status}',
+      logAlarmCleared: 'Atemschutz-Alarm (Notfall) beendet: Trupp {name} – {reason}',
     },
     // «Entfernen» auf einem Trupp, der DRIN ist: zuerst fragen, «Raus melden» ist die sichere Antwort
     removeInsideTitle: 'Trupp {name} ist drin – erst rausmelden?',
     removeInsideMsg: 'Entfernen nimmt den Trupp aus der Überwachung und aus jedem Alarm. Meist ist gemeint: Der Trupp ist draussen.',
+    // «war nicht im Einsatz» beantwortet, während ein anderes Gerät den Trupp in den Einsatz gab
+    wentInMeanwhile: '{name} ist inzwischen im Einsatz – nichts geändert',
     // der Weg hinein für einen Trupp, der nie drin war («Wieder» wäre falsch)
     actEnterFirst: 'In den Einsatz',
     contactDone: 'Bestätigt',
@@ -1015,6 +1022,14 @@ export const atemschutzCopy = {
     // vor dem Titel der Alarmzeile während einer Wiedergabe: der Alarm gilt der Gegenwart, nicht der
     // wiedergegebenen Vergangenheit (AtemschutzAlarmMeldung · live)
     alarmRowNow: 'Jetzt',
+    // …und wenn eine Einstellung den Alarm beendet hat, nicht der Trupp: das Funkkontakt-Intervall
+    // wurde verlängert, die Kontaktuhr lief weiter, niemand hat den Trupp erreicht
+    // (useAtemschutzAlarm · endedBySetting)
+    alarmClearedBySetting: 'Einstellung geändert',
+    // …und wenn der Bericht, der den Alarm beendet hat, schon VOR dem Alarm gemacht wurde und nur zu
+    // spät ankam (ein Gerät ohne Verbindung, eine veraltete Kopie): die Zeile sagt, wann der Trupp
+    // wirklich erreicht wurde (useAtemschutzAlarm · lateReport)
+    alarmClearedLate: '{reason} um {time} Uhr, verspätet übermittelt',
   },
   // FKS hose-line device-letter labels (line decoration editor + tooltips)
   lineDecor: {

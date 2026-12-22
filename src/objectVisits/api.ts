@@ -18,6 +18,8 @@ export const OV_ROUTES = {
   list: (q: string) => `${FIELD}${q ? `?${q}` : ''}`,
   visit: (id: string) => `${FIELD}/${seg(id)}`,
   attachment: (id: string, attId: string) => `${FIELD}/${seg(id)}/attachments/${seg(attId)}`,
+  /** the photo for the Foto sheet: upright, at most 2200 px – never the original's size */
+  attachmentView: (id: string, attId: string) => `${FIELD}/${seg(id)}/attachments/${seg(attId)}/view`,
   revisions: (id: string) => `${FIELD}/${seg(id)}/revisions`,
   revision: (id: string, n: number) => `${FIELD}/${seg(id)}/revisions/${n}`,
   report: (id: string, revision?: number | null) => `${FIELD}/${seg(id)}/report.pdf${revision != null ? `?revision=${revision}` : ''}`,
@@ -139,6 +141,7 @@ export async function fetchBlob(path: string): Promise<Blob> {
   return res.blob()
 }
 
+/** A stored photo's original (the export) or, with `thumb`, its 320 px thumbnail (a tile). */
 export const attachmentUrl = (visitId: string, attId: string, thumb = false) =>
   `${OV_ROUTES.attachment(visitId, attId)}${thumb ? '?thumb=1' : ''}`
 

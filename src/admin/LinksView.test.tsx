@@ -40,7 +40,7 @@ const { apiGet, apiPost, apiDelete } = vi.hoisted(() => ({
 vi.mock('../lib/api', () => ({ apiGet, apiPost, apiDelete }))
 
 import { LinksView } from './LinksView'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const E = appConfig.copy.admin.erfassung
 const I = appConfig.copy.admin.einsatzlink
@@ -104,6 +104,24 @@ describe('Links & Zugänge — one card per address', () => {
     // and the two printable artefacts hang on their own cards, not on a shared action bar
     expect(screen.getByRole('button', { name: E.printBtn })).toBeTruthy()
     expect(screen.getByRole('button', { name: A.printBtn })).toBeTruthy()
+  })
+
+  // each card landing on its own pushed the ones under it down, button by button (22.12.2026)
+  it('shows the cards together, once the last key has answered or failed', async () => {
+    server(() => true)
+    const answer = apiGet.getMockImplementation()!
+    let fail = () => {}
+    apiGet.mockImplementation((path: string) => path === '/api/stats/secret'
+      ? new Promise((_, reject) => { fail = () => reject(new Error('down')) })
+      : answer(path))
+    render(<LinksView />)
+    await waitFor(() => expect(screen.getByText(`${window.location.origin}/e/cap-1`)).toBeTruthy())
+    expect(screen.queryByRole('button', { name: E.printBtn })).toBeNull()
+    expect(screen.getByRole('status')).toBeTruthy()
+
+    fail()
+    expect(await screen.findByRole('button', { name: E.printBtn })).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('never hands the same secret out twice, and never puts a placeholder on a copy button', async () => {
@@ -262,5 +280,28 @@ describe('Links & Zugänge — one card per address', () => {
 
     fireEvent.click(within(ask).getByRole('button', { name: COMMON.confirmYes }))
     await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/capture/secret/rotate', {}))
+  })
+})
+
+// «Aktivieren» mints a new key: over a poster that hangs on the wall that breaks every printed code.
+describe('a key that could not be read', () => {
+  it('says so on its own card, without «off» and without «Aktivieren», and asks again', async () => {
+    let down = true
+    server(() => true)
+    const answer = apiGet.getMockImplementation()!
+    apiGet.mockImplementation((path: string) =>
+      down && path === '/api/capture/secret' ? Promise.reject(new Error('offline')) : answer(path))
+    render(<LinksView />)
+
+    const card = (await screen.findByText(E.stateLabel)).closest('article')!
+    expect(within(card).getByText(COMMON.loadFailed)).toBeTruthy()
+    expect(within(card).queryByText(E.stateOff)).toBeNull()
+    expect(within(card).queryByRole('button', { name: E.enableBtn })).toBeNull()
+    const terminal = screen.getByText(T.stateLabel).closest('article')!
+    expect(within(terminal).getByText(T.stateOn)).toBeTruthy()
+
+    down = false
+    fireEvent.click(within(card).getByRole('button', { name: COMMON.retry }))
+    await waitFor(() => expect(screen.getByText(E.stateLabel).closest('article')!.textContent).toContain('/e/cap-1'))
   })
 })

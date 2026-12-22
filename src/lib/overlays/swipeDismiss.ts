@@ -287,10 +287,14 @@ function settleTo(el: HTMLElement, backdrop: HTMLElement | null, ms: number) {
     backdrop.style.opacity = ''
     backdrop.style.pointerEvents = ''
   }
-  if (ms) settling.set(el, window.setTimeout(() => {
+  const settled = () => {
+    el.removeAttribute('data-sheet-overdrag')
+    el.style.removeProperty('--sheet-fill')
     el.style.transition = ''
     if (backdrop) backdrop.style.transition = ''
-  }, ms))
+  }
+  if (ms) settling.set(el, window.setTimeout(settled, ms))
+  else settled()
 }
 
 /**
@@ -416,12 +420,14 @@ export function useSwipeDismiss({ onClose, enabled = true, headOnly = false, bac
         // caught mid-flight (a snap back, the rise): it stays where it is, under the finger
         window.clearTimeout(settling.get(d.el))
         d.base = liveOffsetY(d.el)
+        d.el.style.setProperty('--sheet-fill', getComputedStyle(d.el).backgroundColor)
         // 1:1 from here — no transition of the sheet's own (its rise) may lag the finger
         d.el.style.transition = 'none'
         if (d.scrim) d.scrim.style.transition = 'none'
       }
       d.dy = d.base + dy - ENGAGE_PX
       const h = d.el.offsetHeight || 1
+      d.el.toggleAttribute('data-sheet-overdrag', d.dy < 0)
       d.el.style.transform = `translateY(${d.dy >= 0 ? d.dy : -rubberBand(-d.dy, h)}px)`
       if (d.scrim) d.scrim.style.opacity = String(Math.max(0, 1 - Math.max(0, d.dy) / h))
     },

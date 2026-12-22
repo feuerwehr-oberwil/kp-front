@@ -1,7 +1,7 @@
 import { ShellLoader } from '../components/ShellLoader'
 import { useState } from 'react'
 import { apiPost } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate, initials } from '../lib/format'
 import { Sheet } from '../lib/overlays'
 import { PinPad, isValidPin, PIN_MIN_LENGTH, PIN_MAX_LENGTH } from '../components/PinPad'

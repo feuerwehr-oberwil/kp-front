@@ -1,9 +1,11 @@
 // English copy · the /admin deployment editor.
-// One slice of the `en` overlay, assembled in ../en.ts; the German base is ../de/admin.ts.
+// The admin part's `en` overlay, loaded by ../admin.ts (not part of ../en.ts); the German base
+// is ../de/admin.ts.
 
-import type { Copy, Localizable } from '../index'
+import type { Localizable } from '../index'
+import type { AdminCopy } from '../admin'
 
-export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
+export const adminCopy: Localizable<AdminCopy> = {
   admin: {
     objectVisits: {
       module: 'Module',
@@ -79,7 +81,6 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       colAttempts: 'Attempts',
       colNext: 'Next attempt',
       colError: 'Error',
-      deliveryStates: { pending: 'pending', delivered: 'filed', failed: 'error', paused: 'paused' },
       retry: 'Try again',
       retryAll: 'Retry all errors',
       retried: 'Will be retried',
@@ -124,6 +125,8 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
     },
     common: {
       configLoading: 'Loading configuration…',
+      loadFailed: 'Could not be loaded',
+      retry: 'Try again',
       justNow: 'just now',
       relMin: '{n} min ago',
       relHour: '{n} h ago',
@@ -344,29 +347,6 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       posterHint: 'No login, no app. Everything saves instantly.',
       posterFoot: 'Materials, times and the summary are added by incident command.',
       failed: 'Action failed',
-      sheetHead: 'Incident capture sheet',
-      sheetIncident: 'Incident',
-      sheetAdresse: 'Address / object',
-      sheetEigentuemer: 'Owner / responsible party',
-      sheetGerettete: 'Rescued',
-      sheetZeiten: 'Alarm / turnout times',
-      sheetPartner: 'Partner organisations',
-      sheetPartnerOther: 'Other',
-      sheetRueckmeldung: 'Report back to dispatch',
-      sheetZeit: 'Time',
-      sheetDate: 'Date',
-      sheetAlarm: 'Alarmed',
-      sheetEnde: 'Incident end',
-      sheetKontakt: 'Contact person',
-      sheetKontaktTelefon: 'Phone',
-      sheetSignatures: 'Signatures',
-      sheetOrtDatum: 'Place, date',
-      sheetName: 'Name',
-      sheetEl: 'Incident commander',
-      sheetKdt: 'Commander',
-      sheetPersonen: 'Personnel / attendance',
-      sheetMaterial: 'Material',
-      sheetNotizen: 'Brief report / work carried out',
       hint: 'The link covers ongoing and not-yet-reported incidents; reported ones disappear after a few hours (default 12 h, alarms.captureWindowHours). No access to the map, administration, or archived incidents.',
       linkWarn: 'This link is the poster key: whoever holds it can record. After sending it out (test, training) rotate the token and print a fresh poster.',
     },
@@ -585,7 +565,6 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
     autosave: {
       retry: 'Try again',
       saving: 'Saving…',
-      pending: 'Saving changes…',
       saved: 'Saved',
       sessionExpired: 'Session expired – please sign in again.',
       saveFailed: 'Save failed',
@@ -943,9 +922,6 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       displayName: 'Display name',
       displayNamePlaceholder: 'e.g. Muster Felix',
       role: 'Role',
-      roleViewer: 'Viewer',
-      roleEditor: 'Editor',
-      roleEl: 'Incident commander',
       elViewDefault: 'Command view',
       elViewDefaultHint: 'tactics locked, log & details live – on every device of this login',
       colorLabel: 'Colour',
@@ -1721,6 +1697,20 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       loginLocksTitle: 'Sign-in locks',
       loginLocksTip: 'Too many wrong PINs were entered for this account from unknown devices. Devices that have signed in to the account before are not affected. The lock ends by itself; if the guessing continues, it returns. If in doubt, reset the account\'s PIN.',
       loginLockRow: '{name} – new devices locked for another {minutes} min',
+      attentionTitle: 'Needs attention',
+      attentionTip: 'What a person has to look at: Einsätze and Rapporte not filed, failed print jobs, connections that have not worked for over 30 minutes, webhook messages not delivered, and the last app error a device reported. KP Front reports the same list – without the app errors – to the monitor (Integrations), which then alerts by mail.',
+      attentionEmpty: 'All good',
+      attentionToday: '{time}',
+      attentionArchiveOne: 'Einsatz filing: 1 Einsatz not filed (since {since})',
+      attentionArchiveMany: 'Einsatz filing: {count} Einsätze not filed (since {since})',
+      attentionReportKeepOne: 'Einsatz filing: newest Rapport of 1 Einsatz not saved (since {since})',
+      attentionReportKeepMany: 'Einsatz filing: newest Rapport of {count} Einsätze not saved (since {since})',
+      attentionPrintOne: 'Printing: 1 job failed',
+      attentionPrintMany: 'Printing: {count} jobs failed',
+      attentionConnectorSince: '{name}: failing since {since}',
+      attentionConnector: '{name}: failing',
+      attentionWebhookMissed: '{name}: one message not delivered ({since})',
+      attentionClientErrors: 'App error on a device ({since})',
       server: 'Server',
       reachable: 'reachable',
       error: 'Could not load system data.',

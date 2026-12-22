@@ -1,9 +1,11 @@
 // French copy · the /admin deployment editor.
-// One slice of the `fr` overlay, assembled in ../fr.ts; the German base is ../de/admin.ts.
+// The admin part's `fr` overlay, loaded by ../admin.ts (not part of ../fr.ts); the German base
+// is ../de/admin.ts.
 
-import type { Copy, Localizable } from '../index'
+import type { Localizable } from '../index'
+import type { AdminCopy } from '../admin'
 
-export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
+export const adminCopy: Localizable<AdminCopy> = {
   admin: {
     objectVisits: {
       module: 'Module',
@@ -79,7 +81,6 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       colAttempts: 'Tentatives',
       colNext: 'Prochaine tentative',
       colError: 'Erreur',
-      deliveryStates: { pending: 'en attente', delivered: 'classé', failed: 'erreur', paused: 'en pause' },
       retry: 'Réessayer',
       retryAll: 'Réessayer toutes les erreurs',
       retried: 'Sera retenté',
@@ -124,6 +125,8 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
     },
     common: {
       configLoading: 'Chargement de la configuration…',
+      loadFailed: 'Impossible de charger',
+      retry: 'Réessayer',
       justNow: 'à l’instant',
       relMin: 'il y a {n} min.',
       relHour: 'il y a {n} h.',
@@ -341,34 +344,10 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       posterStep1: 'Scanner le code QR avec le téléphone',
       posterStep2: 'Toucher l’intervention et choisir son nom',
       posterStep3: 'Cocher les présents, saisir matériel et notes',
-      failed: 'Échec de l’action',
-      sheetHead: 'Feuille de saisie d’intervention',
-      sheetIncident: 'Intervention',
-      sheetAdresse: 'Adresse / objet',
-      sheetEigentuemer: 'Propriétaire / responsable',
-      sheetGerettete: 'Sauvés',
-      sheetZeiten: 'Heures d’alarme / de départ',
-      sheetPartner: 'Organisations partenaires',
-      sheetPartnerOther: 'Autres',
-      sheetRueckmeldung: 'Retour à la centrale',
-      sheetZeit: 'Heure',
-      sheetDate: 'Date',
-      sheetAlarm: 'Alarme',
-      sheetEnde: 'Fin d’intervention',
-      sheetKontakt: 'Personne de contact',
-      sheetKontaktTelefon: 'Téléphone',
-      sheetSignatures: 'Signatures',
-      sheetOrtDatum: 'Lieu, date',
-      sheetName: 'Nom',
-      sheetEl: 'Chef d’intervention',
-      sheetKdt: 'Commandant',
-      sheetPersonen: 'Personnel / présences',
-      sheetMaterial: 'Matériel',
-      sheetNotizen: 'Description brève / travaux effectués',
-      hint: 'Le lien couvre les interventions en cours et pas encore rapportées ; les rapportées disparaissent après quelques heures (12 h par défaut, alarms.captureWindowHours).',
-
       posterHint: 'Pas de connexion, pas d\'application. Tout est enregistré immédiatement.',
       posterFoot: 'Le matériel, les heures et le bref rapport sont complétés ensuite par la direction de l\'intervention.',
+      failed: 'Échec de l’action',
+      hint: 'Le lien couvre les interventions en cours et pas encore rapportées ; les rapportées disparaissent après quelques heures (12 h par défaut, alarms.captureWindowHours).',
       linkWarn: 'Ce lien EST la clé de l\'affiche : quiconque l\'a peut saisir. Après l\'avoir envoyé (test, exercice), fais tourner le jeton et réimprime l\'affiche.',
     },
     statistik: {
@@ -586,7 +565,6 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
     autosave: {
       retry: 'Réessayer',
       saving: 'Enregistrement…',
-      pending: 'Enregistrement des modifications…',
       saved: 'Enregistré',
       sessionExpired: 'Session expirée – veuillez vous reconnecter.',
       saveFailed: 'Échec de l’enregistrement',
@@ -944,9 +922,6 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       displayName: 'Nom affiché',
       displayNamePlaceholder: 'p. ex. Muster Felix',
       role: 'Rôle',
-      roleViewer: 'Observateur',
-      roleEditor: 'Éditeur',
-      roleEl: 'Chef d’intervention',
       colorLabel: 'Couleur',
       colorOptional: 'optionnel',
       pickColor: 'Choisir la couleur',
@@ -1725,6 +1700,20 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       loginLocksTitle: 'Blocages de connexion',
       loginLocksTip: 'Trop de codes PIN erronés ont été saisis pour ce compte depuis des appareils inconnus. Les appareils déjà connectés une fois avec ce compte ne sont pas concernés. Le blocage prend fin de lui-même ; si les tentatives continuent, il revient. En cas de doute, réinitialiser le PIN du compte.',
       loginLockRow: '{name} – nouveaux appareils bloqués encore {minutes} min',
+      attentionTitle: 'À vérifier',
+      attentionTip: 'Ce qu\'une personne doit vérifier : interventions et rapports non archivés, impressions échouées, connexions en échec depuis plus de 30 minutes, messages webhook non remis et la dernière erreur d\'application signalée par un appareil. KP Front signale la même liste – sans les erreurs d\'application – au moniteur (Intégrations), qui alerte alors par e-mail.',
+      attentionEmpty: 'Tout est en ordre',
+      attentionToday: '{time}',
+      attentionArchiveOne: 'Archivage : 1 intervention non archivée (depuis {since})',
+      attentionArchiveMany: 'Archivage : {count} interventions non archivées (depuis {since})',
+      attentionReportKeepOne: 'Archivage : dernier rapport de 1 intervention non enregistré (depuis {since})',
+      attentionReportKeepMany: 'Archivage : dernier rapport de {count} interventions non enregistré (depuis {since})',
+      attentionPrintOne: 'Impression : 1 tâche échouée',
+      attentionPrintMany: 'Impression : {count} tâches échouées',
+      attentionConnectorSince: '{name} : en échec depuis {since}',
+      attentionConnector: '{name} : en échec',
+      attentionWebhookMissed: '{name} : un message non remis ({since})',
+      attentionClientErrors: 'Erreur d\'application sur un appareil ({since})',
       server: 'Serveur',
       reachable: 'accessible',
       error: 'Impossible de charger les données système.',

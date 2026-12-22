@@ -200,8 +200,10 @@ questions, and what the record keeps (`components/AtemschutzView`; the card and 
   and tier, and the time order its sorts and its badge read. A new value that changes with time
   goes into a leaf or into that key — anywhere else it stands still until something else renders.
   No Trupp with an Eintritt, an Austritt or a Notfall: no timer runs. A closed Einsatz reads a
-  stopped clock (`frozenAt`). `AtemschutzView.clocks.test.tsx` compares the board with a fresh
-  drawing at every second.
+  stopped clock (`frozenAt`). A replayed board reads one at the replayed instant (`replayAt`, from
+  `useReplay · at`), so its clocks and tiers are those of that moment and move with the scrubber;
+  a closed Einsatz's replay is frozen only from its Einsatzende on.
+  `AtemschutzView.clocks.test.tsx` compares the board with a fresh drawing at every second.
 - *A late station config or language* (follow-up of the above): with no clock running nothing
   ticks the board, so it subscribes to the config's and the catalogue's change signals
   (`deploymentConfig · subscribeDeploymentConfig`, `config/copy · subscribeCopy`) and draws again
@@ -272,8 +274,8 @@ good but we don't need the triangle thing. red and notfall is already enough»):
   beside the form's Ziel steps the form away to the surface the operator last stood on – the
   Karte, or the Plan they came from (the button then says «Plan») – with every bar hidden and one
   foot bar «Ziel für den Trupp · Symbol antippen · Abbrechen» (`ZielPickBar`). A tap on a tactical
-  symbol brings the form back with the symbol's name in the Ziel; any other marker is no pick, and
-  nothing on the surface moves meanwhile. ⚠️ TEXT ONLY (M5c): the Trupp is not docked or placed –
+  symbol brings the form back with its name in the Ziel. On the Karte, a named marker, a
+  labelled drawing or a visible symbol point from an Ebene can also answer the pick. ⚠️ TEXT ONLY (M5c): the Trupp is not docked or placed –
   that stays ⋯ › Platzieren. Every other field survives the trip through draftKeep; the store parks
   the form itself. Leaving for another surface mid-pick drops the pick (fields kept, as on any
   switch). The card's Auftrag sheet has the same «Karte», the same pick (owner, 18.11.2026: both
@@ -462,6 +464,9 @@ reworded.
   trigger also raises the confirm-with-undo toast (same counter-row). A Sicherungstrupp sent in
   while a Notfall runs writes «… Sicherungstrupp eingesetzt – Notfall Trupp N (…), m:ss min nach
   Auslösung».
+- *It keeps its watch*: «ohne Atemschutz» and «Entfernen» are refused until «Notfall beendet»
+  (`truppActions/lifecycle · editTrupp / deleteTrupp`). Where another device set the Art at the
+  same time, banner, tone and push still stand: every reader asks for the Notfall before the Art.
 - *It outranks everything*: `truppAlarm` answers tier 2 with reason `notfall` before any clock,
   in the field or not (a crew reported out on an older build keeps it until «beendet»). The tone,
   the OS notification, the TopBar chip («Notfall · name» and the Notfall clock), the hose tone, the
@@ -473,7 +478,20 @@ reworded.
   claiming the SAME crossing key the 30 s sweep uses, so the sweep is the fallback and never a
   second push; «Notfall beendet» is pushed once into the same tray entry. Not for an Übung or the
   demo. The überfällig/Alarmdruck
-  row never names a Trupp in a Notfall (one emergency, one row). A NEW Notfall re-arms a bell
+  row never names a Trupp in a Notfall (one emergency, one row). The contact clock runs on under
+  the Notfall all the same, and its deadline passing there is a fact of the record: the engine
+  writes «Atemschutz-Alarm (Notfall): Trupp … – Überfällig» for it as an alarm of its OWN
+  (`useAtemschutzAlarm · prevClock`), with its own end («… (Notfall) beendet – Funkkontakt /
+  Druckmeldung / Austritt») once the clock is reset or the crew is out — under row ids of its own,
+  `azal-/azcl-<trupp>-<turnus>-nf`, and in words of its own, so it never dedupes against the alarm
+  lines outside a Notfall, which stay as they were, nor folds into one of them (`verlauf ·
+  repeatRuns`). It is the Notfall's only if the Notfall stood at the deadline; its end names the
+  first report after its turnus. An Alarmdruck
+  still hides it; a deadline already open as an alarm before the Notfall writes no second line; a
+  replay owes it like the other lines; a session without a writer neither opens nor ends it. A
+  device that learns of the Notfall only after the deadline writes the plain line instead: the
+  record then carries both, and the Verlauf and the Rapport show them as ONE line, the Notfall one
+  (its end too – `atemschutzAlarmRows · alarmTwinRows`, read in `verlauf · repeatRuns`). A NEW Notfall re-arms a bell
   muted earlier in the Einsatz (`useAtemschutzMute · arm`) — and so does an ended one that ↶
   brings back with its original trigger (`lib/notfall · freshNotfallKeys`); on the server the end
   releases that Notfall's crossing key (and a raise its end key), so the re-raise is pushed at
@@ -513,9 +531,8 @@ reworded.
   the Notfall's «Sicherungstrupp bestimmen» (`lib/safetyPick`; owner pick UX journeys M·16,
   25.11.2026 – it named the crews inside, which the reader had to map to cards). A pick brings the
   board forward, which answers it: a crew bereit or inside turns «Sichern» (an ordinary edit), a
-  crew that is out or a new one opens the form on «Sichern». A viewer gets «Zu den Trupps». On
-  every surface, the board and the
-  Atemschutz-Link included, no ✕, gone the moment one is ready or the last crew is out, and
+  crew that is out or a new one opens the form on «Sichern». A viewer gets «Zu den Trupps». The live phone board shows the warning on its amber Sicherungstrupp row. Other
+  surfaces, including the tablet grid and Atemschutz-Link, keep the banner. It has no ✕, gone the moment one is ready or the last crew is out, and
   silent while a Notfall runs (its banner is the one row about the Sicherungstrupp). Never a
   question (`atemschutz · safetyMissing`, `SafetyMissingMeldung`; FEEDBACK.1, 17.11.2026 – it was
   a toast at the Eintritt, which vanished and on the link never showed). A refused act on the
@@ -523,7 +540,11 @@ reworded.
   toast, and on the link a row until its ✕.
 - *Sync*: `notfallAt` merges per field; two devices holding at once raise ONE Notfall from the
   EARLIER hold (`mergeWorkspace · mergeTrupp`); «beendet» on one side survives an unrelated edit
-  on the other.
+  on the other, and ends only the trigger that device saw – a Notfall the other device raised
+  since stays (a LATER trigger; the earlier-hold rule only ever moves it back). A crew sent back
+  in on one device keeps its new run when the other device's late «Raus» belongs to the old one
+  (`newRunSide`). The save push announces a later trigger as a new Notfall, an earlier one as
+  the same Notfall moved (`push · notfall_changes`).
 - *Review of #300 (09.10.2026)*: a CLOSED Einsatz pushes no Atemschutz alarm at all, Notfall
   included (sweep and save path — nobody can end it on a frozen Tafel); two simultaneous holds
   keep ONE `notfall` reading (the earlier) and the moved trigger is claimed, never pushed again;
@@ -538,10 +559,11 @@ open — also while «Karte & Objekte» or the Objektbesuche stand in front of i
 stays mounted there with `covered` (App): no screen, no keys, but the same `AtemschutzAlarmHost`
 (tone, OS notification with its sound and vibration, the Verlauf rows), the same live poll that
 ends an alarm with a Funkkontakt from another device, and the same `AtemschutzAlarmMeldungen` /
-`AtemschutzNotfallMeldungen` rows over the surface in front, whose «Zum Trupp» brings the Einsatz
-back on this board at that card. Until then the Objektbesuche over an Einsatz unmounted it and
+`AtemschutzNotfallMeldungen` / `SafetyMissingMeldung` («Kein Sicherungstrupp bereit») rows over
+the surface in front, whose «Zum Trupp» (the safety row's pick) brings the Einsatz back on this
+board (at that card). Until then the Objektbesuche over an Einsatz unmounted it and
 the alarm went silent. Details: docs/karte-objekte.md · «Home»; pinned by
-`IncidentWorkspace.harness.lifecycle.test.tsx` · (k).
+`IncidentWorkspace.harness.lifecycle.test.tsx` · (k); CI Visual `safety-cover-phone`.
 
 ## The alarm during a replay (full sweep 03.12.2026)
 
@@ -565,6 +587,52 @@ On a phone the row's instruction wraps to a second line instead of «…» (`sub
 held sideways the strip's cap is one short row, so the row goes compact: glyph, title and
 «Zum Trupp» on one line, no instruction (08-toasts · the compact alarm row).
 
+## The alarm lines in the record (full sweep 05.12.2026)
+
+Every alarm line is a pair of rows under derived ids, «Atemschutz-Alarm: Trupp … – Überfällig» and
+«… beendet – <reason>» (`atemschutzAlarmRows`; the Notfall line the same with `-nf`). The end names
+what ended it, read off the Trupp's own readings (`truppActions/clock · logTruppAlarmCleared`). A
+SETTING that ends it – a longer Funkkontakt-Intervall or Nachfrist, while the Trupp is still inside
+and its clock still runs from the alarm's own contact – is named as such, «Einstellung geändert»
+(`useAtemschutzAlarm · endedBySetting`), never as a Funkkontakt nobody made.
+
+A device on a STALE copy (it, or the Überwacher's tablet, was offline) still rings at the deadline
+– that fails safe and stays. But when the report that ended the line was made before the line's
+opening row, the alarm's device was missing it: the end row names that report at its own time,
+«… beendet: Trupp … – Funkkontakt um 13:37 Uhr, verspätet übermittelt»
+(`useAtemschutzAlarm · lateReport`, hunt 11.12.2026). The report that ended it (`endReport`): on a
+Notfall line the first report after its turnus; on a plain line the first one after which no
+Alarmdruck stands, or the Austritt. The pair then reads as a connection artefact, not as a crew
+out of contact until the reconnect. No deadline is weighed: both halves of the sentence are facts
+the record holds.
+
+The engine's memory of the lines it opened is session state, so after a reload or a remount it
+recovers them from the Verlauf (`useAtemschutzAlarm · recoverLines`, `atemschutzAlarmRows ·
+openAlarmLines`): an opening row without its end row. A line of the turnus the clock still runs
+from is the session's alarm again and ends by the same rules – taken over only once the deadline
+has passed on this device too or the crew is out, so neither a device whose clock ran a second
+ahead nor one that heard a shorter interval first makes another end a running alarm as
+«Einstellung geändert» (a longer interval set while a device was away is not told from those: the
+line runs on and ends by its next cause); a line of an EARLIER turnus is over (a later report reset
+the clock) and ends at once, named by the first report after its turnus (or the reopen that
+replaced it) – except a plain line while the Trupp is still in alarm (a Notfall or an Alarmdruck
+kept tier 2 through that report): main keeps its own line open then, so the session holds it as
+its alarm until the tier leaves 2, unless the record holds a plain line of a later turnus (a
+crossing since, so the tier left 2 in between); a line of a turnus the device has not heard of
+yet waits; a line another device ended meanwhile is let go. A line taken
+over never stops a row this device would write itself, and once it writes the opening row itself
+the line is its own. Only a session that writes the end does this, a replay after it ends. The
+workspace hands the engine the Verlauf as this device holds it (`IncidentWorkspace · alarmLog`,
+pinned by `IncidentWorkspace.harness.alarmLines.test.tsx`). The ids are derived, so every device that ends a line writes the same row. A Trupp taken off
+the board («Entfernen») leaves the engine's input and its line stays open: the «Trupp … entfernt»
+row beside it is its end on the record, and ↶ or «Entfernte Trupps» brings the Trupp back with
+its alarm still running, to end by its cause. The engine writes nothing off a Trupp merely being
+absent from the list.
+
+One deadline is one line for a reader: where two devices wrote the plain and the Notfall line of
+the same turnus, the Verlauf and the Rapport show the Notfall one (`atemschutzAlarmRows ·
+alarmTwinRows`, read in `verlauf · repeatRuns`).
+
 ## Another Einsatz's alarm (FLOW.1, 13.11.2026)
 
 The incident list carries each running Einsatz's Trupps at the alarm tier (`IncidentMeta ·
@@ -581,4 +649,6 @@ this device works a live Ernstfall. A device standing in an
 Meldeleiste with the Einsatz's name in front, and the tone (`ForeignAtemschutzMeldungen`), muted
 per Einsatz; its «Zum Trupp» mutes that Einsatz, switches to it and opens the board on the Trupp
 (`notifyTarget · handOverNotifyTarget`). An Übung's Trupps never do more than the list mark. Not on
-the Atemschutz-Link, and not on «Karte & Objekte» with no Einsatz open behind it.
+the Atemschutz-Link, and not on «Karte & Objekte» with no Einsatz open behind it. A replay
+(«Wiedergabe») on this device changes none of it: the other Einsatz's crews are inside now
+(`IncidentWorkspace · foreignLoud`).

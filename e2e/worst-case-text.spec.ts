@@ -179,6 +179,23 @@ for (const device of [
       incidentId = ''
     })
 
+    if (device.name === 'phone') test('the phone Trupp footer keeps its text legible and the Ziel action fits inside the field', async ({ page }) => {
+      await openEinsatz(page)
+      await go(page, 'Trupps')
+      await page.getByText(WORST.leader, { exact: true }).filter({ visible: true }).first().click()
+      const foot = page.locator('[data-az-foot]')
+      // The word «drin», the time, and the chevron all use the same ink in either theme.
+      const inks = await foot.locator('i, b, svg.chev').evaluateAll((els) => els.map((el) => getComputedStyle(el).color))
+      expect(inks.length).toBeGreaterThan(2)
+      expect(new Set(inks).size).toBe(1)
+      await page.getByRole('button', { name: 'Trupp anmelden', exact: true }).first().click()
+      const form = page.getByRole('dialog', { name: 'Trupp anmelden' })
+      const ziel = await boxOf(form.getByLabel('Ziel', { exact: true }), 'Ziel')
+      const pick = await boxOf(form.getByRole('button', { name: 'Karte', exact: true }), 'Karte')
+      expect(Math.abs(ziel.x + ziel.width - pick.x)).toBeLessThanOrEqual(1)
+      expect(pick.x + pick.width).toBeLessThanOrEqual(device.viewport.width)
+    })
+
     test(`the Trupp card keeps a long crew, host and Ziel inside it (${device.name})`, async ({ page }) => {
       await openEinsatz(page)
       await go(page, 'Trupps')

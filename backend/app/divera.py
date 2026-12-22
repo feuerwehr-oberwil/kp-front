@@ -84,6 +84,19 @@ def category_label(category: str) -> str:
     return CATEGORY_LABELS.get(category) or CATEGORY_LABELS[SHIPPED.fallback_category]
 
 
+def own_category_label(supplied: str | None) -> str | None:
+    """A sender's Einsatzart in this app's spelling (Astra hunt kp-front-X4, 12.12.2026): KP Rück's
+    «BMA / Unechte Alarme», or the shared key `bma_unechte_alarme`, is our «BMA / unechte Alarme»,
+    so «Alle Einsätze» files both under one Einsatzart. Anything unknown is kept as sent."""
+    if not supplied:
+        return supplied
+    key = supplied.strip().casefold()
+    for k, label in CATEGORY_LABELS.items():
+        if key in (k, label.casefold()):
+            return label
+    return supplied
+
+
 # How long the resolved vocabulary is reused before the config row is read again. Same TTL,
 # same reasoning as the geocoder bias (geocode._resolve_bias): an admin edit takes effect
 # within a minute without a restart, and an alarm storm doesn't re-query per alarm.
@@ -246,8 +259,10 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
     Returns the row if a *new* alarm was created, None for a known one (an update to a
     known alarm refreshes fields but is never a second alarm — dedupe by divera_id).
     """
-    from .alarms import lock_alarm_identity  # lazy — alarms imports this module's classifiers
+    from .alarms import lock_alarm_identity, lock_alarm_opening  # lazy — alarms imports this module's classifiers
 
+    # both callers go on to `maybe_auto_open` in this transaction, so its lock comes first
+    await lock_alarm_opening(db)
     await lock_alarm_identity(db, "divera", str(payload.id))
     values = {
         "divera_id": payload.id,
@@ -273,7 +288,16 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
         # Only the transaction that atomically claimed this Divera id may auto-open or push.
         return await db.get(DiveraEmergency, inserted_id)
 
+    # ⚠️ Read without a lock, on purpose (Sol r5 S1): one poll refreshes many alarms in one
+    # transaction and holds an Einsatz once it records an «Alarm aktualisiert»; locking a free
+    # row here as well would deadlock with an attach (Einsatz, then row). The price: a hand-over
+    # that claims this row in the same instant can leave this refresh's update unoffered.
     existing = (await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == payload.id))).scalar_one()
+    # A row a KP Rück hand-over inserted first (api/alarms · _claim_divera_alarm) has no Divera
+    # number or birth time yet. Both are the alarm's facts, not its words: filled whatever the
+    # Einsatz's state – the Rapport and the statistics export read the number (Sol r1 S1).
+    existing.divera_number = existing.divera_number or payload.number
+    existing.ts_create = existing.ts_create or payload.ts_create
 
     # `is_taken` used to mean «a human decided to work this», which is why a taken row
     # was frozen against later Divera edits. Since alarms auto-open on arrival
@@ -284,15 +308,22 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
     # that now. Until someone has, the mirror keeps mirroring.
     worked = await _incident_is_confirmed(db, existing.taken_incident_id)
     advanced = bool(payload.ts_update) and (existing.ts_update or 0) < (payload.ts_update or 0)
+    # A row a hand-over inserted has held no Divera payload yet: this is Divera's own alarm, the
+    # one KP Rück handed over (Sol r1/r2 on kp-front-X6). Its stamp goes on the row even on a
+    # worked Einsatz, so the next poll measures against it. It is offered like an update – an
+    # address the hand-over lacked, Divera's own words (Sol r4 S3) – unless a hand-over
+    # correction was offered (waiting, folded or taken, Sol r5 S3): that one is newer than this
+    # alarm. A delivery without a stamp waits.
+    first_delivery = existing.raw_payload_json is None and bool(payload.ts_update)
     if advanced and not worked:
         existing.title = payload.title or existing.title
         existing.text = payload.text
         existing.address = payload.address
         existing.lat = payload.lat
         existing.lng = payload.lng
-        # ts_create is the alarm's birth time — an update never moves it, it only fills
-        # it in for a row that arrived before the sender started sending it.
-        existing.ts_create = existing.ts_create or payload.ts_create
+        existing.ts_update = payload.ts_update
+        existing.raw_payload_json = payload.model_dump()
+    if first_delivery:
         existing.ts_update = payload.ts_update
         existing.raw_payload_json = payload.model_dump()
     # «Alarm aktualisiert»: an update of the alarm an open Einsatz was opened FROM waits on that
@@ -301,7 +332,12 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
     # its own stamp and does nothing twice. An attached alarm's update stays a pool matter.
     if advanced and existing.taken_incident_id is not None:
         inc = await db.get(Incident, existing.taken_incident_id)
-        if inc is not None and inc.is_open and alarm_update.is_own_alarm(inc, payload.id):
+        if (
+            inc is not None
+            and inc.is_open
+            and not (first_delivery and alarm_update.handover_answered(inc))
+            and await alarm_update.owns_alarm(db, inc, payload.id)
+        ):
             await alarm_update.record(db, inc, payload)
     return None
 
@@ -412,7 +448,8 @@ async def maybe_auto_open(db: AsyncSession, em: DiveraEmergency) -> Incident | N
     # operational picture in two and misroute the re-dispatch's GPS milestones (which follow
     # `taken_incident_id`) into a duplicate nobody has open. Hold it in the pool instead — the
     # incoming-alarm banner offers both open AND attach, and attach is what keeps the
-    # milestones together. What counts as running: `running_real_incident`.
+    # milestones together. What counts as running: `running_real_incident`. No other alarm opens
+    # an Einsatz between this read and ours: `upsert_emergency` holds `alarms.lock_alarm_opening`.
     running = await running_real_incident(db)
     if running is not None:
         logger.info(

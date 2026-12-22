@@ -1,6 +1,6 @@
 import { LoadingStatus } from '../components/ShellLoader'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 import { fitSimilarity, type GeoPt } from '../lib/georef'
 import { alignmentThumbnail, loadAlignmentOutline, type AlignmentListItem } from './planAlignmentApi'

@@ -1,9 +1,11 @@
 // Italian copy · the /admin deployment editor.
-// One slice of the `it` overlay, assembled in ../it.ts; the German base is ../de/admin.ts.
+// The admin part's `it` overlay, loaded by ../admin.ts (not part of ../it.ts); the German base
+// is ../de/admin.ts.
 
-import type { Copy, Localizable } from '../index'
+import type { Localizable } from '../index'
+import type { AdminCopy } from '../admin'
 
-export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
+export const adminCopy: Localizable<AdminCopy> = {
   admin: {
     objectVisits: {
       module: 'Modulo',
@@ -79,7 +81,6 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       colAttempts: 'Tentativi',
       colNext: 'Prossimo tentativo',
       colError: 'Errore',
-      deliveryStates: { pending: 'in attesa', delivered: 'archiviato', failed: 'errore', paused: 'in pausa' },
       retry: 'Riprova',
       retryAll: 'Riprova tutti gli errori',
       retried: 'Verrà ritentato',
@@ -124,6 +125,8 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
     },
     common: {
       configLoading: 'Caricamento configurazione…',
+      loadFailed: 'Impossibile caricare',
+      retry: 'Riprova',
       justNow: 'proprio ora',
       relMin: '{n} min fa',
       relHour: '{n} h fa',
@@ -341,34 +344,10 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       posterStep1: 'Scansionare il codice QR con il telefono',
       posterStep2: 'Toccare l’intervento e scegliere il proprio nome',
       posterStep3: 'Spuntare i presenti, inserire materiale e note',
-      failed: 'Azione non riuscita',
-      sheetHead: 'Foglio di rilevamento intervento',
-      sheetIncident: 'Intervento',
-      sheetAdresse: 'Indirizzo / oggetto',
-      sheetEigentuemer: 'Proprietario / responsabile',
-      sheetGerettete: 'Salvati',
-      sheetZeiten: 'Orari di allarme / partenza',
-      sheetPartner: 'Organizzazioni partner',
-      sheetPartnerOther: 'Altre',
-      sheetRueckmeldung: 'Rapporto alla centrale',
-      sheetZeit: 'Ora',
-      sheetDate: 'Data',
-      sheetAlarm: 'Allarme',
-      sheetEnde: 'Fine intervento',
-      sheetKontakt: 'Persona di contatto',
-      sheetKontaktTelefon: 'Telefono',
-      sheetSignatures: 'Firme',
-      sheetOrtDatum: 'Luogo, data',
-      sheetName: 'Nome',
-      sheetEl: 'Capo intervento',
-      sheetKdt: 'Comandante',
-      sheetPersonen: 'Personale / presenze',
-      sheetMaterial: 'Materiale',
-      sheetNotizen: 'Breve rapporto / lavori eseguiti',
-      hint: 'Il link copre gli interventi in corso e non ancora rapportati; quelli rapportati scompaiono dopo alcune ore (12 h di default, alarms.captureWindowHours).',
-
       posterHint: 'Nessun login, nessuna app. Tutto viene salvato subito.',
       posterFoot: 'Materiale, orari e breve rapporto vengono completati in seguito dalla direzione dell\'intervento.',
+      failed: 'Azione non riuscita',
+      hint: 'Il link copre gli interventi in corso e non ancora rapportati; quelli rapportati scompaiono dopo alcune ore (12 h di default, alarms.captureWindowHours).',
       linkWarn: 'Questo link È la chiave del poster: chi ce l\'ha può registrare. Dopo averlo inviato (test, esercitazione), ruota il token e ristampa il poster.',
     },
     statistik: {
@@ -586,7 +565,6 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
     autosave: {
       retry: 'Riprova',
       saving: 'Salvataggio…',
-      pending: 'Salvataggio delle modifiche…',
       saved: 'Salvato',
       sessionExpired: 'Sessione scaduta – accedi di nuovo.',
       saveFailed: 'Salvataggio non riuscito',
@@ -944,9 +922,6 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       displayName: 'Nome visualizzato',
       displayNamePlaceholder: 'es. Muster Felix',
       role: 'Ruolo',
-      roleViewer: 'Osservatore',
-      roleEditor: 'Editore',
-      roleEl: 'Capo intervento',
       colorLabel: 'Colore',
       colorOptional: 'facoltativo',
       pickColor: 'Scegli colore',
@@ -1726,6 +1701,20 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       loginLocksTitle: 'Blocchi di accesso',
       loginLocksTip: 'Per questo account sono stati inseriti troppi PIN errati da dispositivi sconosciuti. I dispositivi che hanno già effettuato l\'accesso con l\'account non sono interessati. Il blocco termina da solo; se i tentativi continuano, ritorna. In caso di dubbio, reimpostare il PIN dell\'account.',
       loginLockRow: '{name} – nuovi dispositivi bloccati ancora per {minutes} min',
+      attentionTitle: 'Da controllare',
+      attentionTip: 'Ciò che una persona deve controllare: interventi e rapporti non archiviati, stampe fallite, connessioni che non funzionano da oltre 30 minuti, messaggi webhook non consegnati e l\'ultimo errore dell\'app segnalato da un dispositivo. KP Front segnala la stessa lista – senza gli errori dell\'app – al monitor (Integrazioni), che allerta poi via e-mail.',
+      attentionEmpty: 'Tutto in ordine',
+      attentionToday: '{time}',
+      attentionArchiveOne: 'Archiviazione: 1 intervento non archiviato (da {since})',
+      attentionArchiveMany: 'Archiviazione: {count} interventi non archiviati (da {since})',
+      attentionReportKeepOne: 'Archiviazione: ultimo rapporto di 1 intervento non salvato (da {since})',
+      attentionReportKeepMany: 'Archiviazione: ultimo rapporto di {count} interventi non salvato (da {since})',
+      attentionPrintOne: 'Stampa: 1 lavoro fallito',
+      attentionPrintMany: 'Stampa: {count} lavori falliti',
+      attentionConnectorSince: '{name}: in errore da {since}',
+      attentionConnector: '{name}: in errore',
+      attentionWebhookMissed: '{name}: un messaggio non consegnato ({since})',
+      attentionClientErrors: 'Errore dell\'app su un dispositivo ({since})',
       server: 'Server',
       reachable: 'raggiungibile',
       error: 'Impossibile caricare i dati di sistema.',

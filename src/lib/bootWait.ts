@@ -18,6 +18,7 @@ import { bootPlan, type BootPrefs } from './karte/home'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate, fmtWhen } from './format'
 import { isDemoMode } from './deploymentConfig'
+import { offlineAge } from './offlineFacts'
 
 /** The owner's pick (27.11.2026, round «perf-start-wait-rule»): 5 s – longer than a healthy link
  *  ever needs, a phone waking its radio included (1–3 s), and the dead-link start goes from 40 s to 5 s. */
@@ -59,12 +60,20 @@ export async function bootList(path: string, prefs: BootPrefs, { now = Date.now(
 }
 
 /** The line the launcher and the switcher show over the device's own list: with the time of the
- *  stored copy on screen when it is known («von 14:05», «von 26.11. 23:50» on another day). */
-export function offlineLine(lastSyncedAt: number | null): string {
+ *  stored copy on screen when it is known («von 14:05», «von 26.11. 23:50» on another day). Then
+ *  how old the station's data is once it is older than a day, and a login that has run out
+ *  (lib/offlineFacts, Astra hunt kp-front-15) – offline use stays open; only the server can
+ *  refuse a sync. */
+export function offlineLine(lastSyncedAt: number | null, now = Date.now()): string {
   const C = appConfig.copy.incidentSwitcher
-  return lastSyncedAt == null
-    ? C.bootOffline
-    : fillTemplate(C.bootOfflineAt, { time: fmtWhen(new Date(lastSyncedAt).toISOString(), { todayShort: true }) })
+  const { station, relogin } = offlineAge(now)
+  return [
+    lastSyncedAt == null
+      ? C.bootOffline
+      : fillTemplate(C.bootOfflineAt, { time: fmtWhen(new Date(lastSyncedAt).toISOString(), { todayShort: true }) }),
+    station,
+    relogin,
+  ].filter(Boolean).join(' ')
 }
 
 /** The line once ANOTHER Einsatz is on screen than the one whose stored copy it timed: the same

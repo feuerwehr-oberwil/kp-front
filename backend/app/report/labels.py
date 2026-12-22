@@ -143,6 +143,8 @@ L = {
     "entfaellt": "–",
     "zeiten": "Alarmierungs- / Ausrückzeiten",
     "erfasser": "Erfasst durch",
+    # the one line for the Tafel photo pages past MAX_PHOTO_PAGES (compose)
+    "photoPagesOmitted": "{n} weitere Foto-Seiten nicht gedruckt (max. {max}).",
 }
 
 # two underscores per side: Helvetica digits and «_» share the same 556/1000 advance,

@@ -23,7 +23,7 @@ vi.mock('../lib/download', () => ({ downloadBlob: (b: Blob, n: string) => downlo
 
 import { ChecklistsView } from './ChecklistsView'
 import { parseChecklistTemplate } from './stationDataApi'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { ApiError } from '../lib/api'
 import { fillTemplate } from '../lib/format'
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiGet, apiPut, ApiError } from '../lib/api'
 import type { DeploymentConfig } from '../lib/deploymentConfig'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate, localeDateTime } from '../lib/format'
 import { downloadBlob } from '../lib/download'
 import { Sheet } from '../lib/overlays'

@@ -195,6 +195,6 @@ def test_a_picture_within_the_budget_gives_mains_bytes(name, tmp_path, monkeypat
     reference = main_downscale_photo(data)
     assert object_visit_report.downscale_photo(data) == reference
     embedded: list[bytes] = []
-    monkeypatch.setattr(object_visit_report, "Image", lambda buf, **_: embedded.append(buf.getvalue()))
+    monkeypatch.setattr(object_visit_report, "_Picture", lambda data, **_: embedded.append(data))
     object_visit_report._photo_flowable(data, 100, 100)
     assert embedded == ([] if reference is None else [reference])

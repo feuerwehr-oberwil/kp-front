@@ -94,10 +94,10 @@ describe('Plan delete — the sheet changed while the card was open', () => {
   /** the hook over a sheet the test can change while the card waits */
   const mounted = (initial: BoardAnno[]) => {
     const commit = vi.fn(), remove = vi.fn(), log = vi.fn()
-    const hook = renderHook((p: { annos: BoardAnno[] }) => usePlanRemoval({
-      readOnly: false, tool: 'pan', annos: p.annos, renderAnnos: p.annos, selId: null, setSelId: vi.fn(), selIds: [], setSelIds: vi.fn(),
-      barIds: [], remove, commit, emit: vi.fn(), log, activeId: 'p1',
-    }), { initialProps: { annos: initial } })
+    const hook = renderHook((p: { annos: BoardAnno[]; readOnly?: boolean; selIds?: string[] }) => usePlanRemoval({
+      readOnly: p.readOnly ?? false, tool: 'pan', annos: p.annos, renderAnnos: p.annos, selId: null, setSelId: vi.fn(), selIds: p.selIds ?? [], setSelIds: vi.fn(),
+      barIds: p.selIds ?? [], remove, commit, emit: vi.fn(), log, activeId: 'p1',
+    }), { initialProps: { annos: initial } as { annos: BoardAnno[]; readOnly?: boolean; selIds?: string[] } })
     return { ...hook, commit, remove, log }
   }
   /** hold the card open; `answer` resolves it */
@@ -114,6 +114,22 @@ describe('Plan delete — the sheet changed while the card was open', () => {
     act(() => { went = result.current.removeWithConnections(tlf) })
     rerender({ annos: [other, hose('h1')] })
     await act(async () => { answer('alt'); expect(await went).toBe(false) })
+    expect(commit).not.toHaveBeenCalled(); expect(remove).not.toHaveBeenCalled(); expect(log).not.toHaveBeenCalled()
+  })
+
+  it.each([['one object', undefined], ['a group', ['a', 'b']]] as const)('the sheet was locked: nothing is written (%s)', async (_, group) => {
+    const answer = holdCard()
+    const annos = joined()
+    const selIds = group && [...group]
+    const { rerender, result, commit, remove, log } = mounted(annos)
+    rerender({ annos, selIds })
+    act(() => {
+      if (group) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }))
+      else void result.current.removeWithConnections(tlf)
+    })
+    expect(ui.confirmDialog).toHaveBeenCalledTimes(1)
+    rerender({ annos, selIds, readOnly: true }) // the Einsatz was closed, or the Wiedergabe runs
+    await act(async () => { answer('alt'); await Promise.resolve() })
     expect(commit).not.toHaveBeenCalled(); expect(remove).not.toHaveBeenCalled(); expect(log).not.toHaveBeenCalled()
   })
 

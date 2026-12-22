@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { apiGet, apiPut, ApiError } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { Sheet } from '../lib/overlays'
 import { EmptyState } from './ui'
 import { apiErrorText, describeApiError, rejectedFieldLabel } from './apiErrors'
@@ -464,7 +464,17 @@ export function ConfigGate({ children }: { children: ReactNode }) {
 export function ConfigAutosaveStatus({ scope = 'all' }: { scope?: 'all' | 'attention' | 'calm' }) {
   const { save, dirty, draft, retry } = useConfig()
   const C = appConfig.copy.admin.autosave
-  if (!draft) return null
+  // ⚠️ TWO words, not three: an edit that waits for its write and one that is being written are the
+  // same news, and the pill holds the room of the longer word – every autosave changed its width
+  // and re-wrapped the page's sentence beside it.
+  const calm = (state: 'waiting' | 'busy' | 'ok') => (
+    <span className={`adm-autosave ${state}`}>
+      <span className="adm-autosave-dot" aria-hidden />
+      <span data-holds={C.saving}>{state === 'busy' ? C.saving : C.saved}</span>
+    </span>
+  )
+  // Beside a page title the pill's room is there from the start, for the same reason.
+  if (!draft) return scope === 'calm' ? calm('waiting') : null
   const attention = save.kind === 'conflict' || save.kind === 'empty-guard' || (save.kind === 'error' && dirty)
   if (scope === 'attention' && !attention || scope === 'calm' && attention) return null
   // ⚠️ Its own state, ahead of `error`: nothing failed, and this page's edits are still here.
@@ -488,7 +498,7 @@ export function ConfigAutosaveStatus({ scope = 'all' }: { scope?: 'all' | 'atten
     )
   }
   // The question itself is the Sheet the provider renders; the chip only stops claiming this
-  // page is saving, so a glance at it does not read «Änderungen werden gespeichert …» over a
+  // page is saving, so a glance at it does not read «Wird gespeichert …» over a
   // write that is waiting for an answer.
   if (save.kind === 'empty-guard') {
     return (
@@ -522,11 +532,5 @@ export function ConfigAutosaveStatus({ scope = 'all' }: { scope?: 'all' | 'atten
       </span>
     )
   }
-  if (save.kind === 'saving') {
-    return <span className="adm-autosave busy"><span className="adm-autosave-dot" aria-hidden />{C.saving}</span>
-  }
-  if (dirty) {
-    return <span className="adm-autosave busy"><span className="adm-autosave-dot" aria-hidden />{C.pending}</span>
-  }
-  return <span className="adm-autosave ok"><span className="adm-autosave-dot" aria-hidden />{C.saved}</span>
+  return calm(save.kind === 'saving' || dirty ? 'busy' : 'ok')
 }

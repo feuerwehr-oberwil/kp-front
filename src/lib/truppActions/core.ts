@@ -43,7 +43,9 @@ export interface TruppActionDeps {
    *  tablets is one alarm, and the server skips a row id it already holds (backend ·
    *  journal.append_rows). Everything else leaves it alone and gets a fresh id. */
   log: (icon: string, text: string, kind?: TimelineEvent['kind'], audioUrl?: string, entityId?: string, opts?: { rowId?: string; subjectId?: string }) => void
-  logPlan: (icon: string, text: string, extra?: { kind?: TimelineEvent['kind']; annoId?: string; x?: number; y?: number; floor?: number }) => void
+  /** a plan row; `planId` names the plan it is about – without it the row lands on the plan that
+   *  is OPEN (IncidentWorkspace · logPlan), which a chip on another plan is not */
+  logPlan: (icon: string, text: string, extra?: { kind?: TimelineEvent['kind']; annoId?: string; x?: number; y?: number; floor?: number; planId?: string }) => void
   emit: (op_type: string, payload?: Record<string, unknown>, opts?: { observed?: string }) => void
   setMode: (m: WorkspaceMode) => void
   setActivePlanId: (id: string) => void
@@ -128,9 +130,6 @@ export const crewRow = (t: Pick<Trupp, 'name' | 'members' | 'lastPressureBar' | 
  */
 export const hasEntryPressure = (t: { kind?: Trupp['kind'] }, bar: number | undefined): boolean =>
   isAtemschutzTrupp(t) && typeof bar === 'number' && bar > 0
-
-/** a Trupp that is already out keeps whatever it recorded — the takeover only touches the live ones */
-export const isOutTrupp = (t: Trupp) => t.status === 'raus' || !!t.exitTime
 
 /**
  * The undo plumbing the families share, plus the one plain writer (`updateTrupp`). Built once per

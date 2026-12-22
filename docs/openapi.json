@@ -3706,6 +3706,64 @@
         }
       }
     },
+    "/api/media/{media_id}/page": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Get Media Page",
+        "description": "The picture of a Tafel photo page: an upright JPEG at most `PAGE_EDGE` px on its long side.\nPhotos only, like the thumbnail; a photo that cannot be rendered is a 404 («Kein\nVorschaubild»), never the original; a render that takes too long is a 503.",
+        "operationId": "get_media_page_api_media__media_id__page_get",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Media Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/incidents/{incident_id}/media.zip": {
       "get": {
         "tags": [
@@ -4407,7 +4465,7 @@
           "divera"
         ],
         "summary": "Attach",
-        "description": "Attach a pool alarm to an EXISTING incident instead of opening a new one.\n\nThe dispatch center may split one physical Einsatz into several Divera alarms\n(re-worded group dispatches, Nachalarm); taking each would create duplicate\nincidents (2026-07-15: PIO's GPS milestones landed in a duplicate nobody had\nopen). Attach marks the alarm taken against the existing incident, so milestone\nrouting (`/api/alarms/milestones`) follows it there via `taken_incident_id`.\nThe incident's own title/address/coords are deliberately NOT touched — the\nalarm's Meldung lands as a Verlauf row instead.",
+        "description": "Attach a pool alarm to an EXISTING incident instead of opening a new one.\n\nThe dispatch center may split one physical Einsatz into several Divera alarms\n(re-worded group dispatches, Nachalarm); taking each would create duplicate\nincidents (2026-07-15: PIO's GPS milestones landed in a duplicate nobody had\nopen). Attach marks the alarm taken against the existing incident, so milestone\nrouting (`/api/alarms/milestones`) follows it there via `taken_incident_id`.\nThe incident's own title/address/coords are deliberately NOT touched — the\nalarm's Meldung lands as a Verlauf row instead.\n\n⚠️ Onto an Übung only with `?exercise=true` (Astra hunt kp-front-3, 12.12.2026): the client\nasked «zur Übung hinzufügen?» and the operator said yes. A real alarm attached to a drill\nwent where the drill went, and an editor may delete a drill (api/incidents · delete_incident,\nwhich now hands its attached alarms back to the pool).",
         "operationId": "attach_api_divera_pool__divera_id__attach__incident_id__post",
         "parameters": [
           {
@@ -4427,6 +4485,16 @@
               "type": "string",
               "format": "uuid",
               "title": "Incident Id"
+            }
+          },
+          {
+            "name": "exercise",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Exercise"
             }
           },
           {
@@ -5106,6 +5174,23 @@
             }
           },
           {
+            "name": "X-Capture-Op",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^qr[0-9]{13}-[a-z0-9]{2,5}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Capture-Op"
+            }
+          },
+          {
             "name": "x-capture-token",
             "in": "header",
             "required": false,
@@ -5128,7 +5213,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkspaceOut"
+                  "$ref": "#/components/schemas/CaptureWorkspaceOut"
                 }
               }
             }
@@ -5161,6 +5246,23 @@
               "type": "string",
               "format": "uuid",
               "title": "Incident Id"
+            }
+          },
+          {
+            "name": "X-Capture-Op",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^qr[0-9]{13}-[a-z0-9]{2,5}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Capture-Op"
             }
           },
           {
@@ -11281,7 +11383,7 @@
           "push"
         ],
         "summary": "Renew",
-        "description": "Renew a registration WITHOUT a session: the subscription's own endpoint + keys are the\ncredential (3am sweep §1.3, 23.10.2026).\n\nThe 180-day TTL (``SUBSCRIPTION_TTL_DAYS``) used to be renewable only with a live login,\nso a phone whose session had lapsed silently fell out of the alarm audience. The endpoint is\na capability URL only that browser holds, and ``p256dh``/``auth`` are its private\nregistration — a caller who presents all three IS that browser. Nothing is created and no\nowner changes: an unknown endpoint or a key mismatch answers the same 404, so this cannot be\nused to probe which endpoints exist. The row keeps its user (and so its alarm audience).",
+        "description": "Renew a registration WITHOUT a session: the subscription's own endpoint + keys are the\ncredential (3am sweep §1.3, 23.10.2026).\n\nThe 180-day TTL (``SUBSCRIPTION_TTL_DAYS``) used to be renewable only with a live login,\nso a phone whose session had lapsed silently fell out of the alarm audience. The endpoint is\na capability URL only that browser holds, and ``p256dh``/``auth`` are its private\nregistration — a caller who presents all three IS that browser. Nothing is created and no\nowner changes: an unknown endpoint or a key mismatch answers the same 404, so this cannot be\nused to probe which endpoints exist. The row keeps its user (and so its alarm audience).\n\nCallers: the readiness card's button, and the service worker on every delivered push\n(public/sw-notify.js · renewOnPush, hunt 11.12.2026) – a phone that still receives alarms\nstays in the audience without being opened.",
         "operationId": "renew_api_push_subscriptions_renew_post",
         "requestBody": {
           "content": {
@@ -13704,6 +13806,88 @@
         }
       }
     },
+    "/api/object-visits/{visit_id}/attachments/{att_id}/view": {
+      "get": {
+        "tags": [
+          "object-visits"
+        ],
+        "summary": "Get Attachment View",
+        "description": "The photo for the Foto sheet: an upright JPEG at most 2200 px on its long side (the Tafel\npage rendition, api/media · ensure_page_copy), stored once next to the original. A photo it\ncannot render is a 404 («Kein Vorschaubild»), never the original; a render that takes too long\nis a 503. Read like the original: the same readers, nobody else.",
+        "operationId": "get_attachment_view_api_object_visits__visit_id__attachments__att_id__view_get",
+        "parameters": [
+          {
+            "name": "visit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Visit Id"
+            }
+          },
+          {
+            "name": "att_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Att Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/object-visits/{visit_id}/revisions": {
       "get": {
         "tags": [
@@ -15879,6 +16063,33 @@
               }
             ],
             "title": "Number"
+          },
+          "upstream_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16,
+                "minLength": 1,
+                "pattern": "^[a-z0-9][a-z0-9_-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstream Source"
+          },
+          "upstream_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstream Id"
           }
         },
         "type": "object",
@@ -17301,6 +17512,48 @@
         ],
         "title": "CapturePersonOut",
         "description": "One row of the Erfassungs-Poster's roster: what its form reads, and nothing else.\n\nThe poster ticks names off and sorts them by rank (src/lib/captureClient · CapturePerson).\nNo Divera id, no external identities, no name parts: the token goes to people outside the\ncommand post."
+      },
+      "CaptureWorkspaceOut": {
+        "properties": {
+          "workspace": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace"
+          },
+          "workspace_rev": {
+            "type": "integer",
+            "title": "Workspace Rev"
+          },
+          "receipt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "current",
+                  "superseded",
+                  "missing"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_rev"
+        ],
+        "title": "CaptureWorkspaceOut",
+        "description": "Only a poster checking its own operation receives a receipt. No history is exposed."
       },
       "ClientError": {
         "properties": {
@@ -19393,6 +19646,17 @@
               }
             ],
             "title": "Demonote"
+          },
+          "clipsUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clipsurl"
           }
         },
         "type": "object",
@@ -19818,6 +20082,17 @@
             ],
             "title": "Source Ref"
           },
+          "source_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Number"
+          },
           "auto_opened": {
             "type": "boolean",
             "title": "Auto Opened",
@@ -19961,6 +20236,33 @@
                 "type": "null"
               }
             ]
+          },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "guess",
+                  "no_fit"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
+          },
+          "address_pin_removed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin Removed At"
           },
           "text": {
             "anyOf": [
@@ -20108,6 +20410,17 @@
             ],
             "title": "Source Ref"
           },
+          "source_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Number"
+          },
           "auto_opened": {
             "type": "boolean",
             "title": "Auto Opened",
@@ -20251,6 +20564,33 @@
                 "type": "null"
               }
             ]
+          },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "guess",
+                  "no_fit"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
+          },
+          "address_pin_removed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin Removed At"
           }
         },
         "type": "object",
@@ -20421,6 +20761,18 @@
               }
             ],
             "title": "Report Done At"
+          },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "guess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
           }
         },
         "type": "object",
@@ -20842,6 +21194,30 @@
               }
             ],
             "title": "Origin"
+          },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "no_fit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
           }
         },
         "type": "object",

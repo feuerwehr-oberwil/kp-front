@@ -1,0 +1,248 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import CaptureApp from './CaptureApp'
+import type { Workspace } from '../lib/incidents'
+import * as printRelay from '../lib/printRelay'
+import { captureApi } from '../lib/captureClient'
+import { appConfig } from '../config/appConfig'
+
+// The empty crew poster (owner's mock pick kpf-04 C, 13.12.2026): it says that the list re-reads
+// by itself, when it last read, and offers the same read by hand.
+describe('CaptureApp · the empty poster', () => {
+  const C = appConfig.copy.capture
+  beforeEach(() => {
+    window.history.pushState({}, '', '/e/posterTesttoken01')
+    vi.spyOn(captureApi, 'incidents').mockResolvedValue([])
+    vi.spyOn(captureApi, 'roster').mockResolvedValue([])
+    vi.spyOn(captureApi, 'config').mockResolvedValue({})
+  })
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    window.history.pushState({}, '', '/')
+  })
+
+  it('says it refreshes itself, when it last checked, and «Jetzt prüfen» reads the list again', async () => {
+    render(<CaptureApp />)
+    await screen.findByText(C.listLive)
+    expect(screen.getByText(/^Zuletzt geprüft \d\d:\d\d Uhr$/)).toBeTruthy()
+    const reads = vi.mocked(captureApi.incidents).mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: C.listCheckNow }))
+    await waitFor(() => expect(vi.mocked(captureApi.incidents).mock.calls.length).toBe(reads + 1))
+    await screen.findByRole('button', { name: C.listCheckNow }) // back from «Wird geprüft …»
+  })
+
+  it('a tap while a poll reads stays «Wird geprüft …» until that read is back', async () => {
+    let answer: (list: []) => void = () => {}
+    vi.mocked(captureApi.incidents)
+      .mockResolvedValueOnce([]) // the page's first load
+      .mockImplementationOnce(() => new Promise((done) => { answer = done })) // the poll's first round
+    render(<CaptureApp />)
+    await screen.findByText(C.listLive)
+    await waitFor(() => expect(vi.mocked(captureApi.incidents).mock.calls.length).toBe(2))
+    fireEvent.click(screen.getByRole('button', { name: C.listCheckNow }))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.getByRole('button', { name: C.listChecking })).toBeTruthy()
+    answer([])
+    await screen.findByRole('button', { name: C.listCheckNow })
+  })
+
+  it('a failed tap says so; the time stays the last good read', async () => {
+    render(<CaptureApp />)
+    await screen.findByText(C.listLive)
+    await waitFor(() => expect(vi.mocked(captureApi.incidents).mock.calls.length).toBe(2))
+    const shown = screen.getByText(/^Zuletzt geprüft/).textContent
+    vi.mocked(captureApi.incidents).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fireEvent.click(screen.getByRole('button', { name: C.listCheckNow }))
+    expect(await screen.findByText(C.listCheckFailed)).toBeTruthy()
+    expect(screen.getByText(/^Zuletzt geprüft/).textContent).toBe(shown)
+  })
+})
+
+describe('CaptureApp · direct attendance and the missing fields', () => {
+  const C = appConfig.copy.capture
+  const A = appConfig.copy.anwesenheit
+  const name = 'Bach Lea'
+  const alarm = new Date(Date.now() - 60_000).toISOString()
+  let workspace: Workspace
+  beforeEach(() => {
+    window.history.pushState({}, '', '/e/posterTesttoken01')
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    vi.spyOn(printRelay, 'fetchPrintStatus').mockResolvedValue(null)
+    vi.spyOn(captureApi, 'incidents').mockResolvedValue([{
+      id: 'i1', title: 'Wasser im Keller', address: null, status: 'in_arbeit', source: 'divera', started_at: alarm,
+      divera_id: null, type: null, priority: null, lat: null, lng: null, source_ref: null, auto_opened: true,
+      closed_at: null, report_done_at: null, created_by: null,
+      editor_opened_at: alarm, is_archived: false, is_exercise: false, workspace_rev: 0, created_at: alarm, updated_at: alarm,
+    }])
+    vi.spyOn(captureApi, 'roster').mockResolvedValue([{ id: 'p1', display_name: name }])
+    vi.spyOn(captureApi, 'config').mockResolvedValue({})
+    workspace = {}
+    const accepted = new Set<string>()
+    vi.spyOn(captureApi, 'workspace').mockImplementation(async (_token, _id, op) => ({
+      workspace, workspace_rev: 0, receipt: op && accepted.has(op) ? 'current' : 'missing',
+    }))
+    vi.spyOn(captureApi, 'putWorkspace').mockImplementation(async (_token, _id, next, _rev, op) => {
+      if (op) accepted.add(op)
+      workspace = next
+      return { workspace, workspace_rev: 1 }
+    })
+    vi.spyOn(captureApi, 'appendJournal').mockResolvedValue({ latest_seq: 1 })
+  })
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    window.history.pushState({}, '', '/')
+  })
+
+  it('goes straight to the chosen place, expands without writing, and undoes a departure', async () => {
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(A.ortScene))
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(name + '.*' + A.ortScene) }))
+    const present = workspace.attendance
+    expect(present).toMatchObject({ p1: { ort: 'scene', checkedInAt: alarm } })
+    expect(captureApi.putWorkspace).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByText(C.stateLeft))
+    await screen.findByText(A.backAgain)
+    expect(workspace.attendance).toMatchObject({ p1: { status: 'left' } })
+    fireEvent.click(screen.getByRole('button', { name: A.undoTap }))
+    await waitFor(() => expect(workspace.attendance).toEqual(present))
+    expect(screen.queryByText(A.backAgain)).toBeNull()
+  })
+
+  it('can undo removal of the only guest without a roster', async () => {
+    vi.mocked(captureApi.roster).mockResolvedValue([])
+    workspace = { attendance: { guest: { status: 'present', checkedInAt: alarm, displayNameSnapshot: name } } }
+    const before = workspace.attendance
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(name))
+    fireEvent.click(screen.getByRole('button', { name: /aus der Anwesenheit entfernen/ }))
+    fireEvent.click(await screen.findByRole('button', { name: C.removeAttendance }))
+    await screen.findByText(C.emptyRoster)
+    expect(workspace.attendance).toEqual({})
+    fireEvent.click(screen.getByRole('button', { name: A.undoTap }))
+    await screen.findByText(name)
+    expect(workspace.attendance).toEqual(before)
+  })
+
+  it('refreshes a stale tap and leaves a tablet arrival untouched', async () => {
+    render(<CaptureApp />)
+    const station = await screen.findByText(A.ortStation)
+    workspace = { attendance: { p1: { status: 'present', checkedInAt: alarm, displayNameSnapshot: name } } }
+    fireEvent.click(station)
+    await screen.findByText(C.attendanceChanged)
+    expect(screen.getByText(A.ortScene)).toBeTruthy()
+    expect(captureApi.putWorkspace).not.toHaveBeenCalled()
+  })
+
+  /** Apply the next write, then cut the connection before the phone receives its answer. */
+  function loseReply() {
+    const save = vi.mocked(captureApi.putWorkspace).getMockImplementation()
+    if (!save) throw new Error('missing save stub')
+    vi.mocked(captureApi.putWorkspace).mockImplementationOnce(async (...args) => {
+      await save(...args)
+      throw new TypeError('Failed to fetch')
+    })
+  }
+
+  it('retains a lost removal across another save, then restores only the removed person', async () => {
+    const from = '2026-09-20T16:45:00Z'
+    const before = { p1: {
+      status: 'present', checkedInAt: from, displayNameSnapshot: name, source: 'kp', note: 'Fahrer TLF',
+      intervals: [{ from, to: '2026-09-20T17:15:00Z' }, { from: '2026-09-20T18:00:00Z' }],
+    } }
+    workspace = { attendance: before }
+    vi.mocked(captureApi.roster).mockResolvedValue([{ id: 'p1', display_name: name }, { id: 'p2', display_name: 'Graf Simon' }])
+    loseReply()
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(name))
+    fireEvent.click(screen.getByRole('button', { name: /aus der Anwesenheit entfernen/ }))
+    fireEvent.click(await screen.findByRole('button', { name: C.removeAttendance }))
+    await screen.findByText(C.retry)
+    fireEvent.click(screen.getByText(A.ortStation))
+    await waitFor(() => expect(workspace.attendance).toMatchObject({ p2: { ort: 'station' } }))
+    // An older API can return the workspace without answering the receipt question.
+    vi.mocked(captureApi.workspace).mockResolvedValueOnce({ workspace, workspace_rev: 2 })
+    fireEvent.click(screen.getByText(C.retry))
+    await screen.findByText(C.saveFailed)
+    expect(captureApi.putWorkspace).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByText(C.retry))
+    await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
+    expect(captureApi.putWorkspace).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByRole('button', { name: A.undoTap }))
+    await waitFor(() => expect(workspace.attendance).toMatchObject({ ...before, p2: { ort: 'station' } }))
+    expect(captureApi.appendJournal).toHaveBeenCalledTimes(3)
+  })
+
+  async function pickAndAwaitRetry() {
+    fireEvent.click(screen.getByText(appConfig.copy.modes.rapport))
+    fireEvent.click(screen.getByText(C.sectionAngaben))
+    fireEvent.click(screen.getByText(C.rueckName))
+    fireEvent.click(await screen.findByText('Graf Simon'))
+    return screen.findByText(C.retry)
+  }
+
+  it('recovers the role, check-in and remark after a lost reply, replacing the older undo', async () => {
+    vi.mocked(captureApi.roster).mockResolvedValue([{ id: 'p1', display_name: name }, { id: 'p2', display_name: 'Graf Simon' }])
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByRole('button', { name: A.ortScene + ' – ' + name }))
+    await waitFor(() => expect(captureApi.appendJournal).toHaveBeenCalledTimes(1))
+    const first = workspace.attendance
+    loseReply()
+    fireEvent.click(await pickAndAwaitRetry())
+    await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
+    expect(captureApi.putWorkspace).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(vi.mocked(captureApi.appendJournal).mock.calls[1]?.[2]).toHaveLength(3))
+    fireEvent.click(screen.getByText(C.sectionPersonen))
+    fireEvent.click(screen.getByRole('button', { name: A.undoTap }))
+    await waitFor(() => expect(workspace.attendance).toEqual(first))
+    expect(workspace.reportMeta).toEqual({})
+  })
+
+  it('never rechecks a person removed by another operator after the role was saved', async () => {
+    vi.mocked(captureApi.roster).mockResolvedValue([{ id: 'p2', display_name: 'Graf Simon' }])
+    render(<CaptureApp />)
+    await screen.findByText(A.ortStation)
+    loseReply()
+    const retry = await pickAndAwaitRetry()
+    expect(workspace.attendance).toHaveProperty('p2')
+    workspace = { ...workspace, attendance: {} }
+    vi.mocked(captureApi.workspace).mockResolvedValueOnce({ workspace, workspace_rev: 2, receipt: 'superseded' })
+    fireEvent.click(retry)
+    await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
+    const sentId = vi.mocked(captureApi.putWorkspace).mock.calls[0][4]
+    expect(sentId).toBeTruthy()
+    expect(captureApi.workspace).toHaveBeenLastCalledWith('posterTesttoken01', 'i1', sentId)
+    expect(captureApi.putWorkspace).toHaveBeenCalledTimes(1)
+    expect(workspace.attendance).toEqual({})
+  })
+
+  it.each(['read', 'write'])('keeps a tablet removal when a role-only pick failed on the %s', async (stage) => {
+    vi.mocked(captureApi.roster).mockResolvedValue([{ id: 'p2', display_name: 'Graf Simon' }])
+    const entry = { status: 'present', checkedInAt: alarm, displayNameSnapshot: 'Graf Simon', note: 'Fahrer' }
+    workspace = { attendance: { p2: entry } }
+    render(<CaptureApp />)
+    await screen.findByText('Graf Simon')
+    const request = stage === 'read' ? vi.mocked(captureApi.workspace) : vi.mocked(captureApi.putWorkspace)
+    request.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const retry = await pickAndAwaitRetry()
+    workspace = { attendance: {} }
+    fireEvent.click(retry)
+    await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
+    expect(captureApi.putWorkspace).toHaveBeenCalledTimes(stage === 'read' ? 0 : 1)
+    expect(captureApi.appendJournal).not.toHaveBeenCalled()
+    expect(workspace).toEqual({ attendance: {} })
+  })
+
+  it('jumps from Abschluss to the missing field inside Rapport', async () => {
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(C.abschlussHead))
+    fireEvent.click(screen.getByText(C.kurzberichtHead))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(C.kurzberichtHead)))
+  })
+})

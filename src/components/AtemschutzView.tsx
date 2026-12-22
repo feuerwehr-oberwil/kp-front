@@ -22,15 +22,17 @@ import { FilterStrip } from './FilterStrip'
 import { Menu, Overlay, Popover } from '../lib/overlays'
 import { NotfallBanner, NotfallPageHead, NotfallPageSafety, NotfallStrip, type SafetyActProps } from './AtemschutzNotfall'
 import { DoubleAssignmentBanner } from './DoubleAssignmentBanner'
-import { alarmBarFor, deriveTruppLive, entryPressureAsks, safetyCandidates, safetyInside, safetyReady, truppInNotfall, earlyEntryCorrection, truppEditPatch, truppFieldGroupsChanged, truppLogName, type TruppFieldGroup, fmtClock, isAtemschutzTrupp, truppAlarm, truppFieldsOf, truppHeadName, truppInField, truppStillDeployed, truppGroupTransfer, truppTransferState, type TruppAlarm, type TruppLive, type TruppTransferState } from '../lib/atemschutz'
+import { alarmBarFor, deriveTruppLive, entryPressureAsks, safetyCandidates, safetyMissing, safetyInside, safetyReady, truppInNotfall, earlyEntryCorrection, truppEditPatch, truppFieldGroupsChanged, truppLogName, type TruppFieldGroup, fmtClock, isAtemschutzTrupp, truppAlarm, truppFieldsOf, truppHeadName, truppInField, truppStillDeployed, truppGroupTransfer, truppTransferState, type TruppAlarm, type TruppLive, type TruppTransferState } from '../lib/atemschutz'
 import { foreignContactAgo } from '../lib/contactEcho'
 import { serverNow, serverNowIso } from '../lib/serverClock'
 import { isPresent } from '../lib/attendanceIntervals'
 import { ortOf } from '../lib/attendanceOrt'
 import { truppAuftragLabel, truppEquipmentLabels } from '../lib/report'
+import { useRailLabels } from '../lib/useDevicePrefs'
 import { useIsPhone } from '../lib/useIsPhone'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import { useLate } from '../lib/useLate'
+import { useOnline } from '../lib/useOnline'
 import type { AttendanceState, Person, Trupp, TruppAuftrag, TruppFields } from '../types'
 import { assignedPersonIds, doubleAssignments, rosterIdByName, truppCrewSlots } from '../lib/personnel'
 import { truppLineNo, type LeitungOption } from '../lib/truppLines'
@@ -49,7 +51,9 @@ import { notfallStrips } from '../lib/notfall'
 import { TruppForm, type FormMode, type TruppSubmitExtra } from './TruppForm'
 import { beginZielPick, endZielPick, parkedAuftragSheet, parkedTruppForm, type AuftragDraft, type TruppFormOpen } from '../lib/zielPick'
 import { refuse } from '../lib/meldungenRefusal'
+import { useLatest } from '../lib/useLatest'
 import { safetyPickItems, useSafetyPickAnswer, type SafetyPick } from '../lib/safetyPick'
+import { truppInside, truppOut, truppPhase } from '../lib/truppPhase'
 
 /**
  * The last incoming `focus` nonce this view has already rung the bell for — MODULE scope, not
@@ -209,7 +213,7 @@ export function AtemschutzView({
   trupps: allTrupps, truppColors, canEdit, personnel, attendance, muted, onToggleMuted, audioBlocked = false, onUnlockAudio, onAddGuest, order = 'manuell', onOrder, onMove, createTrupp, placeTrupp, placeTargets, markerOptions, adoptMarker, focusTruppOnPlan, recordContact, recordPressure, setTruppStatus, editTrupp, transferOutOfTrupp, keepInOneTrupp, designateSafety, reactivateTrupp, deleteTrupp, restoreTrupp, removedTrupps: allRemovedTrupps = [], leitungOptions, showTruppLine, truppsWithLine, lineNoOf, unlinkTruppLine, dockedAt,
   intervalMin: intervalOverride, graceSec: graceOverride,
   defaultFunkkanal = atemschutzDoctrine().defaultFunkkanal,
-  focus, createRequest, onShareLink, shareLinkActive = false, lite, frozenAt, triggerNotfall, endNotfall, placeOf,
+  focus, createRequest, onShareLink, shareLinkActive = false, lite, frozenAt: closedAt, replayAt, triggerNotfall, endNotfall, placeOf,
   zielPickOn, onPickZiel,
   onUndo, onRedo, canUndo = false, canRedo = false, undoLabel, redoLabel,
   syncStatus, lastSyncedAt, clockSkewMs,
@@ -362,6 +366,9 @@ export function AtemschutzView({
    *  abgeschlossener Einsatz (IncidentWorkspace). Absent while the Einsatz is open, which is the
    *  only state in which a Trupp's time is still passing. */
   frozenAt?: number
+  /** The replayed instant (epoch ms) while a Wiedergabe shows this board: every clock and tier
+   *  reads it instead of the running clock. Absent outside a replay. */
+  replayAt?: number
   /** The incident's sync lifecycle (useIncidentSync), rendered in the board's OWN header
    *  (safety review 01.09.): the surface a life depends on must say itself whether what it
    *  shows is saved and current — offline or a failing sync has to be visible without the
@@ -386,7 +393,9 @@ export function AtemschutzView({
    * widens what «Trupps teilen» hands over. So a link session's board is filtered here,
    * at the source: no section, no rows, and no way to create one (the form's Art chooser is
    * `!lite` too). The Trupps still exist — they are simply not this session's business. */
-  const trupps = useMemo(() => (lite ? allTrupps.filter(isAtemschutzTrupp) : allTrupps), [allTrupps, lite])
+  // …except a crew in a Notfall: it rings on every device, so every board shows it and can end it
+  const trupps = useMemo(() => (lite ? allTrupps.filter((t) => isAtemschutzTrupp(t) || truppInNotfall(t)) : allTrupps), [allTrupps, lite])
+  const truppsNow = useLatest(trupps) // for what is decided after an await (submitForm)
   const removedTrupps = useMemo(
     () => (lite ? allRemovedTrupps.filter(isAtemschutzTrupp) : allRemovedTrupps),
     [allRemovedTrupps, lite],
@@ -412,7 +421,8 @@ export function AtemschutzView({
   })
   /* The one pressure picker (PressureSheet, 24.09.2026): a Druckmeldung from the phone row or card,
    * and the Restdruck at «Raus melden» on every width. Null when closed. */
-  const [pressureAsk, setPressureAsk] = useState<{ id: string; kind: 'pressure' | 'exit' } | null>(null)
+  // `run`: the entryTime it was asked in – the sheet is about THAT run, never about the next one
+  const [pressureAsk, setPressureAsk] = useState<{ id: string; kind: 'pressure' | 'exit'; run?: string } | null>(null)
   /**
    * personId → the OTHER Trupp that still holds them, for the form's double-assignment warning
    * and the «In diesen Trupp verschieben» behind it.
@@ -433,7 +443,7 @@ export function AtemschutzView({
   const truppOfPerson = useMemo(() => {
     const by = new Map<string, Trupp>()
     for (const t of allTrupps) {
-      if (t.status === 'raus' || t.id === form?.trupp?.id) continue
+      if (truppOut(t) || t.id === form?.trupp?.id) continue
       if (t.leaderPersonId) by.set(t.leaderPersonId, t)
       for (const id of t.memberPersonIds ?? []) by.set(id, t)
     }
@@ -443,7 +453,7 @@ export function AtemschutzView({
    *  person recorded in both must not be taken out of the one receiving them, and the index above
    *  keeps ONE holder per person, so with a `skip` the board is searched instead (Sol review 19.11.) */
   const sourceOf = (personId: string, skip?: string) => skip
-    ? allTrupps.find((t) => t.id !== skip && t.status !== 'raus' && !t.removedAt
+    ? allTrupps.find((t) => t.id !== skip && !truppOut(t) && !t.removedAt
       && (t.leaderPersonId === personId || (t.memberPersonIds ?? []).includes(personId)))
     : truppOfPerson.get(personId)
   const transferStateFor = (personId: string, skip?: string) => {
@@ -539,7 +549,13 @@ export function AtemschutzView({
    * crew «seit 14:12 im Einsatz» — a number about nothing. Frozen, every clock on the board reads
    * what it read when the Einsatz ended, which is what the paper says too. The clock is a stopped
    * one (`stoppedClock`): there is nothing left to count. */
-  const clock = useMemo(() => (frozenAt != null ? stoppedClock(frozenAt) : liveBoardClock), [frozenAt])
+  /* ⚠️ …and a REPLAYED board stands at the replayed instant (`replayAt`, full sweep 05.12.2026),
+   * moving with the scrubber: it counted against today's clock, so a crew in contact at that
+   * moment wore a red card. Before the Einsatzende the Einsatz was still running at that instant,
+   * so a closed Einsatz's replay shows its tiers there; from the Einsatzende on it is the record. */
+  const frozenAt = closedAt != null && (replayAt == null || replayAt >= closedAt) ? closedAt : undefined
+  const stopAt = frozenAt ?? replayAt
+  const clock = useMemo(() => (stopAt != null ? stoppedClock(stopAt) : liveBoardClock), [stopAt])
   const { intervalMin, graceSec } = contactRules(intervalOverride, graceOverride)
   // ⚠️ The doctrine and the language can change under a mounted board: the config answer lands
   // after the boot (a cached copy refreshed, a link page's session answer), and so can a slow
@@ -562,7 +578,7 @@ export function AtemschutzView({
     if (everyTick) return n
     const rules = contactRules(intervalOverride, graceOverride)
     return boardTickKey(trupps, boardAt(trupps, n, rules.intervalMin, rules.graceSec, rules.doctrine, frozenAt != null), n)
-  }, frozenAt == null && (everyTick || trupps.some(truppClockRuns)))
+  }, stopAt == null && (everyTick || trupps.some(truppClockRuns)))
 
   /* …and its TIER, once, from the same fold the tone and the TopBar chip use (lib · truppAlarm).
    * ⚠️ The card, the row, the header badge and the sort all read THIS — not the contact clock.
@@ -648,7 +664,7 @@ export function AtemschutzView({
    * ⚠️ ONLY in this derived sort. «Wie gesetzt» keeps every card in its slot for the whole
    * Einsatz, finished or not — that is the promise that mode exists for (see the note below).
    */
-  const workRank = (t: Trupp) => (truppStillDeployed(t) ? 0 : t.status === 'raus' ? 2 : 1)
+  const workRank = (t: Trupp) => (truppStillDeployed(t) ? 0 : truppOut(t) ? 2 : 1)
   const baseSort = (list: Trupp[]) => [...list].sort((a, b) => {
     // the überfällig float – in the derived sorts only: «wie gesetzt» never moves a card, alarm or
     // not (owner, 23.10.2026); the phone board floats by its own urgency sort (`phoneIn` below)
@@ -698,6 +714,7 @@ export function AtemschutzView({
    * Only the ORDER is frozen — clocks, colours, pressures and the überfällig banner keep updating,
    * so nothing is hidden, the cards just don't move out from under the hand. Anything new appears
    * after the frozen ones (stable sort on equal keys) rather than jumping into the middle. */
+  const headerWords = useRailLabels() === 'short'
   const isPhone = useIsPhone()
   // Compact rows vs cards — a NARROW-SCREEN layout, nothing else (decided 16.08.); the long
   // note beside `openRow` below says why, and why a Trupp-count trigger was dropped.
@@ -766,18 +783,17 @@ export function AtemschutzView({
    * (their CARD is this board's opened row since 29.09.2026 — see TruppCard). The 4 s
    * freeze still holds the order under the finger (`freezeOrder` captures THIS arrangement). */
   const phoneMode = compact && !lite
-  const inFieldNow = (t: Trupp) => t.status === 'aktiv' || t.status === 'rueckzug'
   const byHand = (list: Trupp[]) => [...list].sort((a, b) => orderKey(a) - orderKey(b))
   const holdFrozen = (list: Trupp[]) => {
     if (!frozenIds) return list
     const rank = new Map(frozenIds.map((id, i) => [id, i]))
     return [...list].sort((a, b) => (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER))
   }
-  const phoneIn = holdFrozen([...paBoard.filter(inFieldNow)].sort((a, b) =>
+  const phoneIn = holdFrozen([...paBoard.filter(truppInside)].sort((a, b) =>
     (sevOf(b.id) - sevOf(a.id)) || (urgency(b) - urgency(a)) || (runningSec(b) - runningSec(a)) || (orderKey(a) - orderKey(b))))
-  const phoneSafety = byHand(paBoard.filter((t) => t.status === 'angemeldet' && t.auftrag === 'sichern'))
-  const phoneReady = byHand(paBoard.filter((t) => t.status === 'angemeldet' && t.auftrag !== 'sichern'))
-  const phoneOut = byHand(paBoard.filter((t) => t.status === 'raus'))
+  const phoneSafety = byHand(paBoard.filter((t) => truppPhase(t) === 'angemeldet' && t.auftrag === 'sichern'))
+  const phoneReady = byHand(paBoard.filter((t) => truppPhase(t) === 'angemeldet' && t.auftrag !== 'sichern'))
+  const phoneOut = byHand(paBoard.filter(truppOut))
   /* ── The wide grid under its state heads, where the chosen order already reads that way ────────
    * (hill climb r1, 04.11.2026). «Wie gesetzt» stays one slot-keeping grid: a card that jumps
    * into «Draussen» the moment its Trupp comes out is what that mode exists to prevent (17.08.,
@@ -786,13 +802,15 @@ export function AtemschutzView({
    * each in the order's own sequence (a stable split of `paBoard`, which is `board`'s order).
    * «Name» stays an alphabet. Not on the handed-over Tafel (its arrangement is fixed). */
   const gridGrouped = !compact && !lite && (order === 'dringlichkeit' || order === 'auftrag')
-  const gridIn = paBoard.filter((t) => t.status !== 'angemeldet' && t.status !== 'raus')
-  const gridReady = paBoard.filter((t) => t.status === 'angemeldet')
-  const gridOut = paBoard.filter((t) => t.status === 'raus')
+  const gridIn = paBoard.filter(truppInside)
+  const gridReady = paBoard.filter((t) => truppPhase(t) === 'angemeldet')
+  const gridOut = paBoard.filter(truppOut)
   /* The Atemschutznotfall (F1, 08.10.2026): who is in one, and who can go in for them — the one
    * model of a READY Sicherungstrupp the board has (lib/atemschutz · safetyReady), in hand order.
-   * A closed Einsatz shows none: its Tafel alarms nothing (R3). */
-  const notfallTrupps = frozenAt != null ? [] : byHand(paBoard.filter(truppInNotfall))
+   * A closed Einsatz shows none: its Tafel alarms nothing (R3).
+   * ⚠️ Off the whole `board`, not `paBoard`: a Notfall another device raised while this one set the
+   * Art to «ohne Atemschutz» still rings (lib/atemschutz · truppAlarm), so its banner must stand. */
+  const notfallTrupps = frozenAt != null ? [] : byHand(board.filter(truppInNotfall))
   const notfallReady = byHand(safetyReady(paBoard))
   const notfallSafetyInside = safetyInside(paBoard)
   // …and whom «Sicherungstrupp bestimmen» can name while none is ready: any other crew, a busy
@@ -857,6 +875,7 @@ export function AtemschutzView({
         cancelLabel: az.earlyLowAsReading,
         safeAnswer: 'cancel',
       })
+      if (!h.stillAsked(t.id, t.entryTime)) return
       freezeOrder()
       // the answer is the intent – whether it is still possible, recordPressure decides on the
       // Trupp as it stands now (and says so when it is not)
@@ -955,32 +974,41 @@ export function AtemschutzView({
    * (Ablösung), it just has to be said out loud. Cancel returns to the form with everything still
    * typed. ⚠️ ONE helper for every save that can set a Leitung — the form's (`submitForm`) and the
    * Auftrag sheet's (`saveQuick`, 26.09.2026) — so no door around the question exists.
-   * `true` when the write may go ahead (the previous Trupp has let go by then) — a plain `true`
-   * with no clash, so a save that asks nothing still writes in the same tick it was tapped (the
-   * board's tests, and the create form's kept draft, count on that); a Promise only while asking.
+   * `true` with no clash, so a save that asks nothing still writes in the same tick it was tapped
+   * (the board's tests, and the create form's kept draft, count on that); a Promise only while
+   * asking: the id of the Trupp that lets go – by the save itself, right before it writes
+   * (`takeLine`), so a save refused after the question leaves the Leitung where it is.
    */
-  const confirmLineTake = (f: TruppFields, ownId?: string): true | Promise<boolean> => {
+  const confirmLineTake = (f: TruppFields, ownId?: string): true | Promise<string | false> => {
     const clash = f.lineNo == null ? undefined
-      : trupps.find((t) => t.id !== ownId && t.status !== 'raus' && truppLineNo(t) === f.lineNo)
+      : trupps.find((t) => t.id !== ownId && !truppOut(t) && truppLineNo(t) === f.lineNo)
     if (!clash) return true
     return confirmDialog({
       title: fillTemplate(az.lineTakeTitle, { n: String(f.lineNo) }),
       message: fillTemplate(az.lineTakeMsg, { n: String(f.lineNo), from: clash.name, to: f.name }),
       confirmLabel: fillTemplate(az.lineTakeConfirm, { n: String(f.lineNo), to: f.name }),
       cancelLabel: appConfig.copy.cancel,
-    }).then((ok) => {
-      if (!ok) return false
-      unlinkTruppLine(clash.id) // the previous Trupp lets go — its Leitung is now this one's
-      return true
-    })
+    }).then((ok) => ok === true && clash.id)
+  }
+  /** …and it lets go of THAT Leitung only: one that moved on to another while the question stood
+   *  keeps it. */
+  const takeLine = (from: string, lineNo: number | undefined) => {
+    const holder = truppsNow.current.find((t) => t.id === from)
+    if (holder && truppLineNo(holder) === lineNo) unlinkTruppLine(from)
   }
   /** A mini sheet's save (components/TruppSheets): the same question in front of a Leitung, then
    *  the ONE write path. `true` = written, the sheet closes; `false` = the operator said no and the
-   *  sheet stays open with everything still picked. */
-  const saveQuick = async (id: string, f: TruppFields): Promise<boolean> => {
-    const take = confirmLineTake(f, id)
-    if (take !== true && !(await take)) return false
-    editTrupp(id, f)
+   *  sheet stays open with everything still picked.
+   *  ⚠️ After the question only what the sheet changed is written, onto the Trupp as it stands THEN:
+   *  the Art another device set meanwhile must not go back, or its watch goes off unasked. */
+  const saveQuick = async (t: Trupp, f: TruppFields): Promise<boolean> => {
+    const take = confirmLineTake(f, t.id)
+    if (take === true) { editTrupp(t.id, f); return true }
+    const from = await take
+    if (from === false) return false
+    takeLine(from, f.lineNo)
+    const now = truppsNow.current.find((x) => x.id === t.id) ?? t
+    editTrupp(t.id, truppEditPatch(now, f, truppFieldGroupsChanged(truppFieldsOf(t), f)))
     return true
   }
 
@@ -989,12 +1017,20 @@ export function AtemschutzView({
   const submitForm = async (f0: TruppFields, standby = false, extra?: TruppSubmitExtra): Promise<boolean> => {
     if (!form) return false
     let f = f0
+    /** the Trupp as it stands NOW, never the form's snapshot: another device may have changed it, sent
+     *  it in or raised its Notfall while the form, or a question of it, stood open */
+    const live = () => truppsNow.current.find((t) => t.id === form.trupp?.id) ?? form.trupp
+    /** …and what an edit writes onto it. Taken again after each question. */
+    const patchLive = () => {
+      const now = live()
+      if (form.mode === 'edit' && now && extra) f = truppEditPatch(now, f0, extra.touched)
+    }
     /* ⚠️ An EDIT is a patch (staging walk-through 25.09.2026: phone B's older open form saved its
      * stale Auftrag over phone A's change). Only the groups this form touched are written, onto
      * the Trupp as it stands NOW; and a touched group that another device changed since the form
      * opened is said in one line first, with «Zurück zum Formular» as the safe, focused answer. */
     if (form.mode === 'edit' && form.trupp && extra) {
-      const current = trupps.find((t) => t.id === form.trupp!.id) ?? form.trupp
+      const current = live() ?? form.trupp
       const changedElsewhere = truppFieldGroupsChanged(truppFieldsOf(form.trupp), truppFieldsOf(current))
       const conflicts = extra.touched.filter((g) => changedElsewhere.includes(g))
       if (conflicts.length) {
@@ -1008,18 +1044,29 @@ export function AtemschutzView({
         })
         if (!ok) return false
       }
-      f = truppEditPatch(current, f0, extra.touched)
+      patchLive()
+    }
+    const notfallKeepsWatch = () => {
+      const now = live()
+      if (f.kind !== 'einfach' || !now || !isAtemschutzTrupp(now) || !truppInNotfall(now)) return false
+      refuse(az.notfall.removeBlocked)
+      return true
     }
     const take = confirmLineTake(f, form.trupp?.id)
-    if (take !== true && !(await take)) return false
-    // every question is answered — NOW the Gäste typed into the form reach the Anwesenheit
-    // (TruppForm · fileGuests), and only if the crew is part of what this save writes
-    const fileCrew = () => {
+    const lineFrom = take === true ? undefined : await take
+    if (lineFrom === false) return false
+    patchLive()
+    // every question is answered — NOW the previous Trupp lets go of its Leitung and the Gäste typed
+    // into the form reach the Anwesenheit (TruppForm · fileGuests), those only if the crew is part
+    // of what this save writes
+    const applyAnswers = () => {
+      patchLive()
+      if (lineFrom) takeLine(lineFrom, f.lineNo)
       if (!extra || (form.mode === 'edit' && !extra.touched.includes('crew'))) return
       f = { ...f, ...extra.fileGuests() }
     }
     if (form.mode === 'create') {
-      fileCrew()
+      applyAnswers()
       const id = newId('tr')
       createTrupp({
         id,
@@ -1051,7 +1098,9 @@ export function AtemschutzView({
        * in the field: correcting an Art on a Trupp that has come out, or one still at the door,
        * costs nobody anything and needs no dialog. Cancel returns to the form with the tile still
        * on «ohne Atemschutz», so the operator can put it back rather than start over. */
-      if (f.kind === 'einfach' && truppInField(form.trupp)) {
+      if (notfallKeepsWatch()) return false
+      const now = live()
+      if (f.kind === 'einfach' && now && truppInField(now)) {
         const ok = await confirmDialog({
           title: fillTemplate(az.kindOffTitle, { name: form.trupp.name }),
           message: az.kindOffMsg,
@@ -1059,12 +1108,13 @@ export function AtemschutzView({
           cancelLabel: appConfig.copy.cancel,
           danger: true,
         })
-        if (!ok) return false
+        if (!ok || !h.stillAsked(now.id, now.entryTime) || notfallKeepsWatch()) return false
       }
-      fileCrew()
+      applyAnswers()
       editTrupp(form.trupp.id, f)
     } else if (form.mode === 'redeploy' && form.trupp) {
-      fileCrew()
+      if (!h.stillAsked(form.trupp.id, form.trupp.entryTime) || notfallKeepsWatch()) return false
+      applyAnswers()
       reactivateTrupp(form.trupp.id, f, standby)
     }
     setForm(null)
@@ -1100,7 +1150,7 @@ export function AtemschutzView({
    * was out, its biggest control «Wieder in den Einsatz», while another crew was inside). With
    * nobody inside it is the board's first Trupp, as before. */
   const firstFocus = focusMode
-    ? [...board.filter((t) => isAtemschutzTrupp(t) && inFieldNow(t))].sort((a, b) =>
+    ? [...board.filter((t) => isAtemschutzTrupp(t) && truppInside(t))].sort((a, b) =>
       (sevOf(b.id) - sevOf(a.id)) || (urgency(b) - urgency(a)) || (runningSec(b) - runningSec(a)))[0] ?? board[0]
     : undefined
   const focusId = focusMode
@@ -1216,10 +1266,11 @@ export function AtemschutzView({
   const conflicted = useMemo(() => new Set(doubleAssignments(trupps).flatMap((c) => c.truppIds)), [trupps])
   // ⚠️ The cards are memoised (TruppCard · sameCardProps): every handler they get is one of these
   // stable stand-ins, taking the Trupp's id instead of closing over the Trupp
+  const askPressure = (id: string, kind: 'pressure' | 'exit') => setPressureAsk({ id, kind, run: trupps.find((t) => t.id === id)?.entryTime })
   const h = useLatestHandlers({
     contact: (id: string) => { void contactTap(id) },
-    pressure: (id: string) => setPressureAsk({ id, kind: 'pressure' }),
-    exit: (id: string) => setPressureAsk({ id, kind: 'exit' }),
+    pressure: (id: string) => askPressure(id, 'pressure'),
+    exit: (id: string) => askPressure(id, 'exit'),
     enter: (id: string) => { freezeOrder(); setTruppStatus(id, 'aktiv') },
     status: (id: string, st: Trupp['status']) => { freezeOrder(); setTruppStatus(id, st) },
     standDown: (id: string) => { freezeOrder(); setTruppStatus(id, 'raus') },
@@ -1235,6 +1286,17 @@ export function AtemschutzView({
     },
     quick: (id: string, kind: 'kanal' | 'auftrag' | 'trupp') => setQuick({ id, kind }),
     remove: (id: string) => deleteTrupp(id),
+    /* ⚠️ A question about a crew («Entfernen», «war nicht im Einsatz», the Eingangsdruck, «ohne
+     * Atemschutz», the re-entry form) is answered on the crew as it stands NOW (state-machine survey,
+     * 22.12.2026): another tablet can send it in while the question is open, and the answer then
+     * wrote a real «Austritt» over the entry, or took the crew off the board – the watch off for a
+     * crew inside. The answer does nothing then, and says so. */
+    stillAsked: (id: string, entryTime: string): boolean => {
+      const now = trupps.find((x) => x.id === id)
+      if (!now || !truppStillDeployed(now) || now.entryTime === entryTime) return true
+      refuse(fillTemplate(az.wentInMeanwhile, { name: truppHeadName(now) }))
+      return false
+    },
     place: (id: string) => handlePlace(id),
     showPlan: (id: string) => focusTruppOnPlan(id),
     showLine: (id: string) => showTruppLine(id),
@@ -1286,7 +1348,7 @@ export function AtemschutzView({
       headed={phoneMode || gridGrouped}
       onEdit={h.edit} onReenter={h.reenter}
       onQuick={canEdit ? h.quick : undefined}
-      onDelete={h.remove} onPlace={h.place} onShowPlan={h.showPlan}
+      onDelete={h.remove} onStillAsked={h.stillAsked} onPlace={h.place} onShowPlan={h.showPlan}
       // ⚠️ never on a work squad. The arrows move one GLOBAL order while the board renders two
       // filtered sections, so a step can swap a Trupp past the section boundary and look like it
       // did nothing — and these Trupps never had them (they lived on `PlainTruppRow`, which had
@@ -1334,7 +1396,7 @@ export function AtemschutzView({
     return () => window.clearTimeout(h)
   }, [pinHeld])
   const pinnedDue: Trupp[] = !phoneMode || !form ? []
-    : pinHeld ? pinHeld.ids.map((id) => trupps.find((t) => t.id === id)).filter((t): t is Trupp => !!t && inFieldNow(t))
+    : pinHeld ? pinHeld.ids.map((id) => trupps.find((t) => t.id === id)).filter((t): t is Trupp => !!t && truppInside(t))
     : phoneIn.filter((t) => isAtemschutzTrupp(t) && sevOf(t.id) >= 1).slice(0, 2)
   const pinnedRows = pinnedDue.length > 0 ? (
     <div className={s.formPinned} role="region" aria-label={az.pinnedLabel} data-swipe-ignore="">
@@ -1435,7 +1497,7 @@ export function AtemschutzView({
           anybody who had not held them. Where the row runs out the bell gives it up last of the
           tiles — it is its honest state — and the hold-tooltip is the way of asking. The focus
           board keeps the square: its row belongs to the Einsatz name. */}
-      {!focusMode && <span className="fold-long">{muted ? az.alarmMutedWord : audioBlocked ? az.alarmBlockedWord : az.alarmWord}</span>}
+      {!focusMode && headerWords && <span className="fold-long" data-holds={[az.alarmWord, az.alarmMutedWord, az.alarmBlockedWord].reduce((a, b) => (b.length > a.length ? b : a))}>{muted ? az.alarmMutedWord : audioBlocked ? az.alarmBlockedWord : az.alarmWord}</span>}
     </button>
   )
 
@@ -1450,11 +1512,21 @@ export function AtemschutzView({
   const savedAtText = lastSyncedAt != null
     ? fillTemplate(cpSync.savedAt, { t: formatTime(new Date(lastSyncedAt)) })
     : cpSync.saved
+  /* What the line SHOWS – the Einsatz card's rule (IncidentSwitcher · `shown`): the engine says
+   * `offline` only when a save fails, so a device that lost the link with nothing to send would
+   * stay «✓ Synchronisiert» while the other devices' Trupps stop arriving. The network state
+   * (useOnline) turns that `synced` into «Offline»; every other engine status shows as it is.
+   * Its long voice is «Offline · Synchronisiert um 22:09», never «… auf diesem Gerät gespeichert»:
+   * nothing waits to be sent. */
+  const online = useOnline()
+  const netOffline = syncStatus === 'synced' && !online
+  const shownSync = netOffline ? 'offline' : syncStatus
   const syncShort: Record<'offline' | 'error' | 'storage', string> = {
     offline: cpSync.offlineShort, error: cpSync.errorShort, storage: cpSync.storageShort,
   }
   const syncLong: Record<'offline' | 'error' | 'storage', string> = {
-    offline: cpSync.badgeOffline, error: cpSync.badgeError, storage: cpSync.badgeStorage,
+    offline: netOffline ? `${cpSync.offlineShort} · ${savedAtText}` : cpSync.badgeOffline,
+    error: cpSync.badgeError, storage: cpSync.badgeStorage,
   }
   const skewMin = clockSkewMs != null ? Math.round(clockSkewMs / 60_000) : null
   const skewLoud = skewMin != null && Math.abs(skewMin) > CLOCK_SKEW_WARN_MIN
@@ -1465,7 +1537,7 @@ export function AtemschutzView({
    * The 01.09. safety rule holds: this screen still says whether what it shows is synchronised. */
   const pendingLate = useLate(syncStatus === 'pending', PENDING_GRACE_MS)
   const quietPending = focusMode && syncStatus === 'pending' && !pendingLate
-  const lineStatus = focusMode && syncStatus === 'pending' ? (pendingLate ? 'error' : 'synced') : syncStatus
+  const lineStatus = focusMode && syncStatus === 'pending' ? (pendingLate ? 'error' : 'synced') : shownSync
   const syncLoud = skewLoud || (!!lineStatus && lineStatus !== 'synced' && lineStatus !== 'pending')
   /* ⚠️ A <span>, not a <div> (09.09.): on the phone focus board this whole line rides INSIDE the
    * title's popover trigger, and a <button> may only contain phrasing content. `.az-syncline` is
@@ -1546,15 +1618,15 @@ export function AtemschutzView({
       {lite && <p className="az-hd-hint">{az.linkReentryHint}</p>}
       {(syncStatus || skewLoud) && (
         <div className="az-hd-sync">
-          {syncStatus === 'synced' || syncStatus === 'pending' ? (
-            <span className={cx('az-sync-quiet', syncStatus === 'pending' && 'az-sync-pending')}>
-              {syncStatus === 'synced' ? <Icon id="check" /> : <span className="ip-status-dot" />}
-              <span>{syncStatus === 'pending' ? cpSync.badgePending : savedAtText}</span>
+          {shownSync === 'synced' || shownSync === 'pending' ? (
+            <span className={cx('az-sync-quiet', shownSync === 'pending' && 'az-sync-pending')}>
+              {shownSync === 'synced' ? <Icon id="check" /> : <span className="ip-status-dot" />}
+              <span>{shownSync === 'pending' ? cpSync.badgePending : savedAtText}</span>
             </span>
-          ) : syncStatus ? (
-            <span className={cx('ip-offline-chip', syncStatus !== 'offline' && 'ip-error-chip')}>
-              <Icon id={syncStatus === 'offline' ? 'cloud-off' : 'warn'} />
-              <span>{syncLong[syncStatus]}</span>
+          ) : shownSync ? (
+            <span className={cx('ip-offline-chip', shownSync !== 'offline' && 'ip-error-chip')}>
+              <Icon id={shownSync === 'offline' ? 'cloud-off' : 'warn'} />
+              <span>{syncLong[shownSync]}</span>
             </span>
           ) : null}
           {skewLoud && (
@@ -1587,7 +1659,7 @@ export function AtemschutzView({
   const headRef = useRef<HTMLElement>(null)
   usePageHeadFit(headRef, [
     focusMode, overdueCount > 0 && overdueCount, removedTrupps.length > 0, orderOffered, muted, audioBlocked,
-    shareLinkActive, syncStatus, lastSyncedAt, skewLoud, canEdit,
+    headerWords, shareLinkActive, shownSync, lastSyncedAt, skewLoud, canEdit,
   ].join('|'))
 
   /* The Notfall's Sicherungstrupp doors, as the banner (every board) and the link page's foot
@@ -1606,7 +1678,7 @@ export function AtemschutzView({
     const x = trupps.find((t) => t.id === p.id)
     if (!x) return
     // a crew that is out needs a fresh bottle: the re-entry form, never a bare «Sichern»
-    if (x.status === 'raus') { openForm('redeploy', { ...x, auftrag: 'sichern' }); return }
+    if (truppOut(x)) { openForm('redeploy', { ...x, auftrag: 'sichern' }); return }
     freezeOrder()
     if (forId && designateSafety) designateSafety(x.id, forId)
     else editTrupp(x.id, truppFieldsOf(x, { auftrag: 'sichern' }))
@@ -1762,10 +1834,11 @@ export function AtemschutzView({
             aria-label={fillTemplate(az.overdueBadgeGo, { name: mostOverdue.name })}
             onClick={() => setSelfFocus({ id: mostOverdue.id, nonce: Date.now(), markAll: true })}
           >
-            <Icon id="warn" /><span className="fold-long">{az.overdueBadge(overdueCount)}</span>
-            {/* a crowded head keeps the ⚠ and the number (the head's ladder, `HEAD_FOLD`) – BESIDE
-                each other on a phone too, a count is not a word (`data-fold-beside`, 13-incident · «fold») */}
-            <span className="fold-short" aria-hidden="true">{overdueCount}</span>
+            <Icon id="warn" />
+            {headerWords ? <>
+              <span className="fold-long">{az.overdueBadge(overdueCount)}</span>
+              <span className="fold-short" aria-hidden="true">{overdueCount}</span>
+            </> : <span>{overdueCount}</span>}
           </button>
         )}
         {/* ⚠️ The way back that does not expire. Deleting a Trupp raises a «Rückgängig» toast for six
@@ -1783,7 +1856,7 @@ export function AtemschutzView({
           <Menu
             trigger={
               <button type="button" className={s.orderBtn} data-fold={HEAD_FOLD.tiles} data-more aria-label={az.restoreMenu} title={az.restoreMenu}>
-                <Icon id="archive" /><span className="fold-long">{az.restoreMenu}</span>
+                <Icon id="archive" />{headerWords && <span className="fold-long">{az.restoreMenu}</span>}
               </button>
             }
             popupClassName="rp-print-menu"
@@ -1830,7 +1903,7 @@ export function AtemschutzView({
           <Menu
             trigger={
               <button type="button" className={s.orderBtn} data-fold={HEAD_FOLD.tiles} aria-label={az.orderLabel} title={az.orderLabel}>
-                <Icon id="sort" /><span className="fold-long">{az.orderLabel}</span>
+                <Icon id="sort" />{headerWords && <span className="fold-long">{az.orderLabel}</span>}
               </button>
             }
             popupClassName="rp-print-menu"
@@ -1859,7 +1932,11 @@ export function AtemschutzView({
             onClick={onShareLink}
             aria-label={shareLabel} title={shareLabel}
           >
-            <Icon id="qr" /><span className="fold-long">{az.shareLink}</span><span className="fold-short">{az.shareLinkShort}</span>
+            <Icon id="qr" />
+            {headerWords && <>
+              <span className="fold-long">{az.shareLink}</span>
+              <span className="fold-short">{az.shareLinkShort}</span>
+            </>}
           </button>
         )}
         {/* «⋯ Mehr»: where even the closed-up row cannot fit (a phone with an alarm, a removed Trupp
@@ -1870,7 +1947,7 @@ export function AtemschutzView({
           <Menu
             trigger={
               <button type="button" className={s.orderBtn} data-fold={HEAD_FOLD.tiles} data-more-tile aria-label={az.headMoreWord} title={az.headMoreWord}>
-                <Icon id="more" /><span className="fold-long">{az.headMoreWord}</span>
+                <Icon id="more" />{headerWords && <span className="fold-long">{az.headMoreWord}</span>}
               </button>
             }
             popupClassName="rp-print-menu"
@@ -1886,9 +1963,13 @@ export function AtemschutzView({
         {/* in focus mode «+ Trupp» lives in the rail beside the strip — not a second one up here */}
         {canEdit && !focusMode && (
           <button className={s.newBtn} data-fold={HEAD_FOLD.tiles} onClick={() => openForm('create')} aria-label={az.newTrupp} title={az.newTrupp}>
-            {/* the full word where it fits; folded with the tiles, + over the short word — never a
-                bare «+» (every button on the ASÜ board has a word) */}
-            <Icon id="plus-bold" /><span className="fold-long">{az.newTrupp}</span><span className="fold-short">{az.newTruppShort}</span>
+            {/* the full word where it fits; folded with the tiles, + over the short word — an icon alone
+                when toolbar words are off */}
+            <Icon id="plus-bold" />
+            {headerWords && <>
+              <span className="fold-long">{az.newTrupp}</span>
+              <span className="fold-short">{az.newTruppShort}</span>
+            </>}
           </button>
         )}
         </div>
@@ -1965,7 +2046,7 @@ export function AtemschutzView({
                 ALWAYS, filled or empty (D1 ⑦, 24.09.2026). Since 26.09.2026 (phone card slim-down)
                 it is a section head like DRIN / DRAUSSEN — «SICHERUNGSTRUPP ——— Bestimmen» — with
                 the standing Trupp as an ordinary row under it, or nothing: the empty section IS the
-                statement, and the head's title turns amber the moment a crew is inside and nobody
+                statement, and the whole row turns amber the moment a crew is inside and nobody
                 stands ready (`sectDue`, a hint in the warn tone — the alarm rules do not know it).
                 The dashed box with «Kein Sicherungstrupp · Ein Trupp ist drin» went with the
                 slim-down: two sentences for what the empty section says by itself.
@@ -1974,7 +2055,7 @@ export function AtemschutzView({
                 Einsatz that is winding down. */}
             {(phoneIn.length > 0 || phoneReady.length > 0 || phoneSafety.length > 0) && (
               <div className={cx(s.rowList, s.safetyZone)}>
-                <div className={cx(s.sect, s.sectSafety, phoneSafety.length === 0 && phoneIn.length > 0 && s.sectDue)}>
+                <div className={cx(s.sect, s.sectSafety, safetyMissing(paBoard).length > 0 && s.sectDue)}>
                   <span className={s.sectTitle}>{az.safetyTitle}</span>
                   {phoneSafety.length > 0 && <span className={s.sectCount}>{phoneSafety.length}</span>}
                   {canEdit && phoneSafety.length === 0 && (phoneReady.length === 0 ? safetyPickButton : (
@@ -2171,7 +2252,7 @@ export function AtemschutzView({
              ⚠️ ALL Trupps, not the board's `trupps`: the Atemschutz-Link board shows only the
              Atemschutz ones (`lite`), and somebody in a Trupp without PA is still in a Trupp –
              the picker and the tag scan offered them (Sol review 19.11.2026). */
-          assignedIds={form.mode === 'edit' && form.trupp?.status === 'raus' ? NO_ASSIGNED
+          assignedIds={form.mode === 'edit' && form.trupp && truppOut(form.trupp) ? NO_ASSIGNED
             : assignedPersonIds(allTrupps.filter((t) => t.id !== form.trupp?.id))}
           /* …and the way OUT of that conflict, in one tap (11.09.). Both halves read the same
              `truppOfPerson` index, so the state the warning shows and the Trupp the move writes
@@ -2202,8 +2283,9 @@ export function AtemschutzView({
 
       {pressureAsk && (() => {
         const t = trupps.find((x) => x.id === pressureAsk.id)
-        // the Trupp went out (or away) on another device while the sheet stood open — nothing to ask
-        if (!t || !inFieldNow(t)) return null
+        // the Trupp went out (or away, or out and back in) on another device while the sheet stood
+        // open — nothing to ask
+        if (!t || !truppInside(t) || t.entryTime !== pressureAsk.run) return null
         const lv = live.get(t.id)!
         const close = () => setPressureAsk(null)
         return pressureAsk.kind === 'exit' ? (
@@ -2229,7 +2311,7 @@ export function AtemschutzView({
         // the Trupp left the board on another device while the sheet stood open — nothing to edit
         if (!t) return null
         const close = () => setQuick(null)
-        const save = (f: TruppFields) => saveQuick(t.id, f)
+        const save = (f: TruppFields) => saveQuick(t, f)
         return quick.kind === 'kanal'
           ? <KanalSheet t={t} onSave={save} onClose={close} />
           : quick.kind === 'auftrag'
@@ -2242,7 +2324,7 @@ export function AtemschutzView({
              answers the form gets (see TruppForm's props below); a Trupp that has come OUT binds
              nobody, for the reason given there */
           : <TruppSheet t={t} personnel={personnel} legacyRoster={roster} presentIds={presentIds} stationIds={stationIds} rolesById={rolesById}
-              assignedIds={t.status === 'raus' ? NO_ASSIGNED : assignedPersonIds(allTrupps.filter((x) => x.id !== t.id))}
+              assignedIds={truppOut(t) ? NO_ASSIGNED : assignedPersonIds(allTrupps.filter((x) => x.id !== t.id))}
               transferState={(personId) => transferStateFor(personId, t.id)}
               groupTransferState={(personIds) => groupTransferStateFor(personIds, t.id)}
               onTransfer={transferOutOfTrupp && ((personIds, toName) => movePeople(personIds, toName, t.id))}

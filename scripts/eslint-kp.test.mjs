@@ -99,3 +99,12 @@ tester.run('blur-commit-draft', kp.rules['blur-commit-draft'], {
     { code: 'function A() { useFieldDraft(v, w); return null }\nfunction B() { return <input onBlur={save} /> }', errors: 1 },
   ],
 })
+
+tester.run('trupp-phase', kp.rules['trupp-phase'], {
+  valid: ["truppOut(t)", "live.status === 'raus'", "status === 'raus'", "job.status === 'failed'", "t.kind === 'aktiv'", 't.status === status'],
+  invalid: [
+    { code: "t.status === 'raus'", errors: 1 },
+    { code: "form.trupp?.status !== 'angemeldet'", errors: 1 },
+    { code: "'aktiv' === t.status || t.status === 'rueckzug'", errors: 2 },
+  ],
+})

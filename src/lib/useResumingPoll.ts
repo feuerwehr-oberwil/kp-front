@@ -20,6 +20,9 @@ export interface ResumingPollOpts {
  * The runner is guarded — one round at a time (a round can take the full request bound; a tick
  * that ignored that would stack requests) — and swallows failures, because both watches must
  * keep their last-known state on a transient error rather than blank what is on screen.
+ * A tick or a manual call during a round is dropped; a foreground resume is queued instead and
+ * reads once more after the round in flight (several resumes coalesce into that one re-read),
+ * because that round may have started before the tab went away.
  *
  * Returns that guarded runner, so a caller can also fire it by hand (useDiveraWatch hands it to
  * the UI for the refresh after a take) and have the manual round share the busy/last-at guards.
@@ -31,16 +34,22 @@ export function useResumingPoll(
 ): () => Promise<void> {
   const busy = useRef(false)
   const lastAt = useRef(0)
+  const resumeQueued = useRef(false)
 
   const run = useCallback(async () => {
     if (!enabled || busy.current) return
     busy.current = true
     try {
-      await refresh()
-    } catch {
-      /* transient failure — keep the last-known state */
+      do {
+        resumeQueued.current = false
+        try {
+          await refresh()
+        } catch {
+          /* transient failure — keep the last-known state */
+        }
+        lastAt.current = Date.now()
+      } while (resumeQueued.current)
     } finally {
-      lastAt.current = Date.now()
       busy.current = false
     }
   }, [enabled, refresh])
@@ -50,10 +59,16 @@ export function useResumingPoll(
     void run()
     const t = setInterval(() => void run(), pollMs)
     const onVis = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastAt.current >= resumeGapMs) void run()
+      if (document.visibilityState !== 'visible' || Date.now() - lastAt.current < resumeGapMs) return
+      if (busy.current) resumeQueued.current = true
+      else void run()
     }
     document.addEventListener('visibilitychange', onVis)
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVis) }
+    return () => {
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', onVis)
+      resumeQueued.current = false
+    }
   }, [enabled, run, pollMs, resumeGapMs])
 
   return run

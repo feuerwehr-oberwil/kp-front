@@ -3,9 +3,8 @@
 // top of that file before adding or renaming a key here.
 
 export const whiteboardCopy = {
-  // data-layer messages (lib/incidents): generated incident title + client-side GeoJSON checks
+  // data-layer messages (lib/incidents): client-side GeoJSON checks
   incidents: {
-    migratedTitle: 'Migrierter Arbeitsstand',
     geojsonNotJson: 'Keine gültige JSON-Datei.',
     geojsonNotFc: 'Kein GeoJSON FeatureCollection.',
     geojsonNotWgs84: 'Koordinaten wirken wie LV95, nicht WGS84 [lng, lat]. Vorher nach EPSG:4326 umprojizieren.',
@@ -52,6 +51,8 @@ export const whiteboardCopy = {
       scaleStep1: 'Ein Ende des Massstabs antippen',
       scaleStep2: 'Das andere Ende antippen',
       scaleStep3: 'Die reale Länge eingeben',
+      /** a Tafel photo page (lib/tafelPhoto): its scale is a known length on the photo, a door's width */
+      scaleStep1Photo: 'Ein Ende einer bekannten Strecke antippen, z. B. einer Türbreite',
     },
     // Plan-Massstab (calibrate against a printed scale bar so plan lines read in metres)
     scale: {
@@ -87,6 +88,12 @@ export const whiteboardCopy = {
       promptWhy: 'Dieser Plan hat noch keinen Massstab – zuerst eine bekannte Strecke angeben',
       /** the Verlauf row when «Rückgängig» on «Massstab kalibriert» takes it back */
       undone: 'Massstab zurückgenommen',
+      /** a Tafel photo page (lib/tafelPhoto): escape plans rarely carry a scale bar – a door does */
+      promptBodyPhoto: 'Reale Länge der abgegriffenen Strecke, z. B. eine Türe (≈ 0,9 m):',
+      /** the «why» line on a Tafel photo page: a photo, not a plan */
+      promptWhyPhoto: 'Dieses Foto hat noch keinen Massstab – zuerst eine bekannte Strecke angeben',
+      /** the label of an unmeasured Linie / Fläche on a Tafel photo page: no scale bar to tap */
+      needsCalibrationPhoto: 'Massstab festlegen: die zwei Enden einer bekannten Strecke antippen, z. B. einer Türbreite',
     },
     // «Karte verknüpfen» – die Paarung markanter Punkte, die den Plan auf die Karte legt
     // (lib/georef · fitSimilarity, lib/georefMode). Zwei Punkte genügen; erst der dritte misst.
@@ -518,5 +525,19 @@ export const whiteboardCopy = {
     rowDeleted: '«{text}» gelöscht',
     rowDeletedEmpty: 'Zeile gelöscht',
     rowDeletedTick: '«{text}» gelöscht – Haken in der Checkliste entfernt',
+    // a photo as a Tafel page (lib/tafelPhoto, docs/board-templates.md · Foto-Seiten): the page's
+    // title («Foto», «Foto 2» …), its kind in the Rapport's print menu, the three «+ Seite» items,
+    // what the page says while its picture is not there, and «Foto aus dem Verlauf»
+    photoTitle: 'Foto',
+    photoKind: 'Fotos',
+    photoTake: 'Foto aufnehmen',
+    photoLibrary: 'Foto aus der Mediathek',
+    photoVerlauf: 'Foto aus dem Verlauf',
+    photoPending: 'Foto wird hochgeladen …',
+    photoFailed: 'Foto konnte nicht hochgeladen werden',
+    photoMissing: 'Foto fehlt',
+    photoOffline: 'Foto nicht offline verfügbar',
+    photoLoadFailed: 'Foto konnte nicht geladen werden',
+    photoNone: 'Noch kein hochgeladenes Foto im Verlauf',
   },
 } as const

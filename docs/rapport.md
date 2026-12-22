@@ -184,6 +184,27 @@ Owner pick A «Ein Feld» (`components/TimeField · DateTimeField`, header there
   one line at 390px; the von/bis word moved into the field (its accessible name: «von, <Name>»).
   Every other field keeps the one-line read-out.
 
+## QR entry and the Einsatzjournal
+
+The QR page opens Anwesenheit first. The four destinations stay at the bottom on phones.
+A wide screen puts them next to the open fields and the output buttons. Each missing step
+opens its field. Only the steps the poster can answer appear here. The tablet still checks
+all of them. An incomplete report can be printed, with confirmation for both PDF and print.
+
+For a first arrival, choose Magazin or Vor Ort directly. The proposed time is the alarm time.
+A recorded name opens the available actions. A move changes only the location. Gegangen ends
+the current block and Wieder da opens another at server time. A return keeps prior times and
+remarks. The tablet's default for a missing location remains Vor Ort.
+
+Selecting a unique roster name for Einsatzleiter or Rückmeldung ELZ saves the role,
+any new attendance and the optional role remark in one write. A handwritten remark
+takes priority. The [attendance undo](undo.md) restores the affected fields together.
+
+The default Einsatzjournal leaves attendance and material changes to the Personalblatt and
+Material sections, regardless of which device recorded them. The detailed audit includes
+these rows. The filter runs at print time, including on older incidents. Stored rows and
+existing PDFs are unchanged. See [Verlauf coverage](verlauf-coverage.md).
+
 ## Unterschriften – signing on the screen (15.10.2026, open or closed since 14.11.2026)
 
 The two Visum lines (Einsatzleiter, Kommandant) can be signed with a finger instead of a pen.
@@ -300,6 +321,9 @@ Einsatzjournal and the Pendenzen (`lib/readingLog · readingsForReport` → `Rep
     TLF · Meier · Herkunft: Stützpunkt» (05.11.2026) – because a bare «Stützpunkt» beside a name
     reads as a place; a live GPS vehicle prints its name and the same «Herkunft: …». The Erste
     Führung «Mittel» table seeds a placed vehicle as «TLF (Stützpunkt)» (`boardSeed`).
+  - **A Tafel photo page is the Tafel's, not a «Plan»** (05.12.2026): it prints after the Skizze
+    under the print menu's «Fotos», never in «Pläne» (`report · annotatedPlans` skips `photo`
+    sheets). Details: [`board-templates.md`](board-templates.md) · «Foto-Seiten».
   - **One figure-page template** (`app/report · figure_pages`): heading, then the muted «Einsatz ·
     Stand …» line, picture, legend – for the Kroki, a plan sheet and a Gebäude page alike. A new
     kind of figure page joins that list; it does not get a layout block of its own. Orientation is
@@ -349,3 +373,21 @@ Einsatzjournal and the Pendenzen (`lib/readingLog · readingsForReport` → `Rep
   dense cross-hatch on top of their amber/red, and the chart is canvas strokes (never a bitmap).
   Milestones are numbered diamonds with the words in a list underneath – the Kroki's rule, numbers
   on the picture and words in the legend.
+
+## The Karte as GeoJSON (04.12.2026)
+
+Owner pick, full sweep 03.12.2026 block 31: the PDF ▾ menu's last row, «Karte herunterladen
+(GeoJSON)», saves the Karte as an RFC 7946 FeatureCollection for Zivilschutz, Polizei or Kanton
+(`lib/lageGeojson`). It is built on the device from what the Karte shows now (visible Ebenen, the
+live Lage – not the Kroki's Stand), so it works offline and holds edits not yet sent; the top-level
+`metadata` says so («Stand dieses Geräts …») with the Einsatz, its id and `exportedAt`, and `name`
+is the layer name GDAL/QGIS shows. Symbols, vehicles, notes, Formen and Trupp markers are Points;
+a Linie is a LineString (attached ends where the screen draws them), a Fläche a counter-clockwise
+Polygon, an Absperrkreis the Polygon of its outline with `radiusM` (every GIS draws a polygon, few
+read a radius off a Point). Each feature's `description` is the Kroki's legend line. **Names stay
+in** (owner, mock round 04.12.2026, question 7 B): a Trupp marker as the screen names it, a
+Leitung's `person`, a symbol's Name field. Left out: photo markers (their picture needs the station
+login), live crew positions (personal, never part of the record), a Trupp's Spur, and what the
+screen derives (a Leitung's drawn pumps, ERG rings), and a Fläche whose closed ring has fewer than four positions (RFC 7946's Polygon minimum). An
+empty Karte downloads an empty FeatureCollection. During a Wiedergabe the row is off: the Karte then
+shows the past, and the file would call it this device's Stand (`scene.replay`, `RapportSurface`).

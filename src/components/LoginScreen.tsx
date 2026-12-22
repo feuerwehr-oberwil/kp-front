@@ -10,6 +10,8 @@ import { appConfig } from '../config/appConfig'
 import { isValidPin, PinPad } from './PinPad'
 import { Button } from './Button'
 import { cx } from '../lib/cx'
+import { FIRST_READS_MAX_MS } from '../lib/firstReads'
+import { useLate } from '../lib/useLate'
 import { cacheRoster, readCachedRoster, unsentAccounts, unsentLines, type UnsentAccount } from '../lib/unsentAccounts'
 import s from './LoginScreen.module.css'
 
@@ -18,7 +20,8 @@ const NEUTRAL_COLOR = '#6c7686' // --ink-faint, for roster tiles without an assi
 // Kiosk login gate. Built for fast, gloved 3am use on shared station/vehicle
 // tablets: pick a face (no typed identity), then tap a PIN and confirm with ✓.
 // Matches the "Karte Minimal" dark tactical language.
-export function LoginScreen() {
+// `onRosterAnswered`: the accounts are in, or could not be loaded – what waits for that starts now.
+export function LoginScreen({ onRosterAnswered }: { onRosterAnswered?: () => void }) {
   const { login } = useAuth()
   const [roster, setRoster] = useState<RosterEntry[] | null>(null)
   // The whole error, not just its headline: what happened, what to do about it, and the raw
@@ -56,8 +59,19 @@ export function LoginScreen() {
           ? { detail: e.detail, hint: rosterHint(e), code: e.status > 0 ? e.status : undefined }
           : { detail: appConfig.copy.login.connectionFailed })
       })
+      .finally(() => onRosterAnswered?.())
     return () => { alive = false }
-  }, [attempt])
+  }, [attempt, onRosterAnswered])
+
+  const answered = !!(roster || rosterError)
+  const rosterLate = useLate(!answered, FIRST_READS_MAX_MS)
+  const expected = unsent?.cached.length ? unsent.cached : null
+  const step = (people: RosterEntry[] | null, error: RosterError | null) => (
+    <>
+      {unsent && <UnsentBanner accounts={unsent.accounts} roster={people} cached={unsent.cached} onPick={setSelected} />}
+      <Roster roster={people} error={error} onPick={setSelected} onRetry={() => setAttempt((n) => n + 1)} />
+    </>
+  )
 
   // («Sitzung zurücksetzen» stood here until 02.09.: a dead Einsatz-Link cookie made the roster
   // answer 403, and the only way past it was shedding that cookie from this screen. The login
@@ -65,23 +79,29 @@ export function LoginScreen() {
   // reach this request at all, and the rescue had nothing left to rescue.)
 
   return (
-    <div className="login">
+    <div className="login login-gate">
       <IconSprite />
       <div className="login-card">
         <Brand sub={selected ? appConfig.copy.login.pinEnter : appConfig.copy.login.subtitle} />
 
         {demoNote() && <p className="login-demo-note">{demoNote()}</p>}
 
-        {/* once the roster has answered either way, so the lines do not gain their buttons late */}
-        {!selected && unsent && (roster || rosterError) && (
-          <UnsentBanner accounts={unsent.accounts} roster={roster} cached={unsent.cached} onPick={setSelected} />
-        )}
-
         {selected
           ? <LoginPinPad user={selected} onLogin={login} onBack={() => setSelected(null)} />
-          : <Roster roster={roster} error={rosterError} onPick={setSelected} onRetry={() => setAttempt((n) => n + 1)} />}
+          : answered
+            // the lines wait for the answer too, so they do not gain their buttons late
+            ? step(roster, rosterError)
+            : (
+              <div className={cx('login-state', expected && 'expecting')}>
+                <LoadingStatus>{appConfig.copy.login.loadingRoster}</LoadingStatus>
+                {/* what this device last showed here, unseen: it holds the space of what is coming */}
+                {expected && <div className="login-expected" aria-hidden inert>{step(expected, null)}</div>}
+              </div>
+            )}
 
-        {!selected && <MicrosoftLogin error={msError} />}
+        {/* below the roster, so not before the roster's height is known – but a way in of its own, so
+            it does not wait for a roster that hangs */}
+        {!selected && (answered || expected || rosterLate) && <MicrosoftLogin error={msError} />}
       </div>
     </div>
   )
@@ -201,10 +221,7 @@ function Roster({ roster, error, onPick, onRetry }: {
       </div>
     )
   }
-  if (!roster) {
-    return <div className="login-state"><LoadingStatus>{appConfig.copy.login.loadingRoster}</LoadingStatus></div>
-  }
-  if (roster.length === 0) {
+  if (!roster?.length) {
     return <div className="login-state">{appConfig.copy.login.noUsers}</div>
   }
   // A single registered user gets one prominent, centred tile (not a lonely cell in a
@@ -273,6 +290,10 @@ function LoginPinPad({ user, onLogin, onBack }: {
 }) {
   const [pin, setPin] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // a wrong PIN was typed on this visit to the pad: from then on the pad says who resets one
+  // (hunt 11.12.2026, kp-front-3 — a group account's PIN typed once, months ago, is easily
+  // forgotten, and the only hint sat in the help, behind this very login)
+  const [missed, setMissed] = useState(false)
   const [busy, setBusy] = useState(false)
   // read once per mount; repeated misses at it disarm it for this visit to the pad, or a PIN
   // that grew LONGER after a reset could never be typed past its old remembered length
@@ -310,6 +331,7 @@ function LoginPinPad({ user, onLogin, onBack }: {
       setPin('') // wipe the failed attempt so the next try starts clean
       if (e instanceof ApiError) {
         setError(e.detail)
+        if (e.status === 401) setMissed(true)
         if (e.status === 429) {
           const secs = e.retryAfter ?? 5
           setLockedUntil(Date.now() + secs * 1000)
@@ -333,6 +355,7 @@ function LoginPinPad({ user, onLogin, onBack }: {
       onSubmit={(full) => void submit(full)}
       disabled={disabled}
       message={error ?? (locked ? appConfig.copy.login.pleaseWait : undefined)}
+      note={missed ? appConfig.copy.login.pinForgotten : undefined}
       header={
         <button className="pin-backuser" onClick={onBack}>
           <Icon id="chevron" />

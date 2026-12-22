@@ -1313,3 +1313,200 @@ def test_the_journal_bereich_never_breaks_a_word():
     text = _all_text(pdf)
     assert "Einsatzjournal · 23.10.2026" in text
     assert "Sofortmassnahme" in text
+
+
+def _beilagen_payload(n: int) -> ReportPayload:
+    return ReportPayload.model_validate(
+        {
+            "incident": {"title": "Beilagen-Probe", "id": "p"},
+            "generatedAt": "05.12.2026 01:00",
+            "proof": {"statusLabel": "intakt", "count": 1, "head": "0"},
+            "attachments": [{"url": f"/api/media/a{i}"} for i in range(n)],
+        }
+    )
+
+
+def _jpeg(w: int, h: int, orientation: int = 1) -> bytes:
+    exif = Image.Exif()
+    exif[0x0112] = orientation
+    b = io.BytesIO()
+    Image.new("RGB", (w, h), (30, 60, 200)).save(b, "JPEG", exif=exif)
+    return b.getvalue()
+
+
+def test_a_rapport_holds_one_decoded_photo_at_a_time():
+    """ReportLab decodes every placed picture to name it in the PDF and kept each raster until the
+    whole Rapport was built: six Beilagen of a 50 MP photo peaked at 2.2 GB. Python's own
+    allocations show it: six 2000 × 1500 photos held seven rasters; now at most two at a time (the
+    raster and ReportLab's hash input)."""
+    import tracemalloc
+
+    photo = _jpeg(2000, 1500)
+    raster = 2000 * 1500 * 3
+    payload = _beilagen_payload(6)
+    compose_report_pdf(payload, {})  # fonts and styles load once, outside the measurement
+    tracemalloc.start()
+    try:
+        compose_report_pdf(payload, {f"photo:/api/media/a{i}": photo for i in range(6)})
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 3 * raster, f"peak {peak / 2**20:.0f} MB for six photos of {raster / 2**20:.0f} MB each"
+
+
+def test_a_released_photo_prints_the_same_pdf(monkeypatch):
+    """The hard rule of the memory fix: the PDF is byte-for-byte the one ReportLab's own Image
+    flowable gives – a JPEG, a JPEG turned by its EXIF tag, a WebP, and a logo PNG with alpha."""
+    from reportlab import rl_config
+    from reportlab.platypus import Image as RLImage
+
+    from app.report import styles
+
+    monkeypatch.setattr(rl_config, "invariant", 1)  # no creation date or random document id
+    rgba = io.BytesIO()
+    Image.new("RGBA", (400, 120), (200, 20, 20, 128)).save(rgba, "PNG")
+    webp = io.BytesIO()
+    Image.new("RGB", (1200, 800), (20, 160, 60)).save(webp, "WEBP")
+    figs = {
+        "logo": rgba.getvalue(),
+        "photo:/api/media/a0": _jpeg(1200, 900),
+        "photo:/api/media/a1": _jpeg(1200, 900, orientation=6),
+        "photo:/api/media/a2": _jpeg(900, 1200),
+        "photo:/api/media/a3": webp.getvalue(),
+    }
+    ours = compose_report_pdf(_beilagen_payload(4), figs)
+    monkeypatch.setattr(
+        styles, "_Picture", lambda data, width, height: RLImage(io.BytesIO(data), width=width, height=height)
+    )
+    assert ours == compose_report_pdf(_beilagen_payload(4), figs)
+
+
+_RED_SQUARE = (
+    '<svg viewBox="0 0 10 10" xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" fill="#e8392b"/></svg>'
+)
+
+
+def _legend_payload(*pages: tuple[float, list[str]], caption: str | None = None) -> ReportPayload:
+    """Blank Skizze pages (height / width, symbol captions): every caption is a numbered legend line.
+    `caption` is the muted line under each page's heading."""
+    return ReportPayload.model_validate(
+        {
+            "incident": {"title": "Legende", "id": "p"},
+            "generatedAt": "23.10.2026 09:00",
+            "proof": {"statusLabel": "intakt", "count": 1, "head": "0"},
+            "planPages": [
+                {
+                    "label": f"Tafel · Skizze {n + 1}",
+                    "caption": caption,
+                    "blankAspect": aspect,
+                    "annos": [
+                        {
+                            "kind": "symbol",
+                            "x": 0.1 + 0.1 * (i % 8),
+                            "y": 0.1 + 0.1 * (i // 8),
+                            "symbolSvg": _RED_SQUARE,
+                            "caption": c,
+                        }
+                        for i, c in enumerate(captions)
+                    ],
+                }
+                for n, (aspect, captions) in enumerate(pages)
+            ],
+        }
+    )
+
+
+_LONG_CAPTION = (
+    "Atemschutz-Sammelplatz beim Haupteingang Nord, Zufahrt über Hauptstrasse, Wasserbezug ab Hydrant H12 Ost"
+)
+
+
+def test_a_wrapping_legend_stays_on_its_pictures_sheet():
+    """Symbol captions of 104 characters wrap to three lines in the legend's half-width columns
+    on a portrait sheet. The legend measured one line per row, so the picture took the room and
+    the last rows printed on a sheet of their own, away from the discs they explain. Four of
+    them, and twenty – a legend that still fits beside a smaller picture is not split either."""
+    for n in (4, 20):
+        doc = pdfium.PdfDocument(compose_report_pdf(_legend_payload((1.414, [_LONG_CAPTION] * n)), {}))
+        texts = [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
+        sheet = next(i for i, t in enumerate(texts) if "Tafel · Skizze 1" in t)
+        assert [i for i, t in enumerate(texts) if "Hydrant" in t] == [sheet], n
+        assert sheet == len(doc) - 1, n  # nothing after the picture's sheet
+
+
+def test_a_dense_wrapping_legend_leaves_the_picture_a_quarter_of_its_sheet():
+    """A legend of long captions that cannot fit beside the picture leaves it a quarter of the
+    room, and the legend runs on to the next sheet – the picture never gets a height of zero or
+    below. Portrait with 40, and landscape with 68, where the one-line rows alone overfill it."""
+    for aspect, n in ((1.414, 40), (0.707, 68)):
+        doc = pdfium.PdfDocument(compose_report_pdf(_legend_payload((aspect, [_LONG_CAPTION] * n)), {}))
+        page = doc[1]
+        (picture,) = [o for o in page.get_objects() if o.type == pdfium_c.FPDF_PAGEOBJ_IMAGE]
+        _, bottom, _, top = picture.get_bounds()
+        assert top - bottom > page.get_height() / 8, n
+
+
+def test_a_legend_that_does_not_wrap_prints_the_same_pdf(monkeypatch):
+    """The hard rule of the wrap measure: with no wrapping row the PDF is byte-for-byte the one
+    the one-line-per-row measure gave – landscape and portrait, odd and even line counts."""
+    from reportlab import rl_config
+    from reportlab.lib.units import mm
+
+    from app.report import compose
+
+    monkeypatch.setattr(rl_config, "invariant", 1)  # no creation date or random document id
+    payload = _legend_payload((1.414, ["Melder 3. OG", "Fahrer Keller", "O₂ 20,4"]), (0.707, ["Brandherd"] * 4))
+    ours = compose_report_pdf(payload, {})
+    monkeypatch.setattr(
+        compose, "_legend_height", lambda lines, *_: (5 * mm + ((len(lines) + 1) // 2) * 4.6 * mm) if lines else 0.0
+    )
+    assert ours == compose_report_pdf(payload, {})
+
+
+_LONG_PAGE_CAPTION = (
+    "Brand Mehrfamilienhaus, Hauptstrasse 12, Oberwil · Stand 05.12.2026 03:14 · gezeichnet von Gruppenführer "
+    "Keller nach Rückmeldung Atemschutztrupp 2 aus dem 3. Obergeschoss, Treppenhaus rauchfrei, Lift ausser Betrieb"
+)
+
+
+def test_a_wrapping_page_caption_keeps_the_legend_on_its_pictures_sheet():
+    """A plan or Kroki page's caption wraps under its heading. The 22 mm above the picture hold one
+    caption line, so the further lines pushed the last legend rows onto a sheet of their own –
+    Tafel photo pages already measured their caption; now every figure page does."""
+    rows = [f"Abschnitt {i + 1}" for i in range(20)]  # enough that the picture fills the height
+    for aspect in (1.414, 0.707):
+        payload = _legend_payload((aspect, rows), caption=_LONG_PAGE_CAPTION)
+        doc = pdfium.PdfDocument(compose_report_pdf(payload, {}))
+        texts = [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
+        sheet = next(i for i, t in enumerate(texts) if "Tafel · Skizze 1" in t)
+        assert [i for i, t in enumerate(texts) if "Abschnitt 20" in t] == [sheet], aspect
+        assert sheet == len(doc) - 1, aspect  # nothing after the picture's sheet
+
+
+def test_a_page_caption_that_does_not_wrap_prints_the_same_pdf(monkeypatch):
+    """The hard rule of the caption measure: a figure page whose caption fits on one line prints
+    byte-for-byte as before, when only Tafel photo pages measured their caption – the Kroki and
+    plan pages, landscape and portrait, with and without a legend; a blank caption too."""
+    from reportlab import rl_config
+
+    from app.report import compose
+
+    monkeypatch.setattr(rl_config, "invariant", 1)  # no creation date or random document id
+    measure = compose._caption_extra
+    for caption in ("Brand MFH · 05.12.2026 03:14", " "):
+        plans = _legend_payload((1.414, ["Melder 3. OG", "Fahrer Keller", "O₂ 20,4"]), (0.707, []), caption=caption)
+        payload = ReportPayload.model_validate(
+            {
+                **plans.model_dump(),
+                # a real Kroki page with no network: an unknown tile host prints the grey base
+                "kroki": {
+                    "tiles": "https://tiles.invalid/{z}/{x}/{y}.png",
+                    "entities": [{"coord": [7.55, 47.51], "symbol": "VKF Feuer"}],
+                },
+                "krokiCaption": caption,
+            }
+        )
+        monkeypatch.setattr(compose, "_caption_extra", measure)
+        ours = compose_report_pdf(payload, {})
+        monkeypatch.setattr(compose, "_caption_extra", lambda *_: 0.0)
+        assert ours == compose_report_pdf(payload, {}), repr(caption)

@@ -5,6 +5,7 @@ import {
   type SheetFit,
 } from './georefTwins'
 import { bakeAll, type PlanFit, type TacticalObject } from './tacticalObjects'
+import type { JoinedDrawing } from './floorPackDrawings'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from './format'
 import type { BoardAnno, PlanDocument } from '../types'
@@ -157,6 +158,12 @@ describe('fitChange — a reference arriving is not a reference changing', () =>
     const second = fitChange(now(0.7), first.known)
     expect(second.cause).toBe('measurement')
     expect([...second.changed]).toEqual(['modul2'])
+  })
+
+  it('a sheet\'s storey drawings are part of its signature: they place symbols too', () => {
+    const store = { [key('modul6')]: { pairs: pairs(0) } }
+    const signed = (drawings?: JoinedDrawing[]) => georefPlans([plan('modul6')], (k) => store[k] ?? null, () => 1, undefined, () => drawings).map(fitSignature)
+    expect(signed([{ storey: 0, part: 0, clip: [0, 0, 1, 1], shift: [0, 0], reference: true }])).not.toEqual(signed())
   })
 
   it('a sheet removal is still «Referenz entfernt», counting what stays', () => {

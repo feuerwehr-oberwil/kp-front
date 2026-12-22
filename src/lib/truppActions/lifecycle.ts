@@ -8,12 +8,13 @@ import { serverNowIso } from '../serverClock'
 import { nextTruppNo } from '../placedTrupps'
 import { keepCrewFiled } from '../crewFiling'
 import { recordKey } from '../undoKeys'
-import { auftragText, crewRow, hasEntryPressure, isOutTrupp, withDetails, type TruppActionCore, type TruppActionDeps } from './core'
+import { auftragText, crewRow, hasEntryPressure, withDetails, type TruppActionCore, type TruppActionDeps } from './core'
 import { correctEntryPressure } from './clock'
 import type { TruppColorActions } from './colors'
 import type { TruppLineActions } from './lines'
 import type { TruppPlacementActions } from './placement'
 import { refuse } from '../meldungenRefusal'
+import { truppOut } from '../truppPhase'
 
 // The Trupp LIFECYCLE family — a Trupp's record from Anmeldung to Löschen: register, edit,
 // re-deploy, crew transfer, the hand-set board order, remove / restore — and the pure wording
@@ -310,6 +311,18 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
   const colorPatch = (f: TruppFields): Partial<Trupp> =>
     (f.color === undefined ? {} : { color: f.color ?? undefined })
 
+  /** The Trupp as it stands NOW: the form's saves run after its questions, from an older render. */
+  const liveTrupp = (id: string) => (liveTrupps?.() ?? trupps).find((t) => t.id === id)
+
+  /** ⚠️ Never «ohne Atemschutz» in a NOTFALL (state-machine survey, 22.12.2026): the Notfall kept
+   *  ringing in the app while its banner went and the server stopped its push. As for the removal
+   *  below, «Notfall beendet» comes first, and the refusal stands here as well as in the form. */
+  const refusedInNotfall = (live: Trupp | undefined, f: TruppFields): boolean => {
+    if (f.kind !== 'einfach' || !live || !isAtemschutzTrupp(live) || !truppInNotfall(live)) return false
+    refuse(appConfig.copy.atemschutz.notfall.removeBlocked)
+    return true
+  }
+
   // edit a Trupp's Auftrag / team mid-incident (job changed, moved floor, crew swapped). Never
   // touches the live CLOCK. Keeps the plan chip label in sync.
   //
@@ -319,7 +332,8 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
   // does and deliberately does not do is written at `correctEntryPressure`, which the card's own
   // Druck shares in the first minutes after the Eintritt (recordPressure).
   const editTrupp = (id: string, f: TruppFields) => {
-    const tr = trupps.find((t) => t.id === id)
+    const tr = liveTrupp(id)
+    if (refusedInNotfall(tr, f)) return
     const bar = f.pressure
     const pressurePatch = (t: Trupp): Partial<Trupp> => correctEntryPressure(t, bar)
     /**
@@ -426,7 +440,7 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
   const designateSafety = (id: string, forId: string): boolean => {
     const tr = trupps.find((t) => t.id === id)
     const target = trupps.find((t) => t.id === forId)
-    if (!tr || !target || tr.removedAt || !isAtemschutzTrupp(tr) || truppInNotfall(tr) || isOutTrupp(tr) || tr.auftrag === 'sichern') return false
+    if (!tr || !target || tr.removedAt || !isAtemschutzTrupp(tr) || truppInNotfall(tr) || truppOut(tr) || tr.auftrag === 'sichern') return false
     if (recorded.get(id) === 'sichern') return false // the same pick twice in one frame (see `recorded`)
     recorded.set(id, 'sichern')
     const apply = (t: Trupp): Trupp => ({ ...t, auftrag: 'sichern' })
@@ -535,7 +549,7 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
     const keep = trupps.find((t) => t.id === keepId)
     const holds = (t: Trupp) => (slotsOf?.(t) ?? [{ name: t.name, personId: t.leaderPersonId }, ...(t.memberPersonIds ?? []).map((id) => ({ name: '', personId: id }))])
       .some((sl) => sl.personId === personId)
-    const others = trupps.filter((t) => t.id !== keepId && t.status !== 'raus' && !t.removedAt && holds(t))
+    const others = trupps.filter((t) => t.id !== keepId && !truppOut(t) && !t.removedAt && holds(t))
     if (!keep || !others.length || others.some((t) => !truppCrewWithout(t, personId, slotsOf?.(t)))) return false
     const az = appConfig.copy.atemschutz
     for (const tr of others) {
@@ -597,13 +611,14 @@ export function truppLifecycleActions(deps: LifecycleDeps) {
   // not under PA. Standby mirrors the create path exactly (angemeldet, no entryTime, empty log),
   // so the later «Eingerückt» stamps the entry the same way it does for a brand-new Trupp.
   const reactivateTrupp = (id: string, f: TruppFields, standby = false) => {
-    const tr = trupps.find((t) => t.id === id)
+    const tr = liveTrupp(id)
     /* ⚠️ Only ONTO a Trupp that is out — the same guard `setTruppStatus` carries, for the same
      * reason (04.09., Feldtest: «erneuter Eintritt 2×»). «Wieder einrücken» is offered on a
      * `raus` card alone, so a second run of it can only be a second tap or a second device on a
      * card the merge has already moved on — and this one does not merely repeat a row: it resets
      * the contact clock, the Eingangsdruck and the whole running deployment. */
-    if (tr && !isOutTrupp(tr)) return
+    if (tr && !truppOut(tr)) return
+    if (refusedInNotfall(tr, f)) return // «Raus» here and a Notfall there merge to a crew that is out, in a Notfall
     if (recorded.get(id) === 'redeploy') return // the same tap twice in one frame (see `recorded`)
     recorded.set(id, 'redeploy')
     const now = serverNowIso()

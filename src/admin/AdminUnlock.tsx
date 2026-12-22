@@ -1,6 +1,6 @@
 import { ShellLoader } from '../components/ShellLoader'
 import { useState } from 'react'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { adminLogin } from './adminAuth'
 import { apiErrorText } from './apiErrors'
 

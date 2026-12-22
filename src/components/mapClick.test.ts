@@ -47,6 +47,18 @@ describe('routeMapClick — selecting what lies under the finger', () => {
     expect(routeMapClick(click({ features: [big, small], lockedIds: new Set(['small']) }), flat)).toMatchObject({ kind: 'selectDrawing', id: 'big' })
   })
 
+  it('picks a locked named area as a Ziel', () => {
+    const input = click({ features: [area('A', 1, { label: 'Innenhof' })], lockedIds: new Set(['A']), pickingZiel: true })
+    expect(routeMapClick(input, flat)).toMatchObject({ kind: 'selectDrawing', id: 'A' })
+  })
+
+  it('picks the smallest named Ziel area under an unnamed line', () => {
+    const input = click({
+      features: [lineFeature('L'), area('big', 1, { label: 'Sektor' }), area('small', 0.2, { label: 'Innenhof' })], pickingZiel: true,
+    })
+    expect(routeMapClick(input, flat)).toMatchObject({ kind: 'selectDrawing', id: 'small' })
+  })
+
   it('a plan twin competes by the same rule, unless its source is locked', () => {
     const twin = area('tw', 0.2, { twinKey: 'k' })
     expect(routeMapClick(click({ features: [area('big', 1), twin] }), flat)).toMatchObject({ kind: 'selectDrawing', id: 'tw' })

@@ -8,7 +8,7 @@ site/
   content/config.json   ← which languages exist, and under which URL
   content/de.json       ← the German text – the foundation
   content/fr|it|rm|en.json ← the translations, layered over de.json
-  landing.css           ← the shared design of KP Front and KP Rück
+  landing.css           ← the shared design of KP Front and KP Rück (the pages carry it minified and inline)
   fonts/                ← Sora + Spline Sans Mono (variable, self-hosted, no CDN)
   shots/                ← screenshots from a real instance (generated): tablet/, phone/, dark/, lage.jpg
   capture.mjs           ← re-captures shots/
@@ -63,11 +63,11 @@ Decided deliberately, not accidental:
   setting sends them to `/fr/` is worse than a switcher they can see.
 - **The screenshots stay German, on every language version.** They come from a real
   instance; staged images would be a claim. The other language pages say so in one line.
-- **The app's languages are stated in exactly three places, apart from the website's:** the FAQ
-  «In welchen Sprachen ist KP Front verfügbar?», `product.inLanguage`
-  (`config.json`, → `SoftwareApplication.inLanguage`) and `llms.txt` («Product facts»), which
-  `build.mjs` does not touch. Whoever ships another app language updates all three, the FAQ in
-  all five texts. The website's languages go on `WebSite`/`WebPage`.
+- **The app's languages are stated in exactly four places, apart from the website's:** the FAQ
+  «In welchen Sprachen ist KP Front verfügbar?», the «Betrieb» chapter (`betrieb.p`),
+  `product.inLanguage` (`config.json`, → `SoftwareApplication.inLanguage`) and `llms.txt`
+  («Product facts»), which `build.mjs` does not touch. Whoever ships another app language updates
+  all four, the FAQ and `betrieb.p` in all five texts. The website's languages go on `WebSite`/`WebPage`.
 - **A translation that no fire-service person of that language has read says so at the top
   of the page** (`notice` in `fr.json`, `it.json` and `rm.json`). That line disappears once someone has
   proofread it – it is not decoration.
@@ -88,6 +88,10 @@ The builder embeds `theme.js` in the page head, including the single-file hand-o
 change to the shared runtime, run `node site/build.mjs` in **both** repositories and commit any
 pages it changes – `node site/build.mjs --check` in CI flags stale ones.
 KP Front lists it as a Knip entry because the builder reads it as text rather than importing it.
+
+The «Lernen» clip strip is KP Front's own: its styles are a `<style>` block in
+`index.template.html`, not in `landing.css`, which stays identical with KP Rück. Move them into
+`landing.css` (in both repositories) once KP Rück gets a strip too.
 
 The lightbox works in both pages too: a picture inside a `.shot-zoom` button opens enlarged,
 and the styles are in `landing.css`. Its script is the section from `// Lightbox` to the end of
@@ -113,6 +117,7 @@ node site/capture.mjs --base http://localhost:5188
 node site/capture.mjs --only feuer,trupps    # only individual images
 node site/capture.mjs --theme dark --site-only # night device pictures only
 node site/capture.mjs --scale 2 --docs-only  # refresh the README images at 2x
+node site/capture.mjs --variants             # only the smaller copies, from the pictures in shots/
 node site/build.mjs                          # then rebuild
 ```
 
@@ -122,7 +127,7 @@ hides the DEMO banner and the alarm strips. Two passes:
 
 | Pass | Output | what for |
 | --- | --- | --- |
-| devices | `shots/tablet/<name>.webp` (1600 × 1090), `shots/phone/<name>.webp` (780 × 1592), each with its `dark/` twin | the hero and the chapters |
+| devices | `shots/tablet/<name>.webp` (1600 × 1090), `shots/phone/<name>.webp` (780 × 1592), each with its `dark/` twin, plus smaller copies in `<device>/<width>/` | the hero and the chapters |
 | desktop | `shots/lage.jpg` (1500 × 937) | **only** the link preview (`og:image`): WhatsApp, Facebook and co. don't show WebP |
 | desktop | `docs/screenshots/*.png` | the README (see below) |
 
@@ -138,8 +143,33 @@ filename lives only in `de.json`; the translations inherit it and only provide t
 A chapter with `img.tablet` shows the iPad picture on wide screens and its phone picture on
 narrow ones; without one it shows the phone everywhere.
 
+**Every device picture comes in several widths.** The page offers them in `srcset` with a
+`sizes` that matches the picture's CSS width, so a phone loads a copy near its own size instead of
+the 1600 px file. The widths are `DEVICES.*.widths` in `capture.mjs` and are written out in
+`index.template.html`: change both, then run `--variants`. `src/lib/landingImages.test.ts` fails
+when a page names a file that does not exist.
+
 **The format is WebP**, encoded in the Chromium that Playwright brings along anyway (no second
 dependency, no `cwebp` on the machine).
+
+### Loops
+
+A few device pictures move: the hero's iPad and the Lagebild, Plan, Trupps and Verlauf chapters
+play a short muted loop over their still while they are on screen (script «Loops» in
+`index.template.html`, its `LOOPS` list names them). The still stays underneath – for crawlers,
+the lightbox, reduced motion, Data Saver, a refused autoplay and the single-file hand-out.
+
+```bash
+node site/capture.mjs --loops --theme light   # right after a «Demo reset» (gh workflow run "Demo reset")
+node site/capture.mjs --loops --theme dark    # after the next reset
+```
+
+The Trupps take waits until a clock runs overdue (~10 min), so a run takes about a quarter of an
+hour. Each loop is recorded from Chromium's screencast on the still's device and crop – in CSS
+pixels, scaled up to the still's size, so a little softer than the still – and is named after it: `loops/tablet/karte.mp4` moves `shots/tablet/karte.webp`, night twin under
+`loops/dark/`. The scenes (`loopScenes` in `capture.mjs`) draw, place and type on the demo, so
+reset it before each theme and once at the end. The encoding needs **ffmpeg** – on `PATH`, or
+`FFMPEG=/path/to/ffmpeg`. A new loop is a scene in `loopScenes` plus its name in `LOOPS`.
 
 Two things about the demo: it is shared with visitors, and it sleeps when nobody uses it and
 starts fresh on every wake (otherwise it resets at 00:00 and 12:00 Europe/Zurich). So for clean

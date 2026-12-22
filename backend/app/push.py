@@ -112,13 +112,14 @@ _RUECKZUG: TruppStatus = "rueckzug"
 def due_trupps(workspace: dict, doctrine: dict, now_ms: float) -> list[dict[str, Any]]:
     """Trupps at frontend tier 2: an Atemschutznotfall, overdue contact or measured Alarmdruck.
 
-    A Notfall (``notfallAt`` set — F1, 08.10.2026) wins over both, in the field or not, matching
+    A Notfall (``notfallAt`` set — F1, 08.10.2026) wins over both, in the field or not and whatever
+    the ``kind`` (two devices can set «ohne Atemschutz» and raise the Notfall at once), matching
     ``truppAlarm``: somebody HELD «Notfall» on that crew, and it ends only by «Notfall beendet».
     Pressure wins over contact when both apply: a radio check cannot resolve a crew at its
     Alarmdruck. The expected-pressure estimate is deliberately absent; it remains a
     Planungshilfe and never raises an alarm.
 
-    Only Trupps under Atemschutz are considered — see the ``kind`` gate in the loop.
+    Otherwise only Trupps under Atemschutz are considered — see the ``kind`` gate in the loop.
     """
     settings_ws = workspace.get("settings")
     settings_ws = settings_ws if isinstance(settings_ws, dict) else {}
@@ -149,6 +150,13 @@ def due_trupps(workspace: dict, doctrine: dict, now_ms: float) -> list[dict[str,
     for t in trupps if isinstance(trupps, list) else []:
         if not isinstance(t, dict):
             continue
+        # the Notfall FIRST (src/lib/atemschutz · truppInNotfall): set, and the card not removed.
+        # ⚠️ Before the ``kind`` gate: behind it the app rang and this sweep stayed silent
+        # (state-machine survey, 22.12.2026).
+        notfall_at = _ms(t.get("notfallAt"))
+        if notfall_at and not t.get("removedAt"):
+            out.append({"id": t.get("id"), "name": t.get("name") or "Trupp", "since": notfall_at, "reason": "notfall"})
+            continue
         # ⚠️ Trupps under PA only. A plain work squad (``kind: "einfach"`` — src/types.ts ·
         # TruppKind) has no cylinder and no Funkkontakt-Intervall, so neither reason below can
         # apply to it; without this gate its ``entryPressureBar`` of 0 sits at or below every
@@ -157,11 +165,6 @@ def due_trupps(workspace: dict, doctrine: dict, now_ms: float) -> list[dict[str,
         # 03.09.) and any unknown word stay monitored — a typo must not switch the alarm off
         # (audit F01, 25.10.2026). Mirrors ``isAtemschutzTrupp`` in lib/atemschutz.ts.
         if t.get("kind") == "einfach":
-            continue
-        # the Notfall FIRST (src/lib/atemschutz · truppInNotfall): set, and the card not removed
-        notfall_at = _ms(t.get("notfallAt"))
-        if notfall_at and not t.get("removedAt"):
-            out.append({"id": t.get("id"), "name": t.get("name") or "Trupp", "since": notfall_at, "reason": "notfall"})
             continue
         entry = _ms(t.get("entryTime"))
         if not entry or t.get("status") in _NOT_IN_FIELD or t.get("exitTime"):
@@ -212,8 +215,9 @@ def notfall_changes(previous: object, current: object) -> tuple[list[dict[str, A
     """The Atemschutznotfälle a save RAISED and ENDED — ``previous``/``current`` are the stored and
     the saved ``trupps`` lists (F1, 08.10.2026).
 
-    Raised = a Trupp under Atemschutz on the board whose ``notfallAt`` is set now and was not set
-    to that same moment before (a re-save of a running Notfall raises nothing). Ended = one whose
+    Raised = a Trupp on the board whose ``notfallAt`` is set now and was not set
+    to that same moment before (a re-save of a running Notfall raises nothing); ``moved`` when it
+    only moved EARLIER (two holds merged). Ended = one whose
     ``notfallAt`` was set and is gone, the card still on the board. Each carries the alert shape
     ``due_trupps`` produces, so both paths key their crossing identically (``_notfall_key``).
     """
@@ -229,17 +233,21 @@ def notfall_changes(previous: object, current: object) -> tuple[list[dict[str, A
     raised: list[dict[str, Any]] = []
     ended: list[dict[str, Any]] = []
     for tid, t in after.items():
-        # only an explicit «einfach» is exempt, as in due_trupps — a typo must not drop a Notfall (F01)
-        if t.get("kind") == "einfach" or t.get("removedAt"):
+        # whatever the ``kind``, as in due_trupps: a held Notfall rings until somebody ends it
+        if t.get("removedAt"):
             continue
         at = _ms(t.get("notfallAt"))
         was = before.get(tid, {}).get("notfallAt")
-        if at and t.get("notfallAt") != was:
+        if at and at != _ms(was):  # the same moment in another spelling is a re-save
             alert: dict[str, Any] = {"id": tid, "name": t.get("name") or "Trupp", "since": at, "reason": "notfall"}
             # ⚠️ a Notfall that was ALREADY running and only moved its trigger is the same one: two
             # devices held at once and the merge kept the earlier hold (mergeWorkspace · mergeTrupp).
-            # It is announced already — its new crossing key is claimed, never sent (review of #300)
-            if _ms(was):
+            # It is announced already — its new crossing key is claimed, never sent (review of #300).
+            # ⚠️ Only an EARLIER trigger: that rule only ever moves it back. A LATER one is a Notfall
+            # raised again after an end both rode in one save (an offline device), and it is pushed
+            # (Astra hunt kp-front-2, 12.12.2026).
+            prior = _ms(was)
+            if prior and at < prior:
                 alert["moved"] = True
             raised.append(alert)
         elif not at and _ms(was):

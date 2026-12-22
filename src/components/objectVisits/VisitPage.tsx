@@ -377,6 +377,8 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
   const title = visitTitle(doc)
   const filing = place ? placeFilingFolder() : null
   const pending = new Set(rec ? (rec.base ? pendingUploads(rec) : doc.photos.map((p) => p.id)) : [])
+  // …and those the server confirmed it holds (not merely not pending: a refused photo is neither)
+  const uploaded = new Set(rec?.uploaded)
   const revision = rec?.base?.revision ?? remote?.revision ?? null
   const byName = personName(rec?.server?.createdBy ?? remote?.createdBy ?? null) || null
   const photo = photoSheet?.attId ? doc.photos.find((p) => p.id === photoSheet.attId) ?? null : null
@@ -522,11 +524,11 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
           {!showStop && <PlansCard rows={plans} onOpen={reader.open} />}
           {!showStop && (
             <>
-              <ChecklistSection doc={doc} readOnly={readView} pending={pending}
+              <ChecklistSection doc={doc} readOnly={readView} pending={pending} uploaded={uploaded}
                 onEdit={(fn) => { void edit(fn) }} onTakePhoto={takePhoto}
                 onOpenPhoto={(attId) => setPhotoSheet({ attId, preparing: false, stored: null })} />
               <NotesSection doc={doc} readOnly={readView} onEdit={(fn) => { void edit(fn) }} />
-              <PhotosSection doc={doc} readOnly={readView} pending={pending} onTakePhoto={takePhoto}
+              <PhotosSection doc={doc} readOnly={readView} pending={pending} uploaded={uploaded} onTakePhoto={takePhoto}
                 onOpenPhoto={(attId) => setPhotoSheet({ attId, preparing: false, stored: null })} />
               <ProposalsSection doc={doc} readOnly={readView}
                 onOpen={(p) => setProposalSheet({ p })} onAdd={() => setProposalSheet({ p: null })} />
@@ -566,6 +568,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
         <PhotoSheet
           visitId={id}
           photo={photo}
+          uploaded={!!photo && uploaded.has(photo.id)}
           preparing={photoSheet.preparing}
           stored={photoSheet.stored}
           items={sheetItems}

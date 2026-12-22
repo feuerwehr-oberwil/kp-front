@@ -35,6 +35,9 @@ export const incidentCopy = {
     bootOffline: 'Offline – gespeicherte Daten werden angezeigt.',
     // …with the time of the stored copy on screen (lib/bootWait · offlineLine): «14:05», «26.11. 23:50» on another day
     bootOfflineAt: 'Offline – gespeicherte Daten von {time} werden angezeigt.',
+    // …and how old the station's data and the login are (lib/offlineFacts, Astra hunt kp-front-15)
+    bootOfflineStation: 'Stationsdaten vom {time}.',
+    bootOfflineRelogin: 'Für den Abgleich voraussichtlich neu anmelden.',
     // Boot: the server REFUSED the list (not silence — that takes the cached list above); the
     // launcher then shows no Einsätze and this says why
     bootListFailed: 'Einsatzliste nicht geladen',
@@ -152,6 +155,14 @@ export const incidentCopy = {
     windowNoteRunning: 'Hier stehen nur die laufenden Einsätze.',
     emptyWindow: 'Keine Einsätze.',
     noLocation: 'ohne Ort',
+    // a KP Rück hand-over's own number, bold before the place (mock pick kpf-05 A, 13.12.2026)
+    kpRueckNumber: 'KP Rück · Einsatz {n}',
+    // …a number that names itself («Einsatz 14», «E-142») gets no second «Einsatz»
+    kpRueckRef: 'KP Rück · {n}',
+    // the no-hit line names what it searched (mock pick kpf-06 B): the list is the whole history
+    noHitsAll: 'Keine Treffer für «{q}» – gesucht in allen {n} Einsätzen.',
+    noHitsAllOne: 'Keine Treffer für «{q}» – gesucht in 1 Einsatz.',
+    noHitsIn: 'Keine Treffer für «{q}» – gesucht in {n} Einsätzen.',
     searchPlaceholder: 'Einsatz suchen …',
     groupOpen: 'Offen',
     groupToday: 'Heute',

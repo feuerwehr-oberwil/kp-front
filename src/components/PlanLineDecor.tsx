@@ -36,10 +36,12 @@ interface Props {
   labelDown: (e: React.PointerEvent, id: string, dx0: number, dy0: number) => void
   labelMove: (e: React.PointerEvent) => void
   labelUp: (e: React.PointerEvent) => void
+  /** the sheet is a Tafel photo page: the «calibrate first» nudge names a known length, not the scale bar */
+  photo?: boolean
 }
 
 /** One Linie's decoration; see the file header. */
-export function PlanLineDecor({ a, sW, sH, mapY, onSection, trupps, truppSeverities, planMetres, tagAt, tool, labelDown, labelMove, labelUp }: Props) {
+export function PlanLineDecor({ a, sW, sH, mapY, onSection, trupps, truppSeverities, planMetres, tagAt, tool, labelDown, labelMove, labelUp, photo = false }: Props) {
   const p = a.pts!
   const bpx = boardPts(a, sW, sH, mapY)
   const end = bpx[bpx.length - 1]
@@ -83,7 +85,7 @@ export function PlanLineDecor({ a, sW, sH, mapY, onSection, trupps, truppSeverit
   const distM = a.showDistance ? planMetres(a.pts!.map(([x, y]) => [x, y])) : null
   const labelLines: string[] = []
   if (distM != null) labelLines.push(`${fmtDistance(distM)} · ${hoseLengthHint(distM, hoseLines(a))}`)
-  else if (a.showDistance) labelLines.push(appConfig.copy.whiteboard.scale.needsCalibration)
+  else if (a.showDistance) labelLines.push(photo ? appConfig.copy.whiteboard.scale.needsCalibrationPhoto : appConfig.copy.whiteboard.scale.needsCalibration)
   if (a.label) labelLines.push(a.label)
   return (
     <>

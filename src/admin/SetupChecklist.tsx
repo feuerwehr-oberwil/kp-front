@@ -1,5 +1,5 @@
 import type { DeploymentConfig } from '../lib/deploymentConfig'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 import { useConfig } from './ConfigContext'
 import { StatusBadge } from './ui'

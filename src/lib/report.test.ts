@@ -27,6 +27,7 @@ import {
   hasVisiblePlanAnnotation,
   journalArea,
   journalDisc,
+  journalPhotos,
   journalRows,
   pendenzRows,
   metaExtrasForPdf,
@@ -259,6 +260,21 @@ describe('report journal rows', () => {
     expect(journalRows(events, plans).map((r) => r.id)).toEqual(['set', 'setU', 'setR'])
   })
 
+  // one deadline, one alarm line on paper too (lib/verlauf · repeatRuns): the plain row another
+  // device wrote before it heard of the Notfall prints as the Notfall one
+  it('prints the plain Atemschutz-Alarm and its Notfall twin as ONE line', () => {
+    const alarm = (id: string, m: number, text: string): TimelineEvent =>
+      ({ id, t: `11:0${m}`, at: `2026-12-05T10:0${m}:00.000Z`, icon: 'warn', text, kind: 'team', subjectId: 'T1' })
+    const turnus = '2026-12-05T10:00:00.000Z'
+    const events = [
+      alarm(`azal-T1-${turnus}`, 6, 'Atemschutz-Alarm: Trupp Fabich – Überfällig'),
+      alarm(`azal-T1-${turnus}-nf`, 6, 'Atemschutz-Alarm (Notfall): Trupp Fabich – Überfällig'),
+      alarm(`azcl-T1-${turnus}`, 9, 'Atemschutz-Alarm beendet: Trupp Fabich – Funkkontakt'),
+      alarm(`azcl-T1-${turnus}-nf`, 9, 'Atemschutz-Alarm (Notfall) beendet: Trupp Fabich – Funkkontakt'),
+    ]
+    expect(journalRows(events, plans).map((r) => r.id)).toEqual([`azal-T1-${turnus}-nf`, `azcl-T1-${turnus}-nf`])
+  })
+
   it('names the Bereich each row actually came from', () => {
     const at = (n: number) => `2026-08-08T2${n}:00:00.000Z`
     const events: TimelineEvent[] = [
@@ -295,6 +311,64 @@ describe('report journal rows', () => {
     expect(journalRows([old], plans, undefined, null, { includeBookkeeping: true })[0].area).toBe('Anwesenheit')
     const fresh: TimelineEvent = { ...old, id: 'u2', icon: 'people' }
     expect(journalRows([fresh], plans, undefined, null, { includeBookkeeping: true })[0].area).toBe('Anwesenheit')
+  })
+
+  // Owner pick 3A, 21.12.2026: the QR poster's attendance and material rows follow the tablet's
+  // print rule – off the default Einsatzjournal, in the detailed audit and the Verlauf. The
+  // poster is known by the server's `via: 'capture'` stamp, or by its `qr<ms>-` id on rows from
+  // before that stamp; never by the wording.
+  describe('QR poster bookkeeping (owner pick 3A, 21.12.2026)', () => {
+    const at = (m: number) => `2026-12-21T17:${String(m).padStart(2, '0')}:00.000Z`
+    const qr = (id: string, m: number, icon: string, text: string, extra: Partial<TimelineEvent> = {}): TimelineEvent =>
+      ({ id, t: `18:${String(m).padStart(2, '0')}`, at: at(m), icon, text, surface: 'map', via: 'capture', ...extra })
+    // Frei Anna straight to the scene, Bieri Luca stays in the Magazin and leaves at 18:57 –
+    // the noisy tap sequence of the round, plus every other routine row the poster writes
+    const noise: TimelineEvent[] = [
+      qr('qr1', 1, 'user', 'Frei Anna im Magazin'),
+      qr('qr2', 2, 'user', 'Frei Anna vor Ort'),
+      qr('qr3', 3, 'user', 'Bieri Luca im Magazin'),
+      qr('qr4', 4, 'user', 'Frei Anna – Bemerkung: Einsatzleiter'),
+      qr('qr5', 5, 'clock', 'Zeiten von Bieri Luca korrigiert (QR)'),
+      qr('qr6', 6, 'user', 'Gast Peter als weitere Person erfasst'),
+      qr('qr7', 7, 'box', 'Ölbinder: 3 Sack (QR)'),
+      qr('qr8', 8, 'user', 'Gast Peter aus der Anwesenheit entfernt (QR)'),
+      qr('qr9', 9, 'user', 'Gast Peter wiederhergestellt (QR)'),
+      qr('qr10', 57, 'user', 'Bieri Luca gegangen (QR)'),
+      // a legacy poster row: written before the server stamped `via`, known by its id alone
+      qr('qr1755000000000-3', 10, 'user', 'Huber Sarah anwesend (QR)', { via: undefined }),
+    ]
+    const kept: TimelineEvent[] = [
+      // the poster's role assignment and Rapport facts, and a Beilage under both glyphs
+      qr('qrMeta', 11, 'clipboard', 'Rapportangaben geändert (QR): Einsatzleiter Frei Anna'),
+      qr('qrPartner', 12, 'clipboard', 'Rapportangaben (QR): Partnerorganisation Polizei ergänzt'),
+      qr('qrAttach', 13, 'attach', 'Rapport-Foto hinzugefügt (QR)', { photoUrl: '/api/media/1' }),
+      qr('qr1755000000000-4', 14, 'photo', 'Rapport-Foto entfernt (QR)', { via: undefined }),
+      // the tablet's and the server's own rows, and a divergence the merge raised
+      { id: 'note', t: '18:15', at: at(15), icon: 'type', text: 'Frei Anna anwesend', kind: 'journal' },
+      { id: 'sys1', t: '18:16', at: at(16), icon: 'lock', text: 'Rapport abgeschlossen' },
+      { id: 'warn', t: '18:17', at: at(17), icon: 'warn', text: 'Funkkontakt Trupp 1 überfällig', kind: 'team' },
+      { id: 'c1', t: '18:18', at: at(18), icon: 'warn', text: 'Anwesenheit Frei Anna: bitte prüfen', kind: 'team',
+        conflict: { op: 'raised', sig: 'p1:ort', key: 'p1' } },
+      // a 'user' / 'clock' row from somewhere else is not the poster's – no id, no stamp, no rule
+      { id: 'e1', t: '18:19', at: at(19), icon: 'user', text: 'Bieri Luca im Magazin' },
+      { id: 'snooze', t: '18:20', at: at(20), icon: 'clock', text: 'Wiedervorlage Pikett 18:30', reminder: { op: 'snoozed', id: 'r1', dueAt: at(30) } },
+    ]
+    const events = [...noise, ...kept]
+
+    it('keeps the routine attendance, times, remarks and amounts off the default print', () => {
+      const ids = journalRows(events, plans).map((r) => r.id)
+      expect(ids.filter((id) => noise.some((e) => e.id === id))).toEqual([])
+      expect(ids).toEqual(kept.map((e) => e.id))
+    })
+
+    it('prints every one of them in the detailed audit', () => {
+      const ids = journalRows(events, plans, undefined, null, { includeBookkeeping: true }).map((r) => r.id)
+      expect(ids).toEqual([...noise, ...kept].sort((a, b) => a.at!.localeCompare(b.at!)).map((e) => e.id))
+    })
+
+    it('still lists the poster’s Beilage among the Rapport photos', () => {
+      expect(journalPhotos(events).map((p) => p.rowId)).toEqual(['qrAttach'])
+    })
   })
 
   it('drops a prefix the Bereich column already says', () => {

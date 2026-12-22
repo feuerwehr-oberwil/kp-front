@@ -5,7 +5,6 @@ import type { Copy, Localizable } from '../index'
 
 export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | 'notes' | 'whiteboard' | 'tafel'>> = {
   incidents: {
-    migratedTitle: 'Migrated working state',
     geojsonNotJson: 'Not a valid JSON file.',
     geojsonNotFc: 'Not a GeoJSON FeatureCollection.',
     geojsonNotWgs84: 'Coordinates look like LV95, not WGS84 [lng, lat]. Reproject to EPSG:4326 first.',
@@ -46,6 +45,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       scaleStep1: 'Tap one end of the scale bar',
       scaleStep2: 'Tap the other end',
       scaleStep3: 'Enter the real length',
+      scaleStep1Photo: 'Tap one end of a known distance, e.g. a door’s width',
     },
     scale: {
       tool: 'Scale',
@@ -74,6 +74,9 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       promptWhy: 'This plan has no scale yet – first enter a known distance',
       /** the Verlauf row when «Rückgängig» on «Massstab kalibriert» takes it back */
       undone: 'Scale taken back',
+      promptBodyPhoto: 'Real length of the captured distance, e.g. a door (≈ 0.9 m):',
+      promptWhyPhoto: 'This photo has no scale yet – first enter a known distance',
+      needsCalibrationPhoto: 'Set scale: tap the two ends of a known distance, e.g. a door’s width',
     },
     georef: {
       chipLinked: 'linked',
@@ -347,5 +350,16 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
     rowDeleted: '«{text}» deleted',
     rowDeletedEmpty: 'Row deleted',
     rowDeletedTick: '«{text}» deleted – tick removed from the checklist',
+    photoTitle: 'Photo',
+    photoKind: 'Photos',
+    photoTake: 'Take photo',
+    photoLibrary: 'Photo from library',
+    photoVerlauf: 'Photo from the log',
+    photoPending: 'Photo is uploading …',
+    photoFailed: 'Photo could not be uploaded',
+    photoMissing: 'Photo missing',
+    photoOffline: 'Photo not available offline',
+    photoLoadFailed: 'Photo could not be loaded',
+    photoNone: 'No uploaded photo in the log yet',
   },
 }

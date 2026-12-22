@@ -36,6 +36,8 @@ export interface MapViewBaseProps {
    *  lock chip, no note edit/delete grips. The app-level callbacks are no-ops in this state,
    *  so a handle here would be a control that responds and changes nothing. */
   readOnly?: boolean
+  /** The Trupp form is picking a named destination on the map. */
+  pickingZiel?: boolean
   /** a placement tool is active (symbol/shape/note/area/measure) — map clicks should
    *  place/add a point rather than select a drawing under the cursor (e.g. an area fill) */
   placing?: boolean

@@ -1,5 +1,6 @@
 import { appConfig } from '../config/appConfig'
 import { formatDate, formatTime } from './format'
+import { alarmTwinRows } from './atemschutzAlarmRows'
 import type { BoardDoc, JournalEntryType, TimelineEvent } from '../types'
 
 /**
@@ -308,6 +309,11 @@ const REPEAT_WINDOW_MS = 2 * 60_000
  *
  * ⚠️ Hand-written rows are never collapsed. Somebody who types the same sentence twice meant it
  * both times, and the journal is their record, not the app's.
+ *
+ * ⚠️ …and ONE deadline is ONE alarm line: a plain Atemschutz-Alarm row beside the Notfall row of
+ * the same Trupp and turnus (two devices, one of which had not heard of the Notfall yet) is hidden
+ * behind the Notfall one, its end row too (atemschutzAlarmRows · alarmTwinRows). Every reader of
+ * the Verlauf goes through here, so the screen and the paper fold it alike.
  */
 export function repeatRuns(events: TimelineEvent[], closedAt?: string | null): {
   counts: Map<string, number>
@@ -317,14 +323,15 @@ export function repeatRuns(events: TimelineEvent[], closedAt?: string | null): {
   lastAt: Map<string, string>
 } {
   const counts = new Map<string, number>()
-  const hidden = new Set<string>()
+  const twins = alarmTwinRows(events)
+  const hidden = new Set(twins)
   const lastAt = new Map<string, string>()
   const open = new Map<string, { id: string; lastMs: number }>()
   /** the ONE run each object currently has open — see the note above. Objectless rows are absent
    *  from here and fall back to the text+time rule alone. */
   const openOf = new Map<string, string>()
   const chrono = events
-    .filter((e) => e.at && !isHandWritten(e))
+    .filter((e) => e.at && !isHandWritten(e) && !twins.has(e.id))
     .sort((a, b) => Date.parse(a.at!) - Date.parse(b.at!))
   for (const e of chrono) {
     const text = e.text.trim()
