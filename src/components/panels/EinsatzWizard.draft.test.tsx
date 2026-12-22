@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
 import { appConfig } from '../../config/appConfig'
 import { ApiError } from '../../lib/api'
 import { Overlays } from '../../lib/ui'
@@ -28,7 +28,7 @@ vi.mock('../../lib/deploymentConfig', async (orig) => ({
 vi.mock('./_shared', async (orig) => ({
   ...(await orig<typeof import('./_shared')>()),
   Modal: ({ children, footer, onClose }: { children: React.ReactNode; footer?: React.ReactNode; onClose: () => void }) => (
-    <div>{children}{footer}<button aria-label={appConfig.copy.closeDialog} onClick={onClose} /></div>
+    <div role="dialog">{children}{footer}<button aria-label={appConfig.copy.closeDialog} onClick={onClose} /></div>
   ),
 }))
 
@@ -145,7 +145,7 @@ describe('a new Einsatz whose create failed', () => {
 
 describe('«Einsatzdaten bearbeiten» closed by the ✕', () => {
   const a = { id: 'a', title: 'Gebäudebrand', address: 'Schulstrasse 4', started_at: '2026-09-18T03:14:00.000Z' } as IncidentMeta
-  const close = () => fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+  const close = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: appConfig.copy.closeDialog }))
   afterEach(() => vi.mocked(patchIncident).mockReset())
 
   it('saves the correction', async () => {
