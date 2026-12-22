@@ -33,7 +33,7 @@ import { pointAtField } from '../../lib/pointAtField'
 import { objectPicklistSub, sortObjects, splitAddress } from '../../lib/karte/places'
 import { useOnline } from '../../lib/useOnline'
 import { clearDraft, keepDraft, readDraft } from '../../lib/draftKeep'
-import { corrections, nextTry, openingFromDraft, openingToDraft, type Opening } from '../../lib/einsatzOpening'
+import { nextTry, openingFromDraft, openingToDraft, type Opening } from '../../lib/einsatzOpening'
 import { markNew } from '../../lib/alarmUpdate'
 import { Button } from '../Button'
 import { MeldungSpans } from '../Meldeleiste'
@@ -84,13 +84,6 @@ export function changedOnly(next: Record<string, unknown>, seed: Record<string, 
     out.lat = next.lat
   }
   return out
-}
-
-/** Open the Einsatz, or find the one an earlier try opened and bring it to what the form holds now. */
-async function openOnce(opening: Opening): Promise<IncidentFull> {
-  const { incident, created } = await createIncident({ ...opening.sent, id: opening.id })
-  const late = created ? {} : corrections(opening, incident)
-  return Object.keys(late).length ? patchIncident(incident.id, late) : incident
 }
 
 /** An instant as ISO, or undefined when there is none to read. */
@@ -195,8 +188,6 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // back with a fresh «now» – the retry filed the wait as the alarm time.
   const [kept] = useState(() => openingFromDraft(draft?.opening))
   const opening = useRef(kept)
-  /** a create was sent from THIS open sheet (lib/einsatzOpening · nextTry) */
-  const sentHere = useRef(false)
   // a NEW Einsatz's category defaults to the first VKF type (Brandbekämpfung) so the dropdown is
   // never empty; the list is the server's (`categoryLabels`), the option text translated per
   // locale. A correction opens on the stored one, none included: the default was written into an
@@ -544,10 +535,9 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       // the draft holds the id and the time this attempt sends (see `opening`) before it goes out: a
       // failure, a reload or a close keeps it; an edit while it is on its way rewrites the draft
       // through the effect above; a success or «Abbrechen» clears it (Sol r1 S1)
-      const attempt = nextTry(opening.current, full, sentHere.current)
+      const attempt = nextTry(opening.current, full)
       opening.current = attempt
-      sentHere.current = true
-      send = () => openOnce(attempt)
+      send = () => createIncident({ ...attempt.sent, id: attempt.id })
       const kept = formNow()
       keepDraft(draftKey, kept)
       if (coord) keptCoord.set(kept, coord)

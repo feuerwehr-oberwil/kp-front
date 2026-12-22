@@ -1,6 +1,6 @@
 // Incident CRUD + the offline-resilient active list. Other incident subresources live in sibling
 // modules: workspace blob (./workspace), audit events (./events), media (./media).
-import { apiDelete, apiGet, apiPatch, apiPost, apiRequestRaw, throwResponseError } from '../api'
+import { apiDelete, apiGet, apiPatch, apiPost } from '../api'
 import { idbGet, idbSet, readThrough } from '../idb'
 import type { CachedWithout, In, Out } from './wire'
 import type { TimelineEvent } from '../../types'
@@ -119,16 +119,7 @@ export const getIncident = (id: string) => apiGet<IncidentFull>(`/api/incidents/
  *  which reads the workspace itself (hunt 24.11.2026, performance F4: the link phone fetched it
  *  twice). */
 export const getIncidentMeta = (id: string) => apiGet<IncidentFull>(`/api/incidents/${id}?workspace=false`)
-/** Open an Einsatz by hand. `id` is the app's own (lib/einsatzOpening): sent again after a lost
- *  answer it finds the Einsatz the first try opened. `created`: THIS call opened it (201); 200 is
- *  that earlier one, as it stands now. */
-export async function createIncident(body: IncidentCreate & { id: string }): Promise<{ incident: IncidentFull; created: boolean }> {
-  const res = await apiRequestRaw('/api/incidents', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  })
-  if (!res.ok) return throwResponseError(res)
-  return { incident: await res.json() as IncidentFull, created: res.status === 201 }
-}
+export const createIncident = (body: IncidentCreate) => apiPost<IncidentFull>('/api/incidents', body)
 // `text` (Meldungstext / Alarmmeldung) is not part of IncidentMeta but the backend PATCH
 // accepts it (and started_at) — the Einsatzdaten panel corrects both in place.
 export const patchIncident = (id: string, body: Partial<IncidentMeta> & { text?: string | null }) =>
