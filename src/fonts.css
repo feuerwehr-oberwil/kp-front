@@ -13,7 +13,7 @@
  * `swap` paints text in a system face until the woff2 is here. The «Fallback» families at the end
  * are those system faces cut to our fonts' metrics (width by `size-adjust`, line box by the
  * overrides), so the swap changes the letterforms and moves nothing (22.12.2026). --body / --mono
- * name them right behind the real face; index.html preloads the Latin Sora.
+ * name them right behind the real face. No preload: it put 34 KB ahead of the start's own code.
  */
 
 /* Sora — body. Latin + latin-ext subsets. */
