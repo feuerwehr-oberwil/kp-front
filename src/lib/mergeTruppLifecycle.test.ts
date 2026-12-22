@@ -3,7 +3,7 @@ import type { SetStateAction } from 'react'
 import type { Trupp, TruppFields } from '../types'
 import { deriveTruppLive, isAtemschutzTrupp, notfallOffered, truppAwaitsEntry, truppInNotfall } from './atemschutz'
 import { mergeWorkspace } from './mergeWorkspace'
-import { isOutTrupp } from './truppActions/core'
+import { truppOut } from './truppPhase'
 import { useTruppActions as truppActions } from './useTruppActions' // a plain closure factory, no hooks inside
 
 // Two devices that have not seen each other's changes, each doing up to three things the board
@@ -26,8 +26,8 @@ const MOVES = {
   retreat: { offered: (t) => t.status === 'aktiv', run: (a) => a.setTruppStatus('T1', 'rueckzug') },
   goOn: { offered: (t) => t.status === 'rueckzug', run: (a) => a.setTruppStatus('T1', 'aktiv') },
   exit: { offered: (t) => t.status !== 'raus', run: (a) => a.setTruppStatus('T1', 'raus') }, // «Nicht eingesetzt» too
-  reserve: { offered: isOutTrupp, run: (a, t) => a.reactivateTrupp('T1', fields(t), true) },
-  again: { offered: isOutTrupp, run: (a, t) => a.reactivateTrupp('T1', fields(t)) },
+  reserve: { offered: truppOut, run: (a, t) => a.reactivateTrupp('T1', fields(t), true) },
+  again: { offered: truppOut, run: (a, t) => a.reactivateTrupp('T1', fields(t)) },
   notfall: { offered: notfallOffered, run: (a) => a.triggerNotfall('T1') },
   remove: { offered: (t) => !truppInNotfall(t), run: (a) => a.deleteTrupp('T1') },
 } satisfies Record<string, { offered: (t: Trupp) => boolean; run: (a: ReturnType<typeof truppActions>, t: Trupp) => void }>

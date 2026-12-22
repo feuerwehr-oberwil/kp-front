@@ -24,6 +24,10 @@ const WORDS = /\p{L}{2,}/u
 const NEUTRAL = /(?<!\p{L})(?:(?:km\/h|mm\/h|km|bar|min|ppm)(?!\p{L})|(?:LV95|WGS84)(?![\p{L}\p{N}]))/gu
 /** elements whose text is a name in code, not copy: `<code>admin_objects</code>` */
 const CODE_TAGS = new Set(['code', 'kbd'])
+/** a Trupp's own status words (types · Trupp.status) */
+const TRUPP_STATUS = new Set(['angemeldet', 'aktiv', 'rueckzug', 'ueberfaellig', 'raus'])
+/** `live.status`: the words `deriveTruppLive` has already worked out */
+const LIVE_NAMES = new Set(['live', 'lv'])
 const DIRECTIVE = /^\s*eslint-disable(?:-next-line|-line)?(?=\s|$)/
 /** ESLint's own separator between a directive's rules and its reason */
 const REASON = /\s-{2,}\s/u
@@ -193,6 +197,24 @@ export default {
           },
         }
       },
+    }),
+
+    // «Is the crew inside?» was read four ways, each from part of status + exitTime (22.12.2026):
+    // one of them wrong is a watch that stops. One place reads the fields: lib/truppPhase. This sees
+    // the plain comparison (`t.status === 'raus'`), not a destructured status, a switch or a Set.
+    'trupp-phase': /** @satisfies {Rule.RuleModule} */ ({
+      meta: { type: 'problem', schema: [], messages: { raw: 'Ask truppPhase / truppInside / truppOut (src/lib/truppPhase.ts), not a Trupp\'s status.' } },
+      create: (context) => ({
+        BinaryExpression(node) {
+          if (!['===', '!==', '==', '!='].includes(node.operator)) return
+          const [a, b] = node.left.type === 'Literal' ? [node.right, node.left] : [node.left, node.right]
+          const m = a.type === 'ChainExpression' ? a.expression : a
+          if (b.type !== 'Literal' || typeof b.value !== 'string' || !TRUPP_STATUS.has(b.value)) return
+          if (m.type !== 'MemberExpression' || m.property.type !== 'Identifier' || m.property.name !== 'status') return
+          if (m.object.type === 'Identifier' && LIVE_NAMES.has(m.object.name)) return
+          context.report({ node, messageId: 'raw' })
+        },
+      }),
     }),
 
     // A disable is an escape hatch; its reason is the one place a reviewer learns why the rule
