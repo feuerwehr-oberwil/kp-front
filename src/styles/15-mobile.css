@@ -1115,7 +1115,7 @@
      shown (13-incident.css turns it on here), so the element itself is the whole condition. */
   /* …and the Rapport's lane is there from the first frame, before its page has loaded: the FAB
      dropped onto the nav bar and climbed back up when the strip arrived (22.12.2026) */
-  :root:has(.app:is(.mode-rapport, :has(.rp-tabs))) { --rp-tabs-safe: calc(var(--tap) + 2 * 3px + 2 * var(--bar-pad) + 2px + 6px); }
+  :root:has(.app.mode-rapport, .app .rp-tabs) { --rp-tabs-safe: calc(var(--tap) + 2 * 3px + 2 * var(--bar-pad) + 2px + 6px); }
   /* ── THE floating row (26.09.2026) ── the one line just above the bars where the phone's small
      floating pieces stand: the plan's chips (09-whiteboard · .wb-botleft) and the Eintrag FAB. They stood at three heights of their own (6px,
      14px and 14px above the tool bar) in three looks; now they are ONE family (01-tokens ·
