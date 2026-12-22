@@ -5,12 +5,13 @@ import { useEffect } from 'react'
 import { useDispatchTextAhead } from '../lib/dispatchText'
 import { whenIdle } from '../lib/idle'
 import { prewarmPlans } from '../lib/pdfRaster'
-import { loadAudioPlayerSheet, loadReplayBar, loadReportPreflight, loadWhiteboard } from './lazySurfaces'
+import { loadAudioPlayerSheet, loadHelpOverlay, loadRecordSurfaces, loadReplayBar, loadReportPreflight, loadWhiteboard } from './lazySurfaces'
 
 /**
  * Called once by IncidentWorkspace. Warms, on idle:
- * - the CODE of the lazy surfaces (Plan, Rapport, Wiedergabe, Durchhören — lazySurfaces), so a
- *   mode switch or a first open finds its chunk already parsed;
+ * - the CODE of the lazy surfaces (Plan, Rapport, Anwesenheit, Material, Checkliste,
+ *   Wiedergabe, Durchhören, Hilfe — lazySurfaces), so a mode switch or a first open finds its
+ *   chunk already parsed;
  * - the Einsatz's dispatch text, so the Rapport opens with its Alarmmeldung in place
  *   (lib/dispatchText) – at once, not on idle: it is one small read, and a form that is already
  *   on screen when it lands moves;
@@ -37,8 +38,9 @@ export function useWarmUps({ incidentId, coverOff, asLink, resolvedPlanDocs, act
   useEffect(() => {
     if (!warm) return
     return whenIdle(() => {
-      void loadWhiteboard(); void loadReportPreflight()
-      void loadReplayBar(); void loadAudioPlayerSheet()
+      for (const load of [loadWhiteboard, loadReportPreflight, loadRecordSurfaces, loadReplayBar, loadAudioPlayerSheet, loadHelpOverlay]) {
+        load().catch(() => { /* a warm-up only: the view asks again when it opens, and says so if it fails */ })
+      }
     })
   }, [warm])
 

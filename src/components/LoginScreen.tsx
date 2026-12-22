@@ -20,7 +20,8 @@ const NEUTRAL_COLOR = '#6c7686' // --ink-faint, for roster tiles without an assi
 // Kiosk login gate. Built for fast, gloved 3am use on shared station/vehicle
 // tablets: pick a face (no typed identity), then tap a PIN and confirm with ✓.
 // Matches the "Karte Minimal" dark tactical language.
-export function LoginScreen() {
+// `onRosterAnswered`: the accounts are in, or could not be loaded – what waits for that starts now.
+export function LoginScreen({ onRosterAnswered }: { onRosterAnswered?: () => void }) {
   const { login } = useAuth()
   const [roster, setRoster] = useState<RosterEntry[] | null>(null)
   // The whole error, not just its headline: what happened, what to do about it, and the raw
@@ -58,8 +59,9 @@ export function LoginScreen() {
           ? { detail: e.detail, hint: rosterHint(e), code: e.status > 0 ? e.status : undefined }
           : { detail: appConfig.copy.login.connectionFailed })
       })
+      .finally(() => onRosterAnswered?.())
     return () => { alive = false }
-  }, [attempt])
+  }, [attempt, onRosterAnswered])
 
   const answered = !!(roster || rosterError)
   const rosterLate = useLate(!answered, FIRST_READS_MAX_MS)

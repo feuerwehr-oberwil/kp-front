@@ -6,7 +6,7 @@ import { ensureSessionConfig, hasStationConfig, isDemoMode, loadDeploymentConfig
 import { notifyAccountKnown } from './accountKnown'
 import { USER_CACHE } from './userCache'
 import { syncMediaCacheAuth } from './authMediaCache'
-import { denyWorkspaceCache, setWorkspaceCacheOwner } from './api/workspaceSync'
+import { denyWorkspaceCache, setWorkspaceCacheOwner } from './api/workspaceCacheOwner'
 import { noteSessionUntil } from './offlineFacts'
 import { linkPageOwnsSession } from './linkMode'
 import { forgetPushRegistration } from './push'
@@ -166,7 +166,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** A reachable server refused this session. The device loses its cached VIEW at once — a null
    *  user IS the lock, since the kiosk login is what the gate renders then (main · Gate) — while
    *  everything unsynced stays on disk, gated to the same account's next sign-in
-   *  (api/workspaceSync · denyWorkspaceCache). Deleting the operator's unflushed work because
+   *  (api/workspaceCacheOwner · denyWorkspaceCache). Deleting the operator's unflushed work because
    *  their 8 h token ran out would be the worse failure of the two. Also tells the other tabs. */
   const denySession = useCallback(() => {
     denyLocally()

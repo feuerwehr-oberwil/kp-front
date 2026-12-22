@@ -3,17 +3,21 @@ import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDispatchTextAhead } from '../lib/dispatchText'
 import { prewarmPlans } from '../lib/pdfRaster'
-import { loadAudioPlayerSheet, loadReplayBar, loadReportPreflight, loadWhiteboard } from './lazySurfaces'
+import { loadAudioPlayerSheet, loadHelpOverlay, loadRecordSurfaces, loadReplayBar, loadReportPreflight, loadWhiteboard } from './lazySurfaces'
 import { useWarmUps } from './useWarmUps'
 
-vi.mock('./lazySurfaces', () => ({
-  loadWhiteboard: vi.fn(), loadReportPreflight: vi.fn(), loadReplayBar: vi.fn(), loadAudioPlayerSheet: vi.fn(),
-}))
+vi.mock('./lazySurfaces', () => {
+  const load = () => vi.fn(() => Promise.resolve())
+  return {
+    loadWhiteboard: load(), loadReportPreflight: load(), loadReplayBar: load(), loadAudioPlayerSheet: load(),
+    loadRecordSurfaces: load(), loadHelpOverlay: load(),
+  }
+})
 vi.mock('../lib/pdfRaster', () => ({ prewarmPlans: vi.fn() }))
 vi.mock('../lib/dispatchText', () => ({ useDispatchTextAhead: vi.fn() }))
 
 const plans = [{ id: 'p1', imageUrl: '/plans/p1.png' }]
-const loaders = [loadWhiteboard, loadReportPreflight, loadReplayBar, loadAudioPlayerSheet]
+const loaders = [loadWhiteboard, loadReportPreflight, loadReplayBar, loadAudioPlayerSheet, loadRecordSurfaces, loadHelpOverlay]
 const started = () => [...loaders, prewarmPlans].reduce((n, f) => n + vi.mocked(f).mock.calls.length, 0)
 
 // WebKit's shape: no requestIdleCallback, so whenIdle is a plain 600 ms timer
