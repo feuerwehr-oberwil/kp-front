@@ -15,6 +15,7 @@ import uuid
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 import pytest_asyncio
@@ -24,6 +25,7 @@ from sqlalchemy import select
 from app import credentials as creds
 from app import incident_archive as archive
 from app import storage as storage_mod
+from app.alarms import auto_archive_sweep
 from app.models import DeploymentConfig, Incident, IncidentArchiveDelivery, IncidentArchiveReport
 from app.schemas import AlarmIn, IncidentArchiveConfig, IncidentArchiveDestination, IncidentCreate, IncidentPatch
 from tests.ov_support import jpeg, login
@@ -303,6 +305,47 @@ async def test_a_late_upload_after_the_close_is_filed(client, editor, drive, ses
     assert (await _row(db_session, inc)).state == "pending"
     assert await archive.run_once(session_factory, transport=drive.transport) == "delivered"
     assert len(drive.files(f"{PHOTOS}/2026.07.15 Ölspur")) == 1
+
+
+@pytest.mark.parametrize("off", [{"enabled": False, "destinations": [DEST]}, None], ids=["off", "gone"])
+async def test_a_late_upload_while_the_ablage_is_off_is_filed_once_it_is_on_again(
+    client, editor, drive, session_factory, db_session, off
+):
+    inc = await _incident(client, editor)
+    unseen = await _incident(client, editor)
+    await _upload(client, inc)
+    await _close(client, inc)
+    assert await archive.run_once(session_factory, transport=drive.transport) == "delivered"
+    await _config(db_session, off)
+    await _upload(client, inc)
+    assert (await _row(db_session, inc)).state == "paused"
+    # …and an Einsatz the Ablage never saw gets no row while it is off
+    await _close(client, unseen)
+    assert await _row(db_session, unseen) is None
+    await _config(db_session, {"enabled": True, "destinations": [DEST]})
+    assert await archive.run_once(session_factory, transport=drive.transport) == "delivered"
+    assert len(drive.files(f"{PHOTOS}/2026.07.15 Ölspur")) == 2
+
+
+async def test_an_einsatz_the_stale_clock_closes_is_filed_with_its_late_photo(
+    client, editor, drive, session_factory, db_session
+):
+    """Closed and filed, reopened, one more photo, never closed again: the sweep closes it after
+    30 days, and that photo is owed like after a close by hand."""
+    inc = await _incident(client, editor)
+    await _upload(client, inc)
+    await _close(client, inc)
+    assert await archive.run_once(session_factory, transport=drive.transport) == "delivered"
+    assert (await client.patch(f"/api/incidents/{inc}", json={"is_archived": False})).status_code == 200
+    await _upload(client, inc)
+    assert (await _row(db_session, inc)).state == "delivered"  # filed at its next close
+    in_a_month = datetime.now(UTC) + timedelta(days=31)
+    with patch("app.alarms.datetime", wraps=datetime) as clock:
+        clock.now.return_value = in_a_month
+        assert await auto_archive_sweep(db_session) == 1
+    await db_session.commit()
+    assert await archive.run_once(session_factory, transport=drive.transport, now=lambda: in_a_month) == "delivered"
+    assert len(drive.files(f"{PHOTOS}/2026.07.15 Ölspur")) == 2
 
 
 async def test_two_einsaetze_never_share_a_folder(client, editor, drive, session_factory, db_session):
@@ -593,6 +636,21 @@ async def test_a_missing_base_folder_fails_and_retry_takes_it_back(
     r = await client.post("/api/admin/incident-archive/retry", json={"incidentId": inc})
     assert r.status_code == 200 and r.json() == {"retried": 1}
     assert await archive.run_once(session_factory, transport=drive.transport) == "delivered"
+
+
+async def test_a_photo_that_arrives_during_a_failing_pass_gets_its_own_try(client, editor, drive, db_session):
+    inc = await _incident(client, editor)
+    await _close(client, inc)
+    dest = IncidentArchiveDestination.model_validate(DEST)
+    for late, state in ((True, "pending"), (False, "failed")):
+        c = await archive.claim(db_session, {"sp"}, datetime.now(UTC))
+        await db_session.commit()
+        assert c is not None
+        if late:
+            await _upload(client, inc)
+        await archive.finish_error(db_session, c, archive.MissingFileError("weg"), dest, datetime.now(UTC))
+        await db_session.commit()
+        assert (await _row(db_session, inc)).state == state
 
 
 async def test_ablegen_files_an_einsatz_closed_before_the_switch(
