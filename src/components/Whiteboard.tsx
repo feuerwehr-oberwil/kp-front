@@ -56,7 +56,7 @@ import { markerTakesLineEnd, truppForLine, truppIdForAttachment, truppIsOut, tru
 import { DUP_PREFIX, duplicateAnno } from '../lib/duplicate'
 import { useHiddenTrails } from '../lib/useHiddenTrails'
 import { useNotePanelClosing } from '../lib/useNotePanelClosing'
-import { usePlacement } from '../lib/useTacticalSelection'
+import { usePlanTool } from './usePlanTool'
 import { useOnResume } from '../lib/useOnResume'
 import { endingWireFlags, personChange, wirePerson, type LineEnding } from '../lib/drawingEdit'
 import { noteTextRow } from '../lib/entityEdit'
@@ -619,11 +619,13 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // does not remount between documents), so a Linie armed on the Tafel would arrive still armed
   // on the selection-only Umrisse sheet — with no rail left to disarm it. Forcing the rest tool
   // there closes every create path at once (they all gate on `tool`) instead of gating each.
-  // …and what it will place next: the pending symbol / shape and the place-lock, the Karte's
-  // own placement state (lib/useTacticalSelection · usePlacement). Placing one at a time by
-  // default (drop to pan + select it after each), or holding the lock to keep placing several,
-  // is identical to the Lage map placement model.
-  const { tool: armedTool, setTool, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPlaceLock } = usePlacement<BoardTool>('pan')
+  // …and what it will place next (components/usePlanTool). Placing one at a time by default (drop
+  // to pan + select it after each), or holding the lock to keep placing several, is identical to
+  // the Lage map placement model.
+  const {
+    tool: armedTool, setTool, armTool, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPlaceLock,
+    paletteOpen, setPaletteOpen, truppPick, setTruppPick,
+  } = usePlanTool()
   /** measure node currently in the hand — its cumulative label (25px over the fingertip) steps
    *  aside and the fixed .measure-readout carries the number instead (mirrors MapView) */
   const [measDragNode, setMeasDragNode] = useState<number | null>(null)
@@ -642,7 +644,6 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const tool: BoardTool = selectOnly ? 'pan' : armedTool
   // a plan tool takes the taps: the toasts give way to the top lane meanwhile (lib/toastLane)
   usePlacementLane(tool !== 'pan' && !readOnlyProp)
-  const [paletteOpen, setPaletteOpen] = useState(false)
   const [selId, setSelIdRaw] = useState<string | null>(null)
   // the live vehicle whose read-only sheet is open (ENT.6) – one sheet at a time: selecting
   // anything closes it, and so does the stationary tap on empty paper (useBoardGestures, below)
@@ -696,14 +697,6 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   )
   // which Georeferenz twin has its source-backed editor open — the Karte's object, mirrored onto
   // this sheet. Its open panel gives the projection the source object's normal selection halo.
-  // a pending team placement awaiting a Trupp pick (x/y/floor of the tapped point)
-  const [truppPick, setTruppPick] = useState<{ x: number; y: number; floor: number } | null>(null)
-  /** Arm a tool, or put the armed one down (`'pan'`): what was ready goes with the old tool
-   *  (usePlacement), and so do the palette and «Welcher Trupp?», which belong to the tool that opened
-   *  them. Every way out of a tool takes this one – each used to clear its own part of the list. */
-  const armTool = useCallback((next: BoardTool) => {
-    setTool(next); setPaletteOpen(next === 'symbol'); setTruppPick(null)
-  }, [setTool])
   /** The rail and its keys. A second tap puts the tool down – except «Symbol», armed or not: it puts
    *  the picked symbol down and opens the palette afresh (the Lage's pick, GESTURES.14). */
   const pickTool = (id: BoardTool) => {
@@ -1496,7 +1489,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     if (!selectOnly && isPlanReadOnlyTool(tool)) return
     armTool('pan')
     if (selectOnly) { setDraft(null); setCircleDraft(null) }
-  }, [selectOnly, locked, tool, armTool, setDraft, setCircleDraft])
+  }, [selectOnly, locked, tool, armTool, setTruppPick, setDraft, setCircleDraft])
   // the armed tool's readout, the first tile of its dock (ToolDock · armed, lib/armedTool) – the
   // Lage's own (MapToolDocks); every dock but Messen's, whose results panel names the tool
   const armed = armedReadout(tool, appConfig.copy.planTools, { symbol: pending, label: pendingLabel, svg: pending ? sym.byName[pending] : undefined, shape: pendingShape })
