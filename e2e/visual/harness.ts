@@ -37,7 +37,7 @@ const BUILD_STAMP = `dev@${new Date(SHOT).toISOString()}`
 /** The app's two faces (src/fonts.css), as `document.fonts.load` wants them. */
 const FACES = ['400 16px Sora', '400 16px "Spline Sans Mono"']
 
-export type Surface = 'map' | 'plans' | 'atemschutz' | 'rapport'
+export type Surface = 'map' | 'plans' | 'atemschutz' | 'rapport' | 'mittel'
 
 /** A browser context that renders the same pixels every time. */
 export async function frozenContext(browser: Browser, baseURL: string, device: Device): Promise<BrowserContext> {

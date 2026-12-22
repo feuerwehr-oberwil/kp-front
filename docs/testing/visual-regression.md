@@ -5,7 +5,7 @@
 An error the app reports while a state is open (`e2e/guard.ts`) does fail it, since 2026-12-22
 **Audience:** anyone whose PR gets the «Visual differs» warning, and whoever accepts a new baseline
 
-Every PR shoots thirty-one frozen states of the app and compares them pixel by pixel with the baselines
+Every PR shoots thirty-four frozen states of the app and compares them pixel by pixel with the baselines
 committed in `e2e/visual/baseline/`. Unit tests and the e2e specs assert what someone thought to
 name; a screenshot catches the rest: a merged visual pass that a later merge silently undid (#231
 was lost from staging that way, 26.09.2026), a token that changed under a surface, a bar that
@@ -37,6 +37,9 @@ five hours in.
 | `karte-home-phone` | 390×844 | the same home on a phone |
 | `alarm-replay-phone` | 390×844 | a replay of the running Einsatz ten minutes past SHOT: the live Atemschutz alarm row «Jetzt · …» over the replay (the scrubber, timed by the server, is blanked) |
 | `alarm-karte-phone-landscape` | 844×390 | the Karte on a phone held sideways with an overdue Trupp: the compact alarm row, «Zum Trupp» on the title's line |
+| `geraete-suche-phone` | 390×844 | the search on Material for a tool: the hits «Auf den Fahrzeugen» with their small photo, from a canned list and an invented vehicle |
+| `geraet-ort-phone` | 390×844 | where a tool lies: the whole vehicle side with the compartment framed, below it the same photo enlarged with the arrow |
+| `geraet-ort-tablet` | 1180×820 | the same sheet on a tablet, the two pictures side by side |
 | `kiosk-tablet` | 1180×820 | the kiosk login (signed out) |
 | `login-phone` | 390×844 | the login roster on a phone, from a fixed roster: a long name that wraps, a role account without its repeated tag |
 | `login-pin-wrong-phone` | 390×844 | the PIN pad after one wrong PIN: the error and «PIN vergessen? Die Verwaltung setzt sie neu.» under the keys |
