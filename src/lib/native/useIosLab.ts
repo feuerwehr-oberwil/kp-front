@@ -10,7 +10,7 @@ export function useAlarmLog(onLast: (note: AlarmNote) => void): AlarmNote[] {
     const read = () => void iosLab.alarmLog().then(({ entries }) => {
       const recent = entries.slice(-3)
       setNotes(recent)
-      const last = recent.at(-1)
+      const last = recent[recent.length - 1]
       if (last) onLast(last)
     }, () => {})
     read()
