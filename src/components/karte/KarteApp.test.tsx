@@ -691,6 +691,20 @@ describe('KarteApp', () => {
     expect(only.querySelector('.ip-badge-exercise')?.textContent).toBe(appConfig.copy.exerciseBadge)
   })
 
+  // owner, 22.12.2026: the bar turns amber and nothing in it moves – on a wide bar the chip lies in
+  // the weather's room, a phone's stands after the running Einsatz
+  it.each([['wide', false], ['phone', true]] as const)('says «Offline» on a %s bar without moving the lamp', (_, phone) => {
+    type Meta = KarteAppProps['running'][number]
+    rec.phone = phone
+    mount({ running: [{ id: 'e1', title: 'Zimmerbrand Schloss', address: '', is_exercise: false } as unknown as Meta] })
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    try {
+      const chip = document.querySelector('.topbar [data-offline]')!
+      if (phone) expect(document.querySelector('[data-karte-running-chip]')!.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      else expect(chip.parentElement!.querySelector('[inert] .tb-weather-wrap')).toBeTruthy()
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
   // round 2b (owner's pick «Same chip says it», 13.11.2026): a live Einsatz's Atemschutz alarm is
   // said by the running chip itself, and a tap lands on the most urgent Trupp; an Übung's alarm
   // never changes the chip

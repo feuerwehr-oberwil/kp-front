@@ -568,6 +568,13 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}|${phoneWx}`
   const { measureRef, fits, tagged } = useTagPlacement({ mapRef, rootRef, view, objects, selId, objectsOn, covered, phone, catOff })
 
+  // offline: opens «Dieses Gerät» at its Offline part, and turns the bar amber (04-topbar · [data-offline])
+  const offlineChip = !online && (
+    <button type="button" className={cx('ip-offline-chip', s.offChip)} data-offline="" onClick={() => openDevice('offline')} title={C.offlineChipTitle} aria-label={C.offlineChipTitle}>
+      <Icon id="cloud-off" className={s.offCloud} />{!phone && C.offlineChip}
+    </button>
+  )
+
   return (
     <>
       <div data-karte="" ref={rootRef} className={cx('app mode-map', s.root, phone && s.phone, phone && 'phone-tools', onLibrary && s.onLibrary)}>
@@ -739,20 +746,21 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               aria-label={defuseAutofill(C.searchPlaceholder)}
             />
           )}
-          {/* offline: the chip stands where the weather was and opens «Dieses Gerät» at its Offline part */}
-          {!online ? (
-            <button type="button" className={cx('ip-offline-chip', s.offChip)} onClick={() => openDevice('offline')} title={C.offlineChipTitle} aria-label={C.offlineChipTitle}>
-              <Icon id="cloud-off" className={s.offCloud} />{!phone && C.offlineChip}
-            </button>
-          ) : !phone && (
-            // …held empty until it answers, and after a read that failed (the next one follows by
-            // itself): «Bereit für Alarme» and the running Einsatz stand after it
-            <WeatherBadge weather={liveWeather.data} camera={camera} />
-          )}
+          {/* the weather, its room held empty until it answers and after a read that failed (the next
+              one follows by itself): «Bereit für Alarme» and the running Einsatz stand after it.
+              Offline the chip lies in that same room, so they stay where they are */}
+          {!phone && (online ? <WeatherBadge weather={liveWeather.data} camera={camera} /> : (
+            <span className={s.offSlot}>
+              <span className={s.offRoom} inert><WeatherBadge weather={liveWeather.data} camera={camera} /></span>
+              {offlineChip}
+            </span>
+          ))}
           {/* «Bereit für Alarme» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
               while the alarm polls answer, red when they fail; a phone shows the lamp alone */}
           {(!phone || !onLibrary) && <AlarmReadyPill phone={phone} />}
           {(!phone || !onLibrary) && runningChip}
+          {/* a phone's stands after the running Einsatz, which gives it the room: the lamp keeps its place */}
+          {phone && offlineChip}
           {phone && !onLibrary && (
             <button type="button" className={cx('ip-switch-btn', s.searchBtn)} onClick={() => (searchOpen ? setSearchOpen(false) : openPhoneSearch())}
               aria-label={C.searchOpen} title={C.searchOpen} aria-expanded={searchOpen} data-karte-search-open="">

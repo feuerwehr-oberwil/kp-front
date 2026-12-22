@@ -59,11 +59,16 @@
 /* ↑ the tag's corner and no edge (29.09.2026): roundness is map furniture's, and the tone is the
    tint + ink, never an outline besides */
 .ip-offline-chip .ip-status-dot { width: 7px; height: 7px; }
-/* …in the Einsatz head «Offline» is no pill at all (M2, owner's pick A, 13.11.2026): a cloud and
-   the word in the quiet ink. Amber is the open count's alone; the class stays for what reads it
-   (e2e/visual/harness · settled). The Atemschutz board's line and the Karte keep the pill. */
-.ip-offline-chip.ip-sync-word { padding: 0; background: none; color: var(--ink-dim); }
-.ip-switch-btn .ip-sync-word svg { width: 14px; height: 14px; opacity: 1; }
+/* …in the Einsatz head «Offline» is no pill (M2, owner's pick A, 13.11.2026): a cloud and the word
+   UNDER the name, in ink on the amber bar (owner, 22.12.2026 – beside the name it pushed every
+   button 70px to the right). Out of the flow, in the room the name makes by moving up: the pill
+   keeps its width. A phone's pill has a second line already, and there it follows the clock
+   (15-mobile). The Atemschutz board's line and the Karte keep the pill. */
+.ip-offline-chip.ip-sync-word { padding: 0; gap: 3px; background: none; color: var(--ink); font: var(--fw-bold) var(--fs-micro)/13px var(--body); }
+.ip-switch-btn .ip-sync-word svg { width: 12px; height: 12px; opacity: 1; }
+.ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) { position: relative; }
+.ip-switch-btn:not(.ip-switch-two) .ip-sync-word { position: absolute; left: 12px; bottom: 4px; }
+.ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) :is(.ip-switch-title, .ip-switch-glyph) { transform: translateY(-7px); }
 /* sync-error variant of the chip — red-on-tint with the warn glyph, same slot/behaviour */
 .ip-error-chip { color: var(--red-strong); background: var(--red-16);
 }

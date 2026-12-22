@@ -511,6 +511,11 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 /* the bar's chip IS the switcher's offline pill (13-incident · .ip-offline-chip); here a button at
    tap size, with the bar's corner */
 .offChip.offChip { min-height: var(--tap); padding: 0 var(--sp-3); gap: var(--sp-2); border: none; border-radius: var(--r-sm); cursor: pointer; }
+/* …on a wide bar in the weather's room, whatever the last reading was (KarteApp) */
+.offSlot { display: grid; align-self: stretch; align-items: center; }
+.offSlot > * { grid-area: 1 / 1; }
+.offSlot > .offChip { justify-content: center; }
+.offRoom { visibility: hidden; }
 @media (hover: hover) { .offChip:hover { background: var(--amber-22); } }
 .offChip:active { background: var(--amber-22); background-image: linear-gradient(var(--press), var(--press)); }
 .offDot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }

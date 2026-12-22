@@ -42,6 +42,16 @@ const overdue = async (page: Page) => {
   await page.locator('.ml-row.t-alarm.sub2').first().waitFor()
 }
 
+/** The link is gone and nothing waits to be sent. Settled first, so no save is in flight. Every /api
+ *  request fails, the harness's canned answers too (perf/harness · isolateFromOutside): any answer
+ *  counts as reach (lib/connectivity). */
+const cutLink = async (page: Page) => {
+  await settled(page)
+  await page.route('**/api/**', (route) => route.abort('internetdisconnected'))
+  await page.context().setOffline(true)
+  await page.locator('.topbar [data-offline]').waitFor()
+}
+
 const STATES: State[] = [
   { name: 'lage-tablet', device: TABLET, surface: 'map', then: mapDrawn },
   { name: 'lage-tablet-night', device: TABLET, surface: 'map', theme: 'night', then: mapDrawn },
@@ -49,6 +59,8 @@ const STATES: State[] = [
   // the Gebäude sheet the fat incident annotates (Plan surface, Lage ↔ Plan parity)
   { name: 'plan-tablet', device: TABLET, surface: 'plans', then: async (page) => { await page.locator('.whiteboard').first().waitFor() } },
   { name: 'trupps-tablet', device: TABLET, surface: 'atemschutz' },
+  // the bar offline: amber, the word under the name, every button where it was (owner, 22.12.2026)
+  { name: 'trupps-offline-tablet', device: TABLET, surface: 'atemschutz', then: cutLink },
   { name: 'trupps-phone', device: PHONE, surface: 'atemschutz' },
   { name: 'verlauf-phone', device: PHONE, surface: 'map', then: async (page) => {
     // TopBar's Verlauf toggle — named «Verlauf – 6 Pendenzen offen» while Pendenzen are open, so found by its role
@@ -67,14 +79,9 @@ const STATES: State[] = [
     await page.locator('[data-sync="verursacher"]').scrollIntoViewIfNeeded()
   } },
   // the Einsatz menu while the link is gone and nothing waits to be sent: «Offline» in the head
-  // and the card (sweep 03.12.2026), never «✓ Synchronisiert». Settled first, so no save is in
-  // flight. Every /api request fails, the harness's canned answers too (perf/harness ·
-  // isolateFromOutside): any answer counts as reach (lib/connectivity).
+  // and the card (sweep 03.12.2026), never «✓ Synchronisiert»
   { name: 'einsatz-menu-offline-phone', device: PHONE, surface: 'atemschutz', then: async (page) => {
-    await settled(page)
-    await page.route('**/api/**', (route) => route.abort('internetdisconnected'))
-    await page.context().setOffline(true)
-    await page.locator('.ip-switch-btn .ip-sync-word').waitFor()
+    await cutLink(page)
     await page.locator('.ip-switch-btn').click()
     await page.locator('.ip-card-pill.ip-status-offline').waitFor()
   } },

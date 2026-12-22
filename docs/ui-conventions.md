@@ -585,7 +585,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     its column, and «Rückgängig» + ✕ stay beside it. The column has a floor of 10em (05.10.2026):
     only an action too wide to leave the sentence that much wraps under it, right-aligned. On
     the launcher the lane is the card's own column. There is no standing «Offline» row
-    (removed 05.10.2026 — the head's «● Offline» chip says it), and «Jetzt synchronisieren» is
+    (removed 05.10.2026 — the amber bar with «Offline» under the name says it), and «Jetzt synchronisieren» is
     never offered while the device is offline. While a MODAL bottom sheet is open on a phone the lane stands ON the sheet, one `--float-gap`
     above its top edge (`lib/toastLane` · `useToastLane` → `.toaster[data-lane]`); only a sheet
     that leaves no room for a pill above it sends the lane to the top of the screen, never over
@@ -1018,7 +1018,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     prefix («almost invisible»), with stripes strong enough to read at a glance, not as flat grey. Amber
     on the Einsatz card is the COUNT of open points alone; «Abgeschlossen» is the grey tag «Archiv»
     wears, «Nicht synchronisiert» a cloud and the word, «Offline» the cloud struck through
-    (`#cloud-off`, round 2b: a plain cloud reads «online»), «Abschliessen» a normal tile. The
+    (`#cloud-off`, round 2b: a plain cloud reads «online») on an amber bar (22.12.2026), «Abschliessen» a normal tile. The
     Einsatz head shows a state mark only for a problem (round 2b, owner's pick «Only show
     problems»): no ✓ while all is saved – that lives in the card's pill – and «Nicht
     synchronisiert» only after 10 s (a normal save is pending for ~3 s). Status words in a picker row
