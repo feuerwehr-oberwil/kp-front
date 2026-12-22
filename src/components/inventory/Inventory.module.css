@@ -1,21 +1,17 @@
-/* «Geräte»: the vehicle photos and what stands on them (VehiclePhoto), the hits and the sheet.
+/* «Geräte»: the vehicle photo and what stands on it (VehiclePhoto), the hits and the sheet.
    The mark is one yellow with a dark edge, day and night: it lies on a photo of a red vehicle,
    not on the app's own ground. */
-.pair, .mini { --mark: #ffd60a; --mark-edge: #141a24; background: var(--mark-edge); }
+.ground, .mini { --mark: #ffd60a; --mark-edge: #141a24; background: var(--mark-edge); }
 
-/* an upright photo gives way in its width: both pictures fit on a phone without scrolling */
-.photo { position: relative; overflow: hidden; width: min(100%, 35vh * var(--shape)); aspect-ratio: var(--shape); margin-inline: auto; }
-.photo img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; max-width: none; }
+/* an upright photo gives way in its width: the sheet fits a phone without scrolling */
+.photo { position: relative; overflow: hidden; width: min(100%, 50vh * var(--shape)); aspect-ratio: var(--shape); margin-inline: auto; }
+.photo img { width: 100%; height: 100%; display: block; }
 .photo svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-/* a shadow, not a border: a border would take its width from the picture and not from the drawing */
-.photo + .photo { box-shadow: 0 -3px 0 var(--mark); }
 .dim { fill: var(--mark-edge); fill-opacity: .45; }
-.beam { fill: var(--mark); fill-opacity: .16; }
 /* lines as wide on a small picture as on a large one */
 .edge, .line { fill: none; vector-effect: non-scaling-stroke; }
 .edge { stroke: var(--mark-edge); stroke-width: 5.5px; }
 .line { stroke: var(--mark); stroke-width: 3px; }
-.thin { stroke-width: 1.5px; }
 .arrow { fill: var(--mark); stroke: var(--mark-edge); stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
 
 .mini { display: grid; place-content: center; flex: none; width: 88px; height: 44px; overflow: hidden; border-radius: var(--r-xs); }
@@ -30,21 +26,12 @@
 .none:not(.mini) :global(.i) { width: 28px; height: 28px; }
 .none.mini { min-height: 0; padding: 0; background: repeating-linear-gradient(135deg, var(--ink-5) 0 6px, transparent 6px 12px); color: var(--ink-faint); }
 
-/* the photos run to the sheet's edge, so no lane is kept free for a scroll bar beside them
+/* the photo runs to the sheet's edge, so no lane is kept free for a scroll bar beside it
    (02-base.css keeps one on every other sheet) */
 .sheet :global(.ip-body) { padding-top: 0; scrollbar-gutter: auto; }
-.photos { flex: none; margin: 0 -24px var(--sp-2); }
-.toBeside { display: none; }
-/* everything but an upright phone has the width and not the height: side by side, both as tall as
-   each other (they give way in proportion to their shapes), and no taller than half the screen */
-@media (--not-phone), (--phone-landscape) {
-  .pair { display: flex; justify-content: center; }
-  .pair > .photo { flex: 0 1 calc(50vh * var(--shape)); width: auto; margin-inline: 0; }
-  .pair > .photo + .photo { box-shadow: -3px 0 0 var(--mark); }
-  .toBelow { display: none; }
-  .toBeside { display: inline; }
-  .toBeside .beam { fill-opacity: .08; }
-}
+.bleed { flex: none; margin: 0 -24px var(--sp-2); }
+/* a whole vehicle side fills the width of a tablet's sheet */
+@media (--not-phone) { .photo { width: min(100%, 60vh * var(--shape)); } }
 .where { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-3); font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink-dim); }
 .also { margin: 0; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 .vehicles { display: flex; flex-wrap: wrap; gap: var(--sp-2); }

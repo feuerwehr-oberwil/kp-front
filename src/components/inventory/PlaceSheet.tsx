@@ -7,15 +7,15 @@ import { Sheet } from '../../lib/overlays'
 import { Button } from '../Button'
 import { ListCard, ListRow } from '../ListRow'
 import { whereText, type PlaceTarget } from './placeText'
-import { CloseUp, SideView } from './VehiclePhoto'
+import { SideView } from './VehiclePhoto'
 import s from './Inventory.module.css'
 
 /** how many neighbours the sheet names before «und N weitere» */
 const NEIGHBOURS = 4
 
-/** Where a tool lies: the whole vehicle side with its compartment framed, below it the same photo
- *  enlarged with an arrow at the tool. Opened from a list row it has no tool yet – then the
- *  compartment's contents stand under the photo, and a tap on one looks for it. */
+/** Where a tool lies: the whole vehicle side with its compartment framed and an arrow at the tool.
+ *  Opened from a list row it has no tool yet – then the compartment's contents stand under the
+ *  photo, and a tap on one looks for it. */
 export default function PlaceSheet({ target, onPick, onRecord, onClose }: {
   target: PlaceTarget
   /** a tap on one of the compartment's tools */
@@ -37,12 +37,9 @@ export default function PlaceSheet({ target, onPick, onRecord, onClose }: {
         : undefined}>
       {name && <p className={s.where}><Icon id="truck" />{whereText(target)}</p>}
       {photo ? (
-        <div className={cx(s.photos, s.pair)}>
-          <SideView {...photo} alt={alt} />
-          <CloseUp {...photo} at={item?.at} alt={I.closeUpAlt} />
-        </div>
+        <div className={cx(s.bleed, s.ground)}><SideView {...photo} at={item?.at} alt={alt} /></div>
       ) : (
-        <div className={cx(s.none, s.photos)}><Icon id="photo" />{I.noPhoto}</div>
+        <div className={cx(s.none, s.bleed)}><Icon id="photo" />{I.noPhoto}</div>
       )}
       {name ? near.length > 0 && (
         <p className={s.also}>

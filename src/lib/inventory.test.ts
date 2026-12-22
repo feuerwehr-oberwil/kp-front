@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
-import { closeUp, findTools, loadInventory, resetInventory, useInventory, warmInventory, type Frame, type InventorySide, type VehicleInventory } from './inventory'
+import { closeUp, findTools, loadInventory, resetInventory, useInventory, warmInventory, type Frame, type VehicleInventory } from './inventory'
 import { apiGet } from './api'
 import { idbGet } from './idb'
 
@@ -38,31 +38,12 @@ describe('findTools', () => {
 })
 
 describe('closeUp', () => {
-  const frame = rw.places[1].frame!
-  it.each<[string, Pick<InventorySide, 'w' | 'h'>, Frame]>([
-    ['a shutter', side, frame],
-    ['a box along the whole roof', side, [0.02, 0.05, 0.96, 0.1]],
-    ['a locker on an upright photo', { w: 1000, h: 2000 }, [0.1, 0.05, 0.3, 0.9]],
-  ])('shows the whole compartment without a spot: %s', (_, of, box) => {
-    const [x, y, w, h] = closeUp(of, box, null, 4 / 3)
-    expect(x).toBeLessThanOrEqual(box[0])
-    expect(y).toBeLessThanOrEqual(box[1])
-    expect(x + w).toBeGreaterThanOrEqual(box[0] + box[2])
-    expect(y + h).toBeGreaterThanOrEqual(box[1] + box[3])
-    expect(Math.min(x, y)).toBeGreaterThanOrEqual(0)
-    expect(Math.max(x + w, y + h)).toBeLessThanOrEqual(1.0001)
-  })
-  it('goes closer around a spot, keeps the shape and never leaves the photo', () => {
-    const whole = closeUp(side, frame, null, 4 / 3)
-    for (const at of [[0.2, 0.5], [0, 0], [1, 1]] as [number, number][]) {
-      const [x, y, w, h] = closeUp(side, frame, at, 4 / 3)
-      expect(h).toBeLessThan(whole[3])
-      expect((w * side.w) / (h * side.h)).toBeCloseTo(4 / 3)
-      expect(Math.min(x, y)).toBeGreaterThanOrEqual(0)
-      expect(Math.max(x + w, y + h)).toBeLessThanOrEqual(1.0001)
-      expect(at[0]).toBeGreaterThanOrEqual(x - 1e-9)
-      expect(at[0]).toBeLessThanOrEqual(x + w + 1e-9)
-    }
+  it.each<[string, Frame, Frame]>([
+    ['a shutter at the photo’s edge', [0.1, 0.2, 0.2, 0.6], [0, 0.17, 0.66, 0.66]],
+    ['a box along the whole roof', [0.02, 0.05, 0.96, 0.1], [0, 0, 1, 1]],
+    ['a small locker', [0.5, 0.4, 0.1, 0.2], [0.44, 0.39, 0.22, 0.22]],
+  ])('shows the whole compartment and never leaves the photo: %s', (_, frame, part) => {
+    closeUp(frame).forEach((v, k) => expect(v).toBeCloseTo(part[k]))
   })
 })
 

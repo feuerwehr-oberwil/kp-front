@@ -404,7 +404,7 @@ export const adminCopy = {
       onThisPhoto: 'Auf diesem Foto',
       unframed: 'Noch ohne Rahmen',
       places: 'Fächer',
-      toolsHint: 'Ein Gerät wählen und auf dem Foto antippen: Dorthin zeigt der Pfeil. Ohne Punkt zeigt die Suche das ganze Fach.',
+      toolsHint: 'Ein Gerät wählen und auf dem Foto antippen: Dorthin zeigt der Pfeil. Ohne Punkt zeigt er auf das Fach.',
       toolSearch: 'Gerät suchen …',
       hintPick: 'Ein Fach in der Liste wählen.',
       hintFrame: '{name}: auf dem Foto einen Rahmen um das Fach ziehen.',

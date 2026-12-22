@@ -17,7 +17,6 @@ export const materialCopy: Localizable<Pick<Copy, 'inventory' | 'mittel' | 'chec
     noPhoto: 'Manca ancora una foto di questo vano',
     noPlace: 'Senza vano',
     photoAlt: '{vehicle}, {side}',
-    closeUpAlt: 'Parte ingrandita',
   },
   checklists: {
     railLabel: 'Checklist',

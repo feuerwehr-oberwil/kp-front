@@ -17,7 +17,6 @@ export const materialCopy = {
     noPhoto: 'Von diesem Fach fehlt noch ein Foto',
     noPlace: 'Ohne Fach',
     photoAlt: '{vehicle}, {side}',
-    closeUpAlt: 'Ausschnitt vergrössert',
   },
   // Mittel surface (MittelView) — manual material capture for Rapport / resupply
   mittel: {

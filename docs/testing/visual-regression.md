@@ -38,8 +38,8 @@ five hours in.
 | `alarm-replay-phone` | 390×844 | a replay of the running Einsatz ten minutes past SHOT: the live Atemschutz alarm row «Jetzt · …» over the replay (the scrubber, timed by the server, is blanked) |
 | `alarm-karte-phone-landscape` | 844×390 | the Karte on a phone held sideways with an overdue Trupp: the compact alarm row, «Zum Trupp» on the title's line |
 | `geraete-suche-phone` | 390×844 | the search on Material for a tool: the hits «Auf den Fahrzeugen» with their small photo, from a canned list and an invented vehicle |
-| `geraet-ort-phone` | 390×844 | where a tool lies: the whole vehicle side with the compartment framed, below it the same photo enlarged with the arrow |
-| `geraet-ort-tablet` | 1180×820 | the same sheet on a tablet, the two pictures side by side |
+| `geraet-ort-phone` | 390×844 | where a tool lies: the whole vehicle side with the compartment framed and the arrow at the tool |
+| `geraet-ort-tablet` | 1180×820 | the same sheet on a tablet, the photo as wide as the sheet |
 | `kiosk-tablet` | 1180×820 | the kiosk login (signed out) |
 | `login-phone` | 390×844 | the login roster on a phone, from a fixed roster: a long name that wraps, a role account without its repeated tag |
 | `login-pin-wrong-phone` | 390×844 | the PIN pad after one wrong PIN: the error and «PIN vergessen? Die Verwaltung setzt sie neu.» under the keys |

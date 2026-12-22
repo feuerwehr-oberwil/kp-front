@@ -25,7 +25,8 @@ import './vehiclePhotos.css'
 //
 // Every change is saved at once, with a way back (lib/useInventoryEditor).
 
-/** the longest edge a photo is stored with: a compartment enlarged on a phone still shows its boxes */
+/** the longest edge a photo is stored with: sharp across a tablet's sheet, and here where a
+ *  compartment is enlarged to tap its tools */
 const PHOTO_EDGE = 2560
 
 const DOORS = { read: fetchInventory, store: saveInventory, erase: deleteInventory }
@@ -269,7 +270,7 @@ function Board({ vehicle, side, placeAt, itemAt, onFrame, onSpot }: {
   const place = placeAt === null ? undefined : vehicle.places[placeAt]
   /** the picked compartment, while a tap on the photo is for one of its tools */
   const spotting = itemAt !== null && place?.frame && place.side === side.id ? { frame: place.frame, items: place.items } : null
-  const view: Frame = spotting ? closeUp(side, spotting.frame, null, w / h) : [0, 0, 1, 1]
+  const view: Frame = spotting ? closeUp(spotting.frame) : [0, 0, 1, 1]
   const unit = (w * view[2]) / 260
 
   const at = (e: PointerEvent<SVGSVGElement>): Spot => {

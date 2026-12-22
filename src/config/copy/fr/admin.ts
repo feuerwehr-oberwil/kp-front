@@ -344,7 +344,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       onThisPhoto: 'Sur cette photo',
       unframed: 'Encore sans cadre',
       places: 'Casiers',
-      toolsHint: 'Choisir un engin et le toucher sur la photo : la flèche pointe là. Sans point, la recherche montre tout le casier.',
+      toolsHint: 'Choisir un engin et le toucher sur la photo : la flèche pointe là. Sans point, elle montre le casier.',
       toolSearch: 'Chercher un engin …',
       hintPick: 'Choisir un casier dans la liste.',
       hintFrame: '{name} : tracer un cadre autour du casier sur la photo.',

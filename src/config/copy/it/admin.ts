@@ -344,7 +344,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       onThisPhoto: 'Su questa foto',
       unframed: 'Ancora senza cornice',
       places: 'Vani',
-      toolsHint: 'Scegliere un attrezzo e toccarlo sulla foto: la freccia punta lì. Senza punto la ricerca mostra tutto il vano.',
+      toolsHint: 'Scegliere un attrezzo e toccarlo sulla foto: la freccia punta lì. Senza punto indica il vano.',
       toolSearch: 'Cerca un attrezzo …',
       hintPick: 'Scegliere un vano nella lista.',
       hintFrame: '{name}: tracciare una cornice attorno al vano sulla foto.',

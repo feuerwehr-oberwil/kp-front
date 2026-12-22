@@ -2427,7 +2427,7 @@ tool. A station that has loaded nothing sees neither. It is set up on `/admin` �
    stored with at most 2560 px on the long edge, under an id of its own: a new picture of the same
    side never overwrites the old one, which stays stored until its vehicle is deleted.
 3. **A frame per compartment**, dragged on the photo. **A point per tool** where it helps: the
-   arrow needs one, and without it the search shows the whole compartment.
+   arrow points there, and without one at the edge of the compartment.
 
 ⚠️ The Excel stays the master for WHAT lies where – the app has no editor for it. Frames and points
 are the app's own; the next import carries them over by the names of compartment and tool, so a

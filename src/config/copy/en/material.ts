@@ -17,7 +17,6 @@ export const materialCopy: Localizable<Pick<Copy, 'inventory' | 'mittel' | 'chec
     noPhoto: 'No photo of this compartment yet',
     noPlace: 'No compartment',
     photoAlt: '{vehicle}, {side}',
-    closeUpAlt: 'Enlarged part',
   },
   mittel: {
     title: 'Material',

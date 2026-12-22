@@ -1,12 +1,12 @@
 """`vehicle-inventory/1` — what lies in which compartment of a vehicle, and where that is on a photo.
 
 The «Geräte» search answers «where is the …?» with a photo of the whole vehicle side: the
-compartment framed, below it the same photo enlarged with an arrow at the tool. The data travels
-like the checklists: one JSON document per vehicle as the reference dataset ``inventory:<vehicle>``,
-its photos as ``inventory:<vehicle>:<photo>`` (one per vehicle side), cached on every device
-(src/lib/inventory). A photo is stored once under an id of its own and never written over: a new
-picture of the same side gets a new id, so a list always shows the picture its frames were drawn
-on. Both are written on /admin › Fahrzeugfotos (src/admin/VehiclePhotosView).
+compartment framed and an arrow at the tool. The data travels like the checklists: one JSON
+document per vehicle as the reference dataset ``inventory:<vehicle>``, its photos as
+``inventory:<vehicle>:<photo>`` (one per vehicle side), cached on every device (src/lib/inventory).
+A photo is stored once under an id of its own and never written over: a new picture of the same
+side gets a new id, so a list always shows the picture its frames were drawn on. Both are written
+on /admin › Fahrzeugfotos (src/admin/VehiclePhotosView).
 
 Two halves, two owners:
 

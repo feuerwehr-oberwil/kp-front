@@ -1,71 +1,31 @@
-import type { ReactNode } from 'react'
-import { cx } from '../../lib/cx'
-import { closeUp, type PlacePhoto, type Spot } from '../../lib/inventory'
+import type { PlacePhoto, Spot } from '../../lib/inventory'
 import s from './Inventory.module.css'
 
-// The two pictures of «Geräte» (owner picks 22.12.2026), both cut from ONE photo of the whole
-// vehicle side: `SideView` says WHERE on the vehicle – the compartment framed, no arrow – and
-// `CloseUp` below it says WHAT to look for – the same photo enlarged, an arrow at the tool.
-// Everything is laid out in shares of the photo, so nothing is measured and a photo that is still
-// loading (or missing offline) leaves its frame standing on the dark ground.
+// The picture of «Geräte» (owner picks 22.12.2026: one photo of the whole vehicle side, with an
+// arrow at the tool). Everything is laid out in shares of the photo, so nothing is measured and a
+// photo that is still loading (or missing offline) leaves its frame standing on the dark ground.
 
-/** A picture in its own shape (width ÷ height), with a drawing over exactly the same box. */
-const Picture = ({ shape, children }: { shape: number; children: ReactNode }) => (
-  <div className={s.photo} style={{ ['--shape' as string]: shape }}>{children}</div>
-)
-
-/** The whole vehicle side with one compartment framed and the rest dimmed. Lines run from the frame
- *  to where the enlarged picture stands – below it, or beside it on a wide screen. */
-export function SideView({ url, side: { w, h }, frame, alt }: PlacePhoto & { alt: string }) {
+/** The whole vehicle side: the compartment framed, the rest dimmed, an arrow at the tool's spot. A
+ *  tool without one – or a compartment opened on its own – gets the arrow at the frame's edge: into
+ *  its middle it would point at whatever happens to lie there. */
+export function SideView({ url, side: { w, h }, frame, at, alt }: PlacePhoto & { at?: Spot | null; alt: string }) {
   const [x, y, fw, fh] = [frame[0] * w, frame[1] * h, frame[2] * w, frame[3] * h]
+  const unit = w / 800
+  const long = 76 * unit
+  // from above, or from below where the photo ends too soon
+  const up = (at ? at[1] * h : y) < long
+  const tip = at ? [at[0] * w, at[1] * h] : [x + fw / 2, up ? Math.min(y + fh, h - long) : y]
   return (
-    <Picture shape={w / h}>
+    <div className={s.photo} style={{ ['--shape' as string]: w / h }}>
       <img src={url} alt={alt} />
       <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
         <path className={s.dim} fillRule="evenodd" d={`M0 0H${w}V${h}H0ZM${x} ${y}h${fw}v${fh}h${-fw}Z`} />
-        <g className={s.toBelow}>
-          <path className={s.beam} d={`M${x} ${y + fh}h${fw}L${w} ${h}H0Z`} />
-          <path className={cx(s.line, s.thin)} d={`M${x} ${y + fh}L0 ${h}M${x + fw} ${y + fh}L${w} ${h}`} />
-        </g>
-        <g className={s.toBeside}>
-          <path className={s.beam} d={`M${x + fw} ${y}v${fh}L${w} ${h}V0Z`} />
-          <path className={cx(s.line, s.thin)} d={`M${x + fw} ${y}L${w} 0M${x + fw} ${y + fh}L${w} ${h}`} />
-        </g>
         <rect className={s.edge} x={x} y={y} width={fw} height={fh} />
         <rect className={s.line} x={x} y={y} width={fw} height={fh} />
+        <path className={s.arrow} d="M0 0 19 -30H7V-76H-7V-30H-19Z" transform={`translate(${tip[0]} ${tip[1]}) scale(${unit} ${up ? -unit : unit})`} />
       </svg>
-    </Picture>
+    </div>
   )
-}
-
-/** the width of the enlarged picture's drawing */
-const WIDE = 400
-
-/** The same photo, enlarged: around the tool with an arrow at it, or – without a spot – the whole
- *  compartment framed. */
-export function CloseUp({ url, side, frame, at, alt }: PlacePhoto & { at?: Spot | null; alt: string }) {
-  const [x, y, w, h] = closeUp(side, frame, at, 4 / 3)
-  const shape = (w * side.w) / (h * side.h)
-  const high = WIDE / shape
-  const place = (px: number, py: number): Spot => [((px - x) / w) * WIDE, ((py - y) / h) * high]
-  const [fx, fy] = place(frame[0], frame[1])
-  const box = { x: fx, y: fy, width: (frame[2] / w) * WIDE, height: (frame[3] / h) * high }
-  return (
-    <Picture shape={shape}>
-      <img src={url} alt={alt} style={{ width: `${100 / w}%`, height: `${100 / h}%`, left: `${(-x / w) * 100}%`, top: `${(-y / h) * 100}%` }} />
-      <svg viewBox={`0 0 ${WIDE} ${high}`} preserveAspectRatio="none" aria-hidden>
-        <rect className={s.edge} {...box} />
-        <rect className={s.line} {...box} />
-        {at && <Arrow tip={place(...at)} />}
-      </svg>
-    </Picture>
-  )
-}
-
-/** An arrow whose tip touches the tool: from above, or from below where the picture ends. */
-function Arrow({ tip: [x, y] }: { tip: Spot }) {
-  const up = y < 84
-  return <path className={s.arrow} d="M0 0 19 -30H7V-76H-7V-30H-19Z" transform={`translate(${x} ${y})${up ? ' scale(1 -1)' : ''}`} />
 }
 
 /** The row's picture: the vehicle small and dark, the compartment lit. */

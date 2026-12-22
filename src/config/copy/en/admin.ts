@@ -344,7 +344,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       onThisPhoto: 'On this photo',
       unframed: 'Not framed yet',
       places: 'Compartments',
-      toolsHint: 'Pick a tool and tap it on the photo: the arrow points there. Without a point the search shows the whole compartment.',
+      toolsHint: 'Pick a tool and tap it on the photo: the arrow points there. Without a point it shows the compartment.',
       toolSearch: 'Find a tool …',
       hintPick: 'Pick a compartment in the list.',
       hintFrame: '{name}: drag a frame around the compartment on the photo.',

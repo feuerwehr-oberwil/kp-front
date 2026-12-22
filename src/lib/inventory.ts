@@ -9,8 +9,8 @@ import { warmImages } from './warmImages'
 
 /**
  * «Geräte» — where a tool lies on which vehicle, answered with a photo (owner picks 22.12.2026):
- * the whole vehicle side with the compartment framed, below it the same photo enlarged with an
- * arrow at the tool. Found from the search on Material and from «Geräte» in the menu.
+ * the whole vehicle side with the compartment framed and an arrow at the tool. Found from the
+ * search on Material and from «Geräte» in the menu.
  *
  * One document per vehicle, distributed like the checklists: the reference dataset
  * `inventory:<vehicle>`, its photos as `inventory:<vehicle>:<photo>`; read through IndexedDB, the
@@ -155,22 +155,11 @@ export function findTools(list: readonly VehicleInventory[], raw: string): ToolH
   return hits.sort((a, b) => a.rank - b.rank)
 }
 
-// ── the enlarged photo ───────────────────────────────────────────────────────────
-
-/** The part of the photo the enlarged picture shows, in shares of the photo, for a picture of the
- *  given shape (width ÷ height). Without a spot the whole compartment; with one the surroundings of
- *  the tool, about half the compartment – large enough to recognise it, wide enough to find it.
- *  Never past the photo's edge: where the photo ends first, the part is longer or taller than the
- *  shape asked for, and a compartment is never cut off. */
-export function closeUp(side: Pick<InventorySide, 'w' | 'h'>, frame: Frame, at: Spot | null | undefined, shape: number): Frame {
-  const fw = frame[2] * side.w
-  const fh = frame[3] * side.h
-  const high = at
-    ? Math.max(0.55 * Math.max(fh, fw / shape), 0.22 * side.h)
-    : Math.max(fh, fw / shape) * 1.1
-  const [w, h] = [Math.min(high * shape, side.w), Math.min(high, side.h)]
-  const [cx, cy] = at ? [at[0] * side.w, at[1] * side.h] : [(frame[0] + frame[2] / 2) * side.w, (frame[1] + frame[3] / 2) * side.h]
-  const x = Math.min(Math.max(cx - w / 2, 0), side.w - w)
-  const y = Math.min(Math.max(cy - h / 2, 0), side.h - h)
-  return [x / side.w, y / side.h, w / side.w, h / side.h]
+/** A compartment enlarged, to tap its tools (admin/VehiclePhotosView): the part of the photo around
+ *  its frame with a little margin, in shares of the photo. As wide to its height as the photo
+ *  itself – so one share serves both – and never past the photo's edge. */
+export function closeUp([x, y, w, h]: Frame): Frame {
+  const size = Math.min(Math.max(w, h) * 1.1, 1)
+  const from = (start: number, length: number) => Math.min(Math.max(start + (length - size) / 2, 0), 1 - size)
+  return [from(x, w), from(y, h), size, size]
 }
