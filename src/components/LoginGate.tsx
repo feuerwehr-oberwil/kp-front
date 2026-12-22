@@ -6,12 +6,14 @@ import { Splash } from './Splash'
 const LoginScreen = lazy(() => import('./LoginScreen').then(({ LoginScreen }) => ({ default: LoginScreen })))
 
 /** Keep the boot splash visible while the session and its first screen load. */
-export function LoginGate({ children }: { children: ReactNode }) {
+export function LoginGate({ children, onRosterAnswered }: { children: ReactNode; onRosterAnswered: () => void }) {
   const { user, loading } = useAuth()
   return (
     <>
       <DemoRibbon />
-      <Suspense fallback={<Splash />}>{loading ? <Splash /> : user ? children : <LoginScreen />}</Suspense>
+      <Suspense fallback={<Splash />}>
+        {loading ? <Splash /> : user ? children : <LoginScreen onRosterAnswered={onRosterAnswered} />}
+      </Suspense>
     </>
   )
 }

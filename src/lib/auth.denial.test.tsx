@@ -19,7 +19,7 @@ vi.mock('./authMediaCache', () => ({ syncMediaCacheAuth }))
 const { denyWorkspaceCache, setWorkspaceCacheOwner } = vi.hoisted(() => ({
   denyWorkspaceCache: vi.fn(), setWorkspaceCacheOwner: vi.fn(),
 }))
-vi.mock('./api/workspaceSync', () => ({ denyWorkspaceCache, setWorkspaceCacheOwner }))
+vi.mock('./api/workspaceCacheOwner', () => ({ denyWorkspaceCache, setWorkspaceCacheOwner }))
 
 import { ApiError, SESSION_EXPIRED_EVENT, SESSION_RESTORED_EVENT } from './api'
 import { noteAnswered, noteUnreached } from './connectivity'

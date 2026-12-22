@@ -4,6 +4,7 @@ import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { initServiceWorker } from './lib/swUpdate'
 import { initInstallPrompt } from './lib/installPrompt'
+import { installStylesheetRetry } from './lib/lazyStyles'
 import { installGlobalErrorReporting } from './lib/reportError'
 // maplibre's stylesheet BEFORE app.css, as it was when App was a static import: app.css overrides
 // `.maplibregl-*` at equal specificity, and a lazy chunk's CSS would otherwise land after it.
@@ -39,6 +40,9 @@ installPressRelease()
 // Report uncaught errors (outside the render tree) to the server log so a field crash on a
 // solo operator's tablet isn't invisible. The ErrorBoundary reports render throws separately.
 installGlobalErrorReporting()
+
+// before the first lazy import: a view's stylesheet that did not load asks again by itself
+installStylesheetRetry()
 
 // Night ergonomics: resolve the colour scheme before first paint so the app never
 // flashes the wrong chrome. Default 'auto' tracks daylight (brigade region at boot,
@@ -119,6 +123,10 @@ const CaptureApp = lazy(() => import('./capture/CaptureApp'))
 // AuthProvider (mounted only once the session cookie exists — see LinkApp).
 const LinkApp = lazy(() => import('./link/LinkApp'))
 
+// Start the app chunk while the operator types the PIN. Loading it earlier delayed the roster
+// by about half a second on 22.12.2026.
+const warmBehindLogin = () => { whenIdle(warmApp) }
+
 // Nothing before createRoot may be unbounded. Anything still pending here is a LITERALLY blank
 // screen — `#root` is empty, so there is no splash, no error boundary and nothing to tap, and
 // killing the app just re-runs the same stall. Both awaits below therefore run inside
@@ -180,10 +188,6 @@ void (async () => {
     // budgeted like everything on the boot path: past the budget the app renders German
     // and the overlay applies when it lands (a reload picks it up fully).
     await withBudget(applyLocale(cfg.identity?.locale), BOOT_BUDGET_MS, undefined)
-    // The field app itself, on idle, on a device nobody is signed in to (a kiosk): its PIN pad is on
-    // screen first, and the chunk loads while the PIN is typed (performance F3 – loading it only
-    // after the PIN cost the cold start half a second; a signed-in device has warmed it already).
-    if (fieldRoute) whenIdle(warmApp)
     // Tiles cached by releases before 08.11.2026 move from Cache Storage into the worker's tile
     // store (public/sw-tile-store.js), asked on every launch until it is done – well after the boot.
     setTimeout(() => navigator.serviceWorker?.controller?.postMessage({ type: 'kp-tile-migrate' }), 10_000)
@@ -227,7 +231,7 @@ void (async () => {
           <AuthProvider>
             {isAdmin
               ? <Suspense fallback={<Splash />}><AdminApp /></Suspense>
-              : <LoginGate><App /></LoginGate>}
+              : <LoginGate onRosterAnswered={warmBehindLogin}><App /></LoginGate>}
           </AuthProvider>
         )}
       </ErrorBoundary>

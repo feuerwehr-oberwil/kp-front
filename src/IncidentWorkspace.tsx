@@ -97,6 +97,7 @@ import { liveTargets } from './lib/verlauf'
 import { claimBootNotifyTarget, handOverNotifyTarget } from './lib/notifyTarget'
 import { loudForeignAlarms } from './lib/foreignAlarm'
 import { TabLockBanner } from './components/TabLockBanner'
+import { LoadingStatus } from './components/ShellLoader'
 import { SurfaceBoundary } from './components/SurfaceBoundary'
 import { RemindersHost } from './lib/useReminders'
 import { deriveReminders } from './lib/reminders'
@@ -138,10 +139,7 @@ import { hasCrewRows, pinTakenBackAfterReview } from './lib/incidentAlerts'
 import { useWeather } from './lib/useWeather'
 import { einsatzRadarStore, useKarteWeather } from './workspace/useKarteWeather'
 import { useBootCover } from './lib/bootCover'
-import { ChecklistsView } from './components/ChecklistsView'
 import { AtemschutzView, type TruppOrder } from './components/AtemschutzView'
-import { AnwesenheitView } from './components/AnwesenheitView'
-import { MittelView } from './components/MittelView'
 import { usePersonnel } from './lib/usePersonnel'
 import { einsatzleiterToFile } from './lib/roleAssignment'
 import { assignedPersonIds, linkTrupps, personIdForName, rosterIdByName as rosterIdByNameOf, truppByPersonId, truppCrewSlots } from './lib/personnel'
@@ -173,7 +171,7 @@ import { autoNoteWPx } from './lib/notes'
 import { photoUrlKey, setDevicePositionSource, withPhotoUrls } from './lib/photoGeo'
 import { useSessionRole, useWorkspaceFlags, viewOnlyReason, workspaceFlags } from './workspace/access'
 import { useOfflinePrefetch } from './workspace/useOfflinePrefetch'
-import { ReplayBar, requestReportStep } from './workspace/lazySurfaces'
+import { AnwesenheitView, ChecklistsView, MittelView, ReplayBar, requestReportStep } from './workspace/lazySurfaces'
 import { useWarmUps } from './workspace/useWarmUps'
 import { useTafelPages } from './workspace/useTafelPages'
 import { calibratePlan } from './workspace/planCalibration'
@@ -3336,6 +3334,11 @@ function IncidentWorkspaceView({
      bar holds five tiles, so those two gave up theirs; they are the same components with the
      same props either way — a fork would have been two rosters to keep in step, and the one on
      the phone is the one that gets corrected during the Appell. */
+  /* …and lazy chunks (workspace/lazySurfaces), warmed on idle: the fallback is only for a switch in
+     the first seconds of a start */
+  const lazySurface = (node: ReactNode) => (
+    <Suspense fallback={<div className="workspace-loading"><LoadingStatus size="surface">{appConfig.copy.loading}</LoadingStatus></div>}>{node}</Suspense>
+  )
   const anwesenheitSurface = (
       <AnwesenheitView
         people={personnel}
@@ -3579,7 +3582,7 @@ function IncidentWorkspaceView({
         />
       )}
 
-      {mode === 'checklists' && guarded('checklists', (
+      {mode === 'checklists' && guarded('checklists', lazySurface(
         <ChecklistsView
           checklists={checklists}
           canTick={canTick}
@@ -3592,14 +3595,14 @@ function IncidentWorkspaceView({
           // «Zeichnen» arms the Karte's line tool, which a locked device disarms on arrival
           offersAction={(a) => a !== 'draw' || !tacticalLocked}
           scrollKey={incidentMeta.id}
-        />
+        />,
       ))}
 
       {mode === 'atemschutz' && guarded('atemschutz', atemschutzBoard)}
 
-      {mode === 'anwesenheit' && guarded('anwesenheit', anwesenheitSurface)}
+      {mode === 'anwesenheit' && guarded('anwesenheit', lazySurface(anwesenheitSurface))}
 
-      {mode === 'mittel' && guarded('mittel', mittelSurface)}
+      {mode === 'mittel' && guarded('mittel', lazySurface(mittelSurface))}
 
       {/* time-travel replay scrubber — read-only past view, owns the playhead + fold. A lazy chunk
           (workspace/lazySurfaces): its own fault line, so a chunk that fails to load never takes
