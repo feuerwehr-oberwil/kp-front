@@ -176,7 +176,7 @@ describe('WeatherBadge · before the reading', () => {
   it('holds its room without offering anything', () => {
     const camera = liveValue<MapCamera>({ bearing: 0, center: INCIDENT.center, zoom: 17 })
     render(<WeatherBadge weather={null} camera={camera} />)
-    expect(document.querySelector('.tb-weather.waiting')?.closest('[aria-hidden]')).not.toBeNull()
+    expect(document.querySelector('[aria-hidden] > .tb-weather.waiting')).not.toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
   })
 })

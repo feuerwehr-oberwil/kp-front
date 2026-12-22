@@ -2166,7 +2166,7 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
    − Ltg 2 +» fits one 390px phone line. */
 .lineTypedOn { display: inline-flex; align-items: center; min-height: var(--tap); border-radius: var(--r-sm);
   background: var(--sel); color: var(--on-sel); box-shadow: var(--sel-shadow); }
-.lineTypedOn :global(.step) { gap: 0; }
+.lineTypedOn :global(.step) { --step-gap: 0px; }
 .lineTypedOn :global(.step-btn) { border-color: transparent; background: transparent; color: inherit; }
 .lineTypedOn :global(.step-val) { min-width: 44px; color: inherit; font: var(--fw-bold) var(--fs-1)/var(--lh-1) var(--body); }
 .miniChips > .miniChipTaken { color: var(--ink-dim); outline: 1px dashed var(--ink-faint); outline-offset: -1px; }

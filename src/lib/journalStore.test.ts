@@ -76,8 +76,11 @@ describe('JournalStore — loaded', () => {
     } finally { store.dispose() }
   })
 
-  it('a device that holds the Verlauf already says so while the pull still hangs', async () => {
-    await idb.idbSet(`kp-journal-${INC}`, { rows: [{ seq: 1, row: row('held') }], latestSeq: 1, outbox: [] })
+  it.each([
+    ['rows the server sent', { rows: [{ seq: 1, row: row('held') }], latestSeq: 1, outbox: [] }],
+    ['only a row it has not delivered', { rows: [], latestSeq: 0, outbox: [row('mine')] }],
+  ])('a device that holds %s says so while the pull still hangs', async (_what, cached) => {
+    await idb.idbSet(`kp-journal-${INC}`, cached)
     apiGet.mockReturnValue(new Promise(() => {}))
     const store = new JournalStore(INC, false)
     try {

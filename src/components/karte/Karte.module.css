@@ -239,7 +239,8 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .skLines .skeleton { height: calc(var(--fs-2) * 1.4); }
 .skQuiet { height: calc(var(--fs-1) * 1.4); width: 60%; }
 .skLines .skeleton, .skQuiet { border-block: 3px solid transparent; background-clip: padding-box; }
-.skRow { display: block; width: 48%; }
+/* a length, not a share: the row's title box is as wide as what is in it, so a share of it is 0 */
+.skRow { display: block; width: 12em; }
 
 /* ── phone: the panel is the Ebenen sheet (R2, 17.10.2026) ──────────────────────────────────────
    KartePanel wears `.layers-card` on a phone, so the frame IS Ebenen's (15-mobile · flush with the

@@ -1447,7 +1447,7 @@ export function AtemschutzView({
           anybody who had not held them. Where the row runs out the bell gives it up last of the
           tiles — it is its honest state — and the hold-tooltip is the way of asking. The focus
           board keeps the square: its row belongs to the Einsatz name. */}
-      {!focusMode && headerWords && <span className="fold-long" data-holds={az.alarmWord}>{muted ? az.alarmMutedWord : audioBlocked ? az.alarmBlockedWord : az.alarmWord}</span>}
+      {!focusMode && headerWords && <span className="fold-long" data-holds={[az.alarmWord, az.alarmMutedWord, az.alarmBlockedWord].reduce((a, b) => (b.length > a.length ? b : a))}>{muted ? az.alarmMutedWord : audioBlocked ? az.alarmBlockedWord : az.alarmWord}</span>}
     </button>
   )
 

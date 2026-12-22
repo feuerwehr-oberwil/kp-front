@@ -265,7 +265,7 @@
 /* keyboard-free stepper (− value +), used for Geschoss + Anzahl. The clear ✕ keeps
    a FIXED slot (visibility toggles, with a gap before it) so the + button never
    shifts under the finger between taps and never sits where clear will appear. */
-.step { display: inline-flex; align-items: center; gap: 8px; }
+.step { --step-gap: var(--sp-2); display: inline-flex; align-items: center; gap: var(--step-gap); }
 .step-btn { width: 44px; height: 44px; flex: none; border-radius: var(--r-sm); border: 1px solid var(--border);
   background: var(--surface-2); color: var(--ink); font-size: var(--fs-4); font-weight: var(--fw-bold); line-height: 1; cursor: pointer;
   display: grid; place-items: center; padding: 0; }
@@ -293,9 +293,9 @@
 .step-val-btn:disabled { cursor: default; }
 /* over-stock flag: the value reads red (e.g. Mittel used past the available amount) */
 .step-val.step-over { color: var(--red-strong); }
-/* the field stands in the value's own room (`--held`, Stepper) and reaches over the 8px gaps beside
-   it: 52px in a 30px slot pushed the + out from under the finger */
-.step-input { width: calc(var(--held, 36px) + 2 * var(--sp-2)); margin-inline: calc(-1 * var(--sp-2)); box-sizing: border-box;
+/* the field stands in the value's own room (`--held`, Stepper) and reaches over the gaps beside it,
+   never over the ± buttons: 52px in a 30px slot pushed the + out from under the finger */
+.step-input { width: calc(var(--held, 36px) + 2 * var(--step-gap)); margin-inline: calc(-1 * var(--step-gap)); box-sizing: border-box;
   border: 1px solid var(--glass-edge); border-radius: var(--r-xs);
   background: var(--surface); padding: 4px; outline: none; }
 /* typed-value mode: the one field focus (--focus-*, 28.09.2026), not a solid blue edge */

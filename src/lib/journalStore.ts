@@ -852,7 +852,8 @@ export class JournalStore {
     const next: JournalView = {
       rowsKey, syncStatus: this.syncStatus, pendingCount: this.pendingCount, rejectedCount: this.rejectedCount,
       refusedCount: this.refusedCount, unsentIds, blobTimeline: this.blobEcho,
-      loaded: this.pulled || this.pullFailed || this.state.rows.length > 0,
+      loaded: this.pulled || this.pullFailed
+        || this.state.rows.length + this.state.outbox.length + (this.state.sent?.length ?? 0) > 0,
     }
     if (prev && (Object.keys(next) as (keyof JournalView)[]).every((k) => prev[k] === next[k])) return prev
     this.lastView = next

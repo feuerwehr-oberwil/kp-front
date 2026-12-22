@@ -10,6 +10,8 @@ import { appConfig } from '../config/appConfig'
 import { isValidPin, PinPad } from './PinPad'
 import { Button } from './Button'
 import { cx } from '../lib/cx'
+import { FIRST_READS_MAX_MS } from '../lib/firstReads'
+import { useLate } from '../lib/useLate'
 import { cacheRoster, readCachedRoster, unsentAccounts, unsentLines, type UnsentAccount } from '../lib/unsentAccounts'
 import s from './LoginScreen.module.css'
 
@@ -60,6 +62,7 @@ export function LoginScreen() {
   }, [attempt])
 
   const answered = !!(roster || rosterError)
+  const rosterLate = useLate(!answered, FIRST_READS_MAX_MS)
   const expected = unsent?.cached.length ? unsent.cached : null
   const step = (people: RosterEntry[] | null, error: RosterError | null) => (
     <>
@@ -94,8 +97,9 @@ export function LoginScreen() {
               </div>
             )}
 
-        {/* below the roster, so not before the roster's height is known */}
-        {!selected && (answered || expected) && <MicrosoftLogin error={msError} />}
+        {/* below the roster, so not before the roster's height is known – but a way in of its own, so
+            it does not wait for a roster that hangs */}
+        {!selected && (answered || expected || rosterLate) && <MicrosoftLogin error={msError} />}
       </div>
     </div>
   )

@@ -39,6 +39,7 @@ vi.mock(import('../lib/deploymentConfig'), async (importOriginal) => ({
 
 const { LoginScreen } = await import('./LoginScreen')
 const { apiGet, ApiError } = await import('../lib/api')
+const { FIRST_READS_MAX_MS } = await import('../lib/firstReads')
 
 const typePin = (digits: string) => {
   for (const d of digits) fireEvent.click(screen.getByRole('button', { name: d }))
@@ -172,13 +173,18 @@ describe('LoginScreen — while the roster is on its way', () => {
     expect(microsoft()).not.toBeNull() // under a held height it stands where it will stay
   })
 
-  it('without one, nothing is offered under the loading line', async () => {
+  it('without one, nothing is offered under the loading line – until the roster is late: Microsoft is a way in of its own', async () => {
     cfg.microsoft = true
     pending()
-    render(<LoginScreen />)
-    await act(async () => {})
-    expect(document.querySelector('.login-expected')).toBeNull()
-    expect(microsoft()).toBeNull()
+    vi.useFakeTimers()
+    try {
+      render(<LoginScreen />)
+      await act(async () => {})
+      expect(document.querySelector('.login-expected')).toBeNull()
+      expect(microsoft()).toBeNull()
+      act(() => { vi.advanceTimersByTime(FIRST_READS_MAX_MS) })
+      expect(microsoft()).not.toBeNull()
+    } finally { vi.useRealTimers() }
   })
 })
 

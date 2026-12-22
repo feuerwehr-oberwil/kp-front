@@ -744,8 +744,9 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             <button type="button" className={cx('ip-offline-chip', s.offChip)} onClick={() => openDevice('offline')} title={C.offlineChipTitle} aria-label={C.offlineChipTitle}>
               <Icon id="cloud-off" className={s.offCloud} />{!phone && C.offlineChip}
             </button>
-          ) : !phone && (liveWeather.data ? liveWeather.data.wind_dir_deg != null : !liveWeather.error) && (
-            // …held empty until it answers: «Bereit für Alarme» and the running Einsatz stand after it
+          ) : !phone && (
+            // …held empty until it answers, and after a read that failed (the next one follows by
+            // itself): «Bereit für Alarme» and the running Einsatz stand after it
             <WeatherBadge weather={liveWeather.data} camera={camera} />
           )}
           {/* «Bereit für Alarme» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
