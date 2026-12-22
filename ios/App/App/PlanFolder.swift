@@ -4,22 +4,6 @@ import CryptoKit
 import Network
 import UIKit
 import UniformTypeIdentifiers
-import WebKit
-
-class PlanBridgeController: CAPBridgeViewController {
-    override func capacitorDidLoad() {
-        bridge?.registerPluginInstance(PlanFolder())
-        bridge?.registerPluginInstance(AreaNetwork())
-        bridge?.registerPluginInstance(Feel())
-        #if DEBUG
-        bridge?.registerPluginInstance(IosLab())
-        #endif
-    }
-
-    override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
-        KpWebView(frame: frame, configuration: configuration)
-    }
-}
 
 @objc(PlanFolder)
 class PlanFolder: CAPPlugin, CAPBridgedPlugin {
@@ -51,19 +35,8 @@ class PlanFolder: CAPPlugin, CAPBridgedPlugin {
 
     @objc func root(_ call: CAPPluginCall) { call.resolve(["id": "documents"]) }
 
-    // Copy the current WebView session after the manifest request has renewed it, if needed.
-    @objc func prepare(_ call: CAPPluginCall) {
-        DispatchQueue.main.async {
-            guard let store = self.bridge?.webView?.configuration.websiteDataStore.httpCookieStore else {
-                call.reject("No WebView")
-                return
-            }
-            store.getAllCookies { cookies in
-                cookies.forEach { HTTPCookieStorage.shared.setCookie($0) }
-                call.resolve()
-            }
-        }
-    }
+    // The session needs no copy: transfer() and the proxy use the same cookie storage.
+    @objc func prepare(_ call: CAPPluginCall) { call.resolve() }
 
     @objc func show(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
@@ -130,7 +103,7 @@ class PlanFolder: CAPPlugin, CAPBridgedPlugin {
 
     @objc func transfer(_ call: CAPPluginCall) {
         guard let resource = call.getString("resource"), resource.hasPrefix("/api/reference/"),
-              let base = bridge?.config.serverURL, let url = URL(string: resource, relativeTo: base)?.absoluteURL else {
+              let base = KpProxy.shared.address, let url = URL(string: resource, relativeTo: base)?.absoluteURL else {
             call.reject("Invalid resource"); return
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)

@@ -1,66 +1,127 @@
-// The share sheet's «KP Labor»: copies what was shared into the app's inbox and says so. iOS does
-// not let an extension open its app, so the note asks for that.
+// The share sheet's «KP Front»: says where the shared things go, takes a line of text, and leaves
+// both in the app's box (ShareBox). iOS lets no share sheet open its app and this one has no login,
+// so the app sends them when it is next in front (web: components/SharedIn).
 import UIKit
 import UniformTypeIdentifiers
 
 @objc(ShareViewController)
-final class ShareViewController: UIViewController {
-    private let note = UILabel()
+final class ShareViewController: UIViewController, UITextViewDelegate {
+    private let what = UILabel(), place = UILabel(), hint = UILabel(), text = UITextView(), empty = UILabel()
+    private let save = UIButton(configuration: .filled())
+    private var files: [(data: Data, name: String)] = []
+    private var missing = 0
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        note.text = "Wird übernommen …"
-        note.font = .preferredFont(forTextStyle: .title3)
-        note.numberOfLines = 0
-        note.textAlignment = .center
-        let close = UIButton(configuration: .filled(), primaryAction: UIAction(title: "Fertig") { [weak self] _ in
-            self?.extensionContext?.completeRequest(returningItems: nil)
+        view.tintColor = UIColor(red: 0.91, green: 0.22, blue: 0.17, alpha: 1)
+
+        let cancel = UIButton(configuration: .plain(), primaryAction: UIAction(title: "Abbrechen") { [weak self] _ in
+            self?.extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
         })
-        let stack = UIStackView(arrangedSubviews: [note, close])
+        save.addAction(UIAction(title: "Sichern") { [weak self] _ in self?.keep() }, for: .primaryActionTriggered)
+        save.configuration?.title = "Sichern"
+        save.isEnabled = false
+        let title = UILabel()
+        title.text = "In den Verlauf"
+        title.font = .preferredFont(forTextStyle: .headline)
+        title.textAlignment = .center
+        let head = UIStackView(arrangedSubviews: [cancel, title, save])
+        head.alignment = .center
+        cancel.setContentHuggingPriority(.required, for: .horizontal)
+        save.setContentHuggingPriority(.required, for: .horizontal)
+
+        place.font = .preferredFont(forTextStyle: .title3)
+        place.text = ShareBox.incident ?? "Nächster geöffneter Einsatz"
+        what.font = .preferredFont(forTextStyle: .body)
+        what.textColor = .secondaryLabel
+        what.text = "Wird gelesen …"
+        text.font = .preferredFont(forTextStyle: .body)
+        text.backgroundColor = .secondarySystemBackground
+        text.layer.cornerRadius = 10
+        text.textContainerInset = UIEdgeInsets(top: 12, left: 10, bottom: 12, right: 10)
+        text.delegate = self
+        text.accessibilityLabel = "Text zum Eintrag"
+        empty.text = "Text zum Eintrag (freiwillig)"
+        empty.font = text.font
+        empty.textColor = .placeholderText
+        empty.isAccessibilityElement = false
+        hint.font = .preferredFont(forTextStyle: .footnote)
+        hint.textColor = .secondaryLabel
+        hint.text = "Wird gesendet, sobald du KP Front öffnest."
+        for label in [title, place, what, hint] { label.adjustsFontForContentSizeCategory = true; label.numberOfLines = 0 }
+
+        let stack = UIStackView(arrangedSubviews: [head, place, what, text, hint])
         stack.axis = .vertical
-        stack.spacing = 20
+        stack.spacing = 12
+        stack.setCustomSpacing(4, after: place)
         stack.translatesAutoresizingMaskIntoConstraints = false
+        empty.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
+        text.addSubview(empty)
         NSLayoutConstraint.activate([
-            stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
             stack.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
-            close.heightAnchor.constraint(greaterThanOrEqualToConstant: 50),
+            head.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            text.heightAnchor.constraint(equalToConstant: 120),
+            empty.topAnchor.constraint(equalTo: text.topAnchor, constant: 12),
+            empty.leadingAnchor.constraint(equalTo: text.leadingAnchor, constant: 15),
         ])
-        Task { await take() }
+        Task { await read() }
     }
 
-    @MainActor private func take() async {
+    func textViewDidChange(_ textView: UITextView) { settle() }
+
+    /// «Sichern» works once there is something to save.
+    private func settle() {
+        empty.isHidden = !text.text.isEmpty
+        save.isEnabled = !files.isEmpty || !text.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    @MainActor private func read() async {
         let items = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }
-        var saved = 0
+        var words: [String] = []
         for item in items {
-            if let (data, name) = await Self.read(item), (try? LabInbox.save(data, name: name)) != nil { saved += 1 }
-        }
-        note.text = saved == items.count && saved > 0
-            ? (saved == 1 ? "Übernommen. Öffne KP Labor." : "\(saved) Teile übernommen. Öffne KP Labor.")
-            : "\(saved) von \(items.count) übernommen."
-    }
-
-    /// Files (photos, PDFs) as they are; links and plain text as a text file.
-    private static func read(_ item: NSItemProvider) async -> (Data, String)? {
-        let file = item.registeredTypeIdentifiers.compactMap(UTType.init).first {
-            ($0.conforms(to: .image) || $0.conforms(to: .pdf) || $0.conforms(to: .audiovisualContent))
-        }
-        if let file {
-            let ending = file.preferredFilenameExtension ?? "dat"
-            let base = item.suggestedName ?? "Geteilt"
-            return await withCheckedContinuation { done in
-                _ = item.loadDataRepresentation(forTypeIdentifier: file.identifier) { data, _ in
-                    done.resume(returning: data.map { ($0, base.lowercased().hasSuffix(".\(ending)") ? base : "\(base).\(ending)") })
-                }
+            switch await Self.read(item) {
+            case .file(let data, let name): files.append((data, name))
+            case .words(let said): words.append(said)
+            case nil: missing += 1
             }
         }
-        for type in [UTType.url, .plainText] where item.hasItemConformingToTypeIdentifier(type.identifier) {
-            let value = try? await item.loadItem(forTypeIdentifier: type.identifier)
-            if let url = value as? URL { return (Data(url.absoluteString.utf8), "Link.txt") }
-            if let text = value as? String { return (Data(text.utf8), "Text.txt") }
+        if !words.isEmpty { text.text = (words + [text.text]).filter { !$0.isEmpty }.joined(separator: "\n") }
+        let count = files.count == 1 ? files[0].name : files.isEmpty ? "Text" : "\(files.count) Dateien"
+        what.text = missing == 0 ? count : "\(count) – \(missing) nicht lesbar"
+        settle()
+    }
+
+    private func keep() {
+        do {
+            try ShareBox.save(files, note: text.text.trimmingCharacters(in: .whitespacesAndNewlines))
+            extensionContext?.completeRequest(returningItems: nil)
+        } catch {
+            hint.text = "Nicht gesichert. Versuche es noch einmal."
+            hint.textColor = .systemRed
         }
-        return nil
+    }
+
+    private enum Part { case file(Data, String), words(String) }
+
+    /// Pictures, recordings and documents as they are; links and plain text as words.
+    private static func read(_ item: NSItemProvider) async -> Part? {
+        for type in [UTType.url, .plainText] where item.hasItemConformingToTypeIdentifier(type.identifier) && !item.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            let value = try? await item.loadItem(forTypeIdentifier: type.identifier)
+            if let url = value as? URL, !url.isFileURL { return .words(url.absoluteString) }
+            if let text = value as? String { return .words(text) }
+        }
+        guard let id = item.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .data) == true && $0 != UTType.fileURL.identifier }),
+              let type = UTType(id) else { return nil }
+        let ending = type.preferredFilenameExtension ?? "dat"
+        let base = item.suggestedName ?? "Geteilt"
+        return await withCheckedContinuation { done in
+            _ = item.loadDataRepresentation(forTypeIdentifier: id) { data, _ in
+                done.resume(returning: data.map { .file($0, base.lowercased().hasSuffix(".\(ending)") || base.contains(".") ? base : "\(base).\(ending)") })
+            }
+        }
     }
 }

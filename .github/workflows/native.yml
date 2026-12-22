@@ -7,7 +7,8 @@ on:
       - 'android/**'
       - 'capacitor.config.ts'
       - 'src/lib/native/**'
-      - 'scripts/native-app-domain.py'
+      - 'scripts/native-build.ts'
+      - 'src/native/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - '.github/workflows/native.yml'
@@ -44,7 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/node-deps
-      - run: pnpm exec vite build
+      - run: pnpm exec vite build --mode app
       - run: npx cap sync ios
       - run: >-
           xcodebuild -project ios/App/App.xcodeproj -scheme App

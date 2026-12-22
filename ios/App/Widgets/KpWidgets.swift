@@ -23,18 +23,20 @@ struct TruppLiveActivity: Widget {
                 .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
                 .activityBackgroundTint(Color(red: 0.07, green: 0.09, blue: 0.13).opacity(0.85))
                 .activitySystemActionForegroundColor(.white)
+                .widgetURL(TruppActivity.link(context.state.trupp))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { TruppName(state: context.state).padding(.leading, 4) }
                 DynamicIslandExpandedRegion(.trailing) { ContactClock(context: context, size: 40).padding(.trailing, 4) }
                 DynamicIslandExpandedRegion(.bottom) { Progress(context: context).padding(.horizontal, 4) }
             } compactLeading: {
-                Text(context.state.trupp).font(.system(size: 15, weight: .bold)).lineLimit(1)
+                Text(context.state.name).font(.system(size: 15, weight: .bold)).lineLimit(1)
             } compactTrailing: {
                 ContactClock(context: context, size: 15).frame(maxWidth: 52)
             } minimal: {
                 ContactClock(context: context, size: 12)
             }
+            .widgetURL(TruppActivity.link(context.state.trupp))
         }
     }
 }
@@ -67,7 +69,7 @@ private struct TruppName: View {
     let state: TruppActivity.ContentState
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Trupp \(state.trupp)").font(.system(size: 21, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(state.name).font(.system(size: 21, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             Text("Seit Kontakt").font(.system(size: 13)).foregroundStyle(.white.opacity(0.75))
         }
     }
@@ -150,7 +152,7 @@ private extension View {
 struct DoorControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "ch.kpfront.door.control") {
-            ControlWidgetButton(action: LabDoorIntent()) { Label("KP Front", systemImage: "flame.fill") }
+            ControlWidgetButton(action: DoorIntent()) { Label("KP Front", systemImage: "flame.fill") }
         }
         .displayName("KP Front öffnen")
     }

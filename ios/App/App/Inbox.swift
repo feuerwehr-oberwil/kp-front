@@ -1,0 +1,49 @@
+// What was shared into the app from Photos, WhatsApp, Mail … (web: lib/native/features · Inbox).
+import Capacitor
+import UniformTypeIdentifiers
+
+@objc(Inbox)
+class Inbox: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "Inbox"
+    let jsName = "Inbox"
+    let pluginMethods: [CAPPluginMethod] = ["list", "remove", "expect"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+    private let files = FileManager.default
+
+    override func load() {
+        // shared while the app slept: seen when it comes to the front
+        NotificationCenter.default.addObserver(self, selector: #selector(look), name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+    @objc private func look() { if !shares().isEmpty { notifyListeners("shared", data: [:]) } }
+
+    private func shares() -> [URL] {
+        guard let folder = ShareBox.folder else { return [] }
+        return ((try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? [])
+            .filter(\.hasDirectoryPath).sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    /// One item per share, oldest first.
+    @objc func list(_ call: CAPPluginCall) {
+        let items: [[String: Any]] = shares().map { share in
+            let inside = ((try? files.contentsOfDirectory(at: share, includingPropertiesForKeys: nil)) ?? []).sorted { $0.lastPathComponent < $1.lastPathComponent }
+            let parts: [[String: Any]] = inside.filter { $0.lastPathComponent != ShareBox.note }.map { file in
+                let name = file.lastPathComponent.split(separator: "_", maxSplits: 1).last.map(String.init) ?? file.lastPathComponent
+                return ["path": file.path, "name": name, "mime": UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"]
+            }
+            let id = share.lastPathComponent
+            return ["id": id, "at": Double(id.split(separator: "-").first ?? "0") ?? 0, "files": parts,
+                    "note": (try? String(contentsOf: share.appendingPathComponent(ShareBox.note), encoding: .utf8)) ?? ""]
+        }
+        call.resolve(["items": items])
+    }
+
+    @objc func remove(_ call: CAPPluginCall) {
+        let ids = call.getArray("ids", String.self) ?? []
+        for share in shares() where ids.contains(share.lastPathComponent) { try? files.removeItem(at: share) }
+        call.resolve()
+    }
+
+    @objc func expect(_ call: CAPPluginCall) {
+        ShareBox.incident = call.getString("incident")
+        call.resolve()
+    }
+}
