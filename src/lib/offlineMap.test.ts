@@ -119,10 +119,12 @@ it('an area the source does not cover says so, even when the plan PDF answered 4
   const mapRef = { current: { getMap: () => ({}) } as unknown as MapRef }
   vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
   const h = renderHook(() => useOfflinePrefetch({
-    incidentId: 'example', center: [7.55, 47.5], mapRef, layers: [base], planDocs: [sheet('modul1', '/plan.pdf')], packBinding: null,
+    incidentId: 'example', center: [7.55, 47.5], mapRef, layers: [base], planDocs: [{ ...sheet('modul1', '/plan.pdf'), code: 'M1', title: 'Übersicht' }], packBinding: null,
   }))
   await act(async () => { await h.result.current.downloadOffline() })
   expect(toast).toHaveBeenCalledWith(appConfig.copy.offline.dlNoCoverage, expect.anything())
+  // …and the readiness sheet learns that the server lacks the PDF (mock pick kpf-07 C)
+  expect(h.result.current.offlineProbeUrls.plans).toEqual([{ url: '/plan.pdf', name: 'M1 · Übersicht', gone: true }])
 })
 
 // #999 Sol r3 S2: the download and the check take the plans as the Einsatz opens them – a sheet
@@ -138,5 +140,8 @@ it('offline plans are the pinned sheets and the Gebäude pack, not the catalogue
     incidentId: 'example', center: [7.55, 47.5], mapRef: { current: null }, layers: [],
     planDocs: [sheet('modul2', pinned), sheet('tafel', '')], packBinding: pack,
   }))
-  expect(h.result.current.offlineProbeUrls.plans).toEqual([pinned, '/api/reference/plan%3Aold%3Amodul6?v=2'])
+  expect(h.result.current.offlineProbeUrls.plans).toEqual([
+    { url: pinned, name: 'modul2', gone: false },
+    { url: '/api/reference/plan%3Aold%3Amodul6?v=2', name: 'M6 · Gebäudepläne', gone: false },
+  ])
 })

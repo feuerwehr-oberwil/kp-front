@@ -5,7 +5,7 @@
 // what a draft becomes is components/usePlanDraft's, the Rotation's claim ring is useWbRotor's.
 // Lage ↔ Plan parity: docs/tactical-objects.md.
 
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type React from 'react'
 import type { BoardAnno, BoardPoint, BoardTool, NoteSize, ShapeKind, Trupp } from '../types'
@@ -125,6 +125,15 @@ export function usePlanCreate({
   // plan WITHOUT leaving the active draw/measure tool (the overlay otherwise swallows pointers)
   const inkPtrs = useRef<Map<number, { x: number; y: number }>>(new Map())
   const inkPinch = useRef<number | null>(null)
+  /** The capture layer's ref. When the layer goes away under a finger (a lock, a tool put down),
+   *  that press is over: its release lands elsewhere, and a finger left in the map would make the
+   *  next one the second of a pinch. */
+  const inkLayer = useCallback(() => () => {
+    inkPtrs.current.clear()
+    inkPinch.current = null
+    inkTapRef.current = null
+    rotPanPausedRef.current = false
+  }, [inkTapRef, rotPanPausedRef])
   const inkPinchPts = () => {
     const [a, b] = [...inkPtrs.current.values()]
     if (!a || !b) return null
@@ -497,5 +506,5 @@ export function usePlanCreate({
     }
   }
 
-  return { inkDown, inkMove, inkUp, placeTeamChip, doorGhost, clearDoorGhost: () => setDoorGhost(null) }
+  return { inkLayer, inkDown, inkMove, inkUp, placeTeamChip, doorGhost, clearDoorGhost: () => setDoorGhost(null) }
 }

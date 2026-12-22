@@ -689,6 +689,95 @@ describe('the Plan rail and its drafts', () => {
     expect(container.querySelector('.wb-ink')).toBeNull()
   })
 
+  // State audit 22.12.2026: a Notiz armed on the Plan stayed armed under the Wiedergabe. Its dock
+  // was gone, the capture layer was not: a tap wrote a Verlauf row for an object that does not
+  // exist and laid an undo step holding the RECORDED sheet – the next ↶ put that over the live one.
+  describe('a lock while something is in the hand', () => {
+    /** the board, re-rendered with the lock (`locked`) or only parked (`readOnly` alone) */
+    const lockable = () => {
+      const spies = { onChange: vi.fn(), log: vi.fn(), emit: vi.fn(), setHist: vi.fn(), onCheckpoint: vi.fn() }
+      const other: PlanDocument = { ...tafel, id: 'tafel2', title: 'Zweites Blatt' }
+      const board = (p: { locked?: boolean; readOnly?: boolean; annos?: BoardAnno[]; activeId?: string } = {}) => <Whiteboard
+        plans={[tafel, other]} activeId={p.activeId ?? 'tafel'} annos={p.annos ?? []} readOnly={p.locked || p.readOnly} locked={p.locked} slimTools={!p.locked}
+        building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+        sym={sym} onRecent={() => {}} hist={{}} focus={null} planScale={{ tafel: { mPerU: 100, refM: 10, ar: 1.414 } }} {...spies} />
+      const { container, rerender } = render(board())
+      return { container, ...spies, show: (p?: Parameters<typeof board>[0]) => rerender(board(p)) }
+    }
+
+    it.each(['Notiz', 'Linie', 'Fläche', 'Trupp'])('puts «%s» down, and it is not back after the lock', (tool) => {
+      const b = lockable()
+      fireEvent.click(screen.getByRole('button', { name: tool }))
+      expect(ink(b.container)).not.toBeNull()
+      b.show({ locked: true, annos: [line] }) // the Wiedergabe: another sheet than the live one
+      expect(ink(b.container)).toBeNull()
+      tapAt(b.container.querySelector('.wb-canvas')!, 200, 200)
+      for (const wrote of [b.onChange, b.log, b.emit, b.setHist, b.onCheckpoint]) expect(wrote).not.toHaveBeenCalled()
+      b.show()
+      expect(ink(b.container)).toBeNull()
+    })
+
+    it('drops an open drawing and says so – nobody is asked what could not be saved', () => {
+      const b = lockable()
+      drawAreaDraft(b.container)
+      b.show({ locked: true })
+      expect(ui.confirms).toHaveLength(0)
+      expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+      expect(b.onChange).not.toHaveBeenCalled()
+      expect(screen.queryByRole('button', { name: W.dragVertex })).toBeNull()
+    })
+
+    it('drops it too when the lock takes the sheet away in the same step', () => {
+      const b = lockable()
+      drawAreaDraft(b.container)
+      b.show({ locked: true, activeId: 'tafel2' }) // the Wiedergabe has no page for this photo yet
+      expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+      for (const wrote of [b.onChange, b.log, b.emit, b.setHist, b.onCheckpoint]) expect(wrote).not.toHaveBeenCalled()
+    })
+
+    it.each([[true, 'Speichern'], [false, 'Weiterzeichnen']] as const)('…and when it came while «noch offen» was asked (%s: %s)', async (picked, _label) => {
+      ui.hold = true
+      const b = lockable()
+      drawAreaDraft(b.container)
+      fireEvent.click(screen.getByRole('button', { name: 'Auswahl' }))
+      b.show({ locked: true })
+      await act(async () => { ui.release!(picked); await Promise.resolve() })
+      expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+      for (const wrote of [b.onChange, b.log, b.emit, b.setHist, b.onCheckpoint]) expect(wrote).not.toHaveBeenCalled()
+      expect(ink(b.container)).toBeNull()
+    })
+
+    it('a plan that is only parked takes no taps, and gives the drawing back', () => {
+      const b = lockable()
+      drawAreaDraft(b.container)
+      b.show({ readOnly: true }) // the phone's Verlauf sheet over the plan
+      expect(ink(b.container)).toBeNull()
+      b.show()
+      expect(ink(b.container)).not.toBeNull()
+      expect(screen.getAllByRole('button', { name: W.dragVertex })).toHaveLength(3)
+      expect(ui.confirms).toHaveLength(0)
+    })
+
+    it('forgets the finger that was on the sheet: the next one places again, it is not a pinch', () => {
+      const b = lockable()
+      fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+      fireEvent.pointerDown(ink(b.container)!, { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 200 })
+      b.show({ locked: true }) // its release lands on the sheet, not on the layer
+      b.show()
+      fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+      for (const type of ['pointerDown', 'pointerUp'] as const)
+        fireEvent[type](ink(b.container)!, { pointerId: 2, pointerType: 'touch', clientX: 300, clientY: 200 })
+      expect(b.onChange).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves Messen in the hand: it writes nothing', () => {
+      const b = lockable()
+      fireEvent.click(screen.getByRole('button', { name: 'Messen' }))
+      b.show({ locked: true })
+      expect(ink(b.container)).not.toBeNull()
+    })
+  })
+
   it('Escape is a leave like any other — it asks too', async () => {
     const { container, onChange } = renderPlan([])
     drawAreaDraft(container)

@@ -4,8 +4,8 @@
 // is (a child sheet suspends its parent rather than destroying it), is still the workspace's
 // state — see useSheets and the `*Parent` states there.
 
-import type { Dispatch, SetStateAction } from 'react'
-import { HelpOverlay } from '../components/HelpOverlay'
+import type { ComponentProps, Dispatch, SetStateAction } from 'react'
+import { HelpSheet } from './HelpSheet'
 import { InstallGuide } from '../components/InstallGuide'
 import { ShareIncidentSheet, OfflineReadiness, SettingsSheet, FeedbackSheet } from '../components/panels'
 import { isDemoMode } from '../lib/deploymentConfig'
@@ -33,7 +33,7 @@ export interface WorkspaceSheetsProps {
    *  its Offline part (M9, 13.11.2026: «Offline-Bereitschaft» is no sheet of its own any more) */
   offlineReadyOpen: boolean
   setOfflineReadyOpen: Dispatch<SetStateAction<boolean>>
-  offlineProbeUrls: { tiles: string[]; plans: string[]; references: string[] }
+  offlineProbeUrls: ComponentProps<typeof OfflineReadiness>['probeUrls']
   sym: ReturnType<typeof useSymbols>
   manualObject: { id: string; name: string; address?: string | null; plans: Record<string, string>; titles: Record<string, string>; datasets: Record<string, PlanDatasetRef> } | null
   liveWeather: ReturnType<typeof useWeather>
@@ -83,7 +83,7 @@ export function WorkspaceSheets({
 }: WorkspaceSheetsProps) {
   return (
     <>
-      {helpOpen && <HelpOverlay onClose={() => setHelpOpen(false)} />}
+      {helpOpen && <HelpSheet onClose={() => setHelpOpen(false)} />}
       {/* ONE sheet for every «Teilen» door — its own tabs are the chooser (03.09.). `archived`
           drops the Atemschutz tab, which dies with the Einsatz. */}
       {shareLink && (

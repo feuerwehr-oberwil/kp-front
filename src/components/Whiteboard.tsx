@@ -103,7 +103,7 @@ import { circleRadiusM, circleRadiusN, pathMetres, polyAreaM2, planFactsTone, sc
 import { splitAddress } from '../lib/karte/places'
 import { cx } from '../lib/cx'
 import { PlanFactsSheet, type PlanFact } from './PlanFactsSheet'
-import { slimTools, PLAN_READONLY_TOOLS } from '../lib/readOnlyTools'
+import { isPlanReadOnlyTool, slimTools, PLAN_READONLY_TOOLS } from '../lib/readOnlyTools'
 import { isSelectOnlySurface } from '../lib/useObjectPlans'
 import { useIsPhone } from '../lib/useIsPhone'
 import type { PlanScales } from '../lib/workspace'
@@ -214,6 +214,11 @@ interface Props {
   onReorient?: (next: BuildingDoc) => void
   /** viewers can pan/inspect but not mutate plan structure (floors, building) */
   readOnly?: boolean
+  /** the session may not write (viewer, a running Wiedergabe, another tab's lock, a closed
+   *  Einsatz). Narrower than `readOnly`, which also parks the plan for a moment (the phone's
+   *  Verlauf sheet, the Trupp form's Ziel): only a lock puts the armed tool down and drops an open
+   *  drawing, because only a lock would refuse to save it. */
+  locked?: boolean
   /** while read-only, still render the slim tool rail (Auswahl · Messen) — the tools that
    *  change nothing. Off for replay (its scrubber owns the bottom band) and for the phone's
    *  Verlauf sheet, where the plan is parked behind a full-width overlay. */
@@ -489,7 +494,7 @@ function withDragPatch(a: BoardAnno, p: Partial<BoardAnno> | undefined): BoardAn
 // timestamp updates each time they are moved. All annotation coordinates are
 // normalized 0..1 in plan-image space so they stick across zoom/pan.
 
-export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, railLabels, tafel, tafelPhotos, presentation, replay = false }: Props) {
+export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, locked = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, railLabels, tafel, tafelPhotos, presentation, replay = false }: Props) {
   // ⚠️ RIDERS: what lives on a sheet but is not drawn ON it — the Tafel's pages (kind `form`,
   // lib/boardForm) and any board object this build does not understand (lib/workspace ·
   // isPassengerAnno). Nothing positional may see them: every drawing path below reads `annos` —
@@ -1163,7 +1168,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const writeBoard: typeof onChangeAll = (next, ...opts) =>
     onChangeAll(opts[0]?.gesture === false ? next : carryDoors(annosAll, next, tileAR), ...opts)
   const boardDoc = useBoardDoc({
-    annos: annosAll, onChange: writeBoard, emit, activeId, selId, setSelId, editId, setEditId, historyRef, hist, setHist, onCheckpoint, onStepEnd, onRestore,
+    annos: annosAll, onChange: writeBoard, emit, activeId, selId, setSelId, editId, setEditId, historyRef, hist, setHist, onCheckpoint, onStepEnd, onRestore, locked,
   })
   const { pushPast, add, patch, patchCommit, remove: removeOne } = boardDoc
   /** set once the sheet's unmount wrote the drag it was holding (below). A release that still
@@ -1290,7 +1295,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // the board couldn't pan either. placeNode already handles 'shape'.
   // …but none on a photo page before its picture is there (`photoWaiting`): a tool armed by key or
   // on another sheet would place its mark on the placeholder
-  const creating = !photoWaiting && (tool === 'line' || tool === 'area' || tool === 'circle' || tool === 'text' || tool === 'symbol' || tool === 'shape' || tool === 'resource' || tool === 'scale' || tool === 'measure')
+  // …and on a sheet nobody may write (`readOnly`) only Messen, which writes nothing: a tool armed
+  // before the plan was locked or parked must not take the taps meant for looking
+  const creating = !photoWaiting && (tool === 'measure' || (!readOnly && (tool === 'line' || tool === 'area' || tool === 'circle' || tool === 'text' || tool === 'symbol' || tool === 'shape' || tool === 'resource' || tool === 'scale')))
   /** a two-point shape (Rotation) is armed: each of its two taps may claim a symbol, and it does
    *  so by dwelling — press, hold until the ring closes, let go (lib/shapes · SHAPE_TWO_POINT) */
   const rotPlacing = tool === 'shape' && !!pendingShape && SHAPE_TWO_POINT[pendingShape] && !readOnly
@@ -1452,7 +1459,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const planDraft = usePlanDraft({
     tool, setTool, annos, add, log, setSelId, onLineAttached, historyGroup,
     sW, sH, mapY, localY, stack, outlinePx: (f) => stackOutlinePx(f),
-    planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef: prevTool,
+    planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef: prevTool, locked,
     onContinue: () => setPaletteOpen(false),
   })
   const {
@@ -1463,10 +1470,17 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // Arriving on the selection-only sheet also DISARMS what was carried over: its dock went with
   // the rail, so a still-pending symbol would be an invisible armed state that fires on the next
   // document opened.
+  // A lock while a tool is armed (Wiedergabe, tab lock lost, Einsatz closed elsewhere) puts it down
+  // to what the locked rail still offers – the Karte's rule (IncidentWorkspace · disarmMapTool).
+  // Its dock is gone, so an armed Notiz stood unseen over a recorded sheet and wrote a Verlauf row
+  // for an object that never existed. The open drawing goes with it (usePlanDraft · releaseDraft).
   useEffect(() => {
-    if (!selectOnly) return
-    setTool('pan'); setPending(null); setPendingShape(null); setPaletteOpen(false); setDraft(null); setCircleDraft(null)
-  }, [selectOnly, setTool, setPending, setPendingShape, setDraft, setCircleDraft])
+    if (!selectOnly && !locked) return
+    if (locked) { setTruppPick(null); setEditId(null) }
+    if (!selectOnly && isPlanReadOnlyTool(tool)) return
+    setTool('pan'); setPending(null); setPendingShape(null); setPaletteOpen(false)
+    if (selectOnly) { setDraft(null); setCircleDraft(null) }
+  }, [selectOnly, locked, tool, setTool, setPending, setPendingShape, setDraft, setCircleDraft])
   /** Put a symbol / shape being placed down – its dock's ✕ and Escape (round 2, 27.10.2026) */
   const stopPlacing = () => { setPending(null); setPendingShape(null); setTool('pan') }
   // the armed tool's readout, the first tile of its dock (ToolDock · armed, lib/armedTool) – the
@@ -1634,7 +1648,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const { rotMagnet, clearRotMagnet, rotDown, rotMove, rotUp } = rotor
 
   // --- create-tool interactions (on the ink overlay) — components/usePlanCreate ---
-  const { inkDown, inkMove, inkUp, placeTeamChip, doorGhost, clearDoorGhost } = usePlanCreate({
+  const { inkLayer, inkDown, inkMove, inkUp, placeTeamChip, doorGhost, clearDoorGhost } = usePlanCreate({
     tool, setTool, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPaletteOpen, stack, drawings: storeyDrawings,
     toNorm, floorAt, localY, mapY, sW, sH, tileAR, scale, posRef, scaleRef, applyView, zoomTo, canvasRef, boardRef, inkTapRef: inkTap,
     planDraft, rotor, measure: planMeasure, rotPlacing, rotStart, setRotStart, rotN, noteDefaults, txtBase, setNotePanelId, setNotePlacedId,
@@ -3298,7 +3312,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
             {/* create-tool capture layer */}
             {creating && (
-              <div className="wb-ink" onPointerDown={inkDown} onPointerMove={inkMove} onPointerUp={inkUp} onPointerCancel={inkUp}
+              <div ref={inkLayer} className="wb-ink" onPointerDown={inkDown} onPointerMove={inkMove} onPointerUp={inkUp} onPointerCancel={inkUp}
                 onPointerLeave={(e) => { clearDoorGhost(); if (e.pointerType === 'mouse') showRing(null, 0, true) }} />
             )}
             {/* the Durchgang the next click places – on its Wand, turned along it (mouse only) */}

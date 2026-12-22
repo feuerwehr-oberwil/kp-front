@@ -11,14 +11,17 @@ import { createElement, lazy, useState, type ComponentType } from 'react'
  * instant as it was; offline they come out of the precache like every other chunk.
  * ⚠️ Nothing alarm-critical is lazy: the Atemschutz-Tafel, the alarm banner and the sync status
  * stay in the eager chunk — a surface that may be needed at 3am must never show a gap first. */
-export const loadWhiteboard = () => import('../components/Whiteboard')
-export const Whiteboard = lazy(() => loadWhiteboard().then((m) => ({ default: m.Whiteboard })))
-export const loadReportPreflight = () => import('../components/ReportPreflight')
-export const ReportPreflight = lazy(() => loadReportPreflight().then((m) => ({ default: m.ReportPreflight })))
+const whiteboard = warmView(() => import('../components/Whiteboard').then((m) => m.Whiteboard))
+export const loadWhiteboard = whiteboard.warm
+export const Whiteboard = whiteboard.View
+const reportModule = () => import('../components/ReportPreflight')
+const reportPreflight = warmView(() => reportModule().then((m) => m.ReportPreflight))
+export const loadReportPreflight = reportPreflight.warm
+export const ReportPreflight = reportPreflight.View
 /** «Open the Rapport ON this Mindestangabe» (ReportPreflight · requestReportStep), through the
  *  lazy module: the ask queues there until the sheet mounts, exactly as it did when static. */
 export const requestReportStep = (step: Parameters<typeof import('../components/ReportPreflight').requestReportStep>[0]) => {
-  void loadReportPreflight().then((m) => m.requestReportStep(step))
+  void reportModule().then((m) => m.requestReportStep(step))
 }
 
 /* Two views few Einsätze open (full sweep 04.12.2026, out of the App chunk's 5 % budget). Only
@@ -37,6 +40,55 @@ const audioPlayerSheet = warmView(() => import('../components/AudioPlayerSheet')
 export const loadAudioPlayerSheet = audioPlayerSheet.warm
 export const AudioPlayerSheet = audioPlayerSheet.View
 
+/* Not on the first screen either (22.12.2026, first paint): the help overlay with its text, the
+ * longest in the app, and the three record surfaces.
+ *   · HelpOverlay (+ config/copy/help) – its text is awaited here, so it never opens in German
+ *     on a French station and switches a moment later
+ *   · AnwesenheitView (+ the Zeitplan), MittelView, ChecklistsView – each a surface of its own */
+const helpOverlay = warmView(() => Promise.all([
+  import('../components/HelpOverlay'),
+  import('../config/copy/help').then((m) => m.loadHelpCopy()),
+]).then(([m]) => m.HelpOverlay))
+export const loadHelpOverlay = helpOverlay.warm
+export const HelpOverlay = helpOverlay.View
+const anwesenheitView = warmView(() => import('../components/AnwesenheitView').then((m) => m.AnwesenheitView))
+export const AnwesenheitView = anwesenheitView.View
+const mittelView = warmView(() => import('../components/MittelView').then((m) => m.MittelView))
+export const MittelView = mittelView.View
+const checklistsView = warmView(() => import('../components/ChecklistsView').then((m) => m.ChecklistsView))
+export const ChecklistsView = checklistsView.View
+/** the three record surfaces at once (useWarmUps, on idle) */
+export const loadRecordSurfaces = () => Promise.all([anwesenheitView.warm(), mittelView.warm(), checklistsView.warm()])
+
+/** What each lazy surface of the rail loads; Karte and Trupps are in the App chunk. */
+const SURFACE_LOADERS = {
+  plans: loadWhiteboard, checklists: checklistsView.warm, anwesenheit: anwesenheitView.warm,
+  mittel: mittelView.warm, rapport: loadReportPreflight,
+} satisfies Record<string, () => Promise<unknown>>
+
+/**
+ * Props for the button that opens a lazy view: its chunk is asked for when the pointer reaches the
+ * button or the keyboard focuses it, ahead of the tap (on a touch screen `pointerenter` is the
+ * finger landing). Usually a no-op – useWarmUps has it by then; it is for the first seconds after a
+ * start. A failed fetch is nobody's error here: the view asks again when it opens.
+ */
+export const prefetchOn = (load: () => Promise<unknown>) => {
+  const fetchIt = () => { load().catch(() => { /* the view asks again when it opens */ }) }
+  return { onPointerEnter: fetchIt, onFocus: fetchIt }
+}
+/** `prefetchOn` for a tile of the rail. */
+export const prefetchSurface = (mode: keyof typeof SURFACE_LOADERS) => prefetchOn(SURFACE_LOADERS[mode])
+
+/* React.lazy keeps a failed load for good: mounted again, it throws the same error without asking
+ * for the chunk. So a view whose chunk failed gets a new `lazy` – but only when somebody asks
+ * («Ansicht neu aufbauen»), or a device without a connection would ask in a loop. */
+const failed = new Set<() => void>()
+/** Let every view whose chunk failed load it again on its next mount (SurfaceBoundary · retry). */
+export function renewFailedViews() {
+  for (const renew of failed) renew()
+  failed.clear()
+}
+
 /**
  * A lazy view that must not flash: `React.lazy` alone suspends on its first render even when the
  * chunk is already in, and React then holds the fallback for ~300 ms (measured on React 19 in
@@ -48,7 +100,11 @@ export const AudioPlayerSheet = audioPlayerSheet.View
 function warmView<P extends object>(load: () => Promise<ComponentType<P>>) {
   let ready: ComponentType<P> | null = null
   const warm = () => load().then((c) => { ready = c; return c })
-  const Lazy = lazy(() => warm().then((c) => ({ default: c })))
+  const newLazy = () => lazy(() => warm().then((c) => ({ default: c }), (e: unknown) => {
+    failed.add(() => { Lazy = newLazy() })
+    throw e
+  }))
+  let Lazy = newLazy()
   function View(props: P) {
     const [Component] = useState<ComponentType<P>>(() => ready ?? Lazy)
     return createElement(Component, props)

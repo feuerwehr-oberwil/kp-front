@@ -351,6 +351,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     },
     removeInsideTitle: 'Team {name} is inside – report it out first?',
     removeInsideMsg: 'Removing takes the team out of monitoring and out of every alarm. What is usually meant: the team is out.',
+    wentInMeanwhile: '{name} has gone in in the meantime – nothing changed',
     actEnterFirst: 'Deploy',
     contactDone: 'Confirmed',
     pressureLockedLabelPlain: 'Entry pressure',
