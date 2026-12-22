@@ -44,9 +44,13 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   The tablet takes the offline Einsatz's edit lock. It checks the owner of each queue.
   Before sending, it records the chosen destination and removes the draft from the editable list.
   A lost reply leaves that destination in place across restarts.
+  Other tabs check the shared receipt before publishing. A late duplicate warning preserves the destination.
   «Beilage erneut senden» retries only that destination.
   The [server](API.md#offline-original) checks for an existing receipt before it reports a stale match.
-  A `stale_match` response restores the editable original and replaces the list of matches.
+  A `stale_match` response restores the editable original and replaces the list of matches, including after deletion of an Übung.
+  A file or PDF refusal restores editing when the server confirms `offline_not_filed` for both ids.
+  A timeout, proxy error or failed sign-in after a lost reply keeps the destination.
+  The device checks the file and JSON limits before it starts the first upload.
   Even with no remaining match, only the operator can publish a separate Einsatz.
   After the server confirms both ids, one IndexedDB transaction retires the receipt and unchanged queues.
   A failed read or a concurrent edit leaves the original on the device.

@@ -121,9 +121,13 @@ The files together and the finished ZIP must each fit within 100 MiB.
 | Response | Meaning |
 | --- | --- |
 | 201 | The server returns `source_id` and `incident_id`. An exact retry returns the same pair even after closure. |
-| 409 `stale_match` | The target no longer matches. Review the current `matches`, which can be empty. |
+| 409 `stale_match` | The target disappeared or no longer matches. Review the current `matches`, which can be empty. |
 | 409 `offline_attached` or `offline_published` | The source id already belongs to a different submission. `incident_id` identifies the Einsatz. |
 | 413, 415 or 422 | Check the size, file types and completeness of the original. |
+
+After a lost reply, keep the destination until the server confirms the original or returns a definitive refusal.
+Only `stale_match` or `offline_not_filed` with the same `source_id` and `incident_id` restores editing.
+The server checks for a concurrent receipt before it returns either refusal, including after a PDF failure.
 
 The ZIP holds `original.json`, numbered files under `dateien/` and `manifest.json`.
 The manifest pairs each file with its metadata, byte count and SHA-256 digest.

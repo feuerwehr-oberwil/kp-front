@@ -97,6 +97,39 @@ it('holds an offline Einsatz for a possible duplicate until the operator consent
   expect(fetch.mock.lastCall?.[0]).toBe(journal)
 })
 
+it('honours the decision pending in another tab when this tab reconnects', async () => {
+  const owner = 'second-tab'
+  const { inc, fetch } = await offlineEinsatz(owner)
+  const matches = [{ id: 'm1', title: 'Brand', started_at: inc.started_at }]
+  const receipt = { meta: inc, body: { id: inc.id, title: inc.title }, review: { matches } }
+  await idbSet('kp-front-create-' + owner, [receipt])
+  await flushCreates()
+  expect(fetch).not.toHaveBeenCalled()
+  expect(heldCreates()[0].matches).toEqual(matches)
+
+  // The other tab started filing the original after this tab showed the comparison.
+  await idbSet('kp-front-create-' + owner, [{ ...receipt, review: { matches, attachingTo: 'm1' } }])
+  expect(await publishSeparately(inc.id)).toBe('refused')
+  expect(heldCreates()[0].attachingTo).toBe('m1')
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('keeps a Beilage destination that another tab saved while the duplicate check was running', async () => {
+  const owner = 'late-hold'
+  const { inc, fetch } = await offlineEinsatz(owner)
+  const review = { matches: [{ id: 'm1', title: 'Brand', started_at: inc.started_at }], attachingTo: 'm1' }
+  fetch.mockImplementationOnce(async () => {
+    await idbSet('kp-front-create-' + owner, [{ meta: inc, body: { id: inc.id, title: inc.title }, review }])
+    return held('m2')
+  })
+  await flushCreates()
+  expect(heldCreates()[0].attachingTo).toBe('m1')
+  setCreateOwner(null)
+  setCreateOwner(owner)
+  expect(await localIncidentList()).toEqual([])
+  expect(heldCreates()[0].attachingTo).toBe('m1')
+})
+
 it('sends the original offline start when the operator left the alarm time empty', async () => {
   const { inc, fetch } = await offlineEinsatz('start-operator')
   await flushCreates()
