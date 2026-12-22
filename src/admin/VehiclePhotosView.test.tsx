@@ -104,6 +104,21 @@ it('stores a new picture of a side beside the old one, so that there is a way ba
   vi.unstubAllGlobals()
 })
 
+it('stays on the photo of the picked compartment when its new picture is taken back', async () => {
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 400, height: 200 }))
+  const two = { ...doc, sides: [...doc.sides, { id: 'rechts', label: 'Rechts', w: 2000, h: 1000 }], places: [{ ...doc.places[0], side: 'rechts', frame: [0.1, 0.2, 0.4, 0.6] }] }
+  apiGet.mockImplementation(async (p: string) => (p === '/api/reference' ? [{ id: 'inventory:rw', current_version: 1, updated_at: '2026-12-22T14:00:00Z' }] : two))
+  render(<VehiclePhotosView />)
+  fireEvent.click(await screen.findByText('Rechts'))
+  fireEvent.click(screen.getByText('Rolladen vorne'))
+  fireEvent.click(screen.getByRole('button', { name: 'Rechts', expanded: false }))
+  fireEvent.click(await screen.findByText(C.replacePhoto))
+  fireEvent.change(document.querySelector('.adm-vp-sides input[type="file"]')!, { target: { files: [new File(['x'], 'neu.jpg', { type: 'image/jpeg' })] } })
+  fireEvent.click(await screen.findByText(C.undo))
+  expect(screen.getByRole('img', { name: 'RW, Rechts' })).toBeTruthy()
+  vi.unstubAllGlobals()
+})
+
 it('asks before a vehicle is deleted, and takes its photos with it', async () => {
   render(<VehiclePhotosView />)
   await screen.findByText('Rolladen vorne')

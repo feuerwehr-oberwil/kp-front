@@ -109,8 +109,9 @@ function VehicleEditor({ vehicle, onChange, onRemove }: {
   /** the photo the next one replaces */
   const replaces = useRef<string | null>(null)
 
-  const side = vehicle.sides.find((s) => s.id === sideId) ?? vehicle.sides[0]
   const place = placeAt === null ? undefined : vehicle.places[placeAt]
+  // the photo at work can go («Rückgängig» after a replacement): then the one the picked compartment is on
+  const side = vehicle.sides.find((s) => s.id === sideId) ?? vehicle.sides.find((s) => s.id === place?.side) ?? vehicle.sides[0]
   const item = place && itemAt !== null ? place.items[itemAt] : undefined
   const setSpot = (at: Spot | null) => place && setPlace({ items: place.items.map((i, k) => (k === itemAt ? { ...i, at } : i)) })
   const setPlace = (patch: Partial<InventoryPlace>) => onChange((v) => ({ ...v, places: v.places.map((p, k) => (k === placeAt ? { ...p, ...patch } : p)) }))

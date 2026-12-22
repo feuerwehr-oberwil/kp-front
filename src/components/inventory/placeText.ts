@@ -12,7 +12,7 @@ export interface PlaceTarget {
   box?: string
 }
 
-/** «Pio · Rechts, Rolladen hinten, in: Behälter» */
+/** «RW · Rechts, Rolladen hinten, in: Behälter» */
 export function whereText({ vehicle, place, box }: Pick<PlaceTarget, 'vehicle' | 'place' | 'box'>): string {
   const where = place.label ? `${vehicle.label} · ${place.label}` : vehicle.label
   return box ? `${where}, ${fillTemplate(appConfig.copy.inventory.inBox, { box })}` : where

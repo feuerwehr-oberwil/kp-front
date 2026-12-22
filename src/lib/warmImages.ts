@@ -12,9 +12,9 @@ const started = new Set<string>()
 export async function warmImages(urls: readonly string[]): Promise<void> {
   if (typeof navigator === 'undefined' || typeof caches === 'undefined') return
   const worker = navigator.serviceWorker
-  if (!worker) return
-  if (!worker.controller) await new Promise((r) => { worker.addEventListener('controllerchange', r, { once: true }) })
+  if (!worker || !urls.length) return
   if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true) return
+  if (!worker.controller) await new Promise((r) => { worker.addEventListener('controllerchange', r, { once: true }) })
   for (const url of urls) {
     if (started.has(url)) continue
     if (!navigator.onLine) return
