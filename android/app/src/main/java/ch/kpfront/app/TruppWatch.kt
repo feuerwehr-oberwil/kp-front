@@ -14,6 +14,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -91,8 +92,7 @@ class TruppWatch : Plugin() {
     private fun askExact(call: PluginCall) {
         if (Build.VERSION.SDK_INT < 31 || mayRing(context) || !mayShow(context)) return allowed(call)
         val page = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
-        if (page.resolveActivity(context.packageManager) == null) return allowed(call)
-        startActivityForResult(call, page, "exactAsked")
+        try { startActivityForResult(call, page, "exactAsked") } catch (_: ActivityNotFoundException) { allowed(call) }
     }
     @ActivityCallback private fun exactAsked(call: PluginCall?, @Suppress("UNUSED_PARAMETER") result: ActivityResult) { call?.let(::allowed) }
 
