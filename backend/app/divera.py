@@ -253,6 +253,16 @@ async def _incident_is_confirmed(db: AsyncSession, incident_id) -> bool:
     return bool(inc and inc.editor_opened_at is not None)
 
 
+def _brings_news(row: DiveraEmergency, payload: DiveraWebhookPayload) -> bool:
+    """Whether a delivery of an alarm the pool already holds says anything the row does not."""
+    return bool(
+        (payload.ts_update and (row.ts_update or 0) < payload.ts_update)
+        or (payload.ts_update and row.raw_payload_json is None)
+        or (payload.number and not row.divera_number)
+        or (payload.ts_create and not row.ts_create)
+    )
+
+
 async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> DiveraEmergency | None:
     """Insert a new pool alarm or refresh an existing one if ts_update advanced.
 
@@ -288,11 +298,15 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
         # Only the transaction that atomically claimed this Divera id may auto-open or push.
         return await db.get(DiveraEmergency, inserted_id)
 
-    # ⚠️ Read without a lock, on purpose (Sol r5 S1): one poll refreshes many alarms in one
-    # transaction and holds an Einsatz once it records an «Alarm aktualisiert»; locking a free
-    # row here as well would deadlock with an attach (Einsatz, then row). The price: a hand-over
-    # that claims this row in the same instant can leave this refresh's update unoffered.
     existing = (await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == payload.id))).scalar_one()
+    if not _brings_news(existing, payload):
+        return None  # nearly every alarm of nearly every poll: no lock on a running Einsatz
+    # Now for writing: the Einsatz first, then its row, as an attach and a delete lock them. One
+    # alarm per transaction (`fetch_and_upsert`), so nothing else is held here. Whoever attached
+    # or released the row while this waited has committed: the refresh reads what they left.
+    if existing.taken_incident_id is not None:
+        await db.get(Incident, existing.taken_incident_id, with_for_update=True, populate_existing=True)
+    await db.refresh(existing, with_for_update=True)
     # A row a KP Rück hand-over inserted first (api/alarms · _claim_divera_alarm) has no Divera
     # number or birth time yet. Both are the alarm's facts, not its words: filled whatever the
     # Einsatz's state – the Rapport and the statistics export read the number (Sol r1 S1).
@@ -556,7 +570,12 @@ def check_response(response: httpx.Response) -> None:
 
 
 async def fetch_and_upsert(db: AsyncSession) -> int:
-    """Poll Divera /alarms once and upsert into the pool. Returns new-alarm count."""
+    """Poll Divera /alarms once and upsert into the pool. Returns new-alarm count.
+
+    Commits: each alarm is a transaction of its own. In one transaction for all, a tablet that
+    attached an alarm meanwhile could fail on the locks of the others, and one alarm that could
+    not be stored took every other one back with it. The first such error is raised at the END,
+    when the rest is in – the caller reports the poll as failed, as before."""
     if not credential("divera_access_key"):
         return 0
     url = f"{settings.divera_api_url}/alarms"
@@ -579,21 +598,40 @@ async def fetch_and_upsert(db: AsyncSession) -> int:
     responses = parse_responses_by_alarm(data)
     used = {sid for answers in responses.values() for sid in answers.values()}
     catalogue = await ensure_catalogue(used) if used else cached_catalogue()
+    await active_vocabulary()  # warm: opening an Einsatz reads it on a second connection
     new = 0
+    failed: Exception | None = None
     for alarm in parse_alarms_response(data)[: settings.divera_poll_max_alarms]:
-        em = await upsert_emergency(db, alarm)
-        if em is not None:
-            new += 1
-            inc = await maybe_auto_open(db, em)
-            await notify_new_alarm(
-                db,
-                tag=f"divera-{alarm.id}",
-                title=alarm.title,
-                address=alarm.address,
-                target=None if inc else "divera",
-            )
+        try:
+            new += await _take_in(db, alarm)
+            await db.commit()
+        except Exception as e:  # raised below, once the others are in
+            await db.rollback()
+            logger.exception("Divera alarm %s could not be taken in", alarm.id)
+            failed = failed or e
+        # another request may change the rows from here on, and the next alarm may meet them again
+        db.expire_all()
     await store_responses(db, responses, catalogue)
+    await db.commit()
+    if failed is not None:
+        raise failed
     return new
+
+
+async def _take_in(db: AsyncSession, alarm: DiveraWebhookPayload) -> bool:
+    """One alarm of a poll: into the pool, opened as an Einsatz and announced when it is new."""
+    em = await upsert_emergency(db, alarm)
+    if em is None:
+        return False
+    inc = await maybe_auto_open(db, em)
+    await notify_new_alarm(
+        db,
+        tag=f"divera-{alarm.id}",
+        title=alarm.title,
+        address=alarm.address,
+        target=None if inc else "divera",
+    )
+    return True
 
 
 async def person_by_ucr(db: AsyncSession) -> dict[str, str]:
