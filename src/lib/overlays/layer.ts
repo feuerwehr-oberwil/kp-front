@@ -50,6 +50,8 @@ type BackLayer = { close: () => void }
 const backStack: BackLayer[] = []
 let entryPushed = false
 let syncQueued = false
+/** waiting for the last layer to be gone (`whenNoLayer`) */
+const onGone: Array<() => void> = []
 
 const onEntry = () => !!(window.history.state as Record<string, unknown> | null)?.[ENTRY]
 
@@ -61,9 +63,20 @@ function syncEntry(): void {
     } else if (!backStack.length && entryPushed) {
       entryPushed = false
       // re-checked on landing: a layer that opened while the walk was under way needs an entry
-      if (onEntry()) walkBack(1, scheduleSync)
+      if (onEntry()) { walkBack(1, scheduleSync); return }
     }
+    if (!backStack.length) onGone.splice(0).forEach((f) => f())
   })
+}
+
+/**
+ * Run `f` once no layer is open and their entry is off the history – now, when that is so. For a
+ * surface with entries of its own (lib/historyTrail · useBackSteps): pushed over an open layer they
+ * would take its back press.
+ */
+export function whenNoLayer(f: () => void): void {
+  if (backStack.length || entryPushed) onGone.push(f)
+  else f()
 }
 
 function scheduleSync(): void {
@@ -95,6 +108,7 @@ export function resetBackLayers(): void {
   backStack.length = 0
   entryPushed = false
   syncQueued = false
+  onGone.length = 0
 }
 
 /**

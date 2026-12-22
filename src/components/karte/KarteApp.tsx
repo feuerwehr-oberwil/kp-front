@@ -102,7 +102,7 @@ import { useGeorefPlan, useKarteEbenen, useObjectCategories, useViewerLayers } f
 import { useObjectOutlines } from './useKarteOutlines'
 import { useKarteTools, type Tool } from './useKarteTools'
 import { useOnResume } from '../../lib/useOnResume'
-import { useKarteAddress, useKeepKarteView, useReturnToasts } from './useKarteSession'
+import { useKarteAddress, useKarteBack, useKeepKarteView, useReturnToasts } from './useKarteSession'
 import { useKarteMenu } from './useKarteMenu'
 import { routeEscape } from '../../lib/hotkeyRoute'
 import { useKarteSearch } from './useKarteSearch'
@@ -496,6 +496,10 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
    *  card nor pushed away */
   const panelShown = onMapSurface && !!panelSel && tool !== 'measure' && !(phone && (tool === 'erg' || tool === 'layers' || sheetShut || searchOpen))
   useFrameOnReturn(mapRef, { openDoc, sel, at: point, panelShown, phone })
+  useKarteBack({
+    sheet: openDoc ? !!panelSel && !(phone && sheetShut) : panelShown, plan: !!openDoc,
+    closeSheet: closePanel, closePlan: () => setSurface(null),
+  })
   // the tablet's left rail is always there (owner, 19.10.2026): Karte · Checkliste, then the plans
   const railShown = !phone
   const tabletTools = [
