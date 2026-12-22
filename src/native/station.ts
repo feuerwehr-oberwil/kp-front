@@ -25,6 +25,8 @@ export function stationAddress(text: string): string | null {
   try {
     const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`)
     const local = import.meta.env.MODE === 'app' && ['localhost', '127.0.0.1'].includes(url.hostname)
+    // a mail address, or «station.ch@elsewhere» in a link: not what it looks like
+    if (url.username || url.password) return null
     return (url.protocol === 'https:' || (local && url.protocol === 'http:')) && url.hostname.includes(local ? '' : '.') ? url.origin : null
   } catch { return null }
 }

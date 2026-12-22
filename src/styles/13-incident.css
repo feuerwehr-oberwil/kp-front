@@ -566,6 +566,8 @@
   margin-top: 4px; padding: 4px 8px 4px; }
 .ip-menu-ver { font: var(--fw-medium) var(--fs-micro) var(--mono, var(--body)); letter-spacing: .02em; color: var(--ink-faint);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* «Datenschutz» — the phone apps only (both stores ask for it) */
+.ip-menu-privacy { flex: none; padding: 12px 0; text-decoration: underline; text-underline-offset: 3px; }
 /* «Jetzt aktualisieren» — only while a build is actually waiting, so the foot is a build stamp
    the rest of the time. Quiet: the update is good news, not a demand. */
 .ip-menu-update { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: var(--tap);
