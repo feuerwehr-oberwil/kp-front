@@ -212,7 +212,8 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
   still hears it when it wakes; the Atemschutz and Wiedervorlage re-notifies keep their 120 s. The
   service worker requests vibration and persistence (`requireInteraction`) for every `newAlarm` push.
   Older payloads identify the intake by tag. Divera, FireHub and generic handovers use the same options.
-  The worker requests a badge while the app is out of view (`public/sw-notify.js`).
+  The worker requests a badge while the field app is out of view (`public/sw-notify.js`).
+  A dispatch tap focuses the field app or opens it if only a QR board, terminal, capture poster or admin page is open.
 - **Notification setup** is in «Einstellungen» › «Dieses Gerät» › «Alarm auf
   diesem Gerät», on home and inside an Einsatz (`src/lib/alarmReadiness.ts`, 3am sweep §1,
   23.10.2026): installed · Benachrichtigung · Alarm-Abo · Anmeldung, each red row with its one-tap

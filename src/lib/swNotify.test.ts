@@ -7,8 +7,12 @@ import { AUTH_LOCK } from './authLock'
 // «Neuer Einsatz» and none of its text (owner, 21.12.2026).
 
 type Handler = (event: Record<string, unknown>) => void
-type Page = { visibilityState: string; focus: () => Promise<void>; postMessage: (message: unknown) => void }
+type Page = { url: string; visibilityState: string; focus: () => Promise<void>; postMessage: (message: unknown) => void }
 const source = readFileSync(new URL('../../public/sw-notify.js', import.meta.url), 'utf8')
+
+function windowAt(path: string, visibilityState = 'visible') {
+  return { url: 'https://station.test' + path, visibilityState, focus: vi.fn(async () => {}), postMessage: vi.fn() }
+}
 
 function worker({ subscribed = true, offline = false, renewHangs = false, locks = false, lockHeld = false, loseFirstRefresh = false, windows = [] as Page[] } = {}) {
   const handlers = new Map<string, Handler>()
@@ -52,7 +56,7 @@ function worker({ subscribed = true, offline = false, renewHangs = false, locks 
   const tap = async () => {
     const shown = showNotification.mock.calls
     const waits: Promise<unknown>[] = []
-    handlers.get('notificationclick')!({ notification: { close: () => {}, data: shown[shown.length - 1]?.[1].data }, waitUntil: (p: Promise<unknown>) => { waits.push(p) } })
+    handlers.get('notificationclick')!({ notification: { close: () => {}, ...shown[shown.length - 1]?.[1] }, waitUntil: (p: Promise<unknown>) => { waits.push(p) } })
     await Promise.all(waits)
   }
   return { push, tap, fetchMock, order, showNotification, setAppBadge, openWindow }
@@ -74,7 +78,7 @@ describe('sw-notify · a dispatch says «Neuer Einsatz» and nothing else', () =
     // the whole call: one more field would be one more place for text
     expect(w.showNotification).toHaveBeenCalledExactlyOnceWith('Neuer Einsatz', {
       body: '', tag: data.tag, renotify: true, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
-      vibrate: [300, 100, 300, 100, 300], requireInteraction: true, data: { target: data.target },
+      vibrate: [300, 100, 300, 100, 300], requireInteraction: true, data: { target: data.target, newAlarm: true },
     })
     expect(w.setAppBadge).toHaveBeenCalledWith(1)
   })
@@ -90,7 +94,7 @@ describe('sw-notify · a dispatch says «Neuer Einsatz» and nothing else', () =
 
   // the notification no longer says what or where, so the tap is the only way to it
   it('still opens the alarm on a tap: a running app is told, a killed one boots onto it', async () => {
-    const page = { visibilityState: 'hidden', focus: vi.fn(async () => {}), postMessage: vi.fn() }
+    const page = windowAt('/', 'hidden')
     const running = worker({ windows: [page] })
     await running.push({ tag: 'divera-123', target: 'divera', newAlarm: true })
     await running.tap()
@@ -105,6 +109,41 @@ describe('sw-notify · a dispatch says «Neuer Einsatz» and nothing else', () =
 })
 
 describe('sw-notify · new incident', () => {
+  it('keeps the badge and sends the tap to the field app behind the QR board', async () => {
+    const board = windowAt('/l/trupps')
+    const field = windowAt('/karte?objekt=schule', 'hidden')
+    const w = worker({ windows: [board, field] })
+    await w.push({ tag: 'divera-123', target: 'divera' })
+    await w.tap()
+    expect(w.setAppBadge).toHaveBeenCalledWith(1)
+    expect(board.focus).not.toHaveBeenCalled()
+    expect(field.focus).toHaveBeenCalledOnce()
+    expect(field.postMessage).toHaveBeenCalledWith({ type: 'kp-notification-click', target: 'divera' })
+  })
+
+  it('opens the field app for an auto-opened Einsatz when only other station pages are open', async () => {
+    const windows = ['/l/trupps', '/terminal', '/admin', '/e/poster', '/api/media/plan'].map(path => windowAt(path))
+    const w = worker({ windows })
+    await w.push({ tag: 'alarm-kp-rueck-42', target: null })
+    await w.tap()
+    expect(w.openWindow).toHaveBeenCalledExactlyOnceWith('/')
+  })
+
+  it('keeps the badge off while the field app can show the dispatch', async () => {
+    const w = worker({ windows: [windowAt('/besuche/1')] })
+    await w.push({ tag: 'firehub-42', target: null })
+    expect(w.setAppBadge).not.toHaveBeenCalled()
+  })
+
+  it('keeps a local Atemschutz tap on the QR board', async () => {
+    const board = windowAt('/l/trupps')
+    const w = worker({ windows: [board] })
+    await w.push({ tag: 'atemschutz-t1', target: 'atemschutz:t1' })
+    await w.tap()
+    expect(board.focus).toHaveBeenCalledOnce()
+    expect(w.openWindow).not.toHaveBeenCalled()
+  })
+
   it.each([
     { tag: 'divera-123' }, { tag: 'alarm-kp-rueck-142' }, { tag: 'firehub-42' },
     { tag: 'other-123', newAlarm: true },
