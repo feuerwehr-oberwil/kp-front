@@ -745,10 +745,14 @@ tool script *args:
 # Copy the web assets and register the pinned plugins on both tablet platforms.
 native-sync:
     pnpm build
-    pnpm exec cap sync
+    pnpm exec cap sync android
+    pnpm ios:web
+    pnpm exec cap sync ios
 
-# Open the synced iPad project in Xcode (macOS).
-native-open-ios: native-sync
+# Open the iPhone and iPad project in Xcode (macOS).
+native-open-ios:
+    pnpm ios:web
+    pnpm exec cap sync ios
     pnpm exec cap open ios
 
 # Build a locally installable Android debug APK.

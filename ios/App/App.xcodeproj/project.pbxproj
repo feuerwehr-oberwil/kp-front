@@ -7,6 +7,18 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1AB026000000000000000310 /* ShareBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000201 /* ShareBox.swift */; };
+		1AB026000000000000000311 /* ShareBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000201 /* ShareBox.swift */; };
+		1AB026000000000000000320 /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000202 /* Inbox.swift */; };
+		1AB026000000000000000330 /* Door.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000203 /* Door.swift */; };
+		1AB026000000000000000331 /* Door.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000203 /* Door.swift */; };
+		1AB026000000000000000340 /* Capture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000204 /* Capture.swift */; };
+		1AB026000000000000000350 /* TruppWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000205 /* TruppWatch.swift */; };
+		1AB026000000000000000360 /* KpProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000206 /* KpProxy.swift */; };
+		1AB026000000000000000370 /* KpRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000207 /* KpRules.swift */; };
+		1AB026000000000000000380 /* KpStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000208 /* KpStore.swift */; };
+		1AB026000000000000000390 /* KpSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000209 /* KpSchemeHandler.swift */; };
+		1AB026000000000000000401 /* AppUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000402 /* AppUITests.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
@@ -19,22 +31,22 @@
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		B571A6832FE993A70072D4E8 /* PlanFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B571A6822FE993A50072D4E8 /* PlanFolder.swift */; };
 		1AB026000000000000000011 /* TruppActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000001 /* TruppActivity.swift */; };
-		1AB026000000000000000012 /* IosLab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000002 /* IosLab.swift */; };
 		1AB026000000000000000013 /* TruppActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000001 /* TruppActivity.swift */; };
 		1AB026000000000000000014 /* KpWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000003 /* KpWidgets.swift */; };
 		1AB026000000000000000015 /* KpWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000005 /* KpWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1AB026000000000000000109 /* AppFeel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000101 /* AppFeel.swift */; };
-		1AB026000000000000000110 /* IosLabCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000102 /* IosLabCapture.swift */; };
-		1AB026000000000000000111 /* IosLabSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000103 /* IosLabSystem.swift */; };
-		1AB026000000000000000112 /* LabInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000104 /* LabInbox.swift */; };
-		1AB026000000000000000113 /* LabDoor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000105 /* LabDoor.swift */; };
-		1AB026000000000000000114 /* LabDoor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000105 /* LabDoor.swift */; };
 		1AB026000000000000000115 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000106 /* ShareViewController.swift */; };
-		1AB026000000000000000116 /* LabInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000104 /* LabInbox.swift */; };
 		1AB026000000000000000128 /* KpShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000127 /* KpShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		1AB026000000000000000404 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 504EC3031FED79650016851F;
+			remoteInfo = App;
+		};
 		1AB026000000000000000034 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
@@ -67,6 +79,17 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		1AB026000000000000000201 /* ShareBox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareBox.swift; sourceTree = "<group>"; };
+		1AB026000000000000000202 /* Inbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Inbox.swift; sourceTree = "<group>"; };
+		1AB026000000000000000203 /* Door.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Door.swift; sourceTree = "<group>"; };
+		1AB026000000000000000204 /* Capture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Capture.swift; sourceTree = "<group>"; };
+		1AB026000000000000000205 /* TruppWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TruppWatch.swift; sourceTree = "<group>"; };
+		1AB026000000000000000206 /* KpProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KpProxy.swift; sourceTree = "<group>"; };
+		1AB026000000000000000207 /* KpRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KpRules.swift; sourceTree = "<group>"; };
+		1AB026000000000000000208 /* KpStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KpStore.swift; sourceTree = "<group>"; };
+		1AB026000000000000000209 /* KpSchemeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KpSchemeHandler.swift; sourceTree = "<group>"; };
+		1AB026000000000000000402 /* AppUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUITests.swift; sourceTree = "<group>"; };
+		1AB026000000000000000403 /* AppUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -81,15 +104,10 @@
 		B571A6822FE993A50072D4E8 /* PlanFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanFolder.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		1AB026000000000000000001 /* TruppActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TruppActivity.swift; sourceTree = "<group>"; };
-		1AB026000000000000000002 /* IosLab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosLab.swift; sourceTree = "<group>"; };
 		1AB026000000000000000003 /* KpWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KpWidgets.swift; sourceTree = "<group>"; };
 		1AB026000000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		1AB026000000000000000005 /* KpWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KpWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		1AB026000000000000000101 /* AppFeel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppFeel.swift; sourceTree = "<group>"; };
-		1AB026000000000000000102 /* IosLabCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosLabCapture.swift; sourceTree = "<group>"; };
-		1AB026000000000000000103 /* IosLabSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosLabSystem.swift; sourceTree = "<group>"; };
-		1AB026000000000000000104 /* LabInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabInbox.swift; sourceTree = "<group>"; };
-		1AB026000000000000000105 /* LabDoor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabDoor.swift; sourceTree = "<group>"; };
 		1AB026000000000000000106 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		1AB026000000000000000107 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		1AB026000000000000000108 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -122,6 +140,25 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		1AB026000000000000000405 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				1AB026000000000000000402 /* AppUITests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		1AB026000000000000000220 /* Station */ = {
+			isa = PBXGroup;
+			children = (
+				1AB026000000000000000206 /* KpProxy.swift */,
+				1AB026000000000000000207 /* KpRules.swift */,
+				1AB026000000000000000208 /* KpStore.swift */,
+				1AB026000000000000000209 /* KpSchemeHandler.swift */,
+			);
+			path = Station;
+			sourceTree = "<group>";
+		};
 		504EC2FB1FED79650016851F = {
 			isa = PBXGroup;
 			children = (
@@ -129,6 +166,7 @@
 				504EC3061FED79650016851F /* App */,
 				1AB026000000000000000031 /* Widgets */,
 				1AB026000000000000000120 /* Share */,
+				1AB026000000000000000405 /* UITests */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -139,6 +177,7 @@
 				504EC3041FED79650016851F /* App.app */,
 				1AB026000000000000000005 /* KpWidgets.appex */,
 				1AB026000000000000000127 /* KpShare.appex */,
+				1AB026000000000000000403 /* AppUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -148,12 +187,13 @@
 			children = (
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				B571A6822FE993A50072D4E8 /* PlanFolder.swift */,
-				1AB026000000000000000002 /* IosLab.swift */,
+				1AB026000000000000000201 /* ShareBox.swift */,
+				1AB026000000000000000202 /* Inbox.swift */,
+				1AB026000000000000000203 /* Door.swift */,
+				1AB026000000000000000204 /* Capture.swift */,
+				1AB026000000000000000205 /* TruppWatch.swift */,
+				1AB026000000000000000220 /* Station */,
 				1AB026000000000000000101 /* AppFeel.swift */,
-				1AB026000000000000000102 /* IosLabCapture.swift */,
-				1AB026000000000000000103 /* IosLabSystem.swift */,
-				1AB026000000000000000104 /* LabInbox.swift */,
-				1AB026000000000000000105 /* LabDoor.swift */,
 				1AB026000000000000000107 /* App.entitlements */,
 				1AB026000000000000000001 /* TruppActivity.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
@@ -190,6 +230,22 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		1AB026000000000000000406 /* AppUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1AB026000000000000000407 /* Build configuration list for PBXNativeTarget "AppUITests" */;
+			buildPhases = (
+				1AB026000000000000000408 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1AB026000000000000000409 /* PBXTargetDependency */,
+			);
+			name = AppUITests;
+			productName = AppUITests;
+			productReference = 1AB026000000000000000403 /* AppUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		504EC3031FED79650016851F /* App */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 504EC3161FED79650016851F /* Build configuration list for PBXNativeTarget "App" */;
@@ -269,14 +325,19 @@
 						CreatedOnToolsVersion = 27.3;
 						ProvisioningStyle = Automatic;
 					};
+					1AB026000000000000000406 = {
+						CreatedOnToolsVersion = 27.3;
+						ProvisioningStyle = Automatic;
+						TestTargetID = 504EC3031FED79650016851F;
+					};
 				};
 			};
 			buildConfigurationList = 504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */;
 			compatibilityVersion = "Xcode 8.0";
-			developmentRegion = en;
+			developmentRegion = de;
 			hasScannedForEncodings = 0;
 			knownRegions = (
-				en,
+				de,
 				Base,
 			);
 			mainGroup = 504EC2FB1FED79650016851F;
@@ -290,6 +351,7 @@
 				504EC3031FED79650016851F /* App */,
 				1AB026000000000000000032 /* KpWidgets */,
 				1AB026000000000000000121 /* KpShare */,
+				1AB026000000000000000406 /* AppUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -326,6 +388,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		1AB026000000000000000408 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1AB026000000000000000401 /* AppUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		504EC3001FED79650016851F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -333,12 +403,16 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				B571A6832FE993A70072D4E8 /* PlanFolder.swift in Sources */,
-				1AB026000000000000000012 /* IosLab.swift in Sources */,
+				1AB026000000000000000310 /* ShareBox.swift in Sources */,
+				1AB026000000000000000320 /* Inbox.swift in Sources */,
+				1AB026000000000000000330 /* Door.swift in Sources */,
+				1AB026000000000000000340 /* Capture.swift in Sources */,
+				1AB026000000000000000350 /* TruppWatch.swift in Sources */,
+				1AB026000000000000000360 /* KpProxy.swift in Sources */,
+				1AB026000000000000000370 /* KpRules.swift in Sources */,
+				1AB026000000000000000380 /* KpStore.swift in Sources */,
+				1AB026000000000000000390 /* KpSchemeHandler.swift in Sources */,
 				1AB026000000000000000109 /* AppFeel.swift in Sources */,
-				1AB026000000000000000110 /* IosLabCapture.swift in Sources */,
-				1AB026000000000000000111 /* IosLabSystem.swift in Sources */,
-				1AB026000000000000000112 /* LabInbox.swift in Sources */,
-				1AB026000000000000000113 /* LabDoor.swift in Sources */,
 				1AB026000000000000000011 /* TruppActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -348,7 +422,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1AB026000000000000000014 /* KpWidgets.swift in Sources */,
-				1AB026000000000000000114 /* LabDoor.swift in Sources */,
+				1AB026000000000000000331 /* Door.swift in Sources */,
 				1AB026000000000000000013 /* TruppActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -358,13 +432,18 @@
 			buildActionMask = 2147483647;
 			files = (
 				1AB026000000000000000115 /* ShareViewController.swift in Sources */,
-				1AB026000000000000000116 /* LabInbox.swift in Sources */,
+				1AB026000000000000000311 /* ShareBox.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		1AB026000000000000000409 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 504EC3031FED79650016851F /* App */;
+			targetProxy = 1AB026000000000000000404 /* PBXContainerItemProxy */;
+		};
 		1AB026000000000000000033 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 1AB026000000000000000032 /* KpWidgets */;
@@ -397,6 +476,38 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		1AB02600000000000000040A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KP_BASE_ID).uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = App;
+			};
+			name = Debug;
+		};
+		1AB02600000000000000040B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KP_BASE_ID).uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = App;
+			};
+			name = Release;
+		};
 		504EC3141FED79650016851F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
@@ -499,6 +610,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				KP_BASE_ID = ch.kpfront.app;
+				KP_DISPLAY_NAME = "KP Front";
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -523,6 +635,7 @@
 				);
 				MARKETING_VERSION = 1.0;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KP_BASE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_VERSION = 5.0;
@@ -544,8 +657,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				KP_DISPLAY_NAME = "KP Front";
-				PRODUCT_BUNDLE_IDENTIFIER = ch.kpfront.app;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KP_BASE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
 				SWIFT_VERSION = 5.0;
@@ -567,7 +679,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ch.kpfront.lab.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KP_BASE_ID).widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG WIDGETS";
@@ -584,14 +696,13 @@
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = Widgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
-				KP_DISPLAY_NAME = "KP Front";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ch.kpfront.app.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KP_BASE_ID).widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = WIDGETS;
@@ -615,7 +726,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ch.kpfront.lab.share;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KP_BASE_ID).share";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG";
@@ -633,14 +744,13 @@
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = Share/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
-				KP_DISPLAY_NAME = "KP Front";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ch.kpfront.app.share;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KP_BASE_ID).share";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
@@ -652,6 +762,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		1AB026000000000000000407 /* Build configuration list for PBXNativeTarget "AppUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1AB02600000000000000040A /* Debug */,
+				1AB02600000000000000040B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

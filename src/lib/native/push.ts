@@ -4,6 +4,7 @@ import { network } from './areaNetwork'
 import { Capacitor } from '@capacitor/core'
 import { PushNotifications as plugin } from '@capacitor/push-notifications'
 import { ApiError, apiPost, timeoutSignal } from '../api'
+import { isOwnAddress } from '../appOrigin'
 import { patchReadinessStore, readReadinessStore } from '../alarmReadiness'
 
 const tokenKey = 'kp.native.push.token'
@@ -45,7 +46,7 @@ async function listen() {
     const path: unknown = notification.data?.url
     if (typeof path !== 'string' || !(path === '/' || path.startsWith('/?kpn=') || path.startsWith('/besuche/'))) return
     const url = new URL(path, location.origin)
-    if (url.origin === location.origin && (url.pathname === '/' || url.pathname.startsWith('/besuche/'))) location.assign(url.href)
+    if (isOwnAddress(url) && (url.pathname === '/' || url.pathname.startsWith('/besuche/'))) location.assign(url.href)
   })
   await plugin.addListener('registrationError', () => finish?.(false))
   await plugin.addListener('registration', ({ value }) => {

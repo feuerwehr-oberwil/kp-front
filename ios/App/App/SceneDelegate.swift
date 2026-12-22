@@ -8,23 +8,21 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         window = UIWindow(windowScene: windowScene)
-        window?.rootViewController = PlanBridgeController()
+        window?.rootViewController = AppController()
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
-        noteWidget(connectionOptions.urlContexts)
+        openTrupp(connectionOptions.urlContexts)
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
-        noteWidget(URLContexts)
+        openTrupp(URLContexts)
     }
 
-    /// The lab's widget test (Widgets · DoorWidget.link).
-    private func noteWidget(_ urls: Set<UIOpenURLContext>) {
-        #if DEBUG
-        if urls.contains(where: { $0.url.host == "widget" }) { IosLab.entered(by: "widget") }
-        #endif
+    /// A tap on the lock screen's clock (TruppActivity.link).
+    private func openTrupp(_ urls: Set<UIOpenURLContext>) {
+        if let url = urls.first(where: { $0.url.host == "trupp" })?.url { TruppWatch.opened(url.lastPathComponent) }
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {

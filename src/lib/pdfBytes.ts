@@ -39,6 +39,7 @@
  * A4 is the seconds of white column that read as «it is loading again». `evictPlan` («Erneut
  * laden») drops bytes, pages and bitmaps together.
  */
+import { isOwnAddress } from './appOrigin'
 import { isNativeApp } from './nativePlatform'
 import { onLinkPage } from './linkMode'
 import { ByteBudgetCache } from './byteBudgetCache'
@@ -98,7 +99,7 @@ export function loadPdfBytes(url: string): Promise<Uint8Array<ArrayBuffer>> {
     if (!allowFallback || !isNativeApp() || onLinkPage()) throw error
     const address = new URL(key, location.origin)
     const match = /^\/api\/reference\/([^/]+)$/.exec(address.pathname)
-    if (address.origin !== location.origin || !match) throw error
+    if (!isOwnAddress(address) || !match) throw error
     const version = pinnedPdfVersion(key)
     const { readPlan } = await import('./native/planSync')
     const copy = await readPlan(decodeURIComponent(match[1]), version)

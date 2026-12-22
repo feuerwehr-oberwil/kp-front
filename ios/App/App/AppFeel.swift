@@ -1,7 +1,52 @@
-// What makes the web app feel at home on iOS, in every build (owner picks 22.12.2026).
+// The app's one screen: the web code inside the app, with its native parts, and what makes it feel
+// at home on iOS (owner picks 22.12.2026).
 import Capacitor
 import UIKit
 import WebKit
+
+class AppController: CAPBridgeViewController {
+    override func capacitorDidLoad() {
+        for part in [PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox()] as [CAPPlugin] {
+            bridge?.registerPluginInstance(part)
+        }
+    }
+
+    /// Capacitor's web view with the station's proxy in front of the files. A scheme can only get
+    /// its handler once, so this is a new configuration with everything Capacitor set on its own.
+    override func webView(with frame: CGRect, configuration given: WKWebViewConfiguration) -> WKWebView {
+        guard let files = given.urlSchemeHandler(forURLScheme: InstanceDescriptorDefaults.scheme) else { return KpWebView(frame: frame, configuration: given) }
+        let own = WKWebViewConfiguration()
+        own.websiteDataStore = given.websiteDataStore
+        own.userContentController = given.userContentController
+        own.preferences = given.preferences
+        own.defaultWebpagePreferences = given.defaultWebpagePreferences
+        own.applicationNameForUserAgent = given.applicationNameForUserAgent
+        own.allowsInlineMediaPlayback = given.allowsInlineMediaPlayback
+        own.allowsAirPlayForMediaPlayback = given.allowsAirPlayForMediaPlayback
+        own.mediaTypesRequiringUserActionForPlayback = given.mediaTypesRequiringUserActionForPlayback
+        own.suppressesIncrementalRendering = given.suppressesIncrementalRendering
+        own.setURLSchemeHandler(KpSchemeHandler(proxy: .shared, files: files), forURLScheme: InstanceDescriptorDefaults.scheme)
+        return KpWebView(frame: frame, configuration: own)
+    }
+}
+
+extension KpProxy {
+    /// The app's proxy. Its file holds copies only: one that cannot be opened is made new.
+    static let shared: KpProxy = {
+        let files = FileManager.default
+        var folder = files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Station", isDirectory: true)
+        func open() throws -> KpProxy {
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? folder.setResourceValues(values)
+            return try KpProxy(folder: folder)
+        }
+        if let proxy = try? open() { return proxy }
+        try? files.removeItem(at: folder)
+        do { return try open() } catch { fatalError("No place for the station's copies: \(error)") }
+    }()
+}
 
 /// The app's web view: no ‹ › bar above the keyboard.
 class KpWebView: WKWebView {
@@ -18,6 +63,20 @@ class Feel: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             call.resolve()
+        }
+    }
+}
+
+/// The app's page in the iPhone's settings, for a permission that was refused (web: lib/native/features).
+@objc(PhoneSettings)
+class PhoneSettings: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "PhoneSettings"
+    let jsName = "PhoneSettings"
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise)]
+    @objc func open(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let page = URL(string: UIApplication.openSettingsURLString) else { return call.reject("No settings") }
+            UIApplication.shared.open(page) { _ in call.resolve() }
         }
     }
 }
