@@ -500,7 +500,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       clearDraft(draftKey) // saved – the next open starts from the record
       onCreated(inc)
     } catch (e) {
-      toast(e instanceof ApiError ? e.detail : edit ? ix.errorUpdate : ix.errorCreate, { icon: 'warn', tone: 'fail' })
+      toast(e instanceof ApiError && e.status !== 0 ? e.detail : edit ? ix.errorUpdate : ix.errorCreate, { icon: 'warn', tone: 'fail' })
       setBusy(false)
       // a close that could not save still closes: the toast says why, the draft keeps the edit
       if (dismissing) close()
