@@ -178,7 +178,7 @@ class PlanFolder: CAPPlugin, CAPBridgedPlugin {
 class AreaNetwork: CAPPlugin, CAPBridgedPlugin {
     let identifier = "AreaNetwork"
     let jsName = "AreaNetwork"
-    let pluginMethods = [CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise)]
     @objc func status(_ call: CAPPluginCall) {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { path in
