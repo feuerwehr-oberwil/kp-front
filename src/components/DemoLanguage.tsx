@@ -11,7 +11,7 @@ function pick(id: DemoLocaleId) {
 }
 
 /**
- * «Deutsch | Français» for the public demo – on the login card and in Einstellungen › Gerät.
+ * «Deutsch | Français» for the public demo – on the login card and in Einstellungen › Bedienung.
  * The caller shows it only when `isDemoMode()`; a station's language is its deployment's, set in
  * /admin, and never offered here. Each label is in its own language, so a visitor who cannot
  * read the current one still finds theirs.

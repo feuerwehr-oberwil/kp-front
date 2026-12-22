@@ -484,6 +484,8 @@ export const whiteboardCopy = {
   tafel: {
     /** the surface's own name: its rail tile, the plan list, the Verlauf's filter */
     name: 'Tafel',
+    /** …and its blank sheet, in an undo step's label */
+    blank: 'Leeres Blatt',
     strip: 'Tafel-Seiten',
     skizze: 'Skizze',
     addPage: 'Seite',

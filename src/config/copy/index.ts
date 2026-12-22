@@ -177,6 +177,16 @@ export function getCopy(): Copy {
   return active
 }
 
+/** Runs `fn` with the German catalogue and formats, then puts the shown language back: for texts
+ *  that go onto paper the server prints in German (lib/demoLocale · onPaper). Synchronous only –
+ *  after an `await` the screen's language would be the German one. */
+export function inGerman<T>(fn: () => T): T {
+  const shown = active, shownId = activeId
+  active = de
+  activeId = DEFAULT_LOCALE
+  try { return fn() } finally { active = shown; activeId = shownId }
+}
+
 /** The active locale id as resolved (e.g. 'de-CH', 'en'), for the picker's current-state. */
 export function getLocaleId(): string {
   return activeId

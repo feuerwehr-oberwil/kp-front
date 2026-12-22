@@ -2,13 +2,14 @@
 //
 // A real station runs in the language its deployment config names (`identity.locale`, set in
 // /admin). The demo is one German instance shown to visitors from every region, so a visitor may
-// pick German or French for THIS device: the login card and Einstellungen › Gerät offer the
+// pick German or French for THIS device: the login card and Einstellungen › Bedienung offer the
 // switch, the choice sits in localStorage, and the page reloads so the boot resolves it before
-// first paint (main.tsx · applyLocale(bootLocale(…))). Only the interface changes – the demo data
-// (Musterdorf, Checklisten, Tafel) and everything the server writes (Rapport-PDF, Excel) stay
-// German. Outside demo mode nothing here is read or shown.
+// first paint (main.tsx · applyLocale(bootLocale(…))). The demo signs a visitor in by itself, past
+// the login card, so the French website opens it with `?lang=fr` (site/content · wake.query).
+// Only the interface changes – the demo data (Musterdorf, Checklisten, Tafel) and everything the
+// server writes (Rapport-PDF, Excel) stay German. Outside demo mode nothing here is read or shown.
 
-import { getLocaleId } from '../config/copy'
+import { getLocaleId, inGerman } from '../config/copy'
 import { isDemoMode } from './deploymentConfig'
 
 const KEY = 'kp-demo-locale'
@@ -40,10 +41,22 @@ export function saveDemoLocale(id: DemoLocaleId): void {
   try { localStorage.setItem(KEY, id) } catch { /* storage refused – the reload stays German */ }
 }
 
-/** The locale the boot applies: in demo mode the device's pick wins over the deployment's
- *  language; every other installation keeps exactly its configured `identity.locale`. */
+/** The language a link asks for (`?lang=fr`), taken as this device's pick and off the address, so
+ *  neither a reload nor a bookmark overrules a later pick. */
+function takeLinkedLocale(): DemoLocaleId | null {
+  const url = new URL(window.location.href)
+  const lang = url.searchParams.get('lang')
+  if (!isDemoLocale(lang)) return null
+  saveDemoLocale(lang)
+  url.searchParams.delete('lang')
+  window.history.replaceState(window.history.state, '', url)
+  return lang
+}
+
+/** The locale the boot applies: in demo mode the link's or the device's pick wins over the
+ *  deployment's language; every other installation keeps exactly its configured `identity.locale`. */
 export function bootLocale(identity: { locale?: string | null; demoMode?: boolean | null } | undefined) {
-  if (identity?.demoMode === true) return readDemoLocale() ?? identity.locale
+  if (identity?.demoMode === true) return takeLinkedLocale() ?? readDemoLocale() ?? identity.locale
   return identity?.locale
 }
 
@@ -56,4 +69,10 @@ export function activeDemoLocale(): DemoLocaleId {
  *  have not been checked yet (`copy.demo.unverified`). */
 export function demoInTranslation(): boolean {
   return isDemoMode() && activeDemoLocale() !== 'de-CH'
+}
+
+/** Composes what the server prints (Rapport, Tafel pages). The demo's paper stays German: its own
+ *  headings are the server's, and French labels between them made it neither. */
+export function onPaper<T>(compose: () => T): T {
+  return demoInTranslation() ? inGerman(compose) : compose()
 }

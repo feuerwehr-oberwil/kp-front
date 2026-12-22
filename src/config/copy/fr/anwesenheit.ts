@@ -213,7 +213,7 @@ export const anwesenheitCopy: Localizable<Pick<Copy, Keys>> = {
     create: 'Créer',
     save: 'Enregistrer',
     removeBand: 'Supprimer',
-    removeBandHint: 'La suppression n’enlève que la colonne – les heures affectées restent dans le planning comme heures libres.',
+    removeBandHint: 'La suppression n’enlève que la colonne – les heures affectées restent dans le planning, sans la colonne.',
     moveTitle: 'Déplacer aussi les heures ?',
     moveMsg: '{n} personnes sont affectées aux anciennes heures. Leurs heures doivent-elles suivre ?',
     moveYes: 'Faire suivre',

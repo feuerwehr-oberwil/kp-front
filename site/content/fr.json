@@ -1,5 +1,5 @@
 {
-  "notice": "Cette traduction n’a pas encore été relue par un sapeur-pompier francophone. Les <a href=\"#kontakt\">suggestions et corrections</a> sont les bienvenues. La démo existe aussi en français : choisissez «&nbsp;Français&nbsp;» à la connexion.",
+  "notice": "Cette traduction n’a pas encore été relue par un sapeur-pompier francophone. Les <a href=\"#kontakt\">suggestions et corrections</a> sont les bienvenues. La démo existe aussi en français : elle s’ouvre dans cette langue depuis cette page.",
   "meta": {
     "title": "KP Front – Conduite d’intervention numérique pour les sapeurs-pompiers",
     "description": "KP Front est le poste de commandement numérique sur les lieux : carte, plans, équipes, journal et rapport – hors ligne et open source.",
@@ -58,6 +58,7 @@
     "failTitle": "La démo ne démarre pas pour l’instant",
     "failText": "Elle n’a pas répondu après 90 secondes. Un deuxième essai suffit en général.",
     "retry": "Réessayer",
+    "query": "?lang=fr",
     "direct": "Ouvrir directement la démo",
     "noscript": "La démo se met en veille quand personne ne l’utilise. Le premier accès peut prendre jusqu’à 30 secondes."
   },

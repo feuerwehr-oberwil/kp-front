@@ -136,7 +136,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     // …et quand elle n’est pas offerte : l’autre équipe est engagée, sa montre de contact tourne
     assignedConflictDeployed: '{name} est dans une équipe engagée.',
     saveBlockedTeam: 'Indiquer d’abord un chef de groupe.',
-    auftragMissingHint: 'Mission manquante – l’équipe est engagée avec «mission ouverte».',
+    auftragMissingHint: 'Mission manquante – l’équipe est annoncée avec «mission ouverte».',
     saveBlockedAuftrag: '«Autre» a besoin d’un objectif.',
     saveBlockedPressure: 'Pression d’entrée manquante.',
     cancel: 'Annuler',

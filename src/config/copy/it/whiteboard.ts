@@ -310,6 +310,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
   },
   tafel: {
     name: 'Tafel',
+    blank: 'Foglio bianco',
     strip: 'Pagine della lavagna',
     skizze: 'Schizzo',
     addPage: 'Pagina',

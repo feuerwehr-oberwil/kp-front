@@ -103,8 +103,7 @@ describe('French terms', () => {
 
   it('says «tu» in the field app, like the German «du»', async () => {
     await applyLocale('fr')
-    const { admin: _admin, ...field } = getCopy()
-    expect(hits(/(?<!rendez-)\b(vous|votre|vos|touchez|glissez|choisissez|ouvrez)\b/i, field)).toEqual([])
+    expect(hits(/(?<!rendez-)\b(vous|votre|vos|touchez|glissez|choisissez|ouvrez)\b/i, getCopy())).toEqual([])
   })
 })
 

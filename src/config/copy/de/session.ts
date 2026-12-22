@@ -8,7 +8,7 @@ export const sessionCopy = {
     ribbon: 'DEMO',
     ariaLabel: 'Demo-Instanz mit synthetischen Daten',
     actionBlocked: 'In der Demo nicht möglich.',
-    // the demo's own language switch (lib/demoLocale) – login card and Einstellungen › Gerät;
+    // the demo's own language switch (lib/demoLocale) – login card and Einstellungen › Bedienung;
     // `unverified` only shows while the demo runs in a language other than German
     language: 'Sprache der Demo',
     languageHint: 'Nur in der Demo und nur auf diesem Gerät. Beispieldaten und Rapport-PDF bleiben deutsch.',
