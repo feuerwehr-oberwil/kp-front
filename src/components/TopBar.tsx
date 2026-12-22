@@ -416,7 +416,8 @@ export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false }:
   const cond = condition(weather?.weather_code ?? null)
   // turns with the finger while the Karte is being rotated, not only once it is let go
   const liveBearing = useMapBearing(camera)
-  if (!weather) {
+  // no reading, or one without a wind direction: the chip shows nothing and keeps its room
+  if (weather?.wind_dir_deg == null) {
     return (
       <div className="tb-weather-wrap" aria-hidden>
         <span className="tb-weather waiting"><span className="tb-weather-cond"><Icon id="wx-cloud" /></span>
@@ -424,7 +425,6 @@ export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false }:
       </div>
     )
   }
-  if (weather.wind_dir_deg == null) return null
   return (
     <div className="tb-weather-wrap">
       <Popover

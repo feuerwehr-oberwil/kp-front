@@ -750,8 +750,10 @@ export function RosterView() {
   const [busyId, setBusyId] = useState<string | null>(null)
   // null means no provider is configured, undefined that nobody knows yet. The device holds the
   // station's answer already, so the line above the list stands from the first frame instead of
-  // pushing the list down; the read below only corrects it.
+  // pushing the list down; the read below only corrects it. What writes waits for that read:
+  // the CSV import is only offered once `providerRead`.
   const [personnelProvider, setPersonnelProvider] = useState(() => configuredProvider(getDeploymentConfig().integrations))
+  const [providerRead, setProviderRead] = useState(false)
   const [syncOpen, setSyncOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [tagsOpen, setTagsOpen] = useState(false)
@@ -779,6 +781,7 @@ export function RosterView() {
       } catch {
         if (alive) setPersonnelProvider(null)
       }
+      if (alive) setProviderRead(true)
     })()
     return () => { alive = false }
   }, [])
@@ -953,7 +956,7 @@ export function RosterView() {
         <summary>{C.settingsAndImport}</summary>
         <NameOrderCard />
         <AutoSyncCard provider={personnelProvider} />
-        {personnelProvider === null && <CsvImportCard onImported={() => void load()} />}
+        {providerRead && personnelProvider === null && <CsvImportCard onImported={() => void load()} />}
       </details>
 
       {syncOpen && (
