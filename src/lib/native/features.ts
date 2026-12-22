@@ -1,0 +1,92 @@
+// What the phone apps add to the web app, one interface for iOS (ios/App/App) and Android
+// (android/app). Every part is comfort: the browser keeps its own way to each result. Ask
+// `has('…')` before drawing a control – a platform without the part shows none.
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
+
+/** Why a call was refused (`error.code`): `cancelled` = the person closed it, `denied` = not
+ *  allowed in the phone's settings, `old` = this system version has no such thing. */
+export type Refusal = 'cancelled' | 'denied' | 'old' | 'failed'
+/** A file the phone made or got, in the app's own folder. Read it with `nativeFile`. */
+export interface PhoneFile { path: string; name: string; mime: string }
+
+/** One alarm per Trupp that is überfällig at `at` (epoch ms) unless a Kontakt comes first. */
+export interface TruppAlarm { trupp: string; at: number; title: string }
+/** The lock screen's clock: the most urgent Trupp. Times in epoch ms. */
+export interface TruppStatus {
+  trupp: string
+  name: string
+  incident: string
+  /** when the Einsatz began */
+  started: number
+  /** its last Kontakt – the clock counts up from here */
+  contact: number
+  /** the next Kontakt is due: the clock turns amber */
+  due: number
+  /** how many more Trupps are im Einsatz */
+  others: number
+}
+
+/** «Alarm» in the Atemschutz-Überwachung: this phone rings when a Trupp is überfällig, even on
+ *  silent, and shows the running clock on its lock screen. */
+export interface TruppWatchPlugin {
+  /** Asks for the permission if it was never asked. */
+  allow(): Promise<{ alarm: 'ok' | Refusal; status: 'ok' | Refusal }>
+  /** The whole picture, every time it changes: exactly these alarms are set, this clock is shown.
+   *  Refused with `denied` when alarms are set without the permission; the clock still runs. */
+  set(now: { alarms: TruppAlarm[]; status: TruppStatus | null }): Promise<void>
+  /** «Öffnen» on an alarm or a tap on the clock, also when it started the app. */
+  addListener(event: 'open', listener: (o: { trupp: string }) => void): Promise<PluginListenerHandle>
+}
+
+export interface PlacedPhoto extends PhoneFile {
+  at: number
+  lat?: number
+  lon?: number
+  /** metres */
+  accuracy?: number
+  /** where the camera looked, degrees from north */
+  heading?: number
+}
+export interface CapturePlugin {
+  /** One photo with its place and direction. */
+  photo(): Promise<PlacedPhoto>
+  /** Pages into one PDF. */
+  scan(o: { name: string }): Promise<PhoneFile & { pages: number }>
+  /** Speech to text on the phone; `words` are names to expect. The text comes as «heard». */
+  dictate(o: { action: 'start'; words: readonly string[] } | { action: 'stop' }): Promise<void>
+  /** Everything said since the start; `final` = the last one. `problem` is a sentence to show. */
+  addListener(event: 'heard', listener: (o: { text: string; final: boolean; problem?: string }) => void): Promise<PluginListenerHandle>
+}
+
+/** One share from another app: its files, and what was written to it. */
+export interface Shared { id: string; at: number; files: PhoneFile[]; note?: string }
+/** What other apps shared into this one and nobody has taken yet, oldest first. */
+export interface InboxPlugin {
+  list(): Promise<{ items: Shared[] }>
+  remove(o: { ids: string[] }): Promise<void>
+  /** The Einsatz that is open: the share sheet says where it goes (iOS). */
+  expect?(o: { incident?: string }): Promise<void>
+  addListener(event: 'shared', listener: () => void): Promise<PluginListenerHandle>
+}
+
+/** The app's page in the phone's settings. */
+export interface PhoneSettingsPlugin { open(): Promise<void> }
+
+const parts = {
+  TruppWatch: registerPlugin<TruppWatchPlugin>('TruppWatch'),
+  Capture: registerPlugin<CapturePlugin>('Capture'),
+  Inbox: registerPlugin<InboxPlugin>('Inbox'),
+  PhoneSettings: registerPlugin<PhoneSettingsPlugin>('PhoneSettings'),
+}
+export const { TruppWatch, Capture, Inbox, PhoneSettings } = parts
+export const has = (part: keyof typeof parts) => Capacitor.isNativePlatform() && Capacitor.isPluginAvailable(part)
+
+export async function nativeFile({ path, name, mime }: PhoneFile): Promise<File> {
+  const res = await fetch(Capacitor.convertFileSrc(path))
+  if (!res.ok) throw new Error(`file ${res.status}`)
+  return new File([await res.blob()], name, { type: mime })
+}
+export const refusal = (error: unknown): Refusal => {
+  const code = (error as { code?: string } | null)?.code
+  return code === 'cancelled' || code === 'denied' || code === 'old' ? code : 'failed'
+}
