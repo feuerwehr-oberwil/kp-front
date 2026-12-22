@@ -8,7 +8,9 @@
 // `PUT /api/objects/{id}/plans/{module}`, `PUT /api/reference/{id}` and
 // `POST /api/reference/checklists/prune`.
 import { apiGet, apiPost, apiPut, apiUpload } from '../lib/api'
-import type { ObjectWithPlans, ReferenceDataset } from '../lib/incidents'
+import { referenceUrl, type ObjectWithPlans, type ReferenceDataset } from '../lib/incidents'
+import { isInventory, isInventoryList, type LoadedInventory, type VehicleInventory } from '../lib/inventory'
+import type { ParsedVehicle } from './inventoryImport'
 
 // ─── Einsatzobjekt ids ─────────────────────────────────────────────────────────
 
@@ -312,4 +314,42 @@ export async function deleteBoardTemplates(ids: string[]): Promise<{ pruned: str
   const fresh = await listReferenceDatasets()
   const keep = fresh.filter((d) => isBoardTemplateDataset(d.id) && !doomed.has(d.id)).map((d) => d.id)
   return apiPost<{ pruned: string[] }>('/api/reference/tafel/prune', keep)
+}
+
+// ─── «Geräte»: tool lists and vehicle photos (lib/inventory) ──────────────────────
+
+/** Every stored list with the addresses of its photos. Throws, unlike the field app's read: this
+ *  page writes what it read, and an empty answer must never be saved as «no lists». */
+export async function readInventories(): Promise<LoadedInventory[]> {
+  const version = new Map((await listReferenceDatasets()).map((d) => [d.id, d.current_version]))
+  return Promise.all([...version.keys()].filter(isInventoryList).sort().map(async (id) => {
+    const doc = await apiGet<unknown>(referenceUrl(id, version.get(id)))
+    if (!isInventory(doc)) throw new Error(`${id} is not readable`)
+    return { ...doc, sides: doc.sides.map((s) => ({ ...s, url: referenceUrl(`${id}:${s.id}`, version.get(`${id}:${s.id}`)) })) }
+  }))
+}
+
+/** Store one list – without the photo addresses, which belong to this reading of it. */
+export function saveInventory(list: LoadedInventory | VehicleInventory) {
+  const doc: VehicleInventory = { ...list, sides: list.sides.map(({ id, label, w, h }) => ({ id, label, w, h })) }
+  return uploadChecklistFile(`inventory:${doc.id}`, new Blob([JSON.stringify(doc)], { type: 'application/json' }), `${doc.id}.json`, { title: doc.label })
+}
+
+export async function saveVehiclePhoto(vehicle: string, side: string, photo: Blob): Promise<string> {
+  const id = `inventory:${vehicle}:${side}`
+  const ds = await uploadChecklistFile(id, photo, `${side}.jpg`)
+  return referenceUrl(id, ds.current_version)
+}
+
+/** Remove a vehicle's list with its photos, or one photo – by the keep-list, like the checklists. */
+export async function deleteInventory(gone: (id: string) => boolean): Promise<void> {
+  const ids = (await listReferenceDatasets()).map((d) => d.id).filter((id) => id.startsWith('inventory:'))
+  await apiPost('/api/reference/inventory/prune', ids.filter((id) => !gone(id)))
+}
+
+/** Read the station's Excel; writes nothing. */
+export function parseInventoryFile(file: File): Promise<ParsedVehicle[]> {
+  const form = new FormData()
+  form.append('file', file)
+  return apiUpload<ParsedVehicle[]>('/api/station-workbook/inventory', form)
 }

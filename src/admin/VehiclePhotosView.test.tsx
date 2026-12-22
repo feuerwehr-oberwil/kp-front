@@ -1,0 +1,94 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+const apiGet = vi.fn()
+const apiUpload = vi.fn()
+vi.mock('../lib/api', async () => {
+  const actual = await vi.importActual<typeof import('../lib/api')>('../lib/api')
+  return { ...actual, apiGet: (p: string) => apiGet(p), apiUpload: (p: string, f: FormData, m?: string) => apiUpload(p, f, m) }
+})
+vi.mock('./ConfigContext', () => ({
+  useConfig: () => ({ draft: { fleet: { vehicles: [{ id: 'rw', label: 'RW' }] } } }),
+  getPath: (o: Record<string, Record<string, unknown>>, [a, b]: string[]) => o[a]?.[b],
+}))
+
+import { VehiclePhotosView } from './VehiclePhotosView'
+import { appConfig } from './adminAppConfig'
+
+const C = appConfig.copy.admin.vehiclePhotos
+const doc = {
+  schema: 'vehicle-inventory/1', id: 'rw', label: 'RW', sides: [{ id: 'links', label: 'Links', w: 2000, h: 1000 }],
+  places: [{ label: 'Rolladen vorne', items: [{ label: 'Tauchpumpe', qty: '1' }] }],
+}
+/** the documents saved, in order */
+const saved = async () => Promise.all(apiUpload.mock.calls.filter(([p]) => String(p).endsWith('inventory%3Arw'))
+  .map(async ([, form]) => JSON.parse(await ((form as FormData).get('file') as Blob).text())))
+const board = () => {
+  const svg = document.querySelector('.adm-vp-board')!
+  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 500 }) as DOMRect
+  return svg
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  apiUpload.mockResolvedValue({ current_version: 2 })
+  apiGet.mockImplementation(async (p: string) => (p === '/api/reference' ? [{ id: 'inventory:rw', current_version: 1 }, { id: 'inventory:rw:links', current_version: 3 }] : doc))
+})
+afterEach(cleanup)
+
+it('frames a compartment by a drag, points at a tool by a tap, and saves both', async () => {
+  render(<VehiclePhotosView />)
+  fireEvent.click(await screen.findByText('Rolladen vorne'))
+  fireEvent.pointerDown(board(), { clientX: 100, clientY: 50 })
+  fireEvent.pointerUp(board(), { clientX: 104, clientY: 51 }) // a slip is no frame
+  expect(await saved()).toHaveLength(0)
+  fireEvent.pointerDown(board(), { clientX: 500, clientY: 400 })
+  fireEvent.pointerUp(board(), { clientX: 100, clientY: 100 }) // drawn from any corner
+  await waitFor(async () => expect((await saved())[0]?.places[0]).toMatchObject({ side: 'links', frame: [0.1, 0.2, 0.4, 0.6] }))
+  expect((await saved())[0].sides).toEqual(doc.sides) // never the photo's address
+
+  // framing stays in the list, ready for the next compartment; its row now opens its tools
+  expect(screen.queryByText('Tauchpumpe')).toBeNull()
+  fireEvent.click(screen.getByText('Rolladen vorne'))
+  fireEvent.click(screen.getByText('Tauchpumpe'))
+  fireEvent.pointerDown(board(), { clientX: 500, clientY: 250 }) // the middle of the enlarged compartment
+  await waitFor(async () => expect(await saved()).toHaveLength(2))
+  const [x, y] = (await saved())[1].places[0].items[0].at
+  expect(x).toBeCloseTo(0.3, 1)
+  expect(y).toBeCloseTo(0.5, 1)
+
+  fireEvent.click(screen.getByText(C.undo))
+  await waitFor(async () => expect((await saved())[2]?.places[0].items[0].at).toBeUndefined())
+})
+
+it('keeps a change on screen when it could not be saved, and sends it again', async () => {
+  apiUpload.mockRejectedValueOnce(new Error('offline'))
+  render(<VehiclePhotosView />)
+  fireEvent.click(await screen.findByText('Rolladen vorne'))
+  fireEvent.pointerDown(board(), { clientX: 100, clientY: 100 })
+  fireEvent.pointerUp(board(), { clientX: 500, clientY: 400 })
+  fireEvent.click(await screen.findByText(C.retry))
+  await screen.findByText(C.saved)
+  expect((await saved())[1].places[0].frame).toBeTruthy()
+})
+
+it('shows what the Excel would change and saves only the ticked sheets', async () => {
+  apiUpload.mockImplementation(async (p: string) => (p === '/api/station-workbook/inventory'
+    ? [
+        { title: 'RW 2026', places: [{ label: 'Rolladen vorne', items: [{ label: 'Tauchpumpe', qty: '1' }, { label: 'Seil', qty: '2' }] }] },
+        { title: 'RW', places: [{ label: 'Kopie', items: [{ label: 'Seil' }] }] },
+      ]
+    : { current_version: 2 }))
+  render(<VehiclePhotosView />)
+  await screen.findByText('Rolladen vorne')
+  fireEvent.change(document.querySelector('input[accept=".xlsx"]')!, { target: { files: [new File(['x'], 'inventar.xlsx')] } })
+  const sheet = within(await screen.findByRole('dialog'))
+  expect(sheet.getAllByText(`${C.added} Seil`)).toHaveLength(2)
+  // two sheets for one vehicle: the first counts until somebody ticks the other
+  expect(sheet.getAllByRole('checkbox').map((c) => (c as HTMLInputElement).checked)).toEqual([true, false])
+  expect(await saved()).toHaveLength(0)
+  fireEvent.click(sheet.getByText(C.importConfirm))
+  await waitFor(async () => expect((await saved())[0]?.places[0].items).toHaveLength(2))
+  expect(await saved()).toHaveLength(1)
+})
