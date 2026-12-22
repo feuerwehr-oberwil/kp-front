@@ -1,32 +1,76 @@
-# KP Front on station tablets
+# KP Front as a phone and tablet app
 
-The Capacitor 8 shell opens the station deployment as the top-level page of a native
-WebView. The site, API and session cookie share one HTTPS origin. Web releases reach the
-tablet through the usual server deployment. A change to native plugins or permissions
-requires a new tablet build.
+Two Capacitor 8 shells, one web code:
+
+- **iPhone and iPad** carry the web code inside the app. The first start asks for the station's
+  address (QR code, typed, or the public demo); from then on the app talks to that one server.
+  A new web version reaches the device with a new app version.
+- **Android tablets** open the station's site as their top-level page. Web releases reach them
+  through the usual server deployment; native changes need a new build.
+
+## iPhone: how the app talks to its station
+
+The page is `capacitor://localhost`. `ios/App/App/Station` answers two kinds of addresses, all
+others come out of the app:
+
+- `/api/*` goes to the chosen station over `URLSession` (`KpProxy`). HTTPS only, that one origin
+  only, no redirects followed.
+- `/__kp/*` is the app itself: the station, the kept copies, map tiles from the known map servers.
+
+**Login.** The station's sign-in and its origin gate (`enforce_request_origin`) are unchanged. The
+session cookies live in the app's own cookie storage: `Set-Cookie` never reaches the page, and
+`Cookie`, `Origin`, `Referer` and `Sec-*` from the page never reach the station, which therefore
+sees one more client that is not a browser. There is no CORS entry and no token in the page.
+«Station wechseln» (login screen, app menu) signs out, then deletes cookies, copies and the page's
+own data.
+
+**Copies.** WebKit gives an app's page no service worker and no Cache Storage. `KpRules` keeps the
+same answers under the same rules as `public/sw-media-cache.js`, in one SQLite file outside the
+backup. `src/native/browserParts.ts` gives the page stand-ins for `fetch`, `caches` and
+`navigator.serviceWorker`, so the web code is the same in both places. ⚠️ A new cache rule in the
+service worker needs its twin in `KpRules.swift`.
+
+**The build.** `pnpm ios:web` builds `dist-app/` (`scripts/native-build.ts`: entry
+`src/native/main.tsx`, four module twins, a Content-Security-Policy tag). Then `cap sync ios`.
+Code for the phone apps only stands behind `PHONE_APP` (`lib/appOrigin.ts`) or `has(…)`
+(`lib/native/features.ts`); a browser build drops the first and never runs the second.
+
+**Tests.** `ios/App/ProxyCheck` runs the same proxy without a phone: `swift run ProxyCheck <port>
+<dist-app> <data folder>`, on Linux too. `VITE_API_PROXY=http://localhost:<port> pnpm dev --mode app`
+puts the dev server in front of it. The `AppUITests` scheme walks through the demo on a simulator.
+
+### What the iPhone adds
+
+| Function | Where | Without the app |
+| --- | --- | --- |
+| Overdue alarm that rings locked and silent, clock on the lock screen | bell on the Trupps board, one device per Einsatz (`useTruppWatch`) | tone in the open app |
+| Photo with place and direction | «Foto» in a new entry | the browser's camera, no direction |
+| Paper as PDF | «Anhang» → «Dokument scannen» | photo |
+| Dictation on the device | microphone in the text field | the keyboard's own |
+| Files from other apps | share sheet → KP Front, filed in the open Einsatz (`useSharedIn`) | «Anhang» |
+| Running Einsatz on the home screen and in Control Center | widget, control | – |
+| Plans in «Dateien» | copied on their own (below) | – |
+
+A permission is asked at the first use of its function. After a refusal the message leads to the
+settings page.
 
 ## Build and install
 
-Install the frontend dependencies with `pnpm install --frozen-lockfile`. Sync requires
-Node and Python 3. Set `KP_NATIVE_SERVER_URL` before sync to target a staging server or
-a trusted local HTTPS endpoint reachable from the tablet. The default is
-`https://front.fwo.li`. Sync copies the config into each project and sets the iOS
-`WKAppBoundDomains` entry to the selected hostname. Restore the default with a fresh
-sync before preparing a release.
+`pnpm install --frozen-lockfile` first.
 
-- `just native-sync` builds the web project and runs Capacitor sync for both platforms.
-  Capacitor takes its asset copy from `dist/`. The configured remote URL is the start page.
-- On macOS with Xcode 26 or later, `just native-open-ios` opens the iOS project.
-  Select the App scheme and a simulator or provisioned iPad.
-- For Android, install JDK 21 and Android SDK Platform 36, set `ANDROID_HOME`, then run
-  `just native-apk`. The APK is at `android/app/build/outputs/apk/debug/app-debug.apk`.
+- **iPhone:** macOS with Xcode 26 or later. `just native-open-ios` builds the web code, syncs and
+  opens the project. Debug builds are «KP Vorschau» (`ch.kpfront.vorschau`) and can stand beside the
+  store app (`ch.kpfront.app`).
+- **Android:** JDK 21 and Android SDK Platform 36, `ANDROID_HOME` set, `KP_NATIVE_SERVER_URL` = the
+  station (default `https://front.fwo.li`), then `just native-apk`. The APK is at
+  `android/app/build/outputs/apk/debug/app-debug.apk`.
 - The **Native tablet builds** workflow builds an unsigned iOS simulator target and
   uploads the Android debug build as **kp-front-debug.apk**. Open the workflow run to
   download the artifact. Each hosted runner uses its own temporary debug signing key.
   Use a stable signing key for in-place tablet updates.
 
-The tablet app uses PIN sign-in. Microsoft sign-in needs a native browser handoff
-and is planned for a later release.
+Both apps use PIN sign-in. Microsoft sign-in needs a native browser handoff and is planned for a
+later release.
 
 ## Push
 
@@ -48,9 +92,9 @@ For iOS, register the future iOS client in the same project and provision APNs s
 
 ## Offline and shared files
 
-Open the app online first and allow the deployment's service worker to finish caching.
-On iPad the WebView limits navigation to the app-bound domain so the worker can operate.
-Cold launch with the network off is a physical-device acceptance check.
+Open the app online first and let it finish caching (Android: the deployment's service worker;
+iPhone and iPad: the proxy's copies, above). Cold launch with the network off is a physical-device
+acceptance check.
 
 The native app copies the manifest's PDFs into **Files → On My iPad → KP Front → Einsatzpläne**.
 On Samsung, tap **Ordner wählen** and choose or create **Documents → Einsatzpläne** under internal
