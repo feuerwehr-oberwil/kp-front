@@ -1,12 +1,16 @@
-// The widget extension: today only the Atemschutz Live Activity (owner pick 4A, 22.12.2026) –
-// the most urgent Trupp, one big clock counting up from its last Kontakt.
+// The widget extension: the Atemschutz Live Activity (owner pick 4A, 22.12.2026 – the most urgent
+// Trupp, one big clock counting up from its last Kontakt), and two ways into the app.
 import ActivityKit
 import SwiftUI
 import WidgetKit
 
 @main
 struct KpWidgets: WidgetBundle {
-    var body: some Widget { TruppLiveActivity() }
+    var body: some Widget {
+        TruppLiveActivity()
+        DoorWidget()
+        if #available(iOS 18.0, *) { DoorControl() }
+    }
 }
 
 private let kpRed = Color(red: 0.91, green: 0.22, blue: 0.17)
@@ -92,5 +96,62 @@ private struct Progress: View {
                     .font(.system(size: 13)).foregroundStyle(.white.opacity(0.75))
             }
         }
+    }
+}
+
+// MARK: Ways into the app
+
+/// Opens the app from the Home Screen (small) or the Lock Screen (round).
+struct DoorWidget: Widget {
+    static let link = URL(string: "ch.kpfront.app://widget")
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "ch.kpfront.door", provider: DoorTimeline()) { _ in
+            DoorView().widgetURL(Self.link)
+        }
+        .configurationDisplayName("KP Front")
+        .description("Öffnet KP Front mit einem Tippen.")
+        .supportedFamilies([.systemSmall, .accessoryCircular])
+    }
+}
+
+private struct DoorTimeline: TimelineProvider {
+    struct Entry: TimelineEntry { let date: Date }
+    func placeholder(in context: Context) -> Entry { Entry(date: .now) }
+    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) { completion(Entry(date: .now)) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
+        completion(Timeline(entries: [Entry(date: .now)], policy: .never))
+    }
+}
+
+private struct DoorView: View {
+    @Environment(\.widgetFamily) private var family
+    var body: some View {
+        if family == .accessoryCircular {
+            Text("KP").font(.system(size: 20, weight: .heavy)).onOwnBackground(AccessoryWidgetBackground())
+        } else {
+            VStack(alignment: .leading) {
+                Text("KP").font(.system(size: 34, weight: .heavy))
+                Spacer()
+                Text("Einsatz öffnen").font(.system(size: 15, weight: .semibold))
+            }
+            .foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading).onOwnBackground(kpRed)
+        }
+    }
+}
+
+private extension View {
+    /// iOS 17 draws a widget's background itself and pads the content; before, the view does both.
+    @ViewBuilder func onOwnBackground(_ background: some View) -> some View {
+        if #available(iOS 17.0, *) { containerBackground(for: .widget) { background } } else { padding().background(background) }
+    }
+}
+
+@available(iOS 18.0, *)
+struct DoorControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "ch.kpfront.door.control") {
+            ControlWidgetButton(action: LabDoorIntent()) { Label("KP Front", systemImage: "flame.fill") }
+        }
+        .displayName("KP Front öffnen")
     }
 }

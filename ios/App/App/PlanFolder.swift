@@ -10,16 +10,15 @@ class PlanBridgeController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(PlanFolder())
         bridge?.registerPluginInstance(AreaNetwork())
+        bridge?.registerPluginInstance(Feel())
         #if DEBUG
         bridge?.registerPluginInstance(IosLab())
         #endif
     }
 
-    #if DEBUG
     override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
-        LabWebView(frame: frame, configuration: configuration)
+        KpWebView(frame: frame, configuration: configuration)
     }
-    #endif
 }
 
 @objc(PlanFolder)

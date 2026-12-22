@@ -1,6 +1,7 @@
 // The iOS-Labor: one method per native feature under test, called by the web's IosLabScreen.
 // Debug builds only (ch.kpfront.lab). The web shows the screen when this plugin answers, so a
 // release build, Android and the browser never have it. Winners move into plugins of their own.
+// Here: alarm, Live Activity, vibration, Face ID. IosLabCapture and IosLabSystem hold the rest.
 #if DEBUG
 import ActivityKit
 import AlarmKit
@@ -9,25 +10,26 @@ import Capacitor
 import LocalAuthentication
 import SwiftUI
 import UIKit
-import WebKit
 
 @objc(IosLab)
 class IosLab: CAPPlugin, CAPBridgedPlugin {
     let identifier = "IosLab"
     let jsName = "IosLab"
-    let pluginMethods: [CAPPluginMethod] = ["alarm", "alarmLog", "cancelAlarms", "activity", "haptic", "keyboard", "face"].map {
+    let pluginMethods: [CAPPluginMethod] = ["alarm", "alarmLog", "cancelAlarms", "activity", "haptic", "face",
+                                                  "camera", "scan", "dictate", "inbox", "track", "nearby"].map {
         CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
     }
     private static weak var current: IosLab?
-    private var shrinks = false
+    /// what runs right now, kept alive here
+    var sheet: AnyObject?
+    var dictation: LabDictation?
+    var peers: LabNearby?
+    lazy var walk = LabWalk()
 
     override func load() {
         Self.current = self
-        let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(keyboardMoved), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
-        center.addObserver(self, selector: #selector(keyboardMoved), name: UIResponder.keyboardWillHideNotification, object: nil)
         if #available(iOS 26.1, *) { watchAlarms() }
-        // «Öffnen» can start the app before this plugin exists
+        // «Öffnen», a widget or a control can start the app before this plugin exists
         Self.tellOpened()
     }
 
@@ -81,12 +83,22 @@ class IosLab: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Hands an «Öffnen» to the web once. Kept until the web listens, so a cold start gets it too.
+    /// Hands the way in («Öffnen» on an alarm, widget, control) to the web once. Kept until the
+    /// web listens, so a cold start gets it too.
     fileprivate static func tellOpened() {
         DispatchQueue.main.async {
-            guard let plugin = current, let entry = LabLog.takeOpened() else { return }
-            plugin.notifyListeners("opened", data: entry.json, retainUntilConsumed: true)
+            guard let plugin = current else { return }
+            if let entry = LabLog.takeOpened() { plugin.notifyListeners("opened", data: entry.json, retainUntilConsumed: true) }
+            if let door = UserDefaults.standard.string(forKey: "lab.door") {
+                UserDefaults.standard.removeObject(forKey: "lab.door")
+                plugin.notifyListeners("opened", data: ["kind": door, "at": Date().timeIntervalSince1970 * 1000], retainUntilConsumed: true)
+            }
         }
+    }
+    /// `kind`: widget · control
+    static func entered(by kind: String) {
+        UserDefaults.standard.set(kind, forKey: "lab.door")
+        tellOpened()
     }
 
     // MARK: Live-Aktivität
@@ -137,33 +149,6 @@ class IosLab: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Reads the keyboard mode, and sets what the call names. `shrinks`: the web view ends at the
-    /// keyboard's top edge, so iOS has nothing to pan. `bar`: the ‹ › bar above the keys.
-    /// Holds for the whole app until the next start.
-    @objc func keyboard(_ call: CAPPluginCall) {
-        DispatchQueue.main.async {
-            guard let web = self.bridge?.webView as? LabWebView else { call.reject("No web view", "failed"); return }
-            if let shrinks = call.getBool("shrinks") {
-                self.shrinks = shrinks
-                web.scrollView.isScrollEnabled = !shrinks
-                if !shrinks, let parent = web.superview { web.frame = parent.bounds }
-            }
-            if let bar = call.getBool("bar") { web.hidesBar = !bar }
-            call.resolve(["shrinks": self.shrinks, "bar": !web.hidesBar])
-        }
-    }
-
-    @objc private func keyboardMoved(_ note: Notification) {
-        guard shrinks, let web = bridge?.webView, let parent = web.superview,
-              let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-        let keys = note.name == UIResponder.keyboardWillHideNotification ? .null : parent.convert(end, from: nil).intersection(parent.bounds)
-        var frame = parent.bounds
-        // a floating iPad keyboard does not reach the foot and takes no room
-        if !keys.isNull, keys.maxY >= parent.bounds.maxY - 1 { frame.size.height = keys.minY }
-        web.frame = frame
-        web.scrollView.contentOffset = .zero
-    }
-
     @objc func face(_ call: CAPPluginCall) {
         let context = LAContext()
         var problem: NSError?
@@ -175,12 +160,6 @@ class IosLab: CAPPlugin, CAPBridgedPlugin {
             call.resolve(["ok": ok, "ms": Date().timeIntervalSince(start) * 1000])
         }
     }
-}
-
-/// The app's web view, able to leave out the ‹ › bar above the keyboard.
-class LabWebView: WKWebView {
-    var hidesBar = false
-    override var inputAccessoryView: UIView? { hidesBar ? nil : super.inputAccessoryView }
 }
 
 // MARK: What happened to an alarm

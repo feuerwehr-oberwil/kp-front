@@ -30,6 +30,19 @@
 	<string>Dein Standort wird auf der Karte angezeigt.</string>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Der Alarm klingelt, wenn der Kontakt zu einem Trupp überfällig ist – auch bei stummem iPhone.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_kp-labor._tcp</string>
+		<string>_kp-labor._udp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Geräte am gleichen Ort tauschen den Einsatz ohne Internet direkt aus.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Aus deiner Stimme wird Text für das Journal.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Mit Face ID entsperrst du die App ohne PIN.</string>
 	<key>NSSupportsLiveActivities</key>
