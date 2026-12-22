@@ -200,7 +200,8 @@ export default {
     }),
 
     // «Is the crew inside?» was read four ways, each from part of status + exitTime (22.12.2026):
-    // one of them wrong is a watch that stops. One place reads the fields: lib/truppPhase.
+    // one of them wrong is a watch that stops. One place reads the fields: lib/truppPhase. This sees
+    // the plain comparison (`t.status === 'raus'`), not a destructured status, a switch or a Set.
     'trupp-phase': /** @satisfies {Rule.RuleModule} */ ({
       meta: { type: 'problem', schema: [], messages: { raw: 'Ask truppPhase / truppInside / truppOut (src/lib/truppPhase.ts), not a Trupp\'s status.' } },
       create: (context) => ({

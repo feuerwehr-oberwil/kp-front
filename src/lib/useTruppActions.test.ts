@@ -441,18 +441,17 @@ describe('transferOutOfTrupp — the warning’s own way out', () => {
   // (a Trupp that was inside and stands by again keeps the rows of its run, reactivateTrupp ·
   // standby; one still `raus` holds nobody and is never rewritten, lib/atemschutz · truppGroupTransfer)
   it('never touches the other Trupp’s clocks or readings', () => {
-    const t = standby({ entryTime: '', lastContactTime: '', lowestBar: 120, lastPressureBar: 280, lastPressureTime: '2026-07-06T10:50:00Z',
-      readings: [{ t: '2026-07-06T10:00:00Z', bar: 300, kind: 'entry' }, { t: '2026-07-06T10:40:00Z', bar: 120, kind: 'exit' }] })
+    const t = standby({ entryPressureBar: 290, lowestBar: 290, readings: [
+      { t: '2026-07-06T10:00:00Z', bar: 300, kind: 'entry' }, { t: '2026-07-06T10:40:00Z', bar: 120, kind: 'exit' },
+      { t: '2026-07-06T10:50:00Z', bar: 290, kind: 'registered' }] })
     const { actions, state } = harness(t)
     expect(actions.transferOutOfTrupp('T1', ['p2'])).toBe(true)
-    expect(state.trupps[0]).toMatchObject({
-      status: 'angemeldet', entryTime: '', lastContactTime: '', lowestBar: 120, lastPressureBar: 280, lastPressureTime: t.lastPressureTime,
-    })
+    expect(state.trupps[0]).toMatchObject({ status: 'angemeldet', entryTime: '', lastContactTime: '', entryPressureBar: 290, lowestBar: 290 })
     // the measured log is untouched; the ONE row added is the crew as it now stands (12.09.),
     // which is what the Rapport reads «14:40 Frei Nina → Trupp 2» off
     expect(state.trupps[0].readings).toEqual([
       ...t.readings!,
-      { t: expect.any(String), bar: 280, kind: 'crew', crew: { name: 'Keller Anna', members: ['Amrein Patrick'] } },
+      { t: expect.any(String), bar: 290, kind: 'crew', crew: { name: 'Keller Anna', members: ['Amrein Patrick'] } },
     ])
   })
 
