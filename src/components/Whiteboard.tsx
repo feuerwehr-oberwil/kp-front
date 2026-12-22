@@ -1099,7 +1099,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     qualityFor, setQualityFor, georefQuality, georefTransferOpen, setGeorefTransferOpen, georefTransferTargets, transferGeoref,
   } = usePlanGeoref({
     plans, active, activeId, activeGeorefKey, georef, georefArmed, georefPairs, georefFit, canGeoref, readOnly, linkViewer,
-    measureAR, boardRef,
+    measureAR, boardRef, replay,
   })
   /** The Massstab pill's own lamp (18.09.2026) — the phone pill is icon + lamp and nothing else,
    *  so this dot is all that is left of «Ref. 25 m» / «nicht kalibriert» / «Massstab neu prüfen».
@@ -2502,7 +2502,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const scaleShown = (!readOnly || (readOnlyProp && !selectOnly)) && active?.viewer !== true && !osm && !blank && !linkViewer && !active.photo
   const factsShown = scaleShown || georefChipShown
   const factsTone = planFactsTone(georefChipShown ? georefChipTone(georefState) : null, scaleShown ? scaleTone : null)
-  const factsOpen = factsShown && georefQuality && !georefArmed && !replay
+  const factsOpen = factsShown && georefQuality && !georefArmed
   const toggleFacts = () => setQualityFor(georefQuality ? null : activeId)
   const factsLamp = factsShown ? <span className="wb-lamp" data-tone={factsTone} aria-hidden="true" /> : null
   // ⚠️ ONE cue per job (duck sweep ELEM.3, 17.11.2026): a chip with a lamp opens the Plan sheet,
@@ -2795,7 +2795,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
         {nearbyBanner}
         {/* the row is the reader's to render: on a tablet its section bar stands in it (PdfScroller) */}
         <PdfScroller key={active.id} url={planUrl(active.imageUrl)} fileName={[objectName, active.title || active.code].filter(Boolean).join(' – ')}
-          row={<>{!replay && <><span className="wb-join">{objectChip}{buildingFloat}</span>{readingsChip}</>}</>} />
+          row={replay ? undefined : <><span className="wb-join">{objectChip}{buildingFloat}</span>{readingsChip}</>} />
       </div>
     )
   }
