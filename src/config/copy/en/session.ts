@@ -21,7 +21,7 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     unsentMore: 'and {n} more',
     unsentBody: 'They exist only on this device and are synced once this account signs in here.',
     signOutOpenTitle: 'Please sign out again once there is network.',
-    signOutOpenBody: 'The sign-out did not reach the server: when the network is back, the app opens on this device without a PIN.',
+    signOutOpenBody: 'The server did not confirm the sign-out: when the network is back, the app may open on this device without a PIN.',
     loginFailed: 'Not signed in – enter the PIN again',
     pinForgotten: 'Forgot your PIN? The administration resets it.',
     configFailed: 'Station data not loaded – enter the PIN again',

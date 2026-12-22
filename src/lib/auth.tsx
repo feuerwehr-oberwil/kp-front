@@ -77,9 +77,9 @@ interface AuthContextValue {
    *  clears it, and a refusal ends the session outright (see the listener below). Cleared by a
    *  fresh login or a logout. */
   sessionExpired: boolean
-  /** the last «Abmelden» on this page never reached the server: this device is locked, but the
-   *  session still stands there, so the next start with network opens the app without a PIN. Said on
-   *  the login screen and read by nothing else (owner pick, 22.12.2026). Cleared by a login. */
+  /** the server did not confirm the last «Abmelden» on this page: this device is locked, but the
+   *  session may still stand there, and then the next start with network opens the app without a PIN.
+   *  Said on the login screen, read by nothing else (owner pick, 22.12.2026). Cleared by a login. */
   signOutOpen: boolean
   login: (userId: string, pin: string) => Promise<void>
   logout: () => Promise<void>
@@ -426,7 +426,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void forgetPushRegistration(PUSH_CLEANUP_TIMEOUT_MS)
     let open = false
     try { await withAuthLock(() => apiPost('/api/auth/logout')) }
-    catch (e) { open = !isDenial(e) } // clear locally regardless; a refusal means there is no session left to end
+    catch (e) { open = !(e instanceof ApiError && e.status === 401) } // clear locally regardless; a 401 says there is no session left to end
     // Signing out is a refusal the operator asked for: the caches close behind it exactly as
     // they do on a server-side revocation, and unsynced edits wait for the same user's return.
     denySession()

@@ -86,6 +86,13 @@ describe('AuthProvider — an «Abmelden» the server never got', () => {
     expect(app.current.signOutOpen).toBe(false)
   })
 
+  it('is open too when something on the way refused it: the session was not ended', async () => {
+    const app = await signedIn()
+    answer(403)
+    await act(() => app.current.logout())
+    expect(app.current.signOutOpen).toBe(true)
+  })
+
   it('is not open once the server ended the session, or says there is none', async () => {
     const app = await signedIn()
     await act(() => app.current.logout())
