@@ -31,7 +31,7 @@ describe('AngabenSection – the field ✕', () => {
     expect(clears).toHaveLength(1) // Kontaktperson only: Telefon is empty, the Kurzbericht is prose
     fireEvent.click(clears[0])
     expect((screen.getByLabelText(C.kontaktperson) as HTMLInputElement).value).toBe('')
-    await waitFor(() => expect(saveText).toHaveBeenCalledWith({ kontaktperson: '' }))
+    await waitFor(() => expect(saveText).toHaveBeenCalledWith('kontaktperson', ''))
   })
 
   it('«Gerettete»: each count\'s ✕ stands, disabled while the count is empty (as on the Rapport)', () => {

@@ -45,7 +45,7 @@ import { useMediaQuery } from '../lib/useIsPhone'
 import { useResumingPoll } from '../lib/useResumingPoll'
 import { MaterialSection, type MatProbe } from './MaterialSection'
 import { ZeitenSection } from './ZeitenSection'
-import { AngabenSection } from './AngabenSection'
+import { AngabenSection, type TextField } from './AngabenSection'
 import { PartnerSection } from './PartnerSection'
 import { BeilagenSection } from './BeilagenSection'
 
@@ -59,6 +59,7 @@ const tokenFromPath = (): string | null => {
 const KP_POLL_MS = 45_000
 type Page = 'personen' | 'material' | 'rapport' | 'abschluss'
 type Section = 'zeiten' | 'angaben' | 'partner' | 'beilagen'
+const TEXT_FIELDS: TextField[] = ['kontaktperson', 'kontaktpersonTelefon', 'summary']
 type FailedSave = {
   action: CaptureAction
   reason: 'offline' | 'error'
@@ -120,9 +121,9 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
   const failed = failures[0]
   // …nor a text that did not reach the server: a tap that failed shows on its row, but the text
   // stands in its field as if it were saved. A Kurzbericht lost its banner to the next good tap
-  // and printed empty (22.12.2026). The newest of each field, held until the field is saved.
-  const [unsent, setUnsent] = useState<{ patch: Partial<ReportMeta>; reason: FailedSave['reason'] } | null>(null)
-  const saveError = failed?.reason ?? unsent?.reason
+  // and printed empty (22.12.2026).
+  const [textFailed, setTextFailed] = useState<FailedSave['reason'] | null>(null)
+  const saveError = failed?.reason ?? textFailed
   const [page, setPage] = useState<Page>('personen')
   const [open, setOpen] = useState<Section | null>(null)
   const [undo, setUndo] = useState<AttendanceUndo | null>(null)
@@ -398,21 +399,26 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       return false
     } finally { setMetaWrites((n) => n - 1) }
   }
-  /** Save typed text, one after the other: a retry from the banner must not land after the edit
-   *  that was typed while it ran. */
+  /** What was typed and is not on the server yet, the newest text of each field. */
+  const typed = useRef<Pick<ReportMeta, TextField>>({})
   const textLane = useRef(Promise.resolve(true))
-  const saveText = (patch: Partial<ReportMeta>): Promise<boolean> => {
-    textLane.current = textLane.current.then(() => {
-      setUnsent((old) => {
-        const rest = Object.entries(old?.patch ?? {}).filter(([field]) => !(field in patch))
-        return old && rest.length ? { ...old, patch: Object.fromEntries(rest) } : null
-      })
-      return flushMeta(patch, (e) => {
-        const reason = failureReason(e)
-        setUnsent((old) => ({ patch: { ...old?.patch, ...patch }, reason }))
-      })
+  /** Send all of it, one save after the other, so an old text never lands after a newer one. */
+  const sendTyped = (): Promise<boolean> => {
+    textLane.current = textLane.current.then(async () => {
+      const sent = { ...typed.current }
+      if (!Object.keys(sent).length) return true
+      const ok = await flushMeta(sent, (e) => setTextFailed(failureReason(e)))
+      if (!ok) return false
+      for (const field of TEXT_FIELDS) if (field in sent && typed.current[field] === sent[field]) delete typed.current[field]
+      setTextFailed(null)
+      return true
     })
     return textLane.current
+  }
+  const saveText = (field: TextField, text: string | undefined): Promise<boolean> => {
+    if (!(field in typed.current) && (text ?? '') === (rm?.[field] ?? '')) return Promise.resolve(true)
+    typed.current[field] = text
+    return sendTyped()
   }
 
   const flushMetaRef = useRef(flushMeta)
@@ -580,7 +586,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
     return {
       incident,
       draft: {
-        meta: { ...rm, alarmiertAt: rm?.alarmiertAt ?? incident.started_at },
+        meta: { ...rm, ...typed.current, alarmiertAt: rm?.alarmiertAt ?? incident.started_at },
         generatedAt: new Date().toISOString(),
         proof: { intact: null, checkedAt: new Date().toISOString(), offline: true },
         options: { ...defaultReportOptions, kroki: false, annotatedPlans: false, allPlans: false, atemschutz: false, auswertung: false },
@@ -770,7 +776,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
           <span className="form-warn-text">{saveError === 'offline' ? C.saveFailedOffline : C.saveFailed}</span>
           <button type="button" className="form-warn-act" disabled={busy} onClick={() => {
             if (failed) void run(failed.action, failed)
-            else if (unsent) void saveText(unsent.patch)
+            else void sendTyped()
           }}>{C.retry}</button>
         </div>
       )}

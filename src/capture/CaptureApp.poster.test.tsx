@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import CaptureApp from './CaptureApp'
 import type { Workspace } from '../lib/incidents'
 import * as printRelay from '../lib/printRelay'
 import { captureApi } from '../lib/captureClient'
+import { downloadDirectReportPdf } from '../lib/reportPdfDirect'
 import { appConfig } from '../config/appConfig'
+
+vi.mock('../lib/reportPdfDirect', () => ({ downloadDirectReportPdf: vi.fn(async () => {}) }))
 
 // The empty crew poster (owner's mock pick kpf-04 C, 13.12.2026): it says that the list re-reads
 // by itself, when it last read, and offers the same read by hand.
@@ -287,34 +290,69 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     fireEvent.click(screen.getByText(C.sectionPersonen))
     fireEvent.click(await screen.findByText(A.ortStation))
     await waitFor(() => expect(workspace.attendance).toHaveProperty('p1'))
-    fireEvent.click(await screen.findByText(C.retry))
+    await screen.findByText(C.retry)
+    // the PDF carries the text that stands in the field
+    fireEvent.click(screen.getByText(C.abschlussHead))
+    fireEvent.click(screen.getByRole('button', { name: C.rapportPdf }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: C.rapportPdf }))
+    await waitFor(() => expect(downloadDirectReportPdf).toHaveBeenCalledWith(
+      expect.objectContaining({ draft: expect.objectContaining({ meta: expect.objectContaining({ summary: 'Keller ausgepumpt' }) }) }),
+    ))
+    fireEvent.click(screen.getByText(C.retry))
     await waitFor(() => expect(workspace.reportMeta).toMatchObject({ summary: 'Keller ausgepumpt' }))
     await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
   })
 
-  it('a text typed while the retry of the old one runs is the one that stays', async () => {
+  /** «Angaben» open, a way to type into its fields, and one save whose read hangs until `answer()` */
+  const openAngaben = async () => {
     render(<CaptureApp />)
     fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
     fireEvent.click(screen.getByText(C.sectionAngaben))
-    const text = screen.getByLabelText(C.kurzberichtHead)
-    const type = (value: string) => { fireEvent.change(text, { target: { value } }); fireEvent.blur(text) }
-    vi.mocked(captureApi.workspace).mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    type('Keller voll')
-    const retry = await screen.findByText(C.retry)
-    // the retry's first read hangs, the newer text overtakes it
-    const read = vi.mocked(captureApi.workspace).getMockImplementation()
-    if (!read) throw new Error('missing read stub')
-    let answer = () => {}
-    vi.mocked(captureApi.workspace).mockImplementationOnce((...args) => new Promise((done) => { answer = () => { void read(...args).then(done) } }))
-    fireEvent.click(retry)
-    await waitFor(() => expect(captureApi.workspace).toHaveBeenCalledTimes(3))
-    type('Keller ausgepumpt')
-    await new Promise((done) => setTimeout(done, 20)) // time to overtake, if it could
-    answer()
-    await waitFor(() => expect(workspace.reportMeta).toMatchObject({ summary: 'Keller ausgepumpt' }))
-    await screen.findByText(C.autoSave)
-    expect(workspace.reportMeta).toMatchObject({ summary: 'Keller ausgepumpt' })
-    expect(screen.queryByText(C.retry)).toBeNull()
+    const type = (label: string, value: string) => {
+      const field = screen.getByLabelText(label)
+      fireEvent.change(field, { target: { value } })
+      fireEvent.blur(field)
+    }
+    /** the first step's read hangs until the later steps are in */
+    const during = async (first: () => void, ...later: (() => void)[]) => {
+      const read = vi.mocked(captureApi.workspace).getMockImplementation()
+      if (!read) throw new Error('missing read stub')
+      let answer = () => {}
+      vi.mocked(captureApi.workspace).mockImplementationOnce((...args) => new Promise((done) => { answer = () => { void read(...args).then(done) } }))
+      const reads = vi.mocked(captureApi.workspace).mock.calls.length
+      first()
+      await waitFor(() => expect(captureApi.workspace).toHaveBeenCalledTimes(reads + 1))
+      for (const step of later) {
+        step()
+        await new Promise((done) => setTimeout(done, 20)) // time to overtake, if it could
+      }
+      answer()
+      await waitFor(() => expect(captureApi.putWorkspace).toHaveBeenCalled())
+      await screen.findByText(C.autoSave)
+    }
+    return { type, during }
+  }
+
+  it('the newest Kurzbericht stays, typed while the retry runs or waiting behind another field', async () => {
+    const { type, during } = await openAngaben()
+    for (const [order, text] of [['retry first', 'Keller leer'], ['typed first', 'Keller ausgepumpt']]) {
+      vi.mocked(captureApi.workspace).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      type(C.kurzberichtHead, `${text}, alt`)
+      const retry = await screen.findByText(C.retry)
+      const tap = () => { fireEvent.click(retry) }
+      const newer = () => { type(C.kurzberichtHead, text) }
+      if (order === 'retry first') await during(tap, newer)
+      else await during(() => { type(C.kontaktpersonTelefon, '061 000 00 00') }, newer, tap)
+      expect(workspace.reportMeta).toMatchObject({ summary: text })
+      expect(screen.queryByText(C.retry)).toBeNull()
+    }
+  })
+
+  it('a Kurzbericht emptied while another field is being saved is emptied on the server too', async () => {
+    workspace = { reportMeta: { summary: 'Keller voll' } }
+    const { type, during } = await openAngaben()
+    await during(() => { type(C.kontaktpersonTelefon, '061 000 00 00') }, () => { type(C.kurzberichtHead, '') })
+    expect(workspace.reportMeta).toEqual({ kontaktpersonTelefon: '061 000 00 00' })
   })
 
   it('jumps from Abschluss to the missing field inside Rapport', async () => {
