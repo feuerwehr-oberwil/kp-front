@@ -4,9 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const apiGet = vi.fn()
 const apiUpload = vi.fn()
+const apiPost = vi.fn()
 vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<typeof import('../lib/api')>('../lib/api')
-  return { ...actual, apiGet: (p: string) => apiGet(p), apiUpload: (p: string, f: FormData, m?: string) => apiUpload(p, f, m) }
+  return { ...actual, apiGet: (p: string) => apiGet(p), apiUpload: (p: string, f: FormData, m?: string) => apiUpload(p, f, m), apiPost: (p: string, b: unknown) => apiPost(p, b) }
 })
 vi.mock('./ConfigContext', () => ({
   useConfig: () => ({ draft: { fleet: { vehicles: [{ id: 'rw', label: 'RW' }] } } }),
@@ -30,9 +31,16 @@ const board = () => {
   return svg
 }
 
+/** a frame over the photo: [0.1, 0.2, 0.4, 0.6] */
+const drawFrame = () => {
+  fireEvent.pointerDown(board(), { clientX: 100, clientY: 100 })
+  fireEvent.pointerUp(board(), { clientX: 500, clientY: 400 })
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   apiUpload.mockResolvedValue({ current_version: 2 })
+  apiPost.mockResolvedValue({ pruned: [] })
   apiGet.mockImplementation(async (p: string) => (p === '/api/reference' ? [{ id: 'inventory:rw', current_version: 1 }, { id: 'inventory:rw:links', current_version: 3 }] : doc))
 })
 afterEach(cleanup)
@@ -62,15 +70,72 @@ it('frames a compartment by a drag, points at a tool by a tap, and saves both', 
   await waitFor(async () => expect((await saved())[2]?.places[0].items[0].at).toBeUndefined())
 })
 
+it('keeps what was framed while a photo was still uploading', async () => {
+  let done = (_: unknown) => {}
+  apiUpload.mockImplementation((p: string) => (p.includes('heck') ? new Promise((r) => { done = r }) : Promise.resolve({ current_version: 2 })))
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 400, height: 200 }))
+  render(<VehiclePhotosView />)
+  await screen.findByText('Rolladen vorne')
+  fireEvent.change(document.querySelector('.adm-vp-sides input[type="file"]')!, { target: { files: [new File(['x'], 'heck.jpg', { type: 'image/jpeg' })] } })
+  fireEvent.click(await screen.findByRole('button', { name: C.sideRear }))
+  await waitFor(() => expect(apiUpload).toHaveBeenCalledTimes(1))
+  fireEvent.click(screen.getByText('Rolladen vorne'))
+  drawFrame()
+  done({ current_version: 1 })
+  await waitFor(async () => expect((await saved())[1]).toMatchObject({ sides: [{ id: 'links' }, { id: 'heck', w: 400, h: 200 }], places: [{ frame: [0.1, 0.2, 0.4, 0.6] }] }))
+  vi.unstubAllGlobals()
+})
+
+it('has no way back behind a photo that was stored over', async () => {
+  apiUpload.mockImplementation(async (p: string) => ({ current_version: p.endsWith('links') ? 4 : 2 }))
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 400, height: 200 }))
+  render(<VehiclePhotosView />)
+  fireEvent.click(await screen.findByText('Rolladen vorne'))
+  drawFrame()
+  expect(await screen.findByText(C.undo)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Links', expanded: false }))
+  fireEvent.click(await screen.findByText(C.replacePhoto))
+  fireEvent.change(document.querySelector('.adm-vp-sides input[type="file"]')!, { target: { files: [new File(['x'], 'neu.jpg', { type: 'image/jpeg' })] } })
+  await waitFor(async () => expect((await saved())[1]).toMatchObject({ sides: [{ id: 'links', w: 400, h: 200 }], places: [{ frame: [0.1, 0.2, 0.4, 0.6] }] }))
+  expect(screen.queryByText(C.undo)).toBeNull()
+  vi.unstubAllGlobals()
+})
+
+it('asks before a vehicle is deleted, and takes its photos with it', async () => {
+  render(<VehiclePhotosView />)
+  await screen.findByText('Rolladen vorne')
+  fireEvent.click(screen.getByRole('button', { name: C.vehicleMenu }))
+  fireEvent.click(await screen.findByText(C.removeVehicle))
+  const sheet = within(await screen.findByRole('dialog'))
+  expect(apiPost).not.toHaveBeenCalled()
+  fireEvent.click(sheet.getByText(appConfig.copy.admin.common2.remove))
+  await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/reference/inventory/prune', []))
+})
+
 it('keeps a change on screen when it could not be saved, and sends it again', async () => {
   apiUpload.mockRejectedValueOnce(new Error('offline'))
   render(<VehiclePhotosView />)
   fireEvent.click(await screen.findByText('Rolladen vorne'))
-  fireEvent.pointerDown(board(), { clientX: 100, clientY: 100 })
-  fireEvent.pointerUp(board(), { clientX: 500, clientY: 400 })
+  drawFrame()
   fireEvent.click(await screen.findByText(C.retry))
   await screen.findByText(C.saved)
   expect((await saved())[1].places[0].frame).toBeTruthy()
+})
+
+it('sends a change that could not be saved along with the next one, on another vehicle', async () => {
+  apiGet.mockImplementation(async (p: string) => (p === '/api/reference'
+    ? ['rw', 'rw:links', 'tlf', 'tlf:links'].map((id) => ({ id: `inventory:${id}`, current_version: 1 }))
+    : p.includes('tlf') ? { ...doc, id: 'tlf', label: 'TLF' } : doc))
+  apiUpload.mockRejectedValueOnce(new Error('offline'))
+  render(<VehiclePhotosView />)
+  fireEvent.click(await screen.findByText('Rolladen vorne'))
+  drawFrame()
+  await screen.findByText(C.retry)
+  fireEvent.click(screen.getByText('TLF'))
+  fireEvent.click(await screen.findByText('Rolladen vorne'))
+  drawFrame()
+  await screen.findByText(C.saved)
+  expect(apiUpload.mock.calls.map(([p]) => String(p).split('%3A')[1])).toEqual(['rw', 'rw', 'tlf'])
 })
 
 it('shows what the Excel would change and saves only the ticked sheets', async () => {

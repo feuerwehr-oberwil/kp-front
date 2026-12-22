@@ -380,7 +380,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'What was used – from the brigade’s catalogue or recorded freely. The report prints the material list from it.' },
           { kind: 'list', items: [
             'The **catalogue** comes from the administration, with unit and source («on the TLF», «Pio»). **+** raises the amount; the row stays.',
-            'The **search** also shows **where a tool lies**: the vehicle, the compartment and a photo of it. The same search is in the menu under **Equipment**, without an incident, once the brigade has loaded its inventory list.',
+            'The **search** also shows **where a tool lies**: the vehicle, the compartment and a photo of it. The same search is in the menu under **Equipment**, also without an incident. Both appear once the brigade has loaded its inventory list.',
             '**Other material** records something the catalogue does not know – a name and an amount are enough.',
             'Where a symbol on the map or a plan stands for a material (fan, oil binder) that is not logged yet, a **strip above the list** says so: «Placed, but not logged». **Apply** records everything missing with the source from the stock – one tap instead of recording the same thing twice. When there is more than one option, the button reads **Log …** and asks.',
             'Setting an amount to **0** does not remove the row from the record – the report shows what was used and what was taken back.',

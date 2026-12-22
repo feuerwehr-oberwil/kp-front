@@ -157,7 +157,7 @@ def _read_sheet(ws: Any) -> list[ParsedPlace]:
             continue
         place, qty, item = (cells[i] if i < len(cells) else "" for i in columns)
         if place:
-            label = place.rstrip(":").strip()
+            label = place.rstrip(":").strip()[:160]
             current = places.setdefault(label.casefold(), ParsedPlace(label=label, items=[]))
         if not item:
             continue
@@ -167,7 +167,8 @@ def _read_sheet(ws: Any) -> list[ParsedPlace]:
             # a row without a count continues the one above: the contents of a box run over
             # several rows («Behälter mit: Schutzbrille /» · «Handschuhe / Klebeband»)
             last = current.items[-1]
-            last.label = f"{last.label.rstrip(' /')}{' ' if last.label.endswith(':') else ' / '}{item.lstrip('/ ')}"
+            joined = f"{last.label.rstrip(' /')}{' ' if last.label.endswith(':') else ' / '}{item.lstrip('/ ')}"
+            last.label = joined[:600]
         else:
             current.items.append(InventoryItem(label=item[:600], qty=qty[:20]))
     return [p for p in places.values() if p.items]
