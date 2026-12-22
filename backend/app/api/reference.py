@@ -579,6 +579,8 @@ async def _replace_reference(
                 detail=f"Dateityp {content_type!r} nicht erlaubt (Checklisten-Diagramm erwartet ein Bild)",
             )
     elif inventory == "photo":
+        if ds is not None:  # devices keep it under its address for good (src/lib/inventory · photoUrl)
+            raise HTTPException(status_code=409, detail="Dieses Foto ist schon gespeichert")
         if content_type not in _ALLOWED_PHOTO_TYPES:
             raise HTTPException(
                 status_code=415, detail=f"Dateityp {content_type!r} nicht erlaubt (Fahrzeugfoto: JPEG, PNG oder WebP)"
@@ -711,20 +713,15 @@ async def prune_checklists(keep: list[str], _admin: CurrentAdmin, db: AsyncSessi
     return {"pruned": pruned}
 
 
-@router.post("/inventory/prune")
-async def prune_inventory(keep: list[str], _admin: CurrentAdmin, db: AsyncSession = Depends(get_db)) -> dict:
-    """Delete every ``inventory:*`` dataset (tool lists and vehicle photos) whose id is NOT in
-    ``keep`` – how /admin › Fahrzeugfotos deletes a vehicle. Same shape as the checklists' prune."""
-    keepset = set(keep)
-    rows = (await db.execute(select(ReferenceDataset).where(ReferenceDataset.id.like("inventory:%")))).scalars().all()
-    pruned: list[str] = []
-    for ds in rows:
-        if ds.id not in keepset:
+@router.delete("/inventory/{vehicle}", status_code=204)
+async def delete_inventory(vehicle: str, _admin: CurrentAdmin, db: AsyncSession = Depends(get_db)) -> None:
+    """Delete one vehicle's tool list with every photo of it (/admin › Fahrzeugfotos)."""
+    rows = await db.execute(select(ReferenceDataset).where(ReferenceDataset.kind == "inventory"))
+    for ds in rows.scalars():
+        if ds.id.split(":")[1] == vehicle:
             if ds.storage_key:
                 storage.delete_after_commit(db, ds.storage_key)
             await db.delete(ds)
-            pruned.append(ds.id)
-    return {"pruned": pruned}
 
 
 @router.post("/{dataset_id}/fetch")

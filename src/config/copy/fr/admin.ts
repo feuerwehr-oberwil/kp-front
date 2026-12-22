@@ -329,7 +329,6 @@ export const adminCopy: Localizable<AdminCopy> = {
       vehicleMenu: 'Véhicule – autres actions',
       removeVehicle: 'Supprimer le véhicule',
       removeBody: '«{name}» disparaît de la recherche d’engins, avec toutes les photos, tous les cadres et tous les points. C’est définitif.',
-      removeFailed: 'Le véhicule n’a pas pu être supprimé.',
       saving: 'Enregistrement …',
       saved: 'Enregistré',
       saveFailed: 'La modification n’a pas pu être enregistrée.',

@@ -5,12 +5,15 @@ const started = new Set<string>()
  * the first time: an Anleitung's step pictures (lib/checklists), the vehicle photos (lib/inventory).
  *
  * The fetches only pass through the service worker, whose `checklist-assets` route keeps them
- * (vite.config) — same pattern as lib/planTilePrefetch. No controlling worker (dev server, first
- * visit), offline, or «Datensparmodus» → nothing fetched. One at a time; each URL once a session.
+ * (vite.config) — same pattern as lib/planTilePrefetch. On the first visit that worker takes over
+ * a moment later (clientsClaim), so they wait for it. Offline or «Datensparmodus» → nothing
+ * fetched. One at a time; each URL once a session.
  */
 export async function warmImages(urls: readonly string[]): Promise<void> {
   if (typeof navigator === 'undefined' || typeof caches === 'undefined') return
-  if (!navigator.serviceWorker?.controller) return
+  const worker = navigator.serviceWorker
+  if (!worker) return
+  if (!worker.controller) await new Promise((r) => { worker.addEventListener('controllerchange', r, { once: true }) })
   if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true) return
   for (const url of urls) {
     if (started.has(url)) continue

@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
-import { closeUp, findTools, loadInventory, resetInventory, useInventory, warmInventory, type VehicleInventory } from './inventory'
+import { closeUp, findTools, loadInventory, resetInventory, useInventory, warmInventory, type Frame, type InventorySide, type VehicleInventory } from './inventory'
 import { apiGet } from './api'
 import { idbGet } from './idb'
 
@@ -37,12 +37,18 @@ describe('findTools', () => {
 
 describe('closeUp', () => {
   const frame = rw.places[1].frame!
-  it('shows the whole compartment without a spot', () => {
-    const [x, y, w, h] = closeUp(side, frame, null, 4 / 3)
-    expect(x).toBeLessThanOrEqual(frame[0])
-    expect(y).toBeLessThanOrEqual(frame[1])
-    expect(x + w).toBeGreaterThanOrEqual(frame[0] + frame[2])
-    expect(y + h).toBeGreaterThanOrEqual(frame[1] + frame[3])
+  it.each<[string, Pick<InventorySide, 'w' | 'h'>, Frame]>([
+    ['a shutter', side, frame],
+    ['a box along the whole roof', side, [0.02, 0.05, 0.96, 0.1]],
+    ['a locker on an upright photo', { w: 1000, h: 2000 }, [0.1, 0.05, 0.3, 0.9]],
+  ])('shows the whole compartment without a spot: %s', (_, of, box) => {
+    const [x, y, w, h] = closeUp(of, box, null, 4 / 3)
+    expect(x).toBeLessThanOrEqual(box[0])
+    expect(y).toBeLessThanOrEqual(box[1])
+    expect(x + w).toBeGreaterThanOrEqual(box[0] + box[2])
+    expect(y + h).toBeGreaterThanOrEqual(box[1] + box[3])
+    expect(Math.min(x, y)).toBeGreaterThanOrEqual(0)
+    expect(Math.max(x + w, y + h)).toBeLessThanOrEqual(1.0001)
   })
   it('goes closer around a spot, keeps the shape and never leaves the photo', () => {
     const whole = closeUp(side, frame, null, 4 / 3)

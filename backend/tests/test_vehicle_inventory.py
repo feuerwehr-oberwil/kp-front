@@ -114,7 +114,8 @@ def test_a_wrong_document_is_refused(change, says):
     assert says in (inventory_problem(_doc(**change)) or "")
 
 
-async def test_list_and_photo_are_stored_versioned_and_pruned(client, db_session, admin_login):
+async def test_list_and_photos_are_stored_and_deleted_per_vehicle(client, db_session, admin_login):
+    assert (await client.delete("/api/reference/inventory/rw")).status_code in (401, 403)
     await admin_login(client)
 
     async def put(ds: str, body: bytes, kind: str):
@@ -129,13 +130,15 @@ async def test_list_and_photo_are_stored_versioned_and_pruned(client, db_session
     assert (await put("inventory:tlf", doc, "application/json")).status_code == 422  # another vehicle's slot
     assert (await put("inventory:rw", b"{}", "application/json")).status_code == 422
     assert (await put("inventory:RW", doc, "application/json")).status_code == 422
-    assert (await put("inventory:rw:links", b"<svg/>", "image/svg+xml")).status_code == 415
-    assert (await put("inventory:rw:links", blank_png(13000, 13000), "image/png")).status_code in (413, 422)
+    assert (await put("inventory:rw:heck", b"<svg/>", "image/svg+xml")).status_code == 415
+    assert (await put("inventory:rw:heck", blank_png(13000, 13000), "image/png")).status_code in (413, 422)
+    # a photo is stored once: devices keep it under its address
+    assert (await put("inventory:rw:links", blank_png(50, 20), "image/png")).status_code == 409
 
-    pruned = await client.post("/api/reference/inventory/prune", json=["inventory:rw"])
-    assert pruned.json() == {"pruned": ["inventory:rw:links"]}
+    assert (await put("inventory:rw-2:links", blank_png(40, 20), "image/png")).status_code == 200
+    assert (await client.delete("/api/reference/inventory/rw")).status_code == 204
     left = (await db_session.execute(select(ReferenceDataset.id).where(ReferenceDataset.kind == "inventory"))).scalars()
-    assert list(left) == ["inventory:rw"]
+    assert list(left) == ["inventory:rw-2:links"]
 
 
 async def test_reading_the_excel_writes_nothing_and_is_admin_only(client, db_session, admin_login):

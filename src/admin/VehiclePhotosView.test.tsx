@@ -4,10 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const apiGet = vi.fn()
 const apiUpload = vi.fn()
-const apiPost = vi.fn()
+const apiDelete = vi.fn()
 vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<typeof import('../lib/api')>('../lib/api')
-  return { ...actual, apiGet: (p: string) => apiGet(p), apiUpload: (p: string, f: FormData, m?: string) => apiUpload(p, f, m), apiPost: (p: string, b: unknown) => apiPost(p, b) }
+  return { ...actual, apiGet: (p: string) => apiGet(p), apiUpload: (p: string, f: FormData, m?: string) => apiUpload(p, f, m), apiDelete: (p: string) => apiDelete(p) }
 })
 vi.mock('./ConfigContext', () => ({
   useConfig: () => ({ draft: { fleet: { vehicles: [{ id: 'rw', label: 'RW' }] } } }),
@@ -40,7 +40,7 @@ const drawFrame = () => {
 beforeEach(() => {
   vi.clearAllMocks()
   apiUpload.mockResolvedValue({ current_version: 2 })
-  apiPost.mockResolvedValue({ pruned: [] })
+  apiDelete.mockResolvedValue(undefined)
   apiGet.mockImplementation(async (p: string) => (p === '/api/reference' ? ['rw', 'rw:links'].map((id) => ({ id: `inventory:${id}`, current_version: 1, updated_at: '2026-12-22T14:00:00Z' })) : doc))
 })
 afterEach(cleanup)
@@ -110,9 +110,9 @@ it('asks before a vehicle is deleted, and takes its photos with it', async () =>
   fireEvent.click(screen.getByRole('button', { name: C.vehicleMenu }))
   fireEvent.click(await screen.findByText(C.removeVehicle))
   const sheet = within(await screen.findByRole('dialog'))
-  expect(apiPost).not.toHaveBeenCalled()
+  expect(apiDelete).not.toHaveBeenCalled()
   fireEvent.click(sheet.getByText(appConfig.copy.admin.common2.remove))
-  await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/reference/inventory/prune', []))
+  await waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/api/reference/inventory/rw'))
   expect(await screen.findByText(C.none)).toBeTruthy()
 })
 
@@ -142,17 +142,20 @@ it('sends a change that could not be saved along with the next one, on another v
   expect(apiUpload.mock.calls.map(([p]) => String(p).split('%3A')[1])).toEqual(['rw', 'rw', 'tlf'])
 })
 
+/** «Inventarliste einlesen» with these sheets; answers the preview */
+const readExcel = async (sheets: { title: string; places: unknown[] }[]) => {
+  apiUpload.mockImplementation(async (p: string) => (p === '/api/station-workbook/inventory' ? sheets : {}))
+  fireEvent.change(document.querySelector('input[accept=".xlsx"]')!, { target: { files: [new File(['x'], 'inventar.xlsx')] } })
+  return within(await screen.findByRole('dialog'))
+}
+
 it('shows what the Excel would change, saves only the ticked sheets, and takes them back', async () => {
-  apiUpload.mockImplementation(async (p: string) => (p === '/api/station-workbook/inventory'
-    ? [
-        { title: 'RW 2026', places: [{ label: 'Rolladen vorne', items: [{ label: 'Tauchpumpe', qty: '1' }, { label: 'Seil', qty: '2' }] }] },
-        { title: 'RW', places: [{ label: 'Kopie', items: [{ label: 'Seil' }] }] },
-      ]
-    : { current_version: 2 }))
   render(<VehiclePhotosView />)
   await screen.findByText('Rolladen vorne')
-  fireEvent.change(document.querySelector('input[accept=".xlsx"]')!, { target: { files: [new File(['x'], 'inventar.xlsx')] } })
-  const sheet = within(await screen.findByRole('dialog'))
+  const sheet = await readExcel([
+    { title: 'RW 2026', places: [{ label: 'Rolladen vorne', items: [{ label: 'Tauchpumpe', qty: '1' }, { label: 'Seil', qty: '2' }] }] },
+    { title: 'RW', places: [{ label: 'Kopie', items: [{ label: 'Seil' }] }] },
+  ])
   expect(sheet.getAllByText(`${C.added} Seil`)).toHaveLength(2)
   // two sheets for one vehicle: the first counts until somebody ticks the other
   expect(sheet.getAllByRole('checkbox').map((c) => (c as HTMLInputElement).checked)).toEqual([true, false])
@@ -161,4 +164,29 @@ it('shows what the Excel would change, saves only the ticked sheets, and takes t
   await waitFor(async () => expect((await saved())[0]?.places[0].items).toHaveLength(2))
   fireEvent.click(screen.getByText(C.undo))
   await waitFor(async () => expect((await saved())[1]).toEqual(doc))
+})
+
+it('takes a first import back, too', async () => {
+  apiGet.mockResolvedValue([])
+  render(<VehiclePhotosView />)
+  await screen.findByText(C.none)
+  const sheet = await readExcel([{ title: 'RW', places: doc.places }])
+  fireEvent.click(sheet.getByText(C.importConfirm))
+  await screen.findByText('Rolladen vorne')
+  fireEvent.click(screen.getByText(C.undo))
+  await waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/api/reference/inventory/rw'))
+  expect(screen.getByText(C.none)).toBeTruthy()
+  expect(await saved()).toHaveLength(1)
+})
+
+it('lets go of the picked compartment when an import changes the list', async () => {
+  render(<VehiclePhotosView />)
+  fireEvent.click(await screen.findByText('Rolladen vorne'))
+  const sheet = await readExcel([{ title: 'RW', places: [{ label: 'Heck', items: [{ label: 'Seil' }] }, ...doc.places] }])
+  fireEvent.click(sheet.getByText(C.importConfirm))
+  await screen.findByText('Heck')
+  expect(screen.getByText(C.hintPick)).toBeTruthy()
+  drawFrame()
+  const lists = await saved()
+  expect(lists[lists.length - 1].places.some((p: { frame?: unknown }) => p.frame)).toBe(false)
 })

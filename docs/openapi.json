@@ -9105,15 +9105,24 @@
         }
       }
     },
-    "/api/reference/inventory/prune": {
-      "post": {
+    "/api/reference/inventory/{vehicle}": {
+      "delete": {
         "tags": [
           "reference"
         ],
-        "summary": "Prune Inventory",
-        "description": "Delete every ``inventory:*`` dataset (tool lists and vehicle photos) whose id is NOT in\n``keep`` – how /admin › Fahrzeugfotos deletes a vehicle. Same shape as the checklists' prune.",
-        "operationId": "prune_inventory_api_reference_inventory_prune_post",
+        "summary": "Delete Inventory",
+        "description": "Delete one vehicle's tool list with every photo of it (/admin › Fahrzeugfotos).",
+        "operationId": "delete_inventory_api_reference_inventory__vehicle__delete",
         "parameters": [
+          {
+            "name": "vehicle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Vehicle"
+            }
+          },
           {
             "name": "admin_session",
             "in": "cookie",
@@ -9131,32 +9140,9 @@
             }
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "title": "Keep"
-              }
-            }
-          }
-        },
         "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Prune Inventory Api Reference Inventory Prune Post"
-                }
-              }
-            }
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",

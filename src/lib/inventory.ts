@@ -160,15 +160,15 @@ export function findTools(list: readonly VehicleInventory[], raw: string): ToolH
 /** The part of the photo the enlarged picture shows, in shares of the photo, for a picture of the
  *  given shape (width ÷ height). Without a spot the whole compartment; with one the surroundings of
  *  the tool, about half the compartment – large enough to recognise it, wide enough to find it.
- *  Never past the photo's edge. */
+ *  Never past the photo's edge: where the photo ends first, the part is longer or taller than the
+ *  shape asked for, and a compartment is never cut off. */
 export function closeUp(side: Pick<InventorySide, 'w' | 'h'>, frame: Frame, at: Spot | null | undefined, shape: number): Frame {
   const fw = frame[2] * side.w
   const fh = frame[3] * side.h
-  let h = at
+  const high = at
     ? Math.max(0.55 * Math.max(fh, fw / shape), 0.22 * side.h)
     : Math.max(fh, fw / shape) * 1.1
-  h = Math.min(h, side.h, side.w / shape)
-  const w = h * shape
+  const [w, h] = [Math.min(high * shape, side.w), Math.min(high, side.h)]
   const [cx, cy] = at ? [at[0] * side.w, at[1] * side.h] : [(frame[0] + frame[2] / 2) * side.w, (frame[1] + frame[3] / 2) * side.h]
   const x = Math.min(Math.max(cx - w / 2, 0), side.w - w)
   const y = Math.min(Math.max(cy - h / 2, 0), side.h - h)

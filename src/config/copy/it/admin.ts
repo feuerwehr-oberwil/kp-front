@@ -329,7 +329,6 @@ export const adminCopy: Localizable<AdminCopy> = {
       vehicleMenu: 'Veicolo – altre azioni',
       removeVehicle: 'Elimina veicolo',
       removeBody: '«{name}» scompare dalla ricerca degli attrezzi, con tutte le foto, le cornici e i punti. Non si può annullare.',
-      removeFailed: 'Non è stato possibile eliminare il veicolo.',
       saving: 'Salvataggio …',
       saved: 'Salvato',
       saveFailed: 'Non è stato possibile salvare la modifica.',

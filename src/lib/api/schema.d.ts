@@ -2706,7 +2706,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/reference/inventory/prune": {
+    "/api/reference/inventory/{vehicle}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2715,13 +2715,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        post?: never;
         /**
-         * Prune Inventory
-         * @description Delete every ``inventory:*`` dataset (tool lists and vehicle photos) whose id is NOT in
-         *     ``keep`` – how /admin › Fahrzeugfotos deletes a vehicle. Same shape as the checklists' prune.
+         * Delete Inventory
+         * @description Delete one vehicle's tool list with every photo of it (/admin › Fahrzeugfotos).
          */
-        post: operations["prune_inventory_api_reference_inventory_prune_post"];
-        delete?: never;
+        delete: operations["delete_inventory_api_reference_inventory__vehicle__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -13976,31 +13975,25 @@ export interface operations {
             };
         };
     };
-    prune_inventory_api_reference_inventory_prune_post: {
+    delete_inventory_api_reference_inventory__vehicle__delete: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                vehicle: string;
+            };
             cookie?: {
                 admin_session?: string | null;
             };
         };
-        requestBody: {
-            content: {
-                "application/json": string[];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

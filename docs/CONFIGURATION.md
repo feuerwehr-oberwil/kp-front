@@ -2421,7 +2421,8 @@ tool. A station that has loaded nothing sees neither. It is set up on `/admin` â
    repeat on every printed page, a compartment is written once and holds until the next, and a row
    without a count continues the one above (the contents of a box). A sheet whose title carries the
    name of a fleet vehicle belongs to it; a trailer the fleet does not know gets its own list. The
-   page shows per vehicle what is new and what falls away, and saves only the ticked sheets.
+   page shows per vehicle what is new and what falls away, and saves only the ticked sheets. A
+   vehicle whose sheet is missing or empty stays as it is until it is deleted on the page.
 2. **One photo per vehicle side**, the whole vehicle in the picture with its shutters open. It is
    stored with at most 2560 px on the long edge, under an id of its own: a new picture of the same
    side never overwrites the old one, which stays stored until its vehicle is deleted.

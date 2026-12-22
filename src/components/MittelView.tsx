@@ -297,7 +297,8 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
     </button>
   ) : null
 
-  const toolRows = toolHits.length > 0 && !sourceView
+  // …also under «In Verwendung»: that narrows the catalogue, not the question where a tool lies
+  const toolRows = toolHits.length > 0
     ? <ToolHits hits={toolHits} label={appConfig.copy.inventory.onVehicles} onRecord={canEdit ? recordTool : undefined} />
     : null
 
@@ -490,6 +491,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
               })}
             </section>
           ))}
+          {toolRows}
           {createRow}
         </div>
       ) : (

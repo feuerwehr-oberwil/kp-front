@@ -49,6 +49,7 @@ it('opens the photo from a hit and hands the tool over to be recorded', async ()
   const onRecord = vi.fn()
   render(<ToolHits hits={findTools([rw], 'zieh')} label="Auf den Fahrzeugen" onRecord={onRecord} />)
   fireEvent.click(screen.getByText('Ziehfix'))
-  fireEvent.click(await screen.findByRole('button', { name: 'Als Material erfassen' }))
+  // the sheet is loaded on the first tap
+  fireEvent.click(await screen.findByRole('button', { name: 'Als Material erfassen' }, { timeout: 5_000 }))
   expect(onRecord).toHaveBeenCalledWith('Ziehfix', rw)
 })

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { cx } from '../../lib/cx'
 import { closeUp, type PlacePhoto, type Spot } from '../../lib/inventory'
 import s from './Inventory.module.css'
 
@@ -17,7 +18,6 @@ const Picture = ({ shape, children }: { shape: number; children: ReactNode }) =>
  *  to where the enlarged picture stands – below it, or beside it on a wide screen. */
 export function SideView({ url, side: { w, h }, frame, alt }: PlacePhoto & { alt: string }) {
   const [x, y, fw, fh] = [frame[0] * w, frame[1] * h, frame[2] * w, frame[3] * h]
-  const line = w / 170
   return (
     <Picture shape={w / h}>
       <img src={url} alt={alt} />
@@ -25,35 +25,37 @@ export function SideView({ url, side: { w, h }, frame, alt }: PlacePhoto & { alt
         <path className={s.dim} fillRule="evenodd" d={`M0 0H${w}V${h}H0ZM${x} ${y}h${fw}v${fh}h${-fw}Z`} />
         <g className={s.toBelow}>
           <path className={s.beam} d={`M${x} ${y + fh}h${fw}L${w} ${h}H0Z`} />
-          <path className={s.line} strokeWidth={line * 0.8} d={`M${x} ${y + fh}L0 ${h}M${x + fw} ${y + fh}L${w} ${h}`} />
+          <path className={cx(s.line, s.thin)} d={`M${x} ${y + fh}L0 ${h}M${x + fw} ${y + fh}L${w} ${h}`} />
         </g>
         <g className={s.toBeside}>
           <path className={s.beam} d={`M${x + fw} ${y}v${fh}L${w} ${h}V0Z`} />
-          <path className={s.line} strokeWidth={line * 0.5} d={`M${x + fw} ${y}L${w} 0M${x + fw} ${y + fh}L${w} ${h}`} />
+          <path className={cx(s.line, s.thin)} d={`M${x + fw} ${y}L${w} 0M${x + fw} ${y + fh}L${w} ${h}`} />
         </g>
-        <rect className={s.edge} strokeWidth={line * 1.9} x={x} y={y} width={fw} height={fh} />
-        <rect className={s.line} strokeWidth={line} x={x} y={y} width={fw} height={fh} />
+        <rect className={s.edge} x={x} y={y} width={fw} height={fh} />
+        <rect className={s.line} x={x} y={y} width={fw} height={fh} />
       </svg>
     </Picture>
   )
 }
 
-/** the enlarged picture's drawing: 4 to 3 */
-const VIEW = { w: 400, h: 300 }
+/** the width of the enlarged picture's drawing */
+const WIDE = 400
 
 /** The same photo, enlarged: around the tool with an arrow at it, or – without a spot – the whole
  *  compartment framed. */
 export function CloseUp({ url, side, frame, at, alt }: PlacePhoto & { at?: Spot | null; alt: string }) {
-  const [x, y, w, h] = closeUp(side, frame, at, VIEW.w / VIEW.h)
-  const place = (px: number, py: number): Spot => [((px - x) / w) * VIEW.w, ((py - y) / h) * VIEW.h]
+  const [x, y, w, h] = closeUp(side, frame, at, 4 / 3)
+  const shape = (w * side.w) / (h * side.h)
+  const high = WIDE / shape
+  const place = (px: number, py: number): Spot => [((px - x) / w) * WIDE, ((py - y) / h) * high]
   const [fx, fy] = place(frame[0], frame[1])
-  const box = { x: fx, y: fy, width: (frame[2] / w) * VIEW.w, height: (frame[3] / h) * VIEW.h }
+  const box = { x: fx, y: fy, width: (frame[2] / w) * WIDE, height: (frame[3] / h) * high }
   return (
-    <Picture shape={VIEW.w / VIEW.h}>
+    <Picture shape={shape}>
       <img src={url} alt={alt} style={{ width: `${100 / w}%`, height: `${100 / h}%`, left: `${(-x / w) * 100}%`, top: `${(-y / h) * 100}%` }} />
-      <svg viewBox={`0 0 ${VIEW.w} ${VIEW.h}`} preserveAspectRatio="none" aria-hidden>
-        <rect className={s.edge} strokeWidth={5} {...box} />
-        <rect className={s.line} strokeWidth={2.5} {...box} />
+      <svg viewBox={`0 0 ${WIDE} ${high}`} preserveAspectRatio="none" aria-hidden>
+        <rect className={s.edge} {...box} />
+        <rect className={s.line} {...box} />
         {at && <Arrow tip={place(...at)} />}
       </svg>
     </Picture>

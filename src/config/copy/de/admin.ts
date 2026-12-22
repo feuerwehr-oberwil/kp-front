@@ -389,7 +389,6 @@ export const adminCopy = {
       vehicleMenu: 'Fahrzeug – weitere Aktionen',
       removeVehicle: 'Fahrzeug löschen',
       removeBody: '«{name}» verschwindet aus der Gerätesuche, mit allen Fotos, Rahmen und Punkten. Das lässt sich nicht rückgängig machen.',
-      removeFailed: 'Das Fahrzeug konnte nicht gelöscht werden.',
       saving: 'Wird gespeichert …',
       saved: 'Gespeichert',
       saveFailed: 'Die Änderung konnte nicht gespeichert werden.',

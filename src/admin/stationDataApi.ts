@@ -7,7 +7,7 @@
 // Every endpoint here already existed and had no caller: `POST/PUT /api/objects`,
 // `PUT /api/objects/{id}/plans/{module}`, `PUT /api/reference/{id}` and
 // `POST /api/reference/checklists/prune`.
-import { apiGet, apiPost, apiPut, apiUpload } from '../lib/api'
+import { apiDelete, apiGet, apiPost, apiPut, apiUpload } from '../lib/api'
 import type { ObjectWithPlans, ReferenceDataset } from '../lib/incidents'
 import type { VehicleInventory } from '../lib/inventory'
 import type { ParsedVehicle } from './inventoryImport'
@@ -325,11 +325,8 @@ export const saveInventory = (list: VehicleInventory) =>
 export const saveVehiclePhoto = (vehicle: string, id: string, photo: Blob) =>
   uploadChecklistFile(`inventory:${vehicle}:${id}`, photo, `${id}.jpg`)
 
-/** Delete a vehicle's list with every photo of it – by the keep-list, like the checklists. */
-export async function deleteInventory(vehicle: string): Promise<void> {
-  const ids = (await listReferenceDatasets()).map((d) => d.id).filter((id) => id.startsWith('inventory:'))
-  await apiPost('/api/reference/inventory/prune', ids.filter((id) => id.split(':')[1] !== vehicle))
-}
+/** Delete a vehicle's list with every photo of it. */
+export const deleteInventory = (vehicle: string) => apiDelete(`/api/reference/inventory/${vehicle}`)
 
 /** Read the station's Excel; writes nothing. */
 export function parseInventoryFile(file: File): Promise<ParsedVehicle[]> {

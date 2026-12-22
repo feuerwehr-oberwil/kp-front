@@ -1,7 +1,6 @@
 import { useRef, useState, type PointerEvent } from 'react'
 import { Chip } from '../components/Chip'
 import { BackRow, ListGroup, ListRow } from '../components/ListRow'
-import { ShellLoader } from '../components/ShellLoader'
 import { SearchField } from '../components/SearchField'
 import { cx } from '../lib/cx'
 import { fillTemplate } from '../lib/format'
@@ -72,7 +71,8 @@ export function VehiclePhotosView() {
               {lists.map((v) => <Chip key={v.id} selected={v.id === vehicle.id} onClick={() => setVehicleId(v.id)}>{v.label}</Chip>)}
               <span className="adm-vp-save" role="status">{save === 'saving' ? C.saving : save === 'saved' ? C.saved : ''}</span>
             </div>
-            <VehicleEditor key={vehicle.id} vehicle={vehicle} onChange={(to) => change(vehicle.id, to)} onRemove={() => remove(vehicle.id)} />
+            {/* what is picked is a position in the list: an import (or its undo) that changes the list starts afresh */}
+            <VehicleEditor key={contents(vehicle)} vehicle={vehicle} onChange={(to) => change(vehicle.id, to)} onRemove={() => remove(vehicle.id)} />
           </>
         )}
       </Card>
@@ -84,6 +84,8 @@ export function VehiclePhotosView() {
   )
 }
 
+/** Which compartments and tools a vehicle has, in their order. */
+const contents = (v: VehicleInventory) => JSON.stringify([v.id, v.places.map((p) => [p.label, p.items.map((i) => i.label)])])
 /** A compartment as the Excel gives it, without frame and points. */
 const bare = (p: InventoryPlace): InventoryPlace => ({ label: p.label, items: p.items.map((i) => ({ label: i.label, qty: i.qty })) })
 
@@ -91,7 +93,7 @@ const bare = (p: InventoryPlace): InventoryPlace => ({ label: p.label, items: p.
 function VehicleEditor({ vehicle, onChange, onRemove }: {
   vehicle: VehicleInventory
   onChange: (to: (v: VehicleInventory) => VehicleInventory) => void
-  onRemove: () => Promise<void>
+  onRemove: () => void
 }) {
   const C = appConfig.copy.admin.vehiclePhotos
   const [sideId, setSideId] = useState(vehicle.sides[0]?.id ?? '')
@@ -215,24 +217,17 @@ function VehicleEditor({ vehicle, onChange, onRemove }: {
 }
 
 /** The one step here without a way back, so it is asked: the list goes with its photos and frames. */
-function RemoveSheet({ name, onClose, onRemove }: { name: string; onClose: () => void; onRemove: () => Promise<void> }) {
+function RemoveSheet({ name, onClose, onRemove }: { name: string; onClose: () => void; onRemove: () => void }) {
   const C = appConfig.copy.admin.vehiclePhotos
   const Cc = appConfig.copy.admin.common2
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const submit = async () => {
-    setBusy(true); setError(null)
-    try { await onRemove(); onClose() } catch (e) { setError(apiErrorText(e, C.removeFailed)); setBusy(false) }
-  }
   return (
     <Sheet open fit onClose={onClose} title={C.removeVehicle} footer={(
       <>
         <button type="button" className="ip-btn" onClick={onClose}>{Cc.cancel}</button>
-        <button type="button" className="ip-btn ip-btn-danger" disabled={busy} onClick={() => void submit()}>{busy && <ShellLoader />}{Cc.remove}</button>
+        <button type="button" className="ip-btn ip-btn-danger" onClick={() => { onClose(); onRemove() }}>{Cc.remove}</button>
       </>
     )}>
       <p className="adm-confirm-body">{fillTemplate(C.removeBody, { name })}</p>
-      {error && <p className="adm-state adm-state-err" role="alert">{error}</p>}
     </Sheet>
   )
 }
