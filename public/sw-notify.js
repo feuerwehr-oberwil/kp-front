@@ -2,6 +2,19 @@
 // Handles taps on system notifications: focus the existing app window (or open one) and tell
 // the page which tab to show via postMessage. Without this, tapping a PWA notification did
 // nothing — it didn't even bring the app to the front.
+
+// Only these top-level pages mount the dispatch banner (src/App.tsx). A QR board can be
+// the most recently focused window on the same origin, but it cannot show another Einsatz.
+function showsDispatch(client) {
+  const path = new URL(client.url).pathname
+  return client.frameType !== 'nested' && (path === '/' || /^\/(karte|besuche)(\/|$)/.test(path))
+}
+
+// Older servers and notifications already in the tray identify the intake only by tag.
+function isDispatch(tag, data) {
+  return data?.newAlarm ?? /^(divera|alarm|firehub)-/.test(tag)
+}
+
 // Server Web Push (killed-app alarms: Atemschutz überfällig, Wiedervorlage fällig). The
 // backend sends {title, body, tag, target, newAlarm}; the tag matches the in-app notification's tag
 // so a foregrounded app's own notification and the push coalesce into one tray entry.
@@ -15,8 +28,7 @@ self.addEventListener('push', (event) => {
   // home-screen badge marks a fresh alarm until the app is next in front (src/main.tsx clears
   // it on every visibilitychange; the tap below clears it too) – and is not set at all while a
   // window is already on screen, which shows the alarm itself.
-  // Older servers and pushes already in flight identify the intake only by its tag.
-  const alarm = data.newAlarm ?? /^(divera|alarm|firehub)-/.test(tag)
+  const alarm = isDispatch(tag, data)
   // ⚠️ A dispatch says «Neuer Einsatz» and nothing else (owner, 21.12.2026). A lock screen shows
   // a notification to whoever holds the phone, and the tray keeps it. So the Stichwort and the
   // address stay in the app, behind the login. The tap below opens the alarm there. The server
@@ -34,11 +46,11 @@ self.addEventListener('push', (event) => {
       badge: '/icons/icon-192.png',
       vibrate: alarm ? [300, 100, 300, 100, 300] : [200, 100, 200],
       requireInteraction: alarm,
-      data: { target: data.target || null },
+      data: { target: data.target || null, newAlarm: !!alarm },
     })
     if (alarm && self.navigator && self.navigator.setAppBadge) {
       const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-      const onScreen = all.some((c) => c.visibilityState === 'visible')
+      const onScreen = all.some((c) => c.visibilityState === 'visible' && showsDispatch(c))
       if (!onScreen) {
         try { await self.navigator.setAppBadge(1) } catch { /* not supported */ }
       }
@@ -110,7 +122,8 @@ self.addEventListener('notificationclick', (event) => {
       try { await self.navigator.clearAppBadge() } catch { /* not supported */ }
     }
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    let client = all.find((c) => 'focus' in c) || null
+    const alarm = isDispatch(event.notification.tag, event.notification.data)
+    const client = all.find((c) => 'focus' in c && (!alarm || showsDispatch(c)))
     if (client) {
       try { await client.focus() } catch { /* focus can reject if not allowed */ }
       if (target) client.postMessage({ type: 'kp-notification-click', target })
