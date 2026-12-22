@@ -206,14 +206,16 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
   (needs the VAPID pair – [`SETUP.md`](SETUP.md)). The dispatch travels with `Urgency: high` and a
   TTL of ~2 h (`push.py · NEW_ALARM_TTL_SECONDS`), so a phone in Doze or briefly out of coverage
   still hears it when it wakes; the Atemschutz and Wiedervorlage re-notifies keep their 120 s. The
-  service worker shows it with icon, badge and vibration, keeps it on the lock screen until
-  somebody acts (`requireInteraction`) and sets the home-screen badge until the app has the alarm
-  in front of the operator (`public/sw-notify.js`, `src/lib/push.ts · clearAppBadge`).
-- **Whether THIS device would wake** is in «Einstellungen» › «Dieses Gerät» › «Alarm auf
+  service worker requests vibration and persistence (`requireInteraction`) for every `newAlarm` push.
+  Older payloads identify the intake by tag. Divera, FireHub and generic handovers use the same options.
+  The worker requests a badge while the app is out of view (`public/sw-notify.js`).
+- **Notification setup** is in «Einstellungen» › «Dieses Gerät» › «Alarm auf
   diesem Gerät», on home and inside an Einsatz (`src/lib/alarmReadiness.ts`, 3am sweep §1,
   23.10.2026): installed · Benachrichtigung · Alarm-Abo · Anmeldung, each red row with its one-tap
   fix, «Testalarm senden» (`POST /api/push/test`, one push to the caller's own registration, one
-  per minute) and the opt-out «Keine Alarme auf diesem Gerät» (push off, reversible there). A nudge
+  per minute) and the opt-out «Mitteilungen ausschalten». The test date records when the provider accepted a test.
+  Check that the notification appears on the device. The app retries a missing registration once.
+  A provider response of `gone` also retires the browser endpoint before that retry. A nudge
   card on the home shows when a row is red or nothing was checked for 90 days – never inside an
   Einsatz; «Später» hides it 30 days. A registration is dropped after 180 days without renewal
   (`SUBSCRIPTION_TTL_DAYS`); the app re-registers on every boot, and a device whose login has

@@ -1431,12 +1431,8 @@ export function AtemschutzView({
   // What the bell says of itself. The order matters: «nicht freigegeben» only applies while the
   // alarm claims to be on — a muted bell promises no tone anyway, so two warnings about the same
   // silence would be one too many (useAtemschutzMute already folds that into `audioBlocked`).
-  // ⚠️ «sonst meldet nur die Benachrichtigung» (alarmBlocked) is a PROMISE this browser must be
-  // able to keep — a plain Safari tab on iOS never gets a `Notification` global at all (field
-  // feedback, 02.09.: «Ich erhalte keinen Ton oder Vibration … »), so telling that operator a
-  // fallback exists is worse than saying nothing: it reads as «something will still alert me»
-  // when NOTHING will until the tone itself is unlocked. `notificationsSupported()` is a static
-  // capability check (permission aside), so this never flickers with permission state.
+  // Browser support alone cannot promise a notification. The permission is separate
+  // and a link session relies on the page running.
   // ⚠️ Appended, not swapped in, on the DEMO only: the demo mutes tone + OS notification
   // everywhere (useAtemschutzAlarm's `demo` gate — its incident is frozen in a worked state, so
   // a real alarm here would be a false one wearing the app's own voice), and a tester who

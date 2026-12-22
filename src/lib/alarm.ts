@@ -185,10 +185,8 @@ export function notificationsAllowed(): boolean {
  * Whether this browser can EVER show an OS notification, permission aside — false on iOS/iPadOS
  * Safari unless the page has been added to the Home Screen (the `Notification` global does not
  * exist in a plain Safari tab there at all, iOS 16.4+ included). Distinct from
- * `notificationsAllowed` (permission not yet decided still answers true here): a bell showing
- * «Ton nicht freigegeben, sonst meldet die Benachrichtigung» is only honest where a
- * notification could fire at all — on an unsupported browser NOTHING will alert until the tone
- * itself is unlocked, and the bell has to say exactly that instead (AtemschutzView · bellLabel).
+ * `notificationsAllowed`. The bell can rule out a fallback on unsupported browsers.
+ * Other browsers still require permission (AtemschutzView · bellLabel).
  */
 export function notificationsSupported(): boolean {
   return typeof Notification !== 'undefined'
@@ -199,21 +197,22 @@ export function notificationsSupported(): boolean {
  * browser ignores it. Safe to call repeatedly; resolves true once granted, false if denied
  * or unsupported. No-op (returns current state) when already decided.
  */
-export async function ensureNotifyPermission(): Promise<boolean> {
+export async function requestNotifyPermission(): Promise<boolean> {
   try {
     if (typeof Notification === 'undefined') return false
     if (Notification.permission === 'denied') return false
-    const granted =
-      Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted'
-    if (granted) {
-      // permission in hand → register this browser for server push (killed-app alarms).
-      // Lazy import: alarm.ts is loaded early, the push plumbing only matters post-grant.
-      void import('./push').then((m) => m.ensurePushSubscription(true)).catch(() => {})
-    }
-    return granted
+    return Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted'
   } catch {
     return false
   }
+}
+
+/** Trupps and reminders also need registration. The device settings handle that step themselves. */
+export async function ensureNotifyPermission(): Promise<boolean> {
+  const granted = await requestNotifyPermission()
+  // Keep the push code out of the early audio boot path.
+  if (granted) void import('./push').then((m) => m.ensurePushSubscription(true)).catch(() => {})
+  return granted
 }
 
 /**

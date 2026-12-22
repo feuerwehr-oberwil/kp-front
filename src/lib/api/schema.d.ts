@@ -6041,6 +6041,8 @@ export interface components {
             source_ref?: string | null;
             /** Source Number */
             source_number?: string | null;
+            /** Kp Rueck Numbers */
+            kp_rueck_numbers?: string[];
             /**
              * Auto Opened
              * @default false
@@ -6147,6 +6149,8 @@ export interface components {
             source_ref?: string | null;
             /** Source Number */
             source_number?: string | null;
+            /** Kp Rueck Numbers */
+            kp_rueck_numbers?: string[];
             /**
              * Auto Opened
              * @default false

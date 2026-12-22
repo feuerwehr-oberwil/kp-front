@@ -14,21 +14,12 @@ export function atemschutzMutedFor(incidentId: string): boolean {
   try { return localStorage.getItem(MUTE_KEY) === incidentId } catch { return false }
 }
 
-/** Mute the bell for this Einsatz — what «Zum Trupp» does, from an Einsatz not on screen yet.
- *  The workspace that then mounts reads it (useAtemschutzMute), so it arrives muted. */
-export function muteAtemschutzFor(incidentId: string): void {
-  try { localStorage.setItem(MUTE_KEY, incidentId) } catch { /* preference only */ }
-}
-
 /**
- * What the Atemschutz bell actually controls — one button, three honest states.
+ * Only the Trupps bell can mute the device. Opening a Trupp or hiding a row leaves the bell alone.
  *
- *  • **an** – the tone AND the OS notification fire.
- *  • **stumm** – BOTH are silent (`useAtemschutzAlarm` reads `muted` for the notification too;
- *    until 22.08. it ignored it, so the button with "aus" on it never reached that channel).
- *  • **nicht freigegeben** – the browser has not released audio, so only the notification can
- *    fire. The bell says so instead of claiming to be armed; tapping it retries the unlock,
- *    because a tap is exactly the gesture the browser is waiting for.
+ *  • **an** – the page can play the tone and request a local notification if permitted.
+ *  • **stumm** – the page suppresses both. The bell never changes server push subscriptions.
+ *  • **nicht freigegeben** – the browser blocks the tone. A tap retries the audio unlock.
  *
  * The mute is per DEVICE (a silent tablet is a property of the room, not of the Einsatz) but
  * scoped to ONE Einsatz: the key stores the incident id it was set for, so the next Einsatz
@@ -51,17 +42,7 @@ export function useAtemschutzMute(incidentId: string) {
     setMutedFor(next)
   }, [muted, incidentId])
 
-  /** Idempotent acknowledgement path for an alarm action such as «Zum Trupp». Unlike `toggle`,
-   *  a second tap can never re-arm a tone the operator just acknowledged. The visual alarm stays
-   *  live until a contact/pressure event clears its cause (useAtemschutzAlarm). */
-  const mute = useCallback(() => {
-    try { localStorage.setItem(MUTE_KEY, incidentId) } catch { /* preference only */ }
-    setMutedFor(incidentId)
-  }, [incidentId])
-
-  /** Re-arm the bell — the Atemschutznotfall's door (F1, 08.10.2026): a Notfall is a NEW
-   *  emergency, and a bell muted twenty minutes ago by «Zum Trupp» on an überfällig crew must not
-   *  swallow it. Idempotent; the operator mutes again with the bell or «Zum Trupp». */
+  /** A new Notfall re-arms a bell muted earlier in the Einsatz. */
   const arm = useCallback(() => {
     try { if (localStorage.getItem(MUTE_KEY) === incidentId) localStorage.removeItem(MUTE_KEY) } catch { /* preference only */ }
     setMutedFor((v) => (v === incidentId ? null : v))
@@ -100,5 +81,5 @@ export function useAtemschutzMute(incidentId: string) {
 
   // Only worth saying while the alarm claims to be on: a muted bell promises no tone anyway,
   // and two warnings about the same silence would be one too many.
-  return { muted, mute, arm, toggle, audioBlocked: !audioReady && !muted, unlockAudio }
+  return { muted, arm, toggle, audioBlocked: !audioReady && !muted, unlockAudio }
 }

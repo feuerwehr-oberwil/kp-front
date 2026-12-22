@@ -11,6 +11,7 @@ import type { IncidentMeta } from './lib/api/incidents'
 import type { Saved } from './lib/workspace'
 import { appConfig } from './config/appConfig'
 import { getMeldeleisteHost } from './lib/meldeleisteHost'
+import { atemschutzMutedFor } from './lib/useAtemschutzMute'
 
 /*
  * The workspace harness (shared setup: IncidentWorkspace.harness.setup.tsx) — the Einsatz's
@@ -296,6 +297,7 @@ describe('(k) covered by «Karte & Objekte» / the Objektbesuche', () => {
     expect(row).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.atemschutz.alarmRowGo }))
     expect(onUncover).toHaveBeenCalledTimes(1)
+    expect(atemschutzMutedFor(m.id)).toBe(false)
     // App uncovers: the SAME mount (no remount, no reopen) shows the Atemschutz board
     rerender(tree(false))
     await settle(60)

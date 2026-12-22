@@ -117,7 +117,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     sheetTitle: 'Impostazioni',
     handGroup: 'Comandi',
     deviceGroup: 'Questo dispositivo',
-    deviceSumAlarm: 'Allarme',
+    deviceSumAlarm: 'Notifiche',
     deviceSumOffline: 'Offline',
     deviceSumApp: 'App installata',
     deviceSumNoApp: 'Non installata',

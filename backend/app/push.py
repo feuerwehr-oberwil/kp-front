@@ -5,9 +5,9 @@ swiped-away or OS-reclaimed app hears nothing. This module closes that gap serve
 a scheduler job recomputes, every ~30s, which Atemschutz-Trupps are überfällig or at their
 confirmed Alarmdruck and which Wiedervorlagen are due — from the SAME data the clients sync
 (workspace trupps + journal reminder rows) with the SAME doctrine fallbacks — and pushes an
-OS notification to subscribed browsers. A NEW Divera alarm additionally pushes
-"Neuer Einsatz" immediately
-(``notify_new_alarm``, called from both intake paths). Silently disabled while no VAPID
+OS notification to subscribed browsers. Every intake uses ``notify_new_alarm`` for
+«Neuer Einsatz». Its ``newAlarm`` flag selects the same alert in the worker for all senders.
+Silently disabled while no VAPID
 keys are configured.
 
 Who hears what (owner's pick, 22.10.2026): the Atemschutz alarms go to every subscribed
@@ -593,6 +593,7 @@ async def broadcast(
     user_ids: Collection[uuid.UUID] | None = None,
     ttl: int = DEFAULT_TTL_SECONDS,
     urgency: str | None = None,
+    new_alarm: bool = False,
 ) -> int:
     """Push to every subscribed browser of an ACTIVE user; prunes dead endpoints.
 
@@ -626,7 +627,7 @@ async def broadcast(
     ]
     if not subs:
         return 0
-    payload = json.dumps({"title": title, "body": body, "tag": tag, "target": target})
+    payload = json.dumps({"title": title, "body": body, "tag": tag, "target": target, "newAlarm": new_alarm})
 
     # Concurrently, not one after another. Sequentially the worst case was
     # len(subs) x PUSH_TIMEOUT_SECONDS — twenty subscribed devices with one dead push service
@@ -758,6 +759,7 @@ async def notify_new_alarm(
             _broadcast_committed(
                 factory,
                 title="Neuer Einsatz",
+                new_alarm=True,
                 body=body,
                 tag=tag,
                 target=target,
@@ -820,6 +822,7 @@ async def _broadcast_committed(
     dedup_key: str | None = None,
     ttl: int = DEFAULT_TTL_SECONDS,
     urgency: str | None = None,
+    new_alarm: bool = False,
 ) -> None:
     """Best-effort post-commit delivery with independent dead-endpoint pruning.
 
@@ -841,6 +844,7 @@ async def _broadcast_committed(
                     user_ids=await audience(send_db),
                     ttl=ttl,
                     urgency=urgency,
+                    new_alarm=new_alarm,
                 )
             elif dedup_key is not None:
                 # the sweep's crossing key, where the caller has one (an Atemschutznotfall)

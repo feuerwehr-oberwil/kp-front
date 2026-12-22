@@ -1080,20 +1080,18 @@ What the surface shows offline:
   fixes – plus an amber fifth, «Konto · Einsatzleiter · nur Atemschutz-Alarme, kein «Neuer
   Einsatz»», for an account «Neuer Einsatz» does not wake (`NEW_ALARM_ROLES`, editor only; M2,
   17.11.2026), and a denied «Benachrichtigung» names where its switch is on this device
-  (`lib/permissionPath`) – the Testalarm and the opt-out – the same sheet inside an Einsatz. Since 28.10.2026 (owner's
-  pick 17A) they fold into ONE line with no heading: «✓ Alarm bereit · Getestet am …» with the
-  Testalarm on it and a ⌄ that opens the green rows and the opt-out; a row that is amber
-  («Alarm bereit · 1 Hinweis …») or red («Kein Alarm auf diesem Gerät») always stands open under it
+  (`lib/permissionPath`) – the Testalarm and the opt-out – the same sheet inside an Einsatz. The summary shows «Mitteilungen eingerichtet» or «Mitteilungen fehlen».
+  Its date says when the provider accepted a test. The operator checks receipt on the device.
+  The arrow reveals the green rows and «Mitteilungen ausschalten». Amber and red rows stay visible
   (`karte/AlarmReadiness`, rules in `lib/alarmReadiness`; the push side in
   [`divera-connector.md`](divera-connector.md)). The home's nudge card (`AlarmNudgeCard`, under the
   bar) shows only when a row is red or nothing was checked for 90 days, never while an Einsatz runs,
-  never under the menu or the search; «Später» hides it 30 days, «Keine Alarme auf diesem Gerät»
-  for good. Green = no card, not a line.
-- **The bar's «Bereit für Alarme»** (owner pick UX journeys B3·6, 25.11.2026; `AlarmReadyPill`):
-  a quiet pill after the weather, green while the last alarm poll (the incident list or the Divera
-  pool) answered less than 60 s ago, red «Keine Verbindung – Alarme kommen nicht an» once one
-  fails (`lib/alarmPollHealth`); the lamp alone on a phone. A tap shows «Verbindung» and the
-  «Alarm auf diesem Gerät» line above in a popover. Before the first answer it shows nothing.
+  never under the menu or the search; «Später» hides it 30 days, «Mitteilungen ausschalten» hides it until the operator enables notifications again.
+- **The bar's «Alarmabruf aktiv»** (`AlarmReadyPill`) describes the open app's connection.
+  The lamp stays green for 60 seconds after the incident list or Divera pool answers.
+  A failed or stale poll shows «Alarmabruf unterbrochen» (`lib/alarmPollHealth`).
+  A phone shows only the lamp. A tap shows connection details and notification setup.
+  The lamp stays hidden until the first poll finishes.
 - **The bar's «Offline» chip** (a dot only on the phone) stands where the weather was and opens
   **«Dieses Gerät»** scrolled to what the device holds (`KarteDeviceRows`, under the Alarm line;
   the «Keine Basiskarte» Meldung opens it the same way): Objektkatalog · Karte (this view) · Pläne (PDFs of the whole catalogue) ·
@@ -1197,9 +1195,8 @@ With no Einsatz open, an **account** lands on the viewer at `/` instead of the o
   Ernstfall has a Trupp at the alarm tier (`atemschutz_due` on the incident list, lib/foreignAlarm ·
   `homeAlarm`) the chip names THAT Einsatz and says so on its own line: «⚠ Zimmerbrand · 2 Alarme»
   – the name ellipsises, the count never does. No tone and no Meldeleiste row on the home; an
-  Übung's alarm never changes the chip. A tap then mutes that Einsatz's tone (as «Zum Trupp») and
-  opens it ON the most urgent Trupp (App · openOnTrupp, notifyTarget · handOverNotifyTarget); with
-  no alarm it opens the Einsatz as always.
+  Übung's alarm never changes the chip. A tap opens the most urgent Trupp and leaves the bell unchanged
+  (App · openOnTrupp, notifyTarget · handOverNotifyTarget). With no alarm it opens the Einsatz as always.
 - **The arrival** (owner, 20.10.2026, after Wispr Flow's streak grid: «a very subtle loading
   animation for the stuff that arrives» — picked «Welle» from a gallery of real-app clips). The
   catalogue answers in one go and the dots and name tags used to land in one frame; now each

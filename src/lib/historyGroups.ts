@@ -5,20 +5,25 @@
 import { matchesAnyQuery, searchQuery } from './search'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from './format'
+import type { IncidentMeta } from './api/incidents'
+
+type Handover = Partial<Pick<IncidentMeta, 'source' | 'source_number' | 'kp_rueck_numbers'>>
 
 /** A KP Rück hand-over's own number as its card shows it – «KP Rück · Einsatz 14» – or null for
  *  any other Einsatz (mock pick kpf-05 A). The number is the sender's free text: «14» gets the
  *  word, «Einsatz 14» or «E-142» stand as they are. The search reads the same line. */
-export function kpRueckRef(i: { source?: string; source_number?: string | null }): string | null {
-  if (i.source !== 'kp-rueck' || !i.source_number) return null
+export function kpRueckRef(i: Handover): string | null {
+  const numbers = new Set(i.kp_rueck_numbers)
+  if (i.source === 'kp-rueck' && i.source_number) numbers.add(i.source_number)
+  if (!numbers.size) return null
   const h = appConfig.copy.history
-  return fillTemplate(/^\d+$/.test(i.source_number) ? h.kpRueckNumber : h.kpRueckRef, { n: i.source_number })
+  return Array.from(numbers, (n) => fillTemplate(/^\d+$/.test(n) ? h.kpRueckNumber : h.kpRueckRef, { n })).join(' · ')
 }
 
 /** title/address filter through the one search fold (lib/search: umlauts, one typo); an empty
  *  query passes everything through. The sender's Einsatz number too (Astra hunt kp-front-X5:
  *  the KP says «Einsatz 14», KP Rück's card number), raw and as the card shows it */
-export function filterIncidents<T extends { title: string; address: string | null; source?: string; source_number?: string | null }>(items: T[], query: string): T[] {
+export function filterIncidents<T extends Handover & { title: string; address: string | null }>(items: T[], query: string): T[] {
   const q = searchQuery(query)
   if (!q) return items
   return items.filter((i) => matchesAnyQuery(q, i.title, i.address, i.source_number, kpRueckRef(i)))

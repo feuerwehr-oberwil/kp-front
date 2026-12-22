@@ -28,7 +28,6 @@ import { InstallGuide } from './components/InstallGuide'
 import { getInstallPlatform, isStandalone } from './lib/installPrompt'
 import { installOffered } from './lib/installPolicy'
 import { claimBootNotifyTarget, handOverNotifyTarget } from './lib/notifyTarget'
-import { muteAtemschutzFor } from './lib/useAtemschutzMute'
 import { useIncidentTabLock } from './lib/tabLock'
 import { listMediaQueue } from './lib/mediaQueue'
 import { MediaPendingMeldung, type ClosedMediaPending } from './components/MediaPendingMeldung'
@@ -880,11 +879,9 @@ function IncidentApp() {
     if (i.id === activeId && activeMeta && einsatzBehind) uncoverEinsatz()
     else void openIncident(i.id, { meta: i })
   }
-  // the viewer's running chip while it says an alarm (KarteApp · runningChip): acknowledge that
-  // Einsatz's tone, as «Zum Trupp» does (IncidentWorkspace · goToForeignTrupp), and land ON the Trupp — the workspace that
-  // mounts for it claims the target; one already open behind the viewer is only uncovered
+  // The viewer's alarm chip opens the Trupp. Only the bell changes the device's mute.
+  // A new workspace claims the target. An open workspace only needs uncovering.
   const openOnTrupp = (i: IncidentMeta, truppId: string) => {
-    muteAtemschutzFor(i.id)
     if (!(i.id === activeId && activeMeta && einsatzBehind)) handOverNotifyTarget(`atemschutz:${truppId}`)
     openOrUncover(i)
   }

@@ -114,12 +114,12 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'alarme', title: 'Allarmi su questo dispositivo', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: 'Un nuovo allarme sveglia ogni dispositivo connesso con un account **Editore** che consente gli allarmi – come «Neuer Einsatz», anche ad app chiusa.' },
+          { kind: 'lead', text: '**Ricezione allarmi attiva** indica che l’app aperta ha raggiunto il server di recente.' },
           { kind: 'list', items: [
-            'Se questo dispositivo è pronto lo dice **Impostazioni › Questo dispositivo** con **Allarme pronto**: installata come app, notifiche consentite, abbonamento allarme, accesso. Ciò che manca è indicato apertamente, con il relativo pulsante; **Allarme di prova** verifica l’intero percorso.',
-            'Gli account **Capo intervento** e **Osservatore** non vengono svegliati da «Neuer Einsatz» – sotto «Allarme pronto» lo dice la riga **Account**.',
+            'Verificare le notifiche in **Impostazioni › Questo dispositivo**. Inviare un **Allarme di prova** e verificarne la ricezione su questo dispositivo.',
+            'Gli **Editori** ricevono «Neuer Einsatz». La riga **Account** indica le limitazioni per i **Capi intervento** e gli **Osservatori**.',
             'Gli allarmi di **autoprotezione** (in ritardo, pressione d’allarme, emergenza) suonano su ogni dispositivo che ha l’intervento aperto, con qualsiasi account.',
-            '**Nessun allarme su questo dispositivo** li disattiva qui; **Attiva** li riaccende.',
+            '**Disattiva notifiche** interrompe le notifiche push su questo dispositivo. Gli allarmi restano attivi nell’app aperta.',
           ] },
         ],
       },
@@ -340,7 +340,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             '**Diario** per squadra (espandibile) mostra ogni contatto con ora e pressione.',
             'Il **⋯ Altro** in fondo alla scheda: **Modifica** adatta compito / obiettivo o squadra durante l’intervento, **Posiziona** mette la squadra sulla mappa o su un piano (poi **Mostra sulla carta** o **Mostra sul piano** porta al suo marcatore), inoltre linea, ordinamento e **Rimuovi**.',
             'Chi è in una squadra non si può congedare nella **Presenza** – toccando la riga si salta invece alla scheda di quella squadra, evidenziata per un momento.',
-            'Le squadre in ritardo salgono in alto e in cima appare un contatore. La **campanella** silenzia l’allarme per dispositivo – suono **e** notifica, e solo fino alla fine di questo intervento. Se è rossa, il browser non ha sbloccato l’audio: toccarla. La sorveglianza stessa non è mai muta. Tutto finisce nel diario.',
+            'Le squadre in ritardo salgono in alto. **Alla squadra** apre la scheda. Solo la **campanella** silenzia il suono e le notifiche locali su questo dispositivo. Una nuova emergenza li riattiva. Toccare la campanella rossa per attivare il suono.',
             '**Condividi squadre** (il QR accanto alla campanella, o in alto sotto **Altro** quando manca spazio) porta le squadre anche su un altro dispositivo – vedi «Condividere e presentare».',
           ] },
           { kind: 'sub', text: 'Emergenza autoprotezione' },

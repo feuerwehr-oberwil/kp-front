@@ -686,7 +686,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           </div>
         )}
 
-        {/* the bar: NO title (owner, 16.10.2026) — the menu · search · weather · «Bereit für Alarme» · the running Einsatz */}
+        {/* the bar: NO title (owner, 16.10.2026) — the menu · search · weather · «Alarmabruf aktiv» · the running Einsatz */}
         <div className="topbar" ref={barRef}>
           {/* the menu button (owner, review round 5: «not "Einsätze" as the main top button» → the
               station's short name and/or mark, ▾; neither configured → the menu symbol). The red dot
@@ -746,10 +746,10 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             </button>
           ) : !phone && (
             // …held empty until it answers, and after a read that failed (the next one follows by
-            // itself): «Bereit für Alarme» and the running Einsatz stand after it
+            // itself): «Alarmabruf aktiv» and the running Einsatz stand after it
             <WeatherBadge weather={liveWeather.data} camera={camera} />
           )}
-          {/* «Bereit für Alarme» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
+          {/* «Alarmabruf aktiv» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
               while the alarm polls answer, red when they fail; a phone shows the lamp alone */}
           {(!phone || !onLibrary) && <AlarmReadyPill phone={phone} />}
           {(!phone || !onLibrary) && runningChip}

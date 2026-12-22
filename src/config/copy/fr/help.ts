@@ -114,12 +114,12 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'alarme', title: 'Alarmes sur cet appareil', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: 'Une nouvelle alarme réveille chaque appareil connecté avec un compte **Éditeur** et qui autorise les alarmes – comme «Neuer Einsatz», même app fermée.' },
+          { kind: 'lead', text: '**Suivi des alarmes actif** indique que l’app ouverte a récemment joint le serveur.' },
           { kind: 'list', items: [
-            'Si cet appareil est prêt, **Réglages › Cet appareil** le dit avec **Alarme prête** : installée comme app, notifications autorisées, abonnement alarme, connexion. Ce qui manque est affiché, avec le bouton correspondant ; **Alarme test** vérifie tout le chemin.',
-            'Les comptes **Chef d’intervention** et **Observateur** ne sont pas réveillés par «Neuer Einsatz» – sous «Alarme prête», la ligne **Compte** le dit.',
+            'Vérifiez les notifications dans **Réglages › Cet appareil**. Envoyez une **Alarme test** et vérifiez sa réception sur cet appareil.',
+            'Les **Éditeurs** reçoivent «Neuer Einsatz». La ligne **Compte** indique les restrictions pour les **Chefs d’intervention** et les **Observateurs**.',
             'Les alarmes **ARI** (en retard, pression d’alarme, urgence) sonnent sur chaque appareil qui a l’intervention ouverte, avec n’importe quel compte.',
-            '**Pas d’alarmes sur cet appareil** les coupe ici ; **Activer** les remet.',
+            '**Désactiver les notifications** coupe les notifications push sur cet appareil. Les alarmes restent actives dans l’app ouverte.',
           ] },
         ],
       },
@@ -340,7 +340,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Le **journal** par binôme (dépliable) montre chaque contact avec l’heure et la pression.',
             'Le **⋯ Plus** au pied de la carte : **Modifier** ajuste la mission / l’objectif ou le binôme en cours d’intervention, **Placer** pose le binôme sur la carte ou sur un plan (ensuite **Montrer sur la carte** ou **Montrer sur le plan** mène à son marqueur), plus conduite, tri et **Retirer**.',
             'Une personne dans un binôme ne peut pas être désinscrite dans la **Présence** – toucher sa ligne saute à la carte de ce binôme et la met brièvement en évidence.',
-            'Les binômes en retard remontent en haut et un compteur apparaît. La **cloche** coupe l’alarme par appareil – son **et** notification, et seulement jusqu’à la fin de cette intervention. Si elle est rouge, le navigateur n’a pas autorisé le son : la toucher. La surveillance elle-même n’est jamais muette. Tout est consigné au journal.',
+            'Les binômes en retard remontent en tête de liste. **Vers le binôme** ouvre sa fiche. Seule la **cloche** coupe le son et les notifications locales sur cet appareil. Une nouvelle urgence les réactive. Touchez la cloche rouge pour autoriser le son.',
             '**Partager les binômes** (le QR à côté de la cloche, ou en haut sous **Plus** quand la place manque) met les binômes aussi sur un autre appareil – voir «Partager et présenter».',
           ] },
           { kind: 'sub', text: 'Urgence PR' },

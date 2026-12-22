@@ -135,12 +135,12 @@ export const helpCopy = {
       {
         id: 'alarme', title: 'Alarme auf diesem Gerät', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: 'Ein neuer Alarm weckt jedes Gerät, das mit einem **Bearbeiter**-Konto angemeldet ist und Alarme erlaubt – als «Neuer Einsatz», auch wenn die App zu ist.' },
+          { kind: 'lead', text: '**Alarmabruf aktiv** bedeutet, dass die offene App den Server kürzlich erreicht hat.' },
           { kind: 'list', items: [
-            'Ob dieses Gerät bereit ist, sagt **Einstellungen › Dieses Gerät** mit **Alarm bereit**: als App installiert, Benachrichtigung erlaubt, Alarm-Abo, Anmeldung. Was fehlt, steht offen da, mit dem Knopf dazu; **Testalarm** prüft den ganzen Weg.',
-            'Konten für **Einsatzleiter** und **Betrachter** weckt «Neuer Einsatz» nicht – unter «Alarm bereit» sagt es die Zeile **Konto**.',
+            'Unter **Einstellungen › Dieses Gerät** siehst du, ob die Mitteilungen eingerichtet sind. Sende einen **Testalarm** und prüfe, ob die Mitteilung auf diesem Gerät erscheint.',
+            '«Neuer Einsatz» geht an **Bearbeiter**. Die Zeile **Konto** zeigt Einschränkungen für **Einsatzleiter** und **Betrachter**.',
             '**Atemschutz**-Alarme (überfällig, Alarmdruck, Notfall) klingen auf jedem Gerät, das den Einsatz offen hat, mit jedem Konto.',
-            '**Keine Alarme auf diesem Gerät** schaltet sie hier ab; **Einschalten** wieder an.',
+            '**Mitteilungen ausschalten** stoppt Push auf diesem Gerät. Alarme in der offenen App bleiben aktiv.',
           ] },
         ],
       },
@@ -361,7 +361,7 @@ export const helpCopy = {
             '**Verlauf** je Trupp (ausklappbar) zeigt jeden Kontakt mit Uhrzeit und Druck.',
             'Das **⋯ Mehr** am Fuss der Karte: **Bearbeiten** passt Auftrag / Ziel oder Trupp mitten im Einsatz an, **Platzieren** setzt den Trupp auf die Karte oder einen Plan (danach führt **Auf der Karte zeigen** bzw. **Auf Plan zeigen** zu seinem Marker), dazu Leitung, Sortierung und **Entfernen**.',
             'Wer in einem Trupp ist, lässt sich in der **Anwesenheit** nicht abmelden – ein Tipp auf die Zeile springt stattdessen auf die Karte dieses Trupps und hebt sie kurz hervor.',
-            'Überfällige Trupps rücken nach oben, oben erscheint ein Zähler. Die **Glocke** schaltet den Alarm pro Gerät stumm – Ton **und** Benachrichtigung, und nur bis zum Ende dieses Einsatzes. Zeigt sie rot, hat der Browser den Ton nicht freigegeben: antippen. Die Überwachung selbst wird nie stumm. Alles landet im Verlauf.',
+            'Überfällige Trupps rücken nach oben. **Zum Trupp** öffnet den Trupp. Nur die **Glocke** schaltet Ton und lokale Benachrichtigungen auf diesem Gerät stumm. Ein neuer Notfall schaltet sie wieder ein. Bei roter Glocke den Ton durch Antippen freigeben.',
             '**Trupps teilen** (der QR neben der Glocke, bei wenig Platz oben unter **Mehr**) bringt die Trupps auch auf ein weiteres Gerät – siehe «Teilen & Präsentieren».',
           ] },
           { kind: 'sub', text: 'Atemschutz-Notfall' },
