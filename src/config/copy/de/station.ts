@@ -20,6 +20,7 @@ export const stationCopy = {
   addressPlaceholder: 'front.feuerwehr.ch',
   search: 'Weiter',
   searching: 'Station wird gesucht …',
+  searchingDemo: 'Demo wird gestartet. Das kann eine halbe Minute dauern …',
   found: 'Station gefunden',
   connect: 'Verbinden',
   other: 'Andere Adresse',

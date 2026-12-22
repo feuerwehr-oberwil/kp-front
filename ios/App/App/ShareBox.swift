@@ -1,10 +1,13 @@
 // Where the share extension leaves things for the app: one folder both can reach (app group).
 // Compiled into both. One share = one folder «<milliseconds>-<random>» with its files, and what
-// was written to it in «note.txt».
+// was written to it and the Einsatz it was meant for in «share.json».
 import Foundation
 
 enum ShareBox {
-    static let note = "note.txt"
+    struct Slip: Codable { var note: String?, incident: String? }
+    static let slip = "share.json"
+    /// The Einsatz the app has open; the share sheet names it. Written by the app (Inbox.expect).
+    struct Target: Codable { var id: String, name: String }
     private static let group: String = {
         var id = Bundle.main.bundleIdentifier ?? ""
         // the extension's ID is the app's plus one part
@@ -15,10 +18,9 @@ enum ShareBox {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("Inbox", isDirectory: true)
     }
 
-    /// The Einsatz the app has open; the share sheet names it. Written by the app (Inbox.expect).
-    static var incident: String? {
-        get { UserDefaults(suiteName: group)?.string(forKey: "incident") }
-        set { UserDefaults(suiteName: group)?.set(newValue, forKey: "incident") }
+    static var target: Target? {
+        get { UserDefaults(suiteName: group)?.data(forKey: "target").flatMap { try? JSONDecoder().decode(Target.self, from: $0) } }
+        set { UserDefaults(suiteName: group)?.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "target") }
     }
 
     /// All files of one share, or none: the app never sees half of it.
@@ -30,7 +32,7 @@ enum ShareBox {
         for (index, file) in files.enumerated() {
             try file.data.write(to: half.appendingPathComponent("\(index)_" + file.name.replacingOccurrences(of: "/", with: "-")))
         }
-        if !text.isEmpty { try Data(text.utf8).write(to: half.appendingPathComponent(note)) }
+        try JSONEncoder().encode(Slip(note: text.isEmpty ? nil : text, incident: target?.id)).write(to: half.appendingPathComponent(slip))
         try FileManager.default.moveItem(at: half, to: folder.appendingPathComponent(id, isDirectory: true))
     }
 }

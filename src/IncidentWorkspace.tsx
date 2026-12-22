@@ -76,6 +76,8 @@ import { useTeamMarkerActions } from './lib/useTeamMarkerActions'
 import { onDevicePrefsReset, useDevicePrefs } from './lib/useDevicePrefs'
 import { useSheets } from './lib/useSheets'
 import { useAtemschutzMute } from './lib/useAtemschutzMute'
+import { useSharedIn } from './lib/native/useSharedIn'
+import { useTruppWatch } from './lib/native/useTruppWatch'
 import { useTacticalSelection } from './lib/useTacticalSelection'
 import { useWorkspaceDoc } from './lib/useWorkspaceDoc'
 import { addPlanBindings, fillBindingFloors, hasLegacyAlignmentContext } from './lib/incidentPlanBindings'
@@ -1812,6 +1814,11 @@ function IncidentWorkspaceView({
   const reopenPending = running && lifecycleBoundary?.kind === 'closed'
   const alarmTrupps = useMemo(() => clocksAfterReopen(trupps, running ? lifecycleBoundary : null), [trupps, running, lifecycleBoundary])
   const azAlarmActive = azMonitoring && !reopenPending
+  // the phone apps: this device rings for them, also locked (the board's bell)
+  const truppWatch = useTruppWatch({
+    incidentId: incidentMeta.id, incident: incidentMeta.title, startedAt: incidentMeta.started_at,
+    trupps: alarmTrupps, active: azAlarmActive, intervalMin: azIntervalMin, graceSec: azGraceSec,
+  })
   // …and a replayed PICTURE (the Karte's and the Plan's hose tags, drawn off `effTrupps`) is not
   // tinted by it: those are the past's Trupps, the alarm is about the live ones
   const pictureAlarm = replayActive ? NO_AZ_ALARM : azAlarm
@@ -2440,6 +2447,11 @@ function IncidentWorkspaceView({
     log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef: composerOpenedAt, activePlanId,
     queueFiles: (rowId, files) => media.enqueueFiles(rowId, files, serverNowIso()),
     uploadPhotoForRow, uploadAudioForRow, player, timeline, running, undoHist, journal,
+  })
+  // the phone apps: what another app shared into this one
+  const sharedIn = useSharedIn({
+    incidentId: incidentMeta.id, title: incidentMeta.title, canWrite: !readOnly && !roleReadOnly && !linkScoped && !replayActive,
+    addJournal, openComposer: () => { setNoteOn(null); setComposerOpen(true) },
   })
   // …and the Tafel's «Aufträge / Pendenzen» page, a view on those same Wiedervorlagen
   const tafelPendenzen = useTafelPendenzen({
@@ -3161,6 +3173,7 @@ function IncidentWorkspaceView({
       onToggleMuted={toggleAtemschutzMuted}
       audioBlocked={atemschutzAudioBlocked}
       onUnlockAudio={unlockAtemschutzAudio}
+      watch={truppWatch}
       order={atemschutzOrder}
       onOrder={setAtemschutzOrder}
       onMove={canEditIncident && !readOnly ? moveTrupp : undefined}
@@ -3648,7 +3661,7 @@ function IncidentWorkspaceView({
         setJournalOpen, setJournalLandOn, journalFromRapport, setJournalFromRapport, openRapport, readOnly,
         enterReplay, reminders, setNoteOn, setComposerOpen, reRaisePendenz, media, setPlayer, photoOnMap,
         tacticalLocked, placePhotos, showPhotoOnMap, player, isEditor, addPlayerEntry, composerOpen,
-        addJournal, noteOn, roleReadOnly, linkScoped, openTafelPendenzen: linkScoped ? undefined : tafelPendenzen.openPage,
+        addJournal, sharedIn, noteOn, roleReadOnly, linkScoped, openTafelPendenzen: linkScoped ? undefined : tafelPendenzen.openPage,
         showTrupp: linkScoped ? undefined : showTrupp, notfallNames,
       }} />
       {sharePick && (

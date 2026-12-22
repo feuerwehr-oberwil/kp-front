@@ -25,13 +25,16 @@ class Inbox: CAPPlugin, CAPBridgedPlugin {
     @objc func list(_ call: CAPPluginCall) {
         let items: [[String: Any]] = shares().map { share in
             let inside = ((try? files.contentsOfDirectory(at: share, includingPropertiesForKeys: nil)) ?? []).sorted { $0.lastPathComponent < $1.lastPathComponent }
-            let parts: [[String: Any]] = inside.filter { $0.lastPathComponent != ShareBox.note }.map { file in
+            let parts: [[String: Any]] = inside.filter { $0.lastPathComponent != ShareBox.slip }.map { file in
                 let name = file.lastPathComponent.split(separator: "_", maxSplits: 1).last.map(String.init) ?? file.lastPathComponent
                 return ["path": file.path, "name": name, "mime": UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"]
             }
             let id = share.lastPathComponent
-            return ["id": id, "at": Double(id.split(separator: "-").first ?? "0") ?? 0, "files": parts,
-                    "note": (try? String(contentsOf: share.appendingPathComponent(ShareBox.note), encoding: .utf8)) ?? ""]
+            let slip = (try? Data(contentsOf: share.appendingPathComponent(ShareBox.slip))).flatMap { try? JSONDecoder().decode(ShareBox.Slip.self, from: $0) }
+            var item: [String: Any] = ["id": id, "at": Double(id.split(separator: "-").first ?? "0") ?? 0, "files": parts]
+            item["note"] = slip?.note
+            item["incident"] = slip?.incident
+            return item
         }
         call.resolve(["items": items])
     }
@@ -43,7 +46,7 @@ class Inbox: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func expect(_ call: CAPPluginCall) {
-        ShareBox.incident = call.getString("incident")
+        ShareBox.target = call.getString("incident").map { ShareBox.Target(id: $0, name: call.getString("name") ?? "") }
         call.resolve()
     }
 }

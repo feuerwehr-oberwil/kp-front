@@ -238,10 +238,11 @@ final class KpProxy: NSObject, @unchecked Sendable {
     }
 
     /// Asks whether a KP Front answers there, without cookies; `take` makes it the app's station.
+    /// The public demo sleeps between visits and needs up to half a minute to wake.
     private func choose(_ text: String, take: Bool, _ job: Job) {
         guard let url = address(text) else { return answer(job, 400, ["reason": "address"]) }
         guard let probe = URL(string: url.absoluteString + "/api/config") else { return answer(job, 400, ["reason": "address"]) }
-        var ask = URLRequest(url: probe, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        var ask = URLRequest(url: probe, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45)
         ask.httpShouldHandleCookies = false
         let collector = Collector { status, body in
             self.queue.async {

@@ -820,6 +820,12 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
 /* the field's own fill lives on the wrapper, so the marks sit between it and the text */
 .jc-text-wrap { background: var(--surface-2); border-radius: var(--r-ctl); }
 .jc-text:focus { outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
+/* the phone apps' «Diktieren»: in the field's corner, the text keeps clear of it */
+.jc-text-wrap:has(> .jc-dictate) > :is(.jc-text, .jc-text-marks) { padding-right: var(--tap); }
+.jc-dictate { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: var(--tap); height: var(--tap);
+  border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink-dim); cursor: pointer; }
+.jc-dictate .i { width: 20px; height: 20px; }
+.jc-dictate[data-on] { background: var(--red-fill); color: var(--on-fill); }
 /* ---- the ACT plate: the clip, and the lit mic while recording ----
    Framed (--glass-edge on --surface-2) and in --ink: an act, where a choice is a track (look B,
    18.11.2026). A --tap tall, the row's one height. */

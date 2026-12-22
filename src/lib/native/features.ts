@@ -58,14 +58,15 @@ export interface CapturePlugin {
   addListener(event: 'heard', listener: (o: { text: string; final: boolean; problem?: string }) => void): Promise<PluginListenerHandle>
 }
 
-/** One share from another app: its files, and what was written to it. */
-export interface Shared { id: string; at: number; files: PhoneFile[]; note?: string }
+/** One share from another app: its files, what was written to it, and the Einsatz (`expect`) the
+ *  share sheet named – without one the person decides in the app. */
+export interface Shared { id: string; at: number; files: PhoneFile[]; note?: string; incident?: string }
 /** What other apps shared into this one and nobody has taken yet, oldest first. */
 export interface InboxPlugin {
   list(): Promise<{ items: Shared[] }>
   remove(o: { ids: string[] }): Promise<void>
-  /** The Einsatz that is open: the share sheet says where it goes (iOS). */
-  expect?(o: { incident?: string }): Promise<void>
+  /** The Einsatz that is open (its id and title): the share sheet says where it goes (iOS). */
+  expect?(o: { incident?: string; name?: string }): Promise<void>
   addListener(event: 'shared', listener: () => void): Promise<PluginListenerHandle>
 }
 

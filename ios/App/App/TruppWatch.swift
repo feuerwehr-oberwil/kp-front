@@ -41,6 +41,7 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
             await before?.value
             if #available(iOS 26.1, *) { await Self.schedule(alarms) }
             if #available(iOS 16.2, *) { await Self.show(status) }
+            if #available(iOS 26.1, *), !alarms.isEmpty, AlarmManager.shared.authorizationState != .authorized { return call.reject("Alarm not allowed", "denied") }
             call.resolve()
         }
     }
@@ -48,7 +49,7 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
     // MARK: Alarms
 
     /// An alarm as the web wants it.
-    private struct Due: Codable, Equatable {
+    fileprivate struct Due: Codable, Equatable {
         var trupp: String
         var at: Date
         var title: String

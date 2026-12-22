@@ -9,7 +9,7 @@
 // «Einsatz verlassen», «Alle Einsätze», «Einsatz eröffnen»),
 // the «App» group (Objektbesuche, «Dieses Gerät», Hilfe, «Videoanleitungen» – a link to the
 // Lern-Clips site in a new tab, absent when the station switched it off (lib/lernen) –,
-// Installieren), who is signed in with
+// Installieren, in the phone apps «Station wechseln»), who is signed in with
 // «Abmelden» – or «Anmelden» for a view-link guest without a login –, the build label and a
 // waiting update. Every row is drawn only when its handler is
 // handed in — a door the session cannot go through is not drawn (docs/roles-and-access.md) — and
@@ -33,6 +33,8 @@ import { foreignMark } from '../../lib/foreignAlarm'
 import { loadKarteView } from '../../lib/karte/session'
 import { useDeviceName } from '../../lib/deviceName'
 import { clipsBase, clipsHref } from '../../lib/lernen'
+import { PHONE_APP } from '../../lib/appOrigin'
+import { stationCopy } from '../../config/copy/de/station'
 import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
 import { loadHelpOverlay, prefetchOn } from '../../workspace/lazySurfaces'
 
@@ -256,6 +258,13 @@ export function AppMenuRows({
         </a>
       )}
       {onInstall && <button type="button" className="ip-menu-act" onClick={onInstall}><Icon id="share-ios" /><ActLabel>{appConfig.copy.install.menu}</ActLabel></button>}
+      {/* the phone apps only: which station's server the app speaks to. Not for a link session (no
+          `onLogout`): it is bound to its Einsatz. */}
+      {PHONE_APP && onLogout && (
+        <button type="button" className="ip-menu-act" onClick={() => void import('../../native/changeStation').then((m) => m.changeStation())}>
+          <Icon id="swap" /><ActLabel>{stationCopy.change}</ActLabel>
+        </button>
+      )}
       {/* ONE hairline in this menu, above the identity row (22.09.2026): the small-caps label
           heads «App» on its own, but the row under the actions is not an action — it is who
           is signed in, and the rule is what says «the list ends here». */}
