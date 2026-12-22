@@ -111,4 +111,6 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <!-- the document scanner's helper activity stands upright, the app does not -->
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
 </manifest>

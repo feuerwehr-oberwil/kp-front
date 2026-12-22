@@ -27,7 +27,6 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import androidx.core.location.LocationManagerCompat
 import com.getcapacitor.JSObject
@@ -175,7 +174,7 @@ class Capture : Plugin() {
         val words = call.getArray("words")?.toList<Any>()?.map { it.toString() }.orEmpty()
         main.post {
             dictation?.drop()
-            dictation = Dictation(words).also { it.listen() }
+            dictation = Dictation(words, SpeechRecognizer.createOnDeviceSpeechRecognizer(context)).also { it.listen() }
             call.resolve()
         }
     }
@@ -183,8 +182,8 @@ class Capture : Plugin() {
     override fun handleOnDestroy() { dictation?.drop() }
 
     /** Android ends a recognition at every pause; this one goes on until `stop`. On the main thread. */
-    @RequiresApi(31) private inner class Dictation(words: List<String>) : RecognitionListener {
-        private val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also { it.setRecognitionListener(this) }
+    private inner class Dictation(words: List<String>, private val recognizer: SpeechRecognizer) : RecognitionListener {
+        init { recognizer.setRecognitionListener(this) }
         private val order = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE").putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)

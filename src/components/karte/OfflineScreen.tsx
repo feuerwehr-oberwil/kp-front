@@ -70,9 +70,12 @@ function Guide({ folderName, pick, downloads, actions, ready, registers, registe
         <ListRow title={c.registers} sub={registers} aria-expanded={registersOpen} onClick={() => setRegistersOpen(!registersOpen)} />
         {registersOpen && registerRows}{actions}</ListCard></Step>
       <Step n={3} current={current} title={a.title}>
-        <ListCard><ListRow title={alarmsReady ? a.ready : available === null ? c.pending : a.notReady} lead={<Icon id="bell" />}
-          aria-expanded={expanded} onClick={() => setExpanded(!expanded)} /></ListCard>
-        {expanded && <AlarmReadinessRows nativeSheet />}
+        {/* a build without push has nothing to set up: its one line says so */}
+        {available === false ? <AlarmReadinessRows nativeSheet /> : <>
+          <ListCard><ListRow title={alarmsReady ? a.ready : available === null ? c.pending : a.notReady} lead={<Icon id="bell" />}
+            aria-expanded={expanded} onClick={() => setExpanded(!expanded)} /></ListCard>
+          {expanded && <AlarmReadinessRows nativeSheet />}
+        </>}
       </Step>
       <Step n={4} current={current} title={c.verify}><small>{c.check}</small></Step>
     </ol>

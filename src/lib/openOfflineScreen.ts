@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { isDemoMode } from './deploymentConfig'
 import { onLinkPage } from './linkMode'
 import { isNativeApp } from './nativePlatform'
 
@@ -18,10 +19,11 @@ export function markSetupShown() {
   try { localStorage.setItem(setupShownKey, '1') } catch { /* Storage unavailable. */ }
 }
 
-/** The native field app keeps one device screen across home and incident menus. */
+/** The native field app keeps one device screen across home and incident menus. The first start opens
+ *  the setup, except in the public demo: a visitor came to see an Einsatz, not to load its plans. */
 export function useOfflinePage() {
   const [page, setPage] = useState<'setup' | 'details' | null>(() => {
-    try { return localStorage.getItem(setupShownKey) ? null : 'setup' } catch { return null }
+    try { return isDemoMode() || localStorage.getItem(setupShownKey) ? null : 'setup' } catch { return null }
   })
   const retryRequested = useRef(false)
   useEffect(() => {
