@@ -145,7 +145,7 @@ describe('the page count of a floor pack', () => {
     hook.unmount()
   })
 
-  it('comes with floors the station published after the sheet was bound', async () => {
+  it('stays away from a sheet that was bound before the station published its floors', async () => {
     metadata.mockResolvedValue({ alignments: [approval], floors, page_count: 1 })
     const bindings = [inheritPlanBinding({
       id: 'object:house:plan:modul2', objectId: 'house', planId: 'modul2', datasetId: 'plan:house:modul2', planVersion: 4, title: 'Modul 2',
@@ -153,7 +153,8 @@ describe('the page count of a floor pack', () => {
     const legacyPlanIds = new Set<string>()
     const hook = renderHook(() => useObjectPlans('incident', center, noop, undefined, noop, { bindings, onBind, legacyPlanIds }))
     await waitFor(() => expect(onBind).toHaveBeenCalled())
-    expect(onBind.mock.calls[0][0][0]).toMatchObject({ planId: 'modul2', floors, pageCount: 1 })
+    expect(onBind.mock.calls[0][0][0]).toMatchObject({ planId: 'modul2', floors })
+    expect(onBind.mock.calls[0][0][0]).not.toHaveProperty('pageCount')
     hook.unmount()
   })
 })

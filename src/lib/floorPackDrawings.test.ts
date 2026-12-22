@@ -3,9 +3,9 @@ import { floorPackOf, joinedDrawings } from './floorPackBinding'
 import { inheritPlanBinding } from './incidentPlanBindings'
 import { referenceUrl, type PlanFloor } from './api/reference'
 import type { GeorefPair } from './georef'
-import { applyDocToObjects, bakeGeoBody, type PlanFit } from './tacticalObjects'
+import { applyDocToObjects, bakeGeoBody, type PlanFit, type TacticalObject } from './tacticalObjects'
 import { projectOnto } from './planProjection'
-import type { BoardAnno, LngLat } from '../types'
+import type { BoardAnno, Entity, LngLat } from '../types'
 
 // owner, 19.11.2026: a «F» in the 2. OG drawing of Modul 6 stood in the street on the Karte. The
 // pack's ONE fit is measured on the reference drawing (EG); every other drawing reaches the ground
@@ -38,8 +38,8 @@ const ground = (x: number, y: number, more: Partial<BoardAnno> = {}) => bake(ann
 /** where a point of the reference drawing's frame lies on the ground */
 const building = (x: number, y: number): LngLat => { const g = fit.toMap({ x, y }); return [g.lng, g.lat] }
 const near = (a: LngLat, b: LngLat) => { expect(a[0]).toBeCloseTo(b[0], 9); expect(a[1]).toBeCloseTo(b[1], 9) }
-const karte = (coord: LngLat, floor?: number, p = plan) =>
-  projectOnto({ id: 'k', entity: { id: 'k', kind: 'symbol', symbol: 'Feuer', layer: 'lage', coord, floor } }, p)
+const karte = (coord: LngLat, floor?: number, p = plan, more: Partial<Entity> = {}) =>
+  projectOnto({ id: 'k', entity: { id: 'k', kind: 'symbol', symbol: 'Feuer', layer: 'lage', coord, floor, ...more } }, p)
 
 describe('sheet → Karte', () => {
   it('a symbol, note and Form at the 2. OG and 3. OG staircase stand on the building\'s staircase', () => {
@@ -69,6 +69,7 @@ describe('Karte → sheet, the inverse', () => {
     const stairs = building(0.62, 0.12)
     expect(karte(stairs, 2)!.x).toBeCloseTo(0.1); expect(karte(stairs, 2)!.y).toBeCloseTo(0.6)
     for (const storey of [0, undefined, 7]) expect(karte(stairs, storey)!.x).toBeCloseTo(0.62)
+    expect(karte(stairs, undefined, plan, { floorTo: 2 })!.x).toBeCloseTo(0.1) // only «Bis» set
   })
   it('a point its own drawing cannot hold shows in the reference drawing, never in a neighbour', () => {
     // in the 2. OG's frame this is (0.08, 0.49) – inside the 3. OG drawing next to it
@@ -88,16 +89,21 @@ describe('Karte → sheet, the inverse', () => {
 })
 
 describe('a machine move on the Karte (live GPS, a carried placard)', () => {
-  const move = (from: BoardAnno, to: LngLat) => {
-    const o = bake(from)
-    return applyDocToObjects([o], { entities: [{ ...o.entity!, coord: to }], drawings: [] }, new Map([['modul6', plan]]), false)[0].sheet!.anno
-  }
+  const move = (o: TacticalObject, to: LngLat) =>
+    applyDocToObjects([o], { entities: [{ ...o.entity!, coord: to }], drawings: [] }, new Map([['modul6', plan]]), false)[0]
   it('keeps a 2. OG symbol in the 2. OG drawing', () => {
-    const moved = move(anno({ x: 0.1, y: 0.6, storey: 2 }), building(0.63, 0.13))
+    const { anno: moved } = move(bake(anno({ x: 0.1, y: 0.6, storey: 2 })), building(0.63, 0.13)).sheet!
     expect(moved.x).toBeCloseTo(0.11); expect(moved.y).toBeCloseTo(0.61)
   })
-  it('never carries it over its drawing\'s edge: it stays where it was', () => {
-    expect(move(anno({ x: 0.45, y: 0.55, storey: 2 }), building(1.07, 0.07))).toMatchObject({ x: 0.45, y: 0.55 }) // into the UG
-    expect(move(anno({ x: 0.95, y: 0.2 }), building(1.05, 0.2))).toMatchObject({ x: 0.95, y: 0.2 }) // off the EG, onto paper
+  it('off its drawing it goes on over the reference, and back into its own: the next bake moves nothing', () => {
+    const off = move(bake(anno({ x: 0.1, y: 0.6, storey: 2 })), building(0.6, 0.01)) // above the 2. OG drawing
+    expect(off.sheet!.anno.x).toBeCloseTo(0.6)
+    near(bakeGeoBody(off, plan, 'lage').entity!.coord, building(0.6, 0.01))
+    expect(move(off, building(0.62, 0.12)).sheet!.anno.x).toBeCloseTo(0.1)
+  })
+  it('where the paper shows only another storey, the Karte takes it', () => {
+    const o = move(bake(anno({ x: 0.55, y: 0.2 })), building(0.4, 0.2))
+    expect(o.sheet).toBeUndefined()
+    near(o.entity!.coord, building(0.4, 0.2))
   })
 })

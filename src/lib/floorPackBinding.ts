@@ -233,8 +233,9 @@ function sheetPackOf(bindings: readonly IncidentPlanBinding[], imageUrl: string)
  *
  * ⚠️ Only a ONE-page revision (`pageCount`, frozen into the binding): there the board IS the page,
  * so the drawings are the clips as they are and nothing waits for the renderer. A stitched
- * multi-page sheet speaks another frame than the station's one-page pairs, and a binding from
- * before 22.12.2026 has no page count; both keep the plain fit (docs/plans-and-buildings.md).
+ * multi-page sheet speaks another frame than the station's one-page pairs, and a binding without a
+ * page count (older, or its floors came later) keeps what stands on it where it is: both go
+ * straight through the fit (docs/plans-and-buildings.md).
  */
 export function joinedDrawings(bindings: readonly IncidentPlanBinding[], imageUrl: string): JoinedDrawing[] | undefined {
   const pack = sheetPackOf(bindings, imageUrl)

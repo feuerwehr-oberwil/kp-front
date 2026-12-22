@@ -5,7 +5,7 @@ import type { GeorefFit } from './georef'
 import { planGroundWidthM, boardSymbolToEntity, entitySharedProps } from './georefTwins'
 import { directionalGlyph, directionalGlyph2, projectOnto, turnedToGround, turnedToSheet } from './planProjection'
 import { normalizeStackEdit } from './stackFloors'
-import { drawingAt, inFrame, JOINED_KINDS, onReference, type JoinedDrawing } from './floorPackDrawings'
+import { drawingAt, JOINED_KINDS, onReference, onSheetOfStorey, type JoinedDrawing } from './floorPackDrawings'
 
 /**
  * The unified tactical object — ONE record per object, whatever surface it stands on
@@ -379,6 +379,18 @@ function movedOnMap(prev: TacticalObject, body: { entity?: Entity; drawing?: Dra
 }
 
 /**
+ * Where a ground point stands on the paper that OWNS the object: through the fit, and on a floor
+ * pack's sheet in the drawing of the object's storey, else on the reference drawing or bare paper,
+ * exactly as a Karte object is shown there (onSheetOfStorey). `null` = this paper cannot say it,
+ * it shows another storey's drawing at that point.
+ */
+function movedPoint(anno: BoardAnno, c: LngLat, { fit, drawings }: PlanFit): { x: number; y: number } | null {
+  const { x, y } = fit.toPlan({ lng: c[0], lat: c[1] })
+  if (!drawings || !JOINED_KINDS.has(anno.kind) || anno.x == null || anno.y == null) return { x, y }
+  return onSheetOfStorey(drawings, { x, y }, anno.floorFrom ?? anno.floorTo ?? anno.storey ?? drawingAt(drawings, anno.x, anno.y)?.storey)
+}
+
+/**
  * A Karte edit of a SHEET-anchored object, written back where its truth lives: onto the anno.
  *
  * ⚠️ It has to land here and not on the map body, because the bake re-derives that body from
@@ -415,16 +427,7 @@ function annoAfterMapEdit(
    */
   const at = (c: LngLat) => plan!.fit.toPlan({ lng: c[0], lat: c[1] })
   const machine = movedBy === 'machine' && plan
-  // ⚠️ …and on a floor pack's sheet back into the drawing the object stands in. A machine never
-  // carries it over that drawing's edge (a GPS jitter at the wall would put it on another storey):
-  // a point its drawing cannot hold leaves it where it was.
-  const point = (c: LngLat | undefined) => {
-    if (!machine || !c) return null
-    const { x, y } = at(c)
-    const { drawings } = machine
-    if (!drawings || !JOINED_KINDS.has(anno.kind) || anno.x == null || anno.y == null) return { x, y }
-    return inFrame(drawings, { x, y }, drawingAt(drawings, anno.x, anno.y)) ?? { x: anno.x, y: anno.y }
-  }
+  const point = (c: LngLat | undefined) => (machine && c ? movedPoint(anno, c, machine) : null)
   const path = (coords: LngLat[] | undefined): { pts: BoardPoint[] } | null => {
     if (!machine || !coords?.length) return null
     // a per-point storey is the paper's own answer and rides along by index; a machine write
@@ -576,9 +579,12 @@ export function applyDocToObjects(
     const body = entity ? { entity } : { drawing }
     const moved = movedOnMap(o, body)
     const byHand = gesture && (!movedIds || movedIds.has(o.id))
-    if (moved && byHand) next.push({ id: o.id, ...body })
+    const plan = fits?.get(o.sheet.planId)
+    // …and a machine's move its paper cannot say hands the object to the Karte too: kept on the old
+    // point, the next bake would carry it back
+    const unsayable = moved && !!entity && !!plan && !movedPoint(o.sheet.anno, entity.coord, plan)
+    if (unsayable || (moved && byHand)) next.push({ id: o.id, ...body })
     else {
-      const plan = fits?.get(o.sheet.planId)
       const edited = annoAfterMapEdit(o.sheet.anno, body, plan, moved ? 'machine' : undefined, o.entity)
       const anno = plan?.stack ? normalizeStackEdit(o.sheet.anno, edited) : edited
       next.push({ ...o, entity: undefined, drawing: undefined, ...body, sheet: { ...o.sheet, anno } })

@@ -438,7 +438,7 @@ export function useObjectPlans(
         floorsAsked.current.add(b.id)
         try {
           const metadata = await getApprovedPlanAlignments(b.datasetId, b.planVersion)
-          if (metadata.floors?.length) out.push({ ...b, floors: metadata.floors, ...(metadata.page_count ? { pageCount: metadata.page_count } : {}) })
+          if (metadata.floors?.length) out.push({ ...b, floors: metadata.floors })
         } catch { floorsAsked.current.delete(b.id) /* unreachable and uncached – ask again next time */ }
       }
       if (alive && out.length) {

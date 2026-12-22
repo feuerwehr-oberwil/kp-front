@@ -34,8 +34,10 @@ export interface IncidentPlanBinding {
    *  later station re-assignment never renames or moves a running Einsatz's floors. Absent on
    *  ordinary sheets and on bindings from before floor packs existed. */
   floors?: PlanFloor[]
-  /** how many pages this revision has, as the station answered with the floors (22.12.2026). A fact
-   *  of the frozen revision, so any side's answer fills it in. Absent on older bindings. */
+  /** how many pages this revision has, frozen when the sheet binds WITH its floors (22.12.2026).
+   *  By it a one-page pack's symbols reach the ground through their drawings (floorPackBinding ·
+   *  joinedDrawings). Never filled in later and absent beneath ink that keeps its legacy fit:
+   *  either would move what already stands. */
   pageCount?: number
 }
 
@@ -62,7 +64,7 @@ export function inheritPlanBinding(
   const inherited = !keepLegacy && approved ? { pairs: approved.pairs } : legacy ?? { pairs: [] }
   return {
     ...sheet, page: !keepLegacy && approved ? approved.page ?? 0 : 0, georef: cloneGeoref(inherited),
-    ...(floors?.length ? { floors: floors.map((f) => ({ ...f })), ...(pageCount ? { pageCount } : {}) } : {}),
+    ...(floors?.length ? { floors: floors.map((f) => ({ ...f })), ...(pageCount && !keepLegacy ? { pageCount } : {}) } : {}),
     source: !keepLegacy && approved ? 'approved' : legacy?.pairs.length ? 'legacy' : 'none',
     ...(!keepLegacy && approved ? { approvalId: approved.approval_id ?? approved.id, approvedAt: approved.approved_at, aspect: approved.aspect } : {}),
   }
@@ -87,8 +89,7 @@ const sameRevision = (a: IncidentPlanBinding, b: IncidentPlanBinding) => a.datas
  * that had not been given yet: the sheet was bound before the station published the pack, or by a
  * device that only had an older answer cached. Found 20.09.2026 on a stack whose `pack.bindingId`
  * named a binding with no floors – every storey read «Kein Geschossplan». Only the SAME dataset
- * revision may fill them in; a binding that has floors keeps exactly those. Its page count is
- * filled the same way.
+ * revision may fill them in; a binding that has floors keeps exactly those.
  */
 export function fillBindingFloors(existing: IncidentPlanBinding[], proposed: IncidentPlanBinding[]): IncidentPlanBinding[] {
   const donors = new Map(proposed.filter((b) => b.floors?.length).map((b) => [b.id, b]))
@@ -96,11 +97,9 @@ export function fillBindingFloors(existing: IncidentPlanBinding[], proposed: Inc
   let changed = false
   const out = existing.map((binding) => {
     const donor = donors.get(binding.id)
-    if (!donor || !sameRevision(binding, donor)) return binding
-    const floors = !binding.floors?.length, pages = !binding.pageCount && !!donor.pageCount
-    if (!floors && !pages) return binding
+    if (!donor || binding.floors?.length || !sameRevision(binding, donor)) return binding
     changed = true
-    return { ...binding, ...(floors ? { floors: donor.floors!.map((f) => ({ ...f })) } : {}), ...(pages ? { pageCount: donor.pageCount } : {}) }
+    return { ...binding, floors: donor.floors!.map((f) => ({ ...f })) }
   })
   return changed ? out : existing
 }
@@ -119,8 +118,9 @@ export function mergeIncidentPlanBindings(base: IncidentPlanBinding[], mine: Inc
   // binding «a different snapshot» — my override correction was dropped (lib/jsonEqual)
   const equal = jsonEqual
   const snapshot = ({ override: _override, ...binding }: IncidentPlanBinding) => binding
-  // what «the same snapshot» is compared on: floors and page count may be filled in later
-  // (fillBindingFloors), so a side that merely HAS them is still the same frozen backdrop
+  // what «the same snapshot» is compared on: floors may be filled in later (fillBindingFloors) and
+  // only a sheet bound with them has a page count, so a side that merely HAS them is still the
+  // same frozen backdrop
   const frozen = ({ override: _override, floors: _floors, pageCount: _pages, ...binding }: IncidentPlanBinding) => binding
   const out: IncidentPlanBinding[] = []
   for (const id of new Set([...server.keys(), ...local.keys()])) {
@@ -135,8 +135,7 @@ export function mergeIncidentPlanBindings(base: IncidentPlanBinding[], mine: Inc
     // the fixed side's floors stand; only their ABSENCE is filled, server side first
     const floors = fixed.floors?.length ? fixed.floors
       : [th, mi].find((side) => side.floors?.length && sameRevision(side, fixed))?.floors
-    const pageCount = [fixed, th, mi].find((side) => side.pageCount && sameRevision(side, fixed))?.pageCount
-    out.push({ ...snapshot(fixed), ...(floors?.length ? { floors } : {}), ...(pageCount ? { pageCount } : {}), override })
+    out.push({ ...snapshot(fixed), ...(floors?.length ? { floors } : {}), override })
   }
   return out
 }
@@ -156,8 +155,8 @@ export function isIncidentPlanBinding(value: unknown): value is IncidentPlanBind
     && ['approved', 'legacy', 'none'].includes(String(value.source)) && isGeoref(value.georef)
     && (value.override === undefined || isGeoref(value.override))
     && (value.aspect === undefined || (finite(value.aspect) && value.aspect > 0))
-    && (value.floors === undefined || (Array.isArray(value.floors) && value.floors.every(isFloor)))
     && (value.pageCount === undefined || (Number.isInteger(value.pageCount) && Number(value.pageCount) > 0))
+    && (value.floors === undefined || (Array.isArray(value.floors) && value.floors.every(isFloor)))
 }
 
 interface BindingSession {

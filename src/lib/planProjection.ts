@@ -141,11 +141,11 @@ function projectOntoSheet(o: TacticalObject, plan: PlanFit, margin: number): Boa
   const e = o.entity
   if (e) {
     if (e.live) return null // a moment, not a record — see `liveOverlay`
-    // ⚠️ On a floor pack's sheet a point object lands in the drawing of ITS storey (the badge, else
-    // Von), the inverse of the bake's `onReference`. Where this paper shows ANOTHER drawing at that
+    // ⚠️ On a floor pack's sheet a point object lands in the drawing of ITS storey (Von, else Bis,
+    // else the badge, like the stack's tile), the inverse of the bake's `onReference`. Where this paper shows ANOTHER drawing at that
     // point it is not drawn at all: it would read as that storey, and bake back somewhere else.
     const q = pt(fit, e.coord)
-    const p = plan.drawings && JOINED_KINDS.has(e.kind) ? onSheetOfStorey(plan.drawings, q, e.floor ?? e.floorFrom) : q
+    const p = plan.drawings && JOINED_KINDS.has(e.kind) ? onSheetOfStorey(plan.drawings, q, e.floorFrom ?? e.floorTo ?? e.floor) : q
     if (!p || !onSheet(p, margin)) return null
     const turn = (deg: number | undefined) => turnedToSheet(deg, fit, directionalGlyph(e))
     if (e.kind === 'symbol') {

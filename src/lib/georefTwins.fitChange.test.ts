@@ -48,13 +48,13 @@ function session(init: TacticalObject[], extraFits: ReadonlyMap<string, PlanFit>
   let baked: string | null = null
   let referenced: ReadonlySet<string> | null = null
   const s = { objects: init, rows: [] as string[], steps: 0, causes: [] as string[], decideMs: 0 }
-  const bake = (docs: PlanDocument[], store: Record<string, Georef>, rolledBack = false, drawings?: readonly JoinedDrawing[]) => {
+  const bake = (docs: PlanDocument[], store: Record<string, Georef>, rolledBack = false) => {
     const georefOf = (k: string) => store[k] ?? null
-    const linked = georefPlans(docs, georefOf, () => 1, undefined, () => drawings)
+    const linked = georefPlans(docs, georefOf, () => 1)
     const sig = linked.map(fitSignature).join('|')
     if (sig === baked) return
     const seeding = baked === null
-    const fits = new Map<string, PlanFit>([...extraFits, ...linked.map((p) => [p.id, { fit: p.fit, aspect: p.widthM / p.fit.scaleMPerU, ...(p.drawings ? { drawings: p.drawings } : {}) }] as const)])
+    const fits = new Map<string, PlanFit>([...extraFits, ...linked.map((p) => [p.id, { fit: p.fit, aspect: p.widthM / p.fit.scaleMPerU }] as const)])
     const after = bakeAll(s.objects, fits, 'taktisch')
     const t0 = performance.now()
     const change = fitChange(sheetFits(docs, linked, georefOf), seeding ? null : known, rolledBack)
@@ -160,22 +160,10 @@ describe('fitChange — a reference arriving is not a reference changing', () =>
     expect([...second.changed]).toEqual(['modul2'])
   })
 
-  it('storey drawings that arrive later move the symbols in them: one measured row, one step', () => {
-    const docs = [plan('modul6')]
+  it('a sheet\'s storey drawings are part of its signature: they place symbols too', () => {
     const store = { [key('modul6')]: { pairs: pairs(0) } }
-    // the reference on the left half, the 2. OG on the right: its point p is the reference's p − 0.5
-    const drawings: JoinedDrawing[] = [
-      { storey: 0, part: 0, clip: [0, 0, 0.5, 1], shift: [0, 0], reference: true },
-      { storey: 2, part: 0, clip: [0.5, 0, 1, 1], shift: [-0.5, 0] },
-    ]
-    const { s, bake } = session([onSheet('eg', 'modul6', { x: 0.2 }), onSheet('og', 'modul6', { x: 0.7 })])
-    bake(docs, store)
-    const before = s.objects.map((o) => o.entity!.coord)
-    bake(docs, store, false, drawings)
-    expect(s.objects[0].entity!.coord).toEqual(before[0])
-    expect(s.objects[1].entity!.coord[0]).toBeCloseTo(before[0][0], 9) // the same building point as the EG symbol
-    expect(s.rows).toEqual([fillTemplate(C.referenceRemeasured, { n: 1 })])
-    expect(s.steps).toBe(1)
+    const signed = (drawings?: JoinedDrawing[]) => georefPlans([plan('modul6')], (k) => store[k] ?? null, () => 1, undefined, () => drawings).map(fitSignature)
+    expect(signed([{ storey: 0, part: 0, clip: [0, 0, 1, 1], shift: [0, 0], reference: true }])).not.toEqual(signed())
   })
 
   it('a sheet removal is still «Referenz entfernt», counting what stays', () => {

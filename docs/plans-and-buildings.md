@@ -65,14 +65,14 @@ catalog so it can be found by id, but it is not a plan: no rail tile (`railPlanT
     The pack's ONE fit is measured on the reference drawing, so such a point first gets its
     drawing's join shift, the same one the stack uses (`lib/floorPackDrawings`, filled by
     `floorPackBinding · joinedDrawings` into `PlanFit.drawings`). Back from the Karte it lands in
-    the drawing of its storey (the badge, else Von), else in the reference drawing or on bare paper;
-    where the paper shows another drawing at that point, the sheet does not draw it. A machine move
-    never carries it over its drawing's edge.
-    «One page» is the binding's `pageCount`, which the station answers together with the floors and
-    the binding freezes, so nothing waits for the renderer. The drawings are part of the fit's
-    signature: a binding that gains them later re-bakes like any corrected fit, with an undo step
-    and a Verlauf row. A binding from before 22.12.2026 has no page count and keeps the plain fit:
-    the record of an older Einsatz does not move by itself.
+    the drawing of its storey (Von, else Bis, else the badge), else in the reference drawing or on
+    bare paper; where the paper shows only another drawing at that point, the sheet does not draw
+    it. A machine move of a symbol the sheet OWNS follows the same rule, and where the paper cannot
+    say the point the Karte takes the symbol.
+    «One page» is the binding's `pageCount`. It is frozen when the sheet binds with its floors and
+    never filled in later: a binding from before 22.12.2026, one whose floors came later and one
+    that keeps its legacy fit beneath ink go straight through the fit. So nothing that already
+    stands on the Karte moves by itself.
     *Not done, both go straight through the fit as before:* Leitungen, Flächen, circles and a
     Trupp with its breadcrumbs (each vertex and crumb would have to keep its own drawing, also when
     a machine write adds or drops samples); and multi-page packs (the station's pairs speak ONE
