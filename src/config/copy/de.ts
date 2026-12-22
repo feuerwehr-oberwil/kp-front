@@ -8,8 +8,8 @@
 // defines the shape all locales share — and its translations to the same-named module of each
 // overlay (./en/<surface>.ts, …). A new top-level key joins an existing surface module (or a new
 // one spread here AND in each overlay's assembler); parity.test.ts fails until every locale has it.
-// The /admin texts (./de/admin.ts) are not spread here: they are a part of their own, loaded by
-// the admin only (./admin.ts).
+// Two parts are not spread here, each loaded by what shows it: the /admin texts (./de/admin.ts,
+// through ./admin.ts) and the help overlay's text (./de/help.ts, through ./help.ts).
 //
 // Read strings LATE: `appConfig.copy` is a getter that resolves the active locale, so a
 // module-level capture like `const C = appConfig.copy.journal` freezes the language at
@@ -18,7 +18,6 @@
 // Domain language is German (Lage, Atemschutz, Trupp, …); keep these terms accurate.
 
 import { shellCopy } from './de/shell'
-import { helpCopy } from './de/help'
 import { symbolsCopy } from './de/symbols'
 import { commonCopy } from './de/common'
 import { mapCopy } from './de/map'
@@ -40,11 +39,8 @@ import { materialCopy } from './de/material'
 import { objectVisitsCopy } from './de/objectVisits'
 import { karteCopy } from './de/karte'
 
-export type { HelpOnly } from './de/help'
-
 export const de = {
   ...shellCopy,
-  ...helpCopy,
   ...symbolsCopy,
   ...commonCopy,
   ...mapCopy,

@@ -1,17 +1,16 @@
 // English copy · the «Funktionen & Hilfe» overlay.
-// One slice of the `en` overlay, assembled in ../en.ts; the German base is ../de/help.ts.
+// The `en` overlay of the help part (../help.ts); the German base is ../de/help.ts.
 
-import type { Copy, Localizable } from '../index'
+import type { HelpCopy } from '../help'
+import type { Localizable } from '../index'
 
-export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
-  help: {
-    menu: 'Features & help',
+export const helpCopy: Localizable<HelpCopy> = {
+  helpText: {
     title: 'What can KP Front do?',
     contents: 'Contents',
     close: 'Close',
     search: 'Search help …',
     searchHint: 'Try another keyword – headings and body text are both searched.',
-    introFallback: 'KP Front is your brigade’s digital situation and incident command: a tactical situation map, object plans, SCBA monitoring and a shared log – all live across multiple devices at once.',
     sections: [
       {
         id: 'ueberblick', title: 'Overview', icon: 'info',
@@ -562,6 +561,5 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
       },
     ],
     clip: 'Video (in German):',
-    videos: 'Video tutorials (German)',
   },
 }

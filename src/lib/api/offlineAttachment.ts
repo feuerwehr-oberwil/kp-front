@@ -19,7 +19,8 @@ import { deriveInitial, sanitizeWorkspace } from '../workspace'
 import type { IncidentCreate, IncidentFull } from './incidents'
 import type { AttachOutcome } from './localIncidents'
 import type { Out } from './wire'
-import { cacheKey, type CacheEntry } from './workspaceSync'
+import { cacheKey } from './workspaceCacheOwner'
+import type { CacheEntry } from './workspaceSync'
 
 type Commit = (
   step: 'pin' | 'release' | 'finish', snapshot: ReadonlyMap<string, unknown>, freshMatches?: unknown,
