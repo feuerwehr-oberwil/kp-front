@@ -309,6 +309,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
     joinShort: 'Équipe',
   },
   tafel: {
+    name: 'Tableau',
     strip: 'Pages du tableau',
     skizze: 'Croquis',
     addPage: 'Page',

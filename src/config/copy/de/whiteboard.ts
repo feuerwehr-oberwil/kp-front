@@ -482,6 +482,8 @@ export const whiteboardCopy = {
   // board template offers (FKS «Erste Führung», FKS 8.1 …) — the page strip, the «+ Seite» list,
   // the form pages themselves and their undo / Verlauf wording
   tafel: {
+    /** the surface's own name: its rail tile, the plan list, the Verlauf's filter */
+    name: 'Tafel',
     strip: 'Tafel-Seiten',
     skizze: 'Skizze',
     addPage: 'Seite',

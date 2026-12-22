@@ -198,7 +198,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     zeitFuture: 'Dans le futur',
     guideNext: 'Prochain point ouvert',
     guideLast: 'Dernier point ouvert',
-    guideLeft: 'encore {n} ouvert(s)',
+    guideLeft: 'encore {n} en suspens',
     guideHide: 'Masquer l’indication',
     bandReady: 'Tout est saisi · étape suivante',
     bandPdf: 'Établir le rapport (PDF)',

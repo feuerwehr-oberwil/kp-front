@@ -19,7 +19,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', only: 'wide', items: [
             '**Carte** – la carte tactique avec symboles, lignes, surfaces et les couches des réseaux.',
             '**Modules** – les plans de l’objet de cette intervention, chaque module dans son propre champ avec son nom (p. ex. «Module 1», «Module 2/3»).',
-            '**Tafel** – le tableau vierge pour les croquis et les pages de formulaire du corps, aussi sans plan d’objet.',
+            '**Tableau** – la surface vierge pour les croquis et les pages de formulaire du corps, aussi sans plan d’objet.',
             '**Bâtiment** – d’abord le choix du bâtiment sur la carte, ensuite sa pile d’étages.',
             '**Checklist** – listes de contrôle d’intervention à dérouler.',
             '**Équipes** – surveillance des équipes engagées avec temps et pression, avec ou sans ARI.',
@@ -29,7 +29,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           ] },
           { kind: 'list', only: 'phone', items: [
             '**Carte** – la carte tactique avec symboles, lignes, surfaces et les couches des réseaux.',
-            '**Plans** – la Tafel, les modules de l’objet de cette intervention et le bâtiment avec ses étages.',
+            '**Plans** – le tableau, les modules de l’objet de cette intervention et le bâtiment avec ses étages.',
             '**Checklist** – listes de contrôle d’intervention à dérouler.',
             '**Équipes** – surveillance des équipes engagées avec temps et pression, avec ou sans ARI.',
             '**Présence** (via **Rapport**) – qui est engagé, avec heures et remarque ; aussi des invités hors de la liste du personnel.',
@@ -169,7 +169,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             'Les chiffres ouvrent le module de plan portant ce numéro – lesquels existent dépend des modules de ce corps : [[1]] module 1, [[2]] ou [[3]] le module «2/3», [[4]] module 4 …',
             '[[K]] Carte · [[C]] Checklist · [[A]] Équipes (A comme Atemschutz) · [[P]] Présence · [[M]] Matériel · [[R]] Rapport – chaque fois la première lettre du mot ALLEMAND, car c’est à lui que la touche est liée (Présence : P comme Personal).',
-            '[[⌘]] [[[]] / [[⌘]] [[]]] parcourt tous les espaces un à un (y compris Tafel et Bâtiment, qui n’ont pas de numéro).',
+            '[[⌘]] [[[]] / [[⌘]] [[]]] parcourt tous les espaces un à un (y compris Tableau et Bâtiment, qui n’ont pas de numéro).',
           ] },
           { kind: 'sub', text: 'Outils (identiques sur la carte et le plan)' },
           { kind: 'list', items: [
@@ -298,8 +298,8 @@ export const helpCopy: Localizable<HelpCopy> = {
             '**Étages** en pile : avec les boutons **étage sup./sous-sol** sur le plan, ajouter un étage au-dessus/en dessous.',
             '**Ajuster** et la flèche du nord dans la barre d’affichage, comme sur la carte.',
             '**Équipes** sous forme de marqueurs colorés ; les **Traces** d’une équipe montrent son trajet : **Marquer** à son marqueur pose le point suivant, **Plus** les affiche ou les masque. Les pastilles des équipes sorties sont grisées et barrées.',
-            '**Pages photo** – sur la **Tafel**, sous **+ Page**, choisir **Prendre une photo**, **Photo de la photothèque** ou **Photo du journal**, p. ex. pour le plan d’évacuation de la cage d’escalier. Tous les outils du plan et les pastilles d’équipe y fonctionnent. Le rapport imprime la page avec son dessin tant que **Photos** est coché sous **Autres options d’impression**. Sous **+ Page**, **Retirer la page** retire la page photo ouverte, ↶ la ramène avec son dessin.',
-            '**Échelle** – sous **Mesurer**, choisir «Échelle» (ou calibrer depuis la ligne **Échelle** derrière la puce de l’objet), les étapes s’affichent en bas d’elles-mêmes : toucher les deux extrémités de l’échelle imprimée, puis saisir la longueur réelle ; **Annuler** l’interrompt. Ensuite lignes, surfaces et **Mesurer** affichent de vrais mètres. Sur un plan sans échelle, **Mesurer** commence par là – le champ reste vide jusqu’à ce qu’une longueur soit saisie, ensuite **Distance** mesure, et **Annuler** reprend une calibration fausse. Sur une page **Photo** de la **Tafel**, toucher les deux extrémités d’une distance connue, p. ex. la largeur d’une porte – chaque photo a sa propre échelle.',
+            '**Pages photo** – sur le **Tableau**, sous **+ Page**, choisir **Prendre une photo**, **Photo de la photothèque** ou **Photo du journal**, p. ex. pour le plan d’évacuation de la cage d’escalier. Tous les outils du plan et les pastilles d’équipe y fonctionnent. Le rapport imprime la page avec son dessin tant que **Photos** est coché sous **Autres options d’impression**. Sous **+ Page**, **Retirer la page** retire la page photo ouverte, ↶ la ramène avec son dessin.',
+            '**Échelle** – sous **Mesurer**, choisir «Échelle» (ou calibrer depuis la ligne **Échelle** derrière la puce de l’objet), les étapes s’affichent en bas d’elles-mêmes : toucher les deux extrémités de l’échelle imprimée, puis saisir la longueur réelle ; **Annuler** l’interrompt. Ensuite lignes, surfaces et **Mesurer** affichent de vrais mètres. Sur un plan sans échelle, **Mesurer** commence par là – le champ reste vide jusqu’à ce qu’une longueur soit saisie, ensuite **Distance** mesure, et **Annuler** reprend une calibration fausse. Sur une page **Photo** du **Tableau**, toucher les deux extrémités d’une distance connue, p. ex. la largeur d’une porte – chaque photo a sa propre échelle.',
             'Une feuille **liée** à la carte mesure déjà d’elle-même – de même que la pile d’étages du bâtiment, qui connaît sa taille d’après l’emprise. La ligne **Échelle** derrière la puce de l’objet dit alors d’où elle vient. On ne calibre à la main que ce qui n’est pas lié.',
             '**Une note rapide à la main ?** Le plan est la surface de croquis : dessiner librement, barrer, griffonner. La carte reste structurée (symboles, lignes, notes) pour que le rapport et le journal restent propres.',
           ] },

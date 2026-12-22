@@ -137,7 +137,7 @@ export const journalCopy: Localizable<Pick<Copy, 'journal' | 'tafelPendenzen' | 
     dueDone: 'Fait',
     dueSnooze: '+10 min',
     dueOpen: 'Ouvrir dans le journal',
-    openCount: '{n} ouvert(s)',
+    openCount: '{n} en suspens',
     pinnedMoreBelow: '{n} de plus',
     doneLog: 'Rappel fait : {text}',
     reopenLog: 'Rappel rouvert : {text}',

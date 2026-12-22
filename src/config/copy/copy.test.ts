@@ -95,10 +95,10 @@ describe('French terms', () => {
       : o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => texts(v, path ? `${path}.${k}` : k)) : []
   const hits = (re: RegExp, o: unknown) => texts(o).filter(([, v]) => re.test(v)).map(([k, v]) => `${k}: ${v}`)
 
-  it('names a Trupp «équipe», the PIN «NIP» and the app «KP Front», with typographic apostrophes', async () => {
+  it('names a Trupp «équipe», the Tafel «tableau», the PIN «NIP» and the app «KP Front», with typographic apostrophes', async () => {
     await applyLocale('fr')
     const { symbolAliases: _searchWords, ...shown } = getCopy()
-    expect(hits(/binôme|\bPIN\b|PC Front|[a-zà-ÿ]'[a-zà-ÿ]/i, shown)).toEqual([])
+    expect(hits(/binôme|Tafel|\bPIN\b|PC Front|[a-zà-ÿ]'[a-zà-ÿ]/i, shown)).toEqual([])
   })
 
   it('says «tu» in the field app, like the German «du»', async () => {
