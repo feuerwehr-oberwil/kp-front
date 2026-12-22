@@ -19,7 +19,7 @@
 
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { appHistoryDepth, isOvPath, isWalkPop, leaveAppEntries, pushAppEntry, walkBack, whenSettled } from '../objectVisits/route'
-import { layerOpen } from './overlays/layer'
+import { layerOpen, whenNoLayer } from './overlays/layer'
 import { useLatest } from './useLatest'
 
 /** How to get from level `at` of `trail` to `target` (both top level first, `target` not empty):
@@ -120,7 +120,8 @@ export function useHistoryTrail<T>(initial: T, same: (a: T, b: T) => boolean): {
 
 /** One history entry per step a surface has open (`steps`, their names, lowest first): the user's
  *  back takes the top one, and `popped` closes what it left – all of them, lowest first, after a
- *  fast double back. A step the surface closes itself takes its entry along.
+ *  fast double back. A step the surface closes itself takes its entry along. While a layer stands
+ *  open (a sheet, a prompt) the back is the layer's, so a change waits until it is gone.
  *  ⚠️ LAYOUT effects: a step that gives way to a child with a trail of its own (the Karte's sheet to
  *  the Checkliste) must walk back before that child pushes. */
 export function useBackSteps(steps: readonly string[], popped: (gone: readonly string[]) => void): void {
@@ -133,6 +134,10 @@ export function useBackSteps(steps: readonly string[], popped: (gone: readonly s
     if (appHistoryDepth() > 0 && !layerOpen() && !isOvPath(pathname)) leaveAppEntries(`${pathname}${search}`)
   }), [])
   const path = steps.join('|')
-  useLayoutEffect(() => trail.go([null, ...path.split('|').filter(Boolean)]), [trail, path])
+  useLayoutEffect(() => {
+    let current = true
+    whenNoLayer(() => { if (current) trail.go([null, ...path.split('|').filter(Boolean)]) })
+    return () => { current = false }
+  }, [trail, path])
   useEffect(() => trail.mount(), [trail])
 }
