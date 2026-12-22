@@ -49,7 +49,7 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
     // MARK: Alarms
 
     /// An alarm as the web wants it.
-    private struct Due: Codable, Equatable {
+    fileprivate struct Due: Codable, Equatable {
         var trupp: String
         var at: Date
         var title: String

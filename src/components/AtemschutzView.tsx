@@ -21,6 +21,7 @@ import { newId } from '../lib/ids'
 import { Button } from './Button'
 import { FilterStrip } from './FilterStrip'
 import { Menu, Overlay, Popover } from '../lib/overlays'
+import type { TruppWatchSwitch } from '../lib/native/useTruppWatch'
 import { NotfallBanner, NotfallPageHead, NotfallPageSafety, NotfallStrip, type SafetyActProps } from './AtemschutzNotfall'
 import { DoubleAssignmentBanner } from './DoubleAssignmentBanner'
 import { alarmBarFor, deriveTruppLive, entryPressureAsks, safetyCandidates, safetyMissing, safetyInside, safetyReady, truppInNotfall, earlyEntryCorrection, truppEditPatch, truppFieldGroupsChanged, truppLogName, type TruppFieldGroup, fmtClock, isAtemschutzTrupp, truppAlarm, truppFieldsOf, truppHeadName, truppInField, truppStillDeployed, truppGroupTransfer, truppTransferState, type TruppAlarm, type TruppLive, type TruppTransferState } from '../lib/atemschutz'
@@ -209,7 +210,7 @@ const PENDING_GRACE_MS = 10_000
 const nfInset = (el: HTMLElement | null) => (el ? el.offsetHeight + 12 : 0)
 
 export function AtemschutzView({
-  trupps: allTrupps, truppColors, canEdit, personnel, attendance, muted, onToggleMuted, audioBlocked = false, onUnlockAudio, onAddGuest, order = 'manuell', onOrder, onMove, createTrupp, placeTrupp, placeTargets, markerOptions, adoptMarker, focusTruppOnPlan, recordContact, recordPressure, setTruppStatus, editTrupp, transferOutOfTrupp, keepInOneTrupp, designateSafety, reactivateTrupp, deleteTrupp, restoreTrupp, removedTrupps: allRemovedTrupps = [], leitungOptions, showTruppLine, truppsWithLine, lineNoOf, unlinkTruppLine, dockedAt,
+  trupps: allTrupps, truppColors, canEdit, personnel, attendance, muted, onToggleMuted, audioBlocked = false, onUnlockAudio, watch, onAddGuest, order = 'manuell', onOrder, onMove, createTrupp, placeTrupp, placeTargets, markerOptions, adoptMarker, focusTruppOnPlan, recordContact, recordPressure, setTruppStatus, editTrupp, transferOutOfTrupp, keepInOneTrupp, designateSafety, reactivateTrupp, deleteTrupp, restoreTrupp, removedTrupps: allRemovedTrupps = [], leitungOptions, showTruppLine, truppsWithLine, lineNoOf, unlinkTruppLine, dockedAt,
   intervalMin: intervalOverride, graceSec: graceOverride,
   defaultFunkkanal = atemschutzDoctrine().defaultFunkkanal,
   focus, createRequest, onShareLink, shareLinkActive = false, lite, frozenAt: closedAt, replayAt, triggerNotfall, endNotfall, placeOf,
@@ -240,6 +241,9 @@ export function AtemschutzView({
    *  bell shows this state instead of «an» and its tap retries the unlock. */
   audioBlocked?: boolean
   onUnlockAudio?: () => void
+  /** the phone apps: whether THIS device rings for the Trupps, also locked (lib/native/useTruppWatch).
+   *  The bell is then a menu of the three states instead of an on/off switch. */
+  watch?: TruppWatchSwitch
   /** how the board is arranged (device pref) — überfällig floats regardless, see sortTrupps */
   order?: TruppOrder
   onOrder?: (o: TruppOrder) => void
@@ -1431,7 +1435,43 @@ export function AtemschutzView({
     bellPress.current = null
     if (audioBlocked || (press?.ended && press.blocked)) onUnlockAudio?.(); else onToggleMuted()
   }
-  const bellButton = (
+  const bellMenu = watch && (
+    <Menu
+      trigger={(
+        <button
+          type="button"
+          className={cx(s.muteBtn, watch.denied ? s.muteBlocked : watch.on ? s.watchOn : muted ? s.muteOn : audioBlocked && s.muteBlocked)}
+          data-fold={HEAD_FOLD.tiles}
+          aria-label={watch.denied ? az.watchDeniedLabel : watch.on ? az.watchLabel : bellLabel}
+          title={watch.denied ? az.watchDeniedLabel : watch.on ? az.watchLabel : bellLabel}
+        >
+          <Icon id={watch.denied || (muted && !watch.on) ? 'bell-off' : 'bell'} />
+          {!focusMode && headerWords && <span className="fold-long">
+            {watch.denied ? az.watchDeniedWord : watch.on ? az.watchWord : muted ? az.alarmMutedWord : audioBlocked ? az.alarmBlockedWord : az.alarmWord}
+          </span>}
+        </button>
+      )}
+      popupClassName="rp-print-menu"
+      itemClassName={() => 'rp-print-menu-item'}
+      items={[
+        { kind: 'head' as const, label: az.watchHead },
+        {
+          kind: 'radio' as const,
+          value: watch.on ? 'here' : muted ? 'mute' : 'open',
+          closeOnPick: true,
+          onChange: (pick: string) => {
+            // the tap is also what lets the page make a sound
+            onUnlockAudio?.()
+            if ((pick === 'mute') !== muted) onToggleMuted()
+            void watch.turn(pick === 'here')
+          },
+          options: [{ value: 'here', label: az.watchHere }, { value: 'open', label: az.watchOpenApp }, { value: 'mute', label: az.watchMute }],
+        },
+        { kind: 'note' as const, label: az.watchNote },
+      ]}
+    />
+  )
+  const bellButton = bellMenu ?? (
     <button
       className={cx(s.muteBtn, muted && s.muteOn, audioBlocked && s.muteBlocked)}
       data-fold={HEAD_FOLD.tiles}
@@ -1607,7 +1647,7 @@ export function AtemschutzView({
   // «Trupp anmelden» → «Trupp» — until it fits, re-measured whenever what it carries changes
   const headRef = useRef<HTMLElement>(null)
   usePageHeadFit(headRef, [
-    focusMode, overdueCount > 0 && overdueCount, removedTrupps.length > 0, orderOffered, muted, audioBlocked,
+    focusMode, overdueCount > 0 && overdueCount, removedTrupps.length > 0, orderOffered, muted, audioBlocked, watch?.on, watch?.denied,
     headerWords, shareLinkActive, shownSync, lastSyncedAt, skewLoud, canEdit,
   ].join('|'))
 

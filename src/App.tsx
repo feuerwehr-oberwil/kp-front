@@ -1,5 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLauncherShortcuts } from './lib/native/shortcuts'
+import { useSharedWaiting } from './lib/native/useSharedIn'
+import { useNoTruppWatch } from './lib/native/useTruppWatch'
 import { hasOfflineScreen, openOfflineScreen } from './lib/openOfflineScreen'
 import { OfflineHost } from './components/karte/OfflineHost'
 import './app.css'
@@ -810,6 +812,11 @@ function IncidentApp() {
   })
   /** a surface stands in front of the open Einsatz, which stays mounted behind it (covered) */
   const einsatzBehind = screen === 'karte' || screen === 'visits'
+  // the phone apps, with no Einsatz open here: nothing rings for its Trupps any more, and what was
+  // shared into the app waits for one
+  const noEinsatz = screen === 'karte' && !activeId && incidents !== null
+  useNoTruppWatch(noEinsatz)
+  useSharedWaiting(noEinsatz)
   // A new alarm row sounds once on the Karte home, not inside an Einsatz (owner pick UX journeys
   // B3·7, 25.11.2026 – lib/useArrivalTone). The key is the row the strip shows: the untaken
   // dispatch (IncomingAlarmBanner, editors) before an Einsatz that opened by itself
