@@ -35,7 +35,23 @@ function twins(files: Record<string, string>): Plugin {
 }
 
 export function nativeApp(platform: 'ios' | 'android'): Plugin[] {
-  return [twins(platform === 'ios' ? IOS_TWINS : ANDROID_TWINS), start(), policy()]
+  return [twins(platform === 'ios' ? IOS_TWINS : ANDROID_TWINS), start(), policy(), ...(platform === 'ios' ? [mapWorker()] : [])]
+}
+
+/** ⚠️ MapLibre's package says its files have no side effects, so the bundler drops the worker that
+ *  src/native/mapWorker.ts imports: symbols still show, every line, area and street name is gone.
+ *  A worker file without MapLibre in it stops the build. */
+function mapWorker(): Plugin {
+  return {
+    name: 'kp-app-map-worker',
+    apply: 'build',
+    config: () => ({ worker: { rolldownOptions: { treeshake: { moduleSideEffects: true } } } }),
+    generateBundle(_, bundle) {
+      const worker = Object.values(bundle).find((file) => /\bmapWorker-[^/]*\.js$/.test(file.fileName))
+      const size = worker && (worker.type === 'asset' ? worker.source.length : worker.code.length)
+      if (!size || size < 100_000) this.error(`the app's map worker holds no MapLibre (${size ?? 'no'} bytes)`)
+    },
+  }
 }
 
 function start(): Plugin {
