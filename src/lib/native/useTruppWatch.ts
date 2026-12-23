@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { truppHeadName, truppInField, truppInNotfall } from '../atemschutz'
 import { fillTemplate } from '../format'
+import { SESSION_REFUSED_EVENT } from '../api'
 import { serverClockOffsetMs } from '../serverClock'
 import { useSteadyFns } from '../useSteadyFns'
 import { toast } from '../ui'
@@ -42,7 +43,15 @@ export function truppPicture(trupps: readonly Trupp[], o: { incident: string; st
 const limitOf = (alarm: 'ok' | Refusal) => alarm === 'ok' ? null : alarm === 'denied' ? 'denied' : 'clock'
 
 let ending: ReturnType<typeof setTimeout> | undefined
-const send = (picture: Picture) => { clearTimeout(ending); void TruppWatch.set(picture).catch(() => undefined) }
+/** the last picture had alarms */
+let ringing = false
+const send = (picture: Picture) => {
+  clearTimeout(ending)
+  ringing = picture.alarms.length > 0
+  void TruppWatch.set(picture).catch(() => undefined)
+}
+/** This phone rings for a Trupp: a sign-out ends that, and its question says so (lib/logoutConfirm). */
+export const truppAlarmsSet = () => ringing
 /** A moment later: a workspace that mounts again at once (a merge from the server) keeps its alarms. */
 const end = () => { clearTimeout(ending); ending = setTimeout(() => send(NOTHING), 1500) }
 
@@ -117,4 +126,18 @@ export function useTruppWatchOpened(ready: boolean, onOpen: (incidentId: string,
 /** No Einsatz is open here any more (closed on another device while the app slept): nothing rings. */
 export function useNoTruppWatch(none: boolean) {
   useEffect(() => { if (none && has('TruppWatch')) end() }, [none])
+}
+
+/** The server ended the session (a new PIN, a deactivated account): the phone stops ringing for the
+ *  Trupps and says so itself, since this app is on the login screen a moment later. */
+export function useTruppWatchLost() {
+  useEffect(() => {
+    if (!has('TruppWatch')) return
+    const lost = () => {
+      const say = appConfig.copy.atemschutz
+      send({ ...NOTHING, lost: { title: say.watchLostTitle, text: say.watchLostText } })
+    }
+    window.addEventListener(SESSION_REFUSED_EVENT, lost)
+    return () => window.removeEventListener(SESSION_REFUSED_EVENT, lost)
+  }, [])
 }

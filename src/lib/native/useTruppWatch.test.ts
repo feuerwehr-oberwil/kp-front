@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { truppPicture, useTruppWatchOpened } from './useTruppWatch'
+import { SESSION_REFUSED_EVENT } from '../api'
+import { truppPicture, useTruppWatchLost, useTruppWatchOpened } from './useTruppWatch'
 import type { Trupp } from '../../types'
 
-const phone = vi.hoisted(() => ({ tap: undefined as undefined | ((o: { trupp: string }) => void) }))
+const phone = vi.hoisted(() => ({ set: vi.fn(async () => undefined), tap: undefined as undefined | ((o: { trupp: string }) => void) }))
 vi.mock('./features', () => ({
   has: () => true,
-  TruppWatch: { addListener: async (_: 'open', tap: typeof phone.tap) => { phone.tap = tap; return { remove: async () => { phone.tap = undefined } } } },
+  TruppWatch: { set: phone.set, addListener: async (_: 'open', tap: typeof phone.tap) => { phone.tap = tap; return { remove: async () => { phone.tap = undefined } } } },
 }))
 
 const at = (time: string) => Date.parse(`2026-12-23T${time}:00Z`)
@@ -52,5 +53,17 @@ describe('useTruppWatchOpened', () => {
     rerender({ ready: true })
     await act(async () => phone.tap?.({ trupp: 't2' }))
     expect(open).toHaveBeenCalledExactlyOnceWith('einsatz-1', 't2')
+  })
+})
+
+describe('useTruppWatchLost', () => {
+  it('ends the alarms with a word when the server refuses the session, and only then', () => {
+    const { unmount } = renderHook(() => useTruppWatchLost())
+    expect(phone.set).not.toHaveBeenCalled()
+    window.dispatchEvent(new Event(SESSION_REFUSED_EVENT))
+    expect(phone.set).toHaveBeenCalledExactlyOnceWith({
+      alarms: [], status: null, lost: { title: 'Alarm beendet: KP Front ist abgemeldet', text: expect.stringContaining('klingelt nicht mehr') },
+    })
+    unmount()
   })
 })

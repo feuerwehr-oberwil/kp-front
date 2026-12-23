@@ -33,7 +33,12 @@ export interface TruppWatchPlugin {
   allow(): Promise<{ alarm: 'ok' | Refusal; status: 'ok' | Refusal }>
   /** The whole picture, every time it changes: exactly these alarms are set, this clock is shown.
    *  Refused with `denied` when alarms are set without the permission; the clock still runs. */
-  set(now: { alarms: TruppAlarm[]; status: TruppStatus | null }): Promise<void>
+  set(now: {
+    alarms: TruppAlarm[]; status: TruppStatus | null
+    /** Why the alarms end without anybody asking for it. The phone says it once, at the alarm volume,
+     *  if it had any set; it stays until it is tapped or alarms are set again. */
+    lost?: { title: string; text: string }
+  }): Promise<void>
   /** «Öffnen» on an alarm or a tap on the clock, also when it started the app. */
   addListener(event: 'open', listener: (o: { trupp: string }) => void): Promise<PluginListenerHandle>
 }

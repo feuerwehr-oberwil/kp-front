@@ -49,6 +49,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     logout: 'Log out',
     logoutTitle: 'Log out?',
     logoutMsg: 'This device will then only open incidents again after a sign-in with PIN.',
+    logoutAlarm: 'This device then no longer rings when a team is overdue either.',
     logoutOffline: 'Signing in again needs a network connection – until then this device opens no incident.',
     logoutUnsyncedOne: '1 entry has not been synced yet. It stays on this device and is synced as soon as you sign in again.',
     logoutUnsyncedMany: '{n} entries have not been synced yet. They stay on this device and are synced as soon as you sign in again.',

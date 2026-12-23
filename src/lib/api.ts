@@ -219,6 +219,10 @@ export const SESSION_EXPIRED_EVENT = 'kp:session-expired'
  */
 export const SESSION_RESTORED_EVENT = 'kp:session-restored'
 
+/** Fired on `window` when the server CONFIRMED that the session is over, just before the app goes to
+ *  the login screen – not for a sign-out by hand (lib/native/useTruppWatch warns on it). */
+export const SESSION_REFUSED_EVENT = 'kp:session-refused'
+
 /**
  * A LINK page's own Einsatz answered 403 on the routes the page lives on — the workspace, the
  * Verlauf, the events (D1, 25.09.2026) — on a READ (a write's 403 may refuse only that write, see

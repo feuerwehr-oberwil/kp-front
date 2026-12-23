@@ -582,6 +582,9 @@ export const atemschutzCopy = {
     watchNote: 'Für das Gerät, das überwacht: klingelt auch stumm, mit Uhr auf dem Sperrbildschirm.',
     watchAlarm: '{name}: Kontakt überfällig',
     watchDenied: 'Der Alarm ist für KP Front nicht erlaubt.',
+    // the server ended the session: the phone says it, the app is on the login screen by then
+    watchLostTitle: 'Alarm beendet: KP Front ist abgemeldet',
+    watchLostText: 'Dieses Gerät klingelt nicht mehr für überfällige Trupps. Bitte neu anmelden.',
     watchClockOnly: 'Dieses Gerät klingelt nur bei offener App. Die Uhr läuft auf dem Sperrbildschirm.',
     watchLabel: 'Dieses Gerät klingelt, sobald ein Trupp überfällig ist – auch gesperrt oder stumm.',
     watchDeniedLabel: 'Alarm im Telefon nicht erlaubt. Dieses Gerät klingelt nur bei offener App.',

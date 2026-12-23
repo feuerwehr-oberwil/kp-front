@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { apiGet, apiPost, ApiError, isDenial, isUnverifiable, SESSION_EXPIRED_EVENT, SESSION_RESTORED_EVENT } from './api'
+import { apiGet, apiPost, ApiError, isDenial, isUnverifiable, SESSION_EXPIRED_EVENT, SESSION_REFUSED_EVENT, SESSION_RESTORED_EVENT } from './api'
 import { onReachable } from './connectivity'
 import { idbGet, idbSet, idbDel } from './idb'
 import { ensureSessionConfig, hasStationConfig, isDemoMode, loadDeploymentConfig } from './deploymentConfig'
@@ -177,6 +177,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     denialChannel.current?.postMessage('denied')
   }, [denyLocally])
 
+  /** …and the app is told first, while it is still mounted. A sign-out by hand is not a refusal. */
+  const refuseSession = useCallback(() => {
+    window.dispatchEvent(new Event(SESSION_REFUSED_EVENT))
+    denySession()
+  }, [denySession])
+
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return // e.g. an old WebView: falls back to next-401 convergence
     const channel = new BroadcastChannel('kp-auth-denial')
@@ -297,7 +303,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // would restore a login the server has already rejected (SEC-10). Only a 401 means
           // «not logged in», so only it lets the demo auto-sign-in; a 403 just lands on the login.
           // The app already open on the cached user is locked like a session refused mid-use.
-          if (cached) denySession()
+          if (cached) refuseSession()
           else writeCachedUser(null)
           if (e instanceof ApiError && e.status === 401) {
             const demoUser = await tryDemoAutoLogin() // demo → straight in; real stations → login screen
@@ -316,7 +322,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })()
     return () => { alive = false }
-  }, [adoptUser, denySession]) // stable: the boot probe runs once per mount
+  }, [adoptUser, refuseSession]) // stable: the boot probe runs once per mount
 
   // The one listener for a session that died mid-use — and the one place that decides what that
   // MEANS. `kp:session-expired` fires when the refresh was REFUSED (api · tryRefresh tells a
@@ -355,7 +361,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           writeCachedUser(u)
           withdraw()
         } catch (e) {
-          if (current() && isDenial(e)) { standing = false; denySession() }
+          if (current() && isDenial(e)) { standing = false; refuseSession() }
         } finally {
           if (askingFor === signInAtAsk) askingFor = null
         }
@@ -375,7 +381,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
       window.removeEventListener(SESSION_RESTORED_EVENT, withdraw)
     }
-  }, [adoptUser, denySession]) // stable: one listener for the page's life
+  }, [adoptUser, refuseSession]) // stable: one listener for the page's life
 
   // Whoever needs the session to load something says so through lib/accountKnown.
   const userId = user?.id

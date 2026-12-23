@@ -34,6 +34,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     logout: 'Disconnetti',
     logoutTitle: 'Disconnettere?',
     logoutMsg: 'Dopo, questo dispositivo apre interventi solo dopo un accesso con PIN.',
+    logoutAlarm: 'Questo dispositivo non suonerà più nemmeno quando una squadra è in ritardo.',
     logoutOffline: 'Un nuovo accesso è possibile solo con la rete – fino ad allora questo dispositivo non apre alcun intervento.',
     logoutUnsyncedOne: '1 voce non è ancora stata sincronizzata. Resta su questo dispositivo e sarà sincronizzata appena accedi di nuovo.',
     logoutUnsyncedMany: '{n} voci non sono ancora state sincronizzate. Restano su questo dispositivo e saranno sincronizzate appena accedi di nuovo.',

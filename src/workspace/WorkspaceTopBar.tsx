@@ -26,6 +26,7 @@ import { useSaveStatus, type SaveStatusStore } from '../lib/saveStatus'
 import { installOffered } from '../lib/installPolicy'
 import { isStandalone, getInstallPlatform } from '../lib/installPrompt'
 import { confirmLogout } from '../lib/logoutConfirm'
+import { truppAlarmsSet } from '../lib/native/useTruppWatch'
 import { toast } from '../lib/ui'
 import { primeKeyboard } from '../lib/keyboardPrime'
 import type { useIsPhone } from '../lib/useIsPhone'
@@ -247,6 +248,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
         online: navigator.onLine,
         unsyncedEntries: unsentEntries(),
         unsyncedOther: saveStatus.get().badge !== 'synced',
+        alarmsSet: truppAlarmsSet(),
       }).then((ok) => { if (ok) void logout() })
     },
     // …and «Anmelden» in its place for a guest on a VIEW or ALARM link (C8, 17.11.2026).
