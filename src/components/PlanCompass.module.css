@@ -23,7 +23,7 @@
   background: var(--glass); backdrop-filter: var(--float-blur);
   border: 1px solid var(--glass-line); border-radius: 50%; box-shadow: var(--e4);
 }
-.chip > svg { width: 38px; height: 38px; display: block; overflow: visible; }
+.dial { width: 38px; height: 38px; display: block; overflow: visible; }
 /* ink, not red — the same dart the printed Kroki and the Gebäude page carry */
 .needle { fill: var(--ink); }
 .n { fill: var(--ink); font: var(--fw-bold) var(--fs-1) var(--body); text-anchor: middle; }

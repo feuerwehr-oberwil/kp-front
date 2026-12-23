@@ -769,10 +769,13 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // `vShift` is where the centre of the lane between bar and row lies — the board transform,
   // the zoom focus (useBoardView) and «centre on» all read it
   /** under the one-line head the row stands beside the sheet, not under it (lib/whiteboard ·
-   *  besideInsets). Not on the Gebäude, whose «+ UG» needs the room, and not in the Wiedergabe,
-   *  whose scrubber takes the row's place across the whole width */
+   *  besideInsets). Not on the Gebäude, whose «+ UG» needs the room, and not in the Wiedergabe… */
   const beside = oneLineHead && !stack && !replay && chipsBeside(aspect)
-  const botRes = beside ? 0 : stack ? STACK_CHIP_ROW : bottomInset(isPhone)
+  /** …which stands LEFT of the plan there (ReplayBar.module.css): the canvas is the room beside it,
+   *  and with no chip row and no «+ UG» a sheet runs down to the nav bar. The Tafel keeps its row of
+   *  pages, the building picker its way back */
+  const besideReplay = oneLineHead && replay && !onTafel && !active.osm
+  const botRes = beside || besideReplay ? 0 : stack ? STACK_CHIP_ROW : bottomInset(isPhone)
   const vShift = (topRes - botRes) / 2
   // ⚠️ A sheet drawn from tiles zooms by its PAPER size (lib/planTiles · paperMaxScale): the fit it
   // is measured against is computed further down, so the ceiling lives in state and the view hook
@@ -992,9 +995,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   }, [vp.w, isPhone, stack, stackReadings.length])
   const fit = useMemo(() => {
     if (beside) return containFit(vp, effAspect, besideInsets(vp.w))
-    const pad = stack ? STACK_VPAD : 0
+    // beside the scrubber: only the stair mark's half that straddles the top storey's edge
+    const pad = !stack ? 0 : besideReplay ? 12 : STACK_VPAD
     return containFit(vp, effAspect, { top: topRes + pad, bottom: botRes + pad, l: side.l, r: side.r })
-  }, [vp, effAspect, stack, side, botRes, topRes, beside])
+  }, [vp, effAspect, stack, side, botRes, topRes, beside, besideReplay])
   // a storey says its density at the CURRENT zoom; the ceiling wants it at fit. Rounded, so the
   // sub-pixel wobble of a re-layout cannot move the ceiling under a finger.
   const takeStackDensity = (now: number) => {

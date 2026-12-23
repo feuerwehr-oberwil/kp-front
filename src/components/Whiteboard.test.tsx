@@ -2975,6 +2975,28 @@ describe('the bottom row in the Wiedergabe', () => {
     expect(rowOf({ tafel: { seed: () => ({}) }, incidentId: 'inc', replay: true })).toEqual({ row: true, object: false, pages: true })
   })
 
+  // a phone held sideways: the bar stands left of the plan (ReplayBar.module.css), so the canvas
+  // ends at the nav bar – 312px down on 844×390, under a head of 62px
+  it('gives the sheet the whole height beside the bar, and keeps the row of a Tafel free', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false }))
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(460)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(312)
+    const heightOf = (extra: Partial<React.ComponentProps<typeof Whiteboard>>) => {
+      const { container, unmount } = renderPlan([], { planHead: true, readOnly: true, replay: true, ...extra })
+      const h = container.querySelector<HTMLElement>('.wb-board')?.style.height
+      unmount()
+      return h
+    }
+    const seen = {
+      plan: heightOf({ plans: [eg], activeId: 'eg' }),
+      stack: heightOf({ plans: [gebaeudeDoc], activeId: 'gebaeude', building: { ...aBuilding, floors: [0, 1, 2] } }),
+      tafel: heightOf({ tafel: { seed: () => ({}) }, incidentId: 'inc' }),
+    }
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    expect(seen).toEqual({ plan: '250px', stack: '226px', tafel: '184px' })
+  })
+
   it('keeps the way from the picker back to the stack', () => {
     renderPlan([], { plans: [umrisse], activeId: 'osm', building: aBuilding, onBuildingFace: () => {}, objectAddress: 'Schlossgasse 9', readOnly: true, replay: true })
     expect(screen.getByRole('button', { name: appConfig.copy.whiteboard.backToBuilding })).toBeTruthy()
