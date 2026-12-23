@@ -212,7 +212,7 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: 'Tramite **Livelli** mostri i dati delle condotte e dei pericoli – ordinati per tipo.' },
           { kind: 'list', items: [
-            '**Inhalte** – Taktische Zeichen, Fahrzeuge, Fahrzeugspuren, Personen (live), Skizzen & Notizen: i contenuti dell’intervento. Se Taktische Zeichen, Fahrzeuge o Skizzen & Notizen sono nascosti, il pulsante **Livelli** porta un punto.',
+            '**Contenuti** – Segni convenzionali, Veicoli, Tracce dei veicoli, Persone (in diretta), Schizzi e note: i contenuti dell’intervento. Se Segni convenzionali, Veicoli o Schizzi e note sono nascosti, il pulsante **Livelli** porta un punto.',
             '**Corpo** – costruzioni sotterranee (autorimesse, rifugi, gallerie) dalla misurazione ufficiale, tratteggiate dallo zoom strada; visibili per impostazione predefinita.',
             'Quali livelli esistono dipende dai geodati di questo corpo – nulla è incluso di serie. Di solito:',
             '**Acque reflue** – acque nere/miste, acque chiare/meteoriche, pozzetti / caditoie.',

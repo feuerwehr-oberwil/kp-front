@@ -36,6 +36,11 @@ export const shellCopy: Localizable<Pick<Copy, Keys>> = {
     loadEmpty: 'No data in this layer',
     loadFailed: 'Not loaded – switch off and on to retry',
     standardFor: 'Default for {kategorie}',
+    // the layers the app ships and the head of their group (data/demoIncident · builtinLayers)
+    builtin: {
+      group: 'Content', taktisch: 'Tactical symbols', fahrzeuge: 'Vehicles', fahrzeugspuren: 'Vehicle tracks',
+      personen: 'People (live)', markup: 'Sketches & notes', satellit: 'Satellite',
+    },
   },
 
   truppFinder: {

@@ -16,7 +16,7 @@ import type { BoardAnno } from '../types'
 import { fillTemplate } from '../lib/format'
 import { toast } from '../lib/ui'
 import { serverNow, serverNowIso } from '../lib/serverClock'
-import { TAFEL_ID, findForms, formAnno, formDelta, newFormPage, type BoardFormData, type FormAnno } from '../lib/boardForm'
+import { TAFEL_ID, findForms, formAnno, formDelta, newFormPage, pageTitles, type BoardFormData, type FormAnno } from '../lib/boardForm'
 import { labelText, type BoardTemplate, type TemplatePage } from '../lib/boardTemplate'
 import { SKIZZE, stepPage } from '../lib/tafelPages'
 import { hasProblems, problemView, splitProblemEdit } from '../lib/problemLink'
@@ -164,7 +164,7 @@ export function usePlanTafelPages({ onTafel, pages, titles, page, setPageSel, re
     try {
       const { printTafelPages, TafelPrintOffline } = await import('../lib/tafelPrint').catch(() => { throw new OfflineChunk() })
       try {
-        await printTafelPages(list.map((a) => ({ ...a, form: viewOf(a) })), { id: incidentId, title: tafel?.title?.() ?? '' }, tafel?.scene, titles, tafel?.pendenzen?.timeline)
+        await printTafelPages(list.map((a) => ({ ...a, form: viewOf(a) })), { id: incidentId, title: tafel?.title?.() ?? '' }, tafel?.scene, () => pageTitles(pages), tafel?.pendenzen?.timeline)
       } catch (e) {
         if (e instanceof TafelPrintOffline) throw new OfflineChunk()
         throw e

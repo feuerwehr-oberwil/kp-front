@@ -1,5 +1,7 @@
 import { appConfig } from '../config/appConfig'
 import type { PlanDocument } from '../types'
+import { TAFEL_ID } from './boardForm'
+import { GEBAEUDE_PLAN_ID } from './whiteboard'
 
 // Pure rail geometry + glyph helpers — no DOM/React, so the snap math and the
 // per-document monogram/icon mapping are node-testable in isolation (the live
@@ -68,6 +70,17 @@ export function planLabel(id: string, fallback = ''): string {
   const single = /^modul(\d+)$/.exec(key)
   if (single) return say(single[1])
   return fallback || id
+}
+
+/** The Tafel, its photo sheets and the Gebäude under the interface's own names: the bundled catalogue
+ *  (data/demoIncident) is German. Every other document is the station's and keeps its name. */
+export function namedSurface(p: PlanDocument): PlanDocument {
+  const { tafel, building } = appConfig.copy
+  if (p.id === TAFEL_ID) return { ...p, code: tafel.name, title: tafel.blank }
+  // a Tafel photo page's own sheet (lib/tafelPhoto · photoPlanDocs): the page keeps the title it has
+  if (p.photo) return { ...p, code: `${tafel.name} · ${p.title}` }
+  if (p.id === GEBAEUDE_PLAN_ID) return { ...p, code: building.title, title: building.title }
+  return p
 }
 
 /** a sub-slot key's word and sibling number: `modul5-wasser2` → { word: 'wasser', num: '2' } */
