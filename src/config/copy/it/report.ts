@@ -139,7 +139,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     logSigned: 'Rapporto firmato: {role} {name} (checksum {sum})',
     failed: 'Firma non salvata – riprovare',
     // the server found no stored signature for this content: the line on the paper is empty
-    leftOff: 'Stampato senza la firma {roles} – non ancora salvata o non più valida',
+    leftOff: 'Rapporto senza la firma {roles} – non ancora salvata o non più valida',
     // an open Rapport signed without an Einsatzende: the close writes one and voids the signature (owner, 14.11.2026)
     endMissing: 'Fine intervento mancante – la chiusura la imposta e la firma non è più valida.',
     endNow: 'Adesso',
