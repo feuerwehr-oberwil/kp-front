@@ -147,7 +147,7 @@ export function extraModuleDoc(id: string, url: string, title?: string): PlanDoc
 export function otherBuildingDoc(planId: string, bindings: readonly IncidentPlanBinding[], incidentId: string): PlanDocument {
   const slot = sheetSlot(planId)
   const binding = bindings.find((b) => b.id === planId)
-  const doc = extraModuleDoc(slot, binding ? referenceUrl(binding.datasetId, binding.planVersion) : '', binding?.title)
+  const doc = extraModuleDoc(slot, binding ? referenceUrl(binding.datasetId, binding.planVersion) : '', binding?.buildingName || binding?.title)
   return {
     ...doc, id: planId, code: fillTemplate(appConfig.copy.whiteboard.otherBuildingPlan, { plan: doc.code }), viewer: moduleViewer(slot),
     // ⚠️ Tied to the ground only with the shape its binding froze. A guessed one (`planAspect` falls
@@ -271,6 +271,8 @@ export function useObjectPlans(
   const backendTitles = manualObject?.titles ?? autoInfo.titles
   const backendDatasets = manualObject?.datasets ?? autoInfo.datasets
   const activeObjectId = manualObject?.id ?? autoInfo.id
+  const { address, name } = manualObject ?? autoInfo
+  const buildingName = address?.trim() || name
 
   // Bindings proposed by THIS hook instance, effective immediately: the parent's synced slice
   // follows through onBind, but a slow round-trip must not leave the sheet unpinned meanwhile.
@@ -457,6 +459,7 @@ export function useObjectPlans(
           datasetId: ds.id,
           planVersion: ds.version,
           title: backendTitles[planId] ?? planId,
+          ...(buildingName ? { buildingName } : {}),
         }
         const legacy = georefForPlan(sheet.id)
         const annotated = opts.legacyPlanIds.has(planId) || !!opts.preserveLegacy
@@ -480,7 +483,7 @@ export function useObjectPlans(
       }
     })()
     return () => { alive = false }
-  }, [activeObjectId, backendDatasets, backendTitles, boundIdsKey, stationRev])
+  }, [activeObjectId, backendDatasets, backendTitles, boundIdsKey, buildingName, stationRev])
 
   // …and a sheet bound WITHOUT floors asks once per session whether its revision has them by now
   // (lib/incidentPlanBindings · fillBindingFloors): bound before the station published the pack,

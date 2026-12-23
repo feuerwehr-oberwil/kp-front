@@ -193,6 +193,9 @@ it('another building’s marked sheet is a document of its own, outside the rail
   expect(doc.imageUrl).toContain('c1')
   expect(railPlanTiles([doc], 'modul1')).toEqual([])
   expect(moduleNumbers(doc)).toEqual([])
+  // …named by its building where the binding knows it: the title is often only «Übersicht»
+  const named = { id, objectId: 'castle', planId: 'modul1', datasetId: 'c1', planVersion: 3, page: 0, title: 'Übersicht', buildingName: 'Schlossgasse 9', source: 'none' as const, georef: { pairs: [] } }
+  expect(otherBuildingDoc(id, [named], 'i1').title).toBe('Schlossgasse 9')
 })
 
 it('…and it is tied to the ground only with the shape its binding froze: a guessed one would move its marks', () => {

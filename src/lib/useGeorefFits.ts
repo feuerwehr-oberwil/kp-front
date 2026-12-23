@@ -408,7 +408,7 @@ export function useGeorefFits({
   // (a footprint picked by hand has no plan of its own: the name is on that building's other sheets)
   const stackPlan = building?.pack ? packBinding : planBindings.find((b) => b.objectId === stackOf)
   const otherTitle = isOtherBuildingSheet(activePlanId) ? openSheet?.title
-    : activePlanId === gebaeudeDoc.id && stackOf && shownBuilding !== undefined && stackOf !== shownBuilding ? stackPlan?.title || gebaeudeDoc.code : null
+    : activePlanId === gebaeudeDoc.id && stackOf && shownBuilding !== undefined && stackOf !== shownBuilding ? stackPlan?.buildingName || stackPlan?.title || gebaeudeDoc.code : null
   const otherName = otherTitle ? fillTemplate(appConfig.copy.whiteboard.otherBuildingPlan, { plan: otherTitle }) : null
 
   return { otherName, linkedPlans, floorPack, sheetFloors, georefPlanRasters, activeLinkedPlan, planLive, planPhotos }

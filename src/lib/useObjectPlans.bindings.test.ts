@@ -58,6 +58,16 @@ describe('object plans bind before field use', () => {
     hook.unmount()
   })
 
+  // the station's sheets are titled «Übersicht» and «Gebäudepläne»: once another building is shown,
+  // the title does not say whose they are
+  it.each([['Bahnhofstrasse 6', 'Bahnhofstrasse 6'], [null, 'House']])('a sheet binds with what its building is called (address %s)', async (address, buildingName) => {
+    near.mockResolvedValue({ objects: [{ ...object, address }], fresh: true })
+    metadata.mockResolvedValue({ alignments: [], floors: [], page_count: 1 })
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds: new Set() }))
+    await waitFor(() => expect(onBind).toHaveBeenCalledWith([expect.objectContaining({ title: 'Modul 2', buildingName })]))
+    hook.unmount()
+  })
+
   it('keeps the bound PDF when the object catalogue serves a replacement revision', async () => {
     const bindings = [inheritPlanBinding({
       id: 'object:house:plan:modul2', objectId: 'house', planId: 'modul2',

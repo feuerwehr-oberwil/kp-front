@@ -208,6 +208,7 @@ describe('whose sheet is open', () => {
 
   it('a Gebäude that stays says whose storeys these are, not the name of the building at the new address', () => {
     expect(show(pack, 'school').name).toBe('Schloss – Pläne · anderes Gebäude')
+    expect(show(pack, 'school', [{ ...castlePack, title: 'Gebäudepläne', buildingName: 'Schlossgasse 9' }]).name).toBe('Schlossgasse 9 · anderes Gebäude')
     expect(show(pack, 'castle').name).toBeNull()
     expect(show(pack, undefined).name).toBeNull()
     // …one picked by hand is named by a sheet of that building; one from before that was saved says nothing

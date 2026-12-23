@@ -29,7 +29,8 @@ the slot shows another building's PDF, so a mark needs more than the slot (`lib/
   note or a «Speichern» that ends after the switch lands on the old building's sheet, and only what
   changed is written. A surface hands in the sheet of the render that drew (`OpenSheet`).
 - The other building's sheet is not in the rail. It stays a document («Modul 1 · anderes Gebäude»)
-  for lists, jumps and the Rapport. Open, its chip names that building (`useGeorefFits · otherName`).
+  for lists, jumps and the Rapport. Open, its chip names that building
+  (`useGeorefFits · otherName`) by `IncidentPlanBinding.buildingName`, stored when the sheet binds: a title is often only «Übersicht».
   A Verlauf row leads to the sheet its mark stands on now (`lib/verlauf · liveTargets`).
 - It gives its marks a place on the Karte only with the page shape its binding froze. Without one
   they stay where they are.
