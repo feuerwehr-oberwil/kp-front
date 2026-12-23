@@ -7,6 +7,7 @@ import android.webkit.ServiceWorkerController
 import android.webkit.WebResourceRequest
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.CapConfig
+import com.getcapacitor.ServerPath
 import java.net.CookieHandler
 import org.json.JSONObject
 
@@ -19,6 +20,10 @@ class MainActivity : BridgeActivity() {
         if (Dictates.on(this)) registerPlugin(Dictates::class.java)
         if (Scans.on(this)) registerPlugin(Scans::class.java)
         config = pageConfig()
+        // ⚠️ Without a path Capacitor loads the page inside its constructor, before load() below has set
+        // who answers: its own server then hands out the page with the placeholder address in its
+        // policy, and no script runs. With a path it loads in a later turn of this thread.
+        bridgeBuilder.setServerPath(ServerPath(ServerPath.PathType.ASSET_PATH, "public"))
         super.onCreate(state)
     }
 
@@ -31,7 +36,7 @@ class MainActivity : BridgeActivity() {
         @Suppress("DEPRECATION") return CapConfig(assets, file)
     }
 
-    /** Right after the bridge exists and before its first request leaves this thread's turn. */
+    /** Between the bridge and its first request (see onCreate). */
     override fun load() {
         super.load()
         // Capacitor puts every answer's cookies into the web view, for whatever host the answer names.
