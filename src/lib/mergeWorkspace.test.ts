@@ -1045,6 +1045,8 @@ describe('mergeWorkspace — «Rapport erstellt» goes with the text of its pape
       { summary: 'neu', reportMadeAt: t1 }, { summary: 'alt', remarks: 'neu', reportMadeAt: t2 }, undefined],
     ['two papers, the later one with the corrected text', { summary: 'alt' },
       { summary: 'alt', reportMadeAt: t1 }, { summary: 'neu', reportMadeAt: t2 }, t2],
+    ['the same correction on both, printed on one', { summary: 'alt', reportMadeAt: t0 },
+      { summary: 'neu', reportMadeAt: t1 }, { summary: 'neu' }, t1],
     ['a paper, and a tick the paper does not print', { summary: 'alt' },
       { summary: 'alt', reportMadeAt: t1 }, { summary: 'alt', linksDone: { getraenke: t0 } }, t1],
     ['a mark both already had, and a time the server wrote', { summary: 'alt', reportMadeAt: t0 },

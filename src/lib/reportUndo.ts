@@ -1,4 +1,4 @@
-import type { ReportMeta } from './workspace'
+import type { FahrzeugZeit, ReportMeta } from './workspace'
 import { canonicalJson, jsonEqual } from './jsonEqual'
 
 /**
@@ -31,20 +31,22 @@ const OFF_PAPER: readonly string[] = [...REPORT_MACHINE_FIELDS, 'linksDone', 'mi
 const saysNothing = (v: unknown) =>
   v == null || v === false || v === '' || (typeof v === 'object' && !Object.keys(v).length)
 
+/** The rows of the Zeiten grid as the paper prints them: without who typed a time and where the
+ *  vehicle is now, «n Fahrten» only from two (lib/vehiclePresence), and no row that holds just an id. */
+const printedRows = (rows: FahrzeugZeit[] | undefined) => rows
+  ?.map(({ manual: _m, gps, ...times }) => ({ ...times, ...((gps?.fahrten ?? 0) > 1 && { fahrten: gps?.fahrten }) }))
+  .filter((r) => Object.entries(r).some(([k, v]) => k !== 'id' && v))
+
 /**
  * What a paper of this Rapport says, as one short key: the same key = the same text, whoever wrote
  * it and in whatever key order the server sent it back. Taken at the press of a PDF or a print and
- * compared when its answer comes (useReportOutput), and again when two devices' Rapporte are merged
+ * compared when its answer comes (useReportOutput), and when two devices' Rapporte are merged
  * (mergeWorkspace · mergeReportMeta): only a paper that still says what the Rapport says earns
- * «Rapport erstellt». An edit that ↶ took back is no difference.
+ * «Rapport erstellt». For an edit after the paper see `withoutOldPaper`.
  * 53 bits (cyrb53): enough to tell two versions of one Rapport apart, not a checksum of a document.
  */
 export function reportKey(meta: ReportMeta): string {
-  const printed: ReportMeta = {
-    ...meta,
-    // of the server's GPS watch only the «n Fahrten» are printed; where the vehicle is now is not
-    fahrzeuge: meta.fahrzeuge?.map(({ gps, ...row }) => ({ ...row, fahrten: gps?.fahrten })),
-  }
+  const printed: ReportMeta = { ...meta, gruppen: printedRows(meta.gruppen), fahrzeuge: printedRows(meta.fahrzeuge) }
   const text = canonicalJson(Object.fromEntries(
     Object.entries(printed).filter(([k, v]) => !OFF_PAPER.includes(k) && !saysNothing(v)),
   )) ?? ''
@@ -60,6 +62,17 @@ export function reportKey(meta: ReportMeta): string {
 }
 
 /**
+ * `next`, without «Rapport erstellt» if it says something else than `prev`: a paper made before is
+ * old then (owner pick M5 · A, 17.11.2026). For every way a hand changes the Rapport – its form, a
+ * ↶ / ↷, the QR-Bogen.
+ */
+export function withoutOldPaper(prev: ReportMeta, next: ReportMeta): ReportMeta {
+  if (!next.reportMadeAt || reportKey(prev) === reportKey(next)) return next
+  const { reportMadeAt: _r, ...rest } = next
+  return rest
+}
+
+/**
  * A restored snapshot, with the app's own bookkeeping taken from the LIVE state instead.
  *
  * Those fields lay no step down (above), so they ride along inside whatever step stands — and a
@@ -67,7 +80,8 @@ export function reportKey(meta: ReportMeta): string {
  * a `printJob` that is still outstanding: `settlePrintJob` then finds nothing to stamp and the
  * «in der Warteschlange» / «Rapport erstellt» marks are simply gone, for an undo of a sentence
  * somebody typed. So they ride OUTSIDE the snapshot: a step back moves the operator's Rapport
- * and leaves the machine's answer about the world exactly as it is.
+ * and leaves the machine's answer about the world exactly as it is. The one that is about the
+ * text goes with it: a paper of the text just taken back is old (`withoutOldPaper`).
  */
 export function keepMachineFields(restored: ReportMeta, live: ReportMeta): ReportMeta {
   const out: Record<string, unknown> = { ...restored }
@@ -75,7 +89,7 @@ export function keepMachineFields(restored: ReportMeta, live: ReportMeta): Repor
     if (live[k] === undefined) delete out[k]
     else out[k] = live[k]
   }
-  return out as ReportMeta
+  return withoutOldPaper(live, out as ReportMeta)
 }
 
 /** How long a burst of typing stays ONE step. Deliberately the same beat as the Verlauf's

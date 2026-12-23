@@ -769,10 +769,12 @@ function mergeReportMeta(
     else delete out[k]
   }
   const brought = [mine, theirs].filter((s) => s.reportMadeAt && s.reportMadeAt !== base.reportMadeAt)
-  if (out.reportMadeAt && brought.length) {
-    const merged = reportKey(out as ReportMeta)
-    out.reportMadeAt = brought.find((s) => reportKey(s as ReportMeta) === merged)?.reportMadeAt
-    if (!out.reportMadeAt) delete out.reportMadeAt
+  if (brought.length) {
+    const says = (s: Record<string, unknown>) =>
+      reportKey({ ...s, gruppen: asList(s.gruppen), fahrzeuge: asList(s.fahrzeuge) } as ReportMeta)
+    const made = brought.find((s) => says(s) === says(out))
+    if (made) out.reportMadeAt = made.reportMadeAt
+    else delete out.reportMadeAt
   }
   return out
 }

@@ -19,6 +19,7 @@ import { fillTemplate, hhmm, unitLabel } from './format'
 import { newId } from './ids'
 import { isIncidentRunning } from './incidentRunning'
 import { jsonEqual } from './jsonEqual'
+import { withoutOldPaper } from './reportUndo'
 import { linkSessionHeaders } from './linkMode'
 import { isFreshSampleSource, noteServerTime, serverNowIso } from './serverClock'
 import { withTimeout } from './withTimeout'
@@ -458,7 +459,8 @@ function _applyAction(ws: Workspace | null, action: CaptureAction, nowIso: strin
     return base
   }
   if (action.kind === 'setMeta') {
-    base.reportMeta = { ...((base.reportMeta as Record<string, unknown> | undefined) ?? {}), ...action.patch }
+    const rm = (base.reportMeta as ReportMeta | undefined) ?? {}
+    base.reportMeta = withoutOldPaper(rm, { ...rm, ...action.patch })
     return base
   }
   if (action.kind === 'setZeit') {
@@ -466,7 +468,7 @@ function _applyAction(ws: Workspace | null, action: CaptureAction, nowIso: strin
     const rows = action.grid === 'gruppen'
       ? setGruppeZeit(rm.gruppen, action.id, action.iso)
       : setFahrzeugZeit(rm.fahrzeuge, action.id, 'ausgerueckt', action.iso)
-    base.reportMeta = { ...rm, [action.grid]: rows.length ? rows : undefined }
+    base.reportMeta = withoutOldPaper(rm, { ...rm, [action.grid]: rows.length ? rows : undefined })
     return base
   }
   // setMittel: append-only running total, no-op when unchanged (mirrors App.saveMittel)

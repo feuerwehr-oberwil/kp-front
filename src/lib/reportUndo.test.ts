@@ -41,6 +41,8 @@ describe('reportKey — what a paper of this Rapport says', () => {
     ['the app cleared «Material: keine»', { mittelConfirmedNone: false }],
     ['a form of the station was ticked', { linksDone: { getraenke: '2026-12-23T11:00:00Z' } }],
     ['a vehicle left the scene', { fahrzeuge: [{ ...tlf, gps: { zone: 'away', fahrten: 1, ab: '2026-12-23T11:00:00Z' } }] }],
+    ['the GPS watch met a second vehicle', { fahrzeuge: [tlf, { id: 'pio', gps: { zone: 'away', fahrten: 0 } }] }],
+    ['a time was typed again as it stood', { fahrzeuge: [{ ...tlf, manual: true }] }],
     ['an empty value was stored for an absent one', { partnerContacts: [], gerettete: {}, remarks: '', verursacherNone: false }],
   ])('stays the same when %s: the paper does not print it', (_, since) => {
     expect(reportKey({ ...printed, ...since })).toBe(reportKey(printed))
@@ -117,6 +119,11 @@ describe('keepMachineFields — what a step back does NOT touch', () => {
   it('drops a machine field the live state no longer has', () => {
     const restored: ReportMeta = { summary: 'Brand', printJob: { id: 'j1', at: '2026-09-18T10:00:00.000Z' } }
     expect(keepMachineFields(restored, { summary: 'x' })).toEqual({ summary: 'Brand' })
+  })
+  it('takes «Rapport erstellt» off with a text the paper has, and leaves it with a tick the paper has not', () => {
+    const live: ReportMeta = { summary: 'Brand Küche', linksDone: { getraenke: 'x' }, reportMadeAt: '2026-12-23T10:00:00.000Z' }
+    expect(keepMachineFields({ summary: 'Brand', linksDone: live.linksDone }, live).reportMadeAt).toBeUndefined()
+    expect(keepMachineFields({ summary: 'Brand Küche' }, live).reportMadeAt).toBe(live.reportMadeAt)
   })
 })
 
