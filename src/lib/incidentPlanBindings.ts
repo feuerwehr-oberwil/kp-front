@@ -23,6 +23,10 @@ export interface IncidentPlanBinding {
   planVersion: number
   page: number
   title: string
+  /** what the chip over the plans calls the building: its address, else its name. Kept because the
+   *  sheet outlives the object's listing, and `title` is often only the sheet's own («Übersicht»).
+   *  Absent on bindings from before 24.12.2026. */
+  buildingName?: string
   georef: Georef
   source: 'approved' | 'legacy' | 'none'
   approvalId?: number
@@ -51,9 +55,14 @@ export const effectiveBindingGeoref = (binding: IncidentPlanBinding) => binding.
 
 const cloneGeoref = (georef: Georef): Georef => ({ pairs: georef.pairs.map((pair) => ({ ...pair, plan: { ...pair.plan }, lngLat: { ...pair.lngLat } })) })
 
+/** The storeys a sheet's plan holds – what makes it the Gebäude. ⚠️ Never Modul 1: that sheet is
+ *  the overview of the whole site, whatever its PDF is tagged with (owner, 23.12.2026). */
+export const floorsOf = (planId: string, revision: { floors?: PlanFloor[] | null }): PlanFloor[] | undefined =>
+  planId !== 'modul1' && revision.floors?.length ? revision.floors : undefined
+
 /** Preserve a legacy fit beneath existing annotations; unused sheets inherit approval directly. */
 export function inheritPlanBinding(
-  sheet: Pick<IncidentPlanBinding, 'id' | 'objectId' | 'planId' | 'datasetId' | 'planVersion' | 'title'>,
+  sheet: Pick<IncidentPlanBinding, 'id' | 'objectId' | 'planId' | 'datasetId' | 'planVersion' | 'title' | 'buildingName'>,
   approved: { id: number; page?: number; approval_id?: number | null; pairs: GeorefPair[]; aspect: number; approved_at: string } | undefined,
   legacy: Georef | null,
   hasAnnotations: boolean,
@@ -118,10 +127,10 @@ export function mergeIncidentPlanBindings(base: IncidentPlanBinding[], mine: Inc
   // binding «a different snapshot» — my override correction was dropped (lib/jsonEqual)
   const equal = jsonEqual
   const snapshot = ({ override: _override, ...binding }: IncidentPlanBinding) => binding
-  // what «the same snapshot» is compared on: floors may be filled in later (fillBindingFloors) and
-  // only a sheet bound with them has a page count, so a side that merely HAS them is still the
-  // same frozen backdrop
-  const frozen = ({ override: _override, floors: _floors, pageCount: _pages, ...binding }: IncidentPlanBinding) => binding
+  // what «the same snapshot» is compared on: floors may be filled in later (fillBindingFloors),
+  // only a sheet bound with them has a page count, and an older build does not name the building,
+  // so a side that merely HAS one of them is still the same frozen backdrop
+  const frozen = ({ override: _override, floors: _floors, pageCount: _pages, buildingName: _name, ...binding }: IncidentPlanBinding) => binding
   const out: IncidentPlanBinding[] = []
   for (const id of new Set([...server.keys(), ...local.keys()])) {
     const ancestor = bases.get(id), mi = local.get(id), th = server.get(id)
@@ -151,6 +160,7 @@ const isFloor = (value: unknown): value is PlanFloor => object(value) && Number.
   && Number.isInteger(value.index) && (value.name === null || typeof value.name === 'string') && nums(value.clip, 4) && isJoin(value.join)
 export function isIncidentPlanBinding(value: unknown): value is IncidentPlanBinding {
   return object(value) && ['id', 'objectId', 'planId', 'datasetId', 'title'].every((key) => typeof value[key] === 'string')
+    && (value.buildingName === undefined || typeof value.buildingName === 'string')
     && Number.isInteger(value.planVersion) && Number(value.planVersion) > 0 && Number.isInteger(value.page) && Number(value.page) >= 0
     && ['approved', 'legacy', 'none'].includes(String(value.source)) && isGeoref(value.georef)
     && (value.override === undefined || isGeoref(value.override))

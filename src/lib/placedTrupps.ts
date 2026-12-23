@@ -5,7 +5,8 @@ import { abbreviateName } from './personnel'
 import type { TacticalObject } from './tacticalObjects'
 import { ghostCounterNames, type TruppTrail } from './truppTrails'
 import { isPhotoSheet } from './tafelPhoto'
-import type { LngLat, PlanDocument, Trupp, TruppKind } from '../types'
+import type { BoardDoc, LngLat, PlanDocument, Trupp, TruppKind } from '../types'
+import { sheetSlot, sheetWith } from './sheetHome'
 import { truppOut } from './truppPhase'
 
 /**
@@ -287,9 +288,16 @@ export function resolveMarkerJoin(
 export function markerSite(markerId: string, objects: TacticalObject[]): MarkerSite | undefined {
   const o = objects.find((x) => x.id === markerId)
   if (!o) return undefined
-  if (o.sheet) return o.sheet.anno.kind === 'resource' ? { kind: 'plan', planId: o.sheet.planId, annoId: markerId } : undefined
+  // the module, not the building: `Trupp.planId` is synced, and must not change with the building
+  // a device shows (`chipSheet` finds the sheet the chip stands on)
+  if (o.sheet) return o.sheet.anno.kind === 'resource' ? { kind: 'plan', planId: sheetSlot(o.sheet.planId), annoId: markerId } : undefined
   return o.entity?.kind === 'team' ? { kind: 'map', entityId: markerId } : undefined
 }
+
+/** The sheet a Trupp's chip stands on now. `Trupp.planId` names the module; the chip may be on
+ *  another building's sheet of it (lib/sheetHome). */
+export const chipSheet = (board: BoardDoc, planId: string, annoId: string): string =>
+  sheetWith(board, sheetSlot(planId), annoId) ?? planId
 
 /** One placed marker offered on a Trupp card, the twin of truppLines · LeitungOption. */
 export interface MarkerOption {

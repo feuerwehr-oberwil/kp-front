@@ -371,23 +371,47 @@ describe('objectsNearIncidentResilient — offline object/plan listing survives 
   it('caches the listing on success and serves it on a later offline call', async () => {
     const objs = [{ id: 'o1', plans: [{ id: 'modul1' }] }]
     apiGet.mockResolvedValueOnce(objs)
-    expect(await objectsNearIncidentResilient(ID)).toEqual(objs)
+    expect(await objectsNearIncidentResilient(ID, 'Schlossgasse 9')).toEqual({ objects: objs, fresh: true })
     await flushIdb() // let the fire-and-forget cache write commit
 
     // now offline (status 0): the same incident returns the cached listing instead of empty —
     // this is the fix: switching back to an incident offline still surfaces its plans.
     apiGet.mockRejectedValueOnce(new ApiError(0, 'offline'))
-    expect(await objectsNearIncidentResilient(ID)).toEqual(objs)
+    expect(await objectsNearIncidentResilient(ID, 'Schlossgasse 9')).toEqual({ objects: objs, fresh: false })
+
+    // …but not for a corrected Einsatzort: no plans rather than those of the previous building
+    apiGet.mockRejectedValueOnce(new ApiError(0, 'offline'))
+    expect(await objectsNearIncidentResilient(ID, 'Schulweg 2')).toEqual({ objects: [], fresh: false })
+  })
+
+  it('does not store the slow answer for the address before over the one for the corrected address', async () => {
+    const castle = [{ id: 'castle', plans: [] }], school = [{ id: 'school', plans: [] }]
+    let slow = (_: unknown) => {}
+    apiGet.mockReturnValueOnce(new Promise((r) => { slow = r })).mockResolvedValueOnce(school)
+    const first = objectsNearIncidentResilient('two-asked', 'Schlossgasse 9')
+    await objectsNearIncidentResilient('two-asked', 'Schulweg 2')
+    slow(castle)
+    await first
+    await flushIdb()
+    apiGet.mockRejectedValueOnce(new ApiError(0, 'offline'))
+    expect((await objectsNearIncidentResilient('two-asked', 'Schulweg 2')).objects).toEqual(school)
+  })
+
+  it('serves the bare listing an older version stored (new version started offline)', async () => {
+    const objs = [{ id: 'o1', plans: [{ id: 'modul1' }] }]
+    await idbSet(`kp-front-objects-${ID}`, objs)
+    apiGet.mockRejectedValueOnce(new ApiError(0, 'offline'))
+    expect(await objectsNearIncidentResilient(ID, 'Schlossgasse 9')).toEqual({ objects: objs, fresh: false })
   })
 
   it('returns an empty list when offline with nothing cached (degrade, do not throw)', async () => {
     apiGet.mockRejectedValueOnce(new ApiError(0, 'offline'))
-    expect(await objectsNearIncidentResilient('cold-id')).toEqual([])
+    expect(await objectsNearIncidentResilient('cold-id', 'Schlossgasse 9')).toEqual({ objects: [], fresh: false })
   })
 
   it('rethrows a non-network error so a real failure is not masked as "no objects"', async () => {
     apiGet.mockRejectedValueOnce(new ApiError(500, 'boom'))
-    await expect(objectsNearIncidentResilient(ID)).rejects.toBeInstanceOf(ApiError)
+    await expect(objectsNearIncidentResilient(ID, 'Schlossgasse 9')).rejects.toBeInstanceOf(ApiError)
   })
 })
 

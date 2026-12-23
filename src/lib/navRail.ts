@@ -2,6 +2,7 @@ import { appConfig } from '../config/appConfig'
 import type { PlanDocument } from '../types'
 import { TAFEL_ID } from './boardForm'
 import { GEBAEUDE_PLAN_ID } from './whiteboard'
+import { isOtherBuildingSheet } from './sheetHome'
 
 // Pure rail geometry + glyph helpers — no DOM/React, so the snap math and the
 // per-document monogram/icon mapping are node-testable in isolation (the live
@@ -131,6 +132,8 @@ export function moduleNumbers(doc: PlanDocument): number[] {
   // A sub-slot answers to no digit — and a NUMBERED one ("modul5-wasser2") must not answer to
   // its sheet number either: that 2 is the second waterplan, not Modul 2.
   if (/^modul\d+-\D/i.test(doc.id)) return []
+  // …and the digit is the SHOWN building's sheet, never another one's that still carries marks
+  if (isOtherBuildingSheet(doc.id)) return []
   const g = planGlyph(doc)
   if (!('mono' in g)) return []
   const nums = g.mono.match(/\d+/g)

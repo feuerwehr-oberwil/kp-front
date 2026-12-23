@@ -70,6 +70,7 @@
 import { appConfig } from '../config/appConfig'
 import type { GeoTrailPoint, TrailPoint } from '../types'
 import type { TacticalObject } from './tacticalObjects'
+import { objectPlanGeorefKey, sheetSlot, type ShownBuilding } from './sheetHome'
 
 /** Ghost-trail ids are derived from the marker they were recorded on — see the header. */
 export const GHOST_TRAIL_PREFIX = 'ght-'
@@ -117,9 +118,11 @@ export const trailPointCount = (t: Pick<TruppTrail, 'points' | 'geo'>): number =
 export const liveGhostTrails = (trails: TruppTrail[] | undefined): TruppTrail[] =>
   (trails ?? []).filter((t) => !t.removedAt && trailPointCount(t) > 0)
 
-/** The ghosts one plan sheet draws (a floor-stack tile filters further, by `TrailPoint.floor`). */
-export const planGhostTrails = (trails: TruppTrail[] | undefined, planId: string): TruppTrail[] =>
-  liveGhostTrails(trails).filter((t) => t.planId === planId && !!t.points?.length)
+/** The ghosts one plan sheet draws (a floor-stack tile filters further, by `TrailPoint.floor`). A
+ *  building's sheet is named with its building (`trailSources`), `shown` is the one shown now; a
+ *  ghost from before 23.12.2026 names the module alone. */
+export const planGhostTrails = (trails: TruppTrail[] | undefined, planId: string, shown?: ShownBuilding): TruppTrail[] =>
+  liveGhostTrails(trails).filter((t) => (t.planId === planId || (!!shown && t.planId === objectPlanGeorefKey(shown, planId))) && !!t.points?.length)
 
 /** …and the ones the Karte draws: everything recorded in geo. */
 export const mapGhostTrails = (trails: TruppTrail[] | undefined): TruppTrail[] =>
@@ -191,7 +194,9 @@ export function trailSources(
       out.push({
         sourceId: a.id, truppId: a.truppId, truppNo: truppNo(a.truppId),
         name: (a.text ?? '').trim(), color: a.color,
-        planId: o.sheet.planId, floorStack: planStack(o.sheet.planId),
+        // a ghost outlives the shown building, so it names whose sheet it was walked on
+        planId: o.sheet.objectId ? objectPlanGeorefKey(o.sheet.objectId, sheetSlot(o.sheet.planId)) : o.sheet.planId,
+        floorStack: planStack(o.sheet.planId),
         // a legacy point with no storey of its own was walked on the chip's own tile
         points: (a.trail ?? []).map((p) => ({ ...p, floor: p.floor ?? a.floor ?? 0 })),
       })

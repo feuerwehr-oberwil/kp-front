@@ -65,7 +65,9 @@ const remember = (url: string) => {
  */
 export function PlanTileLayer({ source, manifest, fitW, fitH, scale, pos, vw, vh, onAspect, onReady, onFail }: Props) {
   const layout = useMemo(() => sheetLayout(sourcePages(manifest, source)), [manifest, source])
-  useEffect(() => { onAspect(layout.aspect) }, [layout.aspect]) // eslint-disable-line react-hooks/exhaustive-deps
+  // told again to a new listener: when the sheet's binding lands its key changes, and the shape
+  // taken under the old key no longer counts (useMeasuredSheet)
+  useEffect(() => { onAspect(layout.aspect) }, [layout.aspect, onAspect])
 
   const place = (box: PageBox, z: number, tiles: Tile[]): Placed[] =>
     tiles.map((t) => {
