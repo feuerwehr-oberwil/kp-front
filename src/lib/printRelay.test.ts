@@ -53,8 +53,8 @@ describe('enqueuePrint / cancelPrint', () => {
   it('posts the payload as a form field and resolves the job id', async () => {
     const fetchMock = vi.fn(async () => jsonResponse({ job_id: 'j1', status: 'queued' }))
     vi.stubGlobal('fetch', fetchMock)
-    const id = await enqueuePrint(editorPrintTransport(''), 'inc-1', { a: 1 })
-    expect(id).toBe('j1')
+    const job = await enqueuePrint(editorPrintTransport(''), 'inc-1', { a: 1 })
+    expect(job).toEqual({ jobId: 'j1', leftOff: [] })
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('/api/incidents/inc-1/report/print')
     expect(init.method).toBe('POST')

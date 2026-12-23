@@ -22,7 +22,7 @@ import type { Person, Trupp } from '../types'
 vi.mock('../lib/reportPdfDirect', async (orig) => {
   const real = await orig<typeof import('../lib/reportPdfDirect')>()
   // spied, not replaced: a signature test reads back what the Rapport hashes
-  return { ...real, downloadDirectReportPdf: vi.fn(async () => {}), signedPartOf: vi.fn(real.signedPartOf) }
+  return { ...real, downloadDirectReportPdf: vi.fn(async () => []), signedPartOf: vi.fn(real.signedPartOf) }
 })
 // no station printer here: the relay answers «not configured», so the head carries the PDF only
 // the live crop is a MapLibre map, which jsdom cannot draw
@@ -524,7 +524,7 @@ describe('ReportPreflight · the mark of a PDF that answers late', () => {
     kontaktpersonNone: true, rueckmeldungNone: true }
 
   it.each([['left alone', false, expect.any(String)], ['corrected meanwhile', true, undefined]])('Kurzbericht %s', async (_, typed, reportMadeAt) => {
-    let made: () => void = () => {}
+    let made: (leftOff: string[]) => void = () => {}
     vi.mocked(downloadDirectReportPdf).mockImplementationOnce(() => new Promise((done) => { made = done }))
     vi.mocked(getIncidentMeta).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
     let blob: ReportMeta = {}
@@ -538,7 +538,7 @@ describe('ReportPreflight · the mark of a PDF that answers late', () => {
     await act(async () => {})
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
     if (typed) fireEvent.change(screen.getByDisplayValue('Brand gelöscht'), { target: { value: 'Brand gelöscht, Keller gelüftet' } })
-    await act(async () => { made() })
+    await act(async () => { made([]) })
     expect(blob.summary).toBe(typed ? 'Brand gelöscht, Keller gelüftet' : 'Brand gelöscht')
     expect(blob.reportMadeAt).toEqual(reportMadeAt)
   })

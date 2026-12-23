@@ -262,7 +262,7 @@ function RpStrip({ lead, count, title, icon, done = false, busy = false, onGo, o
 
 export function ReportPreflight({
   incident, reportMeta, personnel = [], presentIds = NO_IDS, onRolePicked, onAddGuest, events, annotatedPlanCount, truppCount, attendanceCount, mittelCount, mittel = [], mapContentCount = 1, pendingMediaCount = 0, attendance = {}, trupps = [], contactIntervalMin, contactGraceSec, checklists, plans = [], scene, board, building, captureUsage, canEdit: canEditIn = true, canShare = canEditIn, attachments = [], onAddAttachments, onCaptionAttachment, onRemoveAttachment, onSaveMeta, onEditDispatch, onOpenAnwesenheit, onOpenMittel, onResolveConflict, onComplete, onFixTranscripts, onShowEntry,
-  closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign,
+  closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign, saveNow,
 }: {
   incident: IncidentMeta
   reportMeta: ReportMeta
@@ -375,6 +375,8 @@ export function ReportPreflight({
   reportSignatures?: ReportSignature[]
   /** append a signature; omit where this session may not sign */
   onSign?: (sig: ReportSignature) => void
+  /** send what this device has not saved yet, before a signed paper (useReportOutput) */
+  saveNow?: () => Promise<void>
 }) {
   const closedAt = closeTimeOf(incident)
   // ⚠️ `canEditIn` is «this session keeps this Rapport». On a closed Einsatz that is no longer
@@ -857,7 +859,7 @@ export function ReportPreflight({
     return { ...reportMeta, ...Object.fromEntries(behind.map((k) => [k, shown[k]])), reportEinsatz: einsatzKey(incident) }
   }
   const { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, sendToPrinter, checkPrintJob, dropPrintJob } =
-    useReportOutput({ incidentId: incident.id, meta: reportMeta, metaRef, canRecord, onSaveMeta, paper: paperOf, said: saidByPaper, completeOffer })
+    useReportOutput({ incidentId: incident.id, meta: reportMeta, metaRef, canRecord, onSaveMeta, paper: paperOf, said: saidByPaper, completeOffer, saveNow })
   // Opening this surface is a strong «about to print» signal: once we know the relay is
   // available and the report carries a Kroki, warm the server's map-tile cache so the real
   // enqueue render is near-instant. Fire once, best-effort — reframes reuse overlapping tiles.

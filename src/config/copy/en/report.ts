@@ -138,6 +138,8 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     confirm: 'Sign',
     logSigned: 'Report signed: {role} {name} (checksum {sum})',
     failed: 'Signature not saved – try again',
+    // the server found no stored signature for this content: the line on the paper is empty
+    leftOff: 'Report without the signature of {roles} – not saved yet or no longer valid',
     // an open Rapport signed without an Einsatzende: the close writes one and voids the signature (owner, 14.11.2026)
     endMissing: 'Incident end missing – the close sets it, which voids the signature.',
     endNow: 'Set to now',
