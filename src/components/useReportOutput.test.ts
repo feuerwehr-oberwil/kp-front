@@ -48,7 +48,7 @@ function setup(meta: ReportMeta = {}, paper: () => Promise<DirectReportArgs> = a
   }
   const view = renderHook(({ meta }: { meta: ReportMeta }) => useReportOutput({
     incidentId: 'inc', meta, metaRef, canRecord: true, onSaveMeta: save,
-    paper, completeOffer: () => undefined,
+    paper, said: () => meta, completeOffer: () => undefined,
   }), { initialProps: { meta } })
   const next = (m: ReportMeta) => { blob.current = m; metaRef.current = m; view.rerender({ meta: m }) }
   return { ...view, onSaveMeta, next, blob }

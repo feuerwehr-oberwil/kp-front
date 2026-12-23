@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useRef, useState, type SetStateAction } from 'react'
-import { REPORT_COALESCE_MS, changedReportFields, foldsIntoPrevious, keepMachineFields, reportStep } from './reportUndo'
+import { REPORT_COALESCE_MS, changedReportFields, foldsIntoPrevious, keepMachineFields, reportKey, reportStep } from './reportUndo'
 import { useUndoableSlice } from './useUndoableSlice'
 import { createUndoTimeline } from './undoTimeline'
 import type { ReportMeta } from './workspace'
@@ -29,6 +29,31 @@ afterEach(() => { vi.useRealTimers() })
  * KEYSTROKE — so what is pinned here is both halves: that a step exists at all, and that typing
  * a Kurzbericht is ONE of them rather than forty.
  */
+
+describe('reportKey — what a paper of this Rapport says', () => {
+  const printed: ReportMeta = {
+    summary: 'Brand', mittelConfirmedNone: true,
+    fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-23T10:02:00Z', gps: { zone: 'scene', fahrten: 1 } }],
+  }
+  const tlf = printed.fahrzeuge![0]
+
+  it.each<[string, Partial<ReportMeta>]>([
+    ['the app cleared «Material: keine»', { mittelConfirmedNone: false }],
+    ['a form of the station was ticked', { linksDone: { getraenke: '2026-12-23T11:00:00Z' } }],
+    ['a vehicle left the scene', { fahrzeuge: [{ ...tlf, gps: { zone: 'away', fahrten: 1, ab: '2026-12-23T11:00:00Z' } }] }],
+    ['an empty value was stored for an absent one', { partnerContacts: [], gerettete: {}, remarks: '', verursacherNone: false }],
+  ])('stays the same when %s: the paper does not print it', (_, since) => {
+    expect(reportKey({ ...printed, ...since })).toBe(reportKey(printed))
+  })
+
+  it.each<[string, Partial<ReportMeta>]>([
+    ['a time', { fahrzeuge: [{ ...tlf, zurueck: '2026-12-23T11:00:00Z' }] }],
+    ['the «n Fahrten»', { fahrzeuge: [{ ...tlf, gps: { zone: 'scene', fahrten: 2 } }] }],
+    ['«Entfällt»', { verursacherNone: true }],
+  ])('changes with %s, which it prints', (_, since) => {
+    expect(reportKey({ ...printed, ...since })).not.toBe(reportKey(printed))
+  })
+})
 
 describe('reportStep — what one step back on the Rapport is', () => {
   it('sees nothing in a write that changed nothing', () => {

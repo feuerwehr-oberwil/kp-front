@@ -22,16 +22,31 @@ import { canonicalJson, jsonEqual } from './jsonEqual'
  *  A write that touches only these lays no step down at all. */
 export const REPORT_MACHINE_FIELDS: readonly (keyof ReportMeta)[] = ['reportMadeAt', 'printJob', 'krokiPrint']
 
+/** Fields the paper does not print, so a change there leaves it current: the app's bookkeeping, the
+ *  ticks on the station's own forms, and «Material: keine» – which any save clears by itself once
+ *  there is Material (lib/report · normalizeReportMeta). */
+const OFF_PAPER: readonly string[] = [...REPORT_MACHINE_FIELDS, 'linksDone', 'mittelConfirmedNone']
+
+/** `false`, «» and an empty list say as little as an absent field. */
+const saysNothing = (v: unknown) =>
+  v == null || v === false || v === '' || (typeof v === 'object' && !Object.keys(v).length)
+
 /**
- * The operator's side of the Rapport as one short key: the same key = the same fields, whoever
- * wrote them and in whatever key order the server sent them back. Taken at the press of a PDF or a
- * print and compared when its answer comes (useReportOutput): only a paper that still says what the
- * Rapport says earns «Rapport erstellt». An edit that ↶ took back is no difference.
+ * What a paper of this Rapport says, as one short key: the same key = the same text, whoever wrote
+ * it and in whatever key order the server sent it back. Taken at the press of a PDF or a print and
+ * compared when its answer comes (useReportOutput), and again when two devices' Rapporte are merged
+ * (mergeWorkspace · mergeReportMeta): only a paper that still says what the Rapport says earns
+ * «Rapport erstellt». An edit that ↶ took back is no difference.
  * 53 bits (cyrb53): enough to tell two versions of one Rapport apart, not a checksum of a document.
  */
 export function reportKey(meta: ReportMeta): string {
+  const printed: ReportMeta = {
+    ...meta,
+    // of the server's GPS watch only the «n Fahrten» are printed; where the vehicle is now is not
+    fahrzeuge: meta.fahrzeuge?.map(({ gps, ...row }) => ({ ...row, fahrten: gps?.fahrten })),
+  }
   const text = canonicalJson(Object.fromEntries(
-    Object.entries(meta).filter(([k, v]) => v != null && !REPORT_MACHINE_FIELDS.includes(k as keyof ReportMeta)),
+    Object.entries(printed).filter(([k, v]) => !OFF_PAPER.includes(k) && !saysNothing(v)),
   )) ?? ''
   let a = 0xdeadbeef, b = 0x41c6ce57
   for (let i = 0; i < text.length; i++) {

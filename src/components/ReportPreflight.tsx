@@ -57,7 +57,7 @@ import { EF_PAGE_ID, RAPPORT_PAGE_ID, tafelKindPrints, tafelMenuKinds, tafelPrin
 import { isDrawnBoardKind } from '../lib/workspace'
 import { abschlussFacts, missingSteps, nextOpenStep, stepDone, type AbschlussFacts, type AbschlussStep } from '../lib/abschluss'
 import { abschlussOpenItems, abschlussSheet, controlChipLabel } from '../lib/abschlussOpen'
-import { reportStep } from '../lib/reportUndo'
+import { changedReportFields, reportStep } from '../lib/reportUndo'
 import { hoursRows, unresolvedHoursRows } from '../lib/attendanceHours'
 import { openConflicts, sideLabel, sideValue, type OpenConflict } from '../lib/attendanceConflict'
 import { incidentDays, isOtherDay } from '../lib/zeitplanFormat'
@@ -848,8 +848,16 @@ export function ReportPreflight({
     const vocab = journalVocabulary(personnel, attendance, undefined, trupps)
     return (async () => ({ ...pdfArgs(draft), vocab, signatures: await signaturesFor(draft) }))()
   }
+  /** The record as the paper of this render says it. The paper prints the SCREEN, and a field there
+   *  can still be behind the record: the caret holds another device's text off it (useSyncedField).
+   *  What the form only shows (the Kroki's Einsatzleiter) is no difference: the record has none. */
+  const saidByPaper = (): ReportMeta => {
+    const shown = formToMeta(form)
+    const behind = changedReportFields(formToMeta(remote), shown)
+    return { ...reportMeta, ...Object.fromEntries(behind.map((k) => [k, shown[k]])) }
+  }
   const { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, sendToPrinter, checkPrintJob, dropPrintJob } =
-    useReportOutput({ incidentId: incident.id, meta: reportMeta, metaRef, canRecord, onSaveMeta, paper: paperOf, completeOffer })
+    useReportOutput({ incidentId: incident.id, meta: reportMeta, metaRef, canRecord, onSaveMeta, paper: paperOf, said: saidByPaper, completeOffer })
   // Opening this surface is a strong «about to print» signal: once we know the relay is
   // available and the report carries a Kroki, warm the server's map-tile cache so the real
   // enqueue render is near-instant. Fire once, best-effort — reframes reuse overlapping tiles.

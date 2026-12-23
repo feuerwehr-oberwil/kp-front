@@ -125,7 +125,10 @@ scrolling body so it stays visible with the keyboard up):
   back and the head falls back to the band «… PDF erstellen» instead of the green close. An edit
   BETWEEN the press and the answer (a PDF takes seconds, a print up to hours) keeps the stamp away:
   the press remembers what its paper says (`lib/reportUndo · reportKey`, on a queued job
-  `printJob.of`), and `useReportOutput` stamps only while the Rapport still says the same. While the
+  `printJob.of`), and `useReportOutput` stamps only while the Rapport still says the same. Two
+  devices follow the same rule: the merge keeps a new stamp only if the paper's side has the merged
+  text (`lib/mergeWorkspace · mergeReportMeta`). What the paper does not print (the ticks of
+  «Formulare & Links», «Material: keine», a vehicle's GPS zone) changes nothing here. While the
   Einsatz runs, only the Rapport's own fields count – a Verlauf row, the Anwesenheit or Mittel do
   not make the paper stale.
 - **After «Wieder öffnen» every change makes the paper old** (owner pick UX journeys B3·18,

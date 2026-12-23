@@ -22,10 +22,11 @@ const PRINT_CHECK = 'print-check'
  * `meta` is the Rapport blob of this render, `metaRef` the freshest one the form has seen
  * (ReportPreflight · metaRef) – read only; every write is an updater (workspace · SaveReportMeta).
  * `paper(also)` is the paper of one press – the draft with `also` merged in, signatures included –
- * the SAME arguments for the PDF and the printer. `completeOffer` is read when a job is queued:
+ * the SAME arguments for the PDF and the printer – and `said()` the Rapport as that paper says it,
+ * asked at the press. `completeOffer` is read when a job is queued:
  * the «Einsatz abschliessen» at the end of the job's toast, or nothing.
  */
-export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMeta, paper, completeOffer }: {
+export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMeta, paper, said, completeOffer }: {
   incidentId: string
   meta: ReportMeta
   metaRef: { readonly current: ReportMeta }
@@ -33,6 +34,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
   canRecord: boolean
   onSaveMeta: SaveReportMeta
   paper: (also: Partial<ReportMeta>) => Promise<DirectReportArgs>
+  said: () => ReportMeta
   completeOffer: () => ToastAction | undefined
 }) {
   const R = appConfig.copy.printRelay
@@ -42,9 +44,9 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
   // it stands THEN (22.12.2026): `persist` merges the form of the render it was created in, and
   // `metaRef` stops with the surface; both wrote old text over what was entered since. Every field
   // and the Kroki framing persist themselves at the press, so there is nothing to carry along.
-  // `of` is what the paper of that press says (lib/reportUndo · reportKey, over this render's `meta`:
-  // the record `paper` is built from). An operator's edit after the paper drops the stamp
-  // (ReportPreflight · persist); one BETWEEN the press and the answer must not get it at all.
+  // `of` is what the paper of that press says (lib/reportUndo · reportKey). An operator's edit after
+  // the paper drops the stamp (ReportPreflight · persist); one BETWEEN the press and the answer
+  // must not get it at all.
   /** A PDF is in hand. The blob remembers WHEN, so the Rapport can tell whoever opens it next that
    *  the paper already exists — on this device or on any other. */
   const stampReportMade = (of: string) => {
@@ -84,7 +86,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
   // `also`: the Kroki framing of the same click (startOutput), for the paper alone
   // A paper that cannot be built (`paper` throws at the press) is a failed PDF like any other.
   const downloadPdf = async (also: Partial<ReportMeta> = {}) => {
-    const of = reportKey(meta)
+    const of = reportKey(said())
     setPdfBusy(true)
     try {
       await downloadDirectReportPdf(await paper(also))
@@ -108,7 +110,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     return () => { alive = false; cancel() }
   }, [])
   const sendToPrinter = async (also: Partial<ReportMeta> = {}) => {
-    const of = reportKey(meta)
+    const of = reportKey(said())
     // ALWAYS confirm — «Ausdrucken» must never produce accidental paper; when the relay is
     // offline the modal doubles as the store-and-forward warning. That one is now the TITLE and
     // nothing else: «Stationsdrucker offline» is the whole statement, and the paragraph under it
