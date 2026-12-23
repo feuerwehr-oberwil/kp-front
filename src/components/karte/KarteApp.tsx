@@ -570,7 +570,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   // – offline «Offline» stands there, as on a wide bar
   const phoneWx = phone && onMapSurface && !sheetOpen && !searchOpen && !tool && !panelShown && (!online || liveWeather.data?.wind_dir_deg != null)
   // the chip arrives with its fetch, after the first pass: it is chrome the tags keep clear of
-  const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}|${phoneWx}`
+  const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}|${phoneWx}|${online}`
   const { measureRef, fits, tagged } = useTagPlacement({ mapRef, rootRef, view, objects, selId, objectsOn, covered, phone, catOff })
 
   // offline: opens «Dieses Gerät» at its Offline part. It stands where the weather was, so nothing in
@@ -758,7 +758,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               it grows into the bar when it mounts (10-journal · tb-chip-in) and would push them */}
           {!phone && (
             <span className={s.offSlot}>
-              <span className={s.offRoom} inert={!online}><WeatherBadge weather={liveWeather.data} camera={camera} /></span>
+              <span className={s.offRoom} inert={!online}><WeatherBadge weather={liveWeather.data} camera={camera} covered={!online} /></span>
               {offlineChip}
             </span>
           )}

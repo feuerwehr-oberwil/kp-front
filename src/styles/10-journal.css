@@ -118,8 +118,9 @@
 .topbar.fit-8 .tb-az-name { display: none; }
 .topbar.fit-9 .ip-switch-title { display: none; }
 .topbar.fit-9 .ip-switch-glyph { display: grid; }
-/* …and «Offline» under it goes without its cloud: the pill is only as wide as the bare word there */
-.topbar.fit-9 .ip-switch-btn:not(.ip-switch-two) .ip-sync-word { left: var(--sp-2); }
+/* …and «Offline» under it goes without its cloud, in the middle: the pill is only as wide as the
+   bare word there («Hors ligne» fills it) */
+.topbar.fit-9 .ip-switch-btn:not(.ip-switch-two) .ip-sync-word { inset-inline: 0; justify-content: center; }
 .topbar.fit-9 .ip-switch-btn:not(.ip-switch-two) .ip-sync-word svg { display: none; }
 .topbar.fit-9:has(.ip-switch-btn > .ip-badge-exercise) .ip-switch-glyph { display: none; }
 /* ── Verlauf (J) and Eintrag (E) wear their shortcut letter (TopBar · keyHint, S6 06.11.2026):
