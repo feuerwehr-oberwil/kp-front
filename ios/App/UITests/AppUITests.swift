@@ -29,15 +29,23 @@ final class AppUITests: XCTestCase {
         shot("login")
     }
 
-    /// Into the demo's Einsatz, by the first screen where the app has no station yet.
+    /// Into the demo's Einsatz: by the first screen where the app has no station yet, by its button in
+    /// the top bar where the demo was reset since the last start (it then greets again, and no Einsatz is open).
     private func enter() {
         app.launch()
-        if app.staticTexts["Mit deiner Feuerwehr verbinden"].waitForExistence(timeout: 15) {
+        let first = app.staticTexts["Mit deiner Feuerwehr verbinden"].waitForExistence(timeout: 15)
+        if first {
             tap("Demo ansehen")
             XCTAssert(app.buttons["Verbinden"].waitForExistence(timeout: 60))
             app.buttons["Verbinden"].tap()
-            if tap("Los geht", 40) { sleep(2); tree("setup"); tap("Fertig", 5) }
         }
+        if tap("Los geht", first ? 40 : 15) { sleep(2); tree("setup"); tap("Fertig", 5) }
+        if !button("Trupps").waitForExistence(timeout: 20) {
+            let running = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Zimmerbrand'")).firstMatch
+            XCTAssert(running.waitForExistence(timeout: 40))
+            running.tap()
+        }
+        XCTAssert(button("Trupps").waitForExistence(timeout: 40))
     }
 
     /// The demo as App Review sees it: in, over the surfaces, a line on the map, a new entry.
@@ -153,11 +161,16 @@ final class AppUITests: XCTestCase {
         shot("changed")
     }
 
-    /// Taps the first control whose label begins with `label`. (A web button with `aria-pressed` is a
+    /// The first control whose label begins with `label`. (A web button with `aria-pressed` is a
     /// switch for iOS, so the kind is not asked; plain text is left out.)
-    @discardableResult private func tap(_ label: String, _ wait: TimeInterval = 10) -> Bool {
-        let found = page.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND elementType != %d AND elementType != %d",
+    private func button(_ label: String) -> XCUIElement {
+        page.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND elementType != %d AND elementType != %d",
             label, XCUIElement.ElementType.staticText.rawValue, XCUIElement.ElementType.other.rawValue)).firstMatch
+    }
+
+    /// Taps it, if it comes in time.
+    @discardableResult private func tap(_ label: String, _ wait: TimeInterval = 10) -> Bool {
+        let found = button(label)
         guard found.waitForExistence(timeout: wait) else { return false }
         if found.isHittable { found.tap() } else { found.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         return true
