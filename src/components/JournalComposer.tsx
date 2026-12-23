@@ -5,6 +5,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { pointAtField } from '../lib/pointAtField'
 import { scrollBehavior } from '../lib/reducedMotion'
 import { useIsPhone } from '../lib/useIsPhone'
+import { useSteadyFns } from '../lib/useSteadyFns'
 import { Icon } from '../lib/icons'
 import { Menu, Overlay } from '../lib/overlays'
 import { appConfig } from '../config/appConfig'
@@ -631,12 +632,13 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     for (const f of picked) if (classifyPick(f) === 'file') attachFile(f)
   }
   const taken = useRef<string | null>(null)
-  useEffect(() => {
-    if (!shared || taken.current === shared.id) return
-    taken.current = shared.id
-    takePick(shared.files)
-    if (shared.note) { setText([text.trim(), shared.note].filter(Boolean).join('\n')); setTyped(true) }
-  })
+  const { takeShared } = useSteadyFns({ takeShared: (from: SharedDraft) => {
+    if (taken.current === from.id) return
+    taken.current = from.id
+    takePick(from.files)
+    if (from.note) { setText([text.trim(), from.note].filter(Boolean).join('\n')); setTyped(true) }
+  } })
+  useEffect(() => { if (shared) takeShared(shared) }, [shared, takeShared])
   const onAttachPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = [...(e.target.files ?? [])]
     e.target.value = '' // the same file twice in a row must still fire
@@ -917,8 +919,8 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           />
           {dictation.offered && (
             <button type="button" className="jc-dictate" data-on={dictation.on || undefined}
-              onMouseDown={keepCaret(phone, textRef)} onClick={dictation.toggle}
-              aria-pressed={dictation.on} title={dictation.on ? C.dictateStop : C.dictate} aria-label={dictation.on ? C.dictateStop : C.dictate}>
+              onMouseDown={(e) => keepCaret(phone, textRef)(e)} onClick={dictation.toggle}
+              title={dictation.on ? C.dictateStop : C.dictate} aria-label={dictation.on ? C.dictateStop : C.dictate}>
               <Icon id="mic" />
             </button>
           )}

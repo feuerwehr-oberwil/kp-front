@@ -1,13 +1,11 @@
 // The app's first screen: which station does this iPhone belong to? Nothing is asked of iOS until
 // somebody taps «QR-Code scannen».
-import { StrictMode, useState } from 'react'
-import { createRoot } from 'react-dom/client'
+import { useState } from 'react'
 import '../app.css'
 import { Button, IconButton } from '../components/Button'
 import { PRIVACY_URL, stationCopy as C } from '../config/copy/de/station'
 import { fillTemplate } from '../lib/format'
 import { Icon, IconSprite } from '../lib/icons'
-import { liftBootCover } from '../lib/snailLaunch'
 import { useQrCamera } from '../lib/useQrCamera'
 import { askStation, DEMO_STATION, stationAddress, takeStation, type StationAnswer } from './station'
 import s from './station.module.css'
@@ -16,14 +14,7 @@ type Step = { at: 'doors' } | { at: 'type'; text: string; problem?: string } | {
   | { at: 'found'; url: string; name: string | null }
 const host = (url: string) => new URL(url).host
 
-export function showStationDoor() {
-  const root = document.getElementById('root')
-  if (!root) return
-  void liftBootCover(root)
-  createRoot(root).render(<StrictMode><StationDoor /></StrictMode>)
-}
-
-function StationDoor() {
+export function StationDoor() {
   const [step, setStep] = useState<Step>({ at: 'doors' })
   const problem = (reason: Extract<StationAnswer, { ok: false }>['reason'], text: string) =>
     setStep({ at: 'type', text, problem: fillTemplate(C.problem[reason], { host: text }) })
