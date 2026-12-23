@@ -24,7 +24,7 @@ const NEUTRAL_COLOR = '#6c7686' // --ink-faint, for roster tiles without an assi
 // Matches the "Karte Minimal" dark tactical language.
 // `onRosterAnswered`: the accounts are in, or could not be loaded – what waits for that starts now.
 export function LoginScreen({ onRosterAnswered }: { onRosterAnswered?: () => void }) {
-  const { login } = useAuth()
+  const { login, signOutOpen } = useAuth()
   const [roster, setRoster] = useState<RosterEntry[] | null>(null)
   // The whole error, not just its headline: what happened, what to do about it, and the raw
   // status for whoever ends up on the phone to the person running the server.
@@ -93,6 +93,13 @@ export function LoginScreen({ onRosterAnswered }: { onRosterAnswered?: () => voi
           <p className="login-demo-note">
             {demoNote() && <span>{demoNote()}</span>}
             {demoInTranslation() && <span className="login-demo-unverified">{appConfig.copy.demo.unverified}</span>}
+          </p>
+        )}
+
+        {!selected && signOutOpen && (
+          <p className="form-warn form-warn-amber" role="status">
+            <Icon id="warn" />
+            <span className="form-warn-text"><b>{appConfig.copy.login.signOutOpenTitle}</b> {appConfig.copy.login.signOutOpenBody}</span>
           </p>
         )}
 
