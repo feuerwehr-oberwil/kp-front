@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import CaptureApp from './CaptureApp'
 import type { Workspace } from '../lib/incidents'
 import * as printRelay from '../lib/printRelay'
 import { captureApi } from '../lib/captureClient'
 import { loadDraft } from '../lib/captureDraft'
 import { appConfig } from '../config/appConfig'
+import { deriveCurrentMittel, mittelKey } from '../lib/mittel'
+import type { MittelEntry } from '../types'
 
 /** the PDF module, still loading until `ready()` */
 const pdf = vi.hoisted(() => {
@@ -285,6 +287,27 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     fireEvent.keyDown(add, { key: 'Enter' })
     await waitFor(() => expect(stored.i2).toMatchObject({ reportMeta: { partnerContacts: [{ org: 'Sanität' }] } }))
     expect(screen.queryByDisplayValue('Polizei')).toBeNull()
+  })
+
+  it('«Rückgängig» for material works although another save ran when its message came', async () => {
+    workspace = { mittel: [{ id: 'm1', at: alarm, label: 'Tauchpumpe', unit: 'Stk', menge: 1 }] } as Workspace
+    // the first write (the attendance tap) hangs, so everything on the page is made during a save
+    const answers: (() => void)[] = []
+    vi.mocked(captureApi.putWorkspace).mockImplementationOnce((_t, _id, next) => new Promise((done) => {
+      answers.push(() => { done({ workspace: { ...workspace, attendance: next.attendance }, workspace_rev: 2 }) })
+    }))
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
+    fireEvent.click(screen.getByText(C.sectionPersonen))
+    fireEvent.click(await screen.findByText(A.ortStation))
+    await waitFor(() => expect(answers).toHaveLength(1))
+    fireEvent.click(screen.getByText(C.sectionMaterial))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Tauchpumpe' })).getByRole('button', { name: appConfig.copy.stepper.less }))
+    const undo = await screen.findByRole('button', { name: appConfig.copy.undo }, { timeout: 3000 })
+    await act(async () => { answers[0]() })
+    fireEvent.click(undo)
+    const lines = () => deriveCurrentMittel((workspace.mittel ?? []) as MittelEntry[]).get(mittelKey({ label: 'Tauchpumpe', unit: 'Stk' }))?.menge
+    await waitFor(() => expect(lines()).toBe(1), { timeout: 3000 })
   })
 
   it('keeps «nicht gespeichert» for a Kurzbericht while other saves succeed, and one tap sends it', async () => {
