@@ -134,6 +134,23 @@ final class AppUITests: XCTestCase {
         shot("lock-screen")
     }
 
+    /// One tap on ✕ closes «Neuer Eintrag», also with the keyboard open.
+    func testEntryClose() {
+        enter()
+        tap("Schliessen", 3)
+        XCTAssert(tap("Eintrag", 20))
+        let title = app.staticTexts["Neuer Eintrag"]
+        XCTAssert(title.waitForExistence(timeout: 5))
+        app.webViews.firstMatch.textViews.firstMatch.tap()
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        shot("entry-keyboard")
+        XCTAssert(tap("Schliessen", 3))
+        sleep(2)
+        shot("entry-closed")
+        XCTAssertFalse(title.exists, "the first tap did not close the sheet")
+    }
+
     /// The same entry sheet in Safari: the web app of the demo, as it is live.
     @available(iOS 16.4, *)
     func testKeyboardInSafari() {
