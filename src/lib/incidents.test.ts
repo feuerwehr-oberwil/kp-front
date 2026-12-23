@@ -36,8 +36,13 @@ beforeEach(() => {
   apiPut.mockReset()
   apiBeacon.mockReset()
 })
-afterEach(() => {
+afterEach(async () => {
   for (const s of live.splice(0)) s.dispose()
+  // A test on faked timers ends with its last offline-cache write still open: fake-indexeddb
+  // works on setImmediate, which is faked too. Taking the fake timers away drops that work, the
+  // write never ends, and it stays in the engine's list of open writes for this Einsatz (module
+  // state) – the next test's init() then waits for it until the test's time limit.
+  if (vi.isFakeTimers()) await vi.runAllTimersAsync()
   vi.useRealTimers()
 })
 
