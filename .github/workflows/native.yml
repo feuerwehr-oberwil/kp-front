@@ -30,9 +30,9 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools platforms;android-36 build-tools;35.0.0
-      - run: pnpm exec vite build
+      - run: pnpm exec vite build --mode android
       - run: npx cap sync android
-      - run: ./gradlew assembleDebug
+      - run: ./gradlew testDebugUnitTest assembleDebug
         working-directory: android
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk kp-front-debug.apk
       - uses: actions/upload-artifact@v7

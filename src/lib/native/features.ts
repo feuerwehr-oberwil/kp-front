@@ -81,6 +81,10 @@ const parts = {
 }
 export const { TruppWatch, Capture, Inbox, PhoneSettings } = parts
 export const has = (part: keyof typeof parts) => Capacitor.isNativePlatform() && Capacitor.isPluginAvailable(part)
+/** Android has these only on some phones (Capture.kt · Dictates, Scans). */
+const onThisPhone = (part: string) => has('Capture') && (Capacitor.getPlatform() !== 'android' || Capacitor.isPluginAvailable(part))
+export const canDictate = () => onThisPhone('Dictates')
+export const canScan = () => onThisPhone('Scans')
 
 export async function nativeFile({ path, name, mime }: PhoneFile): Promise<File> {
   const res = await fetch(Capacitor.convertFileSrc(path))

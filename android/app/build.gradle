@@ -3,6 +3,12 @@ apply plugin: 'kotlin-android'
 
 kotlin { jvmToolchain(21) }
 
+// The upload key lives outside the repository (docs/native-app.md › Release). Without its file the
+// release build comes out unsigned.
+def uploadKey = new Properties()
+def uploadKeyFile = file(System.getenv('KP_ANDROID_KEYSTORE') ?: "${System.getProperty('user.home')}/.config/kp-front-android/keystore.properties")
+if (uploadKeyFile.exists()) uploadKeyFile.withInputStream { uploadKey.load(it) }
+
 android {
     namespace = "ch.kpfront.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -10,22 +16,36 @@ android {
         applicationId "ch.kpfront.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
+        // Google Play takes every versionCode once: raise it with each upload.
         versionCode 1
-        versionName "1.0"
+        versionName "1.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             // Only the HTTP server serves precompressed variants. Android strips .gz and sees duplicates.
-            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:*.gz:*.br'
+            // Source maps stay out as well.
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:*.gz:*.br:*.map'
+        }
+    }
+    buildFeatures { buildConfig = true }
+    signingConfigs {
+        if (!uploadKey.isEmpty()) upload {
+            storeFile file(uploadKey.storeFile)
+            storePassword uploadKey.storePassword
+            keyAlias uploadKey.keyAlias
+            keyPassword uploadKey.keyPassword
         }
     }
     buildTypes {
         release {
+            signingConfig signingConfigs.findByName('upload')
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+    testOptions { unitTests.includeAndroidResources = true }
+    lint { checkDependencies = false }
 }
 
 repositories {
@@ -42,7 +62,11 @@ dependencies {
     // The push plugin supplies the runtime SDK only in Firebase-configured builds.
     compileOnly "com.google.firebase:firebase-messaging:$firebaseMessagingVersion"
     implementation project(':capacitor-android')
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    // the document scanner's door into the Google Play services (Capture.kt)
+    implementation "com.google.android.gms:play-services-mlkit-document-scanner:16.0.0"
     testImplementation "junit:junit:$junitVersion"
+    testImplementation "org.robolectric:robolectric:4.18.1"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')

@@ -256,8 +256,10 @@ function customMediaResolved(): Plugin {
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const fieldPrecache = outsideFieldPrecache()
-  // the web code inside the iPhone app (scripts/native-build.ts); every other mode is the PWA
+  // the web code inside the phone apps (scripts/native-build.ts); every other mode is the PWA.
+  // Android's web view keeps the service worker, so its build is the PWA with another start.
   const app = mode === 'app'
+  const android = mode === 'android'
   const env = loadEnv(mode, process.cwd(), '')
   // kp-rueck backend (Traccar GPS feed). Proxying /api in dev means the browser
   // talks to the Vite origin and Vite forwards server-side, so the live vehicle
@@ -284,7 +286,7 @@ export default defineConfig(({ mode }) => {
     css: { postcss: { plugins: [customMedia()] } },
     plugins: [
       inlineSnailLoader(),
-      app ? nativeApp() : iosStartupImages(),
+      app ? nativeApp('ios') : android ? nativeApp('android') : iosStartupImages(),
       buildStampMeta(),
       customMediaResolved(),
       react(),
@@ -549,7 +551,7 @@ export default defineConfig(({ mode }) => {
         fieldPrecache.plugin,
         // MUST stay after VitePWA — it rewrites the sw.js that plugin has just written.
         dropManifestFromPrecache(),
-        precompress(), // last: .br/.gz copies of the finished files (scripts/precompress.mjs)
+        ...(android ? [] : [precompress()]), // last: .br/.gz copies of the finished files (scripts/precompress.mjs)
       ]),
     ],
     server: {
@@ -593,8 +595,8 @@ export default defineConfig(({ mode }) => {
       // in the image and are served beside the chunks — how to symbolicate: docs/SOURCEMAPS.md.
       // scripts/check-sourcemaps.mjs (CI) holds all three facts: maps exist, no bundle points at
       // them, the service worker precaches none.
-      sourcemap: app ? false : 'hidden',
-      outDir: app ? 'dist-app' : 'dist',
+      sourcemap: app || android ? false : 'hidden',
+      outDir: app ? 'dist-app' : android ? 'dist-android' : 'dist',
       // The browser floor (13.10.2026): Safari/iPadOS 15.4, Chrome/Edge 98, Firefox 94. It is set
       // by what the app already calls unpolyfilled — `structuredClone` in the journal, audit and
       // workspace-sync stores — not by a wish; MapLibre 6 (`Object.hasOwn` / `Array.at`, Safari

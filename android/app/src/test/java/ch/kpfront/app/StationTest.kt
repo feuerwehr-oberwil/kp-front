@@ -1,0 +1,46 @@
+package ch.kpfront.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class StationTest {
+    @Test fun `a station is an https origin and nothing else`() {
+        assertEquals("https://front.example.ch", StationAddress.origin(" https://Front.Example.ch/ "))
+        assertEquals("https://front.example.ch", StationAddress.origin("https://front.example.ch:443"))
+        assertEquals("https://front.example.ch:8473", StationAddress.origin("https://front.example.ch:8473"))
+        listOf("", "front.example.ch", "http://front.example.ch", "https://front.example.ch/x", "https://front.example.ch?a", "https://front.example.ch#a",
+            "https://user@front.example.ch", "https://localhost", "https://a.localhost", "file:///data/x", "javascript:alert(1)", "https://")
+            .forEach { assertNull(it, StationAddress.origin(it)) }
+    }
+
+    @Test fun `the network answers the api of the station and nothing else of it`() {
+        fun source(url: String, document: Boolean = false, origin: String = "https://front.example.ch") = StationRoutes.source(origin, url, document)
+        val o = "https://front.example.ch"
+        assertEquals(Source.NETWORK, source("$o/api/config"))
+        assertEquals(Source.NETWORK, source("$o/api/incidents?x=1"))
+        assertEquals(Source.SHELL, source(o, document = true))
+        assertEquals(Source.SHELL, source("$o/?kpn=1", document = true))
+        assertEquals(Source.SHELL, source("$o/besuche/12", document = true))
+        assertEquals(Source.FILE, source("$o/assets/index-abc.js"))
+        assertEquals(Source.FILE, source("$o/sw.js?a=/api/b"))
+        assertEquals(Source.SHELL, source("$o/apiary"))
+        // a document of the API would run at the page's origin
+        assertEquals(Source.REFUSED, source("$o/api/media/1", document = true))
+        assertEquals(Source.CAPACITOR, source("$o/_capacitor_file_/data/x.pdf"))
+        // other servers are the network's, also those that only look alike
+        listOf("https://front.example.ch.evil.ch/api/x", "https://front.example.ch:444/x", "http://front.example.ch/x", "https://wmts.geo.admin.ch/1.png")
+            .forEach { assertEquals(it, Source.NETWORK, source(it)) }
+        // no station chosen: nothing leaves the device
+        assertEquals(Source.REFUSED, source("https://localhost/api/config", origin = StationAddress.NONE))
+    }
+
+    @Test fun `a name from outside is only a name`() {
+        assertEquals("passwd", safeFileName("../../etc/passwd", "x"))
+        assertEquals("a.pdf", safeFileName("C:\\tmp\\a.pdf", "x"))
+        assertEquals("hidden", safeFileName(".hidden", "x"))
+        assertEquals("x", safeFileName("../..", "x"))
+        assertEquals("x", safeFileName(null, "x"))
+        assertEquals(120, safeFileName("ä".repeat(300) + ".pdf", "x").length)
+    }
+}

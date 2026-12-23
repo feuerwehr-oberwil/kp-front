@@ -1,0 +1,47 @@
+package ch.kpfront.app
+
+import android.content.Intent
+import android.os.Bundle
+import android.webkit.ServiceWorkerClient
+import android.webkit.ServiceWorkerController
+import android.webkit.WebResourceRequest
+import com.getcapacitor.BridgeActivity
+import com.getcapacitor.CapConfig
+import org.json.JSONObject
+
+class MainActivity : BridgeActivity() {
+    private val origin by lazy { StationAddress.chosen(this) ?: StationAddress.NONE }
+
+    override fun onCreate(state: Bundle?) {
+        listOf(Station::class.java, PlanFolder::class.java, AreaNetwork::class.java, TruppWatch::class.java, Capture::class.java,
+            Inbox::class.java, PhoneSettings::class.java, Feel::class.java).forEach(::registerPlugin)
+        if (Dictates.on(this)) registerPlugin(Dictates::class.java)
+        if (Scans.on(this)) registerPlugin(Scans::class.java)
+        config = pageConfig()
+        super.onCreate(state)
+    }
+
+    /** The bundled configuration, with the page at the station's own address (Station.kt). */
+    private fun pageConfig(): CapConfig {
+        val file = assets.open("capacitor.config.json").use { JSONObject(it.reader().readText()) }
+        file.put("server", JSONObject().put("hostname", origin.removePrefix("https://")).put("androidScheme", "https"))
+        val android = file.optJSONObject("android") ?: JSONObject().also { file.put("android", it) }
+        android.put("webContentsDebuggingEnabled", BuildConfig.DEBUG)
+        @Suppress("DEPRECATION") return CapConfig(assets, file)
+    }
+
+    /** Right after the bridge exists and before its first request leaves this thread's turn. */
+    override fun load() {
+        super.load()
+        val files = StationFiles(assets, origin) { bridge.localServer.shouldInterceptRequest(it) }
+        bridge.webViewClient = StationWebViewClient(bridge, origin, files)
+        ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+            override fun shouldInterceptRequest(request: WebResourceRequest) = files.answer(request)
+        })
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+}

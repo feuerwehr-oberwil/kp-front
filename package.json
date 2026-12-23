@@ -27,7 +27,8 @@
     "bench": "vitest bench --run",
     "openapi:types": "openapi-typescript docs/openapi.json --default-non-nullable false -o src/lib/api/schema.d.ts",
     "preview": "vite preview --port 4173",
-    "ios:web": "tsc --noEmit && vite build --mode app"
+    "ios:web": "tsc --noEmit && vite build --mode app",
+    "android:web": "tsc --noEmit && vite build --mode android"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

@@ -15,7 +15,7 @@ import { micFailedText } from '../lib/permissionPath'
 import { ApiError } from '../lib/api'
 import { forgetLocalThumb, mintLocalThumb, thumbUrl } from '../lib/mediaUrl'
 import { forgetPhotoGeo, givePhotoGeo, photoGeoSettled, rememberPhotoGeo } from '../lib/photoGeo'
-import { Capture, has, nativeFile, type PlacedPhoto } from '../lib/native/features'
+import { canScan, Capture, has, nativeFile, type PlacedPhoto } from '../lib/native/features'
 import { sayRefused } from '../lib/native/sayRefused'
 import { useDictation } from '../lib/native/useDictation'
 import type { SharedDraft } from '../lib/native/useSharedIn'
@@ -1324,7 +1324,7 @@ const AttachMenu = memo(function AttachMenu({ phone, textRef, buttonRef, handFoc
         // was picked decides where it lands (lib/audioImport · classifyPick).
         { label: dueRow(<Icon id="upload" />, C.attachUpload, false), onClick: on.upload },
         // the phone apps' document camera: pages into one PDF
-        ...(has('Capture') ? [{ label: dueRow(<Icon id="scan" />, C.scan, false), onClick: on.scan }] : []),
+        ...(canScan() ? [{ label: dueRow(<Icon id="scan" />, C.scan, false), onClick: on.scan }] : []),
         { label: dueRow(<Icon id="cam" />, C.photo, false), onClick: on.photo },
       ]}
       trigger={(
