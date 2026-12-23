@@ -107,7 +107,7 @@ export const journalCopy: Localizable<Pick<Copy, 'journal' | 'tafelPendenzen' | 
     repeated: 'Au total {n}×',
     repeatedTitle: 'Nombre total d’occurrences de ce message au procès-verbal – chacune est conservée.',
     correctHint: 'La formulation initiale reste au procès-verbal.',
-    viaAtemschutzLink: 'Lien ARI',
+    viaAtemschutzLink: 'Lien binômes',
     viaAtemschutzLinkTitle: 'Saisi via le lien binômes.',
     detailSourceManual: 'saisi à la main',
     detailSourceSystem: 'enregistré par l’application',

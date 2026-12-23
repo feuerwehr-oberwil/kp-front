@@ -130,7 +130,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     device: {
       alarm: {
         title: 'Alarm on this device',
-        unavailable: 'Push is not set up on this installation.',
+        unavailable: 'Alarms are not set up at this station.',
         installed: 'Installed as an app',
         installedSub: { installed: 'from the home screen', browser: 'open in the browser – more reliable as an app', browserIos: 'open in the browser – alarms only in the installed app' },
         install: 'Install',
@@ -161,7 +161,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
         testUnregistered: 'This device is not registered – «Allow» first',
         testFailed: 'The test alarm could not be sent',
         optOut: 'No alarms on this device',
-        optOutSub: 'Push off – can be switched on again any time',
+        optOutSub: 'Alarms off – can be switched on again any time',
         optOutDone: 'Alarms off on this device',
         optedOut: 'Alarms off',
         optedOutSub: 'This device gets no alarms',

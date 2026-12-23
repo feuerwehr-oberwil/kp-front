@@ -174,7 +174,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     dlPartial: 'Chargement partiel – {n} sur {total}. Il manque encore la carte, des plans ou des couches.',
     dlPartialCapped: 'Chargement partiel – {n} sur {total}, étendue limitée. Il manque encore la carte, des plans ou des couches.',
     dlNone: 'Rien chargé – pas de réseau. La carte ne sera pas disponible sur les lieux.',
-    dlNoCoverage: 'Rien chargé – la source cartographique ne couvre pas cette zone. Vérifier la couche de carte ou l’URL des tuiles.',
+    dlNoCoverage: 'Rien chargé – la source cartographique ne couvre pas cette zone. Signaler à l’administration.',
     dlContinue: 'Poursuivre',
     dlRetry: 'Réessayer',
     dlFailed: 'Carte non chargée pour le hors-ligne – réessayer',
@@ -193,7 +193,6 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     bodyViewer: 'Aucune intervention n’est actuellement active.',
     bodyEditor: 'Ouvrez une intervention.',
     bodyEditorAlarm: 'Ouvrez une intervention ou reprenez une alarme {provider}.',
-    history: 'Historique',
   },
   incidentAlert: {
     kicker: 'Nouvelle intervention',

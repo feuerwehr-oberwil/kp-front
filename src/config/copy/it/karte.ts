@@ -130,7 +130,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     device: {
       alarm: {
         title: 'Allarme su questo dispositivo',
-        unavailable: 'Il push non è configurato su questa installazione.',
+        unavailable: 'Gli allarmi non sono configurati in questa stazione.',
         installed: 'Installata come app',
         installedSub: { installed: 'dalla schermata Home', browser: 'aperta nel browser – più affidabile come app', browserIos: 'aperta nel browser – allarmi solo nell’app installata' },
         install: 'Installa',
@@ -161,7 +161,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
         testUnregistered: 'Questo dispositivo non è registrato – prima «Consenti»',
         testFailed: 'L’allarme di prova non è stato inviato',
         optOut: 'Nessun allarme su questo dispositivo',
-        optOutSub: 'Push spento – riattivabile in qualsiasi momento',
+        optOutSub: 'Allarmi spenti – riattivabili in qualsiasi momento',
         optOutDone: 'Allarmi spenti su questo dispositivo',
         optedOut: 'Allarmi spenti',
         optedOutSub: 'Questo dispositivo non riceve allarmi',

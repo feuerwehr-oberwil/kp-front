@@ -149,7 +149,7 @@ export const journalCopy = {
     correctHint: 'Der ursprüngliche Wortlaut bleibt im Protokoll.',
     // die Zeile kam über den Atemschutz-Link herein — von einem Handy, das nur die Tafel
     // bedient und darum bewusst nach keinem Namen gefragt wurde (types · TimelineEvent.via)
-    viaAtemschutzLink: 'Atemschutz-Link',
+    viaAtemschutzLink: 'Trupps-Link',
     viaAtemschutzLinkTitle: 'Eingetragen über den Trupps-Link.',
     // ── the row's detail sheet (owner's pick 8, sweep E.4): the message is the title, a meta line
     // under it «16:30:56 · Sofortmassnahme · von Hand erfasst» (time · Art/Bereich · Quelle), then a

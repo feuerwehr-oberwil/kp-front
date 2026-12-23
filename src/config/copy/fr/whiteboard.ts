@@ -197,7 +197,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
     ghostTrailRestore: "Replacer l’équipe",
     ghostTrailRestored: '{name} replacée – trace reprise',
     teamNameTaken: '{name} est déjà attribué – le nom reste',
-    textPlaceholder: 'Note ...',
+    textPlaceholder: 'Note …',
     blankHint: 'Feuille vierge – annotez avec ligne, surface, note, symbole ou binôme',
     osmLoading: 'Chargement des contours de bâtiment …',
     osmError: 'Contours de bâtiment (OSM) injoignables',
