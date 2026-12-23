@@ -192,6 +192,12 @@
 .tb-weather-cond { display: grid; place-items: center; flex: none; color: var(--ink); }
 .tb-weather-cond svg { width: 18px; height: 18px; display: block; }
 .tb-weather-temp { padding-right: 8px; }   /* the wind wears its own arrow; no rule between the two readings (22.09.2026) */
+/* in a bar both readings keep the room of two digits, right-aligned: 9 → 10 km/h must not push the
+   chips after it (22.12.2026). Alone in the phone's corner there is nothing to push. */
+.topbar :is(.tb-weather-temp, .tb-weather-num) { display: inline-block; text-align: right; }
+.topbar .tb-weather-num { min-width: 2ch; }
+.topbar .tb-weather-temp { box-sizing: content-box; min-width: 2.6ch; }
+.tb-weather.waiting { visibility: hidden; }
 
 
 /* the weather answers after the first paint: the chip grows into the bar (260ms, width with
@@ -229,11 +235,11 @@
 .wx-pop-cond svg { width: 34px; height: 34px; display: block; }
 .wx-pop-head-t { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .wx-pop-head-t b { font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink); }
-.wx-pop-head-t span { font: var(--fw-heavy) var(--fs-5) var(--body); color: var(--ink); letter-spacing: -.01em; }
+.wx-pop-head-t span { font: var(--fw-heavy) var(--fs-5) var(--body); font-variant-numeric: tabular-nums; color: var(--ink); letter-spacing: -.01em; }
 .wx-pop-rows { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; }
 .wx-pop-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
 .wx-pop-row dt { font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); flex: none; }
-.wx-pop-row dd { margin: 0; font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink); text-align: right; }
+.wx-pop-row dd { margin: 0; font: var(--fw-bold) var(--fs-1) var(--body); font-variant-numeric: tabular-nums; color: var(--ink); text-align: right; }
 .wx-pop-link { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); width: 100%; margin-top: var(--sp-3);
   min-height: var(--tap); padding: 0 var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--fill-soft);
   color: var(--ink); font: var(--fw-bold) var(--fs-1) var(--body); cursor: pointer; } /* ink, not blue: 28.09.2026 — blue means «chosen» */
@@ -916,7 +922,7 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
    11/800, --r-xs. */
 .tb-rem-count { z-index: 2; flex: none; min-width: 16px; height: 18px; padding: 0 var(--sp-2); box-sizing: border-box;
   border-radius: var(--r-xs); background: var(--amber); color: var(--on-amber); line-height: 18px; text-align: center;
-  font: var(--fw-heavy) var(--fs-micro) var(--body); white-space: nowrap; }
+  font: var(--fw-heavy) var(--fs-micro) var(--body); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tb-rem-n { display: none; }
 /* Folded to tiles (fit-6, a phone's `data-tiles`) or bare (`data-bare`) the tile has no row for a word: the bare number in
    the corner, as before 25.11.2026. ⚠️ Inside the bar's plate (05.11.2026, hill climb r13): at -5px

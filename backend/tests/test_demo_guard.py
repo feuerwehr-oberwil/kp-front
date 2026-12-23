@@ -66,6 +66,19 @@ async def test_demo_blocks_closing_its_prepared_incident(client, editor, db_sess
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("patch", [{"is_archived": False}, {"status": "in_arbeit"}])
+async def test_demo_blocks_reopening_its_prepared_archive(client, editor, db_session, patch):
+    await _login(client, editor)
+    url = f"/api/incidents/{(await client.post('/api/incidents', json={'title': 'Zimmerbrand'})).json()['id']}"
+    # the seeded archive carries both (demo_reset)
+    assert (await client.patch(url, json={"status": "abgeschlossen", "is_archived": True})).status_code == 200
+    await _set_demo(db_session, True)
+
+    assert (await client.patch(url, json=patch)).status_code == 403
+    assert (await client.get(url)).json()["is_archived"] is True
+
+
+@pytest.mark.asyncio
 async def test_demo_blocks_the_exercise_then_delete_bypass(client, editor, db_session):
     await _login(client, editor)
     created = await client.post("/api/incidents", json={"title": "Zimmerbrand"})

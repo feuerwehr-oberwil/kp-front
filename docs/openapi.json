@@ -5174,6 +5174,23 @@
             }
           },
           {
+            "name": "X-Capture-Op",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^qr[0-9]{13}-[a-z0-9]{2,5}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Capture-Op"
+            }
+          },
+          {
             "name": "x-capture-token",
             "in": "header",
             "required": false,
@@ -5196,7 +5213,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkspaceOut"
+                  "$ref": "#/components/schemas/CaptureWorkspaceOut"
                 }
               }
             }
@@ -5229,6 +5246,23 @@
               "type": "string",
               "format": "uuid",
               "title": "Incident Id"
+            }
+          },
+          {
+            "name": "X-Capture-Op",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^qr[0-9]{13}-[a-z0-9]{2,5}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Capture-Op"
             }
           },
           {
@@ -17478,6 +17512,48 @@
         ],
         "title": "CapturePersonOut",
         "description": "One row of the Erfassungs-Poster's roster: what its form reads, and nothing else.\n\nThe poster ticks names off and sorts them by rank (src/lib/captureClient · CapturePerson).\nNo Divera id, no external identities, no name parts: the token goes to people outside the\ncommand post."
+      },
+      "CaptureWorkspaceOut": {
+        "properties": {
+          "workspace": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace"
+          },
+          "workspace_rev": {
+            "type": "integer",
+            "title": "Workspace Rev"
+          },
+          "receipt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "current",
+                  "superseded",
+                  "missing"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_rev"
+        ],
+        "title": "CaptureWorkspaceOut",
+        "description": "Only a poster checking its own operation receives a receipt. No history is exposed."
       },
       "ClientError": {
         "properties": {

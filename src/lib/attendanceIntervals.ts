@@ -157,6 +157,8 @@ const ms = (iso: string | null | undefined): number | null => {
  * Minutes actually served: the blocks summed, so the hours a person was AWAY between two of them
  * are not billed. Missing ends fall back to Alarmierung / Einsatzende, as they always did; a block
  * that still can't be resolved makes the whole figure null rather than a quietly short one.
+ * The sum is cut to whole minutes, never rounded up: 35:30 is 35 minutes, so the seconds cannot open
+ * the next half hour (KP Rück counts the same; docs/attendance-hours-cases.json is the shared list).
  */
 export function totalMinutes(intervals: PresenceInterval[], opts: { alarmedAt: string | null; endedAt: string | null }): number | null {
   // an entry with no block at all still falls back to Alarmierung → Einsatzende, as it always did
@@ -175,5 +177,5 @@ export function totalMinutes(intervals: PresenceInterval[], opts: { alarmedAt: s
     if (b < a) return null
     sum += b - a
   }
-  return Math.round(sum / 60_000)
+  return Math.floor(sum / 60_000)
 }

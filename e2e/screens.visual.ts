@@ -1,7 +1,12 @@
-import { request as apiRequest, type Page } from '@playwright/test'
+import { request as apiRequest, type Browser, type Page } from '@playwright/test'
 import { expect, test } from './helpers'
+import { guardClientErrors, type ClientErrorSink } from './guard'
 import type { Prefs } from '../src/lib/prefs'
 import type { RosterEntry } from '../src/lib/auth'
+import type { CapturePerson } from '../src/lib/captureClient'
+import type { IncidentMeta } from '../src/lib/incidents'
+import type { ReportMeta } from '../src/lib/workspace'
+import type { AttendanceEntry, MittelEntry } from '../src/types'
 import { seedIncident, signIn } from './perf/harness'
 import { closeFrozen, frozenContext, mapDrawn, openIncident, openKarte, PHONE, retireIncident, settled, SHOT, startClock, TABLET, type Surface } from './visual/harness'
 
@@ -35,6 +40,15 @@ const truppAnmelden = async (page: Page) => {
 const overdue = async (page: Page) => {
   await page.clock.setFixedTime(SHOT + 10 * 60_000)
   await page.locator('.ml-row.t-alarm.sub2').first().waitFor()
+}
+
+/** A frozen device whose client errors fail the state (e2e/guard.ts): a screen can look right while
+ *  the app reports an error behind it. Playwright's own `context` is never used here, so every state
+ *  opens its device through this. */
+const openFrozen = async (browser: Browser, baseURL: string, state: { name: string; device: typeof TABLET | typeof PHONE }, sink: ClientErrorSink) => {
+  const context = await frozenContext(browser, baseURL, state.device)
+  guardClientErrors(context, state.name, sink)
+  return context
 }
 
 const STATES: State[] = [
@@ -136,8 +150,8 @@ const STATES: State[] = [
 ]
 
 for (const state of STATES) {
-  test(state.name, async ({ browser, baseURL }) => {
-    const context = await frozenContext(browser, baseURL!, state.device)
+  test(state.name, async ({ browser, baseURL, clientErrorSink }) => {
+    const context = await openFrozen(browser, baseURL!, state, clientErrorSink)
     const page = await context.newPage()
     const seeded = state.surface === 'karte' ? null : await openIncident(page, baseURL!, { surface: state.surface, theme: state.theme })
     try {
@@ -169,8 +183,8 @@ const LOGINS: { name: string; device: typeof TABLET | typeof PHONE; roster?: Ros
 ]
 
 for (const login of LOGINS) {
-  test(login.name, async ({ browser, baseURL }) => {
-    const context = await frozenContext(browser, baseURL!, login.device)
+  test(login.name, async ({ browser, baseURL, clientErrorSink }) => {
+    const context = await openFrozen(browser, baseURL!, login, clientErrorSink)
     const page = await context.newPage()
     const roster = login.roster
     if (roster) await page.route('**/api/auth/roster', (route) => route.fulfill({ json: roster }))
@@ -195,7 +209,7 @@ for (const login of LOGINS) {
  *  rule). The station mints the link; a fresh context opens it as the person it was handed to.
  *  Synced first, so no save is in flight; then every /api request fails, as in
  *  `einsatz-menu-offline-phone`. */
-test('trupps-link-offline-phone', async ({ browser, baseURL }) => {
+test('trupps-link-offline-phone', async ({ browser, baseURL, clientErrorSink }) => {
   if (!baseURL) throw new Error('the visual project sets baseURL')
   const station = await apiRequest.newContext({ baseURL })
   await signIn(station)
@@ -204,7 +218,7 @@ test('trupps-link-offline-phone', async ({ browser, baseURL }) => {
   if (!minted.ok()) throw new Error(`mint the Atemschutz-Link: HTTP ${minted.status()}`)
   const { token } = await minted.json() as { token: string }
   await station.dispose()
-  const context = await frozenContext(browser, baseURL, PHONE)
+  const context = await openFrozen(browser, baseURL, { name: 'trupps-link-offline-phone', device: PHONE }, clientErrorSink)
   const page = await context.newPage()
   try {
     await context.addCookies([{ name: 'kp-front-prefs', url: baseURL, value: encodeURIComponent(JSON.stringify({ theme: 'day' })) }])
@@ -247,9 +261,9 @@ async function escapePlanJpeg(page: Page): Promise<Buffer> {
  *  aus der Mediathek», the server's rendition under the board and the strip on «Foto». The Tafel
  *  is opened through the device's prefs (lib/prefs · activePlanId), as a reload would land on it. */
 for (const [name, device] of [['tafel-foto-tablet', TABLET], ['tafel-foto-phone', PHONE]] as const) {
-  test(name, async ({ browser, baseURL }) => {
+  test(name, async ({ browser, baseURL, clientErrorSink }) => {
     if (!baseURL) throw new Error('the visual project sets baseURL')
-    const context = await frozenContext(browser, baseURL, device)
+    const context = await openFrozen(browser, baseURL, { name, device }, clientErrorSink)
     const page = await context.newPage()
     const seeded = await openIncident(page, baseURL, { surface: 'plans' })
     try {
@@ -272,6 +286,125 @@ for (const [name, device] of [['tafel-foto-tablet', TABLET], ['tafel-foto-phone'
     } finally {
       await closeFrozen(context)
       await retireIncident(baseURL, seeded.id)
+    }
+  })
+}
+
+// ── The Erfassungs-Poster (/e/<token>) ───────────────────────────────────────────────────────
+// The form a crew opens from the QR poster at the Magazin door. Nothing reaches the stack: every
+// /api/capture request is answered from here (page.route), so the token, the Einsatz, the roster
+// and the workspace are fictional and the same every run. A write – a save, a Verlaufszeile, a
+// photo, a print or its prewarm – is never answered: it is recorded and fails the state, and so
+// does a read this file does not know.
+
+/** a token that matches the page's pattern (CaptureApp · tokenFromPath) and no poster */
+const CAPTURE_TOKEN = 'visualPoster0token'
+/** 18:42 – the Alarm, 23 minutes before SHOT */
+const CAPTURE_ALARM = SHOT - 23 * 60_000
+const at = (min: number) => new Date(CAPTURE_ALARM + min * 60_000).toISOString()
+
+const CAPTURE_INCIDENT = {
+  id: '00000000-0000-4000-8000-0000000000e1', title: 'Wasser im Keller', address: 'Dorfstrasse 8, 9999 Musterdorf',
+  divera_id: null, type: null, priority: null, lat: null, lng: null, source_ref: null, auto_opened: true, closed_at: null, report_done_at: null, created_by: null,
+  status: 'in_arbeit', source: 'divera', started_at: at(0), is_archived: false, is_exercise: false, workspace_rev: 7,
+  // the KP tablet has the Einsatz open: «KP-Tablet aktiv» in the head, printing here is optional
+  editor_opened_at: at(4), created_at: at(0), updated_at: at(22),
+} satisfies IncidentMeta
+
+/** the Mannschaft as the server sorts it; one long double name that has to wrap or ellipsize
+ *  beside its state chip and time at 390 px */
+const CAPTURE_ROSTER: CapturePerson[] = [
+  { id: 'p1', display_name: 'Bach Lea' },
+  { id: 'p2', display_name: 'Bieri Luca' },
+  { id: 'p3', display_name: 'Frei Anna' },
+  { id: 'p4', display_name: 'Graf Simon' },
+  { id: 'p5', display_name: 'Huber Leon' },
+  { id: 'p6', display_name: 'Keller Nora' },
+  { id: 'p7', display_name: 'Vonlanthen-Zurkinden Maximiliane' },
+  { id: 'p8', display_name: 'Weber Jonas' },
+]
+
+const present = (name: string, ort: 'station' | 'scene', from: number): AttendanceEntry =>
+  ({ status: 'present', checkedInAt: at(from), displayNameSnapshot: name, intervals: [{ from: at(from) }], ort, source: 'capture' })
+
+/** every state a row can show: nobody yet (Bach, Graf, Weber), im Magazin, vor Ort, gegangen, the
+ *  long name vor Ort, and a Gast who is on no Mannschaftsliste */
+const CAPTURE_ATTENDANCE: Record<string, AttendanceEntry> = {
+  p2: present('Bieri Luca', 'station', 0),
+  p3: present('Frei Anna', 'scene', 0),
+  p5: { status: 'left', checkedInAt: at(0), leftAt: at(15), displayNameSnapshot: 'Huber Leon', intervals: [{ from: at(0), to: at(15) }], source: 'capture' },
+  p6: present('Keller Nora', 'scene', 6),
+  p7: present('Vonlanthen-Zurkinden Maximiliane', 'scene', 0),
+  g1: present('Brunner Reto', 'scene', 13),
+}
+
+const CAPTURE_MITTEL: MittelEntry[] = [{ id: 'm1', label: 'Ölbindemittel', unit: 'Sack', menge: 2, at: at(10) }]
+
+/** Einsatzleiter and Kontaktperson given; Kurzbericht, Einsatzende and Rückmeldung ELZ still open –
+ *  the three «noch offen» the Abschluss names */
+const CAPTURE_META: ReportMeta = { einsatzleiter: 'Keller Nora', kontaktperson: 'Roth Stefan (Hauswart)', alarmiertAt: at(0) }
+
+/**
+ * Answer every /api/capture request of the poster page. `refused` collects what must never be
+ * sent from a screenshot – any write, and any read this file does not know – each answered 503.
+ */
+async function cannedCapture(page: Page): Promise<string[]> {
+  const refused: string[] = []
+  const workspace = { attendance: CAPTURE_ATTENDANCE, mittel: CAPTURE_MITTEL, reportMeta: CAPTURE_META }
+  const incident = `/api/capture/incidents/${CAPTURE_INCIDENT.id}`
+  const reads: Record<string, unknown> = {
+    '/api/capture/incidents': [CAPTURE_INCIDENT],
+    '/api/capture/roster': CAPTURE_ROSTER,
+    '/api/capture/config': {},
+    // a printer that is there and online, so «Drucken» stands beside «Rapport-PDF»
+    '/api/capture/print/status': { available: true, online: true },
+    [`${incident}/status`]: { kp_active: true },
+    [`${incident}/workspace`]: { workspace, workspace_rev: CAPTURE_INCIDENT.workspace_rev },
+    [`${incident}/journal`]: { entries: [], latest_seq: 0 },
+    [`${incident}/verify`]: { intact: true, broken_at_seq: null, count: 0 },
+  }
+  await page.route('**/api/capture/**', (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    if (req.method() === 'GET' && path in reads) return route.fulfill({ json: reads[path] })
+    refused.push(`${req.method()} ${path}`)
+    return route.fulfill({ status: 503, json: { detail: 'screenshot test: not answered' } })
+  })
+  return refused
+}
+
+const captureAbschluss = async (page: Page) => {
+  await page.locator('.cv-tab[data-page="abschluss"]').click()
+  await page.locator('.cv-abschluss').waitFor({ state: 'visible' })
+}
+
+const CAPTURES: { name: string; device: typeof TABLET | typeof PHONE; then?: (page: Page) => Promise<void> }[] = [
+  // the first screen after the scan: the Anwesenheit with every row state
+  { name: 'capture-anwesenheit-phone', device: PHONE },
+  // the same on a tablet: the side column with the open count and PDF / Drucken
+  { name: 'capture-anwesenheit-tablet', device: TABLET },
+  { name: 'capture-abschluss-phone', device: PHONE, then: captureAbschluss },
+]
+
+for (const capture of CAPTURES) {
+  test(capture.name, async ({ browser, baseURL, clientErrorSink }) => {
+    if (!baseURL) throw new Error('the visual project sets baseURL')
+    const context = await openFrozen(browser, baseURL, capture, clientErrorSink)
+    const page = await context.newPage()
+    try {
+      await context.addCookies([{ name: 'kp-front-prefs', url: baseURL, value: encodeURIComponent(JSON.stringify({ theme: 'day' })) }])
+      const refused = await cannedCapture(page)
+      await startClock(page)
+      await page.goto(`/e/${CAPTURE_TOKEN}`)
+      // the single running Einsatz opens by itself (lib/captureClient · autoOpenTarget)
+      await page.locator('.cv-shell .cv-head').waitFor({ timeout: 60_000 })
+      await expect(page.locator('.cv-people .cv-person-row')).toHaveCount(CAPTURE_ROSTER.length + 1)
+      await capture.then?.(page)
+      await settled(page)
+      expect(refused, 'a screenshot state sent a capture write or an unknown read').toEqual([])
+      await expect(page).toHaveScreenshot(`${capture.name}.png`)
+    } finally {
+      await closeFrozen(context)
     }
   })
 }

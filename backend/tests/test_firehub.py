@@ -18,6 +18,7 @@ from sqlalchemy import select
 
 from app.config import settings
 from app.models import Incident, JournalEntry
+from tests.ov_support import login
 
 SECRET = "alarm-secret-123"
 
@@ -159,6 +160,20 @@ async def test_firehub_end_stamps_einsatzende_without_closing_the_card(client, a
     )
     texts = [r.row_json.get("text", "") for r in rows]
     assert any("Einsatzende von FireHub gemeldet" in t for t in texts)
+
+
+async def test_the_first_close_after_a_reported_end_is_not_a_second_one(client, alarm_secret, db_session, editor):
+    """FireHub stamps `closed_at` on a RUNNING Einsatz; the first Abschluss read «erneut» (22.12.2026)."""
+    incident_id = (await _post(client, firehub_payload())).json()["incident_id"]
+    end = await _post(client, firehub_payload(action="end"))
+    await login(client, editor)
+    r = await client.patch(
+        f"/api/incidents/{incident_id}", json={"is_archived": True, "report_done_at": "2026-09-25T12:45:00Z"}
+    )
+    assert r.status_code == 200, r.text
+    assert datetime.fromisoformat(r.json()["closed_at"]) == datetime.fromisoformat(end.json()["ended_at"])
+    rows = [e["row"]["text"] for e in (await client.get(f"/api/incidents/{incident_id}/journal")).json()["entries"]]
+    assert [t for t in rows if t.startswith("Rapport ")] == ["Rapport abgeschlossen"]
 
 
 async def test_firehub_end_is_idempotent(client, alarm_secret, db_session):

@@ -17,4 +17,9 @@ describe('landing page pictures', () => {
     const missing = urls.filter((url) => !existsSync(join('site', dirname(page), url)))
     expect(missing).toEqual([])
   })
+
+  // capture.mjs writes both; a picture renewed by hand on one side only is the old app in the other
+  it.each([['wide', 'tablet'], ['narrow', 'phone']])('the install window shows the same picture as the page (%s)', (name, device) => {
+    expect(readFileSync(`public/screenshots/${name}.webp`).equals(readFileSync(`site/shots/${device}/karte.webp`))).toBe(true)
+  })
 })

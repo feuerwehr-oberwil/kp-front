@@ -11,7 +11,7 @@ import { afterPaint } from '../lib/idle'
 import { confirmDialog, toast, type ToastAction } from '../lib/ui'
 import { downloadDirectReportPdf, readyDirectReportPayload, type DirectReportArgs } from '../lib/reportPdfDirect'
 import { cancelPrint, editorPrintTransport, enqueuePrint, fetchJobStatus, fetchPrintStatus, type PrintJobStatus, type PrintRelayStatus } from '../lib/printRelay'
-import { trackPrintJob } from '../lib/printJobToast'
+import { sayPrintFailed, trackPrintJob } from '../lib/printJobToast'
 import type { ReportMeta } from '../lib/workspace'
 
 /** The `kind` (lib/ui · toast) of every answer to the print job's «Prüfen»: a second press replaces the first. */
@@ -171,9 +171,8 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     if (s === 'gone') { settlePrintJob(jobId, 'gone'); toast(R.jobGone, { icon: 'warn', tone: 'warn' }); return }
     // null = the relay is unreachable right now, which says nothing about the job — keep it.
     if (!s || s.status === 'queued' || s.status === 'printing') return
-    // the job's own toast is long gone by the time a dead print agent is noticed (35 min), and the
-    // open-job row leaves with the settle: said here, unless that toast has said it already
-    if (s.status === 'failed' && !settledJobsRef.current.has(jobId)) toast(R.printFailed, { icon: 'warn', tone: 'fail' })
+    // the open-job row leaves with the settle, so a failure is said here, if nothing has said it yet
+    if (s.status === 'failed') sayPrintFailed(jobId)
     settlePrintJob(jobId, s.status)
   })
   const pendingJobId = pendingJob?.id
@@ -203,7 +202,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     if (s === 'gone') { settlePrintJob(job.id, 'gone'); toast(R.jobGone, { icon: 'warn', tone: 'warn', kind: PRINT_CHECK }); return }
     if (!s) { toast(R.jobUnreachable, { icon: 'warn', tone: 'fail', kind: PRINT_CHECK }); return }
     if (s.status === 'done') { settlePrintJob(job.id, 'done'); toast(R.printed, { icon: 'check', tone: 'success', kind: PRINT_CHECK }); return }
-    if (s.status === 'failed') { settlePrintJob(job.id, 'failed'); toast(R.printFailed, { icon: 'warn', tone: 'fail', kind: PRINT_CHECK }); return }
+    if (s.status === 'failed') { settlePrintJob(job.id, 'failed'); sayPrintFailed(job.id, PRINT_CHECK); return }
     if (s.status === 'cancelled') { settlePrintJob(job.id, 'cancelled'); toast(R.cancelled, { kind: PRINT_CHECK }); return }
     // still under way: the neutral printer glyph, red is a failure's (FEEDBACK.11)
     toast(s.status === 'printing' ? R.printing : R.queued, { icon: 'printer', kind: PRINT_CHECK })

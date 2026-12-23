@@ -125,6 +125,8 @@ export const adminCopy: Localizable<AdminCopy> = {
     },
     common: {
       configLoading: 'Chargement de la configuration…',
+      loadFailed: 'Impossible de charger',
+      retry: 'Réessayer',
       justNow: 'à l’instant',
       relMin: 'il y a {n} min.',
       relHour: 'il y a {n} h.',
@@ -563,7 +565,6 @@ export const adminCopy: Localizable<AdminCopy> = {
     autosave: {
       retry: 'Réessayer',
       saving: 'Enregistrement…',
-      pending: 'Enregistrement des modifications…',
       saved: 'Enregistré',
       sessionExpired: 'Session expirée – veuillez vous reconnecter.',
       saveFailed: 'Échec de l’enregistrement',

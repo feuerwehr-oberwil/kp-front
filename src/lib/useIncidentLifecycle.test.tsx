@@ -5,6 +5,7 @@ import type { IncidentMeta, WorkspaceSync } from './incidents'
 import { appConfig } from '../config/appConfig'
 import { patchIncident } from './incidents'
 import { reportIncidentClosed, reportIncidentReopened } from './incidentClosed'
+import { useOpenEinsatz } from './openEinsatz'
 import { useCloseReopen, useIncidentLifecycle } from './useIncidentLifecycle'
 
 // The wiring the hook owns (the rules themselves are pinned in incidentClosed): a close or reopen
@@ -28,16 +29,22 @@ const meta = (extra: Partial<IncidentMeta> = {}) => ({
   id: 'inc-1', title: 'Brand', started_at: '2026-10-24T18:00:00Z', status: 'offen', is_archived: false, ...extra,
 }) as unknown as IncidentMeta
 
-function setup(activeMeta: IncidentMeta) {
-  const deps = {
-    activeMeta,
-    incidents: [activeMeta],
-    setActiveMeta: vi.fn(),
-    setIncidents: vi.fn(),
-    setForceReadOnly: vi.fn(),
-    archiveReturnRef: { current: 'inc-0' as string | null },
-  }
-  return { deps, ...renderHook(() => useIncidentLifecycle(deps)) }
+/** The hook under test over the real open Einsatz, as App has them: `shown` is on screen, opened
+ *  read-only over `inc-0` when it is closed. */
+function overOpenEinsatz<R>(shown: IncidentMeta | null, hook: (einsatz: ReturnType<typeof useOpenEinsatz>) => R) {
+  const view = renderHook(() => { const einsatz = useOpenEinsatz(); return { ...hook(einsatz), einsatz } })
+  const show = (next: IncidentMeta) => act(() => view.result.current.einsatz.show({ meta: next, workspace: null, readOnly: next.is_archived }))
+  if (shown?.is_archived) show(meta({ id: 'inc-0' }))
+  if (shown) show(shown)
+  return { ...view, show, open: () => view.result.current.einsatz.open }
+}
+
+function setup(shown: IncidentMeta) {
+  const incidents = [shown]
+  const setIncidents = vi.fn()
+  return overOpenEinsatz(shown, ({ open, closedElsewhere, reopened }) => useIncidentLifecycle({
+    activeMeta: open?.meta ?? null, incidents, setIncidents, closedElsewhere, reopened,
+  }))
 }
 
 beforeEach(() => { server.meta = null })
@@ -46,12 +53,12 @@ describe('useIncidentLifecycle', () => {
   it('a close heard from the poll shows the Einsatz closed in place, as happened elsewhere', async () => {
     const closed = meta({ is_archived: true, closed_at: '2026-10-24T19:00:00Z' })
     server.meta = closed
-    const { result, deps } = setup(meta())
+    const { result, open } = setup(meta())
+    const before = open()
     act(() => reportIncidentClosed({ incidentId: 'inc-1', source: 'poll' }))
     await waitFor(() => expect(result.current.lifecycleElsewhere?.event).toBe('closed'))
-    expect(deps.setActiveMeta).toHaveBeenCalledWith(closed)
-    // «Zurück» from here goes to «Alle Einsätze», not into whatever was open before
-    expect(deps.archiveReturnRef.current).toBeNull()
+    // in place, and «Zurück» from here goes to «Alle Einsätze», not into whatever was open before
+    expect(open()).toEqual({ ...before, meta: closed, returnTo: null })
     // …and the next open forgets the notice
     act(() => result.current.markOpened())
     expect(result.current.lifecycleElsewhere).toBeNull()
@@ -59,22 +66,22 @@ describe('useIncidentLifecycle', () => {
 
   it("this device's own close is not «closed on another device»", async () => {
     server.meta = meta({ is_archived: true })
-    const { result, deps } = setup(meta())
+    const { result, open } = setup(meta())
     result.current.closingLocallyRef.current = 'inc-1'
     act(() => reportIncidentClosed({ incidentId: 'inc-1', source: 'poll' }))
     await act(async () => { await Promise.resolve() })
-    expect(deps.setActiveMeta).not.toHaveBeenCalled()
+    expect(open()?.meta).toEqual(meta())
     expect(result.current.lifecycleElsewhere).toBeNull()
   })
 
   it('a reopen elsewhere makes a closed view live again', async () => {
     const running = meta()
     server.meta = running
-    const { result, deps } = setup(meta({ is_archived: true }))
+    const { result, open } = setup(meta({ is_archived: true }))
+    expect(open()?.readOnly).toBe(true)
     act(() => reportIncidentReopened({ incidentId: 'inc-1', source: 'poll' }))
     await waitFor(() => expect(result.current.lifecycleElsewhere?.event).toBe('reopened'))
-    expect(deps.setForceReadOnly).toHaveBeenCalledWith(false)
-    expect(deps.setActiveMeta).toHaveBeenCalledWith(running)
+    expect(open()).toMatchObject({ meta: running, readOnly: false })
   })
 })
 
@@ -82,36 +89,35 @@ describe('useIncidentLifecycle', () => {
 // IN PLACE on the PATCH's own answer – no second fetch of it, no remount, the list not awaited.
 // Another one (the close toast's, after the screen moved on) still opens, with that same meta.
 describe('useCloseReopen · reopenNow', () => {
-  function reopen(activeId: string | null) {
+  function reopen(shown: IncidentMeta | null) {
     const deps = {
       isSessionCurrent: vi.fn(() => true),
-      closingLocallyRef: { current: null }, reopeningLocallyRef: { current: null }, activeId, activeMeta: null,
-      incidents: [], syncRef: { current: null }, archiveReturnRef: { current: 'inc-0' as string | null },
+      closingLocallyRef: { current: null }, reopeningLocallyRef: { current: null },
+      incidents: [], syncRef: { current: null }, leaveEinsatz: vi.fn(),
       refreshList: vi.fn(() => new Promise<IncidentMeta[]>(() => {})), // never answers: must not be waited for
       selectIncident: vi.fn(async () => {}), markOpened: vi.fn(), setIncidents: vi.fn(), setClosedMedia: vi.fn(), setClosedReceipt: vi.fn(),
-      setActiveId: vi.fn(), setActiveMeta: vi.fn(), setWorkspace: vi.fn(), setForceReadOnly: vi.fn(),
       abschlussHereRef: { current: null }, showEinsatz: vi.fn(),
     }
-    return { deps, ...renderHook(() => useCloseReopen(deps)) }
+    return { deps, ...overOpenEinsatz(shown, ({ open, openRef, reopened }) => useCloseReopen({ ...deps, activeMeta: open?.meta ?? null, openRef, reopened })) }
   }
 
   it('flips the read-only Einsatz on screen live in place', async () => {
     server.meta = meta()
-    const { result, deps } = reopen('inc-1')
-    await expect(result.current.reopenNow('inc-1')).resolves.toBe('ok')
+    const { result, deps, open } = reopen(meta({ is_archived: true }))
+    const before = open()
+    expect(before).toMatchObject({ readOnly: true, returnTo: 'inc-0' })
+    await act(async () => { await expect(result.current.reopenNow('inc-1')).resolves.toBe('ok') })
     expect(deps.selectIncident).not.toHaveBeenCalled()
-    expect(deps.setForceReadOnly).toHaveBeenCalledWith(false)
-    expect(deps.setActiveMeta).toHaveBeenCalledWith(server.meta)
+    expect(open()).toEqual({ ...before, meta: server.meta, readOnly: false, returnTo: null })
     expect(deps.markOpened).toHaveBeenCalled()
-    expect(deps.archiveReturnRef.current).toBeNull()
   })
 
   it('opens another Einsatz with the PATCH answer instead of fetching it again', async () => {
     server.meta = meta()
-    const { result, deps } = reopen(null)
+    const { result, deps, open } = reopen(null)
     await expect(result.current.reopenNow('inc-1')).resolves.toBe('ok')
     expect(deps.selectIncident).toHaveBeenCalledWith('inc-1', { readOnly: false, meta: server.meta })
-    expect(deps.setForceReadOnly).not.toHaveBeenCalled()
+    expect(open()).toBeNull()
   })
 })
 
@@ -119,23 +125,22 @@ describe('useCloseReopen · reopenNow', () => {
 // Einsatz — also for one with crews still inside.
 describe('useCloseReopen · archiveFromList', () => {
   const other = meta({ id: 'inc-2', title: 'Ölspur', started_at: '2026-11-17T08:42:00Z', is_exercise: false })
-  function list(activeId: string | null, abschlussHere: (() => Promise<boolean>) | null = null, incidents: IncidentMeta[] = []) {
+  function list(shown: IncidentMeta | null, abschlussHere: (() => Promise<boolean>) | null = null, incidents: IncidentMeta[] = []) {
     const deps = {
       isSessionCurrent: vi.fn(() => true),
-      closingLocallyRef: { current: null }, reopeningLocallyRef: { current: null }, activeId, activeMeta: null,
-      incidents, syncRef: { current: null as WorkspaceSync | null }, archiveReturnRef: { current: null },
+      closingLocallyRef: { current: null }, reopeningLocallyRef: { current: null },
+      incidents, syncRef: { current: null as WorkspaceSync | null }, leaveEinsatz: vi.fn(),
       refreshList: vi.fn(async () => []), selectIncident: vi.fn(async () => {}), markOpened: vi.fn(),
-      setIncidents: vi.fn(), setClosedMedia: vi.fn(), setClosedReceipt: vi.fn(), setActiveId: vi.fn(), setActiveMeta: vi.fn(),
-      setWorkspace: vi.fn(), setForceReadOnly: vi.fn(),
+      setIncidents: vi.fn(), setClosedMedia: vi.fn(), setClosedReceipt: vi.fn(),
       abschlussHereRef: { current: abschlussHere }, showEinsatz: vi.fn(),
     }
-    return { deps, ...renderHook((id: string | null) => useCloseReopen({ ...deps, activeId: id }), { initialProps: activeId }) }
+    return { deps, ...overOpenEinsatz(shown, ({ open, openRef, reopened }) => useCloseReopen({ ...deps, activeMeta: open?.meta ?? null, openRef, reopened })) }
   }
   beforeEach(() => { confirmDialog.mockReset().mockResolvedValue(false); getWorkspace.mockReset(); vi.mocked(patchIncident).mockReset() })
 
   it('closes the Einsatz open on this device through its own counting confirm', async () => {
     const here = vi.fn(async () => false)
-    const { result, deps } = list('inc-1', here)
+    const { result, deps } = list(meta(), here)
     await result.current.archiveFromList(meta())
     expect(deps.showEinsatz).toHaveBeenCalled()
     expect(here).toHaveBeenCalledOnce()
@@ -149,19 +154,27 @@ describe('useCloseReopen · archiveFromList', () => {
       await waiting
       return { ...meta({ is_archived: true }), text: null, map_workspace_json: null, details_json: null }
     })
-    const { result, deps, rerender } = list('inc-1')
+    const { result, deps, show } = list(meta())
     const old = { incidentId: 'inc-1', dispose: vi.fn(), flush: vi.fn(async () => {}) }
     const next = { incidentId: 'inc-2', dispose: vi.fn() }
     deps.syncRef.current = old as unknown as WorkspaceSync
     const close = result.current.completeRapport('inc-1')
     await waitFor(() => expect(patchIncident).toHaveBeenCalledOnce())
     deps.syncRef.current = next as unknown as WorkspaceSync
-    rerender('inc-2')
+    show(other)
     acknowledge()
     await expect(close).resolves.toBe(true)
     expect(next.dispose).not.toHaveBeenCalled()
-    expect(deps.setActiveId).not.toHaveBeenCalled()
+    expect(deps.leaveEinsatz).not.toHaveBeenCalled()
     expect(deps.refreshList).toHaveBeenCalledOnce()
+  })
+
+  it('a close of the Einsatz on screen leaves it, and the next start lands at home', async () => {
+    vi.mocked(patchIncident).mockResolvedValueOnce({ ...meta({ is_archived: true }), text: null, map_workspace_json: null, details_json: null })
+    const { result, deps } = list(meta())
+    deps.syncRef.current = { incidentId: 'inc-1', flush: vi.fn(async () => {}) } as unknown as WorkspaceSync
+    await expect(result.current.completeRapport('inc-1')).resolves.toBe(true)
+    expect(deps.leaveEinsatz).toHaveBeenCalledExactlyOnceWith(expect.any(Number))
   })
 
   // UX pick B2·13 (25.11.2026): the close leaves a standing receipt on the launcher, with what the
@@ -182,7 +195,7 @@ describe('useCloseReopen · archiveFromList', () => {
       { id: 't1', no: 1, name: 'Muster Leo', members: ['Graf Eva'], status: 'aktiv', entryTime: '2026-11-09T02:10:00Z' },
       { id: 't2', no: 2, name: 'Keller Jan', status: 'raus', entryTime: '2026-11-09T02:00:00Z', exitTime: '2026-11-09T02:20:00Z' },
     ] } })
-    const { result } = list('inc-1', vi.fn())
+    const { result } = list(meta(), vi.fn())
     await result.current.archiveFromList(other)
     expect(getWorkspace).toHaveBeenCalledWith('inc-2')
     expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({

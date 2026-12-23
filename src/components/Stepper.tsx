@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties, type MouseEvent } from 'react'
 import { leaveOnEnter } from '../lib/fieldKeys'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
@@ -80,11 +80,14 @@ export function Stepper({ value, min, max, step = 1, seed, seedOnDec, snap, deci
   const inc = useHoldRepeat(() => onChange(has ? clamp(up(value)) : seedVal))
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
+  /** how wide the value stood when it was tapped: the field takes that room, so ± stay put */
+  const [held, setHeld] = useState(0)
 
   // a whole number to type over — the field takes whole numbers only (parseInt below), and a stored
   // −46.50917745051447 is not a thing to edit character by character; with `decimals`, the value
   // to that many places
-  const startEdit = () => {
+  const startEdit = (e: MouseEvent<HTMLButtonElement>) => {
+    setHeld(e.currentTarget.offsetWidth)
     setDraft(has ? (decimals ? value.toFixed(decimals) : String(Math.round(value))) : '')
     setEditing(true)
   }
@@ -114,7 +117,7 @@ export function Stepper({ value, min, max, step = 1, seed, seedOnDec, snap, deci
       <button className="step-btn" disabled={has ? value <= min : !seedOnDec} {...dec} aria-label={st.less}>−</button>
       {editing ? (
         <input
-          className="step-val step-input" autoFocus value={draft} inputMode={decimals ? 'decimal' : 'numeric'} type="text" aria-label={ariaLabel}
+          className="step-val step-input" style={{ '--held': `${held}px` } as CSSProperties} autoFocus value={draft} inputMode={decimals ? 'decimal' : 'numeric'} type="text" aria-label={ariaLabel}
           onFocus={(e) => e.currentTarget.select()}
           onChange={(e) => setDraft(numericDraft(e.target.value, decimals))} onBlur={commit}
           // Return and Esc both leave the field and the blur commits – Esc keeps what was typed

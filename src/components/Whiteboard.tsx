@@ -13,7 +13,7 @@
 // A Tafel PHOTO page (lib/tafelPhoto) is drawn here as a sheet of its own, `tafel:foto:<id>`,
 // over its picture (PhotoViewport) instead of a PDF – see `tafelPhotos`.
 
-import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BuildingFloat } from './BuildingFloat'
 import type { BuildingInfo } from '../lib/api/building'
 import { ConnectRing, NodeDeleteChip } from './NodeDeleteChip'
@@ -56,7 +56,7 @@ import { markerTakesLineEnd, truppForLine, truppIdForAttachment, truppIsOut, tru
 import { DUP_PREFIX, duplicateAnno } from '../lib/duplicate'
 import { useHiddenTrails } from '../lib/useHiddenTrails'
 import { useNotePanelClosing } from '../lib/useNotePanelClosing'
-import { usePlacement } from '../lib/useTacticalSelection'
+import { usePlanTool } from './usePlanTool'
 import { useOnResume } from '../lib/useOnResume'
 import { endingWireFlags, personChange, wirePerson, type LineEnding } from '../lib/drawingEdit'
 import { noteTextRow } from '../lib/entityEdit'
@@ -158,6 +158,7 @@ import { BUNDLED_TEMPLATES, warmBoardTemplates } from '../lib/boardTemplates'
 import type { MiniKarteProps } from './MiniKarte'
 import { answerZielPick, zielPicking } from '../lib/zielPick'
 import { readsStripAndDock } from '../lib/laneVars'
+import { truppOut } from '../lib/truppPhase'
 
 const COLORS = appConfig.drawing.colors
 /** height of the strip a folded-away storey leaves behind (board px, matches 09-whiteboard.css) */
@@ -301,7 +302,7 @@ interface Props {
    *  rings to draw, «Zeigen»'s tap catcher, and the follower's «panned by hand» signal */
   presentation?: BoardPresentation
   /** the Wiedergabe is showing a recorded sheet: chips that come and go with the scrub never
-   *  unfold a storey (storeysToReveal) */
+   *  unfold a storey (storeysToReveal), and the object's chips leave the bottom row to the scrubber */
   replay?: boolean
   /** currently monitored Atemschutz Trupps — offered when placing a team chip on the plan. */
   trupps?: Trupp[]
@@ -618,11 +619,13 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // does not remount between documents), so a Linie armed on the Tafel would arrive still armed
   // on the selection-only Umrisse sheet — with no rail left to disarm it. Forcing the rest tool
   // there closes every create path at once (they all gate on `tool`) instead of gating each.
-  // …and what it will place next: the pending symbol / shape and the place-lock, the Karte's
-  // own placement state (lib/useTacticalSelection · usePlacement). Placing one at a time by
-  // default (drop to pan + select it after each), or holding the lock to keep placing several,
-  // is identical to the Lage map placement model.
-  const { tool: armedTool, setTool, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPlaceLock } = usePlacement<BoardTool>('pan')
+  // …and what it will place next (components/usePlanTool). Placing one at a time by default (drop
+  // to pan + select it after each), or holding the lock to keep placing several, is identical to
+  // the Lage map placement model.
+  const {
+    tool: armedTool, setTool, armTool, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPlaceLock,
+    paletteOpen, setPaletteOpen, truppPick, setTruppPick,
+  } = usePlanTool()
   /** measure node currently in the hand — its cumulative label (25px over the fingertip) steps
    *  aside and the fixed .measure-readout carries the number instead (mirrors MapView) */
   const [measDragNode, setMeasDragNode] = useState<number | null>(null)
@@ -641,7 +644,6 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const tool: BoardTool = selectOnly ? 'pan' : armedTool
   // a plan tool takes the taps: the toasts give way to the top lane meanwhile (lib/toastLane)
   usePlacementLane(tool !== 'pan' && !readOnlyProp)
-  const [paletteOpen, setPaletteOpen] = useState(false)
   const [selId, setSelIdRaw] = useState<string | null>(null)
   // the live vehicle whose read-only sheet is open (ENT.6) – one sheet at a time: selecting
   // anything closes it, and so does the stationary tap on empty paper (useBoardGestures, below)
@@ -695,8 +697,12 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   )
   // which Georeferenz twin has its source-backed editor open — the Karte's object, mirrored onto
   // this sheet. Its open panel gives the projection the source object's normal selection halo.
-  // a pending team placement awaiting a Trupp pick (x/y/floor of the tapped point)
-  const [truppPick, setTruppPick] = useState<{ x: number; y: number; floor: number } | null>(null)
+  /** The rail and its keys. A second tap puts the tool down – except «Symbol», armed or not: it puts
+   *  the picked symbol down and opens the palette afresh (the Lage's pick, GESTURES.14). */
+  const pickTool = (id: BoardTool) => {
+    if (id === 'symbol') setPending(null)
+    armTool(tool === id && id !== 'symbol' ? 'pan' : id)
+  }
   /** Where the selected anno was TAPPED (client px), paired with its id so a selection that
    *  arrived some other way can't borrow a stale point. Read only by the panel nudge. */
   const [annoTap, setAnnoTap] = useState<{ id: string; x: number; y: number } | null>(null)
@@ -803,7 +809,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   /** Every Trupp chip on the stack that is still IN (an out one no longer stands anywhere), with
    *  its alarm tier – what the folded strip names (M7) and what unfolds a storey (F4). */
   const storeyTeams = useMemo<StoreyTeam[]>(() => (stack ? annos.flatMap((a) => {
-    if (a.kind !== 'resource' || (a.truppId && trupps.some((t) => t.id === a.truppId && t.status === 'raus'))) return []
+    if (a.kind !== 'resource' || (a.truppId && trupps.some((t) => t.id === a.truppId && truppOut(t)))) return []
     const tone = truppMarkerTone(a.truppId, trupps, truppSeverities)
     return [{ id: a.id, floor: a.floor ?? 0, name: a.text ?? '', color: a.color, tone: tone === 'warn' || tone === 'crit' ? tone : null }]
   }) : []), [stack, annos, trupps, truppSeverities])
@@ -917,8 +923,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const prevTool = useRef<BoardTool>('pan')
 
   // measure viewport so the board can be sized to "contain" the plan exactly — keyed to the
-  // canvas ELEMENT, not mount, so it attaches when the canvas appears after a viewer-only doc
-  useEffect(() => {
+  // canvas ELEMENT, not mount, so it attaches when the canvas appears after a viewer-only doc.
+  // A LAYOUT effect: measured after the paint, the first frame drew the board at 0 × 0 – every
+  // storey label on one spot, the blank sheet's hint a word wide – and jumped to its size (22.12.2026)
+  useLayoutEffect(() => {
     const el = canvasEl; if (!el) return
     const ro = new ResizeObserver(() => setVp({ w: el.clientWidth, h: el.clientHeight }))
     ro.observe(el); setVp({ w: el.clientWidth, h: el.clientHeight })
@@ -1091,7 +1099,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     qualityFor, setQualityFor, georefQuality, georefTransferOpen, setGeorefTransferOpen, georefTransferTargets, transferGeoref,
   } = usePlanGeoref({
     plans, active, activeId, activeGeorefKey, georef, georefArmed, georefPairs, georefFit, canGeoref, readOnly, linkViewer,
-    measureAR, boardRef,
+    measureAR, boardRef, replay,
   })
   /** The Massstab pill's own lamp (18.09.2026) — the phone pill is icon + lamp and nothing else,
    *  so this dot is all that is left of «Ref. 25 m» / «nicht kalibriert» / «Massstab neu prüfen».
@@ -1113,10 +1121,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // …and arming the mode leaves the draft: a committable one is SAVED (with a toast) rather than
     // asked about — «Weiterzeichnen» could not re-arm a tool under the running Georeferenz
     releaseRef.current(tool, { ask: false })
-    setSelId(null); setSelIds([]); setEditId(null); setPending(null); setPendingShape(null)
-    setPaletteOpen(false); setTruppPick(null)
+    setSelId(null); setSelIds([]); setEditId(null)
     resetEphemeral() // the calibration nodes usePlanMeasure owns
-    setTool('pan')
+    armTool('pan')
   }, [georefArmed]) // eslint-disable-line react-hooks/exhaustive-deps
   const georefView: PlanViewApi = { toNorm, applyView, zoomTo, scaleRef, posRef, canvasEl, boardRef }
 
@@ -1274,14 +1281,16 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // 'team'→'resource'. No dep array (mirrors fitRef) so the handle always closes over live state.
   useEffect(() => {
     if (!keysRef) return
-    const MAP: Partial<Record<ToolCmd, BoardTool>> = { select: 'pan', lasso: 'lasso', line: 'line', area: 'area', circle: 'circle', note: 'text', team: 'resource', measure: 'measure' }
+    const MAP: Partial<Record<ToolCmd, BoardTool>> = { select: 'pan', lasso: 'lasso', symbol: 'symbol', line: 'line', area: 'area', circle: 'circle', note: 'text', team: 'resource', measure: 'measure' }
     keysRef.current = {
       pickTool: (cmd) => {
-        if (formOpen) return // a Tafel PAGE is a form: no tool to arm on it
+        if (formOpen || truppPick || georefArmed) return // a Tafel PAGE is a form, «Welcher Trupp?» a dialog, Georeferenz takes the taps: no tool to arm
         if (selectOnly || (isPhone && active.id === 'tafel' && cmd === 'measure')) return // the Umrisse sheet arms nothing — by keyboard either (see selectOnly)
-        if (cmd === 'symbol') { setTool('symbol'); setPaletteOpen(true); return }
-        const id = MAP[cmd]; if (!id) return
-        setTool(tool === id ? 'pan' : id); setPending(null)
+        const id = MAP[cmd]
+        // on a parked or locked sheet only what its rail still offers, if it stands there at all.
+        // A photo page whose picture still loads is neither: its tool arms now and its overlay
+        // follows (see `creating`)
+        if (id && (!sheetReadOnly || (slimRail && isPlanReadOnlyTool(id)))) pickTool(id)
       },
       zoom: (f) => zoom(f),
       duplicate: () => duplicateSelection(),
@@ -1355,7 +1364,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // The Trupp chips whose Trupp is out (anno ids): their trail – breadcrumbs and polyline – wears
   // the chip's done dim (`.raus`), so the whole group recedes together.
   const outTrails = useMemo(() => new Set(annos
-    .filter((a) => a.kind === 'resource' && a.truppId && trupps.some((t) => t.id === a.truppId && t.status === 'raus'))
+    .filter((a) => a.kind === 'resource' && a.truppId && trupps.some((t) => t.id === a.truppId && truppOut(t)))
     .map((a) => a.id)), [annos, trupps])
 
   const resolvedPts = new Map<string, BoardPoint[]>()
@@ -1478,11 +1487,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     if (!selectOnly && !locked) return
     if (locked) { setTruppPick(null); setEditId(null) }
     if (!selectOnly && isPlanReadOnlyTool(tool)) return
-    setTool('pan'); setPending(null); setPendingShape(null); setPaletteOpen(false)
+    armTool('pan')
     if (selectOnly) { setDraft(null); setCircleDraft(null) }
-  }, [selectOnly, locked, tool, setTool, setPending, setPendingShape, setDraft, setCircleDraft])
-  /** Put a symbol / shape being placed down – its dock's ✕ and Escape (round 2, 27.10.2026) */
-  const stopPlacing = () => { setPending(null); setPendingShape(null); setTool('pan') }
+  }, [selectOnly, locked, tool, armTool, setTruppPick, setDraft, setCircleDraft])
   // the armed tool's readout, the first tile of its dock (ToolDock · armed, lib/armedTool) – the
   // Lage's own (MapToolDocks); every dock but Messen's, whose results panel names the tool
   const armed = armedReadout(tool, appConfig.copy.planTools, { symbol: pending, label: pendingLabel, svg: pending ? sym.byName[pending] : undefined, shape: pendingShape })
@@ -1491,8 +1498,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // committable one asks – a half-laid Rotation goes, and «Mehrere platzieren» goes off.
   useOnResume(() => {
     if (rotStart) { setRotStart(null); clearRotMagnet() }
-    if (tool !== 'pan' || pending || pendingShape) stopPlacing()
-    setPlaceLock(false)
+    if (tool !== 'pan') setTool('pan') // an open palette, its search included, stays
   })
   // Escape peels ONE layer per press, in the Lage's order (lib/hotkeyRoute · routeEscape – one
   // ladder for the Lage, the Plan and the Karte viewer, 17.11.2026): the Passung dock, then what is
@@ -1520,7 +1526,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
         // Verwerfen · Weiterzeichnen» (27.10.2026 – until then Escape was the one silent discard)
         case 'dropDraft':
           if (rotStart) { setRotStart(null); clearRotMagnet() }
-          else if (pending || pendingShape) stopPlacing()
+          else if (pending || pendingShape) armTool('pan')
           else if (draft) setTool('pan')
           else setCircleDraft(null)
           break
@@ -1534,9 +1540,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // `rotStart` belongs here: without it the handler kept the null from before the first tap,
     // and Escape skipped a half-laid Rotation (review sweep 23.09.2026). `clearRotMagnet` is
     // left out on purpose: it is declared further down (useWbRotor), and every render's copy
-    // touches the same refs and setter, so an older one does the same – `stopPlacing` likewise
-    // (setters only); `pending` / `pendingShape` are what it is gated on, so they are in.
-  }, [rotStart, draft, circleDraft, qualityFor, selId, selIds, notePanelId, pending, pendingShape, tool, setTool])
+    // touches the same refs and setter, so an older one does the same.
+  }, [rotStart, draft, circleDraft, qualityFor, selId, selIds, notePanelId, pending, pendingShape, tool, setTool, armTool])
 
   // reset transient state when switching document. Sits BELOW usePlanMeasure and usePlanDraft
   // because it clears the state they own — above them, resetEphemeral and setDraft are not yet
@@ -1555,9 +1560,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // pins another PDF revision than the one on screen (`imageUrl`): that is another drawing. Only after the cleanup below has settled a half-drawn line on the
   // sheet it was drawn on. A Messen path stays with its sheet (usePlanMeasure · PlanMeasures).
   useEffect(() => {
-    setSelId(null); setSelIds([]); setEditId(null); setDraft(null); setPending(null); setPendingShape(null)
+    setSelId(null); setSelIds([]); setEditId(null); setDraft(null)
     resetEphemeral() // the calibrate state usePlanMeasure owns
-    setTool('pan'); setPaletteOpen(false); setTruppPick(null); setCircleDraft(null)
+    armTool('pan'); setCircleDraft(null)
     // Leaving the DOCUMENT (plan switch, or unmounting the whole surface) is a tap-away too
     // (A6, 29.08.). Through releaseRef, because this cleanup's own closure is from the render
     // the document was OPENED in, when the draft did not exist yet — the ref, re-pointed every
@@ -1649,7 +1654,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
   // --- create-tool interactions (on the ink overlay) — components/usePlanCreate ---
   const { inkLayer, inkDown, inkMove, inkUp, placeTeamChip, doorGhost, clearDoorGhost } = usePlanCreate({
-    tool, setTool, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPaletteOpen, stack, drawings: storeyDrawings,
+    tool, setTool, pending, pendingLabel, pendingShape, placeLock, setPaletteOpen, stack, drawings: storeyDrawings,
     toNorm, floorAt, localY, mapY, sW, sH, tileAR, scale, posRef, scaleRef, applyView, zoomTo, canvasRef, boardRef, inkTapRef: inkTap,
     planDraft, rotor, measure: planMeasure, rotPlacing, rotStart, setRotStart, rotN, noteDefaults, txtBase, setNotePanelId, setNotePlacedId,
     sym, onRecent, annos, trupps, placedTeamNames, onLinkTrupp, setTruppPick, add, log, setSelId,
@@ -2052,10 +2057,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
   // the Durchgang on the Gebäude stack places «mehrere» by default: 20 doors are 20 taps (owner, 27.10.2026)
   const pickSymbol = (name: string, label?: string) => {
-    setPending(name, label); setPendingShape(null); setTool('symbol'); setPaletteOpen(false); onRecent(name)
+    setPending(name, label); setPaletteOpen(false); onRecent(name)
     if (stack && name === DOOR_SYMBOL) setPlaceLock(true)
   }
-  const pickShape = (kind: ShapeKind) => { setPendingShape(kind); setPending(null); setTool('shape'); setPaletteOpen(false) }
+  const pickShape = (kind: ShapeKind) => { setPendingShape(kind); setPaletteOpen(false) }
   /**
    * ⚠️ The Plan has no Ebenen of its own any more (15.09.2026). It used to share the slot with
    * the selected object's details — the layer list said which projection that object belonged to
@@ -2646,6 +2651,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     </button>
   ) : null
 
+  /** the picker face's «Zurück zum Gebäude»: the only way to the stack there, so it always stands */
+  const pickerWayBack = stack ? null : buildingChip
+
   // …and the sheet itself: the place on top, then the two facts (PlanFactsSheet).
   const closeFacts = () => setQualityFor(null)
   const C = appConfig.copy.whiteboard
@@ -2787,7 +2795,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
         {nearbyBanner}
         {/* the row is the reader's to render: on a tablet its section bar stands in it (PdfScroller) */}
         <PdfScroller key={active.id} url={planUrl(active.imageUrl)} fileName={[objectName, active.title || active.code].filter(Boolean).join(' – ')}
-          row={<><span className="wb-join">{objectChip}{buildingFloat}</span>{readingsChip}</>} />
+          row={replay ? undefined : <><span className="wb-join">{objectChip}{buildingFloat}</span>{readingsChip}</>} />
       </div>
     )
   }
@@ -3483,12 +3491,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           // ⚠️ Auswahl and Mehrfach share ONE rail slot (05.09., the same on the Karte): the rail
           // resolves that toggle, so a second tap on the armed Auswahl arrives here as 'lasso'
           // and a tap on the armed Mehrfach as 'pan' — both plain tool switches from here.
-          onPick={(id) => {
-            // a tap on «Symbol», armed or not, puts the picked symbol down and opens the palette
-            // afresh – the Lage's pick (useMapActions · pick → clearMapUi), GESTURES.14
-            if (id === 'symbol') { setPending(null); setPendingShape(null); setTool('symbol'); setPaletteOpen(true); return }
-            setTool(tool === id ? 'pan' : (id as BoardTool)); setPending(null)
-          }}
+          onPick={(id) => pickTool(id as BoardTool)}
           controls={viewControls(true)}
         />
       )}
@@ -3506,14 +3509,14 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           17.11.2026): the readout is the first tile of every dock now. */}
       {tool === 'symbol' && armed && (
         <ToolDock armed={armed} groups={[
-          [{ type: 'close', onClick: stopPlacing }],
+          [{ type: 'close', onClick: () => armTool('pan') }],
           [{ type: 'toggle', icon: 'place-repeat', label: appConfig.copy.keepPlacing, short: appConfig.copy.keepPlacingShort, on: placeLock, onClick: () => setPlaceLock((v) => !v) }],
         ]} />
       )}
 
       {pendingShape && tool === 'shape' && (
         <ToolDock armed={armed} groups={[
-          [{ type: 'close', onClick: () => { setPendingShape(null); setRotStart(null); setTool('pan') } }],
+          [{ type: 'close', onClick: () => armTool('pan') }],
           // the Form's name and preview lead the dock as its readout tile (`armed`, pick 14)
           // «mehrere nacheinander» has no meaning for a shape laid between two named places
           ...(SHAPE_TWO_POINT[pendingShape] ? [] : [[{ type: 'toggle' as const, icon: 'place-repeat', label: appConfig.copy.keepPlacing, short: appConfig.copy.keepPlacingShort, on: placeLock, onClick: () => setPlaceLock((v) => !v) }]]),
@@ -3699,7 +3702,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
             if (change) log('pen', fillTemplate(appConfig.copy.log.entityEdited, { name: lineLabel(selDraw), changes: change }), { annoId: selDraw.id, x, y, floor: floor ?? selDraw.floor })
           } : undefined}
           people={rosterNames}
-          trupps={trupps.filter((t) => t.status !== 'raus').map((t) => ({ id: t.id, name: t.name }))}
+          trupps={trupps.filter((t) => !truppOut(t)).map((t) => ({ id: t.id, name: t.name }))}
           usedLineNos={annos.filter((a) => a.kind === 'draw' && a.id !== selDraw.id && a.lineNo != null).map((a) => a.lineNo!)}
           truppOnLine={truppForLine(selDraw, trupps)?.name}
           truppOnLineOut={truppIsOut(truppForLine(selDraw, trupps))}
@@ -3797,7 +3800,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
         <Palette sym={sym} onPick={pickSymbol} onPickShape={pickShape}
           // PHONE: the draw tools, the Notiz and the Trupp are the sheet's first section there —
           // the same five the Karte's sheet carries (lib/toolFold), by the plan's own ids
-          tools={planTools} onPickTool={(id) => { setPaletteOpen(false); setTool(id as BoardTool); setPending(null) }}
+          tools={planTools} onPickTool={(id) => armTool(id as BoardTool)}
           onClose={() => { setPaletteOpen(false); if (!pending && !pendingShape) setTool('pan') }} />
       )}
 
@@ -3828,7 +3831,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
                 {isAtemschutzTrupp(t) && <span className="wb-trupp-as" title={appConfig.copy.atemschutz.kindAtemschutz}>{appConfig.copy.atemschutz.asMark}</span>}
                 {here
                   ? <i>{appConfig.copy.whiteboard.truppPlacedHere}</i>
-                  : t.status === 'raus' ? <i>{truppStateWord(t)}</i>
+                  : truppOut(t) ? <i>{truppStateWord(t)}</i>
                   : (t.lineNo != null || t.lineNumber) ? <i>{fillTemplate(appConfig.copy.atemschutz.lineChip, { n: t.lineNo ?? t.lineNumber ?? '' })}</i> : null}
               </button>
             )
@@ -3903,7 +3906,11 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           chip in the top-left and a pill down here until 26.09.; then three pills, two of them
           lamps for one subject. */}
       {!georefArmed && nearbyBanner}
-      <div className="wb-botleft">
+      {/* In the Wiedergabe the scrubber stands on this row: the object's chips give way, as on the
+          Karte (MapControls · rowAllowed). What is a way OUT stays: the Tafel's pages, the armed
+          «Karte verknüpfen» and the picker's «Zurück zum Gebäude». Nothing left ⇒ no row, because
+          its presence alone lifts the message lane (15-mobile · --float-row). */}
+      {(!replay || strip || (georefArmed && !isPhone) || pickerWayBack) && <div className="wb-botleft">
       {/* ⚠️ While «Karte verknüpfen» is armed, this row carries the INSTRUMENT and nothing else.
           One mode, one indicator: the facts that were in this row are not what anyone is reading
           mid-pairing. They come straight back when the mode ends. On a phone the instrument is the
@@ -3915,11 +3922,11 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       {/* on the stack the building chip stands where the Objekt chip does (that one is dropped
           there), sharing the glass with its Gebäude-Info */}
       {strip}
-      <span className="wb-join">{objectChip}{stack && buildingChip}{buildingFloat}</span>
-      {!stack && buildingChip}
-      {readingsChip}
+      {!replay && <span className="wb-join">{objectChip}{stack && buildingChip}{buildingFloat}</span>}
+      {pickerWayBack}
+      {!replay && readingsChip}
       </>}
-      </div>
+      </div>}
 
       {/* #3: persist a fresh calibration station-wide so plans measure out of the box next time */}
       {savePrompt && !readOnly && !active.photo && (

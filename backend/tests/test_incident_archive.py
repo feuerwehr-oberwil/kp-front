@@ -207,6 +207,12 @@ async def test_a_close_files_photos_audio_and_the_rapport(client, editor, drive,
     assert row.state == "delivered" and row.last_error is None and row.delivered_at is not None
 
 
+async def test_a_close_by_status_queues_the_copy_too(client, editor, drive, db_session):
+    inc = await _incident(client, editor)
+    assert (await client.patch(f"/api/incidents/{inc}", json={"status": "abgeschlossen"})).status_code == 200
+    assert await _row(db_session, inc) is not None
+
+
 async def test_an_uebung_is_never_filed(client, editor, drive, session_factory, db_session):
     inc = await _incident(client, editor, is_exercise=True)
     await _upload(client, inc)
