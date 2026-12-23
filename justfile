@@ -258,9 +258,11 @@ ci-static:
 hooks:
     #!/usr/bin/env bash
     set -euo pipefail
-    # Read without the user's global config: its value is the one .githooks/pre-commit passes on to.
-    # A value from anywhere else (this clone, one worktree, the system) still stops the recipe.
-    current=$(GIT_CONFIG_GLOBAL=/dev/null git config core.hooksPath || true)
+    # The value without the user's own one (scope `global`): that is the one .githooks/pre-commit
+    # passes on to. A value from anywhere else (this clone, one worktree, the system) still stops the
+    # recipe. The user's config stays loaded for the read: git may trust this clone only through its
+    # `safe.directory`, and without it git shows no value of the clone.
+    current=$(git config --show-scope --get-all core.hooksPath | awk -F'\t' '$1 != "global" { path = $2 } END { print path }' || true)
     if [ "$current" = .githooks ]; then echo "hooks: already on .githooks"; exit 0; fi
     if [ -n "$current" ]; then echo "hooks: core.hooksPath is $current – set it by hand if .githooks should replace it." >&2; exit 1; fi
     # Not `--git-path hooks`: that follows core.hooksPath, so a global value would name the user's folder.
