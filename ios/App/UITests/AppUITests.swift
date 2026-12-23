@@ -68,10 +68,13 @@ final class AppUITests: XCTestCase {
         // the drawn line opens its own sheet, over the bar at the foot
         tap("Schliessen", 2)
         sleep(1)
+        // the demo is one for all visitors: nothing of this stays there
+        tap("Rückgängig: Karte", 3)
         for surface in ["Checkliste", "Rapport", "Trupps"] {
             XCTAssert(tap(surface, 20))
             sleep(3)
-            XCTAssertEqual("\(button(surface).value ?? "")", "1", "\(surface) is not the open one")
+            let open = app.webViews.firstMatch.switches.matching(NSPredicate(format: "label BEGINSWITH %@ AND value == '1'", surface)).firstMatch
+            XCTAssert(open.exists, "\(surface) is not the open one")
             shot(surface.lowercased())
         }
         tree("trupps")
@@ -99,7 +102,8 @@ final class AppUITests: XCTestCase {
         sleep(2)
         shot("store-trupps"); tree("store-trupps")
         tap("Pläne", 10)
-        if tap("Modul 2/3", 4) { sleep(5); shot("store-plan") }
+        XCTAssert(tapMenu("Modul 2/3"))
+        sleep(5); shot("store-plan")
         for surface in ["Checkliste", "Rapport", "Verlauf"] {
             XCTAssert(tap(surface, 10))
             sleep(3)
