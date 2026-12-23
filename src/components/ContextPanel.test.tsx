@@ -527,11 +527,11 @@ describe('ContextPanel — Gefahrentafel UN-Nr. autofill', () => {
       const { rerender, unmount } = render(<ContextPanel {...props} entity={at(before)} />)
       const field = (value: string) => screen.getByDisplayValue(value)
       const store = () => rerender(<ContextPanel {...props} entity={at(onFields.mock.lastCall![0] as Record<string, string>)} />)
-      return { onFields, unmount, store, type: (value: string, to: string) => {
+      return { onFields, unmount, store, type: (value: string, to: string, synced = meanwhile) => {
         const input = field(value)
         input.focus()
         fireEvent.change(input, { target: { value: to } })
-        rerender(<ContextPanel {...props} entity={at(meanwhile)} />)
+        rerender(<ContextPanel {...props} entity={at(synced)} />)
         return input
       } }
     }
@@ -561,18 +561,23 @@ describe('ContextPanel — Gefahrentafel UN-Nr. autofill', () => {
     })
 
     // two rows on one React key: one of them would not be drawn as itself
-    it('a field renamed here and its old name added there are two rows', () => {
-      const { onFields, type, store } = panel({ Von: 'a', Alt: 'x' }, { Von: 'a', Alt: 'other', Neu: 'x' }, ['Von'])
+    it.each([
+      ['a field of this panel', { Von: 'a', Alt: 'x' }],
+      ['a field another tablet added', { Von: 'a' }],
+    ])('%s, renamed here and its old name added there, are two rows', (_, before) => {
+      const { onFields, type, store } = panel(before, { Von: 'a', Alt: 'x' }, ['Von'])
+      fireEvent.blur(type('a', 'a2'))
+      store()
       const name = screen.getByDisplayValue('Alt')
       name.focus()
       fireEvent.change(name, { target: { value: 'Neu' } })
       fireEvent.blur(name)
       store()
       const twice = vi.spyOn(console, 'error').mockImplementation(() => {})
-      fireEvent.blur(type('x', 'x2'))
+      fireEvent.blur(type('x', 'x2', { Von: 'a2', Neu: 'x', Alt: 'other' }))
       const said = twice.mock.calls.map((c) => String(c[0]))
       twice.mockRestore()
-      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a', Neu: 'x2', Alt: 'other' })
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Neu: 'x2', Alt: 'other' })
       expect(said).toEqual([])
     })
 
