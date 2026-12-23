@@ -302,6 +302,13 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
       <Icon id="eye" /><span className="ip-chip-word">{cp.viewOnly}</span>
     </span>
   )
+  // «Offline» stands under the Einsatz's name. The bar turns amber with the connection itself, also
+  // while a sync warning keeps its own word (04-topbar · [data-offline] on the pill)
+  const offlineMark = active && shown === 'offline' && (
+    <span className="ip-offline-chip ip-sync-word" title={savedText} aria-label={savedText}>
+      <Icon id="cloud-off" />{cp.offlineShort}
+    </span>
+  )
   // ── the CLOSED pill's red dot at its chevron, a reason to open the list (M11 B, C10 17.11.2026):
   // another Einsatz's Atemschutz alarm (its row carries the red mark, AppMenuRows · foreignMark),
   // a Divera alarm nobody opened (its bell row in the list, 03.12.2026), or another REAL Einsatz
@@ -339,7 +346,8 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
     <div className="ip-switch" ref={ref}>
       {/* data-sync: the state for what waits on «saved» (e2e/visual/harness · settled) – the head
           draws no mark for it any more */}
-      <button ref={triggerRef} className={`ip-switch-btn${twoLine ? ' ip-switch-two' : ''}`} data-sync={active ? syncStatus : undefined} onClick={() => { setClosedOpen(false); setOpen((v) => !v) }}
+      <button ref={triggerRef} className={`ip-switch-btn${twoLine ? ' ip-switch-two' : ''}`} data-sync={active ? syncStatus : undefined}
+        data-offline={!online || shown === 'offline' ? '' : undefined} onClick={() => { setClosedOpen(false); setOpen((v) => !v) }}
         // what the pill says, then the Einsatz's own name where that is not it. This label hides the
         // children's names, so it repeats the word of the chip that shows (storage, offline, error)
         aria-label={active
@@ -349,11 +357,12 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
         {twoLine ? (
           <span className="ip-switch-lines">
             <span className="ip-switch-title">{headName}</span>
-            {(uhr || viewOnlyMark) && (
+            {(uhr || viewOnlyMark || offlineMark) && (
               // hourglass + digits, no label (round 2b, owner 13.11.2026: «less text»); the tap
-              // opens the card, whose «🕓 14:02 · 1 h 54» row says when it began. «Nur ansehen»
-              // rides on the same line (M6): in the title row it cut the Einsatz name
-              <span className="ip-switch-clock">{uhr && <><Icon id="hourglass" /><b>{uhr}</b></>}{viewOnlyMark}</span>
+              // opens the card, whose «🕓 14:02 · 1 h 54» row says when it began. «Nur ansehen» (M6)
+              // and «Offline» (owner, 22.12.2026) ride on the same line: in the title row they cut
+              // the Einsatz name
+              <span className="ip-switch-clock">{uhr && <><Icon id="hourglass" /><b>{uhr}</b></>}{offlineMark || viewOnlyMark}</span>
             )}
           </span>
         ) : (
@@ -373,21 +382,18 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
         {active?.is_exercise && (twoLine
           ? <span className="ip-badge ip-badge-exercise ip-badge-initial" title={appConfig.copy.exerciseBadge}>{appConfig.copy.exerciseInitial}</span>
           : <span className="ip-badge ip-badge-exercise">{appConfig.copy.exerciseBadge}</span>)}
-        {/* Offline and sync-error get a LOUD text chip (not just the tiny mark) — offline
+        {/* Offline and sync-error are said in words (not just the tiny mark) — offline
             blocks switching incidents to the server, and a failing sync means edits are
             stranded on this device; the operator needs to recognise both at a glance
-            WITHOUT opening the dropdown. Offline shows from the network state too (`shown`). */}
+            WITHOUT opening the dropdown. Offline shows from the network state too (`shown`),
+            under the name (`offlineMark`), on an amber bar. */}
         {/* Storage-full is the loudest of the three: offline and sync-error both still mean the
             work is safely cached on this device, this one means it is not saved ANYWHERE. */}
         {active && shown === 'storage' ? (
           <span className="ip-offline-chip ip-error-chip" title={savedText} aria-label={savedText}>
             <Icon id="storage" /><span className="ip-chip-word">{cp.storageShort}</span>
           </span>
-        ) : active && shown === 'offline' ? (
-          <span className="ip-offline-chip ip-sync-word" title={savedText} aria-label={savedText}>
-            <Icon id="cloud-off" />{cp.offlineShort}
-          </span>
-        ) : active && shown === 'error' ? (
+        ) : offlineMark ? (twoLine ? null : offlineMark) : active && shown === 'error' ? (
           <span className="ip-offline-chip ip-error-chip" title={savedText} aria-label={savedText}>
             <Icon id="warn" /><span className="ip-chip-word">{cp.errorShort}</span>
           </span>

@@ -2,6 +2,7 @@
 import { Profiler, type ComponentProps } from 'react'
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { appConfig } from '../config/appConfig'
 import { formatTime } from '../lib/format'
 import { fmtClock } from '../lib/atemschutz'
 import { TopBar, WeatherBadge, windArrowRotation } from './TopBar'
@@ -181,6 +182,22 @@ describe('WeatherBadge · without a wind direction to show', () => {
     render(<WeatherBadge weather={weather} camera={camera} />)
     expect(document.querySelector('[aria-hidden] > .tb-weather.waiting')).not.toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
+// the Karte lays «Offline» over the chip: details nobody can place any more must not stay up
+describe('WeatherBadge · covered', () => {
+  it('closes its open details, and does not open them again by itself', () => {
+    const camera = liveValue<MapCamera>({ bearing: 0, center: INCIDENT.center, zoom: 17 })
+    const badge = (covered: boolean) => <WeatherBadge weather={WIND} camera={camera} covered={covered} />
+    const details = () => screen.queryByRole('dialog', { name: appConfig.copy.weather.details })
+    const { rerender } = render(badge(false))
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.weather.label }))
+    expect(details()).not.toBeNull()
+    rerender(badge(true))
+    expect(details()).toBeNull()
+    rerender(badge(false))
+    expect(details()).toBeNull()
   })
 })
 

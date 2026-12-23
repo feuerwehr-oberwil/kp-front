@@ -5,6 +5,7 @@ import { IncidentSwitcher } from './IncidentSwitcher'
 import { appConfig } from '../../config/appConfig'
 import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
 import { einsatzHeadName } from '../../lib/format'
+import { stubMatchMedia } from '../../test/dom.test-utils'
 
 afterEach(cleanup)
 
@@ -343,6 +344,7 @@ describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
       renderShut(editor)
       act(() => { window.dispatchEvent(new Event('offline')) })
       expect(pill().querySelector('.ip-sync-word')?.textContent).toBe(cp.offlineShort)
+      expect(pill().dataset.offline).toBe('')
       expect(pill().dataset.sync).toBe('synced')
       fireEvent.click(pill())
       expect(cardPill()?.className).toContain('ip-status-offline')
@@ -351,6 +353,16 @@ describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
       expect(pill().querySelector('.ip-sync-word')).toBeNull()
       expect(cardPill()?.textContent).toBe(cp.saved)
     } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
+  // owner, 22.12.2026: under the name on a phone too – beside it, it pushed the bar's buttons
+  it('says «Offline» on a phone under the name, on the clock\'s line', () => {
+    stubMatchMedia(() => true)
+    try {
+      renderShut({ syncStatus: 'offline' })
+      expect(pill().querySelector('.ip-switch-clock .ip-sync-word')?.textContent).toBe(cp.offlineShort)
+      expect(pill().querySelectorAll('.ip-sync-word')).toHaveLength(1)
+    } finally { vi.unstubAllGlobals() }
   })
 
   // the pill's own aria-label replaces its children's names, so the «Offline» chip is silent to a
