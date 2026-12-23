@@ -85,8 +85,9 @@ const fmtHours = (h: number): string =>
 const keptOnlyPresent = incidentSlot<boolean>('kp-front-anwesenheit-present-only', 'session')
 
 
-/** a block's duration for the card head — nothing (not «NaN min») when an end is unparseable */
-const spanOrNothing = (ms: number) => (Number.isFinite(ms) ? fmtSpanShort(ms) : undefined)
+/** a block's duration for the card head — nothing (not «NaN min») when an end is unparseable. Whole
+ *  minutes, cut like the Rapport's (attendanceIntervals · totalMinutes): 35:30 reads «35 min» on both */
+const spanOrNothing = (ms: number) => (Number.isFinite(ms) ? fmtSpanShort(Math.floor(ms / 60_000) * 60_000) : undefined)
 
 /**
  * Every recorded block of one person, opened from the row's «+».
