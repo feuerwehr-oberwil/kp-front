@@ -19,7 +19,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     kindPlain: 'Sans ARI',
     asMark: 'ARI',
     empty: 'Aucun binôme en surveillance.',
-    emptyHint: '«Annoncer un binôme» démarre la surveillance.',
+    emptyHint: '«Annoncer le binôme» démarre la surveillance.',
     newTrupp: 'Annoncer le binôme',
     shareLink: 'Partager les binômes',
     shareLinkShort: 'Partager',

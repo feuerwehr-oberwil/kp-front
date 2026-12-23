@@ -135,7 +135,10 @@ réseau · rete).
 - **A confirm button never starts with «Ja,»** – it is the verb of the consequence, «Teilen» not
   «Weitergeben», «Drucken» not «Ausdrucken» (WORD.7).
 - **A confirm's button repeats the verb of its title** («… aufheben?» → «Link aufheben») or names
-  who gets what («Trupp {to} auf Leitung {n}») (WORD.8).
+  who gets what («Trupp {to} auf Leitung {n}») (WORD.8). The Verwaltung's inline questions do so by
+  themselves: `ConfirmButton` puts its trigger's words on the answer.
+- **A sentence that quotes a button uses the button's name in the reader's language**
+  (`quotedNames.test.ts` finds a German name left in en/fr/it).
 - **A tool ⓘ is one line: the gesture and the finish**; what the editor offers is the editor's
   job (WORD.9).
 - **An empty state names the button that fills it, in the button's own words** (WORD.10).
