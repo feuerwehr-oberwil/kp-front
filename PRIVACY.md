@@ -125,8 +125,8 @@ no advertising and no tracking. What the phone adds stays between the phone and 
 | Microphone | Voice notes, which go to your own server. Dictation runs on the phone: no sound leaves it, only the text you save. |
 | Notifications | The alarm and the running clock of the Atemschutz-Überwachung. The phone makes them itself. They show the Trupp's name and the Einsatz on the lock screen. |
 | Files you share into the app | They wait in the app's own folder until you choose an Einsatz or discard them. |
-| Document scanner (Android) | A part of the Google Play services. The pictures stay on the phone. Google receives device and app details, an installation number and usage and error data of the scanner ([ML Kit](https://developers.google.com/ml-kit/android-data-disclosure)). |
-| On the phone | The app keeps a copy of the Einsatz data so that it works without a network. «Station wechseln» in the app deletes it, and so does uninstalling the app. Plan PDFs that you copied into a folder of the phone stay there until you delete them. |
+| Document scanner | iPhone: a part of iOS, on the phone. Android: a part of the Google Play services. The pictures stay on the phone. Google receives device and app details, an installation number and usage and error data of the scanner ([ML Kit](https://developers.google.com/ml-kit/android-data-disclosure)). |
+| On the phone | The app keeps a copy of the Einsatz data so that it works without a network. «Station wechseln» in the app deletes it, together with the plan PDFs that the app copied into the phone's files and with files you shared but did not file. Uninstalling the app does the same, except for the plan PDFs in a folder of an Android phone: they stay until you delete them. The copy is not part of the iPhone's backup. |
 
 Everything between the app and the server is encrypted (HTTPS); the Android app refuses anything else.
 Your Wehr creates and deletes the accounts and holds the data, so ask your Wehr to correct or delete

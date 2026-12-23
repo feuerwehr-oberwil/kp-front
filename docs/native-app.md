@@ -70,11 +70,21 @@ others come out of the app:
 - `/__kp/*` is the app itself: the station, the kept copies, map tiles from the known map servers.
 
 **Login.** The station's sign-in and its origin gate (`enforce_request_origin`) are unchanged. The
-session cookies live in the app's own cookie storage: `Set-Cookie` never reaches the page, and
-`Cookie`, `Origin`, `Referer` and `Sec-*` from the page never reach the station, which therefore
-sees one more client that is not a browser. There is no CORS entry and no token in the page.
-«Station wechseln» (login screen, app menu) signs out, then deletes cookies, copies and the page's
-own data.
+app holds the session itself (`KpSession`, in the file of the copies, outside the backup), not in the
+system's cookie storage: `Set-Cookie` never reaches the page, and `Cookie`, `Origin`, `Referer` and
+`Sec-*` from the page never reach the station, which therefore sees one more client that is not a
+browser. There is no CORS entry and no token in the page. The app learns who is signed in from the
+station's own answers; the page can only end a session. Signing out ends it in the app at once, also
+without a network, and an answer that comes later brings no cookie back. Another account finds no
+copies of the one before.
+
+An answer of the station is data, never a page: it comes with `Content-Security-Policy: sandbox` and
+`nosniff`, and HTML or script as plain text. Capacitor's own `CapacitorHttp` and `CapacitorCookies`
+are switched off (`AppFeel.swift`), so the page has no second way out.
+
+«Station wechseln» (login screen, app menu) signs out, stops every call and deletes the session, the
+copies, the plan PDFs the app put into «Dateien», files that were shared but not filed, the alarms
+and the page's own data. Only then does the app take another station.
 
 **Copies.** WebKit gives an app's page no service worker and no Cache Storage. `KpRules` keeps the
 same answers under the same rules as `public/sw-media-cache.js`, in one SQLite file outside the
@@ -219,9 +229,10 @@ feature starts using it.
 - [ ] Check the store's data and permission answers against this page and
   [`PRIVACY.md`](../PRIVACY.md).
 - [ ] Give the reviewer the public demo: it needs no account.
-- [ ] **Owner, iPad** – enrol in the Apple Developer Program, register `ch.kpfront.app`,
-  configure signing in Xcode and create the App Store Connect record. Increment the build
-  number, archive for a physical device and upload. Complete the privacy disclosures and
+- [ ] **Owner, iPhone and iPad** – enrol in the Apple Developer Program, register `ch.kpfront.app`,
+  its two extensions (`.share`, `.widgets`) and the app group `group.ch.kpfront.app`, configure
+  signing in Xcode and create the App Store Connect record. Increment the build number (the same in
+  all three targets), archive for a physical device and upload. Complete the privacy disclosures and
   submit for review. State the unlisted distribution intent in the review notes and
   submit Apple's unlisted-app request. Share the direct link after approval.
   [Apple unlisted distribution](https://developer.apple.com/support/unlisted-app-distribution/)
