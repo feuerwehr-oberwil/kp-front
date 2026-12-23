@@ -25,7 +25,7 @@
 // «Schlüssel fehlt» over two lines in a 16 %-wide cell.
 //
 // ⚠️ ONE action grammar, and it is worth keeping: everything a card offers is a secondary
-// `btn` — activate, print, «Anbindungen» — and the rare, destructive rest (rotieren,
+// `btn` — activate, print, «Anbindungen» — and the rare, destructive rest (erneuern,
 // deaktivieren, Doku) stays behind the ⋯ menu. No blue primary on a list: on a page of six
 // entries a filled button does not mean «do this», it means «this one is broken».
 //

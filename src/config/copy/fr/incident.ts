@@ -17,6 +17,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     badgeError: 'Non synchronisé – enregistré sur cet appareil',
     badgeStorage: 'Stockage plein – les modifications ne sont PAS enregistrées sur cet appareil et seront perdues à la fermeture de l’app',
     storageShort: 'Stockage plein',
+    staleShort: 'Serveur sans réponse',
     storageMeldung: 'Stockage plein – modifications non enregistrées sur cet appareil',
     storageMeldungSub: 'Laisser l’app ouverte et télécharger les entrées – sinon elles seront perdues à la fermeture.',
     syncNow: 'Synchroniser maintenant',

@@ -47,6 +47,11 @@ so this file – not the log – is the record of what shipped up to that point.
 - **Without a connection the whole top bar is amber.** «Offline» stands under the Einsatz's name, on
   the phone beside the clock, and no button moves when the connection goes or comes back. On «Karte &
   Objekte» the word stands where the weather was.
+- **Small ends of the polish round.** «Aufnehmen» over a finished recording asks first. The handed-over
+  Atemschutz board says «Server antwortet nicht · 18:12» when other devices' Trupps do not arrive; on the
+  phone its warnings are one row across the head, and a removed Trupp no longer squeezes the Einsatz title
+  to one letter per line. The page of a closed Einsatz notices when its link was
+  revoked. The Verwaltung says «Link erneuern», not «Token rotieren».
 
 ## [0.13.0] – 2026-11-19
 

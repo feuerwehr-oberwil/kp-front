@@ -241,6 +241,9 @@ export const journalCopy: Localizable<Pick<Copy, 'journal' | 'tafelPendenzen' | 
     discardPhotoAsk: 'Abandonner la photo ?',
     discardPhotoMsg: 'Une photo abandonnée ne peut pas être récupérée.',
     discardYes: 'Abandonner',
+    replaceAudioAsk: 'Enregistrer à nouveau ?',
+    replaceAudioMsg: 'Le nouvel enregistrement remplace celui-ci dès qu’il est terminé.',
+    replaceAudioYes: 'Enregistrer à nouveau',
   },
   tafelPendenzen: {
     createdLog: 'Point en suspens du tableau ({page}) : {text}',

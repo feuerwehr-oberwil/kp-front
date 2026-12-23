@@ -76,6 +76,19 @@ describe('a link reloaded on a closed Einsatz', () => {
     expect(screen.getByText(C.closedTitle)).toBeTruthy()
     expect(screen.queryByText(C.offlineTitle)).toBeNull()
   })
+
+  // «Wird er wieder geöffnet …» stood there for ever: no reopen brings a revoked link back
+  it('a link revoked meanwhile says so, and asks no more', async () => {
+    answers.next = [closed, { ok: false, reason: 'invalid' }]
+    render(<LinkApp />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(LINK_CLOSED_FOLLOW_MS) })
+    expect(screen.getByText(C.invalidTitle)).toBeTruthy()
+    expect(screen.queryByText(C.closedTitle)).toBeNull()
+    const asked = answers.calls
+    await act(async () => { await vi.advanceTimersByTimeAsync(LINK_CLOSED_FOLLOW_MS) })
+    expect(answers.calls).toBe(asked)
+  })
 })
 
 // hunt 24.11.2026, access-control F1 (owner pick «ask on the phone»): the alarm waits for the EL

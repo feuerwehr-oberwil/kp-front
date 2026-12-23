@@ -172,8 +172,9 @@ function LinkBoot({ token }: { token: string }) {
         if (!alive || picking.current) return
         if (r.ok) setState({ phase: 'ok' })
         else if (r.reason === 'closed' || r.reason === 'awaiting') setState(stateOf(r))
-        // the alarm went away (archived), the link expired or was switched off: say so, stop asking
-        else if (awaiting && r.reason !== 'offline' && r.reason !== 'error') setState(stateOf(r))
+        // the link was revoked, expired or switched off: no reopen brings it back, so say so and stop
+        // asking. While waiting that also goes for an alarm that went away (archived)
+        else if (r.reason === 'invalid' || r.reason === 'disabled' || (awaiting && r.reason === 'notReady')) setState(stateOf(r))
       })
       inFlight.current = asked
     }
