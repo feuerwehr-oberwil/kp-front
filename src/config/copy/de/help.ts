@@ -140,7 +140,7 @@ export const helpCopy = {
             'Unter **Einstellungen › Dieses Gerät** siehst du, ob die Mitteilungen eingerichtet sind. Sende einen **Testalarm** und prüfe, ob die Mitteilung auf diesem Gerät erscheint.',
             '«Neuer Einsatz» geht an **Bearbeiter**. Die Zeile **Konto** zeigt Einschränkungen für **Einsatzleiter** und **Betrachter**.',
             '**Atemschutz**-Alarme (überfällig, Alarmdruck, Notfall) klingen auf jedem Gerät, das den Einsatz offen hat, mit jedem Konto.',
-            '**Mitteilungen ausschalten** stoppt Push auf diesem Gerät. Alarme in der offenen App bleiben aktiv.',
+            '**Mitteilungen ausschalten** stoppt sie auf diesem Gerät. Alarme in der offenen App bleiben aktiv.',
           ] },
         ],
       },

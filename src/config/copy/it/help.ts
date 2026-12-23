@@ -119,7 +119,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Verificare le notifiche in **Impostazioni › Questo dispositivo**. Inviare un **Allarme di prova** e verificarne la ricezione su questo dispositivo.',
             'Gli **Editori** ricevono «Neuer Einsatz». La riga **Account** indica le limitazioni per i **Capi intervento** e gli **Osservatori**.',
             'Gli allarmi di **autoprotezione** (in ritardo, pressione d’allarme, emergenza) suonano su ogni dispositivo che ha l’intervento aperto, con qualsiasi account.',
-            '**Disattiva notifiche** interrompe le notifiche push su questo dispositivo. Gli allarmi restano attivi nell’app aperta.',
+            '**Disattiva notifiche** le interrompe su questo dispositivo. Gli allarmi restano attivi nell’app aperta.',
           ] },
         ],
       },

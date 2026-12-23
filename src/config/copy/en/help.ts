@@ -121,7 +121,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Check **Settings › This device** for notification setup. Send a **Test alarm** and check that it appears on this device.',
             '**Editors** receive «Neuer Einsatz». The **Account** row shows restrictions for **Incident commanders** and **Viewers**.',
             '**SCBA** alarms (overdue, alarm pressure, emergency) sound on every device that has the incident open, with any account.',
-            '**Turn off notifications** stops push on this device. Alarms in the open app remain active.',
+            '**Turn off notifications** stops them on this device. Alarms in the open app remain active.',
           ] },
         ],
       },
