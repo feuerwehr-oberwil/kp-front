@@ -59,6 +59,20 @@ class TruppWatchTest {
         assertNull(ringing("1"))
     }
 
+    @Test fun `a refused session ends the alarms with one sound and a word`() {
+        TruppWatch.end(context, "Alarm beendet", "Bitte neu anmelden.")
+        assertNull("nothing was planned", shown.getNotification(73))
+        TruppWatch.apply(context, Watch(listOf(alarm("1", 6)), clock(1)))
+        TruppWatch.end(context, "Alarm beendet", "Bitte neu anmelden.")
+        assertTrue(rings().isEmpty())
+        assertNull("the clock", shown.getNotification(72))
+        assertEquals(0, shown.getNotification(73).flags and Notification.FLAG_INSISTENT)
+        TruppWatch.clear(context)
+        assertNotNull("the page's own empty picture follows", shown.getNotification(73))
+        TruppWatch.apply(context, Watch(listOf(alarm("1", 6)), null))
+        assertNull(shown.getNotification(73))
+    }
+
     @Test fun `an alarm of an older picture stays quiet`() {
         TruppWatch.apply(context, Watch(listOf(alarm("1", 6)), null))
         WatchReceiver().onReceive(context, Intent(TruppWatch.RING).putExtra(TruppWatch.TRUPP, "1").putExtra(TruppWatch.AT, now))

@@ -110,7 +110,8 @@ class TruppWatch : Plugin() {
             apply(context, watch.copy(alarms = emptyList()))
             return call.reject("Alarms are not allowed", "denied")
         }
-        apply(context, watch)
+        val lost = call.getObject("lost")
+        if (lost != null) end(context, lost.optString("title"), lost.optString("text")) else apply(context, watch)
         call.resolve()
     }
 
@@ -128,6 +129,7 @@ class TruppWatch : Plugin() {
         const val CLOCK = "ueberwachung-uhr"
         private const val ALARM_ID = 71
         private const val CLOCK_ID = 72
+        private const val LOST_ID = 73
         /** a clock nobody renewed for this long says nothing any more */
         private const val CLOCK_MS = 8 * 3600_000L
 
@@ -145,6 +147,27 @@ class TruppWatch : Plugin() {
         }
 
         fun clear(context: Context) = apply(context, Watch.NOTHING)
+
+        /** The alarms end without anybody asking for it (the station ended the session): one sound at the
+         *  alarm volume, if there was an alarm to lose. */
+        @SuppressLint("MissingPermission") fun end(context: Context, title: String, text: String) {
+            val had = kept(context).alarms.isNotEmpty()
+            apply(context, Watch.NOTHING)
+            if (!had || !mayShow(context)) return
+            channels(context)
+            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FIXED)
+            NotificationManagerCompat.from(context).notify(LOST_ID, alarmNote(context, title, text).setContentIntent(open)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text)).build())
+        }
+
+        /** Loud also on silent, readable on the lock screen. */
+        private fun alarmNote(context: Context, title: String, text: String) = NotificationCompat.Builder(context, ALARM)
+            .setSmallIcon(R.drawable.ic_stat_kp).setColor(ContextCompat.getColor(context, R.color.kp_red))
+            .setContentTitle(title).setContentText(text)
+            .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setSound(sound(context), android.media.AudioManager.STREAM_ALARM).setVibrate(BUZZ)
+            .setAutoCancel(true)
         /** After a restart of the phone or a changed permission: set again what the page last said. */
         fun restore(context: Context) = apply(context, kept(context), restarted = true)
 
@@ -157,6 +180,7 @@ class TruppWatch : Plugin() {
             val shown = NotificationManagerCompat.from(context)
             before.alarms.forEach { alarms.cancel(ringIntent(context, it)) }
             plan.quiet.forEach { shown.cancel(it, ALARM_ID) }
+            if (now.alarms.isNotEmpty()) shown.cancel(LOST_ID)
             prefs(context).edit().putString("watch", json(now)).putString("rung", JSONObject(rang.filterKeys { it !in plan.quiet }).toString()).commit()
             // «Wecker»: rings on time also in the phone's deep sleep
             if (mayRing(context)) plan.set.forEach {
@@ -185,14 +209,9 @@ class TruppWatch : Plugin() {
             channels(context)
             prefs(context).edit().putString("rung", JSONObject(rung(context) + (alarm.trupp to alarm.at)).toString()).commit()
             val open = open(context, alarm.trupp)
-            val note = NotificationCompat.Builder(context, ALARM)
-                .setSmallIcon(R.drawable.ic_stat_kp).setColor(ContextCompat.getColor(context, R.color.kp_red))
-                .setContentTitle(alarm.title).setContentText(context.getString(R.string.watch_overdue))
-                .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setSound(sound(context), android.media.AudioManager.STREAM_ALARM).setVibrate(BUZZ)
+            val note = alarmNote(context, alarm.title, context.getString(R.string.watch_overdue))
                 .setWhen(alarm.at).setShowWhen(true).setUsesChronometer(true)
-                .setContentIntent(open).setAutoCancel(true)
+                .setContentIntent(open)
                 .addAction(0, context.getString(R.string.watch_open), open)
                 .addAction(0, context.getString(R.string.watch_quiet), broadcast(context, QUIET, alarm))
                 .build()
