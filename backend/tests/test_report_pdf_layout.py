@@ -11,9 +11,11 @@ import itertools
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
+import pytest
 from PIL import Image
 
 from app.report import ReportPayload, compose_report_pdf
+from app.report.schema import ReportMetaIn
 
 
 def test_no_blank_page_between_kroki_and_beilagen():
@@ -301,6 +303,96 @@ def test_a_kontaktperson_too_long_even_for_two_lines_ends_in_an_ellipsis():
     lines.sort(key=lambda p: -p[0])
     assert not lines[0][1].endswith("…"), "the FIRST line must be full, not truncated"
     assert lines[1][1].endswith("…"), "the value was clipped without saying so"
+
+
+def _alarm_pdf(message: str | None) -> bytes:
+    payload = {
+        "incident": {"title": "Zimmerbrand", "id": "i"},
+        "generatedAt": "22.12.2026 09:00",
+        "proof": {"statusLabel": "intakt", "count": 1, "head": "0"},
+        "meta": {"alarmText": "Ausrückeordnung: 1. TLF", "alarmMessage": message, "summary": "Küche gelöscht"},
+    }
+    return compose_report_pdf(ReportPayload.model_validate(payload), {})
+
+
+def _alarm_lines(pdf: bytes, words: str) -> list[tuple[float, float, float, str]]:
+    """(left, bottom, right, text) of each printed line that has one of ``words``, top to bottom"""
+    tp = pdfium.PdfDocument(pdf)[0].get_textpage()
+    rects = [tp.get_rect(i) for i in range(tp.count_rects())]
+    out = [(r[0], r[1], r[2], tp.get_text_bounded(*r).strip()) for r in rects]
+    return sorted((o for o in out if any(w in o[3] for w in words.split())), key=lambda o: -o[1])
+
+
+def test_the_alarmmeldung_is_the_last_line_of_the_details_box():
+    """The ELZ's message prints under «Rückmeldung ELZ». Without one there is no row – nobody writes
+    it by hand – and the box is what it was; the rest of the dispatch text never reaches the paper."""
+    pdf = _alarm_pdf("Rauch im 2. OG")
+    rows = _details_rows(pdf)
+    order = sorted(rows, key=lambda k: -rows[k][1])
+    assert order[order.index("Rückmeldung ELZ") + 1] == "Alarmmeldung"
+    assert _alarm_lines(pdf, "Kurzbericht")[0][1] < rows["Alarmmeldung"][1]
+    assert "Rauch im 2. OG" in _text(pdf) and "Ausrückeordnung" not in _text(pdf)
+    for nothing in (None, "", " \n "):
+        without = _details_rows(_alarm_pdf(nothing))
+        assert "Alarmmeldung" not in without
+        assert without["Rückmeldung ELZ"] == rows["Rückmeldung ELZ"]
+
+
+def test_a_long_alarmmeldung_wraps_inside_the_box():
+    """Its own line breaks are kept, nothing is lost, and the Kurzbericht moves down by the lines."""
+    message = "Person vermisst\n\n" + "Rauch dringt aus dem Dachstock und dem Treppenhaus " * 8 + "Ende"
+    pdf = _alarm_pdf(message)
+    lines = _alarm_lines(pdf, "vermisst Rauch Treppenhaus Ende")
+    assert lines[0][3] == "Person vermisst" and len(lines) > 4
+    assert " ".join(ln[3] for ln in lines).split() == message.split()
+    assert max(ln[0] for ln in lines) - min(ln[0] for ln in lines) < 1.5  # one column
+    width = pdfium.PdfDocument(pdf)[0].get_width()
+    assert max(ln[2] for ln in lines) < width - (min(_details_rows(pdf).values())[0])  # the box's own inner margin
+    summary = _alarm_lines(pdf, "Kurzbericht")[0]
+    assert summary[1] < lines[-1][1] - 15
+
+
+def test_an_endless_alarmmeldung_stops_with_an_ellipsis_on_page_one():
+    """The field takes 10'000 characters; the box cannot split over two pages."""
+    pdf = _alarm_pdf("Wort " * 2000)
+    lines = _alarm_lines(pdf, "Wort")
+    assert len(lines) == 12
+    assert lines[-1][3].endswith("…") and not any("…" in ln[3] for ln in lines[:-1])
+    assert "Kurzbericht" in _text(pdf)
+
+
+@pytest.mark.parametrize("nl", ["\n", "\r\n", "\r"], ids=["LF", "CRLF", "CR"])
+def test_the_alarmmeldung_breaks_where_the_parser_breaks(nl):
+    """The same rule as src/lib/alarmText: LF, CRLF and a bare CR end a line, nothing else does."""
+    lines = _alarm_lines(_alarm_pdf(f"Rauch oben{nl}{nl}Person\x0bvermisst\u2028dort"), "Rauch Person")
+    assert [ln[3] for ln in lines] == ["Rauch oben", "Person vermisst dort"]
+
+
+def test_the_twelfth_line_says_that_more_lines_follow():
+    """Twelve short lines fit, a thirteenth is not run into the twelfth without a word."""
+    message = "\n".join(f"Zeile {i}" for i in range(1, 13))
+    assert [ln[3] for ln in _alarm_lines(_alarm_pdf(message), "Zeile")] == message.split("\n")
+    more = _alarm_lines(_alarm_pdf(message + "\nZeile 13"), "Zeile")
+    assert [ln[3] for ln in more][-2:] == ["Zeile 11", "Zeile 12…"] and len(more) == 12
+
+
+def test_an_overlong_alarmmeldung_is_cut_and_never_refused():
+    """A text over the limit prints up to the limit with «…»; it blocks neither print nor signature."""
+    for text in ("i" * 50_000, "a\n" * 50_000):
+        kept = ReportMetaIn.model_validate({"alarmMessage": text}).alarmMessage
+        assert kept is not None and len(kept) <= 2000 and kept.endswith("…")
+    pdf = _alarm_pdf("i" * 50_000)
+    lines = _alarm_lines(pdf, "iii …")
+    assert 1 < len(lines) <= 12 and lines[-1][3].endswith("…")
+    assert _text(pdf).count("…") == 1 and "Kurzbericht" in _text(pdf)
+    assert ReportMetaIn.model_validate({"alarmMessage": "i" * 2000}).alarmMessage == "i" * 2000
+
+
+def test_a_payload_without_an_alarmmeldung_keeps_its_archive_fingerprint():
+    """The Einsatz-Ablage fingerprints the payload's JSON (incident_archive · report_content_sha): a
+    Rapport without an alarm text, printed again, is the version it was before the field existed."""
+    assert '"alarmMessage"' not in ReportMetaIn.model_validate({"summary": "Küche"}).model_dump_json()
+    assert '"alarmMessage":"Rauch"' in ReportMetaIn.model_validate({"alarmMessage": "Rauch"}).model_dump_json()
 
 
 def test_the_atemschutz_sheet_numbers_its_adf_the_way_the_form_does():
