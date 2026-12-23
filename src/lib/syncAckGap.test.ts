@@ -250,13 +250,13 @@ describe('JournalStore – killed between «Gespeichert» and the acknowledgemen
     } finally { restarted.dispose() }
   })
 
-  it('a dead-lettered row has no gap: the status says pending until its write lands; the restart dead-letters it again', async () => {
+  it('a dead-lettered row has no gap: the status says error at once, never synced; the restart dead-letters it again', async () => {
     journalServer()
     apiPost.mockRejectedValue(new ApiError(422, 'refused'))
     const { statusInGap, pendingInGap, rejectedInGap, lost, cache } = await ackThenDie((s) => s.append(row('bad')))
     expect([pendingInGap, rejectedInGap]).toEqual([0, 1])
     expect(lost?.dead?.map((r) => r.id)).toEqual(['bad'])
-    expect(statusInGap).toBe('pending')
+    expect(statusInGap).toBe('error')
     expect(cache?.outbox.map((r) => r.id)).toEqual(['bad'])
     apiPost.mockClear()
     const restarted = new JournalStore(INC, false)

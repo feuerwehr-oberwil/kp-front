@@ -712,8 +712,10 @@ export class JournalStore {
     if (this.readFailed) return 'storage'
     if (!this.pendingCount && !this.rejectedCount) return 'synced'
     if (!this.cacheDurable) return 'storage'
-    if (this.persisting) return 'pending'
+    // before `persisting`: a refused row stays refused while another one is being written, and
+    // «Erneut versuchen» must not leave the screen under the finger for those few milliseconds
     if (this.rejectedCount) return 'error'
+    if (this.persisting) return 'pending'
     return this.deliveryFailure ?? 'pending'
   }
 
