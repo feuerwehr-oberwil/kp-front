@@ -6,7 +6,7 @@ import { gebaeudeDoc } from '../../data/demoIncident'
 import { newId } from '../ids'
 import { serverNowIso } from '../serverClock'
 import { truppAwaitsEntry, truppLogName } from '../atemschutz'
-import { resolveMarkerJoin } from '../placedTrupps'
+import { chipSheet, resolveMarkerJoin } from '../placedTrupps'
 import { floorLabel } from '../whiteboard'
 import { truppLabel, type TruppActionCore, type TruppActionDeps } from './core'
 import type { TruppColorActions } from './colors'
@@ -47,7 +47,7 @@ export function truppPlacementActions(deps: PlacementDeps) {
   const dropPlacements = (tr: Trupp) => {
     if (tr.annoId && tr.planId) {
       const { annoId, planId } = tr
-      setBoard((b) => ({ ...b, [planId]: (b[planId] ?? []).filter((a) => a.id !== annoId) }))
+      setBoard((b) => { const on = chipSheet(b, planId, annoId); return { ...b, [on]: (b[on] ?? []).filter((a) => a.id !== annoId) } })
     }
     if (tr.entityId) {
       const { entityId } = tr
@@ -60,7 +60,7 @@ export function truppPlacementActions(deps: PlacementDeps) {
   const syncPlacementLabel = (tr: Trupp, name: string) => {
     if (tr.annoId && tr.planId) {
       const { annoId, planId } = tr
-      setBoard((b) => ({ ...b, [planId]: (b[planId] ?? []).map((a) => (a.id === annoId ? { ...a, text: truppLabel(name) } : a)) }))
+      setBoard((b) => { const on = chipSheet(b, planId, annoId); return { ...b, [on]: (b[on] ?? []).map((a) => (a.id === annoId ? { ...a, text: truppLabel(name) } : a)) } })
     }
     if (tr.entityId) {
       const { entityId } = tr
@@ -265,10 +265,11 @@ export function truppPlacementActions(deps: PlacementDeps) {
     if (!tr) return
     if (tr.entityId) { setPanel(null); focusMapEntity(tr.entityId); return }
     if (!tr.annoId || !tr.planId) return
-    setMode('plans'); setActivePlanId(tr.planId); setPanel(null)
+    const sheet = chipSheet(board, tr.planId, tr.annoId)
+    setMode('plans'); setActivePlanId(sheet); setPanel(null)
     // Centre on the Trupp's actual chip, not the plan centre — look up its anchor + floor from
     // the board (was hard-coded 0.5,0.5,0, so it only opened the plan at the current position).
-    const anno = (board[tr.planId] ?? []).find((a) => a.id === tr.annoId)
+    const anno = (board[sheet] ?? []).find((a) => a.id === tr.annoId)
     setPlanFocus({ x: anno?.x ?? 0.5, y: anno?.y ?? 0.5, floor: anno?.floor ?? 0, annoId: tr.annoId, nonce: Date.now() })
   }
 

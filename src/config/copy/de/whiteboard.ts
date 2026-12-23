@@ -405,6 +405,8 @@ export const whiteboardCopy = {
     // Stockwerke), nicht das Wort: «Kein Gebäude» las sich in einer Leiste aus Substantiven
     // schräg (entfernt 25.08.).
     railBuilding: 'Gebäude',
+    /** the sheet of a building that is not shown any more, with marks on it: «Modul 1 · anderes Gebäude» */
+    otherBuildingPlan: '{plan} · anderes Gebäude',
     otherObject: 'Anderes Objekt',
     // The object decides which plans are loaded – that is why it sits on the plan surface, above
     // the plans it determines. The label names the thing first («Objekt»), then the name: what

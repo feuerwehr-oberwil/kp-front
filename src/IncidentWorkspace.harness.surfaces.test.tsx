@@ -343,6 +343,10 @@ it('a corrected Einsatzort whose building lacks the open module opens the first 
   const m = meta(), sync = new WorkspaceSync(m.id)
   const view = render(workspaceTree(m, { sync }).tree)
   await settle()
+  // a mark on the castle's Modul 1 …
+  await openPlan('modul1')
+  act(() => rec.boardDoc!.commit([{ id: 'n1', kind: 'text', x: 0.5, y: 0.5, text: 'Hydrant' }]))
+  expect(boardIds()).toEqual(['n1'])
   await openPlan('modul2-3')
   // the server cannot be reached: the building is not known, so the module may still come
   near = null
@@ -352,6 +356,9 @@ it('a corrected Einsatzort whose building lacks the open module opens the first 
   near = building('school', ['modul1', 'modul6'])
   view.rerender(workspaceTree({ ...m, address: 'Schulweg 2' }, { sync }).tree)
   await waitFor(() => expect(lastBoard()?.activeId).toBe('modul1'))
+  // … is not on the school's, and its sheet is still there for the lists and the Rapport
+  expect(boardIds()).toEqual([])
+  expect((lastBoard()?.plans as { id: string; code: string }[]).find((p) => p.id === 'object:castle:plan:modul1')?.code).toBe('Modul 1 · anderes Gebäude')
 })
 
 describe('(d) the render budget', () => {

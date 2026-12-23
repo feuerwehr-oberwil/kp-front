@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { railPlanTiles, buildPlanInfo, extraModuleDoc, objectPlanGeorefKey, objectNearbyOnly, BUILDING_PICK_ID } from './useObjectPlans'
+import { railPlanTiles, buildPlanInfo, extraModuleDoc, objectNearbyOnly, otherBuildingDoc, BUILDING_PICK_ID } from './useObjectPlans'
+import { objectPlanGeorefKey } from './sheetHome'
+import { moduleNumbers } from './navRail'
 import { planGlyph } from './navRail'
 import { appConfig } from '../config/appConfig'
 import type { PlanDocument } from '../types'
@@ -180,4 +182,15 @@ describe('objectNearbyOnly', () => {
     expect(objectNearbyOnly({ address_match: null, distance_m: 80 }, 25)).toBeNull()
     expect(objectNearbyOnly({ address_match: false, distance_m: null }, 25)).toBeNull()
   })
+})
+
+// 23.12.2026: a building that is not shown any more keeps the sheets somebody marked – for the
+// lists and the Rapport, never as a second «Modul 1» in the rail or behind the key 1
+it('another building’s marked sheet is a document of its own, outside the rail and the number keys', () => {
+  const id = objectPlanGeorefKey('castle', 'modul1')
+  const doc = otherBuildingDoc(id, [{ id, objectId: 'castle', planId: 'modul1', datasetId: 'c1', planVersion: 3, page: 0, title: 'Schloss – modul1', source: 'none', georef: { pairs: [] }, aspect: 0.7 }], 'i1')
+  expect(doc).toMatchObject({ id, code: 'Modul 1 · anderes Gebäude', title: 'Schloss – modul1', georefAspect: 0.7, georefKey: `incident:i1:${id}` })
+  expect(doc.imageUrl).toContain('c1')
+  expect(railPlanTiles([doc], 'modul1')).toEqual([])
+  expect(moduleNumbers(doc)).toEqual([])
 })

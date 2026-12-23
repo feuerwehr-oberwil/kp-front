@@ -126,6 +126,7 @@ export function PlansSurface({
   // the captions the Karte's label pass hid – its twins here hide the same ones (lib/mapCaptions)
   const mapSuppressedCaptions = useMapSuppressedCaptions()
   const { activeLinkedPlan, floorPack, sheetFloors, planLive, planPhotos } = georefFits
+  const otherStackName = activePlanId === gebaeudeDoc.id ? georefFits.otherStackName : null
   const { moveLiveOnSheet } = mapActions
   const { board, setBoard } = store
   const zielPick = useZielPick() === 'picking'
@@ -160,8 +161,9 @@ export function PlansSurface({
           activeId={activePlanId}
           // which object's plans these are — named on the Plan surface itself (it decides what
           // the rail lists). A link session is bound to one object, so it gets no switch.
-          objectName={activeObjectName}
-          objectAddress={activeObjectAddress}
+          // A Gebäude that stayed from another building names that one.
+          objectName={otherStackName ?? activeObjectName}
+          objectAddress={otherStackName ? null : activeObjectAddress}
           buildingInfo={buildingInfo}
           readingsChip={readingsChip}
           // only the AUTO-surfaced object can be «merely nearby»; a manual pick is the operator's
@@ -194,7 +196,7 @@ export function PlansSurface({
           annos={(replayActive ? replayBoard : board)?.[activePlanId] ?? []}
           /* ⚠️ Not during replay: a ghost trail is today's record of a removal, and the replayed
              sheet is what was on the screen at the recorded moment (lib/replay stays VIEW-based). */
-          ghostTrails={replayActive ? [] : planGhostTrails(trails, activePlanId)}
+          ghostTrails={replayActive ? [] : planGhostTrails(trails, activePlanId, objectPlans.shownBuilding)}
           // a scrub moves chips on and off storeys: never a reason to unfold one (Whiteboard · F4)
           replay={replayActive}
           onGhostTrail={tacticalLocked ? undefined : (id) => void deleteGhostTrail(id)}

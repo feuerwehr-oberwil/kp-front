@@ -9,6 +9,7 @@
 // while the Plan is closed becomes this device's page (lib/tafelPages · setTafelPage).
 
 import { useRef, useState, type RefObject } from 'react'
+import { useLatest } from '../lib/useLatest'
 import { planStackTouches, type BoardHistory } from '../components/useBoardDoc'
 import type { BoardViews } from '../components/useBoardView'
 import { planMeasureMemory } from '../components/planMeasureMemory'
@@ -18,6 +19,7 @@ import { createPlanStepLink, type PlanStepLink } from '../lib/planStepLink'
 import { setTafelPage, TAFEL_ID } from '../lib/tafelPages'
 import { isPhotoSheet, photoPageBack, photoSheetId } from '../lib/tafelPhoto'
 import type { UndoTimeline } from '../lib/undoTimeline'
+import { isModuleSheet, type ShownBuilding } from '../lib/sheetHome'
 import type { SetBoard } from '../lib/useObjectStore'
 import type { BoardDoc, TimelineEvent } from '../types'
 import type { ToolCmd } from '../lib/hotkeys'
@@ -41,6 +43,8 @@ export interface PlanStacksDeps {
   /** A compound act is open (IncidentWorkspace · openCompound): its ONE store step takes this
    *  plan step, laid now with `label` if none stands yet. `true` = taken, lay no plan step. */
   takeIntoStore?: (label: string) => boolean
+  /** the building shown now (lib/sheetHome): a module's snapshots are of ITS sheet */
+  shownBuilding: ShownBuilding
   /** this Einsatz: a photo page a step brings back while the Plan is closed is put on screen
    *  for it (the open Plan lands on such a page itself, usePlanTafelPages) */
   incidentId?: string
@@ -50,8 +54,9 @@ export interface PlanStacksDeps {
 
 export function usePlanStacks({
   undoHist, histStep, beginSheetStep, endSheetStep, setBoard, boardRef, activePlanIdRef, planLabelRef,
-  planStepLabelRef, stepLabelRef, planStepLinkRef, takeIntoStore, incidentId, setActivePlanId,
+  planStepLabelRef, stepLabelRef, planStepLinkRef, takeIntoStore, shownBuilding, incidentId, setActivePlanId,
 }: PlanStacksDeps) {
+  const shownRef = useLatest(shownBuilding)
   // the Plan keeps its own per-document history (inside Whiteboard); it reports its
   // step fns up here so the GLOBAL TopBar undo/redo drives whichever
   // surface is showing — one control, both surfaces, no rail-level duplication.
@@ -138,6 +143,11 @@ export function usePlanStacks({
     // not own (lib/useObjectStore · setBoard): one gesture is one step on whichever stack owns
     // what it touched, and this is the signal that keeps it to one.
     beginSheetStep()
+    // ⚠️ A step on a module is a snapshot of the sheet of the building shown THEN. With another one
+    // shown (a corrected address) it is «lost»: restored, it would put the old building's marks on
+    // the new one's sheet and take that one's away. A pick by hand comes back first on ↶ anyway.
+    const drawnAt = shownRef.current
+    const stands = () => !isModuleSheet(planId) || shownRef.current === drawnAt
     const drop = undoHist.push({
       domain: 'plan',
       scope: planId,
@@ -148,8 +158,8 @@ export function usePlanStacks({
       // together (useBoardDoc · planStackTouches / keepPlanSteps). `step` is the snapshot's own id.
       step,
       touches: () => planStackTouches(planId, planHistoryRef.current[planId], boardRef.current[planId]),
-      undo: () => histStep(planStepAt(planId, 'undo', step), 'undo', label, ''),
-      redo: () => histStep(planStepAt(planId, 'redo', step), 'redo', label, ''),
+      undo: () => histStep(stands() && planStepAt(planId, 'undo', step), 'undo', label, ''),
+      redo: () => histStep(stands() && planStepAt(planId, 'redo', step), 'redo', label, ''),
     })
     // if the fold that follows reaches an object this sheet does not own, the STORE takes the
     // step and this entry (and its snapshot) is withdrawn — one gesture, one ↶ (lib/planStepLink)

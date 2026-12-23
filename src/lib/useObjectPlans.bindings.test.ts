@@ -165,6 +165,16 @@ describe('the page count of a floor pack', () => {
     hook.unmount()
   })
 
+  it('is never Modul 1’s: that is the overview, whatever its PDF is tagged with', async () => {
+    metadata.mockResolvedValue({ alignments: [approval], floors, page_count: 1 })
+    near.mockResolvedValue({ objects: [{ ...object, plans: ['modul1', 'modul6'].map((module) => ({ ...object.plans[0], id: `plan:house:${module}`, module, title: module })) }], fresh: true })
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds: new Set() }))
+    await waitFor(() => expect(hook.result.current.effectiveBindings).toHaveLength(2))
+    await act(async () => {}) // …nor asked for again once it is bound without
+    expect(hook.result.current.effectiveBindings.filter((b) => b.floors).map((b) => b.planId)).toEqual(['modul6'])
+    hook.unmount()
+  })
+
   it('stays away from a sheet that was bound before the station published its floors', async () => {
     metadata.mockResolvedValue({ alignments: [approval], floors, page_count: 1 })
     const bindings = [inheritPlanBinding({

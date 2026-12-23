@@ -19,6 +19,7 @@ import { planPreviewUrl, regionInkBox } from './pdfRaster'
 import { stackGroundFit } from './stackFit'
 import { floorPackOf, joinedDrawings, packBuildingDoc, PACK_TRIM_MS, sheetFloorsOf, trimmedPackFrame } from './floorPackBinding'
 import { stackPackBinding } from './buildingPackBinding'
+import { isOtherBuildingSheet, type ShownBuilding } from './sheetHome'
 import { tileAspectOf } from './whiteboard'
 import { fillTemplate } from './format'
 
@@ -26,9 +27,11 @@ interface Args {
   planDocs: PlanDocument[]
   planScale: PlanScales
   building: BuildingDoc | null
-  setBuilding: (next: BuildingDoc) => void
+  setBuilding: (next: BuildingDoc | null) => void
   planBindings: IncidentPlanBinding[]
   activeObjectId: string | null | undefined
+  /** …and whether there is one at all (lib/sheetHome · ShownBuilding) */
+  shownBuilding: ShownBuilding
   /** the store's sheets (a floor pack seeds only while the Gebäude is still empty) */
   board: Record<string, BoardAnno[]>
   objects: ObjectStore['objects']
@@ -85,7 +88,7 @@ function previewSource(imageUrl: string | undefined): string | undefined {
 }
 
 export function useGeorefFits({
-  planDocs, planScale, building, setBuilding, planBindings, activeObjectId, board, objects, rebake,
+  planDocs, planScale, building, setBuilding, planBindings, activeObjectId, shownBuilding, board, objects, rebake,
   planFitsRef, fitsVersion, setFitsVersion, stepLabelRef, histSide, readOnly, canWriteBlob, tacticalLocked, replayActive,
   twinLayers, twinLayerOpacity, activePlanId, liveVehicles, livePeople, isVisible, mapEntities,
 }: Args) {
@@ -103,7 +106,7 @@ export function useGeorefFits({
   // Every plan of this object that carries a usable fit, solved once per plan/pairs change. The
   // aspect each fit is taken at is recovered from the plan's calibration — see georefTwins ·
   // planAspect for why that is the right source and what happens when there is none.
-  const linkedPlans = useMemo(
+  const allLinkedPlans = useMemo(
     // …plus whether the station APPROVED each fit, which is what lets an approved automatic
     // alignment's Ebenen row read «Verknüpft» instead of «ungemessen» (18.09.2026)
     () => georefPlans(
@@ -112,13 +115,15 @@ export function useGeorefFits({
     ),
     [planDocs, planScale, stationScales, planBindings],
   )
+  // …and the ones the Karte offers (its Ebenen rows, the sheets laid under it): the shown building's
+  const linkedPlans = useMemo(() => allLinkedPlans.filter((p) => !isOtherBuildingSheet(p.id)), [allLinkedPlans])
   // …the same fits, keyed for the unified-object bake (the store's writers read this through
   // `getFits` — see the note there). aspect = widthM / scaleMPerU inverts planGroundWidthM.
   // ⚠️ And whenever a fit REALLY changes, every baked map body is re-derived: a corrected
   // georeference MOVES every symbol standing on that sheet, and correcting itself is the entire
   // point of correcting a fit.
   //
-  // ⚠️ «Really» is what `fitSignature` measures, and it has to: `linkedPlans` is rebuilt by any
+  // ⚠️ «Really» is what `fitSignature` measures, and it has to: `allLinkedPlans` is rebuilt by any
   // render that touches planDocs or the station scales — including the one every hydrate causes —
   // and re-baking on identity would mark the store dirty after a merge that changed nothing. Two
   // devices with the same Einsatz open then push each other in a loop, wiping both undo stacks on
@@ -154,6 +159,18 @@ export function useGeorefFits({
   // tile. It comes from the BUILDING, not from a station reference – so it stays out of the
   // reference bookkeeping below (signature, Verlauf rows) and re-bakes silently on its own effect.
   const packBinding = useMemo(() => stackPackBinding(building, planBindings, activeObjectId), [building, planBindings, activeObjectId])
+  // …and an UNTOUCHED stack follows the shown building (owner, 23.12.2026): it came up by itself
+  // from the plans of the building that was near, so after a corrected address it would go on
+  // showing the wrong house. The next effect brings up the new building's, if its plans have
+  // storeys. One with a mark on it stays, marks and all. ⚠️ Once per building this
+  // device shows: two devices that show different ones would otherwise swap the stack for ever.
+  const followed = useRef<ShownBuilding>(undefined)
+  const stackMarked = objects.some((o) => o.sheet?.planId === gebaeudeDoc.id)
+  useEffect(() => {
+    if (shownBuilding === undefined || followed.current === shownBuilding || !canWriteBlob) return
+    followed.current = shownBuilding
+    if (building?.pack && packBinding && packBinding.objectId !== shownBuilding && !stackMarked) setBuilding(null)
+  }, [shownBuilding, building, packBinding, stackMarked, canWriteBlob, setBuilding])
   const floorPack = useMemo(() => floorPackOf(packBinding ? [packBinding] : [], packBinding?.objectId), [packBinding])
   useEffect(() => {
     if (building?.pack && !building.pack.bindingId && packBinding && canWriteBlob) {
@@ -195,10 +212,10 @@ export function useGeorefFits({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [building, floorPack, packBinding, canWriteBlob, board.gebaeude?.length])
   const fitsMap = useMemo(() => {
-    const m = new Map<string, PlanFit>(linkedPlans.map((p) => [p.id, { fit: p.fit, aspect: p.widthM / p.fit.scaleMPerU, ...(p.drawings ? { drawings: p.drawings } : {}) }]))
+    const m = new Map<string, PlanFit>(allLinkedPlans.map((p) => [p.id, { fit: p.fit, aspect: p.widthM / p.fit.scaleMPerU, ...(p.drawings ? { drawings: p.drawings } : {}) }]))
     if (stackFit && building) m.set(gebaeudeDoc.id, { fit: stackFit, aspect: 1 / tileAspectOf(building), stack: { floors: building.floors } }) // aspect = width / height, like every sheet's
     return m
-  }, [linkedPlans, stackFit, building])
+  }, [allLinkedPlans, stackFit, building])
   const stackSig = stackFit && building ? `${fitSignature({ id: gebaeudeDoc.id, fit: stackFit, widthM: 0 } as Parameters<typeof fitSignature>[0])}|${building.floors.join(',')}` : ''
   useEffect(() => {
     planFitsRef.current = fitsMap
@@ -217,7 +234,7 @@ export function useGeorefFits({
     // same, and a flag left standing there would have made the operator's NEXT real correction
     // read as a rollback (lib/stationPlanScale · takeRolledBackStationWrite).
     const rolledBack = takeRolledBackStationWrite()
-    const sig = linkedPlans.map(fitSignature).join('|')
+    const sig = allLinkedPlans.map(fitSignature).join('|')
     if (sig !== shownFits.current) { shownFits.current = sig; setFitsVersion((v) => v + 1) }
     if (sig === bakedFits.current) return
     // A viewer derives nothing INTO the record. The baked signature stays unrecorded with it, so
@@ -248,7 +265,7 @@ export function useGeorefFits({
     // arrive one by one, and read as one signature over the rail every arrival was «Referenz
     // angepasst». A sheet this session never baked is a seed; only a known sheet whose fit
     // changed is a change, and only ITS objects are counted (georefTwins · fitChange).
-    const change = fitChange(sheetFits(planDocs, linkedPlans, georefForPlan), seeding ? null : knownSheets.current, rolledBack)
+    const change = fitChange(sheetFits(planDocs, allLinkedPlans, georefForPlan), seeding ? null : knownSheets.current, rolledBack)
     const { cause } = change
     bakedFits.current = sig
     knownSheets.current = change.known
@@ -282,7 +299,7 @@ export function useGeorefFits({
     if (row) histSide.current.log('map', row, 'layer')
 
     // …and the other half of a fit change: a reference that is GONE (see `referencedSheets`).
-    const { dropped, referenced } = referenceDelta(planDocs, linkedPlans.map((p) => p.id), referencedSheets.current)
+    const { dropped, referenced } = referenceDelta(planDocs, allLinkedPlans.map((p) => p.id), referencedSheets.current)
     referencedSheets.current = referenced
     if (!seeding && dropped.size) {
       // Nothing moved, so the row counts what STAYS: the objects drawn on that sheet keep the
@@ -292,7 +309,7 @@ export function useGeorefFits({
       histSide.current.log('map', kept ? fillTemplate(C_LOG.referenceDroppedKept, { n: kept }) : C_LOG.referenceDropped, 'layer')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [linkedPlans, readOnly, tacticalLocked])
+  }, [allLinkedPlans, readOnly, tacticalLocked])
   // ⚠️ …and the one fit change the effect above CANNOT journal: a sheet with no fit linked BY
   // HAND. To it that is a key arriving, like a plan that finished loading, and it stays silent
   // for both (georefTwins · fitChange) — so the ACT reports it (lib/georefMode · the three commit
@@ -357,7 +374,7 @@ export function useGeorefFits({
   // view). Only the raw lists travel: the Whiteboard projects and clips them against its own fit,
   // which is solved at the aspect it has actually measured (lib/planProjection · liveOverlay,
   // drawn by components/PlanLiveLayer).
-  const activeLinkedPlan = linkedPlans.find((p) => p.id === activePlanId) ?? null
+  const activeLinkedPlan = allLinkedPlans.find((p) => p.id === activePlanId) ?? null
   // the open sheet's OWN floor pack, when it shows one (Modul 6 with its storeys side by side): a
   // symbol placed or moved into a storey drawing takes its storey (lib/floorPackBinding ·
   // sheetFloorsOf, withDrawingStorey) – from this sheet's pinned binding, never the Gebäude's pack
@@ -395,5 +412,10 @@ export function useGeorefFits({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [replayActive, activeLinkedPlan, liveVehicles, livePeople.people, isVisible, fitsVersion, mapEntities])
 
-  return { linkedPlans, floorPack, sheetFloors, georefPlanRasters, activeLinkedPlan, planLive, planPhotos }
+  // a marked stack stays when another building is shown – then it says whose storeys these are,
+  // where the chip under it would name the building at the new address
+  const otherStackName = shownBuilding !== undefined && packBinding && packBinding.objectId !== shownBuilding
+    ? fillTemplate(appConfig.copy.whiteboard.otherBuildingPlan, { plan: packBinding.title || gebaeudeDoc.code }) : null
+
+  return { otherStackName, linkedPlans, floorPack, sheetFloors, georefPlanRasters, activeLinkedPlan, planLive, planPhotos }
 }

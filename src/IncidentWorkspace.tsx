@@ -127,7 +127,8 @@ import { detachDrawings, resolveMapDrawings, wireFreed, withDetach } from './lib
 import { leitungOptions } from './lib/truppLines'
 import { useIncidentSync } from './lib/useIncidentSync'
 import { useTruppActions, LAGE_TARGET } from './lib/useTruppActions'
-import { useObjectPlans, isSelectOnlySurface, railPlanTiles, BUILDING_PICK_ID } from './lib/useObjectPlans'
+import { useObjectPlans, isSelectOnlySurface, otherBuildingDoc, railPlanTiles, BUILDING_PICK_ID } from './lib/useObjectPlans'
+import { isOtherBuildingSheet, seatBoard, sheetSlot, type ShownBuilding } from './lib/sheetHome'
 import { measuredPoints, type MeasuredPoint } from './lib/readingsList'
 import { ReadingsChip } from './components/ReadingsChip'
 import { PlanPicker } from './components/PlanPicker'
@@ -153,7 +154,7 @@ import { primeKeyboard } from './lib/keyboardPrime'
 import { createPortal, flushSync } from 'react-dom'
 import type { NoteSize } from './types'
 import { TruppFinder } from './components/TruppFinder'
-import { counterNames, freshTeamLabel, markerOptions, markerSite, teamNoTaken } from './lib/placedTrupps'
+import { chipSheet, counterNames, freshTeamLabel, markerOptions, markerSite, teamNoTaken } from './lib/placedTrupps'
 import { serverNow, serverNowIso } from './lib/serverClock'
 import { clockRestartRowId, clocksAfterReopen } from './lib/reopenClocks'
 import { useReopenBoundary } from './lib/useReopenBoundary'
@@ -365,7 +366,7 @@ function IncidentWorkspaceView({
   useViewportPan()
   // …and the field you are actually typing in stays above it (one listener for the whole app)
   useScrollFocusIntoView()
-  const { active: replayActive, setActive: setReplayActive, ws: replayWs, at: replayAt, onState: onReplayState, onVehicles: onReplayVehicles, exit: exitReplay, entities: replayEntities, board: replayBoard, building: replayBuilding } = useReplay()
+  const { active: replayActive, setActive: setReplayActive, ws: replayWs, at: replayAt, onState: onReplayState, onVehicles: onReplayVehicles, exit: exitReplay, entities: replayEntities, board: recordedBoard, building: replayBuilding } = useReplay()
   // Seed all state slices once from this incident's workspace (the component is keyed
   // by incident id upstream, so this runs exactly once per incident). The blob passes the
   // sanitize/version gate first — a stale or malformed cached blob must never crash the open.
@@ -407,6 +408,9 @@ function IncidentWorkspaceView({
    *  derived through those fits, and a ref is invisible to a memo — this is the one value that
    *  tells the store a corrected georeference moved every projection on that sheet. */
   const [fitsVersion, setFitsVersion] = useState(0)
+  /** the building whose plans fill the module slots – known further down (useObjectPlans), read by
+   *  the store above it: a mark stands on ITS building's Modul 1 (lib/sheetHome) */
+  const [shownBuilding, setShownBuilding] = useState<ShownBuilding>(undefined)
   /** the caption the NEXT store checkpoint carries, when its writer knows a better word than
    *  the domain's — see `onCheckpoint` below */
   const stepLabel = useRef<string | null>(null)
@@ -543,6 +547,7 @@ function IncidentWorkspaceView({
     init.objects,
     readOnly,
     {
+      shownBuilding,
       getFits,
       fitsVersion,
       defaultLayer: appConfig.defaults.operationalLayerId,
@@ -610,8 +615,8 @@ function IncidentWorkspaceView({
     },
   )
   const {
-    objects, doc, board, setDocRaw, setBoard, beginSheetStep, endSheetStep, commit, beginDrag, endDrag, dropDrag, steppedOver, gestureOpen, rebake,
-    undo: undoDoc, redo: redoDoc, rebaseObjects, replaceObjects, liveObjects, liveViews, stepKeys: storeStepKeys,
+    objects, storedObjects, doc, board, setDocRaw, setBoard, beginSheetStep, endSheetStep, commit, beginDrag, endDrag, dropDrag, steppedOver, gestureOpen, rebake,
+    undo: undoDoc, redo: redoDoc, rebaseObjects, replaceObjects, liveObjects, liveStoredObjects, liveViews, boardOf, stepKeys: storeStepKeys,
   } = store
   // ⚠️ Through refs: the entry outlives the render that pushed it, and `undoDoc` closes over that
   // render's `past`/`future`. Calling the captured one would step a stack that has moved on.
@@ -831,7 +836,7 @@ function IncidentWorkspaceView({
   // up for the top bar and the keys (workspace/usePlanStacks)
   const planStacks = usePlanStacks({
     undoHist, histStep, beginSheetStep, endSheetStep, setBoard, boardRef, activePlanIdRef, planLabelRef,
-    planStepLabelRef: planStepLabel, stepLabelRef: stepLabel, planStepLinkRef: planStepLink,
+    planStepLabelRef: planStepLabel, stepLabelRef: stepLabel, planStepLinkRef: planStepLink, shownBuilding,
     // the act's one store step, laid before the sheet's write lands
     takeIntoStore: (label) => compound.takeIntoStore(() => { stepLabel.current = label; commit((d) => d) }),
     incidentId: incidentMeta.id, setActivePlanId,
@@ -1151,6 +1156,10 @@ function IncidentWorkspaceView({
     building,
   }, undoHist)
   const { plansSettled, resolvedPlanDocs, manualObject, pickObject, resetObject, activeObjectId } = objectPlans
+  // set while rendering, not in an effect: no commit ever shows one building's marks on another's plan
+  if (shownBuilding !== objectPlans.shownBuilding) setShownBuilding(objectPlans.shownBuilding)
+  const replayBoard = useMemo(() => recordedBoard && seatBoard(recordedBoard, [...storedObjects, ...(replayWs?.objects ?? [])], shownBuilding),
+    [recordedBoard, storedObjects, replayWs, shownBuilding])
 
   // The Gebäude-Steckbrief (KP Front F5) — a chip in the Karte's and the plan's bottom-left chip
   // row (BuildingFloat): fetched with the Einsatz so it is cached for offline before anybody taps it. Only the operator's MANUAL pick is passed — without
@@ -1189,13 +1198,16 @@ function IncidentWorkspaceView({
   // as it is (as it was, during replay). Not in an Einsatz-Link session: it has no Tafel pages.
   const photoDocs = usePhotoPlanDocs((replayActive ? replayBoard : board)?.[TAFEL_ID],
     linkScoped ? undefined : resolvedPlanDocs.find((p) => p.id === TAFEL_ID)?.code)
+  // …and another building's sheets that carry marks (lib/sheetHome): by id, so an edit is no new list
+  const otherSheets = [...new Set(objects.flatMap((o) => (o.sheet && isOtherBuildingSheet(o.sheet.planId) ? [o.sheet.planId] : [])))].sort().join('|')
   const planDocs = useMemo(() => {
-    if (!effBuilding) return photoDocs.length ? [...resolvedPlanDocs, ...photoDocs] : resolvedPlanDocs
+    const others = otherSheets ? otherSheets.split('|').map((id) => otherBuildingDoc(id, planBindings, incidentMeta.id)) : []
+    if (!effBuilding) return photoDocs.length || others.length ? [...resolvedPlanDocs, ...photoDocs, ...others] : resolvedPlanDocs
     const out = [...resolvedPlanDocs]
     const osmIdx = out.findIndex((p) => p.id === BUILDING_PICK_ID)
     out.splice(osmIdx >= 0 ? osmIdx + 1 : out.length, 0, namedSurface(gebaeudeDoc))
-    return [...out, ...photoDocs]
-  }, [effBuilding, resolvedPlanDocs, photoDocs])
+    return [...out, ...photoDocs, ...others]
+  }, [effBuilding, resolvedPlanDocs, photoDocs, otherSheets, planBindings, incidentMeta.id])
   // the «Messungen» chip (components/ReadingsChip): every Messpunkt of the Einsatz, worst first,
   // tagged with where it stands – read off the store, so one point is one row (lib/readingsList)
   const readingPoints = useMemo(() => measuredPoints(objects, {
@@ -1472,7 +1484,10 @@ function IncidentWorkspaceView({
   // …except the RECORD vocabulary, which a closed Einsatz still takes: a signature after the
   // close emits its `report.` event like any other (canSignRapport).
   const emit = useCallback<typeof emitAudit>((...args) => {
-    if (running || EL_EVENT_PREFIXES.some((p) => args[0].startsWith(p))) emitAudit(...args)
+    // the record names the module: which building is shown is this device's (lib/sheetHome)
+    const [op, payload, opts] = args
+    const said = typeof payload?.planId === 'string' ? { ...payload, planId: sheetSlot(payload.planId) } : payload
+    if (running || EL_EVENT_PREFIXES.some((p) => op.startsWith(p))) emitAudit(op, said, opts)
   }, [emitAudit, running])
 
   // Weather for the incident location — polled for the badge only. The RECORD of it (the
@@ -1535,9 +1550,9 @@ function IncidentWorkspaceView({
     bootGate, olderBuild, setOlderBuild, incidentMeta, setLayers, journal, setRecent, setBuilding, setVehicleOverrides, setChecklists,
     setTrupps, setAttendance, setMittel, setShifts, setBands, setCameraViews, setTrails, setPlanScale,
     setReportMeta, setAttachments, setReportSignatures, setIncidentSettings, setPlanBindings, setPickedObjectId,
-    setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects, boardRef, getFits, rebaseObjects, replaceObjects,
+    setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects: liveStoredObjects, boardRef, boardOf, rebaseObjects, replaceObjects,
     setPlanHistory, lastReportStepRef: lastReportStep, lastCaptionStepRef: lastCaptionStep,
-    objects, recent,
+    objects: storedObjects, recent,
     activePlanId, pickedObjectId, building, vehicleOverrides, checklists, allTrupps, attendance, mittel,
     shifts, bands, cameraViews, trails, planScale, reportMeta, attachments, reportSignatures, incidentSettings, planBindings,
     intakeReviewedAt, layers,
@@ -2008,7 +2023,7 @@ function IncidentWorkspaceView({
   // ⚠️ Called HERE, where the block stood: its effects must keep their place after the store's and
   // the hydrate's. `log` is declared below and reaches it through `histSide` (assigned under it).
   const georefFits = useGeorefFits({
-    planDocs, planScale, building, setBuilding, planBindings, activeObjectId, board, objects, rebake,
+    planDocs, planScale, building, setBuilding, planBindings, activeObjectId, shownBuilding, board, objects, rebake,
     planFitsRef, fitsVersion, setFitsVersion, stepLabelRef: stepLabel, histSide, readOnly, canWriteBlob, tacticalLocked, replayActive,
     twinLayers, twinLayerOpacity, activePlanId, liveVehicles, livePeople, isVisible, mapEntities,
   })
@@ -2050,7 +2065,7 @@ function IncidentWorkspaceView({
     pushEvent({ icon, text, kind, audioUrl, entityId, subjectId: opts?.subjectId, surface: 'map' }, opts?.rowId)
   // plan events carry document + (optional) team / coordinate context for jump-back
   const logPlan = (icon: string, text: string, extra?: { kind?: TimelineEvent['kind']; annoId?: string; x?: number; y?: number; floor?: number; subjectId?: string; planId?: string }) =>
-    pushEvent({ icon, text, kind: extra?.kind ?? 'symbol', surface: 'plan', planId: extra?.planId ?? activePlanId, annoId: extra?.annoId, px: extra?.x, py: extra?.y, floor: extra?.floor, subjectId: extra?.subjectId })
+    pushEvent({ icon, text, kind: extra?.kind ?? 'symbol', surface: 'plan', planId: sheetSlot(extra?.planId ?? activePlanId), annoId: extra?.annoId, px: extra?.x, py: extra?.y, floor: extra?.floor, subjectId: extra?.subjectId })
   // Rapport signatures (15.10.2026, lib/reportSignature). Appended through the functional setter
   // and NOT through undo: a step that takes a signature away again would be the one edit the lock
   // exists to prevent. Nothing voids one by hand any more: a signature holds, open or closed, while
@@ -2476,8 +2491,9 @@ function IncidentWorkspaceView({
   const truppPositionWords = (t: Trupp): string | undefined => {
     const nf = appConfig.copy.atemschutz.notfall
     if (t.annoId && t.planId) {
-      const plan = planDocs.find((p) => p.id === t.planId)
-      const anno = (board[t.planId] ?? []).find((a) => a.id === t.annoId)
+      const sheet = chipSheet(board, t.planId, t.annoId)
+      const plan = planDocs.find((p) => p.id === sheet)
+      const anno = (board[sheet] ?? []).find((a) => a.id === t.annoId)
       const floor = t.planId === gebaeudeDoc.id && anno ? floorLabel(anno.floor ?? 0) : ''
       return [plan?.code ?? '', floor].filter(Boolean).join(' · ') || undefined
     }
@@ -2633,7 +2649,8 @@ function IncidentWorkspaceView({
     // (isSelectOnlySurface) is where a Gebäude is CHOSEN — the Gebäude itself is in `planDocs` the
     // moment it exists, and that is the one to stand on.
     // A Tafel photo page only once its picture is on the server (`placeablePhotos`).
-    ...planDocs.filter((p) => !p.viewer && !isSelectOnlySurface(p) && (!p.photo || placeablePhotos.split('\n').includes(p.id))).map((p) => ({ id: p.id, label: p.code })),
+    // …and only on the shown building's (another one's sheet is there for the marks it has)
+    ...planDocs.filter((p) => !p.viewer && !isOtherBuildingSheet(p.id) && !isSelectOnlySurface(p) && (!p.photo || placeablePhotos.split('\n').includes(p.id))).map((p) => ({ id: p.id, label: p.code })),
   ], [planDocs, placeablePhotos])
   // one placement dispatcher for the AtemschutzView picker: Lage target → map, else plan
   const placeTrupp = (id: string, targetId?: string) =>

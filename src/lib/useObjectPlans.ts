@@ -4,8 +4,10 @@ import { objectsNearIncidentResilient, getObjectResilient, referenceUrl, type In
 import { buildingWhere } from './api/building'
 import { onReachable } from './connectivity'
 import { stackPackBinding } from './buildingPackBinding'
+import { isOtherBuildingSheet, objectPlanGeorefKey, sheetSlot, type ShownBuilding } from './sheetHome'
+import { fillTemplate } from './format'
 import { getApprovedPlanAlignments } from './api/reference'
-import { addPlanBindings, fillBindingFloors, incidentGeorefKey, inheritPlanBinding, type IncidentPlanBinding } from './incidentPlanBindings'
+import { addPlanBindings, fillBindingFloors, floorsOf, incidentGeorefKey, inheritPlanBinding, type IncidentPlanBinding } from './incidentPlanBindings'
 import { georefForPlan, loadStationPlanScales, stationPlanScalesLoaded, subscribeStationPlanScales } from './stationPlanScale'
 import { appConfig } from '../config/appConfig'
 import { modulesFromConfig, moduleViewer, moduleHiddenWithGebaeude, nearbyObjectWarnM } from './deploymentConfig'
@@ -32,11 +34,6 @@ export const isSelectOnlySurface = (p: Pick<PlanDocument, 'osm'> | undefined) =>
 /** the plan id of the live OSM outline picker — one of the two faces of the Gebäude rail tile */
 export const BUILDING_PICK_ID = 'osm'
 
-/** Station-data identity for one concrete object's module sheet. Module ids are catalog slots
- *  reused by every object, so `modul2` alone is never a georeference key. Exported because the
- *  isolation rule is important enough to pin without mounting the async object hook. */
-export const objectPlanGeorefKey = (objectId: string, planId: string) => `object:${objectId}:plan:${planId}`
-
 /**
  * The RAIL's version of the plan list: the OSM outline picker and the Gebäude floor-stack are ONE
  * tile that morphs, so the rail lists one entry where the catalog holds two documents.
@@ -60,7 +57,8 @@ export const objectPlanGeorefKey = (objectId: string, planId: string) => `object
  * Tafel, reached through the Tafel's tile and its page strip.
  */
 export function railPlanTiles(all: PlanDocument[], activePlanId: string): PlanDocument[] {
-  const docs = all.some((p) => p.photo) ? all.filter((p) => !p.photo) : all
+  const elsewhere = (p: PlanDocument) => !!p.photo || isOtherBuildingSheet(p.id)
+  const docs = all.some(elsewhere) ? all.filter((p) => !elsewhere(p)) : all
   const pick = docs.find((p) => p.id === BUILDING_PICK_ID)
   const stack = docs.find((p) => p.floorStack)
   const base = stack && !(pick && activePlanId === BUILDING_PICK_ID) ? stack : pick
@@ -141,6 +139,20 @@ export function extraModuleDoc(id: string, url: string, title?: string): PlanDoc
   const label = (title || '').trim()
   const code = planLabel(id)
   return { id, code, title: label || code, subtitle: '', imageUrl: url, orientation: 'landscape' }
+}
+
+/** The sheet of a building that is NOT shown any more but still carries marks (lib/sheetHome): the
+ *  revision this Einsatz opened, so the lists can name and open it and the Rapport prints it. It is
+ *  not in the rail (`railPlanTiles`) – there only the shown building's plans stand. */
+export function otherBuildingDoc(planId: string, bindings: readonly IncidentPlanBinding[], incidentId: string): PlanDocument {
+  const slot = sheetSlot(planId)
+  const binding = bindings.find((b) => b.id === planId)
+  const doc = extraModuleDoc(slot, binding ? referenceUrl(binding.datasetId, binding.planVersion) : '', binding?.title)
+  return {
+    ...doc, id: planId, code: fillTemplate(appConfig.copy.whiteboard.otherBuildingPlan, { plan: doc.code }), viewer: moduleViewer(slot),
+    georefKey: binding ? incidentGeorefKey(incidentId, planId) : planId,
+    ...(binding?.aspect ? { georefAspect: binding.aspect } : {}),
+  }
 }
 
 // The canonical plan-doc id for a backend PDF dataset, or null if it isn't a module plan.
@@ -251,7 +263,7 @@ export function useObjectPlans(
 ) {
   const incidentId = incident.id
   const where = buildingWhere(incident.address, incident.lat, incident.lng)
-  const [autoInfo, setAutoInfo] = useState<{ id?: string; plans: Record<string, string>; titles: Record<string, string>; datasets: Record<string, PlanDatasetRef>; name?: string; address?: string | null; nearby?: { distanceM: number } | null }>({ plans: {}, titles: {}, datasets: {} })
+  const [autoInfo, setAutoInfo] = useState<{ id?: string; plans: Record<string, string>; titles: Record<string, string>; datasets: Record<string, PlanDatasetRef>; name?: string; address?: string | null; nearby?: { distanceM: number } | null; /** the server said there is no building here */ none?: boolean }>({ plans: {}, titles: {}, datasets: {} })
   const [manualObject, setManualObject] = useState<ManualObject | null>(null)
   const backendPlans = manualObject?.plans ?? autoInfo.plans
   const backendTitles = manualObject?.titles ?? autoInfo.titles
@@ -360,7 +372,9 @@ export function useObjectPlans(
   useEffect(() => {
     let alive = true
     lookup.current = 'asking'
-    const show = (nearest?: ObjectWithPlans) => {
+    const show = (nearest: ObjectWithPlans | undefined, answered: boolean) => {
+      // «no building here» is an answer; after a correction so is «not the old one»
+      const known = answered || (!!shown.current && shown.current.where !== where)
       // another building's sheets now: a «Karte verknüpfen» pairing of the old ones ends (showObject)
       if (shown.current?.id && shown.current.id !== nearest?.id && !manualRef.current) georefDispatch({ type: 'dismiss' })
       shown.current = { id: nearest?.id, where }
@@ -372,21 +386,21 @@ export function useObjectPlans(
           address: nearest.address,
           nearby: objectNearbyOnly(nearest, nearbyObjectWarnM()),
         }
-        : { plans: {}, titles: {}, datasets: {} })
+        : { plans: {}, titles: {}, datasets: {}, none: known })
     }
     objectsNearIncidentResilient(incidentId, where) // offline → falls back to the IDB-cached listing
       .then(({ objects, fresh }) => {
         if (!alive) return
         if (!fresh && lookup.current === 'back') setReached((n) => n + 1)
         lookup.current = fresh ? 'answered' : 'unanswered'
-        show(objects[0])
+        show(objects[0], fresh)
       })
       // refused (not silence, which the cache answers): no object → Umrisse + Tafel only. What this
       // Einsatzort already shows stays; another one's plans do not
       .catch(() => {
         if (!alive) return
         lookup.current = 'unanswered'
-        if (shown.current && shown.current.where !== where) show()
+        if (shown.current && shown.current.where !== where) show(undefined, false)
       })
       .finally(() => { if (alive) setAutoSettled(true) })
     return () => { alive = false }
@@ -450,7 +464,7 @@ export function useObjectPlans(
         try {
           const metadata = await getApprovedPlanAlignments(ds.id, ds.version)
           // a floor pack's ONE fit may sit on any of its floor pages (the EG page by default)
-          const floors = metadata.floors?.length ? metadata.floors : undefined
+          const floors = floorsOf(planId, metadata)
           const approved = metadata.alignments.find((a) => a.page === 0 && a.aspect > 0)
             ?? (floors ? metadata.alignments.find((a) => a.aspect > 0) : undefined)
           out.push(() => inheritPlanBinding(sheet, approved ?? undefined, georefForPlan(sheet.id), inked(planId), floors, metadata.page_count))
@@ -484,7 +498,8 @@ export function useObjectPlans(
         floorsAsked.current.add(b.id)
         try {
           const metadata = await getApprovedPlanAlignments(b.datasetId, b.planVersion)
-          if (metadata.floors?.length) out.push({ ...b, floors: metadata.floors })
+          const floors = floorsOf(b.planId, metadata)
+          if (floors) out.push({ ...b, floors })
         } catch { floorsAsked.current.delete(b.id) /* unreachable and uncached – ask again next time */ }
       }
       if (alive && out.length) {
@@ -587,5 +602,6 @@ export function useObjectPlans(
   // …with the object's id, so the plan surface can remember its banner per Einsatz and object
   const activeObjectNearby = manualObject || !autoInfo.nearby ? null : { ...autoInfo.nearby, objectId: autoInfo.id ?? '' }
   const plansSettled = autoSettled && (!pickedObjectId || manualObject?.id === pickedObjectId || manualSettledFor === pickedObjectId)
-  return { plansSettled, backendPlans, resolvedPlanDocs, effectiveBindings, manualObject, activeObjectId, activeObjectName, activeObjectAddress, activeObjectNearby, pickObject, resetObject }
+  const shownBuilding: ShownBuilding = activeObjectId ?? (plansSettled && autoInfo.none ? null : undefined)
+  return { plansSettled, shownBuilding, backendPlans, resolvedPlanDocs, effectiveBindings, manualObject, activeObjectId, activeObjectName, activeObjectAddress, activeObjectNearby, pickObject, resetObject }
 }

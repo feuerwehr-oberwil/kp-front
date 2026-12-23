@@ -51,6 +51,11 @@ export const effectiveBindingGeoref = (binding: IncidentPlanBinding) => binding.
 
 const cloneGeoref = (georef: Georef): Georef => ({ pairs: georef.pairs.map((pair) => ({ ...pair, plan: { ...pair.plan }, lngLat: { ...pair.lngLat } })) })
 
+/** The storeys a sheet's plan holds – what makes it the Gebäude. ⚠️ Never Modul 1: that sheet is
+ *  the overview of the whole site, whatever its PDF is tagged with (owner, 23.12.2026). */
+export const floorsOf = (planId: string, revision: { floors?: PlanFloor[] | null }): PlanFloor[] | undefined =>
+  planId !== 'modul1' && revision.floors?.length ? revision.floors : undefined
+
 /** Preserve a legacy fit beneath existing annotations; unused sheets inherit approval directly. */
 export function inheritPlanBinding(
   sheet: Pick<IncidentPlanBinding, 'id' | 'objectId' | 'planId' | 'datasetId' | 'planVersion' | 'title'>,

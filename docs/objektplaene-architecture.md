@@ -414,6 +414,9 @@ zurücknehmen» returns it to the wall. An export that is wrong says so: coded w
 (`corner_missing`, `no_level_zero`, `geo_single`, …) are stored on the alignment row, the object
 reads «Marker unvollständig», and the editor names each problem in one sentence.
 
+Tags on a Modul 1 give it a map fit, but never a Gebäude: Modul 1 is the overview map
+([`plans-and-buildings.md`](plans-and-buildings.md) › Prepared Gebäude floors).
+
 The tag grammar, the icon set and two sample sheets are in
 [`plan-markers/README.md`](plan-markers/README.md) – written in German, for the person drawing
 the plan. `just plan-markers <pdf>` is their dry run: it prints what the server would read,

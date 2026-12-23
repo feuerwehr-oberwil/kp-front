@@ -20,6 +20,7 @@ import {
   anchorChanges, applyBoardToObjects, applyDocToObjects, bakeAll, bakePlan, sheetAnnos, viewsOf,
   type AnchorChange, type PlanFit, type TacticalObject,
 } from './tacticalObjects'
+import { seatObjects, storeObjects, type ShownBuilding } from './sheetHome'
 import type { Doc } from './workspace'
 import { listById, objectRefs, type RecordKey } from './undoKeys'
 import type { BoardDoc, Entity } from '../types'
@@ -52,8 +53,11 @@ import { jsonEqual } from './jsonEqual'
  * the time that checkpoint is reached.
  */
 export interface ObjectStore {
-  /** the store itself — what gets persisted, and what the views are derived from */
+  /** every object as the shown building's surfaces read it (lib/sheetHome · seatObjects) — what
+   *  the views are derived from */
   objects: TacticalObject[]
+  /** …and as it is STORED — what gets saved and merged, whichever building is shown */
+  storedObjects: TacticalObject[]
   /** the Karte's document, derived */
   doc: Doc
   /**
@@ -136,11 +140,15 @@ export interface ObjectStore {
   rebaseObjects: (objects: TacticalObject[], keep: (step: string) => boolean) => void
   /** the `objects:<id>` records store step `id` writes — `null` when the stack holds no such step */
   stepKeys: (id: string) => RecordKey[] | null
-  /** the LIVE store (not this render's snapshot) — what a merge is diffed against */
+  /** the LIVE store (not this render's snapshot), read like `objects` */
   liveObjects: () => TacticalObject[]
+  /** …and as stored — what a merge is diffed against */
+  liveStoredObjects: () => TacticalObject[]
   /** …and the two views of it, derived on the call — for a writer that has to read an object
    *  written earlier in the same tick (a hose drawn and then linked, truppActions/lines) */
   liveViews: () => { doc: Doc; board: BoardDoc }
+  /** what every sheet would draw of these STORED objects – a merge asks before it writes them */
+  boardOf: (stored: TacticalObject[]) => BoardDoc
   /**
    * Re-derive every baked map body: the georeference of some plan has changed, so every symbol
    * standing on that sheet now stands somewhere else on the ground. Returns HOW MANY objects
@@ -164,6 +172,9 @@ export interface ObjectStore {
 export type SetBoard = (update: SetStateAction<BoardDoc>, opts?: { gesture?: boolean }) => void
 
 export interface ObjectStoreOptions {
+  /** the building whose plans fill the module slots now: a mark on another building's Modul 1 is
+   *  on THAT sheet (lib/sheetHome). Only the reading depends on it, never what is stored. */
+  shownBuilding?: ShownBuilding
   /** the plans' solved fits, read at WRITE time — a ref-backed getter, because the fits are
    *  derived far below this hook and a bake must use the current one, not the one that existed
    *  when the mutator was created. */
@@ -212,17 +223,27 @@ export interface ForeignSheetEditEvent {
 export function useObjectStore(
   init: TacticalObject[],
   readOnly: boolean,
-  { getFits, defaultLayer, fitsVersion, onCheckpoint, onAnchorChange, onForeignSheetEdit, onForeignStep, holdsStep }: ObjectStoreOptions,
+  { shownBuilding, getFits, defaultLayer, fitsVersion, onCheckpoint, onAnchorChange, onForeignSheetEdit, onForeignStep, holdsStep }: ObjectStoreOptions,
 ): ObjectStore {
   const store = useUndoableDoc<TacticalObject[]>(init, readOnly, onCheckpoint, OBJECT_RECORDS)
-  const { setDocRaw: setObjects } = store
+  // ⚠️ Everything below reads and folds the SEATED list (lib/sheetHome); the stack itself – the
+  // document, its history, what is saved – holds the stored one. `folding` is the one way between.
+  const seat = (objects: TacticalObject[]) => seatObjects(objects, shownBuilding)
+  const folding = (fold: (seated: TacticalObject[]) => TacticalObject[]) => (stored: TacticalObject[]) => {
+    const seated = seat(stored)
+    const next = fold(seated)
+    return next === seated ? stored : storeObjects(next, stored, shownBuilding)
+  }
+  const setObjects = (fold: (seated: TacticalObject[]) => TacticalObject[]) => store.setDocRaw(folding(fold))
+  const objects = useMemo(() => seatObjects(store.doc, shownBuilding), [store.doc, shownBuilding])
+  const liveObjects = () => seat(store.current())
 
-  const views = useMemo(() => viewsOf(store.doc), [store.doc])
+  const views = useMemo(() => viewsOf(objects), [objects])
   const doc = useMemo<Doc>(() => ({ entities: views.entities, drawings: views.drawings }), [views])
   // ⚠️ Projections FIRST, the sheet's own annos after — a sheet's ink paints over what the Karte
   // lends it, the mirror of the map view putting geo-anchored objects before the baked bodies of
   // sheet-drawn ones. Each surface paints the other's work underneath its own.
-  const board = useMemo(() => boardViewOf(store.doc, getFits()), [store.doc, fitsVersion]) // eslint-disable-line react-hooks/exhaustive-deps
+  const board = useMemo(() => boardViewOf(objects, getFits()), [objects, fitsVersion]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Fold a map document back into the store. `next === view` is the no-op an updater signals by
    *  returning what it was given (the live-GPS pass does it on every poll) — passing that on
@@ -259,12 +280,12 @@ export function useObjectStore(
   }
 
   const commit: ObjectStore['commit'] = (updater, opts) => {
-    reporting((see) => store.commit((objects) => {
+    reporting((see) => store.commit(folding((objects) => {
       const view = docViewOf(objects)
       const next = foldDoc(objects, updater(view), view, opts)
       see(objects, next)
       return next
-    }))
+    })))
   }
 
   /**
@@ -303,7 +324,7 @@ export function useObjectStore(
   foreignReporter.current = onForeignSheetEdit
   const flushForeign = () => {
     const events: ForeignSheetEditEvent[] = []
-    const current = new Map(store.current().map((o) => [o.id, o]))
+    const current = new Map(liveObjects().map((o) => [o.id, o]))
     for (const { before, after } of foreignPending.current.values()) {
       if (!after.sheet || current.get(after.id)?.sheet?.planId !== after.sheet.planId || jsonEqual(before, after)) continue
       // Full replacement preserves field removals through JSON transport as well.
@@ -374,7 +395,7 @@ export function useObjectStore(
       const gesture = sheetStep.current
       // no gesture open ⇒ a discrete write, and every one of those is its own step
       if (out !== objects && foreignEdit && (gesture === null || stepped.current !== gesture) && !holdsStep?.()) {
-        steppedStep.current = store.checkpoint(objects)
+        steppedStep.current = store.checkpoint(store.current())
         stepped.current = gesture ?? undefined // …the gesture's remaining samples fold into it
         tookPlanStep = gesture !== null
       }
@@ -395,14 +416,14 @@ export function useObjectStore(
     // anything, and an undo step for a fit change on a sheet nobody has drawn on is a step the
     // operator never took. ⚠️ Against the LIVE store (`current()`), the same value the updater
     // below will see — reading this render's snapshot answered about a state one write behind.
-    const live = store.current()
+    const live = liveObjects()
     const baked = bakeAll(live, getFits(), defaultLayer)
     if (baked === live) return 0
     // ⚠️ Counted on the dry pass, BEFORE the write, because the count decides whether the write
     // is a step. The updater below runs eagerly against the same live store (useUndoableDoc).
     const moved = opts?.count ? opts.count(live, baked) : baked.reduce((n, o, i) => n + (o === live[i] ? 0 : 1), 0)
     const of = (objects: TacticalObject[]) => bakeAll(objects, getFits(), defaultLayer)
-    if (opts?.checkpoint && moved > 0) store.commit(of); else setObjects(of)
+    if (opts?.checkpoint && moved > 0) store.commit(folding(of)); else setObjects(of)
     return moved
   }
 
@@ -426,9 +447,10 @@ export function useObjectStore(
     // ⚠️ the open plan gesture's step went with the merge: its next sample must lay a new one
     if (steppedStep.current && !keep(steppedStep.current)) { stepped.current = undefined; steppedStep.current = null }
   }
-  const liveViews = () => { const live = store.current(); return { doc: docViewOf(live), board: boardViewOf(live, getFits()) } }
-  const impl = useRef({ setDocRaw, setBoard, beginSheetStep, endSheetStep, commit, beginDrag: store.beginDrag, endDrag: store.endDrag, dropDrag: store.dropDrag, steppedOver: store.steppedOver, undo: store.undo, redo: store.redo, rebake, gestureOpen, rebaseObjects, stepKeys: store.stepKeys, liveObjects: store.current, liveViews })
-  impl.current = { setDocRaw, setBoard, beginSheetStep, endSheetStep, commit, beginDrag: store.beginDrag, endDrag: store.endDrag, dropDrag: store.dropDrag, steppedOver: store.steppedOver, undo: store.undo, redo: store.redo, rebake, gestureOpen, rebaseObjects, stepKeys: store.stepKeys, liveObjects: store.current, liveViews }
+  const boardOf: ObjectStore['boardOf'] = (stored) => boardViewOf(seat(stored), getFits())
+  const liveViews = () => { const live = liveObjects(); return { doc: docViewOf(live), board: boardViewOf(live, getFits()) } }
+  const impl = useRef({ setDocRaw, setBoard, beginSheetStep, endSheetStep, commit, beginDrag: store.beginDrag, endDrag: store.endDrag, dropDrag: store.dropDrag, steppedOver: store.steppedOver, undo: store.undo, redo: store.redo, rebake, gestureOpen, rebaseObjects, stepKeys: store.stepKeys, liveObjects, liveStoredObjects: store.current, liveViews, boardOf })
+  impl.current = { setDocRaw, setBoard, beginSheetStep, endSheetStep, commit, beginDrag: store.beginDrag, endDrag: store.endDrag, dropDrag: store.dropDrag, steppedOver: store.steppedOver, undo: store.undo, redo: store.redo, rebake, gestureOpen, rebaseObjects, stepKeys: store.stepKeys, liveObjects, liveStoredObjects: store.current, liveViews, boardOf }
   // ⚠️ Every forwarder spreads the WHOLE parameter list, typed off the public signature, and
   // carries no cast: a hand-written `(a) => …` behind an `as` silently dropped `setBoard`'s
   // `{ gesture }` (24.09.2026), and tsc could not say so. Add an option to a writer and it
@@ -449,13 +471,15 @@ export function useObjectStore(
     rebaseObjects: (...args: Parameters<ObjectStore['rebaseObjects']>) => impl.current.rebaseObjects(...args),
     stepKeys: (...args: Parameters<ObjectStore['stepKeys']>) => impl.current.stepKeys(...args),
     liveObjects: () => impl.current.liveObjects(),
+    liveStoredObjects: () => impl.current.liveStoredObjects(),
     liveViews: () => impl.current.liveViews(),
+    boardOf: (...args: Parameters<ObjectStore['boardOf']>) => impl.current.boardOf(...args),
     // read by the save path (useIncidentSync) per sample: a drag or an open plan step
     gestureOpen: () => impl.current.gestureOpen(),
   }), [])
 
   return {
-    objects: store.doc, doc, board,
+    objects, storedObjects: store.doc, doc, board,
     ...writers,
     canUndo: store.canUndo, canRedo: store.canRedo,
     replaceObjects: store.replace,
