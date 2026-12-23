@@ -29,21 +29,40 @@ final class AppUITests: XCTestCase {
         shot("login")
     }
 
-    /// The demo as App Review sees it: in, over the surfaces, the alarm on this phone, an entry, out again.
-    func testDemo() {
+    /// Into the demo's Einsatz, by the first screen where the app has no station yet.
+    private func enter() {
         app.launch()
-        if app.staticTexts["Mit deiner Feuerwehr verbinden"].waitForExistence(timeout: 30) {
+        if app.staticTexts["Mit deiner Feuerwehr verbinden"].waitForExistence(timeout: 15) {
             tap("Demo ansehen")
             XCTAssert(app.buttons["Verbinden"].waitForExistence(timeout: 60))
             app.buttons["Verbinden"].tap()
+            if tap("Los geht", 40) { sleep(2); tree("setup"); tap("Fertig", 5) }
         }
-        if tap("Los geht", 40) { sleep(2); tree("setup"); tap("Fertig", 5) }
+    }
+
+    /// The demo as App Review sees it: in, over the surfaces, a line on the map, a new entry.
+    func testDemo() {
+        enter()
         sleep(6)
         shot("home"); tree("home")
         tap("Schliessen", 2)
-        XCTAssert(tap("Trupps", 20))
-        sleep(3)
-        shot("trupps"); tree("trupps")
+        sleep(1)
+        shot("map")
+        if tap("Hinzufügen", 5) { sleep(1); shot("map-add"); tree("map-add") }
+        if tap("Linie", 3) {
+            sleep(1)
+            let map = app.webViews.firstMatch
+            map.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.45)).press(forDuration: 0.1, thenDragTo: map.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.55)))
+            sleep(2)
+            shot("map-line"); tree("map-line")
+        }
+        tap("Abbrechen", 1)
+        for surface in ["Checkliste", "Rapport", "Trupps"] {
+            XCTAssert(tap(surface, 20))
+            sleep(3)
+            shot(surface.lowercased())
+        }
+        tree("trupps")
         if tap("Eintrag", 8) {
             sleep(2)
             shot("entry"); tree("entry")
@@ -53,9 +72,9 @@ final class AppUITests: XCTestCase {
         }
     }
 
-    /// The bell on the Trupps board: this phone rings, and the clock runs on the lock screen (after `testDemo`).
+    /// The bell on the Trupps board: this phone rings, and the clock runs on the lock screen.
     func testBell() {
-        app.launch()
+        enter()
         XCTAssert(tap("Trupps", 40))
         sleep(3)
         XCTAssert(tapMenu("Alarmton") || tapMenu("Ton") || tapMenu("Klingelt"))
@@ -90,9 +109,9 @@ final class AppUITests: XCTestCase {
         shot("safari-entry")
     }
 
-    /// The way out of a station and back to the first screen (after `testDemo`, so signed in).
+    /// The way out of a station and back to the first screen.
     func testStationChange() {
-        app.launch()
+        enter()
         sleep(8)
         tap("Schliessen", 2)
         let menu = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Einsatzdauer'")).firstMatch
