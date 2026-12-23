@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
-from .schema import SignatureIn, SignatureStrokesIn, _nfc
+from .schema import _ALARM_MAX, SignatureIn, SignatureStrokesIn, _nfc
 
 _RULES = json.loads((Path(__file__).parents[1] / "data" / "report_signed_part.json").read_text("utf-8"))
 _NOT_SIGNED = frozenset(_RULES["notSigned"])
@@ -28,6 +28,9 @@ _TZ = ZoneInfo("Europe/Zurich")
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 _LINE_BREAK = re.compile(r"\r\n|\r|\n")
 _BLANK = re.compile("[\\s\ufeff]")
+#: what JavaScript's `trim` takes away – Python's `strip` has another list
+_JS_BLANK = "\t\n\v\f\r \u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" + "".join(map(chr, range(0x2000, 0x200B)))
+_URL = re.compile(f"https?://[^{_JS_BLANK}]+")
 
 
 class _Number(str):
@@ -63,19 +66,35 @@ def signed_part_hash(payload: str) -> str:
     return hashlib.sha256(_canonical(signed).encode("utf-8")).hexdigest()
 
 
+def _message(alarm_text: str) -> str:
+    """What a person wrote in the alarm text, without the lines the gateway adds: the same steps as
+    the app's (`alarmText.ts · parseAlarmText`). Change the two together."""
+    written: list[str] = []
+    order = link = ""
+    in_plan = link_label = False
+    for line in _LINE_BREAK.split(alarm_text):
+        t = line.strip(_JS_BLANK)
+        if t.startswith("Lage & Pläne:"):
+            link, link_label, in_plan = t.removeprefix("Lage & Pläne:").strip(_JS_BLANK), True, False
+        elif link_label and not link and _URL.fullmatch(t):
+            link = t
+        elif in_plan or (not link and t.startswith("Einsatzplan ")):
+            in_plan = True
+        elif not order and t.startswith("Ausrückeordnung:"):
+            order = t.removeprefix("Ausrückeordnung:").strip(_JS_BLANK)
+        else:
+            written.append(line)
+    return "\n".join(written)
+
+
 def alarm_is_signed(meta: dict[str, Any]) -> bool:
-    """Is the printed Alarmmeldung taken from the signed alarm text? It is not hashed itself (see
-    `metaNotSigned`), so somebody could change it alone. The app prints whole lines of that text and
-    may cut the last one with «…» (`reportPdfDirect.ts · printedAlarm`). Blanks do not count: the app
-    folds them, and JavaScript and Python do not call the same characters blank."""
-
-    def lines(key: str) -> list[str]:
-        return [bare for line in _LINE_BREAK.split(meta.get(key) or "") if (bare := _BLANK.sub("", line))]
-
-    signed = lines("alarmText")
-    *whole, last = lines("alarmMessage") or [""]
-    cut = last.endswith("…") and any(line.startswith(last[:-1]) for line in signed)
-    return set(whole) <= set(signed) and (not last or last in signed or cut)
+    """Is the printed Alarmmeldung the one of the signed alarm text, nothing changed and nothing left
+    out? It is not hashed itself (see `metaNotSigned`). Blanks do not count, the app folds them; a
+    long one is cut with «…» (`reportPdfDirect.ts · printedAlarm`). An older app sends none."""
+    sent = meta.get("alarmMessage") or ""
+    printed, written = _BLANK.sub("", sent), _BLANK.sub("", _message(meta.get("alarmText") or ""))
+    cut = len(sent) > _ALARM_MAX - 10 and printed.endswith("…") and written.startswith(printed[:-1])
+    return not printed or printed == written or cut
 
 
 def _live(records: Any) -> dict[str, dict]:

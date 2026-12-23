@@ -256,11 +256,12 @@ the three mockup rounds: `docs/planning/signature-2026-10-15/` (local, gitignore
   one composer (PDF, station printer, poster, Einsatz-Ablage) hashes the signed part of the request
   itself and prints a role's signature only if the Einsatz's STORED live one was made for that hash –
   name, place, time and strokes from the record. Otherwise the line prints empty and the app says
-  «Ohne Unterschrift … gedruckt» (`useReportOutput · sayLeftOff`); a print is never refused. The app
+  «Rapport ohne Unterschrift …» (`useReportOutput · sayLeftOff`); a print is never refused. The app
   saves before a signed paper goes out (it waits 5 s at most), so a signature of a second ago is
   known there. The printed Alarmmeldung is not in the hash (that would break every signature from
-  before 22.12.2026), so its lines must stand in the signed alarm text. What is left out of the hash
-  is one list for both sides (`backend/app/data/report_signed_part.json`, tested from both). It is
+  before 22.12.2026), so the server takes the message out of the signed alarm text itself and compares
+  (`alarmText.ts · parseAlarmText` and `signed_part.py · _message` – change the two together). What is
+  left out of the hash is one list for both sides (`backend/app/data/report_signed_part.json`, tested from both). It is
   no protection from an editor who writes a false signature into the record: that leaves its audit
   event, and a key per person is what would stop it.
 - **Who signs**: name + drawn strokes, the same trust as a pen (the login is a shared station

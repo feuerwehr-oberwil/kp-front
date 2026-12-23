@@ -49,9 +49,16 @@ def test_the_alarmmeldung_the_app_prints_is_signed(text, message):
 
 
 @pytest.mark.parametrize(
-    "message", ["Rauch im 3. OG", "Person vermisst", "Rauch im 2. OG", "Lift steht.\nAlles gut", "Keine Person…"]
+    "message",
+    [
+        "Rauch im 3. OG, Person vermisst\nLift steht.",
+        "Rauch im 2. OG, Person vermisst",  # a line left out
+        "Lift steht.\nRauch im 2. OG, Person vermisst",
+        "Rauch im 2. OG, Person vermisst\nLift steht.\nAlles gut",
+        "Rauch im 2. OG…",  # cut, but not long
+    ],
 )
-def test_an_alarmmeldung_that_is_not_in_the_text_is_not(message):
+def test_another_alarmmeldung_is_not(message):
     assert not alarm_is_signed({"alarmText": ALARM, "alarmMessage": message})
 
 
@@ -61,7 +68,7 @@ def _payload(
     summary: str = "Küche gelöscht",
     signs: str = "Beispiel Céline",
     roles: tuple[str, ...] = ("el",),
-    alarm: str = "Lift steht.",
+    alarm: str = "Rauch im 2. OG, Person vermisst\nLift steht.",
 ) -> str:
     sent = [{**SENT, "role": r, "name": signs} for r in roles]
     return json.dumps(

@@ -160,7 +160,7 @@ describe('reportSignature · signedPartOf (the PDF payload\'s signed part)', () 
 describe('the signed part ↔ the server (backend/app/data/report_signed_part.json)', () => {
   const shared = JSON.parse(readFileSync(new URL('../../backend/app/data/report_signed_part.json', import.meta.url), 'utf-8')) as {
     notSigned: string[]; metaNotSigned: string[]; examples: { name: string; payload: string; sha256: string }[]
-    alarmTexts: { text: string; message: string }[]
+    alarmTexts: { text: string; message: string | null }[]
   }
 
   it('leaves out the same keys', () => {
@@ -172,11 +172,11 @@ describe('the signed part ↔ the server (backend/app/data/report_signed_part.js
     expect(await sha256Hex(signatureScope(JSON.parse(payload) as Record<string, unknown>))).toBe(sha256)
   })
 
-  // not hashed, so the server looks for its lines in the alarm text, which is – both as they are sent,
+  // not hashed, so the server takes it out of the alarm text, which is – both as they are sent,
   // with the arrow as the paper writes it
   it.each(shared.alarmTexts)('prints this Alarmmeldung of an alarm text', ({ text, message }) => {
     const args = { incident: { id: 'i1', title: 'Brand', started_at: '2026-10-15T00:47:00.000Z' }, draft: { meta: { alarmText: text.replaceAll('->', '→') }, generatedAt: '2026-10-15T02:20:00.000Z', proof: {}, options: {} }, trupps: [], attendance: {}, events: [], plans: [], roster: [] }
-    expect(buildDirectReportPayload(args as never).meta).toMatchObject({ alarmText: text, alarmMessage: message })
+    expect(buildDirectReportPayload(args as never).meta).toMatchObject({ alarmText: text, alarmMessage: message ?? undefined })
   })
 })
 
