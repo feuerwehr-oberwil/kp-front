@@ -584,8 +584,11 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     if (take) {
       // what the entry already carries – a recording, an attached memo – stays until this one lands
       // (landClip): a refused microphone or a dropped take replaces nothing
-      ownTake.current = { ended: take.ended }
-      keepDraft<RunningTake>(takeKey, ownTake.current)
+      const own: RunningTake = { ended: take.ended }
+      ownTake.current = own
+      keepDraft<RunningTake>(takeKey, own)
+      // one that brought nothing is not on its way any more (a clip clears this itself, landClip)
+      void take.ended.then((c) => { if (!c && readDraft<RunningTake | null>(takeKey, null) === own) clearDraft(takeKey) })
       return
     }
     // no recording, so nothing took «Anhang»'s place – its focus goes back to it
@@ -797,8 +800,9 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     setAttachWarn(null) // this attempt answers for itself
     if (imported && !recording) { void submitImported(); return } // …which clears the draft once the upload lands
     withClip((audio) => {
-      // the take was dropped meanwhile: the memo beside it is not filed without its start time
-      if (imported && !audio) return
+      // the take brought nothing: the memo beside it is not filed without its start time, and an
+      // entry that was the recording alone is not filed empty
+      if (!audio && (imported || !(text.trim() || photos.length || files.length))) return
       if (files.length) void submitWithFiles(audio) // …ditto, once the Beilagen land
       else submitRow([], audio)
     })
@@ -1129,7 +1133,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                   </button>
                 )
                 : (
-                  <AttachMenu phone={phone} textRef={textRef} buttonRef={attachBtnRef} handFocus={handFocus} on={attachActs} />
+                  <AttachMenu phone={phone} textRef={textRef} buttonRef={attachBtnRef} handFocus={handFocus} disabled={saving} on={attachActs} />
                 )}
             </div>
             {/* a recorded clip: its readout on a line of its own under the row */}
@@ -1386,12 +1390,14 @@ const PendenzMenu = memo(function PendenzMenu({ phone, textRef, wrapRef, dueSel,
 
 /** The paper-clip and its «Anhang» menu (the composer's row – the WHY is at its mount). `memo`
  *  for the same reason as PendenzMenu: inline it re-rendered on every keystroke. */
-const AttachMenu = memo(function AttachMenu({ phone, textRef, buttonRef, handFocus, on }: {
+const AttachMenu = memo(function AttachMenu({ phone, textRef, buttonRef, handFocus, disabled, on }: {
   phone: boolean
   textRef: RefObject<HTMLTextAreaElement | null>
   buttonRef: RefObject<HTMLButtonElement | null>
   /** the menu was opened by a hand on the button (not the keyboard): «Aufnehmen» keeps its focus */
   handFocus: boolean
+  /** the entry is being filed: what is added now would not be in it, and the sheet closes over it */
+  disabled: boolean
   on: { record: () => void; upload: () => void; photo: () => void; opened: () => void }
 }) {
   const C = appConfig.copy.journal
@@ -1415,6 +1421,7 @@ const AttachMenu = memo(function AttachMenu({ phone, textRef, buttonRef, handFoc
         <button
           ref={buttonRef}
           type="button"
+          disabled={disabled}
           // the caret and the keyboard stay, as on the «Pendenz» button beside it
           onMouseDown={keepCaret(phone, textRef)}
           className="jc-rec jc-attach" title={C.attachMenu} aria-label={C.attachMenu}

@@ -600,8 +600,9 @@ describe('JournalComposer · the one row under the field', () => {
     expect(screen.getByRole('button', { name: 'Sofortmassnahme' })).toBeTruthy()
   })
 
-  /** a microphone that records at once and stops on `stop()`; returns the track's stop spy */
-  const fakeMic = () => {
+  /** a microphone that records at once and stops on `stop()` (`silent`: no sound came in); returns
+   *  the track's stop spy */
+  const fakeMic = (silent = false) => {
     const stopTrack = vi.fn()
     vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: stopTrack }] })) } })
     class FakeRecorder {
@@ -609,7 +610,7 @@ describe('JournalComposer · the one row under the field', () => {
       ondataavailable: ((e: { data: Blob }) => void) | null = null
       onstop: (() => void) | null = null
       start() {}
-      stop() { this.onstop?.() }
+      stop() { this.ondataavailable?.({ data: new Blob(silent ? [] : ['x']) }); this.onstop?.() }
     }
     vi.stubGlobal('MediaRecorder', FakeRecorder)
     return stopTrack
@@ -653,9 +654,10 @@ describe('JournalComposer · the one row under the field', () => {
       }) } })
       vi.stubGlobal('MediaRecorder', class {
         mimeType = 'audio/webm'
+        ondataavailable: ((e: { data: Blob }) => void) | null = null
         onstop: (() => void) | null = null
         start() {}
-        stop() { ends.push(() => this.onstop?.()) }
+        stop() { ends.push(() => { this.ondataavailable?.({ data: new Blob(['x']) }); this.onstop?.() }) }
       })
       let n = 0
       URL.createObjectURL = vi.fn(() => `blob:clip-${++n}`)
@@ -915,6 +917,31 @@ describe('JournalComposer · the one row under the field', () => {
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: C.send })) })
       await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
       expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioMeta: { source: 'recorded' } })
+    })
+
+    it('a take without a sound replaces no memo, and is no entry of its own', async () => {
+      fakeMic(true)
+      const { onSubmit } = setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      await tapRecord()
+      await screen.findByRole('button', { name: C.recordStop })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: C.send })) })
+      expect(onSubmit).not.toHaveBeenCalled()
+      paste(memo())
+      await screen.findByRole('button', { name: C.audioDiscardImport })
+      expect(confirmDialog).not.toHaveBeenCalled() // there is no recording to ask about
+      await tapRecord()
+      const stop = await screen.findByRole('button', { name: C.recordStop })
+      await act(async () => { fireEvent.click(stop) })
+      expect(screen.getByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+    })
+
+    it('nothing is added while the entry is being filed – it would not be in it', async () => {
+      setup({ incidentStartAt: new Date(Date.now() - 3600_000).toISOString(), uploadAudio: () => new Promise(() => {}) })
+      paste(memo())
+      fireEvent.click(await screen.findByRole('button', { name: C.audioStartConfirm }))
+      expect(screen.getByRole('button', { name: C.attachMenu })).toHaveProperty('disabled', false)
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: C.send })) })
+      expect(screen.getByRole('button', { name: C.attachMenu })).toHaveProperty('disabled', true)
     })
 
     it('✕ on a photo just taken asks; one picked from the device goes at once', async () => {
