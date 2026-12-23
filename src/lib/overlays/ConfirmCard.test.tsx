@@ -103,6 +103,28 @@ describe('ConfirmCard · safeAnswer on the alternative', () => {
     // …and WHICH Einsatz it closes stands beside the answers, never scrolled away from them
     expect(body.contains(screen.getByText('Zimmerbrand'))).toBe(false)
   })
+
+  // polish sweep 22.12.2026: the consequence was cut in the middle on a phone, and nothing showed
+  // that the text scrolls
+  it('keeps the consequence above the answers, and marks the end of the list that hides more', () => {
+    const height = (key: 'clientHeight' | 'scrollHeight', px: number) =>
+      vi.spyOn(Element.prototype, key, 'get').mockReturnValue(px)
+    height('clientHeight', 180); height('scrollHeight', 400)
+    render(<ConfirmCard open title="Trupps noch drin" message="2 Trupps sind noch drin:" confirmLabel="Trotzdem abschliessen"
+      cancelLabel="Abbrechen" onResolve={vi.fn()} items={[{ text: 'Frei Nora' }]} noteLead="Mit dem Abschluss endet …" note="Danach nur noch lesen." />)
+    const body = document.querySelector('.confirm-body')!
+    expect(body.contains(screen.getByText('2 Trupps sind noch drin:'))).toBe(false)
+    for (const said of ['Mit dem Abschluss endet …', 'Danach nur noch lesen.']) {
+      const line = screen.getByText(said)
+      expect(body.contains(line)).toBe(false)
+      expect(line.compareDocumentPosition(screen.getByRole('button', { name: 'Abbrechen' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+    expect(body.className).toBe('confirm-body more-bottom')
+    body.scrollTop = 220
+    fireEvent.scroll(body)
+    expect(body.className).toBe('confirm-body more-top')
+    vi.restoreAllMocks()
+  })
 })
 
 describe('ConfirmCard · open-point rows', () => {

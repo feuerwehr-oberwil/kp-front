@@ -1,10 +1,21 @@
 import { useCallback, useState, type SetStateAction } from 'react'
 import type { LngLat, MapTool, ShapeKind } from '../types'
 
+/** One value, so the parts cannot disagree: a ready symbol stands only under `symbol`, a ready Form
+ *  only under `shape`. */
+interface Placing<T extends string> {
+  tool: T | 'symbol' | 'shape'
+  symbol?: { name: string; label?: string }
+  shape?: ShapeKind
+  lock: boolean
+}
+
 /** The armed tool and what it will place next — the pending symbol / shape and the place-lock —
  *  identical on both surfaces: the Lage map (through useTacticalSelection below) and the Plan
  *  board (Whiteboard), which differ only in their tool vocabulary and their rest tool
  *  (`'select'` / `'pan'`). Session-only, never persisted or synced.
+ *  Making a symbol or a Form ready arms its tool, and changing the tool puts down whatever was ready:
+ *  a rectangle left ready under Linie took the next Esc, and came back with the Symbol key (22.12.2026).
  *  `pendingLabel` is the name the symbol is placed WITH – an own vehicle found by its Bezeichnung
  *  in the palette («TLF», lib/symbolSearch · vehicleHits) lands already named. Arming without
  *  one clears it, so no later Fahrzeug inherits it.
@@ -13,22 +24,21 @@ import type { LngLat, MapTool, ShapeKind } from '../types'
  *  Mehrere on for Feuer kept Rauch armed after its placement). A caller that wants a pick to
  *  start locked sets the lock after the pick (the Gebäude's Durchgang, Whiteboard · pickSymbol). */
 export function usePlacement<T extends string>(rest: T) {
-  const [tool, setTool] = useState<T>(rest)
-  const [armed, setArmed] = useState<{ symbol: string; label?: string } | null>(null)
-  const pending = armed?.symbol ?? null
-  const pendingLabel = armed?.label
-  // when on, placing a symbol/shape keeps place-mode active for rapid multi-placement
-  const [placeLock, setPlaceLock] = useState(false)
-  const setPending = useCallback((symbol: string | null, label?: string) => {
-    setArmed(symbol ? { symbol, label } : null)
-    setPlaceLock(false)
+  const [placing, setPlacing] = useState<Placing<T>>({ tool: rest, lock: false })
+  const { tool, symbol, shape, lock: placeLock } = placing
+  const setTool = useCallback((next: Placing<T>['tool']) => {
+    setPlacing((p) => (p.tool === next ? p : { tool: next, lock: false }))
   }, [])
-  const [pendingShape, setShape] = useState<ShapeKind | null>(null)
-  const setPendingShape = useCallback((next: SetStateAction<ShapeKind | null>) => {
-    setShape(next)
-    setPlaceLock(false)
+  const setPending = useCallback((name: string | null, label?: string) => {
+    setPlacing((p) => ({ tool: name ? 'symbol' : p.tool, symbol: name ? { name, label } : undefined, shape: name ? undefined : p.shape, lock: false }))
   }, [])
-  return { tool, setTool, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPlaceLock }
+  const setPendingShape = useCallback((next: ShapeKind | null) => {
+    setPlacing((p) => ({ tool: next ? 'shape' : p.tool, shape: next ?? undefined, symbol: next ? undefined : p.symbol, lock: false }))
+  }, [])
+  const setPlaceLock = useCallback((next: SetStateAction<boolean>) => {
+    setPlacing((p) => ({ ...p, lock: typeof next === 'function' ? next(p.lock) : next }))
+  }, [])
+  return { tool, setTool, pending: symbol?.name ?? null, pendingLabel: symbol?.label, setPending, pendingShape: shape ?? null, setPendingShape, placeLock, setPlaceLock }
 }
 
 /** Session-only tactical editing state for the Lage map surface: the placement state above,

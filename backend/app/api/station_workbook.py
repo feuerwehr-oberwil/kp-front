@@ -58,6 +58,7 @@ from ..services.station_workbook import (
     parse_workbook,
     plan_import,
 )
+from ..services.vehicle_inventory import ParsedVehicle, parse_inventory_workbook
 from .config import refused_as_input
 
 router = APIRouter(prefix="/station-workbook", tags=["station-workbook"])
@@ -201,6 +202,20 @@ async def preview_workbook(
     roster». The numbers being available is not the point — the operator seeing them is.
     """
     return (await plan_workbook(db, await _upload_bytes(file))).preview
+
+
+@router.post("/inventory", response_model=list[ParsedVehicle])
+async def read_inventory(_admin: CurrentAdmin, file: UploadFile = File(...)) -> list[ParsedVehicle]:
+    """Read the station's inventory Excel (one sheet per vehicle) for /admin › Fahrzeugfotos.
+
+    Writes nothing. It is the station's own file, not this module's workbook: the page compares it
+    with the stored tool lists, shows what would change, and saves each list on its own
+    (``PUT /reference/inventory:<vehicle>``, app/services/vehicle_inventory)."""
+    data = await _upload_bytes(file)
+    try:
+        return await anyio.to_thread.run_sync(parse_inventory_workbook, data)
+    except WorkbookFileError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/import", response_model=WorkbookImportResult)

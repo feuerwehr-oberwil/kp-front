@@ -26,6 +26,9 @@
   mask-image: linear-gradient(180deg, transparent, #000 22px); }
 .nav-scroll.more-top.more-bottom { -webkit-mask-image: linear-gradient(180deg, transparent, #000 22px, #000 calc(100% - 22px), transparent);
   mask-image: linear-gradient(180deg, transparent, #000 22px, #000 calc(100% - 22px), transparent); }
+/* …but on no rail while the keyboard stands on a tile: the fade took half of its focus ring. The
+   long selector outranks the phone's own fades (15-mobile) */
+.rail-scroll-wrap > .rail-scroll.rail-scroll:is(.more-top, .more-bottom):has(:focus-visible) { -webkit-mask-image: none; mask-image: none; }
 /* width is driven by --rail-w so the rail AND the overlays that track it move as one.
    apply() sets it to 60/216 on toggle; the grip sets it live per-pixel during a drag. */
 /* the expand toggle wears the shared .rail-exp chrome; what is left is the chevron itself.

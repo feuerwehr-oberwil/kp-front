@@ -41,7 +41,8 @@ import { mergeIncidentPlanBindings, type IncidentPlanBinding } from './incidentP
 import { landedClaims, resolveTruppNumbers, unwindUnlanded, type NumberScope } from './truppNumbers'
 import type { TruppTrail } from './truppTrails'
 import type { BoardAnno, BoardDoc, Drawing, Entity, Reading, Trupp } from '../types'
-import type { InitialState, Saved } from './workspace'
+import type { InitialState, ReportMeta, Saved } from './workspace'
+import { reportKey } from './reportUndo'
 import { jsonEqual } from './jsonEqual'
 import { unionCrewFiled } from './crewFiling'
 
@@ -715,6 +716,10 @@ const humanTrupp = (o: HasId): unknown => {
  * kept, `manual` as the side whose time survives has it), a `manual` with no time left goes, and so does a row left with nothing. Both sides typing the same time differently stays
  * LWW-mine.
  *
+ * ⚠️ `reportMadeAt` («Rapport erstellt») speaks of ONE text (23.12.2026): this device makes the PDF
+ * while the other one corrects a field, and merged flat the new text stood under the old paper's
+ * mark. So a mark that one side brings stays only if that side's Rapport is the merged one.
+ *
  * Every other reportMeta field is a scalar or a small value object edited as a unit, so the
  * flat merge is right for them and stays.
  */
@@ -762,6 +767,17 @@ function mergeReportMeta(
       .filter((r) => Object.keys(r).some((key) => key !== 'id')) // a row left with nothing goes
     if (rows.length) out[k] = rows
     else delete out[k]
+  }
+  const brought = [mine, theirs].filter((s) => s.reportMadeAt && s.reportMadeAt !== base.reportMadeAt)
+  if (brought.length) {
+    const says = (s: Record<string, unknown>) =>
+      reportKey({ ...s, gruppen: asList(s.gruppen), fahrzeuge: asList(s.fahrzeuge) } as ReportMeta)
+    // both made one of this text: the newer paper has the newer Einsatzdaten (lib/reportPaper)
+    const made = brought.sort((a, b) => String(b.reportMadeAt).localeCompare(String(a.reportMadeAt))).find((s) => says(s) === says(out))
+    for (const k of ['reportMadeAt', 'reportEinsatz']) {
+      if (made?.[k]) out[k] = made[k]
+      else delete out[k]
+    }
   }
   return out
 }

@@ -59,7 +59,7 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   const items = useSyncExternalStore(subscribeMeldungen, getMeldungen, getMeldungen)
   const C = appConfig.copy.meldeleiste
 
-  // the open Einsatz's `.app`, so the strip stacks UNDER its top bar and menus (lib/meldeleisteHost)
+  // the `.app` in front, so the strip stacks UNDER its top bar and menus (lib/meldeleisteHost)
   const host = useSyncExternalStore(subscribeMeldeleisteHost, getMeldeleisteHost, () => null)
   const rows = rankMeldungen(only ? items.filter(only) : items)
   const shown = rows.length > 0

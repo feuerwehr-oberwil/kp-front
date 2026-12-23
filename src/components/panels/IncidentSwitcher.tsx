@@ -50,12 +50,14 @@ function CardAlarmMessage({ id, updatedAt }: { id: string; updatedAt: string }) 
 }
 
 /** The Einsatz card's ⚠ «Stationsdaten vom …» + «Für den Abgleich voraussichtlich neu anmelden.»
- *  (lib/offlineFacts · offlineAge) – the first fact in bold, the second under it; nothing when
- *  neither is known. */
+ *  (lib/offlineFacts · offlineAge); nothing when neither is known. */
 function CardOfflineAge({ now }: { now: number }) {
   const lines = Object.values(offlineAge(now, 0)).filter((l): l is string => l != null)
-  if (!lines.length) return null
-  const [head, ...rest] = lines
+  return lines.length ? <CardWarning lines={lines} /> : null
+}
+
+/** A ⚠ in the Einsatz card about how old what it shows is: the first fact in bold, the rest under it. */
+function CardWarning({ lines: [head, ...rest] }: { lines: string[] }) {
   return (
     <p className="ip-card-age" role="status">
       <Icon id="warn" />
@@ -69,7 +71,7 @@ function CardOfflineAge({ now }: { now: number }) {
  *  handlers (workspace/WorkspaceTopBar), so a workspace commit renders it only when it shows
  *  something new. */
 export const IncidentSwitcher = memo(function IncidentSwitcher({
-  active, incidents, isEditor, syncStatus, lastSyncedAt, user, startedAt, endedAt, onSettings, onSwitch, onHistory, onObjectVisits, onKarte, onDivera, onEditMeta, onArchive, onShare, archiveOpenCount = 0, onHelp, onInstall, onSyncNow, onLogout, onLogin, onPresent, alarms, folded, navKey, sheetOpen = false, syncDetail,
+  active, incidents, isEditor, syncStatus, lastSyncedAt, lageFrom = null, user, startedAt, endedAt, onSettings, onSwitch, onHistory, onObjectVisits, onInventory, onKarte, onDivera, onEditMeta, onArchive, onShare, archiveOpenCount = 0, onHelp, onInstall, onSyncNow, onLogout, onLogin, onPresent, alarms, folded, navKey, sheetOpen = false, syncDetail,
   onBackFromArchive, onReactivate, viewOnly = null,
 }: {
   active: IncidentMeta | null
@@ -78,6 +80,8 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   syncStatus: SyncStatus
   syncDetail?: string
   lastSyncedAt: number | null
+  /** the reads of this Einsatz keep failing: when its Lage last came from the server (saveStatus) */
+  lageFrom?: number | null
   user: { display_name: string; color: string | null; role: string }
   /** the Einsatzuhr's start and (for a closed Einsatz) end — the SAME two the top bar's clock gets.
    *  On a phone the clock is the pill's second line (see `twoLine` below). */
@@ -90,6 +94,8 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   onHistory?: () => void
   /** Objektbesuche — set only where the station switched the module on and this is no link session */
   onObjectVisits?: () => void
+  /** «Geräte» (App · overlay) — absent for a link session */
+  onInventory?: () => void
   /** «Einsatz verlassen» — to «Karte & Objekte», this Einsatz running on behind it (App ·
    *  enterKarte). Absent for an Einsatz-Link session. */
   onKarte?: () => void
@@ -302,6 +308,13 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
       <Icon id="eye" /><span className="ip-chip-word">{cp.viewOnly}</span>
     </span>
   )
+  // «Offline» stands under the Einsatz's name. The bar turns amber with the connection itself, also
+  // while a sync warning keeps its own word (04-topbar · [data-offline] on the pill)
+  const offlineMark = active && shown === 'offline' && (
+    <span className="ip-offline-chip ip-sync-word" title={savedText} aria-label={savedText}>
+      <Icon id="cloud-off" />{cp.offlineShort}
+    </span>
+  )
   // ── the CLOSED pill's red dot at its chevron, a reason to open the list (M11 B, C10 17.11.2026):
   // another Einsatz's Atemschutz alarm (its row carries the red mark, AppMenuRows · foreignMark),
   // a Divera alarm nobody opened (its bell row in the list, 03.12.2026), or another REAL Einsatz
@@ -339,7 +352,8 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
     <div className="ip-switch" ref={ref}>
       {/* data-sync: the state for what waits on «saved» (e2e/visual/harness · settled) – the head
           draws no mark for it any more */}
-      <button ref={triggerRef} className={`ip-switch-btn${twoLine ? ' ip-switch-two' : ''}`} data-sync={active ? syncStatus : undefined} onClick={() => { setClosedOpen(false); setOpen((v) => !v) }}
+      <button ref={triggerRef} className={`ip-switch-btn${twoLine ? ' ip-switch-two' : ''}`} data-sync={active ? syncStatus : undefined}
+        data-offline={!online || shown === 'offline' ? '' : undefined} onClick={() => { setClosedOpen(false); setOpen((v) => !v) }}
         // what the pill says, then the Einsatz's own name where that is not it. This label hides the
         // children's names, so it repeats the word of the chip that shows (storage, offline, error)
         aria-label={active
@@ -349,11 +363,12 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
         {twoLine ? (
           <span className="ip-switch-lines">
             <span className="ip-switch-title">{headName}</span>
-            {(uhr || viewOnlyMark) && (
+            {(uhr || viewOnlyMark || offlineMark) && (
               // hourglass + digits, no label (round 2b, owner 13.11.2026: «less text»); the tap
-              // opens the card, whose «🕓 14:02 · 1 h 54» row says when it began. «Nur ansehen»
-              // rides on the same line (M6): in the title row it cut the Einsatz name
-              <span className="ip-switch-clock">{uhr && <><Icon id="hourglass" /><b>{uhr}</b></>}{viewOnlyMark}</span>
+              // opens the card, whose «🕓 14:02 · 1 h 54» row says when it began. «Nur ansehen» (M6)
+              // and «Offline» (owner, 22.12.2026) ride on the same line: in the title row they cut
+              // the Einsatz name
+              <span className="ip-switch-clock">{uhr && <><Icon id="hourglass" /><b>{uhr}</b></>}{offlineMark || viewOnlyMark}</span>
             )}
           </span>
         ) : (
@@ -373,21 +388,18 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
         {active?.is_exercise && (twoLine
           ? <span className="ip-badge ip-badge-exercise ip-badge-initial" title={appConfig.copy.exerciseBadge}>{appConfig.copy.exerciseInitial}</span>
           : <span className="ip-badge ip-badge-exercise">{appConfig.copy.exerciseBadge}</span>)}
-        {/* Offline and sync-error get a LOUD text chip (not just the tiny mark) — offline
+        {/* Offline and sync-error are said in words (not just the tiny mark) — offline
             blocks switching incidents to the server, and a failing sync means edits are
             stranded on this device; the operator needs to recognise both at a glance
-            WITHOUT opening the dropdown. Offline shows from the network state too (`shown`). */}
+            WITHOUT opening the dropdown. Offline shows from the network state too (`shown`),
+            under the name (`offlineMark`), on an amber bar. */}
         {/* Storage-full is the loudest of the three: offline and sync-error both still mean the
             work is safely cached on this device, this one means it is not saved ANYWHERE. */}
         {active && shown === 'storage' ? (
           <span className="ip-offline-chip ip-error-chip" title={savedText} aria-label={savedText}>
             <Icon id="storage" /><span className="ip-chip-word">{cp.storageShort}</span>
           </span>
-        ) : active && shown === 'offline' ? (
-          <span className="ip-offline-chip ip-sync-word" title={savedText} aria-label={savedText}>
-            <Icon id="cloud-off" />{cp.offlineShort}
-          </span>
-        ) : active && shown === 'error' ? (
+        ) : offlineMark ? (twoLine ? null : offlineMark) : active && shown === 'error' ? (
           <span className="ip-offline-chip ip-error-chip" title={savedText} aria-label={savedText}>
             <Icon id="warn" /><span className="ip-chip-word">{cp.errorShort}</span>
           </span>
@@ -461,7 +473,10 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
                   says: how old the station's data is and whether the login has run out (mock pick
                   kpf-08 A, 13.12.2026 – a tablet back after three months said «Offline» and
                   nothing else; the launcher's line says the same, lib/bootWait · offlineLine). */}
-              {(!online || syncStatus === 'offline') && <CardOfflineAge now={now} />}
+              {!online || syncStatus === 'offline' ? <CardOfflineAge now={now} />
+                // …and a device with a network whose reads find no server says how old its Lage is:
+                // «Synchronisiert» above is about this device's own entries (lib/staleRead)
+                : lageFrom != null && <CardWarning lines={[fillTemplate(cp.lageStale, { time: fmtWhen(new Date(lageFrom).toISOString(), { todayShort: true }) })]} />}
               {/* the closed pill's fold: the sentence, then the exits on one line — «Wieder öffnen»
                   first and wider, the tile family of the card's own acts (neutral since M2: a button
                   is not a state) */}
@@ -571,6 +586,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
             onHistory={onHistory}
             onCreate={onDivera}
             onObjectVisits={onObjectVisits && (() => { setOpen(false); onObjectVisits() })}
+            onInventory={onInventory && (() => { setOpen(false); onInventory() })}
             onDevice={onSettings}
             onHelp={onHelp}
             onInstall={onInstall}

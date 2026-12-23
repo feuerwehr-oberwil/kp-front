@@ -6,6 +6,7 @@ import { useState } from 'react'
 import type { BoardAnno, Entity, MittelEntry } from './types'
 import { AUTH, SYM, rec, registerHarnessHooks, lastMap, lastBoard, meta, truck, workspaceTree, settle, mount, key, mode, openPlan, boardIds, type WsProps } from './IncidentWorkspace.harness.setup'
 import { beginZielPick, endZielPick } from './lib/zielPick'
+import { JournalStore } from './lib/journalStore'
 import * as layerPoints from './lib/layerPoints'
 import { readDraft } from './lib/draftKeep'
 import { georefDispatch } from './lib/georefMode'
@@ -95,6 +96,19 @@ describe('(a) the keyboard routes by surface', () => {
   it('the Einsatz map does not ask for the base map\'s zoom cap', async () => {
     await mount()
     expect((lastMap() as unknown as { zoomCapAtBase?: boolean }).zoomCapAtBase).toBeFalsy()
+  })
+
+  // r2-q16 (13.12.2026): with no coordinate of its own (no pin yet, or «Adresse nicht eindeutig»
+  // took the guess back) the map opens at the station's default centre – the Einsatzort ring
+  // there would claim an address that is not
+  it('no coordinate of its own, no Einsatzort ring – also when the pin goes while the map is open', async () => {
+    const m = meta()
+    const { rerender } = render(workspaceTree(m, {}).tree)
+    await settle()
+    expect(lastMap().showOrigin).toBe(true)
+    rerender(workspaceTree({ ...m, lat: null, lng: null }, {}).tree)
+    await settle()
+    expect(lastMap().showOrigin).toBe(false)
   })
 
   it('K / C / A / R switch surfaces, each claiming the key', async () => {
@@ -319,7 +333,13 @@ describe('(d) the render budget', () => {
   it('mount + idle stays within the recorded number of commits', async () => {
     let commits = 0
     const { tree } = workspaceTree(meta(), {}, () => { commits++ })
-    render(tree)
+    // Keep counting from mount, but let the journal finish reading IndexedDB in one act.
+    // A fixed wait can split the same work across two idle samples on a slow runner.
+    const init = vi.spyOn(JournalStore.prototype, 'init')
+    try {
+      render(tree)
+      await act(async () => { await init.mock.results[0].value })
+    } finally { init.mockRestore() }
     await settle(60); await settle(60); await settle(60)
     expect(commits).toBeLessThanOrEqual(MOUNT_IDLE_COMMITS)
   })

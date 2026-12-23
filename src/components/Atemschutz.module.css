@@ -93,8 +93,8 @@
   background: color-mix(in srgb, var(--red) 11%, var(--surface));
   border-color: var(--red-45);
   font-variant-numeric: tabular-nums; }
-@media (hover: hover) { .overdueBadge:hover:not(:disabled) { color: var(--red-strong); border-color: var(--red-62); } }
-/* muted: the same tile in plain grey — the count still stands, the tone does not */
+@media (hover: hover) { .overdueBadge:hover:not(:disabled, .overdueQuiet) { color: var(--red-strong); border-color: var(--red-62); } }
+/* muted: the same tile in plain grey, under the mouse too — the count still stands, the tone does not */
 .overdueQuiet { color: var(--ink-dim); background: var(--surface); border-color: var(--glass-edge); }
 
 /* The board's insets – ONE rhythm with the card gap (hill climb r20, 05.11.2026): 16px at the top

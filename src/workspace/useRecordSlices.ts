@@ -104,7 +104,7 @@ export function useRecordSlices({
    */
   // ⚠️ the machine's own bookkeeping rides OUTSIDE the snapshots (lib/reportUndo ·
   // keepMachineFields): it lays no step of its own, so it travels inside whatever step stands —
-  // and a ↶ must not lose the «Rapport erstellt» mark to an undone sentence.
+  // and a ↶ must not lose an open print job to an undone sentence.
   const reportHist = useUndoableSlice(reportMeta, setReportMeta, !canWriteRecord, keepMachineFields, REPORT_RECORDS)
   const reportHistRef = useRef(reportHist); reportHistRef.current = reportHist
   const reportSet: typeof reportHist.set = (u) => {
@@ -115,6 +115,8 @@ export function useRecordSlices({
     const hist = reportHistRef.current
     const laid = hist.set(u, {
       coalesce: (prev, next) => {
+        // an updater that found nothing to write (SaveReportMeta) lays no step and ends none
+        if (next === prev) return true
         const step = reportStepOf(prev, next)
         // the app's own bookkeeping (reportMadeAt / krokiPrint) — it rides along with
         // whatever step stands and never becomes one of its own

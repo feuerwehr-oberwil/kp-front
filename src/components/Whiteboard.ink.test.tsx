@@ -17,6 +17,10 @@ vi.mock('./PdfViewport', () => ({
   },
 }))
 
+// the question «… noch offen» (lib/draftMachine · askOpenDraft)
+const ask = vi.hoisted(() => vi.fn(async () => true))
+vi.mock('../lib/ui', async (orig) => ({ ...await orig<typeof import('../lib/ui')>(), confirmDialog: ask }))
+
 import { Whiteboard } from './Whiteboard'
 
 const sym: SymbolsApi = { ready: false, error: false, reload: () => {}, order: [], symbols: [], byName: {} }
@@ -40,7 +44,7 @@ beforeEach(() => {
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400)
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400)
 })
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); ask.mockClear() })
 
 function mount() {
   const onChange = vi.fn<(next: BoardAnno[]) => void>()
@@ -53,7 +57,7 @@ function mount() {
   act(() => { fireEvent.click(screen.getByRole('button', { name: 'Linie' })) })
   flushFrame()
   const ink = container.querySelector('.wb-ink')!
-  const ptr = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', [x, y]: [number, number]) =>
+  const ptr = (type: 'pointerDown' | 'pointerMove' | 'pointerUp' | 'pointerCancel', [x, y]: [number, number]) =>
     act(() => { fireEvent[type](ink, { pointerType: 'pen', isPrimary: true, pointerId: 1, clientX: x, clientY: y }) })
   return { container, onChange, n, ptr }
 }
@@ -102,5 +106,52 @@ describe('a freehand Linie on the Plan', () => {
     flushFrame()
     const live = [...container.querySelectorAll('polyline')].map((l) => l.getAttribute('points')?.trim().split(/\s+/).length ?? 0)
     expect(Math.max(...live)).toBe(9)
+  })
+})
+
+// The Karte's rule since #867: the stroke counts when the operator lifts the finger – a touch the
+// system takes (a call, a system gesture) or a tool change under it leaves nothing.
+describe('a freehand stroke that is cut off', () => {
+  const tap = (name: string) => act(() => { fireEvent.click(screen.getByRole('button', { name })) })
+  const RING: [number, number][] = [[100, 100], [300, 100], [300, 300], [100, 300]]
+  const drag = (ptr: ReturnType<typeof mount>['ptr'], pts: [number, number][]) => {
+    ptr('pointerDown', pts[0])
+    for (const p of pts.slice(1)) ptr('pointerMove', p)
+    flushFrame()
+  }
+
+  it.each([['Linie', 'draw'], ['Fläche', 'area']] as const)('a cancelled touch drops the %s, a lifted finger keeps it', (tool, kind) => {
+    const { onChange, ptr } = mount()
+    if (tool === 'Fläche') { tap('Fläche'); tap('Freihand') }
+    drag(ptr, RING)
+    ptr('pointerCancel', RING[3])
+    expect(onChange).not.toHaveBeenCalled()
+    // the tool is still armed: the next stroke is a whole one, with nothing of the first in it
+    drag(ptr, RING)
+    ptr('pointerUp', RING[3])
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange.mock.lastCall?.[0].find((a) => a.kind === kind)?.pts).toHaveLength(4)
+  })
+
+  it.each([['Linie', 'Fläche'], ['Fläche', 'Linie']])('%s → %s in the middle of a stroke drops it, and asks nothing', (from, to) => {
+    const { container, onChange, ptr } = mount()
+    if (from === 'Fläche') { tap('Fläche'); tap('Freihand') }
+    drag(ptr, RING)
+    tap(to)
+    ptr('pointerMove', [200, 200])
+    ptr('pointerUp', [200, 200])
+    flushFrame()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(ask).not.toHaveBeenCalled()
+    expect(container.querySelector('polyline')).toBeNull()
+  })
+
+  it('Freihand → Punkte in the middle of a stroke drops it too', () => {
+    const { container, onChange, ptr } = mount()
+    drag(ptr, RING)
+    tap('Punkte')
+    ptr('pointerUp', RING[3])
+    expect(onChange).not.toHaveBeenCalled()
+    expect(container.querySelector('polyline')).toBeNull()
   })
 })

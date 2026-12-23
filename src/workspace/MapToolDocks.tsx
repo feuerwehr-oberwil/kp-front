@@ -37,7 +37,7 @@ export interface MapToolDocksProps {
   pendingLabel?: string
   /** arm a symbol, `label` = the name it is placed with (lib/useTacticalSelection · usePlacement) */
   setPending: (symbol: string | null, label?: string) => void
-  setTool: Dispatch<SetStateAction<MapTool>>
+  setTool: (tool: MapTool) => void
   placeLock: boolean
   setPlaceLock: Dispatch<SetStateAction<boolean>>
   lineMode: 'freehand' | 'nodes'
@@ -55,7 +55,7 @@ export interface MapToolDocksProps {
   setFindTruppOpen: Dispatch<SetStateAction<boolean>>
   measure: ReturnType<typeof useMeasure>
   pendingShape: ShapeKind | null
-  setPendingShape: Dispatch<SetStateAction<ShapeKind | null>>
+  setPendingShape: (kind: ShapeKind | null) => void
   setRotStart: Dispatch<SetStateAction<LngLat | null>>
   rotStart: LngLat | null
   tacticalLocked: boolean

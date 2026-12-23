@@ -130,7 +130,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     device: {
       alarm: {
         title: 'Alarme sur cet appareil',
-        unavailable: 'Le push n’est pas configuré sur cette installation.',
+        unavailable: 'Les notifications d’alarme ne sont pas disponibles ici.',
         unchecked: 'Vérification des notifications impossible pour le moment.',
         installed: 'Installée comme app',
         installedSub: { installed: 'depuis l’écran d’accueil', browser: 'ouverte dans le navigateur – plus fiable comme app', browserIos: 'ouverte dans le navigateur – alarmes seulement dans l’app installée' },
@@ -162,7 +162,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
         testUnregistered: 'Appareil non enregistré – vérifiez les notifications et l’abonnement',
         testFailed: 'L’alarme test n’a pas pu être envoyée',
         optOut: 'Désactiver les notifications',
-        optOutSub: 'Push désactivé – réactivable à tout moment',
+        optOutSub: 'Notifications désactivées – réactivables à tout moment',
         optOutDone: 'Notifications désactivées sur cet appareil',
         optedOut: 'Notifications désactivées',
         optedOutSub: 'Les alarmes restent actives dans l’app ouverte',
@@ -173,7 +173,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
         later: 'Plus tard',
         state: { ok: 'en ordre', warn: 'remarque', red: 'manque' },
         role: 'Compte',
-        roleSub: '{r} · alarmes Atemschutz seulement, pas de «Neuer Einsatz»',
+        roleSub: '{r} · alarmes PR seulement, pas de «Nouvelle intervention»',
         pillReady: 'Suivi des alarmes actif',
         pillDown: 'Suivi des alarmes interrompu',
         pillDetails: 'Disponibilité d’alarme de cet appareil',
@@ -218,6 +218,6 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       foot: 'Le corps entier n’est pas téléchargé (plusieurs Go). Enregistrer des objets ou zones choisis pour le hors-ligne : plus tard.',
       lampWord: { device: 'sur cet appareil', part: 'en partie sur cet appareil', online: 'avec réseau seulement' },
     },
-    alarmChipOpen: 'Alarme ARI dans {t} : {names} – vers l\'équipe',
+    alarmChipOpen: 'Alarme PR dans {t} : {names} – vers l’équipe',
   },
 }

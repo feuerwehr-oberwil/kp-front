@@ -72,7 +72,9 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   the card's pill show «Offline» from the network state (`useOnline`, `lib/connectivity`) instead
   of «✓ Synchronisiert» – the other devices' work no longer arrives. Only the display changes
   (`IncidentSwitcher · shown`): `data-sync`, the pending grace and every other engine status stay
-  the engine's. The Atemschutz-Link Tafel's own sync line follows the same rule
+  the engine's. The word stands under the Einsatz's name and the whole top bar turns amber, on the
+  Karte too (22.12.2026, `[data-offline]` in 04-topbar.css); no button in the bar moves. The
+  Atemschutz-Link Tafel's own sync line follows the same rule
   (`AtemschutzView · shownSync`): «Offline · 22:09».
 - **A sent Verlauf row stays on display until a pull holds it** (27.11.2026). The server answers
   a POST with the rows it NEWLY took, so a retry after a lost answer (or the replay after a
@@ -83,6 +85,14 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   answer newly took, else the answer's `latest_seq`. It folds before every server row above
   `upTo` (a later correction still wins). A pull that delivers it replaces it (the pulled copy
   wins); a cursor past `upTo` without it drops it (the server holds none). `lib/syncAckGap.test.ts` pins the restart cases.
+- **A device whose reads fail says how old the picture is** (22.12.2026). «Synchronisiert» is about
+  this device's own entries; on a WLAN that leads nowhere it stays true while nobody else's work
+  arrives. Once the reads of the Einsatz have failed for 30 s with no answer in between, the
+  Einsatz card adds «Lage vom 01:12 – Server antwortet nicht» (`lib/staleRead`, the store's
+  `lageFrom`). One answer among many failures keeps the line, two in a row end it. A
+  refusal (4xx) and a Lage not taken over (own edits still to send) count as answers too, but only
+  a Lage that was taken over moves the time. While the card says «Offline», that line and its
+  «Stationsdaten» stand there instead. Display only: polling, saving and retrying do not read it.
 - **A save that changed only the Trupps travels as the trupp slice** (18.10.2026). An editor's
   push whose blob differs from the server copy it is based on (`entry.base` at `baseRev`) in
   `trupps` and nothing else goes `PUT …/workspace/trupps`, the Atemschutz-Link's route, instead

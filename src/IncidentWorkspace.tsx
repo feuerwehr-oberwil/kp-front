@@ -23,14 +23,14 @@ import { useSteadyFns } from './lib/useSteadyFns'
 import { useViewportPan } from './lib/useViewportPan'
 import { useScrollFocusIntoView } from './lib/useScrollFocusIntoView'
 import { SharePositionSheet } from './components/SharePosition'
-import { autoActivateLayers, defaultLayers, deriveInitial, sanitizeWorkspace, type ReportMeta, type Saved } from './lib/workspace'
+import { autoActivateLayers, defaultLayers, deriveInitial, sanitizeWorkspace, type ReportMeta, type Saved, type SaveReportMeta } from './lib/workspace'
 import { themeToken } from './lib/themeToken'
 import { UNDERGROUND_LAYER_ID, undergroundOverlay, useUnderground } from './lib/underground'
 import { type PlanFit } from './lib/tacticalObjects'
 import { useReplay } from './lib/useReplay'
 import { useLatest } from './lib/useLatest'
 import { isTypingTarget, keyOwnedElsewhere } from './lib/hotkeys'
-import { navStops } from './lib/navRail'
+import { namedSurface, navStops } from './lib/navRail'
 import { incident as demoIncident, planDocuments, gebaeudeDoc } from './data/demoIncident'
 import { anyRingUn, ergRingOverlays } from './lib/ergRings'
 import { useHazardData } from './lib/useHazardData'
@@ -269,6 +269,8 @@ interface WorkspaceProps {
   onOpenHistory: () => void
   /** opens the Objektbesuche surface (App · enterObjectVisits); undefined = module off */
   onOpenObjectVisits?: (objectId?: string | null) => void
+  /** opens «Geräte» (App · overlay); undefined = a link session */
+  onOpenInventory?: () => void
   /** opens «Karte & Objekte» over this Einsatz (App · enterKarte); undefined = a link session */
   onOpenKarte?: () => void
   /** another surface («Karte & Objekte», the Objektbesuche) is in front of this Einsatz: it stays
@@ -329,7 +331,7 @@ export const IncidentWorkspace = memo(IncidentWorkspaceView)
 
 function IncidentWorkspaceView({
   incidentMeta, incidents, workspace, sync, forceReadOnly, tabLockLost: tabLockAnswerLost, tabLockHeldAtOpen = false, onTakeOverTab, onCompleteRapport, abschlussRef,
-  onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, onOpenDivera, menuAlarms, menuFolded, onReactivateActive, onBackFromArchive,
+  onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenInventory, onOpenKarte, onOpenDivera, menuAlarms, menuFolded, onReactivateActive, onBackFromArchive,
   covered = false, onUncover, needsReview, onReviewDone, reviewedLocallyAt, takeUndoable = false, onUndoTake, onEditMeta, lifecycleElsewhere, openCover, onOpenCoverDone,
 }: WorkspaceProps) {
   const tabLockLost = tabLockAnswerLost || sync.lockLost
@@ -423,21 +425,24 @@ function IncidentWorkspaceView({
     for (const d of init.doc.drawings) pts.push(...drawingExtent(d))
     return pts.length >= 2 ? pts : undefined  // <2 → MapView keeps the incident-centred default
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
-  const incidentView: Incident = useMemo(() => ({
-    type: incidentMeta.type ?? '',
-    title: incidentMeta.title,
-    address: incidentMeta.address ?? '',
-    // center precedence: this incident's own coordinate → the deployment's configured
-    // default view (/api/config map.defaultView; WGS84 `center`, else LV95 `centerLv95`
-    // converted to WGS84 — the backend rejects both being set) → the neutral bundled
-    // fallback center (Switzerland centroid; only hit by a config-less/public build).
-    // 0/0 = "no location" (Divera convention; older rows stored it verbatim) — fall back
-    // like a missing coordinate instead of centring map + weather on Null Island.
-    center: (incidentMeta.lng != null && incidentMeta.lat != null && (incidentMeta.lng !== 0 || incidentMeta.lat !== 0)
-      ? [incidentMeta.lng, incidentMeta.lat]
-      : deploymentDefaultCenter() ?? demoIncident.center) as LngLat,
-    startedAt: incidentMeta.started_at, durationSec: 0, offline: false, cachedTiles: 0, recording: false, recDurationSec: 0,
-  }), [incidentMeta])
+  const incidentView: Incident = useMemo(() => {
+    // 0/0 = "no location" (Divera convention; older rows stored it verbatim) — treated like a
+    // missing coordinate instead of centring map + weather on Null Island.
+    const own: LngLat | null = incidentMeta.lng != null && incidentMeta.lat != null && (incidentMeta.lng !== 0 || incidentMeta.lat !== 0)
+      ? [incidentMeta.lng, incidentMeta.lat] : null
+    return {
+      type: incidentMeta.type ?? '',
+      title: incidentMeta.title,
+      address: incidentMeta.address ?? '',
+      // center precedence: this incident's own coordinate → the deployment's configured
+      // default view (/api/config map.defaultView; WGS84 `center`, else LV95 `centerLv95`
+      // converted to WGS84 — the backend rejects both being set) → the neutral bundled
+      // fallback center (Switzerland centroid; only hit by a config-less/public build).
+      center: own ?? deploymentDefaultCenter() ?? demoIncident.center,
+      located: own != null,
+      startedAt: incidentMeta.started_at, durationSec: 0, offline: false, cachedTiles: 0, recording: false, recDurationSec: 0,
+    }
+  }, [incidentMeta])
 
   // Cross-visibility QR → KP: the QR-usage counters live on the incident meta, and the
   // FRESHEST copy comes from the 30 s incident-list watch (`incidents`) — `incidentMeta`
@@ -1185,7 +1190,7 @@ function IncidentWorkspaceView({
     if (!effBuilding) return photoDocs.length ? [...resolvedPlanDocs, ...photoDocs] : resolvedPlanDocs
     const out = [...resolvedPlanDocs]
     const osmIdx = out.findIndex((p) => p.id === BUILDING_PICK_ID)
-    out.splice(osmIdx >= 0 ? osmIdx + 1 : out.length, 0, gebaeudeDoc)
+    out.splice(osmIdx >= 0 ? osmIdx + 1 : out.length, 0, namedSurface(gebaeudeDoc))
     return [...out, ...photoDocs]
   }, [effBuilding, resolvedPlanDocs, photoDocs])
   // the «Messungen» chip (components/ReadingsChip): every Messpunkt of the Einsatz, worst first,
@@ -1672,8 +1677,10 @@ function IncidentWorkspaceView({
    * reaches the workspace; it simply lays no step down.
    */
   const reportSetRef = useRef<UndoableSlice<ReportMeta>['set']>((u) => { setReportMeta(u); return false })
-  const saveReportMeta = useCallback((next: ReportMeta) => {
+  const saveReportMeta = useCallback<SaveReportMeta>((write) => {
     reportSetRef.current((prev) => {
+      const next = typeof write === 'function' ? write(prev) : write
+      if (next === prev) return prev // an updater that found nothing to write
       // «Entfällt» and a value are two answers to the same question — resolve the contradiction
       // on EVERY meta write, here where all of them funnel through (lib/report ·
       // normalizeReportMeta; the QR poster's path does the same in CaptureApp).
@@ -3217,7 +3224,7 @@ function IncidentWorkspaceView({
   // functions keep one identity (lib/useSteadyFns) and the pill gets only the fields it shows.
   const topBarFns = useSteadyFns({
     onTakeOverTab, startVoiceMemo, startQuickPhoto, onHistoryPress, openWeatherDetails, onShareChangeName,
-    onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, onEditMeta, onOpenDivera, onBackFromArchive,
+    onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenInventory, onOpenKarte, onEditMeta, onOpenDivera, onBackFromArchive,
     onReactivateActive, confirmAndComplete, syncNow, logout,
     stopVoice: voice.stop,
     startPresentation: presentation.start,

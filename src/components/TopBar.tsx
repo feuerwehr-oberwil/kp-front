@@ -405,14 +405,18 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
  *  desktop/tablet; on phones App floats it in the top-right .phone-wx read-out
  *  instead (the bar is too narrow — it clipped at the screen edge).
  *  `weather` null = the reading is still on its way: the chip's room is held, empty, for a bar with
- *  something standing after it (the Karte home's «Bereit für Alarme» and running-Einsatz chip). */
-export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false }: { weather: WeatherData | null; onOpenMeteo?: () => void
+ *  something standing after it (the Karte home's «Alarmabruf aktiv» and running-Einsatz chip). */
+export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false, covered = false }: { weather: WeatherData | null; onOpenMeteo?: () => void
   /** the host's Karte camera (lib/liveBearing · useMapBearing) – the arrow turns with the map */
   camera: LiveValue<MapCamera>
   /** the phone's .phone-wx: the chip IS the visible control (no cluster around it since hill
    *  climb r6), so the popover hangs Popover's own 8px under the chip. In the bar (default) it
    *  hangs BAR_POP_OFFSET under the chip, 8px under the bar's edge. */
-  floating?: boolean }) {
+  floating?: boolean
+  /** something lies over the chip (the Karte's «Offline»): its room stays, its open details close */
+  covered?: boolean }) {
+  const [open, setOpen] = useState(false)
+  if (covered && open) setOpen(false)
   const cond = condition(weather?.weather_code ?? null)
   // turns with the finger while the Karte is being rotated, not only once it is let go
   const liveBearing = useMapBearing(camera)
@@ -429,6 +433,8 @@ export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false }:
     <div className="tb-weather-wrap">
       <Popover
         popupClassName="tb-weather-pop"
+        open={open}
+        onOpenChange={setOpen}
         ariaLabel={appConfig.copy.weather.details}
         side="bottom"
         align="end"

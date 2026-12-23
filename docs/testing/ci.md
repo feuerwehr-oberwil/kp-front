@@ -45,13 +45,10 @@ in parallel, and `just ci-no-backend` runs all but the backend:
 - `just ci-static-analysis`: duplicates (jscpd), dead backend code (vulture), unused and missing
   backend dependencies (deptry) – CI's «Static analysis» job. A backend-only branch runs it too.
 
-`ci-frontend` audits the production dependencies (`pnpm audit --prod --audit-level high`), then
-`scripts/audit-toolchain.sh` guards the development-only Picomatch exception for
-GHSA-fc5q-39xc-vjpf: it includes 31 December 2026 UTC, and the gate fails from 1 January 2027
-UTC or as soon as a production dependency brings in Picomatch. The audit of the whole tree at
-moderate, dev tooling included, runs daily in «Upstream APIs (daily)»
+`ci-frontend` audits the production dependencies (`pnpm audit --prod --audit-level high`). The
+audit of the whole tree at moderate, dev tooling included, runs daily in «Upstream APIs (daily)»
 (`.github/workflows/upstream-apis.yml`, job «Dependency audit (full tree)»): a red run opens the
-`dependency-audit` issue, the next green run closes it. In the required check it turned main and
+`dependency-audit` issue, the next green daily run closes it. In the required check it turned main and
 every PR red with no code change (17.11., 01.12. and 03.12.2026).
 
 `just _audit-backend` runs `pip-audit`. Through 7 January 2027 UTC it ignores only
@@ -213,6 +210,16 @@ array slots remains equal, and several optional-array fallbacks cannot run after
 Type-only tripwires can survive too: Vitest transpiles mutants without a TypeScript checker.
 No such cases were suppressed to improve the score.
 
+## Restore drill (weekly)
+
+«Restore drill (weekly)» (`.github/workflows/restore-drill.yml`) runs every Monday, on a PR that
+touches the backup path, `docker-compose.yml` or a migration, and by hand from Actions. It fills a
+deployment with the example data, one Einsatz and a photo, takes a backup with `scripts/backup.sh`,
+puts it back into a second, freshly installed deployment with `scripts/restore.sh`, and compares
+every row of every table and every file's checksum (`.github/scripts/drill-inventory.sh`). Then the
+copy starts, takes the PIN and shows the photo. It gates no merge; a red scheduled run opens the
+`restore-drill` issue, the next green one closes it.
+
 ## Tests, ratchets and holds
 
 Moved here from AGENTS.md on 2026-10-18, wording unchanged.
@@ -287,7 +294,7 @@ stay CI's.
   nothing turns the guard off.
 - **The look is checked, advisory.** CI's «Visual» job shoots sixteen frozen states and compares them with
   `e2e/visual/baseline/` (`maxDiffPixels: 20`); since 15.11.2026 a difference is a warning with
-  the pictures attached, not a red check. A changed pixel you did not mean is still a regression;
+  the pictures attached, not a red check (an error the app reports in a state is one). A changed pixel you did not mean is still a regression;
   a look you changed on purpose gets new baselines from CI (`just visual-accept <run-id>`) in its
   own commit, saying why – never to turn the check green, never shot on a laptop
   ([`visual-regression.md`](visual-regression.md)).
@@ -320,7 +327,7 @@ The required checks retain their names, so branch protection needs no migration:
 | Frontend (tsc + build) | Requires both static/build checks and the complete coverage run; they start in parallel. |
 | Backend (ruff + alembic + pytest) | Locked Python install, real PostgreSQL, migrations/schema check, four-worker pytest and audits. |
 | Image (hadolint + build + smoke) | Requires the image build and all three isolated browser suites. Builds the real production image once, then drives every e2e spec against it except the journeys and screenshots – among them the white-screen smoke (`e2e/smoke.spec.ts`) and the field scenario of the Übung on 23.09.2026 (`e2e/field-scenario.spec.ts`: a parked vehicle sending GPS, a coupled Leitung, a tapped Trupp, and then three devices on one login). |
-| Visual (screenshots vs baseline) | Loads that run's image into its own stack; unchanged screenshot thresholds. Advisory: a difference warns and uploads the pictures, only a failed stack fails it. |
+| Visual (screenshots vs baseline) | Loads that run's image into its own stack; unchanged screenshot thresholds. Advisory: a difference warns and uploads the pictures; a failed stack or an error the app reports in a state fails it. |
 | Performance (user journeys vs baseline) | Loads that run's image into its own stack; unchanged journeys, calibration, confirmation and budgets. Reports without failing on a Dependabot PR. |
 | Secrets (gitleaks) | Scans the tracked tree. On a pull request it also scans the commits of that pull request, so a secret that one commit adds and a later one removes is found. |
 | Shared files match KP Rück | Compares the shared manifest against the paired/default sibling branch. |

@@ -6,6 +6,7 @@ import type { AttendanceState, BoardAnno, MittelEntry } from './types'
 import { AUTH, SYM, rec, registerHarnessHooks, meta, truck, workspaceTree, settle, key, mode, openPlan, lastBoard } from './IncidentWorkspace.harness.setup'
 import type { Saved } from './lib/workspace'
 import { WorkspaceSync } from './lib/api/workspaceSync'
+import { JournalStore } from './lib/journalStore'
 import { applyLocale, getCopy } from './config/copy'
 
 /*
@@ -24,17 +25,29 @@ import { applyLocale, getCopy } from './config/copy'
  * memo's own render function – so a count is a render the memo let through.
  */
 
-const n = vi.hoisted(() => ({} as Record<string, number>))
+/** per part, one entry for each render the memo let through: the props that changed it */
+const renders = vi.hoisted(() => ({} as Record<string, string[]>))
+/** the switcher's save state (lib/saveStatus). The outboxes step it on their own clock – a round of
+ *  the Verlauf can land in any act – so a render of the SWITCHER that changed nothing else is a
+ *  «save» step and is counted apart from what the act itself renders. The bar must never get it. */
+const SAVE = ['syncStatus', 'syncDetail', 'lastSyncedAt']
 /** the memo `Real` again, with a counter in its render; a part that is not `memo` counts every
  *  parent render, as the parts did before the sweep. Only a render with NEW props counts: the
  *  part's own state (the switcher's timers) renders it with the props it had, and that is not
  *  what a parent hands it. */
 function counted<P extends object>(name: string, Real: ComponentType<P>) {
   const inner = (Real as unknown as { type?: (p: P) => ReactNode }).type
-  if (!inner) return function Counted(p: P) { n[name] = (n[name] ?? 0) + 1; return <Real {...p} /> }
+  let last: Partial<P> = {}
+  const count = (p: P) => {
+    const changed = (Object.keys({ ...last, ...p }) as (keyof P & string)[]).filter((k) => !Object.is(p[k], last[k]))
+    last = p
+    const part = name === 'IncidentSwitcher' && changed.length && changed.every((k) => SAVE.includes(k)) ? 'save' : name
+    ;(renders[part] ??= []).push(changed.join(' ') || 'nothing')
+  }
+  if (!inner) return function Counted(p: P) { count(p); return <Real {...p} /> }
   const seen = new WeakSet<object>()
   return { ...Real, type: (p: P) => {
-    if (!seen.has(p)) { seen.add(p); n[name] = (n[name] ?? 0) + 1 }
+    if (!seen.has(p)) { seen.add(p); count(p) }
     return inner(p)
   } } as unknown as ComponentType<P>
 }
@@ -110,7 +123,9 @@ vi.mock('./lib/reportError', async (importOriginal) => ({
 registerHarnessHooks()
 
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
-const crew = { id: 'tr-a', no: 1, name: 'Tst Anna', status: 'aktiv', entryPressureBar: 300, entryTime: ago(5), lastContactTime: ago(4) }
+/** made per mount: on a slow machine a contact of 4 minutes ago, counted from the file's start, is
+ *  overdue before the last case – and the alarm renders the bar */
+const crew = () => ({ id: 'tr-a', no: 1, name: 'Tst Anna', status: 'aktiv', entryPressureBar: 300, entryTime: ago(5), lastContactTime: ago(4) })
 /** twelve people recorded for this Einsatz only (the harness has no roster): eight present, four
  *  gone – plus the Trupp's crew, which the workspace files as present */
 const attendance: AttendanceState = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`g${i}`, {
@@ -120,13 +135,21 @@ const attendance: AttendanceState = Object.fromEntries(Array.from({ length: 12 }
 
 const PARTS = ['WorkspaceTopBar', 'TopBar', 'IncidentSwitcher', 'SharePositionPill'] as const
 type Counts = Record<(typeof PARTS)[number], number>
-const snapshot = (): Counts => Object.fromEntries(PARTS.map((k) => [k, n[k] ?? 0])) as Counts
-const since = (before: Counts): Counts => Object.fromEntries(PARTS.map((k) => [k, (n[k] ?? 0) - before[k]])) as Counts
+/** where every part stands now, for `expectRenders` */
+const snapshot = () => Object.fromEntries([...PARTS, 'save'].map((k) => [k, renders[k]?.length ?? 0]))
+/** the renders of each part since `before`, the save steps aside (SAVE); a failure names the props
+ *  that changed */
+const expectRenders = (before: Record<string, number>, want: Counts) => {
+  const since = PARTS.map((k) => [k, (renders[k] ?? []).slice(before[k])] as const)
+  expect(Object.fromEntries(since.map(([k, why]) => [k, why.length])), JSON.stringify(Object.fromEntries(since))).toEqual(want)
+}
+/** …and the save state reached the switcher */
+const expectSaveStep = (before: Record<string, number>) => waitFor(() => { expect(renders.save?.length ?? 0).toBeGreaterThan(before.save) })
 const none: Counts = { WorkspaceTopBar: 0, TopBar: 0, IncidentSwitcher: 0, SharePositionPill: 0 }
-/** a tap: ONE workspace commit changes what the bar shows – ↶ ↷ (with TopBar, whose title slot
- *  the switcher is). The sync state reaches the switcher alone, from the save-status store
- *  (lib/saveStatus, perf sweep 2, 29.11.2026: it was 2 bar and TopBar renders). The pill shows neither. */
-const TAP: Counts = { WorkspaceTopBar: 1, TopBar: 1, IncidentSwitcher: 2, SharePositionPill: 0 }
+/** a tap: ONE workspace commit changes what the bar shows – ↶ ↷, so the bar and TopBar. The switcher
+ *  gets the sync state alone, from the save-status store (lib/saveStatus, perf sweep 2, 29.11.2026:
+ *  it was 2 bar and TopBar renders): `expectSaveStep`. The pill shows neither. */
+const TAP: Counts = { WorkspaceTopBar: 1, TopBar: 1, IncidentSwitcher: 0, SharePositionPill: 0 }
 /** a switch: the bar and the switcher once, for the surface (navKey) */
 const SWITCH: Counts = { WorkspaceTopBar: 1, TopBar: 1, IncidentSwitcher: 1, SharePositionPill: 0 }
 
@@ -134,7 +157,7 @@ const open = async () => {
   const m = meta()
   const sync = new WorkspaceSync(m.id)
   const save = vi.spyOn(sync, 'save')
-  const ws = { entities: [truck], trupps: [crew], attendance } as unknown as Saved
+  const ws = { entities: [truck], trupps: [crew()], attendance } as unknown as Saved
   const { tree } = workspaceTree(m, { sync, workspace: ws })
   const utils = render(tree)
   // the Verlauf's first round ends in the harness's 404, and each of its steps (storage → pending →
@@ -163,7 +186,8 @@ describe('(t) the top bar group per act', () => {
     const before = snapshot()
     await tapGast03()
     expect(counts()).toMatch(/(?<!\d)8 anwesend · 5 gegangen/)
-    expect(since(before)).toEqual(TAP)
+    await expectSaveStep(before) // first: what the save step renders beside the switcher counts too
+    expectRenders(before, TAP)
   })
 
   it('one «Kontakt» on the Trupps: the same', async () => {
@@ -173,7 +197,8 @@ describe('(t) the top bar group per act', () => {
     const before = snapshot()
     fireEvent.click(screen.getAllByRole('button', { name: /Kontakt/ })[0])
     await settle(200)
-    expect(since(before)).toEqual(TAP)
+    await expectSaveStep(before) // first: what the save step renders beside the switcher counts too
+    expectRenders(before, TAP)
   })
 
   it('ten keystrokes in the composer: nothing', async () => {
@@ -183,15 +208,21 @@ describe('(t) the top bar group per act', () => {
     const before = snapshot()
     for (let i = 1; i <= 10; i++) { fireEvent.change(box, { target: { value: 'Brand'.slice(0, i) + 'x'.repeat(Math.max(0, i - 5)) } }); await settle(5) }
     expect(box.value).toBe('Brandxxxxx')
-    expect(since(before)).toEqual(none)
+    expectRenders(before, none)
   })
 
-  it('a surface switch: the bar and the switcher once, the pill not', async () => {
-    await open()
+  it('a surface switch: the bar and the switcher once, the pill not, and nothing is written', async () => {
+    const { save } = await open()
+    await waitFor(() => { expect(save).toHaveBeenCalled() }) // the opening queues a save of its own
+    save.mockClear()
+    const append = vi.spyOn(JournalStore.prototype, 'append')
     const before = snapshot()
     key('a'); await settle(100)
     expect(mode()).toBe('atemschutz')
-    expect(since(before)).toEqual(SWITCH)
+    expectRenders(before, SWITCH)
+    // a save step is counted apart, so the switch must cause none: no workspace save, no Verlauf row
+    expect(save).not.toHaveBeenCalled()
+    expect(append).not.toHaveBeenCalled()
   })
 
   it('a 40-move drag on the Tafel: nothing', async () => {
@@ -206,7 +237,7 @@ describe('(t) the top bar group per act', () => {
     for (let i = 0; i < 40; i++) act(() => { doc().patch('n1', { x: 0.5 + i / 200 }) })
     await settle()
     expect(lastBoard()?.annos.find((a) => a.id === 'n1')?.x).toBeCloseTo(0.695)
-    expect(since(before)).toEqual(none)
+    expectRenders(before, none)
   })
 
   it('a pull that changed one Trupp: nothing', async () => {
@@ -217,7 +248,7 @@ describe('(t) the top bar group per act', () => {
     const before = snapshot()
     act(() => { sync.onApplyMerged?.({ ...held, trupps: (held.trupps ?? []).map((t) => ({ ...t, entryPressureBar: 280 })) } as never, 1) })
     await settle(60)
-    expect(since(before)).toEqual(none)
+    expectRenders(before, none)
   })
 })
 

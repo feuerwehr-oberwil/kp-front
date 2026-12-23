@@ -23,6 +23,9 @@ export interface SaveParts {
   workspace: SyncStatus
   /** the last acknowledged workspace save (epoch ms) – «gespeichert HH:MM» */
   lastSyncedAt: number | null
+  /** since when the Lage on screen may be old: the last read that got through, set only while the
+   *  reads keep failing (lib/staleRead, via useIncidentSync) – «Lage vom HH:MM» in the menu */
+  lageFrom: number | null
   /** the Verlauf outbox (useJournal) */
   journal: SyncStatus
   /** the audit outbox (useAuditEvents) */
@@ -64,7 +67,7 @@ function derive(p: SaveParts): SaveState {
 /** A new store; parts not given start safe («synced», nothing refused). */
 export function createSaveStatus(initial: Partial<SaveParts> = {}): SaveStatusStore {
   let state = derive({
-    workspace: 'synced', lastSyncedAt: null, journal: 'synced', audit: 'synced', media: 'synced',
+    workspace: 'synced', lastSyncedAt: null, lageFrom: null, journal: 'synced', audit: 'synced', media: 'synced',
     closedRefusedUnexported: false, ...initial,
   })
   const listeners = new Set<() => void>()

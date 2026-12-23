@@ -37,13 +37,15 @@ interface Args {
   measureAR: number
   /** the board, whose first canvas is the plan bitmap «Deckung prüfen» shows on the map */
   boardRef: React.RefObject<HTMLDivElement | null>
+  /** the Wiedergabe is showing this sheet */
+  replay: boolean
 }
 
 /** The Plan's «Karte verknüpfen» workflow; see the file header. Called where its effects used to
  *  run in the Whiteboard (after the measuring hook, before the document-switch reset). */
 export function usePlanGeoref({
   plans, active, activeId, activeGeorefKey, georef, georefArmed, georefPairs, georefFit, canGeoref, readOnly, linkViewer,
-  measureAR, boardRef,
+  measureAR, boardRef, replay,
 }: Args) {
   // WHICH plan the Passung is open for, not merely whether it is open: switching documents then
   // closes it by derivation instead of by an effect that fires after the wrong panel has already
@@ -88,16 +90,17 @@ export function usePlanGeoref({
   // «Modul 2» on the rail and puts another building's paper under it. A pairing mode armed for the
   // sheet just left ends too – its «Punkt entfernen» would write that sheet's key (review of #893).
   // Only on a CHANGE, never on mount: on a phone this surface mounts again mid-pairing.
+  // The Wiedergabe closes them too: it takes away the chip that opened them.
   useEffect(() => {
     const leftSheet = georefPanelSheet.current
-    if (georefPanelPlan.current === activeId && leftSheet === activeGeorefKey) return
+    if (!replay && georefPanelPlan.current === activeId && leftSheet === activeGeorefKey) return
     georefPanelPlan.current = activeId
     georefPanelSheet.current = activeGeorefKey
     const mode = georefSnapshot()
     if (leftSheet !== activeGeorefKey && mode.planId && mode.storageKey === leftSheet) georefDispatch({ type: 'dismiss' })
     setQualityFor(null)
     setGeorefTransferOpen(false)
-  }, [activeId, activeGeorefKey])
+  }, [activeId, activeGeorefKey, replay])
   // A coverage check opened from Passung keeps its mode alive just long enough for the phone to
   // navigate back from Karte and mount this surface again. Restore the panel, then retire that
   // temporary mode; on desktop the same transition is immediate and produces identical UI.

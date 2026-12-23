@@ -154,6 +154,18 @@ describe('JournalStore — append/flush/pull', () => {
     expect(store.syncStatus).toBe('synced')
   })
 
+  it('a refused row stays «error» while another row is being written', async () => {
+    apiGet.mockResolvedValue({ entries: [], latest_seq: 0 })
+    apiPost.mockRejectedValue(new ApiError(422, 'refused'))
+    const store = new JournalStore(INC, false)
+    await store.init([])
+    store.append(row('rejected'))
+    await vi.waitFor(() => expect(store.syncStatus).toBe('error'))
+    store.append(row('next')) // its local write is owed from here on
+    expect(store.syncStatus).toBe('error')
+    store.dispose()
+  })
+
   // owner pick UX journeys B2·37: one entry is ONE waiting row – its correction counts as it
   it('names the rows still only on this device, a patch by the row it corrects', async () => {
     apiGet.mockRejectedValue(new ApiError(0, 'offline'))

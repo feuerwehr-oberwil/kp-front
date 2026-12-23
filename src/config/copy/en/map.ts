@@ -41,6 +41,7 @@ export const mapCopy: Localizable<Pick<Copy, Keys>> = {
     deviceMode: 'Device',
     dayMode: 'Day',
     nightMode: 'Night',
+    mapSources: 'Show map sources',
   },
   toast: {
     micDenied: 'No microphone access – noted as placeholder',

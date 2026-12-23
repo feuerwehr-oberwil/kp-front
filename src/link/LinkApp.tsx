@@ -34,9 +34,13 @@ type State =
 function LinkMessage({ reason, onRetry }: { reason: LinkFailure; onRetry: () => void }) {
   const C = appConfig.copy.incidentLink // read here, not at module level (locale is set at boot)
   useLinkRecovery(reason === 'offline', onRetry)
+  // a dead link names where the next one comes from: «Teilen» at the KP, or the alarm message
+  const token = linkTokenFromPath(window.location.pathname)
+  const kind = token && linkKindFromToken(token)
+  const invalidHint = kind === 'view' || kind === 'atemschutz' ? C.invalidHintShared : C.invalidHint
   const said: Record<LinkFailure, { title: string; hint: string; canRetry: boolean }> = {
     notReady: { title: C.notReadyTitle, hint: C.notReadyHint, canRetry: true },
-    invalid: { title: C.invalidTitle, hint: C.invalidHint, canRetry: false },
+    invalid: { title: C.invalidTitle, hint: invalidHint, canRetry: false },
     disabled: { title: C.disabledTitle, hint: C.disabledHint, canRetry: false },
     offline: { title: C.offlineTitle, hint: C.offlineHint, canRetry: true },
     error: { title: C.errorTitle, hint: C.errorHint, canRetry: true },

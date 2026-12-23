@@ -201,7 +201,7 @@ def parse_responses_by_alarm(data: dict) -> dict[int, dict[str, str]]:
             continue
         try:
             alarm_id = int(item.get("id", 0))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             continue
         answers = parse_alarm_answers(item)
         if alarm_id > 0 and answers:

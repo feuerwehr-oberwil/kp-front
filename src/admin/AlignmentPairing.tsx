@@ -8,6 +8,7 @@ import { GeorefCheckOutline, GeorefMapLoupe, GeorefMapMarks } from '../component
 import { PdfViewport } from '../components/PdfViewport'
 import { useBoardView } from '../components/useBoardView'
 import { appConfig } from './adminAppConfig'
+import { mapLocale } from '../lib/mapLocale'
 import { adminGeorefKey, registerAdminGeoref } from '../lib/adminGeorefSink'
 import { referenceUrl } from '../lib/incidents'
 import { cartoRasterTiles } from '../lib/carto'
@@ -182,7 +183,7 @@ export default function AlignmentPairing({ item, pairs, onPairs, onDone, onReset
       <div className={`adm-align-map adm-pairing-map${mapTurn ? ' adm-align-turn' : ''}`} aria-label={C.mapPreview}
         onPointerEnter={mapPoint} onPointerMove={mapPoint} onPointerDown={mapPoint}
         onPointerLeave={mapLeave} onPointerCancel={mapLeave}>
-        <Map ref={mapRef} mapStyle={style} initialViewState={bounds
+        <Map ref={mapRef} locale={mapLocale()} mapStyle={style} initialViewState={bounds
             ? { longitude: (bounds[0][0] + bounds[1][0]) / 2, latitude: (bounds[0][1] + bounds[1][1]) / 2, zoom: 16 }
             // no reference rings (an unsupported module, an unfitted sheet): start at the OBJECT, not over the whole country
             : item.object_lng != null && item.object_lat != null ? { longitude: item.object_lng, latitude: item.object_lat, zoom: 17 }
