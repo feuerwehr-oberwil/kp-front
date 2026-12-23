@@ -31,7 +31,7 @@ import { useReplay } from './lib/useReplay'
 import { useLatest } from './lib/useLatest'
 import { isTypingTarget, keyOwnedElsewhere } from './lib/hotkeys'
 import { namedSurface, navStops } from './lib/navRail'
-import { incident as demoIncident, planDocuments, gebaeudeDoc } from './data/demoIncident'
+import { incident as demoIncident, gebaeudeDoc } from './data/demoIncident'
 import { anyRingUn, ergRingOverlays } from './lib/ergRings'
 import { useHazardData } from './lib/useHazardData'
 import type { BoardAnno, Drawing, Entity, Incident, LayerDef, LayerId, LngLat, MapCamera, MittelEntry, ReactivateResult, TafelPhotoRef, TimelineEvent, Trupp } from './types'
@@ -1142,12 +1142,13 @@ function IncidentWorkspaceView({
     () => !bootGate.ws?.planBindings?.length && hasLegacyAlignmentContext(bootGate.ws),
     [],  // eslint-disable-line react-hooks/exhaustive-deps
   )
-  const objectPlans = useObjectPlans(incidentMeta.id, incidentView.center, setActivePlanId, pickedObjectId, setPickedObjectId, {
+  const objectPlans = useObjectPlans(incidentMeta, incidentView.center, setActivePlanId, pickedObjectId, setPickedObjectId, {
     bindings: planBindings,
     // a machine seed of a key outside the record slice – see `canWriteBlob`
     onBind: (proposed) => { if (canWriteBlob) setPlanBindings((prev) => fillBindingFloors(addPlanBindings(prev, proposed), proposed)) },
     legacyPlanIds,
     preserveLegacy,
+    building,
   }, undoHist)
   const { plansSettled, resolvedPlanDocs, manualObject, pickObject, resetObject, activeObjectId } = objectPlans
 
@@ -1270,18 +1271,17 @@ function IncidentWorkspaceView({
     if (next.mode === 'plans') { setMode('plans'); setActivePlanId(next.planId) }
     else setMode(next.mode)
   }
-  // if the active plan vanished, fall back to the first available plan so the sidebar stays
-  // in sync — BUT don't bump away from a remembered plan that's merely still loading: module
-  // PDFs are filtered out of planDocs until their backend URL arrives, so a restored 'modul6'
-  // would otherwise get reset to osm before the module loads. Only reset truly-unknown ids.
-  useEffect(() => {
-    if (!planDocs.length) return
-    if (planDocs.some((p) => p.id === activePlanId)) return // valid + present
-    const stillLoading = planDocuments.some((p) => p.id === activePlanId) || activePlanId === gebaeudeDoc.id
-    if (stillLoading) return // known plan, just not loaded yet — keep it
+  // if the open plan vanished, fall back to the first available plan: the Plan surface shows
+  // that one, and what is drawn on it must be filed under it. BUT a module only goes once its
+  // building is known: until then (still loading, or the server not reached) a restored 'modul6'
+  // may still come, and the Umrisse shown meanwhile take no ink. A building without that module
+  // = the Einsatzort was corrected, or another device picked another object.
+  // Set while rendering, not in an effect: no commit ever shows a sheet under another one's id.
+  if (mode === 'plans' && planDocs.length && activePlanId !== gebaeudeDoc.id && !planDocs.some((p) => p.id === activePlanId)
+    && (isPhotoSheet(activePlanId) || (plansSettled && activeObjectId))) {
     // a Tafel photo page that went (removed, ↶ of its add, another device) lands on the Tafel
     setActivePlanId(isPhotoSheet(activePlanId) ? TAFEL_ID : planDocs[0].id)
-  }, [planDocs, activePlanId])
+  }
   // unified journal (Verlauf): a single append-only stream shared by both
   // surfaces, plus its quick-add composer — both reachable from the TopBar.
   const [journalOpen, setJournalOpen] = useState(false)

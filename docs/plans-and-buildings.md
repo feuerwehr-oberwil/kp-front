@@ -15,6 +15,8 @@ catalog so it can be found by id, but it is not a plan: no rail tile (`railPlanT
 
 - **Prepared Gebäude floors belong to their frozen plan binding.** A Modul-6 stack stores
   `pack.bindingId`; changing the selected Einsatzobjekt must not retarget its backdrop or ink.
+  Neither does a corrected Einsatzort. While the stack shows another object's storeys, this object's
+  own sheet stays in the rail in spite of `hideWhenGebaeude` (`useObjectPlans`, 23.12.2026).
   Prepared floors cannot be added or deleted in the incident. A pack stack is BUILT in one place,
   `lib/floorPackBinding · packBuildingDoc` — the Einsatz's seed (`useGeorefFits`) and the read-only
   Gebäude of «Karte & Objekte» (`lib/karte/gebaeude`, [`karte-objekte.md`](karte-objekte.md)) both call it. Floor drawings may connect in

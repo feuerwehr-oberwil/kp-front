@@ -10,6 +10,7 @@ import * as layerPoints from './lib/layerPoints'
 import { readDraft } from './lib/draftKeep'
 import { georefDispatch } from './lib/georefMode'
 import { appConfig } from './config/appConfig'
+import { WorkspaceSync } from './lib/api/workspaceSync'
 
 /*
  * The workspace harness (shared setup: IncidentWorkspace.harness.setup.tsx) — the surfaces:
@@ -321,6 +322,36 @@ describe('(b) one timeline across the Karte and a Plan', () => {
     await openPlan('tafel')
     expect(boardIds()).not.toContain('n2')
   })
+})
+
+// 23.12.2026: the Plan showed the new building's first sheet, but the old module stayed the active
+// one – so what was drawn on it was filed under a plan the new building does not have
+it('a corrected Einsatzort whose building lacks the open module opens the first plan it has', async () => {
+  const building = (id: string, modules: string[]) => [{
+    id, name: id, address: null, lat: 47.5, lng: 7.6, source_note: null, filing_folder: null, updated_at: '2026-12-23', distance_m: 0,
+    plans: modules.map((module) => ({
+      id: `plan:${id}:${module}`, object_id: id, module, kind: 'pdf', title: module, source_type: 'upload', source_note: null,
+      content_type: 'application/pdf', size_bytes: 1, feature_count: null, current_version: 1, fetch_url: null, updated_at: '2026-12-23',
+    })),
+  }]
+  let near: ReturnType<typeof building> | null = building('castle', ['modul1', 'modul2-3'])
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const lookup = String(input instanceof Request ? input.url : input).endsWith('/objects')
+    if (lookup && !near) throw new TypeError('Failed to fetch')
+    return new Response(JSON.stringify(lookup ? near : {}), { status: lookup ? 200 : 404, headers: { 'content-type': 'application/json' } })
+  }))
+  const m = meta(), sync = new WorkspaceSync(m.id)
+  const view = render(workspaceTree(m, { sync }).tree)
+  await settle()
+  await openPlan('modul2-3')
+  // the server cannot be reached: the building is not known, so the module may still come
+  near = null
+  view.rerender(workspaceTree({ ...m, address: 'Schulweg 1' }, { sync }).tree)
+  await waitFor(() => expect((lastBoard()?.plans as { id: string }[]).some((p) => p.id === 'modul1')).toBe(false))
+  expect(lastBoard()?.activeId).toBe('modul2-3')
+  near = building('school', ['modul1', 'modul6'])
+  view.rerender(workspaceTree({ ...m, address: 'Schulweg 2' }, { sync }).tree)
+  await waitFor(() => expect(lastBoard()?.activeId).toBe('modul1'))
 })
 
 describe('(d) the render budget', () => {

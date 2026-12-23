@@ -180,7 +180,9 @@ flowchart LR
 
 On incident load the frontend calls `GET /api/incidents/{id}/objects`, which matches first by
 address then by proximity (≤400 m, distance-sorted), and `useObjectPlans()` swaps the nearest
-object's Modul-PDFs into the Plan tabs. If no object is near or configured, there is **no**
+object's Modul-PDFs into the Plan tabs. It asks again when the Einsatzort changes (address or
+point), so a corrected address brings the new building's sheets on every open device; an object
+picked by hand stays. If no object is near or configured, there is **no**
 public-repo plan fallback: the app offers only generic `osm` building outlines and `tafel` blank
 sketch sheets. The combined `Modul 2-3` sheet collapses to a single tile. The fixed catalog
 (`planDocuments`) defines tiles for `modul1/2/2-3/3/6`; **`modul4` and the `modul5-*` sub-slots
