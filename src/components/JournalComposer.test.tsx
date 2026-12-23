@@ -751,6 +751,18 @@ describe('JournalComposer · the one row under the field', () => {
       expect(mic.tracks[1].stop).toHaveBeenCalled()
     })
 
+    it('starts no replacement once a memo was pasted while the earlier take still ends', async () => {
+      const mic = slowMic()
+      setup(); await tapRecord(); await mic.grant()
+      cleanup(); setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      await tapRecord()
+      await act(async () => {})
+      await act(async () => { fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [new File(['x'], 'memo.m4a', { type: 'audio/mp4' })] } }) })
+      await mic.handOver()
+      expect(mic.tracks).toHaveLength(1)
+      expect(screen.getByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+    })
+
     it('comes to the sheet that is open again before the recorder is done, and stays with its draft', async () => {
       const mic = slowMic()
       setup()
