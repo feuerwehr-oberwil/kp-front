@@ -64,8 +64,10 @@ test('Trupps teilen – only an explicit tap confirms the QR on the open KP tabl
     await phone.setOffline(true)
     await board.reload()
     await expect(board.getByText('Server nicht erreichbar')).toBeVisible()
+    const receipt = board.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith('/confirmation') && r.ok())
     await phone.setOffline(false)
     // the server's receipt answers the reload; nobody is asked a second time
+    expect((await (await receipt).json()).confirmed_at).toBeTruthy()
     await expect(note).toBeVisible()
     await expect(confirm).toHaveCount(0)
   } finally {

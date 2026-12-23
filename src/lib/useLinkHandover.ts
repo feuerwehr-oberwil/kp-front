@@ -1,6 +1,5 @@
 // A per-incident QR has one server receipt. Neither the Trupps nor the bell carry this state.
 import { useEffect, useEffectEvent, useState } from 'react'
-import { hhmm } from './format'
 import { confirmHandover, fetchShareLink, readHandover, type ShareLink } from './viewLink'
 import { visibleInterval } from './visibleInterval'
 
@@ -9,7 +8,7 @@ import { visibleInterval } from './visibleInterval'
  *  took over is never asked again, not on a reload and not when the read fails. A failed read is
  *  asked again every five seconds while the board is on screen. */
 export function usePhoneHandover(incidentId: string) {
-  const [time, setTime] = useState('')
+  const [taken, setTaken] = useState(false)
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState(false)
   const [known, setKnown] = useState(false)
@@ -23,7 +22,7 @@ export function usePhoneHandover(incidentId: string) {
       asking = false
       if (!active || !answer) return
       stop()
-      if (answer.confirmed_at) setTime(hhmm(answer.confirmed_at))
+      setTaken(!!answer.confirmed_at)
       setKnown(true)
     }, 5_000)
     return () => { active = false; stop() }
@@ -33,10 +32,8 @@ export function usePhoneHandover(incidentId: string) {
     setSending(true)
     setFailed(false)
     try {
-      const { confirmed_at } = await confirmHandover(incidentId)
-      const stamp = hhmm(confirmed_at)
-      setTime(stamp)
-      setFailed(!stamp)
+      await confirmHandover(incidentId)
+      setTaken(true)
     } catch {
       // Never enqueue a handover. A later reconnect cannot take responsibility for the board.
       setFailed(true)
@@ -45,7 +42,7 @@ export function usePhoneHandover(incidentId: string) {
     }
   }
 
-  return { time, known, failed, sending, confirm }
+  return { taken, known, failed, sending, confirm }
 }
 
 /** Follow the receipt on the open share sheet. Stop before revocation or a change of QR. */
