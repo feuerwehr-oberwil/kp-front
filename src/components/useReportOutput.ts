@@ -13,6 +13,7 @@ import { downloadDirectReportPdf, readyDirectReportPayload, type DirectReportArg
 import { cancelPrint, editorPrintTransport, enqueuePrint, fetchJobStatus, fetchPrintStatus, type PrintJobStatus, type PrintRelayStatus } from '../lib/printRelay'
 import { sayPrintFailed, trackPrintJob } from '../lib/printJobToast'
 import { reportKey } from '../lib/reportUndo'
+import { useLatest } from '../lib/useLatest'
 import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
 
 /** The `kind` (lib/ui · toast) of every answer to the print job's «Prüfen»: a second press replaces the first. */
@@ -27,7 +28,7 @@ const textOf = (said: ReportMeta): PaperText => ({ of: reportKey(said), einsatz:
  * (ReportPreflight · metaRef) – read only; every write is an updater (workspace · SaveReportMeta).
  * `paper(also)` is the paper of one press – the draft with `also` merged in, signatures included –
  * the SAME arguments for the PDF and the printer – and `said()` the Rapport as that paper says it,
- * asked at the press. `completeOffer` is read when a job is queued:
+ * asked at the press, and at the answer for the Einsatzdaten of then. `completeOffer` is read when a job is queued:
  * the «Einsatz abschliessen» at the end of the job's toast, or nothing.
  */
 export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMeta, paper, said, completeOffer }: {
@@ -42,6 +43,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
   completeOffer: () => ToastAction | undefined
 }) {
   const R = appConfig.copy.printRelay
+  const saidNow = useLatest(said)
   const [pdfBusy, setPdfBusy] = useState(false)
   // The three writes below land SECONDS after the press that started them, the print job's answer
   // up to 90 s later – and the Rapport may be left by then. So each is an updater over the blob as
@@ -57,7 +59,8 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
   const stampReportMade = ({ of, einsatz }: PaperText) => {
     if (!canRecord) return
     const reportMadeAt = new Date().toISOString()
-    onSaveMeta((cur) => reportKey(cur) === of ? { ...cur, reportMadeAt, reportEinsatz: einsatz } : cur)
+    const now = saidNow.current().reportEinsatz
+    onSaveMeta((cur) => reportKey(cur) === of && einsatz === now ? { ...cur, reportMadeAt, reportEinsatz: einsatz } : cur)
   }
   /** A job has been handed to the station relay and is not printed yet. Recorded on the blob,
    *  not just in the toast: «in der Warteschlange» is a STATE and a toast is an event, and the
@@ -69,8 +72,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     onSaveMeta((cur) => ({ ...cur, printJob: { id, at, ...text } }))
   }
   /** The job left the queue. `done` is the ONLY status that earns the «Rapport erstellt» stamp, and
-   *  only while the Rapport still says what was printed (`printJob.of`) and no PDF was made since
-   *  the press: that is the newer paper —
+   *  only while the Rapport and the Einsatz still say what was printed (`printJob.of`, `.einsatz`) —
    *  a failed or a cancelled job simply stops being outstanding, and `gone` (the relay no longer
    *  knows the job — swept after 7 days) clears WITHOUT stamping: the outcome is unknown, and a
    *  stamp would claim paper that may never have existed.
@@ -83,7 +85,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     onSaveMeta((cur) => {
       const job = cur.printJob
       if (job?.id !== jobId) return cur
-      const made = status === 'done' && (job.of === undefined || job.of === reportKey(cur)) && !(cur.reportMadeAt && cur.reportMadeAt > job.at)
+      const made = status === 'done' && (job.of === undefined || job.of === reportKey(cur)) && (job.einsatz === undefined || job.einsatz === saidNow.current().reportEinsatz)
       return { ...cur, ...(made && { reportMadeAt, reportEinsatz: job.einsatz }), printJob: undefined }
     })
   }

@@ -200,14 +200,20 @@ describe('useReportOutput · the station printer', () => {
     expect(blob.current).toEqual({ reportEinsatz: 'press', reportMadeAt: expect.any(String), printJob: undefined })
   })
 
-  it('a print that ends after a newer PDF leaves the mark of that PDF', async () => {
-    const { result, blob } = setup({ reportEinsatz: 'press' })
+  it('a PDF or a print of the old Einsatzdaten that ends after the correction leaves the mark of the new paper', async () => {
+    let made: () => void = () => {}
+    vi.mocked(downloadDirectReportPdf).mockImplementationOnce(() => new Promise((done) => { made = done }))
+    const { result, next, blob } = setup({ reportEinsatz: 'press' })
     await flush()
     await act(() => result.current.sendToPrinter())
-    const pdf = { reportEinsatz: 'corrected', reportMadeAt: new Date(Date.now() + 60_000).toISOString() }
-    blob.current = { ...blob.current, ...pdf }
+    let pdf = Promise.resolve()
+    act(() => { pdf = result.current.downloadPdf() })
+    await flush()
+    const paper = { reportEinsatz: 'corrected', reportMadeAt: '2026-12-23T12:00:00Z' }
+    next({ ...blob.current, ...paper })
+    await act(async () => { made(); await pdf })
     act(() => vi.mocked(trackPrintJob).mock.calls[0][3]?.onSettled?.('done'))
-    expect(blob.current).toEqual({ ...pdf, printJob: undefined })
+    expect(blob.current).toEqual({ ...paper, printJob: undefined })
   })
 
   it('a text corrected while the print is confirmed and queued is not on that paper', async () => {

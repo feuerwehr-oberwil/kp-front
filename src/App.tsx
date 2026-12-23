@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import './app.css'
 import { IconSprite } from './lib/icons'
 import { demoSeedRebase } from './lib/workspace'
@@ -51,7 +51,7 @@ import { dismissAlarm, loadDismissedAlarms, shownAlarms, waitingAlarms } from '.
 import { alarmUpdateHidden } from './lib/alarmUpdate'
 import { useIncidentWatch } from './lib/useIncidentWatch'
 import { useArrivalTone } from './lib/useArrivalTone'
-import { hasCrewRows, loadReviewedIncidents, needsIntakeReview, sameForWorkspace, sameIncidentList, saveReviewedIncident, shouldReopenClosed, undoTakeReturn, withListedFacts } from './lib/incidentAlerts'
+import { hasCrewRows, loadReviewedIncidents, needsIntakeReview, sameForWorkspace, sameIncidentList, saveReviewedIncident, shouldReopenClosed, undoTakeReturn } from './lib/incidentAlerts'
 import { useKept } from './lib/useKept'
 import { useSteadyFns } from './lib/useSteadyFns'
 import type { CloseKnown } from './lib/useAbschluss'
@@ -151,7 +151,7 @@ function IncidentApp() {
   // (offline). Said at the head of the list (HomeMenus), not as a boot toast (toast diet,
   // 17.11.2026); the next list that arrives fresh clears it.
   const [listNote, setListNote] = useState<string | null>(null)
-  const { open, openRef, show, replaceWorkspace, reflect, closedElsewhere, reopened, liftCover, leave } = useOpenEinsatz()
+  const { open, openRef, show, replaceWorkspace, reflect, closedElsewhere, reopened, liftCover, leave } = useOpenEinsatz(incidents)
   const activeMeta = open?.meta ?? null
   const activeId = activeMeta?.id ?? null
   // the incident a HUMAN is opening right now (launch card / switcher / banner / Verlauf) — the
@@ -766,13 +766,6 @@ function IncidentApp() {
   // every device while hidden, a row for 3 h after it came, for whoever keeps the Einsatzdaten –
   // the same gate as the AlarmUpdateBanner below. «Zeigen» makes it pending again (the row).
   const activeListed = activeMeta ? incidents?.find((i) => i.id === activeMeta.id) ?? activeMeta : null
-  // The open Einsatz as its workspace and the Einsatzdaten form see it: with the correction another
-  // device made, which the list watch brings (lib/incidentAlerts · withListedFacts). Steady while
-  // it says the same, or every list answer would render the workspace.
-  const openMeta = useKept(
-    useMemo(() => (activeMeta && activeListed ? withListedFacts(activeMeta, activeListed) : activeMeta), [activeMeta, activeListed]),
-    (a, b) => JSON.stringify(a) === JSON.stringify(b),
-  )
   const hiddenUpdate = activeListed && (isEditor || isEl) && isIncidentRunning(activeListed)
     && alarmUpdateHidden(activeListed)
   const einsatzFolded: FoldedMenuRow[] = hiddenUpdate ? [{
@@ -817,8 +810,8 @@ function IncidentApp() {
     onReactivateActive: canLifecycle && activeMeta?.is_archived ? () => reactivateById(activeMeta.id) : undefined,
     onBackFromArchive: activeMeta?.is_archived ? () => void backFromArchive() : undefined,
     onOpenCoverDone: liftCover,
-    onReviewDone: () => { if (openMeta) markReviewed(openMeta.id, openMeta.address_pin_removed_at) },
-    onEditMeta: () => { if (openMeta) setEditMeta(openMeta) },
+    onReviewDone: () => { if (activeMeta) markReviewed(activeMeta.id, activeMeta.address_pin_removed_at) },
+    onEditMeta: () => { if (activeMeta) setEditMeta(activeMeta) },
     onUndoTake: () => { if (takeUndo && takeUndo.id === activeMeta?.id) void undoTake(takeUndo.id, takeUndo.back) },
     onTakeAlarm: (a: DiveraAlarm) => void takeAndOpen(a),
   })
@@ -947,7 +940,7 @@ function IncidentApp() {
           and the alarm's rows stand in the strip over that surface (IncidentWorkspace · covered;
           lead decision 16.10.2026). One element in one place, so covering and uncovering never
           remount it. */}
-      {(screen === 'einsatz' || (einsatzBehind && !linkScoped)) && open && activeId && openMeta && syncRef.current ? (
+      {(screen === 'einsatz' || (einsatzBehind && !linkScoped)) && open && activeId && activeMeta && syncRef.current ? (
         <ErrorBoundary
           /* Keyed on activeId ONLY (not `open.mount`): a background remount — the live-follow
              poll, a resolved 409 calling onServerWorkspace — must NOT reset a latched crash,
@@ -962,7 +955,7 @@ function IncidentApp() {
         <IncidentWorkspace
           key={`${activeId}:${open.mount}`}
           {...workspaceDoors}
-          incidentMeta={openMeta}
+          incidentMeta={activeMeta}
           incidents={workspaceIncidents}
           workspace={open.workspace}
           sync={syncRef.current}
@@ -973,19 +966,19 @@ function IncidentApp() {
           menuAlarms={menuAlarms}
           menuFolded={menuFolded}
           abschlussRef={abschlussHereRef}
-          lifecycleElsewhere={lifecycleElsewhere?.id === openMeta.id ? lifecycleElsewhere : null}
+          lifecycleElsewhere={lifecycleElsewhere?.id === activeMeta.id ? lifecycleElsewhere : null}
           openCover={open.cover}
           needsReview={
-            reviewPendingId === openMeta.id ||
+            reviewPendingId === activeMeta.id ||
             // `intakeReviewedAt` = somebody already checked this Einsatz on another device. This
             // is the blob as it stood when the Einsatz was opened; the live poll lands inside the
             // workspace, which gates the banner on the same field.
-            needsIntakeReview(openMeta, {
+            needsIntakeReview(activeMeta, {
               isEditor, reviewed: reviewedIncidents, reviewedAt: typeof open.workspace?.intakeReviewedAt === 'string' ? open.workspace.intakeReviewedAt : undefined, now: Date.now(),
             })
           }
-          reviewedLocallyAt={reviewedStamp?.id === openMeta.id ? reviewedStamp.at : undefined}
-          takeUndoable={takeUndo?.id === openMeta.id}
+          reviewedLocallyAt={reviewedStamp?.id === activeMeta.id ? reviewedStamp.at : undefined}
+          takeUndoable={takeUndo?.id === activeMeta.id}
         />
         </ErrorBoundary>
       ) : screen === 'einsatz' ? (

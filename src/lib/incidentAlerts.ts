@@ -261,13 +261,16 @@ export function pinTakenBackAfterReview(inc: IncidentMeta, reviewedAt: string | 
  * The open Einsatz's meta with the Einsatzdaten of its row in the list. The open one is read once,
  * so a correction made on another device – and a guessed pin the server took back (backend ·
  * Incident.address_pin_removed_at, Sol r2, 13.12.2026) – comes only with the list watch. App
- * reflects it like a correction made here; until 23.12.2026 only the pin came, and this device
- * printed Rapporte with the old address. A list answer older than the open meta changes nothing.
+ * reflects it like a correction made here (lib/openEinsatz); until 23.12.2026 only the pin
+ * came, and this device printed Rapporte with the old address. The same `open` back when the row is
+ * older or says nothing new.
  */
 export function withListedFacts(open: IncidentMeta, listed: IncidentMeta): IncidentMeta {
   if (ts(listed.updated_at) < ts(open.updated_at)) return open
   const { title, type, priority, address, lat, lng, address_pin, address_pin_removed_at, started_at, is_exercise } = listed
-  return { ...open, title, type, priority, address, lat, lng, address_pin, address_pin_removed_at, started_at, is_exercise }
+  const facts = { title, type, priority, address, lat, lng, address_pin, address_pin_removed_at, started_at, is_exercise }
+  const news = (Object.keys(facts) as (keyof typeof facts)[]).some((k) => (open[k] ?? null) !== (facts[k] ?? null))
+  return news ? { ...open, ...facts, updated_at: listed.updated_at } : open
 }
 
 /** Where «Rückgängig» on a one-tap take returns to: the Einsatz that was open BEFORE the take, if

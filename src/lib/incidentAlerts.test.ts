@@ -259,7 +259,7 @@ describe('withListedFacts', () => {
   // 23.12.2026: the second device kept – and printed – the old address until the Einsatz was opened again
   it('brings a correction made on another device into the open Einsatz, and nothing else of the row', () => {
     const facts = { title: 'Brand', type: 'Brand', address: 'Schlossgasse 19', lat: 47.52, started_at: '2026-07-08T10:58:00Z', is_exercise: true }
-    expect(withListedFacts(open, inc({ ...open, ...facts, workspace_rev: 9, updated_at: later }))).toEqual({ ...open, ...facts })
+    expect(withListedFacts(open, inc({ ...open, ...facts, workspace_rev: 9, updated_at: later }))).toEqual({ ...open, ...facts, updated_at: later })
   })
 
   it('brings the pin the server took back', () => {

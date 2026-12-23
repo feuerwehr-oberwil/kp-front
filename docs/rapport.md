@@ -134,9 +134,9 @@ scrolling body so it stays visible with the keyboard up):
   (`reportEinsatz`), and `lib/reportPaper · paperMadeAt` compares them with the Einsatz of now –
   nothing is dropped, so it works for a change on the start page, on another device or by «Alarm
   aktualisiert», and a change taken back makes the paper current again. A correction made on another
-  device reaches the open Einsatz with the list (`lib/incidentAlerts · withListedFacts`, within 30
-  s), so its next paper has it too. Not compared: the Alarmmeldung and the Einsatz-Nr., which the
-  open Einsatz does not hold. While the Einsatz runs, nothing else counts – a Verlauf row, the
+  device reaches the open Einsatz with the list (`lib/openEinsatz`, within 30 s), so
+  its next paper has it too. Not compared: the Alarmmeldung and the Einsatz-Nr., which the open
+  Einsatz does not hold. While the Einsatz runs, nothing else counts – a Verlauf row, the
   Anwesenheit or Mittel do not make the paper stale.
 - **After «Wieder öffnen» every change makes the paper old** (owner pick UX journeys B3·18,
   25.11.2026 – it overturns M5 · A of 17.11.2026 for a REOPENED Einsatz only): a Nachtrag exists to
