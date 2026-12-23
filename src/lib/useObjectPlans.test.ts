@@ -194,3 +194,10 @@ it('another building’s marked sheet is a document of its own, outside the rail
   expect(railPlanTiles([doc], 'modul1')).toEqual([])
   expect(moduleNumbers(doc)).toEqual([])
 })
+
+it('…and it is tied to the ground only with the shape its binding froze: a guessed one would move its marks', () => {
+  const id = objectPlanGeorefKey('castle', 'modul1')
+  const legacy = { id, objectId: 'castle', planId: 'modul1', datasetId: 'c1', planVersion: 3, page: 0, title: 'Schloss', source: 'legacy' as const, georef: { pairs: [] } }
+  expect(otherBuildingDoc(id, [legacy], 'i1')).not.toHaveProperty('georefKey')
+  expect(otherBuildingDoc(id, [], 'i1')).not.toHaveProperty('georefKey')
+})

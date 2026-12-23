@@ -1198,8 +1198,10 @@ function IncidentWorkspaceView({
   // as it is (as it was, during replay). Not in an Einsatz-Link session: it has no Tafel pages.
   const photoDocs = usePhotoPlanDocs((replayActive ? replayBoard : board)?.[TAFEL_ID],
     linkScoped ? undefined : resolvedPlanDocs.find((p) => p.id === TAFEL_ID)?.code)
-  // …and another building's sheets that carry marks (lib/sheetHome): by id, so an edit is no new list
-  const otherSheets = [...new Set(objects.flatMap((o) => (o.sheet && isOtherBuildingSheet(o.sheet.planId) ? [o.sheet.planId] : [])))].sort().join('|')
+  // …and another building's sheets that carry marks (lib/sheetHome), a Wiedergabe's too: by id, so
+  // an edit is no new list
+  const markedSheets = [...objects.flatMap((o) => (o.sheet ? [o.sheet.planId] : [])), ...Object.keys((replayActive && replayBoard) || {})]
+  const otherSheets = [...new Set(markedSheets.filter(isOtherBuildingSheet))].sort().join('|')
   const planDocs = useMemo(() => {
     const others = otherSheets ? otherSheets.split('|').map((id) => otherBuildingDoc(id, planBindings, incidentMeta.id)) : []
     if (!effBuilding) return photoDocs.length || others.length ? [...resolvedPlanDocs, ...photoDocs, ...others] : resolvedPlanDocs
@@ -2462,6 +2464,7 @@ function IncidentWorkspaceView({
     focusEntity, incidentMeta, incidentView, doc, tacticalLocked, replayActive, stepLabelRef: stepLabel, commit, emit,
     log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef: composerOpenedAt, activePlanId,
     uploadPhotoForRow, uploadAudioForRow, setComposerOpen, setNoteOn, player, timeline, running, undoHist, journal,
+    live: journalLive,
   })
   // …and the Tafel's «Aufträge / Pendenzen» page, a view on those same Wiedervorlagen
   const tafelPendenzen = useTafelPendenzen({

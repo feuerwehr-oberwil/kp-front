@@ -6,7 +6,7 @@ import type { TacticalObject } from './tacticalObjects'
 import { ghostCounterNames, type TruppTrail } from './truppTrails'
 import { isPhotoSheet } from './tafelPhoto'
 import type { BoardDoc, LngLat, PlanDocument, Trupp, TruppKind } from '../types'
-import { sheetSlot } from './sheetHome'
+import { sheetSlot, sheetWith } from './sheetHome'
 import { truppOut } from './truppPhase'
 
 /**
@@ -297,7 +297,7 @@ export function markerSite(markerId: string, objects: TacticalObject[]): MarkerS
 /** The sheet a Trupp's chip stands on now. `Trupp.planId` names the module; the chip may be on
  *  another building's sheet of it (lib/sheetHome). */
 export const chipSheet = (board: BoardDoc, planId: string, annoId: string): string =>
-  Object.keys(board).find((id) => sheetSlot(id) === planId && board[id].some((a) => a.id === annoId)) ?? planId
+  sheetWith(board, planId, annoId) ?? planId
 
 /** One placed marker offered on a Trupp card, the twin of truppLines · LeitungOption. */
 export interface MarkerOption {

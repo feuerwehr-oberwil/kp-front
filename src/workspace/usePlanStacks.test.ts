@@ -79,7 +79,12 @@ it('a step on the old building’s Modul 1 is lost once another building is show
   }
   draw('s1')
   draw('s2')
+  const castles = result.current.rememberPlanStep
   rerender({ shown: 'school' })
+  act(() => { undoHist.undo() })
+  // …also the step of a line the switch itself settled: it was drawn in the castle's last render
+  act(() => { result.current.setPlanHistory((m) => pushBoardPast(m, 'modul1', [], 'settled')) })
+  act(() => { castles('modul1', 'settled') })
   act(() => { undoHist.undo() })
   expect(setBoard).not.toHaveBeenCalled()
   draw('s3')

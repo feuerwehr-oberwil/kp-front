@@ -146,8 +146,8 @@ export function usePlanStacks({
     // ⚠️ A step on a module is a snapshot of the sheet of the building shown THEN. With another one
     // shown (a corrected address) it is «lost»: restored, it would put the old building's marks on
     // the new one's sheet and take that one's away. A pick by hand comes back first on ↶ anyway.
-    const drawnAt = shownRef.current
-    const stands = () => !isModuleSheet(planId) || shownRef.current === drawnAt
+    // «Then» is the render that drew it: a line settled by the switch itself was drawn before it.
+    const stands = () => !isModuleSheet(planId) || shownRef.current === shownBuilding
     const drop = undoHist.push({
       domain: 'plan',
       scope: planId,

@@ -6,8 +6,7 @@ import type { ObjectStore } from './useObjectStore'
 import { bakeAll, type PlanFit } from './tacticalObjects'
 import type { GeorefPair } from './georef'
 import type { PlanScales } from './workspace'
-import type { IncidentPlanBinding } from './incidentPlanBindings'
-import { incidentBindingApproved } from './incidentPlanBindings'
+import { floorsOf, incidentBindingApproved, type IncidentPlanBinding } from './incidentPlanBindings'
 import { liveOverlay, photoOverlay } from './planProjection'
 import {
   fitChange, fitChangeRow, fitChangeUndoLabel, fitSignature, georefPlans, handLinkRow, movedOnSheets,
@@ -110,7 +109,8 @@ export function useGeorefFits({
     // …plus whether the station APPROVED each fit, which is what lets an approved automatic
     // alignment's Ebenen row read «Verknüpft» instead of «ungemessen» (18.09.2026)
     () => georefPlans(
-      planDocs, georefForPlan, (p) => planAspect(p, stationScales, planScale[p.id]), incidentBindingApproved,
+      // …but not another building's sheet whose shape nobody froze (useObjectPlans · otherBuildingDoc)
+      planDocs.filter((p) => !isOtherBuildingSheet(p.id) || !!p.georefKey), georefForPlan, (p) => planAspect(p, stationScales, planScale[p.id]), incidentBindingApproved,
       (p) => joinedDrawings(planBindings, p.imageUrl ?? ''),
     ),
     [planDocs, planScale, stationScales, planBindings],
@@ -162,14 +162,16 @@ export function useGeorefFits({
   // …and an UNTOUCHED stack follows the shown building (owner, 23.12.2026): it came up by itself
   // from the plans of the building that was near, so after a corrected address it would go on
   // showing the wrong house. The next effect brings up the new building's, if its plans have
-  // storeys. One with a mark on it stays, marks and all. ⚠️ Once per building this
+  // storeys. So does one that came up from a Modul 1 before that was ruled out (`floorsOf`). One
+  // with a mark on it stays, marks and all. ⚠️ Once per building this
   // device shows: two devices that show different ones would otherwise swap the stack for ever.
   const followed = useRef<ShownBuilding>(undefined)
   const stackMarked = objects.some((o) => o.sheet?.planId === gebaeudeDoc.id)
   useEffect(() => {
     if (shownBuilding === undefined || followed.current === shownBuilding || !canWriteBlob) return
     followed.current = shownBuilding
-    if (building?.pack && packBinding && packBinding.objectId !== shownBuilding && !stackMarked) setBuilding(null)
+    const follows = packBinding && (packBinding.objectId !== shownBuilding || !floorsOf(packBinding.planId, packBinding))
+    if (building?.pack && follows && !stackMarked) setBuilding(null)
   }, [shownBuilding, building, packBinding, stackMarked, canWriteBlob, setBuilding])
   const floorPack = useMemo(() => floorPackOf(packBinding ? [packBinding] : [], packBinding?.objectId), [packBinding])
   useEffect(() => {
@@ -375,10 +377,11 @@ export function useGeorefFits({
   // which is solved at the aspect it has actually measured (lib/planProjection · liveOverlay,
   // drawn by components/PlanLiveLayer).
   const activeLinkedPlan = allLinkedPlans.find((p) => p.id === activePlanId) ?? null
+  const openSheet = planDocs.find((p) => p.id === activePlanId)
   // the open sheet's OWN floor pack, when it shows one (Modul 6 with its storeys side by side): a
   // symbol placed or moved into a storey drawing takes its storey (lib/floorPackBinding ·
   // sheetFloorsOf, withDrawingStorey) – from this sheet's pinned binding, never the Gebäude's pack
-  const sheetFloors = sheetFloorsOf(planBindings, planDocs.find((p) => p.id === activePlanId)?.imageUrl ?? '')
+  const sheetFloors = sheetFloorsOf(planBindings, openSheet?.imageUrl ?? '')
   /**
    * The live feed this sheet draws — vehicles and shared responder positions, projected and
    * clipped against the plan's own fit (lib/planProjection · liveOverlay).
@@ -412,10 +415,11 @@ export function useGeorefFits({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [replayActive, activeLinkedPlan, liveVehicles, livePeople.people, isVisible, fitsVersion, mapEntities])
 
-  // a marked stack stays when another building is shown – then it says whose storeys these are,
-  // where the chip under it would name the building at the new address
-  const otherStackName = shownBuilding !== undefined && packBinding && packBinding.objectId !== shownBuilding
-    ? fillTemplate(appConfig.copy.whiteboard.otherBuildingPlan, { plan: packBinding.title || gebaeudeDoc.code }) : null
+  // Another building's sheet, or its marked storeys (the stack stays when another building is shown):
+  // the chip under it names THAT building, where it would else read the new address.
+  const otherTitle = isOtherBuildingSheet(activePlanId) ? openSheet?.title
+    : activePlanId === gebaeudeDoc.id && shownBuilding !== undefined && packBinding && packBinding.objectId !== shownBuilding ? packBinding.title || gebaeudeDoc.code : null
+  const otherName = otherTitle ? fillTemplate(appConfig.copy.whiteboard.otherBuildingPlan, { plan: otherTitle }) : null
 
-  return { otherStackName, linkedPlans, floorPack, sheetFloors, georefPlanRasters, activeLinkedPlan, planLive, planPhotos }
+  return { otherName, linkedPlans, floorPack, sheetFloors, georefPlanRasters, activeLinkedPlan, planLive, planPhotos }
 }

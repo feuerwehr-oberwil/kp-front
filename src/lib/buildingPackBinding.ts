@@ -1,5 +1,5 @@
 import type { BuildingDoc } from '../types'
-import type { IncidentPlanBinding } from './incidentPlanBindings'
+import { floorsOf, type IncidentPlanBinding } from './incidentPlanBindings'
 
 const WHOLE = [0, 0, 1, 1]
 
@@ -37,5 +37,5 @@ export function stackPackBinding(
 ): IncidentPlanBinding | null {
   return building?.pack
     ? buildingPackBinding(building, bindings)
-    : bindings.find((binding) => binding.objectId === activeObjectId && binding.floors?.length) ?? null
+    : bindings.find((binding) => binding.objectId === activeObjectId && floorsOf(binding.planId, binding)) ?? null
 }

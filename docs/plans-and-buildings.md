@@ -24,9 +24,15 @@ the slot shows another building's PDF, so a mark needs more than the slot (`lib/
   and no fit bakes it again, so it keeps its place on the Karte. When its building comes back, it is
   on the slot again.
 - `shownBuilding`: `null` = no building at this address, `undefined` = not known yet. While it is not
-  known, nothing is told apart.
+  known, nothing is told apart, and a mark keeps the building it already has.
+- **A sheet's write goes to the sheet it was made for** (`writeOpenSheet`): a half-drawn line or a
+  typed note that ends after the switch lands on the old building's sheet, and only what changed is
+  written.
 - The other building's sheet is not in the rail. It stays a document («Modul 1 · anderes Gebäude»)
-  for lists, jumps and the Rapport.
+  for lists, jumps and the Rapport. Open, its chip names that building (`useGeorefFits · otherName`).
+  A Verlauf row leads to the sheet its mark stands on now (`lib/verlauf · liveTargets`).
+- It gives its marks a place on the Karte only with the page shape its binding froze. Without one
+  they stay where they are.
 - `Trupp.planId`, the Verlauf and a ↶ use the slot. A module's plan step cannot be undone while
   another building is shown: its marks would land on the wrong sheet.
 - A mark from before 23.12.2026 has no building. It gets one on load if the Einsatz opened that slot
@@ -39,11 +45,12 @@ the slot shows another building's PDF, so a mark needs more than the slot (`lib/
   `pack.bindingId`; changing the selected Einsatzobjekt must not retarget its backdrop or ink.
   Neither does a corrected Einsatzort – as long as somebody marked the stack or picked it by hand.
   An untouched pack stack FOLLOWS the shown building (`useGeorefFits`, 23.12.2026), once per
-  building a device shows. While the stack shows another object's storeys, this object's own sheet
+  building a device shows. When one device swaps it and another makes the first mark on it at the
+  same time, the merge keeps the marked stack (`mergeWorkspace · stackWithItsMarks`). While the stack shows another object's storeys, this object's own sheet
   stays in the rail in spite of `hideWhenGebaeude` (`useObjectPlans`).
   **Modul 1 is never the Gebäude** (owner, 23.12.2026): it is the overview map, the view after the
   Karte. Its storeys are dropped even when its PDF carries `§` tags (`incidentPlanBindings · floorsOf`,
-  shared by the Einsatz and «Karte & Objekte»).
+  shared by the Einsatz and «Karte & Objekte»), and an untouched stack an older build took from it goes.
   Prepared floors cannot be added or deleted in the incident. A pack stack is BUILT in one place,
   `lib/floorPackBinding · packBuildingDoc` — the Einsatz's seed (`useGeorefFits`) and the read-only
   Gebäude of «Karte & Objekte» (`lib/karte/gebaeude`, [`karte-objekte.md`](karte-objekte.md)) both call it. Floor drawings may connect in

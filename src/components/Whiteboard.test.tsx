@@ -789,6 +789,17 @@ describe('the Plan rail and its drafts', () => {
     expect(screen.queryByRole('button', { name: W.dragVertex })).toBeNull()
   })
 
+  // 23.12.2026: `Trupp.planId` names the module, which every building fills – on the school's Modul 1
+  // a Trupp whose chip stands on the castle's was greyed out as «already here»
+  it('the Trupp tool greys out a Trupp only where its chip stands, not on another building’s sheet of that module', () => {
+    const at = TRUPPS.map((t) => ({ ...t, planId: 'modul1', annoId: t.id === 't1' ? 'c1' : 'elsewhere' }) as Trupp)
+    const { container } = renderPlan([chip], { plans: [{ ...tafel, id: 'modul1' }], activeId: 'modul1', trupps: at })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Trupp' })[0])
+    tapAt(ink(container), 100, 100)
+    const option = (name: string) => screen.getByText(name, { selector: '.wb-trupp-opt b' }).closest('button')!
+    expect([option('Trupp 1').disabled, option('Trupp 2').disabled]).toEqual([true, false])
+  })
+
   it('shows no floating ✕ on a selected symbol — Löschen lives in its panel', () => {
     const { container } = renderPlan([{ id: 's1', kind: 'symbol', x: 0.5, y: 0.5, floor: 0, symbol: 'brand', label: 'Brand' }])
     mouseDown(container.querySelector('.wb-symbol')!)

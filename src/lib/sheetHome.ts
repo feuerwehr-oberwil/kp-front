@@ -2,7 +2,7 @@
 // slot alone does not say where a mark is: it names the building too (TacticalObject · sheet.objectId).
 // Rules that span modules: docs/plans-and-buildings.md · «Marks stay on their building's sheet».
 
-import type { BoardDoc } from '../types'
+import type { BoardAnno, BoardDoc } from '../types'
 import type { IncidentPlanBinding } from './incidentPlanBindings'
 import type { TacticalObject } from './tacticalObjects'
 
@@ -52,17 +52,56 @@ export function seatObjects(objects: TacticalObject[], shown: ShownBuilding): Ta
 }
 
 /** …and back: the seated list a write produced, as it is stored. What the write put on a module
- *  sheet is the shown building's; an old mark that names none stays as it is until it is edited. */
+ *  sheet is the shown building's; an old mark that names none stays as it is until it is edited.
+ *  While the building is not known, a mark keeps the one it had – a fold writes the sheet anew. */
 export function storeObjects(next: TacticalObject[], before: TacticalObject[], shown: ShownBuilding): TacticalObject[] {
   const held = new Set(before)
+  const had = shown === undefined ? new Map(before.map((o) => [o.id, o.sheet])) : null
   return next.map((o) => {
     const stored = storedOf.get(o)
     if (stored) return stored
     if (!o.sheet || held.has(o)) return o
     const key = BUILDING_SHEET.exec(o.sheet.planId)
     if (key) return { ...o, sheet: { ...o.sheet, planId: key[2], objectId: key[1] } }
-    return shown && !o.sheet.objectId && isModuleSheet(o.sheet.planId) ? { ...o, sheet: { ...o.sheet, objectId: shown } } : o
+    const was = had?.get(o.id)
+    const home = had ? was?.planId === o.sheet.planId && was.objectId : shown
+    return home && !o.sheet.objectId && isModuleSheet(o.sheet.planId) ? { ...o, sheet: { ...o.sheet, objectId: home } } : o
   })
+}
+
+/** The sheet of this module that `annoId` stands on – the shown building's, or another one's. */
+export const sheetWith = (board: BoardDoc, slot: string, annoId: string): string | undefined =>
+  [slot, ...Object.keys(board).filter((id) => id !== slot && sheetSlot(id) === slot)].find((id) => board[id]?.some((a) => a.id === annoId))
+
+/** A module sheet as a surface has it open: whose it was, and what stood on it, in that render. */
+export interface OpenSheet { planId: string; shown: ShownBuilding; annos: BoardAnno[] }
+
+/** What stands on that sheet NOW – also when another building came up in the meantime. */
+export const annosOn = (board: BoardDoc, { planId, shown: home }: OpenSheet, shown: ShownBuilding): BoardAnno[] =>
+  board[home && isModuleSheet(planId) ? sheetIdOf(home, sheetSlot(planId), shown) : planId] ?? []
+
+/**
+ * A surface's write of its open sheet (`next` = the whole list). ⚠️ It can arrive after another
+ * building came up: the Plan settles a half-drawn line on the sheet it was drawn on, one commit
+ * after the switch. Then the slot is another drawing with its own marks, so only what the write
+ * CHANGED is carried over, onto the sheet it was made for.
+ */
+export function writeOpenSheet(board: BoardDoc, sheet: OpenSheet, next: BoardAnno[], shown: ShownBuilding): BoardDoc {
+  const { planId, shown: home } = sheet
+  if (!home || home === shown || !isModuleSheet(planId) || isOtherBuildingSheet(planId)) return { ...board, [planId]: next }
+  const key = objectPlanGeorefKey(home, planId)
+  // …where nothing is told apart (the building is not known yet) its marks still read as the slot's
+  const at = (id: string) => (shown === undefined && board[planId]?.some((a) => a.id === id) ? planId : key)
+  const was = new Map(sheet.annos.map((a) => [a.id, a])), kept = new Set(next.map((a) => a.id))
+  const changed = new Map(next.flatMap((a) => (was.get(a.id) === a ? [] : [[a.id, a] as const])))
+  const out = { ...board }
+  for (const on of new Set([key, ...[...was.keys(), ...changed.keys()].map(at)])) {
+    const list = (out[on] ?? []).filter((a) => !was.has(a.id) || kept.has(a.id)).map((a) => changed.get(a.id) ?? a)
+    const stands = new Set(list.map((a) => a.id))
+    const added = [...changed.values()].filter((a) => at(a.id) === on && !stands.has(a.id))
+    if (added.length || list.length !== (out[on] ?? []).length || list.some((a, n) => a !== out[on][n])) out[on] = [...list, ...added]
+  }
+  return out
 }
 
 /** A recorded board (a Wiedergabe's, keyed by slot) with every anno on its own building's sheet –

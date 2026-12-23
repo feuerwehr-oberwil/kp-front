@@ -123,6 +123,7 @@ import { GeorefBoardLayer, GeorefDock, GeorefInstrument, GeorefSplitSeam, type P
 import { GeorefQuality } from './GeorefQuality'
 import { GeorefTransfer } from './GeorefTransfer'
 import { fitSimilarity, hasAutoPairs, realPairCount } from '../lib/georef'
+import { sheetSlot } from '../lib/sheetHome'
 import { georefForPlan, getStationPlanScales, noteMeasuredAspect, refreshStationPlanScales } from '../lib/stationPlanScale'
 import { planAspect } from '../lib/georefTwins'
 import { georefChipTone, resetGeorefPlan, useGeorefMode, useGeorefStorage } from '../lib/georefMode'
@@ -1618,7 +1619,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // with — a row per keystroke would be a wall.
     // On the sheet it was typed on: the session can end after another sheet is shown (leaveTextEdit).
     const row = noteTextRow(open.from, value)
-    if (row) log('type', row, { planId: open.planId })
+    if (row) log('type', row, { planId: open.planId, annoId: open.id })
   }
   /** The blur ends the session now. Once per session: a later end finds the marker cleared. */
   const endTextEdit = (a: BoardAnno, value: string) => {
@@ -1854,7 +1855,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // the note out as the sheet does
     emit('board.edit', { id: n.id, patch: { text: label, ...(n.noteAutoW && n.wN != null ? { wN: n.wN } : null) }, planId: activeId })
     const line = row && !live.steppedOver && (n.text ?? '') === label ? noteTextRow(live.from, label) : null
-    if (line) log('type', line, { planId: live.planId })
+    if (line) log('type', line, { planId: live.planId, annoId: n.id })
     return true
   }
   /** …and a note's: its TEXT is the panel's title. One checkpoint when typing starts, one audit
@@ -3836,12 +3837,12 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
             <button type="button" className="ip-x" aria-label={appConfig.copy.closeDialog} onClick={() => setTruppPick(null)}><Icon id="close" /></button></div>
           {/* twin of the Lage picker (IncidentWorkspace): a Trupp already on THIS plan is
               greyed out, because picking it would move its chip rather than add one. One on
-              the map or another plan stays selectable — that is a real move.
+              the map, another plan or another building's Modul 1 stays selectable — that is a real move.
               ⚠️ …and one that is OUT is offered too (05.09.), for the reason the Lage's twin
               spells out: the crew at the vehicle is exactly the one whose place gets asked
               about. It says «Draussen» rather than being withheld. */}
           {trupps.map((t) => {
-            const here = !!t.annoId && t.planId === activeId
+            const here = t.planId === sheetSlot(activeId) && annosAll.some((a) => a.id === t.annoId)
             return (
               <button
                 key={t.id} className={`wb-trupp-opt${here ? ' placed' : ''}`} disabled={here}

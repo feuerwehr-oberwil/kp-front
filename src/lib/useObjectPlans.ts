@@ -150,8 +150,10 @@ export function otherBuildingDoc(planId: string, bindings: readonly IncidentPlan
   const doc = extraModuleDoc(slot, binding ? referenceUrl(binding.datasetId, binding.planVersion) : '', binding?.title)
   return {
     ...doc, id: planId, code: fillTemplate(appConfig.copy.whiteboard.otherBuildingPlan, { plan: doc.code }), viewer: moduleViewer(slot),
-    georefKey: binding ? incidentGeorefKey(incidentId, planId) : planId,
-    ...(binding?.aspect ? { georefAspect: binding.aspect } : {}),
+    // ⚠️ Tied to the ground only with the shape its binding froze. A guessed one (`planAspect` falls
+    // back to the slot's calibration, then to the orientation) would move its marks on the Karte;
+    // without a fit they stay where they are.
+    ...(binding?.aspect ? { georefKey: incidentGeorefKey(incidentId, planId), georefAspect: binding.aspect } : {}),
   }
 }
 

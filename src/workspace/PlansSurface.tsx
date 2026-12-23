@@ -125,10 +125,12 @@ export function PlansSurface({
   const { activeObjectName, activeObjectAddress, activeObjectNearby } = objectPlans
   // the captions the Karte's label pass hid – its twins here hide the same ones (lib/mapCaptions)
   const mapSuppressedCaptions = useMapSuppressedCaptions()
-  const { activeLinkedPlan, floorPack, sheetFloors, planLive, planPhotos } = georefFits
-  const otherStackName = activePlanId === gebaeudeDoc.id ? georefFits.otherStackName : null
+  const { otherName, activeLinkedPlan, floorPack, sheetFloors, planLive, planPhotos } = georefFits
   const { moveLiveOnSheet } = mapActions
   const { board, setBoard } = store
+  // the sheet as this render has it open: a write that ends after another building came up still
+  // goes to THIS one (lib/sheetHome · writeOpenSheet)
+  const sheet = { planId: activePlanId, shown: objectPlans.shownBuilding, annos: board[activePlanId] ?? [] }
   const zielPick = useZielPick() === 'picking'
   const { rosterNames, rosterRank, linkRosterFields, personStatus, rosterFieldHints } = roster
   const {
@@ -161,13 +163,13 @@ export function PlansSurface({
           activeId={activePlanId}
           // which object's plans these are — named on the Plan surface itself (it decides what
           // the rail lists). A link session is bound to one object, so it gets no switch.
-          // A Gebäude that stayed from another building names that one.
-          objectName={otherStackName ?? activeObjectName}
-          objectAddress={otherStackName ? null : activeObjectAddress}
-          buildingInfo={buildingInfo}
+          // Another building's sheet names that one, and says nothing else about the one at the address.
+          objectName={otherName ?? activeObjectName}
+          objectAddress={otherName ? null : activeObjectAddress}
+          buildingInfo={otherName ? null : buildingInfo}
           readingsChip={readingsChip}
           // only the AUTO-surfaced object can be «merely nearby»; a manual pick is the operator's
-          objectNearby={activeObjectNearby}
+          objectNearby={otherName ? null : activeObjectNearby}
           incidentId={incidentMeta.id}
           incidentAddress={incidentMeta.address}
           // the Einsatzort on the Gebäude picker — only a REAL coordinate (0/0 is Divera's «none»)
@@ -193,7 +195,7 @@ export function PlansSurface({
              object standing beside it does NOT, because its place on this paper is derived and
              the derivation would use TODAY's fit on yesterday's record. Absent is the honest
              answer until replay carries the projection it was recorded with (phase 4). */
-          annos={(replayActive ? replayBoard : board)?.[activePlanId] ?? []}
+          annos={replayActive ? replayBoard?.[activePlanId] ?? [] : sheet.annos}
           /* ⚠️ Not during replay: a ghost trail is today's record of a removal, and the replayed
              sheet is what was on the screen at the recorded moment (lib/replay stays VIEW-based). */
           ghostTrails={replayActive ? [] : planGhostTrails(trails, activePlanId, objectPlans.shownBuilding)}
@@ -202,8 +204,8 @@ export function PlansSurface({
           onGhostTrail={tacticalLocked ? undefined : (id) => void deleteGhostTrail(id)}
           // «Marker und Spur löschen» on a chip: arm the ghosting to write it already deleted
           onTrailDrop={tacticalLocked ? undefined : armTrailDrop}
-          onChange={(next, opts) => { if (tacticalLocked) return; setBoard((b) => ({ ...b, [activePlanId]: next }), opts) }}
-          sheetNow={replayActive ? undefined : () => store.liveViews().board[activePlanId] ?? []}
+          onChange={(next, opts) => { if (tacticalLocked) return; store.writeSheet(sheet, next, opts) }}
+          sheetNow={replayActive ? undefined : () => store.sheetNow(sheet)}
           building={replayActive ? replayBuilding : building}
           floorPack={floorPack}
           sheetFloors={sheetFloors}

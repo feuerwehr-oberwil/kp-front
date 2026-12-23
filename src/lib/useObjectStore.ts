@@ -20,10 +20,10 @@ import {
   anchorChanges, applyBoardToObjects, applyDocToObjects, bakeAll, bakePlan, sheetAnnos, viewsOf,
   type AnchorChange, type PlanFit, type TacticalObject,
 } from './tacticalObjects'
-import { seatObjects, storeObjects, type ShownBuilding } from './sheetHome'
+import { annosOn, seatObjects, storeObjects, writeOpenSheet, type OpenSheet, type ShownBuilding } from './sheetHome'
 import type { Doc } from './workspace'
 import { listById, objectRefs, type RecordKey } from './undoKeys'
-import type { BoardDoc, Entity } from '../types'
+import type { BoardAnno, BoardDoc, Entity } from '../types'
 import { jsonEqual } from './jsonEqual'
 
 /**
@@ -147,6 +147,10 @@ export interface ObjectStore {
   /** …and the two views of it, derived on the call — for a writer that has to read an object
    *  written earlier in the same tick (a hose drawn and then linked, truppActions/lines) */
   liveViews: () => { doc: Doc; board: BoardDoc }
+  /** the Plan's own write of the sheet it has open, and that sheet as it is now — also when
+   *  another building came up since that render (lib/sheetHome · writeOpenSheet) */
+  writeSheet: (sheet: OpenSheet, next: BoardAnno[], opts?: { gesture?: boolean }) => void
+  sheetNow: (sheet: OpenSheet) => BoardAnno[]
   /** what every sheet would draw of these STORED objects – a merge asks before it writes them */
   boardOf: (stored: TacticalObject[]) => BoardDoc
   /**
@@ -447,10 +451,12 @@ export function useObjectStore(
     // ⚠️ the open plan gesture's step went with the merge: its next sample must lay a new one
     if (steppedStep.current && !keep(steppedStep.current)) { stepped.current = undefined; steppedStep.current = null }
   }
+  const writeSheet: ObjectStore['writeSheet'] = (sheet, next, opts) => setBoard((b) => writeOpenSheet(b, sheet, next, shownBuilding), opts)
+  const sheetNow: ObjectStore['sheetNow'] = (sheet) => annosOn(liveViews().board, sheet, shownBuilding)
   const boardOf: ObjectStore['boardOf'] = (stored) => boardViewOf(seat(stored), getFits())
   const liveViews = () => { const live = liveObjects(); return { doc: docViewOf(live), board: boardViewOf(live, getFits()) } }
-  const impl = useRef({ setDocRaw, setBoard, beginSheetStep, endSheetStep, commit, beginDrag: store.beginDrag, endDrag: store.endDrag, dropDrag: store.dropDrag, steppedOver: store.steppedOver, undo: store.undo, redo: store.redo, rebake, gestureOpen, rebaseObjects, stepKeys: store.stepKeys, liveObjects, liveStoredObjects: store.current, liveViews, boardOf })
-  impl.current = { setDocRaw, setBoard, beginSheetStep, endSheetStep, commit, beginDrag: store.beginDrag, endDrag: store.endDrag, dropDrag: store.dropDrag, steppedOver: store.steppedOver, undo: store.undo, redo: store.redo, rebake, gestureOpen, rebaseObjects, stepKeys: store.stepKeys, liveObjects, liveStoredObjects: store.current, liveViews, boardOf }
+  const impl = useRef({ setDocRaw, setBoard, beginSheetStep, endSheetStep, commit, beginDrag: store.beginDrag, endDrag: store.endDrag, dropDrag: store.dropDrag, steppedOver: store.steppedOver, undo: store.undo, redo: store.redo, rebake, gestureOpen, rebaseObjects, stepKeys: store.stepKeys, liveObjects, liveStoredObjects: store.current, liveViews, writeSheet, sheetNow, boardOf })
+  impl.current = { setDocRaw, setBoard, beginSheetStep, endSheetStep, commit, beginDrag: store.beginDrag, endDrag: store.endDrag, dropDrag: store.dropDrag, steppedOver: store.steppedOver, undo: store.undo, redo: store.redo, rebake, gestureOpen, rebaseObjects, stepKeys: store.stepKeys, liveObjects, liveStoredObjects: store.current, liveViews, writeSheet, sheetNow, boardOf }
   // ⚠️ Every forwarder spreads the WHOLE parameter list, typed off the public signature, and
   // carries no cast: a hand-written `(a) => …` behind an `as` silently dropped `setBoard`'s
   // `{ gesture }` (24.09.2026), and tsc could not say so. Add an option to a writer and it
@@ -473,6 +479,8 @@ export function useObjectStore(
     liveObjects: () => impl.current.liveObjects(),
     liveStoredObjects: () => impl.current.liveStoredObjects(),
     liveViews: () => impl.current.liveViews(),
+    writeSheet: (...args: Parameters<ObjectStore['writeSheet']>) => impl.current.writeSheet(...args),
+    sheetNow: (...args: Parameters<ObjectStore['sheetNow']>) => impl.current.sheetNow(...args),
     boardOf: (...args: Parameters<ObjectStore['boardOf']>) => impl.current.boardOf(...args),
     // read by the save path (useIncidentSync) per sample: a drag or an open plan step
     gestureOpen: () => impl.current.gestureOpen(),
