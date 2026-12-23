@@ -6,7 +6,7 @@ import { confirmDialog, toast } from '../lib/ui'
 import { enqueuePrint, fetchJobStatus } from '../lib/printRelay'
 import { trackPrintJob } from '../lib/printJobToast'
 import { downloadDirectReportPdf, type DirectReportArgs } from '../lib/reportPdfDirect'
-import type { ReportMeta } from '../lib/workspace'
+import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
 import { useReportOutput } from './useReportOutput'
 
 vi.mock('../lib/ui', async (orig) => ({
@@ -32,16 +32,25 @@ const R = appConfig.copy.printRelay
 const PAPER = {} as DirectReportArgs
 
 /** The hook as ReportPreflight drives it: `rerender({ meta })` is the form's next render, with
- *  its `metaRef` caught up – a write lands on the blob only then, as in the app. */
+ *  its `metaRef` caught up. `blob` is the record itself (IncidentWorkspace · saveReportMeta): a
+ *  write lands on it at once, and it goes on changing after the Rapport is left. `onSaveMeta`
+ *  sees each blob written, not the updaters that found nothing to write. */
 function setup(meta: ReportMeta = {}, paper: () => Promise<DirectReportArgs> = async () => PAPER) {
   const metaRef = { current: meta }
+  const blob = { current: meta }
   const onSaveMeta = vi.fn<(next: ReportMeta) => void>()
+  const save: SaveReportMeta = (write) => {
+    const next = typeof write === 'function' ? write(blob.current) : write
+    if (next === blob.current) return
+    blob.current = next
+    onSaveMeta(next)
+  }
   const view = renderHook(({ meta }: { meta: ReportMeta }) => useReportOutput({
-    incidentId: 'inc', meta, metaRef, canRecord: true, onSaveMeta,
+    incidentId: 'inc', meta, metaRef, canRecord: true, onSaveMeta: save,
     paper, completeOffer: () => undefined,
   }), { initialProps: { meta } })
-  const next = (m: ReportMeta) => { metaRef.current = m; view.rerender({ meta: m }) }
-  return { ...view, onSaveMeta, next }
+  const next = (m: ReportMeta) => { blob.current = m; metaRef.current = m; view.rerender({ meta: m }) }
+  return { ...view, onSaveMeta, next, blob }
 }
 // let the mocked relay answer (its promises resolve on microtasks)
 const flush = () => act(async () => {})
@@ -135,6 +144,48 @@ describe('useReportOutput · the station printer', () => {
     expect(toast).toHaveBeenCalledWith(R.failed, expect.objectContaining({ tone: 'fail' }))
     expect(onSaveMeta).not.toHaveBeenCalled()
     expect(result.current.printBusy).toBe(false)
+  })
+
+  it('an answer after the Rapport was left keeps what was entered since', async () => {
+    const { result, onSaveMeta, next, unmount, blob } = setup({ summary: 'alt' })
+    await flush()
+    await act(() => result.current.sendToPrinter())
+    next(blob.current)
+    await flush()
+    unmount()
+    blob.current = { ...blob.current, summary: 'neu', endedAt: '2026-12-22T20:00:00Z' }
+    vi.mocked(trackPrintJob).mock.calls[0][3]?.onSettled?.('done')
+    expect(blob.current).toEqual({ summary: 'neu', endedAt: '2026-12-22T20:00:00Z', reportMadeAt: expect.any(String), printJob: undefined })
+    expect(onSaveMeta).toHaveBeenCalledTimes(2)
+  })
+
+  it('a job queued after the Rapport was left is settled too', async () => {
+    let queued: (id: string) => void = () => {}
+    vi.mocked(enqueuePrint).mockImplementationOnce(() => new Promise((done) => { queued = done }))
+    const { result, unmount, blob } = setup()
+    await flush()
+    let sent = Promise.resolve()
+    act(() => { sent = result.current.sendToPrinter() })
+    await flush()
+    unmount()
+    queued('late')
+    await sent
+    expect(blob.current.printJob?.id).toBe('late')
+    vi.mocked(trackPrintJob).mock.calls[0][3]?.onSettled?.('done')
+    expect(blob.current).toEqual({ printJob: undefined, reportMadeAt: expect.any(String) })
+  })
+
+  it('an answer after the Rapport was left does not touch a newer job', async () => {
+    const { result, next, unmount, blob } = setup()
+    await flush()
+    await act(() => result.current.sendToPrinter())
+    next(blob.current)
+    await flush()
+    unmount()
+    const newer = { printJob: { id: 'j2', at: '2026-12-22T20:00:00Z' } }
+    blob.current = newer
+    vi.mocked(trackPrintJob).mock.calls[0][3]?.onSettled?.('done')
+    expect(blob.current).toBe(newer)
   })
 
   it('stops reading the open job once the surface is gone', async () => {

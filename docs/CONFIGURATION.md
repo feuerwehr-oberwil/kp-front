@@ -790,7 +790,8 @@ The rapport carries one summary line under the roster:
 6 Anwesende · Einsatzstunden 14:35 · gerundet 16:00
 ```
 
-**The first figure is raw** – every person's presence blocks summed to the minute, never rounded.
+**The first figure is raw** – every person's presence blocks summed, then cut to whole minutes:
+35 minutes and 30 seconds are 0:35. KP Rück counts the same.
 That is what actually happened, and it is what the second figure has to be checkable against.
 
 **The second is the Sold convention.** Each person's own time is rounded UP to the next `stepMin`

@@ -521,6 +521,20 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
   // reconciles the display back to the server value via the retry banner.
   const [matPending, setMatPending] = useState<Record<string, number>>({})
   const matFlushers = useRef(new Map<string, DebouncedFlush<{ probe: MatProbe; menge: number }>>())
+  /** `flushMittel` of the last render, set below; the first flush comes 600 ms after a tap */
+  const flushMittelRef = useRef<(key: string, probe: MatProbe, menge: number) => Promise<boolean>>(async () => false)
+  /** Take a line's count to `menge`: a tap on ± and the «Rückgängig» of a removal alike. The undo
+   *  goes this way and not through `run`, which drops a press while another save is under way – and
+   *  the toast kept the `busy` of the moment it was made, so its undo could stay dead. */
+  const setMenge = (key: string, probe: MatProbe, menge: number) => {
+    setMatPending((p) => ({ ...p, [key]: menge }))
+    let f = matFlushers.current.get(key)
+    if (!f) {
+      f = makeDebouncedFlush(600, (v: { probe: MatProbe; menge: number }) => flushMittelRef.current(key, v.probe, v.menge))
+      matFlushers.current.set(key, f)
+    }
+    f.push({ probe, menge })
+  }
   const flushMittel = async (key: string, probe: MatProbe, menge: number): Promise<boolean> => {
     // no `by`: the poster stopped asking who is recording (2026-08-15), so there is no name to
     // attribute a line to — the Verlaufszeile says «(QR)» and that is the whole truth of it
@@ -537,7 +551,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       // a count taken to 0 is a removal and offers the way back; any other count is on the
       // stepper itself, so it says nothing (toast diet, 17.11.2026: 1→8 stacked eight pills)
       if (menge === 0 && prev > 0) {
-        undoToast(fillTemplate(C.mittelRemoved, { label: probe.label }), () => { void run({ ...base, menge: prev }) }, undefined, { glyph: 'trash' })
+        undoToast(fillTemplate(C.mittelRemoved, { label: probe.label }), () => { setMenge(key, probe, prev) }, undefined, { glyph: 'trash' })
       }
       return true
     } catch (e) {
@@ -546,18 +560,10 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       return false
     }
   }
-  const flushMittelRef = useRef(flushMittel)
   useEffect(() => { flushMittelRef.current = flushMittel }) // flushers outlive renders — call the fresh closure
   const stepMittel = (key: string, probe: MatProbe, displayed: number, delta: number) => {
     const next = Math.max(0, displayed + delta)
-    if (next === displayed) return
-    setMatPending((p) => ({ ...p, [key]: next }))
-    let f = matFlushers.current.get(key)
-    if (!f) {
-      f = makeDebouncedFlush(600, (v: { probe: MatProbe; menge: number }) => flushMittelRef.current(key, v.probe, v.menge))
-      matFlushers.current.set(key, f)
-    }
-    f.push({ probe, menge: next })
+    if (next !== displayed) setMenge(key, probe, next)
   }
   // recorded lines that are NOT a plain catalogue row (sourced from the tablet, or free labels)
   const extraLines = useMemo(() => {

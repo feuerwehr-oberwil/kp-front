@@ -88,7 +88,7 @@ import { ghostTrailLabel, type TruppTrail } from '../lib/truppTrails'
 import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
 import { carryDoors, copyGrundriss, grundrissOf, wallRolePatch, wallRoleWire, wandBlock, wandBlockHint, DOOR_SYMBOL, GEBAEUDE_CATEGORY, GRUNDRISS_STYLE } from '../lib/grundriss'
 import { StoreyCopySheet } from './StoreyCopySheet'
-import { planUrl, tileAspectOf, TOP_INSET, STACK_VPAD, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_LABEL_LANE, bottomInset, containFit, sideInsets, clamp01, floorLabel, floorGeometry, signedFloor, floorCrossings, storeyTowards, annoMiddle } from '../lib/whiteboard'
+import { planUrl, tileAspectOf, TOP_INSET, TOP_INSET_SIDEWAYS, besideInsets, chipsBeside, STACK_VPAD, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_LABEL_LANE, bottomInset, containFit, sideInsets, clamp01, floorLabel, floorGeometry, signedFloor, floorCrossings, storeyTowards, annoMiddle } from '../lib/whiteboard'
 import { shownTeamColor } from '../lib/teamColors'
 import { foldedStoreyTeams, loadHiddenFloors, saveHiddenFloors, shownFloors, storeysToReveal, type StoreyTeam } from '../lib/floorPrefs'
 import { arrowEdgePadPx, attachInsetPx, boundaryPoint, candidateAttachment, DEFAULT_OBJECT_ROUTING, DETACH_SHOW_PROGRESS, detachAnnos, dwellFor, flipLine, forkPortPoint, wireFreed, isMagnetAnno, lineEndTargets, relationshipNetwork, resolveLinePoints, withDetach, type AnnoDetachPatch, type AttachableLine, type MagneticTarget } from '../lib/lineAttachments'
@@ -105,7 +105,8 @@ import { cx } from '../lib/cx'
 import { PlanFactsSheet, type PlanFact } from './PlanFactsSheet'
 import { isPlanReadOnlyTool, slimTools, PLAN_READONLY_TOOLS } from '../lib/readOnlyTools'
 import { isSelectOnlySurface } from '../lib/useObjectPlans'
-import { useIsPhone } from '../lib/useIsPhone'
+import { useIsPhone, useMediaQuery } from '../lib/useIsPhone'
+import { PHONE_LANDSCAPE_QUERY } from '../lib/breakpoints'
 import type { PlanScales } from '../lib/workspace'
 import { fmtDistance, fmtArea } from '../lib/geo'
 import { flippedRelay } from '../lib/hydraulics'
@@ -228,6 +229,9 @@ interface Props {
    *  Verknüpft) disappear entirely — every setting comes from the origin, and an outside
    *  viewer gets no door to a settings surface, not even a disabled one. */
   linkViewer?: boolean
+  /** the app's head over this board is the plan's own: one line on a phone held sideways
+   *  (15-mobile). The reader in «Karte & Objekte» stands under the Karte's, which stays as it is. */
+  planHead?: boolean
   /** device pref «Beschriftung der Werkzeugleisten» (lib/prefs · railLabels) — the word under each glyph.
    *  The setting says «in den beiden Leisten», so the plan's rail has to be handed it too. */
   railLabels?: RailLabels
@@ -495,7 +499,7 @@ function withDragPatch(a: BoardAnno, p: Partial<BoardAnno> | undefined): BoardAn
 // timestamp updates each time they are moved. All annotation coordinates are
 // normalized 0..1 in plan-image space so they stick across zoom/pan.
 
-export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, locked = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, railLabels, tafel, tafelPhotos, presentation, replay = false }: Props) {
+export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, locked = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, planHead = false, railLabels, tafel, tafelPhotos, presentation, replay = false }: Props) {
   // ⚠️ RIDERS: what lives on a sheet but is not drawn ON it — the Tafel's pages (kind `form`,
   // lib/boardForm) and any board object this build does not understand (lib/workspace ·
   // isPassengerAnno). Nothing positional may see them: every drawing path below reads `annos` —
@@ -600,10 +604,14 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     void warmBoardTemplates().then((t) => { if (live) setTemplates(t) })
     return () => { live = false }
   }, [onTafel])
+  const georef = useGeorefMode()
+  const georefArmed = georef.planId === activeId
+  const oneLineHead = useMediaQuery(PHONE_LANDSCAPE_QUERY) && planHead && !georefArmed
   /** the top lane the fit keeps clear: the floating bar, and on the Tafel its page strip too */
   // (the Tafel's page strip stands in the bottom row the chip reserve already keeps clear —
   // `botRes`, lib/whiteboard · bottomInset — so the top reserve is the top bar's alone)
-  const topRes = TOP_INSET
+  // …the plan's own head is one line on a phone held sideways, except while «Karte verknüpfen» is armed
+  const topRes = oneLineHead ? TOP_INSET_SIDEWAYS : TOP_INSET
   // The slim read-only rail (Auswahl · Messen) — never on a viewer-only or selection-only
   // document, which has no tool rail for ANYONE, so a locked editor and a viewer keep seeing the
   // same surface.
@@ -760,7 +768,11 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // (bottomInset, sweep B8 + staging review 06.11.2026);
   // `vShift` is where the centre of the lane between bar and row lies — the board transform,
   // the zoom focus (useBoardView) and «centre on» all read it
-  const botRes = stack ? STACK_CHIP_ROW : bottomInset(isPhone)
+  /** under the one-line head the row stands beside the sheet, not under it (lib/whiteboard ·
+   *  besideInsets). Not on the Gebäude, whose «+ UG» needs the room, and not in the Wiedergabe,
+   *  whose scrubber takes the row's place across the whole width */
+  const beside = oneLineHead && !stack && !replay && chipsBeside(aspect)
+  const botRes = beside ? 0 : stack ? STACK_CHIP_ROW : bottomInset(isPhone)
   const vShift = (topRes - botRes) / 2
   // ⚠️ A sheet drawn from tiles zooms by its PAPER size (lib/planTiles · paperMaxScale): the fit it
   // is measured against is computed further down, so the ceiling lives in state and the view hook
@@ -965,7 +977,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   /** what the board DRAWS: the live preview while the slider is held, else the sheet */
   const shownAnnos = previewAnnos ?? annos
   // "contain" the plan in the area below the top bar: full width, but the usable
-  // height excludes TOP_INSET so the fitted plan never sits behind the bar. In the
+  // height excludes the top reserve so the fitted plan never sits behind the bar. In the
   // floor-stack we also reserve STACK_VPAD top & bottom so the +OG / −UG pills (which
   // straddle the stack edges) stay fully visible at the default fit.
   // …and the rails: the WINDOW decides whether they are floating side rails or bottom bars, not
@@ -979,9 +991,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     return { ...base, l: base.l + STACK_LABEL_LANE + (stackReadings.length ? STACK_READINGS_LANE : 0) }
   }, [vp.w, isPhone, stack, stackReadings.length])
   const fit = useMemo(() => {
+    if (beside) return containFit(vp, effAspect, besideInsets(vp.w))
     const pad = stack ? STACK_VPAD : 0
     return containFit(vp, effAspect, { top: topRes + pad, bottom: botRes + pad, l: side.l, r: side.r })
-  }, [vp, effAspect, stack, side, botRes, topRes])
+  }, [vp, effAspect, stack, side, botRes, topRes, beside])
   // a storey says its density at the CURRENT zoom; the ceiling wants it at fit. Rounded, so the
   // sub-pixel wobble of a re-layout cannot move the ceiling under a finger.
   const takeStackDensity = (now: number) => {
@@ -1012,9 +1025,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // The alignment and the ruler solve the same physical factor. Resolve the live/stored fit
   // before the measuring hook so a linked sheet measures immediately and says «Ref. auto»;
   // there is no second persisted calibration that could drift away from the reference points.
-  const georef = useGeorefMode()
   useGeorefStorage()
-  const georefArmed = georef.planId === activeId
   // Opening a sheet is the moment its station data has to be current: the Massstab and the
   // Georeferenz are set by whoever happens to be holding a device, and every OTHER device only
   // read the document once, at boot. Re-reads on plan switch (and on focus, from main.tsx);
@@ -1871,7 +1882,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // focus so “centre” never means underneath a rail or the floating top bar.
     const surface = {
       minX: canvas.left + side.l, maxX: canvas.right - side.r,
-      minY: canvas.top + TOP_INSET, maxY: canvas.bottom - botRes,
+      minY: canvas.top + topRes, maxY: canvas.bottom - botRes,
     }
     if (!panelEl) return visibleWorkRect(surface, null, false)
     const panel = panelEl.getBoundingClientRect()
@@ -2805,7 +2816,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // gives up the right half and the map that was hidden behind it becomes visible again. No
     // second map instance — this one already carries every layer, every symbol and the operator's
     // own framing. Not on a phone: there the surfaces take turns instead (lib/georefMode).
-    <div className={`whiteboard${georefArmed ? ' wb-georef-armed' : ''}${georefArmed && georef.check ? ' wb-georef-check' : ''}${georefArmed && !georef.check && !isPhone ? ' wb-georef-split' : ''}`}>
+    <div className={`whiteboard${!readOnly && (tool === 'line' || tool === 'area') ? ' wb-drawing' : ''}${georefArmed ? ' wb-georef-armed' : ''}${georefArmed && georef.check ? ' wb-georef-check' : ''}${georefArmed && !georef.check && !isPhone ? ' wb-georef-split' : ''}`}>
       {/* the plan DOCUMENTS are picked in the global left NavRail (it is pure navigation); the
           object they all belong to is named on the chip in the bottom-left corner */}
       {/* plan canvas + annotation layer */}
@@ -3910,7 +3921,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           Karte (MapControls · rowAllowed). What is a way OUT stays: the Tafel's pages, the armed
           «Karte verknüpfen» and the picker's «Zurück zum Gebäude». Nothing left ⇒ no row, because
           its presence alone lifts the message lane (15-mobile · --float-row). */}
-      {(!replay || strip || (georefArmed && !isPhone) || pickerWayBack) && <div className="wb-botleft">
+      {(!replay || strip || (georefArmed && !isPhone) || pickerWayBack) && <div className={cx('wb-botleft', beside && 'wb-beside')} style={beside ? { '--chip-lane': `${(vp.w - fit.w) / 2}px` } as React.CSSProperties : undefined}>
       {/* ⚠️ While «Karte verknüpfen» is armed, this row carries the INSTRUMENT and nothing else.
           One mode, one indicator: the facts that were in this row are not what anyone is reading
           mid-pairing. They come straight back when the mode ends. On a phone the instrument is the

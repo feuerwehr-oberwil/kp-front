@@ -102,7 +102,7 @@
       {
         "was": "Tableau de surveillance et chronomètre",
         "h2": "Une surveillance qui alerte automatiquement.",
-        "p": "Pression, pression estimée et temps depuis le dernier contact sont décomptés pour chaque équipe. L’application alerte avant que la marge ne devienne trop courte – même si personne ne regarde l’heure. Sur le téléphone comme sur la tablette.",
+        "p": "Pression, pression estimée et temps depuis le dernier contact sont suivis pour chaque équipe. L’application alerte avant que la marge ne devienne trop courte – même si personne ne regarde l’heure. Sur le téléphone comme sur la tablette.",
         "li": [
           "Temps depuis le contact et pression estimée pour chaque équipe",
           "Urgence PR tout en haut, immédiatement, sur tous les appareils",

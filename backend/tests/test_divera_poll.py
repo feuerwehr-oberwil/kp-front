@@ -15,6 +15,7 @@ from app import divera_responses, push
 from app.api import divera as divera_api
 from app.config import settings
 from app.models import DiveraEmergency, Incident, JournalEntry
+from app.schemas import ALARM_TEXT_MAX
 
 NOW = int(datetime.now(UTC).timestamp())
 
@@ -76,6 +77,36 @@ async def test_one_faulty_alarm_does_not_stop_the_others(session_factory, divera
         ("divera-1", None, "Neuer Einsatz", ""),
         ("divera-3", "divera", "Neuer Einsatz", ""),
     ]
+
+
+async def test_a_text_past_the_limit_is_cut_and_the_alarm_still_opens(
+    session_factory, divera_answers, client, monkeypatch
+):
+    """The poll and the webhook, new and updated: the Einsatz holds what a person could have typed."""
+    end = ALARM_TEXT_MAX - 1
+    long = "Rauch im 2. OG. " * 5000
+    divera_answers(
+        {"id": 1, "title": "Brand", "text": long, "ts_create": NOW, "ts_update": NOW},
+        {"id": 2, "title": "Ölspur", "text": "x" * ALARM_TEXT_MAX, "ts_create": NOW},
+    )
+    async with session_factory() as db:
+        await divera_mod.fetch_and_upsert(db)
+        await db.commit()
+
+    monkeypatch.setattr(settings, "divera_webhook_secret", "hook-secret-123")
+    hook = {"X-Webhook-Secret": "hook-secret-123"}
+    for alarm in (
+        {"id": 3, "title": "Wasser", "text": long},
+        {"id": 1, "title": "Brand", "text": "Neu. " + long, "ts_update": NOW + 9},
+    ):
+        assert (await client.post("/api/divera/webhook", json=alarm, headers=hook)).status_code == 200
+
+    async with session_factory() as db:
+        einsatz = (await db.execute(select(Incident).where(Incident.divera_id == 1))).scalar_one()
+        pool = dict((await db.execute(select(DiveraEmergency.divera_id, DiveraEmergency.text))).all())
+    newer = ("Neu. " + long)[:end] + "…"
+    assert (einsatz.text, einsatz.alarm_update_json["alarm"]["text"]) == (long[:end] + "…", newer)
+    assert pool == {1: newer, 2: "x" * ALARM_TEXT_MAX, 3: long[:end] + "…"}
 
 
 def test_an_item_that_is_no_alarm_is_skipped():

@@ -1,6 +1,6 @@
-import { request as apiRequest, type Page } from '@playwright/test'
+import { request as apiRequest, type Browser, type Page } from '@playwright/test'
 import { expect, test } from './helpers'
-import { guardClientErrors } from './guard'
+import { guardClientErrors, type ClientErrorSink } from './guard'
 import type { Prefs } from '../src/lib/prefs'
 import type { RosterEntry } from '../src/lib/auth'
 import type { CapturePerson } from '../src/lib/captureClient'
@@ -40,6 +40,15 @@ const truppAnmelden = async (page: Page) => {
 const overdue = async (page: Page) => {
   await page.clock.setFixedTime(SHOT + 10 * 60_000)
   await page.locator('.ml-row.t-alarm.sub2').first().waitFor()
+}
+
+/** A frozen device whose client errors fail the state (e2e/guard.ts): a screen can look right while
+ *  the app reports an error behind it. Playwright's own `context` is never used here, so every state
+ *  opens its device through this. */
+const openFrozen = async (browser: Browser, baseURL: string, state: { name: string; device: typeof TABLET | typeof PHONE }, sink: ClientErrorSink) => {
+  const context = await frozenContext(browser, baseURL, state.device)
+  guardClientErrors(context, state.name, sink)
+  return context
 }
 
 const STATES: State[] = [
@@ -141,8 +150,8 @@ const STATES: State[] = [
 ]
 
 for (const state of STATES) {
-  test(state.name, async ({ browser, baseURL }) => {
-    const context = await frozenContext(browser, baseURL!, state.device)
+  test(state.name, async ({ browser, baseURL, clientErrorSink }) => {
+    const context = await openFrozen(browser, baseURL!, state, clientErrorSink)
     const page = await context.newPage()
     const seeded = state.surface === 'karte' ? null : await openIncident(page, baseURL!, { surface: state.surface, theme: state.theme })
     try {
@@ -174,8 +183,8 @@ const LOGINS: { name: string; device: typeof TABLET | typeof PHONE; roster?: Ros
 ]
 
 for (const login of LOGINS) {
-  test(login.name, async ({ browser, baseURL }) => {
-    const context = await frozenContext(browser, baseURL!, login.device)
+  test(login.name, async ({ browser, baseURL, clientErrorSink }) => {
+    const context = await openFrozen(browser, baseURL!, login, clientErrorSink)
     const page = await context.newPage()
     const roster = login.roster
     if (roster) await page.route('**/api/auth/roster', (route) => route.fulfill({ json: roster }))
@@ -200,7 +209,7 @@ for (const login of LOGINS) {
  *  rule). The station mints the link; a fresh context opens it as the person it was handed to.
  *  Synced first, so no save is in flight; then every /api request fails, as in
  *  `einsatz-menu-offline-phone`. */
-test('trupps-link-offline-phone', async ({ browser, baseURL }) => {
+test('trupps-link-offline-phone', async ({ browser, baseURL, clientErrorSink }) => {
   if (!baseURL) throw new Error('the visual project sets baseURL')
   const station = await apiRequest.newContext({ baseURL })
   await signIn(station)
@@ -209,7 +218,7 @@ test('trupps-link-offline-phone', async ({ browser, baseURL }) => {
   if (!minted.ok()) throw new Error(`mint the Atemschutz-Link: HTTP ${minted.status()}`)
   const { token } = await minted.json() as { token: string }
   await station.dispose()
-  const context = await frozenContext(browser, baseURL, PHONE)
+  const context = await openFrozen(browser, baseURL, { name: 'trupps-link-offline-phone', device: PHONE }, clientErrorSink)
   const page = await context.newPage()
   try {
     await context.addCookies([{ name: 'kp-front-prefs', url: baseURL, value: encodeURIComponent(JSON.stringify({ theme: 'day' })) }])
@@ -252,9 +261,9 @@ async function escapePlanJpeg(page: Page): Promise<Buffer> {
  *  aus der Mediathek», the server's rendition under the board and the strip on «Foto». The Tafel
  *  is opened through the device's prefs (lib/prefs · activePlanId), as a reload would land on it. */
 for (const [name, device] of [['tafel-foto-tablet', TABLET], ['tafel-foto-phone', PHONE]] as const) {
-  test(name, async ({ browser, baseURL }) => {
+  test(name, async ({ browser, baseURL, clientErrorSink }) => {
     if (!baseURL) throw new Error('the visual project sets baseURL')
-    const context = await frozenContext(browser, baseURL, device)
+    const context = await openFrozen(browser, baseURL, { name, device }, clientErrorSink)
     const page = await context.newPage()
     const seeded = await openIncident(page, baseURL, { surface: 'plans' })
     try {
@@ -380,8 +389,7 @@ const CAPTURES: { name: string; device: typeof TABLET | typeof PHONE; then?: (pa
 for (const capture of CAPTURES) {
   test(capture.name, async ({ browser, baseURL, clientErrorSink }) => {
     if (!baseURL) throw new Error('the visual project sets baseURL')
-    const context = await frozenContext(browser, baseURL, capture.device)
-    guardClientErrors(context, capture.name, clientErrorSink)
+    const context = await openFrozen(browser, baseURL, capture, clientErrorSink)
     const page = await context.newPage()
     try {
       await context.addCookies([{ name: 'kp-front-prefs', url: baseURL, value: encodeURIComponent(JSON.stringify({ theme: 'day' })) }])

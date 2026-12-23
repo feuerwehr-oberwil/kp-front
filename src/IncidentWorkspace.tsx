@@ -23,7 +23,7 @@ import { useSteadyFns } from './lib/useSteadyFns'
 import { useViewportPan } from './lib/useViewportPan'
 import { useScrollFocusIntoView } from './lib/useScrollFocusIntoView'
 import { SharePositionSheet } from './components/SharePosition'
-import { autoActivateLayers, defaultLayers, deriveInitial, sanitizeWorkspace, type ReportMeta, type Saved } from './lib/workspace'
+import { autoActivateLayers, defaultLayers, deriveInitial, sanitizeWorkspace, type ReportMeta, type Saved, type SaveReportMeta } from './lib/workspace'
 import { themeToken } from './lib/themeToken'
 import { UNDERGROUND_LAYER_ID, undergroundOverlay, useUnderground } from './lib/underground'
 import { type PlanFit } from './lib/tacticalObjects'
@@ -1677,8 +1677,10 @@ function IncidentWorkspaceView({
    * reaches the workspace; it simply lays no step down.
    */
   const reportSetRef = useRef<UndoableSlice<ReportMeta>['set']>((u) => { setReportMeta(u); return false })
-  const saveReportMeta = useCallback((next: ReportMeta) => {
+  const saveReportMeta = useCallback<SaveReportMeta>((write) => {
     reportSetRef.current((prev) => {
+      const next = typeof write === 'function' ? write(prev) : write
+      if (next === prev) return prev // an updater that found nothing to write
       // «Entfällt» and a value are two answers to the same question — resolve the contradiction
       // on EVERY meta write, here where all of them funnel through (lib/report ·
       // normalizeReportMeta; the QR poster's path does the same in CaptureApp).
