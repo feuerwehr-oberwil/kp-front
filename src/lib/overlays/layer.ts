@@ -56,6 +56,8 @@ const onGone: Array<() => void> = []
 const onEntry = () => !!(window.history.state as Record<string, unknown> | null)?.[ENTRY]
 
 function syncEntry(): void {
+  // a task later the page can be gone: a test file's last unmount queues this, then its DOM ends
+  if (typeof window === 'undefined') return
   whenSettled(() => {
     if (backStack.length && !entryPushed) {
       pushAppEntry(window.location.href, { [ENTRY]: true })

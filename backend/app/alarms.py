@@ -24,7 +24,7 @@ from weakref import WeakValueDictionary
 from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import audit, live_wait
+from . import audit, incident_archive, live_wait
 from .config import settings
 from .deployment_config import read_config
 from .geocode import geocode
@@ -362,7 +362,8 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
     The first two count from `_news_at`: a KP Rück hand-over from our receipt, not the card's age.
 
     All archive REVERSIBLY (Wieder öffnen) and none stamps ``report_done_at``: the Rapport
-    was not finished, and the record must never claim otherwise. Each carries its own Verlauf
+    was not finished, and the record must never claim otherwise. The third one owes the
+    Einsatz-Ablage a copy, like a close by hand. Each carries its own Verlauf
     row saying which clock ran out — an Einsatz that vanishes off the list without a word is
     the failure mode this whole sweep must not have.
     """
@@ -396,6 +397,7 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
                 False,
             )
         )
+    stale = f"Einsatz automatisch archiviert ({cfg.staleIncidentDays} Tage ohne Bearbeitung)"
     if cfg.staleIncidentDays > 0:
         # `updated_at`, not `started_at`: the question is when anybody last did anything with
         # this Einsatz, not how long ago it was alarmed. A month-old Einsatz that somebody
@@ -403,7 +405,7 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
         cut = now - timedelta(days=cfg.staleIncidentDays)
         clocks.append(
             (
-                f"Einsatz automatisch archiviert ({cfg.staleIncidentDays} Tage ohne Bearbeitung)",
+                stale,
                 cut,
                 lambda i, cut: _aware(i.updated_at) < cut,
                 Incident.updated_at < cut,
@@ -456,6 +458,9 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
             continue
         archived += 1
         inc.close(now)
+        if why == stale and incident_archive.is_filed(inc):
+            # the other two clocks take what was never used and Übungen (docs/incident-archive.md)
+            await incident_archive.enqueue(db, inc.id, now=now)
         await audit.append_event(
             db,
             incident_id=inc.id,

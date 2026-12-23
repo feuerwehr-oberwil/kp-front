@@ -19,7 +19,8 @@ import { buildingAlreadyRead, isolateFromOutside, retire, seedIncident, signIn, 
 //     building outlines canned (perf/harness · isolateFromOutside) — nothing on screen comes from
 //     the internet;
 //   - the DEVICE: fixed viewport, DPR 1, de-CH / Europe/Zurich, reduced motion, an explicit
-//     day/night theme (the default «auto» follows daylight), no service worker.
+//     day/night theme (the default «auto» follows daylight), no service worker;
+//   - the BUILD STAMP the menu prints: `dev@SHOT`, whatever day the image was built.
 
 /** The instant every screenshot shows: Sunday 20.09.2026, 19:05 in Oberwil — the end of the fat
  *  incident's five hours. Dusk, so a theme left on «auto» would flip; every state sets one. */
@@ -28,6 +29,10 @@ export const SHOT = Date.parse('2026-09-20T17:05:00Z')
 export const TABLET = { viewport: { width: 1180, height: 820 }, isMobile: false, hasTouch: true } as const
 export const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } as const
 type Device = typeof TABLET | typeof PHONE
+
+/** The build every shot shows (`<sha>@<time>`, lib/buildInfo): no commit, built at SHOT – the
+ *  menu's version line reads «v<version> · dev · 20.09.2026». */
+const BUILD_STAMP = `dev@${new Date(SHOT).toISOString()}`
 
 /** The app's two faces (src/fonts.css), as `document.fonts.load` wants them. */
 const FACES = ['400 16px Sora', '400 16px "Spline Sans Mono"']
@@ -65,6 +70,18 @@ export async function frozenContext(browser: Browser, baseURL: string, device: D
   await context.addInitScript((faces) => {
     document.addEventListener('DOMContentLoaded', () => { for (const face of faces) void document.fonts.load(face) })
   }, FACES)
+  // The build stamp is fixed too: lib/buildInfo reads the build's commit and day from index.html's
+  // `<meta name="kp-build">` (vite.config.ts · buildStampMeta), and the menu's version line prints
+  // them, so the same state differed on every build made on another day. Set as the parser inserts
+  // the tag – the module scripts that read it run after the document is parsed.
+  await context.addInitScript((stamp) => {
+    new MutationObserver((_, observer) => {
+      const meta = document.querySelector<HTMLMetaElement>('meta[name="kp-build"]')
+      if (!meta) return
+      meta.content = stamp
+      observer.disconnect()
+    }).observe(document, { childList: true, subtree: true })
+  }, BUILD_STAMP)
   await isolateFromOutside(context, baseURL, [], () => SHOT)
   return context
 }
@@ -201,25 +218,25 @@ export async function settled(page: Page) {
     if (sync && sync.getAttribute('data-sync') !== 'synced') return false
     return [...document.images].every((img) => img.complete)
   }, undefined, { polling: POLL_MS, timeout: 30_000 })
-  await freshLayers(page)
+  await dropWillChange(page)
 }
 
-/** Draws every `will-change: transform` layer again before the shot. Chromium keeps the FIRST
- *  drawing of such a layer while the page does not change, and that first drawing differs from run
- *  to run although the DOM is the same to 1/1000 px: the Plan board (09-whiteboard · .wb-board)
- *  came out in one of two pictures, its caption «erledigt Sanität eingetroffen» 1 px apart
- *  (9 of 264 local runs, CI run 45962484082). A layer drawn again once the page stands is the same
- *  every time (145 of 145). `will-change: auto` for two frames drops the layer; putting it back
- *  makes a new one. A state with no such layer is untouched. */
-async function freshLayers(page: Page) {
+/** Takes `will-change: transform` off every element for the shot, so Chromium draws each layer
+ *  for where it stands now. With the hint, Chromium keeps the FIRST drawing of such a layer, and
+ *  that first drawing differs from run to run although the DOM is the same to 1/1000 px: the Plan
+ *  board (09-whiteboard · .wb-board) came out in one of two pictures, its caption «erledigt
+ *  Sanität eingetroffen» 1 px apart (9 of 264 local runs, CI run 45962484082).
+ *  The hint stays off: putting it back after two frames (until 13.12.2026) was a race for the
+ *  Karte's markers. MapLibre's `rotateX(0deg)` keeps each one a layer without the hint, so it
+ *  was never dropped, only drawn again – sharp at its half-pixel spot if that drawing landed
+ *  before the hint came back, else resampled: `symbol-editor-tablet`'s time chips, 157 px apart
+ *  between two CI runs of #1013. A state with no such layer is untouched. */
+async function dropWillChange(page: Page) {
   await page.evaluate(async () => {
     const layers = [...document.querySelectorAll<HTMLElement>('*')].filter((el) => getComputedStyle(el).willChange.includes('transform'))
     if (!layers.length) return
     const twoFrames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-    const inline = layers.map((el) => el.style.willChange)
     for (const el of layers) el.style.willChange = 'auto'
-    await twoFrames()
-    layers.forEach((el, i) => { el.style.willChange = inline[i] })
     await twoFrames()
   })
 }

@@ -90,9 +90,14 @@ pinned (`e2e/visual/harness.ts`):
 - **Layers drawn again.** Chromium keeps the first drawing of a `will-change: transform` layer
   while the page does not change, and that first drawing differs from run to run although the DOM is
   the same: the Plan board came out in one of two pictures, the caption «erledigt Sanität
-  eingetroffen» 1 px apart (9 of 264 local runs, 27.11.2026). So once the page stands, every such
-  layer is dropped for two frames and made again (`harness · freshLayers`). A new drawing is the same
-  every time: 100 of 100 runs.
+  eingetroffen» 1 px apart (9 of 264 local runs, 27.11.2026). So once the page stands, the hint is
+  taken off every element for the shot (`harness · dropWillChange`), and Chromium draws each layer
+  for where it stands. Until 13.12.2026 the hint came back after two frames: a race for the Karte's
+  markers, which MapLibre's `rotateX(0deg)` keeps as layers without it – their time chips came out
+  sharp in one CI run and resampled half a pixel off in the next (`symbol-editor-tablet`, 157 px).
+- **The build stamp.** The menu's version line prints the build's commit and day
+  (`<meta name="kp-build">`, `lib/buildInfo`), so every state is shown the build `dev@SHOT`:
+  «v… · dev · 20.09.2026», whatever day the image was built.
 - **A drawn Karte.** The map canvas must give two identical pictures 400 ms apart before the shot;
   `toHaveScreenshot` itself then waits for two identical pictures of the page.
 
