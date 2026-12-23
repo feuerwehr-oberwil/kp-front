@@ -611,7 +611,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // (the Tafel's page strip stands in the bottom row the chip reserve already keeps clear —
   // `botRes`, lib/whiteboard · bottomInset — so the top reserve is the top bar's alone)
   // …the plan's own head is one line on a phone held sideways, except while «Karte verknüpfen» is armed
-  const topRes = oneLineHead ? TOP_INSET_SIDEWAYS : TOP_INSET
+  const headRes = oneLineHead ? TOP_INSET_SIDEWAYS : TOP_INSET
   // The slim read-only rail (Auswahl · Messen) — never on a viewer-only or selection-only
   // document, which has no tool rail for ANYONE, so a locked editor and a viewer keep seeing the
   // same surface.
@@ -768,11 +768,25 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // (bottomInset, sweep B8 + staging review 06.11.2026);
   // `vShift` is where the centre of the lane between bar and row lies — the board transform,
   // the zoom focus (useBoardView) and «centre on» all read it
+  /** every storey the building HAS, top-to-bottom – what the eye toggles list, what the document
+   *  keeps ink for, and what the Rapport prints, whatever this device has folded away */
+  const allFloorsTTB = useMemo(() => (stack ? [...building!.floors].sort((a, b) => b - a) : []), [stack, building])
+  // …and which of them THIS DEVICE is looking at (lib/floorPrefs, 16.09.2026). Device-local on
+  // purpose: folding a Geschoss away is a way of reading the stack, so it never reaches the synced
+  // workspace – the Karte, the other tablets and the Rapport keep the whole building.
+  const [hiddenFloors, setHiddenFloors] = useState<number[]>(() => (incidentId ? loadHiddenFloors(incidentId) : []))
+  useEffect(() => { setHiddenFloors(incidentId ? loadHiddenFloors(incidentId) : []) }, [incidentId])
+  const floorsTTB = useMemo(() => shownFloors(allFloorsTTB, hiddenFloors), [allFloorsTTB, hiddenFloors])
+  const N = floorsTTB.length || 1
   /** under the one-line head the row stands beside the sheet, not under it (lib/whiteboard ·
-   *  besideInsets). Not on the Gebäude, whose «+ UG» needs the room, and not in the Wiedergabe,
-   *  whose scrubber takes the row's place across the whole width */
-  const beside = oneLineHead && !stack && !replay && chipsBeside(aspect)
-  const botRes = beside ? 0 : stack ? STACK_CHIP_ROW : bottomInset(isPhone)
+   *  besideInsets), and so do the Gebäude's «+ OG» and «+ UG». Not in the Wiedergabe, whose
+   *  scrubber takes the row's place across the whole width */
+  const beside = oneLineHead && !replay && (stack || chipsBeside(aspect))
+  /** …where the stack keeps room above and below only for its folded storeys (two strips an end),
+   *  and at the top at least for the stair mark, which straddles the edge of the top storey */
+  const foldedRoom = (strips: number) => (beside && stack ? Math.min(strips, 2) * FOLDED_H : 0)
+  const topRes = headRes + Math.max(foldedRoom(allFloorsTTB.indexOf(floorsTTB[0])), beside && stack ? 12 : 0)
+  const botRes = beside ? foldedRoom(allFloorsTTB.length - 1 - allFloorsTTB.indexOf(floorsTTB[N - 1])) : stack ? STACK_CHIP_ROW : bottomInset(isPhone)
   const vShift = (topRes - botRes) / 2
   // ⚠️ A sheet drawn from tiles zooms by its PAPER size (lib/planTiles · paperMaxScale): the fit it
   // is measured against is computed further down, so the ceiling lives in state and the view hook
@@ -787,16 +801,6 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const { scale, pos, scaleRef, posRef, applyView, zoomTo, zoom, clamp: clampScale } = useBoardView(canvasRef, canvasEl, viewMemory, maxScale, vShift)
 
   const osm = active.osm
-  /** every storey the building HAS, top-to-bottom – what the eye toggles list, what the document
-   *  keeps ink for, and what the Rapport prints, whatever this device has folded away */
-  const allFloorsTTB = useMemo(() => (stack ? [...building!.floors].sort((a, b) => b - a) : []), [stack, building])
-  // …and which of them THIS DEVICE is looking at (lib/floorPrefs, 16.09.2026). Device-local on
-  // purpose: folding a Geschoss away is a way of reading the stack, so it never reaches the synced
-  // workspace – the Karte, the other tablets and the Rapport keep the whole building.
-  const [hiddenFloors, setHiddenFloors] = useState<number[]>(() => (incidentId ? loadHiddenFloors(incidentId) : []))
-  useEffect(() => { setHiddenFloors(incidentId ? loadHiddenFloors(incidentId) : []) }, [incidentId])
-  const floorsTTB = useMemo(() => shownFloors(allFloorsTTB, hiddenFloors), [allFloorsTTB, hiddenFloors])
-  const N = floorsTTB.length || 1
   // the Gebäude's Messungen beside the storeys (ReadingParts · StackReadings): every Messpunkt on a
   // shown storey, once per storey it spans. Not on a phone – there is no lane beside the stack.
   const stackReadings = useMemo(
@@ -991,7 +995,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     return { ...base, l: base.l + STACK_LABEL_LANE + (stackReadings.length ? STACK_READINGS_LANE : 0) }
   }, [vp.w, isPhone, stack, stackReadings.length])
   const fit = useMemo(() => {
-    if (beside) return containFit(vp, effAspect, besideInsets(vp.w))
+    if (beside) return containFit(vp, effAspect, { ...besideInsets(vp.w, stack), top: topRes, bottom: botRes })
     const pad = stack ? STACK_VPAD : 0
     return containFit(vp, effAspect, { top: topRes + pad, bottom: botRes + pad, l: side.l, r: side.r })
   }, [vp, effAspect, stack, side, botRes, topRes, beside])
@@ -3394,12 +3398,13 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
             )}
             {/* add a storey above (OG) / below (UG) — just OUTSIDE the stack, above the top floor
                 and below the bottom floor, like a real building section; past the folded strips
-                of that end (`--folded-h`), which stand there too */}
+                of that end (`--folded-h`), which stand there too. On a phone held sideways the
+                pair stands right of the stack instead (`beside`) */}
             {stack && !readOnly && !building?.pack && (
               <>
-                <button className="wb-floor-add wb-floor-add-up" style={{ '--folded-h': `${folded.filter((r) => r.seam === 0).length * FOLDED_H}px` } as React.CSSProperties}
+                <button className={cx('wb-floor-add wb-floor-add-up', beside && 'wb-floor-beside')} style={{ '--folded-h': `${folded.filter((r) => r.seam === 0).length * FOLDED_H}px` } as React.CSSProperties}
                   onPointerDown={(e) => e.stopPropagation()} onClick={() => onAddFloor(1)} title={appConfig.copy.whiteboard.addFloorUp}><Icon id="plus" />{appConfig.copy.floor.ogShort}</button>
-                <button className="wb-floor-add wb-floor-add-down" style={{ '--folded-h': `${folded.filter((r) => r.seam >= N).length * FOLDED_H}px` } as React.CSSProperties}
+                <button className={cx('wb-floor-add wb-floor-add-down', beside && 'wb-floor-beside')} style={{ '--folded-h': `${folded.filter((r) => r.seam >= N).length * FOLDED_H}px` } as React.CSSProperties}
                   onPointerDown={(e) => e.stopPropagation()} onClick={() => onAddFloor(-1)} title={appConfig.copy.whiteboard.addFloorDown}><Icon id="plus" />{appConfig.copy.floor.ugShort}</button>
               </>
             )}
@@ -3922,7 +3927,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           Karte (MapControls · rowAllowed). What is a way OUT stays: the Tafel's pages, the armed
           «Karte verknüpfen» and the picker's «Zurück zum Gebäude». Nothing left ⇒ no row, because
           its presence alone lifts the message lane (15-mobile · --float-row). */}
-      {(!replay || strip || (georefArmed && !isPhone) || pickerWayBack) && <div className={cx('wb-botleft', beside && 'wb-beside')} style={beside ? { '--chip-lane': `${(vp.w - fit.w) / 2}px` } as React.CSSProperties : undefined}>
+      {(!replay || strip || (georefArmed && !isPhone) || pickerWayBack) && <div className={cx('wb-botleft', beside && 'wb-beside')} style={beside ? { '--chip-lane': `${(vp.w - fit.w - (stack ? STACK_LABEL_LANE : 0)) / 2}px` } as React.CSSProperties : undefined}>
       {/* ⚠️ While «Karte verknüpfen» is armed, this row carries the INSTRUMENT and nothing else.
           One mode, one indicator: the facts that were in this row are not what anyone is reading
           mid-pairing. They come straight back when the mode ends. On a phone the instrument is the

@@ -107,10 +107,11 @@ export const TOP_INSET_SIDEWAYS = 62
 /** …and its sheet runs down to the tool bar: the chip row stands BESIDE it, in the canvas's
  *  bottom-left corner, as wide as the lane the fit leaves (Whiteboard · --chip-lane). The lane is
  *  never narrower than the row's three tiles (192px + 8px on each side), and on a phone with a
- *  notch never than those and the notch. */
-export const besideInsets = (viewportW: number) => {
+ *  notch never than those and the notch. The Gebäude's stack has its storey labels between that
+ *  lane and itself, and its «+ OG» and «+ UG» in the lane on the right (.wb-floor-beside). */
+export const besideInsets = (viewportW: number, stack = false) => {
   const lane = Math.max(208, viewportW * 0.31)
-  return { top: TOP_INSET_SIDEWAYS, bottom: 0, l: lane, r: lane }
+  return { top: TOP_INSET_SIDEWAYS, bottom: 0, l: lane + (stack ? STACK_LABEL_LANE : 0), r: lane }
 }
 /** A sheet wider than 2.5:1 would pay more for the lane than it gains: it keeps the row under its
  *  foot. The SHAPE decides, never the window, so no resize can switch between the two. */
