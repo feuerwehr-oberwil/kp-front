@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock }
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useEffect, useRef, useState } from 'react'
 import type { BoardAnno, BuildingDoc, PlanDocument, Trupp } from '../types'
+import { saveHiddenFloors } from '../lib/floorPrefs'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import type { SymbolsApi } from '../lib/useSymbols'
@@ -2981,6 +2982,7 @@ describe('the bottom row in the Wiedergabe', () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false }))
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(460)
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(312)
+    saveHiddenFloors('folded', [0])
     const heightOf = (extra: Partial<React.ComponentProps<typeof Whiteboard>>) => {
       const { container, unmount } = renderPlan([], { planHead: true, readOnly: true, replay: true, ...extra })
       const h = container.querySelector<HTMLElement>('.wb-board')?.style.height
@@ -2990,11 +2992,12 @@ describe('the bottom row in the Wiedergabe', () => {
     const seen = {
       plan: heightOf({ plans: [eg], activeId: 'eg' }),
       stack: heightOf({ plans: [gebaeudeDoc], activeId: 'gebaeude', building: { ...aBuilding, floors: [0, 1, 2] } }),
+      folded: heightOf({ plans: [gebaeudeDoc], activeId: 'gebaeude', building: { ...aBuilding, floors: [0, 1, 2] }, incidentId: 'folded' }),
       tafel: heightOf({ tafel: { seed: () => ({}) }, incidentId: 'inc' }),
     }
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
-    expect(seen).toEqual({ plan: '250px', stack: '226px', tafel: '184px' })
+    expect(seen).toEqual({ plan: '250px', stack: '226px', folded: '194px', tafel: '184px' })
   })
 
   it('keeps the way from the picker back to the stack', () => {

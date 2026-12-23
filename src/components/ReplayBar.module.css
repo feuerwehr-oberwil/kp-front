@@ -212,7 +212,7 @@
   .replay { right: auto; width: var(--replay-w); overflow: hidden auto; overscroll-behavior: contain;
     max-height: calc(100dvh - var(--bar-foot) - var(--float-gap) - var(--float-floor)); }
   .replay > * { flex: none; }
-  .replay-banner { position: sticky; top: 0; z-index: 3; row-gap: 0; padding: 4px 8px 4px 12px; }
+  .replay-banner { position: sticky; top: 0; z-index: 3; row-gap: 0; padding: 6px 8px 2px 12px; }
   .replay-controls { padding: 4px 8px 2px; row-gap: 2px; }
   .replay-scrub { gap: 0; padding-top: 22px; }
   .replay-lane { height: 16px; margin-top: 0; }

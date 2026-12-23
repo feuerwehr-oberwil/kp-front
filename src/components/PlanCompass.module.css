@@ -44,3 +44,7 @@
 @media (--phone) {
   .chip { top: calc(80px + env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); }
 }
+/* …held sideways the sheet of a replay ends at the notch itself (15-mobile · --replay-w) */
+@media (--phone-landscape) {
+  .chip { right: 10px; }
+}

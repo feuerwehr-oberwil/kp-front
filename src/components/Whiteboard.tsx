@@ -995,10 +995,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   }, [vp.w, isPhone, stack, stackReadings.length])
   const fit = useMemo(() => {
     if (beside) return containFit(vp, effAspect, besideInsets(vp.w))
-    // beside the scrubber: only the stair mark's half that straddles the top storey's edge
-    const pad = !stack ? 0 : besideReplay ? 12 : STACK_VPAD
+    // beside the scrubber: the stair mark that straddles the top storey's edge, or a folded storey
+    const pad = !stack ? 0 : !besideReplay ? STACK_VPAD : N < allFloorsTTB.length ? FOLDED_H : 12
     return containFit(vp, effAspect, { top: topRes + pad, bottom: botRes + pad, l: side.l, r: side.r })
-  }, [vp, effAspect, stack, side, botRes, topRes, beside, besideReplay])
+  }, [vp, effAspect, stack, side, botRes, topRes, beside, besideReplay, N, allFloorsTTB])
   // a storey says its density at the CURRENT zoom; the ceiling wants it at fit. Rounded, so the
   // sub-pixel wobble of a re-layout cannot move the ceiling under a finger.
   const takeStackDensity = (now: number) => {
