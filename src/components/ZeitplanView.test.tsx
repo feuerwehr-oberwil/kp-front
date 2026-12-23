@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { ZeitplanView } from './ZeitplanView'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate, hhmm } from '../lib/format'
 import type { AttendanceState, Person, Shift } from '../types'
+
+// The axis labels LOCAL hours, every second one at this width. The fixtures are written for the
+// station's wall clock (Zurich, where NOW is 18:00): at UTC−7 NOW is 09:00, an hour the axis
+// never labels, and «its neighbours two hours out stay» has nothing to find.
+const tz = process.env.TZ
+process.env.TZ = 'Europe/Zurich'
+afterAll(() => { process.env.TZ = tz })
 
 afterEach(cleanup)
 
