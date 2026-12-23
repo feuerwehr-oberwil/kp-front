@@ -545,10 +545,13 @@ export const atemschutzCopy = {
     // GERADE gilt, und nennt seine Reichweite – die Beschriftung war früher die Handlung
     // («Alarmton ausschalten», also ist er an), ein Versprechen, das der Knopf nicht halten
     // konnte: ohne freigegebenen Ton meldete er «an» über einem stummen AudioContext.
-    alarmArmed: 'Alarmton in der offenen App an. Antippen schaltet stumm.',
-    alarmMuted: 'Alarm stumm auf diesem Gerät. Antippen oder ein neuer Notfall schaltet ihn wieder ein.',
-    alarmBlocked: 'Ton nicht freigegeben – antippen aktiviert ihn. Benachrichtigungen brauchen eine eigene Freigabe.',
-    // Some browsers have no notification support even when the operator wants to allow it.
+    alarmArmed: 'Alarm an – Ton und Benachrichtigung. Antippen schaltet stumm.',
+    alarmMuted: 'Alarm stumm – Ton und Benachrichtigung, bis zum Ende dieses Einsatzes. Antippen schaltet ein.',
+    alarmBlocked: 'Ton nicht freigegeben – der Browser hat die Freigabe verweigert. Antippen, sonst meldet nur die Benachrichtigung.',
+    // …und wo selbst DIE Benachrichtigung nicht existiert (notificationsSupported() false – ein
+    // gewöhnlicher Safari-Tab auf iOS kennt keine Web Notifications): das obige Versprechen wäre
+    // hier eine falsche Beruhigung, also sagt der Knopf ehrlich, dass antippen die einzige
+    // Reichweite ist, die es überhaupt geben kann.
     alarmBlockedNoFallback: 'Ton nicht freigegeben – antippen aktiviert ihn. Dieser Browser kann keine Benachrichtigung anzeigen.',
     // Appended to the bell's label on the public DEMO only (isDemoMode, AtemschutzView ·
     // bellLabel): the demo deliberately mutes tone + notification (useAtemschutzAlarm's `demo`
