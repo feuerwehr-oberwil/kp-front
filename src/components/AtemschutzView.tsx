@@ -1726,7 +1726,7 @@ export function AtemschutzView({
     {/* `az-tafel`: the global hook the Meldeleiste folds itself to one row for, and moves the
         Tafel below itself on (08-toasts · staging r3) */}
     <div className={cx(s.surface, lite && s.surfaceLite, frozenAt != null && s.surfaceFrozen, 'az-tafel')} ref={readsStrip} onPointerDownCapture={primeOnFirstTap}>
-      <header ref={headRef} className={cx(s.head, focusMode && s.headCompact)}>
+      <header ref={headRef} className={cx(s.head, focusMode && s.headCompact, focusMode && syncLoud && s.headLoud)}>
         <div className={cx(s.headTitles, focusMode && s.headTitlesCompact)}>
           {focusMode ? (
             /* mock 03: the kicker is GONE here — «Atemschutzüberwachung» cost a whole row's
@@ -1770,15 +1770,13 @@ export function AtemschutzView({
                       title={az.headDetailOpen} aria-label={az.headDetailOpen}>
                       <span className={s.headTitle2}>
                         <b>{lite?.title ?? lite?.subtitle ?? az.boardTitle}</b>
-                        {(lite?.address || syncLine) && (
+                        {(lite?.address || (syncLine && !syncLoud)) && (
                           <small>
                             {lite?.address && <span className={s.headTitleAddr}>{lite.address}</span>}
                             {/* the «· ✓ 12:12» stays glued to the end of the address however it wraps;
-                                the LOUD chip (M·13: the only state this head says aloud) takes a line
-                                of its own under the address, no «·», and wraps inside it */}
-                            {syncLine && (syncLoud
-                              ? <span className={cx(s.headTitleSync, s.headTitleSyncLoud)} aria-hidden="true">{syncLine}</span>
-                              : <span className={s.headTitleSync} aria-hidden="true">{lite?.address && '·'}{syncLine}</span>)}
+                                the LOUD line (M·13: the only state this head says aloud) stands in
+                                `.headBand` below */}
+                            {syncLine && !syncLoud && <span className={s.headTitleSync} aria-hidden="true">{lite?.address && '·'}{syncLine}</span>}
                           </small>
                         )}
                       </span>
@@ -1982,6 +1980,8 @@ export function AtemschutzView({
           </button>
         )}
         </div>
+        {/* the link phone's loud line: one row across the head, under the title and the tiles */}
+        {focusMode && syncLoud && <div className={s.headBand}>{syncLine}</div>}
       </header>
       {/* a re-sorted board SAYS so, under the head, with the way back to the hand-set order
           (button sweep HEADS.3, 17.11.2026): «Reihenfolge» looked the same set to «Wie gesetzt» as

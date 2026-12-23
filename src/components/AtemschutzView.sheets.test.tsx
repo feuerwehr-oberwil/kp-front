@@ -382,9 +382,9 @@ describe('the handed-over board on a phone (focus mode)', () => {
       expect(line().textContent).toBe('18:05')
       act(() => { vi.advanceTimersByTime(10_000) })
       expect(line().querySelector('.ip-error-chip')?.textContent).toBe(`${appConfig.copy.incidentSwitcher.errorShort} · 18:05`)
-      // …on a line of its own under the address, no «·» before it
-      expect(line().parentElement!.className).toContain(s.headTitleSyncLoud)
-      expect(line().parentElement!.textContent).not.toMatch(/^·/)
+      // …in one row across the head, outside the title's door
+      expect(line().parentElement!.className).toContain(s.headBand)
+      expect(line().closest('button')).toBeNull()
       // the save lands: the new Stand, quiet again
       rerender(<AtemschutzView {...props} syncStatus="synced" lastSyncedAt={Date.parse('2026-09-09T18:06:00')} />)
       expect(line().querySelector('.ip-error-chip')).toBeNull()
