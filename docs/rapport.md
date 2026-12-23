@@ -129,8 +129,15 @@ scrolling body so it stays visible with the keyboard up):
   while the Rapport still says the same. Two devices follow the same rule: the merge keeps a new
   stamp only if the paper's side has the merged text (`lib/mergeWorkspace · mergeReportMeta`). What
   the paper does not print (the ticks of «Formulare & Links», «Material: keine», a vehicle's «Vor
-  Ort», «Zurück» and GPS zone) changes nothing here. While the Einsatz runs, only the Rapport's own
-  fields count – a Verlauf row, the Anwesenheit or Mittel do not make the paper stale.
+  Ort», «Zurück» and GPS zone) changes nothing here. The Einsatzdaten it prints (Stichwort, Art,
+  address, Alarmzeit, Übung) count too (owner pick, 23.12.2026): the mark keeps those of its paper
+  (`reportEinsatz`), and `lib/reportPaper · paperMadeAt` compares them with the Einsatz of now –
+  nothing is dropped, so it works for a change on the start page, on another device or by «Alarm
+  aktualisiert», and a change taken back makes the paper current again. A correction made on another
+  device reaches the open Einsatz with the list (`lib/openEinsatz`, within 30 s), so
+  its next paper has it too. Not compared: the Alarmmeldung and the Einsatz-Nr., which the open
+  Einsatz does not hold. While the Einsatz runs, nothing else counts – a Verlauf row, the
+  Anwesenheit or Mittel do not make the paper stale.
 - **After «Wieder öffnen» every change makes the paper old** (owner pick UX journeys B3·18,
   25.11.2026 – it overturns M5 · A of 17.11.2026 for a REOPENED Einsatz only): a Nachtrag exists to
   change the record, and a walker closed again over the PDF of before it. Any row a hand wrote
