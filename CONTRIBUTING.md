@@ -123,6 +123,8 @@ convention changes.
 - Keep PRs **small and focused** – one coherent change.
 - Describe **what** changed and **why**; include screenshots for UI changes.
 - Run `just ci` first – the checks CI runs for what your branch changes.
+- CodeRabbit reviews a pull request once, when it opens. The comment `@coderabbitai review`
+  starts another review ([`.coderabbit.yaml`](.coderabbit.yaml)).
 - There is **no per-file license-header requirement**, but new files must be compatible with
   AGPL-3.0-or-later.
 
