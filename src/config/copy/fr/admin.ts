@@ -908,7 +908,7 @@ export const adminCopy: Localizable<AdminCopy> = {
     fleet: {
       colVehicle: 'Véhicule',
       groupVehicles: 'Véhicules',
-      vehiclesTip: 'Cette liste constitue la grille des heures d’alarme et de départ (« Alarmierungs-/Ausrückzeiten » sur le papier) du rapport et de la feuille de saisie imprimée. Sans entrée, la grille n’existe pas.',
+      vehiclesTip: 'Cette liste constitue la grille des heures d’alarme et de départ du rapport et de la feuille de saisie imprimée. Sans entrée, la grille n’existe pas.',
       vehiclesEmpty: 'Aucun véhicule pour l’instant – le rapport n’imprime alors aucune grille des heures de départ.',
       vehicleLabel: 'Désignation',
       vehicleLabelTip: 'Le libellé du véhicule sur le rapport et sur la feuille de saisie – p. ex. « TLF 1 ».',
@@ -1983,7 +1983,7 @@ export const adminCopy: Localizable<AdminCopy> = {
     alarms: {
       colGroup: 'Groupe d’alarme',
       groupGroups: 'Groupes d’alarme',
-      groupsTip: 'Les groupes que ce corps peut alarmer. Ils forment les lignes des heures d’alarme (« Alarmierungszeiten » sur le papier) du rapport et de la feuille de saisie imprimée ; la source d’alarme annonce l’heure d’alarme de chaque groupe sur son identifiant. Les lignes des véhicules de la même grille se trouvent sous « Véhicules & symboles ».',
+      groupsTip: 'Les groupes que ce corps peut alarmer. Ils forment les lignes des heures d’alarme du rapport et de la feuille de saisie imprimée ; la source d’alarme annonce l’heure d’alarme de chaque groupe sur son identifiant. Les lignes des véhicules de la même grille se trouvent sous « Véhicules & symboles ».',
       groupsEmpty: 'Aucun groupe d’alarme enregistré – ni le rapport ni la feuille de saisie n’affichent alors la moindre ligne de groupe.',
       groupLabel: 'Désignation',
       groupLabelTip: 'Le nom du groupe ici – « Gr. 2 », « Kdo », « Tagespikett ». C’est exactement ce qu’imprime le rapport.',

@@ -908,7 +908,7 @@ export const adminCopy: Localizable<AdminCopy> = {
     fleet: {
       colVehicle: 'Vehicle',
       groupVehicles: 'Vehicles',
-      vehiclesTip: 'This list makes the grid of alarm and turnout times («Alarmierungs-/Ausrückzeiten» on paper) on the report and on the printed capture sheet. With no entry there is no grid at all.',
+      vehiclesTip: 'This list makes the grid of alarm and turnout times on the report and on the printed capture sheet. With no entry there is no grid at all.',
       vehiclesEmpty: 'No vehicles yet – the report then prints no turnout-times grid.',
       vehicleLabel: 'Label',
       vehicleLabelTip: 'How the vehicle reads on the report and on the capture sheet – e.g. «TLF 1».',
@@ -1980,7 +1980,7 @@ export const adminCopy: Localizable<AdminCopy> = {
     alarms: {
       colGroup: 'Alarm group',
       groupGroups: 'Alarm groups',
-      groupsTip: 'The groups this brigade can alert. They form the alarm time rows («Alarmierungszeiten» on paper) on the report and on the printed capture sheet; the alarm source reports each group’s alert time against its key. The vehicle rows of the same grid live under «Vehicles & symbols».',
+      groupsTip: 'The groups this brigade can alert. They form the alarm time rows on the report and on the printed capture sheet; the alarm source reports each group’s alert time against its key. The vehicle rows of the same grid live under «Vehicles & symbols».',
       groupsEmpty: 'No alarm group configured – neither the report nor the capture sheet then shows a single group row.',
       groupLabel: 'Name',
       groupLabelTip: 'What the group is called here – «Gr. 2», «Kdo», «Tagespikett». Exactly what the report prints.',

@@ -908,7 +908,7 @@ export const adminCopy: Localizable<AdminCopy> = {
     fleet: {
       colVehicle: 'Veicolo',
       groupVehicles: 'Veicoli',
-      vehiclesTip: 'Questo elenco forma la griglia degli orari di allarme e partenza («Alarmierungs-/Ausrückzeiten» sulla carta) sul rapporto e sul foglio di rilevamento stampato. Senza voci la griglia non esiste.',
+      vehiclesTip: 'Questo elenco forma la griglia degli orari di allarme e partenza sul rapporto e sul foglio di rilevamento stampato. Senza voci la griglia non esiste.',
       vehiclesEmpty: 'Ancora nessun veicolo – il rapporto non stampa quindi alcuna griglia degli orari di uscita.',
       vehicleLabel: 'Denominazione',
       vehicleLabelTip: 'Come il veicolo compare sul rapporto e sul foglio di rilevamento – es. «TLF 1».',
@@ -1984,7 +1984,7 @@ export const adminCopy: Localizable<AdminCopy> = {
     alarms: {
       colGroup: 'Gruppo d’allarme',
       groupGroups: 'Gruppi d’allarme',
-      groupsTip: 'I gruppi che questo corpo può allarmare. Formano le righe degli orari di allarme («Alarmierungszeiten» sulla carta) sul rapporto e sul foglio di rilevamento stampato; la fonte d’allarme annuncia l’ora d’allarme di ogni gruppo sulla sua sigla. Le righe dei veicoli della stessa griglia stanno sotto «Veicoli e simboli».',
+      groupsTip: 'I gruppi che questo corpo può allarmare. Formano le righe degli orari di allarme sul rapporto e sul foglio di rilevamento stampato; la fonte d’allarme annuncia l’ora d’allarme di ogni gruppo sulla sua sigla. Le righe dei veicoli della stessa griglia stanno sotto «Veicoli e simboli».',
       groupsEmpty: 'Nessun gruppo d’allarme registrato – né il rapporto né il foglio di rilevamento mostrano allora alcuna riga di gruppo.',
       groupLabel: 'Denominazione',
       groupLabelTip: 'Come si chiama qui il gruppo – «Gr. 2», «Kdo», «Tagespikett». Esattamente ciò che stampa il rapporto.',
