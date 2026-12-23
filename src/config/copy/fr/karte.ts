@@ -130,7 +130,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     device: {
       alarm: {
         title: 'Alarme sur cet appareil',
-        unavailable: 'Les alarmes ne sont pas configurées dans cette caserne.',
+        unavailable: 'Les notifications d’alarme ne sont pas disponibles ici.',
         installed: 'Installée comme app',
         installedSub: { installed: 'depuis l’écran d’accueil', browser: 'ouverte dans le navigateur – plus fiable comme app', browserIos: 'ouverte dans le navigateur – alarmes seulement dans l’app installée' },
         install: 'Installer',

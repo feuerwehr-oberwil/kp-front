@@ -130,7 +130,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     device: {
       alarm: {
         title: 'Alarm on this device',
-        unavailable: 'Alarms are not set up at this station.',
+        unavailable: 'Alarm notifications are not available here.',
         installed: 'Installed as an app',
         installedSub: { installed: 'from the home screen', browser: 'open in the browser – more reliable as an app', browserIos: 'open in the browser – alarms only in the installed app' },
         install: 'Install',
