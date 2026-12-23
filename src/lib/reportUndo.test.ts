@@ -33,24 +33,25 @@ afterEach(() => { vi.useRealTimers() })
 describe('reportKey — what a paper of this Rapport says', () => {
   const printed: ReportMeta = {
     summary: 'Brand', mittelConfirmedNone: true,
-    fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-23T10:02:00Z', gps: { zone: 'scene', fahrten: 1 } }],
+    fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-23T10:02:00Z', gps: { zone: 'scene', fahrten: 1 } }, { id: 'dlk', ausgerueckt: '2026-12-23T10:04:00Z' }],
   }
-  const tlf = printed.fahrzeuge![0]
+  const [tlf, dlk] = printed.fahrzeuge!
 
   it.each<[string, Partial<ReportMeta>]>([
     ['the app cleared «Material: keine»', { mittelConfirmedNone: false }],
     ['a form of the station was ticked', { linksDone: { getraenke: '2026-12-23T11:00:00Z' } }],
-    ['a vehicle left the scene', { fahrzeuge: [{ ...tlf, gps: { zone: 'away', fahrten: 1, ab: '2026-12-23T11:00:00Z' } }] }],
-    ['the GPS watch met a second vehicle', { fahrzeuge: [tlf, { id: 'pio', gps: { zone: 'away', fahrten: 0 } }] }],
-    ['a time was typed again as it stood', { fahrzeuge: [{ ...tlf, manual: true }] }],
+    ['a vehicle left the scene', { fahrzeuge: [{ ...tlf, gps: { zone: 'away', fahrten: 1, ab: '2026-12-23T11:00:00Z' } }, dlk] }],
+    ['a vehicle came back while the print waited', { fahrzeuge: [{ ...tlf, zurueck: '2026-12-23T11:00:00Z' }, dlk] }],
+    ['the GPS watch met one more vehicle', { fahrzeuge: [tlf, dlk, { id: 'pio', gps: { zone: 'away', fahrten: 0 } }] }],
+    ['a time was typed again as it stood, which moves its row to the end', { fahrzeuge: [dlk, { ...tlf, manual: true }] }],
     ['an empty value was stored for an absent one', { partnerContacts: [], gerettete: {}, remarks: '', verursacherNone: false }],
   ])('stays the same when %s: the paper does not print it', (_, since) => {
     expect(reportKey({ ...printed, ...since })).toBe(reportKey(printed))
   })
 
   it.each<[string, Partial<ReportMeta>]>([
-    ['a time', { fahrzeuge: [{ ...tlf, zurueck: '2026-12-23T11:00:00Z' }] }],
-    ['the «n Fahrten»', { fahrzeuge: [{ ...tlf, gps: { zone: 'scene', fahrten: 2 } }] }],
+    ['the time of departure', { fahrzeuge: [{ ...tlf, ausgerueckt: '2026-12-23T10:03:00Z' }, dlk] }],
+    ['the «n Fahrten»', { fahrzeuge: [{ ...tlf, gps: { zone: 'scene', fahrten: 2 } }, dlk] }],
     ['«Entfällt»', { verursacherNone: true }],
   ])('changes with %s, which it prints', (_, since) => {
     expect(reportKey({ ...printed, ...since })).not.toBe(reportKey(printed))

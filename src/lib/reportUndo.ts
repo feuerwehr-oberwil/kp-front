@@ -31,11 +31,13 @@ const OFF_PAPER: readonly string[] = [...REPORT_MACHINE_FIELDS, 'linksDone', 'mi
 const saysNothing = (v: unknown) =>
   v == null || v === false || v === '' || (typeof v === 'object' && !Object.keys(v).length)
 
-/** The rows of the Zeiten grid as the paper prints them: without who typed a time and where the
- *  vehicle is now, «n Fahrten» only from two (lib/vehiclePresence), and no row that holds just an id. */
+/** The rows of the Zeiten grid as the paper prints them (lib/report · metaExtrasForPdf): the station's
+ *  order, so theirs is none, «n Fahrten» only from two, and no row that holds just an id. Vor Ort and
+ *  Zurück stand on the internal «Auswertung» alone, and the server's GPS writes them while a print waits. */
 const printedRows = (rows: FahrzeugZeit[] | undefined) => rows
-  ?.map(({ manual: _m, gps, ...times }) => ({ ...times, ...((gps?.fahrten ?? 0) > 1 && { fahrten: gps?.fahrten }) }))
+  ?.map(({ manual: _m, vorOrt: _v, zurueck: _z, gps, ...times }) => ({ ...times, ...((gps?.fahrten ?? 0) > 1 && { fahrten: gps?.fahrten }) }))
   .filter((r) => Object.entries(r).some(([k, v]) => k !== 'id' && v))
+  .sort((a, b) => a.id.localeCompare(b.id))
 
 /**
  * What a paper of this Rapport says, as one short key: the same key = the same text, whoever wrote

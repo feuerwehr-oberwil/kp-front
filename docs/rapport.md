@@ -122,15 +122,15 @@ scrolling body so it stays visible with the keyboard up):
   the «Noch offen» confirm with «Trotzdem abschliessen» – printing never blocks. A finished print
   counts exactly like a PDF. A change by hand of what the paper prints DROPS `reportMadeAt`
   (`lib/reportUndo · withoutOldPaper`: the form, ↶ ↷, the QR-Bogen, the Einsatzleiter a signature
-  names; the app's bookkeeping does not count): the row comes back and the head falls back to the band «… PDF erstellen» instead of the green close. An edit
-  BETWEEN the press and the answer (a PDF takes seconds, a print up to hours) keeps the stamp away:
-  the press remembers what its paper says (`lib/reportUndo · reportKey`, on a queued job
-  `printJob.of`), and `useReportOutput` stamps only while the Rapport still says the same. Two
-  devices follow the same rule: the merge keeps a new stamp only if the paper's side has the merged
-  text (`lib/mergeWorkspace · mergeReportMeta`). What the paper does not print (the ticks of
-  «Formulare & Links», «Material: keine», a vehicle's GPS zone) changes nothing here. While the
-  Einsatz runs, only the Rapport's own fields count – a Verlauf row, the Anwesenheit or Mittel do
-  not make the paper stale.
+  names; the app's bookkeeping does not count): the row comes back and the head falls back to the
+  band «… PDF erstellen» instead of the green close. An edit BETWEEN the press and the answer (a PDF
+  takes seconds, a print up to hours) keeps the stamp away: the press remembers what its paper says
+  (`lib/reportUndo · reportKey`, on a queued job `printJob.of`), and `useReportOutput` stamps only
+  while the Rapport still says the same. Two devices follow the same rule: the merge keeps a new
+  stamp only if the paper's side has the merged text (`lib/mergeWorkspace · mergeReportMeta`). What
+  the paper does not print (the ticks of «Formulare & Links», «Material: keine», a vehicle's «Vor
+  Ort», «Zurück» and GPS zone) changes nothing here. While the Einsatz runs, only the Rapport's own
+  fields count – a Verlauf row, the Anwesenheit or Mittel do not make the paper stale.
 - **After «Wieder öffnen» every change makes the paper old** (owner pick UX journeys B3·18,
   25.11.2026 – it overturns M5 · A of 17.11.2026 for a REOPENED Einsatz only): a Nachtrag exists to
   change the record, and a walker closed again over the PDF of before it. Any row a hand wrote
