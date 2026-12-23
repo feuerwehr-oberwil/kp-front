@@ -7,6 +7,7 @@ import { appConfig } from '../../config/appConfig'
 import { truppHeadName, truppInField, truppInNotfall } from '../atemschutz'
 import { fillTemplate } from '../format'
 import { serverClockOffsetMs } from '../serverClock'
+import { useSteadyFns } from '../useSteadyFns'
 import { toast } from '../ui'
 import { has, PhoneSettings, refusal, TruppWatch, type TruppWatchPlugin } from './features'
 import type { Trupp } from '../../types'
@@ -95,6 +96,20 @@ export function useTruppWatch({ incidentId, incident, startedAt, trupps, active,
   return useMemo(() => offered ? { on, denied: on && denied, turn } : undefined, [offered, on, denied, turn])
 }
 export type TruppWatchSwitch = NonNullable<ReturnType<typeof useTruppWatch>>
+
+/** The alarm's «Öffnen» or a tap on the clock. The phone knows the Trupp, this device's choice names
+ *  its Einsatz. The phone keeps a tap that started the app until `ready`. */
+export function useTruppWatchOpened(ready: boolean, onOpen: (incidentId: string, truppId: string) => void) {
+  const { open } = useSteadyFns({ open: onOpen })
+  useEffect(() => {
+    if (!ready || !has('TruppWatch')) return
+    const listener = TruppWatch.addListener('open', ({ trupp }) => {
+      const incident = readKey()
+      if (incident) open(incident, trupp)
+    })
+    return () => { void listener.then((l) => l.remove()) }
+  }, [ready, open])
+}
 
 /** No Einsatz is open here any more (closed on another device while the app slept): nothing rings. */
 export function useNoTruppWatch(none: boolean) {

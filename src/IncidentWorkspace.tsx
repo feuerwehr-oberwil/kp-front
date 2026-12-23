@@ -1324,14 +1324,19 @@ function IncidentWorkspaceView({
         if (truppId) setTruppFocus({ id: truppId, nonce: Date.now() })
       } else if (target === 'journal') setJournalOpen(true)
     }
-    route(claimBootNotifyTarget(['atemschutz', 'journal']))
+    const claim = () => route(claimBootNotifyTarget(['atemschutz', 'journal']))
+    claim()
+    // the phone apps: «Öffnen» on an alarm of this Einsatz while it is open (App · useTruppWatchOpened)
+    window.addEventListener('kp-notify-target', claim)
     const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined
-    if (!sw) return
     const onMsg = (e: MessageEvent) => {
       if (e.data?.type === 'kp-notification-click') route(e.data.target)
     }
-    sw.addEventListener('message', onMsg)
-    return () => sw.removeEventListener('message', onMsg)
+    sw?.addEventListener('message', onMsg)
+    return () => {
+      window.removeEventListener('kp-notify-target', claim)
+      sw?.removeEventListener('message', onMsg)
+    }
   }, [exitReplay, atTap])
   const [composerOpen, setComposerOpen] = useState(false)
   // the phone's floating chip rows (the Karte's and the plan's) stand on the lowest FREE line —

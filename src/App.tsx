@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLauncherShortcuts } from './lib/native/shortcuts'
 import { useSharedWaiting } from './lib/native/useSharedIn'
-import { useNoTruppWatch } from './lib/native/useTruppWatch'
+import { useNoTruppWatch, useTruppWatchOpened } from './lib/native/useTruppWatch'
 import { hasOfflineScreen, openOfflineScreen } from './lib/openOfflineScreen'
 import { OfflineHost } from './components/karte/OfflineHost'
 import './app.css'
@@ -816,6 +816,16 @@ function IncidentApp() {
   // shared into the app waits for one
   const noEinsatz = screen === 'karte' && !activeId && incidents !== null
   useNoTruppWatch(noEinsatz)
+  // «Öffnen» on an alarm, or a tap on the clock: the Trupp's card, in the Einsatz the alarm is of.
+  // A workspace that mounts for it claims the target; the open one is told.
+  useTruppWatchOpened(bootDecided && !bootOpening && !!user && !linkScoped, (incidentId, truppId) => {
+    setLandingSheet(null); setFeedbackFor(null); setOverlay(null)
+    window.dispatchEvent(new Event('kp-close-offline'))
+    handOverNotifyTarget(`atemschutz:${truppId}`)
+    if (incidentId !== activeId) { void openIncident(incidentId); return }
+    if (einsatzBehind) uncoverEinsatz()
+    window.dispatchEvent(new Event('kp-notify-target'))
+  })
   useSharedWaiting(noEinsatz)
   // A new alarm row sounds once on the Karte home, not inside an Einsatz (owner pick UX journeys
   // B3·7, 25.11.2026 – lib/useArrivalTone). The key is the row the strip shows: the untaken

@@ -1,6 +1,14 @@
-import { describe, expect, it } from 'vitest'
-import { truppPicture } from './useTruppWatch'
+// @vitest-environment jsdom
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { truppPicture, useTruppWatchOpened } from './useTruppWatch'
 import type { Trupp } from '../../types'
+
+const phone = vi.hoisted(() => ({ tap: undefined as undefined | ((o: { trupp: string }) => void) }))
+vi.mock('./features', () => ({
+  has: () => true,
+  TruppWatch: { addListener: async (_: 'open', tap: typeof phone.tap) => { phone.tap = tap; return { remove: async () => { phone.tap = undefined } } } },
+}))
 
 const at = (time: string) => Date.parse(`2026-12-23T${time}:00Z`)
 const trupp = (over: Partial<Trupp>) => ({
@@ -30,5 +38,19 @@ describe('truppPicture', () => {
     const picture = truppPicture([trupp({ lastContactTime: undefined })], { ...station, ahead: 30_000 })
     expect(picture.status?.contact).toBe(at('01:00') + 30_000)
     expect(picture.alarms[0].at).toBe(at('01:06') + 30_000)
+  })
+})
+
+describe('useTruppWatchOpened', () => {
+  afterEach(() => localStorage.clear())
+
+  it('waits until the app is ready, then opens the Trupp in the Einsatz this device rings for', async () => {
+    localStorage.setItem('kp.atemschutz.watch', 'einsatz-1')
+    const open = vi.fn()
+    const { rerender } = renderHook(({ ready }) => useTruppWatchOpened(ready, open), { initialProps: { ready: false } })
+    expect(phone.tap).toBeUndefined()
+    rerender({ ready: true })
+    await act(async () => phone.tap?.({ trupp: 't2' }))
+    expect(open).toHaveBeenCalledExactlyOnceWith('einsatz-1', 't2')
   })
 })
