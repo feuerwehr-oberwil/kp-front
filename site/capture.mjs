@@ -10,7 +10,8 @@
  * ribbon, alarm strips). Two passes:
  *
  *   devices  – what the landing page shows: the app on an iPad and on an iPhone, full UI, in
- *              both themes → shots/<device>/<name>.webp and shots/dark/<device>/<name>.webp
+ *              both themes → shots/<device>/<name>.webp and shots/dark/<device>/<name>.webp.
+ *              The day «karte» pair is also the app's install window (public/screenshots/).
  *   desktop  – day theme only: the link-preview JPEG (shots/lage.jpg) and the README PNGs
  *              (docs/screenshots/)
  *   loops    – only with --loops: a few seconds of the app at work, recorded on the device
@@ -25,7 +26,7 @@
  * `hero.img` and `chapters[].img` in site/content/de.json – rename one here, rename it there.
  */
 import { chromium } from '@playwright/test'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -36,6 +37,10 @@ const SHOTS = join(HERE, 'shots')
 // The README images come out of the same page states as the link preview – a shot with `docs:`
 // writes both in one pass, so they cannot drift apart.
 const DOCS_SHOTS = join(HERE, '..', 'docs', 'screenshots')
+// The two pictures of the browser's install window (vite.config.ts · manifest.screenshots) are
+// copies of the day «karte» shots, by device.
+const INSTALL_SHOTS = join(HERE, '..', 'public', 'screenshots')
+const INSTALL_NAME = { tablet: 'wide.webp', phone: 'narrow.webp' }
 
 const DEFAULT_BASE = 'https://demo.kp-front.ch'
 // The encoding happens inside the Chromium Playwright ships anyway – no second dependency.
@@ -311,6 +316,7 @@ const captureDevices = async (browser, theme) => {
         mkdirSync(dir, { recursive: true })
         writeFileSync(join(dir, `${shot.name}.webp`), await encode(encoder, png, { width, type: 'image/webp', quality: WEBP_QUALITY, cut }))
       }
+      if (theme === 'light' && shot.name === 'karte') copyFileSync(join(output, 'karte.webp'), join(INSTALL_SHOTS, INSTALL_NAME[device]))
       console.log(`  ✓ ${device}/${shot.name}.webp (+ ${d.widths.join(', ')})`)
       await page.close()
     }

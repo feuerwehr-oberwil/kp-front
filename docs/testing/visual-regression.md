@@ -1,7 +1,8 @@
 # Screenshot regression tests – did this change the look by accident?
 
 **Status:** CI job «Visual», since 2026-10-09 – a required check since 2026-10-10, advisory since
-2026-11-15 (owner decisions): a difference warns and uploads the pictures, it no longer fails the check
+2026-11-15 (owner decisions): a difference warns and uploads the pictures, it no longer fails the check.
+An error the app reports while a state is open (`e2e/guard.ts`) does fail it, since 2026-12-22
 **Audience:** anyone whose PR gets the «Visual differs» warning, and whoever accepts a new baseline
 
 Every PR shoots thirty-one frozen states of the app and compares them pixel by pixel with the baselines

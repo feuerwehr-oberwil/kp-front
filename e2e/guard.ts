@@ -41,7 +41,7 @@ export interface ClientErrorReport {
   notExcused?: string
 }
 
-interface ClientErrorSink {
+export interface ClientErrorSink {
   /** what fails the test */
   reports: ClientErrorReport[]
   /** what the test said it would provoke (attached, never failing) */

@@ -73,6 +73,7 @@ import { replayEmits } from '../lib/replay.test-utils'
 import { endingOf } from '../lib/drawingEdit'
 import { beginZielPick, endZielPick } from '../lib/zielPick'
 import { clearDraft, readDraft } from '../lib/draftKeep'
+import { resetGeorefMode, startGeorefMode } from '../lib/georefMode'
 
 class RO { observe() {} unobserve() {} disconnect() {} }
 
@@ -1498,6 +1499,45 @@ describe('the plan’s selection bar', () => {
   }
   const out = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as BoardAnno[]
 
+  // a letter under «Ziel» armed the Notiz unseen, and it stood there once the Ziel was answered (22.12.2026)
+  it('a key arms on a parked plan only what its rail offers', () => {
+    const keysRef: Keys = { current: null }
+    const props = { keysRef, readOnly: true, slimTools: false }
+    const { container, remoteWrite } = renderPlan([], props)
+    const inked = (cmd: 'note' | 'measure') => { act(() => { keysRef.current!.pickTool(cmd) }); return !!container.querySelector('.wb-ink') }
+    // behind the phone's Verlauf: no rail, no tool
+    expect(inked('note')).toBe(false)
+    expect(inked('measure')).toBe(false)
+    // the slim rail of the Führungsansicht: Messen, which writes nothing
+    props.slimTools = true; remoteWrite([])
+    expect(inked('note')).toBe(false)
+    expect(inked('measure')).toBe(true)
+    act(() => { keysRef.current!.pickTool('select') })
+    // free again: nothing pressed meanwhile stands armed, and a key works
+    props.readOnly = false; remoteWrite([])
+    expect(container.querySelector('.wb-ink')).toBeNull()
+    expect(inked('note')).toBe(true)
+  })
+
+  it('no key arms a tool while the plan is being georeferenced', () => {
+    const { container, keysRef } = withKeys([])
+    act(() => { startGeorefMode('tafel', 1.4) })
+    act(() => { keysRef.current!.pickTool('line') })
+    expect(container.querySelector('.wb-ink')).toBeNull()
+    act(() => { resetGeorefMode() })
+    act(() => { keysRef.current!.pickTool('line') })
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+  })
+
+  it('the tool picked by key after «Symbol» closes the palette', () => {
+    const { keysRef } = withKeys([], { sym: { ...sym, ready: true } })
+    const palette = () => screen.queryByRole('textbox', { name: appConfig.copy.symbolSearchPlaceholder })
+    act(() => { keysRef.current!.pickTool('symbol') })
+    expect(palette()).not.toBeNull()
+    act(() => { keysRef.current!.pickTool('line') })
+    expect(palette()).toBeNull()
+  })
+
   it('duplicates the one selected object a visible nudge away, and selects the copy', () => {
     const { container, onChange, keysRef, log } = withKeys([line])
     mouseDown(hitShape(container))
@@ -2914,6 +2954,31 @@ describe('a single Objekt plan on a phone', () => {
       hist={{}} setHist={() => {}} focus={null} objectAddress="Schlossgasse 9" buildingInfo={info} />)
     const row = container.querySelector('.wb-botleft')!
     expect(within(row as HTMLElement).getByRole('button', { name: /^Gebäude/ })).toBeTruthy()
+  })
+})
+
+// the scrubber stands on the plan's bottom row (Backlog L261): the chips give way, as on the Karte
+describe('the bottom row in the Wiedergabe', () => {
+  const eg: PlanDocument = { id: 'eg', code: 'EG', title: 'Erdgeschoss', subtitle: '', imageUrl: '/eg.png', orientation: 'landscape' }
+  const rowOf = (extra: Partial<React.ComponentProps<typeof Whiteboard>>) => {
+    const { container, unmount } = renderPlan([], { objectAddress: 'Schlossgasse 9', readOnly: true, ...extra })
+    const row = container.querySelector('.wb-botleft')
+    const seen = { row: !!row, object: !!row?.querySelector('.wb-object'), pages: !!row?.querySelector('[data-testid="tafel-strip"]') }
+    unmount()
+    return seen
+  }
+
+  it('drops the object chips and the row with them, and keeps the Tafel pages', () => {
+    const plan = { plans: [eg], activeId: 'eg' }
+    expect(rowOf(plan)).toEqual({ row: true, object: true, pages: false })
+    expect(rowOf({ ...plan, replay: true })).toEqual({ row: false, object: false, pages: false })
+    expect(rowOf({ tafel: { seed: () => ({}) }, incidentId: 'inc', replay: true })).toEqual({ row: true, object: false, pages: true })
+  })
+
+  it('keeps the way from the picker back to the stack', () => {
+    renderPlan([], { plans: [umrisse], activeId: 'osm', building: aBuilding, onBuildingFace: () => {}, objectAddress: 'Schlossgasse 9', readOnly: true, replay: true })
+    expect(screen.getByRole('button', { name: appConfig.copy.whiteboard.backToBuilding })).toBeTruthy()
+    expect(document.querySelector('.wb-object')).toBeNull()
   })
 })
 
