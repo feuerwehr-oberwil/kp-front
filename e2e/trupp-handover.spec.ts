@@ -34,6 +34,8 @@ test('Trupps teilen – only an explicit tap confirms the QR on the open KP tabl
     })
     await openApp(board, `/l/${token}`)
     await expect(board.locator('.az-tafel')).toBeVisible()
+    const confirm = board.getByRole('button', { name: 'Übernahme bestätigen' })
+    await expect(confirm).toBeVisible()
     // the question alone names the screen; the board under it stays in reach
     await expect(board.getByText('Bildschirm offen halten')).toHaveCount(1)
     const contact = board.getByRole('button', { name: 'Kontakt', exact: true })
@@ -43,7 +45,6 @@ test('Trupps teilen – only an explicit tap confirms the QR on the open KP tabl
     await contact.click()
     await saved
     expect((await (await station.get(path)).json()).confirmed_at).toBeFalsy()
-    const confirm = board.getByRole('button', { name: 'Übernahme bestätigen' })
     await phone.setOffline(true)
     await confirm.click()
     await expect(board.getByText('Bestätigung unklar – nochmals versuchen')).toBeVisible()
