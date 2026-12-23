@@ -90,6 +90,9 @@ are closing questions – and pre-fills nothing.
 The Einsatzdaten card has no pencil (31.10.2026): the card is the pointer's target, its heading
 «Aus den Einsatzdaten» the keyboard's (a `role="button"` span – a `<button>` would be disabled
 with the Rapport's fieldset while the Einsatzdaten may still be edited).
+The paper prints the Alarmmeldung as the last line of its Einsatzdaten box, and no line without one. Only
+the message prints; the signature covers the whole alarm text, as before (`META_NOT_SIGNED`). The crew
+poster's own Rapport leaves the line out.
 
 ## The strip under the head – the guide and the band (28.10.2026), the close in the head (11.11.2026)
 
