@@ -123,6 +123,17 @@ describe('reportSignature · signedPartOf (the PDF payload\'s signed part)', () 
     expect(signed).not.toHaveProperty('alarmMessage')
   })
 
+  // the whole text travels already, for the signature: a second whole copy could push the request
+  // over the server's limit, and then neither PDF nor print comes out (Sol, 23.12.2026)
+  it('the printed Alarmmeldung travels cut to 2000 characters, never through an emoji', () => {
+    const sent = (alarmText: string) => { const a = args(); return (buildDirectReportPayload({ ...a, draft: { ...(a.draft as object), meta: { alarmText } } as never }) as { meta: { alarmText: string; alarmMessage: string } }).meta }
+    const long = sent('a'.repeat(550_000))
+    expect(long.alarmMessage).toBe(`${'a'.repeat(1999)}…`)
+    expect(long.alarmText).toHaveLength(550_000)
+    expect(sent('a'.repeat(2000)).alarmMessage).toBe('a'.repeat(2000))
+    expect(sent(`${'a'.repeat(1998)}🚒🚒🚒`).alarmMessage).toBe(`${'a'.repeat(1998)}🚒…`)
+  })
+
   it('the printed payload carries the signatures it was given', () => {
     const printed = [{ role: 'el' as const, name: 'Widmer Céline', placeDate: 'Oberwil, 15.10.2026', at: '15.10.2026 04:12', checksum: '3fa9 c210 7be1', strokes }]
     const out = buildDirectReportPayload({ ...args(), signatures: printed }) as { signatures: unknown[] }

@@ -529,6 +529,13 @@ export function signPlaceDate(iso: string): string {
   return [signPlace(), formatDateTime(iso).split(' ')[0]].filter(Boolean).join(', ')
 }
 
+/** The Alarmmeldung as the paper prints it, cut where the server cuts it too (backend
+ *  report/schema.py · _ALARM_MAX). By character, so that an emoji is never cut in half. */
+const printedAlarm = (alarmText: string | undefined): string | undefined => {
+  const chars = [...parseAlarmText(alarmText).message]
+  return (chars.length > 2000 ? `${chars.slice(0, 1999).join('').trimEnd()}…` : chars.join('')) || undefined
+}
+
 /** The ONE payload builder — shared by the PDF download and the station-printer enqueue
  *  (src/lib/printRelay.ts), so both always produce the identical document. */
 export function buildDirectReportPayload(args: DirectReportArgs): Record<string, unknown> {
@@ -648,7 +655,7 @@ export function buildDirectReportPayload(args: DirectReportArgs): Record<string,
     },
     meta: {
       // the paper prints the message only; the whole text is what a signature has always covered
-      alarmText: meta.alarmText, alarmMessage: parseAlarmText(meta.alarmText).message || undefined, summary: meta.summary, lehren: meta.lehren, remarks: meta.remarks,
+      alarmText: meta.alarmText, alarmMessage: printedAlarm(meta.alarmText), summary: meta.summary, lehren: meta.lehren, remarks: meta.remarks,
       kontaktperson: meta.kontaktperson, kontaktpersonTelefon: meta.kontaktpersonTelefon,
       verursacher: meta.verursacher, verursacherTelefon: meta.verursacherTelefon,
       // …the succession when the Einsatzleitung rotated («A (bis 14:20), B (ab 14:20)»),
