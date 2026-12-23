@@ -4,7 +4,7 @@
 // row re-renders. jsdom has no IntersectionObserver, no ResizeObserver and no layout, so this
 // file brings small stand-ins for all three – the browser's paging and fit only run with them.
 import { StrictMode, useState } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { Journal } from './Journal'
 import { fatIncident, FAT_PRESETS } from '../lib/fatIncident'
@@ -103,6 +103,12 @@ describe('Journal · a jump reveals a row the first page does not hold', () => {
 })
 
 describe('Journal · a page boundary', () => {
+  // «two days» are two days on the station's wall clock (Zurich): at UTC+14 both stamps fall on
+  // the 21st and the Verlauf shows one separator
+  const tz = process.env.TZ
+  beforeAll(() => { process.env.TZ = 'Europe/Zurich' })
+  afterAll(() => { process.env.TZ = tz })
+
   // two days, two rows a minute: the first page ends between the two rows of one minute
   const day1 = Date.parse('2026-11-20T20:00:00Z')
   const day2 = Date.parse('2026-11-21T08:00:00Z')
