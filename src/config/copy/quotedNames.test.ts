@@ -18,6 +18,7 @@ const REALLY_GERMAN = new Map<string, string>([
   ['Neuer Einsatz', 'the push notification, which the server sends in German'],
   ['Mittel', 'a sheet of the workbook'],
   ['Quellen', 'a sheet of the workbook'],
+  ['Anzahl', 'a column of the inventory file, which the import looks for in German'],
   ['Kommandant', 'the signature line printed on the Rapport'],
   ['Herkunft', 'the name of the data field on a vehicle symbol'],
   ['Erste Führung', 'the title of the FKS form'],
