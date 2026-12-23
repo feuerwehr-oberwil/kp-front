@@ -745,6 +745,10 @@ describe('JournalComposer · the one row under the field', () => {
       expect(onSubmit).not.toHaveBeenCalled()
       expect(clipShown()).toBe(true)
       expect(mic.tracks).toHaveLength(2)
+      send() // …nor when its prompt is still open then: that microphone is given straight back
+      await mic.grant()
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioUrl: 'blob:clip-1' })
+      expect(mic.tracks[1].stop).toHaveBeenCalled()
     })
 
     it('comes to the sheet that is open again before the recorder is done, and stays with its draft', async () => {

@@ -810,6 +810,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const submit = () => {
     if (!canSend || saving) return
     setAttachWarn(null) // this attempt answers for itself
+    if (!recording) mic.drop() // a microphone prompt still open must not start one under the filing
     if (imported && !recording) { void submitImported(); return } // …which clears the draft once the upload lands
     withClip((audio) => {
       // the take brought nothing: the memo beside it is not filed without its start time, and an
