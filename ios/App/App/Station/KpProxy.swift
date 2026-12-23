@@ -55,7 +55,9 @@ final class KpProxy: NSObject, @unchecked Sendable {
         var job: Job?
         var request: URLRequest
         var keep: (cache: KpCache, url: String)?
+        /// pauses before it is asked again, while the answer is one of `busy`
         var retries: [Double]
+        var busy: Set<Int> = [503]
         /// the visit it was asked in
         var visit: Int
         /// an answer of «/api/auth/…» says who is signed in
@@ -250,7 +252,8 @@ final class KpProxy: NSObject, @unchecked Sendable {
     }
 
     /// Asks whether a KP Front answers there, without cookies; `take` makes it the app's station.
-    /// The public demo sleeps between visits and needs up to half a minute to wake.
+    /// The public demo sleeps between visits and needs up to half a minute to wake; a server that
+    /// wakes answers with a gateway error first, so those are asked again for 45 seconds.
     /// Another station can only be taken after `forget`.
     private func choose(_ text: String, take: Bool, _ job: Job) {
         guard let url = address(text) else { return answer(job, 400, ["reason": "address"]) }
@@ -262,7 +265,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
             self.queue.async {
                 // the page is gone, or it chose otherwise meanwhile
                 guard asked == self.visit, job.sink != nil else { return self.fail(job, URLError(.cancelled)) }
-                guard let status else { return self.answer(job, 200, ["ok": false, "reason": "unreachable"]) }
+                guard let status, !Self.gateway.contains(status) else { return self.answer(job, 200, ["ok": false, "reason": "unreachable"]) }
                 let config = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
                 guard status == 200, let config, let identity = config["identity"] as? [String: Any] else {
                     return self.answer(job, 200, ["ok": false, "reason": "other"])
@@ -278,8 +281,9 @@ final class KpProxy: NSObject, @unchecked Sendable {
         }
         let asking = Job()
         asking.sink = collector
-        send(Call(job: asking, request: ask, keep: nil, retries: [], visit: visit))
+        send(Call(job: asking, request: ask, keep: nil, retries: Array(repeating: 3, count: 15), busy: Self.gateway, visit: visit))
     }
+    private static let gateway: Set<Int> = [502, 503, 504]
 
     private static func json(url: String?, name: String?, ok: Bool? = nil) -> [String: Any] {
         var out: [String: Any] = ["url": NSNull(), "name": NSNull()]
@@ -455,7 +459,7 @@ extension KpProxy: URLSessionDataDelegate {
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         guard var call = calls[dataTask.taskIdentifier], let http = response as? HTTPURLResponse else { return completionHandler(.cancel) }
-        if http.statusCode == 503, let pause = call.retries.first {
+        if call.busy.contains(http.statusCode), let pause = call.retries.first {
             call.again = pause
             calls[dataTask.taskIdentifier] = call
             return completionHandler(.allow)
