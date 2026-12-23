@@ -246,11 +246,13 @@ ci-static:
     case "$gates" in ci-all|ci-backend) just ci-backend-static ;; esac
     if [ -n "$gates" ]; then just ci-static-analysis; else echo "ci-static: no gate reads what this branch changes"; fi
 
-# (Once per clone; every worktree of it then runs .githooks/. `git push --no-verify` skips the
-# push hook. The clone's value wins over a hook folder the user set for all their repositories
-# (`git config --global core.hooksPath`): .githooks/pre-commit passes each commit on to that
-# folder's `pre-commit`, its other hooks stay off in this clone. It stops when .git/hooks holds an
-# installed hook – e.g. `pre-commit install` – that the switch would silently turn off.)
+# (Once per clone; every worktree of it then runs the .githooks/ of its own branch. `git push
+# --no-verify` skips the push hook. The clone's value wins over a hook folder the user set for all
+# their repositories (`git config --global core.hooksPath`): .githooks/pre-commit passes each
+# commit on to that folder's `pre-commit`, its other hooks stay off in this clone. It stops when
+# .git/hooks holds an installed hook – e.g. `pre-commit install` – that the switch would silently
+# turn off, or when the user's folder has a `pre-commit` and a worktree is on a branch without
+# .githooks/pre-commit: a commit there would skip it.)
 # Point git at .githooks/: `just ci-static` before every push, the user's own pre-commit hook before every commit.
 [group('Quality')]
 hooks:
@@ -266,6 +268,20 @@ hooks:
     installed=$(ls "$dir" 2>/dev/null | grep -v '\.sample$' | tr '\n' ' ' || true)
     if [ -n "$installed" ]; then
       echo "hooks: $dir has $installed– core.hooksPath would turn them off in every worktree. Commit an equivalent into .githooks/ (or remove them), then run this again." >&2
+      exit 1
+    fi
+    # The switch counts for every worktree of the clone, and each one runs the hooks of the branch
+    # it is on. A worktree stops the recipe when the user's own pre-commit hook runs there now and
+    # no .githooks/pre-commit would pass a commit on to it. `own` is the user's folder as that
+    # worktree sees it, read as .githooks/pre-commit reads it.
+    behind=$(git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r tree; do
+      # no .git: a bare repository, or the folder of the worktree is gone
+      [ -e "$tree/.git" ] && cd "$tree" || continue
+      own=$(git config --show-scope --type=path --get-all core.hooksPath | awk -F'\t' '$1 == "global" { path = $2 } END { print path }' || true)
+      if [ -n "$own" ] && [ -x "$own/pre-commit" ] && [ ! -x .githooks/pre-commit ]; then echo "  $tree"; fi
+    done)
+    if [ -n "$behind" ]; then
+      printf 'hooks: no .githooks/pre-commit in these worktrees:\n%s\nA commit there would skip your own pre-commit hook. Rebase their branches onto main (or remove them), then run this again.\n' "$behind" >&2
       exit 1
     fi
     git config core.hooksPath .githooks
