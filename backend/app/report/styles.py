@@ -475,7 +475,8 @@ def _wrap_value(
     height in `__init__` — long before ReportLab hands it something to draw on. Same font and
     size the drawing uses, or the box would reserve room for a different number of lines than it
     prints. The LAST line is returned whole: `draw()` runs it through `_fit_text`, so a value too
-    long even for the last line ends in an ellipsis instead of being clipped silently.
+    long even for the last line ends in an ellipsis instead of being clipped silently. Written
+    lines that find no room any more end in the same ellipsis.
     """
     if "\n" not in text and _str_w(text, font, size) <= max_w:
         return [text]
@@ -483,7 +484,8 @@ def _wrap_value(
     rest = text
     while rest:
         if len(lines) == max_lines - 1:
-            lines.append(rest.replace("\n", " "))
+            last, more, _ = rest.partition("\n")
+            lines.append(last + "…" if more else last)
             break
         cut = _break_at(rest.partition("\n")[0], max_w, font, size)
         lines.append(rest[:cut].rstrip())

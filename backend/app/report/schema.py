@@ -48,14 +48,27 @@ class PartnerContact(BaseModel):
     note: str | None = None
 
 
+#: The printed Alarmmeldung, in characters. Its twelve lines hold about 1200 (styles ·
+#: _ALARM_MAX_LINES), so the lines decide; this only keeps a pasted novel from being measured.
+_ALARM_MAX = 2000
+
+
+def _clip_alarm(v: str | None) -> str | None:
+    """Cut, never refuse: nobody can shorten the dispatch text before the print."""
+    return v if v is None or len(v) <= _ALARM_MAX else v[: _ALARM_MAX - 1].rstrip() + "…"
+
+
 class ReportMetaIn(BaseModel):
     #: dispatch text, not ours to edit — see _strip_pictographs
     _no_emoji = field_validator("alarmText", "alarmMessage")(_strip_pictographs)
+    _alarm_length = field_validator("alarmMessage")(_clip_alarm)
 
     #: the whole dispatch text, marching order and Einsatz-Link included: signed, never printed
     alarmText: str | None = None
     #: what a person wrote of it (src/lib/alarmText): the «Alarmmeldung» line of the Details box
-    alarmMessage: str | None = None
+    #: ⚠️ Left out of the dump while unset, like `PlanPageIn.photo`: a `null` would make every Rapport
+    #: printed before this field existed look new to the Einsatz-Ablage on a reprint.
+    alarmMessage: str | None = Field(default=None, exclude_if=lambda v: v is None)
     summary: str | None = None
     endedAt: str | None = None  # already display-formatted by the client
     remarks: str | None = None

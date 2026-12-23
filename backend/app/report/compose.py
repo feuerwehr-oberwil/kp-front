@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
@@ -269,8 +270,9 @@ def compose_report_pdf(
 
     kontakt_row = person_row(L["kontaktperson"], m.kontaktperson, m.kontaktpersonTelefon, m.kontaktpersonNone)
     verursacher_row = person_row(L["verursacher"], m.verursacher, m.verursacherTelefon, m.verursacherNone)
-    # one text line per written line, blank ones dropped
-    alarm = "\n".join(" ".join(ln.split()) for ln in (m.alarmMessage or "").splitlines() if ln.strip())
+    # one text line per written line (LF, CRLF or CR, as src/lib/alarmText reads them), blank ones dropped
+    written = re.split(r"\r\n|\r|\n", m.alarmMessage or "")
+    alarm = "\n".join(" ".join(ln.split()) for ln in written if ln.strip())
     half = 0.5
     story.append(
         _FormRows(

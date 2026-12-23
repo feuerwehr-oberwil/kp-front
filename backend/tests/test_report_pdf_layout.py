@@ -11,9 +11,11 @@ import itertools
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
+import pytest
 from PIL import Image
 
 from app.report import ReportPayload, compose_report_pdf
+from app.report.schema import ReportMetaIn
 
 
 def test_no_blank_page_between_kroki_and_beilagen():
@@ -357,6 +359,40 @@ def test_an_endless_alarmmeldung_stops_with_an_ellipsis_on_page_one():
     assert len(lines) == 12
     assert lines[-1][3].endswith("…") and not any("…" in ln[3] for ln in lines[:-1])
     assert "Kurzbericht" in _text(pdf)
+
+
+@pytest.mark.parametrize("nl", ["\n", "\r\n", "\r"], ids=["LF", "CRLF", "CR"])
+def test_the_alarmmeldung_breaks_where_the_parser_breaks(nl):
+    """The same rule as src/lib/alarmText: LF, CRLF and a bare CR end a line, nothing else does."""
+    lines = _alarm_lines(_alarm_pdf(f"Rauch oben{nl}{nl}Person\x0bvermisst\u2028dort"), "Rauch Person")
+    assert [ln[3] for ln in lines] == ["Rauch oben", "Person vermisst dort"]
+
+
+def test_the_twelfth_line_says_that_more_lines_follow():
+    """Twelve short lines fit, a thirteenth is not run into the twelfth without a word."""
+    message = "\n".join(f"Zeile {i}" for i in range(1, 13))
+    assert [ln[3] for ln in _alarm_lines(_alarm_pdf(message), "Zeile")] == message.split("\n")
+    more = _alarm_lines(_alarm_pdf(message + "\nZeile 13"), "Zeile")
+    assert [ln[3] for ln in more][-2:] == ["Zeile 11", "Zeile 12…"] and len(more) == 12
+
+
+def test_an_overlong_alarmmeldung_is_cut_and_never_refused():
+    """A text over the limit prints up to the limit with «…»; it blocks neither print nor signature."""
+    for text in ("i" * 50_000, "a\n" * 50_000):
+        kept = ReportMetaIn.model_validate({"alarmMessage": text}).alarmMessage
+        assert kept is not None and len(kept) <= 2000 and kept.endswith("…")
+    pdf = _alarm_pdf("i" * 50_000)
+    lines = _alarm_lines(pdf, "iii …")
+    assert 1 < len(lines) <= 12 and lines[-1][3].endswith("…")
+    assert _text(pdf).count("…") == 1 and "Kurzbericht" in _text(pdf)
+    assert ReportMetaIn.model_validate({"alarmMessage": "i" * 2000}).alarmMessage == "i" * 2000
+
+
+def test_a_payload_without_an_alarmmeldung_keeps_its_archive_fingerprint():
+    """The Einsatz-Ablage fingerprints the payload's JSON (incident_archive · report_content_sha): a
+    Rapport without an alarm text, printed again, is the version it was before the field existed."""
+    assert '"alarmMessage"' not in ReportMetaIn.model_validate({"summary": "Küche"}).model_dump_json()
+    assert '"alarmMessage":"Rauch"' in ReportMetaIn.model_validate({"alarmMessage": "Rauch"}).model_dump_json()
 
 
 def test_the_atemschutz_sheet_numbers_its_adf_the_way_the_form_does():
