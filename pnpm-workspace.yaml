@@ -31,17 +31,19 @@ overrides:
   # Build tooling only (vite-plugin-pwa › workbox-build): GHSA-3g3m-2fjr-6pw4, AbortSignal
   # cancellation bypass, fixed in 14.0.2 (31.10.2026). workbox-build still asks for ^11.
   glob@11: "^14.0.3"
-  # Mutation tooling only (Stryker pins ~10.2): GHSA-g3hv-75wg-m249 (pattern DoS) and
-  # GHSA-c859-jr93-m5j4 (escape), fixed in 11.0.8 (22.12.2026). Stryker calls `minimatch` and
-  # `Minimatch` only, and 11 has both.
+  # Mutation tooling only (Stryker pins ~10.2): GHSA-g3hv-75wg-m249 (pattern DoS, fixed in 11.0.1)
+  # and GHSA-c859-jr93-m5j4 (escape, fixed in 11.0.8), added 22.12.2026. Stryker calls `minimatch`
+  # and `Minimatch` only, and 11 has both.
   "@stryker-mutator/core>minimatch": "^11.0.8"
   # Build tooling (vite › terser): GHSA-6jpm-p5cq-9q44, input sourcemap sourcesContent leak,
   # fixed in 5.51.3 (01.12.2026).
   terser: ">=5.51.3"
 
 # ── Audit exceptions ────────────────────────────────────────────────────────────
-# None since 22.12.2026. One advisory, one reason, one expiry: add one as
-# `auditConfig: ignoreGhsas: [GHSA-…]`, the reason beside it.
+# None since 22.12.2026. One advisory, one reason, one expiry:
+#   auditConfig:
+#     ignoreGhsas:
+#       - GHSA-xxxx-xxxx-xxxx   # why this repo is not exposed; until <date>
 
 # openapi-typescript 7 declares typescript ^5. It only writes src/lib/api/schema.d.ts (`just
 # openapi`) and runs fine on 6 (checked 23.10.2026); drop this once it declares 6.

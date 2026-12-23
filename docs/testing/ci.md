@@ -48,7 +48,7 @@ in parallel, and `just ci-no-backend` runs all but the backend:
 `ci-frontend` audits the production dependencies (`pnpm audit --prod --audit-level high`). The
 audit of the whole tree at moderate, dev tooling included, runs daily in «Upstream APIs (daily)»
 (`.github/workflows/upstream-apis.yml`, job «Dependency audit (full tree)»): a red run opens the
-`dependency-audit` issue, the next green run closes it. In the required check it turned main and
+`dependency-audit` issue, the next green daily run closes it. In the required check it turned main and
 every PR red with no code change (17.11., 01.12. and 03.12.2026).
 
 `just _audit-backend` runs `pip-audit`. Through 7 January 2027 UTC it ignores only
