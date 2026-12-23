@@ -23,11 +23,11 @@ export function useSharedIn({ incidentId, title, canWrite, addJournal, hasRow, o
   openComposer: () => void
 }) {
   const on = has('Inbox') && canWrite
-  /** what «Neuer Eintrag» starts with */
+  /** what «Neuer Eintrag» starts with, until its row is written or it is deleted */
   const [draft, setDraft] = useState<SharedDraft | null>(null)
   const latest = useRef({ addJournal, hasRow, openComposer })
   useEffect(() => { latest.current = { addJournal, hasRow, openComposer } })
-  /** the share the sheet holds, until it is settled */
+  /** …and its id */
   const open = useRef<string | null>(null)
   /** taken up in this session: a share left in the box is offered again at the next start only */
   const seen = useRef(new Set<string>())
@@ -82,13 +82,16 @@ export function useSharedIn({ incidentId, title, canWrite, addJournal, hasRow, o
     return () => { void Inbox.expect?.({}).catch(() => undefined) }
   }, [on, incidentId, title])
 
-  /** the sheet that held it is closed: `written` = its row exists */
+  /** The sheet that held it is closed: `written` = its row exists. Without a row the share stays
+   *  what «Neuer Eintrag» starts with: the kept draft holds its text, and a row written from that
+   *  later must empty the box too, or the next start offers it a second time. */
   const settle = useCallback((written: boolean) => {
     const id = open.current
     if (!id) return
-    open.current = null
-    setDraft(null)
-    const remove = () => void Inbox.remove({ ids: [id] }).catch(() => undefined)
+    const remove = () => {
+      if (open.current === id) { open.current = null; setDraft(null) }
+      void Inbox.remove({ ids: [id] }).catch(() => undefined)
+    }
     if (written) remove()
     else toast(appConfig.copy.journal.sharedKept, { icon: 'clock', action: { label: appConfig.copy.delete, onClick: remove } })
   }, [])

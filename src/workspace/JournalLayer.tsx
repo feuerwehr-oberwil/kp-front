@@ -202,7 +202,7 @@ export function JournalLayer({
           // that are actually being used tonight (lib/startChips)
           timeline={timeline}
           onSubmit={async draft => { await addJournal(draft) }}
-          onClose={() => { setComposerOpen(false); setNoteOn(null); sharedIn.settle(false) }}
+          onClose={() => { setComposerOpen(false); setNoteOn(null) }}
           shared={sharedIn.draft ?? undefined}
           onSharedSettled={sharedIn.settle}
           noteOn={noteOn ?? undefined}
