@@ -134,7 +134,7 @@ final class AppUITests: XCTestCase {
         shot("lock-screen")
     }
 
-    /// One tap on ✕ closes «Neuer Eintrag», also with the keyboard open.
+    /// The keyboard goes first (lib/overlays/fieldFirst): the first ✕ puts it away, the second closes the sheet.
     func testEntryClose() {
         enter()
         tap("Schliessen", 3)
@@ -147,8 +147,12 @@ final class AppUITests: XCTestCase {
         shot("entry-keyboard")
         XCTAssert(tap("Schliessen", 3))
         sleep(2)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssert(title.exists)
+        XCTAssert(tap("Schliessen", 3))
+        sleep(2)
         shot("entry-closed")
-        XCTAssertFalse(title.exists, "the first tap did not close the sheet")
+        XCTAssertFalse(title.exists)
     }
 
     /// The same entry sheet in Safari: the web app of the demo, as it is live.
