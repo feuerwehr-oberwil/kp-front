@@ -30,6 +30,7 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     closedAt: 'Clôturée à {time}.',
     closedHint: 'Si l’intervention est rouverte, elle réapparaît ici toute seule.',
     unavailable: 'Cette intervention n’est pas accessible pour le moment. Recharge la page dès que tu as de nouveau du réseau.',
+    invalidHintShared: 'Demander un nouveau lien au PC.',
   },
   standingLink: {
     idleTitle: 'Aucune intervention en cours',
