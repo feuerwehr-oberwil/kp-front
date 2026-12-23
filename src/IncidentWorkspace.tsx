@@ -269,6 +269,8 @@ interface WorkspaceProps {
   onOpenHistory: () => void
   /** opens the Objektbesuche surface (App · enterObjectVisits); undefined = module off */
   onOpenObjectVisits?: (objectId?: string | null) => void
+  /** opens «Geräte» (App · overlay); undefined = a link session */
+  onOpenInventory?: () => void
   /** opens «Karte & Objekte» over this Einsatz (App · enterKarte); undefined = a link session */
   onOpenKarte?: () => void
   /** another surface («Karte & Objekte», the Objektbesuche) is in front of this Einsatz: it stays
@@ -329,7 +331,7 @@ export const IncidentWorkspace = memo(IncidentWorkspaceView)
 
 function IncidentWorkspaceView({
   incidentMeta, incidents, workspace, sync, forceReadOnly, tabLockLost: tabLockAnswerLost, tabLockHeldAtOpen = false, onTakeOverTab, onCompleteRapport, abschlussRef,
-  onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, onOpenDivera, menuAlarms, menuFolded, onReactivateActive, onBackFromArchive,
+  onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenInventory, onOpenKarte, onOpenDivera, menuAlarms, menuFolded, onReactivateActive, onBackFromArchive,
   covered = false, onUncover, needsReview, onReviewDone, reviewedLocallyAt, takeUndoable = false, onUndoTake, onEditMeta, lifecycleElsewhere, openCover, onOpenCoverDone,
 }: WorkspaceProps) {
   const tabLockLost = tabLockAnswerLost || sync.lockLost
@@ -3225,7 +3227,7 @@ function IncidentWorkspaceView({
   // functions keep one identity (lib/useSteadyFns) and the pill gets only the fields it shows.
   const topBarFns = useSteadyFns({
     onTakeOverTab, startVoiceMemo, startQuickPhoto, onHistoryPress, openWeatherDetails, onShareChangeName,
-    onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, onEditMeta, onOpenDivera, onBackFromArchive,
+    onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenInventory, onOpenKarte, onEditMeta, onOpenDivera, onBackFromArchive,
     onReactivateActive, confirmAndComplete, syncNow, logout,
     stopVoice: voice.stop,
     startPresentation: presentation.start,

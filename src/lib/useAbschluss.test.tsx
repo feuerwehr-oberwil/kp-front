@@ -465,6 +465,18 @@ describe('useAbschluss', () => {
       expect(a.setMode).toHaveBeenCalledWith('rapport')
     })
 
+    // 23.12.2026: the print's toast keeps the door it was given at the press
+    it('a door kept from before a correction asks about the Rapport as it stands now', async () => {
+      const ask = vi.mocked(confirmDialog)
+      ask.mockReset().mockResolvedValue(false)
+      const h = renderHook(({ reportMeta }: { reportMeta: ReportMeta }) => useAbschluss(args({ reportMeta })),
+        { initialProps: { reportMeta: { summary: 'alt', reportMadeAt: '2026-12-23T10:00:00Z' } as ReportMeta } })
+      const kept = h.result.current.confirmAndComplete
+      h.rerender({ reportMeta: { summary: 'neu' } })
+      await kept()
+      expect((ask.mock.calls[0][0] as Ask).items?.map((i) => typeof i === 'string' ? i : i.label)).toContain(A.reportMissing)
+    })
+
     // UX pick B3·20: an Einsatzende the Rapport holds stays, and the sheet says so – «wieder» on a re-close
     it('says the Rapport\'s Einsatzende stays instead of «festgehalten»', async () => {
       const ask = vi.mocked(confirmDialog)

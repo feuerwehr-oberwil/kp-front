@@ -70,6 +70,7 @@ import { bootList, offlineLine, offlineLineUntimed } from './lib/bootWait'
 // Objektbesuche (/besuche…, docs/object-visits.md): its own lazy chunk — precached with the field
 // app, so the surface opens offline — mounted in place of home while its route is on.
 const ObjectVisitsApp = lazy(() => import('./components/objectVisits/ObjectVisitsApp'))
+const InventorySheet = lazy(() => import('./components/inventory/InventorySheet'))
 // «Karte & Objekte» (/karte…, docs/karte-objekte.md): the station reference viewer outside an
 // Einsatz — its own lazy chunk too — and, with no Einsatz open, home itself (lib/karte/home).
 const KarteApp = lazy(() => import('./components/karte/KarteApp'))
@@ -167,7 +168,7 @@ function IncidentApp() {
   const bootOpenSeq = useRef(0) // StrictMode / re-run guard: only the LATEST boot open may clear it
   // Demo instances greet a first-time visitor once per device with the can/can't intro.
   const [showWelcome, setShowWelcome] = useState(() => isDemoMode() && !hasSeenDemoWelcome())
-  const [overlay, setOverlay] = useState<null | 'create' | 'history'>(null)
+  const [overlay, setOverlay] = useState<null | 'create' | 'history' | 'inventory'>(null)
   // closed Einsätze whose captures are still queued on this device (completeRapport) — a Meldung
   // each while true; re-read whenever the list refreshes, gone once the queue is empty
   const [closedMedia, setClosedMedia] = useState<ClosedMediaPending[]>([])
@@ -798,6 +799,7 @@ function IncidentApp() {
     onSwitchIncident: (i: IncidentMeta) => void openIncident(i.id, { meta: i, readOnly: i.is_archived }),
     onOpenHistory: () => setOverlay('history'),
     onOpenObjectVisits: objectVisitsConfig().enabled && !linkScoped ? enterObjectVisits : undefined,
+    onOpenInventory: linkScoped ? undefined : () => setOverlay('inventory'),
     // «Karte & Objekte» from the Einsatz menu's «App» group: the viewer over this Einsatz,
     // which stays open behind it — never for a link session (docs/karte-objekte.md)
     onOpenKarte: linkScoped ? undefined : enterKarte,
@@ -900,6 +902,7 @@ function IncidentApp() {
     onHistory: () => setOverlay('history'),
     onCreate: () => setOverlay('create'),
     onObjectVisits: objectVisitsConfig().enabled ? () => enterObjectVisits() : undefined,
+    onInventory: () => setOverlay('inventory'),
     onSettings: () => setLandingSheet('settings'),
     onHelp: () => setLandingSheet('help'),
     onInstall: !isStandalone() && installOffered(getInstallPlatform()) ? () => setLandingSheet('install') : undefined,
@@ -1150,6 +1153,8 @@ function IncidentApp() {
           }}
         />
       )}
+      {/* «Geräte» — with or without an Einsatz, over whatever is open (components/inventory) */}
+      {overlay === 'inventory' && <Suspense fallback={null}><InventorySheet onClose={() => setOverlay(null)} /></Suspense>}
       {overlay === 'history' && (
         <HistoryPanel onClose={() => setOverlay(null)} onOpen={(id, ro) => { setOverlay(null); void openIncident(id, { readOnly: ro }) }}
           onArchive={canLifecycle ? archiveFromList : undefined}

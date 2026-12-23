@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { appConfig } from '../config/appConfig'
 import type { AttendanceState, MittelEntry, Trupp } from '../types'
 import { closeTimeOf, isIncidentRunning, type IncidentMeta } from './api/incidents'
+import { useLatest } from './useLatest'
 import type { ReportMeta } from './workspace'
 import type { MediaQueueApi } from './useMediaQueue'
 import { abschlussFacts, missingSteps, type AbschlussStep } from './abschluss'
@@ -152,7 +153,7 @@ export function useAbschluss({
   const azMonitoring = running
   /** Resolves TRUE when the Einsatz was actually handed over for closing — the Rapport uses that
    *  to decide whether to forget its scroll position, and a cancelled confirm must not. */
-  const confirmAndComplete = useCallback(async (): Promise<boolean> => {
+  const confirmNow = useCallback(async (): Promise<boolean> => {
     const A = appConfig.copy.abschluss
     const P = appConfig.copy.preflight
     /* ⚠️ Crews still INSIDE are their own, FIRST question (staging walk-through 25.09.2026). They
@@ -386,6 +387,12 @@ export function useAbschluss({
     }).finally(() => markClosing?.(false))
   // requestReportStep is a module-level loader of the caller's — stable, so naming it changes nothing
   }, [abschlussMissing, incidentMeta, reportMeta.endedAt, reportMeta.reportMadeAt, reportBeforeNachtrag, truppsStillOut, showVerlaufRow, media, onCompleteRapport, setMode, setPanel, setOfflineReadyOpen, requestReportStep, standDownTrupps, noteInsideAtClose, noteNotfallAtClose, flushOutboxes, markClosing, patchReportMeta, pendingEl, fileEinsatzleiterAtClose])
+
+  // ⚠️ One identity that always asks about the Einsatz as it stands NOW (23.12.2026): the print's
+  // toast keeps the door of the press for minutes, and that one still knew a paper which a
+  // correction had made old – its sheet did not list «Rapport noch nicht erstellt».
+  const latest = useLatest(confirmNow)
+  const confirmAndComplete = useCallback(() => latest.current(), [latest])
 
   return { abschlussMissing, truppsStillOut, azFrozenAt, azMonitoring, confirmAndComplete }
 }

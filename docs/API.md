@@ -170,6 +170,7 @@ mode parameter to add one to. What it does and does not cover:
 | `GET /api/station-workbook/export` | – | the `.xlsx` bytes (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`), `Content-Disposition: attachment; filename="stationsdaten-<YYYY-MM-DD>.xlsx"`. ⚠️ `openapi.json` types this `200` as JSON with an empty schema – that is FastAPI's default for a bare `Response`, not the contract |
 | `POST /api/station-workbook/preview` | `multipart/form-data`, `file` | `WorkbookPreview` – **writes nothing** |
 | `POST /api/station-workbook/import` | `multipart/form-data`, `file` + optional `digest` | `WorkbookImportResult` |
+| `POST /api/station-workbook/inventory` | `multipart/form-data`, `file` – the station's own inventory Excel, one sheet per vehicle | the lists as read, per vehicle and compartment – **writes nothing** ([`CONFIGURATION.md` §9i](CONFIGURATION.md#9i-geräte--the-inventory-excel-and-the-vehicle-photos)) |
 
 `WorkbookPreview` is the confirmation screen's whole payload: `sheets[]`, `errors[]`,
 `warnings[]`, `emptied[]`, `digest`, `ok`. One `SheetImpact` per sheet carries `sheet`,

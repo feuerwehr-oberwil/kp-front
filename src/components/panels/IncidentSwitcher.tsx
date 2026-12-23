@@ -71,7 +71,7 @@ function CardWarning({ lines: [head, ...rest] }: { lines: string[] }) {
  *  handlers (workspace/WorkspaceTopBar), so a workspace commit renders it only when it shows
  *  something new. */
 export const IncidentSwitcher = memo(function IncidentSwitcher({
-  active, incidents, isEditor, syncStatus, lastSyncedAt, lageFrom = null, user, startedAt, endedAt, onSettings, onSwitch, onHistory, onObjectVisits, onKarte, onDivera, onEditMeta, onArchive, onShare, archiveOpenCount = 0, onHelp, onInstall, onSyncNow, onLogout, onLogin, onPresent, alarms, folded, navKey, sheetOpen = false, syncDetail,
+  active, incidents, isEditor, syncStatus, lastSyncedAt, lageFrom = null, user, startedAt, endedAt, onSettings, onSwitch, onHistory, onObjectVisits, onInventory, onKarte, onDivera, onEditMeta, onArchive, onShare, archiveOpenCount = 0, onHelp, onInstall, onSyncNow, onLogout, onLogin, onPresent, alarms, folded, navKey, sheetOpen = false, syncDetail,
   onBackFromArchive, onReactivate, viewOnly = null,
 }: {
   active: IncidentMeta | null
@@ -94,6 +94,8 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   onHistory?: () => void
   /** Objektbesuche — set only where the station switched the module on and this is no link session */
   onObjectVisits?: () => void
+  /** «Geräte» (App · overlay) — absent for a link session */
+  onInventory?: () => void
   /** «Einsatz verlassen» — to «Karte & Objekte», this Einsatz running on behind it (App ·
    *  enterKarte). Absent for an Einsatz-Link session. */
   onKarte?: () => void
@@ -584,6 +586,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
             onHistory={onHistory}
             onCreate={onDivera}
             onObjectVisits={onObjectVisits && (() => { setOpen(false); onObjectVisits() })}
+            onInventory={onInventory && (() => { setOpen(false); onInventory() })}
             onDevice={onSettings}
             onHelp={onHelp}
             onInstall={onInstall}

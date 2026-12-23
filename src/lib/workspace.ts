@@ -101,13 +101,21 @@ export interface ReportMeta {
    *  left the device — including straight after the confirm that said «Stationsdrucker offline» —
    *  and this stamp alone drives the «Rapport erstellt. Der Einsatz ist noch offen –
    *  abschliessen?» band. So the app offered to close an Einsatz whose rapport did not exist on
-   *  any sheet of paper anywhere. See `printJob` for the state in between. */
+   *  any sheet of paper anywhere. See `printJob` for the state in between.
+   *
+   *  ⚠️ Nor does a paper that is older than the text (23.12.2026): a field edited between the press
+   *  and the answer leaves this unset, as an edit after the paper drops it. */
   reportMadeAt?: string
   /** The station print job this rapport is waiting on: set when it is queued, cleared when the
    *  relay reports a terminal status. «In der Warteschlange» is a state of its own, not a
    *  weaker «gesendet» — so it lives on the blob (visible after a reload and on the next
    *  device) rather than only inside the toast that announced it, which is gone in seconds. */
-  printJob?: { id: string; at: string }
+  printJob?: {
+    id: string
+    at: string
+    /** what the queued paper says (lib/reportUndo · reportKey); absent on a job of an older version */
+    of?: string
+  }
   /** Gerettete: people / animals (counts; absent ≠ 0 — absent means not recorded) */
   gerettete?: { personen?: number; tiere?: number }
   /** «Keine» — nobody and nothing was rescued, said out loud (04.09., Rapport-Review).
