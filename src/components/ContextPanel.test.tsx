@@ -526,7 +526,8 @@ describe('ContextPanel — Gefahrentafel UN-Nr. autofill', () => {
       const props = { subject: 'symbol' as const, onPatch: writes({ onFields }).onPatch, onClose: vi.fn(), onDelete: vi.fn(), protectedKeys: new Set(keys) }
       const { rerender, unmount } = render(<ContextPanel {...props} entity={at(before)} />)
       const field = (value: string) => screen.getByDisplayValue(value)
-      return { onFields, unmount, type: (value: string, to: string) => {
+      const store = () => rerender(<ContextPanel {...props} entity={at(onFields.mock.lastCall![0] as Record<string, string>)} />)
+      return { onFields, unmount, store, type: (value: string, to: string) => {
         const input = field(value)
         input.focus()
         fireEvent.change(input, { target: { value: to } })
@@ -549,11 +550,34 @@ describe('ContextPanel — Gefahrentafel UN-Nr. autofill', () => {
       expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Bis: 'b2', Funktion: 'c' })
     })
 
+    // the bin under the finger must stay the bin of its row: the tap comes after the blur's commit
+    it('a row the other tablet removed does not move another one under a tap', () => {
+      const { onFields, type, store } = panel({ Von: 'a', Alt: 'x', Neu: 'n', Rest: 'r' }, { Von: 'a', Neu: 'n', Rest: 'r' }, ['Von'])
+      const bin = screen.getAllByRole('button', { name: appConfig.copy.contextPanel.removeField })[1] // «Neu»
+      fireEvent.blur(type('a', 'a2'))
+      store()
+      fireEvent.click(bin)
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Rest: 'r' })
+    })
+
     it('the same field: the later write stands', () => {
       const { onFields, type } = panel({ Von: 'a', Bis: 'b', Funktion: 'c' }, { Von: 'other', Bis: 'b', Funktion: 'c' })
       fireEvent.blur(type('a', 'a2'))
       expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Bis: 'b', Funktion: 'c' })
     })
+  })
+
+  // …nor fill it again, when the other tablet emptied that half (its ↶, say) and nobody touched the pair here
+  it('a blur on an untouched UN-Nr. does not fill a Stoff the other tablet emptied', () => {
+    const onFields = vi.fn()
+    const props = { subject: 'symbol' as const, onPatch: writes({ onFields }).onPatch, onClose: vi.fn(), onDelete: vi.fn(), protectedKeys: new Set(['UN-Nr.', 'Stoff']) }
+    const tafelWith = (stoff: string): SymbolView => ({ id: 'g1', symbol: 'FW Gefahr Tafel', fields: { 'UN-Nr.': '1203', Stoff: stoff } })
+    const { rerender } = render(<ContextPanel {...props} entity={tafelWith('BENZIN oder OTTOKRAFTSTOFF')} />)
+    const un = screen.getByDisplayValue('1203')
+    un.focus()
+    rerender(<ContextPanel {...props} entity={tafelWith('')} />)
+    fireEvent.blur(un)
+    expect(onFields).toHaveBeenLastCalledWith({ 'UN-Nr.': '1203', Stoff: '' })
   })
 
   // …and a pair the other tablet emptied does not take the UN-Nr. typed here with it

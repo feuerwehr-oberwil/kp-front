@@ -272,8 +272,10 @@ const signedDeg = (d: number) => { const b = bearing360(d); return b > 180 ? b -
  *  display rounds; the stored bearing is untouched until a ± or a typed value replaces it. */
 const fmtDeg = (v: number) => `${Math.round(v)}°`
 
-type Row = { k: string; v: string }
-const toRows = (fields?: Record<string, string>): Row[] => Object.entries(fields ?? {}).map(([k, v]) => ({ k, v }))
+/** `id` = the name the row was read under. It stays while the name is edited, so a row keeps its
+ *  place on screen when another device removes one above it (a bin about to be tapped, too). */
+type Row = { k: string; v: string; id: string }
+const toRows = (fields?: Record<string, string>): Row[] => Object.entries(fields ?? {}).map(([k, v]) => ({ k, v, id: k }))
 /** …and back, as a commit stores them: blank keys dropped, the last of two rows with one name wins */
 const toFields = (rows: Row[]): Record<string, string> =>
   Object.fromEntries(rows.map(({ k, v }) => [stripUnprintable(k).trim(), stripUnprintable(v)]).filter(([k]) => k))
@@ -375,7 +377,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     // writes it back renamed — a lazy per-symbol migration.
     const byKey = new Map(base.map((r) => [normKey(r.k), r]))
     const presetNorm = new Set([...protectedKeys].map(normKey))
-    const preset = [...protectedKeys].filter(Boolean).map((k) => ({ k, v: byKey.get(normKey(k))?.v ?? '' }))
+    const preset = [...protectedKeys].filter(Boolean).map((k) => ({ k, v: byKey.get(normKey(k))?.v ?? '', id: k }))
     const extra = base.filter((r) => !presetNorm.has(normKey(r.k)))
     return [...preset, ...extra]
   }
@@ -506,8 +508,14 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
 
   /** `mine` = the rows as this person left them, before another device's values came in. */
   const fillFromUN = (rs: Row[], mine: Row[]): Row[] => {
+    const shown = JSON.parse(writtenRef.current) as Record<string, string>
     const un = findVal(rs, UN_KEY).trim()
     const stoff = findVal(rs, STOFF_KEY).trim()
+    // Another device set the pair and this person touched neither half: it stands as it was set (a
+    // half emptied there, by hand or by an undo, is not filled again by a blur here).
+    const pair = (of: Row[]) => JSON.stringify([findVal(of, UN_KEY), findVal(of, STOFF_KEY)])
+    const seen = pair(seedRows(shown))
+    if (pair(mine) === seen && pair(rs) !== seen) return rs
     // «Changed» is measured against the STORED record: whichever of the pair this commit
     // touched pulls the other one along. Fill-only-if-empty left the plate lying twice over
     // (Feldtest 08.09.): a new UN-Nr. kept the previous Stoff standing, a newly picked Stoff
@@ -521,7 +529,6 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     // the panel's OWN copy (`writtenRef`, `mine`), not the stored record: a half another device
     // filled or emptied while this field held the caret was never shown here, and must not take
     // the other half with it. A removed row empties nothing.
-    const shown = JSON.parse(writtenRef.current) as Record<string, string>
     const emptied = (key: string) => mine.some((r) => normKey(r.k) === key) && !findVal(mine, key).trim()
       && !!(Object.entries(shown).find(([k]) => normKey(k) === key)?.[1] ?? '').trim()
     if (emptied(UN_KEY) || emptied(STOFF_KEY)) {
@@ -578,7 +585,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
       return v === undefined ? [] : [{ ...r, v }] // gone = the other device removed the row
     })
     const own = new Set(mine.map(keyOf))
-    return [...kept, ...[...now].filter(([k]) => !from.has(k) && !own.has(k)).map(([k, v]) => ({ k, v }))]
+    return [...kept, ...[...now].filter(([k]) => !from.has(k) && !own.has(k)).map(([k, v]) => ({ k, v, id: k }))]
   }
   // build the detail map from the editable rows and commit it
   const commitRows = (mine: Row[]) => {
@@ -1129,7 +1136,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                 // the caption of the tick column, once, above the first measured gas (ReadingParts)
                 const overHead = !readOnly && i === firstMeasured && <ReadingOverHead />
                 return fixed ? (
-                  <Fragment key={i}>
+                  <Fragment key={r.id}>
                     {overHead}
                     <div className="field">
                       <span className="kv-key-ro" ref={smartHyphens}>{rowLabel(r.k)}</span>
@@ -1137,7 +1144,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                     </div>
                   </Fragment>
                 ) : (
-                  <Fragment key={i}>
+                  <Fragment key={r.id}>
                     {overHead}
                     <div className={`kv-row${dupRow[i] ? ' dup' : ''}`}>
                       <input className="kv-key" value={r.k} placeholder={C.fieldKeyPlaceholder}
