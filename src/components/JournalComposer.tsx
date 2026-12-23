@@ -584,8 +584,10 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     // a finished recording is replaced only on an answer – one the sheet before this one closed
     // over and that is still on its way (RunningTake) counts. An attached memo goes unasked: its
     // file is still on the device
-    const replaces = clip != null || readDraft<RunningTake | null>(takeKey, null) != null
-    const wanted = !replaces || await askReplace()
+    const before = readDraft<RunningTake | null>(takeKey, null)
+    const wanted = !(clip || before) || await askReplace()
+    // …and lands first: if the new one brings nothing, the entry still has it
+    if (wanted && before) await before.ended
     const take = wanted && alive.current ? await mic.start() : null
     if (take) {
       // what the entry already carries – a recording, an attached memo – stays until this one lands

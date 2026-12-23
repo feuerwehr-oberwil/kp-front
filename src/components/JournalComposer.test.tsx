@@ -732,6 +732,18 @@ describe('JournalComposer · the one row under the field', () => {
       expect(clipShown()).toBe(true)
     })
 
+    it('lands before the one that replaces it starts, so a failed replacement costs nothing', async () => {
+      const mic = slowMic()
+      setup(); await tapRecord(); await mic.grant()
+      cleanup(); setup()
+      await tapRecord() // the question: «Neu aufnehmen»
+      await act(async () => {})
+      expect(mic.tracks).toHaveLength(1)
+      await mic.handOver()
+      expect(clipShown()).toBe(true)
+      expect(mic.tracks).toHaveLength(2)
+    })
+
     it('comes to the sheet that is open again before the recorder is done, and stays with its draft', async () => {
       const mic = slowMic()
       setup()

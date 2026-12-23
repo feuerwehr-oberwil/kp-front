@@ -1524,9 +1524,11 @@ export function AtemschutzView({
   const online = useOnline()
   const netOffline = syncStatus === 'synced' && !online
   /* …and a network that leads nowhere turns it into «Server antwortet nicht · 22:09», the Einsatz
-   * card's «Lage vom …» (lib/staleRead): the other devices' Trupps do not arrive then either. */
-  const stale = lageFrom != null && (syncStatus === 'synced' || syncStatus === 'pending')
-  const shownSync = netOffline ? 'offline' : stale ? 'stale' : syncStatus
+   * card's «Lage vom …» (lib/staleRead): the other devices' Trupps do not arrive then either. A save
+   * stuck on the same dead end outranks it: «Nicht synchronisiert». */
+  const pendingLate = useLate(syncStatus === 'pending', PENDING_GRACE_MS)
+  const stale = online && lageFrom != null && (syncStatus === 'synced' || syncStatus === 'pending')
+  const shownSync = netOffline ? 'offline' : stale ? (pendingLate ? 'error' : 'stale') : syncStatus
   const syncShort: Record<'offline' | 'stale' | 'error' | 'storage', string> = {
     offline: cpSync.offlineShort, stale: cpSync.staleShort, error: cpSync.errorShort, storage: cpSync.storageShort,
   }
@@ -1542,7 +1544,6 @@ export function AtemschutzView({
    * way – still true, the Stand of 22:09 is on the server – and turns «✓ 22:10» when it lands;
    * only a save pending past PENDING_GRACE_MS turns into the red «⚠ Nicht synchronisiert · 22:09».
    * The 01.09. safety rule holds: this screen still says whether what it shows is synchronised. */
-  const pendingLate = useLate(syncStatus === 'pending', PENDING_GRACE_MS)
   const quietPending = focusMode && syncStatus === 'pending' && !pendingLate
   const lineStatus = focusMode && syncStatus === 'pending' ? (pendingLate ? 'error' : stale ? 'stale' : 'synced') : shownSync
   const standAt = lineStatus === 'stale' ? lageFrom : lastSyncedAt
