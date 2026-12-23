@@ -9,6 +9,7 @@ import { downloadDirectReportPdf, signedPartOf } from '../lib/reportPdfDirect'
 import { sha256Hex, type ReportSignature } from '../lib/reportSignature'
 import { fetchPrintStatus } from '../lib/printRelay'
 import { getIncidentMeta } from '../lib/incidents'
+import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
 import type { Person, Trupp } from '../types'
 
 // The «Angaben fehlen noch» ask in front of the Rapport-PDF (14.09.): it used to list the open
@@ -23,6 +24,8 @@ vi.mock('../lib/reportPdfDirect', async (orig) => {
   return { ...real, downloadDirectReportPdf: vi.fn(async () => {}), signedPartOf: vi.fn(real.signedPartOf) }
 })
 // no station printer here: the relay answers «not configured», so the head carries the PDF only
+// the live crop is a MapLibre map, which jsdom cannot draw
+vi.mock('./KrokiFramingPanel', () => ({ KrokiFramingPanel: () => null }))
 vi.mock('../lib/printRelay', async (orig) => ({
   ...(await orig<typeof import('../lib/printRelay')>()),
   fetchPrintStatus: vi.fn(async () => null),
@@ -489,6 +492,28 @@ describe('ReportPreflight · opening the Rapport', () => {
     await act(async () => {})
     expect(document.querySelector('[data-step="einsatzleiter"]')?.textContent).toContain('Hofer Simon')
     for (const spy of Object.values(writes)) expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('ReportPreflight · the framing of the printed Lage', () => {
+  it('is kept on a closed Rapport too, whose form writes nothing', async () => {
+    const view = { center: [7.55, 47.51] as [number, number], zoom: 17.5, bearing: 0 }
+    const done: ReportMeta = { summary: 'Brand gelöscht', einsatzleiter: 'Muster Anna', endedAt: '2026-09-14T09:00:00.000Z',
+      kontaktpersonNone: true, rueckmeldungNone: true }
+    let blob: ReportMeta = done
+    const save: SaveReportMeta = (write) => { blob = typeof write === 'function' ? write(blob) : write }
+    vi.mocked(getIncidentMeta).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
+    render(
+      <ReportPreflight
+        incident={{ ...incident, id: 'framing-1' }} reportMeta={{ ...done, krokiPrint: { view } }} events={[]} mapContentCount={1} closed
+        scene={{ entities: [], drawings: [], layers: [], byName: {}, center: view.center, view }}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={save}
+      />,
+    )
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    expect(downloadDirectReportPdf).toHaveBeenCalledTimes(1)
+    expect(blob).toEqual({ ...done, krokiPrint: expect.objectContaining({ view: expect.objectContaining({ zoom: 17.5 }) }), reportMadeAt: expect.any(String) })
   })
 })
 

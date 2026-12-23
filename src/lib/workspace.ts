@@ -137,6 +137,11 @@ export interface ReportMeta {
   linksDone?: Record<string, string>
 }
 
+/** Writes the Rapport blob: the whole next blob, or – for a write that lands later than its press
+ *  (a PDF, a print job's answer) – an updater over the blob as it stands then. Returning the blob
+ *  it was given writes nothing. */
+export type SaveReportMeta = (write: ReportMeta | ((cur: ReportMeta) => ReportMeta)) => void
+
 export interface GruppeZeit {
   id: string
   alarmedAt?: string

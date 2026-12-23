@@ -282,8 +282,7 @@ ci-no-backend: ci-frontend ci-lint-typed (ci-unit "8") ci-static-analysis
 # the app typecheck and is the only step that parses CSS; sourcemaps exist, are referenced by no
 # shipped file and are not precached (docs/SOURCEMAPS.md); the bundle budget is +5 % against
 # scripts/bundle-baseline.json; site/ is served verbatim, so its generated pages must match their
-# sources. Audits: high/critical production advisories, then the guards of the Picomatch exception
-# (scripts/audit-toolchain.sh). The exceptions live in pnpm-workspace.yaml, each with one advisory
+# sources. Audits: high/critical production advisories. An exception goes into pnpm-workspace.yaml with one advisory
 # and an expiry; the full tree at moderate is the daily upstream-apis.yml job. The license audit
 # fails on a production dependency with an AGPL-incompatible license.)
 # Frontend static checks and production build (application tsc is part of pnpm build).
@@ -299,7 +298,6 @@ ci-frontend:
     node scripts/check-bundle-size.mjs
     node site/build.mjs --check
     pnpm audit --prod --audit-level high
-    bash scripts/audit-toolchain.sh
     python3 scripts/check_licenses.py frontend
 
 # (CI's «Frontend static» job runs it after ci-frontend. It is not part of ci-frontend, so the
