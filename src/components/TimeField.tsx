@@ -125,7 +125,7 @@ export function TimeField({ value, valueDay, onCommit, disabled, ariaLabel, nowL
         <WheelPopover
           anchor={btnRef.current.getBoundingClientRect()}
           initial={initial}
-          onClose={() => setOpen(false)}
+          onClose={() => setOpen(false)} returnFocus={btnRef}
           onCommit={(v: WheelValue) => {
             setOpen(false)
             onCommit(`${pad2(v.h)}:${pad2(v.mi)}`,
@@ -255,7 +255,7 @@ export function DateTimeField({ value, onCommit, disabled, ariaLabel, className,
           anchor={btnRef.current.getBoundingClientRect()}
           initial={at}
           days={offered(at)} dayAlways
-          onClose={() => setOpen(false)}
+          onClose={() => setOpen(false)} returnFocus={btnRef}
           // the clock changes (records-rapport F6): an unchanged «OK» on the second 02:15 keeps
           // it, and a time the spring change skips is refused with a note instead of moving on
           note={(v: WheelValue) => wallInstant(v) ? null : { text: appConfig.copy.wheel.skippedTime, blocks: true }}
