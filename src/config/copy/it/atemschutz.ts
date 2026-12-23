@@ -236,6 +236,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     alarmBlockedWord: 'Attiva audio',
     watchWord: 'Suona qui',
     watchDeniedWord: 'Non consentito',
+    watchClockWord: 'Solo orologio',
     watchHead: 'Allarme su questo dispositivo',
     watchHere: 'Suona qui, anche bloccato',
     watchOpenApp: 'Solo suono nell’app aperta',

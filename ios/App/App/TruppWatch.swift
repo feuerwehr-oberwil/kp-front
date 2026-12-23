@@ -26,7 +26,12 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
         Task {
             var alarm = "old", status = "old"
             if #available(iOS 26.1, *) {
-                alarm = (try? await AlarmManager.shared.requestAuthorization()) == .authorized ? "ok" : "denied"
+                do { alarm = try await AlarmManager.shared.requestAuthorization() == .authorized ? "ok" : "denied" }
+                catch {
+                    // iOS could not ask: no refusal, so the settings page is no help
+                    NSLog("KP alarm permission: %@", String(describing: error))
+                    alarm = "failed"
+                }
             }
             if #available(iOS 16.2, *) { status = ActivityAuthorizationInfo().areActivitiesEnabled ? "ok" : "denied" }
             call.resolve(["alarm": alarm, "status": status])

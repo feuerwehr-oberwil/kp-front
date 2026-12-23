@@ -150,7 +150,7 @@ above, no native libraries, not signed with the debug key.
   app signing key and replaces a lost upload key on request.
 - **Signatures.** Google Play signs again with its own key. An APK from this build, a build from
   Google Play and a debug build therefore do not install over each other: uninstall first.
-- **R8** is off. @@R8@@
+- **R8** is off.
 
 ## Push
 

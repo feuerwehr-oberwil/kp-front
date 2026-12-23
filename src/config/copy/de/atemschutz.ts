@@ -574,6 +574,7 @@ export const atemschutzCopy = {
     // the phone apps' bell: which device rings when a Trupp is überfällig (lib/native/useTruppWatch)
     watchWord: 'Klingelt hier',
     watchDeniedWord: 'Nicht erlaubt',
+    watchClockWord: 'Nur Uhr',
     watchHead: 'Alarm auf diesem Gerät',
     watchHere: 'Klingelt hier, auch gesperrt',
     watchOpenApp: 'Nur Ton in der offenen App',

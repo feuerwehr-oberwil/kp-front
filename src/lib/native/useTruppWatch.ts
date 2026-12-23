@@ -9,7 +9,7 @@ import { fillTemplate } from '../format'
 import { serverClockOffsetMs } from '../serverClock'
 import { useSteadyFns } from '../useSteadyFns'
 import { toast } from '../ui'
-import { has, PhoneSettings, refusal, TruppWatch, type TruppWatchPlugin } from './features'
+import { has, PhoneSettings, refusal, TruppWatch, type Refusal, type TruppWatchPlugin } from './features'
 import type { Trupp } from '../../types'
 
 type Picture = Parameters<TruppWatchPlugin['set']>[0]
@@ -39,6 +39,8 @@ export function truppPicture(trupps: readonly Trupp[], o: { incident: string; st
   }
 }
 
+const limitOf = (alarm: 'ok' | Refusal) => alarm === 'ok' ? null : alarm === 'denied' ? 'denied' : 'clock'
+
 let ending: ReturnType<typeof setTimeout> | undefined
 const send = (picture: Picture) => { clearTimeout(ending); void TruppWatch.set(picture).catch(() => undefined) }
 /** A moment later: a workspace that mounts again at once (a merge from the server) keeps its alarms. */
@@ -54,8 +56,9 @@ export function useTruppWatch({ incidentId, incident, startedAt, trupps, active,
   const offered = has('TruppWatch')
   const [chosen, setChosen] = useState(readKey)
   const on = offered && chosen === incidentId
-  /** the permission was taken away in the phone's settings since */
-  const [denied, setDenied] = useState(false)
+  /** why this phone cannot ring although it is chosen: refused (now or later in the settings), or an
+   *  older system that has the clock only */
+  const [limit, setLimit] = useState<'denied' | 'clock' | null>(null)
 
   const turn = useCallback(async (next: boolean) => {
     const say = appConfig.copy.atemschutz
@@ -70,7 +73,7 @@ export function useTruppWatch({ incidentId, incident, startedAt, trupps, active,
         toast(got.status === 'ok' ? say.watchClockOnly : say.watchDenied, { icon: 'bell-off', tone: 'fail' })
         if (got.status !== 'ok') return
       }
-      setDenied(false)
+      setLimit(limitOf(got.alarm))
     }
     try { if (next) localStorage.setItem(KEY, incidentId); else localStorage.removeItem(KEY) } catch { /* this session only */ }
     setChosen(next ? incidentId : null)
@@ -79,7 +82,7 @@ export function useTruppWatch({ incidentId, incident, startedAt, trupps, active,
   // the phone's settings can change while the app sleeps: the bell says what is true
   useEffect(() => {
     if (!on) return
-    const look = () => { if (!document.hidden) void TruppWatch.allow().then(({ alarm }) => setDenied(alarm === 'denied'), () => undefined) }
+    const look = () => { if (!document.hidden) void TruppWatch.allow().then(({ alarm }) => setLimit(limitOf(alarm)), () => undefined) }
     look()
     document.addEventListener('visibilitychange', look)
     return () => document.removeEventListener('visibilitychange', look)
@@ -93,7 +96,7 @@ export function useTruppWatch({ incidentId, incident, startedAt, trupps, active,
   useEffect(() => { if (offered) send(JSON.parse(picture) as Picture) }, [offered, picture])
   useEffect(() => offered ? end : undefined, [offered])
 
-  return useMemo(() => offered ? { on, denied: on && denied, turn } : undefined, [offered, on, denied, turn])
+  return useMemo(() => offered ? { on, limit: on ? limit : null, turn } : undefined, [offered, on, limit, turn])
 }
 export type TruppWatchSwitch = NonNullable<ReturnType<typeof useTruppWatch>>
 

@@ -35,7 +35,23 @@ function twins(files: Record<string, string>): Plugin {
 }
 
 export function nativeApp(platform: 'ios' | 'android'): Plugin[] {
-  return [twins(platform === 'ios' ? IOS_TWINS : ANDROID_TWINS), start(), policy(platform)]
+  return [twins(platform === 'ios' ? IOS_TWINS : ANDROID_TWINS), start(), policy(platform), ...(platform === 'ios' ? [mapWorker()] : [])]
+}
+
+/** ⚠️ MapLibre's package says its files have no side effects, so the bundler drops the worker that
+ *  src/native/mapWorker.ts imports: symbols still show, every line, area and street name is gone.
+ *  A worker file without MapLibre in it stops the build. */
+function mapWorker(): Plugin {
+  return {
+    name: 'kp-app-map-worker',
+    apply: 'build',
+    config: () => ({ worker: { rolldownOptions: { treeshake: { moduleSideEffects: true } } } }),
+    generateBundle(_, bundle) {
+      const worker = Object.values(bundle).find((file) => /\bmapWorker-[^/]*\.js$/.test(file.fileName))
+      const size = worker && (worker.type === 'asset' ? worker.source.length : worker.code.length)
+      if (!size || size < 100_000) this.error(`the app's map worker holds no MapLibre (${size ?? 'no'} bytes)`)
+    },
+  }
 }
 
 function start(): Plugin {
@@ -50,8 +66,9 @@ function start(): Plugin {
 }
 
 /** The backend's policy (backend/app/csp.py) as a meta tag; `frame-ancestors` has no effect there.
- *  On Android the station's API shares the page's address, so «self» would let its answers run as
- *  scripts beside the phone's parts: only the app's own folder may. Station.kt puts the address in. */
+ *  The station's API shares the page's address, so «self» would let its answers run as scripts beside
+ *  the phone's parts. On Android only the app's own folder may (Station.kt puts the address in); on iOS
+ *  the proxy hands every answer over as inert text (KpProxy.swift). */
 function policy(platform: 'ios' | 'android'): Plugin {
   const station = 'https://station.invalid'
   const [scripts, workers] = platform === 'ios' ? ["'self'", "'self'"] : [`${station}/assets/`, `${station}/assets/ ${station}/sw.js`]

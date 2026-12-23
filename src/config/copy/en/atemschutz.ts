@@ -248,6 +248,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     alarmBlockedWord: 'Enable sound',
     watchWord: 'Rings here',
     watchDeniedWord: 'Not allowed',
+    watchClockWord: 'Clock only',
     watchHead: 'Alarm on this device',
     watchHere: 'Rings here, also locked',
     watchOpenApp: 'Sound in the open app only',

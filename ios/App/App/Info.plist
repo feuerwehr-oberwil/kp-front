@@ -27,7 +27,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Mit dem Mikrofon nimmst du Sprachnotizen auf und diktierst Einträge für den Verlauf.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Dein Standort erscheint auf der Karte. Ein Foto bekommt den Ort und die Richtung der Aufnahme.</string>
+	<string>Dein Standort erscheint auf der Karte, und ein Foto bekommt Ort und Richtung der Aufnahme. Mit «Standort teilen» sieht die Einsatzleitung, wo du bist.</string>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Der Alarm klingelt, wenn der Kontakt zu einem Trupp überfällig ist – auch wenn das iPhone stumm ist.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
