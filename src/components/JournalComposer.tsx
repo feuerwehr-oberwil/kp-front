@@ -586,8 +586,9 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     // file is still on the device
     const before = readDraft<RunningTake | null>(takeKey, null)
     const wanted = !(clip || before) || await askReplace()
-    // …and lands first: if the new one brings nothing, the entry still has it
-    if (wanted && before) await before.ended
+    // …and lands first: if the new one brings nothing, the entry still has it. «Erfassen» waits
+    // meanwhile, or the microphone would start under a sheet that is being filed
+    if (wanted && before) { setEnding(true); await before.ended; setEnding(false) }
     const take = wanted && alive.current ? await mic.start() : null
     if (take) {
       // what the entry already carries – a recording, an attached memo – stays until this one lands

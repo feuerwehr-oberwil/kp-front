@@ -735,11 +735,14 @@ describe('JournalComposer · the one row under the field', () => {
     it('lands before the one that replaces it starts, so a failed replacement costs nothing', async () => {
       const mic = slowMic()
       setup(); await tapRecord(); await mic.grant()
-      cleanup(); setup()
+      cleanup(); const { onSubmit } = setup()
+      type('Rauch im Treppenhaus')
       await tapRecord() // the question: «Neu aufnehmen»
       await act(async () => {})
       expect(mic.tracks).toHaveLength(1)
+      send() // …and «Erfassen» waits too: the microphone never starts under a sheet being filed
       await mic.handOver()
+      expect(onSubmit).not.toHaveBeenCalled()
       expect(clipShown()).toBe(true)
       expect(mic.tracks).toHaveLength(2)
     })

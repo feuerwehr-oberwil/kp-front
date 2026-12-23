@@ -418,13 +418,18 @@ describe('the handed-over board on a phone (focus mode)', () => {
         lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()],
         syncStatus: 'pending', lastSyncedAt: Date.parse('2026-09-09T18:05:00'), lageFrom: Date.parse('2026-09-09T18:12:00'),
       })
-      render(<AtemschutzView {...props} />)
+      const { rerender } = render(<AtemschutzView {...props} />)
       const line = () => document.querySelector('.az-syncline')!.textContent
       expect(line()).toBe(`${cp.staleShort} · 18:12`)
       act(() => { vi.advanceTimersByTime(10_000) })
       expect(line()).toBe(`${cp.errorShort} · 18:05`)
+      // …and with the link gone too, nothing waiting to be sent
+      rerender(<AtemschutzView {...props} syncStatus="synced" />)
+      expect(line()).toBe(`${cp.staleShort} · 18:12`)
       vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
       act(() => { window.dispatchEvent(new Event('offline')) })
+      expect(line()).toBe(`${cp.offlineShort} · 18:05`)
+      rerender(<AtemschutzView {...props} />) // a new edit does not bring it back
       expect(line()).not.toContain(cp.staleShort)
     } finally { vi.useRealTimers(); vi.restoreAllMocks(); window.dispatchEvent(new Event('online')) }
   })
