@@ -17,7 +17,7 @@
     <!-- Safari follows that key since iOS 27.3: the visual viewport then keeps its height, and without
          the VirtualKeyboard API nothing says how tall the keyboard is – it covered every sheet with a
          text field. So a browser without that API gets its default back (resizes-visual). -->
-    <script>
+    <script id="keyboard-viewport">
       if (!navigator.virtualKeyboard) {
         var v = document.querySelector('meta[name=viewport]')
         v.setAttribute('content', v.getAttribute('content').replace(', interactive-widget=overlays-content', ''))
