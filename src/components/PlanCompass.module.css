@@ -46,5 +46,5 @@
 }
 /* …held sideways the sheet of a replay ends at the notch itself (15-mobile · --replay-w) */
 @media (--phone-landscape) {
-  .chip { right: 10px; }
+  :global(:root:has([data-replay-bar])) .chip { right: 10px; }
 }

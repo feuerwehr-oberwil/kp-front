@@ -789,8 +789,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
    *  and at the top at least for the stair mark, which straddles the edge of the top storey */
   const lowStack = stack && (beside || besideReplay)
   const foldedRoom = (strips: number) => (lowStack ? Math.min(strips, 2) * FOLDED_H : 0)
+  const foldedBelow = allFloorsTTB.length - 1 - allFloorsTTB.indexOf(floorsTTB[N - 1])
   const topRes = headRes + Math.max(foldedRoom(allFloorsTTB.indexOf(floorsTTB[0])), lowStack ? 12 : 0)
-  const botRes = beside || besideReplay ? foldedRoom(allFloorsTTB.length - 1 - allFloorsTTB.indexOf(floorsTTB[N - 1])) : stack ? STACK_CHIP_ROW : bottomInset(isPhone)
+  // (+ 8: a strip's touch area is 44px, 8px more than the strip on each side – the canvas ends here)
+  const botRes = beside || besideReplay ? foldedRoom(foldedBelow) + (lowStack && foldedBelow > 0 ? 8 : 0) : stack ? STACK_CHIP_ROW : bottomInset(isPhone)
   const vShift = (topRes - botRes) / 2
   // ⚠️ A sheet drawn from tiles zooms by its PAPER size (lib/planTiles · paperMaxScale): the fit it
   // is measured against is computed further down, so the ceiling lives in state and the view hook

@@ -3011,7 +3011,7 @@ describe('the bottom row in the Wiedergabe', () => {
     }
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
-    expect(seen).toEqual({ plan: '250px', stack: '238px', folded: '210px', tafel: '184px' })
+    expect(seen).toEqual({ plan: '250px', stack: '238px', folded: '202px', tafel: '184px' })
   })
 
   it('keeps the way from the picker back to the stack', () => {
