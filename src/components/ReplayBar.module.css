@@ -212,12 +212,14 @@
   .replay { right: auto; width: var(--replay-w); overflow: hidden auto; overscroll-behavior: contain;
     max-height: calc(100dvh - var(--bar-foot) - var(--float-gap) - var(--float-floor)); }
   .replay > * { flex: none; }
-  .replay-banner { position: sticky; top: 0; z-index: 3; row-gap: 0; padding: 6px 8px 2px 12px; }
-  .replay-controls { padding: 4px 8px 2px; row-gap: 2px; }
-  .replay-scrub { gap: 0; padding-top: 22px; }
+  .replay-banner { position: sticky; top: 0; z-index: 3; row-gap: 0; padding: 4px 8px 4px 12px; }
+  /* 2px lower, so that the banner's edge clips nothing off its 44px for a finger */
+  .replay-exit { margin-top: 2px; margin-bottom: -2px; }
+  .replay-controls { padding: 4px 8px 0; row-gap: 2px; }
+  .replay-scrub { gap: 0; padding-top: 24px; }
   .replay-lane { height: 16px; margin-top: 0; }
   /* no entry stands inside a break, so its length is written into the lane's own row */
-  .replay-lane + .replay-breaks { margin-top: -14px; }
+  .replay-lane + .replay-breaks { margin-top: -16px; }
   .replay-caption { height: calc(var(--tap) + 4px); padding: 2px 8px 2px 12px; }
   /* …lower still (375px): the banner is its one line */
   @media (max-height: 380px) { .replay-sub { display: none; } }
