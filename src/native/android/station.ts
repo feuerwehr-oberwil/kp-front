@@ -24,4 +24,6 @@ export const leaveStation: typeof Shared.leaveStation = async () => {
   await navigator.serviceWorker.getRegistration().then((worker) => worker?.unregister()).catch(() => undefined)
   await plugin.leave()
 }
+/** Nothing to do here: Station.kt deletes the browsing data before the app starts without a station. */
+export const dropPageData: typeof Shared.dropPageData = async () => undefined
 export { DEMO_STATION, stationAddress } from '../station'
