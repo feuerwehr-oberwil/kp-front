@@ -529,10 +529,12 @@ export function signPlaceDate(iso: string): string {
   return [signPlace(), formatDateTime(iso).split(' ')[0]].filter(Boolean).join(', ')
 }
 
-/** The Alarmmeldung as the paper prints it, cut where the server cuts it too (backend
- *  report/schema.py · _ALARM_MAX). By character, so that an emoji is never cut in half. */
+/** The Alarmmeldung as the paper prints it: no empty line, one blank between two words – else a
+ *  run of blanks takes the room of the words after it. Cut where the server cuts it too (backend
+ *  report/schema.py · _ALARM_MAX), by character, so that an emoji is never cut in half. */
 const printedAlarm = (alarmText: string | undefined): string | undefined => {
-  const chars = [...parseAlarmText(alarmText).message]
+  const written = parseAlarmText(alarmText).message.split('\n').map((line) => line.trim().replace(/\s+/g, ' '))
+  const chars = [...written.filter(Boolean).join('\n')]
   return (chars.length > 2000 ? `${chars.slice(0, 1999).join('').trimEnd()}…` : chars.join('')) || undefined
 }
 

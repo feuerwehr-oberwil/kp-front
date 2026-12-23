@@ -132,6 +132,7 @@ describe('reportSignature · signedPartOf (the PDF payload\'s signed part)', () 
     expect(long.alarmText).toHaveLength(550_000)
     expect(sent('a'.repeat(2000)).alarmMessage).toBe('a'.repeat(2000))
     expect(sent(`${'a'.repeat(1998)}🚒🚒🚒`).alarmMessage).toBe(`${'a'.repeat(1998)}🚒…`)
+    expect(sent(`Rauch im 2. OG.${' '.repeat(2000)}Person vermisst.\n\n  Lift steht.`).alarmMessage).toBe('Rauch im 2. OG. Person vermisst.\nLift steht.')
   })
 
   it('the printed payload carries the signatures it was given', () => {
