@@ -129,6 +129,18 @@
       ]
     },
     {
+      "id": "attendance-hours",
+      "title": "Attendance hours test values",
+      "owner": "kp-front",
+      "question": "Could the same presence count as different hours in the two reports?",
+      "files": [
+        {
+          "path": "docs/attendance-hours-cases.json",
+          "sha256": "d0ef74d187bbd9d2bc7e5a96cb586141536af48a190d363252f26cddd94e06c0"
+        }
+      ]
+    },
+    {
       "id": "snail",
       "title": "Loading snail",
       "owner": "kp-front",
@@ -153,7 +165,7 @@
         },
         {
           "path": "site/build.mjs",
-          "sha256": "22105812e5da9ed3bb3f7b794801c822e798efe718ab561471c40f04139aed49"
+          "sha256": "ebe19cf2c04e3b6337a4716dc17f52c0fb43fb8771e412cdf77ba2152e791349"
         },
         {
           "path": "site/theme.js",
@@ -185,7 +197,7 @@
         },
         {
           "path": "shared/README.md",
-          "sha256": "8424ecde64c1156a79bbb658b98ffc663ddb73abfac60b37cc49a8e98f3313fb"
+          "sha256": "67423a5d33bec3ecfcc95a6b055224b81882252d1a9ed7514ea6180fb0853a1c"
         },
         {
           "path": "backend/tests/test_shared_files.py",

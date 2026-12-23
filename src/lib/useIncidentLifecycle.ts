@@ -20,7 +20,8 @@ import type { ClosedReceipt } from '../components/ClosedReceiptMeldung'
 import { closedMetaFor, closedNoticeAt, onIncidentClosed, onIncidentReopened, reopenedMetaFor, reportIncidentClosed, reportIncidentReopened, type IncidentClosedSignal, type IncidentReopenedSignal } from './incidentClosed'
 import { serverNow, serverNowIso } from './serverClock'
 import { ApiError, isUnverifiable } from './api'
-import { getIncidentMeta, isIncidentRunning, patchIncident, reactivateIncident, type IncidentMeta, type Workspace, type WorkspaceSync } from './incidents'
+import { getIncidentMeta, isIncidentRunning, patchIncident, reactivateIncident, type IncidentMeta, type WorkspaceSync } from './incidents'
+import type { OpenEinsatzControl } from './openEinsatz'
 import { getWorkspace } from './api/workspace'
 import { sanitizeWorkspace } from './workspace'
 import { truppStillDeployed } from './atemschutz'
@@ -69,15 +70,11 @@ type SetIncidents = Dispatch<SetStateAction<IncidentMeta[] | null>>
  * What this device knows about the open Einsatz's lifecycle. Called by App before
  * `selectIncident`, which calls `markOpened` on every open.
  */
-export function useIncidentLifecycle({ activeMeta, incidents, setActiveMeta, setIncidents, setForceReadOnly, archiveReturnRef }: {
+export function useIncidentLifecycle({ activeMeta, incidents, setIncidents, closedElsewhere, reopened }: {
   activeMeta: IncidentMeta | null
   incidents: IncidentMeta[] | null
-  setActiveMeta: (meta: IncidentMeta) => void
   setIncidents: SetIncidents
-  setForceReadOnly: (on: boolean) => void
-  /** where «Zurück» from a read-only view lands (App) — a close elsewhere sends it to the list instead */
-  archiveReturnRef: MutableRefObject<string | null>
-}) {
+} & Pick<OpenEinsatzControl, 'closedElsewhere' | 'reopened'>) {
   /** the open Einsatz's meta, for the close signal (below) — it arrives from outside React */
   const activeMetaRef = useRef<IncidentMeta | null>(null)
   /** the Einsatz THIS device is closing right now (completeRapport): its own poll hears the close
@@ -113,18 +110,17 @@ export function useIncidentLifecycle({ activeMeta, incidents, setActiveMeta, set
       // re-read after the await: a switch, a local close or an earlier signal may have settled it
       const meta = closedMetaFor(activeMetaRef.current, sig, fresh, closingLocallyRef.current)
       if (!meta) return
-      archiveReturnRef.current = null
       setLifecycleElsewhere({ id: meta.id, event: 'closed', at: closedNoticeAt(meta.last_closed_at ?? meta.closed_at, runningSinceRef.current, serverNow()) })
-      setActiveMeta(meta)
+      closedElsewhere(meta)
       setIncidents((list) => (list ?? []).map((i) => (i.id === meta.id ? meta : i)))
     }
     return onIncidentClosed((sig) => { void handle(sig) })
-  }, [archiveReturnRef, setActiveMeta, setIncidents])
+  }, [closedElsewhere, setIncidents])
 
   // …and the way back: «Wieder öffnen» on ANOTHER device (same channels, lib/incidentClosed ·
   // reopenedMetaFor). EVERY device showing this Einsatz closed follows it — the one a close signal
   // switched, the one that closed it itself, one opened closed out of «Alle Einsätze» (N1): the
-  // meta flips back in place, forceReadOnly goes, and the workspace is live again; what was parked
+  // meta flips back in place, its read-only view goes, and the workspace is live again; what was parked
   // while it was closed is sent (IncidentWorkspace · requeue), and its row says so.
   useEffect(() => {
     const handle = async (sig: IncidentReopenedSignal) => {
@@ -135,17 +131,16 @@ export function useIncidentLifecycle({ activeMeta, incidents, setActiveMeta, set
       if (!meta) return
       // …and a view opened read-only (out of «Alle Einsätze», or re-shown closed after this
       // device's own close) is live now too: a reopen is the current state, not a choice to undo
-      setForceReadOnly(false)
+      reopened(meta)
       runningSinceRef.current = serverNow()
       setLifecycleElsewhere({ id: meta.id, event: 'reopened', at: serverNow() })
-      setActiveMeta(meta)
       setIncidents((list) => {
         const arr = list ?? []
         return arr.some((i) => i.id === meta.id) ? arr.map((i) => (i.id === meta.id ? meta : i)) : [meta, ...arr]
       })
     }
     return onIncidentReopened((sig) => { void handle(sig) })
-  }, [setForceReadOnly, setActiveMeta, setIncidents])
+  }, [reopened, setIncidents])
 
   // The open Einsatz is missing from the open list (the 30 s watch): it may have been closed
   // elsewhere. Only a SUSPICION — the list is bounded, and an offline answer is a cache — so the
@@ -170,8 +165,8 @@ export function useIncidentLifecycle({ activeMeta, incidents, setActiveMeta, set
  * markers `useIncidentLifecycle` returned.
  */
 export function useCloseReopen({
-  closingLocallyRef, reopeningLocallyRef, activeId, activeMeta, incidents, syncRef, archiveReturnRef, refreshList,
-  selectIncident, markOpened, setIncidents, setClosedMedia, setClosedReceipt, setActiveId, setActiveMeta, setWorkspace, setForceReadOnly,
+  closingLocallyRef, reopeningLocallyRef, activeMeta, openRef, incidents, syncRef, refreshList,
+  selectIncident, markOpened, reopened, leaveEinsatz, setIncidents, setClosedMedia, setClosedReceipt,
   abschlussHereRef, showEinsatz, isSessionCurrent,
 }: {
   isSessionCurrent: () => boolean
@@ -182,24 +177,20 @@ export function useCloseReopen({
   showEinsatz: () => void
   closingLocallyRef: MutableRefObject<string | null>
   reopeningLocallyRef: MutableRefObject<string | null>
-  activeId: string | null
   activeMeta: IncidentMeta | null
   incidents: IncidentMeta[] | null
   syncRef: MutableRefObject<WorkspaceSync | null>
-  archiveReturnRef: MutableRefObject<string | null>
   refreshList: () => Promise<IncidentMeta[]>
   selectIncident: (id: string, opts?: { readOnly?: boolean; meta?: IncidentMeta }) => Promise<void>
   /** `useIncidentLifecycle`'s: the Einsatz on screen runs from now (the in-place reopen) */
   markOpened: () => void
+  /** App's: the open Einsatz goes off this screen, engine and all; `landedAt` keeps a cold start at home */
+  leaveEinsatz: (landedAt?: number) => void
   setIncidents: SetIncidents
   setClosedMedia: Dispatch<SetStateAction<ClosedMediaPending[]>>
   /** the receipt of THIS device's close on the launcher (components/ClosedReceiptMeldung) */
   setClosedReceipt: (receipt: ClosedReceipt | null) => void
-  setActiveId: (id: string | null) => void
-  setActiveMeta: (meta: IncidentMeta | null) => void
-  setWorkspace: (ws: Workspace | null) => void
-  setForceReadOnly: (on: boolean) => void
-}) {
+} & Pick<OpenEinsatzControl, 'openRef' | 'reopened'>) {
   /** THE reopen, after its question was answered — by the confirm of `reactivateById` below.
    *  ⚠️ The Einsatz ON SCREEN (read-only) goes live IN PLACE (sweep #6, 27.10.2026, owner: «the
    *  card loaded very slowly»). It used to be PATCH → list → `selectIncident` (flush, the full
@@ -209,10 +200,8 @@ export function useCloseReopen({
    *  is the one a reopen ELSEWHERE already makes (`useIncidentLifecycle` · onIncidentReopened).
    *  Another Einsatz (from «Alle Einsätze») still opens — with the PATCH's meta, the list
    *  refreshed beside it rather than before it. */
-  // ⚠️ a ref, not the render's `activeId`: the reopen runs after its confirm was answered, and
+  // ⚠️ `openRef`, not the render's Einsatz: the reopen runs after its confirm was answered, and
   // the screen may have moved on meanwhile
-  const activeIdRef = useRef(activeId)
-  useEffect(() => { activeIdRef.current = activeId }, [activeId])
   const reopenNow = useCallback(async (id: string): Promise<ReactivateResult> => {
     // this device's own reopen: its poll hears «open» before the remount below, and that is not
     // «auf einem anderen Gerät wieder geöffnet»
@@ -238,11 +227,9 @@ export function useCloseReopen({
       // the list catches up on its own; it must not stand in front of the Einsatz
       if (!isSessionCurrent()) return 'cancelled'
       void refreshList().catch(() => {})
-      if (id === activeIdRef.current) {
-        archiveReturnRef.current = null
+      if (id === openRef.current?.meta.id) {
         markOpened()
-        setForceReadOnly(false)
-        setActiveMeta(fresh)
+        reopened(fresh)
         setIncidents((list) => {
           const arr = list ?? []
           return arr.some((i) => i.id === id) ? arr.map((i) => (i.id === id ? fresh : i)) : [fresh, ...arr]
@@ -260,7 +247,7 @@ export function useCloseReopen({
     } finally {
       if (reopeningLocallyRef.current === id) reopeningLocallyRef.current = null
     }
-  }, [reopeningLocallyRef, refreshList, archiveReturnRef, markOpened, setForceReadOnly, setActiveMeta, setIncidents, selectIncident, isSessionCurrent])
+  }, [reopeningLocallyRef, refreshList, openRef, markOpened, reopened, setIncidents, selectIncident, isSessionCurrent])
 
   // THE close, and the only one. Both doors on the ACTIVE Einsatz (the Rapport's button/band and
   // the Einsatz-Menü row) run their counting confirm in IncidentWorkspace and land here; «Alle
@@ -298,9 +285,7 @@ export function useCloseReopen({
       }
       await refreshList()
       // The operator can open the next Einsatz while the close or list refresh is in flight.
-      if (isSessionCurrent() && id === activeIdRef.current && syncRef.current?.incidentId === id) {
-        syncRef.current.dispose()
-        syncRef.current = null
+      if (isSessionCurrent() && id === openRef.current?.meta.id && syncRef.current?.incidentId === id) {
         /* ⚠️ Land on the LAUNCHER, never inside another Einsatz. Until 25.09.2026 this opened the
            first OTHER open Einsatz in the list — silently, so the phone that had just closed an
            Übung stood inside somebody else's live Einsatz with its GPS banner, and the next tap
@@ -310,9 +295,7 @@ export function useCloseReopen({
            forgotten on this device and `landedAt` keeps a cold start at home too (lib/
            incidentAlerts · pickBootIncident). It stays one tap away: «Alle Einsätze», where
            «Wieder öffnen» lives. */
-        savePrefs({ ...loadPrefs(), incidentId: undefined, landedAt: Date.now() })
-        archiveReturnRef.current = null
-        setActiveId(null); setActiveMeta(null); setWorkspace(null); setForceReadOnly(false)
+        leaveEinsatz(Date.now())
       }
       return true
     } catch (e) {
@@ -326,7 +309,7 @@ export function useCloseReopen({
     } finally {
       if (closingLocallyRef.current === id) closingLocallyRef.current = null
     }
-  }, [closingLocallyRef, syncRef, refreshList, incidents, activeMeta, isSessionCurrent, setClosedMedia, setClosedReceipt, archiveReturnRef, setActiveId, setActiveMeta, setWorkspace, setForceReadOnly])
+  }, [closingLocallyRef, syncRef, openRef, refreshList, incidents, activeMeta, isSessionCurrent, setClosedMedia, setClosedReceipt, leaveEinsatz])
 
   // Close ANY incident from the «Alle Einsätze» list (per-incident, not just the active one).
   // ⚠️ It ends the same way the Rapport does — through `completeRapport` — so an Einsatz put away
@@ -347,11 +330,11 @@ export function useCloseReopen({
     // Demo: don't let a visitor close the one shared running incident (it would archive for
     // everyone until the nightly reset). Editing it stays open; only closing/creating is blocked.
     if (isDemoMode()) { toast(appConfig.copy.demo.actionBlocked, { icon: 'info' }); return }
-    const here = id === activeId ? abschlussHereRef.current : null
+    const here = id === activeMeta?.id ? abschlussHereRef.current : null
     if (here) { showEinsatz(); await here(); return }
     if (!await confirmListClose(incident, isSessionCurrent)) return
     await completeRapport(id)
-  }, [completeRapport, activeId, abschlussHereRef, showEinsatz, isSessionCurrent])
+  }, [completeRapport, activeMeta, abschlussHereRef, showEinsatz, isSessionCurrent])
 
   // «Wieder öffnen» — the mirror of abschliessen (the ArchivedBanner action), and as deliberate:
   // the confirm also teaches the consequences (Nachträge, «geändert nach Abschluss»). On confirm

@@ -14,6 +14,7 @@ they are shared **by copy**. There is no package and no third repository:
 | `roster-snapshot` | one station's roster file could be valid for one product and refused by the other |
 | `station-index` | one station's `index.json` could resolve to different files in the two products |
 | `alarm-intake` | one dispatch webhook could be accepted by one app and refused by the other |
+| `attendance-hours` | the same presence could count as different hours in the two reports |
 | `snail` | the two apps would show a different loading mascot |
 | `landing-runtime` | the two sister landing pages would look, build or switch theme differently |
 | `release-notes` | a release's published notes could be cut differently from its CHANGELOG |

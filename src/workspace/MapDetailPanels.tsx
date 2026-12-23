@@ -38,6 +38,7 @@ import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { useLiveDrawing, useLiveEntity } from '../lib/liveGeometry'
 import type { Entity, LngLat, TimelineEvent, Trupp, Drawing, NoteSize, Person, LineEndpoint, LineAttachment, LayerDef, LayerId, CaptionMode, MapTool } from '../types'
 import type { WorkspaceMode } from './types'
+import { truppOut } from '../lib/truppPhase'
 
 export interface MapDetailPanelsProps {
   detailSlotFree: boolean
@@ -535,7 +536,7 @@ export function MapDetailPanels({
           // «Gehört zu Trupp …»: linking from the LINE's side. Routed through the same action the
           // Atemschutz board uses, so both directions write both collections identically.
           onTrupp={selectedDrawing.role ? undefined : (truppId) => (truppId ? linkTruppLine(truppId, selectedDrawing.id) : unlinkLine(selectedDrawing.id))}
-          trupps={effTrupps.filter((t) => t.status !== 'raus').map((t) => ({ id: t.id, name: t.name }))}
+          trupps={effTrupps.filter((t) => !truppOut(t)).map((t) => ({ id: t.id, name: t.name }))}
           usedLineNos={drawings.filter((d) => d.kind === 'line' && d.id !== selectedDrawing.id && d.lineNo != null).map((d) => d.lineNo!)}
           truppOnLine={truppForLine(selectedDrawing, effTrupps)?.name}
           truppOnLineOut={truppIsOut(truppForLine(selectedDrawing, effTrupps))}

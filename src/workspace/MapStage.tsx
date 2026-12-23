@@ -214,6 +214,7 @@ export function MapStage({
           captionMode={symbolCaptions}
           onCaptionSuppressionChange={setMapSuppressedCaptions}
           initialCenter={incidentView.center}
+          showOrigin={incidentView.located}
           fitPoints={initialFitPoints}
           locateNonce={locateReq}
           editNoteId={editNoteId}

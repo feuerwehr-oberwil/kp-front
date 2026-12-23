@@ -8,7 +8,9 @@
 //     CI appends it to the job summary;
 //   - copies every state's NEW picture to <out-dir>/actual/<state>.png, and the diff images to
 //     <out-dir>/diff/<state>.png. `just visual-accept <run-id>` takes <out-dir>/actual from the
-//     run's artifact into e2e/visual/baseline/ — the same layout visual-baselines.yml uploads.
+//     run's artifact into e2e/visual/baseline/ — the same layout visual-baselines.yml uploads;
+//   - exits 3 when the app reported a client error in a state (e2e/guard.ts attaches it), else 0:
+//     a changed picture is advisory, an error in the app fails the check (ci.yml · visual).
 //
 // No dependencies: the report is JSON, and a PNG's size sits at a fixed offset of its header.
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
@@ -51,10 +53,12 @@ for (const suite of report.suites ?? []) {
     const diff = attach('-diff.png')
     if (actual) { mkdirSync(join(outDir, 'actual'), { recursive: true }); copyFileSync(actual, join(outDir, 'actual', `${title}.png`)) }
     if (diff) { mkdirSync(join(outDir, 'diff'), { recursive: true }); copyFileSync(diff, join(outDir, 'diff', `${title}.png`)) }
+    const clientErrors = result.status !== 'passed' && result.attachments.some((a) => a.name === 'client-errors.json')
     const message = stripVTControlCharacters((result.errors ?? []).map((e) => e.message ?? '').join('\n'))
     let verdict
     if (result.status === 'skipped') verdict = '⏭️ skipped'
     else if (result.status === 'passed') verdict = '✅ same'
+    else if (clientErrors) verdict = `💥 the app reported an error: ${(message.split('\n').find((l) => l.includes('First, on')) ?? 'see client-errors.json').replace(/^.*First, on/, 'on').replaceAll('|', '\\|').slice(0, 200)}`
     else if (/snapshot doesn't exist/i.test(message)) verdict = '🆕 no baseline yet'
     else {
       const px = message.match(/(\d+) pixels \(ratio/)
@@ -62,7 +66,7 @@ for (const suite of report.suites ?? []) {
       else if (/Expected an image \d+px by \d+px/.test(message)) verdict = '❌ changed size'
       else verdict = `💥 broke before the shot: ${(message.split('\n').find((l) => l.trim()) ?? result.status).trim().slice(0, 120)}`
     }
-    rows.push({ title, verdict, ok: result.status === 'passed' || result.status === 'skipped' })
+    rows.push({ title, verdict, ok: result.status === 'passed' || result.status === 'skipped', clientErrors })
   }
 }
 
@@ -77,3 +81,4 @@ if (rows.some((r) => !r.ok)) {
   )
 }
 console.log(lines.join('\n'))
+if (rows.some((r) => r.clientErrors)) process.exitCode = 3

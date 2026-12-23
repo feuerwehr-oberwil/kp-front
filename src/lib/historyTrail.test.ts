@@ -2,8 +2,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { StrictMode, useEffect } from 'react'
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { trailStep, useHistoryTrail } from './historyTrail'
+import { trailStep, useBackSteps, useHistoryTrail } from './historyTrail'
 import { appHistoryDepth, leaveAppEntries, navigateTo } from '../objectVisits/route'
+import { resetLayers, useBackLayer } from './overlays/layer'
 
 // The library's levels as history entries (owner 20.10.2026: the native back steps up one
 // section). What counts: one entry per level deeper, none for a sibling, the user's back moves
@@ -13,7 +14,7 @@ const same = (a: string | null, b: string | null) => a === b
 /** let the microtask go() schedules run, and any traversal land */
 const settle = () => act(async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)) })
 
-afterEach(async () => { cleanup(); await settle(); vi.restoreAllMocks() })
+afterEach(async () => { cleanup(); await settle(); resetLayers(); vi.restoreAllMocks() })
 
 describe('trailStep', () => {
   const trail = [null, 'TLF', 'ch3']
@@ -117,5 +118,56 @@ describe('useHistoryTrail', () => {
     await settle()
     expect(go.mock.calls).toEqual([[-2]])
     expect([window.location.pathname, appHistoryDepth()]).toEqual(['/', 0])
+  })
+})
+
+describe('useBackSteps', () => {
+  const surface = async (popped = vi.fn()) => {
+    window.history.replaceState(null, '', '/karte')
+    const hook = renderHook(({ steps }: { steps: string[] }) => useBackSteps(steps, popped), { initialProps: { steps: [] as string[] } })
+    await settle()
+    return { popped, show: async (steps: string[]) => { hook.rerender({ steps }); await settle() } }
+  }
+
+  it('hears only the user\'s back, with what it left – never its own walks', async () => {
+    const { popped, show } = await surface()
+    await show(['sheet', 'plan'])
+    expect(appHistoryDepth()).toBe(2)
+    await show(['sheet'])
+    await show([])
+    expect([appHistoryDepth(), popped.mock.calls]).toEqual([0, []])
+    await show(['sheet', 'plan'])
+    act(() => window.history.back())
+    await settle()
+    expect(popped.mock.calls).toEqual([[['plan']]])
+  })
+
+  // Sol review: the device-name prompt of a first login stood open while the deep-linked object loaded
+  it('a step opened under a layer gets its entry once the layer is gone', async () => {
+    const { popped, show } = await surface()
+    const close = vi.fn()
+    const layer = renderHook(({ open }) => useBackLayer(open, close), { initialProps: { open: true } })
+    await settle()
+    await show(['sheet'])
+    expect(appHistoryDepth()).toBe(1) // the layer's
+    act(() => window.history.back())
+    await settle()
+    expect([close.mock.calls.length, popped.mock.calls]).toEqual([1, []])
+    layer.rerender({ open: false })
+    await settle()
+    expect(appHistoryDepth()).toBe(1) // now the sheet's
+    act(() => window.history.back())
+    await settle()
+    expect([popped.mock.calls, appHistoryDepth()]).toEqual([[[['sheet']]], 0])
+  })
+
+  it('a step closed and another opened at once end on the right entries', async () => {
+    const { popped, show } = await surface()
+    await show(['plan'])
+    await show(['sheet'])
+    expect([appHistoryDepth(), popped.mock.calls]).toEqual([1, []])
+    act(() => window.history.back())
+    await settle()
+    expect(popped.mock.calls).toEqual([[['sheet']]])
   })
 })
