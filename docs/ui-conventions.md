@@ -863,7 +863,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     block, a Rapport line or Beilage, a saved Ansicht, an admin record — is the quiet grey glyph
     instead (an `<IconButton>` in `--ink-faint`, its neutral hover)
     (21.10.2026, owner, UX sweep F4/A3): the row is the context, and the admin ones ask first, their
-    armed «Ja» wearing the delete look. Red never fills it (`.btn.warn`,
+    armed answer («Löschen», never a bare «Ja») wearing the delete look. Red never fills it (`.btn.warn`,
     `.ip-btn-danger`/`.ip-btn.danger`, `.adm-danger-btn`,
     the audio player's marker row `.ap-row-del` all wear it; `.btn.warn-solid` is gone). ✕ only
     ever closes or clears — a ✕ that deletes is a bug. **Red is for what nothing brings back**

@@ -135,7 +135,6 @@ export const adminCopy = {
       relHour: 'vor {n} h',
       copy: 'Kopieren',
       copied: 'Kopiert',
-      confirmYes: 'Ja, ausführen',
       confirmNo: 'Abbrechen',
       // Steht einmal pro Karten-Gruppe, in der eine Zeile gelöscht werden kann – der Weg
       // zurück ist sonst nirgends erwähnt, und die Konfiguration speichert nach 700 ms von

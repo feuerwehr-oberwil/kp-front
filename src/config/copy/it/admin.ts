@@ -132,7 +132,6 @@ export const adminCopy: Localizable<AdminCopy> = {
       relHour: '{n} h fa',
       copy: 'Copiare',
       copied: 'Copiato',
-      confirmYes: 'Sì, eseguire',
       confirmNo: 'Annulla',
       deleteRecovery: 'Le righe eliminate si recuperano sotto «Backup › Ultime modifiche».',
       standardChanged: 'Standard {value}',

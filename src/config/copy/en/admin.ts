@@ -132,7 +132,6 @@ export const adminCopy: Localizable<AdminCopy> = {
       relHour: '{n} h ago',
       copy: 'Copy',
       copied: 'Copied',
-      confirmYes: 'Yes, do it',
       confirmNo: 'Cancel',
       deleteRecovery: 'Deleted rows can be brought back under «Backup › Recent changes».',
       standardChanged: 'Default {value}',
