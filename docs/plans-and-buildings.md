@@ -37,7 +37,10 @@ the slot shows another building's PDF, so a mark needs more than the slot (`lib/
   another building is shown: its marks would land on the wrong sheet.
 - A mark from before 23.12.2026 has no building. It gets one on load if the Einsatz opened that slot
   for one building only (`nameBuildings`). With two it stays on the slot, as before, until it is edited.
-- An older build drops `objectId` when it saves; the merge restores it (`shareBuildings`).
+- ⚠️ An older build drops `objectId` when it saves. A merge restores it (`shareBuildings`), a plain
+  save does not: with the new address open, that device also bakes the mark to the new building, as
+  every build did before 23.12.2026. There is no `WORKSPACE_SCHEMA_VERSION` bump for it: a bump would
+  make each Einsatz saved since then read-only after a rollback ([`sync-and-offline.md`](sync-and-offline.md)).
 
 ## Prepared Gebäude floors
 
@@ -48,7 +51,9 @@ the slot shows another building's PDF, so a mark needs more than the slot (`lib/
   computed on each device and **not saved**; the first mark saves the stack it was drawn on
   (`keepStack`, `BuildingDoc.objectId`), and from then on it stays, also after its last mark is
   removed: a ↶ and a Trupp's Spur still belong to it (an older Einsatz has the marks or the Spur, but not the name). An Einsatz has ONE Gebäude: an open drawing
-  whose Gebäude another device replaced meanwhile is dropped with a toast. A saved swap met the
+  whose Gebäude another device replaced meanwhile is dropped with a toast. ⚠️ Two devices that mark two
+  buildings' stacks before they sync: one stack wins the merge, and the marks of both stand on it,
+  on the Karte too. A saved swap met the
   first mark or the open line of another device, and the drawing ended in the wrong house.
   `building` in the workspace is the shown one, `storedBuilding`
   the saved one. While the stack shows another object's storeys, this object's own sheet
