@@ -53,6 +53,9 @@ the slot shows another building's PDF, so a mark needs more than the slot (`lib/
   `building` in the workspace is the shown one, `storedBuilding`
   the saved one. While the stack shows another object's storeys, this object's own sheet
   stays in the rail in spite of `hideWhenGebaeude` (`useObjectPlans`).
+  While the new building's storeys are missing or still coming, «Gebäude» is the Umrisse, which take
+  no ink (`IncidentWorkspace · openPlanId`): the Plan showed its first module there and filed the ink
+  under «Gebäude».
   **Modul 1 is never the Gebäude** (owner, 23.12.2026): it is the overview map, the view after the
   Karte. Its storeys are dropped even when its PDF carries `§` tags (`incidentPlanBindings · floorsOf`,
   shared by the Einsatz and «Karte & Objekte»), and an untouched stack an older build took from it is not shown.

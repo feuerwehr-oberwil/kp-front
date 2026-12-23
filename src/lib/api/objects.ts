@@ -44,16 +44,19 @@ const OBJECTS_NEAR_CACHE = (id: string) => `kp-front-objects-${id}`
 /** What a device keeps of it. A bare list is from before 23.12.2026, without its place: it counts,
  *  or a tablet that starts the new version offline would lose its plans. */
 type StoredListing = ObjectWithPlans[] | { where: string; objects: ObjectWithPlans[] }
+/** the Einsatzort asked for last, per Einsatz: a slow answer for the one before it is not stored */
+const lastAsked = new Map<string, string>()
 /** `where` is the Einsatzort asked for (`buildingWhere`): the stored listing counts only for that
  *  one – offline after a corrected address there are no plans rather than the previous building's
  *  (as `buildingResilient`). `fresh` = the server itself answered, not the cache. */
 export async function objectsNearIncidentResilient(id: string, where: string): Promise<{ objects: ObjectWithPlans[]; fresh: boolean }> {
+  lastAsked.set(id, where)
   const { value, source } = await readThrough<StoredListing>(
     OBJECTS_NEAR_CACHE(id),
     async () => ({ where, objects: await objectsNearIncident(id) }),
     {
       validate: (v): v is StoredListing => Array.isArray(v)
-        || (!!v && typeof v === 'object' && 'where' in v && v.where === where && 'objects' in v && Array.isArray(v.objects)),
+        || (lastAsked.get(id) === where && !!v && typeof v === 'object' && 'where' in v && v.where === where && 'objects' in v && Array.isArray(v.objects)),
       fallback: () => [],
     },
   )

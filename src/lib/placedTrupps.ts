@@ -297,7 +297,7 @@ export function markerSite(markerId: string, objects: TacticalObject[]): MarkerS
 /** The sheet a Trupp's chip stands on now. `Trupp.planId` names the module; the chip may be on
  *  another building's sheet of it (lib/sheetHome). */
 export const chipSheet = (board: BoardDoc, planId: string, annoId: string): string =>
-  sheetWith(board, planId, annoId) ?? planId
+  sheetWith(board, sheetSlot(planId), annoId) ?? planId
 
 /** One placed marker offered on a Trupp card, the twin of truppLines · LeitungOption. */
 export interface MarkerOption {

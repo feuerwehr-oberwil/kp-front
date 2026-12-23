@@ -80,7 +80,8 @@ export interface OpenSheet {
   planId: string
   shown: ShownBuilding
   annos: BoardAnno[]
-  /** the Gebäude shows another stack by now (lib/useShownStack) */
+  /** another sheet is open by now, or the Gebäude shows another stack: what this render knew of the
+   *  sheet may be old, so only what it changed is written */
   replaced?: boolean
 }
 

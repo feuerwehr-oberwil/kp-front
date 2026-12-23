@@ -130,7 +130,7 @@ describe('the castle’s sheet, opened from the Verlauf while the school is show
     expect(d.store().storedObjects.map((o) => [o.id, o.sheet?.planId, o.sheet?.objectId])).toEqual(['n1', 'n2', 'n3', 'n4'].map((id) => [id, 'modul1', 'castle']))
   })
 
-  it('a Gebäude that shows another stack by now takes only what was drawn, not the old stack’s view', () => {
+  it('a sheet that is not the open one any more takes only what was drawn, not that render’s view of it', () => {
     const lent = note('lent'), line = note('line', { kind: 'draw' })
     const write = (replaced: boolean) => writeOpenSheet({ gebaeude: [note('school')] }, { planId: 'gebaeude', shown: 'castle', annos: [lent], replaced }, [lent, line], 'school').gebaeude
     expect(ids(write(true))).toEqual(['school', 'line'])
@@ -180,6 +180,8 @@ describe('a Trupp and its Spur on the other building’s sheet', () => {
     expect(markerSite('c1', [chip])).toEqual({ kind: 'plan', planId: 'modul1', annoId: 'c1' })
     expect(chipSheet({ modul1: [note('x')], [onCastle]: [chip.sheet!.anno] }, 'modul1', 'c1')).toBe(onCastle)
     expect(chipSheet({ modul1: [] }, 'modul1', 'gone')).toBe('modul1')
+    // a chip that came back from its Spur was saved with the sheet's full key
+    expect(chipSheet({ modul1: [chip.sheet!.anno] }, onCastle, 'c1')).toBe('modul1')
   })
 
   it('the Spur it leaves is drawn on the castle’s Modul 1 only', () => {

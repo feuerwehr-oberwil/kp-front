@@ -384,6 +384,19 @@ describe('objectsNearIncidentResilient — offline object/plan listing survives 
     expect(await objectsNearIncidentResilient(ID, 'Schulweg 2')).toEqual({ objects: [], fresh: false })
   })
 
+  it('does not store the slow answer for the address before over the one for the corrected address', async () => {
+    const castle = [{ id: 'castle', plans: [] }], school = [{ id: 'school', plans: [] }]
+    let slow = (_: unknown) => {}
+    apiGet.mockReturnValueOnce(new Promise((r) => { slow = r })).mockResolvedValueOnce(school)
+    const first = objectsNearIncidentResilient('two-asked', 'Schlossgasse 9')
+    await objectsNearIncidentResilient('two-asked', 'Schulweg 2')
+    slow(castle)
+    await first
+    await flushIdb()
+    apiGet.mockRejectedValueOnce(new ApiError(0, 'offline'))
+    expect((await objectsNearIncidentResilient('two-asked', 'Schulweg 2')).objects).toEqual(school)
+  })
+
   it('serves the bare listing an older version stored (new version started offline)', async () => {
     const objs = [{ id: 'o1', plans: [{ id: 'modul1' }] }]
     await idbSet(`kp-front-objects-${ID}`, objs)

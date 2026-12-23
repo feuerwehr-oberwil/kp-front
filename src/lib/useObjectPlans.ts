@@ -363,7 +363,7 @@ export function useObjectPlans(
   // Asked again when the Einsatzort changes, as the Gebäude card is (useBuildingInfo): until
   // 23.12.2026 a corrected address kept the old building's plans until the Einsatz was reopened.
   // …and again once the server is back, when the last answer was only the cache's.
-  const shown = useRef<{ id?: string; where: string }>(undefined)
+  const shown = useRef<{ id?: string; where: string; none: boolean }>(undefined)
   // ('back' = it came back while the lookup was still reading the cache)
   const lookup = useRef<'asking' | 'back' | 'answered' | 'unanswered'>('asking')
   const [reached, setReached] = useState(0)
@@ -376,10 +376,11 @@ export function useObjectPlans(
     lookup.current = 'asking'
     const show = (nearest: ObjectWithPlans | undefined, answered: boolean) => {
       // «no building here» is an answer; after a correction so is «not the old one»
-      const known = answered || (!!shown.current && shown.current.where !== where)
+      // – also when it is asked again and there is still no answer
+      const none = !nearest && (answered || (!!shown.current && (shown.current.where !== where || shown.current.none)))
       // another building's sheets now: a «Karte verknüpfen» pairing of the old ones ends (showObject)
       if (shown.current?.id && shown.current.id !== nearest?.id && !manualRef.current) georefDispatch({ type: 'dismiss' })
-      shown.current = { id: nearest?.id, where }
+      shown.current = { id: nearest?.id, where, none }
       setAutoInfo(nearest
         ? {
           id: nearest.id,
@@ -388,7 +389,7 @@ export function useObjectPlans(
           address: nearest.address,
           nearby: objectNearbyOnly(nearest, nearbyObjectWarnM()),
         }
-        : { plans: {}, titles: {}, datasets: {}, none: known })
+        : { plans: {}, titles: {}, datasets: {}, none })
     }
     objectsNearIncidentResilient(incidentId, where) // offline → falls back to the IDB-cached listing
       .then(({ objects, fresh }) => {

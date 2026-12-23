@@ -418,6 +418,18 @@ describe('a corrected Einsatzort', () => {
     hook.unmount()
   })
 
+  it('…and as long as there is none, the old building stays out of it', async () => {
+    const hook = mount()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    near.mockResolvedValue({ objects: [], fresh: false })
+    hook.rerender({ at: { ...incident, address: 'Schulweg 2' } })
+    await waitFor(() => expect(hook.result.current.shownBuilding).toBeNull())
+    await act(async () => { noteUnreached(); noteAnswered() })
+    expect(near).toHaveBeenCalledTimes(3)
+    expect(hook.result.current.shownBuilding).toBeNull()
+    hook.unmount()
+  })
+
   it('refused by the server: no plans rather than the old building\'s', async () => {
     const hook = mount()
     await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))

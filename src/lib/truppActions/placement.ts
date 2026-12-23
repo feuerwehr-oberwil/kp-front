@@ -7,6 +7,7 @@ import { newId } from '../ids'
 import { serverNowIso } from '../serverClock'
 import { truppAwaitsEntry, truppLogName } from '../atemschutz'
 import { chipSheet, resolveMarkerJoin } from '../placedTrupps'
+import { sheetSlot } from '../sheetHome'
 import { floorLabel } from '../whiteboard'
 import { truppLabel, type TruppActionCore, type TruppActionDeps } from './core'
 import type { TruppColorActions } from './colors'
@@ -90,7 +91,7 @@ export function truppPlacementActions(deps: PlacementDeps) {
     dropPlacements(tr)
     if (planId === gebaeudeDoc.id) keepStack?.()
     setBoard((b) => ({ ...b, [planId]: [...(b[planId] ?? []), chip] }))
-    updateTrupp(id, { annoId, planId, entityId: undefined })
+    updateTrupp(id, { annoId, planId: sheetSlot(planId), entityId: undefined })
     if (!at) {
       setMode('plans'); setActivePlanId(planId); setPanel(null)
       setPlanFocus({ ...spot, annoId, nonce: Date.now() })

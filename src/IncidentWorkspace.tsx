@@ -833,7 +833,7 @@ function IncidentWorkspaceView({
   // A step is pressed long after the render that recorded it, so nothing there may close over
   // this render's `board`, `activePlanId` or plan titles (filled in below, with the plan catalog).
   const boardRef = useRef(board); boardRef.current = board
-  const activePlanIdRef = useRef(activePlanId); activePlanIdRef.current = activePlanId
+  const activePlanIdRef = useRef(activePlanId)
   const planLabelRef = useRef<(id: string) => string>(() => '')
   // the Plan's per-document undo stacks on the one timeline, and the handles the Whiteboard reports
   // up for the top bar and the keys (workspace/usePlanStacks)
@@ -1220,13 +1220,18 @@ function IncidentWorkspaceView({
     storey: floorLabel,
     karte: appConfig.copy.building.readingsOnMap,
   }), [objects, planDocs])
+  // The sheet on screen. «Gebäude» without storeys – the address was corrected and the new building
+  // has none, or its plans are still coming – is its other face, the Umrisse, which take no ink:
+  // the Plan would show the first module there, and file what is drawn on it under «Gebäude».
+  const openPlanId = activePlanId === gebaeudeDoc.id && !effBuilding ? BUILDING_PICK_ID : activePlanId
+  activePlanIdRef.current = openPlanId
   // …and the LEISTE's version of it, where «Umrisse» and «Gebäude» are one tile that morphs
   // (23.08.). Two tiles for one building was the mechanism showing through: you picked on the
   // first and worked on the second, and the first stayed in the rail forever afterwards doing
   // nothing. See lib/useObjectPlans · railPlanTiles for why the two ids survive the merge.
-  const railPlanDocs = useMemo(() => railPlanTiles(planDocs, activePlanId), [planDocs, activePlanId])
+  const railPlanDocs = useMemo(() => railPlanTiles(planDocs, openPlanId), [planDocs, openPlanId])
   // a Tafel photo page's sheet is the Tafel's in the rail: its tile is lit, its stop is the Tafel's
-  const railPlanId = isPhotoSheet(activePlanId) ? TAFEL_ID : activePlanId
+  const railPlanId = isPhotoSheet(openPlanId) ? TAFEL_ID : openPlanId
   // the plan titles the timeline's plan entries name (see `planLabelRef` above)
   planLabelRef.current = (id) => planDocs.find((p) => p.id === id)?.title ?? id
 
@@ -1245,7 +1250,7 @@ function IncidentWorkspaceView({
   // A plan surface that shows no tool bar at all: an admin-configured module viewer, or the
   // select-only Umrisse (23.08.) — different reasons, same consequence for the phone's lanes.
   const activePlanNoTools = mode === 'plans' && (() => {
-    const d = planDocs.find((p) => p.id === activePlanId)
+    const d = planDocs.find((p) => p.id === openPlanId)
     return d?.viewer === true || isSelectOnlySurface(d)
   })()
   // a LOCKED surface now carries a bar too (the slim rail: Auswahl · Messen on the map,
@@ -2030,7 +2035,7 @@ function IncidentWorkspaceView({
   const georefFits = useGeorefFits({
     planDocs, planScale, building, seedStack, planBindings, activeObjectId, shownBuilding, board, objects, rebake,
     planFitsRef, fitsVersion, setFitsVersion, stepLabelRef: stepLabel, histSide, readOnly, canSeed: canWriteBlob || stackFollows, tacticalLocked, replayActive,
-    twinLayers, twinLayerOpacity, activePlanId, liveVehicles, livePeople, isVisible, mapEntities,
+    twinLayers, twinLayerOpacity, activePlanId: openPlanId, liveVehicles, livePeople, isVisible, mapEntities,
   })
   const { linkedPlans, georefPlanRasters } = georefFits
 
@@ -3597,7 +3602,7 @@ function IncidentWorkspaceView({
 
       <PlansSurface {...{
         mode, vehicleOverrides, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
-        linkScoped, activePlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
+        linkScoped, activePlanId: openPlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
         setPickerOpen, symbolScale, symbolCaptions, georefFits, mapActions,
         replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, keepStack, stackOpen, gebaeude, logPlan,
         roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,

@@ -11,6 +11,7 @@ import { readDraft } from './lib/draftKeep'
 import { georefDispatch } from './lib/georefMode'
 import { appConfig } from './config/appConfig'
 import { WorkspaceSync } from './lib/api/workspaceSync'
+import type { Saved } from './lib/workspace'
 
 /*
  * The workspace harness (shared setup: IncidentWorkspace.harness.setup.tsx) — the surfaces:
@@ -324,16 +325,18 @@ describe('(b) one timeline across the Karte and a Plan', () => {
   })
 })
 
+/** what the server answers for the Einsatzobjekt at the address */
+const building = (id: string, modules: string[]) => [{
+  id, name: id, address: null, lat: 47.5, lng: 7.6, source_note: null, filing_folder: null, updated_at: '2026-12-23', distance_m: 0,
+  plans: modules.map((module) => ({
+    id: `plan:${id}:${module}`, object_id: id, module, kind: 'pdf', title: module, source_type: 'upload', source_note: null,
+    content_type: 'application/pdf', size_bytes: 1, feature_count: null, current_version: 1, fetch_url: null, updated_at: '2026-12-23',
+  })),
+}]
+
 // 23.12.2026: the Plan showed the new building's first sheet, but the old module stayed the active
 // one – so what was drawn on it was filed under a plan the new building does not have
 it('a corrected Einsatzort whose building lacks the open module opens the first plan it has', async () => {
-  const building = (id: string, modules: string[]) => [{
-    id, name: id, address: null, lat: 47.5, lng: 7.6, source_note: null, filing_folder: null, updated_at: '2026-12-23', distance_m: 0,
-    plans: modules.map((module) => ({
-      id: `plan:${id}:${module}`, object_id: id, module, kind: 'pdf', title: module, source_type: 'upload', source_note: null,
-      content_type: 'application/pdf', size_bytes: 1, feature_count: null, current_version: 1, fetch_url: null, updated_at: '2026-12-23',
-    })),
-  }]
   let near: ReturnType<typeof building> | null = building('castle', ['modul1', 'modul2-3'])
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const lookup = String(input instanceof Request ? input.url : input).endsWith('/objects')
@@ -359,6 +362,32 @@ it('a corrected Einsatzort whose building lacks the open module opens the first 
   // … is not on the school's, and its sheet is still there for the lists and the Rapport
   expect(boardIds()).toEqual([])
   expect((lastBoard()?.plans as { id: string; code: string }[]).find((p) => p.id === 'object:castle:plan:modul1')?.code).toBe('Modul 1 · anderes Gebäude')
+})
+
+// …and the same with «Gebäude» open: the castle's untouched storeys go, the school has none
+it('«Gebäude» without storeys after a corrected Einsatzort is the Umrisse, never the first module', async () => {
+  let near = building('castle', ['modul1', 'modul6'])
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const lookup = String(input instanceof Request ? input.url : input).endsWith('/objects')
+    return new Response(JSON.stringify(lookup ? near : {}), { status: lookup ? 200 : 404, headers: { 'content-type': 'application/json' } })
+  }))
+  const id = 'object:castle:plan:modul6'
+  const workspace = {
+    entities: [truck], activePlanId: 'gebaeude',
+    building: { ring: [], ringAspect: 1, floors: [0], pack: { aspect: 1, bindingId: id } },
+    planBindings: [{ id, objectId: 'castle', planId: 'modul6', datasetId: 'plan:castle:modul6', planVersion: 1, page: 0, title: 'Modul 6', source: 'none', georef: { pairs: [] }, floors: [{ page: 0, index: 0, name: 'EG' }] }],
+  } as unknown as Saved
+  const m = meta(), sync = new WorkspaceSync(m.id)
+  const view = render(workspaceTree(m, { sync, workspace }).tree)
+  await settle()
+  await openPlan('gebaeude')
+  near = building('school', ['modul1'])
+  view.rerender(workspaceTree({ ...m, address: 'Schulweg 2' }, { sync, workspace }).tree)
+  await waitFor(() => expect(lastBoard()?.building).toBeNull())
+  expect(lastBoard()?.activeId).toBe('osm')
+  near = building('castle', ['modul1', 'modul6'])
+  view.rerender(workspaceTree(m, { sync, workspace }).tree)
+  await waitFor(() => expect(lastBoard()?.activeId).toBe('gebaeude'))
 })
 
 describe('(d) the render budget', () => {

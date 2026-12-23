@@ -21,6 +21,7 @@ import type { AtemschutzAlarmState } from '../lib/atemschutz'
 import type { AuthUser } from '../lib/auth'
 import type { IncidentMeta } from '../lib/incidents'
 import { type RailLabels, type SymbolSurface, planSymbolScale } from '../lib/prefs'
+import { sheetSlot } from '../lib/sheetHome'
 import { type TruppTrail, planGhostTrails } from '../lib/truppTrails'
 import type { useBuildingInfo } from '../lib/useBuildingInfo'
 import type { useGeorefFits } from '../lib/useGeorefFits'
@@ -136,8 +137,8 @@ export function PlansSurface({
   // the sheet as this render has it open: a write that ends after another building came up still
   // goes to THIS one (lib/sheetHome · writeOpenSheet)
   const sheet = { planId: activePlanId, shown: objectPlans.shownBuilding, annos: board[activePlanId] ?? [] }
-  const stackId = building ? stackSheet(building) : null
-  const stackNow = useLatest(stackId)
+  const openId = activePlanId === gebaeudeDoc.id && building ? stackSheet(building) : activePlanId
+  const openNow = useLatest(openId)
   const zielPick = useZielPick() === 'picking'
   const { rosterNames, rosterRank, linkRosterFields, personStatus, rosterFieldHints } = roster
   const {
@@ -214,7 +215,7 @@ export function PlansSurface({
           onChange={(next, opts) => {
             if (tacticalLocked) return
             if (activePlanId === gebaeudeDoc.id) keepStack()
-            store.writeSheet({ ...sheet, replaced: activePlanId === gebaeudeDoc.id && stackNow.current !== stackId }, next, opts)
+            store.writeSheet({ ...sheet, replaced: openNow.current !== openId }, next, opts)
           }}
           sheetOpen={() => activePlanId !== gebaeudeDoc.id || stackOpen()}
           sheetNow={replayActive ? undefined : () => store.sheetNow(sheet)}
@@ -269,7 +270,7 @@ export function PlansSurface({
           truppSeverities={azAlarm.severities}
           // the plan's Trupp tool placed a chip FOR a Trupp — same ask as every other placement:
           // the picture now says the crew is there, so «einrücken?» belongs here (askTruppEntry)
-          onLinkTrupp={tacticalLocked ? undefined : (annoId, truppId) => { updateTrupp(truppId, { annoId, planId: activePlanId }); void askTruppEntry(truppId) }}
+          onLinkTrupp={tacticalLocked ? undefined : (annoId, truppId) => { updateTrupp(truppId, { annoId, planId: sheetSlot(activePlanId) }); void askTruppEntry(truppId) }}
           // …and the chip's half of the join, joined from the picture rather than from the card —
           // the identical wiring the map marker's menu gets, through the identical action, so the
           // takeover confirm and the «einrücken?» ask exist exactly once for both surfaces
