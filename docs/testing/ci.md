@@ -77,6 +77,10 @@ good for 7 days.
   such a run skips no gate, and a gate that fails loses its stamp. A skipped gate builds nothing,
   so `dist/` stays as the last build left it.
 - With `CI` set, every step runs and no stamp is written: a check can be stricter there.
+- `TREE_STAMP=probe` asks only: a gate with a stamp for this tree is skipped as always, and a
+  recipe stops (exit 3) at the first gate that would run. The steps that run every time (above)
+  run in a probe too. `just gate` asks this way before it waits for the lock – see
+  [below](#several-agents-on-one-machine).
 - The pre-push hook uses a stamp only when nothing is uncommitted. A stamp speaks for the working
   tree, and a push sends commits. With a tracked change or a file git would track, every gate runs.
   The same holds when the index hides a file from `git status` (assume-unchanged, skip-worktree).
@@ -101,6 +105,13 @@ on `127.0.0.1` only. Their public test credentials must not expose a database to
 - Run every heavy recipe through `just gate <recipe> [args]` (for example `just gate ci`). It
   holds `/tmp/kp-front-heavy.lock`, so only one heavy job runs at a time, and waits up to 9 min
   for it. Its first line says how long it waited («gate: waited 12 s for the heavy lock»).
+- `just gate ci-static`, and `just gate` with one of its three gates (`ci-frontend`,
+  `ci-backend-static`, `ci-static-analysis`), asks the tree stamps first. When each gate passed on
+  this tree already, nothing heavy is left: it takes no lock and says so («gate: ci-static took no
+  lock»). So run `just gate ci-static` before a push. With nothing uncommitted, the push hook then
+  skips every gate. The light steps that run every time (`scripts/ci-scope.mjs`, the baseline
+  guard, `pnpm audit`) run in that question, without the lock. When one of them fails there,
+  `gate` goes on to the lock, and the full run gives the result.
 - `gate` retries a recipe (up to 3 attempts) only when it segfaulted: exit 139, or a failure whose
   output shows a segfault (`pnpm exec` reports a crashed node as exit 1). Every other failure is
   a real result: read the log tail it prints and fix the cause.
