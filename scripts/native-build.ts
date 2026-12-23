@@ -46,11 +46,12 @@ function mapWorker(): Plugin {
     name: 'kp-app-map-worker',
     apply: 'build',
     config: () => ({ worker: { rolldownOptions: { treeshake: { moduleSideEffects: true } } } }),
-    generateBundle(_, bundle) {
+    // «post»: Vite puts the worker files into the bundle in this same step
+    generateBundle: { order: 'post', handler(_, bundle) {
       const worker = Object.values(bundle).find((file) => /\bmapWorker-[^/]*\.js$/.test(file.fileName))
       const size = worker && (worker.type === 'asset' ? worker.source.length : worker.code.length)
       if (!size || size < 100_000) this.error(`the app's map worker holds no MapLibre (${size ?? 'no'} bytes)`)
-    },
+    } },
   }
 }
 
