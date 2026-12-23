@@ -65,9 +65,13 @@ final class AppUITests: XCTestCase {
             shot("map-line"); tree("map-line")
         }
         tap("Abbrechen", 1)
+        // the drawn line opens its own sheet, over the bar at the foot
+        tap("Schliessen", 2)
+        sleep(1)
         for surface in ["Checkliste", "Rapport", "Trupps"] {
             XCTAssert(tap(surface, 20))
             sleep(3)
+            XCTAssertEqual("\(button(surface).value ?? "")", "1", "\(surface) is not the open one")
             shot(surface.lowercased())
         }
         tree("trupps")
@@ -85,7 +89,7 @@ final class AppUITests: XCTestCase {
         enter()
         XCTAssert(tap("Ebenen", 40))
         sleep(1)
-        XCTAssert(tap("Satellit", 5))
+        XCTAssert(tapMenu("Satellit", 5))   // a radio button: no button for iOS either
         tap("Schliessen", 3)
         sleep(1)
         tap("Schliessen", 2)
