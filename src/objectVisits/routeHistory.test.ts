@@ -76,3 +76,26 @@ describe('never a step forward', () => {
     window.removeEventListener('popstate', surface)
   })
 })
+
+// A leave reads how deep the app stands and walks that far back. The walk lands a moment later,
+// so a leave asked for meanwhile waits for it and reads the depth AFTER it (route · whenSettled):
+// a second walk by the old depth would go below the app's floor.
+describe('two leaves in a row', () => {
+  it('the second leave, asked for before the first walk has landed, walks no further', async () => {
+    window.history.replaceState(null, '', '/')
+    navigateTo('/besuche')
+    navigateTo('/besuche/v1')
+    const go = vi.spyOn(window.history, 'go')
+    const then = vi.fn()
+    try {
+      leaveAppEntries('/', then)
+      leaveAppEntries('/', then)
+      await vi.waitFor(() => expect(then).toHaveBeenCalledTimes(2))
+      expect(go.mock.calls).toEqual([[-2]])
+      expect(window.location.pathname).toBe('/')
+      expect(appHistoryDepth()).toBe(0)
+    } finally {
+      go.mockRestore()
+    }
+  })
+})
