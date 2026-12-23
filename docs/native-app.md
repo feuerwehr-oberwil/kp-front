@@ -151,8 +151,9 @@ above, no native libraries, not signed with the debug key.
 - **Signatures.** Google Play signs again with its own key. An APK from this build, a build from
   Google Play and a debug build therefore do not install over each other: uninstall first.
 - **R8** is off. A comparison build made the APK 5.7 MB instead of 8.2 MB. It needs one rule for a
-  class that the app leaves out (`-dontwarn com.google.android.gms.cloudmessaging.**`). R8 renames and
-  drops classes that Capacitor finds by name, so test every phone part on a phone before you turn it on.
+  class that the app leaves out (`-dontwarn com.google.android.gms.cloudmessaging.**`). It also
+  dropped the alarm sound `raw/kp_alarm`, which the app names only as text (add a `tools:keep`). R8
+  renames classes that Capacitor finds by name, so test every phone part on a phone before you turn it on.
 
 ## Push
 
