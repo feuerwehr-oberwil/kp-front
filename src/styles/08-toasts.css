@@ -331,10 +331,10 @@
   .ml-row:not(.quote, .sub2, .wrap, :has(.ml-btn + .ml-btn)) .ml-sub::before { content: '· '; }
   .ml-row:not(.quote, .sub2, .wrap, :has(.ml-btn + .ml-btn)) .ml-act { order: 0; flex: none; flex-wrap: nowrap; }
   .ml-row:not(.quote, .sub2, .wrap, :has(.ml-btn + .ml-btn)) .ml-act .ml-btn { flex: none; }
-  /* …and on the Tafel a sentence with ONE button («Übernimmst du die Tafel?») wraps beside it: the
-     button on a row of its own took 49px of the 390px the crew's clock needs */
-  :root:has(.az-tafel) .ml-row.wrap:not(:has(.ml-btn + .ml-btn)) { flex-wrap: nowrap; }
-  :root:has(.az-tafel) .ml-row.wrap:not(:has(.ml-btn + .ml-btn)) .ml-act { order: 0; flex: none; }
+  /* …and «Übernimmst du die Tafel?» wraps beside its button: on a row of its own the button took
+     49px of the 390px the crew's clock needs */
+  .ml-row.ask { flex-wrap: nowrap; }
+  .ml-row.ask .ml-act { order: 0; flex: none; }
 }
 
 /* pinned to both edges (NOT left:50% + translate: an auto-width fixed box only gets the

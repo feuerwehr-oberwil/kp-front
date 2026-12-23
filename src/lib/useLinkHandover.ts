@@ -5,8 +5,9 @@ import { confirmHandover, fetchShareLink, readHandover, type ShareLink } from '.
 import { visibleInterval } from './visibleInterval'
 
 /** Read a previous confirmation on reload. Only a deliberate tap can send a new one.
- *  `known` turns true when that read has settled, with or without an answer: the question waits for
- *  it, so a phone that already took over does not flash it on reload. */
+ *  `known` turns true with the server's answer: the question waits for it, so a phone that already
+ *  took over is never asked again, not on a reload and not when the read fails. A failed read is
+ *  asked again every five seconds while the board is on screen. */
 export function usePhoneHandover(incidentId: string) {
   const [time, setTime] = useState('')
   const [sending, setSending] = useState(false)
@@ -14,11 +15,18 @@ export function usePhoneHandover(incidentId: string) {
   const [known, setKnown] = useState(false)
   useEffect(() => {
     let active = true
-    void readHandover(incidentId).then(({ confirmed_at }) => {
-      if (active && confirmed_at) setTime(hhmm(confirmed_at))
-    }).catch(() => { /* A tap can still confirm or retrieve a previous receipt. */ })
-      .finally(() => { if (active) setKnown(true) })
-    return () => { active = false }
+    let asking = false
+    const stop = visibleInterval(async () => {
+      if (asking) return
+      asking = true
+      const answer = await readHandover(incidentId).catch(() => null)
+      asking = false
+      if (!active || !answer) return
+      stop()
+      if (answer.confirmed_at) setTime(hhmm(answer.confirmed_at))
+      setKnown(true)
+    }, 5_000)
+    return () => { active = false; stop() }
   }, [incidentId])
 
   const confirm = async () => {

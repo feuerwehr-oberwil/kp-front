@@ -10,7 +10,7 @@ import { Meldeleiste } from './Meldeleiste'
 import { SafetyMissingMeldung } from './SafetyMissingMeldung'
 
 vi.mock('../lib/viewLink', () => ({ readHandover: vi.fn(), confirmHandover: vi.fn() }))
-afterEach(() => { cleanup(); vi.resetAllMocks() })
+afterEach(() => { cleanup(); vi.resetAllMocks(); vi.useRealTimers() })
 
 const az = appConfig.copy.atemschutz
 const stamp = { confirmed_at: new Date(2026, 11, 21, 14, 36).toISOString() }
@@ -29,12 +29,17 @@ it('does not queue a failed confirmation or take the question away before an exp
   await waitFor(() => expect(screen.queryByText(az.handoverAsk)).toBeNull())
 })
 
-it('never asks a phone that took over before, and keeps the note about its screen', async () => {
-  vi.mocked(readHandover).mockResolvedValue(stamp)
+it('never asks a phone that took over before, also when the first read fails, and keeps the note about its screen', async () => {
+  vi.useFakeTimers()
+  vi.mocked(readHandover).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(stamp)
   render(<><LinkHandover incidentId="incident" screenMaySleep /><Meldeleiste /></>)
-  expect(screen.queryByText(az.handoverAsk)).toBeNull()
-  expect(await screen.findByRole('note')).toBeTruthy()
-  expect(screen.queryByText(az.handoverAsk)).toBeNull()
+  for (const ms of [0, 5_000, 10_000]) {
+    await act(() => vi.advanceTimersByTimeAsync(ms))
+    expect(screen.queryByText(az.handoverAsk)).toBeNull()
+    expect(screen.getByRole('note')).toBeTruthy()
+  }
+  // asked again once, then never more
+  expect(readHandover).toHaveBeenCalledTimes(2)
 })
 
 it('warns a standing link about the screen without offering a QR handover', () => {

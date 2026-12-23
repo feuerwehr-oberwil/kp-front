@@ -26,10 +26,10 @@ function Handover({ incidentId, screenMaySleep }: { incidentId: string; screenMa
     wrap: true,
     actions: [{ label: az.handoverConfirm, primary: true, busy: sending, disabled: sending, onClick: () => void confirm() }],
   } : null)
-  return screenMaySleep && time ? <SleepNote /> : null
+  return screenMaySleep && !asks ? <SleepNote /> : null
 }
 
-/** One quiet line under the head once the question is answered, and on a link that never asks. */
+/** One quiet line under the head whenever no open question says it. */
 function SleepNote() {
   return <p className={s.sleepNote} role="note"><Icon id="warn" />{appConfig.copy.atemschutz.screenMaySleep}</p>
 }
