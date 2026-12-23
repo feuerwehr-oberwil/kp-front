@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHIP_LANE_SIDEWAYS, clamp01, sidewaysInsets, floorGeometry, floorLabel, OFF_BOARD_Y, planUrl, storeyTowards, TILE_AR, tileAspectOf, TOP_INSET, pdfPageOf, signedFloor, withPdfPage, floorSections, floorCrossings, containFit, bottomInset, sideInsets, annoMiddle } from './whiteboard'
+import { besideInsets, chipsBeside, clamp01, floorGeometry, floorLabel, OFF_BOARD_Y, planUrl, storeyTowards, TILE_AR, tileAspectOf, TOP_INSET, pdfPageOf, signedFloor, withPdfPage, floorSections, floorCrossings, containFit, bottomInset, sideInsets, annoMiddle } from './whiteboard'
 
 describe('planUrl', () => {
   it('leaves absolute http(s) URLs untouched', () => {
@@ -203,19 +203,18 @@ describe('containFit — a plan opens WHOLE between the bars (sweep B8)', () => 
 
   it('phone held sideways (844×390): the sheet runs from the one-line head down to the tool bar', () => {
     // the canvas ends at the tool bar, 246px down; the sheet had 100px of it before 22.12.2026
-    const vp = { w: 844, h: 246 }
-    for (const ar of [A4P, A4L]) {
-      const inset = sidewaysInsets(vp, ar)
-      const f = containFit(vp, ar, { ...inset, l: 0, r: 0 })
-      expect(inset.top + f.h).toBe(246)
-      expect(f.h).toBe(184)
-      // the chips stand beside it, in the canvas's bottom-left corner
-      expect((vp.w - f.w) / 2).toBeGreaterThanOrEqual(CHIP_LANE_SIDEWAYS)
-    }
+    for (const ar of [A4P, A4L]) expect(containFit({ w: 844, h: 246 }, ar, besideInsets(844)).h).toBe(184)
   })
 
-  it('…and a sheet too wide to leave the chips a lane keeps them under its foot', () => {
-    expect(sidewaysInsets({ w: 844, h: 246 }, 1 / 3)).toEqual({ top: 62, bottom: bottomInset(true) })
+  it('…with room for the three chips beside it, no jump while the window changes, and never smaller than under the two-line head', () => {
+    // canvas sizes of a 568×320, 667×375, 812×375 (44px notch) and 932×430 (59px notch) phone, and what the notch takes
+    for (const [w, h, notch] of [[568, 176, 0], [667, 231, 0], [812, 210, 44], [844, 246, 0], [932, 286, 59]]) for (const ar of [A4P, A4L, 1 / 2, 0.4, 1 / 3, 1 / 4]) {
+      const fit = (vh: number) => containFit({ w, h: vh }, ar, chipsBeside(ar) ? besideInsets(w) : { top: 62, bottom: bottomInset(true), l: 0, r: 0 })
+      const f = fit(h)
+      if (chipsBeside(ar)) expect((w - f.w) / 2 - Math.max(8, notch) - 8).toBeGreaterThanOrEqual(192)
+      expect(f.h).toBeGreaterThanOrEqual(containFit({ w, h }, ar, { top: TOP_INSET, bottom: bottomInset(true), l: 0, r: 0 }).h)
+      for (let vh = h - 40; vh < h + 40; vh++) expect(Math.abs(fit(vh + 1).h - fit(vh).h)).toBeLessThanOrEqual(1.001)
+    }
   })
 
   it('degenerate inputs give an empty box rather than NaN', () => {
