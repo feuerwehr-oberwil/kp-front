@@ -3,6 +3,7 @@ package ch.kpfront.app
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import android.webkit.CookieManager
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
 import android.webkit.WebResourceRequest
@@ -55,6 +56,13 @@ class MainActivity : BridgeActivity() {
         ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
             override fun shouldInterceptRequest(request: WebResourceRequest) = files.answer(request)
         })
+    }
+
+    /** The web view writes its cookies to the disk only every 30 s. Closed before that, the app would come
+     *  back with the session it had before the login or its renewal, and the station refuses that one. */
+    override fun onPause() {
+        super.onPause()
+        CookieManager.getInstance().flush()
     }
 
     override fun onNewIntent(intent: Intent) {
