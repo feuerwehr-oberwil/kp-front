@@ -779,14 +779,20 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const floorsTTB = useMemo(() => shownFloors(allFloorsTTB, hiddenFloors), [allFloorsTTB, hiddenFloors])
   const N = floorsTTB.length || 1
   /** under the one-line head the row stands beside the sheet, not under it (lib/whiteboard ·
-   *  besideInsets), and so do the Gebäude's «+ OG» and «+ UG». Not in the Wiedergabe, whose
-   *  scrubber takes the row's place across the whole width */
+   *  besideInsets), and so do the Gebäude's «+ OG» and «+ UG». Not in the Wiedergabe… */
   const beside = oneLineHead && !replay && (stack || chipsBeside(aspect))
-  /** …where the stack keeps room above and below only for its folded storeys (two strips an end),
+  /** …whose scrubber stands LEFT of the plan there (ReplayBar.module.css): the canvas is the room
+   *  beside it, and with no chip row and no «+ UG» a sheet runs down to the nav bar. The Tafel keeps
+   *  its row of pages, the building picker its way back */
+  const besideReplay = oneLineHead && replay && !onTafel && !active.osm
+  /** In both, the stack keeps room above and below only for its folded storeys (two strips an end),
    *  and at the top at least for the stair mark, which straddles the edge of the top storey */
-  const foldedRoom = (strips: number) => (beside && stack ? Math.min(strips, 2) * FOLDED_H : 0)
-  const topRes = headRes + Math.max(foldedRoom(allFloorsTTB.indexOf(floorsTTB[0])), beside && stack ? 12 : 0)
-  const botRes = beside ? foldedRoom(allFloorsTTB.length - 1 - allFloorsTTB.indexOf(floorsTTB[N - 1])) : stack ? STACK_CHIP_ROW : bottomInset(isPhone)
+  const lowStack = stack && (beside || besideReplay)
+  const foldedRoom = (strips: number) => (lowStack ? Math.min(strips, 2) * FOLDED_H : 0)
+  const foldedBelow = allFloorsTTB.length - 1 - allFloorsTTB.indexOf(floorsTTB[N - 1])
+  const topRes = headRes + Math.max(foldedRoom(allFloorsTTB.indexOf(floorsTTB[0])), lowStack ? 12 : 0)
+  // (+ 8: a strip's touch area is 44px, 8px more than the strip on each side – the canvas ends here)
+  const botRes = beside || besideReplay ? foldedRoom(foldedBelow) + (lowStack && foldedBelow > 0 ? 8 : 0) : stack ? STACK_CHIP_ROW : bottomInset(isPhone)
   const vShift = (topRes - botRes) / 2
   // ⚠️ A sheet drawn from tiles zooms by its PAPER size (lib/planTiles · paperMaxScale): the fit it
   // is measured against is computed further down, so the ceiling lives in state and the view hook
@@ -996,9 +1002,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   }, [vp.w, isPhone, stack, stackReadings.length])
   const fit = useMemo(() => {
     if (beside) return containFit(vp, effAspect, { ...besideInsets(vp.w, stack), top: topRes, bottom: botRes })
-    const pad = stack ? STACK_VPAD : 0
+    const pad = stack && !lowStack ? STACK_VPAD : 0
     return containFit(vp, effAspect, { top: topRes + pad, bottom: botRes + pad, l: side.l, r: side.r })
-  }, [vp, effAspect, stack, side, botRes, topRes, beside])
+  }, [vp, effAspect, stack, side, botRes, topRes, beside, lowStack])
   // a storey says its density at the CURRENT zoom; the ceiling wants it at fit. Rounded, so the
   // sub-pixel wobble of a re-layout cannot move the ceiling under a finger.
   const takeStackDensity = (now: number) => {

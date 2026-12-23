@@ -391,7 +391,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'La seconda e la terza vista della presenza: non «chi c’è» ma **chi è disponibile quando** – per un intervento che dura più di un turno.' },
           { kind: 'list', items: [
             'Nella **Pianificazione** ogni persona ha la sua riga; trascinando (o con la matita) si pianifica una finestra di disponibilità. È un **piano**, non un verbale: non scrive alcuna presenza – quella nasce solo quando qualcuno tocca davvero.',
-            '**Disponibile** (pieno chiaro) o **assegnato** (contorno) — la differenza tra «potrebbe venire» e «è previsto». Chi c’era davvero sta sotto in **verde pieno**, dalla presenza.',
+            '**Disponibile** (pieno chiaro) o **assegnato** (contorno) – la differenza tra «potrebbe venire» e «è previsto». Chi c’era davvero sta sotto in **verde pieno**, dalla presenza.',
             'Il **Periodo** in alto decide quante ore si vedono insieme.',
             'In **Turni** le stesse finestre sono raggruppate in bande con un nome («notte 22–06»): creare una banda non scrive alcun turno, e cancellarne una riga non cancella alcuna disponibilità.',
             'Entrambe le viste si stampano: **Su carta** (la stampante nell’intestazione) – **Disponibilità**, e appena ci sono bande **Piano dei turni**; come PDF o direttamente sulla stampante di caserma.',

@@ -193,9 +193,10 @@ async def enqueue(db: AsyncSession, incident_id: uuid.UUID, *, now: datetime | N
 
 
 def report_content_sha(data: ReportPayload) -> str:
-    """What the Rapport SAYS – the payload without its print time, so the same Rapport printed
-    twice is one version and a Nachtrag, a signature or another Beilage is a new one."""
-    return hashlib.sha256(data.model_dump_json(exclude={"generatedAt"}).encode()).hexdigest()
+    """What the Rapport SAYS – the payload without its print time (and without the answer to the app
+    about its signatures), so the same Rapport printed twice is one version and a Nachtrag, a
+    signature or another Beilage is a new one."""
+    return hashlib.sha256(data.model_dump_json(exclude={"generatedAt", "signaturesLeftOff"}).encode()).hexdigest()
 
 
 async def keep_report(db: AsyncSession, inc: Incident, data: ReportPayload, pdf: bytes) -> bool:

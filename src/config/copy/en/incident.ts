@@ -21,6 +21,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     offlineShort: 'Offline',
     errorShort: 'Not synced',
     storageShort: 'Storage full',
+    staleShort: 'Server not answering',
     storageMeldung: 'Storage full – changes not saved on this device',
     storageMeldungSub: 'Keep the app open and download the entries – otherwise they are lost on close.',
     syncErrorToast: 'Not synced – changes are saved on this device.',

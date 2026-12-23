@@ -57,6 +57,31 @@ on Pillow 13.0.0. During that exception, the check fails if a Python source file
 or its installed dependencies mentions `ImageMath` or `_imagingmath` outside Pillow's own
 `ImageMath.py`. A different Pillow version or the start of 8 January restores the full audit.
 
+### A static gate runs once per tree
+
+`ci-frontend`, `ci-backend-static` and `ci-static-analysis` run the steps that read nothing but
+the tree through `scripts/tree-stamp.sh`. After a pass it leaves a stamp under `tmp/stamps/`. The
+key is the path and the content of every file git tracks, and of every file it would track, as
+they are on disk. The next run on the same tree prints that it skips these steps. This holds for
+each recipe that runs these gates (`just ci`, `just ci-all`, `just ci-static`) and for the
+pre-push hook. An edit, a new file, a changed lockfile or a rebase that changes a file gives a new
+key. A commit, a push, another branch name or a rebase that leaves every file as it is does not.
+A failed run leaves no stamp, and neither does a run during which the tree changed. A stamp is
+good for 7 days.
+
+- What reads more than the tree runs every time: `scripts/ci-scope.mjs` (the base of the branch),
+  the baseline guard (the commits of the branch) and `pnpm audit` (the advisory database).
+- Not in the key: what git ignores (installed packages, build output, a local `.env`), the tools
+  on the machine and the variables of the shell. After a change there with no tracked change, run
+  with `TREE_STAMP=off` in front of the recipe (`TREE_STAMP=off just ci-static`) until it passes:
+  such a run skips no gate, and a gate that fails loses its stamp. A skipped gate builds nothing,
+  so `dist/` stays as the last build left it.
+- With `CI` set, every step runs and no stamp is written: a check can be stricter there.
+- The pre-push hook uses a stamp only when nothing is uncommitted. A stamp speaks for the working
+  tree, and a push sends commits. With a tracked change or a file git would track, every gate runs.
+  The same holds when the index hides a file from `git status` (assume-unchanged, skip-worktree).
+- The test suites have no stamp: it would hide a flaky test. GitHub CI skips nothing.
+
 Use `just --jobs 1 ci-all` on a memory-constrained machine or to diagnose a timing-sensitive
 test.
 TypeScript's incremental cache lives under `node_modules/.cache/typescript/`, with distinct app
@@ -75,7 +100,7 @@ on `127.0.0.1` only. Their public test credentials must not expose a database to
 
 - Run every heavy recipe through `just gate <recipe> [args]` (for example `just gate ci`). It
   holds `/tmp/kp-front-heavy.lock`, so only one heavy job runs at a time, and waits up to 9 min
-  for it.
+  for it. Its first line says how long it waited («gate: waited 12 s for the heavy lock»).
 - `gate` retries a recipe (up to 3 attempts) only when it segfaulted: exit 139, or a failure whose
   output shows a segfault (`pnpm exec` reports a crashed node as exit 1). Every other failure is
   a real result: read the log tail it prints and fix the cause.
@@ -228,7 +253,12 @@ Moved here from AGENTS.md on 2026-10-18, wording unchanged.
 environment, and component and hook tests in jsdom (a `@vitest-environment jsdom` line at the
 top of the file – about half of the files); the backend uses pytest. `just hooks` (once per
 clone) points git at `.githooks/`, whose pre-push hook runs `just ci-static` (the deterministic gates; the suites flake under load on a shared box and stay `just ci`'s and CI's); `git push --no-verify`
-skips it for a 3am hotfix. `just ci` also runs the coverage floor, the bundle budget,
+skips it for a 3am hotfix. The clone's `.githooks/` wins over a hook folder you set for all your
+repositories (`git config --global core.hooksPath`): its pre-commit hook passes each commit on to
+that folder's `pre-commit` (a secret scan, for example), and the folder's other hooks do not run in
+this clone. Each worktree runs the `.githooks/` of the branch it is on: on a branch from before that
+pre-commit hook, a commit skips your own hook until the branch is rebased on main. `just hooks`
+does not switch a clone while it has such a worktree. `just ci` also runs the coverage floor, the bundle budget,
 audits, licenses, the static analysis and `just schema-check` (a throwaway Postgres migrated to
 head, then `alembic check` against the models); image, secrets, shared files, e2e, visual and perf
 stay CI's.

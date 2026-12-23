@@ -111,16 +111,19 @@ export function canonicalJson(v: unknown): string {
  *  Tafel, Atemschutz, Journal, Pendenzen, Fotos, Auswertung), the moment of printing (and the
  *  prefilled «Ort, Datum»: that day, and the station's place) and the
  *  deployment's partner presets. Deny-listed rather than allow-listed on purpose: a section added
- *  to the paper later is signed until somebody decides it is a Beilage. */
-const NOT_SIGNED = new Set([
+ *  to the paper later is signed until somebody decides it is a Beilage.
+ *  ⚠️ The server checks a signature by the same two lists before it prints one
+ *  (backend/app/data/report_signed_part.json, report/signed_part.py) – change both together. */
+export const NOT_SIGNED: ReadonlySet<string> = new Set([
   'options', 'attachments', 'generatedAt', 'kroki', 'krokiCaption', 'planPages', 'boardPages', 'boardMap',
-  'atemschutzIntervalMin', 'atemschutzGraceSec', 'trupps', 'journal', 'pendenzen', 'auswertung', 'partnerPresets',
+  'atemschutzIntervalMin', 'atemschutzGraceSec', 'trupps', 'journal', 'journalDay', 'pendenzen', 'auswertung', 'partnerPresets',
   'signatures', 'messungen', 'messungenLimits', 'elPlaceDate', 'signPlace',
 ])
-/** …and inside `meta`: the Lehren print in the internal Auswertung; the Kommandant's name is the
+/** …and inside `meta`: the Lehren print below the signatures; the Kommandant's name is the
  *  deployment's default for the line, not a fact of the Einsatz; the `alarmMessage` is cut from the
- *  `alarmText`, which IS signed – hashed too, it would break every signature from before 22.12.2026 */
-const META_NOT_SIGNED = new Set(['lehren', 'kommandant', 'alarmMessage'])
+ *  `alarmText`, which IS signed – hashed too, it would break every signature from before 22.12.2026.
+ *  The server checks that cut line by line (report/signed_part · alarm_is_signed) */
+export const META_NOT_SIGNED: ReadonlySet<string> = new Set(['lehren', 'kommandant', 'alarmMessage'])
 
 /** The signed part of a Rapport, as canonical JSON — from the SAME payload the PDF is composed from
  *  (lib/reportPdfDirect · buildDirectReportPayload), so «what is signed» is «what prints above the

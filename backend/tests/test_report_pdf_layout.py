@@ -1183,7 +1183,7 @@ def _auswertung(lanes: int = 3, **over) -> dict:
             ],
             "milestones": [{"at": 33, "label": "Feuer unter Kontrolle", "time": "19:33"}],
         },
-        "lehrenNote": "Lehren / Sicherheit: siehe Seite 1",
+        "lehrenNote": "Lehren / Sicherheit: siehe unter den Unterschriften",
     }
     block.update(over)
     return block
@@ -1221,7 +1221,7 @@ def test_the_auswertung_is_the_last_sheet_landscape_and_says_what_it_is():
         "—",
         "Definition B.",
         "Feuer unter Kontrolle 19:33",
-        "siehe Seite 1",
+        "siehe unter den Unterschriften",
     ):
         assert words in text, words
 
@@ -1310,6 +1310,20 @@ def test_a_drawn_signature_prints_on_its_line_with_ort_datum_and_its_small_line(
     x0 = int(name[2] * scale) + 40
     dark = sum(1 for y in range(y0, y1) for x in range(x0, img.size[0] - 60) if px[x, y] < 120)
     assert dark > 50
+
+
+def test_the_lehren_print_below_the_signatures():
+    """The signatures do not cover them (owner, 23.12.2026), so nothing above the line may be a Lehre."""
+    payload = _signature_payload([])
+    payload.meta.lehren = "Zugang Hinterhof früher sichern."
+    payload.meta.remarks = "Schlüssel beim Nachbarn."
+    doc = pdfium.PdfDocument(compose_report_pdf(payload, {}))
+    text = "".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
+    order = [
+        text.index(t) for t in ("Schlüssel beim Nachbarn", "Unterschriften", "Lehren / Sicherheit", "Zugang Hinterhof")
+    ]
+    assert order == sorted(order)
+    assert text.count("Zugang Hinterhof") == 1
 
 
 def test_an_unsigned_rapport_prints_no_signature_line():

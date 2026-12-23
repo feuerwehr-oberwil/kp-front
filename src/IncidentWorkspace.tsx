@@ -3189,7 +3189,7 @@ function IncidentWorkspaceView({
       // the board's own sync/clock line (safety review 01.09.): the Tafel says itself whether
       // its Stand is saved and its clock is right — on the handed-over board there is no
       // top-bar pill to say it, and on the tablet nobody watching Trupps watches the top bar
-      syncStatus={saved.badge} lastSyncedAt={saved.lastSyncedAt} clockSkewMs={clockSkewMs}
+      syncStatus={saved.badge} lastSyncedAt={saved.lastSyncedAt} lageFrom={saved.lageFrom} clockSkewMs={clockSkewMs}
       // «Tafel pur»: the whole app for this session, so the subtitle has to name the Einsatz —
       // nothing else on that screen does.
       // …and the two halves apart as well: the phone's one-row head cuts the joined line and
@@ -3650,7 +3650,7 @@ function IncidentWorkspaceView({
         running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
         setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly,
         confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures,
-        canSignRapport, onReactivateActive, replayActive,
+        canSignRapport, onReactivateActive, replayActive, saveNow: syncWorkspaceNow,
         // open or closed alike (owner, 14.11.2026)
         signRapport: canEditRapport || canSignRapport ? signRapport : undefined,
       }} />

@@ -21,6 +21,7 @@ export const incidentCopy = {
     offlineShort: 'Offline',
     errorShort: 'Nicht synchronisiert',
     storageShort: 'Speicher voll',
+    staleShort: 'Server antwortet nicht',
     // …and its Meldeleiste row (S1, 20.10.2026): the state that loses work says so where messages stand
     storageMeldung: 'Speicher voll – Änderungen nicht auf diesem Gerät gespeichert',
     storageMeldungSub: 'App offen lassen und Einträge herunterladen – beim Schliessen gehen sie sonst verloren.',

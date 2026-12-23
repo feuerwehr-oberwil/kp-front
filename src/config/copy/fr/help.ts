@@ -391,7 +391,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Les deuxième et troisième vues de la présence : non pas «qui est là» mais **qui est disponible quand** – pour une intervention qui dure plus d’un tour.' },
           { kind: 'list', items: [
             'Dans le **Planning**, chaque personne a sa ligne ; tirer (ou le crayon) planifie une fenêtre de disponibilité. C’est un **plan**, pas un procès-verbal : il n’écrit aucune présence – celle-ci naît quand quelqu’un touche vraiment.',
-            '**Disponible** (rempli pâle) ou **affecté** (contour) — la différence entre «pourrait venir» et «est prévu». Qui était vraiment là figure dessous en **vert plein**, d’après la présence.',
+            '**Disponible** (rempli pâle) ou **affecté** (contour) – la différence entre «pourrait venir» et «est prévu». Qui était vraiment là figure dessous en **vert plein**, d’après la présence.',
             'La **Période** en haut décide du nombre d’heures visibles à la fois.',
             'Dans **Tours**, les mêmes fenêtres sont groupées en bandes nommées («nuit 22–06») : créer une bande n’écrit aucun tour, et une ligne supprimée ne supprime aucune disponibilité.',
             'Les deux vues s’impriment : **Sur papier** (l’imprimante dans l’en-tête) – **Disponibilités**, et dès qu’il y a des bandes **Plan des tours** ; en PDF ou directement sur l’imprimante de caserne.',

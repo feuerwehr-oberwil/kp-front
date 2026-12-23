@@ -381,9 +381,6 @@ def compose_report_pdf(
     if m.remarks:
         story.extend(head(L["remarks"]))
         story.append(Paragraph(_esc(m.remarks), st["body"]))
-    if m.lehren:
-        story.extend(head(L["lehren"]))
-        story.append(Paragraph(_esc(m.lehren), st["body"]))
 
     # --- Anwesenheit · Material · Partnerorganisationen, in THAT order -------------------
     # The same order the Rapport dialog asks for them on screen, so filling in and checking the
@@ -496,6 +493,13 @@ def compose_report_pdf(
         pitch=11.5 * mm,
     )
     story.append(KeepTogether([*head(L["signoff"]), sig]))
+
+    # Below the signatures, because they do not cover it (report_signed_part.json · metaNotSigned):
+    # the Lehren can still change after the signing (owner, 23.12.2026).
+    if m.lehren:
+        story.append(Spacer(1, 4 * mm))  # the pen signs on the line above
+        story.extend(head(L["lehren"]))
+        story.append(Paragraph(_esc(m.lehren), st["body"]))
 
     # --- Einsatzjournal (Beilage) — only when there are entries; an empty journal table
     # would just cost paper on the blank form -----------------------------------------------

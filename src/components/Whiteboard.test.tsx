@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock }
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useEffect, useRef, useState } from 'react'
 import type { BoardAnno, BuildingDoc, PlanDocument, Trupp } from '../types'
+import { saveHiddenFloors } from '../lib/floorPrefs'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import type { SymbolsApi } from '../lib/useSymbols'
@@ -2987,6 +2988,30 @@ describe('the bottom row in the Wiedergabe', () => {
     expect(rowOf(plan)).toEqual({ row: true, object: true, pages: false })
     expect(rowOf({ ...plan, replay: true })).toEqual({ row: false, object: false, pages: false })
     expect(rowOf({ tafel: { seed: () => ({}) }, incidentId: 'inc', replay: true })).toEqual({ row: true, object: false, pages: true })
+  })
+
+  // a phone held sideways: the bar stands left of the plan (ReplayBar.module.css), so the canvas
+  // ends at the nav bar – 312px down on 844×390, under a head of 62px
+  it('gives the sheet the whole height beside the bar, and keeps the row of a Tafel free', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false }))
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(460)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(312)
+    saveHiddenFloors('folded', [0])
+    const heightOf = (extra: Partial<React.ComponentProps<typeof Whiteboard>>) => {
+      const { container, unmount } = renderPlan([], { planHead: true, readOnly: true, replay: true, ...extra })
+      const h = container.querySelector<HTMLElement>('.wb-board')?.style.height
+      unmount()
+      return h
+    }
+    const seen = {
+      plan: heightOf({ plans: [eg], activeId: 'eg' }),
+      stack: heightOf({ plans: [gebaeudeDoc], activeId: 'gebaeude', building: { ...aBuilding, floors: [0, 1, 2] } }),
+      folded: heightOf({ plans: [gebaeudeDoc], activeId: 'gebaeude', building: { ...aBuilding, floors: [0, 1, 2] }, incidentId: 'folded' }),
+      tafel: heightOf({ tafel: { seed: () => ({}) }, incidentId: 'inc' }),
+    }
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    expect(seen).toEqual({ plan: '250px', stack: '238px', folded: '202px', tafel: '184px' })
   })
 
   it('keeps the way from the picker back to the stack', () => {

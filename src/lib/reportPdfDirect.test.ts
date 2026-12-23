@@ -527,8 +527,8 @@ describe('buildDirectReportPayload · Auswertung', () => {
     expect(out.options.auswertung).toBe(true)
     // total = alarm (started_at) to the close
     expect(out.auswertung!.figures[4].value).toBe('1 h 00')
-    // the Lehren stay on page 1; the sheet only points there
-    expect((out.auswertung as { lehrenNote?: string }).lehrenNote).toBe(appConfig.copy.auswertung.lehrenSeePage1)
+    // the Lehren print below the signatures; the sheet only points there
+    expect((out.auswertung as { lehrenNote?: string }).lehrenNote).toBe(appConfig.copy.auswertung.lehrenSeeSignoff)
     expect(out.auswertung!.timeline!.milestones.map((m) => m.label)).toEqual([`Feuer ${appConfig.copy.objectDone.word.fire.inline}`])
   })
 

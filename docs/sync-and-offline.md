@@ -86,7 +86,8 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   this device's own entries; on a WLAN that leads nowhere it stays true while nobody else's work
   arrives. Once the reads of the Einsatz have failed for 30 s with no answer in between, the
   Einsatz card adds «Lage vom 01:12 – Server antwortet nicht» (`lib/staleRead`, the store's
-  `lageFrom`). One answer among many failures keeps the line, two in a row end it. A
+  `lageFrom`), and the handed-over Atemschutz board's own sync line says «Server antwortet nicht ·
+  01:12». One answer among many failures keeps the line, two in a row end it. A
   refusal (4xx) and a Lage not taken over (own edits still to send) count as answers too, but only
   a Lage that was taken over moves the time. While the card says «Offline», that line and its
   «Stationsdaten» stand there instead. Display only: polling, saving and retrying do not read it.

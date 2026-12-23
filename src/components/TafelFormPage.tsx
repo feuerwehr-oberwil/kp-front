@@ -308,7 +308,7 @@ export function Cell({ k, kn, value, label, readOnly, time = false, placeholder,
         maxLength={CELL_MAX}
       />
       {wheelAt && (
-        <WheelPopover anchor={wheelAt} initial={wheelInitial()} onClose={() => setWheelAt(null)}
+        <WheelPopover anchor={wheelAt} initial={wheelInitial()} onClose={() => setWheelAt(null)} returnFocus={ref}
           onCommit={(v) => commitWheel(`${pad2(v.h)}:${pad2(v.mi)}`)}
           onClear={draft ? () => commitWheel('') : undefined} />
       )}
