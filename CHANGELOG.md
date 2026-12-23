@@ -135,6 +135,8 @@ docs/DEPLOYMENT.md §6): going back to 0.13.0 needs it.
   that a new version is ready; the old version does not renew.
 - **Offline.** The offline map stores exactly the tiles the map asks for. «Alles für offline laden» fetches
   the plan versions the Einsatz uses, names each missing plan and says how old the station data is.
+- **«Abmelden» without network** says so: the login screen tells you that the server did not confirm the sign-out, and
+  what to do about it.
 - **Photos and voice memos** of the Verlauf are no longer lost during the upload.
 - **Karte and Plan.** Shapes given in metres are true to the ground at every zoom. An Undo takes back
   one act. A symbol in any storey drawing of a one-page floor pack stands on the building, not beside it. «Stattdessen
