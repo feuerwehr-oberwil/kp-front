@@ -250,6 +250,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   const [detailId, setDetailId] = useState<string | null>(null)
   /** the «Zeit korrigieren» wheels, anchored to their button in the detail sheet; null = closed */
   const [timeEdit, setTimeEdit] = useState<{ id: string; at: string; anchor: DOMRect } | null>(null)
+  const timeEditBtn = useRef<HTMLButtonElement>(null)
   // The sheet's «Text bearbeiten» / «Transkript» close it INTO a field under the row. The sheet's
   // focus return (to the row that opened it) lands a microtask after that field's autoFocus and
   // took the caret away from it – so such a close tells the sheet to leave focus where it is.
@@ -1228,7 +1229,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
                     The wheels open over the sheet; the sheet stays, and shows the correction. */}
                 {onEditTime && isHandWritten(e) && !e.audioUrl && rowAt && (
                   <Button block icon={<Icon id="clock" />}
-                    onClick={(ev) => setTimeEdit({ id: e.id, at: rowAt, anchor: ev.currentTarget.getBoundingClientRect() })}>
+                    onClick={(ev) => { timeEditBtn.current = ev.currentTarget; setTimeEdit({ id: e.id, at: rowAt, anchor: ev.currentTarget.getBoundingClientRect() }) }}>
                     {C.editTime}
                   </Button>
                 )}
@@ -1265,7 +1266,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
           noNow
           note={(v: WheelValue) => (new Date(v.y, v.mo - 1, v.d, v.h, v.mi).getTime() > Date.now()
             ? { text: C.editTimeFuture, blocks: true } : null)}
-          onClose={() => setTimeEdit(null)}
+          onClose={() => setTimeEdit(null)} returnFocus={timeEditBtn}
           onCommit={(v: WheelValue) => {
             setTimeEdit(null)
             const at = new Date(v.y, v.mo - 1, v.d, v.h, v.mi).toISOString()

@@ -81,6 +81,8 @@ export interface RapportSurfaceProps {
   showVerlaufRow: (rowId: string) => void
   reportSignatures: ReportSignature[]
   signRapport?: (sig: ReportSignature) => void
+  /** send what this device has not saved yet (useIncidentSync · syncNow) */
+  saveNow: () => Promise<void>
 }
 
 export function RapportSurface({
@@ -90,7 +92,7 @@ export function RapportSurface({
   attachments, canEditRapport, canSignRapport, onReactivateActive, addAttachments, captionAttachment, removeAttachment, canShareLink,
   running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
   setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly, replayActive,
-  confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, signRapport,
+  confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, signRapport, saveNow,
 }: RapportSurfaceProps) {
   const view = useLiveValue(camera)
   return (
@@ -149,6 +151,7 @@ export function RapportSurface({
           onReopen={onReactivateActive}
           reportSignatures={reportSignatures}
           onSign={signRapport}
+          saveNow={saveNow}
           onRolePicked={assignRole}
           // the Einsatzleiter / Rückmeldung pickers: a typed name is a Gast, so the EL named on
           // the front page of the rapport is on the Anwesenheit behind it even for a Nachbarwehr

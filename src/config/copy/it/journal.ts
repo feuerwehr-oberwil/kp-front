@@ -241,6 +241,9 @@ export const journalCopy: Localizable<Pick<Copy, 'journal' | 'tafelPendenzen' | 
     discardPhotoAsk: 'Scartare la foto?',
     discardPhotoMsg: 'Una foto scartata non si può recuperare.',
     discardYes: 'Scarta',
+    replaceAudioAsk: 'Registrare di nuovo?',
+    replaceAudioMsg: 'La nuova registrazione sostituisce questa appena è terminata.',
+    replaceAudioYes: 'Registra di nuovo',
   },
   tafelPendenzen: {
     createdLog: 'Pendenza dalla lavagna ({page}): {text}',

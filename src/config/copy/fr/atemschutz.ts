@@ -31,8 +31,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     handoverStatus: 'Confirmation via le lien des équipes. L’état de l’écran du téléphone est inconnu.',
     handoverWaiting: 'En attente de confirmation',
     handoverFailed: 'Confirmation incertaine – réessayer',
-    screenMaySleep: 'L’écran peut s’éteindre',
-    screenMaySleepHint: 'Garde le tableau ouvert. Si le téléphone est verrouillé, l’alarme risque de ne pas sonner.',
+    screenMaySleep: 'Garde l’écran allumé – si le téléphone est verrouillé, l’alarme risque de ne pas sonner.',
     handoverUnavailable: 'Confirmation indisponible – nouvelle vérification à la prochaine synchronisation',
     linkReentryHint: 'Le lien ramène ici – si la page est fermée par mégarde, il suffit d’ouvrir à nouveau le code QR.',
     /** the «+ Trupp» tab on the handed-over phone board (AtemschutzView · focusMode) */
@@ -344,6 +343,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       noSafetySub: '{n} équipes à l’intérieur',
       noSafetyGo: 'Vers les équipes',
       noSafetySubOne: '1 équipe à l’intérieur',
+      noSafetyShort: '{n} à l’intérieur',
       logAlarm: 'Alarme PR (urgence) : équipe {name} – {status}',
       logAlarmCleared: 'Alarme PR (urgence) terminée : équipe {name} – {reason}',
     },

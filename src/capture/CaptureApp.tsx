@@ -669,7 +669,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       const payload = await readyDirectReportPayload(args)
       const t = capturePrintTransport(token)
       // stalled enqueue must clear printBusy into the failed-toast, never freeze the button
-      const jobId = await withTimeout(enqueuePrint(t, incident.id, payload), 15_000)
+      const { jobId } = await withTimeout(enqueuePrint(t, incident.id, payload), 15_000)
       // the poster has no Rapport head to keep an outstanding job on — but the toast still says
       // «in der Warteschlange», and why, instead of «gesendet»
       trackPrintJob(t, jobId, undefined, { relayOffline: !printStatus?.online })

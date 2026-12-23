@@ -258,6 +258,19 @@ the three mockup rounds: `docs/planning/signature-2026-10-15/` (local, gitignore
 - **The server never refuses a save to keep a signature valid.** An offline tablet's Anwesenheit
   must still arrive. Validity is COMPUTED on every device (hash of now vs hash at signing); a
   signature that no longer holds shows «ungültig ›» and a tap signs anew.
+- **The server checks once more before it prints** (23.12.2026, `backend/app/report/signed_part.py`):
+  it printed whatever strokes a request carried, so a changed Rapport could come out signed. Now the
+  one composer (PDF, station printer, poster, Einsatz-Ablage) hashes the signed part of the request
+  itself and prints a role's signature only if the Einsatz's STORED live one was made for that hash –
+  name, place, time and strokes from the record. Otherwise the line prints empty and the app says
+  «Rapport ohne Unterschrift …» (`useReportOutput · sayLeftOff`); a print is never refused. The app
+  saves before a signed paper goes out (it waits 5 s at most), so a signature of a second ago is
+  known there. The printed Alarmmeldung is not in the hash (that would break every signature from
+  before 22.12.2026), so the server takes the message out of the signed alarm text itself and compares
+  (`alarmText.ts · parseAlarmText` and `signed_part.py · _message` – change the two together). What is
+  left out of the hash is one list for both sides (`backend/app/data/report_signed_part.json`, tested from both). It is
+  no protection from an editor who writes a false signature into the record: that leaves its audit
+  event, and a key per person is what would stop it.
 - **Who signs**: name + drawn strokes, the same trust as a pen (the login is a shared station
   account). The Einsatzleiter's name IS the Rapport's Einsatzleiter (written back when signing);
   the Kommandant's defaults to `identity.kommandant`, and a deputy picks themselves.
@@ -365,8 +378,8 @@ Einsatzjournal and the Pendenzen (`lib/readingLog · readingsForReport` → `Rep
 
 - **A debrief lives on paper, not on a screen** (owner: «maybe just on the pdf export?»). The
   optional «Auswertung» is the LAST sheet of the Rapport, landscape: key figures, swimlanes, and a
-  pointer «Lehren / Sicherheit: siehe Seite 1» – the Lehren themselves print once, on page 1 with
-  the signed record. It is internal – the signed part above it is what leaves the station, so it is the sheet
+  pointer «Lehren / Sicherheit: siehe unter den Unterschriften» – the Lehren themselves print once,
+  below the signatures, because these do not cover them. It is internal – the signed part above it is what leaves the station, so it is the sheet
   that comes off the stack. `ReportOptions.auswertung` is **off by default** (owner, 10.10.2026 – it
   was seeded «ticked when a crew went in under Atemschutz» on 2026-10-09): the operator ticks
   «Auswertung (intern)» in the PDF ▾ menu, and that pick is kept for the Einsatz. It is OFF for the

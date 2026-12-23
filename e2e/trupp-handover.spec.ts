@@ -34,7 +34,8 @@ test('Trupps teilen – only an explicit tap confirms the QR on the open KP tabl
     })
     await openApp(board, `/l/${token}`)
     await expect(board.locator('.az-tafel')).toBeVisible()
-    await expect(board.getByText('Bildschirm kann ausgehen')).toBeVisible()
+    // the question alone names the screen; the board under it stays in reach
+    await expect(board.getByText('Bildschirm offen halten')).toHaveCount(1)
     const contact = board.getByRole('button', { name: 'Kontakt', exact: true })
     await expect(contact).toBeInViewport({ ratio: 1 })
     await expect(page.getByText('Bestätigung ausstehend')).toBeVisible()
@@ -53,17 +54,20 @@ test('Trupps teilen – only an explicit tap confirms the QR on the open KP tabl
     await expect(page.getByText('Bestätigung ausstehend')).toBeVisible()
     expect((await (await station.get(path)).json()).confirmed_at).toBeFalsy()
     await confirm.click()
-    const receipt = board.getByText(/Übernahme bestätigt · \d\d:\d\d/)
-    await expect(receipt).toBeVisible()
-    const stamp = await receipt.innerText()
-    await expect(page.getByText(stamp, { exact: true })).toBeVisible()
+    // answered: the question goes, the time stands at the KP, and the phone keeps the note
+    await expect(confirm).toHaveCount(0)
+    await expect(page.getByText(/Übernahme bestätigt · \d\d:\d\d/)).toBeVisible()
+    const note = board.getByRole('note').filter({ hasText: 'Bildschirm offen halten' })
+    await expect(note).toBeVisible()
     await board.evaluate(() => navigator.serviceWorker.ready.then(() => true))
     await board.waitForFunction(() => !!navigator.serviceWorker.controller)
     await phone.setOffline(true)
     await board.reload()
     await expect(board.getByText('Server nicht erreichbar')).toBeVisible()
     await phone.setOffline(false)
-    await expect(board.getByText(stamp, { exact: true })).toBeVisible()
+    // the server's receipt answers the reload; nobody is asked a second time
+    await expect(note).toBeVisible()
+    await expect(confirm).toHaveCount(0)
   } finally {
     await retire(station, seeded.id)
   }

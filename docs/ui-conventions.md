@@ -603,7 +603,8 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     also clears the running-Einsatz strip. The Karte's «Auf die Karte tippen …» is a `MapHint` in the foot lane
     (components/karte/KarteApp), not a toast. No Meldeleiste row has a left edge (29.09.2026: the alarm's red
     bar first, then amber / blue / grey): a row's tone is its leading glyph's colour, so every
-    `Meldung` carries an `icon`. A row TITLE whose way in is the same
+    `Meldung` carries an `icon`, except the handed-over board's plain question
+    «Übernimmst du die Tafel?». A row TITLE whose way in is the same
     move as the row's filled button (the Atemschutz «Zum Trupp» — `Meldung.onOpen.label` = the
     primary action's label) stays tappable but draws NO underline (`.ml-open.plain`, derived in
     `Meldeleiste · MeldungTitle`); the underline is only the signal where the title is the ONLY

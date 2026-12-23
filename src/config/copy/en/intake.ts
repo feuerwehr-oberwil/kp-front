@@ -83,10 +83,10 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     },
 
     moveConfirmTitle: 'Move the incident location?',
-    moveConfirmMsg: 'The incident location will be set to your current position — {d} from the previous one. The map, the sketch frame and the nearby object plans follow it.',
+    moveConfirmMsg: 'The incident location will be set to your current position – {d} from the previous one. The map, the sketch frame and the nearby object plans follow it.',
     moveConfirmBtn: 'Move',
-    alarmTextUnavailable: 'The alarm message could not be loaded — it stays unchanged',
-    demoBlocked: 'Disabled in the demo — no new incident can be opened here.',
+    alarmTextUnavailable: 'The alarm message could not be loaded – it stays unchanged',
+    demoBlocked: 'Disabled in the demo – no new incident can be opened here.',
     coordMissing: 'No location yet',
     objectsGroup: 'Objects',
     addressGroup: 'Addresses',
