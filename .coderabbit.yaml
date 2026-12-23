@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 # CodeRabbit reviews a pull request once, when it opens. The comment `@coderabbitai review` starts
-# another review. Each setting below stops a comment that holds no finding.
+# another review.
 reviews:
   # No status message in the summary comment, such as «Review skipped».
   review_status: false
