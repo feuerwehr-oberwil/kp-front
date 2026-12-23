@@ -560,6 +560,22 @@ describe('ContextPanel — Gefahrentafel UN-Nr. autofill', () => {
       expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Rest: 'r' })
     })
 
+    // two rows on one React key: one of them would not be drawn as itself
+    it('a field renamed here and its old name added there are two rows', () => {
+      const { onFields, type, store } = panel({ Von: 'a', Alt: 'x' }, { Von: 'a', Alt: 'other', Neu: 'x' }, ['Von'])
+      const name = screen.getByDisplayValue('Alt')
+      name.focus()
+      fireEvent.change(name, { target: { value: 'Neu' } })
+      fireEvent.blur(name)
+      store()
+      const twice = vi.spyOn(console, 'error').mockImplementation(() => {})
+      fireEvent.blur(type('x', 'x2'))
+      const said = twice.mock.calls.map((c) => String(c[0]))
+      twice.mockRestore()
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a', Neu: 'x2', Alt: 'other' })
+      expect(said).toEqual([])
+    })
+
     it('the same field: the later write stands', () => {
       const { onFields, type } = panel({ Von: 'a', Bis: 'b', Funktion: 'c' }, { Von: 'other', Bis: 'b', Funktion: 'c' })
       fireEvent.blur(type('a', 'a2'))

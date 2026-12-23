@@ -273,7 +273,9 @@ const signedDeg = (d: number) => { const b = bearing360(d); return b > 180 ? b -
 const fmtDeg = (v: number) => `${Math.round(v)}°`
 
 /** `id` = the name the row was read under. It stays while the name is edited, so a row keeps its
- *  place on screen when another device removes one above it (a bin about to be tapped, too). */
+ *  place on screen when another device removes one above it (a bin about to be tapped, too). A row
+ *  another device added while this panel was in use has a «+» before it: a row renamed here may
+ *  still carry that name as its id. */
 type Row = { k: string; v: string; id: string }
 const toRows = (fields?: Record<string, string>): Row[] => Object.entries(fields ?? {}).map(([k, v]) => ({ k, v, id: k }))
 /** …and back, as a commit stores them: blank keys dropped, the last of two rows with one name wins */
@@ -585,7 +587,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
       return v === undefined ? [] : [{ ...r, v }] // gone = the other device removed the row
     })
     const own = new Set(mine.map(keyOf))
-    return [...kept, ...[...now].filter(([k]) => !from.has(k) && !own.has(k)).map(([k, v]) => ({ k, v, id: k }))]
+    return [...kept, ...[...now].filter(([k]) => !from.has(k) && !own.has(k)).map(([k, v]) => ({ k, v, id: `+${k}` }))]
   }
   // build the detail map from the editable rows and commit it
   const commitRows = (mine: Row[]) => {
