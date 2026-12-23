@@ -514,7 +514,7 @@ describe('ReportPreflight · the framing of the printed Lage', () => {
     await act(async () => {})
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
     expect(downloadDirectReportPdf).toHaveBeenCalledTimes(1)
-    expect(blob).toEqual({ ...done, krokiPrint: expect.objectContaining({ view: expect.objectContaining({ zoom: 17.5 }) }), reportMadeAt: expect.any(String) })
+    expect(blob).toEqual({ ...done, krokiPrint: expect.objectContaining({ view: expect.objectContaining({ zoom: 17.5 }) }), reportMadeAt: expect.any(String), reportEinsatz: expect.any(String) })
   })
 })
 

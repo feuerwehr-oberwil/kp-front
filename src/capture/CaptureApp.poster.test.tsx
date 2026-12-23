@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import CaptureApp from './CaptureApp'
 import type { Workspace } from '../lib/incidents'
 import * as printRelay from '../lib/printRelay'
-import { captureApi } from '../lib/captureClient'
+import { CaptureError, captureApi } from '../lib/captureClient'
 import { loadDraft } from '../lib/captureDraft'
 import { appConfig } from '../config/appConfig'
 import { deriveCurrentMittel, mittelKey } from '../lib/mittel'
@@ -71,6 +71,46 @@ describe('CaptureApp · the empty poster', () => {
     fireEvent.click(screen.getByRole('button', { name: C.listCheckNow }))
     expect(await screen.findByText(C.listCheckFailed)).toBeTruthy()
     expect(screen.getByText(/^Zuletzt geprüft/).textContent).toBe(shown)
+  })
+})
+
+// Polish sweep 22.12.2026: a server that restarts said «Link ungültig …», and the crew at the poster
+// went looking for a new link. Only a refusal says that; everything else is the connection.
+describe('CaptureApp · the first read fails', () => {
+  const C = appConfig.copy.capture
+  beforeEach(() => {
+    window.history.pushState({}, '', '/e/posterTesttoken01')
+    vi.spyOn(captureApi, 'roster').mockResolvedValue([])
+    vi.spyOn(captureApi, 'config').mockResolvedValue({})
+  })
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    window.history.pushState({}, '', '/')
+  })
+
+  it.each([
+    ['500', new CaptureError(500, '')],
+    ['502', new CaptureError(502, '')],
+    // a proxy's own words are no sentence for this page
+    ['503 with a detail', new CaptureError(503, 'upstream connect error')],
+    ['429', new CaptureError(429, '')],
+    ['408', new CaptureError(408, '')],
+    ['no connection', new TypeError('Failed to fetch')],
+  ])('%s: the server is not reachable, and «Erneut versuchen» loads the list', async (_name, failure) => {
+    const list = vi.spyOn(captureApi, 'incidents').mockRejectedValue(failure)
+    render(<CaptureApp />)
+    expect(await screen.findByText(C.loadFailedOffline)).toBeTruthy()
+    expect(screen.queryByText(C.invalid)).toBeNull()
+    list.mockResolvedValue([])
+    fireEvent.click(screen.getByRole('button', { name: C.retry }))
+    expect(await screen.findByText(C.listLive)).toBeTruthy()
+  })
+
+  it('a refusal without words of its own says the link is not valid', async () => {
+    vi.spyOn(captureApi, 'incidents').mockRejectedValue(new CaptureError(404, ''))
+    render(<CaptureApp />)
+    expect(await screen.findByText(C.invalid)).toBeTruthy()
   })
 })
 

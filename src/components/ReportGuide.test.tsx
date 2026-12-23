@@ -23,6 +23,7 @@ import { downloadDirectReportPdf } from '../lib/reportPdfDirect'
 import { toast } from '../lib/ui'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
+import { einsatzKey } from '../lib/reportPaper'
 import type { ReportMeta } from '../lib/workspace'
 
 afterEach(cleanup)
@@ -86,6 +87,11 @@ describe('the Abschluss band, one step earlier (#15)', () => {
     expect(close()?.closest('.rp-head')).toBeTruthy()
     expect(strip()).toBeNull()
     expect(toast).not.toHaveBeenCalled()
+    // a paper with another address than the Einsatz has now (owner pick, 23.12.2026): the PDF again
+    cleanup()
+    mount({ ...done, reportMadeAt: new Date().toISOString(), reportEinsatz: einsatzKey({ ...INCIDENT, address: 'Schlossgasse 19' }) }, { attendanceCount: 1, mittelCount: 0 })
+    expect(close()).toBeNull()
+    expect(document.body.textContent).toContain(P.bandReady)
     // something open again (the Kurzbericht emptied): no close in the head
     cleanup()
     mount({ ...done, summary: undefined, reportMadeAt: new Date().toISOString() }, { attendanceCount: 1, mittelCount: 0 })

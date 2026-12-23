@@ -1054,6 +1054,18 @@ describe('mergeWorkspace — «Rapport erstellt» goes with the text of its pape
   ])('%s', (_, base, a, b, expected) => {
     expect(madeAt(base, a, b)).toEqual([expected, expected])
   })
+
+  it('the Einsatzdaten of the paper go with its mark, whichever side made it', () => {
+    const base = { summary: 'alt', reportMadeAt: t0, reportEinsatz: 'a' }
+    const old = { ...base, reportMadeAt: t1, reportEinsatz: 'b' }, corrected = { summary: 'neu', reportMadeAt: t2, reportEinsatz: 'c' }
+    for (const [mine, theirs] of [[old, corrected], [corrected, old]]) {
+      const out = mergeWorkspace({ reportMeta: base }, { reportMeta: mine }, { reportMeta: theirs }) as { reportMeta: Meta }
+      expect(out.reportMeta).toEqual(corrected)
+      // …and of two papers of the same text, the newer one's
+      const same = mergeWorkspace({ reportMeta: base }, { reportMeta: { ...mine, summary: 'alt' } }, { reportMeta: { ...theirs, summary: 'alt' } }) as { reportMeta: Meta }
+      expect(same.reportMeta).toEqual({ ...corrected, summary: 'alt' })
+    }
+  })
 })
 
 // The Alarmierungs-/Ausrückzeiten grid has a writer the app does not control: the alarm

@@ -16,11 +16,11 @@ import { canonicalJson, jsonEqual } from './jsonEqual'
  * value or a row appear or disappear is its own.
  */
 
-/** ⚠️ Not the operator's edits. `reportMadeAt`, `printJob` and `krokiPrint` are written by the
- *  app — a PDF was produced, a print job is outstanding, the last print was framed like this —
- *  and a ↶ that offered to take one of those back would be answering a question nobody asked.
+/** ⚠️ Not the operator's edits. `reportMadeAt` (with `reportEinsatz`), `printJob` and `krokiPrint`
+ *  are written by the app — a PDF was produced, a print job is outstanding, the last print was
+ *  framed like this — and a ↶ that offered to take one of those back would be answering a question nobody asked.
  *  A write that touches only these lays no step down at all. */
-export const REPORT_MACHINE_FIELDS: readonly (keyof ReportMeta)[] = ['reportMadeAt', 'printJob', 'krokiPrint']
+export const REPORT_MACHINE_FIELDS: readonly (keyof ReportMeta)[] = ['reportMadeAt', 'reportEinsatz', 'printJob', 'krokiPrint']
 
 /** Fields the paper does not print, so a change there leaves it current: the app's bookkeeping, the
  *  ticks on the station's own forms, and «Material: keine» – which any save clears by itself once
@@ -45,13 +45,16 @@ const printedRows = (rows: FahrzeugZeit[] | undefined) => rows
  * compared when its answer comes (useReportOutput), and when two devices' Rapporte are merged
  * (mergeWorkspace · mergeReportMeta): only a paper that still says what the Rapport says earns
  * «Rapport erstellt». For an edit after the paper see `withoutOldPaper`.
- * 53 bits (cyrb53): enough to tell two versions of one Rapport apart, not a checksum of a document.
  */
 export function reportKey(meta: ReportMeta): string {
   const printed: ReportMeta = { ...meta, gruppen: printedRows(meta.gruppen), fahrzeuge: printedRows(meta.fahrzeuge) }
-  const text = canonicalJson(Object.fromEntries(
+  return shortHash(canonicalJson(Object.fromEntries(
     Object.entries(printed).filter(([k, v]) => !OFF_PAPER.includes(k) && !saysNothing(v)),
-  )) ?? ''
+  )) ?? '')
+}
+
+/** 53 bits of a text (cyrb53): enough to tell two versions of one Rapport apart, not a checksum of a document. */
+export function shortHash(text: string): string {
   let a = 0xdeadbeef, b = 0x41c6ce57
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i)

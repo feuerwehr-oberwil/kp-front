@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { pollWorkspaceSince, type WorkspaceSync, type Workspace, type SyncStatus } from './incidents'
 import { appConfig } from '../config/appConfig'
+import { ApiError, isRefusedStatus } from './api'
 import { onWorkspaceServerTime } from './api/workspace'
 import { onReachable } from './connectivity'
 import { QUICK_EMPTY_ANSWER_MS } from './pollBackoff'
@@ -10,6 +11,7 @@ import type { RecordConflict } from './mergeWorkspace'
 import { createClockSkewAlert, createSyncAlertTracker } from './syncAlert'
 import { recordTrouble } from './trouble'
 import { createSaveStatus } from './saveStatus'
+import { createStaleRead } from './staleRead'
 import { serverNowIso } from './serverClock'
 import { renumberRow, type TruppRenumbering } from './truppNumbers'
 import { toast } from './ui'
@@ -310,6 +312,20 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
   // is not up to a minute late. The loop also catches up when the device comes back ONLINE: the
   // ease-off can have parked it up to livePollMaxMs out on a link that has since recovered.
   const liveRev = useRef(sync.rev)
+  // ⚠️ The sync status and the reads go into the save-status store, not React state (lib/saveStatus,
+  // perf sweep 2, 29.11.2026): state here rendered the whole workspace twice per save; the store
+  // renders the chip alone. The workspace adds the other outboxes' parts to the same store.
+  const [saveStatus] = useState(() => createSaveStatus({ workspace: sync.syncStatus, lastSyncedAt: sync.lastSyncedAt }))
+  const [staleRead] = useState(() => createStaleRead(sync.lastSyncedAt))
+  /** What a read of the Einsatz said (the menu's «Lage vom …», lib/staleRead): the Lage on screen is
+   *  the server's · the server answered, without its Lage taken over · no answer. */
+  const noteRead = (said: 'answered' | 'reached' | 'failed') => saveStatus.set({ lageFrom: staleRead[said]() })
+  /** A refusal is an answer – it has its own words elsewhere. All else is none, a WLAN's login page
+   *  that arrives in place of the Einsatz included. */
+  const noteReadError = (signal: AbortSignal) => (e: unknown): never => {
+    if (!signal.aborted) noteRead(e instanceof ApiError && isRefusedStatus(e.status) ? 'reached' : 'failed')
+    throw e
+  }
   // The mechanics (generation guard, in-flight abort, ease-off, visibility/online/pagehide) are
   // the shared loop's (useLongPoll · pollBackoff); this is only what a round DOES.
   const restartPoll = useLongPoll({
@@ -327,19 +343,21 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
         // ⚠️ …but it still asks whether the Einsatz is RUNNING (review of #235): a device that is
         // always a little dirty would otherwise never hear a close by the poll. A quick no-wait
         // read, whose lifecycle header is all that is used — nothing is adopted over the edits.
-        await pollWorkspaceSince(incidentId, Math.max(liveRev.current, sync.rev), { wait: false, signal, open: claimOpen(), onLifecycle, writer: sync.writerId }).catch(() => null)
+        await pollWorkspaceSince(incidentId, Math.max(liveRev.current, sync.rev), { wait: false, signal, open: claimOpen(), onLifecycle, writer: sync.writerId })
+          .then(() => { if (!signal.aborted) noteRead('reached') }, noteReadError(signal)).catch(() => null)
         return false
       }
       const since = Math.max(liveRev.current, sync.rev)
       const askedAt = Date.now()
       const res = await pollWorkspaceSince(incidentId, since, { wait: !hidden, signal, open: claimOpen(), onLifecycle, writer: sync.writerId })
+        .catch(noteReadError(signal))
       // Only this engine's own saves since `since` (api/workspace · WorkspaceFollow): the server
       // vouched that nobody else wrote in between, so there is nothing to fetch — park at its
       // revision next. Before the dirty check on purpose: the answer often beats the save's own
       // PUT response home, and asking about these revisions again would fetch the blob after all.
       // An answer, not a skip: the loop stays hot, so another device's save is heard at once.
       if (res && 'ownRev' in res) {
-        if (!signal.aborted) liveRev.current = Math.max(liveRev.current, res.ownRev)
+        if (!signal.aborted) { liveRev.current = Math.max(liveRev.current, res.ownRev); noteRead('answered') }
         return true
       }
       // RE-CHECK after the round-trip: a local edit may have landed WHILE this poll was in
@@ -348,13 +366,15 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
       // "symbol placed on a tablet vanishes ~200ms later" race. Skip the take-server: the
       // edit's own debounced flush will 3-way merge against the server. The server DID answer,
       // so the loop stays hot rather than easing off.
-      if (signal.aborted || (!readOnly && sync.hasUnsynced)) return true
+      if (signal.aborted) return true
+      if (!readOnly && sync.hasUnsynced) { noteRead('reached'); return true }
       if (res && res.workspace_rev > sync.rev) {
         liveRev.current = res.workspace_rev
         const ws = (res.workspace ?? {}) as Workspace
         if (!readOnly) sync.adoptServer(ws, res.workspace_rev)
         applyWorkspace(ws)
       }
+      noteRead('answered')
       // ⚠️ …and a held poll that came back at once with NOTHING new did not hold (N1): whatever
       // the reason, answering «unanswered» lets the loop ease off instead of spinning. A real
       // wake (another device's save) brings a blob and stays hot; a lifecycle wake brings the
@@ -387,10 +407,6 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
   // one-shot `sync.hasUnsynced` read went stale after a flush. Subscribe instead so
   // pending/offline/error/synced is always reflected live in the TopBar – with the last
   // successful save («gespeichert HH:MM»), which lands together with it.
-  // ⚠️ Into the save-status store, not React state (lib/saveStatus, perf sweep 2, 29.11.2026):
-  // state here rendered the whole workspace twice per save; the store renders the chip alone.
-  // The workspace adds the other outboxes' parts to the same store.
-  const [saveStatus] = useState(() => createSaveStatus({ workspace: sync.syncStatus, lastSyncedAt: sync.lastSyncedAt }))
   // Sync-trouble surfacing: entering 'error' fires ONE toast per episode; the «● Offline» /
   // «Sync-Fehler» chip in the head stays the always-visible indicator, and there is no standing
   // banner (the 07.09. one was removed 05.10.2026). Staying offline says nothing more (toast diet

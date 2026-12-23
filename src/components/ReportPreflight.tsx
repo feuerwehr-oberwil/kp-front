@@ -58,6 +58,7 @@ import { isDrawnBoardKind } from '../lib/workspace'
 import { abschlussFacts, missingSteps, nextOpenStep, stepDone, type AbschlussFacts, type AbschlussStep } from '../lib/abschluss'
 import { abschlussOpenItems, abschlussSheet, controlChipLabel } from '../lib/abschlussOpen'
 import { changedReportFields, withoutOldPaper } from '../lib/reportUndo'
+import { einsatzKey, paperMadeAt } from '../lib/reportPaper'
 import { hoursRows, unresolvedHoursRows } from '../lib/attendanceHours'
 import { openConflicts, sideLabel, sideValue, type OpenConflict } from '../lib/attendanceConflict'
 import { incidentDays, isOtherDay } from '../lib/zeitplanFormat'
@@ -850,11 +851,12 @@ export function ReportPreflight({
   }
   /** The record as the paper of this render says it. The paper prints the SCREEN, and a field there
    *  can still be behind the record: the caret holds another device's text off it (useSyncedField).
-   *  What the form only shows (the Kroki's Einsatzleiter) is no difference: the record has none. */
+   *  What the form only shows (the Kroki's Einsatzleiter) is no difference: the record has none.
+   *  `reportEinsatz`: the Einsatzdaten it prints, which are no field of the record. */
   const saidByPaper = (): ReportMeta => {
     const shown = formToMeta(form)
     const behind = changedReportFields(formToMeta(remote), shown)
-    return { ...reportMeta, ...Object.fromEntries(behind.map((k) => [k, shown[k]])) }
+    return { ...reportMeta, ...Object.fromEntries(behind.map((k) => [k, shown[k]])), reportEinsatz: einsatzKey(incident) }
   }
   const { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, sendToPrinter, checkPrintJob, dropPrintJob } =
     useReportOutput({ incidentId: incident.id, meta: reportMeta, metaRef, canRecord, onSaveMeta, paper: paperOf, said: saidByPaper, completeOffer, saveNow })
@@ -1127,8 +1129,9 @@ export function ReportPreflight({
   // Einsatz ▾ menu's (WorkspaceTopBar). Off the LIVE form state: an Einsatzende typed a second ago
   // turns it on without a round trip, exactly as it clears the head's «n offen».
   // ⚠️ A paper made before the Nachtrag of a reopened Einsatz is no paper here (owner pick UX
-  // journeys B3·18, 25.11.2026, lib/reportNachtrag): the band asks for the PDF again.
-  const paperCurrent = !!meta.reportMadeAt && !paperOld
+  // journeys B3·18, 25.11.2026, lib/reportNachtrag): the band asks for the PDF again. Nor is one
+  // with other Einsatzdaten than the Einsatz has now (lib/reportPaper).
+  const paperCurrent = !!paperMadeAt(reportMeta, incident) && !paperOld
   const closeReady = !!onComplete && paperCurrent && openCount === 0
   // …and ONE step earlier (owner pick 15B, 28.10.2026): everything recorded, no PDF yet – the band
   // names the next step, «Einsatzrapport (PDF) erstellen». No «Später» on it (15x): it goes away by

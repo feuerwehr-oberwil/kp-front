@@ -167,7 +167,7 @@ export const karteCopy = {
       // one-tap fixes, the Testalarm, the opt-out, and the Karte home's nudge card
       alarm: {
         title: 'Alarm auf diesem Gerät',
-        unavailable: 'Push ist auf dieser Installation nicht eingerichtet.',
+        unavailable: 'Alarm-Benachrichtigungen sind hier nicht verfügbar.',
         installed: 'Als App installiert',
         installedSub: { installed: 'vom Startbildschirm', browser: 'im Browser geöffnet – als App zuverlässiger', browserIos: 'im Browser geöffnet – Alarme nur in der installierten App' },
         install: 'Installieren',
@@ -198,7 +198,7 @@ export const karteCopy = {
         testUnregistered: 'Dieses Gerät ist nicht registriert – zuerst «Erlauben»',
         testFailed: 'Testalarm liess sich nicht senden',
         optOut: 'Keine Alarme auf diesem Gerät',
-        optOutSub: 'Push aus – jederzeit wieder einschaltbar',
+        optOutSub: 'Alarme aus – jederzeit wieder einschaltbar',
         // the undo toast after the opt-out, card and rows alike (sweep 09.11.2026, UX.8)
         optOutDone: 'Alarme auf diesem Gerät aus',
         optedOut: 'Alarme aus',

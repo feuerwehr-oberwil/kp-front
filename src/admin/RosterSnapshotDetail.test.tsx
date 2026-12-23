@@ -41,7 +41,7 @@ describe('RosterSnapshotDetail', () => {
     expect(screen.getByText(fillTemplate(C.snapHeldWho, { names: 'Meier Anna' }))).toBeTruthy() // who would go
     fireEvent.click(screen.getByRole('button', { name: C.snapRelease }))
     expect(apiPost).not.toHaveBeenCalled() // armed, not sent
-    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common.confirmYes }))
+    fireEvent.click(screen.getByRole('button', { name: C.snapRelease }))
     await waitFor(() => expect(apiPost).toHaveBeenCalled())
     expect(apiPost.mock.calls[0][0]).toBe('/api/personnel/snapshot/sync')
     expect(apiPost.mock.calls[0][1]).toEqual({ force: true })

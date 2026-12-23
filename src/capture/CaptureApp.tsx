@@ -35,6 +35,7 @@ import {
   CaptureError, UnconfirmedSave, attendanceForTypedName, autoOpenTarget, captureApi, isCurrentCapture,
   isNetworkFailure, nextGuestId, onServerTime, saveAction, type AttendanceUndo, type CaptureAction, type CapturePerson,
 } from '../lib/captureClient'
+import { isRefusedStatus } from '../lib/api'
 import { withTimeout } from '../lib/withTimeout'
 import {
   clearDraft, loadDraft, makeDebouncedFlush, serverSkewMinutes, type DebouncedFlush,
@@ -92,13 +93,11 @@ const STEP_FOCUS = new Set<AbschlussStep>(['zeiten', 'einsatzleiter', 'kontaktpe
 // token as the tablet's switcher/history badge, so it reads the same on both surfaces.
 const ExerciseBadge = () => <span className="cv-badge-exercise">{appConfig.copy.exerciseBadge}</span>
 
-// a network hiccup, a real backend verdict, and a broken token read differently under
-// stress — only the truly token-shaped failure falls back to the generic «Link ungültig»
+/** Why the page did not load. Only a refusal is about the link – in the server's own sentence, or
+ *  «Link ungültig». Any other failure passes, and «Erneut versuchen» under it helps. */
 const loadErrorMsg = (e: unknown): string => {
   const c = appConfig.copy.capture
-  if (e instanceof CaptureError && e.message) return e.message
-  if (!(e instanceof CaptureError) && (!navigator.onLine || isNetworkFailure(e))) return c.loadFailedOffline
-  return c.invalid
+  return e instanceof CaptureError && isRefusedStatus(e.status) ? e.message || c.invalid : c.loadFailedOffline
 }
 
 /** The open Einsatz: the four pages and every save. One per Einsatz (`key` = its id), so what is

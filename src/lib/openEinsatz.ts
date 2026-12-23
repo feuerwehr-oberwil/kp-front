@@ -3,6 +3,7 @@
 // of one Einsatz could stand beside the id of another, and every way out cleared its own part of the
 // list (state machines, 22.12.2026). The sync engine beside it is IncidentSelection's.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { withListedFacts } from './incidentAlerts'
 import type { IncidentMeta, Workspace } from './incidents'
 
 interface OpenEinsatz {
@@ -33,13 +34,19 @@ const openedAfter = (
 
 /** The open Einsatz and the only ways to change it. All but `show` and `leave` name the Einsatz they
  *  are about and do nothing when another one is open by then: a save, a poll or a «Rückgängig» toast
- *  can answer after a switch. The functions keep their identity. */
-export function useOpenEinsatz() {
+ *  can answer after a switch. The functions keep their identity. `listed` is the list as last read:
+ *  a correction another device made comes only with it (incidentAlerts · withListedFacts). */
+export function useOpenEinsatz(listed: readonly IncidentMeta[] | null) {
   const [open, setOpen] = useState<OpenEinsatz | null>(null)
   /** `open` as last rendered, for what runs after an await */
   const openRef = useRef(open)
   useEffect(() => { openRef.current = open }, [open])
   const mounts = useRef(0)
+  // The correction is KEPT, not read off the list at every render: a later list can lack the row (it
+  // is bounded) or be the device's older copy. (React's «state from the previous render», as useKept)
+  const row = open && listed?.find((i) => i.id === open.meta.id)
+  const meta = open && row && withListedFacts(open.meta, row)
+  if (open && meta && meta !== open.meta) setOpen({ ...open, meta })
 
   const change = useCallback((id: string, to: Partial<OpenEinsatz>) => {
     setOpen((o) => (o?.meta.id === id ? { ...o, ...to } : o))

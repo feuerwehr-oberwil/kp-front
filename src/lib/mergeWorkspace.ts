@@ -772,9 +772,12 @@ function mergeReportMeta(
   if (brought.length) {
     const says = (s: Record<string, unknown>) =>
       reportKey({ ...s, gruppen: asList(s.gruppen), fahrzeuge: asList(s.fahrzeuge) } as ReportMeta)
-    const made = brought.find((s) => says(s) === says(out))
-    if (made) out.reportMadeAt = made.reportMadeAt
-    else delete out.reportMadeAt
+    // both made one of this text: the newer paper has the newer Einsatzdaten (lib/reportPaper)
+    const made = brought.sort((a, b) => String(b.reportMadeAt).localeCompare(String(a.reportMadeAt))).find((s) => says(s) === says(out))
+    for (const k of ['reportMadeAt', 'reportEinsatz']) {
+      if (made?.[k]) out[k] = made[k]
+      else delete out[k]
+    }
   }
   return out
 }

@@ -23,7 +23,7 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     opening: 'Ouverture …',
     cancel: 'Annuler',
     errorCreate: 'Intervention non ouverte – réessayer',
-    errorTake: 'Alarme non reprise – toucher «Öffnen» à nouveau, aucune deuxième intervention n’est créée',
+    errorTake: 'Alarme non reprise – toucher «Ouvrir» à nouveau, aucune deuxième intervention n’est créée',
     errorUpdate: 'Données d’intervention non modifiées – réessayer',
     editTitle: 'Modifier les données d’intervention',
     save: 'Enregistrer',

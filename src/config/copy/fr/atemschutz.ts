@@ -19,7 +19,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     kindPlain: 'Sans ARI',
     asMark: 'ARI',
     empty: 'Aucune équipe en surveillance.',
-    emptyHint: '«Annoncer une équipe» démarre la surveillance.',
+    emptyHint: '«Annoncer l’équipe» démarre la surveillance.',
     newTrupp: 'Annoncer l’équipe',
     shareLink: 'Partager les équipes',
     shareLinkShort: 'Partager',

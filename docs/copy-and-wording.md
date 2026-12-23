@@ -72,6 +72,8 @@ a Checkliste, a Verlauf-Eintrag, a Mittel line).
   and friends keep their names, and so does `alarmText.ts`'s `LINK_PREFIX = 'Lage & Pläne:'`,
   which is a **wire literal** matching what the external alerting gateway (fwo-divera ·
   `src/api/sms.py`) emits – renaming it would break link extraction on every real alarm.
+  One line says «Lage» on purpose: «Lage vom 01:12 – Server antwortet nicht» in the Einsatz card
+  means everything on the screen, not the map.
 - **A storey is a «Geschoss», the Plan surface an «Arbeitsfläche» – never «Stockwerk» or
   «Whiteboard» in user-facing copy** (2026-09-23: the controls, the Plan stack, the admin and
   OG/UG already said Geschoss while the help and the Verlauf rows said Stockwerk). Already-written
@@ -135,7 +137,10 @@ réseau · rete).
 - **A confirm button never starts with «Ja,»** – it is the verb of the consequence, «Teilen» not
   «Weitergeben», «Drucken» not «Ausdrucken» (WORD.7).
 - **A confirm's button repeats the verb of its title** («… aufheben?» → «Link aufheben») or names
-  who gets what («Trupp {to} auf Leitung {n}») (WORD.8).
+  who gets what («Trupp {to} auf Leitung {n}») (WORD.8). The Verwaltung's inline questions do so by
+  themselves: `ConfirmButton` puts its trigger's words on the answer.
+- **A sentence that quotes a button uses the button's name in the reader's language**
+  (`quotedNames.test.ts` finds a German name left in en/fr/it).
 - **A tool ⓘ is one line: the gesture and the finish**; what the editor offers is the editor's
   job (WORD.9).
 - **An empty state names the button that fills it, in the button's own words** (WORD.10).
