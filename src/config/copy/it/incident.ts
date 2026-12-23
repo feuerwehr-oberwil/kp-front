@@ -17,6 +17,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     badgeError: 'Non sincronizzato – salvato su questo dispositivo',
     badgeStorage: 'Memoria piena – le modifiche NON sono salvate su questo dispositivo e andranno perse alla chiusura dell’app',
     storageShort: 'Memoria piena',
+    staleShort: 'Server non risponde',
     storageMeldung: 'Memoria piena – modifiche non salvate su questo dispositivo',
     storageMeldungSub: 'Lasciare l’app aperta e scaricare le voci – altrimenti andranno perse alla chiusura.',
     syncNow: 'Sincronizza ora',

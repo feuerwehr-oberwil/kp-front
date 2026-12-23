@@ -392,6 +392,24 @@ describe('the handed-over board on a phone (focus mode)', () => {
     } finally { vi.useRealTimers() }
   })
 
+  // the Einsatz card's «Lage vom … – Server antwortet nicht» (lib/staleRead): on a WLAN that leads
+  // nowhere the board stayed «✓ Synchronisiert» while no other device's Trupps arrived
+  it('says «Server antwortet nicht» with the time of the last answer', () => {
+    const props = propsFor({
+      lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()],
+      syncStatus: 'synced', lastSyncedAt: Date.parse('2026-09-09T18:05:00'), lageFrom: Date.parse('2026-09-09T18:12:00'),
+    })
+    const { rerender } = render(<AtemschutzView {...props} />)
+    const cp = appConfig.copy.incidentSwitcher
+    const chip = document.querySelector('.az-syncline .ip-offline-chip')!
+    expect(chip.classList.contains('ip-error-chip')).toBe(false)
+    expect(chip.textContent).toBe(`${cp.staleShort} · 18:12`)
+    expect(chip.getAttribute('title')).toContain('Server antwortet nicht')
+    rerender(<AtemschutzView {...props} lageFrom={null} />)
+    expect(document.querySelector('.az-syncline .ip-offline-chip')).toBeNull()
+    expect(document.querySelector('.az-syncline .az-sync-quiet')).toBeTruthy()
+  })
+
   // sweep 03.12.2026 (block 14): the engine says `offline` only when a save fails, so a link
   // device that lost the network with all saved said «✓ Synchronisiert» – the Einsatz card's rule
   // (IncidentSwitcher · `shown`) makes it «Offline · 18:05», and the `online` event undoes it

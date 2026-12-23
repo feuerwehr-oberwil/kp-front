@@ -13,7 +13,7 @@ import { EmptyState } from './EmptyState'
 import { appConfig } from '../config/appConfig'
 import { getCopyGeneration, subscribeCopy } from '../config/copy'
 import { shownTeamColor } from '../lib/teamColors'
-import { fillTemplate, formatTime } from '../lib/format'
+import { fillTemplate, fmtWhen, formatTime } from '../lib/format'
 import { confirmDialog } from '../lib/ui'
 import { cx } from '../lib/cx'
 import { newId } from '../lib/ids'
@@ -216,7 +216,7 @@ export function AtemschutzView({
   focus, createRequest, onShareLink, shareLinkActive = false, lite, frozenAt: closedAt, replayAt, triggerNotfall, endNotfall, placeOf,
   zielPickOn, onPickZiel,
   onUndo, onRedo, canUndo = false, canRedo = false, undoLabel, redoLabel,
-  syncStatus, lastSyncedAt, clockSkewMs,
+  syncStatus, lastSyncedAt, lageFrom = null, clockSkewMs,
 }: {
   trupps: Trupp[]
   /** trupp id → the colour it wears on the Lage / plan (useTruppActions · truppColors). Every
@@ -376,6 +376,9 @@ export function AtemschutzView({
   syncStatus?: SyncStatus
   /** epoch ms of the last save the server accepted — the «Stand» a loud chip dates */
   lastSyncedAt?: number | null
+  /** the reads keep failing on a working network: when this board last was the server's (saveStatus ·
+   *  lageFrom, the Einsatz card's «Lage vom …»). Null while they get through. */
+  lageFrom?: number | null
   /** device-vs-server clock offset (ms, positive = device runs ahead; minute-quantized, null
    *  until the first sample — useIncidentSync). Beyond ±CLOCK_SKEW_WARN_MIN it earns its own
    *  warning chip. The clocks on this board are counted in the DEPLOYMENT's time since 02.09.
@@ -1520,11 +1523,15 @@ export function AtemschutzView({
    * nothing waits to be sent. */
   const online = useOnline()
   const netOffline = syncStatus === 'synced' && !online
-  const shownSync = netOffline ? 'offline' : syncStatus
-  const syncShort: Record<'offline' | 'error' | 'storage', string> = {
-    offline: cpSync.offlineShort, error: cpSync.errorShort, storage: cpSync.storageShort,
+  /* …and a network that leads nowhere turns it into «Server antwortet nicht · 22:09», the Einsatz
+   * card's «Lage vom …» (lib/staleRead): the other devices' Trupps do not arrive then either. */
+  const stale = lageFrom != null && (syncStatus === 'synced' || syncStatus === 'pending')
+  const shownSync = netOffline ? 'offline' : stale ? 'stale' : syncStatus
+  const syncShort: Record<'offline' | 'stale' | 'error' | 'storage', string> = {
+    offline: cpSync.offlineShort, stale: cpSync.staleShort, error: cpSync.errorShort, storage: cpSync.storageShort,
   }
-  const syncLong: Record<'offline' | 'error' | 'storage', string> = {
+  const syncLong: Record<'offline' | 'stale' | 'error' | 'storage', string> = {
+    stale: fillTemplate(cpSync.lageStale, { time: lageFrom != null ? fmtWhen(new Date(lageFrom).toISOString(), { todayShort: true }) : '' }),
     offline: netOffline ? `${cpSync.offlineShort} · ${savedAtText}` : cpSync.badgeOffline,
     error: cpSync.badgeError, storage: cpSync.badgeStorage,
   }
@@ -1537,7 +1544,8 @@ export function AtemschutzView({
    * The 01.09. safety rule holds: this screen still says whether what it shows is synchronised. */
   const pendingLate = useLate(syncStatus === 'pending', PENDING_GRACE_MS)
   const quietPending = focusMode && syncStatus === 'pending' && !pendingLate
-  const lineStatus = focusMode && syncStatus === 'pending' ? (pendingLate ? 'error' : 'synced') : shownSync
+  const lineStatus = focusMode && syncStatus === 'pending' ? (pendingLate ? 'error' : stale ? 'stale' : 'synced') : shownSync
+  const standAt = lineStatus === 'stale' ? lageFrom : lastSyncedAt
   const syncLoud = skewLoud || (!!lineStatus && lineStatus !== 'synced' && lineStatus !== 'pending')
   /* ⚠️ A <span>, not a <div> (09.09.): on the phone focus board this whole line rides INSIDE the
    * title's popover trigger, and a <button> may only contain phrasing content. `.az-syncline` is
@@ -1574,11 +1582,11 @@ export function AtemschutzView({
           )}
         </span>
       ) : lineStatus ? (
-        <span className={cx('ip-offline-chip', lineStatus !== 'offline' && 'ip-error-chip')}
+        <span className={cx('ip-offline-chip', lineStatus !== 'offline' && lineStatus !== 'stale' && 'ip-error-chip')}
           title={syncLong[lineStatus]} aria-label={syncLong[lineStatus]}>
           <Icon id={lineStatus === 'offline' ? 'cloud-off' : 'warn'} />
-          <span>{lastSyncedAt != null
-            ? fillTemplate(az.syncStand, { status: syncShort[lineStatus], t: formatTime(new Date(lastSyncedAt)) })
+          <span>{standAt != null
+            ? fillTemplate(az.syncStand, { status: syncShort[lineStatus], t: formatTime(new Date(standAt)) })
             : syncShort[lineStatus]}</span>
         </span>
       ) : null}
@@ -1624,7 +1632,7 @@ export function AtemschutzView({
               <span>{shownSync === 'pending' ? cpSync.badgePending : savedAtText}</span>
             </span>
           ) : shownSync ? (
-            <span className={cx('ip-offline-chip', shownSync !== 'offline' && 'ip-error-chip')}>
+            <span className={cx('ip-offline-chip', shownSync !== 'offline' && shownSync !== 'stale' && 'ip-error-chip')}>
               <Icon id={shownSync === 'offline' ? 'cloud-off' : 'warn'} />
               <span>{syncLong[shownSync]}</span>
             </span>

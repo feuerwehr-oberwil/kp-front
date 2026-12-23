@@ -1526,6 +1526,7 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
 /* the loud chip on its own line (M·13 – «⚠ Nicht synchronisiert · 22:09» cut at the column's edge
    when it rode after a wrapped address); the chip may wrap its words inside the title column */
 .headTitle2 .headTitleSyncLoud { display: flex; margin: 2px 0 0; white-space: normal; max-width: 100%; }
+.headTitle2 .headTitleSyncLoud :global(.az-syncline) { flex: 0 1 auto; min-width: 0; }
 .headTitle2 .headTitleSyncLoud :global(.ip-offline-chip) { flex: 0 1 auto; white-space: normal; line-height: 1.2; }
 .headTitle2 :global(.az-sync-quiet) { font-size: inherit; gap: 4px; }
 /* ↶ ↷ 🔔 without frames on this head (R1): three framed squares beside a two-line title read as a
