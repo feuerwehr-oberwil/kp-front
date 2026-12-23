@@ -105,6 +105,14 @@ describe('useReportOutput · a signed paper', () => {
       [S.roleKdt, `${S.roleEl}, ${S.roleKdt}`].map((roles) => fillTemplate(S.leftOff, { roles })))
   })
 
+  it('does not wait for a save that hangs', async () => {
+    vi.useFakeTimers()
+    const { result } = setup({}, async () => signed, () => new Promise(() => {}))
+    await act(async () => { const pdf = result.current.downloadPdf(); await vi.advanceTimersByTimeAsync(5_000); await pdf })
+    vi.useRealTimers()
+    expect(downloadDirectReportPdf).toHaveBeenCalledTimes(1)
+  })
+
   it('an unsigned paper does not wait for a save', async () => {
     const saveNow = vi.fn(async () => {})
     const { result } = setup({}, undefined, saveNow)

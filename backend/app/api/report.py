@@ -76,6 +76,7 @@ _LOGO_KEY = "logo"
 
 
 async def _resolve_logo(db: AsyncSession, figs: dict[str, bytes]) -> None:
+    figs.pop(_LOGO_KEY, None)
     assets = (await read_config(db)).identity.assets
     # the rapport's own letterhead wins; the app brandmark is the fallback, so a station that
     # only ever uploaded one logo still gets a sensible sheet

@@ -248,7 +248,8 @@ the three mockup rounds: `docs/planning/signature-2026-10-15/` (local, gitignore
   itself and prints a role's signature only if the Einsatz's STORED live one was made for that hash –
   name, place, time and strokes from the record. Otherwise the line prints empty and the app says
   «Ohne Unterschrift … gedruckt» (`useReportOutput · sayLeftOff`); a print is never refused. The app
-  saves before a signed paper goes out, so a signature of a second ago is known there. What is left
+  saves before a signed paper goes out (it waits 5 s at most), so a signature of a second ago is
+  known there. What is left
   out of the hash is one list for both sides (`backend/app/data/report_signed_part.json`, tested from
   both). It is no protection from an editor who writes a false signature into the record: that leaves
   its audit event, and a key per person is what would stop it.

@@ -12,10 +12,18 @@ import pytest
 from app import report
 from app.config import settings
 from app.models import Incident
-from app.report.signed_part import signed_part_hash
+from app.report.schema import SignatureIn
+from app.report.signed_part import held_signatures, signed_part_hash
 
 RULES = json.loads((Path(report.__file__).parents[1] / "data" / "report_signed_part.json").read_text("utf-8"))
 STROKES = {"w": 1000, "h": 300, "d": [[10, 200, 60, 120, 120, 210, 200, 150]]}
+#: what a request says a signature looks like – never what prints
+SENT = {
+    "name": "Beispiel Céline",
+    "placeDate": "Musterdorf, 01.01.2020",
+    "at": "01.01.2020 00:00",
+    "strokes": {"w": 1000, "h": 300, "d": [[1, 1, 2, 2]]},
+}
 
 
 @pytest.mark.parametrize("example", RULES["examples"], ids=lambda e: e["name"])
@@ -26,10 +34,7 @@ def test_the_hash_is_the_one_the_app_makes(example):
 def _payload(
     inc: str, *, summary: str = "Küche gelöscht", signs: str = "Beispiel Céline", roles: tuple[str, ...] = ("el",)
 ) -> str:
-    sent = [
-        {"role": r, "name": signs, "placeDate": "Musterdorf, 01.01.2020", "at": "01.01.2020 00:00", "strokes": STROKES}
-        for r in roles
-    ]
+    sent = [{**SENT, "role": r, "name": signs} for r in roles]
     return json.dumps(
         {
             "incident": {"title": "Brand", "id": inc},
@@ -69,6 +74,12 @@ async def signed(client, editor, db_session):
         return "\n".join(p.get_textpage().get_text_range() for p in doc), r.headers["x-signatures-left-off"]
 
     return inc, store, paper
+
+
+def test_the_strokes_are_the_stored_ones():
+    payload = _payload("i")
+    held = held_signatures(payload, [SignatureIn(role="el", **SENT)], [_record(signed_part_hash(payload))])
+    assert [s.strokes.d for s in held] == [STROKES["d"]]
 
 
 async def test_a_signature_that_holds_prints_as_it_is_stored(signed):

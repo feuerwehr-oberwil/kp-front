@@ -8,6 +8,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
+import { withTimeout } from '../lib/withTimeout'
 import { afterPaint } from '../lib/idle'
 import { confirmDialog, toast, type ToastAction } from '../lib/ui'
 import { downloadDirectReportPdf, readyDirectReportPayload, type DirectReportArgs } from '../lib/reportPdfDirect'
@@ -17,6 +18,8 @@ import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
 
 /** The `kind` (lib/ui · toast) of every answer to the print job's «Prüfen»: a second press replaces the first. */
 const PRINT_CHECK = 'print-check'
+/** how long a signed paper waits for the save before it */
+const SAVE_WAIT_MS = 5_000
 
 /**
  * `meta` is the Rapport blob of this render, `metaRef` the freshest one the form has seen
@@ -73,10 +76,11 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     const made = status === 'done' ? { reportMadeAt: new Date().toISOString() } : {}
     onSaveMeta((cur) => cur.printJob?.id === jobId ? { ...cur, ...made, printJob: undefined } : cur)
   }
-  /** the paper of a press, with its signatures on the server – a failed save prints without them */
+  /** The paper of a press, with its signatures on the server. A save that fails or hangs holds
+   *  nothing up: the server prints the signatures it has, and says which it has not. */
   const savedPaper = async (also: Partial<ReportMeta>) => {
     const args = await paper(also)
-    if (args.signatures?.length) await saveNow?.().catch(() => {})
+    if (args.signatures?.length && saveNow) await withTimeout(saveNow(), SAVE_WAIT_MS).catch(() => {})
     return args
   }
   /** A signature this device calls valid is not on the paper: the line is empty, and whoever
