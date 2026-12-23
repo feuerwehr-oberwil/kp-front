@@ -192,7 +192,7 @@ class Station : Plugin() {
             connection.setRequestProperty("Accept", "application/json")
             when (connection.responseCode) {
                 200 -> Unit
-                502, 503, 504 -> throw Asleep()
+                in 500..599 -> throw Asleep()
                 else -> throw NotKpFront()
             }
             val body = connection.inputStream.use { it.readUpTo(4_000_000) }
@@ -203,11 +203,11 @@ class Station : Plugin() {
     private fun restart() = activity.runOnUiThread { activity.window.decorView.post { activity.recreate() } }
 }
 
-/** The gateway answers, the station behind it does not. */
+/** A server error: the station does not run yet, or its database does not. */
 internal class Asleep : IOException()
 
-/** Asks again every 3 s for 45 s: the public demo sleeps when nobody uses it, and its gateway answers
- *  with an error until it runs. */
+/** Asks again every 3 s for 45 s: the public demo sleeps when nobody uses it, and it answers
+ *  with a server error (500) until its database runs. */
 internal fun <T> whileItWakes(clock: () -> Long = SystemClock::elapsedRealtime, pause: (Long) -> Unit = Thread::sleep, ask: () -> T): T {
     val until = clock() + 45_000
     while (true) {
