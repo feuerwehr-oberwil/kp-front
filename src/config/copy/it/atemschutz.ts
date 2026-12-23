@@ -244,6 +244,8 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     watchNote: 'Per il dispositivo che sorveglia: suona anche in silenzioso, con l’orologio sulla schermata di blocco.',
     watchAlarm: '{name}: contatto in ritardo',
     watchDenied: 'L’allarme non è consentito per KP Front.',
+    watchLostTitle: 'Allarme terminato: KP Front è disconnesso',
+    watchLostText: 'Questo dispositivo non suona più per le squadre in ritardo. Accedi di nuovo.',
     watchClockOnly: 'Questo dispositivo suona solo con l’app aperta. L’orologio scorre sulla schermata di blocco.',
     watchLabel: 'Questo dispositivo suona appena una squadra è in ritardo – anche bloccato o in silenzioso.',
     watchDeniedLabel: 'Allarme non consentito su questo telefono. Suona solo con l’app aperta.',

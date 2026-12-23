@@ -34,6 +34,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     logout: 'Déconnexion',
     logoutTitle: 'Se déconnecter ?',
     logoutMsg: 'Cet appareil n’ouvrira ensuite des interventions qu’après une connexion avec PIN.',
+    logoutAlarm: 'Cet appareil ne sonnera plus non plus lorsqu’une équipe est en retard.',
     logoutOffline: 'Une nouvelle connexion n’est possible qu’avec le réseau – d’ici là, cet appareil n’ouvre aucune intervention.',
     logoutUnsyncedOne: '1 entrée n’a pas encore été synchronisée. Elle reste sur cet appareil et sera synchronisée dès ta prochaine connexion.',
     logoutUnsyncedMany: '{n} entrées n’ont pas encore été synchronisées. Elles restent sur cet appareil et seront synchronisées dès ta prochaine connexion.',

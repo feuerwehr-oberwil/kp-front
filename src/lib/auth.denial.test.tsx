@@ -21,7 +21,7 @@ const { denyWorkspaceCache, setWorkspaceCacheOwner } = vi.hoisted(() => ({
 }))
 vi.mock('./api/workspaceCacheOwner', () => ({ denyWorkspaceCache, setWorkspaceCacheOwner }))
 
-import { ApiError, SESSION_EXPIRED_EVENT, SESSION_RESTORED_EVENT } from './api'
+import { ApiError, SESSION_EXPIRED_EVENT, SESSION_REFUSED_EVENT, SESSION_RESTORED_EVENT } from './api'
 import { noteAnswered, noteUnreached } from './connectivity'
 import * as deploymentConfig from './deploymentConfig'
 import { AuthProvider, useAuth } from './auth'
@@ -65,6 +65,24 @@ describe('AuthProvider — a session the server has explicitly refused', () => {
     expect(denyWorkspaceCache).toHaveBeenCalled()
     expect(idbDel).toHaveBeenCalledWith('kp-front-user') // no offline restore of a dead session
     expect(setWorkspaceCacheOwner).toHaveBeenLastCalledWith(null)
+  })
+
+  it('says so to the app before the login screen comes – a sign-out by hand does not', async () => {
+    const refused = vi.fn()
+    window.addEventListener(SESSION_REFUSED_EVENT, refused)
+    apiPost.mockResolvedValue(undefined)
+    const byHand = await signedIn()
+    await act(() => byHand.current.logout())
+    expect(refused).not.toHaveBeenCalled()
+    cleanup()
+
+    const result = await signedIn()
+    refused.mockImplementation(() => expect(result.current.user).toEqual(EDITOR_USER))
+    apiGet.mockRejectedValueOnce(new ApiError(401, 'Nicht angemeldet'))
+    act(() => { window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT)) })
+    await waitFor(() => expect(result.current.user).toBeNull())
+    expect(refused).toHaveBeenCalledOnce()
+    window.removeEventListener(SESSION_REFUSED_EVENT, refused)
   })
 
   it.each([0, 503])('changes NOTHING when the server could not be asked (%i)', async (status) => {

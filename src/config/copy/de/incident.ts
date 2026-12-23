@@ -81,6 +81,7 @@ export const incidentCopy = {
     // costs on top — one ask, not a second dialog model for the expensive case.
     logoutTitle: 'Abmelden?',
     logoutMsg: 'Danach öffnet dieses Gerät Einsätze erst wieder nach einer Anmeldung mit PIN.',
+    logoutAlarm: 'Dieses Gerät klingelt dann auch nicht mehr, wenn ein Trupp überfällig ist.',
     logoutOffline: 'Eine neue Anmeldung ist erst wieder mit Netz möglich – bis dahin öffnet dieses Gerät keinen Einsatz.',
     logoutUnsyncedOne: '1 Eintrag ist noch nicht synchronisiert. Er bleibt auf diesem Gerät und wird synchronisiert, sobald du dich wieder anmeldest.',
     logoutUnsyncedMany: '{n} Einträge sind noch nicht synchronisiert. Sie bleiben auf diesem Gerät und werden synchronisiert, sobald du dich wieder anmeldest.',

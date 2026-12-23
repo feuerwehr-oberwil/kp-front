@@ -15,6 +15,11 @@ describe('logoutAsk — «Abmelden» always asks, and says what it costs', () =>
       .toBe('Eine neue Anmeldung ist erst wieder mit Netz möglich – bis dahin öffnet dieses Gerät keinen Einsatz.')
   })
 
+  it('says first that this phone stops ringing for the Trupps', () => {
+    expect(logoutAsk({ online: false, unsyncedEntries: 0, alarmsSet: true }).note)
+      .toMatch(/^Dieses Gerät klingelt dann auch nicht mehr, wenn ein Trupp überfällig ist\. Eine neue Anmeldung/)
+  })
+
   it('counts the unsent entries in the singular and the plural', () => {
     expect(logoutAsk({ online: true, unsyncedEntries: 1 }).note)
       .toBe('1 Eintrag ist noch nicht synchronisiert. Er bleibt auf diesem Gerät und wird synchronisiert, sobald du dich wieder anmeldest.')
