@@ -257,7 +257,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     intro: 'What happened, and what would you have expected? A sentence or two is enough.',
     placeholder: 'e.g. «Set the team to returning, then the screen went white.»',
     techTitle: 'This is sent along',
-    techNote: 'Nothing else — no incident data, no addresses, no names. The app never takes a screenshot by itself.',
+    techNote: 'Nothing else – no incident data, no addresses, no names. The app never takes a screenshot by itself.',
     routeGithub: 'Report as a GitHub issue',
     routeGithubBadge: 'recommended',
     routeGithubNote: 'Opens a pre-filled form. You can follow the report afterwards and are notified when it is resolved. Needs a GitHub account.',
@@ -271,7 +271,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     diagCountOne: '1 error log',
     diagLine: 'Errors: ',
     diagSaved: 'Diagnostics file «{name}» downloaded – please attach it.',
-    diagFailed: 'The diagnostics file could not be created — the report still works.',
+    diagFailed: 'The diagnostics file could not be created – the report still works.',
     privacy: 'Nothing is sent automatically. You decide whether, how and to whom.',
     cancel: 'Cancel',
     tech: {

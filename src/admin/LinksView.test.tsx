@@ -268,7 +268,7 @@ describe('Links & Zugänge — one card per address', () => {
     // also what writes `aria-expanded="false"`, so the attribute is the readiness marker: waiting
     // for it waits for a button the click can actually reach. Clicking on the plain `getByRole`
     // right after the row appears is a lost click on an inert button roughly 1 run in 50 under
-    // CI load – the menu never opens and the test dies on «Token rotieren» not existing.
+    // CI load – the menu never opens and the test dies on «Link erneuern» not existing.
     fireEvent.click(await screen.findByRole('button', {
       name: `${E.stateLabel} – ${L.colActions}`, expanded: false,
     }))
