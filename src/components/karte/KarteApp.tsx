@@ -43,6 +43,7 @@ import { MapPin } from '../MapPin'
 import { cx } from '../../lib/cx'
 import { fillTemplate } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
+import { useInventoryWarmUp } from '../../lib/inventory'
 import { useIsPhone } from '../../lib/useIsPhone'
 import { useRailLabels } from '../../lib/useDevicePrefs'
 import { KEY_ZOOM_MS, PANEL_KEY } from '../../lib/hotkeys'
@@ -148,6 +149,7 @@ export interface KarteAppProps {
 export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisits, running, onOpenIncident, onOpenAlarm, onHelp, onFeedback, keysOff = false }: KarteAppProps) {
   const C = appConfig.copy.karte
   const { user } = useAuth()
+  useInventoryWarmUp(!!user) // the search for a tool works offline from here too («Geräte» in the menu)
   const phone = useIsPhone()
   const online = useOnline()
   const sym = useSymbols()

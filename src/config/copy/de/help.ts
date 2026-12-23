@@ -402,6 +402,7 @@ export const helpCopy = {
           { kind: 'lead', text: 'Was eingesetzt wurde – aus dem Katalog der Wehr oder frei erfasst. Der Rapport druckt daraus die Materialliste.' },
           { kind: 'list', items: [
             'Der **Katalog** stammt aus der Verwaltung und enthält Einheit und Bestand, beispielsweise «auf dem TLF» oder «Pio». Mit **+** wird die Menge erhöht; die Zeile bleibt bestehen.',
+            'Die **Suche** zeigt auch, **wo ein Gerät liegt**: das Fahrzeug, das Fach und ein Foto davon – beispielsweise «Ziehfix». Dieselbe Suche steht im Menü unter **Geräte**, auch ohne Einsatz. Beides erscheint, sobald die Feuerwehr ihre Inventarliste geladen hat.',
             '**Anderes Material** erfasst etwas, das der Katalog nicht kennt – Bezeichnung und Menge genügen.',
             'Steht auf der Karte oder auf einem Plan ein Symbol für Material, das noch nicht erfasst ist, erscheint über der Liste der Hinweis **«Gesetzt, aber nicht erfasst»**. Mit **Übernehmen** wird das fehlende Material mit der Quelle aus dem Bestand erfasst. Gibt es mehrere Möglichkeiten, heisst die Schaltfläche **Erfassen …** und öffnet eine Auswahl.',
             'Eine Menge auf **0** zu setzen entfernt die Zeile nicht aus dem Protokoll – der Rapport zeigt, was eingesetzt und was zurückgenommen wurde.',

@@ -5,9 +5,10 @@ import type { Prefs } from '../src/lib/prefs'
 import type { RosterEntry } from '../src/lib/auth'
 import type { CapturePerson } from '../src/lib/captureClient'
 import type { IncidentMeta } from '../src/lib/incidents'
+import type { VehicleInventory } from '../src/lib/inventory'
 import type { ReportMeta } from '../src/lib/workspace'
 import type { AttendanceEntry, MittelEntry } from '../src/types'
-import { seedIncident, signIn } from './perf/harness'
+import { seedIncident, signIn, waitForWorkspace } from './perf/harness'
 import { closeFrozen, frozenContext, mapDrawn, openIncident, openKarte, PHONE, retireIncident, settled, SHOT, startClock, TABLET, type Surface } from './visual/harness'
 
 // Screenshot regression tests — a handful of frozen states, compared pixel by pixel against the
@@ -61,6 +62,44 @@ const openFrozen = async (browser: Browser, baseURL: string, state: { name: stri
   return context
 }
 
+/** «Geräte» (owner picks 22.12.2026): the tool list of one vehicle and its photo, both invented and
+ *  canned – the stack has none. The page is loaded again, so that it finds them. */
+const RW: VehicleInventory = {
+  schema: 'vehicle-inventory/1', id: 'rw', label: 'RW', sides: [{ id: 'links', label: 'Links', w: 1200, h: 560 }],
+  places: [
+    { label: 'Links, Rolladen vorne', side: 'links', frame: [0.293, 0.282, 0.192, 0.414], items: [{ label: 'Tauchpumpe', qty: '2' }, { label: 'Behälter mit: Spreizerketten / Haken', qty: '1' }] },
+    { label: 'Links, Rolladen Mitte', side: 'links', frame: [0.505, 0.282, 0.192, 0.414], items: [{ label: 'Spreizer', qty: '1', at: [0.597, 0.448] }, { label: 'Hydraulikaggregat', qty: '1' }, { label: 'Unterbaumaterial', qty: 'div.' }] },
+    { label: 'Heck', items: [{ label: 'Spreizer klein (Akku)', qty: '1' }] },
+  ],
+}
+const RW_LEFT = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560">
+<path fill="#cfd4da" d="M0 0h1200v560H0z"/><path fill="#8f969e" d="M0 455h1200v105H0z"/>
+<path fill="#c3161c" d="M70 215 118 118H1130V438H70z"/><path fill="#1d222a" d="M96 214 134 138H214V262H96zM232 138h84v124h-84z"/>
+<path fill="#e9ecef" d="M340 118h790v20H340zM70 410h1060v28H70z"/>
+<g fill="#1d222a"><path d="M352 158h230v232H352z"/><path d="M606 158h230v232H606z"/><path d="M860 158h250v232H860z"/></g>
+<g fill="#77808b"><path d="M352 270h230v6H352zM606 282h230v6H606zM860 232h250v6H860zM860 310h250v6H860z"/></g>
+<g fill="#5b86b3"><path d="M366 214h62v56h-62zM436 214h62v56h-62zM506 214h62v56h-62z"/></g><g fill="#d9b23a"><path d="M368 306h94v84h-94zM474 326h94v64h-94z"/></g>
+<g fill="#e2641b"><path d="M640 252 690 216h46l58 24-58 12 58 18-58 12h-46z"/></g><g fill="#9aa3ad"><path d="M618 318h96v72h-96zM726 338h98v52h-98z"/></g>
+<g fill="none" stroke="#d8d2bd" stroke-width="12"><circle cx="906" cy="200" r="22"/><circle cx="984" cy="200" r="22"/><circle cx="1062" cy="200" r="22"/><circle cx="906" cy="276" r="22"/><circle cx="984" cy="276" r="22"/></g>
+<path fill="#3f8f5b" d="M874 336h100v54H874zM988 336h108v54H988z"/>
+<g fill="#15181d" stroke="#aab1b9" stroke-width="16"><circle cx="196" cy="446" r="54"/><circle cx="846" cy="446" r="54"/><circle cx="984" cy="446" r="54"/></g></svg>`
+const toolSearch = async (page: Page) => {
+  const context = page.context()
+  await context.route(/\/api\/reference$/, (route) => route.fulfill({ json: ['rw', 'rw:links'].map((id) => ({ id: `inventory:${id}`, kind: 'inventory', source_type: 'uploaded', current_version: 1, updated_at: new Date(SHOT).toISOString() })) }))
+  await context.route(/\/api\/reference\/inventory%3Arw\?/, (route) => route.fulfill({ json: RW }))
+  await context.route(/\/api\/reference\/inventory%3Arw%3Alinks\?/, (route) => route.fulfill({ contentType: 'image/svg+xml', body: RW_LEFT }))
+  await settled(page) // the opening is saved before the page goes
+  await page.reload()
+  await waitForWorkspace(page)
+  await page.getByPlaceholder('Suchen …').fill('spreiz')
+  await page.getByText('Auf den Fahrzeugen').waitFor()
+}
+const toolPlace = async (page: Page) => {
+  await toolSearch(page)
+  await page.getByText('Spreizer', { exact: true }).click()
+  await page.getByRole('dialog', { name: 'Spreizer' }).waitFor()
+}
+
 const STATES: State[] = [
   { name: 'lage-tablet', device: TABLET, surface: 'map', then: mapDrawn },
   { name: 'lage-tablet-night', device: TABLET, surface: 'map', theme: 'night', then: mapDrawn },
@@ -103,6 +142,9 @@ const STATES: State[] = [
     await page.locator('.ctx-caprow:visible').first().waitFor()
     await mapDrawn(page)
   } },
+  { name: 'geraete-suche-phone', device: PHONE, surface: 'mittel', then: toolSearch },
+  { name: 'geraet-ort-phone', device: PHONE, surface: 'mittel', then: toolPlace },
+  { name: 'geraet-ort-tablet', device: TABLET, surface: 'mittel', then: toolPlace },
   // «Karte & Objekte» – where every launch without an Einsatz lands
   { name: 'karte-home-tablet', device: TABLET, surface: 'karte', then: mapDrawn },
   { name: 'karte-home-phone', device: PHONE, surface: 'karte', then: mapDrawn },

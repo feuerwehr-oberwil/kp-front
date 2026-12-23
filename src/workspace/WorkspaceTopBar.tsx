@@ -101,6 +101,7 @@ export interface WorkspaceTopBarProps {
   onSwitchIncident: (i: IncidentMeta) => void
   onOpenHistory: () => void
   onOpenObjectVisits: ((objectId?: string | null) => void) | undefined
+  onOpenInventory: (() => void) | undefined
   onOpenKarte: (() => void) | undefined
   activeObjectId: string | undefined
   canEditMeta: boolean
@@ -166,7 +167,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
   setPanel, setTruppFocus, mapUI, replayActive, exitReplay, gpsStale, gpsAgeMs, share, onShareChangeName,
   onBackFromArchive, onReactivateActive, isPhone, phoneTools, planFit, incidents, saveStatus,
   unsentEntries, user, setSettingsOpen,
-  onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, activeObjectId, canEditMeta, onEditMeta,
+  onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenInventory, onOpenKarte, activeObjectId, canEditMeta, onEditMeta,
   onOpenDivera, menuAlarms, menuFolded, confirmAndComplete, archiveOpenCount, canShareLink, setShareLink,
   setHelpOpen, setInstallGuideOpen, syncNow, logout, settingsOpen,
   helpOpen, installGuideOpen, offlineReadyOpen, shareLink,
@@ -272,6 +273,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
       onSwitch={onSwitchIncident}
       onHistory={linkScoped ? undefined : onOpenHistory}
       onObjectVisits={bar.onObjectVisits}
+      onInventory={linkScoped ? undefined : onOpenInventory}
       onKarte={linkScoped ? undefined : onOpenKarte}
       onEditMeta={canEditMeta ? onEditMeta : undefined}
       onDivera={onOpenDivera}
@@ -298,7 +300,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
       viewOnly={viewOnly}
     />
   ), [incidentMeta, incidents, isEditor, saveStatus, endedAt, switcherUser, bar, onSwitchIncident,
-    linkScoped, onOpenHistory, onOpenKarte, canEditMeta, onEditMeta, onOpenDivera, menuAlarms, menuFolded, archiveOpenCount,
+    linkScoped, onOpenHistory, onOpenInventory, onOpenKarte, canEditMeta, onEditMeta, onOpenDivera, menuAlarms, menuFolded, archiveOpenCount,
     syncNow, onBackFromArchive, onReactivateActive, navKey, sheetOpen, viewOnly])
   // On EVERY surface, unlike the GPS caveat: this says what the device in your hand
   // is doing, which does not stop being true because you switched to the Plan.
