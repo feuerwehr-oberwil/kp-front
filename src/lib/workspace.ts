@@ -5,7 +5,7 @@ import { ghostCounterNames } from './truppTrails'
 import type { TruppTrail } from './truppTrails'
 import type { AttendanceState, BoardAnno, BoardDoc, BoardKind, BoardPoint, BuildingDoc, CameraView, DrawKind, Drawing, Entity, EntityKind, GeoTrailPoint, LayerDef, LayerId, LngLat, MittelEntry, ReportAttachment, Shift, ShiftBand, TimelineEvent, TrailPoint, Trupp, TruppReading, WeatherData } from '../types'
 import { appConfig } from '../config/appConfig'
-import { layers as initialLayers, planDocuments } from '../data/demoIncident'
+import { builtinLayers, planDocuments } from '../data/demoIncident'
 import { referenceLayersFromConfig } from './deploymentConfig'
 import { UNDERGROUND_LAYER_ID, undergroundLayerDef } from './underground'
 import { keyCartoTileTemplates, retinaCartoTileTemplates } from './carto'
@@ -1010,12 +1010,13 @@ export function demoSeedRebase(ws: Workspace, incidentId: string, rev: number, n
  *  from the deployment config. Append config layers only when their id is new, so the same
  *  layer can never appear twice during a transition where a def lives in both places. */
 function builtinAndConfigLayers(): LayerDef[] {
-  const seen = new Set(initialLayers.map((l) => l.id))
+  const builtin = builtinLayers()
+  const seen = new Set(builtin.map((l) => l.id))
   const config = referenceLayersFromConfig().filter((l) => !seen.has(l.id))
   // «Unterirdische Bauten» (lib/underground, review round 5): after the deployment's own reference
   // layers, on by default — a config layer of the same id wins, like a built-in one
   const under = config.some((l) => l.id === UNDERGROUND_LAYER_ID) ? [] : [undergroundLayerDef()]
-  return [...initialLayers, ...config, ...under]
+  return [...builtin, ...config, ...under]
     // the screen's tile resolution first (lib/carto · wantsRetinaTiles: 2× tiles on a retina
     // screen — the blurry map of review round 4), then the key: one address per tile everywhere
     .map((l) => keyCartoTileTemplates(retinaCartoTileTemplates(l)))

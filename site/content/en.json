@@ -57,6 +57,7 @@
     "failTitle": "The demo is not starting right now",
     "failText": "It has not answered after 90 seconds. A second try usually works.",
     "retry": "Try again",
+    "query": "",
     "direct": "Go straight to the demo",
     "noscript": "The demo sleeps when nobody uses it. The first visit can take up to 30 seconds."
   },

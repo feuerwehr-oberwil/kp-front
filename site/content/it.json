@@ -58,6 +58,7 @@
     "failTitle": "La demo non si avvia in questo momento",
     "failText": "Dopo 90 secondi non ha ancora risposto. Di solito basta un secondo tentativo.",
     "retry": "Riprova",
+    "query": "",
     "direct": "Apri direttamente la demo",
     "noscript": "La demo va in pausa quando nessuno la usa. Il primo accesso può richiedere fino a 30 secondi."
   },
