@@ -141,7 +141,7 @@ final class AppUITests: XCTestCase {
         XCTAssert(tap("Eintrag", 20))
         let title = app.staticTexts["Neuer Eintrag"]
         XCTAssert(title.waitForExistence(timeout: 5))
-        app.webViews.firstMatch.textViews.firstMatch.tap()
+        // the sheet opens it itself; a tap into the field would bring iOS's edit menu over the ✕
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         sleep(1)
         shot("entry-keyboard")
