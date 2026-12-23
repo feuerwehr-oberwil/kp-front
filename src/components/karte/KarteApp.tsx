@@ -49,6 +49,8 @@ import { KEY_ZOOM_MS, PANEL_KEY } from '../../lib/hotkeys'
 import { karteToolKey } from '../../lib/karte/hotkeys'
 import { moduleNumbers } from '../../lib/navRail'
 import { useOnline } from '../../lib/useOnline'
+import { useReaderRef } from '../../lib/laneVars'
+import { registerMeldeleisteHost } from '../../lib/meldeleisteHost'
 import { useViewportPan } from '../../lib/useViewportPan'
 import { noPanTouchEnd, useTypingLock } from '../../lib/iosKeyboard'
 import { primeKeyboard } from '../../lib/keyboardPrime'
@@ -150,8 +152,9 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const online = useOnline()
   const sym = useSymbols()
   const mapRef = useRef<MapRef | null>(null)
-  // the surface's frame (the tag placement's chrome, the hover label's box)
-  const rootRef = useRef<HTMLDivElement>(null)
+  // the surface's frame (the tag placement's chrome, the hover label's box) – and the Meldeleiste
+  // paints inside it, under the bar's menu and the search results (lib/meldeleisteHost)
+  const [rootRef, attachRoot] = useReaderRef<HTMLDivElement>(registerMeldeleisteHost)
   const ov = objectVisitsConfig()
   const canCapture = ov.enabled && !!user && ov.captureRoles.includes(user.role)
   const lang = getLocaleId().slice(0, 2).toLowerCase()
@@ -574,7 +577,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
 
   return (
     <>
-      <div data-karte="" ref={rootRef} className={cx('app mode-map', s.root, phone && s.phone, phone && 'phone-tools', onLibrary && s.onLibrary)}>
+      <div data-karte="" ref={attachRoot} className={cx('app mode-map', s.root, phone && s.phone, phone && 'phone-tools', onLibrary && s.onLibrary)}>
         <IconSprite />
         {/* the name tag's off-screen twin: what a tag measures before it is placed */}
         <span ref={measureRef} className={cx(s.tagMk, s.measure)} aria-hidden />

@@ -236,6 +236,11 @@ export const journalCopy: Localizable<Pick<Copy, 'journal' | 'tafelPendenzen' | 
     detailTimeCorrected: 'Heure corrigée',
     detailTimeWritten: 'saisi {t}',
     detailDevice: 'sur {device}',
+    discardAudioAsk: 'Abandonner l’enregistrement ?',
+    discardAudioMsg: 'Un enregistrement abandonné ne peut pas être récupéré.',
+    discardPhotoAsk: 'Abandonner la photo ?',
+    discardPhotoMsg: 'Une photo abandonnée ne peut pas être récupérée.',
+    discardYes: 'Abandonner',
   },
   tafelPendenzen: {
     createdLog: 'Point en suspens du tableau ({page}) : {text}',
