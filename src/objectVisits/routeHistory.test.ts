@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { appHistoryDepth, isWalkPop, leaveAppEntries, navigateTo, pushAppEntry, walkBack } from './route'
 
 // iOS offers its edge-swipe back exactly when there is an entry to go back to (route · the ⚠️
 // above `appHistoryDepth`). Leaving the Objektbesuche must therefore leave NOTHING behind the
 // screen it returns to — not a replaced «/» entry per visit, as it did until 05.10.2026.
 const popped = () => new Promise<void>((r) => window.addEventListener('popstate', () => r(), { once: true }))
+
+// A walk back leaves the walked-over entries FORWARD, and a push over a forward entry does not
+// make the history longer. So each test starts on a plain entry of its own at the end of the
+// history: a test that counts entries from its floor counts the same in any test order.
+afterEach(() => window.history.pushState(null, ''))
 
 describe('the app counts its own history entries', () => {
   it('walks back over every push when leaving, landing on the entry it was entered from', async () => {
