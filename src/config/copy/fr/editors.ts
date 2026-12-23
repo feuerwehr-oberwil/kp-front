@@ -8,7 +8,7 @@ type Keys =
 
 export const editorsCopy: Localizable<Pick<Copy, Keys>> = {
   contextPanel: {
-    titlePlaceholder: 'Désignation ...',
+    titlePlaceholder: 'Désignation …',
     floor: 'Étage',
     floorFrom: 'De l’étage',
     floorTo: 'À l’étage',

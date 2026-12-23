@@ -526,6 +526,43 @@ describe('useIncidentSync — the sync status renders no host', () => {
   })
 })
 
+// Polish sweep 22.12.2026: with nothing of its own to send, a device whose reads all fail kept
+// «✓ Synchronisiert» and said nothing about how old the picture is.
+describe('useIncidentSync — reads that fail reach the menu', () => {
+  const follow = async (round: () => Promise<unknown>) => {
+    pollWorkspaceSince.mockImplementation(round)
+    const sync = { ...makeSync(), lastSyncedAt: 1_795_963_927_889 }
+    const { result } = mount(sync)
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    return result.current.saveStatus.get()
+  }
+
+  it.each([[0], [502]])('status %i for minutes: the time of the last good read, and the save status stays', async (status) => {
+    const said = await follow(() => Promise.reject(new ApiError(status, 'x')))
+    expect(said).toMatchObject({ lageFrom: 1_795_963_927_889, badge: 'synced' })
+  })
+
+  it('own edits waiting: an answer now and then is no silent server', async () => {
+    pollWorkspaceSince.mockImplementation(() => (pollWorkspaceSince.mock.calls.length % 2 ? Promise.reject(new ApiError(502, 'x')) : Promise.resolve(null)))
+    const { result } = mount({ ...makeSync(), hasUnsynced: true, lastSyncedAt: 1_795_963_927_889 })
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(pollWorkspaceSince.mock.calls.length).toBeGreaterThan(5)
+    expect(result.current.saveStatus.get().lageFrom).toBeNull()
+  })
+
+  it('a login page in place of the Einsatz is no answer', async () => {
+    expect((await follow(() => Promise.reject(new SyntaxError('Unexpected token <')))).lageFrom).toBe(1_795_963_927_889)
+  })
+
+  it('a refusal is not a silent server, and neither is a held poll that answers', async () => {
+    let round = 0 // silent for a minute, then refused: the server is there
+    expect((await follow(() => Promise.reject(new ApiError(round++ < 8 ? 502 : 403, 'x')))).lageFrom).toBeNull()
+    expect(round).toBeGreaterThan(9)
+    cleanup()
+    expect((await follow(() => new Promise((r) => setTimeout(() => r(null), 20_000)))).lageFrom).toBeNull()
+  })
+})
+
 describe('useIncidentSync — unmounting unhooks only its own sync callbacks', () => {
   it('leaves a handler someone registered after it in place', () => {
     const sync = makeSync()

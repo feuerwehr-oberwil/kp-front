@@ -195,6 +195,11 @@ export function isDenial(e: unknown): boolean {
   return e instanceof ApiError && (e.status === 401 || e.status === 403)
 }
 
+/** 4xx = the server refused this request for good. 408 and 429 pass in a moment, like a 5xx. Only a
+ *  refusal may say «Link ungültig»: no new link cures a fault or a lost connection. */
+export const isRefusedStatus = (status: number): boolean =>
+  status >= 400 && status < 500 && status !== 408 && status !== 429
+
 /**
  * Fired on `window` when a 401 could not be repaired by the refresh: the session is gone for
  * good (refresh cookie expired mid-incident, SECRET_KEY rotated, server redeployed with a fresh

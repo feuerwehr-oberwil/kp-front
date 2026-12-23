@@ -30,6 +30,7 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     closedAt: 'Closed at {time}.',
     closedHint: 'If the incident is reopened, it comes back here by itself.',
     unavailable: 'This incident is not reachable right now. Reload the page once you have network again.',
+    invalidHintShared: 'Ask the command post for a new link.',
   },
   standingLink: {
     idleTitle: 'No incident running',

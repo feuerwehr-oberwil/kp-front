@@ -107,7 +107,7 @@ export const journalCopy: Localizable<Pick<Copy, 'journal' | 'tafelPendenzen' | 
     repeated: 'In totale {n}×',
     repeatedTitle: 'Quante volte in totale il messaggio compare nel verbale – ognuna resta.',
     correctHint: 'Il testo originale resta nel verbale.',
-    viaAtemschutzLink: 'Link APR',
+    viaAtemschutzLink: 'Link squadre',
     viaAtemschutzLinkTitle: 'Inserito tramite il link squadre.',
     detailSourceManual: 'inserito a mano',
     detailSourceSystem: 'registrato dall’app',

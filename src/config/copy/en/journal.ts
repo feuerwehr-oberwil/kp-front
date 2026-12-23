@@ -108,7 +108,7 @@ export const journalCopy: Localizable<Pick<Copy, 'journal' | 'tafelPendenzen' | 
     repeated: 'In total {n}×',
     repeatedTitle: 'How often this message stands in the record in total – every one of them is kept.',
     correctHint: 'The original wording stays in the record.',
-    viaAtemschutzLink: 'SCBA link',
+    viaAtemschutzLink: 'Teams link',
     viaAtemschutzLinkTitle: 'Entered via the teams link.',
     detailSourceManual: 'written by hand',
     detailSourceSystem: 'logged by the app',

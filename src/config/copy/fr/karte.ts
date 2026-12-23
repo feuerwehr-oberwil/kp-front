@@ -130,7 +130,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     device: {
       alarm: {
         title: 'Alarme sur cet appareil',
-        unavailable: 'Le push n’est pas configuré sur cette installation.',
+        unavailable: 'Les notifications d’alarme ne sont pas disponibles ici.',
         installed: 'Installée comme app',
         installedSub: { installed: 'depuis l’écran d’accueil', browser: 'ouverte dans le navigateur – plus fiable comme app', browserIos: 'ouverte dans le navigateur – alarmes seulement dans l’app installée' },
         install: 'Installer',
@@ -161,7 +161,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
         testUnregistered: 'Cet appareil n’est pas enregistré – d’abord «Autoriser»',
         testFailed: 'L’alarme test n’a pas pu être envoyée',
         optOut: 'Pas d’alarmes sur cet appareil',
-        optOutSub: 'Push désactivé – réactivable à tout moment',
+        optOutSub: 'Alarmes désactivées – réactivables à tout moment',
         optOutDone: 'Alarmes désactivées sur cet appareil',
         optedOut: 'Alarmes désactivées',
         optedOutSub: 'Cet appareil ne reçoit aucune alarme',

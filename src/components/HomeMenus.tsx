@@ -95,8 +95,8 @@ export function LauncherBody({
           ))}
         </div>
       ) : (
-        // archived Einsätze deliberately do NOT surface here (they live in the
-        // Verlauf, one tap below) — with nothing open the intro sentence is enough.
+        // archived Einsätze deliberately do NOT surface here (they live in
+        // «Alle Einsätze», one tap below) — with nothing open the intro sentence is enough.
         // A link session only ever lands here when ITS incident couldn't be fetched
         // (signal lost between the link and the incident) — say that instead of an
         // "eröffne einen Einsatz" it can't act on.
@@ -125,11 +125,11 @@ export function LauncherBody({
             <Icon id="plus" />{appConfig.copy.intake.manualIncident}
           </button>
         )}
-        {/* Verlauf lists OTHER incidents — not on the link allowlist, and not this
+        {/* «Alle Einsätze» lists OTHER incidents — not on the link allowlist, and not this
             responder's business either */}
         {!linkScoped && (
           <div className="ip-emptyapp-secondary">
-            <button className="ip-btn" onClick={() => onHistory()}><Icon id="list" />{appConfig.copy.emptyApp.history}</button>
+            <button className="ip-btn" onClick={() => onHistory()}><Icon id="list" />{appConfig.copy.incidentSwitcher.allIncidents}</button>
             {/* Objektbesuche: only where the station switched the module on; every account
                 may read, the surface hides what a role may not capture */}
             {onObjectVisits && (
