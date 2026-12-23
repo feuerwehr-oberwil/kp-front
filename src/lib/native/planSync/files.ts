@@ -15,7 +15,8 @@ interface PlanFolder {
   digest(options: { path: string }): Promise<{ hex: string }>
   restore(options: { path: string }): Promise<void>
   snapshot(options: { path: string; slot: string }): Promise<void>
-  transfer(options: { slot: string; resource: string; linkMode?: string }): Promise<{ version: string; digest: string }>
+  /** `size`: a longer answer is not this plan (Android) */
+  transfer(options: { slot: string; resource: string; size: number; linkMode?: string }): Promise<{ version: string; digest: string }>
   install(options: { path: string; slot: string; preserveExisting?: boolean }): Promise<void>
   remove(options: { path: string; keepPath?: string }): Promise<void>
 }
@@ -32,7 +33,7 @@ export async function download(plan: Plan, preserveExisting = false, received?: 
   try {
     const url = new URL(plan.url, location.origin)
     const result = await folder.transfer({
-      slot: slot.path, resource: url.pathname + url.search,
+      slot: slot.path, resource: url.pathname + url.search, size: plan.size_bytes,
       linkMode: linkSessionHeaders()['X-Incident-Link'],
     })
     const { size } = await Filesystem.stat(slot)

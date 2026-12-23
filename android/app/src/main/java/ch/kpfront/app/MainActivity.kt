@@ -7,6 +7,7 @@ import android.webkit.ServiceWorkerController
 import android.webkit.WebResourceRequest
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.CapConfig
+import java.net.CookieHandler
 import org.json.JSONObject
 
 class MainActivity : BridgeActivity() {
@@ -33,6 +34,10 @@ class MainActivity : BridgeActivity() {
     /** Right after the bridge exists and before its first request leaves this thread's turn. */
     override fun load() {
         super.load()
+        // Capacitor puts every answer's cookies into the web view, for whatever host the answer names.
+        // The probe of an unknown station must leave none behind.
+        CookieHandler.setDefault(null)
+        StationWipe.start(this, bridge.webView)
         val files = StationFiles(assets, origin) { bridge.localServer.shouldInterceptRequest(it) }
         bridge.webViewClient = StationWebViewClient(bridge, origin, files)
         ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {

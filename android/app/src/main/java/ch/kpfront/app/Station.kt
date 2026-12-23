@@ -4,7 +4,8 @@
 // of this app: StationFiles answers the web view's requests itself, and only «/api/…» goes over the
 // network. So the login is the browser's, unchanged: the station's own cookies in the web view, its
 // real origin on every request, one origin for page and API. The station's server never supplies
-// code or a document to this page, which is what keeps the native plugins out of its reach.
+// code or a document to this page, which is what keeps the native plugins out of its reach: a
+// document is refused here, a script by the page's policy (scripts/native-build.ts).
 //
 // Without a station the page runs at https://localhost and shows the choice (src/native/StationDoor).
 package ch.kpfront.app
@@ -18,6 +19,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebStorage
 import android.webkit.WebView
+import androidx.core.app.NotificationManagerCompat
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
 import com.getcapacitor.Bridge
@@ -33,6 +35,8 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -40,10 +44,15 @@ object StationAddress {
     const val NONE = "https://localhost"
     private fun prefs(context: Context) = context.getSharedPreferences("station", Context.MODE_PRIVATE)
 
+    /** Null also while the app still clears away the station it left (StationWipe). */
     fun chosen(context: Context): String? = prefs(context).getString("url", null)
     fun name(context: Context): String? = prefs(context).getString("name", null)
     fun save(context: Context, url: String?, name: String?) =
         prefs(context).edit().putString("url", url).putString("name", name).commit()
+    /** From here on no station is chosen, whatever happens to the app before the data is gone. */
+    fun leave(context: Context) = prefs(context).edit().clear().putBoolean("leaving", true).commit()
+    fun leaving(context: Context) = prefs(context).getBoolean("leaving", false)
+    fun left(context: Context) = prefs(context).edit().remove("leaving").commit()
 
     /** An HTTPS origin and nothing else: no path, user, query or fragment. Null for anything else. */
     fun origin(text: String): String? {
@@ -82,7 +91,8 @@ class StationFiles(private val assets: AssetManager, private val origin: String,
         val document = request.isForMainFrame || request.requestHeaders.orEmpty().keys.any { it.equals("Upgrade-Insecure-Requests", true) }
         return when (StationRoutes.source(origin, request.url.toString(), document)) {
             Source.NETWORK -> null
-            Source.CAPACITOR -> capacitor(request)
+            // what Capacitor does not know must not reach the station either
+            Source.CAPACITOR -> capacitor(request) ?: nothing(404, "Not Found")
             Source.SHELL -> file("index.html")
             Source.FILE -> file(request.url.path.orEmpty().trimStart('/'))
             Source.REFUSED -> nothing(403, "Forbidden")
@@ -90,12 +100,16 @@ class StationFiles(private val assets: AssetManager, private val origin: String,
     }
 
     private fun file(path: String): WebResourceResponse {
-        val stream = try { assets.open("public/$path") } catch (_: IOException) { return nothing(404, "Not Found") }
+        var stream = try { assets.open("public/$path") } catch (_: IOException) { return nothing(404, "Not Found") }
+        // the policy in the page names the address it runs at
+        if (path == "index.html") stream = stream.use { it.readBytes().toString(Charsets.UTF_8) }.replace(ORIGIN, origin).byteInputStream()
         val type = mime(path)
         val text = type.startsWith("text/") || type == "application/json" || type == "application/manifest+json" || type == "image/svg+xml"
         val headers = mapOf("Cache-Control" to "no-cache", "X-Content-Type-Options" to "nosniff", "Referrer-Policy" to "strict-origin-when-cross-origin")
         return WebResourceResponse(type, if (text) "UTF-8" else null, 200, "OK", headers, stream)
     }
+
+    private companion object { const val ORIGIN = "https://station.invalid" }
 
     private fun nothing(status: Int, reason: String) = WebResourceResponse(
         "text/plain", "UTF-8", status, reason,
@@ -134,42 +148,34 @@ class Station : Plugin() {
     @PluginMethod fun choose(call: PluginCall) {
         val url = StationAddress.origin(call.getString("url").orEmpty())
             ?: return call.resolve(JSObject().put("ok", false).put("reason", "address"))
-        val name = try { stationName(url) } catch (e: Exception) {
-            val reason = if (e is JSONException || e is NotKpFront) "other" else "unreachable"
-            return call.resolve(JSObject().put("ok", false).put("reason", reason))
-        }
-        if (call.getBoolean("take") == true) {
-            // the way to another station leads through leave(), which clears the first one's data
-            if (StationAddress.chosen(context).let { it != null && it != url }) return call.reject("Leave the station first")
-            StationAddress.save(context, url, name)
-            restart()
-        }
-        call.resolve(JSObject().put("ok", true).put("url", url).put("name", name ?: JSONObject.NULL))
-    }
-
-    /** Drop everything of the station on this device, then start again at the choice. */
-    @PluginMethod fun leave(call: PluginCall) {
-        val url = StationAddress.chosen(context)
-        TruppWatch.clear(context)
-        Inbox.clear(context)
-        context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
-        context.getSharedPreferences("plan-folder", Context.MODE_PRIVATE).edit().clear().commit()
-        activity.runOnUiThread {
-            val done = {
-                StationAddress.save(context, null, null)
-                call.resolve()
+        // not on the thread all plugins share: an answer can take a minute
+        background.execute {
+            val name = try { stationName(url) } catch (e: Exception) {
+                val reason = if (e is JSONException || e is NotKpFront) "other" else "unreachable"
+                return@execute call.resolve(JSObject().put("ok", false).put("reason", reason))
+            }
+            if (call.getBoolean("take") == true) {
+                // the way to another station leads through leave(), which clears the first one's data
+                if (StationAddress.chosen(context).let { it != null && it != url } || !StationWipe.finished(context)) {
+                    return@execute call.reject("Leave the station first")
+                }
+                StationAddress.save(context, url, name)
                 restart()
             }
-            // the page must be gone before its databases are, or they stay open and survive
-            bridge.webView.loadUrl("about:blank")
-            if (url != null && WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
-                WebStorageCompat.deleteBrowsingData(WebStorage.getInstance(), context.mainExecutorCompat(), done)
-            } else {
-                WebStorage.getInstance().deleteAllData()
-                bridge.webView.clearCache(true)
-                CookieManager.getInstance().removeAllCookies { CookieManager.getInstance().flush(); done() }
-            }
+            call.resolve(JSObject().put("ok", true).put("url", url).put("name", name ?: JSONObject.NULL))
         }
+    }
+
+    /** Drop everything of the station on this device: what the page does not use now, the rest at the
+     *  restart (StationWipe). The app is at the choice again. */
+    @PluginMethod fun leave(call: PluginCall) {
+        StationAddress.leave(context)
+        TruppWatch.clear(context)
+        Inbox.clear(context)
+        NotificationManagerCompat.from(context).cancelAll()
+        PlanFolder.forget(context)
+        call.resolve()
+        restart()
     }
 
     private class NotKpFront : IOException()
@@ -191,4 +197,33 @@ class Station : Plugin() {
     }
 
     private fun restart() = activity.runOnUiThread { activity.window.decorView.post { activity.recreate() } }
+}
+
+/**
+ * The second half of leaving a station, at the next start of the activity: the old page is gone, so
+ * nothing holds its databases open or writes to them. A start that gets killed here does it again.
+ */
+object StationWipe {
+    private var done = CountDownLatch(0)
+
+    /** On the main thread, once the web view exists. */
+    fun start(context: Context, web: WebView) {
+        if (!StationAddress.leaving(context)) return
+        val latch = CountDownLatch(1).also { done = it }
+        // the web view's own cache goes with its data below
+        context.cacheDir.listFiles()?.filterNot { it.name.contains("webview", ignoreCase = true) }?.forEach { it.deleteRecursively() }
+        context.getExternalFilesDir(null)?.listFiles()?.forEach { it.deleteRecursively() }
+        val gone = { StationAddress.left(context); latch.countDown() }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+            WebStorageCompat.deleteBrowsingData(WebStorage.getInstance(), context.mainExecutorCompat(), gone)
+        } else {
+            // the page has emptied its caches itself (src/native/android/station.ts): this does not
+            WebStorage.getInstance().deleteAllData()
+            web.clearCache(true)
+            CookieManager.getInstance().removeAllCookies { CookieManager.getInstance().flush(); gone() }
+        }
+    }
+
+    /** Waits for it, on a background thread. */
+    fun finished(context: Context) = done.await(20, TimeUnit.SECONDS) && !StationAddress.leaving(context)
 }

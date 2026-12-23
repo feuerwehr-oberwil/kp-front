@@ -7,6 +7,11 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/** For answers of a server. Capacitor runs all plugins on one thread, and an alarm must not wait there. */
+val background: ExecutorService = Executors.newCachedThreadPool()
 
 /** Copies at most [limit] bytes; a longer stream fails, so nothing foreign fills the device. */
 fun InputStream.copyUpTo(limit: Long, out: OutputStream): Long {

@@ -35,7 +35,7 @@ function twins(files: Record<string, string>): Plugin {
 }
 
 export function nativeApp(platform: 'ios' | 'android'): Plugin[] {
-  return [twins(platform === 'ios' ? IOS_TWINS : ANDROID_TWINS), start(), policy(), ...(platform === 'ios' ? [mapWorker()] : [])]
+  return [twins(platform === 'ios' ? IOS_TWINS : ANDROID_TWINS), start(), policy(platform), ...(platform === 'ios' ? [mapWorker()] : [])]
 }
 
 /** ⚠️ MapLibre's package says its files have no side effects, so the bundler drops the worker that
@@ -65,15 +65,21 @@ function start(): Plugin {
   }
 }
 
-/** The backend's policy (backend/app/csp.py) as a meta tag; `frame-ancestors` has no effect there. */
-function policy(): Plugin {
+/** The backend's policy (backend/app/csp.py) as a meta tag; `frame-ancestors` has no effect there.
+ *  The station's API shares the page's address, so «self» would let its answers run as scripts beside
+ *  the phone's parts: only the app's own folder may. On Android Station.kt puts the address in. The
+ *  dev server keeps «self», its scripts lie elsewhere. */
+function policy(platform: 'ios' | 'android'): Plugin {
+  const app = platform === 'ios' ? 'capacitor://localhost' : 'https://station.invalid'
   return {
     name: 'kp-app-csp',
     enforce: 'post',
-    transformIndexHtml: { order: 'post', handler: (html) => {
+    transformIndexHtml: { order: 'post', handler: (html, { server }) => {
+      const scripts = server ? "'self'" : `${app}/assets/`
+      const workers = platform === 'ios' ? scripts : `${scripts} ${app}/sw.js`
       const inline = [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)]
         .map(([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`)
-      const policy = `script-src 'self' 'wasm-unsafe-eval' ${inline.join(' ')}; worker-src 'self' blob:; object-src 'none'; base-uri 'self'`
+      const policy = `script-src ${scripts} 'wasm-unsafe-eval' ${inline.join(' ')}; worker-src ${workers} blob:; frame-src 'none'; object-src 'none'; base-uri 'self'`
       return html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`)
     } },
   }

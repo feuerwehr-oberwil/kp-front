@@ -98,7 +98,8 @@ def check_files(archive: Path, assets: str) -> None:
         expect("server" not in config, f"{archive.name}: capacitor.config.json names a server")
         expect(config.get("loggingBehavior", config.get("android", {}).get("loggingBehavior")) == "none", f"{archive.name}: the web view logs")
         page = z.read(f"{web}index.html").decode() if f"{web}index.html" in names else ""
-        expect("Content-Security-Policy" in page, f"{archive.name}: the page has no Content-Security-Policy")
+        # «self» would let the station's answers run as scripts (scripts/native-build.ts)
+        expect("script-src https://station.invalid/assets/ " in page, f"{archive.name}: the page's policy is not the app's own")
 
 
 def main() -> None:

@@ -2,9 +2,27 @@ package ch.kpfront.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
+@RunWith(RobolectricTestRunner::class)
 class StationTest {
+    @Test fun `a left station is gone at once and the next one waits for the clean-up`() {
+        val app = RuntimeEnvironment.getApplication()
+        StationAddress.save(app, "https://front.example.ch", "Musterdorf")
+        StationAddress.leave(app)
+        // also if the app is killed here
+        assertNull(StationAddress.chosen(app))
+        assertNull(StationAddress.name(app))
+        assertFalse(StationWipe.finished(app))
+        StationAddress.left(app)
+        assertTrue(StationWipe.finished(app))
+    }
+
     @Test fun `a station is an https origin and nothing else`() {
         assertEquals("https://front.example.ch", StationAddress.origin(" https://Front.Example.ch/ "))
         assertEquals("https://front.example.ch", StationAddress.origin("https://front.example.ch:443"))

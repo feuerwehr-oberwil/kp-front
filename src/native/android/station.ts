@@ -8,13 +8,20 @@ import type { StationAnswer } from '../station'
 const plugin = registerPlugin<{
   current(): Promise<{ url: string | null; name: string | null }>
   choose(o: { url: string; take: boolean }): Promise<StationAnswer>
-  /** Never answers: the page is gone by then. */
+  /** The app starts again right after the answer. */
   leave(): Promise<void>
 }>('Station')
 
 export const currentStation: typeof Shared.currentStation = async () => (await plugin.current()).url
 export const askStation: typeof Shared.askStation = (url) => plugin.choose({ url, take: false })
 export const takeStation: typeof Shared.takeStation = (url) => plugin.choose({ url, take: true })
-/** Every trace of the station on this device goes: session, copies, databases, alarms, inbox. */
-export const leaveStation: typeof Shared.leaveStation = () => plugin.leave()
+/** Every trace of the station on this device goes: session, copies, databases, alarms, inbox, plan
+ *  PDFs. An older web view keeps caches and worker when it deletes a site's data, so they go first. */
+export const leaveStation: typeof Shared.leaveStation = async () => {
+  await (await import('../../lib/native/planSync')).forgetPlans()
+  await (await import('../../lib/push')).forgetPushRegistration(4000)
+  await Promise.all((await caches.keys()).map((key) => caches.delete(key))).catch(() => undefined)
+  await navigator.serviceWorker.getRegistration().then((worker) => worker?.unregister()).catch(() => undefined)
+  await plugin.leave()
+}
 export { DEMO_STATION, stationAddress } from '../station'

@@ -23,12 +23,14 @@ The page runs at the station's own HTTPS address, and `Station.kt` answers every
 from the app's assets. Only `/api` goes to the network. Cookies, the origin check, live updates,
 uploads, the service worker and the database are therefore the browser's own.
 
-No code comes from the server: a path without a file answers with the bundled page or 404, and an
-`/api` answer is never shown as a document. Without a station the page runs at `https://localhost`
+No code comes from the server: a path without a file answers with the bundled page or 404, an `/api`
+answer is never shown as a document, and the page's policy lets scripts come from the app's own
+`/assets/` only. ⚠️ A script or worker anywhere else needs its place in `policy()`. Without a station the page runs at `https://localhost`
 and `/api` is refused. A station needs HTTPS with a certificate the phone trusts.
 
 «Station wechseln» signs out and deletes what the app holds of the station: databases, cookies,
-caches, alarms and shared files that nobody took yet.
+caches, alarms, shared files that nobody took yet and the plan PDFs the app put into the folder. The
+web view's part goes at the restart that follows (`StationWipe`), and no station can be chosen before.
 
 ### What Android adds
 
@@ -148,7 +150,7 @@ above, no native libraries, not signed with the debug key.
   app signing key and replaces a lost upload key on request.
 - **Signatures.** Google Play signs again with its own key. An APK from this build, a build from
   Google Play and a debug build therefore do not install over each other: uninstall first.
-- **R8** is off. @@R8@@
+- **R8** is off.
 
 ## Push
 
