@@ -1973,6 +1973,20 @@ describe('ein Geschoss ausblenden', () => {
     expect(document.querySelector('.wb-floor-folded')).toBeNull()
   })
 
+  // no height to spare for them above and below (lib/whiteboard · besideInsets)
+  it('stands «+ OG» and «+ UG» beside the stack on a phone held sideways, not in the Wiedergabe', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false }))
+    const adds = (extra: Partial<React.ComponentProps<typeof Whiteboard>>) => {
+      const { container, unmount } = renderPlan([], { plans: [gebaeudeDoc], activeId: 'gebaeude', building: { ...aBuilding, floors: [0, 1] }, ...extra })
+      const seen = [...container.querySelectorAll('.wb-floor-add')].map((b) => b.classList.contains('wb-floor-beside'))
+      unmount()
+      return seen
+    }
+    const seen = { sideways: adds({ planHead: true }), replay: adds({ planHead: true, replay: true }) }
+    vi.unstubAllGlobals()
+    expect(seen).toEqual({ sideways: [true, true], replay: [false, false] })
+  })
+
   // ⚠️ the guard: a stack with no tile has nothing left to tap, and the way back would be gone
   it('refuses to fold the last visible storey away', () => {
     renderBoard('gebaeude', [], false, aBuilding) // one storey
@@ -2997,7 +3011,7 @@ describe('the bottom row in the Wiedergabe', () => {
     }
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
-    expect(seen).toEqual({ plan: '250px', stack: '226px', folded: '194px', tafel: '184px' })
+    expect(seen).toEqual({ plan: '250px', stack: '238px', folded: '210px', tafel: '184px' })
   })
 
   it('keeps the way from the picker back to the stack', () => {

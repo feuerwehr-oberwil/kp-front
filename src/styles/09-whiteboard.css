@@ -540,6 +540,12 @@
 .wb-floor-add .i { width: 13px; height: 13px; stroke-width: 2.4; }
 .wb-floor-add-up { bottom: calc(100% + var(--sp-3) + var(--folded-h, 0px)); }
 .wb-floor-add-down { top: calc(100% + var(--sp-3) + var(--folded-h, 0px)); }
+/* a phone held sideways has no height to give them: the pair stands right of the stack, OG over UG
+   around its middle, and the storeys get the whole height (Whiteboard · beside). 88px clears the
+   name of a Trupp that hangs over the edge of a storey */
+.wb-floor-beside { left: calc(100% + 88px); transform: none; }
+.wb-floor-beside.wb-floor-add-up { bottom: calc(50% + var(--sp-1)); }
+.wb-floor-beside.wb-floor-add-down { top: calc(50% + var(--sp-1)); }
 
 /* the Gebäude's Messungen (ReadingParts · StackReadings, owner pick W2 27.10.2026): a column left of
    the stack, each storey's card at its own storey's height, inside the board so it pans and zooms
