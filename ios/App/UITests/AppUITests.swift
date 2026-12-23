@@ -5,6 +5,8 @@ import XCTest
 final class AppUITests: XCTestCase {
     private let station = ProcessInfo.processInfo.environment["KP_STATION"] ?? "https://demo.kp-front.ch"
     private let app = XCUIApplication()
+    /// the app whose web page `tap` works on
+    private lazy var page = app
 
     override func setUp() { continueAfterFailure = false }
 
@@ -42,11 +44,14 @@ final class AppUITests: XCTestCase {
         XCTAssert(tap("Trupps", 20))
         sleep(3)
         shot("trupps"); tree("trupps")
-        if tap("Alarmton", 4) || tap("Stumm", 2) || tap("Ton freigeben", 2) || tap("Klingelt hier", 2) {
-            sleep(1)
-            shot("bell"); tree("bell")
-            if tap("Klingelt hier, auch gesperrt", 4) { sleep(2); shot("bell-ask"); allow(); sleep(1); allow(); sleep(2); shot("bell-on") }
-        }
+        XCTAssert(tapMenu("Alarmton") || tapMenu("Ton") || tapMenu("Klingelt"))
+        sleep(1)
+        shot("bell"); tree("bell")
+        XCTAssert(tap("Klingelt hier", 4))
+        sleep(2)
+        shot("bell-ask")
+        allow(); sleep(2); allow(); sleep(2)
+        shot("bell-on"); tree("bell-on")
         XCUIDevice.shared.press(.home)
         sleep(3)
         shot("home-screen")
@@ -60,8 +65,24 @@ final class AppUITests: XCTestCase {
         if tap("Eintrag", 8) {
             sleep(2)
             shot("entry"); tree("entry")
-            if tap("Anhang", 4) { sleep(1); shot("entry-attach"); tree("attach") }
+            XCTAssert(tapMenu("Anhang"))
+            sleep(1)
+            shot("entry-attach"); tree("attach")
         }
+    }
+
+    /// The same entry sheet in Safari: the web app of the demo, as it is live.
+    @available(iOS 16.4, *)
+    func testKeyboardInSafari() {
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCUIDevice.shared.system.open(URL(string: station)!)
+        page = safari
+        if tap("Los geht", 60) { sleep(2); tap("Fertig", 5) }
+        sleep(4)
+        tap("Schliessen", 2)
+        XCTAssert(tap("Eintrag", 20))
+        sleep(3)
+        shot("safari-entry")
     }
 
     /// The way out of a station and back to the first screen (after `testDemo`, so signed in).
@@ -74,6 +95,9 @@ final class AppUITests: XCTestCase {
         menu.tap()
         sleep(1)
         shot("menu"); tree("menu")
+        app.webViews.firstMatch.swipeUp()
+        sleep(1)
+        shot("menu-foot")
         XCTAssert(tap("Station wechseln", 5))
         sleep(1)
         shot("change")
@@ -85,10 +109,18 @@ final class AppUITests: XCTestCase {
     /// Taps the first control whose label begins with `label`. (A web button with `aria-pressed` is a
     /// switch for iOS, so the kind is not asked; plain text is left out.)
     @discardableResult private func tap(_ label: String, _ wait: TimeInterval = 10) -> Bool {
-        let found = app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND elementType != %d AND elementType != %d",
+        let found = page.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND elementType != %d AND elementType != %d",
             label, XCUIElement.ElementType.staticText.rawValue, XCUIElement.ElementType.other.rawValue)).firstMatch
         guard found.waitForExistence(timeout: wait) else { return false }
         if found.isHittable { found.tap() } else { found.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        return true
+    }
+
+    /// A button that opens a menu is no button for iOS but a group with a name.
+    private func tapMenu(_ label: String, _ wait: TimeInterval = 4) -> Bool {
+        let found = page.webViews.firstMatch.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+        guard found.waitForExistence(timeout: wait) else { return false }
+        found.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         return true
     }
 
