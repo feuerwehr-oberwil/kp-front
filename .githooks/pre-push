@@ -22,4 +22,12 @@ while read -r local_ref local_sha _ _; do
 done
 $pushing || exit 0
 
+# A gate that passed on this tree already is skipped (scripts/tree-stamp.sh). Such a stamp speaks
+# for the working tree, and a push sends commits: the two are the same only when nothing is
+# uncommitted. With a tracked change or a file git would track, every gate runs. The same when the
+# index hides a file from `git status` (assume-unchanged, skip-worktree): an edit there is not seen.
+if [ -n "$(git status --porcelain --untracked-files=normal)" ] || [ -n "$(git ls-files -v | grep '^[a-zS] ')" ]; then
+  echo "pre-push: uncommitted or hidden files – every gate runs, also one that passed on this tree before." >&2
+  export TREE_STAMP=off
+fi
 exec just ci-static

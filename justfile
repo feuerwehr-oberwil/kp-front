@@ -235,7 +235,9 @@ ci:
 
 # (The pre-push hook's set: only checks that give the same answer on a busy box. The unit suites,
 # pytest and the schema check flaked under load when the hook ran all of `just ci` (22.11.2026:
-# two pushes, six different failures, each green alone) – they stay `just ci`'s and GitHub CI's.)
+# two pushes, six different failures, each green alone) – they stay `just ci`'s and GitHub CI's.
+# A gate that passed on exactly this tree is skipped and says so (scripts/tree-stamp.sh);
+# `TREE_STAMP=off just ci-static` runs every one.)
 # Run the deterministic gates this branch can affect: frontend lint/types/build, ruff + mypy, static analysis.
 [group('Quality')]
 ci-static:
@@ -284,10 +286,17 @@ ci-no-backend: ci-frontend ci-lint-typed (ci-unit "8") ci-static-analysis
 # scripts/bundle-baseline.json; site/ is served verbatim, so its generated pages must match their
 # sources. Audits: high/critical production advisories. An exception goes into pnpm-workspace.yaml with one advisory
 # and an expiry; the full tree at moderate is the daily upstream-apis.yml job. The license audit
-# fails on a production dependency with an AGPL-incompatible license.)
+# fails on a production dependency with an AGPL-incompatible license. The steps in `_ci-frontend`
+# read nothing but the tree: after a pass they are skipped on the same tree (scripts/tree-stamp.sh).
+# The audit reads the advisory database, so it runs every time.)
 # Frontend static checks and production build (application tsc is part of pnpm build).
 [group('Quality')]
 ci-frontend:
+    scripts/tree-stamp.sh ci-frontend just _ci-frontend
+    pnpm audit --prod --audit-level high
+
+# The steps of `ci-frontend` that read nothing but the tree.
+_ci-frontend:
     pnpm lint
     pnpm knip
     pnpm exec tsc -p tsconfig.e2e.json
@@ -297,7 +306,6 @@ ci-frontend:
     node scripts/check-sourcemaps.mjs
     node scripts/check-bundle-size.mjs
     node site/build.mjs --check
-    pnpm audit --prod --audit-level high
     python3 scripts/check_licenses.py frontend
 
 # (CI's «Frontend static» job runs it after ci-frontend. It is not part of ci-frontend, so the
@@ -353,10 +361,15 @@ _audit-backend:
     uv run --with pip-audit pip-audit "$@"
 
 # (Scope is `.`, not `app tests`: alembic/ is lint-clean too. mypy covers the whole app tree; it
-# went in at zero errors – fix the types, never narrow the path.)
+# went in at zero errors – fix the types, never narrow the path. After a pass it is skipped on the
+# same tree – scripts/tree-stamp.sh.)
 # Backend format, lint and type checks – no database needed.
 [group('Quality')]
 ci-backend-static:
+    scripts/tree-stamp.sh ci-backend-static just _ci-backend-static
+
+# The steps of `ci-backend-static`: they read nothing but the tree.
+_ci-backend-static:
     cd backend && uv run ruff format --check .
     cd backend && uv run ruff check .
     cd backend && uv run mypy app
@@ -364,11 +377,17 @@ ci-backend-static:
 # (CI's «Static analysis» job. Today's findings are the baseline, so it fails only on new ones:
 # backend/vulture_whitelist.py and [tool.deptry] in backend/pyproject.toml. jscpd fails when the
 # share of duplicated lines goes above `threshold` in .jscpd.json or backend/.jscpd.json. The
-# baseline guard fails a commit that loosens a ratchet or baseline beside other changes.)
+# baseline guard fails a commit that loosens a ratchet or baseline beside other changes. It reads
+# the commits of the branch, so it runs every time. The steps in `_ci-static-analysis` read nothing
+# but the tree: after a pass they are skipped on the same tree – scripts/tree-stamp.sh.)
 # Baselines loosened outside their own commit, duplicates (jscpd), dead backend code (vulture), backend deps (deptry).
 [group('Quality')]
 ci-static-analysis:
     node scripts/baseline-guard.mjs
+    scripts/tree-stamp.sh ci-static-analysis just _ci-static-analysis
+
+# The steps of `ci-static-analysis` that read nothing but the tree.
+_ci-static-analysis:
     pnpm exec jscpd .
     cd backend && uv run vulture
     cd backend && uv run deptry .
@@ -481,6 +500,8 @@ gate recipe *args:
       echo "gate: could not take the heavy lock (flock exit $lock)"
       exit "$lock"
     fi
+    # The wait for the lock, apart from the run: bash counts SECONDS from the start of this script.
+    echo "gate: waited $SECONDS s for the heavy lock"
     # The crash lines of pnpm (it pads the code with thin spaces), bash («<script>: line N: <pid>
     # Segmentation fault») and just, anchored – not output that merely quotes them.
     crashed='^[^A-Za-z]*ERR_PNPM_[A-Z_]+[^A-Za-z]+Command was killed with SIGSEGV \(Segmentation fault\)|^[^ ]+: line [0-9]+: +[0-9]+ Segmentation fault|^error: [Rr]ecipe `[^`]+` failed with exit code 139$'
