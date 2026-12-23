@@ -40,12 +40,16 @@ export function nativeApp(platform: 'ios' | 'android'): Plugin[] {
 
 /** ⚠️ MapLibre's package says its files have no side effects, so the bundler drops the worker that
  *  src/native/mapWorker.ts imports: symbols still show, every line, area and street name is gone.
- *  A worker file without MapLibre in it stops the build. */
+ *  Only a plugin's own word on the file outranks the package, the `treeshake` option does not. A
+ *  worker file without MapLibre in it stops the build. */
 function mapWorker(): Plugin {
   return {
     name: 'kp-app-map-worker',
     apply: 'build',
-    config: () => ({ worker: { rolldownOptions: { treeshake: { moduleSideEffects: true } } } }),
+    config: () => ({ worker: { plugins: () => [{
+      name: 'kp-app-map-worker-keep',
+      transform: { filter: { id: /maplibre-gl[/]dist[/]/ }, handler: () => ({ moduleSideEffects: true }) },
+    }] } }),
     // «post»: Vite puts the worker files into the bundle in this same step
     generateBundle: { order: 'post', handler(_, bundle) {
       const worker = Object.values(bundle).find((file) => /\bmapWorker-[^/]*\.js$/.test(file.fileName))
