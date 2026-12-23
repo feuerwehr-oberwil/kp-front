@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { DeviceNameAsk, DeviceNameField } from './DeviceName'
 import { deviceName, deviceNameAskOpen, setDeviceName } from '../lib/deviceName'
@@ -49,5 +49,21 @@ describe('DeviceNameAsk – any close', () => {
     expect(deviceName()).toBeUndefined()
     expect(deviceNameAskOpen()).toBe(false)
     expect(loadPrefs().deviceNameAsked).toBe(true)
+  })
+})
+
+// 24.12.2026, owner's iPhone: the sheet could not be closed at all
+describe('DeviceNameAsk – in the iPhone app, whose page keeps no cookie', () => {
+  afterEach(() => { vi.unstubAllGlobals(); Reflect.deleteProperty(document, 'cookie'); localStorage.clear() })
+
+  it.each([cp.deviceNameLater, cp.deviceNameSave])('«%s» closes it, and it stays answered', (button) => {
+    vi.stubGlobal('location', { protocol: 'capacitor:' })
+    Object.defineProperty(document, 'cookie', { configurable: true, get: () => '', set: () => undefined })
+    render(<DeviceNameAsk />)
+    if (button === cp.deviceNameSave) fireEvent.change(field(), { target: { value: 'iPhone KP' } })
+    fireEvent.click(screen.getByRole('button', { name: button }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(deviceNameAskOpen()).toBe(false)
+    expect(deviceName()).toBe(button === cp.deviceNameSave ? 'iPhone KP' : undefined)
   })
 })
