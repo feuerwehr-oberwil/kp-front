@@ -1522,13 +1522,15 @@ export function AtemschutzView({
    * Its long voice is «Offline · Synchronisiert um 22:09», never «… auf diesem Gerät gespeichert»:
    * nothing waits to be sent. */
   const online = useOnline()
-  const netOffline = syncStatus === 'synced' && !online
+  const pendingLate = useLate(syncStatus === 'pending', PENDING_GRACE_MS)
+  /* …on the link phone also over a save on its way, which reads «✓» there (below): a warning must
+   * not turn into «✓» because of an edit. */
+  const netOffline = !online && (syncStatus === 'synced' || (focusMode && syncStatus === 'pending' && !pendingLate))
   /* …and a network that leads nowhere turns it into «Server antwortet nicht · 22:09», the Einsatz
    * card's «Lage vom …» (lib/staleRead): the other devices' Trupps do not arrive then either. A save
    * stuck on the same dead end outranks it: «Nicht synchronisiert». */
-  const pendingLate = useLate(syncStatus === 'pending', PENDING_GRACE_MS)
   const stale = online && lageFrom != null && (syncStatus === 'synced' || syncStatus === 'pending')
-  const shownSync = netOffline ? 'offline' : stale ? (pendingLate ? 'error' : 'stale') : syncStatus
+  const shownSync = netOffline ? 'offline' : pendingLate && (stale || focusMode) ? 'error' : stale ? 'stale' : syncStatus
   const syncShort: Record<'offline' | 'stale' | 'error' | 'storage', string> = {
     offline: cpSync.offlineShort, stale: cpSync.staleShort, error: cpSync.errorShort, storage: cpSync.storageShort,
   }
@@ -1543,10 +1545,8 @@ export function AtemschutzView({
    * «Nur Fehler laut»): no orange dot after every Kontakt. «✓ 22:09» stays while a save is on its
    * way – still true, the Stand of 22:09 is on the server – and turns «✓ 22:10» when it lands;
    * only a save pending past PENDING_GRACE_MS turns into the red «⚠ Nicht synchronisiert · 22:09».
-   * Without a network it says «Offline» at once: a warning must not turn into «✓» because of an edit.
    * The 01.09. safety rule holds: this screen still says whether what it shows is synchronised. */
-  const quietPending = focusMode && syncStatus === 'pending' && !pendingLate
-  const lineStatus = focusMode && syncStatus === 'pending' ? (pendingLate ? 'error' : !online ? 'offline' : stale ? 'stale' : 'synced') : shownSync
+  const lineStatus = focusMode && shownSync === 'pending' ? 'synced' : shownSync
   const standAt = lineStatus === 'stale' ? lageFrom : lastSyncedAt
   const syncLoud = skewLoud || (!!lineStatus && lineStatus !== 'synced' && lineStatus !== 'pending')
   /* ⚠️ A <span>, not a <div> (09.09.): on the phone focus board this whole line rides INSIDE the
@@ -1557,7 +1557,7 @@ export function AtemschutzView({
       {lineStatus === 'synced' || lineStatus === 'pending' ? (
         <span className={cx('az-sync-quiet', lineStatus === 'pending' && 'az-sync-pending')}
           data-fold={focusMode ? undefined : `${HEAD_FOLD.saved} ${HEAD_FOLD.savedMark}`}
-          title={syncStatus === 'pending' && !quietPending ? cpSync.badgePending : savedAtText}>
+          title={lineStatus === 'pending' ? cpSync.badgePending : savedAtText}>
           {lineStatus === 'synced' ? <Icon id="check" /> : <span className="ip-status-dot" />}
           {/* ⚠️ On the phone focus board the QUIET state is the mark ALONE — no «18:05» beside
               it (09.09., maintainer review of the one-row head). It shrank to the bare time on

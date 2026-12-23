@@ -382,6 +382,8 @@ describe('the handed-over board on a phone (focus mode)', () => {
       expect(line().textContent).toBe('18:05')
       act(() => { vi.advanceTimersByTime(10_000) })
       expect(line().querySelector('.ip-error-chip')?.textContent).toBe(`${appConfig.copy.incidentSwitcher.errorShort} · 18:05`)
+      fireEvent.click(screen.getByRole('button', { name: az.headDetailOpen }))
+      expect(document.querySelector('.az-hd-sync')!.textContent).toBe(appConfig.copy.incidentSwitcher.badgeError)
       // …in one row across the head, outside the title's door
       expect(line().parentElement!.className).toContain(s.headBand)
       expect(line().closest('button')).toBeNull()
@@ -448,6 +450,9 @@ describe('the handed-over board on a phone (focus mode)', () => {
       vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
       act(() => { window.dispatchEvent(new Event('offline')) })
       expect(band()).toBe(`${cp.offlineShort} · 18:05`)
+      // …and the details behind the title say the same, without claiming the save is done
+      fireEvent.click(screen.getByRole('button', { name: az.headDetailOpen }))
+      expect(document.querySelector('.az-hd-sync')!.textContent).toBe(`${cp.offlineShort} · ${fillTemplate(cp.savedAt, { t: '18:05' })}`)
     } finally { vi.restoreAllMocks(); act(() => { window.dispatchEvent(new Event('online')) }) }
   })
 
