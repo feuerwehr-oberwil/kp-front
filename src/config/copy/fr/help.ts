@@ -340,7 +340,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Le **journal** par équipe (dépliable) montre chaque contact avec l’heure et la pression.',
             'Le **⋯ Plus** au pied de la carte : **Modifier** ajuste la mission / l’objectif ou l’équipe en cours d’intervention, **Placer** pose l’équipe sur la carte ou sur un plan (ensuite **Montrer sur la carte** ou **Montrer sur le plan** mène à son marqueur), plus conduite, tri et **Retirer**.',
             'Une personne dans une équipe ne peut pas être désinscrite dans la **Présence** – toucher sa ligne saute à la carte de cette équipe et la met brièvement en évidence.',
-            'Les équipes en retard remontent en tête de liste. **Vers l’équipe** ouvre sa fiche. Seule la **cloche** coupe le son et les notifications locales sur cet appareil. Une nouvelle urgence les réactive. Touchez la cloche rouge pour autoriser le son.',
+            'Les équipes en retard remontent en haut et un compteur apparaît. La **cloche** coupe l’alarme par appareil – son **et** notification, et seulement jusqu’à la fin de cette intervention. Si elle est rouge, le navigateur n’a pas autorisé le son : la toucher. La surveillance elle-même n’est jamais muette. Tout est consigné au journal.',
             '**Partager les équipes** (le QR à côté de la cloche, ou en haut sous **Plus** quand la place manque) met les équipes aussi sur un autre appareil – voir «Partager et présenter».',
           ] },
           { kind: 'sub', text: 'Urgence PR' },

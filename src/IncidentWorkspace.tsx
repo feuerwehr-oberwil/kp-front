@@ -74,7 +74,7 @@ import { useChecklistActions } from './lib/useChecklistActions'
 import { useTeamMarkerActions } from './lib/useTeamMarkerActions'
 import { onDevicePrefsReset, useDevicePrefs } from './lib/useDevicePrefs'
 import { useSheets } from './lib/useSheets'
-import { useAtemschutzMute } from './lib/useAtemschutzMute'
+import { muteAtemschutzFor, useAtemschutzMute } from './lib/useAtemschutzMute'
 import { useTacticalSelection } from './lib/useTacticalSelection'
 import { useWorkspaceDoc } from './lib/useWorkspaceDoc'
 import { addPlanBindings, fillBindingFloors, hasLegacyAlignmentContext } from './lib/incidentPlanBindings'
@@ -1095,7 +1095,7 @@ function IncidentWorkspaceView({
   // drill in February is armed again for the next one (see useAtemschutzMute). `audioBlocked` is
   // the third honest state: the browser has not released audio, so only the OS notification can
   // fire and the bell says so instead of claiming to be on.
-  const { muted: atemschutzMuted, arm: armAtemschutz, toggle: toggleAtemschutzMuted, audioBlocked: atemschutzAudioBlocked, unlockAudio: unlockAtemschutzAudio } = useAtemschutzMute(incidentMeta.id)
+  const { muted: atemschutzMuted, mute: muteAtemschutz, arm: armAtemschutz, toggle: toggleAtemschutzMuted, audioBlocked: atemschutzAudioBlocked, unlockAudio: unlockAtemschutzAudio } = useAtemschutzMute(incidentMeta.id)
   // how the Atemschutz board is arranged — a way of LOOKING at it, so per device. The hand-set
   // order it can show (Trupp.order) is synced, so «wie gesetzt» is the same board everywhere.
   const [atemschutzOrder, setAtemschutzOrderState] = useState<TruppOrder>(() => loadPrefs().atemschutzOrder ?? 'manuell')
@@ -1825,17 +1825,20 @@ function IncidentWorkspaceView({
     : canEditTrupps
   /* ANOTHER Einsatz's overdue / Notfall Trupps (FLOW.1, 13.11.2026; lib/foreignAlarm): the full
    * alarm only while this device is not working a live Ernstfall itself, and only a live
-   * Ernstfall's — otherwise the red mark on its row in the Einsatz list is all. «Zum Trupp» switches
-   * to that Einsatz and lands on the Trupp (notifyTarget · handOverNotifyTarget).
+   * Ernstfall's — otherwise the red mark on its row in the Einsatz list is all. «Zum Trupp» mutes
+   * that Einsatz, switches to it and lands on the Trupp (notifyTarget · handOverNotifyTarget).
    * A replay changes nothing here: the other Einsatz's crews are inside now. */
   const foreignLoud = useMemo(() => loudForeignAlarms(incidents, incidentMeta), [incidents, incidentMeta])
   const goToForeignTrupp = useCallback((inc: IncidentMeta, truppId: string) => {
+    muteAtemschutzFor(inc.id)
     handOverNotifyTarget(`atemschutz:${truppId}`)
     onUncover?.()
     onSwitchIncident(inc)
   }, [onUncover, onSwitchIncident])
-  /* Each new Notfall re-arms the bell once, including a Notfall already running on open.
-   * Only the Trupps bell can mute it again. */
+  /* A Notfall re-arms a muted bell (F1, 08.10.2026). The mute is per Einsatz and «Zum Trupp» sets
+   * it, so a tablet that acknowledged an überfällig crew at 02:10 would hear nothing of a Notfall
+   * at 02:40. Every Notfall THIS session has not met yet (a new trigger, or one found running on
+   * open) arms it once; muting again is the bell or «Zum Trupp», as for any alarm. */
   const notfallKeys = trupps.filter(truppInNotfall).map((t) => `${t.id}:${t.notfallAt}`).sort().join('|')
   // …and how a sentence names them: «Neuer Eintrag» offers no open Pendenz on one (JournalLayer)
   const notfallNames = useMemo(() => notfallTerms(trupps), [trupps])
@@ -3266,6 +3269,7 @@ function IncidentWorkspaceView({
           canEdit={canEndAzAlarm}
           intervalMin={azIntervalMin}
           graceSec={azGraceSec}
+          onAcknowledge={muteAtemschutz}
           onGoToTrupp={goToTrupp}
           live={replayActive}
         />
@@ -3276,6 +3280,7 @@ function IncidentWorkspaceView({
             placeOf={truppPlace}
             canEdit={canEditTrupps}
             canEnd={canEndAzAlarm}
+            onAcknowledge={muteAtemschutz}
             onGoToTrupp={goToTrupp}
             onDeploySafety={(id) => setTruppStatus(id, 'aktiv')}
             live={replayActive}
@@ -3288,9 +3293,12 @@ function IncidentWorkspaceView({
 
   /* ── «Tafel pur»: the Atemschutz-Link session's WHOLE app ────────────────────────────────
    *
-   * A QR link opens the board, its form, the local alarm host and the alarm strip.
-   * Link sessions never register for server push. The tone and any local notification
-   * depend on the page running. A locked phone can suspend it.
+   * Somebody scanned the QR the FU held out and is now watching this Einsatz's Atemschutz on
+   * their own phone. What they get is the board and the two things that make it safe — the
+   * alarm host (tone + OS notification, which is the half that works while the screen is off)
+   * and the alarm strip, on the same terms as everywhere else. Nothing else: no TopBar, no
+   * NavRail, no context panel, no Meldeleiste, no sheets but the Trupp-Formular the board opens
+   * itself. Every control that is not here is one this session's backend would refuse.
    *
    * ⚠️ AFTER every hook, and it uses the SAME `atemschutzBoard` element as the full layout —
    * one prop list, so the handed-over board cannot quietly drift from the one in the app.
@@ -3321,6 +3329,7 @@ function IncidentWorkspaceView({
           intervalMin={azIntervalMin}
           graceSec={azGraceSec}
           onBoard
+          onAcknowledge={muteAtemschutz}
           onGoToTrupp={(id) => setTruppFocus({ id, nonce: Date.now() })}
         />
         {/* …and the Notfall's row obeys the same contract: withheld on the board, whose banner
@@ -3484,7 +3493,7 @@ function IncidentWorkspaceView({
       <WorkspaceMeldungen {...{
         reminders, setJournalOpen, setJournalLandOn, sym, symbolsRowHidden, setSymbolsRowHidden, noBasemap,
         setNoBasemap, setOfflineReadyOpen, trupps, azAlarm, canEditTrupps, azIntervalMin, azGraceSec, mode,
-        setAzRowsShown, setMode, setPanel, setTruppFocus, mapUI, tacticalLocked, gpsMeld,
+        setAzRowsShown, muteAtemschutz, setMode, setPanel, setTruppFocus, mapUI, tacticalLocked, gpsMeld,
         releaseOnSite, revertAll, followAll, replayActive, exitReplay, canEndAzAlarm, incidentMeta, journal, rapportReturn,
         setRapportReturn, openRapport, tabLockLost, followingPresentation: isFollower(presentation.follow), user, onTakeOverTab, reviewShown,
         readOnly, onEditMeta, onReviewDone, azAlarmActive: azMonitoring, truppPlace, setTruppStatus,

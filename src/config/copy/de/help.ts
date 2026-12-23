@@ -361,7 +361,7 @@ export const helpCopy = {
             '**Verlauf** je Trupp (ausklappbar) zeigt jeden Kontakt mit Uhrzeit und Druck.',
             'Das **⋯ Mehr** am Fuss der Karte: **Bearbeiten** passt Auftrag / Ziel oder Trupp mitten im Einsatz an, **Platzieren** setzt den Trupp auf die Karte oder einen Plan (danach führt **Auf der Karte zeigen** bzw. **Auf Plan zeigen** zu seinem Marker), dazu Leitung, Sortierung und **Entfernen**.',
             'Wer in einem Trupp ist, lässt sich in der **Anwesenheit** nicht abmelden – ein Tipp auf die Zeile springt stattdessen auf die Karte dieses Trupps und hebt sie kurz hervor.',
-            'Überfällige Trupps rücken nach oben. **Zum Trupp** öffnet den Trupp. Nur die **Glocke** schaltet Ton und lokale Benachrichtigungen auf diesem Gerät stumm. Ein neuer Notfall schaltet sie wieder ein. Bei roter Glocke den Ton durch Antippen freigeben.',
+            'Überfällige Trupps rücken nach oben, oben erscheint ein Zähler. Die **Glocke** schaltet den Alarm pro Gerät stumm – Ton **und** Benachrichtigung, und nur bis zum Ende dieses Einsatzes. Zeigt sie rot, hat der Browser den Ton nicht freigegeben: antippen. Die Überwachung selbst wird nie stumm. Alles landet im Verlauf.',
             '**Trupps teilen** (der QR neben der Glocke, bei wenig Platz oben unter **Mehr**) bringt die Trupps auch auf ein weiteres Gerät – siehe «Teilen & Präsentieren».',
           ] },
           { kind: 'sub', text: 'Atemschutz-Notfall' },
