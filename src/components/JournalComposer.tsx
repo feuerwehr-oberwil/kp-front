@@ -57,6 +57,8 @@ const ARROW = '→'
 
 export interface JournalDraft {
   text: string
+  /** the row's id where it is known before (lib/native/useSharedIn); absent = a new one */
+  rowId?: string
   audioUrl?: string
   secs?: number
   /** structured audio metadata; for an imported memo audioUrl is already the SERVER url

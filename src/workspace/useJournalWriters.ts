@@ -149,7 +149,7 @@ export function useJournalWriters({
   const addJournal = async (d: JournalDraft, photoAt?: string, picked?: readonly File[]): Promise<string> => {
     // a save pressed the instant a picture was picked waits (a few ms, at most
     // PHOTO_GEO_WAIT_MS) for its position to be read — it used to go out without it
-    const rowId = newRowId('j')
+    const rowId = d.rowId ?? newRowId('j')
     const geoWait = photoGeoSettled(d.photoUrls ?? [])
     if (geoWait) await geoWait
     const onPlan = mode === 'plans'

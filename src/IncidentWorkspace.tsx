@@ -2451,7 +2451,7 @@ function IncidentWorkspaceView({
   // the phone apps: what another app shared into this one
   const sharedIn = useSharedIn({
     incidentId: incidentMeta.id, title: incidentMeta.title, canWrite: !readOnly && !roleReadOnly && !linkScoped && !replayActive,
-    addJournal, openComposer: () => { setNoteOn(null); setComposerOpen(true) },
+    addJournal, hasRow: (id) => timeline.some((row) => row.id === id), openComposer: () => { setNoteOn(null); setComposerOpen(true) },
   })
   // …and the Tafel's «Aufträge / Pendenzen» page, a view on those same Wiedervorlagen
   const tafelPendenzen = useTafelPendenzen({

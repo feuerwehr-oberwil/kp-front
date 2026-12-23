@@ -13,18 +13,20 @@ import type { JournalDraft } from '../../components/JournalComposer'
 
 export interface SharedDraft { id: string; note: string; files: File[] }
 
-export function useSharedIn({ incidentId, title, canWrite, addJournal, openComposer }: {
+export function useSharedIn({ incidentId, title, canWrite, addJournal, hasRow, openComposer }: {
   incidentId: string; title: string
   /** this session writes the Verlauf */
   canWrite: boolean
   addJournal: (draft: JournalDraft, at: string) => Promise<unknown>
+  /** the Verlauf holds this row */
+  hasRow: (id: string) => boolean
   openComposer: () => void
 }) {
   const on = has('Inbox') && canWrite
   /** what «Neuer Eintrag» starts with */
   const [draft, setDraft] = useState<SharedDraft | null>(null)
-  const latest = useRef({ addJournal, openComposer })
-  useEffect(() => { latest.current = { addJournal, openComposer } })
+  const latest = useRef({ addJournal, hasRow, openComposer })
+  useEffect(() => { latest.current = { addJournal, hasRow, openComposer } })
   /** the share the sheet holds, until it is settled */
   const open = useRef<string | null>(null)
   /** taken up in this session: a share left in the box is offered again at the next start only */
@@ -34,12 +36,15 @@ export function useSharedIn({ incidentId, title, canWrite, addJournal, openCompo
     if (!on) return
     let gone = false, busy = false, again = false
     const write = async (share: Shared, files: File[]) => {
+      // the share's own number: iOS can stop the app after the row and before the box is emptied
+      const rowId = `e${share.id}-j`
+      if (latest.current.hasRow(rowId)) return void await Inbox.remove({ ids: [share.id] })
       const photos = files.filter((f) => classifyPick(f) === 'photo')
       const urls = photos.map((f) => URL.createObjectURL(f))
       await Promise.all(photos.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
       const documents = files.filter((f) => classifyPick(f) === 'file')
       await latest.current.addJournal({
-        text: share.note ?? '', photoUrls: urls.length ? urls : undefined, files: documents.length ? documents : undefined,
+        rowId, text: share.note ?? '', photoUrls: urls.length ? urls : undefined, files: documents.length ? documents : undefined,
       }, new Date(share.at).toISOString())
       await Inbox.remove({ ids: [share.id] })
       toast(appConfig.copy.journal.sharedIn, { icon: 'check', tone: 'success' })
@@ -53,6 +58,7 @@ export function useSharedIn({ incidentId, title, canWrite, addJournal, openCompo
           if (gone) return
           seen.current.add(share.id)
           const files = await Promise.all(share.files.map(nativeFile))
+          if (gone) { seen.current.delete(share.id); return }
           const fits = files.every((f) => classifyPick(f) === 'photo' || (classifyPick(f) === 'file' && validateFileImport(f).ok))
           if (share.incident === incidentId && fits) await write(share, files)
           else { open.current = share.id; setDraft({ id: share.id, note: share.note ?? '', files }); latest.current.openComposer(); return }
