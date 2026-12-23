@@ -1543,28 +1543,12 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
 @media (hover: hover) {
   .head.headCompact .headActs > :is(.orderBtn, .muteBtn):not(.muteOn, .muteBlocked):hover:not(:disabled, [data-popup-open]) { background-color: var(--hover-strong); }
 }
-.bodyFocus { display: flex; flex-direction: column; padding: 0; overflow: hidden; container: link-board / size; }
-/* Keep the Tafel and the bottom rail reachable even in landscape and at large text sizes. */
-.handover { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--page-x); font-size: var(--fs-2); line-height: 1.35; }
-.bodyFocus .handover { flex: none; max-height: 41%; overflow-y: auto; }
-.handover strong { display: block; font-size: var(--fs-3); }
-.sleepNotice, .handoverAt { display: flex; align-items: flex-start; gap: var(--sp-2); margin: 0; }
-.sleepNotice { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: color-mix(in srgb, var(--amber) 12%, transparent); }
-.sleepNotice :global(.i), .handoverAt :global(.i) { flex: none; width: 18px; height: 18px; }
-.sleepNotice :global(.i), .handoverAsk [role="alert"] { color: var(--amber-strong); }
-.handoverAsk { display: grid; gap: var(--sp-1); }
-.handoverAsk > span { color: var(--ink-dim); }
-.handoverAt { color: var(--green-strong); font-weight: var(--fw-bold); }
-/* A safety message above the board and two rows of tabs can leave only 518px.
-   Keep the warning and the full tap targets. The button still names the action. */
-@container link-board (height < 620px) {
-  .handover { gap: var(--sp-1); padding-block: var(--sp-1); }
-  .sleepNotice { padding-block: var(--sp-1); font-size: var(--fs-1); }
-  .sleepNotice strong { font-size: var(--fs-2); }
-  .sleepNotice + .handoverAsk > :is(strong, [id]) { display: none; }
-  .handover + .focusCard .trowHead { padding-top: var(--sp-2); }
-  .handover + .focusCard .pageActs { padding-top: var(--sp-2); }
-}
+.bodyFocus { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+/* «Bildschirm offen halten …» under the head (LinkHandover · SleepNote): one quiet line on the
+   page's ground, never a box – the board below keeps its height */
+.sleepNote { flex: none; display: flex; align-items: flex-start; gap: var(--sp-2); margin: 0; padding: var(--sp-2) var(--page-x) 0;
+  font: var(--fw-medium) var(--fs-1)/1.35 var(--body); color: var(--amber-strong); }
+.sleepNote :global(.i) { flex: none; width: 16px; height: 16px; }
 /* the port: the body's height under the head and the Notfall strips. (Its 6–10px padding — 05.09.
    and 09.09., which kept a card's coloured edge off the head's hairline — went with the card on
    30.10.2026: the page is flat. Its layout is under «NO CARD» below.) */

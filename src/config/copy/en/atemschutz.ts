@@ -31,8 +31,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     handoverStatus: 'Confirmed via the team link. The phone’s screen status is unknown.',
     handoverWaiting: 'Awaiting confirmation',
     handoverFailed: 'Confirmation uncertain – try again',
-    screenMaySleep: 'The screen may turn off',
-    screenMaySleepHint: 'Keep the board open. The alarm may not sound when the phone is locked.',
+    screenMaySleep: 'Keep the screen on – when the phone is locked, the alarm may not sound.',
     handoverUnavailable: 'Confirmation unavailable – checking again at the next sync',
     linkReentryHint: 'The link leads back here – if the page is closed by accident, simply open the QR code again.',
     /** the «+ Trupp» tab on the handed-over phone board (AtemschutzView · focusMode) */
@@ -356,6 +355,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       noSafetySub: '{n} teams inside',
       noSafetyGo: 'To the teams',
       noSafetySubOne: '1 team inside',
+      noSafetyShort: '{n} inside',
       logAlarm: 'SCBA alarm (emergency): team {name} – {status}',
       logAlarmCleared: 'SCBA alarm (emergency) ended: team {name} – {reason}',
     },

@@ -4,16 +4,20 @@ import { hhmm } from './format'
 import { confirmHandover, fetchShareLink, readHandover, type ShareLink } from './viewLink'
 import { visibleInterval } from './visibleInterval'
 
-/** Read a previous confirmation on reload. Only a deliberate tap can send a new one. */
+/** Read a previous confirmation on reload. Only a deliberate tap can send a new one.
+ *  `known` turns true when that read has settled, with or without an answer: the question waits for
+ *  it, so a phone that already took over does not flash it on reload. */
 export function usePhoneHandover(incidentId: string) {
   const [time, setTime] = useState('')
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [known, setKnown] = useState(false)
   useEffect(() => {
     let active = true
     void readHandover(incidentId).then(({ confirmed_at }) => {
       if (active && confirmed_at) setTime(hhmm(confirmed_at))
     }).catch(() => { /* A tap can still confirm or retrieve a previous receipt. */ })
+      .finally(() => { if (active) setKnown(true) })
     return () => { active = false }
   }, [incidentId])
 
@@ -33,7 +37,7 @@ export function usePhoneHandover(incidentId: string) {
     }
   }
 
-  return { time, failed, sending, confirm }
+  return { time, known, failed, sending, confirm }
 }
 
 /** Follow the receipt on the open share sheet. Stop before revocation or a change of QR. */
