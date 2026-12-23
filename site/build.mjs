@@ -59,15 +59,14 @@ const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArr
 // back to German visibly instead of rendering empty – and the coverage figure
 // below makes sure "falls back" never quietly means "forgotten". Lists are
 // overlaid entry by entry, so a translation need not repeat file names or order.
-const merge = (base, over) => {
-  if (over === undefined) return base
+// `fallback` turns a value that stays German into what the page gets (see «Fallback texts»).
+const merge = (base, over, fallback = (v) => v) => {
+  if (over === undefined) return fallback(base)
   if (Array.isArray(base) && Array.isArray(over))
-    return base.map((item, i) => merge(item, over[i])).concat(over.slice(base.length))
-  if (isPlainObject(base) && isPlainObject(over)) {
-    const out = { ...base }
-    for (const key of Object.keys(over)) out[key] = merge(base[key], over[key])
-    return out
-  }
+    return base.map((item, i) => merge(item, over[i], fallback)).concat(over.slice(base.length))
+  if (isPlainObject(base) && isPlainObject(over))
+    return Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(over)])]
+      .map((key) => [key, key in base ? merge(base[key], over[key], fallback) : over[key]]))
   return over
 }
 
@@ -111,6 +110,29 @@ const typeset = (code, value) => {
   }
   return walk(value)
 }
+
+// ─── Fallback texts ───────────────────────────────────────────────────────────
+//
+// A German text on another language's page has to say so, or a screen reader reads it with that
+// language's voice. `marked` wraps every fallback text in two private-use characters, the page is
+// rendered as usual, and `nameFallbacks` turns the marks into `lang`: on the element when the text
+// is all it holds (`<li>`, `<p>`, `<h2>`), on a <span> inside a longer text, and on the <img> for
+// its alt text. Everywhere else – another attribute, a script – the marks are only removed.
+const [MARK_ON, MARK_OFF] = ['\uE000', '\uE001']
+const marked = (v) => {
+  if (typeof v === 'string') return v && MARK_ON + v + MARK_OFF
+  if (Array.isArray(v)) return v.map(marked)
+  return isPlainObject(v) ? Object.fromEntries(Object.entries(v).map(([key, x]) => [key, marked(x)])) : v
+}
+const unmarked = (text) => text.replace(/[\uE000\uE001]/g, '')
+const TAG = /<[a-z](?:"[^"]*"|'[^']*'|[^>"'])*>/gi
+const nameFallbacks = (html, lang) =>
+  html
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/g, unmarked)
+    .replace(TAG, (tag) => unmarked(/^<img\b[^>]*\salt="\uE000/.test(tag) ? tag.replace('<img', `<img lang="${lang}"`) : tag))
+    .replace(/(<([a-z][a-z0-9]*)\b(?:"[^"]*"|'[^']*'|[^>"'])*)>\uE000([^\uE000\uE001]*)\uE001(?=<\/\2>)/g, (whole, open, _, text) =>
+      /\slang=/.test(open) ? whole : `${open} lang="${lang}">${text}`)
+    .replace(/\uE000([^\uE000\uE001]*)\uE001/g, `<span lang="${lang}">$1</span>`)
 
 // Which leaves a language did NOT translate – reported as a coverage figure.
 const untranslated = (base, over, path = '', out = []) => {
@@ -344,6 +366,9 @@ const baseLocale = config.locales[0]
 const base = readJson('content', `${baseLocale.code}.json`)
 
 const dirOf = (locale) => locale.dir ?? (locale.code === baseLocale.code ? '' : `${locale.code}/`)
+/** A language's texts for a page: its own, German where it has none (marked), typeset. */
+const textsOf = (locale) =>
+  typeset(locale.code, locale === baseLocale ? base : merge(base, readJson('content', `${locale.code}.json`), marked))
 const urlOf = (locale) => `${config.origin}/${dirOf(locale)}`
 // The sister site's page in the same language. Both sites publish the same languages under the
 // same folders, so the language folder carries over unchanged (`config.sister` ends in a slash).
@@ -554,7 +579,7 @@ for (const locale of config.locales) {
   // Everything that is not text but follows from where the page sits: language,
   // path depth, canonical address, and the links to its sister languages.
   const page = {
-    ...typeset(locale.code, content),
+    ...textsOf(locale),
     lang: locale.code,
     ogLocale: locale.ogLocale,
     ogAlternates: config.locales.filter((l) => l.code !== locale.code).map((l) => l.ogLocale),
@@ -585,7 +610,7 @@ for (const locale of config.locales) {
   // `--check` compares like with like.
   const missing = new Set()
   const htmlFor = (modified) =>
-    inlineStyles(hideSpriteIcons(render(template, [{ ...page, jsonLd: jsonLd(modified) }], missing)))
+    inlineStyles(hideSpriteIcons(nameFallbacks(render(template, [{ ...page, jsonLd: jsonLd(modified) }], missing), baseLocale.code)))
       .replace(/^<!doctype html>/i, `<!doctype html>\n${BANNER(locale.code)}`)
   const rel = `${dir}index.html`
   const committed = existsSync(join(HERE, rel)) ? read(rel) : null
@@ -645,13 +670,11 @@ const sidePages = readdirSync(HERE)
 for (const name of sidePages) {
   const tpl = read(`${name}.template.html`).replace(TEMPLATE_ONLY, '').replace(STANDALONE, '$1')
   for (const locale of config.locales) {
-    const isBase = locale.code === baseLocale.code
-    const content = isBase ? base : merge(base, readJson('content', `${locale.code}.json`))
     const rel = `${dirOf(locale)}${name}/`
     const up = '../'.repeat(rel.split('/').filter(Boolean).length)
     const missing = new Set()
-    const html = inlineStyles(hideSpriteIcons(render(tpl, [{
-      ...typeset(locale.code, content),
+    const html = inlineStyles(hideSpriteIcons(nameFallbacks(render(tpl, [{
+      ...textsOf(locale),
       lang: locale.code,
       base: up,
       home: `${up}${dirOf(locale)}` || './',
@@ -665,7 +688,7 @@ for (const name of sidePages) {
         href: `${up}${dirOf(l)}${name}/`,
         current: l.code === locale.code,
       })),
-    }], missing)))
+    }], missing), baseLocale.code)))
       .replace(/^<!doctype html>/i, `<!doctype html>\n${BANNER(locale.code).replace('index.template', `${name}.template`)}`)
     if (missing.size) problems.push(`${rel}: ${[...missing].join(', ')}`)
     put(`${rel}index.html`, html)
@@ -677,9 +700,8 @@ for (const name of sidePages) {
   const missing = new Set()
   const pages = config.locales.map((locale) => {
     const isBase = locale.code === baseLocale.code
-    const content = isBase ? base : merge(base, readJson('content', `${locale.code}.json`))
     return {
-      ...typeset(locale.code, content),
+      ...textsOf(locale),
       lang: locale.code,
       // absolute, because this page is displayed at an address that is not its own
       home: `/${dirOf(locale)}`,
@@ -687,12 +709,12 @@ for (const name of sidePages) {
       hidden: !isBase,
     }
   })
-  const html = inlineStyles(render(notFoundTpl, [{
+  const html = inlineStyles(nameFallbacks(render(notFoundTpl, [{
     pages,
     baseLang: baseLocale.code,
     baseTitle: base.notFound.pageTitle,
     themeScript: read('theme.js'),
-  }], missing))
+  }], missing), baseLocale.code))
     .replace(/^<!doctype html>/i, `<!doctype html>\n${BANNER(`${baseLocale.code} (+ ${config.locales.length - 1} more)`)}`)
   if (missing.size) problems.push(`404: ${[...missing].join(', ')}`)
   put('404.html', html)
