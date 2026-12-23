@@ -106,7 +106,7 @@ docs/DEPLOYMENT.md §6): going back to 0.13.0 needs it.
 - **The crew's QR page is in four steps** – Anwesenheit, Material, Rapport, Abschluss – and names each missing field.
   It opens the running Einsatz, asks when two run, and a new one appears by itself.
 - **A phone held sideways** keeps room for the map and the Rapport: warnings take one line and a tool's
-  options replace the tool bar.
+  options replace the tool bar. A plan is 184 px high instead of 100 px on a usual phone.
 - **One thing at a time after an alarm is taken:** first «Einsatzdaten prüfen» with «Rückgängig», then
   the Gebäude card.
 - **Nothing moves on its own.** On a slow connection, names, counts and messages that arrive late no longer push a
