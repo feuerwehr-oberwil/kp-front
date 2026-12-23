@@ -10,6 +10,6 @@ import { useLate } from '../lib/useLate'
 export function SpokenWarning({ word }: { word: string | null }) {
   const [said, setSaid] = useState('')
   if (word != null && word !== said) setSaid(word)
-  const standing = useLate(true, 100)
+  const standing = useLate(said !== '', 100) // no word, no timer: a mount without a warning renders once
   return <span className="sr-only" role="status" aria-live="polite">{standing ? said : ''}</span>
 }
