@@ -1061,6 +1061,9 @@ describe('mergeWorkspace — «Rapport erstellt» goes with the text of its pape
     for (const [mine, theirs] of [[old, corrected], [corrected, old]]) {
       const out = mergeWorkspace({ reportMeta: base }, { reportMeta: mine }, { reportMeta: theirs }) as { reportMeta: Meta }
       expect(out.reportMeta).toEqual(corrected)
+      // …and of two papers of the same text, the newer one's
+      const same = mergeWorkspace({ reportMeta: base }, { reportMeta: { ...mine, summary: 'alt' } }, { reportMeta: { ...theirs, summary: 'alt' } }) as { reportMeta: Meta }
+      expect(same.reportMeta).toEqual({ ...corrected, summary: 'alt' })
     }
   })
 })

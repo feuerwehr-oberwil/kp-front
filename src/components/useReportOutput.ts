@@ -69,7 +69,8 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     onSaveMeta((cur) => ({ ...cur, printJob: { id, at, ...text } }))
   }
   /** The job left the queue. `done` is the ONLY status that earns the «Rapport erstellt» stamp, and
-   *  only while the Rapport still says what was printed (`printJob.of`) —
+   *  only while the Rapport still says what was printed (`printJob.of`) and no PDF was made since
+   *  the press: that is the newer paper —
    *  a failed or a cancelled job simply stops being outstanding, and `gone` (the relay no longer
    *  knows the job — swept after 7 days) clears WITHOUT stamping: the outcome is unknown, and a
    *  stamp would claim paper that may never have existed.
@@ -82,7 +83,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     onSaveMeta((cur) => {
       const job = cur.printJob
       if (job?.id !== jobId) return cur
-      const made = status === 'done' && (job.of === undefined || job.of === reportKey(cur))
+      const made = status === 'done' && (job.of === undefined || job.of === reportKey(cur)) && !(cur.reportMadeAt && cur.reportMadeAt > job.at)
       return { ...cur, ...(made && { reportMadeAt, reportEinsatz: job.einsatz }), printJob: undefined }
     })
   }

@@ -6,9 +6,9 @@ import type { ReportMeta } from './workspace'
 type PrintedEinsatz = Partial<Pick<IncidentMeta, 'title' | 'type' | 'address' | 'started_at' | 'is_exercise'>>
 
 /** …as one short key, taken at the press of a PDF or a print and kept with «Rapport erstellt»
- *  (`ReportMeta.reportEinsatz`). */
+ *  (`ReportMeta.reportEinsatz`). The Alarmzeit to the minute, as it is printed. */
 export const einsatzKey = (e: PrintedEinsatz): string =>
-  shortHash(JSON.stringify([e.title?.trim() || null, e.type || null, e.address?.trim() || null, Date.parse(e.started_at ?? '') || null, !!e.is_exercise]))
+  shortHash(JSON.stringify([e.title?.trim() || null, e.type || null, e.address?.trim() || null, Math.floor(Date.parse(e.started_at ?? '') / 60_000) || null, !!e.is_exercise]))
 
 /**
  * When the current paper was made – nothing while there is none, or while it says other

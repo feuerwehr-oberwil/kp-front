@@ -200,6 +200,16 @@ describe('useReportOutput · the station printer', () => {
     expect(blob.current).toEqual({ reportEinsatz: 'press', reportMadeAt: expect.any(String), printJob: undefined })
   })
 
+  it('a print that ends after a newer PDF leaves the mark of that PDF', async () => {
+    const { result, blob } = setup({ reportEinsatz: 'press' })
+    await flush()
+    await act(() => result.current.sendToPrinter())
+    const pdf = { reportEinsatz: 'corrected', reportMadeAt: new Date(Date.now() + 60_000).toISOString() }
+    blob.current = { ...blob.current, ...pdf }
+    act(() => vi.mocked(trackPrintJob).mock.calls[0][3]?.onSettled?.('done'))
+    expect(blob.current).toEqual({ ...pdf, printJob: undefined })
+  })
+
   it('a text corrected while the print is confirmed and queued is not on that paper', async () => {
     let queued: (id: string) => void = () => {}
     vi.mocked(enqueuePrint).mockImplementationOnce(() => new Promise((done) => { queued = done }))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { freshAlarmCandidate, hasCrewRows, needsIntakeReview, pickBootIncident, pinTakenBackAfterReview, sameForWorkspace, sameIncidentList, shouldReopenClosed, undoTakeReturn, withPinRemoval } from './incidentAlerts'
+import { freshAlarmCandidate, hasCrewRows, needsIntakeReview, pickBootIncident, pinTakenBackAfterReview, sameForWorkspace, sameIncidentList, shouldReopenClosed, undoTakeReturn, withListedFacts } from './incidentAlerts'
 import type { IncidentMeta } from './incidents'
 import type { TimelineEvent } from '../types'
 
@@ -252,17 +252,23 @@ describe('pinTakenBackAfterReview', () => {
   })
 })
 
-describe('withPinRemoval', () => {
-  const open = inc({ lat: 47.51, lng: 7.56, address_pin: 'guess' })
-  const listed = inc({ address_pin: 'no_fit', address_pin_removed_at: '2026-07-08T11:10:00Z' })
+describe('withListedFacts', () => {
+  const open = inc({ address: 'Schlossgasse 9', lat: 47.51, lng: 7.56, address_pin: 'guess', updated_at: '2026-07-08T11:05:00Z' })
+  const later = '2026-07-08T11:10:00Z'
 
-  it('brings the list watch\'s removal into the open Einsatz', () => {
-    expect(withPinRemoval(open, listed)).toMatchObject({ lat: null, lng: null, address_pin: 'no_fit', address_pin_removed_at: listed.address_pin_removed_at })
+  // 23.12.2026: the second device kept – and printed – the old address until the Einsatz was opened again
+  it('brings a correction made on another device into the open Einsatz, and nothing else of the row', () => {
+    const facts = { title: 'Brand', type: 'Brand', address: 'Schlossgasse 19', lat: 47.52, started_at: '2026-07-08T10:58:00Z', is_exercise: true }
+    expect(withListedFacts(open, inc({ ...open, ...facts, workspace_rev: 9, updated_at: later }))).toEqual({ ...open, ...facts })
   })
 
-  it('changes nothing without a new removal', () => {
-    expect(withPinRemoval(open, open)).toBeNull()
-    expect(withPinRemoval({ ...open, address_pin_removed_at: listed.address_pin_removed_at }, listed)).toBeNull()
+  it('brings the pin the server took back', () => {
+    const removed = { lat: null, lng: null, address_pin: 'no_fit' as const, address_pin_removed_at: later }
+    expect(withListedFacts(open, inc({ ...open, ...removed, updated_at: later }))).toMatchObject(removed)
+  })
+
+  it('a list answer from before a correction made here changes nothing', () => {
+    expect(withListedFacts(open, inc({ address: 'Schlossgasse', updated_at: '2026-07-08T11:04:00Z' }))).toBe(open)
   })
 })
 

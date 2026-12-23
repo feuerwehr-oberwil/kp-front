@@ -51,7 +51,7 @@ import { dismissAlarm, loadDismissedAlarms, shownAlarms, waitingAlarms } from '.
 import { alarmUpdateHidden } from './lib/alarmUpdate'
 import { useIncidentWatch } from './lib/useIncidentWatch'
 import { useArrivalTone } from './lib/useArrivalTone'
-import { hasCrewRows, loadReviewedIncidents, needsIntakeReview, sameForWorkspace, sameIncidentList, saveReviewedIncident, shouldReopenClosed, undoTakeReturn, withPinRemoval } from './lib/incidentAlerts'
+import { hasCrewRows, loadReviewedIncidents, needsIntakeReview, sameForWorkspace, sameIncidentList, saveReviewedIncident, shouldReopenClosed, undoTakeReturn, withListedFacts } from './lib/incidentAlerts'
 import { useKept } from './lib/useKept'
 import { useSteadyFns } from './lib/useSteadyFns'
 import type { CloseKnown } from './lib/useAbschluss'
@@ -766,11 +766,12 @@ function IncidentApp() {
   // every device while hidden, a row for 3 h after it came, for whoever keeps the Einsatzdaten –
   // the same gate as the AlarmUpdateBanner below. «Zeigen» makes it pending again (the row).
   const activeListed = activeMeta ? incidents?.find((i) => i.id === activeMeta.id) ?? activeMeta : null
-  // The open Einsatz as its workspace and the Einsatzdaten form see it: with a guess removal the
-  // list watch brought (lib/incidentAlerts · withPinRemoval). Steady between list answers.
-  const openMeta = useMemo(
-    () => (activeMeta && activeListed ? withPinRemoval(activeMeta, activeListed) ?? activeMeta : activeMeta),
-    [activeMeta, activeListed],
+  // The open Einsatz as its workspace and the Einsatzdaten form see it: with the correction another
+  // device made, which the list watch brings (lib/incidentAlerts · withListedFacts). Steady while
+  // it says the same, or every list answer would render the workspace.
+  const openMeta = useKept(
+    useMemo(() => (activeMeta && activeListed ? withListedFacts(activeMeta, activeListed) : activeMeta), [activeMeta, activeListed]),
+    (a, b) => JSON.stringify(a) === JSON.stringify(b),
   )
   const hiddenUpdate = activeListed && (isEditor || isEl) && isIncidentRunning(activeListed)
     && alarmUpdateHidden(activeListed)

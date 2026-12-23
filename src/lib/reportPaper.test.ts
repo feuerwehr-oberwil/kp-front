@@ -16,7 +16,7 @@ describe('paperMadeAt – the paper against the Einsatzdaten of now', () => {
   })
 
   it('stays current with the same Einsatzdaten spelled differently', () => {
-    expect(paperMadeAt(meta, { ...einsatz, address: 'Schlossgasse 9 ', started_at: '2026-12-23T11:00:00.000+01:00' })).toBe(at)
+    expect(paperMadeAt(meta, { ...einsatz, address: 'Schlossgasse 9 ', started_at: '2026-12-23T11:00:37.000+01:00' })).toBe(at)
   })
 
   it('a mark from before the key counts as it did', () => {
