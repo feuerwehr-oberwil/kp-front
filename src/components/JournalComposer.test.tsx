@@ -1287,6 +1287,9 @@ describe('the mobile composer caret', () => {
     fireEvent.change(field, { target: { value: 'EL meldet' } })
     field.focus()
     fireEvent.mouseDown(ring())
+    // the press ends: React holds back every `select` while a mouse button is down (react-dom,
+    // module state), also in the tests that run after this one
+    fireEvent.mouseUp(ring())
     fireEvent.click(ring())
     // ONE button since B2·40: a relative time is a Pendenz pick
     fireEvent.click(await screen.findByRole('menuitem', { name: /^10 min$/ }))
