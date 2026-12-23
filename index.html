@@ -2,7 +2,7 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <!-- interactive-widget=overlays-content (Android only; iOS ignores it): the keyboard slides
+    <!-- interactive-widget=overlays-content (Android only, see the script below): the keyboard slides
          OVER the app instead of shrinking the layout viewport. resizes-content reflowed the whole
          UI on every keyboard open/close — top bar, rails and map all jumped (28.08. field
          feedback), and the Atemschutz board reflow pushed the very field being edited off screen.
@@ -14,6 +14,15 @@
          what keeps iOS from zooming into a focused field any more: no field is under 16px on touch
          (20-touch-floors.css, design pass E1, 18.11.2026), so the lock can go without that coming back. -->
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=overlays-content" />
+    <!-- Safari follows that key since iOS 27.3: the visual viewport then keeps its height, and without
+         the VirtualKeyboard API nothing says how tall the keyboard is – it covered every sheet with a
+         text field. So a browser without that API gets its default back (resizes-visual). -->
+    <script id="keyboard-viewport">
+      if (!navigator.virtualKeyboard) {
+        var v = document.querySelector('meta[name=viewport]')
+        v.setAttribute('content', v.getAttribute('content').replace(', interactive-widget=overlays-content', ''))
+      }
+    </script>
     <meta name="theme-color" content="#1b2330" />
     <!-- «This page ships its own dark theme» for Samsung Internet. Its dark mode is its own
          recolouring filter and ignores the CSS `color-scheme`; the one opt-out it reads is
