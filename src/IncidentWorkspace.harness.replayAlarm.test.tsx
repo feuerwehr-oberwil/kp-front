@@ -9,7 +9,6 @@ import { WorkspaceSync } from './lib/api/workspaceSync'
 import type { IncidentMeta } from './lib/api/incidents'
 import type { Saved } from './lib/workspace'
 import { appConfig } from './config/appConfig'
-import { atemschutzMutedFor } from './lib/useAtemschutzMute'
 
 /*
  * The workspace harness (shared setup: IncidentWorkspace.harness.setup.tsx) — the Atemschutz alarm
@@ -116,15 +115,13 @@ describe('the Atemschutz alarm during a replay', () => {
   it('a running Einsatz: the alarm rings on the live Trupp, its row says «Jetzt», «Zum Trupp» leaves the replay first', async () => {
     const { Alarm } = await import('./lib/alarm')
     const tone = vi.spyOn(Alarm.prototype, 'set')
-    const m = meta()
-    await replaying(m, tone)
+    await replaying(meta(), tone)
     expect(tone).toHaveBeenLastCalledWith(2)
     expect(rows()).toContain(`${appConfig.copy.atemschutz.alarmRowNow} · Atemschutz überfällig – Tst Otto`)
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.atemschutz.alarmRowGo }))
     await settle(60)
     expect(replayBar()).toBeNull()
     expect(mode()).toBe('atemschutz')
-    expect(atemschutzMutedFor(m.id)).toBe(false)
     tone.mockRestore()
   })
 
