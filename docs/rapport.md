@@ -122,7 +122,10 @@ scrolling body so it stays visible with the keyboard up):
   the «Noch offen» confirm with «Trotzdem abschliessen» – printing never blocks. A finished print
   counts exactly like a PDF. An operator's edit of a Rapport field after the paper DROPS
   `reportMadeAt` (ReportPreflight · `persist`, the app's bookkeeping does not count): the row comes
-  back and the head falls back to the band «… PDF erstellen» instead of the green close. While the
+  back and the head falls back to the band «… PDF erstellen» instead of the green close. An edit
+  BETWEEN the press and the answer (a PDF takes seconds, a print up to hours) keeps the stamp away:
+  the press remembers what its paper says (`lib/reportUndo · reportKey`, on a queued job
+  `printJob.of`), and `useReportOutput` stamps only while the Rapport still says the same. While the
   Einsatz runs, only the Rapport's own fields count – a Verlauf row, the Anwesenheit or Mittel do
   not make the paper stale.
 - **After «Wieder öffnen» every change makes the paper old** (owner pick UX journeys B3·18,

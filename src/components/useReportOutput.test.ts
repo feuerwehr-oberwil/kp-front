@@ -6,6 +6,7 @@ import { confirmDialog, toast } from '../lib/ui'
 import { enqueuePrint, fetchJobStatus } from '../lib/printRelay'
 import { trackPrintJob } from '../lib/printJobToast'
 import { downloadDirectReportPdf, type DirectReportArgs } from '../lib/reportPdfDirect'
+import { serverRoundTrip } from '../lib/jsonb.test-utils'
 import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
 import { useReportOutput } from './useReportOutput'
 
@@ -75,6 +76,21 @@ describe('useReportOutput · the PDF', () => {
     expect(downloadDirectReportPdf).toHaveBeenCalledWith(PAPER)
     expect(onSaveMeta.mock.calls[0][0].reportMadeAt).toBeDefined()
   })
+
+  it.each([['corrected', 'neu', undefined], ['corrected and taken back', 'alt', expect.any(String)]])(
+    'a text %s while the PDF is made', async (_, summary, reportMadeAt) => {
+      let made: () => void = () => {}
+      vi.mocked(downloadDirectReportPdf).mockImplementationOnce(() => new Promise((done) => { made = done }))
+      const { result, next, blob } = setup({ summary: 'alt' })
+      await flush()
+      let pdf = Promise.resolve()
+      act(() => { pdf = result.current.downloadPdf() })
+      await flush()
+      next({ summary: 'neu' })
+      next({ summary })
+      await act(async () => { made(); await pdf })
+      expect(blob.current.reportMadeAt).toEqual(reportMadeAt)
+    })
 })
 
 describe('useReportOutput · the station printer', () => {
@@ -146,7 +162,7 @@ describe('useReportOutput · the station printer', () => {
     expect(result.current.printBusy).toBe(false)
   })
 
-  it('an answer after the Rapport was left keeps what was entered since', async () => {
+  it('an answer after the Rapport was left keeps what was entered since – and its old paper earns no stamp', async () => {
     const { result, onSaveMeta, next, unmount, blob } = setup({ summary: 'alt' })
     await flush()
     await act(() => result.current.sendToPrinter())
@@ -155,8 +171,36 @@ describe('useReportOutput · the station printer', () => {
     unmount()
     blob.current = { ...blob.current, summary: 'neu', endedAt: '2026-12-22T20:00:00Z' }
     vi.mocked(trackPrintJob).mock.calls[0][3]?.onSettled?.('done')
-    expect(blob.current).toEqual({ summary: 'neu', endedAt: '2026-12-22T20:00:00Z', reportMadeAt: expect.any(String), printJob: undefined })
+    expect(blob.current).toEqual({ summary: 'neu', endedAt: '2026-12-22T20:00:00Z', printJob: undefined })
     expect(onSaveMeta).toHaveBeenCalledTimes(2)
+  })
+
+  it.each<[string, (held: ReportMeta) => ReportMeta]>([
+    ['the server sent the record back with its keys re-sorted', (held) => serverRoundTrip(held)],
+    ['only the picture framing was written since', (held) => ({ ...held, krokiPrint: { landscape: true } })],
+    ['the job was queued by an older version', ({ printJob, ...held }) => ({ ...held, printJob: printJob && { id: printJob.id, at: printJob.at } })],
+  ])('a finished print is stamped although %s', async (_, since) => {
+    const { result, next, blob } = setup({ summary: 'Brand', gerettete: { tiere: 1, personen: 2 }, endedAt: '2026-12-22T20:00:00Z' })
+    await flush()
+    await act(() => result.current.sendToPrinter())
+    next(since(blob.current))
+    act(() => vi.mocked(trackPrintJob).mock.calls[0][3]?.onSettled?.('done'))
+    expect(blob.current.reportMadeAt).toEqual(expect.any(String))
+    expect(blob.current.printJob).toBeUndefined()
+  })
+
+  it('a text corrected while the print is confirmed and queued is not on that paper', async () => {
+    let queued: (id: string) => void = () => {}
+    vi.mocked(enqueuePrint).mockImplementationOnce(() => new Promise((done) => { queued = done }))
+    const { result, next, blob } = setup({ summary: 'alt' })
+    await flush()
+    let sent = Promise.resolve()
+    act(() => { sent = result.current.sendToPrinter() })
+    await flush()
+    next({ summary: 'neu' })
+    await act(async () => { queued('j1'); await sent })
+    act(() => vi.mocked(trackPrintJob).mock.calls[0][3]?.onSettled?.('done'))
+    expect(blob.current).toEqual({ summary: 'neu', printJob: undefined })
   })
 
   it('a job queued after the Rapport was left is settled too', async () => {

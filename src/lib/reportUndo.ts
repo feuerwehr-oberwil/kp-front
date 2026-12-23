@@ -1,5 +1,5 @@
 import type { ReportMeta } from './workspace'
-import { jsonEqual } from './jsonEqual'
+import { canonicalJson, jsonEqual } from './jsonEqual'
 
 /**
  * What ONE step back on the Einsatzrapport is.
@@ -21,6 +21,28 @@ import { jsonEqual } from './jsonEqual'
  *  and a ↶ that offered to take one of those back would be answering a question nobody asked.
  *  A write that touches only these lays no step down at all. */
 export const REPORT_MACHINE_FIELDS: readonly (keyof ReportMeta)[] = ['reportMadeAt', 'printJob', 'krokiPrint']
+
+/**
+ * The operator's side of the Rapport as one short key: the same key = the same fields, whoever
+ * wrote them and in whatever key order the server sent them back. Taken at the press of a PDF or a
+ * print and compared when its answer comes (useReportOutput): only a paper that still says what the
+ * Rapport says earns «Rapport erstellt». An edit that ↶ took back is no difference.
+ * 53 bits (cyrb53): enough to tell two versions of one Rapport apart, not a checksum of a document.
+ */
+export function reportKey(meta: ReportMeta): string {
+  const text = canonicalJson(Object.fromEntries(
+    Object.entries(meta).filter(([k, v]) => v != null && !REPORT_MACHINE_FIELDS.includes(k as keyof ReportMeta)),
+  )) ?? ''
+  let a = 0xdeadbeef, b = 0x41c6ce57
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    a = Math.imul(a ^ c, 2654435761)
+    b = Math.imul(b ^ c, 1597334677)
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36)
+}
 
 /**
  * A restored snapshot, with the app's own bookkeeping taken from the LIVE state instead.
