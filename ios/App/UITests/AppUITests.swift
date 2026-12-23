@@ -72,6 +72,29 @@ final class AppUITests: XCTestCase {
         }
     }
 
+    /// Pictures for the store, from the demo's invented Einsatz.
+    func testStore() {
+        enter()
+        XCTAssert(tap("Ebenen", 40))
+        sleep(1)
+        XCTAssert(tap("Satellit", 5))
+        tap("Schliessen", 3)
+        sleep(1)
+        tap("Schliessen", 2)
+        sleep(6)
+        shot("store-map")
+        XCTAssert(tap("Trupps", 10))
+        sleep(2)
+        shot("store-trupps"); tree("store-trupps")
+        tap("Pläne", 10)
+        if tap("Modul 2/3", 4) { sleep(5); shot("store-plan") }
+        for surface in ["Checkliste", "Rapport", "Verlauf"] {
+            XCTAssert(tap(surface, 10))
+            sleep(3)
+            shot("store-" + surface.lowercased())
+        }
+    }
+
     /// The bell on the Trupps board: this phone rings, and the clock runs on the lock screen.
     func testBell() {
         enter()
