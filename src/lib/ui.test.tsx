@@ -5,10 +5,18 @@ import { MAX_TOASTS, Overlays, toast, undoToast, updateToast, dismissToast, conf
 import { noteRemoteChanges } from './undoKeys'
 import { appConfig } from '../config/appConfig'
 
-afterEach(() => {
+afterEach(async () => {
   // toasts leave in two phases now (mark `.out`, remove .16s later) and the store is
-  // module-level — flush pending exits so no fading pill leaks into the next test
+  // module-level — no pill may leak into the next test, fading or standing. A fake clock
+  // flushes its own exits; on real timers a running exit ends by itself (.16s).
   if (vi.isFakeTimers()) act(() => { vi.runAllTimers() })
+  else await waitFor(() => expect(document.querySelector('.toast.out')).toBeNull())
+  cleanup()
+  // what still stands (a pill on a real clock, a held one): a host without toasts clears the
+  // store (`muteToasts`), and a fake clock plays those exits
+  vi.useFakeTimers({ shouldClearNativeTimers: true })
+  render(<Overlays toasts={false} />)
+  act(() => { vi.runAllTimers() })
   cleanup()
   vi.useRealTimers()
 })
