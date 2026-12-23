@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('./KrokiFramingPanel', () => ({ KrokiFramingPanel: () => null }))
 vi.mock('../lib/reportPdfDirect', async (orig) => ({
   ...(await orig<typeof import('../lib/reportPdfDirect')>()),
-  downloadDirectReportPdf: vi.fn(async () => {}),
+  downloadDirectReportPdf: vi.fn(async () => []),
 }))
 vi.mock('../lib/ui', async (orig) => ({ ...(await orig<typeof import('../lib/ui')>()), toast: vi.fn() }))
 // the Alarmmeldung read answers (empty): a failed read is an open point of its own (ReportPreflight · alarmOpen)
