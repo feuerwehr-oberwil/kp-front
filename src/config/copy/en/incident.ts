@@ -61,6 +61,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     foreignAlarmDot: 'Breathing-apparatus alarm in another incident',
     login: 'Sign in',
     otherEinsatzDot: 'Another incident is running',
+    lageStale: 'Situation as of {time} – server not answering',
   },
   archived: {
     title: 'Incident closed',

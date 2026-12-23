@@ -90,14 +90,14 @@
   <div class="wake-fail" id="wake-fail" hidden>
     <p>Elle n’a pas répondu après 90 secondes. Un deuxième essai suffit en général.</p>
     <button class="btn btn-primary" type="button" id="wake-retry">Réessayer</button>
-    <a href="https://demo.kp-front.ch/">Ouvrir directement la démo</a>
+    <a href="https://demo.kp-front.ch/?lang=fr">Ouvrir directement la démo</a>
   </div>
 </main>
 <noscript>
   <main class="wake">
     <img class="wake-logo" src="../../favicon.svg" width="56" height="56" alt="">
     <p class="wake-note">La démo se met en veille quand personne ne l’utilise. Le premier accès peut prendre jusqu’à 30 secondes.</p>
-    <a class="btn btn-primary" href="https://demo.kp-front.ch/">Ouvrir directement la démo</a>
+    <a class="btn btn-primary" href="https://demo.kp-front.ch/?lang=fr">Ouvrir directement la démo</a>
   </main>
 </noscript>
 
@@ -131,7 +131,7 @@
 
     var elapsed = function () { return (performance.now() - started) / 1000 }
     var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms) }) }
-    var open = function () { location.replace(app) }
+    var open = function () { location.replace(app + '?lang=fr') } // the French page opens the French demo
 
     // A sleeping demo may hold the request while it boots or answer 502 without CORS headers –
     // both are «not yet», never an error the visitor sees.

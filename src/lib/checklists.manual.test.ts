@@ -11,10 +11,10 @@ import {
   isTickable,
   loadTemplates,
   manualGroups,
-  resetWarmManualImages,
   warmManualImages,
   type ChecklistTemplate,
 } from './checklists'
+import { resetWarmImages } from './warmImages'
 
 // Anleitungen (kind: manual, 05.10.2026): read-only device instructions, grouped by device in the
 // Checkliste picker, their step pictures prefetched for offline.
@@ -94,11 +94,11 @@ describe('loadTemplates', () => {
 })
 
 describe('warmManualImages', () => {
-  afterEach(() => { vi.unstubAllGlobals(); resetWarmManualImages() })
+  afterEach(() => { vi.unstubAllGlobals(); resetWarmImages() })
 
-  const stub = (opts: { controller: boolean; onLine?: boolean; cached?: string[] }) => {
+  const stub = (opts: { controller: boolean; onLine?: boolean; cached?: string[] }, worker = new EventTarget()) => {
     const fetchMock = vi.fn(async () => new Response('img'))
-    vi.stubGlobal('navigator', { onLine: opts.onLine ?? true, serviceWorker: { controller: opts.controller ? {} : null } })
+    vi.stubGlobal('navigator', { onLine: opts.onLine ?? true, serviceWorker: Object.assign(worker, { controller: opts.controller ? {} : null }) })
     vi.stubGlobal('caches', { match: vi.fn(async (u: string) => ((opts.cached ?? []).includes(u) ? new Response('x') : undefined)) })
     vi.stubGlobal('fetch', fetchMock)
     return fetchMock
@@ -114,12 +114,20 @@ describe('warmManualImages', () => {
     ])
   })
 
-  it('does nothing without a controlling service worker or offline', async () => {
-    const f = stub({ controller: false })
+  it('waits on the first visit until the service worker has taken over', async () => {
+    const worker = new EventTarget()
+    const f = stub({ controller: false }, worker)
+    const warmed = warmManualImages(TEMPLATES)
+    await Promise.resolve()
+    expect(f).not.toHaveBeenCalled()
+    worker.dispatchEvent(new Event('controllerchange'))
+    await warmed
+    expect(f).toHaveBeenCalled()
+  })
+
+  it('does nothing offline', async () => {
+    const f = stub({ controller: true, onLine: false })
     await warmManualImages(TEMPLATES)
     expect(f).not.toHaveBeenCalled()
-    const g = stub({ controller: true, onLine: false })
-    await warmManualImages(TEMPLATES)
-    expect(g).not.toHaveBeenCalled()
   })
 })

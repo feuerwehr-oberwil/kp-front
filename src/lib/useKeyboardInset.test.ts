@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
 import { keyboardFootNow, keyboardInsetNow, keyboardLift, keyboardMargin, useKeyboardInset } from './useKeyboardInset'
 
 /* Two regressions from the 08.09. Feldtest («Tastatur fehlt», and the Verlauf drawer floating in
@@ -197,5 +198,31 @@ describe('the installed app collapses innerHeight', () => {
     expect(keyboardFootNow()).toBe(0)
     vv.offsetTop = 0 // …and after a scrollTo(0, 0) it honours, innerHeight still collapsed
     expect(keyboardFootNow()).toBe(369)
+  })
+})
+
+/* Safari follows `interactive-widget` since iOS 27.3 (23.12.2026): with `overlays-content` its visual
+ * viewport keeps its height, every reading above says 0, and the keyboard covered the sheets. */
+describe('index.html — who gets overlays-content', () => {
+  const html = readFileSync('index.html', 'utf8')
+  const boot = () => {
+    // in this order: a script above the meta would find nothing to change
+    const [, meta, script] = html.match(/(<meta name="viewport"[^>]*>)[\s\S]*?<script id="keyboard-viewport">([\s\S]*?)<\/script>/)!
+    document.head.innerHTML = meta
+    new Function(script)()
+    return document.querySelector<HTMLMetaElement>('meta[name=viewport]')!.content
+  }
+  afterEach(() => {
+    document.head.replaceChildren()
+    delete (navigator as Navigator & { virtualKeyboard?: unknown }).virtualKeyboard
+  })
+
+  it('takes it away where nothing can say how tall the keyboard is (iOS)', () => {
+    expect(boot()).toBe('width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover')
+  })
+
+  it('leaves it where the VirtualKeyboard API can (Android)', () => {
+    Object.defineProperty(navigator, 'virtualKeyboard', { configurable: true, value: {} })
+    expect(boot()).toContain('interactive-widget=overlays-content')
   })
 })

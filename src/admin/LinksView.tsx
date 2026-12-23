@@ -92,7 +92,7 @@ interface RowCopy {
 /** An armed action, waiting for its second click. Same two-step contract as ui/ConfirmButton
  *  (it renders the same ConfirmPrompt, 8 s auto-revert included) — the ⋯ menu closes on
  *  selection, so the question is asked on the card. */
-interface Pending { question: string; danger?: boolean; run: () => void }
+interface Pending { question: string; confirmLabel: string; danger?: boolean; run: () => void }
 
 /** One copyable value in a card's body, built from the key the backend returned.
  *
@@ -193,8 +193,8 @@ function SecretCard({ copy, secret, lines, tips, tipTone, docsUrl, print }: {
   const token = state.configured ? state.token ?? null : null
 
   const actions: MenuAction[] = [
-    { label: copy.rotateBtn, onClick: () => setPending({ question: copy.rotateMsg, run: () => void rotate() }) },
-    { label: copy.disableBtn, danger: true, onClick: () => setPending({ question: copy.disableMsg, danger: true, run: () => void disable() }) },
+    { label: copy.rotateBtn, onClick: () => setPending({ question: copy.rotateMsg, confirmLabel: copy.rotateBtn, run: () => void rotate() }) },
+    { label: copy.disableBtn, danger: true, onClick: () => setPending({ question: copy.disableMsg, confirmLabel: copy.disableBtn, danger: true, run: () => void disable() }) },
   ]
   if (docsUrl && copy.docsLink) {
     actions.push({ label: copy.docsLink, onClick: () => window.open(docsUrl, '_blank', 'noopener,noreferrer') })
@@ -219,7 +219,7 @@ function SecretCard({ copy, secret, lines, tips, tipTone, docsUrl, print }: {
       actions={
         <>
           {pending ? (
-            <ConfirmPrompt question={pending.question} danger={pending.danger}
+            <ConfirmPrompt question={pending.question} confirmLabel={pending.confirmLabel} danger={pending.danger}
               onConfirm={() => { const { run } = pending; setPending(null); run() }}
               onCancel={() => setPending(null)} />
           ) : state.configured ? (

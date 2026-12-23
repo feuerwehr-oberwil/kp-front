@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, cleanup, act, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, act, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The Station boxes with a schema length (configGuards · TEXT_MAX_LENGTH). The config is one
@@ -308,7 +308,7 @@ describe('a stored row past its bound stays in the save', () => {
   const M = appConfig.copy.admin.map
   const remove = async (label: string, i: number) => {
     await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: label })[i]) })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common.confirmYes })) })
+    await act(async () => { fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: label })) })
   }
   /** The body of a PUT made after this call – never one sent before it. */
   const nextPut = async () => {
@@ -509,7 +509,7 @@ describe('a stored row past its bound stays in the save', () => {
 describe('an armed delete never lands on another row', () => {
   const T = appConfig.copy.admin.objectVisits
   const M = appConfig.copy.admin.map
-  const yes = () => screen.queryAllByRole('button', { name: appConfig.copy.admin.common.confirmYes })
+  const asked = () => screen.queryAllByRole('alertdialog')
   const click = (el: Element) => act(async () => { fireEvent.click(el) })
 
   it('Objektfarben: a move drops it', async () => {
@@ -517,9 +517,9 @@ describe('an armed delete never lands on another row', () => {
     apiGet.mockResolvedValue(structuredClone({ ...STATION, map: { objectCategories: [rule('a'), rule('b')] } }))
     await act(async () => { render(<ConfigProvider><ObjectCategoriesCard /></ConfigProvider>) })
     await click((await waitFor(() => screen.getAllByRole('button', { name: M.catRemove })))[0])
-    expect(yes()).toHaveLength(1)
+    expect(asked()).toHaveLength(1)
     await click(screen.getAllByRole('button', { name: M.catDown })[0])
-    expect(yes()).toHaveLength(0)
+    expect(asked()).toHaveLength(0)
   })
 
   it('Korrekturvorschlag fields: deleting a row above drops it', async () => {
@@ -528,9 +528,9 @@ describe('an armed delete never lands on another row', () => {
     await act(async () => { render(<ConfigProvider><ProposalFieldsEditor /></ConfigProvider>) })
     await click((await waitFor(() => screen.getAllByRole('button', { name: T.fieldRemove })))[1])
     await click(screen.getAllByRole('button', { name: T.fieldRemove })[0])
-    expect(yes()).toHaveLength(2)
-    await click(yes()[0])
-    expect(yes()).toHaveLength(0)
+    expect(asked()).toHaveLength(2)
+    await click(within(asked()[0]).getByRole('button', { name: T.fieldRemove }))
+    expect(asked()).toHaveLength(0)
     expect(screen.getAllByPlaceholderText(T.fieldIdPlaceholder).map((el) => (el as HTMLInputElement).value)).toEqual(['b', 'c'])
   })
 })

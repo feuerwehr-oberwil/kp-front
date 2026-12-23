@@ -32,7 +32,7 @@ const meta = (extra: Partial<IncidentMeta> = {}) => ({
 /** The hook under test over the real open Einsatz, as App has them: `shown` is on screen, opened
  *  read-only over `inc-0` when it is closed. */
 function overOpenEinsatz<R>(shown: IncidentMeta | null, hook: (einsatz: ReturnType<typeof useOpenEinsatz>) => R) {
-  const view = renderHook(() => { const einsatz = useOpenEinsatz(); return { ...hook(einsatz), einsatz } })
+  const view = renderHook(() => { const einsatz = useOpenEinsatz(null); return { ...hook(einsatz), einsatz } })
   const show = (next: IncidentMeta) => act(() => view.result.current.einsatz.show({ meta: next, workspace: null, readOnly: next.is_archived }))
   if (shown?.is_archived) show(meta({ id: 'inc-0' }))
   if (shown) show(shown)

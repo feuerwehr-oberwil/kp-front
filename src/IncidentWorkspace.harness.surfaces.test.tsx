@@ -98,6 +98,19 @@ describe('(a) the keyboard routes by surface', () => {
     expect((lastMap() as unknown as { zoomCapAtBase?: boolean }).zoomCapAtBase).toBeFalsy()
   })
 
+  // r2-q16 (13.12.2026): with no coordinate of its own (no pin yet, or «Adresse nicht eindeutig»
+  // took the guess back) the map opens at the station's default centre – the Einsatzort ring
+  // there would claim an address that is not
+  it('no coordinate of its own, no Einsatzort ring – also when the pin goes while the map is open', async () => {
+    const m = meta()
+    const { rerender } = render(workspaceTree(m, {}).tree)
+    await settle()
+    expect(lastMap().showOrigin).toBe(true)
+    rerender(workspaceTree({ ...m, lat: null, lng: null }, {}).tree)
+    await settle()
+    expect(lastMap().showOrigin).toBe(false)
+  })
+
   it('K / C / A / R switch surfaces, each claiming the key', async () => {
     await mount()
     expect(mode()).toBe('map')

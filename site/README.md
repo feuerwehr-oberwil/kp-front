@@ -11,7 +11,7 @@ site/
   landing.css           ← the shared design of KP Front and KP Rück (the pages carry it minified and inline)
   fonts/                ← Sora + Spline Sans Mono (variable, self-hosted, no CDN)
   shots/                ← screenshots from a real instance (generated): tablet/, phone/, dark/, lage.jpg
-  capture.mjs           ← re-captures shots/
+  capture.mjs           ← re-captures shots/ and the two install pictures in public/screenshots/
   build.mjs             ← builds the pages from template + texts
   llms.txt              ← product facts for language models – written by hand, not built
   favicon.svg           ← the tab icon, as a file a crawler can fetch
@@ -47,7 +47,8 @@ state of template and texts.
 
 German is the foundation, every further language **overlays** it – the same mechanism as in
 the app (`src/config/copy/`). A translation only writes what it translates; everything else
-visibly falls back to German, and `build.mjs` reports after every run how many texts that is.
+visibly falls back to German, carries `lang="de"` so a screen reader pronounces it as German, and
+`build.mjs` reports after every run how many texts that is.
 
 Five languages ship today: `de` (the base), `fr`, `it`, `rm` (Rumantsch Grischun) and `en`. Another language is **one
 entry in `content/config.json` and one file in `content/`** – the template does not change.

@@ -11,7 +11,7 @@
 // «variant B», 26.11.2026 – it replaces «the colon must be typed» of the same morning; lib/typedTime).
 // Portalled to <body> so no card/accordion can clip it.
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { appConfig } from '../config/appConfig'
 import { hhmm, pad2 } from '../lib/format'
@@ -128,11 +128,13 @@ const isCoarse = () =>
   typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
 
 /** The popover itself. A day column appears when `days` holds more than one day (`dayAlways`: one). */
-export function WheelPopover({ anchor, initial, onCommit, onClose, onClear, shortcut, clearLabel, clearActive, days, dayAlways = false, title, note, noNow, onNow }: {
+export function WheelPopover({ anchor, initial, onCommit, onClose, returnFocus, onClear, shortcut, clearLabel, clearActive, days, dayAlways = false, title, note, noNow, onNow }: {
   anchor: DOMRect
   initial: Date
   onCommit: (v: WheelValue) => void
   onClose: () => void
+  /** the field it was opened from: Esc gives the focus back to it */
+  returnFocus?: RefObject<HTMLElement | null>
   /** offered as «Leeren» when set (clears the underlying value) */
   onClear?: () => void
   /** A one-tap answer above the wheels — «ab Einsatzbeginn 07:29». It belongs here rather than
@@ -223,11 +225,11 @@ export function WheelPopover({ anchor, initial, onCommit, onClose, onClear, shor
         onClose()
       }
     }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() } }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); returnFocus?.current?.focus() } }
     document.addEventListener('pointerdown', onDoc, true)
     window.addEventListener('keydown', onKey, true)
     return () => { document.removeEventListener('pointerdown', onDoc, true); window.removeEventListener('keydown', onKey, true) }
-  }, [onClose])
+  }, [onClose, returnFocus])
 
   // the footer's own width: its buttons side by side (they neither shrink nor wrap, 13-incident ·
   // .wheelpop-actions) plus the gaps and the popover's padding – measured before the paint, and

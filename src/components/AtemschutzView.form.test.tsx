@@ -291,8 +291,10 @@ describe('«ohne Atemschutz» in an open form', () => {
   it('is refused in a Notfall, and the form stays open – also when the Notfall comes during the question', async () => {
     render(<Overlays />)
     const editTrupp = vi.fn()
-    const emergency = { ...aktivTrupp(), notfallAt: iso(60_000) }
-    const props = propsFor({ trupps: [aktivTrupp()], editTrupp })
+    // ONE crew: a second aktivTrupp() can be a millisecond later, and that is another run
+    const crew = aktivTrupp()
+    const emergency = { ...crew, notfallAt: iso(60_000) }
+    const props = propsFor({ trupps: [crew], editTrupp })
     const view = render(<AtemschutzView {...props} />)
     await openEdit()
     save()

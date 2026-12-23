@@ -61,6 +61,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     foreignAlarmDot: 'Allarme protezione respiratoria in un altro intervento',
     login: 'Accedi',
     otherEinsatzDot: 'È in corso un altro intervento',
+    lageStale: 'Situazione alle {time} – il server non risponde',
   },
   archived: {
     title: 'Intervento chiuso',

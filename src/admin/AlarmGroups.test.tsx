@@ -121,7 +121,7 @@ describe('Alarmgruppen — what reaches the config document', () => {
     expect(apiPut).not.toHaveBeenCalled()
     expect(screen.getByText(C.groupRemoveConfirm)).toBeTruthy()
 
-    await act(async () => { screen.getByText(appConfig.copy.admin.common.confirmYes).click() })
+    await act(async () => { screen.getByRole('button', { name: C.groupRemove }).click() })
     await settle()
     expect(sentGroups()).toEqual([])
   })

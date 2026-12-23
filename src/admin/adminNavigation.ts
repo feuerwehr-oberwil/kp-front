@@ -2,7 +2,7 @@
 // every page in exactly one area. Bare /admin may resume a device preference; an explicit
 // unknown path must not.
 export type SectionId =
-  | 'identitaet' | 'doktrin' | 'rapport' | 'alarme' | 'fahrzeuge' | 'material' | 'ebenen' | 'objektplaene'
+  | 'identitaet' | 'doktrin' | 'rapport' | 'alarme' | 'fahrzeuge' | 'material' | 'fahrzeugfotos' | 'ebenen' | 'objektplaene'
   | 'checklisten' | 'tafel' | 'objektbesuche' | 'mitglieder' | 'mannschaft'
   | 'einsaetze' | 'divera' | 'traccar' | 'arbeitsmappe' | 'zugaenge' | 'links' | 'system' | 'sicherung'
 
@@ -22,7 +22,8 @@ export const ADMIN_NAV: readonly NavGroup[] = [
     { id: 'mannschaft', icon: 'people' }, { id: 'mitglieder', icon: 'lock' },
   ] },
   { id: 'ausstattung', heading: 'groupFleet', icon: 'truck', entries: [
-    { id: 'fahrzeuge', icon: 'truck' }, { id: 'material', icon: 'box' }, { id: 'arbeitsmappe', icon: 'download' },
+    { id: 'fahrzeuge', icon: 'truck' }, { id: 'material', icon: 'box' }, { id: 'fahrzeugfotos', icon: 'cam' },
+    { id: 'arbeitsmappe', icon: 'download' },
   ] },
   { id: 'karte', heading: 'groupMap', icon: 'layers', entries: [
     { id: 'ebenen', icon: 'layers' }, { id: 'objektplaene', icon: 'doc' },

@@ -220,6 +220,9 @@ export function unrecordedCrewNames(
 }
 
 
+/** a role as it is compared: a saved note may carry the straight apostrophe («Chef d'intervention») */
+const roleWord = (s: string) => s.trim().toLowerCase().replaceAll('\'', '’')
+
 /**
  * The Bemerkung a person should carry after being given another job.
  *
@@ -251,15 +254,15 @@ const truppSlot = (): string[] => {
   const A = appConfig.copy.anwesenheit
   return [A.roleAtemschutz, A.roleTrupp]
     .flatMap((role) => [role, fillTemplate(A.roleLeader, { role })])
-    .map((s) => s.trim().toLowerCase())
+    .map(roleWord)
 }
 const sameSlot = (a: string, b: string): boolean => {
   const A = appConfig.copy.anwesenheit
   const slots = [
-    [A.roleEinsatzleiter.toLowerCase(), A.roleEinsatzleiterStv.toLowerCase()],
+    [roleWord(A.roleEinsatzleiter), roleWord(A.roleEinsatzleiterStv)],
     truppSlot(),
   ]
-  const [x, y] = [a.trim().toLowerCase(), b.trim().toLowerCase()]
+  const [x, y] = [roleWord(a), roleWord(b)]
   return slots.some((pair) => pair.includes(x) && pair.includes(y))
 }
 
@@ -269,7 +272,7 @@ export function mergeRoleNote(existing: string | undefined, add: string): string
   const parts = (existing ?? '').split(',').map((p) => p.trim()).filter(Boolean)
   const lead = (p: string) => p.split(/\s+/)[0].toLowerCase()
   // already said, in exactly these words — nothing to do
-  if (parts.some((p) => p.toLowerCase() === next.toLowerCase())) return parts.join(', ')
+  if (parts.some((p) => roleWord(p) === roleWord(next))) return parts.join(', ')
   const kept = parts.filter((p) => lead(p) !== lead(next) && !sameSlot(p, next))
   return [...kept, next].join(', ')
 }

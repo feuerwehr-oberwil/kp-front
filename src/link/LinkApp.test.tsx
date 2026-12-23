@@ -143,3 +143,20 @@ describe('an alarm link while Einsätze run', () => {
   })
 })
 
+
+// Polish sweep 22.12.2026: the hint sent every reader to «the alarm», also the partner with a
+// view link and the crew at the Atemschutz-Tafel, whose links come from the KP.
+describe('a dead link says where a new one comes from', () => {
+  it.each([
+    ['the view link', '/l/v-secret', C.invalidHintShared],
+    ['the Atemschutz-Link', '/l/a-secret', C.invalidHintShared],
+    ['the alarm link', '/l/eyJ.alarm.jwt', C.invalidHint],
+  ])('%s', async (_name, path, hint) => {
+    window.history.replaceState(null, '', path)
+    answers.next = [{ ok: false, reason: 'invalid' }]
+    render(<LinkApp />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    expect(screen.getByText(C.invalidTitle)).toBeTruthy()
+    expect(screen.getByText(hint)).toBeTruthy()
+  })
+})

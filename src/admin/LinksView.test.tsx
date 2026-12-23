@@ -278,7 +278,7 @@ describe('Links & Zugänge — one card per address', () => {
     const ask = await screen.findByRole('alertdialog', { name: E.rotateMsg })
     expect(apiPost).not.toHaveBeenCalled()
 
-    fireEvent.click(within(ask).getByRole('button', { name: COMMON.confirmYes }))
+    fireEvent.click(within(ask).getByRole('button', { name: E.rotateBtn }))
     await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/capture/secret/rotate', {}))
   })
 })

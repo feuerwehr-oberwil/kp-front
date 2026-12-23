@@ -42,6 +42,8 @@ import { downloadReportPdf, reportFilenameHint } from './reportPdf'
 import { resolvePlanAnnos } from './lineAttachments'
 import type { JournalLink } from './journalLinks'
 import { TAFEL_ID, findForms, formForPdf, pageStamp, pageTitles } from './boardForm'
+import { namedSurface } from './navRail'
+import { onPaper } from './demoLocale'
 import { problemView, type ProblemSource } from './problemLink'
 import { PHOTO_KIND, tafelKindPrints, tafelPrintKinds } from './tafelPicks'
 import { isPhotoPage, photoMedia, photoOf, photoSheetId } from './tafelPhoto'
@@ -531,6 +533,10 @@ export function signPlaceDate(iso: string): string {
 /** The ONE payload builder — shared by the PDF download and the station-printer enqueue
  *  (src/lib/printRelay.ts), so both always produce the identical document. */
 export function buildDirectReportPayload(args: DirectReportArgs): Record<string, unknown> {
+  return onPaper(() => composePayload({ ...args, plans: args.plans.map(namedSurface) }))
+}
+
+function composePayload(args: DirectReportArgs): Record<string, unknown> {
   const { incident, draft, trupps, attendance, plans, mittel = [], roster = [], attachments = [], scene, board, building } = args
   // ⚠️ The Verlauf as it READS (journalStore · foldJournalRows), whoever hands it over: the
   // QR-Erfassung passed the raw server rows and printed corrected and withdrawn statements (hunt
@@ -696,7 +702,8 @@ export function buildDirectReportPayload(args: DirectReportArgs): Record<string,
       // No Einsatzende → no block can be totalled, so there are no hours to state. The sheet
       // then prints the headcount alone rather than «0:00» twice with a paragraph explaining
       // that both zeros mean «unknown» — which is what a running Einsatz produced.
-      const totalled = !!bounds.endedAt && s.minutes > 0
+      // A total of 0:00 that WAS counted (the only person stayed 45 seconds) is a statement and prints.
+      const totalled = !!bounds.endedAt && s.present > s.unresolved
       return {
         present: s.present,
         hours: totalled ? fmtHours(s.minutes) : '',

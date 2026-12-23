@@ -9,8 +9,9 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 // be typed out.
 
 const login = vi.fn()
+const session = vi.hoisted(() => ({ signOutOpen: false }))
 vi.mock('../lib/auth', () => ({
-  useAuth: () => ({ login }),
+  useAuth: () => ({ login, signOutOpen: session.signOutOpen }),
 }))
 vi.mock('../lib/api', () => ({
   apiGet: vi.fn(async () => [{ id: 'u1', display_name: 'Keller Anna', color: null, role: 'editor' }]),
@@ -18,7 +19,7 @@ vi.mock('../lib/api', () => ({
     constructor(public status: number, public detail: string, public retryAfter?: number, public hint?: string) { super(detail) }
   },
 }))
-const cfg = vi.hoisted(() => ({ microsoft: false }))
+const cfg = vi.hoisted(() => ({ microsoft: false, demo: false }))
 // what the device holds of unsent work (lib/unsentAccounts) — the store itself is pinned there
 const device = vi.hoisted(() => ({
   unsent: [] as { id: string; at: number }[],
@@ -33,6 +34,7 @@ vi.mock(import('../lib/unsentAccounts'), async (importOriginal) => ({
 vi.mock(import('../lib/deploymentConfig'), async (importOriginal) => ({
   ...(await importOriginal()),
   demoNote: () => null,
+  isDemoMode: () => cfg.demo,
   deploymentName: () => 'Test',
   getDeploymentConfig: () => ({ integrations: { microsoftLoginConfigured: cfg.microsoft } }),
 }))
@@ -70,6 +72,7 @@ function installLocalStorage() {
 
 beforeEach(() => {
   cfg.microsoft = false
+  cfg.demo = false
   device.unsent = []
   device.cachedRoster = []
   installLocalStorage()
@@ -226,6 +229,27 @@ describe('LoginScreen — «Mit Microsoft anmelden»', () => {
   })
 })
 
+describe('LoginScreen — the demo\'s «Deutsch | Français»', () => {
+  const picker = () => screen.queryByRole('group', { name: 'Sprache der Demo' })
+
+  it('is not drawn on a station: its language is the deployment\'s', async () => {
+    render(<LoginScreen />)
+    await act(async () => {})
+    expect(picker()).toBeNull()
+  })
+
+  it('on the demo, «Français» is remembered on this device and reloads into it', async () => {
+    cfg.demo = true
+    const reload = vi.fn()
+    vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, reload })
+    render(<LoginScreen />)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Français' }))
+    expect(localStorage.getItem('kp-demo-locale')).toBe('fr')
+    expect(reload).toHaveBeenCalledOnce()
+  })
+})
+
 // Sweep 09.11.2026, UX.2 (owner pick «5B»): unsent work of an account waits on this device, and
 // the gate says whose — with the one tap that brings that person to their PIN pad.
 describe('LoginScreen — «Nicht synchronisierte Änderungen von …»', () => {
@@ -284,6 +308,18 @@ describe('LoginScreen — «Nicht synchronisierte Änderungen von …»', () => 
 
 // A roster that does not load is THE form warning (style sweep T3, 15.11.2026): one alert with the
 // failure, the advice and the status in its sentence, and «Erneut versuchen» as its one action.
+describe('LoginScreen — after an «Abmelden» without network', () => {
+  afterEach(() => { session.signOutOpen = false })
+
+  it('asks for another one with network, above the accounts and not over the PIN pad', async () => {
+    session.signOutOpen = true
+    await openPad()
+    expect(screen.queryByText('Bitte mit Netz nochmals abmelden.')).toBeNull()
+    fireEvent.click(document.querySelector('.pin-backuser')!)
+    expect(screen.getByText('Bitte mit Netz nochmals abmelden.')).toBeTruthy()
+  })
+})
+
 describe('LoginScreen — a roster that failed to load', () => {
   it('says so in one warning whose action loads the roster again', async () => {
     vi.mocked(apiGet).mockRejectedValueOnce(new ApiError(503, 'Server nicht erreichbar'))

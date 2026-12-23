@@ -56,7 +56,7 @@ import { markerTakesLineEnd, truppForLine, truppIdForAttachment, truppIsOut, tru
 import { DUP_PREFIX, duplicateAnno } from '../lib/duplicate'
 import { useHiddenTrails } from '../lib/useHiddenTrails'
 import { useNotePanelClosing } from '../lib/useNotePanelClosing'
-import { usePlacement } from '../lib/useTacticalSelection'
+import { usePlanTool } from './usePlanTool'
 import { useOnResume } from '../lib/useOnResume'
 import { endingWireFlags, personChange, wirePerson, type LineEnding } from '../lib/drawingEdit'
 import { noteTextRow } from '../lib/entityEdit'
@@ -88,7 +88,7 @@ import { ghostTrailLabel, type TruppTrail } from '../lib/truppTrails'
 import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
 import { carryDoors, copyGrundriss, grundrissOf, wallRolePatch, wallRoleWire, wandBlock, wandBlockHint, DOOR_SYMBOL, GEBAEUDE_CATEGORY, GRUNDRISS_STYLE } from '../lib/grundriss'
 import { StoreyCopySheet } from './StoreyCopySheet'
-import { planUrl, tileAspectOf, TOP_INSET, STACK_VPAD, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_LABEL_LANE, bottomInset, containFit, sideInsets, clamp01, floorLabel, floorGeometry, signedFloor, floorCrossings, storeyTowards, annoMiddle } from '../lib/whiteboard'
+import { planUrl, tileAspectOf, TOP_INSET, TOP_INSET_SIDEWAYS, besideInsets, chipsBeside, STACK_VPAD, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_LABEL_LANE, bottomInset, containFit, sideInsets, clamp01, floorLabel, floorGeometry, signedFloor, floorCrossings, storeyTowards, annoMiddle } from '../lib/whiteboard'
 import { shownTeamColor } from '../lib/teamColors'
 import { foldedStoreyTeams, loadHiddenFloors, saveHiddenFloors, shownFloors, storeysToReveal, type StoreyTeam } from '../lib/floorPrefs'
 import { arrowEdgePadPx, attachInsetPx, boundaryPoint, candidateAttachment, DEFAULT_OBJECT_ROUTING, DETACH_SHOW_PROGRESS, detachAnnos, dwellFor, flipLine, forkPortPoint, wireFreed, isMagnetAnno, lineEndTargets, relationshipNetwork, resolveLinePoints, withDetach, type AnnoDetachPatch, type AttachableLine, type MagneticTarget } from '../lib/lineAttachments'
@@ -105,7 +105,8 @@ import { cx } from '../lib/cx'
 import { PlanFactsSheet, type PlanFact } from './PlanFactsSheet'
 import { isPlanReadOnlyTool, slimTools, PLAN_READONLY_TOOLS } from '../lib/readOnlyTools'
 import { isSelectOnlySurface } from '../lib/useObjectPlans'
-import { useIsPhone } from '../lib/useIsPhone'
+import { useIsPhone, useMediaQuery } from '../lib/useIsPhone'
+import { PHONE_LANDSCAPE_QUERY } from '../lib/breakpoints'
 import type { PlanScales } from '../lib/workspace'
 import { fmtDistance, fmtArea } from '../lib/geo'
 import { flippedRelay } from '../lib/hydraulics'
@@ -228,6 +229,9 @@ interface Props {
    *  Verknüpft) disappear entirely — every setting comes from the origin, and an outside
    *  viewer gets no door to a settings surface, not even a disabled one. */
   linkViewer?: boolean
+  /** the app's head over this board is the plan's own: one line on a phone held sideways
+   *  (15-mobile). The reader in «Karte & Objekte» stands under the Karte's, which stays as it is. */
+  planHead?: boolean
   /** device pref «Beschriftung der Werkzeugleisten» (lib/prefs · railLabels) — the word under each glyph.
    *  The setting says «in den beiden Leisten», so the plan's rail has to be handed it too. */
   railLabels?: RailLabels
@@ -302,7 +306,7 @@ interface Props {
    *  rings to draw, «Zeigen»'s tap catcher, and the follower's «panned by hand» signal */
   presentation?: BoardPresentation
   /** the Wiedergabe is showing a recorded sheet: chips that come and go with the scrub never
-   *  unfold a storey (storeysToReveal) */
+   *  unfold a storey (storeysToReveal), and the object's chips leave the bottom row to the scrubber */
   replay?: boolean
   /** currently monitored Atemschutz Trupps — offered when placing a team chip on the plan. */
   trupps?: Trupp[]
@@ -495,7 +499,7 @@ function withDragPatch(a: BoardAnno, p: Partial<BoardAnno> | undefined): BoardAn
 // timestamp updates each time they are moved. All annotation coordinates are
 // normalized 0..1 in plan-image space so they stick across zoom/pan.
 
-export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, locked = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, railLabels, tafel, tafelPhotos, presentation, replay = false }: Props) {
+export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, locked = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, planHead = false, railLabels, tafel, tafelPhotos, presentation, replay = false }: Props) {
   // ⚠️ RIDERS: what lives on a sheet but is not drawn ON it — the Tafel's pages (kind `form`,
   // lib/boardForm) and any board object this build does not understand (lib/workspace ·
   // isPassengerAnno). Nothing positional may see them: every drawing path below reads `annos` —
@@ -600,10 +604,14 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     void warmBoardTemplates().then((t) => { if (live) setTemplates(t) })
     return () => { live = false }
   }, [onTafel])
+  const georef = useGeorefMode()
+  const georefArmed = georef.planId === activeId
+  const oneLineHead = useMediaQuery(PHONE_LANDSCAPE_QUERY) && planHead && !georefArmed
   /** the top lane the fit keeps clear: the floating bar, and on the Tafel its page strip too */
   // (the Tafel's page strip stands in the bottom row the chip reserve already keeps clear —
   // `botRes`, lib/whiteboard · bottomInset — so the top reserve is the top bar's alone)
-  const topRes = TOP_INSET
+  // …the plan's own head is one line on a phone held sideways, except while «Karte verknüpfen» is armed
+  const topRes = oneLineHead ? TOP_INSET_SIDEWAYS : TOP_INSET
   // The slim read-only rail (Auswahl · Messen) — never on a viewer-only or selection-only
   // document, which has no tool rail for ANYONE, so a locked editor and a viewer keep seeing the
   // same surface.
@@ -619,11 +627,13 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // does not remount between documents), so a Linie armed on the Tafel would arrive still armed
   // on the selection-only Umrisse sheet — with no rail left to disarm it. Forcing the rest tool
   // there closes every create path at once (they all gate on `tool`) instead of gating each.
-  // …and what it will place next: the pending symbol / shape and the place-lock, the Karte's
-  // own placement state (lib/useTacticalSelection · usePlacement). Placing one at a time by
-  // default (drop to pan + select it after each), or holding the lock to keep placing several,
-  // is identical to the Lage map placement model.
-  const { tool: armedTool, setTool, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPlaceLock } = usePlacement<BoardTool>('pan')
+  // …and what it will place next (components/usePlanTool). Placing one at a time by default (drop
+  // to pan + select it after each), or holding the lock to keep placing several, is identical to
+  // the Lage map placement model.
+  const {
+    tool: armedTool, setTool, armTool, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPlaceLock,
+    paletteOpen, setPaletteOpen, truppPick, setTruppPick,
+  } = usePlanTool()
   /** measure node currently in the hand — its cumulative label (25px over the fingertip) steps
    *  aside and the fixed .measure-readout carries the number instead (mirrors MapView) */
   const [measDragNode, setMeasDragNode] = useState<number | null>(null)
@@ -642,7 +652,6 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const tool: BoardTool = selectOnly ? 'pan' : armedTool
   // a plan tool takes the taps: the toasts give way to the top lane meanwhile (lib/toastLane)
   usePlacementLane(tool !== 'pan' && !readOnlyProp)
-  const [paletteOpen, setPaletteOpen] = useState(false)
   const [selId, setSelIdRaw] = useState<string | null>(null)
   // the live vehicle whose read-only sheet is open (ENT.6) – one sheet at a time: selecting
   // anything closes it, and so does the stationary tap on empty paper (useBoardGestures, below)
@@ -696,8 +705,12 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   )
   // which Georeferenz twin has its source-backed editor open — the Karte's object, mirrored onto
   // this sheet. Its open panel gives the projection the source object's normal selection halo.
-  // a pending team placement awaiting a Trupp pick (x/y/floor of the tapped point)
-  const [truppPick, setTruppPick] = useState<{ x: number; y: number; floor: number } | null>(null)
+  /** The rail and its keys. A second tap puts the tool down – except «Symbol», armed or not: it puts
+   *  the picked symbol down and opens the palette afresh (the Lage's pick, GESTURES.14). */
+  const pickTool = (id: BoardTool) => {
+    if (id === 'symbol') setPending(null)
+    armTool(tool === id && id !== 'symbol' ? 'pan' : id)
+  }
   /** Where the selected anno was TAPPED (client px), paired with its id so a selection that
    *  arrived some other way can't borrow a stale point. Read only by the panel nudge. */
   const [annoTap, setAnnoTap] = useState<{ id: string; x: number; y: number } | null>(null)
@@ -755,7 +768,11 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // (bottomInset, sweep B8 + staging review 06.11.2026);
   // `vShift` is where the centre of the lane between bar and row lies — the board transform,
   // the zoom focus (useBoardView) and «centre on» all read it
-  const botRes = stack ? STACK_CHIP_ROW : bottomInset(isPhone)
+  /** under the one-line head the row stands beside the sheet, not under it (lib/whiteboard ·
+   *  besideInsets). Not on the Gebäude, whose «+ UG» needs the room, and not in the Wiedergabe,
+   *  whose scrubber takes the row's place across the whole width */
+  const beside = oneLineHead && !stack && !replay && chipsBeside(aspect)
+  const botRes = beside ? 0 : stack ? STACK_CHIP_ROW : bottomInset(isPhone)
   const vShift = (topRes - botRes) / 2
   // ⚠️ A sheet drawn from tiles zooms by its PAPER size (lib/planTiles · paperMaxScale): the fit it
   // is measured against is computed further down, so the ceiling lives in state and the view hook
@@ -960,7 +977,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   /** what the board DRAWS: the live preview while the slider is held, else the sheet */
   const shownAnnos = previewAnnos ?? annos
   // "contain" the plan in the area below the top bar: full width, but the usable
-  // height excludes TOP_INSET so the fitted plan never sits behind the bar. In the
+  // height excludes the top reserve so the fitted plan never sits behind the bar. In the
   // floor-stack we also reserve STACK_VPAD top & bottom so the +OG / −UG pills (which
   // straddle the stack edges) stay fully visible at the default fit.
   // …and the rails: the WINDOW decides whether they are floating side rails or bottom bars, not
@@ -974,9 +991,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     return { ...base, l: base.l + STACK_LABEL_LANE + (stackReadings.length ? STACK_READINGS_LANE : 0) }
   }, [vp.w, isPhone, stack, stackReadings.length])
   const fit = useMemo(() => {
+    if (beside) return containFit(vp, effAspect, besideInsets(vp.w))
     const pad = stack ? STACK_VPAD : 0
     return containFit(vp, effAspect, { top: topRes + pad, bottom: botRes + pad, l: side.l, r: side.r })
-  }, [vp, effAspect, stack, side, botRes, topRes])
+  }, [vp, effAspect, stack, side, botRes, topRes, beside])
   // a storey says its density at the CURRENT zoom; the ceiling wants it at fit. Rounded, so the
   // sub-pixel wobble of a re-layout cannot move the ceiling under a finger.
   const takeStackDensity = (now: number) => {
@@ -1007,9 +1025,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // The alignment and the ruler solve the same physical factor. Resolve the live/stored fit
   // before the measuring hook so a linked sheet measures immediately and says «Ref. auto»;
   // there is no second persisted calibration that could drift away from the reference points.
-  const georef = useGeorefMode()
   useGeorefStorage()
-  const georefArmed = georef.planId === activeId
   // Opening a sheet is the moment its station data has to be current: the Massstab and the
   // Georeferenz are set by whoever happens to be holding a device, and every OTHER device only
   // read the document once, at boot. Re-reads on plan switch (and on focus, from main.tsx);
@@ -1094,7 +1110,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     qualityFor, setQualityFor, georefQuality, georefTransferOpen, setGeorefTransferOpen, georefTransferTargets, transferGeoref,
   } = usePlanGeoref({
     plans, active, activeId, activeGeorefKey, georef, georefArmed, georefPairs, georefFit, canGeoref, readOnly, linkViewer,
-    measureAR, boardRef,
+    measureAR, boardRef, replay,
   })
   /** The Massstab pill's own lamp (18.09.2026) — the phone pill is icon + lamp and nothing else,
    *  so this dot is all that is left of «Ref. 25 m» / «nicht kalibriert» / «Massstab neu prüfen».
@@ -1116,10 +1132,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // …and arming the mode leaves the draft: a committable one is SAVED (with a toast) rather than
     // asked about — «Weiterzeichnen» could not re-arm a tool under the running Georeferenz
     releaseRef.current(tool, { ask: false })
-    setSelId(null); setSelIds([]); setEditId(null); setPending(null); setPendingShape(null)
-    setPaletteOpen(false); setTruppPick(null)
+    setSelId(null); setSelIds([]); setEditId(null)
     resetEphemeral() // the calibration nodes usePlanMeasure owns
-    setTool('pan')
+    armTool('pan')
   }, [georefArmed]) // eslint-disable-line react-hooks/exhaustive-deps
   const georefView: PlanViewApi = { toNorm, applyView, zoomTo, scaleRef, posRef, canvasEl, boardRef }
 
@@ -1277,14 +1292,16 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // 'team'→'resource'. No dep array (mirrors fitRef) so the handle always closes over live state.
   useEffect(() => {
     if (!keysRef) return
-    const MAP: Partial<Record<ToolCmd, BoardTool>> = { select: 'pan', lasso: 'lasso', line: 'line', area: 'area', circle: 'circle', note: 'text', team: 'resource', measure: 'measure' }
+    const MAP: Partial<Record<ToolCmd, BoardTool>> = { select: 'pan', lasso: 'lasso', symbol: 'symbol', line: 'line', area: 'area', circle: 'circle', note: 'text', team: 'resource', measure: 'measure' }
     keysRef.current = {
       pickTool: (cmd) => {
-        if (formOpen) return // a Tafel PAGE is a form: no tool to arm on it
+        if (formOpen || truppPick || georefArmed) return // a Tafel PAGE is a form, «Welcher Trupp?» a dialog, Georeferenz takes the taps: no tool to arm
         if (selectOnly || (isPhone && active.id === 'tafel' && cmd === 'measure')) return // the Umrisse sheet arms nothing — by keyboard either (see selectOnly)
-        if (cmd === 'symbol') { setTool('symbol'); setPaletteOpen(true); return }
-        const id = MAP[cmd]; if (!id) return
-        setTool(tool === id ? 'pan' : id); setPending(null)
+        const id = MAP[cmd]
+        // on a parked or locked sheet only what its rail still offers, if it stands there at all.
+        // A photo page whose picture still loads is neither: its tool arms now and its overlay
+        // follows (see `creating`)
+        if (id && (!sheetReadOnly || (slimRail && isPlanReadOnlyTool(id)))) pickTool(id)
       },
       zoom: (f) => zoom(f),
       duplicate: () => duplicateSelection(),
@@ -1481,11 +1498,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     if (!selectOnly && !locked) return
     if (locked) { setTruppPick(null); setEditId(null) }
     if (!selectOnly && isPlanReadOnlyTool(tool)) return
-    setTool('pan'); setPending(null); setPendingShape(null); setPaletteOpen(false)
+    armTool('pan')
     if (selectOnly) { setDraft(null); setCircleDraft(null) }
-  }, [selectOnly, locked, tool, setTool, setPending, setPendingShape, setDraft, setCircleDraft])
-  /** Put a symbol / shape being placed down – its dock's ✕ and Escape (round 2, 27.10.2026) */
-  const stopPlacing = () => { setPending(null); setPendingShape(null); setTool('pan') }
+  }, [selectOnly, locked, tool, armTool, setTruppPick, setDraft, setCircleDraft])
   // the armed tool's readout, the first tile of its dock (ToolDock · armed, lib/armedTool) – the
   // Lage's own (MapToolDocks); every dock but Messen's, whose results panel names the tool
   const armed = armedReadout(tool, appConfig.copy.planTools, { symbol: pending, label: pendingLabel, svg: pending ? sym.byName[pending] : undefined, shape: pendingShape })
@@ -1494,8 +1509,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // committable one asks – a half-laid Rotation goes, and «Mehrere platzieren» goes off.
   useOnResume(() => {
     if (rotStart) { setRotStart(null); clearRotMagnet() }
-    if (tool !== 'pan' || pending || pendingShape) stopPlacing()
-    setPlaceLock(false)
+    if (tool !== 'pan') setTool('pan') // an open palette, its search included, stays
   })
   // Escape peels ONE layer per press, in the Lage's order (lib/hotkeyRoute · routeEscape – one
   // ladder for the Lage, the Plan and the Karte viewer, 17.11.2026): the Passung dock, then what is
@@ -1523,7 +1537,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
         // Verwerfen · Weiterzeichnen» (27.10.2026 – until then Escape was the one silent discard)
         case 'dropDraft':
           if (rotStart) { setRotStart(null); clearRotMagnet() }
-          else if (pending || pendingShape) stopPlacing()
+          else if (pending || pendingShape) armTool('pan')
           else if (draft) setTool('pan')
           else setCircleDraft(null)
           break
@@ -1537,9 +1551,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // `rotStart` belongs here: without it the handler kept the null from before the first tap,
     // and Escape skipped a half-laid Rotation (review sweep 23.09.2026). `clearRotMagnet` is
     // left out on purpose: it is declared further down (useWbRotor), and every render's copy
-    // touches the same refs and setter, so an older one does the same – `stopPlacing` likewise
-    // (setters only); `pending` / `pendingShape` are what it is gated on, so they are in.
-  }, [rotStart, draft, circleDraft, qualityFor, selId, selIds, notePanelId, pending, pendingShape, tool, setTool])
+    // touches the same refs and setter, so an older one does the same.
+  }, [rotStart, draft, circleDraft, qualityFor, selId, selIds, notePanelId, pending, pendingShape, tool, setTool, armTool])
 
   // reset transient state when switching document. Sits BELOW usePlanMeasure and usePlanDraft
   // because it clears the state they own — above them, resetEphemeral and setDraft are not yet
@@ -1558,9 +1571,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // pins another PDF revision than the one on screen (`imageUrl`): that is another drawing. Only after the cleanup below has settled a half-drawn line on the
   // sheet it was drawn on. A Messen path stays with its sheet (usePlanMeasure · PlanMeasures).
   useEffect(() => {
-    setSelId(null); setSelIds([]); setEditId(null); setDraft(null); setPending(null); setPendingShape(null)
+    setSelId(null); setSelIds([]); setEditId(null); setDraft(null)
     resetEphemeral() // the calibrate state usePlanMeasure owns
-    setTool('pan'); setPaletteOpen(false); setTruppPick(null); setCircleDraft(null)
+    armTool('pan'); setCircleDraft(null)
     // Leaving the DOCUMENT (plan switch, or unmounting the whole surface) is a tap-away too
     // (A6, 29.08.). Through releaseRef, because this cleanup's own closure is from the render
     // the document was OPENED in, when the draft did not exist yet — the ref, re-pointed every
@@ -1652,7 +1665,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
   // --- create-tool interactions (on the ink overlay) — components/usePlanCreate ---
   const { inkLayer, inkDown, inkMove, inkUp, placeTeamChip, doorGhost, clearDoorGhost } = usePlanCreate({
-    tool, setTool, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPaletteOpen, stack, drawings: storeyDrawings,
+    tool, setTool, pending, pendingLabel, pendingShape, placeLock, setPaletteOpen, stack, drawings: storeyDrawings,
     toNorm, floorAt, localY, mapY, sW, sH, tileAR, scale, posRef, scaleRef, applyView, zoomTo, canvasRef, boardRef, inkTapRef: inkTap,
     planDraft, rotor, measure: planMeasure, rotPlacing, rotStart, setRotStart, rotN, noteDefaults, txtBase, setNotePanelId, setNotePlacedId,
     sym, onRecent, annos, trupps, placedTeamNames, onLinkTrupp, setTruppPick, add, log, setSelId,
@@ -1869,7 +1882,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // focus so “centre” never means underneath a rail or the floating top bar.
     const surface = {
       minX: canvas.left + side.l, maxX: canvas.right - side.r,
-      minY: canvas.top + TOP_INSET, maxY: canvas.bottom - botRes,
+      minY: canvas.top + topRes, maxY: canvas.bottom - botRes,
     }
     if (!panelEl) return visibleWorkRect(surface, null, false)
     const panel = panelEl.getBoundingClientRect()
@@ -2055,10 +2068,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
   // the Durchgang on the Gebäude stack places «mehrere» by default: 20 doors are 20 taps (owner, 27.10.2026)
   const pickSymbol = (name: string, label?: string) => {
-    setPending(name, label); setPendingShape(null); setTool('symbol'); setPaletteOpen(false); onRecent(name)
+    setPending(name, label); setPaletteOpen(false); onRecent(name)
     if (stack && name === DOOR_SYMBOL) setPlaceLock(true)
   }
-  const pickShape = (kind: ShapeKind) => { setPendingShape(kind); setPending(null); setTool('shape'); setPaletteOpen(false) }
+  const pickShape = (kind: ShapeKind) => { setPendingShape(kind); setPaletteOpen(false) }
   /**
    * ⚠️ The Plan has no Ebenen of its own any more (15.09.2026). It used to share the slot with
    * the selected object's details — the layer list said which projection that object belonged to
@@ -2649,6 +2662,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     </button>
   ) : null
 
+  /** the picker face's «Zurück zum Gebäude»: the only way to the stack there, so it always stands */
+  const pickerWayBack = stack ? null : buildingChip
+
   // …and the sheet itself: the place on top, then the two facts (PlanFactsSheet).
   const closeFacts = () => setQualityFor(null)
   const C = appConfig.copy.whiteboard
@@ -2773,7 +2789,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           scene={tafel?.scene} onOpenKarte={tafel?.onOpenKarte} pendenzen={tafel?.pendenzen}
           // the bottom: the strip's row and its air, so the last ruling scrolls above it — on a
           // phone above THE floating row (15-mobile · --float-bottom), on a tablet above the row
-          inset={{ top: topRes, left: isPhone ? 0 : side.l, right: isPhone ? 0 : side.l, bottom: isPhone ? 'calc(var(--float-bottom, 72px) + var(--line-h) + 16px)' : 'calc(16px + var(--line-h) + 24px)' }} />
+          // the right: a form page has no tool rail, so it ends where every full page does (Surface · .shell)
+          inset={{ top: topRes, left: isPhone ? 0 : side.l, right: isPhone ? 0 : 16, bottom: isPhone ? 'calc(var(--float-bottom, 72px) + var(--line-h) + 16px)' : 'calc(16px + var(--line-h) + 24px)' }} />
         {photoPickerSheet}
       </div>
     )
@@ -2790,7 +2807,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
         {nearbyBanner}
         {/* the row is the reader's to render: on a tablet its section bar stands in it (PdfScroller) */}
         <PdfScroller key={active.id} url={planUrl(active.imageUrl)} fileName={[objectName, active.title || active.code].filter(Boolean).join(' – ')}
-          row={<><span className="wb-join">{objectChip}{buildingFloat}</span>{readingsChip}</>} />
+          row={replay ? undefined : <><span className="wb-join">{objectChip}{buildingFloat}</span>{readingsChip}</>} />
       </div>
     )
   }
@@ -2800,7 +2817,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // gives up the right half and the map that was hidden behind it becomes visible again. No
     // second map instance — this one already carries every layer, every symbol and the operator's
     // own framing. Not on a phone: there the surfaces take turns instead (lib/georefMode).
-    <div className={`whiteboard${georefArmed ? ' wb-georef-armed' : ''}${georefArmed && georef.check ? ' wb-georef-check' : ''}${georefArmed && !georef.check && !isPhone ? ' wb-georef-split' : ''}`}>
+    <div className={`whiteboard${!readOnly && (tool === 'line' || tool === 'area') ? ' wb-drawing' : ''}${georefArmed ? ' wb-georef-armed' : ''}${georefArmed && georef.check ? ' wb-georef-check' : ''}${georefArmed && !georef.check && !isPhone ? ' wb-georef-split' : ''}`}>
       {/* the plan DOCUMENTS are picked in the global left NavRail (it is pure navigation); the
           object they all belong to is named on the chip in the bottom-left corner */}
       {/* plan canvas + annotation layer */}
@@ -3486,12 +3503,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           // ⚠️ Auswahl and Mehrfach share ONE rail slot (05.09., the same on the Karte): the rail
           // resolves that toggle, so a second tap on the armed Auswahl arrives here as 'lasso'
           // and a tap on the armed Mehrfach as 'pan' — both plain tool switches from here.
-          onPick={(id) => {
-            // a tap on «Symbol», armed or not, puts the picked symbol down and opens the palette
-            // afresh – the Lage's pick (useMapActions · pick → clearMapUi), GESTURES.14
-            if (id === 'symbol') { setPending(null); setPendingShape(null); setTool('symbol'); setPaletteOpen(true); return }
-            setTool(tool === id ? 'pan' : (id as BoardTool)); setPending(null)
-          }}
+          onPick={(id) => pickTool(id as BoardTool)}
           controls={viewControls(true)}
         />
       )}
@@ -3509,14 +3521,14 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           17.11.2026): the readout is the first tile of every dock now. */}
       {tool === 'symbol' && armed && (
         <ToolDock armed={armed} groups={[
-          [{ type: 'close', onClick: stopPlacing }],
+          [{ type: 'close', onClick: () => armTool('pan') }],
           [{ type: 'toggle', icon: 'place-repeat', label: appConfig.copy.keepPlacing, short: appConfig.copy.keepPlacingShort, on: placeLock, onClick: () => setPlaceLock((v) => !v) }],
         ]} />
       )}
 
       {pendingShape && tool === 'shape' && (
         <ToolDock armed={armed} groups={[
-          [{ type: 'close', onClick: () => { setPendingShape(null); setRotStart(null); setTool('pan') } }],
+          [{ type: 'close', onClick: () => armTool('pan') }],
           // the Form's name and preview lead the dock as its readout tile (`armed`, pick 14)
           // «mehrere nacheinander» has no meaning for a shape laid between two named places
           ...(SHAPE_TWO_POINT[pendingShape] ? [] : [[{ type: 'toggle' as const, icon: 'place-repeat', label: appConfig.copy.keepPlacing, short: appConfig.copy.keepPlacingShort, on: placeLock, onClick: () => setPlaceLock((v) => !v) }]]),
@@ -3800,7 +3812,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
         <Palette sym={sym} onPick={pickSymbol} onPickShape={pickShape}
           // PHONE: the draw tools, the Notiz and the Trupp are the sheet's first section there —
           // the same five the Karte's sheet carries (lib/toolFold), by the plan's own ids
-          tools={planTools} onPickTool={(id) => { setPaletteOpen(false); setTool(id as BoardTool); setPending(null) }}
+          tools={planTools} onPickTool={(id) => armTool(id as BoardTool)}
           onClose={() => { setPaletteOpen(false); if (!pending && !pendingShape) setTool('pan') }} />
       )}
 
@@ -3906,7 +3918,11 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           chip in the top-left and a pill down here until 26.09.; then three pills, two of them
           lamps for one subject. */}
       {!georefArmed && nearbyBanner}
-      <div className="wb-botleft">
+      {/* In the Wiedergabe the scrubber stands on this row: the object's chips give way, as on the
+          Karte (MapControls · rowAllowed). What is a way OUT stays: the Tafel's pages, the armed
+          «Karte verknüpfen» and the picker's «Zurück zum Gebäude». Nothing left ⇒ no row, because
+          its presence alone lifts the message lane (15-mobile · --float-row). */}
+      {(!replay || strip || (georefArmed && !isPhone) || pickerWayBack) && <div className={cx('wb-botleft', beside && 'wb-beside')} style={beside ? { '--chip-lane': `${(vp.w - fit.w) / 2}px` } as React.CSSProperties : undefined}>
       {/* ⚠️ While «Karte verknüpfen» is armed, this row carries the INSTRUMENT and nothing else.
           One mode, one indicator: the facts that were in this row are not what anyone is reading
           mid-pairing. They come straight back when the mode ends. On a phone the instrument is the
@@ -3918,11 +3934,11 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       {/* on the stack the building chip stands where the Objekt chip does (that one is dropped
           there), sharing the glass with its Gebäude-Info */}
       {strip}
-      <span className="wb-join">{objectChip}{stack && buildingChip}{buildingFloat}</span>
-      {!stack && buildingChip}
-      {readingsChip}
+      {!replay && <span className="wb-join">{objectChip}{stack && buildingChip}{buildingFloat}</span>}
+      {pickerWayBack}
+      {!replay && readingsChip}
       </>}
-      </div>
+      </div>}
 
       {/* #3: persist a fresh calibration station-wide so plans measure out of the box next time */}
       {savePrompt && !readOnly && !active.photo && (
