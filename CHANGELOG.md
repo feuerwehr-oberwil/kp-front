@@ -42,6 +42,12 @@ so this file – not the log – is the record of what shipped up to that point.
   («Oberwil, ____») – he may sign days later. A reprint on another day does not break an
   on-screen signature.
 
+### Changed
+
+- **Without a connection the whole top bar is amber.** «Offline» stands under the Einsatz's name, on
+  the phone beside the clock, and no button moves when the connection goes or comes back. On «Karte &
+  Objekte» the word stands where the weather was.
+
 ## [0.13.0] – 2026-11-19
 
 Work from 2026-10-13 to 2026-11-19, most of it from the station's own use. KP Front now has a

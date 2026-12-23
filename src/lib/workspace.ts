@@ -5,7 +5,7 @@ import { ghostCounterNames } from './truppTrails'
 import type { TruppTrail } from './truppTrails'
 import type { AttendanceState, BoardAnno, BoardDoc, BoardKind, BoardPoint, BuildingDoc, CameraView, DrawKind, Drawing, Entity, EntityKind, GeoTrailPoint, LayerDef, LayerId, LngLat, MittelEntry, ReportAttachment, Shift, ShiftBand, TimelineEvent, TrailPoint, Trupp, TruppReading, WeatherData } from '../types'
 import { appConfig } from '../config/appConfig'
-import { layers as initialLayers, planDocuments } from '../data/demoIncident'
+import { builtinLayers, planDocuments } from '../data/demoIncident'
 import { referenceLayersFromConfig } from './deploymentConfig'
 import { UNDERGROUND_LAYER_ID, undergroundLayerDef } from './underground'
 import { keyCartoTileTemplates, retinaCartoTileTemplates } from './carto'
@@ -101,13 +101,21 @@ export interface ReportMeta {
    *  left the device — including straight after the confirm that said «Stationsdrucker offline» —
    *  and this stamp alone drives the «Rapport erstellt. Der Einsatz ist noch offen –
    *  abschliessen?» band. So the app offered to close an Einsatz whose rapport did not exist on
-   *  any sheet of paper anywhere. See `printJob` for the state in between. */
+   *  any sheet of paper anywhere. See `printJob` for the state in between.
+   *
+   *  ⚠️ Nor does a paper that is older than the text (23.12.2026): a field edited between the press
+   *  and the answer leaves this unset, as an edit after the paper drops it. */
   reportMadeAt?: string
   /** The station print job this rapport is waiting on: set when it is queued, cleared when the
    *  relay reports a terminal status. «In der Warteschlange» is a state of its own, not a
    *  weaker «gesendet» — so it lives on the blob (visible after a reload and on the next
    *  device) rather than only inside the toast that announced it, which is gone in seconds. */
-  printJob?: { id: string; at: string }
+  printJob?: {
+    id: string
+    at: string
+    /** what the queued paper says (lib/reportUndo · reportKey); absent on a job of an older version */
+    of?: string
+  }
   /** Gerettete: people / animals (counts; absent ≠ 0 — absent means not recorded) */
   gerettete?: { personen?: number; tiere?: number }
   /** «Keine» — nobody and nothing was rescued, said out loud (04.09., Rapport-Review).
@@ -1010,12 +1018,13 @@ export function demoSeedRebase(ws: Workspace, incidentId: string, rev: number, n
  *  from the deployment config. Append config layers only when their id is new, so the same
  *  layer can never appear twice during a transition where a def lives in both places. */
 function builtinAndConfigLayers(): LayerDef[] {
-  const seen = new Set(initialLayers.map((l) => l.id))
+  const builtin = builtinLayers()
+  const seen = new Set(builtin.map((l) => l.id))
   const config = referenceLayersFromConfig().filter((l) => !seen.has(l.id))
   // «Unterirdische Bauten» (lib/underground, review round 5): after the deployment's own reference
   // layers, on by default — a config layer of the same id wins, like a built-in one
   const under = config.some((l) => l.id === UNDERGROUND_LAYER_ID) ? [] : [undergroundLayerDef()]
-  return [...initialLayers, ...config, ...under]
+  return [...builtin, ...config, ...under]
     // the screen's tile resolution first (lib/carto · wantsRetinaTiles: 2× tiles on a retina
     // screen — the blurry map of review round 4), then the key: one address per tile everywhere
     .map((l) => keyCartoTileTemplates(retinaCartoTileTemplates(l)))

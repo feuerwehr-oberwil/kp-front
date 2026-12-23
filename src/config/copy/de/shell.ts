@@ -68,5 +68,11 @@ export const shellCopy = {
     // Die leise Zeile unter einer Ebene, die «Standard» wegen der Einsatzkategorie einschaltet
     // (Runde 14.11.2026 #11: «Standard» liess die Abwasser-Leitungen an – ohne zu sagen, warum)
     standardFor: 'Standard bei {kategorie}',
+    // Die mitgelieferten Ebenen (data/demoIncident · builtinLayers) und der Titel ihrer Gruppe;
+    // die Ebenen einer Station heissen, wie ihre Konfiguration sie nennt
+    builtin: {
+      group: 'Inhalte', taktisch: 'Taktische Zeichen', fahrzeuge: 'Fahrzeuge', fahrzeugspuren: 'Fahrzeugspuren',
+      personen: 'Personen (live)', markup: 'Skizzen & Notizen', satellit: 'Satellit',
+    },
   },
 } as const

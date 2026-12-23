@@ -1031,6 +1031,31 @@ describe('mergeWorkspace — Rapport-Beilagen', () => {
   })
 })
 
+// «Rapport erstellt» is about the text of ONE paper (23.12.2026): the PDF made here and the field
+// corrected on the other device meet only in the merge.
+describe('mergeWorkspace — «Rapport erstellt» goes with the text of its paper', () => {
+  const t0 = '2026-12-23T10:00:00Z', t1 = '2026-12-23T11:00:00Z', t2 = '2026-12-23T11:05:00Z'
+  type Meta = NonNullable<Saved['reportMeta']>
+  const madeAt = (base: Meta, a: Meta, b: Meta) => [[a, b], [b, a]].map(([mine, theirs]) =>
+    (mergeWorkspace({ reportMeta: base }, { reportMeta: mine }, { reportMeta: theirs }) as { reportMeta: Meta }).reportMeta.reportMadeAt)
+
+  it.each<[string, Meta, Meta, Meta, string | undefined]>([
+    ['a paper of the old text', { summary: 'alt' }, { summary: 'alt', reportMadeAt: t1 }, { summary: 'neu' }, undefined],
+    ['two papers, neither with both corrections', { summary: 'alt' },
+      { summary: 'neu', reportMadeAt: t1 }, { summary: 'alt', remarks: 'neu', reportMadeAt: t2 }, undefined],
+    ['two papers, the later one with the corrected text', { summary: 'alt' },
+      { summary: 'alt', reportMadeAt: t1 }, { summary: 'neu', reportMadeAt: t2 }, t2],
+    ['the same correction on both, printed on one', { summary: 'alt', reportMadeAt: t0 },
+      { summary: 'neu', reportMadeAt: t1 }, { summary: 'neu' }, t1],
+    ['a paper, and a tick the paper does not print', { summary: 'alt' },
+      { summary: 'alt', reportMadeAt: t1 }, { summary: 'alt', linksDone: { getraenke: t0 } }, t1],
+    ['a mark both already had, and a time the server wrote', { summary: 'alt', reportMadeAt: t0 },
+      { summary: 'alt', reportMadeAt: t0 }, { summary: 'alt', reportMadeAt: t0, fahrzeuge: [{ id: 'tlf', zurueck: t1 }] }, t0],
+  ])('%s', (_, base, a, b, expected) => {
+    expect(madeAt(base, a, b)).toEqual([expected, expected])
+  })
+})
+
 // The Alarmierungs-/Ausrückzeiten grid has a writer the app does not control: the alarm
 // pipeline pushes per-vehicle milestones straight into the SERVER's blob. Before 31.08. the
 // two arrays were merged flat — one typed time on the tablet took the whole array with it and

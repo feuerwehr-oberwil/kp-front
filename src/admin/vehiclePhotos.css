@@ -1,0 +1,32 @@
+/* Verwaltung › Fahrzeugfotos (VehiclePhotosView). The marks on the photo wear the colours the
+   search shows them in (components/inventory/Inventory.module.css). */
+.adm-vp-vehicles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.adm-vp-save { margin-left: auto; font: var(--fw-bold) var(--fs-1)/var(--lh-1) var(--body); color: var(--green-strong); }
+.adm-vp-sides { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.adm-vp-side { position: relative; width: 168px; border-radius: var(--r-sm); box-shadow: var(--item-ring); background: var(--surface); }
+.adm-vp-side.on { box-shadow: 0 0 0 2px var(--blue); }
+.adm-vp-side > button { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: inherit; text-align: left; cursor: pointer; overflow: hidden; }
+.adm-vp-side img { display: block; width: 100%; height: 80px; object-fit: cover; }
+.adm-vp-side span { display: block; padding: 0 var(--sp-3); font: var(--fw-bold) var(--fs-2)/var(--tap) var(--body); }
+.adm-vp-side .adm-menu { position: absolute; right: 0; bottom: 0; }
+.adm-vp-add { width: 168px; min-height: 124px; display: grid; place-content: center; justify-items: center; gap: var(--sp-2); border: 1px dashed var(--ink-28); border-radius: var(--r-sm); background: none; color: var(--ink-dim); font: var(--fw-bold) var(--fs-2)/var(--lh-2) var(--body); cursor: pointer; }
+.adm-vp-work { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--sp-5); align-items: start; }
+@media (max-width: 1100px) { .adm-vp-work { grid-template-columns: minmax(0, 1fr); } }
+/* the photo stays while the list scrolls: a compartment is picked there and framed here. The card's
+   own `overflow: hidden` would be the scrollport it sticks to; `clip` cuts the corners as well and is none. */
+.adm-card.adm-vp-card { overflow: clip; }
+.adm-vp-stage { position: sticky; top: 0; z-index: 1; padding-top: var(--sp-3); background: var(--surface); }
+.adm-vp-board { display: block; width: 100%; border-radius: var(--r-sm); background: #141a24; user-select: none; }
+.adm-vp-board.draw { cursor: crosshair; touch-action: none; }
+.adm-vp-edge { fill: none; stroke: #141a24; }
+.adm-vp-frame { fill: none; stroke: #ffd60a; }
+.adm-vp-frame.on { fill: #ffd60a; fill-opacity: .22; }
+.adm-vp-spot { fill: #ffd60a; stroke: #141a24; fill-opacity: .7; }
+.adm-vp-spot.on { fill-opacity: 1; }
+.adm-vp-hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: var(--sp-3) 0 0; padding: var(--sp-2) var(--sp-3); min-height: var(--tap); border: 1px solid var(--blue-28); border-radius: var(--r-sm); background: var(--blue-8); font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body); }
+.adm-vp-hint > span { flex: 1 1 0; min-width: 0; }
+.adm-vp-list { display: grid; gap: var(--sp-4); }
+.adm-vp-foot { display: flex; justify-content: flex-end; }
+.adm-vp-import { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.adm-vp-import label { display: flex; gap: var(--sp-3); padding: var(--sp-3); min-height: var(--tap); border-radius: var(--r-sm); box-shadow: var(--item-ring); background: var(--surface); cursor: pointer; }
+.adm-vp-import small { display: block; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); overflow-wrap: anywhere; }

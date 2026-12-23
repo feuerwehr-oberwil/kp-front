@@ -57,7 +57,7 @@ import { EF_PAGE_ID, RAPPORT_PAGE_ID, tafelKindPrints, tafelMenuKinds, tafelPrin
 import { isDrawnBoardKind } from '../lib/workspace'
 import { abschlussFacts, missingSteps, nextOpenStep, stepDone, type AbschlussFacts, type AbschlussStep } from '../lib/abschluss'
 import { abschlussOpenItems, abschlussSheet, controlChipLabel } from '../lib/abschlussOpen'
-import { reportStep } from '../lib/reportUndo'
+import { changedReportFields, withoutOldPaper } from '../lib/reportUndo'
 import { hoursRows, unresolvedHoursRows } from '../lib/attendanceHours'
 import { openConflicts, sideLabel, sideValue, type OpenConflict } from '../lib/attendanceConflict'
 import { incidentDays, isOtherDay } from '../lib/zeitplanFormat'
@@ -668,13 +668,11 @@ export function ReportPreflight({
   // ⚠️ An operator's edit makes the paper STALE (M5 · A, 17.11.2026): it drops `reportMadeAt`, so
   // the close sheet lists «Rapport noch nicht erstellt» again and the head offers the PDF, not
   // the green close, as if the Rapport were current – after «Wieder öffnen» + a corrected time
-  // the green «Abschliessen» stood there at once over the old paper. Only the operator's fields
-  // count (lib/reportUndo · reportStep): the app's bookkeeping (the Kroki framing) does not.
+  // the green «Abschliessen» stood there at once over the old paper. Only what the paper prints
+  // counts (lib/reportUndo · withoutOldPaper): the app's bookkeeping (the Kroki framing) does not.
   const persist = (over: Partial<ReportMeta>) => {
     if (!canEdit) return false
-    const next: ReportMeta = { ...metaRef.current, ...dirtyMeta(), ...over }
-    if (next.reportMadeAt && reportStep(metaRef.current, next)) delete next.reportMadeAt
-    return onSaveMeta(next)
+    return onSaveMeta(withoutOldPaper(metaRef.current, { ...metaRef.current, ...dirtyMeta(), ...over }))
   }
 
   // ⚠️ OPENING THE RAPPORT WRITES NOTHING (owner, sign-off of UX journeys, 25.11.2026 – «Opening
@@ -818,7 +816,7 @@ export function ReportPreflight({
       if (role === 'el' && canRecord && !anyValid && slot.name !== (meta.einsatzleiter ?? '')) {
         setEinsatzleiter(slot.name)
         // not `persist`, which is the form's and so off on a closed Einsatz, where signing still happens
-        onSaveMeta({ ...metaRef.current, einsatzleiter: slot.name })
+        onSaveMeta(withoutOldPaper(metaRef.current, { ...metaRef.current, einsatzleiter: slot.name }))
         onRolePicked?.(slot.personId, 'el', appConfig.copy.anwesenheit.roleEinsatzleiter)
         m = { ...meta, einsatzleiter: slot.name }
       }
@@ -850,8 +848,16 @@ export function ReportPreflight({
     const vocab = journalVocabulary(personnel, attendance, undefined, trupps)
     return (async () => ({ ...pdfArgs(draft), vocab, signatures: await signaturesFor(draft) }))()
   }
+  /** The record as the paper of this render says it. The paper prints the SCREEN, and a field there
+   *  can still be behind the record: the caret holds another device's text off it (useSyncedField).
+   *  What the form only shows (the Kroki's Einsatzleiter) is no difference: the record has none. */
+  const saidByPaper = (): ReportMeta => {
+    const shown = formToMeta(form)
+    const behind = changedReportFields(formToMeta(remote), shown)
+    return { ...reportMeta, ...Object.fromEntries(behind.map((k) => [k, shown[k]])) }
+  }
   const { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, sendToPrinter, checkPrintJob, dropPrintJob } =
-    useReportOutput({ incidentId: incident.id, meta: reportMeta, metaRef, canRecord, onSaveMeta, paper: paperOf, completeOffer, saveNow })
+    useReportOutput({ incidentId: incident.id, meta: reportMeta, metaRef, canRecord, onSaveMeta, paper: paperOf, said: saidByPaper, completeOffer, saveNow })
   // Opening this surface is a strong «about to print» signal: once we know the relay is
   // available and the report carries a Kroki, warm the server's map-tile cache so the real
   // enqueue render is near-instant. Fire once, best-effort — reframes reuse overlapping tiles.

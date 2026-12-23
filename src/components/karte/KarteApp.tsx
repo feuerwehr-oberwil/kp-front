@@ -43,6 +43,7 @@ import { MapPin } from '../MapPin'
 import { cx } from '../../lib/cx'
 import { fillTemplate } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
+import { useInventoryWarmUp } from '../../lib/inventory'
 import { useIsPhone } from '../../lib/useIsPhone'
 import { useRailLabels } from '../../lib/useDevicePrefs'
 import { KEY_ZOOM_MS, PANEL_KEY } from '../../lib/hotkeys'
@@ -148,6 +149,7 @@ export interface KarteAppProps {
 export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisits, running, onOpenIncident, onOpenAlarm, onHelp, onFeedback, keysOff = false }: KarteAppProps) {
   const C = appConfig.copy.karte
   const { user } = useAuth()
+  useInventoryWarmUp(!!user) // the search for a tool works offline from here too («Geräte» in the menu)
   const phone = useIsPhone()
   const online = useOnline()
   const sym = useSymbols()
@@ -570,10 +572,19 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   // ── which objects carry their name tag (lib/karte/labels) ─────────────────────────────────
   const selId = selObj?.id ?? null
   // a phone's weather chip, top right under the bar (below): on the bare map only
-  const phoneWx = phone && online && onMapSurface && !sheetOpen && !searchOpen && !tool && !panelShown && liveWeather.data?.wind_dir_deg != null
+  // – offline «Offline» stands there, as on a wide bar
+  const phoneWx = phone && onMapSurface && !sheetOpen && !searchOpen && !tool && !panelShown && (!online || liveWeather.data?.wind_dir_deg != null)
   // the chip arrives with its fetch, after the first pass: it is chrome the tags keep clear of
-  const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}|${phoneWx}`
+  const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}|${phoneWx}|${online}`
   const { measureRef, fits, tagged } = useTagPlacement({ mapRef, rootRef, view, objects, selId, objectsOn, covered, phone, catOff })
+
+  // offline: opens «Dieses Gerät» at its Offline part. It stands where the weather was, so nothing in
+  // the bar moves; the bar itself turns amber (04-topbar · [data-offline])
+  const offlineChip = !online && (
+    <button type="button" className={cx('ip-offline-chip', s.offChip)} onClick={() => openDevice('offline')} title={C.offlineChipTitle} aria-label={C.offlineChipTitle}>
+      <Icon id="cloud-off" className={s.offCloud} />{C.offlineChip}
+    </button>
+  )
 
   return (
     <>
@@ -694,7 +705,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
         )}
 
         {/* the bar: NO title (owner, 16.10.2026) — the menu · search · weather · «Bereit für Alarme» · the running Einsatz */}
-        <div className="topbar" ref={barRef}>
+        <div className="topbar" ref={barRef} data-offline={online ? undefined : ''}>
           {/* the menu button (owner, review round 5: «not "Einsätze" as the main top button» → the
               station's short name and/or mark, ▾; neither configured → the menu symbol). The red dot
               is the old count: an Einsatz running or an alarm waiting; the number is in its name. */}
@@ -746,15 +757,15 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               aria-label={defuseAutofill(C.searchPlaceholder)}
             />
           )}
-          {/* offline: the chip stands where the weather was and opens «Dieses Gerät» at its Offline part */}
-          {!online ? (
-            <button type="button" className={cx('ip-offline-chip', s.offChip)} onClick={() => openDevice('offline')} title={C.offlineChipTitle} aria-label={C.offlineChipTitle}>
-              <Icon id="cloud-off" className={s.offCloud} />{!phone && C.offlineChip}
-            </button>
-          ) : !phone && (
-            // …held empty until it answers, and after a read that failed (the next one follows by
-            // itself): «Bereit für Alarme» and the running Einsatz stand after it
-            <WeatherBadge weather={liveWeather.data} camera={camera} />
+          {/* the weather, its room held empty until it answers and after a read that failed (the next
+              one follows by itself): «Bereit für Alarme» and the running Einsatz stand after it.
+              Offline the chip lies OVER it, so they stay where they are. ⚠️ The weather stays mounted:
+              it grows into the bar when it mounts (10-journal · tb-chip-in) and would push them */}
+          {!phone && (
+            <span className={s.offSlot}>
+              <span className={s.offRoom} inert={!online}><WeatherBadge weather={liveWeather.data} camera={camera} covered={!online} /></span>
+              {offlineChip}
+            </span>
           )}
           {/* «Bereit für Alarme» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
               while the alarm polls answer, red when they fail; a phone shows the lamp alone */}
@@ -777,8 +788,8 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
         {/* a phone: the weather floats top-right under the bar, as on an Einsatz's map (workspace/
             MapControls · .phone-wx; owner, 01.12.2026: «add the weather in the top right corner») —
             on the map only, and never under the menu, the search or an open sheet */}
-        {phoneWx && liveWeather.data && (
-          <div className="phone-wx" ref={readsStrip}><WeatherBadge weather={liveWeather.data} camera={camera} floating /></div>
+        {phoneWx && (
+          <div className="phone-wx" ref={readsStrip}>{offlineChip || <WeatherBadge weather={liveWeather.data} camera={camera} floating />}</div>
         )}
         {/* a phone's Checkliste: the bar holds the library's field, so the chip is a strip under it,
             where the «Einsätze» sheet hangs — and the sheet lists the same Einsatz */}

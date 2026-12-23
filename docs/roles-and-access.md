@@ -203,7 +203,7 @@ their offline copy already lives in IndexedDB (`lib/api/stationReference`).
   ([`microsoft-login.md`](microsoft-login.md)).
 - **Every link kind is narrowed like the view link**: `/api/objects/{id}` and Objektpläne only
   for the objects this Einsatz surfaced, other reference datasets only as furniture (geodata,
-  symbols, Checklisten, Tafel templates), no `/api/objects` register list, no inactive personnel.
+  symbols, Checklisten, Tafel templates – not the vehicles' tool lists and photos), no `/api/objects` register list, no inactive personnel.
 
 ## The record surfaces for a session that cannot write them (22.10.2026)
 

@@ -195,6 +195,9 @@
      there (tokenContrast.test.ts). Green once more to #0f6a37 (hill climb r35): #12743d was 4.05:1
      where its tint lands on the Einsatz card's grey tile (13-incident · .ip-card, «Gespeichert»). */
   --green-strong: #0f6a37;
+  /* the top bar while the device is offline (04-topbar): solid, so the map never tints it. At night
+     the notes' clean dark amber – a mix with the blue surface read olive */
+  --bar-offline: #f8e5c4;
   --amber-strong: #8a5007;   /* #9e5c08 until 04.11.2026: 3.8:1 on --app-bg, 4.4:1 on the Verlauf button's wash */
   --red-strong: #bd2f21;
   --green-solid-hover: #1f9d57; /* hover bg on a solid-green (enter) button */
@@ -559,6 +562,7 @@
   /* accents flip lighter so a hover-bg / tint-text role still reads on dark */
   --blue-strong: #8cbcff;
   --green-strong: #66dc93;   /* #5fd68c until r35: 4.46:1 on its tint on the Einsatz card's tile */
+  --bar-offline: #3a2a0c;
   --amber-strong: #f0b04a;
   --red-strong: #ff8a7d;
   --green-solid-hover: #46d684;

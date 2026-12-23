@@ -7,7 +7,7 @@ import { georefForPlan, loadStationPlanScales, stationPlanScalesLoaded, subscrib
 import { appConfig } from '../config/appConfig'
 import { modulesFromConfig, moduleViewer, moduleHiddenWithGebaeude, nearbyObjectWarnM } from './deploymentConfig'
 import { comparePlanModules, moduleCatalogue, sortPlanModuleIds } from './planOrder'
-import { planLabel } from './navRail'
+import { namedSurface, planLabel } from './navRail'
 import { recordKey } from './undoKeys'
 import { georefDispatch } from './georefMode'
 import type { UndoTimeline } from './undoTimeline'
@@ -88,7 +88,7 @@ function planCatalog(): { modules: PlanDocument[]; surfaces: PlanDocument[] } {
   const cfg = modulesFromConfig()
   return {
     modules: cfg.length ? cfg : planDocuments.filter(isModule),
-    surfaces: planDocuments.filter((p) => !isModule(p)),
+    surfaces: planDocuments.filter((p) => !isModule(p)).map(namedSurface),
   }
 }
 

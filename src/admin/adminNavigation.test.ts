@@ -6,7 +6,7 @@ describe('admin destinations and bookmarks', () => {
     const ids = ADMIN_NAV.flatMap((g) => g.entries.map((e) => e.id))
     expect(ADMIN_NAV).toHaveLength(7)
     expect(ids.slice().sort()).toEqual([
-      'identitaet', 'doktrin', 'rapport', 'alarme', 'fahrzeuge', 'material', 'ebenen', 'objektplaene',
+      'identitaet', 'doktrin', 'rapport', 'alarme', 'fahrzeuge', 'material', 'fahrzeugfotos', 'ebenen', 'objektplaene',
       'checklisten', 'tafel', 'objektbesuche', 'mitglieder', 'mannschaft', 'einsaetze',
       'divera', 'traccar', 'arbeitsmappe', 'zugaenge', 'links', 'system', 'sicherung',
     ].sort())

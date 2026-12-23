@@ -212,7 +212,7 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: 'Tramite **Livelli** mostri i dati delle condotte e dei pericoli – ordinati per tipo.' },
           { kind: 'list', items: [
-            '**Inhalte** – Taktische Zeichen, Fahrzeuge, Fahrzeugspuren, Personen (live), Skizzen & Notizen: i contenuti dell’intervento. Se Taktische Zeichen, Fahrzeuge o Skizzen & Notizen sono nascosti, il pulsante **Livelli** porta un punto.',
+            '**Contenuti** – Segni convenzionali, Veicoli, Tracce dei veicoli, Persone (in diretta), Schizzi e note: i contenuti dell’intervento. Se Segni convenzionali, Veicoli o Schizzi e note sono nascosti, il pulsante **Livelli** porta un punto.',
             '**Corpo** – costruzioni sotterranee (autorimesse, rifugi, gallerie) dalla misurazione ufficiale, tratteggiate dallo zoom strada; visibili per impostazione predefinita.',
             'Quali livelli esistono dipende dai geodati di questo corpo – nulla è incluso di serie. Di solito:',
             '**Acque reflue** – acque nere/miste, acque chiare/meteoriche, pozzetti / caditoie.',
@@ -378,6 +378,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Che cosa è stato impiegato – dal catalogo del corpo o registrato liberamente. Il rapporto ne stampa la lista del materiale.' },
           { kind: 'list', items: [
             'Il **catalogo** viene dall’amministrazione, con unità e scorta («sul TLF», «Pio»). **+** aumenta la quantità, la riga resta.',
+            'La **ricerca** mostra anche **dove si trova un attrezzo**: il veicolo, il vano e una foto. La stessa ricerca è nel menu sotto **Attrezzi**, anche senza intervento. Entrambe compaiono non appena il corpo ha caricato la lista d’inventario.',
             '**Altro materiale** registra ciò che il catalogo non conosce – bastano denominazione e quantità.',
             'Se sulla mappa o sul piano c’è un simbolo per un materiale (ventilatore, assorbente) non ancora registrato, lo dice una **barra sopra la lista**: «Posato, ma non registrato». **Registra** registra tutto ciò che manca con la provenienza dalla scorta – un tocco, invece di registrare due volte la stessa cosa. Se c’è più di una possibilità, il pulsante si chiama **Registra …** e chiede.',
             'Portare una quantità a **0** non toglie la riga dal verbale – il rapporto mostra che cosa è stato impiegato e che cosa è stato ritirato.',

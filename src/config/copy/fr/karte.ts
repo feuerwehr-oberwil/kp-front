@@ -172,7 +172,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
         later: 'Plus tard',
         state: { ok: 'en ordre', warn: 'remarque', red: 'manque' },
         role: 'Compte',
-        roleSub: '{r} · alarmes Atemschutz seulement, pas de «Neuer Einsatz»',
+        roleSub: '{r} · alarmes PR seulement, pas de «Nouvelle intervention»',
         pillReady: 'Prêt pour les alarmes',
         pillDown: 'Pas de connexion – les alarmes n’arrivent pas',
         pillDetails: 'Disponibilité d’alarme de cet appareil',
@@ -217,6 +217,6 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       foot: 'Le corps entier n’est pas téléchargé (plusieurs Go). Enregistrer des objets ou zones choisis pour le hors-ligne : plus tard.',
       lampWord: { device: 'sur cet appareil', part: 'en partie sur cet appareil', online: 'avec réseau seulement' },
     },
-    alarmChipOpen: 'Alarme ARI dans {t} : {names} – vers l\'équipe',
+    alarmChipOpen: 'Alarme PR dans {t} : {names} – vers l’équipe',
   },
 }

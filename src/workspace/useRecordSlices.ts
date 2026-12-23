@@ -104,7 +104,7 @@ export function useRecordSlices({
    */
   // ⚠️ the machine's own bookkeeping rides OUTSIDE the snapshots (lib/reportUndo ·
   // keepMachineFields): it lays no step of its own, so it travels inside whatever step stands —
-  // and a ↶ must not lose the «Rapport erstellt» mark to an undone sentence.
+  // and a ↶ must not lose an open print job to an undone sentence.
   const reportHist = useUndoableSlice(reportMeta, setReportMeta, !canWriteRecord, keepMachineFields, REPORT_RECORDS)
   const reportHistRef = useRef(reportHist); reportHistRef.current = reportHist
   const reportSet: typeof reportHist.set = (u) => {

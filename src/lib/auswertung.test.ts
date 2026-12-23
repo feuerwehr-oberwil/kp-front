@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { applyLocale } from '../config/copy'
 import type { TimelineEvent, Trupp, TruppReading } from '../types'
 import type { ChecklistTemplate } from './checklists'
 import {
@@ -142,6 +143,15 @@ describe('milestones and phases', () => {
       ev('10:41', 'Trupp 1 eingerückt'),
     ])
     expect(m).toEqual([{ label: 'Feuer unter Kontrolle', at: ms('10:20') }, { label: 'Feuer aus', at: ms('10:40') }])
+  })
+
+  it('reads a correction in the screen\'s language and in German', async () => {
+    const rows = [
+      ev('10:20', '☑ Bereitstellung'), ev('10:21', 'Jalon annulé : Bereitstellung'),
+      ev('10:30', '☑ Feuer aus'), ev('10:31', 'Meilenstein zurückgenommen: Feuer aus'),
+    ]
+    await applyLocale('fr')
+    try { expect(verlaufMilestones(rows)).toEqual([]) } finally { await applyLocale('de-CH') }
   })
 
   it('bands each checklist phase from its first to its last tick', () => {

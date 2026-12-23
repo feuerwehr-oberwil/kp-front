@@ -3,6 +3,21 @@
 // top of that file before adding or renaming a key here.
 
 export const materialCopy = {
+  // «Geräte» – where a tool lies, on a photo of the vehicle (components/inventory)
+  inventory: {
+    title: 'Geräte',
+    launcher: 'Geräte',
+    search: 'Gerät suchen …',
+    onVehicles: 'Auf den Fahrzeugen',
+    inBox: 'in: {box}',
+    samePlace: 'Im gleichen Fach:',
+    more: 'und {n} weitere',
+    moreHits: '{n} weitere Treffer – genauer suchen',
+    record: 'Als Material erfassen',
+    noPhoto: 'Von diesem Fach fehlt noch ein Foto',
+    noPlace: 'Ohne Fach',
+    photoAlt: '{vehicle}, {side}',
+  },
   // Mittel surface (MittelView) — manual material capture for Rapport / resupply
   mittel: {
     title: 'Material',

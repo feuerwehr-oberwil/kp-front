@@ -57,8 +57,9 @@ export function keyboardMargin(inset: number): string {
  * `interactive-widget=overlays-content`, and on Android that stops the keyboard from resizing
  * EITHER viewport — `innerHeight - visualViewport.height` reads 0 with the keyboard fully up,
  * which is how the Journaleintrag composer sat behind it (Feldtest 09.09.). Chromium's
- * `navigator.virtualKeyboard.boundingRect` is the one place that geometry still exists; iOS
- * ignores the meta AND lacks the API, so it keeps the visual-viewport arithmetic.
+ * `navigator.virtualKeyboard.boundingRect` is the one place that geometry still exists. iOS lacks
+ * the API, so index.html takes the key away there (Safari follows it since 27.3) and the
+ * visual-viewport arithmetic stays true.
  */
 /** px below which a viewport change is not a keyboard appearing or disappearing */
 const MIN_STEP = 40
