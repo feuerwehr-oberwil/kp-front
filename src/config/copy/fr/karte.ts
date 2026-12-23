@@ -173,7 +173,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
         later: 'Plus tard',
         state: { ok: 'en ordre', warn: 'remarque', red: 'manque' },
         role: 'Compte',
-        roleSub: '{r} · alarmes PR seulement, pas de «Nouvelle intervention»',
+        roleSub: '{r} · alarmes PR seulement, pas de «Neuer Einsatz»',
         pillReady: 'Suivi des alarmes actif',
         pillDown: 'Suivi des alarmes interrompu',
         pillDetails: 'Disponibilité d’alarme de cet appareil',

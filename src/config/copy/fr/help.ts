@@ -117,9 +117,9 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: '**Suivi des alarmes actif** indique que l’app ouverte a récemment joint le serveur.' },
           { kind: 'list', items: [
             'Vérifiez les notifications dans **Réglages › Cet appareil**. Envoyez une **Alarme test** et vérifiez sa réception sur cet appareil.',
-            'Les **Éditeurs** reçoivent «Nouvelle intervention». La ligne **Compte** indique les restrictions pour les **Chefs d’intervention** et les **Observateurs**.',
+            'Les **Éditeurs** reçoivent «Neuer Einsatz». La ligne **Compte** indique les restrictions pour les **Chefs d’intervention** et les **Observateurs**.',
             'Les alarmes **PR** (en retard, pression d’alarme, urgence) sonnent sur chaque appareil qui a l’intervention ouverte, avec n’importe quel compte.',
-            '**Désactiver les notifications** coupe les notifications push sur cet appareil. Les alarmes restent actives dans l’app ouverte.',
+            '**Désactiver les notifications** les coupe sur cet appareil. Les alarmes restent actives dans l’app ouverte.',
           ] },
         ],
       },
