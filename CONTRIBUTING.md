@@ -110,7 +110,8 @@ convention changes.
 - `just hooks` (once per clone) makes every push run `just ci-static` – lint, types, build,
   Ruff, mypy and the static analysis, not the test suites – so **run `just ci` before pushing**. `just lint` and `just test` are no gate: they skip mypy and the
   build, and `just test` can run the backend on in-memory SQLite, where Postgres-only test
-  modules skip. See [local validation](docs/testing/ci.md).
+  modules skip. A `pre-commit` hook in your own hook folder for all repositories
+  (`git config --global core.hooksPath`) still runs on every commit. See [local validation](docs/testing/ci.md).
 - **Some files are shared with KP Rück by copy** – the telemetry sanitiser, the alarm keyword
   vocabulary, the roster-snapshot contract and reader, the station index, the alarm intake
   corpus, the loading snail and the shared check itself.

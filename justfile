@@ -246,18 +246,23 @@ ci-static:
     case "$gates" in ci-all|ci-backend) just ci-backend-static ;; esac
     if [ -n "$gates" ]; then just ci-static-analysis; else echo "ci-static: no gate reads what this branch changes"; fi
 
-# (Once per clone; every worktree of it then runs .githooks/. `git push --no-verify` skips it.
-# It stops when .git/hooks holds an installed hook – e.g. `pre-commit install` – that the switch
-# would silently turn off.)
-# Run `just ci-static` before every push (the .githooks/pre-push hook).
+# (Once per clone; every worktree of it then runs .githooks/. `git push --no-verify` skips the
+# push hook. The clone's value wins over a hook folder the user set for all their repositories
+# (`git config --global core.hooksPath`): .githooks/pre-commit passes each commit on to that
+# folder's `pre-commit`, its other hooks stay off in this clone. It stops when .git/hooks holds an
+# installed hook – e.g. `pre-commit install` – that the switch would silently turn off.)
+# Point git at .githooks/: `just ci-static` before every push, the user's own pre-commit hook before every commit.
 [group('Quality')]
 hooks:
     #!/usr/bin/env bash
     set -euo pipefail
-    current=$(git config core.hooksPath || true)
+    # Read without the user's global config: its value is the one .githooks/pre-commit passes on to.
+    # A value from anywhere else (this clone, one worktree, the system) still stops the recipe.
+    current=$(GIT_CONFIG_GLOBAL=/dev/null git config core.hooksPath || true)
     if [ "$current" = .githooks ]; then echo "hooks: already on .githooks"; exit 0; fi
     if [ -n "$current" ]; then echo "hooks: core.hooksPath is $current – set it by hand if .githooks should replace it." >&2; exit 1; fi
-    dir=$(git rev-parse --git-path hooks)
+    # Not `--git-path hooks`: that follows core.hooksPath, so a global value would name the user's folder.
+    dir=$(git rev-parse --git-common-dir)/hooks
     installed=$(ls "$dir" 2>/dev/null | grep -v '\.sample$' | tr '\n' ' ' || true)
     if [ -n "$installed" ]; then
       echo "hooks: $dir has $installed– core.hooksPath would turn them off in every worktree. Commit an equivalent into .githooks/ (or remove them), then run this again." >&2
