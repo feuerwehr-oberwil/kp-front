@@ -35,7 +35,7 @@ function twins(files: Record<string, string>): Plugin {
 }
 
 export function nativeApp(platform: 'ios' | 'android'): Plugin[] {
-  return [twins(platform === 'ios' ? IOS_TWINS : ANDROID_TWINS), start(), policy()]
+  return [twins(platform === 'ios' ? IOS_TWINS : ANDROID_TWINS), start(), policy(platform)]
 }
 
 function start(): Plugin {
@@ -49,15 +49,19 @@ function start(): Plugin {
   }
 }
 
-/** The backend's policy (backend/app/csp.py) as a meta tag; `frame-ancestors` has no effect there. */
-function policy(): Plugin {
+/** The backend's policy (backend/app/csp.py) as a meta tag; `frame-ancestors` has no effect there.
+ *  On Android the station's API shares the page's address, so «self» would let its answers run as
+ *  scripts beside the phone's parts: only the app's own folder may. Station.kt puts the address in. */
+function policy(platform: 'ios' | 'android'): Plugin {
+  const station = 'https://station.invalid'
+  const [scripts, workers] = platform === 'ios' ? ["'self'", "'self'"] : [`${station}/assets/`, `${station}/assets/ ${station}/sw.js`]
   return {
     name: 'kp-app-csp',
     enforce: 'post',
     transformIndexHtml: { order: 'post', handler: (html) => {
       const inline = [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)]
         .map(([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`)
-      const policy = `script-src 'self' 'wasm-unsafe-eval' ${inline.join(' ')}; worker-src 'self' blob:; object-src 'none'; base-uri 'self'`
+      const policy = `script-src ${scripts} 'wasm-unsafe-eval' ${inline.join(' ')}; worker-src ${workers} blob:; frame-src 'none'; object-src 'none'; base-uri 'self'`
       return html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`)
     } },
   }

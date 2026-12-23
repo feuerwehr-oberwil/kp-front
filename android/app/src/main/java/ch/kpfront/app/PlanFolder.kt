@@ -2,6 +2,7 @@
 package ch.kpfront.app
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -15,6 +16,7 @@ import org.json.JSONObject
 import android.webkit.CookieManager
 import java.net.URL
 import java.net.HttpURLConnection
+import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.Locale
@@ -23,6 +25,15 @@ import java.util.Locale
 class PlanFolder : Plugin() {
     private val resolver get() = context.contentResolver
     private val prefs get() = context.getSharedPreferences("plan-folder", 0)
+    companion object {
+        /** The station's folder is no longer this app's to read. */
+        fun forget(context: Context) {
+            context.contentResolver.persistedUriPermissions.forEach {
+                runCatching { context.contentResolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            }
+            context.getSharedPreferences("plan-folder", 0).edit().clear().commit()
+        }
+    }
     private fun grant(): Uri? = resolver.persistedUriPermissions.firstOrNull {
         it.isReadPermission && it.isWritePermission && it.uri.toString() == prefs.getString("tree", null)
     }?.uri
@@ -172,7 +183,7 @@ class PlanFolder : Plugin() {
         } catch (e: Exception) { call.reject("Digest failed", e) }
     }
 
-    @PluginMethod fun transfer(call: PluginCall) {
+    @PluginMethod fun transfer(call: PluginCall) = background.execute {
         try {
             val resource = requireNotNull(call.getString("resource"))
             require(resource.startsWith("/api/reference/"))
@@ -188,17 +199,10 @@ class PlanFolder : Plugin() {
                 check(connection.responseCode == 200)
                 val version = connection.getHeaderField("X-Plan-Version") ?: ""
                 val digest = MessageDigest.getInstance("SHA-256")
-                connection.inputStream.use { input -> slot(call).outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        digest.update(buffer, 0, count)
-                    }
+                connection.inputStream.use { input -> DigestOutputStream(slot(call).outputStream(), digest).use {
+                    input.copyUpTo(call.data.getLong("size"), it)
                 } }
-                val hex = digest.hex()
-                call.resolve(JSObject().put("version", version).put("digest", hex))
+                call.resolve(JSObject().put("version", version).put("digest", digest.hex()))
             } finally { connection.disconnect() }
         } catch (e: Exception) { call.reject("Download failed", e) }
     }
