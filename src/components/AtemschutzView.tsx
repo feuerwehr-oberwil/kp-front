@@ -1435,19 +1435,20 @@ export function AtemschutzView({
     bellPress.current = null
     if (audioBlocked || (press?.ended && press.blocked)) onUnlockAudio?.(); else onToggleMuted()
   }
+  const watchLabel = watch?.limit === 'denied' ? az.watchDeniedLabel : watch?.limit ? az.watchClockOnly : watch?.on ? az.watchLabel : bellLabel
   const bellMenu = watch && (
     <Menu
       trigger={(
         <button
           type="button"
-          className={cx(s.muteBtn, watch.denied ? s.muteBlocked : watch.on ? s.watchOn : muted ? s.muteOn : audioBlocked && s.muteBlocked)}
+          className={cx(s.muteBtn, watch.limit ? s.muteBlocked : watch.on ? s.watchOn : muted ? s.muteOn : audioBlocked && s.muteBlocked)}
           data-fold={HEAD_FOLD.tiles}
-          aria-label={watch.denied ? az.watchDeniedLabel : watch.on ? az.watchLabel : bellLabel}
-          title={watch.denied ? az.watchDeniedLabel : watch.on ? az.watchLabel : bellLabel}
+          aria-label={watchLabel}
+          title={watchLabel}
         >
-          <Icon id={watch.denied || (muted && !watch.on) ? 'bell-off' : 'bell'} />
+          <Icon id={watch.limit || (muted && !watch.on) ? 'bell-off' : 'bell'} />
           {!focusMode && headerWords && <span className="fold-long">
-            {watch.denied ? az.watchDeniedWord : watch.on ? az.watchWord : muted ? az.alarmMutedWord : audioBlocked ? az.alarmBlockedWord : az.alarmWord}
+            {watch.limit === 'denied' ? az.watchDeniedWord : watch.limit ? az.watchClockWord : watch.on ? az.watchWord : muted ? az.alarmMutedWord : audioBlocked ? az.alarmBlockedWord : az.alarmWord}
           </span>}
         </button>
       )}
@@ -1647,7 +1648,7 @@ export function AtemschutzView({
   // «Trupp anmelden» → «Trupp» — until it fits, re-measured whenever what it carries changes
   const headRef = useRef<HTMLElement>(null)
   usePageHeadFit(headRef, [
-    focusMode, overdueCount > 0 && overdueCount, removedTrupps.length > 0, orderOffered, muted, audioBlocked, watch?.on, watch?.denied,
+    focusMode, overdueCount > 0 && overdueCount, removedTrupps.length > 0, orderOffered, muted, audioBlocked, watch?.on, watch?.limit,
     headerWords, shareLinkActive, shownSync, lastSyncedAt, skewLoud, canEdit,
   ].join('|'))
 

@@ -44,9 +44,23 @@ final class AppUITests: XCTestCase {
         XCTAssert(tap("Trupps", 20))
         sleep(3)
         shot("trupps"); tree("trupps")
+        if tap("Eintrag", 8) {
+            sleep(2)
+            shot("entry"); tree("entry")
+            XCTAssert(tapMenu("Anhang"))
+            sleep(1)
+            shot("entry-attach"); tree("attach")
+        }
+    }
+
+    /// The bell on the Trupps board: this phone rings, and the clock runs on the lock screen (after `testDemo`).
+    func testBell() {
+        app.launch()
+        XCTAssert(tap("Trupps", 40))
+        sleep(3)
         XCTAssert(tapMenu("Alarmton") || tapMenu("Ton") || tapMenu("Klingelt"))
         sleep(1)
-        shot("bell"); tree("bell")
+        shot("bell")
         XCTAssert(tap("Klingelt hier", 4))
         sleep(2)
         shot("bell-ask")
@@ -60,15 +74,6 @@ final class AppUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         sleep(2)
         shot("lock-screen")
-        app.activate()
-        sleep(3)
-        if tap("Eintrag", 8) {
-            sleep(2)
-            shot("entry"); tree("entry")
-            XCTAssert(tapMenu("Anhang"))
-            sleep(1)
-            shot("entry-attach"); tree("attach")
-        }
     }
 
     /// The same entry sheet in Safari: the web app of the demo, as it is live.
