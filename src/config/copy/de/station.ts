@@ -22,6 +22,7 @@ export const stationCopy = {
   searching: 'Station wird gesucht …',
   searchingDemo: 'Demo wird gestartet. Das kann eine halbe Minute dauern …',
   found: 'Station gefunden',
+  unnamed: 'KP Front',
   connect: 'Verbinden',
   other: 'Andere Adresse',
   problem: {
@@ -34,6 +35,7 @@ export const stationCopy = {
   changeTitle: 'Station wechseln?',
   changeBody: 'Du wirst abgemeldet. Alles, was die App von {host} auf diesem Gerät gespeichert hat, wird gelöscht.',
   changeUnsent: 'Auf diesem Gerät liegen Änderungen, die noch nicht gesendet sind. Sie gehen verloren.',
+  changeFailed: 'Nicht alles konnte gelöscht werden. Starte die App neu und versuche es noch einmal.',
   changeConfirm: 'Abmelden und wechseln',
   cancel: 'Abbrechen',
   privacy: 'Datenschutz',

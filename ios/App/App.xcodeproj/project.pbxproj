@@ -15,6 +15,7 @@
 		1AB026000000000000000340 /* Capture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000204 /* Capture.swift */; };
 		1AB026000000000000000350 /* TruppWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000205 /* TruppWatch.swift */; };
 		1AB026000000000000000360 /* KpProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000206 /* KpProxy.swift */; };
+		1AB026000000000000000503 /* KpSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000504 /* KpSession.swift */; };
 		1AB026000000000000000370 /* KpRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000207 /* KpRules.swift */; };
 		1AB026000000000000000380 /* KpStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000208 /* KpStore.swift */; };
 		1AB026000000000000000390 /* KpSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000209 /* KpSchemeHandler.swift */; };
@@ -86,6 +87,7 @@
 		1AB026000000000000000204 /* Capture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Capture.swift; sourceTree = "<group>"; };
 		1AB026000000000000000205 /* TruppWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TruppWatch.swift; sourceTree = "<group>"; };
 		1AB026000000000000000206 /* KpProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KpProxy.swift; sourceTree = "<group>"; };
+		1AB026000000000000000504 /* KpSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KpSession.swift; sourceTree = "<group>"; };
 		1AB026000000000000000207 /* KpRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KpRules.swift; sourceTree = "<group>"; };
 		1AB026000000000000000208 /* KpStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KpStore.swift; sourceTree = "<group>"; };
 		1AB026000000000000000209 /* KpSchemeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KpSchemeHandler.swift; sourceTree = "<group>"; };
@@ -155,6 +157,7 @@
 			children = (
 				1AB026000000000000000206 /* KpProxy.swift */,
 				1AB026000000000000000207 /* KpRules.swift */,
+				1AB026000000000000000504 /* KpSession.swift */,
 				1AB026000000000000000208 /* KpStore.swift */,
 				1AB026000000000000000209 /* KpSchemeHandler.swift */,
 			);
@@ -414,6 +417,7 @@
 				1AB026000000000000000350 /* TruppWatch.swift in Sources */,
 				1AB026000000000000000360 /* KpProxy.swift in Sources */,
 				1AB026000000000000000370 /* KpRules.swift in Sources */,
+				1AB026000000000000000503 /* KpSession.swift in Sources */,
 				1AB026000000000000000380 /* KpStore.swift in Sources */,
 				1AB026000000000000000390 /* KpSchemeHandler.swift in Sources */,
 				1AB026000000000000000109 /* AppFeel.swift in Sources */,

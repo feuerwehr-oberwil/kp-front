@@ -31,16 +31,24 @@ export function stationAddress(text: string): string | null {
   } catch { return null }
 }
 
-/** Leave the station: the session, every kept answer and the page's own data. Then start again. */
+/** Leave the station: the session, every kept answer, the plans in «Dateien» and the page's own
+ *  data. Then start again. Throws when the app could not delete its part; the station then stays. */
 export async function leaveStation() {
+  const { forgetPlans } = await import('../lib/native/planSync')
+  await forgetPlans()
   await proxy.leaveStation()
+  await dropPageData()
+  location.replace('/')
+}
+
+/** What the page itself keeps of a station. An open connection holds a database until its page is
+ *  gone, so the start file calls this again before it asks for the next station. */
+export async function dropPageData() {
   localStorage.clear()
   sessionStorage.clear()
   const databases = await indexedDB.databases()
   await Promise.all(databases.map(({ name }) => name && new Promise<void>((done) => {
     const gone = indexedDB.deleteDatabase(name)
-    // an open connection blocks it until this page is gone, a moment later
     gone.onsuccess = gone.onerror = gone.onblocked = () => done()
   })))
-  location.replace('/')
 }

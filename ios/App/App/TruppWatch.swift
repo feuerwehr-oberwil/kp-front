@@ -46,6 +46,15 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// The app leaves its station: no alarm, no clock.
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: "watch.opened")
+        Task {
+            if #available(iOS 26.1, *) { await schedule([]) }
+            if #available(iOS 16.2, *) { await show(nil) }
+        }
+    }
+
     // MARK: Alarms
 
     /// An alarm as the web wants it.

@@ -17,7 +17,8 @@ type Step = { at: 'doors' } | { at: 'type'; text: string; problem?: string } | {
 const host = (url: string) => new URL(url).host
 
 export function showStationDoor() {
-  const root = document.getElementById('root')!
+  const root = document.getElementById('root')
+  if (!root) return
   void liftBootCover(root)
   createRoot(root).render(<StrictMode><StationDoor /></StrictMode>)
 }
@@ -76,7 +77,7 @@ function StationDoor() {
         {step.at === 'found' && (
           <div className={s.form}>
             <div className={s.station}>
-              <strong>{step.name ?? 'KP Front'}</strong>
+              <strong>{step.name ?? C.unnamed}</strong>
               <span>{host(step.url)}</span>
             </div>
             <Button variant="primary" size="lg" block onClick={() => void connect(step.url)}>{C.connect}</Button>

@@ -6,8 +6,12 @@ import WebKit
 
 class AppController: CAPBridgeViewController {
     override func capacitorDidLoad() {
-        for part in [PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox()] as [CAPPlugin] {
+        for part in [NoHttp(), NoCookies(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox()] as [CAPPlugin] {
             bridge?.registerPluginInstance(part)
+        }
+        KpProxy.shared.onLeave = {
+            TruppWatch.clear()
+            ShareBox.clear()
         }
         // the start screen's ground, until the page paints its own
         let ground = UIColor(named: "Boot")
@@ -41,7 +45,7 @@ extension KpProxy {
         let files = FileManager.default
         var folder = files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Station", isDirectory: true)
         func open() throws -> KpProxy {
-            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            try files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             try? folder.setResourceValues(values)
@@ -51,6 +55,21 @@ extension KpProxy {
         try? files.removeItem(at: folder)
         do { return try open() } catch { fatalError("No place for the station's copies: \(error)") }
     }()
+}
+
+/// Capacitor always brings a plugin that asks any server and one for the system's cookies. The page
+/// has the proxy instead, so these two take their names and can do nothing.
+@objc(NoHttp)
+class NoHttp: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "CAPHttpPlugin"
+    let jsName = "CapacitorHttp"
+    let pluginMethods: [CAPPluginMethod] = []
+}
+@objc(NoCookies)
+class NoCookies: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "CAPCookiesPlugin"
+    let jsName = "CapacitorCookies"
+    let pluginMethods: [CAPPluginMethod] = []
 }
 
 /// The app's web view: no ‹ › bar above the keyboard.

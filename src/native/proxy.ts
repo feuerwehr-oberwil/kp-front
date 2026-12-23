@@ -15,7 +15,9 @@ export const proxy = {
     return res.ok ? await res.json() as StationAnswer : { ok: false, reason: 'address' }
   },
   /** Drops the station's session and every kept answer. */
-  leaveStation: () => json('station', { method: 'DELETE' }),
+  leaveStation: async () => {
+    if (!(await fetch('/__kp/station', { method: 'DELETE' })).ok) throw new Error('The copies of the station could not be deleted')
+  },
   /** Who is signed in; decides which copies the proxy may use. */
   session: (said: unknown) => json('session', sending('POST', said)),
 

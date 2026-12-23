@@ -23,12 +23,23 @@ enum ShareBox {
         set { UserDefaults(suiteName: group)?.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "target") }
     }
 
+    /// The app leaves its station: what waits here was meant for it.
+    static func clear() {
+        target = nil
+        if let folder { try? FileManager.default.removeItem(at: folder) }
+    }
+
     /// All files of one share, or none: the app never sees half of it.
     static func save(_ files: [(data: Data, name: String)], note text: String) throws {
         guard let folder else { throw CocoaError(.fileNoSuchFile) }
         let id = "\(Int(Date().timeIntervalSince1970 * 1000))-\(Int.random(in: 1000...9999))"
         let half = folder.appendingPathComponent(".\(id)", isDirectory: true)
-        try FileManager.default.createDirectory(at: half, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: half, withIntermediateDirectories: true,
+                                                attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var kept = folder
+        try? kept.setResourceValues(values)
         for (index, file) in files.enumerated() {
             try file.data.write(to: half.appendingPathComponent("\(index)_" + file.name.replacingOccurrences(of: "/", with: "-")))
         }

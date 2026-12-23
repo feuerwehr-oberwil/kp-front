@@ -16,17 +16,28 @@ final class KpSchemeHandler: NSObject, WKURLSchemeHandler {
         guard let url = task.request.url, url.path.hasPrefix("/api/") || url.path.hasPrefix("/__kp/") else {
             return files.webView(webView, start: task)
         }
-        // the station answers the app's own page only
-        guard let page = task.request.mainDocumentURL, page.scheme == url.scheme, page.host == url.host else {
+        // the station answers the app's own page, and is never that page itself
+        guard let page = task.request.mainDocumentURL, page.scheme == url.scheme, page.host == url.host, page.path != url.path else {
             return task.didFailWithError(URLError(.noPermissionsToReadFile))
         }
-        var request = KpRequest(method: task.request.httpMethod ?? "GET", path: Self.path(url), headers: task.request.allHTTPHeaderFields ?? [:],
-                                body: task.request.httpBody ?? task.request.httpBodyStream.map(Self.read))
+        var request = KpRequest(method: task.request.httpMethod ?? "GET", path: Self.path(url), headers: task.request.allHTTPHeaderFields ?? [:], body: task.request.httpBody)
         request.fresh = ![.useProtocolCachePolicy, .returnCacheDataElseLoad].contains(task.request.cachePolicy)
         let id = ObjectIdentifier(task)
         let answer = Answer(task) { [weak self] in self?.answers[id] = nil }
         answers[id] = answer
-        answer.job = proxy.start(request, answer)
+        guard request.body == nil, let stream = task.request.httpBodyStream else {
+            answer.job = proxy.start(request, answer)
+            return
+        }
+        // an upload: read beside the web view's thread, and sent whole or not at all
+        DispatchQueue.global(qos: .userInitiated).async {
+            let body = Self.read(stream)
+            DispatchQueue.main.async {
+                guard let body else { return answer.fail(URLError(.requestBodyStreamExhausted)) }
+                request.body = body
+                if answer.task != nil || request.header("X-Kp-Finish") != nil { answer.job = self.proxy.start(request, answer) }
+            }
+        }
     }
 
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {
@@ -42,12 +53,17 @@ final class KpSchemeHandler: NSObject, WKURLSchemeHandler {
         return start.map { String(text[$0...]) } ?? "/"
     }
 
-    private static func read(_ stream: InputStream) -> Data {
+    /// Nil when the page's bytes broke off, or are more than any station takes.
+    private static func read(_ stream: InputStream) -> Data? {
         stream.open()
         defer { stream.close() }
         var data = Data(), part = [UInt8](repeating: 0, count: 65_536)
-        while case let n = stream.read(&part, maxLength: part.count), n > 0 { data.append(part, count: n) }
-        return data
+        while true {
+            let n = stream.read(&part, maxLength: part.count)
+            if n == 0 { return data }
+            guard n > 0, data.count < 256_000_000 else { return nil }
+            data.append(part, count: n)
+        }
     }
 
     /// Passes an answer on to the web view, on the main thread and never after the page dropped it.

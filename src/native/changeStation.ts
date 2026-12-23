@@ -3,7 +3,8 @@
 import { stationCopy as C } from '../config/copy/de/station'
 import { appOrigin } from '../lib/appOrigin'
 import { fillTemplate } from '../lib/format'
-import { confirmDialog } from '../lib/ui'
+import { has, Inbox } from '../lib/native/features'
+import { confirmDialog, toast } from '../lib/ui'
 import { unsentAccounts } from '../lib/unsentAccounts'
 import { leaveStation } from './station'
 
@@ -12,10 +13,11 @@ export const stationHost = () => new URL(appOrigin()).host
 /** Asks; then ends the session, drops all this device holds of the station and asks for the next. */
 export async function changeStation() {
   const unsent = await unsentAccounts().catch(() => [])
+  const shared = has('Inbox') ? (await Inbox.list().catch(() => ({ items: [] }))).items : []
   const yes = await confirmDialog({
     title: C.changeTitle,
     message: fillTemplate(C.changeBody, { host: stationHost() }),
-    note: unsent.length ? C.changeUnsent : undefined,
+    note: unsent.length || shared.length ? C.changeUnsent : undefined,
     confirmLabel: C.changeConfirm,
     cancelLabel: C.cancel,
     danger: true,
@@ -23,5 +25,5 @@ export async function changeStation() {
   if (!yes) return
   // without a net the server keeps the session until it runs out; its cookie goes either way
   await fetch('/api/auth/logout', { method: 'POST', signal: AbortSignal.timeout(4000) }).catch(() => {})
-  await leaveStation()
+  await leaveStation().catch(() => { toast(C.changeFailed, { icon: 'warn', tone: 'fail' }) })
 }

@@ -3,13 +3,16 @@
 import './browserParts'
 import '../fonts.css'
 import { setAppOrigin } from '../lib/appOrigin'
-import { currentStation } from './station'
+import { currentStation, dropPageData } from './station'
 
 async function start() {
   const url = await currentStation()
   if (url) {
     setAppOrigin(url)
     await import('../main')
-  } else (await import('./StationDoor')).showStationDoor()
+  } else {
+    await dropPageData()
+    ;(await import('./StationDoor')).showStationDoor()
+  }
 }
 void start()

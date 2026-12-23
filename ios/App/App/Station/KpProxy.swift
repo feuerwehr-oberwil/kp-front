@@ -2,12 +2,17 @@
 // it asks the chosen station over HTTPS and keeps the copies that work without network.
 //
 // Login. The page's address is capacitor://localhost, so the station's cookies cannot live in the
-// web view. They stay here, in the app's own cookie storage:
+// web view. They stay here, in a store of the proxy's own (KpSession), out of reach of the system's
+// shared cookies and of every plugin:
 //   · the page never sees one – `Set-Cookie` is taken off every answer, `Cookie` off every request;
 //   · only «/api/…» of the ONE chosen station gets them, over HTTPS, and no redirect is followed;
 //   · `Origin`, `Referer` and `Sec-Fetch-*` are left out. The station's origin gate (app/main.py ·
 //     enforce_request_origin) then treats the app like its other clients that are no browser. The
-//     gate itself and the cookies stay as they are: nothing changes for a browser.
+//     gate itself and the cookies stay as they are: nothing changes for a browser;
+//   · who is signed in is read from the station's own answers. The page can end a session, never
+//     claim one;
+//   · a session, and with it everything asked under it, is one «visit». After a sign-out, another
+//     account or another station, an answer that is still on its way sets no cookie and keeps no copy.
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -34,9 +39,6 @@ protocol KpSink: AnyObject {
 }
 
 final class KpProxy: NSObject, @unchecked Sendable {
-    /// Who the page says is signed in; it decides which copies may be used and kept.
-    private enum Who: Equatable { case account(id: String, media: Bool), link, nobody }
-
     /// One page request on its way. The page may drop it at any time.
     final class Job {
         fileprivate weak var proxy: KpProxy?
@@ -54,7 +56,11 @@ final class KpProxy: NSObject, @unchecked Sendable {
         var request: URLRequest
         var keep: (cache: KpCache, url: String)?
         var retries: [Double]
-        var epoch: Int
+        /// the visit it was asked in
+        var visit: Int
+        /// an answer of «/api/auth/…» says who is signed in
+        var identity = false
+        var task: URLSessionTask?
         var kept = Data()
         var headers: [String: String] = [:]
         var again: Double?
@@ -66,16 +72,17 @@ final class KpProxy: NSObject, @unchecked Sendable {
     private let store: KpStore
     private let plainHTTP: Bool
     private var station: URL?
-    private var who: Who?
-    private var waiting: [() -> Void] = []
+    private var signedIn: KpSession { didSet { store.setFact("session", signedIn.text) } }
     private var calls: [Int: Call] = [:]
     private var renewing: Set<String> = []
-    /// Goes up when the copies are dropped: an answer asked for before that is not kept after it.
-    private var epoch = 0
+    private var visit = 0
+    /// What else on the phone belongs to the station and goes with it (alarms, shared files).
+    var onLeave: () -> Void = {}
     private lazy var session: URLSession = {
         let setup = URLSessionConfiguration.default
-        setup.httpCookieAcceptPolicy = .always
-        setup.httpShouldSetCookies = true
+        setup.httpCookieStorage = nil
+        setup.httpCookieAcceptPolicy = .never
+        setup.httpShouldSetCookies = false
         // The page has its own time limits; this one only ends what nobody waits for.
         setup.timeoutIntervalForRequest = 300
         setup.httpMaximumConnectionsPerHost = 8
@@ -89,12 +96,17 @@ final class KpProxy: NSObject, @unchecked Sendable {
     init(folder: URL, plainHTTP: Bool = false) throws {
         store = try KpStore(file: folder.appendingPathComponent("station.sqlite"))
         self.plainHTTP = plainHTTP
+        signedIn = KpSession(store.fact("session"))
         super.init()
         station = store.fact("station").flatMap { address($0) }
     }
 
-    /// The chosen station, e.g. for a file download beside the page (PlanFolder).
-    var address: URL? { queue.sync { station } }
+    /// A request to the station with the session, for a file that is loaded beside the page (PlanFolder).
+    /// Its file may only be used while `current` still knows the visit.
+    func request(_ path: String) -> (request: URLRequest, visit: Int)? {
+        queue.sync { stationRequest(path).map { ($0, visit) } }
+    }
+    func current(_ asked: Int) -> Bool { queue.sync { asked == visit } }
 
     func start(_ request: KpRequest, _ sink: KpSink) -> Job {
         let job = Job()
@@ -114,57 +126,58 @@ final class KpProxy: NSObject, @unchecked Sendable {
         else { answer(job, 404) }
     }
 
-    private func station(_ request: KpRequest, _ job: Job) {
-        guard let station, let url = URL(string: station.absoluteString + request.path), url.host == station.host, url.port == station.port else {
-            return answer(job, 503, ["detail": "Keine Station gewählt"])
-        }
+    private func stationRequest(_ path: String) -> URLRequest? {
+        guard KpRules.isStationPath(path), let station, let url = URL(string: station.absoluteString + path), url.host == station.host, url.port == station.port else { return nil }
         var out = URLRequest(url: url)
+        out.httpShouldHandleCookies = false
+        out.setValue(signedIn.header(for: url.path), forHTTPHeaderField: "Cookie")
+        return out
+    }
+
+    private func station(_ request: KpRequest, _ job: Job) {
+        guard station != nil else { return answer(job, 503, ["detail": "Keine Station gewählt"]) }
+        guard var out = stationRequest(request.path) else { return answer(job, 404) }
         out.httpMethod = request.method
         out.httpBody = request.body
         for (name, value) in request.headers where Self.passes(name) { out.setValue(value, forHTTPHeaderField: name) }
         let link = request.header("X-Incident-Link") == "use"
         let rule = request.method == "GET" ? KpRules.rule(for: request.path, ranged: request.header("Range") != nil) : .network(keep: false)
+        let identity = KpRules.saysWho(request.path) && !link
         let retries = request.method == "GET" ? KpRules.retries(for: request.path) : []
 
         func network(_ keep: KpCache?, fresh: Bool, failed: ((Error) -> Void)? = nil, for asker: Job? = job, done: (() -> Void)? = nil) {
             out.cachePolicy = fresh ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy
-            send(Call(job: asker, request: out, keep: keep.map { ($0, request.path) }, retries: retries, epoch: epoch, failed: failed, done: done))
+            send(Call(job: asker, request: out, keep: keep.map { ($0, request.path) }, retries: retries, visit: visit, identity: identity, failed: failed, done: done))
         }
 
         switch rule {
         case .network(let keep): network(nil, fresh: !keep || request.fresh)
         case .copyFirst(let cache):
-            allowed(cache, link, job) { ok in
-                guard ok else { return network(nil, fresh: true) }
-                let copy = self.store.entry(cache.name, request.path)
-                if let copy, !self.old(copy, cache) { return self.answer(job, copy) }
-                network(cache, fresh: true) { error in
-                    if let copy { self.answer(job, copy) } else { self.fail(job, error) }
-                }
+            guard may(cache.access, link) else { return network(nil, fresh: true) }
+            let copy = store.entry(cache.name, request.path)
+            if let copy, !old(copy, cache) { return answer(job, copy) }
+            network(cache, fresh: true) { error in
+                if let copy { self.answer(job, copy) } else { self.fail(job, error) }
             }
         case .copyThenFresh(let cache):
-            allowed(cache, link, job) { ok in
-                guard ok else { return network(nil, fresh: true) }
-                guard let copy = self.store.entry(cache.name, request.path) else { return network(cache, fresh: false) }
-                if self.old(copy, cache) {
-                    return network(cache, fresh: false) { _ in self.answer(job, copy) }
-                }
-                self.answer(job, copy)
-                guard self.renewing.insert(request.path).inserted else { return }
-                network(cache, fresh: false, failed: { _ in }, for: nil) { self.renewing.remove(request.path) }
+            guard may(cache.access, link) else { return network(nil, fresh: true) }
+            guard let copy = store.entry(cache.name, request.path) else { return network(cache, fresh: false) }
+            if old(copy, cache) {
+                return network(cache, fresh: false) { _ in self.answer(job, copy) }
             }
+            answer(job, copy)
+            guard renewing.insert(request.path).inserted else { return }
+            network(cache, fresh: false, failed: { _ in }, for: nil) { self.renewing.remove(request.path) }
         case .networkFirst(let cache, let wait):
-            allowed(cache, link, job) { ok in
-                guard ok else { return network(nil, fresh: true) }
-                let copy = self.store.entry(cache.name, request.path)
-                network(cache, fresh: true) { error in
-                    if let copy { self.answer(job, copy) } else { self.fail(job, error) }
-                }
-                guard let copy else { return }
-                self.queue.asyncAfter(deadline: .now() + wait) {
-                    // the late answer still renews the copy
-                    if !job.begun { self.answer(job, copy) }
-                }
+            guard may(cache.access, link) else { return network(nil, fresh: true) }
+            let copy = store.entry(cache.name, request.path)
+            network(cache, fresh: true) { error in
+                if let copy { self.answer(job, copy) } else { self.fail(job, error) }
+            }
+            guard let copy else { return }
+            queue.asyncAfter(deadline: .now() + wait) {
+                // the late answer still renews the copy
+                if !job.begun { self.answer(job, copy) }
             }
         }
     }
@@ -184,14 +197,14 @@ final class KpProxy: NSObject, @unchecked Sendable {
         // the station's address) and that it is a web view
         if let station { out.setValue(station.absoluteString + "/", forHTTPHeaderField: "Referer") }
         if let agent = request.header("User-Agent") { out.setValue(agent, forHTTPHeaderField: "User-Agent") }
-        if wish == "only" { return send(Call(job: job, request: out, keep: nil, retries: [], epoch: epoch)) }
+        if wish == "only" { return send(Call(job: job, request: out, keep: nil, retries: [], visit: visit)) }
         var copy = store.entry(cache.name, key)
         if copy == nil, let area = store.entry(KpRules.stationTiles, key) {
             copy = area
             if wish == "keep", store.put(cache.name, key, area) { store.remove(KpRules.stationTiles, [key]) }
         }
         if let copy, !old(copy, cache) { return answer(job, copy) }
-        send(Call(job: job, request: out, keep: (cache, key), retries: [], epoch: epoch, failed: { error in
+        send(Call(job: job, request: out, keep: (cache, key), retries: [], visit: visit, failed: { error in
             if let copy { self.answer(job, copy) } else { self.fail(job, error) }
         }))
     }
@@ -209,15 +222,14 @@ final class KpProxy: NSObject, @unchecked Sendable {
         case ("POST", "/__kp/station"):
             choose(sent["url"] as? String ?? "", take: sent["take"] as? Bool ?? false, job)
         case ("DELETE", "/__kp/station"):
-            forget()
-            answer(job, 200, [:])
+            answer(job, forget() ? 200 : 500, [:])
         case ("POST", "/__kp/session"):
-            signedIn(sent)
+            if sent["kind"] as? String == "logged-out" { signOut() }
             answer(job, 200, [:])
         case ("GET", "/__kp/caches"):
-            answer(job, 200, store.names())
+            answer(job, 200, store.names().filter(readable))
         case ("GET", "/__kp/keys"):
-            answer(job, 200, store.urls(cache ?? ""))
+            answer(job, 200, cache.map { readable($0) ? store.urls($0) : [] } ?? [])
         case ("GET", "/__kp/entry"):
             guard let url = value("url"), let name = cache ?? store.holders(url).first, readable(name), let copy = store.entry(name, url) else { return answer(job, 404) }
             answer(job, copy)
@@ -239,13 +251,17 @@ final class KpProxy: NSObject, @unchecked Sendable {
 
     /// Asks whether a KP Front answers there, without cookies; `take` makes it the app's station.
     /// The public demo sleeps between visits and needs up to half a minute to wake.
+    /// Another station can only be taken after `forget`.
     private func choose(_ text: String, take: Bool, _ job: Job) {
         guard let url = address(text) else { return answer(job, 400, ["reason": "address"]) }
-        guard let probe = URL(string: url.absoluteString + "/api/config") else { return answer(job, 400, ["reason": "address"]) }
+        guard let probe = URL(string: url.absoluteString + "/api/config"), !take || station == nil else { return answer(job, 400, ["reason": "address"]) }
+        let asked = visit
         var ask = URLRequest(url: probe, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45)
         ask.httpShouldHandleCookies = false
         let collector = Collector { status, body in
             self.queue.async {
+                // the page is gone, or it chose otherwise meanwhile
+                guard asked == self.visit, job.sink != nil else { return self.fail(job, URLError(.cancelled)) }
                 guard let status else { return self.answer(job, 200, ["ok": false, "reason": "unreachable"]) }
                 let config = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
                 guard status == 200, let config, let identity = config["identity"] as? [String: Any] else {
@@ -253,7 +269,6 @@ final class KpProxy: NSObject, @unchecked Sendable {
                 }
                 let name = identity["appName"] as? String ?? identity["shortName"] as? String
                 if take {
-                    if self.station != url { self.forget() }
                     self.station = url
                     self.store.setFact("station", url.absoluteString)
                     self.store.setFact("name", name)
@@ -263,7 +278,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
         }
         let asking = Job()
         asking.sink = collector
-        send(Call(job: asking, request: ask, keep: nil, retries: [], epoch: epoch))
+        send(Call(job: asking, request: ask, keep: nil, retries: [], visit: visit))
     }
 
     private static func json(url: String?, name: String?, ok: Bool? = nil) -> [String: Any] {
@@ -283,64 +298,63 @@ final class KpProxy: NSObject, @unchecked Sendable {
         return parts.url
     }
 
-    /// Leave the station: its session and every copy go. The page clears its own data.
-    private func forget() {
-        epoch += 1
-        for call in calls.values where call.keep != nil { call.job?.task?.cancel() }
-        station = nil
-        who = nil
-        store.dropAll()
-        session.configuration.urlCache?.removeAllCachedResponses()
-        let jar = session.configuration.httpCookieStorage
-        jar?.cookies?.forEach { jar?.deleteCookie($0) }
-    }
-
-    // MARK: Who may use a copy (public/sw-media-cache.js has the browser's half)
-
-    private func signedIn(_ said: [String: Any]) {
-        switch said["kind"] as? String {
-        case "user":
-            let id = said["userId"] as? String ?? "", role = said["role"] as? String
-            who = .account(id: id, media: role == "editor" || role == "el")
-            let owner = who == .account(id: id, media: true) ? id : "restricted/" + id
-            if store.fact("owner") != owner {
-                store.drop("incident-media")
-                store.drop("tafel-pages")
-                store.setFact("owner", owner)
-            }
-        case "link": who = .link
-        default:
-            who = .nobody
-            epoch += 1
-            KpRules.onSignOut.forEach { store.drop($0) }
-            store.setFact("owner", nil)
-            session.configuration.urlCache?.removeAllCachedResponses()
+    /// Leave the station: its session, every copy and whatever is still on its way. The page clears
+    /// its own data. False when a copy could not be deleted.
+    private func forget() -> Bool {
+        visit += 1
+        let open = calls.values
+        calls = [:]
+        for call in open {
+            call.task?.cancel()
+            fail(call.job, URLError(.cancelled))
         }
-        let held = waiting
-        waiting = []
-        held.forEach { $0() }
+        renewing = []
+        guard store.dropAll() else { return false }
+        station = nil
+        signedIn = KpSession()
+        dropHTTPCache()
+        onLeave()
+        return true
     }
 
-    /// The page says who it is right after its start; a request from before that waits up to a second.
-    private func allowed(_ cache: KpCache, _ link: Bool, _ job: Job, _ then: @escaping (Bool) -> Void) {
-        if cache.access == .anyone { return then(true) }
-        if link { return then(false) }
-        guard who == nil else { return then(may(cache.access)) }
-        var asked = false
-        let go = { if !asked { asked = true; then(self.may(cache.access)) } }
-        waiting.append(go)
-        queue.asyncAfter(deadline: .now() + 1, execute: go)
+    // MARK: Who is signed in
+
+    /// Signed out, or refused by the station. The cookies go here, whatever the station heard of it;
+    /// only the mark of a known device stays, as in the browser.
+    private func signOut() {
+        visit += 1
+        signedIn = KpSession(crumbs: signedIn.crumbs.filter { $0.key == "known_device" })
+        KpRules.onSignOut.forEach { store.drop($0) }
+        dropHTTPCache()
     }
 
-    private func may(_ access: KpCache.Access) -> Bool {
-        guard case .account(_, let media)? = who else { return false }
-        return access == .account || media
+    /// The station answered who this is («/api/auth/login», «me», «refresh»).
+    private func adopt(_ body: Data) {
+        guard let said = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], let id = said["id"] as? String, said["link_scoped"] as? Bool != true else { return }
+        let role = said["role"] as? String
+        let user = KpSession.User(id: id, media: role == "editor" || role == "el", until: (said["session_until"] as? String).flatMap(KpSession.date))
+        let before = signedIn.user
+        signedIn.user = user
+        // the pictures of an Einsatz are kept for one account in one role; the rest is the station's
+        if let before, before.id == user.id, before.media == user.media { return }
+        visit += 1
+        store.drop("incident-media")
+        store.drop("tafel-pages")
+        dropHTTPCache()
+    }
+
+    private func may(_ access: KpCache.Access, _ link: Bool = false) -> Bool {
+        if access == .anyone { return true }
+        guard !link, let user = signedIn.user, user.until.map({ $0 > Date().timeIntervalSince1970 }) ?? true else { return false }
+        return access == .account || user.media
     }
 
     private func readable(_ cache: String) -> Bool {
         if cache == KpRules.mapTiles.name || cache == KpRules.stationTiles { return true }
         return may(["incident-media", "tafel-pages"].contains(cache) ? .media : .account)
     }
+
+    private func dropHTTPCache() { session.configuration.urlCache?.removeAllCachedResponses() }
 
     private func old(_ copy: KpEntry, _ cache: KpCache) -> Bool {
         cache.maxAge.map { Date().timeIntervalSince1970 - copy.at > $0 } ?? false
@@ -354,7 +368,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
         var headers = copy.headers
         headers["Content-Length"] = String(copy.body.count)
         headers["X-Kp-At"] = String(Int(copy.at * 1000))
-        sink.head(200, headers)
+        sink.head(200, Self.inert(headers))
         if !copy.body.isEmpty { sink.body(copy.body) }
         sink.end()
         job.sink = nil
@@ -381,6 +395,8 @@ final class KpProxy: NSObject, @unchecked Sendable {
     private func send(_ call: Call) {
         if let job = call.job, job.sink == nil, !job.finishes, call.keep == nil { return }
         let task = session.dataTask(with: call.request)
+        var call = call
+        call.task = task
         call.job?.task = task
         calls[task.taskIdentifier] = call
         task.resume()
@@ -398,11 +414,24 @@ final class KpProxy: NSObject, @unchecked Sendable {
         var out: [String: String] = [:]
         for (name, value) in response.allHeaderFields { out[String(describing: name)] = String(describing: value) }
         let packed = out.keys.contains { $0.lowercased() == "content-encoding" }
-        return out.filter { name, _ in
+        return inert(out.filter { name, _ in
             let n = name.lowercased()
             return !["set-cookie", "set-cookie2", "content-encoding", "transfer-encoding", "connection", "keep-alive", "strict-transport-security"].contains(n)
                 && !(packed && n == "content-length")
+        })
+    }
+
+    /// Whatever a station or a map server sends is data for the page, never a page or a script of the
+    /// app's own address: no HTML, no JavaScript, and as a document it could run nothing.
+    private static func inert(_ headers: [String: String]) -> [String: String] {
+        var out = headers.filter { !["content-security-policy", "x-content-type-options"].contains($0.key.lowercased()) }
+        out["X-Content-Type-Options"] = "nosniff"
+        out["Content-Security-Policy"] = "sandbox; script-src 'none'"
+        for (name, value) in out where name.lowercased() == "content-type" {
+            let type = value.lowercased()
+            if type.contains("html") || type.contains("script") || (type.contains("xml") && !type.hasPrefix("image/svg+xml")) { out[name] = "text/plain; charset=utf-8" }
         }
+        return out
     }
 
     /// Reads a small answer of the station for the app itself.
@@ -431,7 +460,9 @@ extension KpProxy: URLSessionDataDelegate {
             calls[dataTask.taskIdentifier] = call
             return completionHandler(.allow)
         }
-        if http.statusCode != 200 { call.keep = nil }
+        var next = signedIn
+        if call.visit == visit, let station, http.url?.host == station.host, http.url?.port == station.port, next.take(http) { signedIn = next }
+        if http.statusCode != 200 { call.keep = nil; call.identity = false }
         call.headers = Self.pageHeaders(http)
         calls[dataTask.taskIdentifier] = call
         if let job = call.job, let sink = job.sink, !job.begun {
@@ -446,7 +477,7 @@ extension KpProxy: URLSessionDataDelegate {
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard let call = calls[dataTask.taskIdentifier], call.again == nil else { return }
-        if call.keep != nil { calls[dataTask.taskIdentifier]?.kept.append(data) }
+        if call.keep != nil || call.identity { calls[dataTask.taskIdentifier]?.kept.append(data) }
         call.job?.sink?.body(data)
     }
 
@@ -456,7 +487,9 @@ extension KpProxy: URLSessionDataDelegate {
             call.again = nil
             call.retries.removeFirst()
             let next = call
-            queue.asyncAfter(deadline: .now() + pause) { self.send(next) }
+            queue.asyncAfter(deadline: .now() + pause) {
+                if next.visit == self.visit { self.send(next) } else { self.fail(next.job, URLError(.cancelled)) }
+            }
             return
         }
         defer { call.done?() }
@@ -466,7 +499,8 @@ extension KpProxy: URLSessionDataDelegate {
             else { fail(call.job, error) }
             return
         }
-        if let (cache, url) = call.keep, call.epoch == epoch {
+        if call.identity, call.visit == visit { adopt(call.kept) }
+        if let (cache, url) = call.keep, call.visit == visit {
             var headers = call.headers
             // the station's clock at that moment is no clock later (lib/serverClock)
             headers = headers.filter { !["x-server-time", "date", "age"].contains($0.key.lowercased()) }

@@ -119,6 +119,26 @@ export function sync() {
   return busy
 }
 
+/** The app leaves its station: every PDF this module has put in the folder goes. Files somebody
+ *  else put there stay. */
+export async function forgetPlans() {
+  pausePlans()
+  await busy?.catch(() => {})
+  const { id } = await folder.root()
+  if (!id) return
+  const key = 'native-plan-copy:' + id
+  const read = await idbRead<Journal>(key)
+  if (!read.ok || !read.value) return
+  const { installed, stamp, pendingStamp } = read.value
+  for (const { path } of installed) {
+    await folder.remove({ path })
+    await folder.remove({ path: backupPath(path) })
+  }
+  for (const path of [stamp, pendingStamp]) if (path) await folder.remove({ path })
+  await idbSet(key, { installed: [], stamp: '', status: initial })
+  publish(initial)
+}
+
 async function run() {
   pauseRequested = false
   let reason: Reason = 'storage'

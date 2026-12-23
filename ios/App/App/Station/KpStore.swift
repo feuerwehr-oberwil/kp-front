@@ -27,6 +27,7 @@ final class KpStore {
         run("PRAGMA auto_vacuum=INCREMENTAL")
         run("PRAGMA journal_mode=WAL")
         run("PRAGMA synchronous=NORMAL")
+        run("PRAGMA secure_delete=ON")
         run("CREATE TABLE IF NOT EXISTS entries(cache TEXT, url TEXT, at REAL, headers TEXT, body BLOB, PRIMARY KEY(cache, url)) WITHOUT ROWID")
         run("CREATE INDEX IF NOT EXISTS age ON entries(cache, at)")
         run("CREATE TABLE IF NOT EXISTS facts(key TEXT PRIMARY KEY, value TEXT)")
@@ -87,10 +88,13 @@ final class KpStore {
         return gone
     }
 
-    func dropAll() {
-        run("DELETE FROM entries")
-        run("DELETE FROM facts")
+    /// All or nothing; false when it did not work.
+    func dropAll() -> Bool {
+        guard run("BEGIN IMMEDIATE") else { return false }
+        guard run("DELETE FROM entries"), run("DELETE FROM facts"), run("COMMIT") else { run("ROLLBACK"); return false }
         run("PRAGMA incremental_vacuum")
+        run("PRAGMA wal_checkpoint(TRUNCATE)")
+        return true
     }
 
     func fact(_ key: String) -> String? { strings("SELECT value FROM facts WHERE key=?", [key]).first }

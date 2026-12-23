@@ -32,6 +32,15 @@ enum KpRules {
     private static let mapHost = expression(#"^([a-d]\.|tiles-[a-d]\.)?(basemaps\.cartocdn\.com|tile\.openstreetmap\.org|[a-c]\.tile\.opentopomap\.org|server\.arcgisonline\.com|wmts\.geo\.admin\.ch|geowms\.bl\.ch)$"#)
     static func isMapHost(_ host: String) -> Bool { matches(mapHost, host) }
 
+    /// «/api/…» as the station will read it: no way out by «..», an empty part or a backslash.
+    static func isStationPath(_ path: String) -> Bool {
+        guard path.hasPrefix("/api/"), let read = path.split(separator: "?", maxSplits: 1)[0].removingPercentEncoding else { return false }
+        let parts = read.dropFirst().split(separator: "/", omittingEmptySubsequences: false)
+        return !read.contains("\\") && !parts.dropLast().contains("") && !parts.contains(".") && !parts.contains("..")
+    }
+    /// The answers that say who is signed in.
+    static func saysWho(_ path: String) -> Bool { ["/api/auth/login", "/api/auth/me", "/api/auth/refresh"].contains(path) }
+
     /// Everything of the station that goes when the session is refused or signed out.
     static let onSignOut = ["incident-media", "tafel-pages", "reference-data", "station-geodata", "reference-plans",
                             "checklist-assets", "tile:plan", "tile:manifest"]
@@ -54,6 +63,8 @@ enum KpRules {
 
     /// `path` with its query, as the page asked.
     static func rule(for path: String, ranged: Bool) -> KpRule {
+        // a part with an encoded «/» may be another address for the station: never kept
+        if path.range(of: "%2f", options: .caseInsensitive) != nil { return .network(keep: false) }
         if path.hasPrefix("/api/media/") {
             guard matches(picture, path), !ranged else { return .network(keep: false) }
             return .copyFirst(path.hasSuffix("/page")

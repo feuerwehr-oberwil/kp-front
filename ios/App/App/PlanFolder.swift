@@ -35,7 +35,7 @@ class PlanFolder: CAPPlugin, CAPBridgedPlugin {
 
     @objc func root(_ call: CAPPluginCall) { call.resolve(["id": "documents"]) }
 
-    // The session needs no copy: transfer() and the proxy use the same cookie storage.
+    // The session needs no copy: transfer() asks the proxy for it.
     @objc func prepare(_ call: CAPPluginCall) { call.resolve() }
 
     @objc func show(_ call: CAPPluginCall) {
@@ -102,11 +102,11 @@ class PlanFolder: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func transfer(_ call: CAPPluginCall) {
-        guard let resource = call.getString("resource"), resource.hasPrefix("/api/reference/"),
-              let base = KpProxy.shared.address, let url = URL(string: resource, relativeTo: base)?.absoluteURL else {
+        guard let resource = call.getString("resource"), resource.hasPrefix("/api/reference/"), let (asked, visit) = KpProxy.shared.request(resource) else {
             call.reject("Invalid resource"); return
         }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        var request = asked
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue(call.getString("linkMode"), forHTTPHeaderField: "X-Incident-Link")
         Task {
             do {
@@ -114,6 +114,8 @@ class PlanFolder: CAPPlugin, CAPBridgedPlugin {
                 defer { try? files.removeItem(at: file) }
                 guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
                 let digest = try fileDigest(file)
+                // signed out, or at another station meanwhile
+                guard KpProxy.shared.current(visit) else { throw URLError(.cancelled) }
                 try files.moveItem(at: file, to: slot(call))
                 call.resolve(["version": http.value(forHTTPHeaderField: "X-Plan-Version") ?? "", "digest": digest])
             } catch { call.reject("Download failed") }
@@ -125,6 +127,11 @@ class PlanFolder: CAPPlugin, CAPBridgedPlugin {
             let url = try target(call)
             let slot = try self.slot(call)
             try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            // the station has them all: nothing for a backup
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            var folder = directory
+            try? folder.setResourceValues(values)
             if call.getBool("preserveExisting") == true && files.fileExists(atPath: url.path) {
                 let parent = url.deletingLastPathComponent()
                 let preferred = url.deletingPathExtension().lastPathComponent + " (alt) (alt).pdf"
