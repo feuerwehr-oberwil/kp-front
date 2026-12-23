@@ -382,6 +382,7 @@ describe('«Nur Atemschutz» aus dem QR — ein Tipp', () => {
     render(<ShareIncident incidentId="i1" initialKind="atemschutz" autoCreate />)
     const revoke = await screen.findByRole('button', { name: C.shareRevoke })
     expect(screen.getByText(appConfig.copy.atemschutz.handoverWaiting)).toBeTruthy()
+    await act(async () => {}) // the watch listens for «online» from here
     let answer!: (link: ShareLink) => void
     vi.mocked(fetchShareLink).mockReturnValueOnce(new Promise<ShareLink>((resolve) => { answer = resolve }))
     fireEvent(window, new Event('online'))

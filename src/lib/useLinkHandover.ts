@@ -40,9 +40,11 @@ export function usePhoneHandover(incidentId: string) {
 export function useHandoverWatch(incidentId: string, link: ShareLink | null, onChange: (link: ShareLink) => void) {
   const token = link?.token
   const [unreachable, setUnreachable] = useState(false)
-  const refreshed = useEffectEvent((next: ShareLink) => {
+  const refreshed = useEffectEvent((asked: string, next: ShareLink) => {
+    // revoked or replaced while the answer was on its way – the clean-up below can come after it
+    if (link?.token !== asked) return
     setUnreachable(false)
-    if (next.token !== link?.token || next.confirmed_at !== link?.confirmed_at) onChange(next)
+    if (next.token !== asked || next.confirmed_at !== link.confirmed_at) onChange(next)
   })
   useEffect(() => {
     if (!token) return
@@ -53,7 +55,7 @@ export function useHandoverWatch(incidentId: string, link: ShareLink | null, onC
       fetching = true
       try {
         const next = await fetchShareLink(incidentId, 'atemschutz')
-        if (active) refreshed(next)
+        if (active) refreshed(token, next)
       } catch {
         if (active) setUnreachable(true)
       } finally {
