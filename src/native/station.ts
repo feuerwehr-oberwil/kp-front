@@ -1,6 +1,7 @@
 // The station the app belongs to: which one, the way in and the way out. The start file and the
 // first screen know only this module, so a platform with another way in gives it a twin
 // (scripts/native-build.ts).
+import { Capacitor } from '@capacitor/core'
 import { proxy } from './proxy'
 
 export type StationAnswer = { ok: true; url: string; name: string | null } | { ok: false; reason: 'address' | 'unreachable' | 'other' }
@@ -34,8 +35,7 @@ export function stationAddress(text: string): string | null {
 /** Leave the station: the session, every kept answer, the plans in «Dateien» and the page's own
  *  data. Then start again. Throws when the app could not delete its part; the station then stays. */
 export async function leaveStation() {
-  const { forgetPlans } = await import('../lib/native/planSync')
-  await forgetPlans()
+  if (Capacitor.isPluginAvailable('PlanFolder')) await (await import('../lib/native/planSync')).forgetPlans()
   await proxy.leaveStation()
   await dropPageData()
   location.replace('/')
