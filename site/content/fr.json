@@ -1,5 +1,5 @@
 {
-  "notice": "Cette traduction n’a pas encore été relue par un sapeur-pompier francophone. Les <a href=\"#kontakt\">suggestions et corrections</a> sont les bienvenues. La démo est en allemand.",
+  "notice": "Cette traduction n’a pas encore été relue par un sapeur-pompier francophone. Les <a href=\"#kontakt\">suggestions et corrections</a> sont les bienvenues. La démo existe aussi en français : elle s’ouvre dans cette langue depuis cette page.",
   "meta": {
     "title": "KP Front – Conduite d’intervention numérique pour les sapeurs-pompiers",
     "description": "KP Front est le poste de commandement numérique sur les lieux : carte, plans, équipes, journal et rapport – hors ligne et open source.",
@@ -58,6 +58,7 @@
     "failTitle": "La démo ne démarre pas pour l’instant",
     "failText": "Elle n’a pas répondu après 90 secondes. Un deuxième essai suffit en général.",
     "retry": "Réessayer",
+    "query": "?lang=fr",
     "direct": "Ouvrir directement la démo",
     "noscript": "La démo se met en veille quand personne ne l’utilise. Le premier accès peut prendre jusqu’à 30 secondes."
   },
@@ -67,7 +68,7 @@
     "lede": "KP Front est le poste de commandement numérique sur les lieux :\n      <strong>carte, plans, équipes, journal et rapport</strong> dans une seule application – sur tablette, ordinateur portable et téléphone.",
     "cta": "Ouvrir la démo",
     "ctaSelf": "L’exploiter soi-même",
-    "ctaNote": "Sans inscription – dans la démo, il y a le feu à Musterdorf (interface en allemand)",
+    "ctaNote": "Sans inscription – dans la démo, il y a le feu à Musterdorf (interface aussi en français)",
     "alt": {
       "tablet": "KP Front sur tablette : carte de situation avec signes conventionnels, conduite et barres d’outils",
       "phone": "KP Front sur téléphone : la même carte de situation avec barres d’outils et de navigation"
@@ -85,7 +86,7 @@
     "expl": "Dans un corps de milice, personne n’est devant l’écran tous les jours. L’application\n        doit donc pouvoir être utilisée correctement à moitié endormi :\n        <strong>l’essentiel visible d’emblée, de bons réglages par défaut plutôt que des options,\n        et rien qui ne puisse être annulé.</strong>"
   },
   "chapters": {
-    "note": "Les captures d’écran sont en allemand : la démo publique l’est, et elles en viennent – des images reconstituées seraient une affirmation plutôt qu’une preuve.",
+    "note": "Les captures d’écran sont en allemand, la langue de base de la démo publique dont elles viennent – des images reconstituées seraient une affirmation plutôt qu’une preuve. Dans la démo, l’interface passe aussi en français ; les données d’exemple restent en allemand.",
     "items": [
       {
         "was": "Carte de situation sur papier",

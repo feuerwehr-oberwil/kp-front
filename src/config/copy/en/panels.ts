@@ -181,7 +181,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     dlPartial: 'Partly loaded – {n} of {total}. Map, plans or layers are still missing.',
     dlPartialCapped: 'Partly loaded – {n} of {total}, area limited. Map, plans or layers are still missing.',
     dlNone: 'Nothing loaded – no connection. The map will not be available at the scene.',
-    dlNoCoverage: 'Nothing loaded – the map source has no coverage here. Check the map layer or tile URL.',
+    dlNoCoverage: 'Nothing loaded – the map source has no coverage here. Tell the admin.',
     dlContinue: 'Keep loading',
     dlRetry: 'Try again',
     dlFailed: 'Map not loaded for offline – try again',
@@ -191,7 +191,6 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     bodyViewer: 'No incident is currently active.',
     bodyEditor: 'Open an incident.',
     bodyEditorAlarm: 'Open an incident or take over a {provider} alarm.',
-    history: 'History',
   },
   incidentAlert: {
     kicker: 'New incident',

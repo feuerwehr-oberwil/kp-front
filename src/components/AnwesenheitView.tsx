@@ -419,7 +419,9 @@ const PersonRow = memo(function PersonRow({
             forgotten — and it took the width away from the NAME («Anna Me…»), which is
             the one thing this list exists to show. The remark lives in the person's
             sheet; a dot on the clock button says there IS one. */}
-        {locked && <Icon id="gauge" />}
+        {/* «in a Trupp», with or without Atemschutz: the Trupps' own glyph, grey. The amber gauge is
+            the Atemschutz alarm's */}
+        {locked && <Icon id="stopwatch" />}
       </button>
       {/* NO time on the row. It carried a whole editor — and once a start sitting on the
           alarm time read «ab Beginn», that word alone took most of the width and crushed

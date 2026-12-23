@@ -97,6 +97,8 @@ export const incidentCopy = {
     login: 'Anmelden',
     // …or (C10, 17.11.2026) simply another REAL Einsatz running – an Übung alone never lights it
     otherEinsatzDot: 'Weiterer Einsatz läuft',
+    // the menu card while reads keep failing on a device with a network (lib/staleRead): «01:12», «26.11. 23:50» on another day
+    lageStale: 'Lage vom {time} – Server antwortet nicht',
   },
   // Persistentes Band, solange ein abgeschlossener Einsatz nur-lesend offen ist (ArchivedBanner).
   // ⚠️ EIN WORTPAAR für den ganzen Lebenslauf: abschliessen / wieder öffnen. «Archiviert» und

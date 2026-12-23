@@ -42,6 +42,8 @@ import { downloadReportPdf, reportFilenameHint } from './reportPdf'
 import { resolvePlanAnnos } from './lineAttachments'
 import type { JournalLink } from './journalLinks'
 import { TAFEL_ID, findForms, formForPdf, pageStamp, pageTitles } from './boardForm'
+import { namedSurface } from './navRail'
+import { onPaper } from './demoLocale'
 import { problemView, type ProblemSource } from './problemLink'
 import { PHOTO_KIND, tafelKindPrints, tafelPrintKinds } from './tafelPicks'
 import { isPhotoPage, photoMedia, photoOf, photoSheetId } from './tafelPhoto'
@@ -531,6 +533,10 @@ export function signPlaceDate(iso: string): string {
 /** The ONE payload builder — shared by the PDF download and the station-printer enqueue
  *  (src/lib/printRelay.ts), so both always produce the identical document. */
 export function buildDirectReportPayload(args: DirectReportArgs): Record<string, unknown> {
+  return onPaper(() => composePayload({ ...args, plans: args.plans.map(namedSurface) }))
+}
+
+function composePayload(args: DirectReportArgs): Record<string, unknown> {
   const { incident, draft, trupps, attendance, plans, mittel = [], roster = [], attachments = [], scene, board, building } = args
   // ⚠️ The Verlauf as it READS (journalStore · foldJournalRows), whoever hands it over: the
   // QR-Erfassung passed the raw server rows and printed corrected and withdrawn statements (hunt

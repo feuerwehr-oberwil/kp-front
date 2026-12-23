@@ -834,8 +834,9 @@ The rules that are easy to break:
   lands on the viewer's own address again — read views and reports included (`App` · `ovReturn`).
 - **Alarms** reach the viewer through the Meldeleiste and the same two banners as the
   Objektbesuche; nothing switches by itself. A running Einsatz is the red chip in the bar (a strip
-  under it on a phone's Checkliste); a tap opens it. A live Einsatz's Atemschutz alarm is said by
-  that same chip (below) – shown, with no tone and no Meldeleiste row on the home.
+  under it on a phone's Checkliste); a tap opens it. The strip paints inside the viewer's `.app`
+  (`lib/meldeleisteHost`), so the bar's menu and the search open over it. A live Einsatz's
+  Atemschutz alarm is said by that same chip (below) – shown, with no tone and no Meldeleiste row on the home.
 - **«Update verfügbar»** (review round 7, owner: no word of a new version on the new home): the
   viewer mounts the Einsatz's own `UpdateBanner`, so a waiting build is the same calm row in the
   same strip — «Jetzt aktualisieren» everywhere but iOS, «App schliessen & neu öffnen» there,

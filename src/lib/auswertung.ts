@@ -23,6 +23,7 @@ import type { ChecklistState, ChecklistTemplate } from './checklists'
 import { isAtemschutzTrupp } from './atemschutz'
 import { eventIso, spanAwareClock } from './report'
 import { appConfig } from '../config/appConfig'
+import { recordCopies } from '../config/copy'
 import { fillTemplate, fmtSpanShort } from './format'
 import { closedPauses } from './reopenClocks'
 
@@ -262,7 +263,7 @@ function truppLabel(t: Trupp): string {
  *  «Meilenstein zurückgenommen: …» row took back (lib/useChecklistActions · milestoneRow). The
  *  latest tick wins when one was ticked twice. */
 export function verlaufMilestones(events: TimelineEvent[], fallbackDate?: string): Milestone[] {
-  const [pre, post = ''] = appConfig.copy.checklists.milestoneUndone.split('{text}')
+  const undone = recordCopies().map((c) => c.checklists.milestoneUndone.split('{text}'))
   const rows = events
     .map((e) => ({ e, at: ms(eventIso(e, fallbackDate)) }))
     .filter((x): x is { e: TimelineEvent; at: number } => x.at != null)
@@ -271,7 +272,10 @@ export function verlaufMilestones(events: TimelineEvent[], fallbackDate?: string
   for (const { e, at } of rows) {
     const text = e.text.trim()
     if (text.startsWith('☑')) standing.set(text.replace(/^☑\s*/, ''), at)
-    else if (pre && text.startsWith(pre) && text.endsWith(post)) standing.delete(text.slice(pre.length, text.length - post.length).trim())
+    else {
+      const [pre, post = ''] = undone.find(([a, z = '']) => a && text.startsWith(a) && text.endsWith(z)) ?? []
+      if (pre) standing.delete(text.slice(pre.length, text.length - post.length).trim())
+    }
   }
   return [...standing].map(([label, at]) => ({ label, at }))
 }

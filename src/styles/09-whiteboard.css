@@ -679,17 +679,17 @@ textarea.wb-text-input { resize: none; overflow: hidden; display: block; font-si
   color: var(--ink-dim); background: var(--fill-soft); border-radius: var(--r-xs); padding: 2px var(--sp-1); }
 
 /* ── Das Geschoss im Truppmarker (18.09.2026) ────────────────────────────────────────────────
-   A small boxed chip in the TRUPP's own ink (the Leitung's number chip that stood beside it until
-   11.10.2026 went back onto the hose's end tag — MapView · teamLineBadges), carrying the same signed
-   badge a Leitung's `floorTag` wears (+2 / 0 / −1, lib/symbolRender · floorBadge). On a Gebäude
-   stack the tile alone says the storey only to whoever is looking at that tile; on the Karte the
+   A small boxed chip: the storey in ink, so it reads by day and by night, the Trupp's colour on the
+   edge (the Leitung's number chip that stood beside it until 11.10.2026 went back onto the hose's
+   end tag — MapView · teamLineBadges). It carries the same signed badge a Leitung's `floorTag`
+   wears (+2 / 0 / −1, lib/symbolRender · floorBadge). On a Gebäude stack the tile alone says the storey only to whoever is looking at that tile; on the Karte the
    marker had no way of saying it at all. `min-width`, not a fixed width: «−1»
    and «+12» are both possible and the badge sits at the END of the pill, outside the strip the
    label pass books for [dot][gap][name]. */
 .team-floor, .wb-resource-pill .team-floor {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   min-width: 19px; height: 19px; padding: 0 2px; box-sizing: border-box;
-  border: 1.5px solid var(--team); border-radius: 4px; color: var(--team); background: var(--surface);
+  border: 1.5px solid var(--team); border-radius: 4px; color: var(--ink); background: var(--surface);
   font-family: var(--body); font-size: var(--fs-micro); font-weight: var(--fw-heavy); font-style: normal; line-height: 1;
   font-variant-numeric: tabular-nums;
 }

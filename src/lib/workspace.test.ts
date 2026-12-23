@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
-import { applyInitialState, autoActivateLayers, CONTACT_BOUNDS, demoClockAnchor, DEMO_SEED_REV, demoSeedRebase, deriveInitial, isBoardAnno, latestTruppStamp, normalizeBoard, numberTrupps, rebaseDemoClocks, gateReport, sanitizeWorkspace, shareLive, WORKSPACE_SCHEMA_VERSION, type InitialState, type LiveSlices, type Saved, type WorkspaceAppliers } from './workspace'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { applyLocale } from '../config/copy'
+import { applyInitialState, autoActivateLayers, CONTACT_BOUNDS, defaultLayers, demoClockAnchor, DEMO_SEED_REV, demoSeedRebase, deriveInitial, isBoardAnno, latestTruppStamp, normalizeBoard, numberTrupps, rebaseDemoClocks, gateReport, sanitizeWorkspace, shareLive, WORKSPACE_SCHEMA_VERSION, type InitialState, type LiveSlices, type Saved, type WorkspaceAppliers } from './workspace'
 import type { LayerDef, ReportAttachment, Trupp } from '../types'
 import type { ReportSignature } from './reportSignature'
 
@@ -274,6 +275,18 @@ describe('deriveInitial — layer state reconciliation', () => {
     const { layers } = deriveInitial(blob, 'inc1', {})
     expect(layers.filter((l) => l.base && l.visible)).toHaveLength(1)
     expect(layers.find((l) => l.base && l.visible)?.id).toBe('base-carto')
+  })
+})
+
+describe('defaultLayers — the layers the app ships are named in the shown language', () => {
+  afterEach(() => applyLocale('de-CH'))
+  const named = (id: string) => { const l = defaultLayers().find((x) => x.id === id); return [l?.group, l?.label] }
+
+  it('follows the language the boot applied, which is after this module was loaded', async () => {
+    expect(named('taktisch')).toEqual(['Inhalte', 'Taktische Zeichen'])
+    await applyLocale('fr')
+    expect(named('taktisch')).toEqual(['Contenu', 'Signes conventionnels'])
+    expect(named('base-air')[1]).toBe('Satellite')
   })
 })
 

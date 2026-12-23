@@ -691,6 +691,20 @@ describe('KarteApp', () => {
     expect(only.querySelector('.ip-badge-exercise')?.textContent).toBe(appConfig.copy.exerciseBadge)
   })
 
+  // owner, 22.12.2026: the bar turns amber and nothing in it moves – «Offline» stands where the
+  // weather was: in its room on a wide bar, on a phone in the corner under the bar
+  it.each([['wide', false], ['phone', true]] as const)('says «Offline» in the weather\'s place on a %s bar', (_, phone) => {
+    rec.phone = phone
+    mount()
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    try {
+      const chip = screen.getByRole('button', { name: appConfig.copy.karte.offlineChipTitle })
+      expect(document.querySelector('.topbar[data-offline]')).toBeTruthy()
+      if (phone) expect(chip.closest('.phone-wx')).toBeTruthy()
+      else expect(chip.parentElement!.querySelector('[inert] .tb-weather-wrap')).toBeTruthy()
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
   // round 2b (owner's pick «Same chip says it», 13.11.2026): a live Einsatz's Atemschutz alarm is
   // said by the running chip itself, and a tap lands on the most urgent Trupp; an Übung's alarm
   // never changes the chip
@@ -1341,7 +1355,9 @@ describe('KarteApp', () => {
     const U = appConfig.copy.update
     expect(screen.queryByText(U.available)).toBeNull()
     act(() => sw.announce?.(true))
-    expect(await screen.findByText(U.available)).toBeTruthy()
+    // inside the Karte, not at App root: only there do the bar's menu and the search open over the
+    // strip (lib/meldeleisteHost)
+    expect((await screen.findByText(U.available)).closest('.app[data-karte]')).toBeTruthy()
     expect(screen.getByText(U.hintApply)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: U.dismiss }))
     await waitFor(() => expect(screen.queryByText(U.available)).toBeNull())

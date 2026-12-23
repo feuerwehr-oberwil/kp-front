@@ -120,11 +120,24 @@ scrolling body so it stays visible with the keyboard up):
   `reportMadeAt` is unset the sheet «Einsatz abschliessen» lists «Rapport noch nicht erstellt» on
   top of its open points (lib/abschlussOpen · `report`), a tap opens the Rapport, and the sheet is
   the «Noch offen» confirm with «Trotzdem abschliessen» – printing never blocks. A finished print
-  counts exactly like a PDF. An operator's edit of a Rapport field after the paper DROPS
-  `reportMadeAt` (ReportPreflight · `persist`, the app's bookkeeping does not count): the row comes
-  back and the head falls back to the band «… PDF erstellen» instead of the green close. While the
-  Einsatz runs, only the Rapport's own fields count – a Verlauf row, the Anwesenheit or Mittel do
-  not make the paper stale.
+  counts exactly like a PDF. A change by hand of what the paper prints DROPS `reportMadeAt`
+  (`lib/reportUndo · withoutOldPaper`: the form, ↶ ↷, the QR-Bogen, the Einsatzleiter a signature
+  names; the app's bookkeeping does not count): the row comes back and the head falls back to the
+  band «… PDF erstellen» instead of the green close. An edit BETWEEN the press and the answer (a PDF
+  takes seconds, a print up to hours) keeps the stamp away: the press remembers what its paper says
+  (`lib/reportUndo · reportKey`, on a queued job `printJob.of`), and `useReportOutput` stamps only
+  while the Rapport still says the same. Two devices follow the same rule: the merge keeps a new
+  stamp only if the paper's side has the merged text (`lib/mergeWorkspace · mergeReportMeta`). What
+  the paper does not print (the ticks of «Formulare & Links», «Material: keine», a vehicle's «Vor
+  Ort», «Zurück» and GPS zone) changes nothing here. The Einsatzdaten it prints (Stichwort, Art,
+  address, Alarmzeit, Übung) count too (owner pick, 23.12.2026): the mark keeps those of its paper
+  (`reportEinsatz`), and `lib/reportPaper · paperMadeAt` compares them with the Einsatz of now –
+  nothing is dropped, so it works for a change on the start page, on another device or by «Alarm
+  aktualisiert», and a change taken back makes the paper current again. A correction made on another
+  device reaches the open Einsatz with the list (`lib/openEinsatz`, within 30 s), so
+  its next paper has it too. Not compared: the Alarmmeldung and the Einsatz-Nr., which the open
+  Einsatz does not hold. While the Einsatz runs, nothing else counts – a Verlauf row, the
+  Anwesenheit or Mittel do not make the paper stale.
 - **After «Wieder öffnen» every change makes the paper old** (owner pick UX journeys B3·18,
   25.11.2026 – it overturns M5 · A of 17.11.2026 for a REOPENED Einsatz only): a Nachtrag exists to
   change the record, and a walker closed again over the PDF of before it. Any row a hand wrote

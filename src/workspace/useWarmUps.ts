@@ -4,6 +4,7 @@
 import { useEffect } from 'react'
 import { useDispatchTextAhead } from '../lib/dispatchText'
 import { whenIdle } from '../lib/idle'
+import { warmInventory } from '../lib/inventory'
 import { prewarmPlans } from '../lib/pdfRaster'
 import { loadAudioPlayerSheet, loadHelpOverlay, loadRecordSurfaces, loadReplayBar, loadReportPreflight, loadWhiteboard } from './lazySurfaces'
 
@@ -38,6 +39,7 @@ export function useWarmUps({ incidentId, coverOff, asLink, resolvedPlanDocs, act
   useEffect(() => {
     if (!warm) return
     return whenIdle(() => {
+      void warmInventory() // «Geräte»: lists and photos on the device before the first search (lib/inventory)
       for (const load of [loadWhiteboard, loadReportPreflight, loadRecordSurfaces, loadReplayBar, loadAudioPlayerSheet, loadHelpOverlay]) {
         load().catch(() => { /* a warm-up only: the view asks again when it opens, and says so if it fails */ })
       }

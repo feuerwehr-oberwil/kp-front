@@ -97,10 +97,11 @@ export function useTagPlacement(p: {
     const measureChrome = (map: MapRef, root: HTMLDivElement) => {
       const box = map.getContainer().getBoundingClientRect()
       // the chrome: every piece of the surface that is not the map itself and not a full-screen
-      // layer (an open plan) — the bars, the rails, an open panel or sheet, the hint bars
+      // layer (an open plan) — the bars, the rails, an open panel or sheet, the hint bars. Not the
+      // Meldeleiste: it comes and goes without a pass, and a tag it hid would stay hidden
       const occupied: Rect[] = []
       for (const el of Array.from(root.children)) {
-        if (!(el instanceof HTMLElement) || el.querySelector('.maplibregl-canvas')) continue
+        if (!(el instanceof HTMLElement) || el.matches('.ml') || el.querySelector('.maplibregl-canvas')) continue
         const r = el.getBoundingClientRect()
         if (r.width < 1 || r.height < 1 || r.width * r.height > box.width * box.height * 0.6) continue
         occupied.push({ left: r.left - box.left, top: r.top - box.top, right: r.right - box.left, bottom: r.bottom - box.top })

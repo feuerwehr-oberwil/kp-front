@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AttendanceState, Trupp } from '../types'
 import { appConfig } from '../config/appConfig'
+import { applyLocale } from '../config/copy'
 import { einsatzleiterToFile, mergeRoleNote, personStatusHint, roleConflictHint, rosterFieldRole, truppRoleNote, unrecordedCrewNames } from './roleAssignment'
 
 const trupp = (over: Partial<Trupp>): Trupp => ({
@@ -156,6 +157,15 @@ describe('an Offizier symbol forwards its Funktion to the person', () => {
 // first silently swallowed every later one — the Fahrer who then went under Atemschutz stayed
 // «Fahrer Pio» on the sheet somebody reads to answer «wer war wo».
 describe('mergeRoleNote', () => {
+  it('a French note saved with the straight apostrophe is the same job', async () => {
+    await applyLocale('fr')
+    try {
+      const stv = appConfig.copy.anwesenheit.roleEinsatzleiterStv
+      expect(mergeRoleNote("Chef d'intervention", stv)).toBe(stv)
+      expect(mergeRoleNote("Chef d'intervention", appConfig.copy.anwesenheit.roleEinsatzleiter)).toBe("Chef d'intervention")
+    } finally { await applyLocale('de-CH') }
+  })
+
   it('joins a second, different job', () => {
     expect(mergeRoleNote('Fahrer Pio', 'AS')).toBe('Fahrer Pio, AS')
     expect(mergeRoleNote('AS', 'Fahrer Pio')).toBe('AS, Fahrer Pio')

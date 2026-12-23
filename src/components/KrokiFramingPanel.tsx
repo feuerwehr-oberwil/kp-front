@@ -4,6 +4,7 @@ import Map, { Layer, Marker, Source, type MapRef } from 'react-map-gl/maplibre'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
+import { mapLocale } from '../lib/mapLocale'
 import { Icon } from '../lib/icons'
 import { cx } from '../lib/cx'
 import { motionDuration, prefersReducedMotion } from '../lib/reducedMotion'
@@ -471,6 +472,7 @@ export function KrokiFramingPanel({ scene, initial, atMs = null, atBusy = false,
           )}
           <Map
             ref={mapRef}
+            locale={mapLocale()}
             initialViewState={initial
               ? { longitude: initial.center[0], latitude: initial.center[1], zoom: initial.zoom }
               : { bounds, fitBoundsOptions: { padding: FIT_PAD, maxZoom: fitMaxZoom } }}

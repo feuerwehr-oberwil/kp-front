@@ -14,6 +14,7 @@
 import { appConfig } from '../config/appConfig'
 import type { MiniKarteProps } from '../components/MiniKarte'
 import { formForPdf, pageStamp, type FormAnno } from './boardForm'
+import { onPaper } from './demoLocale'
 import { pendenzenForPdf } from './pendenzenPage'
 import { isOnline } from './connectivity'
 import { ApiError } from './api'
@@ -68,14 +69,15 @@ export async function printTafelPages(
   pages: readonly FormAnno[],
   incident: { id: string; title: string },
   scene?: MiniKarteProps,
-  titles?: ReadonlyMap<string, string>,
+  /** asked for while the paper is composed, so a page is called what the paper calls it */
+  titles?: () => ReadonlyMap<string, string>,
   timeline?: readonly TimelineEvent[],
 ): Promise<void> {
   if (!isOnline()) throw new TafelPrintOffline()
   // the Lagekarte box bakes a numbered Tafel's Kemler from the ADR table (lib/krokiPayload)
   if (scene && anyPlacardUn(scene.entities)) await ensureUnHazard()
   const form = new FormData()
-  form.append('payload', JSON.stringify(tafelPrintPayload(pages, incident, scene, new Date(), titles, timeline)))
+  form.append('payload', JSON.stringify(onPaper(() => tafelPrintPayload(pages, incident, scene, new Date(), titles?.(), timeline))))
   try {
     await downloadPdf(`/api/incidents/${encodeURIComponent(incident.id)}/tafel/pdf`, form, filenameOf(incident.title))
   } catch (e) {
