@@ -8,6 +8,7 @@
 import { forwardRef, Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ComponentProps, type CSSProperties } from 'react'
 import Map, { Marker, Source, Layer, type MapRef, type MapLayerMouseEvent, type MarkerEvent } from 'react-map-gl/maplibre'
 import type { Map as MlMap } from 'maplibre-gl'
+import { mapLocale } from '../lib/mapLocale'
 import { useHiddenTrails } from '../lib/useHiddenTrails'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
@@ -1424,6 +1425,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       // A changed key rebuilds the whole map — the ONLY way back from a lost WebGL context.
       key={gl.generation}
       ref={ref}
+      locale={mapLocale()}
       // Reading a ref during render is exactly right here and nowhere else: `initialViewState`
       // is consumed ONCE per map instance (on mount), so on a context-loss remount it must see
       // the view as it stood a moment ago — resuming the operator's framing instead of snapping
