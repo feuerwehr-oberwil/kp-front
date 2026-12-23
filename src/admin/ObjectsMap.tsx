@@ -3,6 +3,7 @@ import Map, { Marker, NavigationControl, type MapRef } from 'react-map-gl/maplib
 import { QuietAttributionControl } from '../components/MapAttribution'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
+import { mapLocale } from '../lib/mapLocale'
 import { Icon } from '../lib/icons'
 import { appConfig } from './adminAppConfig'
 import { cartoRasterTiles } from '../lib/carto'
@@ -69,6 +70,7 @@ export default function ObjectsMap({ objects, selectedId, onSelect, hoveredId, o
   return (
     <Map
       ref={mapRef}
+      locale={mapLocale()}
       initialViewState={{ longitude: start.lng, latitude: start.lat, zoom: 13 }}
       mapStyle={style}
       style={{ width: '100%', height: '100%' }}

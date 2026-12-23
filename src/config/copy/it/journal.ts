@@ -236,6 +236,11 @@ export const journalCopy: Localizable<Pick<Copy, 'journal' | 'tafelPendenzen' | 
     detailTimeCorrected: 'Ora corretta',
     detailTimeWritten: 'registrato {t}',
     detailDevice: 'su {device}',
+    discardAudioAsk: 'Scartare la registrazione?',
+    discardAudioMsg: 'Una registrazione scartata non si può recuperare.',
+    discardPhotoAsk: 'Scartare la foto?',
+    discardPhotoMsg: 'Una foto scartata non si può recuperare.',
+    discardYes: 'Scarta',
   },
   tafelPendenzen: {
     createdLog: 'Pendenza dalla lavagna ({page}): {text}',

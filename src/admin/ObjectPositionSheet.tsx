@@ -5,6 +5,7 @@ import '../lib/maplibreWorker'
 import { QuietAttributionControl } from '../components/MapAttribution'
 import { ShellLoader } from '../components/ShellLoader'
 import { appConfig } from './adminAppConfig'
+import { mapLocale } from '../lib/mapLocale'
 import { apiGet } from '../lib/api'
 import { cartoRasterTiles } from '../lib/carto'
 import { fillTemplate } from '../lib/format'
@@ -218,6 +219,7 @@ export default function ObjectPositionSheet({ object, onClose, onSaved }: {
       <div className="adm-pos-map">
         <Map
           ref={mapRef}
+          locale={mapLocale()}
           initialViewState={{ longitude: centre[0], latitude: centre[1], zoom: start ? 17.5 : 13 }}
           mapStyle={style}
           style={{ width: '100%', height: '100%' }}

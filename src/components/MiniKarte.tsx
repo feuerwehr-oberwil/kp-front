@@ -3,6 +3,7 @@ import Map, { Layer, Source, type MapRef } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
 import { appConfig } from '../config/appConfig'
+import { mapLocale } from '../lib/mapLocale'
 import { EMPTY_STYLE, MAP_MAX_ZOOM, fc, lineFeat, polyFeat } from '../lib/mapView'
 import { LINE_DASH_ML } from '../lib/draw'
 import { DEFAULT_INK } from '../lib/lineStyle'
@@ -78,6 +79,7 @@ export default function MiniKarte({ entities, drawings, layers, isVisible, byNam
   return (
     <Map
       ref={ref}
+      locale={mapLocale()}
       interactive={false}
       attributionControl={false}
       mapStyle={EMPTY_STYLE}

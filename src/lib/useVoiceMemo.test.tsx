@@ -67,9 +67,10 @@ describe('useVoiceMemo — the mic is released whatever fails', () => {
       value: { getUserMedia: async () => ({ getTracks: () => [track] }) },
     })
     ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = class {
+      ondataavailable: ((e: { data: Blob }) => void) | null = null
       onstop: (() => void) | null = null
       start() {}
-      stop() { this.onstop?.() }
+      stop() { this.ondataavailable?.({ data: new Blob(['x']) }); this.onstop?.() }
     }
     const createObjectURL = URL.createObjectURL
     URL.createObjectURL = () => 'blob:memo'

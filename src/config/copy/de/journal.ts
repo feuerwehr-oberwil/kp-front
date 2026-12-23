@@ -397,6 +397,12 @@ export const journalCopy = {
     detailTimeWritten: 'erfasst {t}',
     // the row's footnotes and its detail line name the device that wrote it (B3·47, lib/deviceName)
     detailDevice: 'auf {device}',
+    // the ✕ on a recording or a photo just taken asks: nothing brings either back
+    discardAudioAsk: 'Aufnahme verwerfen?',
+    discardAudioMsg: 'Eine verworfene Aufnahme lässt sich nicht zurückholen.',
+    discardPhotoAsk: 'Foto verwerfen?',
+    discardPhotoMsg: 'Ein verworfenes Foto lässt sich nicht zurückholen.',
+    discardYes: 'Verwerfen',
   },
   // ── The Tafel's «Aufträge / Pendenzen» page (05.11.2026, lib/pendenzenPage) ────────────────
   // A view on the Verlauf's Pendenzen and Erinnerungen: every act on the page appends a Verlauf

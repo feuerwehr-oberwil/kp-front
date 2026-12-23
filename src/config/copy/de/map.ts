@@ -60,6 +60,8 @@ export const mapCopy = {
     deviceMode: 'Gerät',
     dayMode: 'Tag',
     nightMode: 'Nacht',
+    // MapLibre's ⓘ in the map's corner (lib/mapLocale)
+    mapSources: 'Kartenquellen anzeigen',
   },
   // saved map views (camera bookmarks) — opened from the multi-purpose compass
   mapViews: {
