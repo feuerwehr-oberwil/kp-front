@@ -618,6 +618,20 @@ describe('the Plan rail and its drafts', () => {
     expect((onChange.mock.calls[0][0] as BoardAnno[]).map((a) => a.kind)).toEqual(['area'])
   })
 
+  it('«Speichern» on a Gebäude another device replaced meanwhile writes nothing and says so', async () => {
+    ui.hold = true
+    let open = true
+    const log = vi.fn()
+    const { container, onChange } = renderPlan([], { sheetOpen: () => open, log })
+    drawAreaDraft(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Auswahl' }))
+    open = false
+    await act(async () => { ui.release!(true); await Promise.resolve() })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(log).not.toHaveBeenCalled()
+    expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+  })
+
   it('«Weiterzeichnen» hands the drawing back under its re-armed tool; «Verwerfen» drops it', async () => {
     const { container, onChange } = renderPlan([])
     drawAreaDraft(container)

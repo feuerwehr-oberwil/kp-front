@@ -736,7 +736,7 @@ function IncidentWorkspaceView({
   // reset all route through it) and their corrections join the shared undo timeline.
   useIncidentPlanBindings(incidentMeta.id, planBindings, setPlanBindings, readOnly, undoHist)
   // the Gebäude every surface shows; `storedBuilding` is only what is saved and merged
-  const { building, follows: stackFollows, seedStack, keepStack } = useShownStack(storedBuilding, setBuilding, { objects, planBindings, shownBuilding })
+  const { building, follows: stackFollows, seedStack, keepStack, stackOpen } = useShownStack(storedBuilding, setBuilding, { objects, planBindings, shownBuilding })
   /** The synced slices AS THIS RENDER HOLDS THEM — what a merge is diffed against to learn which
    *  records it changed (applyWorkspace · workspaceChanges). The objects are read live instead. */
   const liveWs = useRef<Partial<Record<keyof Saved, unknown>>>({})
@@ -3599,7 +3599,7 @@ function IncidentWorkspaceView({
         mode, vehicleOverrides, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
         linkScoped, activePlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
         setPickerOpen, symbolScale, symbolCaptions, georefFits, mapActions,
-        replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, keepStack, gebaeude, logPlan,
+        replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, keepStack, stackOpen, gebaeude, logPlan,
         roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
         azAlarm: pictureAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel, tafelPhotos,
         truppFinder: { open: () => setFindTruppOpen(true), disabled: placed.length === 0 },

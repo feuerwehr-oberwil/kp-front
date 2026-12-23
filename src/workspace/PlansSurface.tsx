@@ -78,8 +78,9 @@ export interface PlansSurfaceProps {
   deleteGhostTrail: (id: string) => Promise<void>
   armTrailDrop: (sourceId: string, on: boolean) => void
   building: BuildingDoc | null
-  /** before a mark goes on the Gebäude (lib/useShownStack) */
+  /** before a mark goes on the Gebäude, and may an open drawing still go there (lib/useShownStack) */
   keepStack: () => void
+  stackOpen: () => boolean
   /** the Gebäude's own acts — pick, storeys, Drehung (workspace/useGebaeudeActions) */
   gebaeude: ReturnType<typeof useGebaeudeActions>
   logPlan: (icon: string, text: string, extra?: { kind?: TimelineEvent['kind']; annoId?: string; x?: number; y?: number; floor?: number; subjectId?: string }) => void
@@ -120,7 +121,7 @@ export function PlansSurface({
   mode, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
   linkScoped, activePlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
   setPickerOpen, symbolScale, symbolCaptions, readingsChip, georefFits, mapActions,
-  replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, keepStack, gebaeude, logPlan,
+  replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, keepStack, stackOpen, gebaeude, logPlan,
   roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
   azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan, historyGroup, undoGroup, tafel, tafelPhotos, truppFinder, presentation,
   vehicleOverrides,
@@ -214,6 +215,7 @@ export function PlansSurface({
             if (activePlanId === gebaeudeDoc.id) keepStack()
             store.writeSheet({ ...sheet, replaced: !!stackId && stackNow.current !== stackId }, next, opts)
           }}
+          sheetOpen={() => activePlanId !== gebaeudeDoc.id || stackOpen()}
           sheetNow={replayActive ? undefined : () => store.sheetNow(sheet)}
           building={replayActive ? replayBuilding : building}
           floorPack={floorPack}

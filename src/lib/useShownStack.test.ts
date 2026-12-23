@@ -17,7 +17,7 @@ const mark: TacticalObject = { id: 'g1', sheet: { planId: 'gebaeude', anno: { id
 const device = (init: BuildingDoc | null, bindings = [binding('castle'), binding('school')]) => {
   const h = renderHook(({ shownBuilding, objects }: { shownBuilding: ShownBuilding; objects: TacticalObject[] }) => {
     const [stored, setStored] = useState(init)
-    return { stored, ...useShownStack(stored, setStored, { objects, planBindings: bindings, shownBuilding }) }
+    return { stored, setStored, ...useShownStack(stored, setStored, { objects, planBindings: bindings, shownBuilding }) }
   }, { initialProps: { shownBuilding: undefined as ShownBuilding, objects: [] as TacticalObject[] } })
   return {
     now: () => h.result.current,
@@ -51,8 +51,8 @@ describe('the Gebäude after a corrected address', () => {
     d.show('castle')
     act(() => drawing.keepStack())
     d.show('castle', [mark])
-    expect(d.now().building).toEqual(stack('school'))
-    expect(d.now().stored).toEqual(stack('school'))
+    expect(d.now().stored).toEqual({ ...stack('school'), objectId: 'school' })
+    expect(d.now().building).toBe(d.now().stored)
   })
 
   it('a line begun on the saved stack brings it back when it lands after the change', () => {
@@ -62,7 +62,30 @@ describe('the Gebäude after a corrected address', () => {
     d.show('school')
     act(() => drawing.keepStack())
     d.show('school', [mark])
-    expect(d.now().building).toEqual(stack('castle'))
+    expect(d.now().building).toEqual({ ...stack('castle'), objectId: 'castle' })
+  })
+
+  it('stays after its last mark is removed: the ↶ brings that mark back into the same house', () => {
+    const d = device(stack('castle'))
+    d.show('castle')
+    act(() => d.now().keepStack())
+    d.show('school', [mark])
+    d.show('school')
+    expect(d.now().building).toEqual({ ...stack('castle'), objectId: 'castle' })
+  })
+
+  it('takes no drawing any more once another device drew on another building’s', () => {
+    const d = device(stack('castle'))
+    d.show('castle')
+    const drawing = d.now()
+    d.show('school')
+    d.seed(stack('school'))
+    expect(drawing.stackOpen()).toBe(true)
+    act(() => d.now().setStored({ ...stack('school'), objectId: 'school' })) // the merge
+    expect(drawing.stackOpen()).toBe(false)
+    act(() => drawing.keepStack())
+    expect(d.now().stored?.objectId).toBe('school')
+    expect(d.now().stackOpen()).toBe(true)
   })
 
   it('stays with a mark on it, when it was picked by hand, and while the building is not known', () => {

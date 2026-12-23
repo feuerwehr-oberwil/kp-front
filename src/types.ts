@@ -880,8 +880,9 @@ export interface BuildingDoc {
      *  the whole page (one floor per page) */
     frame?: [number, number, number, number]
   }
-  /** a footprint picked by hand: the Einsatzobjekt at the address then, so a later address does not
-   *  give this stack its name (lib/useGeorefFits · otherName). A pack names its own (`bindingId`). */
+  /** the Einsatzobjekt this stack was picked for, or whose stack somebody drew on: it stays that
+   *  one's after a corrected address (lib/useShownStack). Absent on a pack that only came up by
+   *  itself, and on every stack from before 23.12.2026. */
   objectId?: string
   rings?: [number, number][][]
   /** the footprint(s) in ISOTROPIC 0..1 board space (true proportions) — the source the

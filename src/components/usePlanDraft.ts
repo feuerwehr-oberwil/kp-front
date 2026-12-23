@@ -80,6 +80,8 @@ interface Args {
   prevToolRef: React.MutableRefObject<BoardTool>
   /** the session may not write now (Whiteboard · Props.locked): an open drawing cannot be saved */
   locked?: boolean
+  /** can this render's sheet still take a drawing (Whiteboard · Props.sheetOpen) */
+  sheetOpen?: () => boolean
   /** «Weiterzeichnen» was picked: close whatever the leave opened (the symbol palette) */
   onContinue?: () => void
 }
@@ -89,7 +91,7 @@ interface Args {
  *  `releaseDraft`. Called where the create tools begin, so its effect runs where it always did. */
 export function usePlanDraft({
   tool, setTool, sheetKey, annos, add, log, setSelId, onLineAttached, historyGroup,
-  sW, sH, mapY, localY, stack, outlinePx, planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef, locked = false, onContinue,
+  sW, sH, mapY, localY, stack, outlinePx, planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef, locked = false, sheetOpen, onContinue,
 }: Args) {
   // Every new ink starts from the ONE plain default (INK_DEFAULTS) – the Karte's rule
   // (useMapDrawing · DRAW_DEFAULTS). Until 23.10.2026 the DrawEditor's edits were written back
@@ -460,9 +462,10 @@ export function usePlanDraft({
     const d = draft
     if (!d?.length) return
     const role = draftRole
+    const closed = { get current() { return lockedNow.current || sheetOpen?.() === false } }
     // ⚠️ the lock of NOW, not of this closure: the document cleanup calls the release of the last
     // unlocked render when the Wiedergabe takes the sheet away in the same step (releaseRef)
-    const release = releaseDraftOf({ from, lineMode: role ? 'nodes' : lineMode, areaMode, count: d.length, locked: lockedNow.current, ask })
+    const release = releaseDraftOf({ from, lineMode: role ? 'nodes' : lineMode, areaMode, count: d.length, locked: closed.current, ask })
     if (release.type === 'keep') return
     setDraft(null)
     const att = { ...draftAttachments.current } // commitLine consumes the ref
@@ -485,7 +488,7 @@ export function usePlanDraft({
     const name = drawingName(kind, role)
     const saveAndSay = () => { save(); toast(fillTemplate(appConfig.copy.toolDock.autoCommitted, { name })) }
     if (release.type === 'commit') { saveAndSay(); return }
-    void askOpenDraft(name, lockedNow).then((answer) => {
+    void askOpenDraft(name, closed).then((answer) => {
       if (answer === 'locked') sayDiscarded()
       // «Weiterzeichnen» has no sheet to go on with: kept, like a drawing whose document is left
       else if (gone() && answer !== 'discard') saveAndSay()

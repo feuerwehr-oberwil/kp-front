@@ -43,11 +43,14 @@ the slot shows another building's PDF, so a mark needs more than the slot (`lib/
 
 - **Prepared Gebäude floors belong to their frozen plan binding.** A Modul-6 stack stores
   `pack.bindingId`; changing the selected Einsatzobjekt must not retarget its backdrop or ink.
-  Neither does a corrected Einsatzort – as long as somebody marked the stack or picked it by hand.
+  Neither does a corrected Einsatzort – as long as somebody drew on the stack or picked it by hand.
   An untouched pack stack FOLLOWS the shown building (`useShownStack`, 23.12.2026). ⚠️ This is
   computed on each device and **not saved**; the first mark saves the stack it was drawn on
-  (`keepStack`). A saved swap met the first mark or the open line of another device, and the
-  drawing ended in the wrong house. `building` in the workspace is the shown one, `storedBuilding`
+  (`keepStack`, `BuildingDoc.objectId`), and from then on it stays, also after its last mark is
+  removed: a ↶ and a Trupp's Spur still belong to it. An Einsatz has ONE Gebäude: an open drawing
+  whose Gebäude another device replaced meanwhile is dropped with a toast. A saved swap met the
+  first mark or the open line of another device, and the drawing ended in the wrong house.
+  `building` in the workspace is the shown one, `storedBuilding`
   the saved one. While the stack shows another object's storeys, this object's own sheet
   stays in the rail in spite of `hideWhenGebaeude` (`useObjectPlans`).
   **Modul 1 is never the Gebäude** (owner, 23.12.2026): it is the overview map, the view after the
