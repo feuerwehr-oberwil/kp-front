@@ -131,7 +131,14 @@ class StationFiles(private val assets: AssetManager, private val origin: String,
     }
 }
 
-class StationWebViewClient(private val bridge: Bridge, private val origin: String, private val files: StationFiles) : BridgeWebViewClient(bridge) {
+class StationWebViewClient(
+    private val bridge: Bridge, private val origin: String, private val files: StationFiles, private val onPainted: () -> Unit,
+) : BridgeWebViewClient(bridge) {
+    override fun onPageCommitVisible(view: WebView, url: String) {
+        super.onPageCommitVisible(view, url)
+        onPainted()
+    }
+
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = files.answer(request)
 
     /** A link to an API answer would replace the app by an empty page. */

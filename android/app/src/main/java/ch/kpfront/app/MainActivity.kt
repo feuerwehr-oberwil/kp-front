@@ -2,9 +2,11 @@ package ch.kpfront.app
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
 import android.webkit.WebResourceRequest
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.CapConfig
 import com.getcapacitor.ServerPath
@@ -13,8 +15,13 @@ import org.json.JSONObject
 
 class MainActivity : BridgeActivity() {
     private val origin by lazy { StationAddress.chosen(this) ?: StationAddress.NONE }
+    private var painted = false
 
     override fun onCreate(state: Bundle?) {
+        // Android's start picture stays until the page is painted. Without this the window is empty for
+        // 2–3 s on a slow phone, black in dark mode. At most 5 s: the page has its own word for a stuck start.
+        val until = SystemClock.uptimeMillis() + 5_000
+        installSplashScreen().setKeepOnScreenCondition { !painted && SystemClock.uptimeMillis() < until }
         listOf(Station::class.java, PlanFolder::class.java, AreaNetwork::class.java, TruppWatch::class.java, Capture::class.java,
             Inbox::class.java, PhoneSettings::class.java, Feel::class.java).forEach(::registerPlugin)
         if (Dictates.on(this)) registerPlugin(Dictates::class.java)
@@ -44,7 +51,7 @@ class MainActivity : BridgeActivity() {
         CookieHandler.setDefault(null)
         StationWipe.start(this, bridge.webView)
         val files = StationFiles(assets, origin) { bridge.localServer.shouldInterceptRequest(it) }
-        bridge.webViewClient = StationWebViewClient(bridge, origin, files)
+        bridge.webViewClient = StationWebViewClient(bridge, origin, files) { painted = true }
         ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
             override fun shouldInterceptRequest(request: WebResourceRequest) = files.answer(request)
         })
