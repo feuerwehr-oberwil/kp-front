@@ -117,7 +117,7 @@ const NOT_SIGNED = new Set([
   'atemschutzIntervalMin', 'atemschutzGraceSec', 'trupps', 'journal', 'pendenzen', 'auswertung', 'partnerPresets',
   'signatures', 'messungen', 'messungenLimits', 'elPlaceDate', 'signPlace',
 ])
-/** …and inside `meta`: the Lehren print in the internal Auswertung; the Kommandant's name is the
+/** …and inside `meta`: the Lehren print below the signatures; the Kommandant's name is the
  *  deployment's default for the line, not a fact of the Einsatz; the `alarmMessage` is cut from the
  *  `alarmText`, which IS signed – hashed too, it would break every signature from before 22.12.2026 */
 const META_NOT_SIGNED = new Set(['lehren', 'kommandant', 'alarmMessage'])

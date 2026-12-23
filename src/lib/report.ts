@@ -60,7 +60,7 @@ export interface ReportOptions {
   /** print the Rapport-Beilagen (document/damage photos) as full-width plates at the end */
   attachments: boolean
   detailedAudit: boolean
-  /** the «Auswertung» Beilage — key figures, swimlanes, Lehren (lib/auswertung). Internal: it
+  /** the «Auswertung» Beilage — key figures, swimlanes (lib/auswertung). Internal: it
    *  prints on its own landscape sheet at the very end, after everything that gets signed. */
   auswertung: boolean
   /** the Tafel's Skizze, when it carries ink (10.10.2026). Until 09.11.2026 this one switch also

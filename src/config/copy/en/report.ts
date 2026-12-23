@@ -39,7 +39,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     legendMilestone: 'milestone',
     legendPhase: 'phase: first to last tick',
     footnotesHead: 'Definitions',
-    lehrenSeePage1: 'Lessons / safety: see page 1',
+    lehrenSeeSignoff: 'Lessons / safety: see below the signatures',
     graceMin: '{n} min',
     graceSec: '{n} s',
   },

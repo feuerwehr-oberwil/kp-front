@@ -1,6 +1,6 @@
 /*
  * **The Auswertung is a Beilage of the PDF, not a screen** (F7, 09.10.2026 — owner: «maybe just
- * on the pdf export?»). Key figures + a swimlane timeline + the Lehren, printed on its own
+ * on the pdf export?»). Key figures + a swimlane timeline, printed on its own
  * landscape sheet at the END of the Rapport (backend · app/report · `_auswertung_story`), so the
  * Kader copy carries it and the signed part handed to a Gemeinde can be stapled without it.
  * Switched by `ReportOptions.auswertung` (on for the Rapport sheet, off for the QR-Erfassung's own
@@ -530,8 +530,8 @@ export function auswertungForPdf(a: Auswertung, input: Pick<AuswertungInput, 'co
       milestone: C.legendMilestone, phase: C.legendPhase,
     },
     footnotesHead: C.footnotesHead,
-    // ⚠️ A pointer, not the text (review of #303): the Lehren print on page 1 with the signed
-    // record, and a second copy here would be two places to read one answer from
-    lehrenNote: lehren?.trim() ? C.lehrenSeePage1 : undefined,
+    // ⚠️ A pointer, not the text (review of #303): the Lehren print below the signatures,
+    // and a second copy here would be two places to read one answer from
+    lehrenNote: lehren?.trim() ? C.lehrenSeeSignoff : undefined,
   }
 }

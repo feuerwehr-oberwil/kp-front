@@ -365,8 +365,8 @@ Einsatzjournal and the Pendenzen (`lib/readingLog · readingsForReport` → `Rep
 
 - **A debrief lives on paper, not on a screen** (owner: «maybe just on the pdf export?»). The
   optional «Auswertung» is the LAST sheet of the Rapport, landscape: key figures, swimlanes, and a
-  pointer «Lehren / Sicherheit: siehe Seite 1» – the Lehren themselves print once, on page 1 with
-  the signed record. It is internal – the signed part above it is what leaves the station, so it is the sheet
+  pointer «Lehren / Sicherheit: siehe unter den Unterschriften» – the Lehren themselves print once,
+  below the signatures, because these do not cover them. It is internal – the signed part above it is what leaves the station, so it is the sheet
   that comes off the stack. `ReportOptions.auswertung` is **off by default** (owner, 10.10.2026 – it
   was seeded «ticked when a crew went in under Atemschutz» on 2026-10-09): the operator ticks
   «Auswertung (intern)» in the PDF ▾ menu, and that pick is kept for the Einsatz. It is OFF for the

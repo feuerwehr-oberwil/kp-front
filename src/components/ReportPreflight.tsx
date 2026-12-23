@@ -1416,7 +1416,7 @@ export function ReportPreflight({
               { kind: 'check' as const, label: fillTemplate(P.toggleAttachments, { n: attachments.length }), checked: options.attachments && attachments.length > 0, disabled: attachments.length === 0, onChange: (v: boolean) => patchOpt({ attachments: v }) },
               { kind: 'sep' as const },
               { kind: 'check' as const, label: P.toggleDetailedAudit, checked: options.detailedAudit, onChange: (v: boolean) => patchOpt({ detailedAudit: v }) },
-              // the internal Beilage (lib/auswertung): key figures, swimlanes, Lehren on the
+              // the internal Beilage (lib/auswertung): key figures, swimlanes on the
               // LAST sheet, after everything that gets signed — so it comes off the stack
               // before the rapport leaves the station
               { kind: 'check' as const, label: P.toggleAuswertung, checked: options.auswertung, onChange: (v: boolean) => patchOpt({ auswertung: v }) },

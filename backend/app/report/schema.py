@@ -765,7 +765,7 @@ class AuswertungLegendIn(BaseModel):
 
 
 class AuswertungIn(BaseModel):
-    """The «Auswertung» Beilage (F7, 09.10.2026): key figures, swimlanes, Lehren — derived on the
+    """The «Auswertung» Beilage (F7, 09.10.2026): key figures, swimlanes — derived on the
     CLIENT where the ISO stamps are (src/lib/auswertung.ts) and sent as finished strings and minute
     offsets, in the deployment's language. Printed last, on its own landscape sheet."""
 
@@ -777,8 +777,8 @@ class AuswertungIn(BaseModel):
     noTimeline: str | None = None
     legend: AuswertungLegendIn = AuswertungLegendIn()
     footnotesHead: str = "Definitionen"
-    #: «Lehren / Sicherheit: siehe Seite 1» when the Lehren are filled. A pointer, not the text:
-    #: the Lehren print on page 1 with the signed record (review of #303 — one answer, one place).
+    #: «Lehren / Sicherheit: siehe unter den Unterschriften» when the Lehren are filled. A pointer,
+    #: not the text: they print once, below the signatures (review of #303 — one answer, one place).
     lehrenNote: str | None = None
 
 
