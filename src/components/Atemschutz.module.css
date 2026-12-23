@@ -1525,16 +1525,15 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
 .headTitle2 .headTitleAddr + .headTitleSync { margin-left: var(--sp-1); }
 /* the loud line is a band across the head, under the title and the tiles (owner pick B, 23.12.2026:
    inside the title column it made five and six rows of text). While it stands the Einsatz takes two
-   rows for its title and one for its address; both stand whole behind the door. The titles' basis
-   is 0, so of the head's children only the band ever wraps (see `nowrap` above). */
-.head.headLoud { flex-wrap: wrap; row-gap: 6px; }
-.headLoud .headTitlesCompact { flex-basis: 0; }
+   rows for its title and one for its address; both stand whole behind the door. A grid, not a
+   wrap: tiles that run out of room must overflow, or the ladder (lib/pageHeadFit) folds nothing. */
+.head.headLoud { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .headLoud .headTitle2 b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .headLoud .headTitle2 small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.headBand { flex: 0 0 100%; min-width: 0; }
+.headBand { grid-column: 1 / -1; min-width: 0; }
 .headBand :global(.az-syncline) { margin-top: 0; }
-/* a second chip (the clock) stands beside the first, or under it on the narrowest phone */
-.headBand :global(.ip-offline-chip) { flex: 1 1 auto; padding: 5px 8px; white-space: nowrap; }
+/* a second chip (the clock) stands under the first where the two do not fit side by side */
+.headBand :global(.ip-offline-chip) { flex: 1 1 auto; min-width: 0; padding: var(--sp-1) var(--sp-2); line-height: 1.2; }
 .headTitle2 :global(.az-sync-quiet) { font-size: inherit; gap: 4px; }
 /* ↶ ↷ 🔔 without frames on this head (R1): three framed squares beside a two-line title read as a
    toolbar of their own. A bell that is muted or blocked keeps its tint — that state needs eyes. */

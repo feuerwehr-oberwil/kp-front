@@ -456,10 +456,11 @@ describe('the handed-over board on a phone (focus mode)', () => {
 
   // owner pick UX journeys M·18 (25.11.2026): ↶ ↷ are glyphs on the link phone head, so the
   // Einsatz title keeps its room – their words broke «Brand Wohnhaus» into «Wohnha / us»
-  it('draws ↶ ↷ without words on the link phone head, the words staying their names', () => {
+  // («Entfernte Trupps» too, 23.12.2026: its word left the title one letter per line)
+  it('draws ↶ ↷ and «Entfernte Trupps» without words on the link phone head, the words staying their names', () => {
     vi.mocked(useIsPhone).mockReturnValue(true)
-    mount({ lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()], onUndo: noop, onRedo: noop, canUndo: true, canRedo: false })
-    for (const btn of [screen.getByRole('button', { name: /^Rückgängig/ }), screen.getByRole('button', { name: /^Wiederherstellen/ })]) {
+    mount({ lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()], removedTrupps: [{ ...aktivTrupp(), id: 'removed' }], onUndo: noop, onRedo: noop, canUndo: true, canRedo: false })
+    for (const btn of [screen.getByRole('button', { name: /^Rückgängig/ }), screen.getByRole('button', { name: /^Wiederherstellen/ }), screen.getByRole('button', { name: az.restoreMenu })]) {
       expect(btn.textContent).toBe('')
       expect(btn.hasAttribute('data-fold')).toBe(false)
     }

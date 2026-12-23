@@ -1862,8 +1862,10 @@ export function AtemschutzView({
         {canEdit && removedTrupps.length > 0 && (
           <Menu
             trigger={
-              <button type="button" className={s.orderBtn} data-fold={HEAD_FOLD.tiles} data-more aria-label={az.restoreMenu} title={az.restoreMenu}>
-                <Icon id="archive" />{headerWords && <span className="fold-long">{az.restoreMenu}</span>}
+              /* on the link phone a glyph like ↶ ↷ and the bell beside it (M·18, below): with its
+                 word the title had no width left and broke letter by letter */
+              <button type="button" className={s.orderBtn} data-fold={focusMode ? undefined : HEAD_FOLD.tiles} data-more aria-label={az.restoreMenu} title={az.restoreMenu}>
+                <Icon id="archive" />{headerWords && !focusMode && <span className="fold-long">{az.restoreMenu}</span>}
               </button>
             }
             popupClassName="rp-print-menu"

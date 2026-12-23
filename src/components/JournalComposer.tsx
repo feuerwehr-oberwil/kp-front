@@ -804,6 +804,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
    *  the row takes its clip along – it used to be filed without it, with nothing said. So does one
    *  the sheet before this one closed over: its clip is a moment away (RunningTake). */
   const withClip = (file: (audio: MicClip | null) => void) => {
+    if (!recording) mic.drop() // a microphone prompt still open must not start one under the filing
     const ended = recording ? mic.stop() : readDraft<RunningTake | null>(takeKey, null)?.ended
     if (!ended) { file(clip); return }
     setEnding(true)
@@ -812,8 +813,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const submit = () => {
     if (!canSend || saving) return
     setAttachWarn(null) // this attempt answers for itself
-    if (!recording) mic.drop() // a microphone prompt still open must not start one under the filing
-    if (imported && !recording) { void submitImported(); return } // …which clears the draft once the upload lands
+    if (imported && !recording) { mic.drop(); void submitImported(); return } // …which clears the draft once the upload lands
     withClip((audio) => {
       // the take brought nothing: the memo beside it is not filed without its start time, and an
       // entry that was the recording alone is not filed empty
