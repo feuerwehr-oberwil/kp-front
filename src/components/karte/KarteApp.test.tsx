@@ -1341,7 +1341,9 @@ describe('KarteApp', () => {
     const U = appConfig.copy.update
     expect(screen.queryByText(U.available)).toBeNull()
     act(() => sw.announce?.(true))
-    expect(await screen.findByText(U.available)).toBeTruthy()
+    // inside the Karte, not at App root: only there do the bar's menu and the search open over the
+    // strip (lib/meldeleisteHost)
+    expect((await screen.findByText(U.available)).closest('.app[data-karte]')).toBeTruthy()
     expect(screen.getByText(U.hintApply)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: U.dismiss }))
     await waitFor(() => expect(screen.queryByText(U.available)).toBeNull())

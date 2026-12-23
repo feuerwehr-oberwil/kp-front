@@ -251,7 +251,7 @@
   --z-map-card: 42;          /* the chip row while a card of it is open (Gebäude-Info), the phone's Messen panel – over the wind chip */
   --z-replay: 50;            /* Wiedergabe */
   --z-messages: 54;          /* the message lane (.ml) */
-  --z-fab: 55;               /* the phone's capture button */
+  --z-fab: 55;               /* the phone's capture button · the Karte's search sheet */
   --z-topbar: 56;            /* the top bar, over everything on the canvas */
   --z-popover: 60;           /* menus and popovers belonging to one surface */
   --z-drawer: 61;            /* the Verlauf drawer */
