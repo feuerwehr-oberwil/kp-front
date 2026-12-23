@@ -552,8 +552,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
    *  2», and everything that belongs to one concrete building's paper (its reference, its measured
    *  shape) is keyed on this. Read this high up because the aspect hook below already needs it. */
   const activeGeorefKey = active?.georefKey ?? activeId
-  /** the object sheet on screen, the same before and after the incident binds it (document effect) */
-  const activeSheet = sheetOfGeorefKey(activeGeorefKey)
+  /** the object sheet on screen, the same before and after the incident binds it (document effect);
+   *  on the Gebäude the plan its storeys come from: another building's stack is another drawing */
+  const activeSheet = (active?.floorStack && building?.pack?.bindingId) || sheetOfGeorefKey(activeGeorefKey)
   // A viewer-only plan (e.g. PV/documentation PDF) is read-only regardless of role: plain
   // pan/zoom, no drawing tools or annotation surface. Folds into the existing readOnly gates.
   const sheetReadOnly = readOnlyProp || active?.viewer === true || selectOnly
@@ -1488,7 +1489,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // --- the draft in the hand, its magnet, the commit funnel, the leave release and the Grundriss
   // presets — components/usePlanDraft ---
   const planDraft = usePlanDraft({
-    tool, setTool, annos, add, log, setSelId, onLineAttached, historyGroup,
+    tool, setTool, sheetKey: activeSheet, annos, add, log, setSelId, onLineAttached, historyGroup,
     sW, sH, mapY, localY, stack, outlinePx: (f) => stackOutlinePx(f),
     planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef: prevTool, locked,
     onContinue: () => setPaletteOpen(false),

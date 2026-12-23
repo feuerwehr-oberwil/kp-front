@@ -6,7 +6,7 @@ import type { ObjectStore } from './useObjectStore'
 import { bakeAll, type PlanFit } from './tacticalObjects'
 import type { GeorefPair } from './georef'
 import type { PlanScales } from './workspace'
-import { floorsOf, incidentBindingApproved, type IncidentPlanBinding } from './incidentPlanBindings'
+import { incidentBindingApproved, type IncidentPlanBinding } from './incidentPlanBindings'
 import { liveOverlay, photoOverlay } from './planProjection'
 import {
   fitChange, fitChangeRow, fitChangeUndoLabel, fitSignature, georefPlans, handLinkRow, movedOnSheets,
@@ -26,7 +26,8 @@ interface Args {
   planDocs: PlanDocument[]
   planScale: PlanScales
   building: BuildingDoc | null
-  setBuilding: (next: BuildingDoc | null) => void
+  /** the writer of a stack that comes up by itself (lib/useShownStack) */
+  seedStack: (next: BuildingDoc) => void
   planBindings: IncidentPlanBinding[]
   activeObjectId: string | null | undefined
   /** …and whether there is one at all (lib/sheetHome · ShownBuilding) */
@@ -49,8 +50,8 @@ interface Args {
   histSide: MutableRefObject<{ log: (icon: string, text: string, kind?: TimelineEvent['kind']) => void }>
   readOnly: boolean
   /** the session pushes the whole blob (access · canWriteBlob): the two Gebäude seeds below write
-   *  `building`, which the el's record slice never carries */
-  canWriteBlob: boolean
+   *  `building`, which the el's record slice never carries – or the stack stays on this device */
+  canSeed: boolean
   tacticalLocked: boolean
   replayActive: boolean
   twinLayers: Record<string, boolean>
@@ -87,8 +88,8 @@ function previewSource(imageUrl: string | undefined): string | undefined {
 }
 
 export function useGeorefFits({
-  planDocs, planScale, building, setBuilding, planBindings, activeObjectId, shownBuilding, board, objects, rebake,
-  planFitsRef, fitsVersion, setFitsVersion, stepLabelRef, histSide, readOnly, canWriteBlob, tacticalLocked, replayActive,
+  planDocs, planScale, building, seedStack, planBindings, activeObjectId, shownBuilding, board, objects, rebake,
+  planFitsRef, fitsVersion, setFitsVersion, stepLabelRef, histSide, readOnly, canSeed, tacticalLocked, replayActive,
   twinLayers, twinLayerOpacity, activePlanId, liveVehicles, livePeople, isVisible, mapEntities,
 }: Args) {
   // --- Georeferenz: which plans are tied to the ground, and how ---------------------------------
@@ -159,26 +160,12 @@ export function useGeorefFits({
   // tile. It comes from the BUILDING, not from a station reference – so it stays out of the
   // reference bookkeeping below (signature, Verlauf rows) and re-bakes silently on its own effect.
   const packBinding = useMemo(() => stackPackBinding(building, planBindings, activeObjectId), [building, planBindings, activeObjectId])
-  // …and an UNTOUCHED stack follows the shown building (owner, 23.12.2026): it came up by itself
-  // from the plans of the building that was near, so after a corrected address it would go on
-  // showing the wrong house. The next effect brings up the new building's, if its plans have
-  // storeys. So does one that came up from a Modul 1 before that was ruled out (`floorsOf`). One
-  // with a mark on it stays, marks and all. ⚠️ Once per building this
-  // device shows: two devices that show different ones would otherwise swap the stack for ever.
-  const followed = useRef<ShownBuilding>(undefined)
-  const stackMarked = objects.some((o) => o.sheet?.planId === gebaeudeDoc.id)
-  useEffect(() => {
-    if (shownBuilding === undefined || followed.current === shownBuilding || !canWriteBlob) return
-    followed.current = shownBuilding
-    const follows = packBinding && (packBinding.objectId !== shownBuilding || !floorsOf(packBinding.planId, packBinding))
-    if (building?.pack && follows && !stackMarked) setBuilding(null)
-  }, [shownBuilding, building, packBinding, stackMarked, canWriteBlob, setBuilding])
   const floorPack = useMemo(() => floorPackOf(packBinding ? [packBinding] : [], packBinding?.objectId), [packBinding])
   useEffect(() => {
-    if (building?.pack && !building.pack.bindingId && packBinding && canWriteBlob) {
-      setBuilding({ ...building, pack: { ...building.pack, bindingId: packBinding.id } })
+    if (building?.pack && !building.pack.bindingId && packBinding && canSeed) {
+      seedStack({ ...building, pack: { ...building.pack, bindingId: packBinding.id } })
     }
-  }, [building, packBinding, canWriteBlob, setBuilding])
+  }, [building, packBinding, canSeed, seedStack])
   const stackFit = useMemo(() => (building ? stackGroundFit(building, floorPack?.fit) : null), [building, floorPack])
   // A floor pack IS the Gebäude (decided 14.09.2026): the moment the object's binding carries
   // floors and there is no stack yet, the stack comes up from the pack's pages – no footprint to
@@ -190,7 +177,7 @@ export function useGeorefFits({
     // coordinates mean, so re-measuring under existing ink would move the ink. A stack somebody
     // has already marked keeps the geometry it was marked on – for the whole Einsatz.
     const upgrade = !!building?.pack && building.tileAR == null && !(board.gebaeude ?? []).length
-    if ((building && !upgrade) || !floorPack?.floors.length || !floorPack.aspect || !canWriteBlob) return
+    if ((building && !upgrade) || !floorPack?.floors.length || !floorPack.aspect || !canSeed) return
     let alive = true
     // ⚠️ The frame is measured BEFORE the stack exists, not corrected afterwards: tile coordinates
     // are relative to it, so a frame that moved under ink somebody had already drawn would take
@@ -204,7 +191,7 @@ export function useGeorefFits({
       // Karte's Gebäude (lib/floorPackBinding · packBuildingDoc)
       const fresh = packBuildingDoc(floorPack, frame, building?.pack?.bindingId ?? packBinding?.id)
       if (!fresh) return
-      setBuilding(building ? { ...building, ringAspect: fresh.ringAspect, tileAR: fresh.tileAR, pack: fresh.pack } : fresh)
+      seedStack(building ? { ...building, ringAspect: fresh.ringAspect, tileAR: fresh.tileAR, pack: fresh.pack } : fresh)
     }
     const fallback = setTimeout(() => seed(floorPack.frame), PACK_TRIM_MS)
     void trimmedPackFrame(floorPack, regionInkBox)
@@ -212,7 +199,7 @@ export function useGeorefFits({
       .catch(() => { clearTimeout(fallback); seed(floorPack.frame) })
     return () => { alive = false; clearTimeout(fallback) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [building, floorPack, packBinding, canWriteBlob, board.gebaeude?.length])
+  }, [building, floorPack, packBinding, canSeed, board.gebaeude?.length])
   const fitsMap = useMemo(() => {
     const m = new Map<string, PlanFit>(allLinkedPlans.map((p) => [p.id, { fit: p.fit, aspect: p.widthM / p.fit.scaleMPerU, ...(p.drawings ? { drawings: p.drawings } : {}) }]))
     if (stackFit && building) m.set(gebaeudeDoc.id, { fit: stackFit, aspect: 1 / tileAspectOf(building), stack: { floors: building.floors } }) // aspect = width / height, like every sheet's
@@ -417,8 +404,9 @@ export function useGeorefFits({
 
   // Another building's sheet, or its marked storeys (the stack stays when another building is shown):
   // the chip under it names THAT building, where it would else read the new address.
+  const stackOf = building?.pack ? packBinding?.objectId : building?.objectId
   const otherTitle = isOtherBuildingSheet(activePlanId) ? openSheet?.title
-    : activePlanId === gebaeudeDoc.id && shownBuilding !== undefined && packBinding && packBinding.objectId !== shownBuilding ? packBinding.title || gebaeudeDoc.code : null
+    : activePlanId === gebaeudeDoc.id && stackOf && shownBuilding !== undefined && stackOf !== shownBuilding ? (building?.pack && packBinding?.title) || gebaeudeDoc.code : null
   const otherName = otherTitle ? fillTemplate(appConfig.copy.whiteboard.otherBuildingPlan, { plan: otherTitle }) : null
 
   return { otherName, linkedPlans, floorPack, sheetFloors, georefPlanRasters, activeLinkedPlan, planLive, planPhotos }

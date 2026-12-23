@@ -38,6 +38,7 @@ import type { useMapActions } from './useMapActions'
 import type { usePlanStacks } from './usePlanStacks'
 import type { BoardPresentation } from './usePresentation'
 import type { useRosterRoles } from './useRosterRoles'
+import { useLatest } from '../lib/useLatest'
 import { useZielPick } from '../lib/zielPick'
 import { useMapSuppressedCaptions } from '../lib/mapCaptions'
 
@@ -77,6 +78,8 @@ export interface PlansSurfaceProps {
   deleteGhostTrail: (id: string) => Promise<void>
   armTrailDrop: (sourceId: string, on: boolean) => void
   building: BuildingDoc | null
+  /** before a mark goes on the Gebäude (lib/useShownStack) */
+  keepStack: () => void
   /** the Gebäude's own acts — pick, storeys, Drehung (workspace/useGebaeudeActions) */
   gebaeude: ReturnType<typeof useGebaeudeActions>
   logPlan: (icon: string, text: string, extra?: { kind?: TimelineEvent['kind']; annoId?: string; x?: number; y?: number; floor?: number; subjectId?: string }) => void
@@ -117,7 +120,7 @@ export function PlansSurface({
   mode, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
   linkScoped, activePlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
   setPickerOpen, symbolScale, symbolCaptions, readingsChip, georefFits, mapActions,
-  replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, gebaeude, logPlan,
+  replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, keepStack, gebaeude, logPlan,
   roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
   azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan, historyGroup, undoGroup, tafel, tafelPhotos, truppFinder, presentation,
   vehicleOverrides,
@@ -131,6 +134,8 @@ export function PlansSurface({
   // the sheet as this render has it open: a write that ends after another building came up still
   // goes to THIS one (lib/sheetHome · writeOpenSheet)
   const sheet = { planId: activePlanId, shown: objectPlans.shownBuilding, annos: board[activePlanId] ?? [] }
+  const stackId = activePlanId === gebaeudeDoc.id ? building?.pack?.bindingId : undefined
+  const stackNow = useLatest(building?.pack?.bindingId)
   const zielPick = useZielPick() === 'picking'
   const { rosterNames, rosterRank, linkRosterFields, personStatus, rosterFieldHints } = roster
   const {
@@ -204,7 +209,11 @@ export function PlansSurface({
           onGhostTrail={tacticalLocked ? undefined : (id) => void deleteGhostTrail(id)}
           // «Marker und Spur löschen» on a chip: arm the ghosting to write it already deleted
           onTrailDrop={tacticalLocked ? undefined : armTrailDrop}
-          onChange={(next, opts) => { if (tacticalLocked) return; store.writeSheet(sheet, next, opts) }}
+          onChange={(next, opts) => {
+            if (tacticalLocked) return
+            if (activePlanId === gebaeudeDoc.id) keepStack()
+            store.writeSheet({ ...sheet, replaced: !!stackId && stackNow.current !== stackId }, next, opts)
+          }}
           sheetNow={replayActive ? undefined : () => store.sheetNow(sheet)}
           building={replayActive ? replayBuilding : building}
           floorPack={floorPack}

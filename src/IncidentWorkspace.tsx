@@ -53,6 +53,7 @@ import { isBottomSheet, rectCenter, visibleWorkRect, type NudgeBox } from './lib
 import { useMeasure } from './lib/useMeasure'
 import { useCoordPicker, type CoordPicker } from './lib/useCoordPicker'
 import { useObjectStore } from './lib/useObjectStore'
+import { useShownStack } from './lib/useShownStack'
 import { recordKey, type RecordedField, type RecordKey } from './lib/undoKeys'
 import { useGpsFollow } from './lib/useGpsFollow'
 import { freshBefore, gpsReleaseRow, gpsRevertWords, routingPatch, useGpsNotices, type GpsEnd } from './lib/gpsReturn'
@@ -726,7 +727,7 @@ function IncidentWorkspaceView({
   const {
     incidentSettings, setIncidentSettings, checklists, setChecklists,
     trupps: allTrupps, setTrupps, attendance, setAttendance, mittel, setMittel, shifts, setShifts, bands, setBands, cameraViews, setCameraViews, trails, setTrails, attachments, setAttachments, reportSignatures, setReportSignatures,
-    planScale, setPlanScale, reportMeta, setReportMeta, building, setBuilding,
+    planScale, setPlanScale, reportMeta, setReportMeta, building: storedBuilding, setBuilding,
     planBindings, setPlanBindings,
     activePlanId, setActivePlanId, pickedObjectId, setPickedObjectId,
     intakeReviewedAt, setIntakeReviewedAt,
@@ -734,6 +735,8 @@ function IncidentWorkspaceView({
   // The bindings register as the georef home for `incident:` keys (pairing mode, Passung,
   // reset all route through it) and their corrections join the shared undo timeline.
   useIncidentPlanBindings(incidentMeta.id, planBindings, setPlanBindings, readOnly, undoHist)
+  // the Gebäude every surface shows; `storedBuilding` is only what is saved and merged
+  const { building, follows: stackFollows, seedStack, keepStack } = useShownStack(storedBuilding, setBuilding, { objects, planBindings, shownBuilding })
   /** The synced slices AS THIS RENDER HOLDS THEM — what a merge is diffed against to learn which
    *  records it changed (applyWorkspace · workspaceChanges). The objects are read live instead. */
   const liveWs = useRef<Partial<Record<keyof Saved, unknown>>>({})
@@ -741,7 +744,7 @@ function IncidentWorkspaceView({
   // are the one exception, read live from the store)
   const liveSlices: Record<Exclude<RecordedField, 'objects'>, unknown> = {
     trupps: allTrupps, mittel, shifts, bands, cameraViews, trails, attachments, reportSignatures, vehicleOverrides, checklists,
-    attendance, planScale, settings: incidentSettings, reportMeta, planBindings, building, pickedObjectId, intakeReviewedAt,
+    attendance, planScale, settings: incidentSettings, reportMeta, planBindings, building: storedBuilding, pickedObjectId, intakeReviewedAt,
   }
   liveWs.current = liveSlices
   // ⚠️ The board list, filtered ONCE at the source. A deleted Trupp is stamped rather than
@@ -1555,7 +1558,7 @@ function IncidentWorkspaceView({
     setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects: liveStoredObjects, boardRef, boardOf, rebaseObjects, replaceObjects,
     setPlanHistory, lastReportStepRef: lastReportStep, lastCaptionStepRef: lastCaptionStep,
     objects: storedObjects, recent,
-    activePlanId, pickedObjectId, building, vehicleOverrides, checklists, allTrupps, attendance, mittel,
+    activePlanId, pickedObjectId, building: storedBuilding, vehicleOverrides, checklists, allTrupps, attendance, mittel,
     shifts, bands, cameraViews, trails, planScale, reportMeta, attachments, reportSignatures, incidentSettings, planBindings,
     intakeReviewedAt, layers,
   })
@@ -2025,8 +2028,8 @@ function IncidentWorkspaceView({
   // ⚠️ Called HERE, where the block stood: its effects must keep their place after the store's and
   // the hydrate's. `log` is declared below and reaches it through `histSide` (assigned under it).
   const georefFits = useGeorefFits({
-    planDocs, planScale, building, setBuilding, planBindings, activeObjectId, shownBuilding, board, objects, rebake,
-    planFitsRef, fitsVersion, setFitsVersion, stepLabelRef: stepLabel, histSide, readOnly, canWriteBlob, tacticalLocked, replayActive,
+    planDocs, planScale, building, seedStack, planBindings, activeObjectId, shownBuilding, board, objects, rebake,
+    planFitsRef, fitsVersion, setFitsVersion, stepLabelRef: stepLabel, histSide, readOnly, canSeed: canWriteBlob || stackFollows, tacticalLocked, replayActive,
     twinLayers, twinLayerOpacity, activePlanId, liveVehicles, livePeople, isVisible, mapEntities,
   })
   const { linkedPlans, georefPlanRasters } = georefFits
@@ -2509,7 +2512,7 @@ function IncidentWorkspaceView({
   }
   const crewSlotsRef = useRef<((t: Trupp) => CrewSlot[]) | undefined>(undefined)
   const truppActions = useTruppActions({
-    trupps, drawings, entities, objects, setTrupps, board, building, log, logPlan, emit, setMode, setActivePlanId, setPanel, setPlanFocus,
+    trupps, drawings, entities, objects, setTrupps, board, building, keepStack, log, logPlan, emit, setMode, setActivePlanId, setPanel, setPlanFocus,
     // The Atemschutz-Tafel joins the one global timeline (08.09.2026): every Kontakt, Druck,
     // Statuswechsel, Bearbeitung, Wieder-Einrücken, Anmeldung and Löschen records itself there,
     // so ↶ in the header reaches the board — including from the handed-over Link-Tafel, which
@@ -2844,7 +2847,7 @@ function IncidentWorkspaceView({
   // the Gebäude's own acts on the Plan — pick, storeys, Drehung (workspace/useGebaeudeActions)
   const gebaeude = useGebaeudeActions({
     tacticalLocked, building, setBuilding, board, setBoard, objects, objectsRef, boardRef, floorPack: georefFits.floorPack,
-    planBindings, activeObjectId, setActivePlanId, rememberGebaeudeStep, logPlan,
+    planBindings, activeObjectId, shownBuilding, setActivePlanId, rememberGebaeudeStep, logPlan,
   })
 
   /* ── «Spur»: der abgesuchte Bereich überlebt seinen Marker (18.09.2026) ─────────────────────
@@ -3596,7 +3599,7 @@ function IncidentWorkspaceView({
         mode, vehicleOverrides, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
         linkScoped, activePlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
         setPickerOpen, symbolScale, symbolCaptions, georefFits, mapActions,
-        replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, gebaeude, logPlan,
+        replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, keepStack, gebaeude, logPlan,
         roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
         azAlarm: pictureAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel, tafelPhotos,
         truppFinder: { open: () => setFindTruppOpen(true), disabled: placed.length === 0 },

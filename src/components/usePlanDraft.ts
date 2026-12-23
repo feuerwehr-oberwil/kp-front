@@ -49,6 +49,8 @@ export interface SnapRing { x: number; y: number; snapped: boolean; from?: [numb
 interface Args {
   tool: BoardTool
   setTool: (tool: BoardTool) => void
+  /** which building's paper is on screen: a draft belongs to the one it was drawn on */
+  sheetKey: string
   /** the sheet's drawn annos */
   annos: BoardAnno[]
   /** the board document's funnel (useBoardDoc) */
@@ -86,7 +88,7 @@ interface Args {
  *  arming the Georeferenz, leaving the document) is the Whiteboard's to decide; it calls
  *  `releaseDraft`. Called where the create tools begin, so its effect runs where it always did. */
 export function usePlanDraft({
-  tool, setTool, annos, add, log, setSelId, onLineAttached, historyGroup,
+  tool, setTool, sheetKey, annos, add, log, setSelId, onLineAttached, historyGroup,
   sW, sH, mapY, localY, stack, outlinePx, planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef, locked = false, onContinue,
 }: Args) {
   // Every new ink starts from the ONE plain default (INK_DEFAULTS) – the Karte's rule
@@ -99,6 +101,8 @@ export function usePlanDraft({
   const [draft, setDraft] = useState<BoardPoint[] | null>(null)
   /** the lock as it is now, for a release or an answer that comes from an earlier render */
   const lockedNow = useLatest(locked)
+  /** …and the sheet: another building's can come up while a question is open */
+  const sheetNow = useLatest(sheetKey)
   /** Absperrkreis being dragged out: centre (plan-normalized, storey-local) + radius as a
    *  fraction of the plan width. The drag IS the shape here, exactly as on the Karte
    *  (useMapCanvasGestures · circle), so it lives beside `draft` and never in the document. */
@@ -180,7 +184,7 @@ export function usePlanDraft({
   // drawing landed on the sheet switched to (CodeRabbit on #514, 28.10.2026).
   const addRef = useRef(add)
   useEffect(() => { addRef.current = add })
-  const commitLine = (pts: BoardPoint[], role?: GrundrissRole | null): BoardAnno => {
+  const commitLine = (pts: BoardPoint[], role?: GrundrissRole | null, put = addRef.current): BoardAnno => {
     const id = newId('l')
     const floor = pts[0]?.[2] ?? draftFloor.current
     const anno: BoardAnno = role
@@ -191,7 +195,7 @@ export function usePlanDraft({
     // frontend-state F5): the link's own step joins this group
     const endStep = historyGroup?.() ?? (() => {})
     try {
-      addRef.current(anno)
+      put(anno)
       // a stroke that ENDED on a Trupp's chip is that Trupp's Leitung — both ends are reported,
       // because either of them may be the coupling (see Whiteboard · Props.onLineAttached)
       for (const a of [anno.startAttachment, anno.endAttachment]) if (a) onLineAttached?.(id, a)
@@ -209,11 +213,11 @@ export function usePlanDraft({
   // drops to pan so its draggable vertex handles are immediately usable (matches the Lage map,
   // where a finished area auto-selects for reshaping).
   // ⚠️ an area lives on ONE storey: the caller pins every vertex to the same floor.
-  const commitArea = (pts: BoardPoint[]): BoardAnno => {
+  const commitArea = (pts: BoardPoint[], put = addRef.current): BoardAnno => {
     const id = newId('a')
     const floor = pts[0]?.[2] ?? draftFloor.current
     const anno: BoardAnno = { id, kind: 'area', pts, floor, color, width, dashed }
-    addRef.current(anno)
+    put(anno)
     log('area', fillTemplate(appConfig.copy.whiteboard.drawnOnPlan, { name: annoLogName(anno) ?? '' }), { annoId: id, x: pts[0]?.[0], y: pts[0]?.[1], floor })
     return anno
   }
@@ -335,7 +339,8 @@ export function usePlanDraft({
       if (d.length < 2) { startThere(); return }
       void askOpenDraft(drawingName('line', role), lockedNow).then((answer) => {
         // locked meanwhile: the piece went with the tool, and its toast said so (releaseDraft)
-        if (answer === 'continue' || answer === 'locked') return
+        // …and so it did with its sheet, which settled it (Whiteboard · the document cleanup)
+        if (answer === 'continue' || answer === 'locked' || sheetNow.current !== sheetKey) return
         if (answer === 'save') commitPiece(d, role)
         startThere()
       })
@@ -468,20 +473,23 @@ export function usePlanDraft({
     if (release.type === 'drop') planMagnet.end()
     if (release.type === 'drop' || release.type === 'discard') return
     const kind = release.kind
+    // the sheet went while the question was open: its own writer still leads there (lib/sheetHome ·
+    // writeOpenSheet), the latest one would put the drawing on the sheet that took its place
+    const gone = () => sheetNow.current !== sheetKey
     const save = () => {
       draftAttachments.current = att
-      if (kind === 'line') commitLine(d, role)
-      else commitArea(d)
+      const put = gone() ? add : addRef.current
+      if (kind === 'line') commitLine(d, role, put)
+      else commitArea(d, put)
     }
     const name = drawingName(kind, role)
-    if (release.type === 'commit') {
-      save()
-      toast(fillTemplate(appConfig.copy.toolDock.autoCommitted, { name }))
-      return
-    }
+    const saveAndSay = () => { save(); toast(fillTemplate(appConfig.copy.toolDock.autoCommitted, { name })) }
+    if (release.type === 'commit') { saveAndSay(); return }
     void askOpenDraft(name, lockedNow).then((answer) => {
-      if (answer === 'save') save()
-      else if (answer === 'locked') sayDiscarded()
+      if (answer === 'locked') sayDiscarded()
+      // «Weiterzeichnen» has no sheet to go on with: kept, like a drawing whose document is left
+      else if (gone() && answer !== 'discard') saveAndSay()
+      else if (answer === 'save') save()
       else if (answer === 'continue') {
         draftAttachments.current = att
         draftFloor.current = d[0]?.[2] ?? 0

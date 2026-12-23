@@ -586,6 +586,38 @@ describe('the Plan rail and its drafts', () => {
     expect(committed.map((a) => a.kind).sort()).toEqual(['area', 'draw'])
   })
 
+  it.each([[true, 'Speichern'], [false, 'Weiterzeichnen']] as const)('answered after another building came up in the slot, it goes to the sheet it was drawn on (%s: %s)', async (picked, _label) => {
+    ui.hold = true
+    const castle = { ...tafel, georefKey: 'object:castle:plan:modul2' }, school = { ...tafel, georefKey: 'object:school:plan:modul2' }
+    const onSchool = vi.fn()
+    const { container, onChange, rerender } = renderPlan([line], { plans: [castle], activeId: castle.id })
+    drawAreaDraft(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Auswahl' }))
+    rerender(<Whiteboard
+      plans={[school]} activeId={school.id} annos={[]} onChange={onSchool}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+    />)
+    await act(async () => { ui.release!(picked); await Promise.resolve() })
+    expect(onSchool).not.toHaveBeenCalled()
+    expect((onChange.mock.calls[onChange.mock.calls.length - 1][0] as BoardAnno[]).map((a) => a.kind)).toEqual(['draw', 'area'])
+    expect(ui.toasts).toHaveLength(1)
+  })
+
+  it('a Gebäude that shows another building’s stack is another sheet: the open drawing stays with the old one', () => {
+    const stackOf = (objectId: string) => ({ ring: [], ringAspect: 1, floors: [0], pack: { aspect: 1, bindingId: `object:${objectId}:plan:modul6` } })
+    const onSchool = vi.fn()
+    const { container, onChange, rerender } = renderPlan([], { plans: [gebaeudeDoc], activeId: 'gebaeude', building: stackOf('castle') })
+    drawAreaDraft(container)
+    rerender(<Whiteboard
+      plans={[gebaeudeDoc]} activeId="gebaeude" annos={[]} onChange={onSchool}
+      building={stackOf('school')} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+    />)
+    expect(onSchool).not.toHaveBeenCalled()
+    expect((onChange.mock.calls[0][0] as BoardAnno[]).map((a) => a.kind)).toEqual(['area'])
+  })
+
   it('«Weiterzeichnen» hands the drawing back under its re-armed tool; «Verwerfen» drops it', async () => {
     const { container, onChange } = renderPlan([])
     drawAreaDraft(container)

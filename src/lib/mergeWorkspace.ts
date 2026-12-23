@@ -41,12 +41,11 @@ import { shareBuildings } from './sheetHome'
 import { mergeIncidentPlanBindings, type IncidentPlanBinding } from './incidentPlanBindings'
 import { landedClaims, resolveTruppNumbers, unwindUnlanded, type NumberScope } from './truppNumbers'
 import type { TruppTrail } from './truppTrails'
-import type { BoardAnno, BoardDoc, BuildingDoc, Drawing, Entity, Reading, Trupp } from '../types'
+import type { BoardAnno, BoardDoc, Drawing, Entity, Reading, Trupp } from '../types'
 import type { InitialState, ReportMeta, Saved } from './workspace'
 import { reportKey } from './reportUndo'
 import { jsonEqual } from './jsonEqual'
 import { unionCrewFiled } from './crewFiling'
-import { GEBAEUDE_PLAN_ID } from './whiteboard'
 
 type Id = string
 /** One id-keyed row as the merge walks it: an id plus whatever fields the blob holds. Indexable,
@@ -1165,22 +1164,6 @@ function withMergedSymbolReadings(won: TacticalObject, base: TacticalObject, min
 }
 
 /**
- * The Gebäude goes with the marks on it (23.12.2026). A device swaps an UNTOUCHED pack stack for the
- * shown building's by itself (lib/useGeorefFits), and another may draw the first mark on the old one
- * before it hears of that: whole-field, the new stack won, and the mark stood in the wrong house.
- * So the stack the only marks were drawn on stays. One picked by hand (an outline, no pack) still
- * wins, and so does the swap when both sides drew: then there is no stack that is right for both.
- */
-function stackWithItsMarks(merged: unknown, [base, mine, theirs]: { building: unknown; objects: TacticalObject[] }[]): unknown {
-  const drawnOn = (side: { objects: TacticalObject[] }) => side.objects.some((o) => o.sheet?.planId === GEBAEUDE_PLAN_ID)
-  const [m, t] = [drawnOn(mine), drawnOn(theirs)]
-  if (drawnOn(base) || m === t) return merged
-  const kept = (m ? mine : theirs).building as BuildingDoc | null | undefined
-  const now = merged as BuildingDoc | null | undefined
-  return kept?.pack?.bindingId && (!now || now.pack) && now?.pack?.bindingId !== kept.pack.bindingId ? kept : merged
-}
-
-/**
  * Three-way merge of whole workspace blobs, built for TASK-SCOPED multi-editor use: two operators
  * working DIFFERENT domains of one incident (e.g. Atemschutz on one device, Lage/Plan/report on
  * another) must both keep their work. Every operational domain is merged so a save in one domain
@@ -1245,9 +1228,6 @@ export function mergeWorkspace(
   for (const [k, policy] of Object.entries(MERGE_POLICY) as [keyof Saved, FieldPolicy][]) {
     if (policy !== 'local') out[k] = policy(base[k], mine[k], theirs[k], cx)
   }
-  out.building = stackWithItsMarks(out.building, [
-    { building: base.building, objects: objectsBase }, { building: mine.building, objects: objectsMine }, { building: theirs.building, objects: objectsTheirs },
-  ])
   // ⚠️ Two devices that minted the same «Trupp N» at the same moment (25.09.2026): the merge kept
   // both records, as it must, and now settles the NUMBER — one keeps it, the others take the next
   // ones (lib/truppNumbers). A chip that lost is relabelled in the objects, so the three legacy

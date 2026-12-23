@@ -880,6 +880,9 @@ export interface BuildingDoc {
      *  the whole page (one floor per page) */
     frame?: [number, number, number, number]
   }
+  /** a footprint picked by hand: the Einsatzobjekt at the address then, so a later address does not
+   *  give this stack its name (lib/useGeorefFits · otherName). A pack names its own (`bindingId`). */
+  objectId?: string
   rings?: [number, number][][]
   /** the footprint(s) in ISOTROPIC 0..1 board space (true proportions) — the source the
    *  Gebäudeview rotates. Present on buildings picked since auto-orientation shipped;

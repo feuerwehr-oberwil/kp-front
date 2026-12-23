@@ -73,25 +73,36 @@ export function storeObjects(next: TacticalObject[], before: TacticalObject[], s
 export const sheetWith = (board: BoardDoc, slot: string, annoId: string): string | undefined =>
   [slot, ...Object.keys(board).filter((id) => id !== slot && sheetSlot(id) === slot)].find((id) => board[id]?.some((a) => a.id === annoId))
 
-/** A module sheet as a surface has it open: whose it was, and what stood on it, in that render. */
-export interface OpenSheet { planId: string; shown: ShownBuilding; annos: BoardAnno[] }
+/** A sheet as a surface has it open: whose it was, and what stood on it, in that render. */
+export interface OpenSheet {
+  planId: string
+  shown: ShownBuilding
+  annos: BoardAnno[]
+  /** the Gebäude shows another stack by now (lib/useShownStack) */
+  replaced?: boolean
+}
+
+/** The building an open sheet belongs to: the one its id names, else the one shown then. */
+const homeOf = ({ planId, shown }: OpenSheet): ShownBuilding => (isModuleSheet(planId) ? BUILDING_SHEET.exec(planId)?.[1] ?? shown : undefined)
 
 /** What stands on that sheet NOW – also when another building came up in the meantime. */
-export const annosOn = (board: BoardDoc, { planId, shown: home }: OpenSheet, shown: ShownBuilding): BoardAnno[] =>
-  board[home && isModuleSheet(planId) ? sheetIdOf(home, sheetSlot(planId), shown) : planId] ?? []
+export function annosOn(board: BoardDoc, sheet: OpenSheet, shown: ShownBuilding): BoardAnno[] {
+  const home = homeOf(sheet)
+  return board[home ? sheetIdOf(home, sheetSlot(sheet.planId), shown) : sheet.planId] ?? []
+}
 
 /**
  * A surface's write of its open sheet (`next` = the whole list). ⚠️ It can arrive after another
  * building came up: the Plan settles a half-drawn line on the sheet it was drawn on, one commit
- * after the switch. Then the slot is another drawing with its own marks, so only what the write
- * CHANGED is carried over, onto the sheet it was made for.
+ * after the switch, or after its question was answered. Then the slot is another drawing with its
+ * own marks, so only what the write CHANGED is carried over, onto the sheet it was made for.
  */
 export function writeOpenSheet(board: BoardDoc, sheet: OpenSheet, next: BoardAnno[], shown: ShownBuilding): BoardDoc {
-  const { planId, shown: home } = sheet
-  if (!home || home === shown || !isModuleSheet(planId) || isOtherBuildingSheet(planId)) return { ...board, [planId]: next }
-  const key = objectPlanGeorefKey(home, planId)
+  const { planId } = sheet, slot = sheetSlot(planId), home = homeOf(sheet)
+  const key = !home ? planId : home === shown ? slot : objectPlanGeorefKey(home, slot)
+  if (key === planId && !sheet.replaced && (!home || shown !== undefined)) return { ...board, [planId]: next }
   // …where nothing is told apart (the building is not known yet) its marks still read as the slot's
-  const at = (id: string) => (shown === undefined && board[planId]?.some((a) => a.id === id) ? planId : key)
+  const at = (id: string) => (home && shown === undefined && board[slot]?.some((a) => a.id === id) ? slot : key)
   const was = new Map(sheet.annos.map((a) => [a.id, a])), kept = new Set(next.map((a) => a.id))
   const changed = new Map(next.flatMap((a) => (was.get(a.id) === a ? [] : [[a.id, a] as const])))
   const out = { ...board }

@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { stackPackBinding } from './buildingPackBinding'
 import { chipSheet, markerSite } from './placedTrupps'
 import { fitSimilarity } from './georef'
 import type { IncidentPlanBinding } from './incidentPlanBindings'
 import { mergeWorkspace } from './mergeWorkspace'
-import { nameBuildings, objectPlanGeorefKey, seatBoard, type ShownBuilding } from './sheetHome'
+import { nameBuildings, seatBoard, writeOpenSheet, type ShownBuilding } from './sheetHome'
 import type { PlanFit, TacticalObject } from './tacticalObjects'
 import { planGhostTrails, reconcileGhostTrails, trailSources } from './truppTrails'
 import { useGeorefFits } from './useGeorefFits'
@@ -112,6 +111,33 @@ describe('a write that ends after another building came up (a half-drawn line se
   })
 })
 
+describe('the castle’s sheet, opened from the Verlauf while the school is shown', () => {
+  it('reads and writes itself – also after the castle came back', () => {
+    const d = device()
+    d.show('castle')
+    d.draw('n1')
+    d.show('school')
+    const sheet = { planId: onCastle, shown: 'school', annos: d.store().board[onCastle] }
+    const draw = (id: string) => act(() => d.store().writeSheet(sheet, [...d.store().sheetNow(sheet), note(id)]))
+    expect(ids(d.store().sheetNow(sheet))).toEqual(['n1'])
+    draw('n2')
+    expect(ids(d.store().sheetNow(sheet))).toEqual(['n1', 'n2'])
+    d.show('castle')
+    draw('n3')
+    expect(ids(d.store().board.modul1)).toEqual(['n1', 'n2', 'n3'])
+    d.show(undefined)
+    draw('n4')
+    expect(d.store().storedObjects.map((o) => [o.id, o.sheet?.planId, o.sheet?.objectId])).toEqual(['n1', 'n2', 'n3', 'n4'].map((id) => [id, 'modul1', 'castle']))
+  })
+
+  it('a Gebäude that shows another stack by now takes only what was drawn, not the old stack’s view', () => {
+    const lent = note('lent'), line = note('line', { kind: 'draw' })
+    const write = (replaced: boolean) => writeOpenSheet({ gebaeude: [note('school')] }, { planId: 'gebaeude', shown: 'castle', annos: [lent], replaced }, [lent, line], 'school').gebaeude
+    expect(ids(write(true))).toEqual(['school', 'line'])
+    expect(ids(write(false))).toEqual(['lent', 'line'])
+  })
+})
+
 describe('what is saved and merged', () => {
   const at = (id: string, objectId?: string, over: Partial<BoardAnno> = {}): TacticalObject => ({ id, sheet: { planId: 'modul1', ...(objectId ? { objectId } : {}), anno: note(id, over) } })
   const bound = (objectId: string) => ({ id: `object:${objectId}:plan:modul1`, objectId, planId: 'modul1' }) as IncidentPlanBinding
@@ -129,20 +155,6 @@ describe('what is saved and merged', () => {
     expect(merged([at('n1')], [at('n1', 'castle')], [at('n1', undefined, { x: 0.2 })])).toEqual([at('n1', 'castle', { x: 0.2 })])
     mergeWorkspace({ objects: [at('n1')] }, { objects: [at('n1', 'castle')] }, { objects: [at('n1', undefined, { x: 0.2 })] }, undefined, undefined, { onFormConflict: report })
     expect(report).not.toHaveBeenCalled()
-  })
-
-  it('the Gebäude goes with its first mark: a stack another device swapped in the meantime does not get it', () => {
-    const stack = (objectId: string) => ({ ring: [], ringAspect: 1, floors: [0], pack: { aspect: 1, bindingId: objectPlanGeorefKey(objectId, 'modul6') } }) as BuildingDoc
-    const door: TacticalObject = { id: 'g1', sheet: { planId: 'gebaeude', anno: note('g1') } }
-    const side = (building: BuildingDoc | null, objects: TacticalObject[] = []) => ({ building, objects })
-    const kept = (base: object, mine: object, theirs: object) => (mergeWorkspace({ ...base }, { ...mine }, { ...theirs }).building as BuildingDoc | null)?.pack?.bindingId
-    const castle = side(stack('castle')), marked = side(stack('castle'), [door]), school = side(stack('school'))
-    expect(kept(castle, marked, school)).toBe('object:castle:plan:modul6')
-    expect(kept(castle, school, marked)).toBe('object:castle:plan:modul6')
-    expect(kept(castle, side(null), marked)).toBe('object:castle:plan:modul6')
-    // nobody drew on it, or it was replaced under its marks (by hand): the swap stands
-    expect(kept(castle, castle, school)).toBe('object:school:plan:modul6')
-    expect(kept(marked, marked, side(stack('school'), [door]))).toBe('object:school:plan:modul6')
   })
 
   it('a Wiedergabe files the recorded marks under their building too', () => {
@@ -169,58 +181,38 @@ describe('a Trupp and its Spur on the other building’s sheet', () => {
   })
 })
 
-describe('an untouched Gebäude follows the shown building', () => {
+describe('whose sheet is open', () => {
   const pack: BuildingDoc = { ring: [], ringAspect: 1, floors: [0], pack: { aspect: 1, bindingId: 'object:castle:plan:modul6' } }
   const castlePack = { id: 'object:castle:plan:modul6', objectId: 'castle', planId: 'modul6', datasetId: 'c6', planVersion: 1, page: 0, title: 'Schloss – Pläne', source: 'none', georef: { pairs: [] }, floors: [{ page: 0, index: 0, name: 'EG' }] } as IncidentPlanBinding
-  const show = (building: BuildingDoc, objects: TacticalObject[], shown: ShownBuilding[], canWriteBlob = true, planBindings = [castlePack], activePlanId = 'gebaeude') => {
-    const setBuilding = vi.fn(), planFitsRef = { current: new Map<string, PlanFit>() }
-    const args = (s: ShownBuilding): Parameters<typeof useGeorefFits>[0] => ({
-      planDocs: [otherBuildingDoc(onCastle, planBindings, 'inc')], planScale: {}, building: { ...building }, setBuilding, planBindings, activeObjectId: s, shownBuilding: s, board: {}, objects,
+  const show = (building: BuildingDoc, shownBuilding: ShownBuilding, planBindings = [castlePack], activePlanId = 'gebaeude') => {
+    const planFitsRef = { current: new Map<string, PlanFit>() }
+    const h = renderHook((p) => useGeorefFits(p), { initialProps: {
+      planDocs: [otherBuildingDoc(onCastle, planBindings, 'inc')], planScale: {}, building, seedStack: vi.fn(), planBindings, activeObjectId: shownBuilding, shownBuilding, board: {}, objects: [],
       rebake: () => 0, planFitsRef, fitsVersion: 0, setFitsVersion: vi.fn(), stepLabelRef: { current: null },
-      histSide: { current: { log: vi.fn() } }, readOnly: true, canWriteBlob, tacticalLocked: true, replayActive: false, twinLayers: {}, twinLayerOpacity: {},
+      histSide: { current: { log: vi.fn() } }, readOnly: true, canSeed: false, tacticalLocked: true, replayActive: false, twinLayers: {}, twinLayerOpacity: {},
       activePlanId, liveVehicles: [], livePeople: { people: [] }, isVisible: () => true, mapEntities: [],
-    })
-    const h = renderHook((p) => useGeorefFits(p), { initialProps: args(undefined) })
-    for (const s of shown) h.rerender(args(s))
-    return { times: setBuilding.mock.calls.filter(([b]) => b === null).length, name: h.result.current.otherName, fits: [...planFitsRef.current.keys()] }
+    } satisfies Parameters<typeof useGeorefFits>[0] })
+    return { name: h.result.current.otherName, fits: [...planFitsRef.current.keys()] }
   }
 
-  it('goes with its building, once per building shown', () => {
-    expect(show(pack, [], ['castle']).times).toBe(0)
-    expect(show(pack, [], ['castle', 'school']).times).toBe(1)
-    expect(show(pack, [], ['castle', null]).times).toBe(1)
-    // another device put the castle's back (it still shows the castle): no swapping for ever
-    expect(show(pack, [], ['school', 'school']).times).toBe(1)
-  })
-
-  it('one that came up from a Modul 1 in an older Einsatz goes, too', () => {
-    const slot = (planId: string) => ({ ...castlePack, id: `object:castle:plan:${planId}`, planId })
-    const from = (planId: string) => ({ ...pack, pack: { aspect: 1, bindingId: `object:castle:plan:${planId}` } })
-    expect(show(from('modul1'), [], ['castle'], true, [slot('modul1'), castlePack]).times).toBe(1)
-    expect(stackPackBinding(null, [slot('modul1'), castlePack], 'castle')?.planId).toBe('modul6')
-    expect(stackPackBinding(null, [slot('modul1')], 'castle')).toBeNull()
-  })
-
-  it('one that stays says whose storeys these are, not the name of the building at the new address', () => {
-    const marked: TacticalObject[] = [{ id: 'g1', sheet: { planId: 'gebaeude', anno: note('g1') } }]
-    expect(show(pack, marked, ['castle', 'school']).name).toBe('Schloss – Pläne · anderes Gebäude')
-    expect(show(pack, marked, ['castle']).name).toBeNull()
-    expect(show(pack, marked, [undefined]).name).toBeNull()
+  it('a Gebäude that stays says whose storeys these are, not the name of the building at the new address', () => {
+    expect(show(pack, 'school').name).toBe('Schloss – Pläne · anderes Gebäude')
+    expect(show(pack, 'castle').name).toBeNull()
+    expect(show(pack, undefined).name).toBeNull()
+    // …one picked by hand has no plan to name it by; one from before that was saved says nothing
+    const outline: BuildingDoc = { ring: [[0, 0]], ringAspect: 1, floors: [0] }
+    expect(show({ ...outline, objectId: 'castle' }, 'school').name).toBe('Gebäude · anderes Gebäude')
+    expect(show({ ...outline, objectId: 'castle' }, 'castle').name).toBeNull()
+    expect(show(outline, 'school').name).toBeNull()
     // …and so does the castle's Modul 1, opened from a list; the school's own sheet does not
     const sheets = [castlePack, { ...castlePack, id: onCastle, planId: 'modul1', title: 'Schloss – Übersicht' }]
-    expect(show(pack, marked, ['school'], true, sheets, onCastle).name).toBe('Schloss – Übersicht · anderes Gebäude')
-    expect(show(pack, marked, ['school'], true, sheets, 'modul1').name).toBeNull()
+    expect(show(pack, 'school', sheets, onCastle).name).toBe('Schloss – Übersicht · anderes Gebäude')
+    expect(show(pack, 'school', sheets, 'modul1').name).toBeNull()
   })
 
   it('another building’s sheet places its marks on the Karte only with the shape its binding froze', () => {
     const sheet = { ...castlePack, id: onCastle, planId: 'modul1' }
-    expect(show(pack, [], ['school'], true, [castlePack, { ...sheet, aspect: 1.4 }]).fits).toContain(onCastle)
-    expect(show(pack, [], ['school'], true, [castlePack, sheet]).fits).not.toContain(onCastle)
-  })
-
-  it('stays with a mark on it, when it was picked by hand, and for a device that may not write', () => {
-    expect(show(pack, [{ id: 'g1', sheet: { planId: 'gebaeude', anno: note('g1') } }], ['school']).times).toBe(0)
-    expect(show({ ring: [[0, 0]], ringAspect: 1, floors: [0] }, [], ['school']).times).toBe(0)
-    expect(show(pack, [], ['school'], false).times).toBe(0)
+    expect(show(pack, 'school', [castlePack, { ...sheet, aspect: 1.4 }]).fits).toContain(onCastle)
+    expect(show(pack, 'school', [castlePack, sheet]).fits).not.toContain(onCastle)
   })
 })

@@ -17,7 +17,7 @@ import type { TruppColorActions } from './colors'
 // deployment's time (lib/serverClock), like the clock family's stamps.
 
 type PlacementDeps = Pick<TruppActionDeps, 'trupps' | 'drawings' | 'objects' | 'board' | 'setBoard' | 'setDocRaw'
-  | 'building' | 'log' | 'logPlan' | 'emit' | 'setMode' | 'setActivePlanId' | 'setPanel' | 'setPlanFocus' | 'mapCenter' | 'focusMapEntity' | 'liveTrupps'>
+  | 'building' | 'keepStack' | 'log' | 'logPlan' | 'emit' | 'setMode' | 'setActivePlanId' | 'setPanel' | 'setPlanFocus' | 'mapCenter' | 'focusMapEntity' | 'liveTrupps'>
   & Pick<TruppActionCore, 'updateTrupp'>
   & Pick<TruppColorActions, 'teamColor'>
   & {
@@ -30,7 +30,7 @@ type PlacementDeps = Pick<TruppActionDeps, 'trupps' | 'drawings' | 'objects' | '
   }
 
 export function truppPlacementActions(deps: PlacementDeps) {
-  const { trupps, drawings, objects, board, setBoard, setDocRaw, building, log, logPlan, emit, setMode, setActivePlanId, setPanel, setPlanFocus, mapCenter, focusMapEntity, updateTrupp, teamColor, setTruppStatus, linkTruppLine, unlinkTruppLine, liveTrupps } = deps
+  const { trupps, drawings, objects, board, setBoard, setDocRaw, building, log, logPlan, emit, setMode, setActivePlanId, setPanel, setPlanFocus, mapCenter, focusMapEntity, keepStack, updateTrupp, teamColor, setTruppStatus, linkTruppLine, unlinkTruppLine, liveTrupps } = deps
 
   /** The hose whose start or end is docked onto this marker, on either surface — what a marker
    *  that is only NOW being bound to a Trupp may already be carrying (see adoptTruppMarker). */
@@ -88,6 +88,7 @@ export function truppPlacementActions(deps: PlacementDeps) {
     const spot = at ?? { x: 0.5, y: 0.5, floor: 0 }
     const chip: BoardAnno = { id: annoId, kind: 'resource', ...spot, text: truppLabel(tr.name), t: formatTime(new Date(serverNowIso())), color: teamColor(id), trail: revive?.trail ?? [], truppId: id }
     dropPlacements(tr)
+    if (planId === gebaeudeDoc.id) keepStack?.()
     setBoard((b) => ({ ...b, [planId]: [...(b[planId] ?? []), chip] }))
     updateTrupp(id, { annoId, planId, entityId: undefined })
     if (!at) {
