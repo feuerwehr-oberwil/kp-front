@@ -736,7 +736,7 @@ function IncidentWorkspaceView({
   // reset all route through it) and their corrections join the shared undo timeline.
   useIncidentPlanBindings(incidentMeta.id, planBindings, setPlanBindings, readOnly, undoHist)
   // the Gebäude every surface shows; `storedBuilding` is only what is saved and merged
-  const { building, follows: stackFollows, seedStack, keepStack, stackOpen } = useShownStack(storedBuilding, setBuilding, { objects, planBindings, shownBuilding })
+  const { building, follows: stackFollows, seedStack, keepStack, stackOpen } = useShownStack(storedBuilding, setBuilding, { objects, trails, planBindings, shownBuilding })
   /** The synced slices AS THIS RENDER HOLDS THEM — what a merge is diffed against to learn which
    *  records it changed (applyWorkspace · workspaceChanges). The objects are read live instead. */
   const liveWs = useRef<Partial<Record<keyof Saved, unknown>>>({})

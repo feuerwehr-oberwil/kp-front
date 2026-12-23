@@ -36,7 +36,7 @@ the slot shows another building's PDF, so a mark needs more than the slot (`lib/
 - `Trupp.planId`, the Verlauf and a ↶ use the slot. A module's plan step cannot be undone while
   another building is shown: its marks would land on the wrong sheet.
 - A mark from before 23.12.2026 has no building. It gets one on load if the Einsatz opened that slot
-  for one building only (`nameBuildings`). With two it stays on the slot, as before.
+  for one building only (`nameBuildings`). With two it stays on the slot, as before, until it is edited.
 - An older build drops `objectId` when it saves; the merge restores it (`shareBuildings`).
 
 ## Prepared Gebäude floors
@@ -47,7 +47,7 @@ the slot shows another building's PDF, so a mark needs more than the slot (`lib/
   An untouched pack stack FOLLOWS the shown building (`useShownStack`, 23.12.2026). ⚠️ This is
   computed on each device and **not saved**; the first mark saves the stack it was drawn on
   (`keepStack`, `BuildingDoc.objectId`), and from then on it stays, also after its last mark is
-  removed: a ↶ and a Trupp's Spur still belong to it. An Einsatz has ONE Gebäude: an open drawing
+  removed: a ↶ and a Trupp's Spur still belong to it (an older Einsatz has the marks or the Spur, but not the name). An Einsatz has ONE Gebäude: an open drawing
   whose Gebäude another device replaced meanwhile is dropped with a toast. A saved swap met the
   first mark or the open line of another device, and the drawing ended in the wrong house.
   `building` in the workspace is the shown one, `storedBuilding`

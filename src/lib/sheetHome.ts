@@ -52,19 +52,21 @@ export function seatObjects(objects: TacticalObject[], shown: ShownBuilding): Ta
 }
 
 /** …and back: the seated list a write produced, as it is stored. What the write put on a module
- *  sheet is the shown building's; an old mark that names none stays as it is until it is edited.
- *  While the building is not known, a mark keeps the one it had – a fold writes the sheet anew. */
+ *  sheet is the shown building's; an old mark that names none stays as it is until it is edited –
+ *  a bake moves only its place on the Karte and hands its sheet back as it was. While the building
+ *  is not known, a mark keeps the one it had – a fold writes the sheet anew. */
 export function storeObjects(next: TacticalObject[], before: TacticalObject[], shown: ShownBuilding): TacticalObject[] {
   const held = new Set(before)
-  const had = shown === undefined ? new Map(before.map((o) => [o.id, o.sheet])) : null
+  const had = new Map(before.map((o) => [o.id, o.sheet]))
   return next.map((o) => {
     const stored = storedOf.get(o)
     if (stored) return stored
     if (!o.sheet || held.has(o)) return o
     const key = BUILDING_SHEET.exec(o.sheet.planId)
     if (key) return { ...o, sheet: { ...o.sheet, planId: key[2], objectId: key[1] } }
-    const was = had?.get(o.id)
-    const home = had ? was?.planId === o.sheet.planId && was.objectId : shown
+    const was = had.get(o.id)
+    if (was === o.sheet) return o
+    const home = shown === undefined ? was?.planId === o.sheet.planId && was.objectId : shown
     return home && !o.sheet.objectId && isModuleSheet(o.sheet.planId) ? { ...o, sheet: { ...o.sheet, objectId: home } } : o
   })
 }

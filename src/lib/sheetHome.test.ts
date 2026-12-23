@@ -149,6 +149,15 @@ describe('what is saved and merged', () => {
     expect(deriveInitial(ws, 'i1', {}).objects[0].sheet?.objectId).toBe('castle') // …and a named one is kept
   })
 
+  it('…also when the shown building’s fit places it on the Karte; an edit names that building', () => {
+    const d = device([at('n1')])
+    d.show('castle')
+    expect(d.store().storedObjects[0].entity?.coord[0]).toBeCloseTo(7.5005)
+    expect(d.store().storedObjects[0].sheet?.objectId).toBeUndefined()
+    act(() => d.store().setBoard((b) => ({ ...b, modul1: [{ ...b.modul1![0], text: 'Rauch' }] })))
+    expect(d.store().storedObjects[0].sheet?.objectId).toBe('castle')
+  })
+
   it('a merge does not read the name alone as an edit, and keeps it when an older build dropped it', () => {
     const merged = (base: TacticalObject[], mine: TacticalObject[], theirs: TacticalObject[]) => mergeWorkspace({ objects: base }, { objects: mine }, { objects: theirs }).objects
     const report = vi.fn()

@@ -6,6 +6,7 @@ import { stackPackBinding } from './buildingPackBinding'
 import type { IncidentPlanBinding } from './incidentPlanBindings'
 import type { ShownBuilding } from './sheetHome'
 import type { TacticalObject } from './tacticalObjects'
+import type { TruppTrail } from './truppTrails'
 import { useShownStack } from './useShownStack'
 import type { BuildingDoc } from '../types'
 
@@ -15,13 +16,13 @@ const mark: TacticalObject = { id: 'g1', sheet: { planId: 'gebaeude', anno: { id
 
 /** a device: what is saved, and what it shows */
 const device = (init: BuildingDoc | null, bindings = [binding('castle'), binding('school')]) => {
-  const h = renderHook(({ shownBuilding, objects }: { shownBuilding: ShownBuilding; objects: TacticalObject[] }) => {
+  const h = renderHook(({ shownBuilding, objects, trails }: { shownBuilding: ShownBuilding; objects: TacticalObject[]; trails: TruppTrail[] }) => {
     const [stored, setStored] = useState(init)
-    return { stored, setStored, ...useShownStack(stored, setStored, { objects, planBindings: bindings, shownBuilding }) }
-  }, { initialProps: { shownBuilding: undefined as ShownBuilding, objects: [] as TacticalObject[] } })
+    return { stored, setStored, ...useShownStack(stored, setStored, { objects, trails, planBindings: bindings, shownBuilding }) }
+  }, { initialProps: { shownBuilding: undefined as ShownBuilding, objects: [] as TacticalObject[], trails: [] as TruppTrail[] } })
   return {
     now: () => h.result.current,
-    show: (shownBuilding: ShownBuilding, objects: TacticalObject[] = []) => h.rerender({ shownBuilding, objects }),
+    show: (shownBuilding: ShownBuilding, objects: TacticalObject[] = [], trails: TruppTrail[] = []) => h.rerender({ shownBuilding, objects, trails }),
     /** what useGeorefFits does where nothing is shown yet */
     seed: (next: BuildingDoc) => act(() => h.result.current.seedStack(next)),
   }
@@ -86,6 +87,26 @@ describe('the Gebäude after a corrected address', () => {
     act(() => drawing.keepStack())
     expect(d.now().stored?.objectId).toBe('school')
     expect(d.now().stackOpen()).toBe(true)
+  })
+
+  it('…nor once another device picked another footprint by hand; the same one with a storey more still does', () => {
+    const outline = (x: number, floors = [0]): BuildingDoc => ({ src: [[[x, 0], [x, 1], [0, 1]]], ring: [], ringAspect: 1, floors })
+    const d = device(outline(1))
+    const drawing = d.now()
+    act(() => d.now().setStored(outline(1, [0, 1])))
+    expect(drawing.stackOpen()).toBe(true)
+    act(() => d.now().setStored(outline(0.5)))
+    expect(drawing.stackOpen()).toBe(false)
+  })
+
+  it('an older build’s marks and Spuren keep it, and removing such a mark here says whose it is', () => {
+    const d = device(stack('castle'))
+    d.show('school', [], [{ id: 'ght-t1', planId: 'gebaeude' } as TruppTrail])
+    expect(d.now().building).toEqual(stack('castle'))
+    d.show('school', [mark])
+    act(() => d.now().keepStack())
+    d.show('school')
+    expect(d.now().building).toEqual({ ...stack('castle'), objectId: 'castle' })
   })
 
   it('stays with a mark on it, when it was picked by hand, and while the building is not known', () => {
