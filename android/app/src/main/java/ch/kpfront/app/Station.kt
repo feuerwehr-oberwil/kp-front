@@ -13,6 +13,7 @@ package ch.kpfront.app
 import android.content.Context
 import android.content.res.AssetManager
 import android.net.Uri
+import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
 import android.webkit.WebResourceRequest
@@ -150,7 +151,7 @@ class Station : Plugin() {
             ?: return call.resolve(JSObject().put("ok", false).put("reason", "address"))
         // not on the thread all plugins share: an answer can take a minute
         background.execute {
-            val name = try { stationName(url) } catch (e: Exception) {
+            val name = try { whileItWakes { stationName(url) } } catch (e: Exception) {
                 val reason = if (e is JSONException || e is NotKpFront) "other" else "unreachable"
                 return@execute call.resolve(JSObject().put("ok", false).put("reason", reason))
             }
@@ -185,18 +186,34 @@ class Station : Plugin() {
         val connection = URL("$url/api/config").openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000
-            // the public demo sleeps when nobody uses it and needs up to half a minute to wake
             connection.readTimeout = 45_000
             connection.instanceFollowRedirects = false
             connection.useCaches = false
             connection.setRequestProperty("Accept", "application/json")
-            if (connection.responseCode != 200) throw NotKpFront()
+            when (connection.responseCode) {
+                200 -> Unit
+                502, 503, 504 -> throw Asleep()
+                else -> throw NotKpFront()
+            }
             val body = connection.inputStream.use { it.readUpTo(4_000_000) }
             return JSONObject(String(body, Charsets.UTF_8)).getJSONObject("identity").optString("appName").ifBlank { null }
         } finally { connection.disconnect() }
     }
 
     private fun restart() = activity.runOnUiThread { activity.window.decorView.post { activity.recreate() } }
+}
+
+/** The gateway answers, the station behind it does not. */
+internal class Asleep : IOException()
+
+/** Asks again every 3 s for 45 s: the public demo sleeps when nobody uses it, and its gateway answers
+ *  with an error until it runs. */
+internal fun <T> whileItWakes(clock: () -> Long = SystemClock::elapsedRealtime, pause: (Long) -> Unit = Thread::sleep, ask: () -> T): T {
+    val until = clock() + 45_000
+    while (true) {
+        try { return ask() } catch (e: Asleep) { if (clock() >= until) throw e }
+        pause(3_000)
+    }
 }
 
 /**
