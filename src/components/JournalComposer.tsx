@@ -274,6 +274,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // opens on; null = closed. Anchored to the «Pendenz» button, which `dueWrapRef` holds.
   const [exact, setExact] = useState<{ day: string; hhmm: string; anchor: DOMRect } | null>(null)
   const dueWrapRef = useRef<HTMLSpanElement>(null)
+  const dueBtnRef = useRef<HTMLButtonElement>(null)
   /** the imported memo's «Startzeit» row – what a blocked «Erfassen» points at */
   const importStartRef = useRef<HTMLDivElement>(null)
   // ── whether it stays open: aus → offen → dringend (the «Pendenz» button, B2·40) ──────────
@@ -580,7 +581,12 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
 
   const toggleRecord = async () => {
     if (recording) { void mic.stop(); return }
-    const take = await mic.start()
+    // a finished recording is replaced only on an answer – one the sheet before this one closed
+    // over and that is still on its way (RunningTake) counts. An attached memo goes unasked: its
+    // file is still on the device
+    const replaces = clip != null || readDraft<RunningTake | null>(takeKey, null) != null
+    const wanted = !replaces || await askReplace()
+    const take = wanted && alive.current ? await mic.start() : null
     if (take) {
       // what the entry already carries – a recording, an attached memo – stays until this one lands
       // (landClip): a refused microphone or a dropped take replaces nothing
@@ -607,6 +613,9 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     title: what === 'audio' ? C.discardAudioAsk : C.discardPhotoAsk,
     message: what === 'audio' ? C.discardAudioMsg : C.discardPhotoMsg,
     confirmLabel: C.discardYes, danger: true, bin: true,
+  })
+  const askReplace = () => confirmDialog({
+    title: C.replaceAudioAsk, message: C.replaceAudioMsg, confirmLabel: C.replaceAudioYes, danger: true,
   })
   /** Drops `asked` alone, or without it the clip there is NOW: a memo replaces a recording that
    *  landed while the question stood too. */
@@ -1110,7 +1119,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                   field it belongs to under the keyboard. The minutes read as a scale, short to
                   long, whichever way the popup opens. */}
               <div className="useg jc-track jc-when">
-                <PendenzMenu phone={phone} textRef={textRef} wrapRef={dueWrapRef} dueSel={dueSel} noteId={noteOn?.id ?? null}
+                <PendenzMenu phone={phone} textRef={textRef} wrapRef={dueWrapRef} buttonRef={dueBtnRef} dueSel={dueSel} noteId={noteOn?.id ?? null}
                   openState={openState} openPendenzen={openPendenzen} canLink={canLink}
                   dueTime={dueAt ? formatTime(new Date(dueAt)) : null} name={pendenzName} on={pendenzActs} />
               </div>
@@ -1271,7 +1280,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
               ? { text: C.duePast, blocks: true }
               : { text: `${dayLabel(sel.day)} · ${sel.hhmm}` }
           }}
-          onClose={() => setExact(null)}
+          onClose={() => setExact(null)} returnFocus={dueBtnRef}
           onCommit={(v: WheelValue) => {
             setExact(null)
             setDue({ kind: 'at', day: `${v.y}-${pad2(v.mo)}-${pad2(v.d)}`, hhmm: `${pad2(v.h)}:${pad2(v.mi)}` })
@@ -1311,11 +1320,12 @@ const keepCaret = (phone: boolean, textRef: RefObject<HTMLTextAreaElement | null
  *  layers re-rendered on every keystroke of the sentence (KP phone, 29.11.2026: 28 components a
  *  key for both menus). `dueTime` and `name` are strings, so a ticking «+10 min» moves them only
  *  when the minute shown changes. */
-const PendenzMenu = memo(function PendenzMenu({ phone, textRef, wrapRef, dueSel, noteId, openState, openPendenzen, canLink, dueTime, name, on }: {
+const PendenzMenu = memo(function PendenzMenu({ phone, textRef, wrapRef, buttonRef, dueSel, noteId, openState, openPendenzen, canLink, dueTime, name, on }: {
   phone: boolean
   textRef: RefObject<HTMLTextAreaElement | null>
   /** the button's wrapper – what the «Uhrzeit …» wheels anchor to */
   wrapRef: RefObject<HTMLSpanElement | null>
+  buttonRef: RefObject<HTMLButtonElement | null>
   dueSel: DueSel
   /** the Pendenz this sheet writes a Meldung on, if it does */
   noteId: string | null
@@ -1366,6 +1376,7 @@ const PendenzMenu = memo(function PendenzMenu({ phone, textRef, wrapRef, dueSel,
         // handler opened it again on the same tap.
         trigger={(
           <button
+            ref={buttonRef}
             type="button"
             onMouseDown={keepCaret(phone, textRef)}
             className="useg-btn jc-open"
