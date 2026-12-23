@@ -67,16 +67,15 @@ function start(): Plugin {
 
 /** The backend's policy (backend/app/csp.py) as a meta tag; `frame-ancestors` has no effect there.
  *  The station's API shares the page's address, so «self» would let its answers run as scripts beside
- *  the phone's parts: only the app's own folder may. On Android Station.kt puts the address in. The
- *  dev server keeps «self», its scripts lie elsewhere. */
+ *  the phone's parts. On Android only the app's own folder may (Station.kt puts the address in); on iOS
+ *  the proxy hands every answer over as inert text (KpProxy.swift). */
 function policy(platform: 'ios' | 'android'): Plugin {
-  const app = platform === 'ios' ? 'capacitor://localhost' : 'https://station.invalid'
+  const station = 'https://station.invalid'
+  const [scripts, workers] = platform === 'ios' ? ["'self'", "'self'"] : [`${station}/assets/`, `${station}/assets/ ${station}/sw.js`]
   return {
     name: 'kp-app-csp',
     enforce: 'post',
-    transformIndexHtml: { order: 'post', handler: (html, { server }) => {
-      const scripts = server ? "'self'" : `${app}/assets/`
-      const workers = platform === 'ios' ? scripts : `${scripts} ${app}/sw.js`
+    transformIndexHtml: { order: 'post', handler: (html) => {
       const inline = [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)]
         .map(([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`)
       const policy = `script-src ${scripts} 'wasm-unsafe-eval' ${inline.join(' ')}; worker-src ${workers} blob:; frame-src 'none'; object-src 'none'; base-uri 'self'`
