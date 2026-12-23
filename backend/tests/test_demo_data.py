@@ -41,8 +41,12 @@ def test_demo_object_manifest_and_pdfs_are_valid() -> None:
             # Every demo sheet has to SAY on its face that it is demo material — a plan that
             # looks like a real Einsatzplan and is not marked as one gets screenshotted, or
             # forked into a station's own data. Both remaining sheets are hand-drawn and say it
-            # through Musterdorf and their own content («Hinter den 7 Bergen», Sofortmassnahme
-            # «Prinzessin befreien»); the «synthetisch» stamp is what a generated sheet uses.
+            # through Musterdorf and their own content («Hinter den 7 Bergen»); the «synthetisch»
+            # stamp is what a generated sheet uses.
             assert "synthetisch" in first_page_text or "Musterdorf" in first_page_text
+            # the building card quotes the sheet («Modul 1»), so the two say the same
+            if plan.module == "modul1":
+                assert objects[0].measures
+                assert all(line in first_page_text for line in objects[0].measures.splitlines())
         finally:
             pdf.close()
