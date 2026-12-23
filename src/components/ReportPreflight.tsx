@@ -618,8 +618,8 @@ export function ReportPreflight({
    *  owner: «just like a required field»): the chip counts it, its list names it with «Erneut
    *  laden», the print's ask lists it, and the head does not say «alle Angaben erfasst». Not an
    *  AbschlussStep: the workspace's doors (badge, Abschluss) never made this read and cannot know.
-   *  ⚠️ The PDF has no Alarmmeldung field (backend report/compose.py), so nothing is written into
-   *  the draft for it – the pick's «nicht geladen» on the paper had no field to fill (Sol r1 S1).
+   *  ⚠️ The PDF prints the Alarmmeldung only when there is one (backend report/compose.py). A read
+   *  that failed has none, or the text of the last good read: nothing is made up (Sol r1 S1).
    *  A retry stays open until it is answered: «alle Angaben erfasst» waits for a good read (Sol r3 S1). */
   const alarmOpen = alarmState === 'failed' || alarmRetrying
 

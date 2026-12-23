@@ -13,7 +13,7 @@ from app import report
 from app.config import settings
 from app.models import Incident
 from app.report.schema import SignatureIn
-from app.report.signed_part import held_signatures, signed_part_hash
+from app.report.signed_part import alarm_is_signed, held_signatures, signed_part_hash
 
 RULES = json.loads((Path(report.__file__).parents[1] / "data" / "report_signed_part.json").read_text("utf-8"))
 STROKES = {"w": 1000, "h": 300, "d": [[10, 200, 60, 120, 120, 210, 200, 150]]}
@@ -31,14 +31,43 @@ def test_the_hash_is_the_one_the_app_makes(example):
     assert signed_part_hash(example["payload"]) == example["sha256"]
 
 
+ALARM = "Rauch im 2. OG, Person vermisst\nLift steht.\nAusrückeordnung: 1. TLF"
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        *((a["text"], a["message"]) for a in RULES["alarmTexts"]),
+        (ALARM, None),  # an older app sends none
+        (None, None),
+        ("Wasser im Keller " * 200, ("Wasser im Keller " * 200)[:1999] + "…"),
+        ("x" * 1998 + "\nLift steht.", "x" * 1998 + "…"),  # cut right after a line
+    ],
+)
+def test_the_alarmmeldung_the_app_prints_is_signed(text, message):
+    assert alarm_is_signed({"alarmText": text, "alarmMessage": message})
+
+
+@pytest.mark.parametrize(
+    "message", ["Rauch im 3. OG", "Person vermisst", "Rauch im 2. OG", "Lift steht.\nAlles gut", "Keine Person…"]
+)
+def test_an_alarmmeldung_that_is_not_in_the_text_is_not(message):
+    assert not alarm_is_signed({"alarmText": ALARM, "alarmMessage": message})
+
+
 def _payload(
-    inc: str, *, summary: str = "Küche gelöscht", signs: str = "Beispiel Céline", roles: tuple[str, ...] = ("el",)
+    inc: str,
+    *,
+    summary: str = "Küche gelöscht",
+    signs: str = "Beispiel Céline",
+    roles: tuple[str, ...] = ("el",),
+    alarm: str = "Lift steht.",
 ) -> str:
     sent = [{**SENT, "role": r, "name": signs} for r in roles]
     return json.dumps(
         {
             "incident": {"title": "Brand", "id": inc},
-            "meta": {"summary": summary},
+            "meta": {"summary": summary, "alarmText": ALARM, "alarmMessage": alarm},
             "generatedAt": "15.10.2026 04:20",
             "signatures": sent,
         }
@@ -118,6 +147,15 @@ async def test_a_changed_rapport_loses_its_signature(signed):
     text, left_off = await paper(summary="Keller gelöscht", roles=("el", "kdt"))
     assert "Keller gelöscht" in text and "Am Bildschirm unterschrieben" not in text
     assert left_off == "el,kdt"
+
+
+async def test_a_changed_alarmmeldung_loses_it_too(signed):
+    """It is outside the hash (signatures from before it was printed), so it is held against the text."""
+    _, store, paper = signed
+    await store(lambda scope: [_record(scope)])
+    text, left_off = await paper(alarm="Fehlalarm")
+    assert "Fehlalarm" in text and "Am Bildschirm unterschrieben" not in text
+    assert left_off == "el"
 
 
 async def test_the_station_printer_asks_the_same(signed, client, monkeypatch):

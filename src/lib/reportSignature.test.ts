@@ -123,6 +123,32 @@ describe('reportSignature · signedPartOf (the PDF payload\'s signed part)', () 
     expect(signatureScope(printed)).toBe(signedPartOf(full))
   })
 
+  // 22.12.2026: the paper prints the message of the alarm text. The whole text was signed before
+  // that already, so a Rapport signed earlier must keep its signature.
+  it('the printed Alarmmeldung is part of the paper, and the signed part stays what it was', () => {
+    const alarmText = 'Rauch im 2. OG\nAusrückeordnung: 1. TLF -> 2. PIO\n\nLage & Pläne: https://example.org/l/abc'
+    const of = (text?: string) => { const a = args(); return { ...a, draft: { ...(a.draft as object), meta: { summary: 'Küche', alarmText: text } } as never } }
+    const meta = (text?: string) => (buildDirectReportPayload(of(text)) as { meta: Record<string, unknown> }).meta
+    expect(meta(alarmText).alarmMessage).toBe('Rauch im 2. OG')
+    expect(meta('Ausrückeordnung: 1. TLF').alarmMessage).toBeUndefined()
+    expect(meta().alarmMessage).toBeUndefined()
+    const signed = (JSON.parse(signedPartOf(of(alarmText))) as { meta: Record<string, unknown> }).meta
+    expect(signed).toMatchObject({ alarmText })
+    expect(signed).not.toHaveProperty('alarmMessage')
+  })
+
+  // the whole text travels already, for the signature: a second whole copy could push the request
+  // over the server's limit, and then neither PDF nor print comes out (Sol, 23.12.2026)
+  it('the printed Alarmmeldung travels cut to 2000 characters, never through an emoji', () => {
+    const sent = (alarmText: string) => { const a = args(); return (buildDirectReportPayload({ ...a, draft: { ...(a.draft as object), meta: { alarmText } } as never }) as { meta: { alarmText: string; alarmMessage: string } }).meta }
+    const long = sent('a'.repeat(550_000))
+    expect(long.alarmMessage).toBe(`${'a'.repeat(1999)}…`)
+    expect(long.alarmText).toHaveLength(550_000)
+    expect(sent('a'.repeat(2000)).alarmMessage).toBe('a'.repeat(2000))
+    expect(sent(`${'a'.repeat(1998)}🚒🚒🚒`).alarmMessage).toBe(`${'a'.repeat(1998)}🚒…`)
+    expect(sent(`Rauch im 2. OG.${' '.repeat(2000)}Person vermisst.\n\n  Lift steht.`).alarmMessage).toBe('Rauch im 2. OG. Person vermisst.\nLift steht.')
+  })
+
   it('the printed payload carries the signatures it was given', () => {
     const printed = [{ role: 'el' as const, name: 'Widmer Céline', placeDate: 'Oberwil, 15.10.2026', at: '15.10.2026 04:12', checksum: '3fa9 c210 7be1', strokes }]
     const out = buildDirectReportPayload({ ...args(), signatures: printed }) as { signatures: unknown[] }
@@ -134,6 +160,7 @@ describe('reportSignature · signedPartOf (the PDF payload\'s signed part)', () 
 describe('the signed part ↔ the server (backend/app/data/report_signed_part.json)', () => {
   const shared = JSON.parse(readFileSync(new URL('../../backend/app/data/report_signed_part.json', import.meta.url), 'utf-8')) as {
     notSigned: string[]; metaNotSigned: string[]; examples: { name: string; payload: string; sha256: string }[]
+    alarmTexts: { text: string; message: string }[]
   }
 
   it('leaves out the same keys', () => {
@@ -143,6 +170,13 @@ describe('the signed part ↔ the server (backend/app/data/report_signed_part.js
 
   it.each(shared.examples)('$name: the same SHA-256', async ({ payload, sha256 }) => {
     expect(await sha256Hex(signatureScope(JSON.parse(payload) as Record<string, unknown>))).toBe(sha256)
+  })
+
+  // not hashed, so the server looks for its lines in the alarm text, which is – both as they are sent,
+  // with the arrow as the paper writes it
+  it.each(shared.alarmTexts)('prints this Alarmmeldung of an alarm text', ({ text, message }) => {
+    const args = { incident: { id: 'i1', title: 'Brand', started_at: '2026-10-15T00:47:00.000Z' }, draft: { meta: { alarmText: text.replaceAll('->', '→') }, generatedAt: '2026-10-15T02:20:00.000Z', proof: {}, options: {} }, trupps: [], attendance: {}, events: [], plans: [], roster: [] }
+    expect(buildDirectReportPayload(args as never).meta).toMatchObject({ alarmText: text, alarmMessage: message })
   })
 })
 

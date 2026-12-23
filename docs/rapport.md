@@ -90,6 +90,9 @@ are closing questions – and pre-fills nothing.
 The Einsatzdaten card has no pencil (31.10.2026): the card is the pointer's target, its heading
 «Aus den Einsatzdaten» the keyboard's (a `role="button"` span – a `<button>` would be disabled
 with the Rapport's fieldset while the Einsatzdaten may still be edited).
+The paper prints the Alarmmeldung as the last line of its Einsatzdaten box, and no line without one. Only
+the message prints; the signature covers the whole alarm text, as before (`META_NOT_SIGNED`). The crew
+poster's own Rapport leaves the line out.
 
 ## The strip under the head – the guide and the band (28.10.2026), the close in the head (11.11.2026)
 
@@ -255,10 +258,11 @@ the three mockup rounds: `docs/planning/signature-2026-10-15/` (local, gitignore
   name, place, time and strokes from the record. Otherwise the line prints empty and the app says
   «Ohne Unterschrift … gedruckt» (`useReportOutput · sayLeftOff`); a print is never refused. The app
   saves before a signed paper goes out (it waits 5 s at most), so a signature of a second ago is
-  known there. What is left
-  out of the hash is one list for both sides (`backend/app/data/report_signed_part.json`, tested from
-  both). It is no protection from an editor who writes a false signature into the record: that leaves
-  its audit event, and a key per person is what would stop it.
+  known there. The printed Alarmmeldung is not in the hash (that would break every signature from
+  before 22.12.2026), so its lines must stand in the signed alarm text. What is left out of the hash
+  is one list for both sides (`backend/app/data/report_signed_part.json`, tested from both). It is
+  no protection from an editor who writes a false signature into the record: that leaves its audit
+  event, and a key per person is what would stop it.
 - **Who signs**: name + drawn strokes, the same trust as a pen (the login is a shared station
   account). The Einsatzleiter's name IS the Rapport's Einsatzleiter (written back when signing);
   the Kommandant's defaults to `identity.kommandant`, and a deputy picks themselves.

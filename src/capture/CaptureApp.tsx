@@ -590,7 +590,8 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
    *  neither, and the full rapport comes off the KP tablet. */
   const captureReportArgs = async () => {
     // as it stands at the tap: a text saved while this waits is in neither of the two any more
-    const meta = { ...rm, ...typed.current, alarmiertAt: rm?.alarmiertAt ?? incident.started_at }
+    // ⚠️ without the alarm text: this page never shows it, so its Rapport does not print it either
+    const meta = { ...rm, ...typed.current, alarmText: undefined, alarmiertAt: rm?.alarmiertAt ?? incident.started_at }
     const { defaultReportOptions } = await import('../lib/report')
     let events: import('../types').TimelineEvent[] = []
     // newest first, as the Rapport's own Verlauf hands it over – the report reads the Pendenzen

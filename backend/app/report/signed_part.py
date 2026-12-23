@@ -26,6 +26,8 @@ _META_NOT_SIGNED = frozenset(_RULES["metaNotSigned"])
 
 _TZ = ZoneInfo("Europe/Zurich")
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+_LINE_BREAK = re.compile(r"\r\n|\r|\n")
+_BLANK = re.compile("[\\s\ufeff]")
 
 
 class _Number(str):
@@ -59,6 +61,21 @@ def signed_part_hash(payload: str) -> str:
     if isinstance(signed.get("meta"), dict):
         signed["meta"] = {k: v for k, v in signed["meta"].items() if k not in _META_NOT_SIGNED}
     return hashlib.sha256(_canonical(signed).encode("utf-8")).hexdigest()
+
+
+def alarm_is_signed(meta: dict[str, Any]) -> bool:
+    """Is the printed Alarmmeldung taken from the signed alarm text? It is not hashed itself (see
+    `metaNotSigned`), so somebody could change it alone. The app prints whole lines of that text and
+    may cut the last one with «…» (`reportPdfDirect.ts · printedAlarm`). Blanks do not count: the app
+    folds them, and JavaScript and Python do not call the same characters blank."""
+
+    def lines(key: str) -> list[str]:
+        return [bare for line in _LINE_BREAK.split(meta.get(key) or "") if (bare := _BLANK.sub("", line))]
+
+    signed = lines("alarmText")
+    *whole, last = lines("alarmMessage") or [""]
+    cut = last.endswith("…") and any(line.startswith(last[:-1]) for line in signed)
+    return set(whole) <= set(signed) and (not last or last in signed or cut)
 
 
 def _live(records: Any) -> dict[str, dict]:
@@ -100,7 +117,7 @@ def held_signatures(payload: str, sent: list[SignatureIn], stored: Any) -> list[
     """The signatures of `sent` this Rapport may carry, read from the Einsatz's own record
     (`stored` = the workspace's `reportSignatures`): the role's live signature, made for exactly this
     signed part. Any other line prints empty."""
-    if not sent:
+    if not sent or not alarm_is_signed(json.loads(payload).get("meta") or {}):
         return []
     now = signed_part_hash(payload)
     live = _live(stored)

@@ -120,8 +120,10 @@ export const NOT_SIGNED: ReadonlySet<string> = new Set([
   'signatures', 'messungen', 'messungenLimits', 'elPlaceDate', 'signPlace',
 ])
 /** …and inside `meta`: the Lehren print in the internal Auswertung; the Kommandant's name is the
- *  deployment's default for the line, not a fact of the Einsatz */
-export const META_NOT_SIGNED: ReadonlySet<string> = new Set(['lehren', 'kommandant'])
+ *  deployment's default for the line, not a fact of the Einsatz; the `alarmMessage` is cut from the
+ *  `alarmText`, which IS signed – hashed too, it would break every signature from before 22.12.2026.
+ *  The server checks that cut line by line (report/signed_part · alarm_is_signed) */
+export const META_NOT_SIGNED: ReadonlySet<string> = new Set(['lehren', 'kommandant', 'alarmMessage'])
 
 /** The signed part of a Rapport, as canonical JSON — from the SAME payload the PDF is composed from
  *  (lib/reportPdfDirect · buildDirectReportPayload), so «what is signed» is «what prints above the

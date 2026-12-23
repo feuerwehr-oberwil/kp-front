@@ -338,6 +338,21 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     ))
   })
 
+  // PDF and Stationsdruck take the same arguments; the poster itself never shows the alarm text
+  it('its Rapport carries no alarm text, also when the workspace has one', async () => {
+    workspace = { reportMeta: { alarmText: 'Rauch im 2. OG', summary: 'Keller voll' } }
+    vi.spyOn(captureApi, 'journal').mockResolvedValue({ entries: [], latest_seq: 0 })
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(C.abschlussHead))
+    fireEvent.click(screen.getByRole('button', { name: C.rapportPdf }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: C.rapportPdf }))
+    pdf.download.mockClear()
+    pdf.ready()
+    await waitFor(() => expect(pdf.download).toHaveBeenCalledWith(
+      expect.objectContaining({ draft: expect.objectContaining({ meta: expect.objectContaining({ summary: 'Keller voll', alarmText: undefined }) }) }),
+    ))
+  })
+
   /** «Angaben» open: `type` leaves a text in a field, `during` runs steps while an earlier save hangs */
   const openAngaben = async () => {
     render(<CaptureApp />)

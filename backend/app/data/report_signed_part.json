@@ -1,11 +1,15 @@
 {
-  "$comment": "What a Rapport signature does NOT cover. Two readers must agree on it: src/lib/reportSignature.ts (the app hashes the signed part) and backend/app/report/signed_part.py (the server checks a signature before it prints one). `examples` are payloads with the SHA-256 the app gives them; both sides are tested against them.",
+  "$comment": "What a Rapport signature does NOT cover. Two readers must agree on it: src/lib/reportSignature.ts (the app hashes the signed part) and backend/app/report/signed_part.py (the server checks a signature before it prints one). `examples` are payloads with the SHA-256 the app gives them; both sides are tested against them. `alarmTexts` are alarm texts with the Alarmmeldung the app prints of them; the server must find each printed line in the text.",
   "notSigned": [
     "options", "attachments", "generatedAt", "kroki", "krokiCaption", "planPages", "boardPages", "boardMap",
     "atemschutzIntervalMin", "atemschutzGraceSec", "trupps", "journal", "journalDay", "pendenzen", "auswertung",
     "partnerPresets", "signatures", "messungen", "messungenLimits", "elPlaceDate", "signPlace"
   ],
-  "metaNotSigned": ["lehren", "kommandant"],
+  "metaNotSigned": ["lehren", "kommandant", "alarmMessage"],
+  "alarmTexts": [
+    {"text": "Rauch 1. OG -> 2. OG  \u2013  Person vermisst\r\nAusr\u00fcckeordnung: 1. TLF -> 2. PIO\r\n\r\n\t Lift steht.\r\nEinsatzplan Musterweg 4\r\nSofortmassnahmen:\r\n  1. Strom aus\r\nLage & Pl\u00e4ne: https://example.org/l/abc", "message": "Rauch 1. OG -> 2. OG \u2013 Person vermisst\nLift steht."},
+    {"text": "\ufeffTor\u00a0zu\u202f,\u0085 Schl\u00fcssel\ufeff beim\u2003Nachbarn\u2028Hof\u001c links\r\n\u0085\r\nVerletzte?\u2026\r\ud83d\ude92 \u00e4 a\u0308 \ud83d \u00ab\u00d6l\u00bb", "message": "Tor zu ,\u0085 Schl\u00fcssel beim Nachbarn Hof\u001c links\n\u0085\nVerletzte?\u2026\n\ud83d\ude92 \u00e4 a\u0308 \ud83d \u00ab\u00d6l\u00bb"}
+  ],
   "examples": [
     {"name":"rapport","payload":"{\"incident\":{\"title\":\"Brand Küche\",\"id\":\"i1\",\"type\":\"Brand\",\"address\":\"Musterweg 4\",\"isExercise\":false},\"meta\":{\"alarmText\":\"BRAND KLEIN\\nRauch im 2. OG\",\"summary\":\"Küche gelöscht «ohne Schaden»\",\"lehren\":\"intern\",\"kommandant\":\"Muster Urs\",\"einsatzleiter\":\"Beispiel Céline\",\"kontaktpersonNone\":true,\"alarmiertAt\":\"15.10.2026 02:47\",\"partnerContacts\":[{\"org\":\"Polizei\",\"name\":null}]},\"options\":{\"journal\":true,\"kroki\":true},\"personal\":[{\"name\":\"Beispiel Céline\",\"present\":true,\"hours\":\"1:15\"},{\"name\":\"Muster Urs\",\"present\":false}],\"mittelForm\":[{\"label\":\"Schlauch 55\",\"amount\":3,\"unit\":\"Stk.\"}],\"personalSummary\":{\"present\":1,\"hours\":\"1:15\",\"hoursRounded\":\"1:30\",\"unresolved\":0},\"generatedAt\":\"15.10.2026 04:20\",\"journalDay\":\"15.10.2026\",\"journal\":[{\"timeLabel\":\"02:51\",\"area\":\"Funk\",\"text\":\"vor Ort\"}],\"signatures\":[{\"role\":\"el\",\"name\":\"Beispiel Céline\",\"strokes\":{\"w\":1000,\"h\":300,\"d\":[[1,2,3,4]]}}]}","sha256":"2aef92e44c6bda5a946ba318264d15d8af5d9cc2164b74ccf30718972300da1e"},
     {"name":"odd","payload":"{\"meta\":{\"summary\":\"Tab\\tQuote\\\" Back\\\\ Slash/ \\u0001    é 🚒 \\ud83d\",\"remarks\":\"\"},\"z\":[1.5,0.1,1e+21,1e-7,0,12345678901234567000,null,true,[],{}],\"ß\":1,\"ａ\":2,\"😀\":3,\"Z\":4,\"a\":5}","sha256":"20df001809cc64d253ba3a5a417183cf334b9b60da39542d501d3a3f0f5f9506"}
