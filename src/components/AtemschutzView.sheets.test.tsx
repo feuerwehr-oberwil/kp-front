@@ -434,6 +434,23 @@ describe('the handed-over board on a phone (focus mode)', () => {
     } finally { vi.useRealTimers(); vi.restoreAllMocks(); window.dispatchEvent(new Event('online')) }
   })
 
+  // on the phone a save on its way reads «✓ 18:05»: without a network that would hide the warning
+  it('says «Offline» on the phone when the network goes while a save is on its way', () => {
+    vi.mocked(useIsPhone).mockReturnValue(true)
+    const cp = appConfig.copy.incidentSwitcher
+    mount({
+      lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()],
+      syncStatus: 'pending', lastSyncedAt: Date.parse('2026-09-09T18:05:00'), lageFrom: Date.parse('2026-09-09T18:12:00'),
+    })
+    const band = () => document.querySelector(`.${s.headBand}`)?.textContent
+    expect(band()).toBe(`${cp.staleShort} · 18:12`)
+    try {
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+      act(() => { window.dispatchEvent(new Event('offline')) })
+      expect(band()).toBe(`${cp.offlineShort} · 18:05`)
+    } finally { vi.restoreAllMocks(); act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
   // sweep 03.12.2026 (block 14): the engine says `offline` only when a save fails, so a link
   // device that lost the network with all saved said «✓ Synchronisiert» – the Einsatz card's rule
   // (IncidentSwitcher · `shown`) makes it «Offline · 18:05», and the `online` event undoes it

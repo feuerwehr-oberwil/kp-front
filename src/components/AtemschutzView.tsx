@@ -1543,9 +1543,10 @@ export function AtemschutzView({
    * «Nur Fehler laut»): no orange dot after every Kontakt. «✓ 22:09» stays while a save is on its
    * way – still true, the Stand of 22:09 is on the server – and turns «✓ 22:10» when it lands;
    * only a save pending past PENDING_GRACE_MS turns into the red «⚠ Nicht synchronisiert · 22:09».
+   * Without a network it says «Offline» at once: a warning must not turn into «✓» because of an edit.
    * The 01.09. safety rule holds: this screen still says whether what it shows is synchronised. */
   const quietPending = focusMode && syncStatus === 'pending' && !pendingLate
-  const lineStatus = focusMode && syncStatus === 'pending' ? (pendingLate ? 'error' : stale ? 'stale' : 'synced') : shownSync
+  const lineStatus = focusMode && syncStatus === 'pending' ? (pendingLate ? 'error' : !online ? 'offline' : stale ? 'stale' : 'synced') : shownSync
   const standAt = lineStatus === 'stale' ? lageFrom : lastSyncedAt
   const syncLoud = skewLoud || (!!lineStatus && lineStatus !== 'synced' && lineStatus !== 'pending')
   /* ⚠️ A <span>, not a <div> (09.09.): on the phone focus board this whole line rides INSIDE the
