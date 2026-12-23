@@ -517,6 +517,104 @@ describe('ContextPanel — Gefahrentafel UN-Nr. autofill', () => {
     expect(onFields).toHaveBeenLastCalledWith(expect.objectContaining({ Stoff: 'Altöl' }))
   })
 
+  // The panel does not follow the entity while somebody types in it: a commit wrote its old copy of
+  // every other field over what another tablet had set meanwhile (backlog 23.12.2026)
+  describe('two tablets edit different fields of one symbol', () => {
+    const at = (fields: Record<string, string>): SymbolView => ({ id: 'g1', symbol: 'FW Einsatzleiter', fields })
+    const panel = (before: Record<string, string>, meanwhile: Record<string, string>, keys = ['Von', 'Bis', 'Funktion']) => {
+      const onFields = vi.fn()
+      const props = { subject: 'symbol' as const, onPatch: writes({ onFields }).onPatch, onClose: vi.fn(), onDelete: vi.fn(), protectedKeys: new Set(keys) }
+      const { rerender, unmount } = render(<ContextPanel {...props} entity={at(before)} />)
+      const field = (value: string) => screen.getByDisplayValue(value)
+      const store = () => rerender(<ContextPanel {...props} entity={at(onFields.mock.lastCall![0] as Record<string, string>)} />)
+      return { onFields, unmount, store, type: (value: string, to: string, synced = meanwhile) => {
+        const input = field(value)
+        input.focus()
+        fireEvent.change(input, { target: { value: to } })
+        rerender(<ContextPanel {...props} entity={at(synced)} />)
+        return input
+      } }
+    }
+
+    it('keeps both values: the typed one, and what the other tablet set, added or removed', () => {
+      const { onFields, type } = panel({ Von: 'a', Bis: 'b', Funktion: 'c', Alt: 'x' }, { Von: 'a', Bis: 'b2', Funktion: '', Neu: 'n' })
+      fireEvent.blur(type('a', 'a2'))
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Bis: 'b2', Funktion: '', Neu: 'n' })
+      expect(screen.getByDisplayValue('b2')).toBeTruthy() // …and the panel shows it from then on
+    })
+
+    it('does so too when the panel goes without a blur', () => {
+      const { onFields, type, unmount } = panel({ Von: 'a', Bis: 'b', Funktion: 'c' }, { Von: 'a', Bis: 'b2', Funktion: 'c' })
+      type('a', 'a2')
+      unmount()
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Bis: 'b2', Funktion: 'c' })
+    })
+
+    // the bin under the finger must stay the bin of its row: the tap comes after the blur's commit
+    it('a row the other tablet removed does not move another one under a tap', () => {
+      const { onFields, type, store } = panel({ Von: 'a', Alt: 'x', Neu: 'n', Rest: 'r' }, { Von: 'a', Neu: 'n', Rest: 'r' }, ['Von'])
+      const bin = screen.getAllByRole('button', { name: appConfig.copy.contextPanel.removeField })[1] // «Neu»
+      fireEvent.blur(type('a', 'a2'))
+      store()
+      fireEvent.click(bin)
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Rest: 'r' })
+    })
+
+    // two rows on one React key: one of them would not be drawn as itself
+    it.each([
+      ['a field of this panel', { Von: 'a', Alt: 'x' }],
+      ['a field another tablet added', { Von: 'a' }],
+    ])('%s, renamed here and its old name added there, are two rows', (_, before) => {
+      const { onFields, type, store } = panel(before, { Von: 'a', Alt: 'x' }, ['Von'])
+      fireEvent.blur(type('a', 'a2'))
+      store()
+      const name = screen.getByDisplayValue('Alt')
+      name.focus()
+      fireEvent.change(name, { target: { value: 'Neu' } })
+      fireEvent.blur(name)
+      store()
+      const twice = vi.spyOn(console, 'error').mockImplementation(() => {})
+      fireEvent.blur(type('x', 'x2', { Von: 'a2', Neu: 'x', Alt: 'other' }))
+      const said = twice.mock.calls.map((c) => String(c[0]))
+      twice.mockRestore()
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Neu: 'x2', Alt: 'other' })
+      expect(said).toEqual([])
+    })
+
+    it('the same field: the later write stands', () => {
+      const { onFields, type } = panel({ Von: 'a', Bis: 'b', Funktion: 'c' }, { Von: 'other', Bis: 'b', Funktion: 'c' })
+      fireEvent.blur(type('a', 'a2'))
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Bis: 'b', Funktion: 'c' })
+    })
+  })
+
+  // …nor fill it again, when the other tablet emptied that half (its ↶, say) and nobody touched the pair here
+  it('a blur on an untouched UN-Nr. does not fill a Stoff the other tablet emptied', () => {
+    const onFields = vi.fn()
+    const props = { subject: 'symbol' as const, onPatch: writes({ onFields }).onPatch, onClose: vi.fn(), onDelete: vi.fn(), protectedKeys: new Set(['UN-Nr.', 'Stoff']) }
+    const tafelWith = (stoff: string): SymbolView => ({ id: 'g1', symbol: 'FW Gefahr Tafel', fields: { 'UN-Nr.': '1203', Stoff: stoff } })
+    const { rerender } = render(<ContextPanel {...props} entity={tafelWith('BENZIN oder OTTOKRAFTSTOFF')} />)
+    const un = screen.getByDisplayValue('1203')
+    un.focus()
+    rerender(<ContextPanel {...props} entity={tafelWith('')} />)
+    fireEvent.blur(un)
+    expect(onFields).toHaveBeenLastCalledWith({ 'UN-Nr.': '1203', Stoff: '' })
+  })
+
+  // …and a pair the other tablet emptied does not take the UN-Nr. typed here with it
+  it('a UN-Nr. typed while another tablet empties the pair stays, with its own Stoff', () => {
+    const onFields = vi.fn()
+    const props = { subject: 'symbol' as const, onPatch: writes({ onFields }).onPatch, onClose: vi.fn(), onDelete: vi.fn(), protectedKeys: new Set(['UN-Nr.', 'Stoff']) }
+    const tafelWith = (un: string, stoff: string): SymbolView => ({ id: 'g1', symbol: 'FW Gefahr Tafel', fields: { 'UN-Nr.': un, Stoff: stoff } })
+    const { rerender } = render(<ContextPanel {...props} entity={tafelWith('1203', 'BENZIN oder OTTOKRAFTSTOFF')} />)
+    const un = screen.getByDisplayValue('1203')
+    un.focus()
+    fireEvent.change(un, { target: { value: '1233' } })
+    rerender(<ContextPanel {...props} entity={tafelWith('', '')} />)
+    fireEvent.blur(un)
+    expect(onFields).toHaveBeenLastCalledWith({ 'UN-Nr.': '1233', Stoff: 'METHYLAMYLACETAT' })
+  })
+
   // a symbol saved before the key gained its dot stores 'UN-Nr' — the panel absorbs it into
   // the canonical preset row (no duplicate) and the next commit writes it back renamed
   it('absorbs the legacy dotless UN-Nr key into the preset row', () => {
