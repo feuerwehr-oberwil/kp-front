@@ -1,7 +1,7 @@
 {
   "$comment": "Written by `node scripts/perf-report.mjs --update` from CI runs (`just perf-accept <run-id> …`): times are the median of `walks` walks, the rest their best. Hand-edit only `tolerance`. docs/testing/perf-journeys.md",
   "recorded": "2026-11-27",
-  "source": "CI run 45923375209 (PR #821 at 0e2aad783, four walks of its Performance job on the slow runner kind: artifacts 15166083784 15167086201 15166599374 15166091478) on 2026-11-27",
+  "source": "CI run 45923375209 (PR #821 at 0e2aad783, four walks of its Performance job on the slow runner kind: artifacts 15166083784 15167086201 15166599374 15166091478) on 2026-11-27; surface-tour.listener_growth 3 to 4 on 2026-12-22: it reads 4 in every run since #1003 (PRs #1003 #1010 #1022 #1024 #1026; CI runs 51129272930 51130700665 51131008542 of #1038 #1041 #1043), so main has it",
   "walks": 4,
   "calibration": 46.35,
   "tolerance": {},
@@ -191,7 +191,7 @@
       "unit": "ms"
     },
     "surface-tour.listener_growth": {
-      "value": 3,
+      "value": 4,
       "unit": "count"
     },
     "surface-tour.switch_anwesenheit_ms": {

@@ -597,7 +597,8 @@ jobs:
         uses: ./.github/actions/playwright-browsers
 
       # ADVISORY since 15.11.2026 (owner): the job runs and reports – summary, pictures, a warning –
-      # but a changed screenshot no longer blocks the merge. A stack that fails to boot still does.
+      # but a changed screenshot no longer blocks the merge. A stack that fails to boot still does,
+      # and so does an error the app reported in a state (the step after the upload).
       - name: Screenshots vs baseline (browser → running container) + report
         id: shots
         continue-on-error: true
@@ -611,6 +612,7 @@ jobs:
           pnpm exec playwright test --project visual --reporter=list,json,html
           shot=$?
           node scripts/visual-report.mjs visual-results/report.json visual-results >> "$GITHUB_STEP_SUMMARY"
+          [ $? = 3 ] && echo "client-errors=true" >> "$GITHUB_OUTPUT"
           exit $shot
 
       # expected / actual / diff per state, and the html report with its slider. `actual/` is what
@@ -632,6 +634,10 @@ jobs:
       - name: Say so when the screenshots differ (advisory)
         if: steps.shots.outcome == 'failure'
         run: echo "::warning title=Visual differs from baseline::see the job summary and the visual-results artifact. Intended? Take the baselines with just visual-accept ${{ github.run_id }} in its own commit."
+
+      - name: The app reported an error in a state
+        if: steps.shots.outputs.client-errors == 'true'
+        run: echo "::error title=The app reported an error::see the job summary; client-errors.json in the Playwright report has it in full" && exit 1
 
       - name: Tear down
         if: always()
