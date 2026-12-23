@@ -12,7 +12,7 @@ async function start() {
     await import('../main')
   } else {
     await dropPageData()
-    ;(await import('./StationDoor')).showStationDoor()
+    ;(await import('./showStationDoor')).showStationDoor()
   }
 }
 void start()

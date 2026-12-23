@@ -25,7 +25,7 @@ const cacheStorage = {
   match: (request: RequestInfo | URL, options?: { cacheName?: string }) => proxy.entry(urlOf(request), options?.cacheName),
 }
 
-/** The worker's place in the page: it takes who is signed in, and brings a tapped alarm or widget. */
+/** The worker's place in the page: it takes who is signed in. */
 class WorkerStandIn extends EventTarget {
   readonly controller = {
     postMessage: (message: { type?: string }) => { if (message.type === 'kp-media-auth') void proxy.session(message).catch(() => {}) },
@@ -34,14 +34,8 @@ class WorkerStandIn extends EventTarget {
   getRegistration = () => this.ready
   getRegistrations = () => Promise.resolve([])
 }
-const worker = new WorkerStandIn()
-
-/** The app was opened for something: the same message a tapped notification sends (public/sw-notify.js). */
-export function openTarget(target: string) {
-  worker.dispatchEvent(new MessageEvent('message', { data: { type: 'kp-notification-click', target } }))
-}
 
 const define = (on: object, name: string, value: unknown) => { Object.defineProperty(on, name, { configurable: true, value }) }
 define(window, 'fetch', appFetch(window.fetch.bind(window)))
 define(window, 'caches', cacheStorage)
-define(navigator, 'serviceWorker', worker)
+define(navigator, 'serviceWorker', new WorkerStandIn())

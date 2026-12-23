@@ -6,7 +6,7 @@
     "kp/blur-commit-draft": 19,
     "kp/disable-reason": 100,
     "kp/no-raw-effect": 554,
-    "kp/no-raw-timer": 151,
+    "kp/no-raw-timer": 150,
     "react-hooks/exhaustive-deps": 19,
     "react-hooks/immutability": 20,
     "react-hooks/preserve-manual-memoization": 5,
