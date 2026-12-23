@@ -208,9 +208,10 @@ describe('whose sheet is open', () => {
     expect(show(pack, 'school').name).toBe('Schloss – Pläne · anderes Gebäude')
     expect(show(pack, 'castle').name).toBeNull()
     expect(show(pack, undefined).name).toBeNull()
-    // …one picked by hand has no plan to name it by; one from before that was saved says nothing
+    // …one picked by hand is named by a sheet of that building; one from before that was saved says nothing
     const outline: BuildingDoc = { ring: [[0, 0]], ringAspect: 1, floors: [0] }
-    expect(show({ ...outline, objectId: 'castle' }, 'school').name).toBe('Gebäude · anderes Gebäude')
+    expect(show({ ...outline, objectId: 'castle' }, 'school').name).toBe('Schloss – Pläne · anderes Gebäude')
+    expect(show({ ...outline, objectId: 'castle' }, 'school', []).name).toBe('Gebäude · anderes Gebäude')
     expect(show({ ...outline, objectId: 'castle' }, 'castle').name).toBeNull()
     expect(show(outline, 'school').name).toBeNull()
     // …and so does the castle's Modul 1, opened from a list; the school's own sheet does not

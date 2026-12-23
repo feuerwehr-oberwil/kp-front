@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { buildingPackBinding } from './buildingPackBinding'
+import { buildingPackBinding, stackSheet } from './buildingPackBinding'
 import { floorsOf, type IncidentPlanBinding } from './incidentPlanBindings'
-import { jsonEqual } from './jsonEqual'
 import type { ShownBuilding } from './sheetHome'
 import type { TacticalObject } from './tacticalObjects'
 import type { TruppTrail } from './truppTrails'
@@ -11,10 +10,6 @@ import type { BuildingDoc } from '../types'
 
 /** Somebody picked this stack or drew on it: it stays, whatever the address says later. */
 const isChosen = (stack: BuildingDoc) => !stack.pack || !!stack.objectId
-
-/** Both are drawn on the same sheets: the same floor pack, or the same footprint picked by hand. */
-const sameSheets = (a: BuildingDoc, b: BuildingDoc | null) =>
-  a.pack || b?.pack ? a.pack?.bindingId === b?.pack?.bindingId : jsonEqual(a.src, b?.src)
 
 /**
  * The Gebäude this device shows. A stack that only came up by itself from a floor pack is nobody's
@@ -43,7 +38,7 @@ export function useShownStack(
    *  one since: an Einsatz has ONE Gebäude, and the drawing would stand in the wrong house */
   const stackOpen = () => {
     const now = storedNow.current
-    return !now || !isChosen(now) || sameSheets(now, building)
+    return !now || !isChosen(now) || (!!building && stackSheet(now) === stackSheet(building))
   }
   return {
     building,

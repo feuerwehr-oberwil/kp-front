@@ -12,6 +12,7 @@ import type { JSX } from 'react/jsx-runtime'
 import { LoadingStatus } from '../components/ShellLoader'
 import type { TafelPagesProps, TafelPhotoPort } from '../components/Whiteboard'
 import { TAFEL_ID } from '../lib/boardForm'
+import { stackSheet } from '../lib/buildingPackBinding'
 import type { VehicleOverrides } from '../lib/useVehicleLayer'
 import type { TruppFinderDoor } from '../components/WbControls'
 import { appConfig } from '../config/appConfig'
@@ -135,8 +136,8 @@ export function PlansSurface({
   // the sheet as this render has it open: a write that ends after another building came up still
   // goes to THIS one (lib/sheetHome · writeOpenSheet)
   const sheet = { planId: activePlanId, shown: objectPlans.shownBuilding, annos: board[activePlanId] ?? [] }
-  const stackId = activePlanId === gebaeudeDoc.id ? building?.pack?.bindingId : undefined
-  const stackNow = useLatest(building?.pack?.bindingId)
+  const stackId = building ? stackSheet(building) : null
+  const stackNow = useLatest(stackId)
   const zielPick = useZielPick() === 'picking'
   const { rosterNames, rosterRank, linkRosterFields, personStatus, rosterFieldHints } = roster
   const {
@@ -213,7 +214,7 @@ export function PlansSurface({
           onChange={(next, opts) => {
             if (tacticalLocked) return
             if (activePlanId === gebaeudeDoc.id) keepStack()
-            store.writeSheet({ ...sheet, replaced: !!stackId && stackNow.current !== stackId }, next, opts)
+            store.writeSheet({ ...sheet, replaced: activePlanId === gebaeudeDoc.id && stackNow.current !== stackId }, next, opts)
           }}
           sheetOpen={() => activePlanId !== gebaeudeDoc.id || stackOpen()}
           sheetNow={replayActive ? undefined : () => store.sheetNow(sheet)}

@@ -16,6 +16,7 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BuildingFloat } from './BuildingFloat'
 import type { BuildingInfo } from '../lib/api/building'
+import { stackSheet } from '../lib/buildingPackBinding'
 import { ConnectRing, NodeDeleteChip } from './NodeDeleteChip'
 import type { BoardAnno, BoardPoint, BoardTool, BuildingDoc, CaptionMode, LineAttachment, LineEndpoint, LngLat, NoteSize, PlanDocument, ShapeKind, SrcGeoref, TafelPhotoRef, Trupp } from '../types'
 import type { SymbolsApi } from '../lib/useSymbols'
@@ -556,8 +557,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
    *  shape) is keyed on this. Read this high up because the aspect hook below already needs it. */
   const activeGeorefKey = active?.georefKey ?? activeId
   /** the object sheet on screen, the same before and after the incident binds it (document effect);
-   *  on the Gebäude the plan its storeys come from: another building's stack is another drawing */
-  const activeSheet = (active?.floorStack && building?.pack?.bindingId) || sheetOfGeorefKey(activeGeorefKey)
+   *  on the Gebäude what its storeys come from: another building's stack is another drawing */
+  const activeSheet = active?.floorStack && building ? stackSheet(building) : sheetOfGeorefKey(activeGeorefKey)
   // A viewer-only plan (e.g. PV/documentation PDF) is read-only regardless of role: plain
   // pan/zoom, no drawing tools or annotation surface. Folds into the existing readOnly gates.
   const sheetReadOnly = readOnlyProp || active?.viewer === true || selectOnly

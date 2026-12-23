@@ -3,6 +3,12 @@ import { floorsOf, type IncidentPlanBinding } from './incidentPlanBindings'
 
 const WHOLE = [0, 0, 1, 1]
 
+/** What a stack's drawings stand on: its floor pack, or the footprint picked by hand and where it is
+ *  on the ground – two houses of a row have the same outline. Another value = the coordinates of a
+ *  drawing begun before mean another place (Whiteboard · activeSheet, lib/useShownStack · stackOpen). */
+export const stackSheet = (building: BuildingDoc): string =>
+  building.pack?.bindingId ?? JSON.stringify([building.geo, building.src])
+
 /** Resolve a stack's frozen source without consulting the currently selected object. Older
  *  stacks can recover an unambiguous source; ambiguous stacks require an explicit choice. */
 export function buildingPackBinding(

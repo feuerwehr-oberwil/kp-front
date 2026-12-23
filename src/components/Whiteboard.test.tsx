@@ -618,6 +618,22 @@ describe('the Plan rail and its drafts', () => {
     expect((onChange.mock.calls[0][0] as BoardAnno[]).map((a) => a.kind)).toEqual(['area'])
   })
 
+  it('another footprint picked on another device ends the open drawing – also of the same outline, one house further', () => {
+    const house = (lng: number): BuildingDoc => ({ ...aBuilding, src: [aBuilding.ring], geo: { origin: [lng, 47.5], spanM: 20 } })
+    const onNext = vi.fn()
+    const { container, onChange, rerender } = renderPlan([], { plans: [gebaeudeDoc], activeId: 'gebaeude', building: house(7.5), sheetOpen: () => false })
+    drawAreaDraft(container)
+    rerender(<Whiteboard
+      plans={[gebaeudeDoc]} activeId="gebaeude" annos={[]} onChange={onNext}
+      building={house(7.6)} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+    />)
+    expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onNext).not.toHaveBeenCalled()
+  })
+
   it('«Speichern» on a Gebäude another device replaced meanwhile writes nothing and says so', async () => {
     ui.hold = true
     let open = true

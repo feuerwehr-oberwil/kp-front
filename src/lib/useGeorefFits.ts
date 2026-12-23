@@ -405,8 +405,10 @@ export function useGeorefFits({
   // Another building's sheet, or its marked storeys (the stack stays when another building is shown):
   // the chip under it names THAT building, where it would else read the new address.
   const stackOf = building?.pack ? packBinding?.objectId : building?.objectId
+  // (a footprint picked by hand has no plan of its own: the name is on that building's other sheets)
+  const stackPlan = building?.pack ? packBinding : planBindings.find((b) => b.objectId === stackOf)
   const otherTitle = isOtherBuildingSheet(activePlanId) ? openSheet?.title
-    : activePlanId === gebaeudeDoc.id && stackOf && shownBuilding !== undefined && stackOf !== shownBuilding ? (building?.pack && packBinding?.title) || gebaeudeDoc.code : null
+    : activePlanId === gebaeudeDoc.id && stackOf && shownBuilding !== undefined && stackOf !== shownBuilding ? stackPlan?.title || gebaeudeDoc.code : null
   const otherName = otherTitle ? fillTemplate(appConfig.copy.whiteboard.otherBuildingPlan, { plan: otherTitle }) : null
 
   return { otherName, linkedPlans, floorPack, sheetFloors, georefPlanRasters, activeLinkedPlan, planLive, planPhotos }

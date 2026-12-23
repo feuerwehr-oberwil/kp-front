@@ -90,12 +90,12 @@ describe('the Gebäude after a corrected address', () => {
   })
 
   it('…nor once another device picked another footprint by hand; the same one with a storey more still does', () => {
-    const outline = (x: number, floors = [0]): BuildingDoc => ({ src: [[[x, 0], [x, 1], [0, 1]]], ring: [], ringAspect: 1, floors })
-    const d = device(outline(1))
+    const outline = (lng: number, floors = [0]): BuildingDoc => ({ src: [[[1, 0], [1, 1], [0, 1]]], geo: { origin: [lng, 47.5], spanM: 20 }, ring: [], ringAspect: 1, floors })
+    const d = device(outline(7.5))
     const drawing = d.now()
-    act(() => d.now().setStored(outline(1, [0, 1])))
+    act(() => d.now().setStored(outline(7.5, [0, 1])))
     expect(drawing.stackOpen()).toBe(true)
-    act(() => d.now().setStored(outline(0.5)))
+    act(() => d.now().setStored(outline(7.6))) // the next house of the row, the same outline
     expect(drawing.stackOpen()).toBe(false)
   })
 
