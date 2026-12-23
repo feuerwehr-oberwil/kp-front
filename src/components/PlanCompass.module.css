@@ -23,7 +23,7 @@
   background: var(--glass); backdrop-filter: var(--float-blur);
   border: 1px solid var(--glass-line); border-radius: 50%; box-shadow: var(--e4);
 }
-.chip > svg { width: 38px; height: 38px; display: block; overflow: visible; }
+.dial { width: 38px; height: 38px; display: block; overflow: visible; }
 /* ink, not red — the same dart the printed Kroki and the Gebäude page carry */
 .needle { fill: var(--ink); }
 .n { fill: var(--ink); font: var(--fw-bold) var(--fs-1) var(--body); text-anchor: middle; }
@@ -43,4 +43,8 @@
    screen's edge – the tool rail IS the bottom bar there, so the corner is free. */
 @media (--phone) {
   .chip { top: calc(80px + env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); }
+}
+/* …held sideways the sheet of a replay ends at the notch itself (15-mobile · --replay-w) */
+@media (--phone-landscape) {
+  :global(:root:has([data-replay-bar])) .chip { right: 10px; }
 }

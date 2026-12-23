@@ -1482,6 +1482,11 @@
      own; only their fill is 3px shorter at the top and the foot. The sheet gets the height
      (lib/whiteboard · TOP_INSET_SIDEWAYS). Not while «Karte verknüpfen» shares the screen. */
   :root:has(.app.mode-plans:not(.georef-mode)) { --bar-foot: calc(var(--bar-top) + var(--tap) + 2px); }
+  :root { --replay-w: 368px; }
+  /* the Wiedergabe stands LEFT of the plan (ReplayBar.module.css · --replay-w): the sheet, the
+     Tafel with its row of pages and a document take the room beside it */
+  :root:has([data-replay-bar]) :is(.whiteboard, .wb-botleft) { left: calc(max(8px, env(safe-area-inset-left)) + var(--replay-w) + var(--float-gap)); }
+  :root:has([data-replay-bar]) .whiteboard { right: env(safe-area-inset-right); }
   /* …and its chip row ends where the sheet begins (Whiteboard · beside): the name truncates and the
      Tafel's pages scroll, neither lies on the plan */
   .wb-botleft.wb-beside { right: auto; max-width: calc(var(--chip-lane) - max(8px, env(safe-area-inset-left)) - 8px); }
