@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { closeUp, findTools, loadInventory, resetInventory, useInventory, warmInventory, type Frame, type VehicleInventory } from './inventory'
 import { apiGet } from './api'
+import { loadTemplates } from './checklists'
 import { idbGet } from './idb'
 
 vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), apiGet: vi.fn() }))
@@ -58,6 +59,16 @@ describe('loadInventory', () => {
     serve(rw)
     expect(await loadInventory()).toEqual([rw])
     expect(vi.mocked(apiGet).mock.calls.map(([path]) => path)).toEqual(['/api/reference', `/api/reference/inventory%3Arw?v=4&at=${Date.parse('2026-12-22T14:00:00Z')}`])
+  })
+  it('shares the registry’s list with the checklists, but never a failed one', async () => {
+    const asked = () => vi.mocked(apiGet).mock.calls.filter(([path]) => path === '/api/reference').length
+    vi.mocked(apiGet).mockRejectedValue(new Error('offline'))
+    await loadTemplates()
+    serve(rw)
+    expect(await loadInventory()).toEqual([rw])
+    expect(asked()).toBe(2)
+    await loadTemplates()
+    expect(asked()).toBe(2)
   })
   it('asks for nothing on an Einsatz-Link, which may not read the lists', async () => {
     window.history.pushState({}, '', '/l/v0123456789abcdef0123456789abcdef')

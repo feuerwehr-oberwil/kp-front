@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { apiGet } from './api'
-import { listReference, referenceUrl } from './api/reference'
+import { listReference, referenceUrl, resetSharedReferenceList, sharedReferenceList } from './api/reference'
 import { idbGet, readThrough } from './idb'
 import { whenIdle } from './idle'
 import { onLinkPage } from './linkMode'
@@ -52,8 +52,8 @@ const areLists = (v: unknown): v is VehicleInventory[] => Array.isArray(v) && v.
 export const photoUrl = (vehicle: string, photo: string): string => referenceUrl(`${PREFIX}${vehicle}:${photo}`, 1)
 
 /** Every stored list. Throws when one did not arrive: it must not pass for «this vehicle has none». */
-export async function fetchInventory(): Promise<VehicleInventory[]> {
-  const lists = (await listReference()).filter((d) => isInventoryList(d.id))
+export async function fetchInventory(registry = listReference): Promise<VehicleInventory[]> {
+  const lists = (await registry()).filter((d) => isInventoryList(d.id))
   return Promise.all(lists.map(async (d) => {
     // the time beside the version: a vehicle that was deleted and read in anew counts from 1 again,
     // and the browser keeps an answer under its address for a year
@@ -66,7 +66,7 @@ export async function fetchInventory(): Promise<VehicleInventory[]> {
 /** …for the field app. NEVER throws: offline the last set answers, on a station without lists
  *  nothing does – and then nothing of «Geräte» shows. */
 export async function loadInventory(): Promise<VehicleInventory[]> {
-  const { value } = await readThrough<VehicleInventory[]>(CACHE_KEY, fetchInventory, { validate: areLists, fallback: () => [], shouldFallback: () => true })
+  const { value } = await readThrough<VehicleInventory[]>(CACHE_KEY, () => fetchInventory(sharedReferenceList), { validate: areLists, fallback: () => [], shouldFallback: () => true })
   return value
 }
 
@@ -91,7 +91,7 @@ export function warmInventory(now = Date.now()): Promise<VehicleInventory[]> {
   return warm.list
 }
 /** test seam */
-export function resetInventory() { warm = null; landed = [] }
+export function resetInventory() { warm = null; landed = []; resetSharedReferenceList() }
 
 /** The lists for a surface: what this device has, then the current ones when they arrive. */
 export function useInventory(): VehicleInventory[] {

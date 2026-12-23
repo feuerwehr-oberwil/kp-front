@@ -33,6 +33,7 @@
 
 import { warmImages } from './warmImages'
 import { apiGet } from './api'
+import { resetSharedReferenceList, sharedReferenceList } from './api/reference'
 import { readThrough } from './idb'
 import genericAction from '../data/checklists/generic-action.json'
 import type { FormTrend } from './boardForm'
@@ -253,7 +254,7 @@ export async function loadTemplates(): Promise<ChecklistTemplate[]> {
   const { value } = await readThrough<ChecklistTemplate[]>(
     CACHE_KEY,
     async () => {
-      const list = await apiGet<{ id: string; current_version?: number }[]>('/api/reference')
+      const list = await sharedReferenceList()
       const ids = (list ?? []).filter((d) => isChecklistTemplateId(d.id)).map((d) => d.id)
       const fetched = await Promise.all(
         ids.map((id) =>
@@ -316,7 +317,7 @@ export function warmTemplates(now = Date.now()): { list: Promise<ChecklistTempla
  */
 export function warmTemplatesNow(): ChecklistTemplate[] | undefined { return landed }
 /** test seam */
-export function resetWarmTemplates() { warm = null; landed = undefined }
+export function resetWarmTemplates() { warm = null; landed = undefined; resetSharedReferenceList() }
 
 /** Every image URL the read-only kinds show: an Anleitung's cover and step images and a
  *  reference entry's diagrams. The templates are offline-cached as JSON; these are what
