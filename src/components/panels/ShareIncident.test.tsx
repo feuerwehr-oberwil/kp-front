@@ -223,6 +223,8 @@ describe('… und «Trupps · bedienen»', () => {
   it('remembers each door’s state instead of re-asking', async () => {
     render(<ShareIncident incidentId="i1" />)
     await screen.findByText(C.shareLede)
+    // the mount's two questions are out before the first switch (see «opens on the door …»)
+    await waitFor(() => expect(fetchShareLink).toHaveBeenCalledTimes(2))
     fireEvent.click(screen.getByText(C.shareKindAtem))
     await screen.findByText(C.shareAsLede)
     fireEvent.click(screen.getByText(C.shareKindFull))
@@ -340,6 +342,8 @@ describe('nach dem Abschluss', () => {
     // tabs to get back off a dead surface
     render(<ShareIncident incidentId="i1" initialKind="atemschutz" archived />)
     await screen.findByText(C.shareLede)
+    // once the question is out: before it, «not asked for the Atemschutz link» is true of any sheet
+    await waitFor(() => expect(fetchShareLink).toHaveBeenCalledWith('i1', 'view'))
     expect(fetchShareLink).not.toHaveBeenCalledWith('i1', 'atemschutz')
   })
 })
