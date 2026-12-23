@@ -100,8 +100,10 @@ type KeptRest = {
   entryType: JournalEntryType | null
   clip: { url: string; secs: number; startedAt: string } | null
   photos: string[]
+  /** the share whose text and pictures are in this draft */
+  shared: string | null
 }
-const EMPTY_REST: KeptRest = { dueSel: null, openState: 0, entryType: null, clip: null, photos: [] }
+const EMPTY_REST: KeptRest = { dueSel: null, openState: 0, entryType: null, clip: null, photos: [], shared: null }
 /** the default of every list prop: ONE array, so a render without the prop hands the memo'd menus
  *  and the useMemo deps the same one, not a new `[]` each time */
 const NONE: never[] = []
@@ -188,7 +190,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   /** uploads an imported memo during save (large files never enter the offline queue) */
   uploadAudio?: (blob: Blob, filename: string) => Promise<{ url: string }>
   /** what another app shared into the phone app: the sheet starts with it (lib/native/useSharedIn).
-   *  Told whether its row was written when the sheet goes. */
+   *  It is given again as long as it waits. Told whether its row was written when the sheet goes. */
   shared?: SharedDraft
   onSharedSettled?: (written: boolean) => void
 
@@ -384,8 +386,10 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   }
   // …and one write per change. Cheap enough (draftKeep), and it is the only thing that has to
   // stay in step with the five states above.
-  useEffect(() => { keepDraft<KeptRest>(restKey, { dueSel, openState, entryType, clip, photos }) },
-    [restKey, dueSel, openState, entryType, clip, photos])
+  /** the share this draft holds – kept with it, so a sheet opened again does not take it twice */
+  const [sharedId, setSharedId] = useState(rest0.shared)
+  useEffect(() => { keepDraft<KeptRest>(restKey, { dueSel, openState, entryType, clip, photos, shared: sharedId }) },
+    [restKey, dueSel, openState, entryType, clip, photos, sharedId])
   // Generic Beilagen picked with the upload button — anything that is neither picture nor
   // recording (PDF vom Eigentümer, Stoffdatenblatt, Liste). ⚠️ Deliberately NOT in `KeptRest`,
   // for the same reason the imported memo is not: these hold a File, which no draft store can
@@ -635,10 +639,16 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const { takeShared } = useSteadyFns({ takeShared: (from: SharedDraft) => {
     if (taken.current === from.id) return
     taken.current = from.id
-    takePick(from.files)
-    if (from.note) { setText([text.trim(), from.note].filter(Boolean).join('\n')); setTyped(true) }
+    // closed and opened again: its sentence and pictures are still in the draft, a document or a
+    // recording is not (see KeptRest)
+    const kept = sharedId === from.id
+    takePick(kept ? from.files.filter((f) => classifyPick(f) !== 'photo') : from.files)
+    if (from.note && !kept) { setText([text.trim(), from.note].filter(Boolean).join('\n')); setTyped(true) }
+    setSharedId(from.id)
   } })
-  useEffect(() => { if (shared) takeShared(shared) }, [shared, takeShared])
+  // a Meldung opened while a share waits is not the sheet it waits for
+  const [waitsForEntry] = useState(() => (noteOn ? shared?.id : undefined))
+  useEffect(() => { if (shared && shared.id !== waitsForEntry) takeShared(shared) }, [shared, waitsForEntry, takeShared])
   const onAttachPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = [...(e.target.files ?? [])]
     e.target.value = '' // the same file twice in a row must still fire
@@ -672,7 +682,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       if (saved) await saved
       filedRef.current = true
       clearDraft(draftKey); clearDraft(restKey)
-      onSharedSettled?.(true)
+      if (taken.current) onSharedSettled?.(true)
       onClose()
     } catch {
       sayAttach(appConfig.copy.capture.saveFailed)
@@ -775,6 +785,11 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       audioMeta: clip ? { source: 'recorded', startedAt: clip.startedAt, durationSec: clip.secs } : undefined,
     })
   }
+  /** closed without a row: the draft stays, and so does a share it holds */
+  const close = () => {
+    if (taken.current) onSharedSettled?.(false)
+    onClose()
+  }
   const kbInset = useKeyboardInset()
   // the «Uhrzeit …» picker hangs off the «Pendenz» button, and on a phone opening it drops the
   // keyboard (see the menu row) — which moves the sheet, and the button with it. Re-anchor once
@@ -824,7 +839,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     // the height has to be capped against the keyboard instead (see 10-journal.css).
     // `is-kb` is the same fact as a class: on a PHONE it shortens the field so the whole sheet
     // still fits in what the keyboard leaves (see 15-mobile.css).
-    <Overlay open onClose={() => { if (!savingFiles) onClose() }} className={`journal-composer${kbInset > 0 ? ' is-kb' : ''}`} backdropClassName="modal-backdrop"
+    <Overlay open onClose={() => { if (!savingFiles) close() }} className={`journal-composer${kbInset > 0 ? ' is-kb' : ''}`} backdropClassName="modal-backdrop"
       ariaLabel={C.composerTitle} initialFocus={textRef} grab
       // the lift is the keyboard LESS iOS's pan (keyboardMargin · --vv-foot, 30.09.2026), the cap
       // (--jc-kb) the whole keyboard — so the sheet stands on the keys and never outgrows the band
@@ -862,7 +877,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           {/* ⚠️ It CLOSES — see the draftKey note above. It used to discard the draft as well,
               which made it the one ✕ in the app that destroyed work. */}
           <button className="journal-x" title={appConfig.copy.closeDialog} aria-label={appConfig.copy.closeDialog}
-            disabled={savingFiles} onClick={onClose}><Icon id="close" /></button>
+            disabled={savingFiles} onClick={close}><Icon id="close" /></button>
         </div>
 
         {/* ⚠️ ONE scroller under the head (scroll sweep 15.11.2026 #6): the frame used to be the

@@ -995,3 +995,32 @@ describe('JournalComposer · what did not attach is said at the attach row', () 
     expect(pills[0].textContent).toContain('«A.pdf», «B.pdf»')
   })
 })
+
+describe('JournalComposer · something shared into the phone app', () => {
+  const shared = { id: 's1', note: 'Schlüssel beim Hauswart', files: [new File(['x'], 'Plan.pdf', { type: 'application/pdf' })] }
+  const close = () => fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+
+  it('is taken once: closed and opened again it holds the same text and the document, and its row settles it', async () => {
+    const onSharedSettled = vi.fn()
+    setup({ shared, onSharedSettled })
+    type('Schlüssel beim Hauswart, 2. OG')
+    close()
+    expect(onSharedSettled.mock.calls).toEqual([[false]])
+    cleanup()
+
+    const { onSubmit } = setup({ shared, onSharedSettled })
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Schlüssel beim Hauswart, 2. OG')
+    await act(async () => send())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'Schlüssel beim Hauswart, 2. OG', files: [{ name: 'Plan.pdf' }] })
+    expect(onSharedSettled.mock.calls).toEqual([[false], [true]])
+  })
+
+  it('waits for «Eintrag»: a Meldung on a Pendenz neither takes nor settles it', async () => {
+    const onSharedSettled = vi.fn()
+    const { onSubmit } = setup({ shared, onSharedSettled, noteOn: { id: 'p1', text: OPEN[0].text } })
+    type('erledigt')
+    await act(async () => send())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'erledigt', files: undefined })
+    expect(onSharedSettled).not.toHaveBeenCalled()
+  })
+})
