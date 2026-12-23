@@ -95,7 +95,7 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
     // over each other is what this replaces.
     <div ref={attachBox} className={all ? 'ml ml-all' : 'ml'} data-msg-lane="" role="status" aria-live="polite" aria-label={C.region}>
       {rows.map((m) => m === line?.m ? <MeldungLine key={m.id} {...line} /> : (
-        <div key={m.id} className={`ml-row t-${m.tone}${m.wrap ? ' wrap' : ''}${m.subLines === 2 ? ' sub2' : ''}${m.quote ? ' quote' : ''}`}>
+        <div key={m.id} className={`ml-row t-${m.tone}${m.wrap ? ' wrap' : ''}${m.subLines === 2 ? ' sub2' : ''}${m.quote ? ' quote' : ''}${m.kind === 'handover' ? ' ask' : ''}`}>
           {m.icon && <Icon id={m.icon} className="ml-ic" />}
           <span className="ml-txt">
             <MeldungTitle m={m} />
