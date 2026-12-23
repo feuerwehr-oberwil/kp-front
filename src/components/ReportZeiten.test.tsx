@@ -8,7 +8,9 @@ vi.mock('./KrokiFramingPanel', () => ({ KrokiFramingPanel: () => null }))
 import { ReportPreflight } from './ReportPreflight'
 import { appConfig } from '../config/appConfig'
 
-afterEach(() => { cleanup(); vi.useRealTimers() })
+// unstubAllGlobals: the midnight test answers matchMedia as a touch device (wheels). Left in
+// place, the tests after it got the wheels where they look for the keyboard field.
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 const START = new Date(2026, 7, 14, 19, 42)
 
