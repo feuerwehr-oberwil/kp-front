@@ -237,6 +237,11 @@ export const journalCopy: Localizable<Pick<Copy, 'journal' | 'tafelPendenzen' | 
     detailTimeCorrected: 'Time corrected',
     detailTimeWritten: 'logged {t}',
     detailDevice: 'on {device}',
+    discardAudioAsk: 'Discard recording?',
+    discardAudioMsg: 'A discarded recording cannot be brought back.',
+    discardPhotoAsk: 'Discard photo?',
+    discardPhotoMsg: 'A discarded photo cannot be brought back.',
+    discardYes: 'Discard',
   },
   tafelPendenzen: {
     createdLog: 'Item from the board ({page}): {text}',

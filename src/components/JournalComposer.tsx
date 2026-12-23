@@ -10,7 +10,7 @@ import { Menu, Overlay } from '../lib/overlays'
 import { appConfig } from '../config/appConfig'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { fillTemplate, fmtFileSize, formatTime, hhmm, pad2, stripUnprintable, formatLocale } from '../lib/format'
-import { toast } from '../lib/ui'
+import { confirmDialog, toast } from '../lib/ui'
 import type { MicClip, MicTake } from '../lib/micTake'
 import { useMicTake } from '../lib/useMicTake'
 import { ApiError } from '../lib/api'
@@ -103,6 +103,9 @@ type KeptRest = {
  *  that sheet too, and a save of it waits for `ended`. `clearAllDrafts` drops the record, so the
  *  clip never reaches another Einsatz. */
 type RunningTake = { show?: (c: MicClip) => void } & Pick<MicTake, 'ended'>
+/** The pictures of this session that came from the camera button: nobody else has them, so their ✕
+ *  asks first. A picked picture is still where it was picked from. */
+const takenPhotos = new Set<string>()
 const EMPTY_REST: KeptRest = { dueSel: null, openState: 0, entryType: null, clip: null, photos: [] }
 /** the default of every list prop: ONE array, so a render without the prop hands the memo'd menus
  *  and the useMemo deps the same one, not a new `[]` each time */
@@ -370,6 +373,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     // where each was taken, read off the ORIGINAL file now — the upload re-encodes it through a
     // canvas, which keeps no metadata (lib/photoGeo). The row picks it up when it is saved.
     picked.forEach((f, i) => void rememberPhotoGeo(urls[i], f))
+    return urls
   }
   // …and one write per change. Cheap enough (draftKeep), and it is the only thing that has to
   // stay in step with the five states above.
@@ -494,6 +498,14 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // In-app voice-to-text dictation was removed — use the native OS keyboard dictation
   // (e.g. iPadOS mic key) to fill the text field instead.
 
+  /** the newest picked memo – an older one still being read does not come back */
+  const pickSeq = useRef(0)
+  const discardImport = () => {
+    clipAudio.current?.pause(); setClipPlaying(false)
+    setImported((cur) => { if (cur) URL.revokeObjectURL(cur.url); return null })
+    setStartConfirmed(false)
+  }
+
   // the recording (lib/useMicTake). One that ends because the sheet CLOSED lands a moment after
   // the unmount: it joins the kept draft, like the sentence and the photos beside it – or the sheet,
   // when that is open again already (RunningTake). Dropped only with the draft itself, on a change
@@ -509,7 +521,8 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       keepDraft<KeptRest>(restKey, { ...readDraft(restKey, EMPTY_REST), clip: c })
       clearDraft(takeKey)
     }
-    if (alive.current) setClip(c)
+    // one audio per entry: an attached memo, or a pick still being read, goes only now
+    if (alive.current) { pickSeq.current++; discardImport(); setClip(c) }
     else if (kept) take.show?.(c)
     else URL.revokeObjectURL(c.url)
   }
@@ -567,9 +580,10 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
 
   const toggleRecord = async () => {
     if (recording) { void mic.stop(); return }
-    pickSeq.current++; discardImport() // one audio per entry — a fresh recording replaces an imported memo
     const take = await mic.start()
     if (take) {
+      // what the entry already carries – a recording, an attached memo – stays until this one lands
+      // (landClip): a refused microphone or a dropped take replaces nothing
       ownTake.current = { ended: take.ended }
       keepDraft<RunningTake>(takeKey, ownTake.current)
       return
@@ -585,20 +599,28 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     opened: () => markHandFocus(document.activeElement === attachBtnRef.current),
   })
 
-  const discardClip = () => { clipAudio.current?.pause(); setClipPlaying(false); if (clip) URL.revokeObjectURL(clip.url); setClip(null) }
-  const discardImport = () => {
+  /** Nothing brings a spoken report or the moment in a picture back, so these two ask first. */
+  const askDiscard = (what: 'audio' | 'photo') => confirmDialog({
+    title: what === 'audio' ? C.discardAudioAsk : C.discardPhotoAsk,
+    message: what === 'audio' ? C.discardAudioMsg : C.discardPhotoMsg,
+    confirmLabel: C.discardYes, danger: true, bin: true,
+  })
+  /** Drops `asked` alone, or without it the clip there is NOW: a memo replaces a recording that
+   *  landed while the question stood too. */
+  const discardClip = (asked?: MicClip) => {
     clipAudio.current?.pause(); setClipPlaying(false)
-    setImported((cur) => { if (cur) URL.revokeObjectURL(cur.url); return null })
-    setStartConfirmed(false)
+    setClip((c) => { if (!c || (asked && c !== asked)) return c; URL.revokeObjectURL(c.url); return null })
   }
 
-  const pickSeq = useRef(0)
   const importAudioFile = async (f: File) => {
     const v = validateAudioImport(f)
     if (!v.ok) {
       sayAttach(v.reason === 'size' ? fillTemplate(C.audioTooLarge, { max: MAX_AUDIO_UPLOAD_MB }) : C.audioUnsupported)
       return
     }
+    // a recording the sheet before this one closed over is still on its way (RunningTake): it counts
+    if ((clip || recording || readDraft<RunningTake | null>(takeKey, null)) && !(await askDiscard('audio'))) return
+    if (!alive.current) return
     // one audio per entry — the new pick replaces all of them, a recording still on its way included
     mic.drop(); clearDraft(takeKey); discardClip(); discardImport()
     const seq = ++pickSeq.current
@@ -745,17 +767,20 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const onPhotoPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = [...(e.target.files ?? [])]
     e.target.value = '' // the same file twice in a row must still fire
-    if (picked.length) addPhotos(picked)
+    if (picked.length) for (const url of addPhotos(picked)) takenPhotos.add(url)
   }
-  const discardPhoto = (url: string) => {
+  const discardPhoto = async (url: string) => {
+    if (takenPhotos.has(url) && !(await askDiscard('photo'))) return
+    takenPhotos.delete(url)
     forgetLocalThumb(url)
     forgetPhotoGeo(url)
     URL.revokeObjectURL(url)
     setPhotos((ps) => ps.filter((p) => p !== url))
   }
 
-  const canSend = imported != null
-    // hard gate: an imported memo saves only with a confirmed, valid start time
+  const canSend = imported != null && !recording
+    // hard gate: an imported memo saves only with a confirmed, valid start time (the recording
+    // that is about to replace it has its own)
     ? startConfirmed && importStartAt != null && !uploading
     : text.trim().length > 0 || clip != null || recording || photos.length > 0 || files.length > 0
   /** Every way to file the sheet goes through here: a recording that still runs ends first, and
@@ -770,8 +795,10 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const submit = () => {
     if (!canSend || saving) return
     setAttachWarn(null) // this attempt answers for itself
-    if (imported) { void submitImported(); return } // …which clears the draft once the upload lands
+    if (imported && !recording) { void submitImported(); return } // …which clears the draft once the upload lands
     withClip((audio) => {
+      // the take was dropped meanwhile: the memo beside it is not filed without its start time
+      if (imported && !audio) return
       if (files.length) void submitWithFiles(audio) // …ditto, once the Beilagen land
       else submitRow([], audio)
     })
@@ -1113,7 +1140,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                   <strong>{C.audioClipLabel}</strong>
                   <em>{clip.secs}s</em>
                 </span>
-                <button className="jc-clip-x" title={C.discardAudio} aria-label={C.discardAudio} onClick={discardClip}><Icon id="close" /></button>
+                <button className="jc-clip-x" title={C.discardAudio} aria-label={C.discardAudio} onClick={() => { void askDiscard('audio').then((yes) => { if (yes) discardClip(clip) }) }}><Icon id="close" /></button>
               </span>
             )}
           </div>
@@ -1166,7 +1193,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                 <div className="jc-photo" key={url}>
                   {/* the session thumbnail, not the camera file (see addPhotos) */}
                   <img src={thumbUrl(url)} alt="" decoding="async" />
-                  <button className="jc-clip-x" title={C.discardPhoto} aria-label={C.discardPhoto} onClick={() => discardPhoto(url)}><Icon id="close" /></button>
+                  <button className="jc-clip-x" title={C.discardPhoto} aria-label={C.discardPhoto} onClick={() => void discardPhoto(url)}><Icon id="close" /></button>
                 </div>
               ))}
             </div>

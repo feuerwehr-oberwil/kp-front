@@ -69,7 +69,7 @@ a toast beside it only doubled the ↶ (docs/ui-conventions.md › «The toast r
   back in. If an older server omits a requested receipt, the open page keeps the pending
   change and its inverse for another attempt.
 - The ConfirmCard stays where nothing brings it back: Einsatz löschen, Link widerrufen, Besuch
-  verwerfen, the Atemschutz Notfall, the Abschluss checks, admin (peacetime) — and the Passung
+  verwerfen, a Sprachnotiz recorded or a photo taken in the open «Neuer Eintrag» sheet, the Atemschutz Notfall, the Abschluss checks, admin (peacetime) — and the Passung
   of a STATION sheet, which saves to the station (`GeorefQuality · undoable`) – its reset and one
   pair's «Punkt entfernen» alike (`GeorefMode · removeGeorefPoint`). The Atemschutz
   «Überwachung aus» on a Trupp inside is a safety call, not a delete, and keeps its card. The
