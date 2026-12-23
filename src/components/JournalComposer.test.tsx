@@ -381,6 +381,10 @@ describe('JournalComposer · the clock', () => {
     expect(days.options.length).toBe(7)
     // «Jetzt» is never a Wiedervorlage: it would fire the moment it is saved
     expect(within(pop).queryByRole('button', { name: 'Jetzt' })).toBeNull()
+    // Esc closes it alone and gives the focus back to the «Pendenz» button, not to the page
+    fireEvent.keyDown(within(pop).getByRole('textbox'), { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Erinnern um' })).toBeNull()
+    expect(document.activeElement?.className).toContain('jc-open')
   })
 
   // ⚠️ The day is picked, not inferred. «HH:MM, and if that is already past, tomorrow» was right
@@ -728,6 +732,37 @@ describe('JournalComposer · the one row under the field', () => {
       expect(clipShown()).toBe(true)
     })
 
+    it('lands before the one that replaces it starts, so a failed replacement costs nothing', async () => {
+      const mic = slowMic()
+      setup(); await tapRecord(); await mic.grant()
+      cleanup(); const { onSubmit } = setup()
+      type('Rauch im Treppenhaus')
+      await tapRecord() // the question: «Neu aufnehmen»
+      await act(async () => {})
+      expect(mic.tracks).toHaveLength(1)
+      send() // …and «Erfassen» waits too: the microphone never starts under a sheet being filed
+      await mic.handOver()
+      expect(onSubmit).not.toHaveBeenCalled()
+      expect(clipShown()).toBe(true)
+      expect(mic.tracks).toHaveLength(2)
+      send() // …nor when its prompt is still open then: that microphone is given straight back
+      await mic.grant()
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioUrl: 'blob:clip-1' })
+      expect(mic.tracks[1].stop).toHaveBeenCalled()
+    })
+
+    it('starts no replacement once a memo was pasted while the earlier take still ends', async () => {
+      const mic = slowMic()
+      setup(); await tapRecord(); await mic.grant()
+      cleanup(); setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      await tapRecord()
+      await act(async () => {})
+      await act(async () => { fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [new File(['x'], 'memo.m4a', { type: 'audio/mp4' })] } }) })
+      await mic.handOver()
+      expect(mic.tracks).toHaveLength(1)
+      expect(screen.getByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+    })
+
     it('comes to the sheet that is open again before the recorder is done, and stays with its draft', async () => {
       const mic = slowMic()
       setup()
@@ -881,6 +916,18 @@ describe('JournalComposer · the one row under the field', () => {
       said(C.discardAudioAsk)
       expect(screen.getByRole('button', { name: C.discardAudio })).toBeTruthy()
       expect(screen.queryByRole('button', { name: C.audioDiscardImport })).toBeNull()
+    })
+
+    it('a second «Aufnehmen» asks before it replaces the finished recording', async () => {
+      await recorded()
+      vi.mocked(confirmDialog).mockResolvedValueOnce(false)
+      await tapRecord()
+      await act(async () => {})
+      expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ title: C.replaceAudioAsk, confirmLabel: C.replaceAudioYes }))
+      expect(screen.queryByRole('button', { name: C.recordStop })).toBeNull()
+      expect(screen.getByRole('button', { name: C.discardAudio })).toBeTruthy()
+      await tapRecord() // …and on «Neu aufnehmen» it runs
+      expect(await screen.findByRole('button', { name: C.recordStop })).toBeTruthy()
     })
 
     it('«Aufnehmen» without a microphone keeps the attached memo', async () => {

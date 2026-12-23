@@ -14,7 +14,7 @@ import { LinkHandover } from './LinkHandover'
 import { appConfig } from '../config/appConfig'
 import { getCopyGeneration, subscribeCopy } from '../config/copy'
 import { shownTeamColor } from '../lib/teamColors'
-import { fillTemplate, formatTime } from '../lib/format'
+import { fillTemplate, fmtWhen, formatTime } from '../lib/format'
 import { confirmDialog } from '../lib/ui'
 import { cx } from '../lib/cx'
 import { newId } from '../lib/ids'
@@ -217,7 +217,7 @@ export function AtemschutzView({
   focus, createRequest, onShareLink, shareLinkActive = false, lite, frozenAt: closedAt, replayAt, triggerNotfall, endNotfall, placeOf,
   zielPickOn, onPickZiel,
   onUndo, onRedo, canUndo = false, canRedo = false, undoLabel, redoLabel,
-  syncStatus, lastSyncedAt, clockSkewMs,
+  syncStatus, lastSyncedAt, lageFrom = null, clockSkewMs,
 }: {
   trupps: Trupp[]
   /** trupp id → the colour it wears on the Lage / plan (useTruppActions · truppColors). Every
@@ -379,6 +379,9 @@ export function AtemschutzView({
   syncStatus?: SyncStatus
   /** epoch ms of the last save the server accepted — the «Stand» a loud chip dates */
   lastSyncedAt?: number | null
+  /** the reads keep failing on a working network: when this board last was the server's (saveStatus ·
+   *  lageFrom, the Einsatz card's «Lage vom …»). Null while they get through. */
+  lageFrom?: number | null
   /** device-vs-server clock offset (ms, positive = device runs ahead; minute-quantized, null
    *  until the first sample — useIncidentSync). Beyond ±CLOCK_SKEW_WARN_MIN it earns its own
    *  warning chip. The clocks on this board are counted in the DEPLOYMENT's time since 02.09.
@@ -1522,12 +1525,20 @@ export function AtemschutzView({
    * Its long voice is «Offline · Synchronisiert um 22:09», never «… auf diesem Gerät gespeichert»:
    * nothing waits to be sent. */
   const online = useOnline()
-  const netOffline = syncStatus === 'synced' && !online
-  const shownSync = netOffline ? 'offline' : syncStatus
-  const syncShort: Record<'offline' | 'error' | 'storage', string> = {
-    offline: cpSync.offlineShort, error: cpSync.errorShort, storage: cpSync.storageShort,
+  const pendingLate = useLate(syncStatus === 'pending', PENDING_GRACE_MS)
+  /* …on the link phone also over a save on its way, which reads «✓» there (below): a warning must
+   * not turn into «✓» because of an edit. */
+  const netOffline = !online && (syncStatus === 'synced' || (focusMode && syncStatus === 'pending' && !pendingLate))
+  /* …and a network that leads nowhere turns it into «Server antwortet nicht · 22:09», the Einsatz
+   * card's «Lage vom …» (lib/staleRead): the other devices' Trupps do not arrive then either. A save
+   * stuck on the same dead end outranks it: «Nicht synchronisiert». */
+  const stale = online && lageFrom != null && (syncStatus === 'synced' || syncStatus === 'pending')
+  const shownSync = netOffline ? 'offline' : pendingLate && (stale || focusMode) ? 'error' : stale ? 'stale' : syncStatus
+  const syncShort: Record<'offline' | 'stale' | 'error' | 'storage', string> = {
+    offline: cpSync.offlineShort, stale: cpSync.staleShort, error: cpSync.errorShort, storage: cpSync.storageShort,
   }
-  const syncLong: Record<'offline' | 'error' | 'storage', string> = {
+  const syncLong: Record<'offline' | 'stale' | 'error' | 'storage', string> = {
+    stale: fillTemplate(cpSync.lageStale, { time: lageFrom != null ? fmtWhen(new Date(lageFrom).toISOString(), { todayShort: true }) : '' }),
     offline: netOffline ? `${cpSync.offlineShort} · ${savedAtText}` : cpSync.badgeOffline,
     error: cpSync.badgeError, storage: cpSync.badgeStorage,
   }
@@ -1538,9 +1549,8 @@ export function AtemschutzView({
    * way – still true, the Stand of 22:09 is on the server – and turns «✓ 22:10» when it lands;
    * only a save pending past PENDING_GRACE_MS turns into the red «⚠ Nicht synchronisiert · 22:09».
    * The 01.09. safety rule holds: this screen still says whether what it shows is synchronised. */
-  const pendingLate = useLate(syncStatus === 'pending', PENDING_GRACE_MS)
-  const quietPending = focusMode && syncStatus === 'pending' && !pendingLate
-  const lineStatus = focusMode && syncStatus === 'pending' ? (pendingLate ? 'error' : 'synced') : shownSync
+  const lineStatus = focusMode && shownSync === 'pending' ? 'synced' : shownSync
+  const standAt = lineStatus === 'stale' ? lageFrom : lastSyncedAt
   const syncLoud = skewLoud || (!!lineStatus && lineStatus !== 'synced' && lineStatus !== 'pending')
   /* ⚠️ A <span>, not a <div> (09.09.): on the phone focus board this whole line rides INSIDE the
    * title's popover trigger, and a <button> may only contain phrasing content. `.az-syncline` is
@@ -1550,7 +1560,7 @@ export function AtemschutzView({
       {lineStatus === 'synced' || lineStatus === 'pending' ? (
         <span className={cx('az-sync-quiet', lineStatus === 'pending' && 'az-sync-pending')}
           data-fold={focusMode ? undefined : `${HEAD_FOLD.saved} ${HEAD_FOLD.savedMark}`}
-          title={syncStatus === 'pending' && !quietPending ? cpSync.badgePending : savedAtText}>
+          title={lineStatus === 'pending' ? cpSync.badgePending : savedAtText}>
           {lineStatus === 'synced' ? <Icon id="check" /> : <span className="ip-status-dot" />}
           {/* ⚠️ On the phone focus board the QUIET state is the mark ALONE — no «18:05» beside
               it (09.09., maintainer review of the one-row head). It shrank to the bare time on
@@ -1577,11 +1587,11 @@ export function AtemschutzView({
           )}
         </span>
       ) : lineStatus ? (
-        <span className={cx('ip-offline-chip', lineStatus !== 'offline' && 'ip-error-chip')}
+        <span className={cx('ip-offline-chip', lineStatus !== 'offline' && lineStatus !== 'stale' && 'ip-error-chip')}
           title={syncLong[lineStatus]} aria-label={syncLong[lineStatus]}>
           <Icon id={lineStatus === 'offline' ? 'cloud-off' : 'warn'} />
-          <span>{lastSyncedAt != null
-            ? fillTemplate(az.syncStand, { status: syncShort[lineStatus], t: formatTime(new Date(lastSyncedAt)) })
+          <span>{standAt != null
+            ? fillTemplate(az.syncStand, { status: syncShort[lineStatus], t: formatTime(new Date(standAt)) })
             : syncShort[lineStatus]}</span>
         </span>
       ) : null}
@@ -1627,7 +1637,7 @@ export function AtemschutzView({
               <span>{shownSync === 'pending' ? cpSync.badgePending : savedAtText}</span>
             </span>
           ) : shownSync ? (
-            <span className={cx('ip-offline-chip', shownSync !== 'offline' && 'ip-error-chip')}>
+            <span className={cx('ip-offline-chip', shownSync !== 'offline' && shownSync !== 'stale' && 'ip-error-chip')}>
               <Icon id={shownSync === 'offline' ? 'cloud-off' : 'warn'} />
               <span>{syncLong[shownSync]}</span>
             </span>
@@ -1720,7 +1730,7 @@ export function AtemschutzView({
     {/* `az-tafel`: the global hook the Meldeleiste folds itself to one row for, and moves the
         Tafel below itself on (08-toasts · staging r3) */}
     <div className={cx(s.surface, lite && s.surfaceLite, frozenAt != null && s.surfaceFrozen, 'az-tafel')} ref={readsStrip} onPointerDownCapture={primeOnFirstTap}>
-      <header ref={headRef} className={cx(s.head, focusMode && s.headCompact)}>
+      <header ref={headRef} className={cx(s.head, focusMode && s.headCompact, focusMode && syncLoud && s.headLoud)}>
         <div className={cx(s.headTitles, focusMode && s.headTitlesCompact)}>
           {focusMode ? (
             /* mock 03: the kicker is GONE here — «Atemschutzüberwachung» cost a whole row's
@@ -1764,15 +1774,13 @@ export function AtemschutzView({
                       title={az.headDetailOpen} aria-label={az.headDetailOpen}>
                       <span className={s.headTitle2}>
                         <b>{lite?.title ?? lite?.subtitle ?? az.boardTitle}</b>
-                        {(lite?.address || syncLine) && (
+                        {(lite?.address || (syncLine && !syncLoud)) && (
                           <small>
                             {lite?.address && <span className={s.headTitleAddr}>{lite.address}</span>}
                             {/* the «· ✓ 12:12» stays glued to the end of the address however it wraps;
-                                the LOUD chip (M·13: the only state this head says aloud) takes a line
-                                of its own under the address, no «·», and wraps inside it */}
-                            {syncLine && (syncLoud
-                              ? <span className={cx(s.headTitleSync, s.headTitleSyncLoud)} aria-hidden="true">{syncLine}</span>
-                              : <span className={s.headTitleSync} aria-hidden="true">{lite?.address && '·'}{syncLine}</span>)}
+                                the LOUD line (M·13: the only state this head says aloud) stands in
+                                `.headBand` below */}
+                            {syncLine && !syncLoud && <span className={s.headTitleSync} aria-hidden="true">{lite?.address && '·'}{syncLine}</span>}
                           </small>
                         )}
                       </span>
@@ -1858,8 +1866,10 @@ export function AtemschutzView({
         {canEdit && removedTrupps.length > 0 && (
           <Menu
             trigger={
-              <button type="button" className={s.orderBtn} data-fold={HEAD_FOLD.tiles} data-more aria-label={az.restoreMenu} title={az.restoreMenu}>
-                <Icon id="archive" />{headerWords && <span className="fold-long">{az.restoreMenu}</span>}
+              /* on the link phone a glyph like ↶ ↷ and the bell beside it (M·18, below): with its
+                 word the title had no width left and broke letter by letter */
+              <button type="button" className={s.orderBtn} data-fold={focusMode ? undefined : HEAD_FOLD.tiles} data-more aria-label={az.restoreMenu} title={az.restoreMenu}>
+                <Icon id="archive" />{headerWords && !focusMode && <span className="fold-long">{az.restoreMenu}</span>}
               </button>
             }
             popupClassName="rp-print-menu"
@@ -1976,6 +1986,8 @@ export function AtemschutzView({
           </button>
         )}
         </div>
+        {/* the link phone's loud line: one row across the head, under the title and the tiles */}
+        {focusMode && syncLoud && <div className={s.headBand}>{syncLine}</div>}
       </header>
       {/* a re-sorted board SAYS so, under the head, with the way back to the hand-set order
           (button sweep HEADS.3, 17.11.2026): «Reihenfolge» looked the same set to «Wie gesetzt» as

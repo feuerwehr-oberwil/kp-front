@@ -42,7 +42,8 @@ Alembic, one service that serves the frontend same-origin – **uv** ([`backend/
   stacks. They run lint, build, the full unit suite + coverage floor, the backend with
   migration drift and the static analysis, in parallel – the same recipes CI's jobs call. What each covers and what stays CI's: [`docs/testing/ci.md`](docs/testing/ci.md).
   `just hooks` (once per clone) makes every `git push` run `just ci-static` first (lint, types,
-  build; ruff + mypy; the static analysis – the test suites stay CI's).
+  build; ruff + mypy; the static analysis – the test suites stay CI's). Every commit still runs the
+  `pre-commit` hook of your own hook folder for all repositories, if you have one.
 
 ## Working in this repo
 

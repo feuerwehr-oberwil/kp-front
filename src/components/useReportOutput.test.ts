@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { appConfig } from '../config/appConfig'
+import { fillTemplate } from '../lib/format'
 import { confirmDialog, toast } from '../lib/ui'
 import { enqueuePrint, fetchJobStatus } from '../lib/printRelay'
 import { trackPrintJob } from '../lib/printJobToast'
@@ -19,13 +20,13 @@ vi.mock('../lib/printRelay', async (orig) => ({
   ...(await orig<typeof import('../lib/printRelay')>()),
   fetchPrintStatus: vi.fn(async () => ({ available: true, online: true })),
   fetchJobStatus: vi.fn(async () => ({ status: 'queued' })),
-  enqueuePrint: vi.fn(async () => 'j1'),
+  enqueuePrint: vi.fn(async () => ({ jobId: 'j1', leftOff: [] as string[] })),
 }))
 vi.mock('../lib/printJobToast', async (orig) => ({ ...(await orig<typeof import('../lib/printJobToast')>()), trackPrintJob: vi.fn() }))
 vi.mock('../lib/reportPdfDirect', async (orig) => ({
   ...(await orig<typeof import('../lib/reportPdfDirect')>()),
   readyDirectReportPayload: vi.fn(async () => ({})),
-  downloadDirectReportPdf: vi.fn(async () => {}),
+  downloadDirectReportPdf: vi.fn(async () => [] as string[]),
 }))
 
 const R = appConfig.copy.printRelay
@@ -36,7 +37,7 @@ const PAPER = {} as DirectReportArgs
  *  its `metaRef` caught up. `blob` is the record itself (IncidentWorkspace · saveReportMeta): a
  *  write lands on it at once, and it goes on changing after the Rapport is left. `onSaveMeta`
  *  sees each blob written, not the updaters that found nothing to write. */
-function setup(meta: ReportMeta = {}, paper: () => Promise<DirectReportArgs> = async () => PAPER) {
+function setup(meta: ReportMeta = {}, paper: () => Promise<DirectReportArgs> = async () => PAPER, saveNow?: () => Promise<void>) {
   const metaRef = { current: meta }
   const blob = { current: meta }
   const onSaveMeta = vi.fn<(next: ReportMeta) => void>()
@@ -48,7 +49,7 @@ function setup(meta: ReportMeta = {}, paper: () => Promise<DirectReportArgs> = a
   }
   const view = renderHook(({ meta }: { meta: ReportMeta }) => useReportOutput({
     incidentId: 'inc', meta, metaRef, canRecord: true, onSaveMeta: save,
-    paper, said: () => meta, completeOffer: () => undefined,
+    paper, said: () => meta, completeOffer: () => undefined, saveNow,
   }), { initialProps: { meta } })
   const next = (m: ReportMeta) => { blob.current = m; metaRef.current = m; view.rerender({ meta: m }) }
   return { ...view, onSaveMeta, next, blob }
@@ -79,7 +80,7 @@ describe('useReportOutput · the PDF', () => {
 
   it.each([['corrected', 'neu', undefined], ['corrected and taken back', 'alt', expect.any(String)]])(
     'a text %s while the PDF is made', async (_, summary, reportMadeAt) => {
-      let made: () => void = () => {}
+      let made: (leftOff: string[]) => void = () => {}
       vi.mocked(downloadDirectReportPdf).mockImplementationOnce(() => new Promise((done) => { made = done }))
       const { result, next, blob } = setup({ summary: 'alt' })
       await flush()
@@ -88,9 +89,53 @@ describe('useReportOutput · the PDF', () => {
       await flush()
       next({ summary: 'neu' })
       next({ summary })
-      await act(async () => { made(); await pdf })
+      await act(async () => { made([]); await pdf })
       expect(blob.current.reportMadeAt).toEqual(reportMadeAt)
     })
+})
+
+// the server prints only a signature it has stored (backend · report/signed_part)
+describe('useReportOutput · a signed paper', () => {
+  const signed = { signatures: [{ role: 'el' }] } as DirectReportArgs
+  const S = appConfig.copy.signature
+
+  it('is saved before it goes out, and goes out when the save fails too', async () => {
+    const steps: string[] = []
+    const saveNow = vi.fn(async () => { steps.push('save'); throw new Error('offline') })
+    vi.mocked(downloadDirectReportPdf).mockImplementationOnce(async () => { steps.push('pdf'); return [] })
+    const { result } = setup({}, async () => signed, saveNow)
+    await flush()
+    await act(() => result.current.downloadPdf())
+    expect(steps).toEqual(['save', 'pdf'])
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it('says which signature is not on the paper – PDF and printer', async () => {
+    vi.mocked(downloadDirectReportPdf).mockResolvedValueOnce(['kdt'])
+    vi.mocked(enqueuePrint).mockResolvedValueOnce({ jobId: 'j1', leftOff: ['el', 'kdt'] })
+    const { result } = setup({}, async () => signed)
+    await flush()
+    await act(() => result.current.downloadPdf())
+    await act(() => result.current.sendToPrinter())
+    expect(vi.mocked(toast).mock.calls.map(([text]) => text)).toEqual(
+      [S.roleKdt, `${S.roleEl}, ${S.roleKdt}`].map((roles) => fillTemplate(S.leftOff, { roles })))
+  })
+
+  it('does not wait for a save that hangs', async () => {
+    vi.useFakeTimers()
+    const { result } = setup({}, async () => signed, () => new Promise(() => {}))
+    await act(async () => { const pdf = result.current.downloadPdf(); await vi.advanceTimersByTimeAsync(5_000); await pdf })
+    vi.useRealTimers()
+    expect(downloadDirectReportPdf).toHaveBeenCalledTimes(1)
+  })
+
+  it('an unsigned paper does not wait for a save', async () => {
+    const saveNow = vi.fn(async () => {})
+    const { result } = setup({}, undefined, saveNow)
+    await flush()
+    await act(() => result.current.downloadPdf())
+    expect(saveNow).not.toHaveBeenCalled()
+  })
 })
 
 describe('useReportOutput · the station printer', () => {
@@ -201,7 +246,7 @@ describe('useReportOutput · the station printer', () => {
   })
 
   it('a PDF or a print of the old Einsatzdaten that ends after the correction leaves the mark of the new paper', async () => {
-    let made: () => void = () => {}
+    let made: (leftOff: string[]) => void = () => {}
     vi.mocked(downloadDirectReportPdf).mockImplementationOnce(() => new Promise((done) => { made = done }))
     const { result, next, blob } = setup({ reportEinsatz: 'press' })
     await flush()
@@ -211,13 +256,13 @@ describe('useReportOutput · the station printer', () => {
     await flush()
     const paper = { reportEinsatz: 'corrected', reportMadeAt: '2026-12-23T12:00:00Z' }
     next({ ...blob.current, ...paper })
-    await act(async () => { made(); await pdf })
+    await act(async () => { made([]); await pdf })
     act(() => vi.mocked(trackPrintJob).mock.calls[0][3]?.onSettled?.('done'))
     expect(blob.current).toEqual({ ...paper, printJob: undefined })
   })
 
   it('a text corrected while the print is confirmed and queued is not on that paper', async () => {
-    let queued: (id: string) => void = () => {}
+    let queued: (job: { jobId: string; leftOff: string[] }) => void = () => {}
     vi.mocked(enqueuePrint).mockImplementationOnce(() => new Promise((done) => { queued = done }))
     const { result, next, blob } = setup({ summary: 'alt' })
     await flush()
@@ -225,13 +270,13 @@ describe('useReportOutput · the station printer', () => {
     act(() => { sent = result.current.sendToPrinter() })
     await flush()
     next({ summary: 'neu' })
-    await act(async () => { queued('j1'); await sent })
+    await act(async () => { queued({ jobId: 'j1', leftOff: [] }); await sent })
     act(() => vi.mocked(trackPrintJob).mock.calls[0][3]?.onSettled?.('done'))
     expect(blob.current).toEqual({ summary: 'neu', printJob: undefined })
   })
 
   it('a job queued after the Rapport was left is settled too', async () => {
-    let queued: (id: string) => void = () => {}
+    let queued: (job: { jobId: string; leftOff: string[] }) => void = () => {}
     vi.mocked(enqueuePrint).mockImplementationOnce(() => new Promise((done) => { queued = done }))
     const { result, unmount, blob } = setup()
     await flush()
@@ -239,7 +284,7 @@ describe('useReportOutput · the station printer', () => {
     act(() => { sent = result.current.sendToPrinter() })
     await flush()
     unmount()
-    queued('late')
+    queued({ jobId: 'late', leftOff: [] })
     await sent
     expect(blob.current.printJob?.id).toBe('late')
     vi.mocked(trackPrintJob).mock.calls[0][3]?.onSettled?.('done')

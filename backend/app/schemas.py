@@ -734,6 +734,13 @@ class DiveraWebhookPayload(BaseModel):
         # (Grosser St. Bernhard). Zero means absent; NULL lets the address geocoder run.
         return None if v is not None and abs(v) < 1e-6 else v
 
+    @field_validator("number", "title", "text", "address")
+    @classmethod
+    def _drop_what_no_database_stores(cls, v: str | None) -> str | None:
+        """A zero byte or half an emoji (a lone surrogate) is dropped: PostgreSQL stores neither, and
+        one of them in any of these fields kept the whole alarm out."""
+        return v and v.replace("\x00", "").encode("utf-8", "ignore").decode("utf-8")
+
     @field_validator("text")
     @classmethod
     def _cut_long_text(cls, v: str | None) -> str | None:

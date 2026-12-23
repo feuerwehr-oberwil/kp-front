@@ -4,6 +4,7 @@ No test here calls Divera: the HTTP layer is a MockTransport.
 """
 
 import asyncio
+import json
 from datetime import UTC, datetime
 
 import httpx
@@ -28,12 +29,12 @@ def divera_answers(monkeypatch):
     divera_responses.reset_catalogue_cache()
 
     def _install(*alarms: dict) -> None:
-        body = {"success": True, "data": {"items": {str(a["id"]): a for a in alarms}}}
+        body = json.dumps({"success": True, "data": {"items": {str(a["id"]): a for a in alarms}}})
         orig = httpx.AsyncClient.__init__
 
         def patched(self, *args, **kwargs):
             if not kwargs.get("base_url"):  # the test client itself keeps its ASGI transport
-                kwargs["transport"] = httpx.MockTransport(lambda _request: httpx.Response(200, json=body))
+                kwargs["transport"] = httpx.MockTransport(lambda _request: httpx.Response(200, text=body))
             orig(self, *args, **kwargs)
 
         monkeypatch.setattr(httpx.AsyncClient, "__init__", patched)
@@ -107,6 +108,37 @@ async def test_a_text_past_the_limit_is_cut_and_the_alarm_still_opens(
     newer = ("Neu. " + long)[:end] + "…"
     assert (einsatz.text, einsatz.alarm_update_json["alarm"]["text"]) == (long[:end] + "…", newer)
     assert pool == {1: newer, 2: "x" * ALARM_TEXT_MAX, 3: long[:end] + "…"}
+
+
+async def test_a_character_no_database_stores_is_dropped_and_the_alarm_still_opens(
+    session_factory, divera_answers, client, monkeypatch
+):
+    """A zero byte or half an emoji, by the poll and by the webhook, in every text of the alarm."""
+    bad = {
+        "title": "Bra\x00nd",
+        "text": "Rauch \ud83d im\x00 Keller",
+        "address": "Haupt\x00strasse 4",
+        "number": "E\x007",
+    }
+    divera_answers({"id": 1, "foreign_id": bad["number"], "ts_create": NOW, **bad})
+    async with session_factory() as db:
+        await divera_mod.fetch_and_upsert(db)
+        await db.commit()
+
+    monkeypatch.setattr(settings, "divera_webhook_secret", "hook-secret-123")
+    r = await client.post(
+        "/api/divera/webhook",
+        content=json.dumps({"id": 2, **bad}),  # escaped, as Divera sends it: httpx cannot encode half an emoji
+        headers={"X-Webhook-Secret": "hook-secret-123", "Content-Type": "application/json"},
+    )
+    assert r.status_code == 200
+
+    async with session_factory() as db:
+        pool = (await db.execute(select(DiveraEmergency).order_by(DiveraEmergency.divera_id))).scalars().all()
+        einsatz = (await db.execute(select(Incident).where(Incident.divera_id == 1))).scalar_one()
+    clean = ("Brand", "Rauch  im Keller", "Hauptstrasse 4", "E7")
+    assert [(e.title, e.text, e.address, e.divera_number) for e in pool] == [clean, clean]
+    assert (einsatz.title, einsatz.text) == clean[:2]
 
 
 def test_an_item_that_is_no_alarm_is_skipped():

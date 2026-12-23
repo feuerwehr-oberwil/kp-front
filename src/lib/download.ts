@@ -34,10 +34,11 @@ export function downloadUrl(url: string): void {
  * answer as `filename`. Through the API client, so the request is bounded, renews an expired
  * session once and carries the link-mode header like every other call; a refusal throws
  * `ApiError` with the server's own words, no answer at all throws `ApiError(0, …)`.
- * A render takes far longer than a JSON call, hence the long bound.
+ * A render takes far longer than a JSON call, hence the long bound. Resolves to the answer's headers.
  */
-export async function downloadPdf(path: string, form: FormData, filename: string): Promise<void> {
+export async function downloadPdf(path: string, form: FormData, filename: string): Promise<Headers> {
   const res = await apiRequestRaw(path, { method: 'POST', body: form }, CONNECTOR_TIMEOUT_MS)
   if (!res.ok) return throwResponseError(res)
   downloadBlob(await res.blob(), filename)
+  return res.headers
 }

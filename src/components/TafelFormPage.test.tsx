@@ -373,6 +373,16 @@ describe('a Tafel time cell', () => {
     expect(screen.queryByRole('button', { name: appConfig.copy.tafel.lineBreak })).toBeNull()
   })
 
+  it('Esc closes the wheels and gives the focus back to the cell', () => {
+    pointer(true)
+    render(<Harness onCommit={vi.fn()} />)
+    const wann = firstWann()
+    fireEvent.click(wann)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(wann)
+  })
+
   // owner pick, morning round 26.11.2026 («Tafel ‹Wann›: same HH:MM rule? → Same rule»): the
   // typed time of the wheel popover (lib/typedTime) – the colon as you type, nothing invalid written
   describe('is typed as HH:MM', () => {

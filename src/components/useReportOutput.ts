@@ -7,6 +7,8 @@
 
 import { useEffect, useEffectEvent, useState } from 'react'
 import { appConfig } from '../config/appConfig'
+import { fillTemplate } from '../lib/format'
+import { withTimeout } from '../lib/withTimeout'
 import { afterPaint } from '../lib/idle'
 import { confirmDialog, toast, type ToastAction } from '../lib/ui'
 import { downloadDirectReportPdf, readyDirectReportPayload, type DirectReportArgs } from '../lib/reportPdfDirect'
@@ -18,6 +20,8 @@ import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
 
 /** The `kind` (lib/ui · toast) of every answer to the print job's «Prüfen»: a second press replaces the first. */
 const PRINT_CHECK = 'print-check'
+/** how long a signed paper waits for the save before it */
+const SAVE_WAIT_MS = 5_000
 
 /** What one paper says, as it is remembered from the press to the answer (workspace · printJob). */
 type PaperText = Pick<NonNullable<ReportMeta['printJob']>, 'of' | 'einsatz'>
@@ -29,9 +33,10 @@ const textOf = (said: ReportMeta): PaperText => ({ of: reportKey(said), einsatz:
  * `paper(also)` is the paper of one press – the draft with `also` merged in, signatures included –
  * the SAME arguments for the PDF and the printer – and `said()` the Rapport as that paper says it,
  * asked at the press, and at the answer for the Einsatzdaten of then. `completeOffer` is read when a job is queued:
- * the «Einsatz abschliessen» at the end of the job's toast, or nothing.
+ * the «Einsatz abschliessen» at the end of the job's toast, or nothing. `saveNow` sends what this
+ * device has not saved yet: the server prints only a signature it knows.
  */
-export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMeta, paper, said, completeOffer }: {
+export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMeta, paper, said, completeOffer, saveNow }: {
   incidentId: string
   meta: ReportMeta
   metaRef: { readonly current: ReportMeta }
@@ -41,6 +46,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
   paper: (also: Partial<ReportMeta>) => Promise<DirectReportArgs>
   said: () => ReportMeta
   completeOffer: () => ToastAction | undefined
+  saveNow?: () => Promise<void>
 }) {
   const R = appConfig.copy.printRelay
   const saidNow = useLatest(said)
@@ -89,6 +95,20 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
       return { ...cur, ...(made && { reportMadeAt, reportEinsatz: job.einsatz }), printJob: undefined }
     })
   }
+  /** The paper of a press, with its signatures on the server. A save that fails or hangs holds
+   *  nothing up: the server prints the signatures it has, and says which it has not. */
+  const savedPaper = async (also: Partial<ReportMeta>) => {
+    const args = await paper(also)
+    if (args.signatures?.length && saveNow) await withTimeout(saveNow(), SAVE_WAIT_MS).catch(() => {})
+    return args
+  }
+  /** A signature this device calls valid is not on the paper: the line is empty, and whoever
+   *  printed hears it (docs/rapport.md · Unterschriften). */
+  const sayLeftOff = (roles: string[]) => {
+    if (!roles.length) return
+    const S = appConfig.copy.signature
+    toast(fillTemplate(S.leftOff, { roles: roles.map((r) => (r === 'kdt' ? S.roleKdt : S.roleEl)).join(', ') }), { icon: 'warn', tone: 'warn' })
+  }
   // ONE button (decided 2026-07-18): the server composes the complete rapport — map
   // render included (app/kroki.py) — from pure data. No Druckansicht detour anymore.
   // `also`: the Kroki framing of the same click (startOutput), for the paper alone
@@ -97,7 +117,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     const text = textOf(said())
     setPdfBusy(true)
     try {
-      await downloadDirectReportPdf(await paper(also))
+      sayLeftOff(await downloadDirectReportPdf(await savedPaper(also)))
       // The PDF is the proof; the next step («Einsatz abschliessen») is the green head tile, which
       // `reportMadeAt` turns on once nothing is open. No toast beside it (owner #31, 30.10.2026).
       stampReportMade(text)
@@ -132,8 +152,9 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     try {
       const t = editorPrintTransport()
       // the SAME arguments the PDF download sends, signatures included — paper and PDF are one document
-      const payload = await readyDirectReportPayload(await paper(also))
-      const jobId = await enqueuePrint(t, incidentId, payload)
+      const payload = await readyDirectReportPayload(await savedPaper(also))
+      const { jobId, leftOff } = await enqueuePrint(t, incidentId, payload)
+      sayLeftOff(leftOff)
       // ⚠️ NOT `stampReportMade`. EINGEREIHT IST NICHT GEDRUCKT: the stamp is the sole condition
       // for the head's green «Einsatz abschliessen» (`closeReady`), and until
       // 22.08. it was set the instant the job left this device — including straight after the

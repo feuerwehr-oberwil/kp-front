@@ -403,6 +403,9 @@ export const journalCopy = {
     discardPhotoAsk: 'Foto verwerfen?',
     discardPhotoMsg: 'Ein verworfenes Foto lässt sich nicht zurückholen.',
     discardYes: 'Verwerfen',
+    replaceAudioAsk: 'Neu aufnehmen?',
+    replaceAudioMsg: 'Die neue Aufnahme ersetzt die bisherige, sobald sie fertig ist.',
+    replaceAudioYes: 'Neu aufnehmen',
   },
   // ── The Tafel's «Aufträge / Pendenzen» page (05.11.2026, lib/pendenzenPage) ────────────────
   // A view on the Verlauf's Pendenzen and Erinnerungen: every act on the page appends a Verlauf

@@ -83,8 +83,8 @@ async def test_print_queue_waits_for_pdfium_off_the_event_loop(db_session, monke
 
     threads = []
 
-    async def compose(db, payload, figs=None, scope=None):
-        return b"pdf", SimpleNamespace(options=SimpleNamespace(kroki=False))
+    async def compose(db, incident_id, payload, figs=None, scope=None):
+        return b"pdf", SimpleNamespace(options=SimpleNamespace(kroki=False), signaturesLeftOff=[])
 
     async def reverse_order(db):
         return True
