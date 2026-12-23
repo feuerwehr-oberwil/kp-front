@@ -106,6 +106,9 @@ export interface ReportMeta {
    *  ⚠️ Nor does a paper that is older than the text (23.12.2026): a field edited between the press
    *  and the answer leaves this unset, as an edit after the paper drops it. */
   reportMadeAt?: string
+  /** …and the Einsatzdaten that paper has (lib/reportPaper · einsatzKey): with a corrected address
+   *  it is no longer the current one. Read both through `paperMadeAt`. Absent on an older mark. */
+  reportEinsatz?: string
   /** The station print job this rapport is waiting on: set when it is queued, cleared when the
    *  relay reports a terminal status. «In der Warteschlange» is a state of its own, not a
    *  weaker «gesendet» — so it lives on the blob (visible after a reload and on the next
@@ -115,6 +118,8 @@ export interface ReportMeta {
     at: string
     /** what the queued paper says (lib/reportUndo · reportKey); absent on a job of an older version */
     of?: string
+    /** …and with which Einsatzdaten: becomes `reportEinsatz` once it is printed */
+    einsatz?: string
   }
   /** Gerettete: people / animals (counts; absent ≠ 0 — absent means not recorded) */
   gerettete?: { personen?: number; tiere?: number }

@@ -189,6 +189,17 @@ describe('useReportOutput · the station printer', () => {
     expect(blob.current.printJob).toBeUndefined()
   })
 
+  it('the stamp keeps the Einsatzdaten of the press, for a PDF and for a print', async () => {
+    const { result, blob } = setup({ reportEinsatz: 'press' })
+    await flush()
+    await act(() => result.current.downloadPdf())
+    expect(blob.current).toEqual({ reportEinsatz: 'press', reportMadeAt: expect.any(String) })
+    await act(() => result.current.sendToPrinter())
+    blob.current = { ...blob.current, reportEinsatz: 'older paper' }
+    act(() => vi.mocked(trackPrintJob).mock.calls[0][3]?.onSettled?.('done'))
+    expect(blob.current).toEqual({ reportEinsatz: 'press', reportMadeAt: expect.any(String), printJob: undefined })
+  })
+
   it('a text corrected while the print is confirmed and queued is not on that paper', async () => {
     let queued: (id: string) => void = () => {}
     vi.mocked(enqueuePrint).mockImplementationOnce(() => new Promise((done) => { queued = done }))

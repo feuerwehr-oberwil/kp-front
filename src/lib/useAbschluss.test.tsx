@@ -6,6 +6,7 @@ vi.mock('./ui', () => ({ confirmDialog: vi.fn(), toast: vi.fn() }))
 import { confirmDialog, toast } from './ui'
 import * as deploymentConfig from './deploymentConfig'
 import { useAbschluss } from './useAbschluss'
+import { einsatzKey } from './reportPaper'
 import type { ReportMeta } from './workspace'
 import type { Trupp } from '../types'
 import type { ConfirmItem } from './overlays/ConfirmCard'
@@ -463,6 +464,15 @@ describe('useAbschluss', () => {
       expect(patchReportMeta).not.toHaveBeenCalled()
       expect(a.requestReportStep).toHaveBeenCalledWith('zeiten')
       expect(a.setMode).toHaveBeenCalledWith('rapport')
+    })
+
+    // owner pick, 23.12.2026: the paper has the old address (lib/reportPaper)
+    it.each([['Schlossgasse 9', false], ['Schlossgasse 19', true]])('a paper for «Schlossgasse 9», the Einsatz at «%s»: Rapport still open = %s', async (address, open) => {
+      const ask = vi.mocked(confirmDialog)
+      ask.mockReset().mockResolvedValue(false)
+      const reportMeta: ReportMeta = { summary: 'x', reportMadeAt: '2026-12-23T10:00:00Z', reportEinsatz: einsatzKey({ address: 'Schlossgasse 9' }) }
+      await renderHook(() => useAbschluss(args({ reportMeta, incidentMeta: { is_archived: false, status: 'offen', closed_at: null, address } }))).result.current.confirmAndComplete()
+      expect((ask.mock.calls[0][0] as Ask).items?.some((i) => (typeof i === 'string' ? i : i.label) === A.reportMissing)).toBe(open)
     })
 
     // 23.12.2026: the print's toast keeps the door it was given at the press

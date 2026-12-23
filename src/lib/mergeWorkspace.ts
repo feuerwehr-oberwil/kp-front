@@ -773,8 +773,10 @@ function mergeReportMeta(
     const says = (s: Record<string, unknown>) =>
       reportKey({ ...s, gruppen: asList(s.gruppen), fahrzeuge: asList(s.fahrzeuge) } as ReportMeta)
     const made = brought.find((s) => says(s) === says(out))
-    if (made) out.reportMadeAt = made.reportMadeAt
-    else delete out.reportMadeAt
+    for (const k of ['reportMadeAt', 'reportEinsatz']) {
+      if (made?.[k]) out[k] = made[k]
+      else delete out[k]
+    }
   }
   return out
 }
