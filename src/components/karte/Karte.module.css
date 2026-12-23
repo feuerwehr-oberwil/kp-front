@@ -14,8 +14,10 @@
 .einsaetze:global(.ip-switch-btn) { position: relative; min-height: var(--tap); max-width: none; flex: none;
   background-color: transparent; box-shadow: none; }
 /* the menu button's face (review round 5): the station's mark (an uploaded logo, any aspect, fitted
-   into the glyph's row height) and/or its short name (≤ 8, identity.shortName) — never wraps */
-.menuMark { height: 24px; width: auto; max-width: 48px; object-fit: contain; flex: none; }
+   into the glyph's row height) and/or its short name (≤ 8, identity.shortName) — never wraps.
+   Square until it has loaded, as most marks are: at `auto` alone it stood 0 wide and pushed the
+   whole bar along when the picture arrived (22.12.2026) */
+.menuMark { height: 24px; width: auto; min-width: 24px; max-width: 48px; object-fit: contain; flex: none; }
 /* ⚠️ optically centred, not box-centred (owner, review round 7: «FWO didn't feel perfectly
    centered»). A short name is all caps, and a line box reserves descender room the word never
    uses — Sora left 1px of slack above the caps and 2.4px below, so centring the BOX put the word
@@ -233,6 +235,12 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .headSkeleton { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1) 0 2px; }
 .skTitle { height: 20px; width: 62%; }
 .skSub { height: 12px; width: 40%; }
+/* a bar as tall as the line it stands for (BuildingFacts · .lines, .quietLine), a list row's in its row */
+.skLines .skeleton { height: calc(var(--fs-2) * 1.4); }
+.skQuiet { height: calc(var(--fs-1) * 1.4); width: 60%; }
+.skLines .skeleton, .skQuiet { border-block: 3px solid transparent; background-clip: padding-box; }
+/* a length, not a share: the row's title box is as wide as what is in it, so a share of it is 0 */
+.skRow { display: block; width: 12em; }
 
 /* ── phone: the panel is the Ebenen sheet (R2, 17.10.2026) ──────────────────────────────────────
    KartePanel wears `.layers-card` on a phone, so the frame IS Ebenen's (15-mobile · flush with the

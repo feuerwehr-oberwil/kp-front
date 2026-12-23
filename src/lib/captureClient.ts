@@ -21,6 +21,7 @@ import { isIncidentRunning } from './incidentRunning'
 import { jsonEqual } from './jsonEqual'
 import { linkSessionHeaders } from './linkMode'
 import { isFreshSampleSource, noteServerTime, serverNowIso } from './serverClock'
+import { withTimeout } from './withTimeout'
 
 // --- pure mutations -------------------------------------------------------------------
 
@@ -516,18 +517,6 @@ export function isNetworkFailure(e: unknown): boolean {
   if (e instanceof CaptureError) return false
   if (e instanceof DOMException && (e.name === 'AbortError' || e.name === 'TimeoutError')) return true
   return e instanceof TypeError // fetch's network-error shape
-}
-
-/** race a promise against a timeout — for the PDF/print paths whose fetch lives in shared
- *  libs; a stalled request must never leave the capture form permanently disabled */
-export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const t = setTimeout(() => reject(new DOMException('timeout', 'TimeoutError')), ms)
-    p.then(
-      (v) => { clearTimeout(t); resolve(v) },
-      (e) => { clearTimeout(t); reject(e as Error) },
-    )
-  })
 }
 
 // clock-skew watch: /api/capture/* responses may carry X-Server-Time (ISO-8601 UTC) — the

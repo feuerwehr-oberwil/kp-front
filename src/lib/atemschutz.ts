@@ -14,6 +14,7 @@
 
 import type { Trupp, TruppFields, TruppKind, TruppReading } from '../types'
 import { pad2 } from './format'
+import { truppInside, truppOut, truppPhase } from './truppPhase'
 
 /**
  * Is this Trupp under Atemschutz — i.e. does anything in this module apply to it at all?
@@ -91,19 +92,13 @@ export function deriveTruppLive(
   // tone, sort and header badge follow, and the status below can never overlay to `ueberfaellig`.
   // One line, and every downstream surface is right — rather than a `kind` check at each of them.
   const inField = isAtemschutzTrupp(t)
-    && entry > 0 && t.status !== 'angemeldet' && t.status !== 'raus' && !t.exitTime
+    && entry > 0 && truppInside(t)
   const contactT = ms(t.lastContactTime) || entry // fall back to entry until the first contact
   const sinceContactSec = inField ? Math.max(0, Math.round((now - contactT) / SEC)) : null
   const overdue = sinceContactSec != null && sinceContactSec >= contactIntervalMin * 60 + contactGraceSec
 
-  let status: Trupp['status']
-  if (t.status === 'raus' || t.exitTime) status = 'raus'
-  else if (t.status === 'angemeldet') status = 'angemeldet'
-  else if (overdue) status = 'ueberfaellig'
-  else if (t.status === 'rueckzug') status = 'rueckzug'
-  else status = 'aktiv'
-
-  return { elapsedSec, outSec, sinceContactSec, currentBar, lowestBar, overdue, status }
+  // `overdue` is only ever true for a crew inside, so the overlay hides neither of the others
+  return { elapsedSec, outSec, sinceContactSec, currentBar, lowestBar, overdue, status: overdue ? 'ueberfaellig' : truppPhase(t) }
 }
 
 /**
@@ -118,7 +113,7 @@ export function deriveTruppLive(
  */
 export function truppInField(t: Trupp): boolean {
   return isAtemschutzTrupp(t)
-    && ms(t.entryTime) > 0 && t.status !== 'angemeldet' && t.status !== 'raus' && !t.exitTime
+    && ms(t.entryTime) > 0 && truppInside(t)
 }
 
 /** Whether any Trupp needs the contact clock right now — the gate for the app-wide 1 Hz tick. */
@@ -191,7 +186,7 @@ export function truppLogName(
  * ends up on the paper with no Austritt.
  */
 export function truppStillDeployed(t: Trupp): boolean {
-  return ms(t.entryTime) > 0 && t.status !== 'angemeldet' && t.status !== 'raus' && !t.exitTime
+  return ms(t.entryTime) > 0 && truppInside(t)
 }
 
 /** One named place in a Trupp's crew, leader first — as `lib/personnel · truppSlots` resolves it.
@@ -278,7 +273,7 @@ export function truppTransferState(from: Trupp | undefined, personId: string, sl
  */
 export function truppGroupTransfer(from: Trupp | undefined, personIds: readonly string[], slotsOf?: (t: Trupp) => readonly CrewSlot[] | undefined):
   { state: 'ready'; crew: Trupp; who: string[] } | { state: 'deployed' | 'blocked' } {
-  if (!from || from.status === 'raus' || from.removedAt || !personIds.length) return { state: 'blocked' }
+  if (!from || truppOut(from) || from.removedAt || !personIds.length) return { state: 'blocked' }
   if (truppStillDeployed(from)) return { state: 'deployed' }
   let crew = from
   const who: string[] = []
@@ -301,7 +296,7 @@ export function truppGroupTransfer(from: Trupp | undefined, personIds: readonly 
  * angemeldet again with an empty entryTime.
  */
 export function truppAwaitsEntry(t: Trupp): boolean {
-  return !t.removedAt && t.status === 'angemeldet' && !t.entryTime
+  return !t.removedAt && truppPhase(t) === 'angemeldet' && !t.entryTime
 }
 
 /**
@@ -315,7 +310,7 @@ export function truppAwaitsEntry(t: Trupp): boolean {
  * has no such close-out, and nothing about it is being watched.
  */
 export function truppStillRegistered(t: Trupp): boolean {
-  return isAtemschutzTrupp(t) && !t.removedAt && t.status === 'angemeldet'
+  return isAtemschutzTrupp(t) && !t.removedAt && truppPhase(t) === 'angemeldet'
     // ⚠️ …and never inside at all. A crew parked as Reserve after earlier sorties is angemeldet
     // with an EMPTY entryTime (useTruppActions · reactivateTrupp · standby clears it), so the
     // field cannot tell; its log can. «Nicht eingesetzt» on a crew that was in twice is false.
@@ -421,7 +416,7 @@ export function isStandDownExit(readings: readonly TruppReading[], index: number
 }
 
 export function truppNeverDeployed(t: Trupp): boolean {
-  return t.status === 'raus' && !t.entryTime
+  return truppOut(t) && !t.entryTime
 }
 
 /**
@@ -577,7 +572,7 @@ export function notfallOffered(t: Trupp): boolean {
  */
 export function safetyReady(trupps: readonly Trupp[]): Trupp[] {
   return trupps.filter((t) => !t.removedAt && isAtemschutzTrupp(t) && t.auftrag === 'sichern'
-    && t.status === 'angemeldet' && !t.entryTime && !truppInNotfall(t))
+    && truppPhase(t) === 'angemeldet' && !t.entryTime && !truppInNotfall(t))
 }
 
 /**
@@ -610,9 +605,9 @@ export function safetyInside(trupps: readonly Trupp[]): Trupp[] {
 export function safetyCandidates(trupps: readonly Trupp[]): { ready: Trupp[]; inside: Trupp[]; out: Trupp[] } {
   const pool = trupps.filter((t) => !t.removedAt && isAtemschutzTrupp(t) && !truppInNotfall(t))
   return {
-    ready: pool.filter((t) => t.status === 'angemeldet' && t.auftrag !== 'sichern'),
+    ready: pool.filter((t) => truppPhase(t) === 'angemeldet' && t.auftrag !== 'sichern'),
     inside: pool.filter((t) => truppInField(t) && t.auftrag !== 'sichern'),
-    out: pool.filter((t) => t.status === 'raus'),
+    out: pool.filter(truppOut),
   }
 }
 
@@ -688,10 +683,10 @@ export function pressureAlarm(bar: number | null, alarmBar: number): boolean {
  * and the app behaves exactly as it did before.
  */
 export function alarmBarFor(
-  t: Pick<Trupp, 'status'>,
+  t: Pick<Trupp, 'status' | 'exitTime'>,
   doctrine: { alarmBar: number; alarmBarRueckzug?: number },
 ): number {
-  return t.status === 'rueckzug' ? doctrine.alarmBarRueckzug ?? doctrine.alarmBar : doctrine.alarmBar
+  return truppPhase(t) === 'rueckzug' ? doctrine.alarmBarRueckzug ?? doctrine.alarmBar : doctrine.alarmBar
 }
 
 /** WHY a Trupp is in alarm. `notfall` (F1, 08.10.2026) is the Atemschutznotfall somebody HELD
@@ -726,7 +721,7 @@ export interface TruppAlarm {
  * null there, so no clock and no cylinder are being watched.
  */
 export function truppAlarm(
-  t: Pick<Trupp, 'status'> & Partial<Pick<Trupp, 'notfallAt' | 'removedAt'>>,
+  t: Pick<Trupp, 'status' | 'exitTime'> & Partial<Pick<Trupp, 'notfallAt' | 'removedAt'>>,
   live: Pick<TruppLive, 'sinceContactSec' | 'currentBar'>,
   contactIntervalMin: number, contactGraceSec: number,
   doctrine: { alarmBar?: number; alarmBarRueckzug?: number },

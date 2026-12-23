@@ -3,7 +3,7 @@
 // sidebar and phone dock share navigation. Only Rapport has collapsible groups.
 // Both outputs need explicit confirmation, even when the printer is one tap away.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { appConfig } from '../config/appConfig'
 import { applyCaptureConfig, getDeploymentConfig } from '../lib/deploymentConfig'
 import { scrollBehavior } from '../lib/reducedMotion'
@@ -33,10 +33,11 @@ import { incidentDays } from '../lib/zeitplanFormat'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import {
   CaptureError, UnconfirmedSave, attendanceForTypedName, autoOpenTarget, captureApi, isCurrentCapture,
-  isNetworkFailure, nextGuestId, onServerTime, saveAction, withTimeout, type AttendanceUndo, type CaptureAction, type CapturePerson,
+  isNetworkFailure, nextGuestId, onServerTime, saveAction, type AttendanceUndo, type CaptureAction, type CapturePerson,
 } from '../lib/captureClient'
+import { withTimeout } from '../lib/withTimeout'
 import {
-  makeDebouncedFlush, serverSkewMinutes, type DebouncedFlush,
+  clearDraft, loadDraft, makeDebouncedFlush, serverSkewMinutes, type DebouncedFlush,
 } from '../lib/captureDraft'
 import { PersonenSection } from './PersonenSection'
 import { useKeyboardInset } from '../lib/useKeyboardInset'
@@ -44,7 +45,7 @@ import { useMediaQuery } from '../lib/useIsPhone'
 import { useResumingPoll } from '../lib/useResumingPoll'
 import { MaterialSection, type MatProbe } from './MaterialSection'
 import { ZeitenSection } from './ZeitenSection'
-import { AngabenSection } from './AngabenSection'
+import { AngabenSection, type TextField } from './AngabenSection'
 import { PartnerSection } from './PartnerSection'
 import { BeilagenSection } from './BeilagenSection'
 
@@ -58,6 +59,7 @@ const tokenFromPath = (): string | null => {
 const KP_POLL_MS = 45_000
 type Page = 'personen' | 'material' | 'rapport' | 'abschluss'
 type Section = 'zeiten' | 'angaben' | 'partner' | 'beilagen'
+const TEXT_FIELDS: TextField[] = ['kontaktperson', 'kontaktpersonTelefon', 'summary']
 type FailedSave = {
   action: CaptureAction
   reason: 'offline' | 'error'
@@ -99,35 +101,36 @@ const loadErrorMsg = (e: unknown): string => {
   return c.invalid
 }
 
-export default function CaptureApp() {
+/** The open Einsatz: the four pages and every save. One per Einsatz (`key` = its id), so what is
+ *  typed, pending or not saved belongs to THIS Einsatz and ends with it. */
+function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
+  token: string
+  incident: IncidentMeta
+  ws: Workspace | null
+  /** the saved state of THIS Einsatz – also from a save that outlives the form («Rückgängig» on a message) */
+  setWs: (workspace: Workspace) => void
+  roster: CapturePerson[]
+  skewLine: ReactNode
+  onBack: () => void
+}) {
   const C = appConfig.copy.capture
-  // the shared stylesheet locks body scroll for the map app; this page is a plain
-  // scrolling document (long roster/material lists) — unlock for the capture route and
-  // pin the bg gradient to the viewport (scrolling past 100vh showed a color seam)
-  useEffect(() => {
-    document.body.style.overflowY = 'auto'
-    document.body.style.backgroundAttachment = 'fixed'
-    document.documentElement.style.backgroundAttachment = 'fixed'
-  }, [])
-  const token = tokenFromPath()
-  const [incidents, setIncidents] = useState<IncidentMeta[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [incident, setIncident] = useState<IncidentMeta | null>(null)
-  const [roster, setRoster] = useState<CapturePerson[]>([])
-  const [ws, setWs] = useState<Workspace | null>(null)
   const [busy, setBusy] = useState(false)
   // An unrelated save must not dismiss an unconfirmed write. Until its receipt is
   // checked, this open page holds the only copy of the inverse and the original steps.
   const [failures, setFailures] = useState<FailedSave[]>([])
   const failed = failures[0]
-  const saveError = failed?.reason
+  // …nor a text that did not reach the server: a tap that failed shows on its row, but the text
+  // stands in its field as if it were saved. A Kurzbericht lost its banner to the next good tap
+  // and printed empty (22.12.2026).
+  const [textFailed, setTextFailed] = useState<FailedSave['reason'] | null>(null)
+  const saveError = failed?.reason ?? textFailed
   const [page, setPage] = useState<Page>('personen')
   const [open, setOpen] = useState<Section | null>(null)
   const [undo, setUndo] = useState<AttendanceUndo | null>(null)
   const [metaWrites, setMetaWrites] = useState(0)
   // Keep the dock on short landscape screens and leave space for the form beside the rail.
   const wide = useMediaQuery('(min-width: 760px) and (min-height: 521px)')
-  const keyboard = useKeyboardInset(!!incident)
+  const keyboard = useKeyboardInset(true)
   const [search, setSearch] = useState('')
   // «Erfasste» — everybody who has come or gone, i.e. every name already ticked off. Half an
   // hour into an Einsatz the question stops being «who is on the Mannschaft» and becomes «who
@@ -136,11 +139,8 @@ export default function CaptureApp() {
   const [onlyRecorded, setOnlyRecorded] = useState(false)
   const [matSearch, setMatSearch] = useState('')
   const [partnerDraft, setPartnerDraft] = useState('')
-  // workspace fetch after picking an Einsatz — splash instead of a frozen picker
-  const [opening, setOpening] = useState(false)
   // Pin the search or expanded section just below the variable-height incident header.
   useEffect(() => {
-    if (!incident) return
     const head = document.querySelector<HTMLElement>('.cv-head')
     if (!head) return
     const set = () => document.documentElement.style.setProperty('--cv-head-h', `${head.offsetHeight}px`)
@@ -148,12 +148,11 @@ export default function CaptureApp() {
     const ro = new ResizeObserver(set)
     ro.observe(head)
     return () => ro.disconnect()
-  }, [incident])
-  // device-vs-server clock skew in minutes (from X-Server-Time), only when > 3min
-  const [skewMin, setSkewMin] = useState<number | null>(null)
+  }, [])
   // cross-visibility: the KP tablet has opened this incident (editor_opened_at latch) — the
   // full rapport (incl. Lageskizze) will come from there, so printing here is optional
-  const [kpActive, setKpActive] = useState(false)
+  // (seeded from the list row – the common case, KP already on it, needs zero polls)
+  const [kpActive, setKpActive] = useState(incident.editor_opened_at != null)
   // opening a section while another (taller) one collapses above can land the new content
   // offscreen — after the layout settles, bring the opened card's top into view
   const sectionRefs = useRef<Partial<Record<Section, HTMLElement | null>>>({})
@@ -203,135 +202,21 @@ export default function CaptureApp() {
     }))
   }
 
-  /** the list on screen was read while the tab was visible – only such a list may auto-open */
-  const listReadVisible = useRef(false)
-  /** when the list was last read – the empty poster says it (mock pick kpf-04 C, 13.12.2026) */
-  const [checkedAt, setCheckedAt] = useState<Date | null>(null)
-  const load = useCallback(async () => {
-    if (!token) { setError(appConfig.copy.capture.invalid); return }
-    try {
-      const visible = !document.hidden
-      let listAt = new Date()
-      const [list, people, parts] = await Promise.all([
-        captureApi.incidents(token).then((l) => { listAt = new Date(); return l }),
-        captureApi.roster(token), captureApi.config(token),
-      ])
-      // Before the state below re-renders the form: its pickers (Fahrzeuge, Alarmgruppen,
-      // Material, Partner, rank order) and the Rapport-PDF read these parts off the config, and
-      // this page has no session — `/api/config` gave it the branding only.
-      applyCaptureConfig(parts)
-      listReadVisible.current = visible
-      setIncidents(list)
-      setCheckedAt(listAt)
-      setRoster(people)
-      setError(null)
-    } catch (e) {
-      setError(loadErrorMsg(e))
-    }
-  }, [token])
-  useEffect(() => { void load() }, [load])
-
-  // ⚠️ The picker re-reads the list while it is on screen (Astra hunt kp-front-16, 12.12.2026):
-  // a crew that scanned a minute before the KP opened the Einsatz stood on «Zurzeit kein
-  // erfassbarer Einsatz» until somebody reloaded. Every KP_POLL_MS and on every return to the
-  // tab (no gap: the crew comes back to see whether it opened); never under an open Einsatz, nor
-  // while one is opening – the form's target never changes by itself. A failed read keeps the
-  // list it has (useResumingPoll).
-  const picking = !!token && !incident && !opening && incidents !== null && !error
-  /** the list read in flight, if any – «Jetzt prüfen» waits for it rather than for nothing */
-  const listRead = useRef<Promise<void> | null>(null)
-  /** list reads that came back – a tap that adds none failed, and says so */
-  const goodReads = useRef(0)
-  const refreshList = useCallback(() => {
-    const read = (async () => {
-      if (!token) return
-      const visible = !document.hidden
-      const list = await captureApi.incidents(token)
-      listReadVisible.current = visible
-      setIncidents(list)
-      setCheckedAt(new Date())
-      goodReads.current++
-    })()
-    listRead.current = read
-    read.finally(() => { if (listRead.current === read) listRead.current = null }).catch(() => {})
-    return read
-  }, [token])
-  const checkList = useResumingPoll(picking, refreshList, { pollMs: KP_POLL_MS, resumeGapMs: 0 })
-  // «Jetzt prüfen» on the empty poster: the same guarded round as the poll, by hand. A tap while
-  // a poll reads (the guard drops the tap's own round) stays busy until that read is back.
-  const [checking, setChecking] = useState(false)
-  // A failed tap says so (the poll's own failures stay quiet: it keeps the list it has).
-  const checkNow = () => {
-    setChecking(true)
-    const before = goodReads.current
-    void (listRead.current ?? checkList()).catch(() => {}).finally(() => {
-      setChecking(false)
-      if (goodReads.current === before) toast(C.listCheckFailed, { icon: 'warn', tone: 'fail', kind: 'list-check' }) // one at a time
-    })
-  }
-
-  // clock-skew watch: any /api/capture/* response may carry X-Server-Time — a device clock
-  // minutes off silently corrupts every erfasste Zeit, so say it (non-blocking, header
-  // absent → silent, graceful before the backend ships it)
-  useEffect(() => {
-    onServerTime((iso) => {
-      const m = serverSkewMinutes(iso, Date.now())
-      setSkewMin(m !== null && Math.abs(m) > 3 ? m : null)
-    })
-    return () => onServerTime(null)
-  }, [])
-
-  /** the one-time auto-open below has run, or a row was tapped first */
-  const autoOpened = useRef(false)
-  const openIncident = useCallback(async (i: IncidentMeta) => {
-    if (!token) return
-    autoOpened.current = true // a tapped row is the pick: no later auto-open races it
-    setOpening(true) // splash while the workspace fetches — a tapped row must react at once
-    try {
-      const { workspace } = await captureApi.workspace(token, i.id)
-      setWs(workspace)
-      setIncident(i)
-      // seed from the list response — the common case (KP already on it) needs zero polls
-      setKpActive(i.editor_opened_at != null)
-      setPage('personen')
-      setOpen(null)
-      setUndo(null)
-      setSearch('')
-      setPartnerDraft('')
-      setFailures([])
-      window.scrollTo(0, 0)
-    } catch (e) { setError(loadErrorMsg(e)) }
-    finally { setOpening(false) }
-  }, [token])
-
-  // the overwhelmingly common case is "we just came back from THE incident" — skip the
-  // picker screen entirely (one less decision); Zurück still reaches the list. The list
-  // may carry stale unreported backlog rows, so the pick is autoOpenTarget's: the single
-  // running Einsatz, else the single fresh one. Never from a hidden tab, nor from a list read
-  // while it was hidden (Sol r2 S1, r3 S1): such a read could pick an Übung a real Einsatz joins
-  // before the crew looks. A read started after the return re-runs this with the list as it is.
-  useEffect(() => {
-    if (autoOpened.current || incident || !incidents || document.hidden || !listReadVisible.current) return
-    const target = autoOpenTarget(incidents, Date.now())
-    if (target) void openIncident(target)
-  }, [incidents, incident, openIncident])
-
   // freshness poll for the KP latch — ONLY while it's still false (latched forever once
   // true), paused while the tab is hidden; a transient failure just waits for the next tick
-  const kpIncidentId = incident?.id
   useEffect(() => {
-    if (!token || !kpIncidentId || kpActive) return
+    if (kpActive) return
     let alive = true
     const check = async () => {
       if (document.hidden) return
       try {
-        const { kp_active } = await captureApi.status(token, kpIncidentId)
+        const { kp_active } = await captureApi.status(token, incident.id)
         if (alive && kp_active) setKpActive(true)
       } catch { /* transient — the next tick retries */ }
     }
     const t = setInterval(() => void check(), KP_POLL_MS)
     return () => { alive = false; clearInterval(t) }
-  }, [token, kpIncidentId, kpActive])
+  }, [token, incident.id, kpActive])
 
   // every mutation: fresh-read + apply + PUT (409-safe) via saveAction, then mirror locally.
   // Returns the saved blob so callers can toast the ACTUAL saved state, or null on failure.
@@ -347,7 +232,6 @@ export default function CaptureApp() {
    * a multi-file pick holds ONE flag across the whole batch instead of flickering it per file.
    */
   const addBeilage = async (file: File) => {
-    if (!token || !incident) return
     try {
       const blob = await prepareUploadImage(file)
       const up = await captureApi.uploadPhoto(token, incident.id, blob, file.name || 'beilage.jpg')
@@ -365,7 +249,7 @@ export default function CaptureApp() {
    * the operator the rest of the pick.
    */
   const addBeilagen = async (files: File[]) => {
-    if (!token || !incident || uploading || files.length === 0) return
+    if (uploading || files.length === 0) return
     setUploading(true)
     try {
       for (const file of files) await addBeilage(file)
@@ -383,7 +267,18 @@ export default function CaptureApp() {
     return normalizeReportMeta(patch, rm ?? {}, { mittelCount: mittelLineCount(mittel) })
   }
 
-  /** Ordinary field failures keep the last retry. Resolve uncertain writes individually. */
+  /** the form has been left – a save still running (a text field, an «Rückgängig» tapped on the list
+   *  or in the next Einsatz) writes to its own Einsatz, but its banner is gone */
+  const left = useRef(false)
+  useEffect(() => { left.current = false; return () => { left.current = true } }, [])
+
+  /** Why a save failed – said at once when the banner is gone with the form. */
+  const failureReason = (cause: unknown): FailedSave['reason'] => {
+    const reason = !navigator.onLine || isNetworkFailure(cause) ? 'offline' : 'error'
+    if (left.current) toast(reason === 'offline' ? C.saveFailedOffline : C.saveFailed, { icon: 'warn', tone: 'fail', kind: 'capture-left' })
+    return reason
+  }
+  /** Ordinary failures keep the last retry. Resolve uncertain writes individually. */
   const rememberFailure = (action: CaptureAction, error: unknown, retry?: FailedSave) => {
     const cause = error instanceof UnconfirmedSave ? error.cause : error
     const pending = error instanceof UnconfirmedSave ? error.write : retry?.pending
@@ -392,7 +287,7 @@ export default function CaptureApp() {
     if (!retry && !pending && action.kind === 'setMeta' && action.pick) {
       action = { ...action, pick: { ...action.pick, retryFrom: ws } }
     }
-    const item: FailedSave = { action, pending, reason: !navigator.onLine || isNetworkFailure(cause) ? 'offline' : 'error' }
+    const item: FailedSave = { action, pending, reason: failureReason(cause) }
     setFailures((old) => {
       if (retry) return old.map((f) => f === retry ? item : f)
       return [...old.filter((f) => f.pending), item]
@@ -403,7 +298,7 @@ export default function CaptureApp() {
   }
 
   const run = async (action: CaptureAction, retry?: FailedSave): Promise<Workspace | null> => {
-    if (!token || !incident || busy) return null
+    if (busy) return null
     setBusy(true)
     try {
       const send = action.kind === 'setMeta' ? { ...action, patch: await normalizedMetaPatch(action.patch) } : action
@@ -486,11 +381,12 @@ export default function CaptureApp() {
   const kontaktTel = rm?.kontaktpersonTelefon
   const presentCount = Object.values(attendance).filter(isPresent).length
 
-  // meta saves from the debounced text fields bypass run()'s global busy gate: a flush
+  // meta saves from the debounced fields bypass run()'s global busy gate: a flush
   // must neither drop text nor disable the field mid-typing (per-field ordering comes
-  // from each DraftField's chained flusher)
-  const flushMeta = async (patch: Partial<ReportMeta>): Promise<boolean> => {
-    if (!token || !incident) return false
+  // from each field's chained flusher)
+  const flushMeta = async (
+    patch: Partial<ReportMeta>, failed = (e: unknown) => rememberFailure({ kind: 'setMeta', patch }, e),
+  ): Promise<boolean> => {
     setMetaWrites((n) => n + 1)
     try {
       // same «entfällt» normalization as run() — this is the second of the two meta funnels
@@ -499,9 +395,35 @@ export default function CaptureApp() {
       acknowledge()
       return true
     } catch (e) {
-      rememberFailure({ kind: 'setMeta', patch }, e)
+      failed(e)
       return false
     } finally { setMetaWrites((n) => n - 1) }
+  }
+  /** What was typed and is not on the server yet, the newest text of each field. */
+  const typed = useRef<Pick<ReportMeta, TextField>>({})
+  const textLane = useRef(Promise.resolve(true))
+  /** Send all of it, one save after the other, so an old text never lands after a newer one. */
+  const sendTyped = (): Promise<boolean> => {
+    textLane.current = textLane.current.then(async () => {
+      const sent = { ...typed.current }
+      if (!Object.keys(sent).length) return true
+      const ok = await flushMeta(sent, (e) => setTextFailed(failureReason(e)))
+      if (!ok) return false
+      for (const field of TEXT_FIELDS) {
+        if (!(field in sent) || typed.current[field] !== sent[field]) continue
+        delete typed.current[field]
+        // …unless a newer text is being typed: that draft is its only copy
+        if (loadDraft(sessionStorage, incident.id, field)?.trim() === (sent[field] ?? '')) clearDraft(sessionStorage, incident.id, field)
+      }
+      setTextFailed(null)
+      return true
+    })
+    return textLane.current
+  }
+  const saveText = (field: TextField, text: string | undefined): Promise<boolean> => {
+    if (!(field in typed.current) && (text ?? '') === (rm?.[field] ?? '')) return Promise.resolve(true)
+    typed.current[field] = text
+    return sendTyped()
   }
 
   const flushMetaRef = useRef(flushMeta)
@@ -584,7 +506,6 @@ export default function CaptureApp() {
     && !people.some((p) => p.display_name.trim().toLowerCase() === typedName.toLowerCase())
     ? typedName : ''
   const addGuest = async (name: string) => {
-    if (!incident) return
     const actions = attendanceForTypedName(name, roster, attendance, { id: nextGuestId(), vonIso: incident.started_at })
     if (!actions.length) return
     setSearch('') // the hits that answered «Kel» are not the way to the next person
@@ -601,7 +522,6 @@ export default function CaptureApp() {
   const [matPending, setMatPending] = useState<Record<string, number>>({})
   const matFlushers = useRef(new Map<string, DebouncedFlush<{ probe: MatProbe; menge: number }>>())
   const flushMittel = async (key: string, probe: MatProbe, menge: number): Promise<boolean> => {
-    if (!token || !incident) return false
     // no `by`: the poster stopped asking who is recording (2026-08-15), so there is no name to
     // attribute a line to — the Verlaufszeile says «(QR)» and that is the whole truth of it
     const base = { kind: 'setMittel' as const, ...probe }
@@ -639,21 +559,6 @@ export default function CaptureApp() {
     }
     f.push({ probe, menge: next })
   }
-  // a different incident starts from ITS server counts — drop optimistic leftovers
-  // (cancel, not flush: a late flush would write into the NEWLY opened incident)
-  const incidentId = incident?.id
-  useEffect(() => {
-    const flushers = matFlushers.current
-    return () => {
-      flushers.forEach((f) => f.cancel())
-      flushers.clear()
-      geretteteFlush.cancel()
-      setGerettetePending({})
-      setMatPending({})
-      setMatSearch('')
-      setOnlyRecorded(false) // a filtered roster carried into another Einsatz reads as an empty one
-    }
-  }, [incidentId, geretteteFlush])
   // recorded lines that are NOT a plain catalogue row (sourced from the tablet, or free labels)
   const extraLines = useMemo(() => {
     const ids = new Set(catalogue.map((c) => c.id))
@@ -677,7 +582,9 @@ export default function CaptureApp() {
   /** The poster's Rapport, as the composer takes it — shared by the PDF download and the station
    *  printer so both put the identical document on paper. No Kroki, no plans: this page draws
    *  neither, and the full rapport comes off the KP tablet. */
-  const captureReportArgs = async (token: string, incident: IncidentMeta) => {
+  const captureReportArgs = async () => {
+    // as it stands at the tap: a text saved while this waits is in neither of the two any more
+    const meta = { ...rm, ...typed.current, alarmiertAt: rm?.alarmiertAt ?? incident.started_at }
     const { defaultReportOptions } = await import('../lib/report')
     let events: import('../types').TimelineEvent[] = []
     // newest first, as the Rapport's own Verlauf hands it over – the report reads the Pendenzen
@@ -686,7 +593,7 @@ export default function CaptureApp() {
     return {
       incident,
       draft: {
-        meta: { ...rm, alarmiertAt: rm?.alarmiertAt ?? incident.started_at },
+        meta,
         generatedAt: new Date().toISOString(),
         proof: { intact: null, checkedAt: new Date().toISOString(), offline: true },
         options: { ...defaultReportOptions, kroki: false, annotatedPlans: false, allPlans: false, atemschutz: false, auswertung: false },
@@ -696,13 +603,13 @@ export default function CaptureApp() {
     }
   }
   const printRapport = async () => {
-    if (!token || !incident || pdfBusy) return
+    if (pdfBusy) return
     setPdfBusy(true)
     try {
+      const args = await captureReportArgs() // first: it takes the text at the tap
       const { downloadDirectReportPdf } = await import('../lib/reportPdfDirect')
       // the render fetch lives in reportPdfDirect — race it so a stall clears pdfBusy
       // into the toast instead of freezing the button (server render may take a while: 30s)
-      const args = await captureReportArgs(token, incident)
       await withTimeout(downloadDirectReportPdf({
         ...args,
         // no kiosk cookie on this surface — the poster token authenticates the composer
@@ -721,11 +628,10 @@ export default function CaptureApp() {
   const [printBusy, setPrintBusy] = useState(false)
   // re-asked per opened Einsatz so the dot is fresh; the button only exists on that screen
   useEffect(() => {
-    if (!token || !incident) return
     let alive = true
     void fetchPrintStatus(capturePrintTransport(token)).then((s) => { if (alive) setPrintStatus(s) })
     return () => { alive = false }
-  }, [token, incident])
+  }, [token])
   // The modal in front of PDF + Ausdrucken. It used to ask «Wer erfasst?» and that question is
   // gone (2026-08-15) — it was put to whoever happened to be holding the phone, and the answer
   // printed on the rapport as a fact. What is worth saying at this moment is where the real
@@ -749,11 +655,12 @@ export default function CaptureApp() {
   }
 
   const sendToPrinter = async () => {
-    if (!token || !incident || printBusy) return
+    if (printBusy) return
     setPrintBusy(true)
     try {
+      const args = await captureReportArgs() // first: it takes the text at the tap
       const { readyDirectReportPayload } = await import('../lib/reportPdfDirect')
-      const payload = await readyDirectReportPayload(await captureReportArgs(token, incident))
+      const payload = await readyDirectReportPayload(args)
       const t = capturePrintTransport(token)
       // stalled enqueue must clear printBusy into the failed-toast, never freeze the button
       const jobId = await withTimeout(enqueuePrint(t, incident.id, payload), 15_000)
@@ -774,11 +681,9 @@ export default function CaptureApp() {
   // One row per save (`setZeit`), not the whole list this page loaded: a time another device
   // wrote meanwhile stays.
   const onGruppeZeit = (id: string, iso: string | null) => {
-    if (!incident) return
     void run({ kind: 'setZeit', grid: 'gruppen', id, iso })
   }
   const onFahrzeugZeit = (id: string, iso: string | null) => {
-    if (!incident) return
     void run({ kind: 'setZeit', grid: 'fahrzeuge', id, iso })
   }
 
@@ -798,74 +703,6 @@ export default function CaptureApp() {
     const target = STEP_TARGET[step]
     return target === 'angaben' || pages.some((p) => p.id === target)
   })
-
-  // shown on both screens right under the header — wrong device time corrupts every
-  // erfasste Zeit, so warn (non-blocking) while everything keeps working
-  const skewLine = skewMin !== null ? (
-    <p className="cv-skew" role="status">
-      <Icon id="warn" /> {fillTemplate(C.clockSkew, { n: Math.abs(skewMin) })}
-    </p>
-  ) : null
-
-  // <Overlays/> rides along on EVERY branch, not just the capture screen: a print job keeps
-  // running when the Erfasser taps «zurück» to the incident list, and a toast host that
-  // unmounts takes the live «wird gedruckt → gedruckt» status with it while the job prints on.
-  if (error) {
-    return (
-      <div className="cv-shell"><IconSprite /><Overlays /><div className="cv-card cv-center">
-        <Icon id="warn" /><p>{error}</p>
-        <Button onClick={() => { setError(null); void load() }}>{C.retry}</Button>
-      </div></div>
-    )
-  }
-  // data still loading (incidents + roster): keep the SAME branded splash the chunk load
-  // shows, so scan → chunk → data reads as one continuous boot, never an empty shell
-  if (incidents === null || opening) return <><Splash /><Overlays /></>
-
-  // --- screen 1: incident picker ---
-  if (!incident) {
-    return (
-      <div className="cv-shell"><IconSprite /><Overlays />
-        <header className="cv-head"><h1>{C.title}</h1></header>
-        {skewLine}
-        {incidents.length === 0 && (
-          <div className="cv-card cv-center">
-            <p>{C.noIncidents}</p>
-            <p className="cv-hint">{C.noIncidentsHint}</p>
-            {/* the list re-reads by itself (useResumingPoll above) – say so, with the time of the
-                last good read, so the crew does not reload or fall back to paper too early */}
-            <div className="cv-live-check">
-              <p className="cv-kp-live"><span className="cv-kp-dot" aria-hidden="true" />{C.listLive}</p>
-              {checkedAt && <p className="cv-hint">{fillTemplate(C.listCheckedAt, { time: formatTime(checkedAt) })}</p>}
-              <Button onClick={checkNow} disabled={checking}>{checking ? C.listChecking : C.listCheckNow}</Button>
-            </div>
-          </div>
-        )}
-        {/* Two groups, not one flat list: the list carries the fresh Einsatz AND the whole
-            unreported backlog, so without a divider a three-week-old row sits directly under
-            tonight's — one mis-tap and the attendance lands on the wrong Einsatz. The header
-            only appears when a group actually has rows (the common case is one row, no
-            headers at all). */}
-        {([
-          [C.groupCurrent, incidents.filter((i) => isCurrentCapture(i, Date.now()))],
-          [C.groupBacklog, incidents.filter((i) => !isCurrentCapture(i, Date.now()))],
-        ] as const).map(([label, rows]) => rows.length === 0 ? null : (
-          <div key={label} className="cv-list">
-            {incidents.length > 1 && <div className="cv-list-head">{label}</div>}
-            {rows.map((i) => (
-              <button key={i.id} className="cv-item" onClick={() => void openIncident(i)}>
-                <span className="cv-item-main">
-                  <span className="cv-item-title">{i.title}{i.is_exercise && <ExerciseBadge />}</span>
-                  <span className="cv-item-sub">{i.address ?? ''} · {fmtWhen(i.started_at, { todayShort: true })}</span>
-                </span>
-                <Icon id="chevron" />
-              </button>
-            ))}
-          </div>
-        ))}
-      </div>
-    )
-  }
 
   // --- screen 2: the capture sections – one component each (./PersonenSection … ./BeilagenSection) ---
   // The Einsatz' own days, for the clocks that may legitimately fall on another one. On an
@@ -929,7 +766,7 @@ export default function CaptureApp() {
       style={keyboard ? { paddingBottom: keyboard } : undefined}>
       <IconSprite /><Overlays />
       <header className="cv-head">
-        <button type="button" className="cv-back" disabled={saving} onClick={() => setIncident(null)}
+        <button type="button" className="cv-back" disabled={saving} onClick={onBack}
           aria-label={C.back} title={C.back}><Icon id="chevron" /></button>
         <div className="cv-head-main">
           <h1>{incident.title}{incident.is_exercise && <ExerciseBadge />}</h1>
@@ -941,11 +778,14 @@ export default function CaptureApp() {
         </div>
       </header>
       {skewLine}
-      {failed && (
+      {saveError && (
         <div className="form-warn cv-error" role="alert">
           <Icon id="warn" />
           <span className="form-warn-text">{saveError === 'offline' ? C.saveFailedOffline : C.saveFailed}</span>
-          <button type="button" className="form-warn-act" disabled={busy} onClick={() => void run(failed.action, failed)}>{C.retry}</button>
+          <button type="button" className="form-warn-act" disabled={busy || (!failed && metaWrites > 0)} onClick={() => {
+            if (failed) void run(failed.action, failed)
+            else void sendTyped()
+          }}>{C.retry}</button>
         </div>
       )}
       <div className="cv-layout">
@@ -980,7 +820,7 @@ export default function CaptureApp() {
               <AngabenSection open={open === 'angaben'} onToggle={() => toggleSection('angaben')} sectionRef={(el) => { sectionRefs.current.angaben = el }}
                 incident={incident} rm={rm} roster={roster} rankOf={rankOf} kontaktperson={kontaktperson} kontaktTel={kontaktTel}
                 savedPersonen={savedPersonen} savedTiere={savedTiere} setGerettete={setGerettete}
-                run={run} flushMeta={flushMeta} />
+                run={run} saveText={saveText} />
               {hasZeiten && (
                 <ZeitenSection open={open === 'zeiten'} onToggle={() => toggleSection('zeiten')} sectionRef={(el) => { sectionRefs.current.zeiten = el }}
                   busy={busy} rm={rm} zeitDays={zeitDays} alarmIso={rm?.alarmiertAt ?? incident.started_at} gruppenCfg={gruppenCfg} fahrzeugeCfg={fahrzeugeCfg}
@@ -1077,5 +917,206 @@ export default function CaptureApp() {
       )}
 
     </div>
+  )
+}
+
+/** The poster page (/e/<token>): the list of Einsätze, then the form of the one picked. */
+export default function CaptureApp() {
+  const C = appConfig.copy.capture
+  // the shared stylesheet locks body scroll for the map app; this page is a plain
+  // scrolling document (long roster/material lists) — unlock for the capture route and
+  // pin the bg gradient to the viewport (scrolling past 100vh showed a color seam)
+  useEffect(() => {
+    document.body.style.overflowY = 'auto'
+    document.body.style.backgroundAttachment = 'fixed'
+    document.documentElement.style.backgroundAttachment = 'fixed'
+  }, [])
+  const token = tokenFromPath()
+  const [incidents, setIncidents] = useState<IncidentMeta[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [opened, setOpened] = useState<{ incident: IncidentMeta; workspace: Workspace | null } | null>(null)
+  const [roster, setRoster] = useState<CapturePerson[]>([])
+  // workspace fetch after picking an Einsatz — splash instead of a frozen picker
+  const [opening, setOpening] = useState(false)
+  // device-vs-server clock skew in minutes (from X-Server-Time), only when > 3min
+  const [skewMin, setSkewMin] = useState<number | null>(null)
+
+  /** the list on screen was read while the tab was visible – only such a list may auto-open */
+  const listReadVisible = useRef(false)
+  /** when the list was last read – the empty poster says it (mock pick kpf-04 C, 13.12.2026) */
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null)
+  const load = useCallback(async () => {
+    if (!token) { setError(appConfig.copy.capture.invalid); return }
+    try {
+      const visible = !document.hidden
+      let listAt = new Date()
+      const [list, people, parts] = await Promise.all([
+        captureApi.incidents(token).then((l) => { listAt = new Date(); return l }),
+        captureApi.roster(token), captureApi.config(token),
+      ])
+      // Before the state below re-renders the form: its pickers (Fahrzeuge, Alarmgruppen,
+      // Material, Partner, rank order) and the Rapport-PDF read these parts off the config, and
+      // this page has no session — `/api/config` gave it the branding only.
+      applyCaptureConfig(parts)
+      listReadVisible.current = visible
+      setIncidents(list)
+      setCheckedAt(listAt)
+      setRoster(people)
+      setError(null)
+    } catch (e) {
+      setError(loadErrorMsg(e))
+    }
+  }, [token])
+  useEffect(() => { void load() }, [load])
+
+  // ⚠️ The picker re-reads the list while it is on screen (Astra hunt kp-front-16, 12.12.2026):
+  // a crew that scanned a minute before the KP opened the Einsatz stood on «Zurzeit kein
+  // erfassbarer Einsatz» until somebody reloaded. Every KP_POLL_MS and on every return to the
+  // tab (no gap: the crew comes back to see whether it opened); never under an open Einsatz, nor
+  // while one is opening – the form's target never changes by itself. A failed read keeps the
+  // list it has (useResumingPoll).
+  const picking = !!token && !opened && !opening && incidents !== null && !error
+  /** the list read in flight, if any – «Jetzt prüfen» waits for it rather than for nothing */
+  const listRead = useRef<Promise<void> | null>(null)
+  /** list reads that came back – a tap that adds none failed, and says so */
+  const goodReads = useRef(0)
+  const refreshList = useCallback(() => {
+    const read = (async () => {
+      if (!token) return
+      const visible = !document.hidden
+      const list = await captureApi.incidents(token)
+      listReadVisible.current = visible
+      setIncidents(list)
+      setCheckedAt(new Date())
+      goodReads.current++
+    })()
+    listRead.current = read
+    read.finally(() => { if (listRead.current === read) listRead.current = null }).catch(() => {})
+    return read
+  }, [token])
+  const checkList = useResumingPoll(picking, refreshList, { pollMs: KP_POLL_MS, resumeGapMs: 0 })
+  // «Jetzt prüfen» on the empty poster: the same guarded round as the poll, by hand. A tap while
+  // a poll reads (the guard drops the tap's own round) stays busy until that read is back.
+  const [checking, setChecking] = useState(false)
+  // A failed tap says so (the poll's own failures stay quiet: it keeps the list it has).
+  const checkNow = () => {
+    setChecking(true)
+    const before = goodReads.current
+    void (listRead.current ?? checkList()).catch(() => {}).finally(() => {
+      setChecking(false)
+      if (goodReads.current === before) toast(C.listCheckFailed, { icon: 'warn', tone: 'fail', kind: 'list-check' }) // one at a time
+    })
+  }
+
+  // clock-skew watch: any /api/capture/* response may carry X-Server-Time — a device clock
+  // minutes off silently corrupts every erfasste Zeit, so say it (non-blocking, header
+  // absent → silent, graceful before the backend ships it)
+  useEffect(() => {
+    onServerTime((iso) => {
+      const m = serverSkewMinutes(iso, Date.now())
+      setSkewMin(m !== null && Math.abs(m) > 3 ? m : null)
+    })
+    return () => onServerTime(null)
+  }, [])
+
+  /** the one-time auto-open below has run, or a row was tapped first */
+  const autoOpened = useRef(false)
+  const openIncident = useCallback(async (i: IncidentMeta) => {
+    if (!token) return
+    autoOpened.current = true // a tapped row is the pick: no later auto-open races it
+    setOpening(true) // splash while the workspace fetches — a tapped row must react at once
+    try {
+      const { workspace } = await captureApi.workspace(token, i.id)
+      setOpened({ incident: i, workspace })
+      window.scrollTo(0, 0)
+    } catch (e) { setError(loadErrorMsg(e)) }
+    finally { setOpening(false) }
+  }, [token])
+
+  // the overwhelmingly common case is "we just came back from THE incident" — skip the
+  // picker screen entirely (one less decision); Zurück still reaches the list. The list
+  // may carry stale unreported backlog rows, so the pick is autoOpenTarget's: the single
+  // running Einsatz, else the single fresh one. Never from a hidden tab, nor from a list read
+  // while it was hidden (Sol r2 S1, r3 S1): such a read could pick an Übung a real Einsatz joins
+  // before the crew looks. A read started after the return re-runs this with the list as it is.
+  useEffect(() => {
+    if (autoOpened.current || opened || !incidents || document.hidden || !listReadVisible.current) return
+    const target = autoOpenTarget(incidents, Date.now())
+    if (target) void openIncident(target)
+  }, [incidents, opened, openIncident])
+
+  // shown on both screens right under the header — wrong device time corrupts every
+  // erfasste Zeit, so warn (non-blocking) while everything keeps working
+  const skewLine = skewMin !== null ? (
+    <p className="cv-skew" role="status">
+      <Icon id="warn" /> {fillTemplate(C.clockSkew, { n: Math.abs(skewMin) })}
+    </p>
+  ) : null
+
+  // <Overlays/> rides along on EVERY branch, not just the capture screen: a print job keeps
+  // running when the Erfasser taps «zurück» to the incident list, and a toast host that
+  // unmounts takes the live «wird gedruckt → gedruckt» status with it while the job prints on.
+  if (error) {
+    return (
+      <div className="cv-shell"><IconSprite /><Overlays /><div className="cv-card cv-center">
+        <Icon id="warn" /><p>{error}</p>
+        <Button onClick={() => { setError(null); void load() }}>{C.retry}</Button>
+      </div></div>
+    )
+  }
+  // data still loading (incidents + roster): keep the SAME branded splash the chunk load
+  // shows, so scan → chunk → data reads as one continuous boot, never an empty shell
+  if (incidents === null || opening) return <><Splash /><Overlays /></>
+
+  // --- screen 1: incident picker ---
+  if (!opened || !token) {
+    return (
+      <div className="cv-shell"><IconSprite /><Overlays />
+        <header className="cv-head"><h1>{C.title}</h1></header>
+        {skewLine}
+        {incidents.length === 0 && (
+          <div className="cv-card cv-center">
+            <p>{C.noIncidents}</p>
+            <p className="cv-hint">{C.noIncidentsHint}</p>
+            {/* the list re-reads by itself (useResumingPoll above) – say so, with the time of the
+                last good read, so the crew does not reload or fall back to paper too early */}
+            <div className="cv-live-check">
+              <p className="cv-kp-live"><span className="cv-kp-dot" aria-hidden="true" />{C.listLive}</p>
+              {checkedAt && <p className="cv-hint">{fillTemplate(C.listCheckedAt, { time: formatTime(checkedAt) })}</p>}
+              <Button onClick={checkNow} disabled={checking}>{checking ? C.listChecking : C.listCheckNow}</Button>
+            </div>
+          </div>
+        )}
+        {/* Two groups, not one flat list: the list carries the fresh Einsatz AND the whole
+            unreported backlog, so without a divider a three-week-old row sits directly under
+            tonight's — one mis-tap and the attendance lands on the wrong Einsatz. The header
+            only appears when a group actually has rows (the common case is one row, no
+            headers at all). */}
+        {([
+          [C.groupCurrent, incidents.filter((i) => isCurrentCapture(i, Date.now()))],
+          [C.groupBacklog, incidents.filter((i) => !isCurrentCapture(i, Date.now()))],
+        ] as const).map(([label, rows]) => rows.length === 0 ? null : (
+          <div key={label} className="cv-list">
+            {incidents.length > 1 && <div className="cv-list-head">{label}</div>}
+            {rows.map((i) => (
+              <button key={i.id} className="cv-item" onClick={() => void openIncident(i)}>
+                <span className="cv-item-main">
+                  <span className="cv-item-title">{i.title}{i.is_exercise && <ExerciseBadge />}</span>
+                  <span className="cv-item-sub">{i.address ?? ''} · {fmtWhen(i.started_at, { todayShort: true })}</span>
+                </span>
+                <Icon id="chevron" />
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  // --- screen 2: the open Einsatz ---
+  return (
+    <CaptureForm key={opened.incident.id} token={token} incident={opened.incident} ws={opened.workspace}
+      setWs={(workspace) => setOpened((now) => now?.incident.id === opened.incident.id ? { ...now, workspace } : now)}
+      roster={roster} skewLine={skewLine} onBack={() => setOpened(null)} />
   )
 }

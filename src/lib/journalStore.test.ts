@@ -58,6 +58,38 @@ beforeEach(() => {
   apiBeacon.mockReset()
 })
 
+// the opening cover waits for it (lib/bootCover): lifted earlier, «n offen» landed on the bar late
+describe('JournalStore — loaded', () => {
+  it.each([
+    ['answers with nothing', () => apiGet.mockResolvedValue({ entries: [], latest_seq: 0 })],
+    ['fails', () => apiGet.mockRejectedValue(new ApiError(0, 'offline'))],
+  ])('says so once the first pull %s', async (_how, answer) => {
+    answer()
+    const store = new JournalStore(INC, false)
+    const seen: boolean[] = []
+    store.onChange = () => { seen.push(store.view().loaded) }
+    try {
+      expect(store.view().loaded).toBe(false)
+      await store.init([])
+      await vi.waitFor(() => expect(store.view().loaded).toBe(true))
+      expect(seen[seen.length - 1]).toBe(true) // …and told whoever waits
+    } finally { store.dispose() }
+  })
+
+  it.each([
+    ['rows the server sent', { rows: [{ seq: 1, row: row('held') }], latestSeq: 1, outbox: [] }],
+    ['only a row it has not delivered', { rows: [], latestSeq: 0, outbox: [row('mine')] }],
+  ])('a device that holds %s says so while the pull still hangs', async (_what, cached) => {
+    await idb.idbSet(`kp-journal-${INC}`, cached)
+    apiGet.mockReturnValue(new Promise(() => {}))
+    const store = new JournalStore(INC, false)
+    try {
+      void store.init([])
+      await vi.waitFor(() => expect(store.view().loaded).toBe(true))
+    } finally { store.dispose() }
+  })
+})
+
 describe('JournalStore — append/flush/pull', () => {
   // ⚠️ A failed IndexedDB read is not an empty cache: read as one, the store's first snapshot
   // replaced the stored outbox — undelivered rows of the previous session (23.09.2026).

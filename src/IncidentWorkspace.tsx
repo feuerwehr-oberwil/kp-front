@@ -423,21 +423,24 @@ function IncidentWorkspaceView({
     for (const d of init.doc.drawings) pts.push(...drawingExtent(d))
     return pts.length >= 2 ? pts : undefined  // <2 → MapView keeps the incident-centred default
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
-  const incidentView: Incident = useMemo(() => ({
-    type: incidentMeta.type ?? '',
-    title: incidentMeta.title,
-    address: incidentMeta.address ?? '',
-    // center precedence: this incident's own coordinate → the deployment's configured
-    // default view (/api/config map.defaultView; WGS84 `center`, else LV95 `centerLv95`
-    // converted to WGS84 — the backend rejects both being set) → the neutral bundled
-    // fallback center (Switzerland centroid; only hit by a config-less/public build).
-    // 0/0 = "no location" (Divera convention; older rows stored it verbatim) — fall back
-    // like a missing coordinate instead of centring map + weather on Null Island.
-    center: (incidentMeta.lng != null && incidentMeta.lat != null && (incidentMeta.lng !== 0 || incidentMeta.lat !== 0)
-      ? [incidentMeta.lng, incidentMeta.lat]
-      : deploymentDefaultCenter() ?? demoIncident.center) as LngLat,
-    startedAt: incidentMeta.started_at, durationSec: 0, offline: false, cachedTiles: 0, recording: false, recDurationSec: 0,
-  }), [incidentMeta])
+  const incidentView: Incident = useMemo(() => {
+    // 0/0 = "no location" (Divera convention; older rows stored it verbatim) — treated like a
+    // missing coordinate instead of centring map + weather on Null Island.
+    const own: LngLat | null = incidentMeta.lng != null && incidentMeta.lat != null && (incidentMeta.lng !== 0 || incidentMeta.lat !== 0)
+      ? [incidentMeta.lng, incidentMeta.lat] : null
+    return {
+      type: incidentMeta.type ?? '',
+      title: incidentMeta.title,
+      address: incidentMeta.address ?? '',
+      // center precedence: this incident's own coordinate → the deployment's configured
+      // default view (/api/config map.defaultView; WGS84 `center`, else LV95 `centerLv95`
+      // converted to WGS84 — the backend rejects both being set) → the neutral bundled
+      // fallback center (Switzerland centroid; only hit by a config-less/public build).
+      center: own ?? deploymentDefaultCenter() ?? demoIncident.center,
+      located: own != null,
+      startedAt: incidentMeta.started_at, durationSec: 0, offline: false, cachedTiles: 0, recording: false, recDurationSec: 0,
+    }
+  }, [incidentMeta])
 
   // Cross-visibility QR → KP: the QR-usage counters live on the incident meta, and the
   // FRESHEST copy comes from the 30 s incident-list watch (`incidents`) — `incidentMeta`
@@ -1482,8 +1485,8 @@ function IncidentWorkspaceView({
 
   // The opening cover (lib/bootCover): the boot Splash's snail stays over the whole workspace
   // until its first screen is whole — the symbol pack, the Karte framed with its first view drawn
-  // (when the Karte is the surface it opens on), the rail's plan tiles and the weather in the
-  // top bar. Each of those used to arrive in view, one jump at a time (01.10.2026).
+  // (when the Karte is the surface it opens on), the rail's plan tiles, the weather and the open
+  // Pendenzen's count in the top bar. Each of those used to arrive in view, one jump at a time (01.10.2026).
   const [mapSettled, setMapSettled] = useState(false)
   const onMapSettled = useCallback(() => setMapSettled(true), [])
   const coverPhase = useBootCover(!!openCover, {
@@ -1491,6 +1494,8 @@ function IncidentWorkspaceView({
     map: mode !== 'map' || mapSettled,
     plans: plansSettled,
     wx: !liveFeeds || !!liveWeather.data || !!liveWeather.error,
+    // «Verlauf · 1 offen»: the count came a second after the bar and pushed «Eintrag» along
+    log: journal.loaded,
   }, onOpenCoverDone)
   // The Gebäude card opens by itself the first time THIS device shows the Karte of this Einsatz
   // whose building has anything to show (lib/buildingFirstOpen): after the cover
@@ -1937,7 +1942,7 @@ function IncidentWorkspaceView({
   useEffect(() => { savePrefs({ ...loadPrefs(), ...(asLink ? {} : { mode, modeIncidentId: incidentMeta.id }), activePlanId, symbolScaleMap: symbolScale.map, symbolScaleBoard: symbolScale.board, symbolCaptions, keepScreenOn, railLabels }) }, [asLink, mode, incidentMeta.id, activePlanId, symbolScale, symbolCaptions, keepScreenOn, railLabels])
 
   // the Plan and Rapport chunks and the plan bitmaps, on idle once the opening cover is off
-  useWarmUps({ coverOff: coverPhase === 'off', asLink, resolvedPlanDocs, activePlanId })
+  useWarmUps({ incidentId: incidentMeta.id, coverOff: coverPhase === 'off', asLink, resolvedPlanDocs, activePlanId })
 
   // Layers the MAP renders: during replay, apply the reconstructed layerState so
   // `layer.toggle` history (which layer was on/off at that moment) is faithful too.

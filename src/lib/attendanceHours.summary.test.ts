@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { fmtHours, hoursSummary, roundedMinutes, unresolvedHoursRows } from './attendanceHours'
 import type { HoursRow } from './attendanceHours'
+import { totalMinutes } from './attendanceIntervals'
 
 // The rounding rule is a Sold convention, not arithmetic — it is worth pinning by example,
 // because «auf die nächste halbe Stunde, aber erst 5 Minuten drüber» has two plausible readings
@@ -20,6 +22,18 @@ describe('roundedMinutes', () => {
     // a grace at or past the step would swallow whole blocks — clamped to just under one
     expect(roundedMinutes(29, { stepMin: 30, graceMin: 90 })).toBe(0)
     expect(roundedMinutes(30, { stepMin: 30, graceMin: 90 })).toBe(30)
+  })
+})
+
+// The same list runs in KP Rück (shared/README.md): one presence must not be two different hours.
+describe('the hours both products agree on', () => {
+  const { cases } = JSON.parse(readFileSync(new URL('../../docs/attendance-hours-cases.json', import.meta.url), 'utf-8')) as {
+    cases: { name: string; blocks: [string, string][]; minutes: number; rounded: number }[]
+  }
+  it.each(cases)('$name', ({ blocks, minutes, rounded }) => {
+    const served = totalMinutes(blocks.map(([from, to]) => ({ from, to })), { alarmedAt: null, endedAt: null })
+    expect(served).toBe(minutes)
+    expect(roundedMinutes(served ?? NaN)).toBe(rounded)
   })
 })
 

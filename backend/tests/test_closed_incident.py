@@ -17,6 +17,7 @@ and the tablet ran the Einsatz live for minutes, and a «Kontakt» tap and two �
 import asyncio
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -37,18 +38,21 @@ async def _incident(client) -> str:
     return r.json()["id"]
 
 
-async def test_retried_completion_keeps_the_original_stamp_and_single_journal_entry(client, editor):
+@pytest.mark.parametrize("close", [{"is_archived": True}, {"status": "abgeschlossen"}])
+async def test_retried_completion_keeps_the_original_stamp_and_single_journal_entry(client, editor, close):
     await _login(client, editor)
     inc = await _incident(client)
-    stamp = "2026-09-25T12:45:00Z"
     url = f"/api/incidents/{inc}"
-    first = await client.patch(url, json={"is_archived": True, "report_done_at": stamp})
+    first = await client.patch(url, json={**close, "report_done_at": "2026-09-25T12:45:00Z"})
     assert first.status_code == 200
-    retry = await client.patch(url, json={"is_archived": True, "report_done_at": "2026-09-25T12:46:00Z"})
+    retry = await client.patch(url, json={**close, "report_done_at": "2026-09-25T12:46:00Z"})
     assert retry.status_code == 200
     assert retry.json()["report_done_at"] == first.json()["report_done_at"]
     entries = (await client.get(f"{url}/journal")).json()["entries"]
-    assert [e["row"]["text"] for e in entries if e["row"]["text"].startswith("Rapport ")] == ["Rapport abgeschlossen"]
+    rapport = [e["row"] for e in entries if e["row"]["text"].startswith("Rapport ")]
+    assert [r["text"] for r in rapport] == ["Rapport abgeschlossen"]
+    # written before the Einsatzende, or it prints as a Nachtrag (lib/verlauf · isNachtrag)
+    assert datetime.fromisoformat(rapport[0]["at"]) <= datetime.fromisoformat(first.json()["closed_at"])
 
 
 async def _close(client, inc: str) -> None:
@@ -228,12 +232,17 @@ async def test_a_reopen_also_reopens_a_status_close(client, editor):
     assert r.status_code == 201, r.text
 
 
-async def test_a_reopen_also_reopens_an_einsatz_closed_by_its_status_alone(client, editor):
-    """Sol review (K10): closed by `status` only, «Wieder öffnen» (is_archived=false) changed nothing."""
+async def test_a_reopen_also_reopens_an_einsatz_an_older_server_closed_by_its_status_alone(client, editor, db_session):
+    """Sol review (K10): `status` closed, `is_archived` still false – a row from before 22.12.2026."""
+    from sqlalchemy import update
+
+    from app.models import Incident
+
     await _login(client, editor)
     inc = await _incident(client)
     url = f"/api/incidents/{inc}"
-    assert (await client.patch(url, json={"status": "abgeschlossen"})).status_code == 200
+    await db_session.execute(update(Incident).where(Incident.id == uuid.UUID(inc)).values(status="abgeschlossen"))
+    await db_session.commit()
     r = await client.patch(url, json={"is_archived": False})
     assert r.status_code == 200 and r.json()["status"] == "in_arbeit"
     rows = (await client.get(url + "/journal")).json()["entries"]
@@ -255,13 +264,34 @@ async def test_an_open_einsatz_is_untouched(client, editor):
     assert r.status_code == 200
 
 
-async def test_a_status_off_the_active_ones_closes_it_too(client, editor):
-    """«Closed» is `Incident.is_open` — the one definition the Einsatz-Link already dies by."""
+async def test_a_closing_status_is_the_same_close_as_the_button(client, editor):
+    """…with its Einsatzende and its Verlauf row; an active status opens it again (22.12.2026)."""
     await _login(client, editor)
     inc = await _incident(client)
-    assert (await client.patch(f"/api/incidents/{inc}", json={"status": "abgeschlossen"})).status_code == 200
-    r = await client.post(f"/api/incidents/{inc}/journal", json={"entries": [KONTAKT_ROW]})
+    url = f"/api/incidents/{inc}"
+
+    async def boundaries() -> list[str]:
+        rows = [e["row"] for e in (await client.get(f"{url}/journal")).json()["entries"]]
+        return [r["lifecycle"] for r in rows if r.get("lifecycle")]
+
+    closed = (await client.patch(url, json={"status": "abgeschlossen"})).json()
+    assert closed["is_archived"] is True and closed["closed_at"] is not None
+    assert await boundaries() == ["closed"]
+    r = await client.post(f"{url}/journal", json={"entries": [KONTAKT_ROW]})
     assert r.status_code == 409 and r.json()["detail"]["code"] == "incident_closed"
+
+    reopened = (await client.patch(url, json={"status": "offen"})).json()
+    assert (reopened["is_archived"], reopened["status"]) == (False, "offen")
+    assert reopened["closed_at"] == closed["closed_at"]  # the first Einsatzende marks the Nachträge
+    assert await boundaries() == ["closed", "reopened"]
+
+
+async def test_an_active_status_does_not_reopen_what_the_button_closed(client, editor):
+    await _login(client, editor)
+    inc = await _incident(client)
+    await _close(client, inc)
+    body = (await client.patch(f"/api/incidents/{inc}", json={"status": "in_arbeit"})).json()
+    assert body["is_archived"] is True and body["report_done_at"] is not None
 
 
 # --- every device hears it --------------------------------------------------------------------
@@ -348,7 +378,6 @@ async def test_a_poll_that_believes_otherwise_is_answered_at_once(client, editor
 
 
 async def _closed_at(client, inc: str):
-    from datetime import datetime
 
     return datetime.fromisoformat((await client.get(f"/api/incidents/{inc}")).json()["closed_at"])
 
@@ -356,7 +385,6 @@ async def _closed_at(client, inc: str):
 async def test_a_live_write_made_before_the_close_is_recorded(client, editor):
     """A Kontakt tapped at 14:44 on a phone whose uplink came back at 14:47 is a true fact of the
     Einsatz closed at 14:45 — recorded (a Nachtrag on paper), not refused."""
-    from datetime import timedelta
 
     await _login(client, editor)
     inc, rev = await _seeded(client)
@@ -455,7 +483,6 @@ async def test_a_view_change_beside_a_rapport_edit_is_not_refused(client, editor
 async def test_a_second_close_is_judged_by_itself_not_by_the_first(client, editor, db_session):
     """`closed_at` keeps the FIRST Einsatzende across «Wieder öffnen». A Kontakt made while the
     reopened Einsatz ran, delivered after it was closed again, is before THIS close — recorded."""
-    from datetime import UTC, datetime, timedelta
 
     from sqlalchemy import update
 
@@ -487,7 +514,6 @@ async def test_a_second_close_is_judged_by_itself_not_by_the_first(client, edito
 
 
 async def test_the_second_close_is_what_the_answers_carry(client, editor, db_session):
-    from datetime import timedelta
 
     from sqlalchemy import update
 
@@ -505,7 +531,6 @@ async def test_the_second_close_is_what_the_answers_carry(client, editor, db_ses
     assert (await client.patch(f"/api/incidents/{inc}", json={"is_archived": False})).status_code == 200
     assert (await client.patch(f"/api/incidents/{inc}", json={"is_archived": True})).status_code == 200
     r = await client.get(f"/api/incidents/{inc}/workspace?since=0")
-    from datetime import datetime
 
     assert datetime.fromisoformat(r.headers["X-Incident-Closed-At"]) > first - timedelta(minutes=1)
 
@@ -545,7 +570,6 @@ async def test_a_reopen_clears_the_rapport_stamp_and_names_its_boundary(client, 
 
 async def test_the_re_close_claims_a_new_version_only_when_a_new_paper_exists(client, editor):
     """UX pick B3·18: «ersetzt frühere Version» only when a Rapport was made after the last close."""
-    from datetime import UTC, datetime, timedelta
 
     await _login(client, editor)
     inc = await _incident(client)
@@ -597,7 +621,6 @@ async def test_the_list_carries_the_rapport_end_of_a_closed_einsatz(client, edit
 async def test_rows_accepted_after_the_close_are_stamped_for_paper(client, editor):
     """A Kontakt from before the close that reaches the server after it: recorded in its time
     order, and marked as having come late, so the PDF prints it as a Nachtrag."""
-    from datetime import timedelta
 
     await _login(client, editor)
     inc = await _incident(client)
@@ -618,7 +641,6 @@ async def test_rows_accepted_after_the_close_are_stamped_for_paper(client, edito
 async def test_every_close_stamps_last_closed_at_and_the_first_stays_closed_at(client, editor):
     """D2: after a reopen and a second close the Einsatzende is the SECOND close; the first
     stays in `closed_at`, which only marks the Nachträge."""
-    from datetime import datetime
 
     await _login(client, editor)
     inc = await _incident(client)

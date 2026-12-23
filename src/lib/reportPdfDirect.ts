@@ -702,7 +702,8 @@ function composePayload(args: DirectReportArgs): Record<string, unknown> {
       // No Einsatzende → no block can be totalled, so there are no hours to state. The sheet
       // then prints the headcount alone rather than «0:00» twice with a paragraph explaining
       // that both zeros mean «unknown» — which is what a running Einsatz produced.
-      const totalled = !!bounds.endedAt && s.minutes > 0
+      // A total of 0:00 that WAS counted (the only person stayed 45 seconds) is a statement and prints.
+      const totalled = !!bounds.endedAt && s.present > s.unresolved
       return {
         present: s.present,
         hours: totalled ? fmtHours(s.minutes) : '',

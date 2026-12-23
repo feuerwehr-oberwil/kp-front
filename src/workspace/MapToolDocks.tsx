@@ -28,6 +28,7 @@ import { adoptedRelay, type useMeasure } from '../lib/useMeasure'
 import type { useSymbols } from '../lib/useSymbols'
 import type { LngLat, MapTool, ShapeKind, LineAttachment, Drawing, Trupp, GeoTrailPoint } from '../types'
 import type { RailLabels } from '../lib/prefs'
+import { truppOut } from '../lib/truppPhase'
 
 export interface MapToolDocksProps {
   mapUI: boolean
@@ -36,7 +37,7 @@ export interface MapToolDocksProps {
   pendingLabel?: string
   /** arm a symbol, `label` = the name it is placed with (lib/useTacticalSelection · usePlacement) */
   setPending: (symbol: string | null, label?: string) => void
-  setTool: Dispatch<SetStateAction<MapTool>>
+  setTool: (tool: MapTool) => void
   placeLock: boolean
   setPlaceLock: Dispatch<SetStateAction<boolean>>
   lineMode: 'freehand' | 'nodes'
@@ -54,7 +55,7 @@ export interface MapToolDocksProps {
   setFindTruppOpen: Dispatch<SetStateAction<boolean>>
   measure: ReturnType<typeof useMeasure>
   pendingShape: ShapeKind | null
-  setPendingShape: Dispatch<SetStateAction<ShapeKind | null>>
+  setPendingShape: (kind: ShapeKind | null) => void
   setRotStart: Dispatch<SetStateAction<LngLat | null>>
   rotStart: LngLat | null
   tacticalLocked: boolean
@@ -326,7 +327,7 @@ export function MapToolDocks({
                 {isAtemschutzTrupp(t) && <span className="wb-trupp-as" title={appConfig.copy.atemschutz.kindAtemschutz}>{appConfig.copy.atemschutz.asMark}</span>}
                 {here
                   ? <i>{appConfig.copy.whiteboard.truppPlacedHere}</i>
-                  : t.status === 'raus' ? <i>{truppStateWord(t)}</i>
+                  : truppOut(t) ? <i>{truppStateWord(t)}</i>
                   : t.lineNumber ? <i>{fillTemplate(appConfig.copy.atemschutz.lineChip, { n: t.lineNumber })}</i> : null}
               </button>
             )

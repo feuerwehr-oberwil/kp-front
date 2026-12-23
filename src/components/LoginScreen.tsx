@@ -12,6 +12,8 @@ import { appConfig } from '../config/appConfig'
 import { isValidPin, PinPad } from './PinPad'
 import { Button } from './Button'
 import { cx } from '../lib/cx'
+import { FIRST_READS_MAX_MS } from '../lib/firstReads'
+import { useLate } from '../lib/useLate'
 import { cacheRoster, readCachedRoster, unsentAccounts, unsentLines, type UnsentAccount } from '../lib/unsentAccounts'
 import s from './LoginScreen.module.css'
 
@@ -63,13 +65,24 @@ export function LoginScreen({ onRosterAnswered }: { onRosterAnswered?: () => voi
     return () => { alive = false }
   }, [attempt, onRosterAnswered])
 
+  const answered = !!(roster || rosterError)
+  const rosterLate = useLate(!answered, FIRST_READS_MAX_MS)
+  const expected = unsent?.cached.length ? unsent.cached : null
+  const belowRoster = answered || !!expected || rosterLate
+  const step = (people: RosterEntry[] | null, error: RosterError | null) => (
+    <>
+      {unsent && <UnsentBanner accounts={unsent.accounts} roster={people} cached={unsent.cached} onPick={setSelected} />}
+      <Roster roster={people} error={error} onPick={setSelected} onRetry={() => setAttempt((n) => n + 1)} />
+    </>
+  )
+
   // («Sitzung zurücksetzen» stood here until 02.09.: a dead Einsatz-Link cookie made the roster
   // answer 403, and the only way past it was shedding that cookie from this screen. The login
   // screen now tells the server it is not a link page — lib/linkMode — so a link cookie cannot
   // reach this request at all, and the rescue had nothing left to rescue.)
 
   return (
-    <div className="login">
+    <div className="login login-gate">
       <IconSprite />
       <div className="login-card">
         <Brand sub={selected ? appConfig.copy.login.pinEnter : appConfig.copy.login.subtitle} />
@@ -83,19 +96,25 @@ export function LoginScreen({ onRosterAnswered }: { onRosterAnswered?: () => voi
           </p>
         )}
 
-        {/* once the roster has answered either way, so the lines do not gain their buttons late */}
-        {!selected && unsent && (roster || rosterError) && (
-          <UnsentBanner accounts={unsent.accounts} roster={roster} cached={unsent.cached} onPick={setSelected} />
-        )}
-
         {selected
           ? <LoginPinPad user={selected} onLogin={login} onBack={() => setSelected(null)} />
-          : <Roster roster={roster} error={rosterError} onPick={setSelected} onRetry={() => setAttempt((n) => n + 1)} />}
+          : answered
+            // the lines wait for the answer too, so they do not gain their buttons late
+            ? step(roster, rosterError)
+            : (
+              <div className={cx('login-state', expected && 'expecting')}>
+                <LoadingStatus>{appConfig.copy.login.loadingRoster}</LoadingStatus>
+                {/* what this device last showed here, unseen: it holds the space of what is coming */}
+                {expected && <div className="login-expected" aria-hidden inert>{step(expected, null)}</div>}
+              </div>
+            )}
 
-        {!selected && <MicrosoftLogin error={msError} />}
+        {/* below the roster, so not before the roster's height is known – but a way in of its own, so
+            it does not wait for a roster that hangs */}
+        {!selected && belowRoster && <MicrosoftLogin error={msError} />}
 
         {/* before the login, like KP Rück's: a picker behind a login you cannot read is none */}
-        {!selected && isDemoMode() && <div className="login-lang"><DemoLanguagePicker /></div>}
+        {!selected && belowRoster && isDemoMode() && <div className="login-lang"><DemoLanguagePicker /></div>}
       </div>
     </div>
   )
@@ -215,10 +234,7 @@ function Roster({ roster, error, onPick, onRetry }: {
       </div>
     )
   }
-  if (!roster) {
-    return <div className="login-state"><LoadingStatus>{appConfig.copy.login.loadingRoster}</LoadingStatus></div>
-  }
-  if (roster.length === 0) {
+  if (!roster?.length) {
     return <div className="login-state">{appConfig.copy.login.noUsers}</div>
   }
   // A single registered user gets one prominent, centred tile (not a lonely cell in a

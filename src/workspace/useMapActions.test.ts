@@ -344,10 +344,11 @@ describe('resetVehicleGps', () => {
 // owner picks UX journeys B3·33/34 (25.11.2026): «Stattdessen GPS-TLF hier festhalten» – the
 // symbol goes, the GPS vehicle is held at its spot, and ONE ↶ gives both back
 describe('holdGpsInstead', () => {
-  it('removes the symbol and holds the vehicle there, as one ↶ step', async () => {
-    let overrides: VehicleOverrides = {}
+  /** a placed TLF at [7.5, 47.5], the store and the vehicle overrides on ONE timeline */
+  const twin = (drawings: Drawing[], before: VehicleOverrides = {}) => {
+    let overrides = before
     const timeline = createUndoTimeline()
-    const { deps, given, live } = makeDeps([{ ...ent('p', [7.5, 47.5]), label: 'TLF' }], [])
+    const { deps, given, live } = makeDeps([{ ...ent('p', [7.5, 47.5]), label: 'TLF' }], drawings)
     let doc = live()
     Object.assign(deps, {
       vehicleOverrides: overrides,
@@ -364,13 +365,40 @@ describe('holdGpsInstead', () => {
       historyGroup: () => timeline.group(),
     })
     const { result } = renderHook(() => useMapActions(deps))
-    await act(async () => { result.current.holdGpsInstead('p', 'gps-7', 'TLF') })
-    expect(doc.entities).toEqual([])
-    expect(overrides).toEqual({ 'gps-7': { coord: [7.5, 47.5] } })
+    act(() => { result.current.holdGpsInstead('p', 'gps-7', 'TLF') })
+    return { timeline, given, doc: () => doc, overrides: () => overrides }
+  }
+
+  it('removes the symbol and holds the vehicle there, as one ↶ step', () => {
+    const { timeline, doc, overrides } = twin([])
+    expect(doc().entities).toEqual([])
+    expect(overrides()).toEqual({ 'gps-7': { coord: [7.5, 47.5] } })
     expect(timeline.peekUndo()?.label).toBe('GPS-TLF statt Symbol festgehalten')
     timeline.undo()
-    expect(doc.entities.map((e) => e.id)).toEqual(['p'])
-    expect(overrides).toEqual({})
+    expect(doc().entities.map((e) => e.id)).toEqual(['p'])
+    expect(overrides()).toEqual({})
+    expect(timeline.canUndo()).toBe(false)
+  })
+
+  it('keeps a heading turned by hand, also after ↶ and ↷', () => {
+    const { timeline, overrides } = twin([], { 'gps-7': { rotation: 90 } })
+    expect(overrides()).toEqual({ 'gps-7': { coord: [7.5, 47.5], rotation: 90 } })
+    timeline.undo()
+    expect(overrides()).toEqual({ 'gps-7': { rotation: 90 } })
+    timeline.redo()
+    expect(overrides()).toEqual({ 'gps-7': { coord: [7.5, 47.5], rotation: 90 } })
+  })
+
+  // backlog 22.12.2026: the hose came off the placed TLF (or the whole act waited for an answer)
+  it('docks the Leitungen of the symbol onto the vehicle in the same step, and asks nothing', () => {
+    const hose = leitung({ startAttachment: onObject('p'), endAttachment: onObject('other') })
+    const { timeline, given, doc } = twin([hose])
+    const docked = { target: { kind: 'object', id: 'gps-7', live: true }, routing: 'direct', gps: { state: 'guarded', confirmedAt: [7.5, 47.5], lastSafe: [7.5, 47.5] } }
+    expect(doc().drawings).toEqual([{ ...hose, startAttachment: docked }])
+    expect(given.emit).toHaveBeenCalledWith('draw.edit', { id: 'h', patch: { startAttachment: docked } })
+    timeline.undo()
+    expect(doc().drawings).toEqual([hose])
+    expect(doc().entities.map((e) => e.id)).toEqual(['p'])
     expect(timeline.canUndo()).toBe(false)
   })
 })

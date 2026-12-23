@@ -155,7 +155,7 @@
    «Einsatzbeginn 20:14 · 1 h 32» never fit on one line, and both are read, not glanced at */
 .ip-card-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .ip-card-pill { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%;
-  padding: 4px 8px; border-radius: var(--r-xs); font: var(--fw-bold) var(--fs-micro) var(--body);   /* a tag's corner, not a pill (29.09.2026) */
+  padding: 4px 8px; border-radius: var(--r-xs); font: var(--fw-bold) var(--fs-micro) var(--body); font-variant-numeric: tabular-nums;   /* a tag's corner, not a pill (29.09.2026) */
   color: var(--ink-dim); background: color-mix(in srgb, var(--ink-faint) 14%, transparent); }
 .ip-card-pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ip-card-pill svg, .ip-card-pill .i { width: 12px; height: 12px; flex: none; }
@@ -1289,7 +1289,7 @@ button[data-folded]:not([data-fold-beside]):has(> :is(svg, .print-send-main):not
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Ccircle cx='6' cy='6' r='5.125' fill='none' stroke='black' stroke-width='1.75' pathLength='32.2' stroke-dasharray='5.45 2.6' stroke-dashoffset='2.725'/%3E%3C/svg%3E") center / 100% no-repeat; }
 .rp-check-dot.done { width: 8px; height: 8px; vertical-align: calc(.5cap - 4px); border-radius: 50%; background: var(--ink-faint); -webkit-mask: none; mask: none; }
 .rp-check-label { flex: none; }
-.rp-check-sub { font: var(--fw-medium) var(--fs-1)/1.3 var(--body); color: var(--ink-faint); flex: 1; min-width: 0;
+.rp-check-sub { font: var(--fw-medium) var(--fs-1)/1.3 var(--body); font-variant-numeric: tabular-nums; color: var(--ink-faint); flex: 1; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .rp-check-go { flex: none; width: 15px; height: 15px; color: var(--ink-faint); }
 /* the body starts under the LABEL – which is the card's own 16 now that the ring follows the label
@@ -1895,7 +1895,7 @@ button.cv-row-glyph { color: var(--ink-faint); }
 .cv-acc-head.on { border-radius: var(--r-ctl) var(--r-ctl) 0 0;
   background: linear-gradient(var(--surface-veil), var(--surface-veil)), var(--surface); }
 .cv-acc-label { font: var(--fw-bold) var(--fs-3) var(--body); overflow-wrap: anywhere; }
-.cv-acc-sub { grid-column: 1; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
+.cv-acc-sub { grid-column: 1; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); font-variant-numeric: tabular-nums; color: var(--ink-dim); }
 .cv-acc-head.on .cv-acc-sub { display: none; }
 .cv-acc-head svg { grid-area: 1 / 2 / 3; width: 16px; height: 16px; color: var(--ink-dim); }
 .cv-acc-body { --cv-body-pad: 16px;
@@ -2676,12 +2676,17 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    (see ShareIncident · pending), and a mis-tap there mints a second address. */
 .esh-pending { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-faint); }
 .esh-pending .i { width: 15px; height: 15px; }
+/* …over the size of what is coming (ShareIncident · linkComing), its button's room included */
+.esh-wait { position: relative; align-self: stretch; }
+.esh-wait > .esh { visibility: hidden; }
+.esh-wait > .esh-pending { position: absolute; inset: 0 0 auto; }
+.esh-later { visibility: hidden; }
 /* The QR is the handover: the Nachbarwehr's phone scans the tablet instead of typing an
    address. Black on white in BOTH themes — it is a machine target, not a surface.
    The white tile IS the frame (29.09.2026, sweep 3 T14): the grey box with its own border around
    it framed the QR a second time and said nothing; the caption stays under it. */
 .esh-qr { align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.esh-qr img { display: block; width: min(224px, 58vw); height: auto; aspect-ratio: 1;
+.esh-qr :is(img, .esh-qr-wait) { display: block; width: min(224px, 58vw); height: auto; aspect-ratio: 1;
   padding: 8px; border-radius: var(--r-sm); background: #fff; }
 .esh-qr-cap { font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-dim); }
 .esh-row { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; width: 100%; }

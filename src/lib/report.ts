@@ -15,6 +15,7 @@ import { fahrzeugRows, gruppenRows } from './alarmzeiten'
 import { fahrtenText } from './vehiclePresence'
 import { intervalsOf, mergeCloseBlocks } from './attendanceIntervals'
 import { truppNeverDeployed } from './atemschutz'
+import { truppPhase } from './truppPhase'
 import { atemschutzEquipment, attendanceMergeGapMin, getDeploymentConfig } from './deploymentConfig'
 import { mittelReportRows } from './mittel'
 import { isNachtrag, repeatRuns, rowPhotos, rowText } from './verlauf'
@@ -716,7 +717,7 @@ export function truppStatusLabel(t: Trupp | Trupp['status']): string {
   // ever brought back out.
   if (typeof t !== 'string' && t.removedAt) return az.statusRemoved
   if (typeof t !== 'string' && truppNeverDeployed(t)) return az.statusNotDeployed
-  const status = typeof t === 'string' ? t : t.status
+  const status = typeof t === 'string' ? t : truppPhase(t)
   return az.status[status] ?? status
 }
 

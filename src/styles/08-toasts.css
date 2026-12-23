@@ -721,8 +721,10 @@
 .boot-splash { animation: none; overflow: hidden; z-index: 2147483000; }
 /* The firefighter snail's sizing and animation live in its SVG. Vite inlines the same source
    in the boot splash; components/SnailLoader uses it once React has mounted. */
-.loading-name { font-size: var(--fs-3); font-weight: var(--fw-bold); letter-spacing: .14em; text-transform: uppercase; color: var(--ink); }
-.loading-sub { font-family: var(--mono); font-size: var(--fs-1); color: var(--ink-dim); }
+/* the line heights are Sora's and Spline Sans Mono's own, written out (index.html too): in any other
+   face the lines were a pixel or two taller, and the centred snail above them moved with the font */
+.loading-name { font-size: var(--fs-3); font-weight: var(--fw-bold); line-height: 21px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); }
+.loading-sub { font-family: var(--mono); font-size: var(--fs-1); line-height: 15px; color: var(--ink-dim); }
 /* stalled-launch block: appears only after Splash's STUCK_MS, so it must fade in rather than
    pop, and it must never widen the centred card on a phone. */
 .loading-stuck { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); max-width: 30ch; text-align: center;

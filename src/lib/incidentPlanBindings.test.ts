@@ -61,6 +61,27 @@ describe('incident plan snapshots', () => {
     expect(mergeIncidentPlanBindings([], [{ ...mine, override }], [binding()])[0].override).toEqual(override)
   })
 
+  // 22.12.2026: the page count decides how a floor pack's symbols reach the ground, so a binding
+  // has it from the start or never: filled in later it would move what already stands
+  it('freezes the page count when the sheet binds with its floors, and never fills it in', () => {
+    const floors = [{ page: 0, index: 0, name: 'EG' }]
+    const known = inheritPlanBinding(sheet, approval, null, false, floors, 1)
+    const floorless = inheritPlanBinding(sheet, approval, null, false)
+    expect(known.pageCount).toBe(1)
+    expect(inheritPlanBinding(sheet, approval, { pairs }, true, floors, 1)).not.toHaveProperty('pageCount')
+    expect(fillBindingFloors([floorless], [known])[0]).toMatchObject({ floors })
+    expect(fillBindingFloors([floorless], [known])[0]).not.toHaveProperty('pageCount')
+    // the server's side stands on both devices, and an override made on the other is kept
+    const override = { pairs: [] }
+    const older = inheritPlanBinding(sheet, approval, null, false, floors)
+    const merged = mergeIncidentPlanBindings([], [{ ...known, override }], [older])[0]
+    expect(merged).toMatchObject({ override })
+    expect(merged).not.toHaveProperty('pageCount')
+    expect(mergeIncidentPlanBindings([], [older], [known])[0].pageCount).toBe(1)
+    expect(isIncidentPlanBinding(serverRoundTrip(known))).toBe(true)
+    expect(isIncidentPlanBinding({ ...known, pageCount: 0 })).toBe(false)
+  })
+
   it('records the exact approval event when a proposal has been published more than once', () => {
     expect(inheritPlanBinding(sheet, { ...approval, approval_id: 32 }, null, false).approvalId).toBe(32)
   })

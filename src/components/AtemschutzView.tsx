@@ -53,6 +53,7 @@ import { beginZielPick, endZielPick, parkedAuftragSheet, parkedTruppForm, type A
 import { refuse } from '../lib/meldungenRefusal'
 import { useLatest } from '../lib/useLatest'
 import { safetyPickItems, useSafetyPickAnswer, type SafetyPick } from '../lib/safetyPick'
+import { truppInside, truppOut, truppPhase } from '../lib/truppPhase'
 
 /**
  * The last incoming `focus` nonce this view has already rung the bell for — MODULE scope, not
@@ -442,7 +443,7 @@ export function AtemschutzView({
   const truppOfPerson = useMemo(() => {
     const by = new Map<string, Trupp>()
     for (const t of allTrupps) {
-      if (t.status === 'raus' || t.id === form?.trupp?.id) continue
+      if (truppOut(t) || t.id === form?.trupp?.id) continue
       if (t.leaderPersonId) by.set(t.leaderPersonId, t)
       for (const id of t.memberPersonIds ?? []) by.set(id, t)
     }
@@ -452,7 +453,7 @@ export function AtemschutzView({
    *  person recorded in both must not be taken out of the one receiving them, and the index above
    *  keeps ONE holder per person, so with a `skip` the board is searched instead (Sol review 19.11.) */
   const sourceOf = (personId: string, skip?: string) => skip
-    ? allTrupps.find((t) => t.id !== skip && t.status !== 'raus' && !t.removedAt
+    ? allTrupps.find((t) => t.id !== skip && !truppOut(t) && !t.removedAt
       && (t.leaderPersonId === personId || (t.memberPersonIds ?? []).includes(personId)))
     : truppOfPerson.get(personId)
   const transferStateFor = (personId: string, skip?: string) => {
@@ -663,7 +664,7 @@ export function AtemschutzView({
    * ⚠️ ONLY in this derived sort. «Wie gesetzt» keeps every card in its slot for the whole
    * Einsatz, finished or not — that is the promise that mode exists for (see the note below).
    */
-  const workRank = (t: Trupp) => (truppStillDeployed(t) ? 0 : t.status === 'raus' ? 2 : 1)
+  const workRank = (t: Trupp) => (truppStillDeployed(t) ? 0 : truppOut(t) ? 2 : 1)
   const baseSort = (list: Trupp[]) => [...list].sort((a, b) => {
     // the überfällig float – in the derived sorts only: «wie gesetzt» never moves a card, alarm or
     // not (owner, 23.10.2026); the phone board floats by its own urgency sort (`phoneIn` below)
@@ -782,18 +783,17 @@ export function AtemschutzView({
    * (their CARD is this board's opened row since 29.09.2026 — see TruppCard). The 4 s
    * freeze still holds the order under the finger (`freezeOrder` captures THIS arrangement). */
   const phoneMode = compact && !lite
-  const inFieldNow = (t: Trupp) => t.status === 'aktiv' || t.status === 'rueckzug'
   const byHand = (list: Trupp[]) => [...list].sort((a, b) => orderKey(a) - orderKey(b))
   const holdFrozen = (list: Trupp[]) => {
     if (!frozenIds) return list
     const rank = new Map(frozenIds.map((id, i) => [id, i]))
     return [...list].sort((a, b) => (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER))
   }
-  const phoneIn = holdFrozen([...paBoard.filter(inFieldNow)].sort((a, b) =>
+  const phoneIn = holdFrozen([...paBoard.filter(truppInside)].sort((a, b) =>
     (sevOf(b.id) - sevOf(a.id)) || (urgency(b) - urgency(a)) || (runningSec(b) - runningSec(a)) || (orderKey(a) - orderKey(b))))
-  const phoneSafety = byHand(paBoard.filter((t) => t.status === 'angemeldet' && t.auftrag === 'sichern'))
-  const phoneReady = byHand(paBoard.filter((t) => t.status === 'angemeldet' && t.auftrag !== 'sichern'))
-  const phoneOut = byHand(paBoard.filter((t) => t.status === 'raus'))
+  const phoneSafety = byHand(paBoard.filter((t) => truppPhase(t) === 'angemeldet' && t.auftrag === 'sichern'))
+  const phoneReady = byHand(paBoard.filter((t) => truppPhase(t) === 'angemeldet' && t.auftrag !== 'sichern'))
+  const phoneOut = byHand(paBoard.filter(truppOut))
   /* ── The wide grid under its state heads, where the chosen order already reads that way ────────
    * (hill climb r1, 04.11.2026). «Wie gesetzt» stays one slot-keeping grid: a card that jumps
    * into «Draussen» the moment its Trupp comes out is what that mode exists to prevent (17.08.,
@@ -802,9 +802,9 @@ export function AtemschutzView({
    * each in the order's own sequence (a stable split of `paBoard`, which is `board`'s order).
    * «Name» stays an alphabet. Not on the handed-over Tafel (its arrangement is fixed). */
   const gridGrouped = !compact && !lite && (order === 'dringlichkeit' || order === 'auftrag')
-  const gridIn = paBoard.filter((t) => t.status !== 'angemeldet' && t.status !== 'raus')
-  const gridReady = paBoard.filter((t) => t.status === 'angemeldet')
-  const gridOut = paBoard.filter((t) => t.status === 'raus')
+  const gridIn = paBoard.filter(truppInside)
+  const gridReady = paBoard.filter((t) => truppPhase(t) === 'angemeldet')
+  const gridOut = paBoard.filter(truppOut)
   /* The Atemschutznotfall (F1, 08.10.2026): who is in one, and who can go in for them — the one
    * model of a READY Sicherungstrupp the board has (lib/atemschutz · safetyReady), in hand order.
    * A closed Einsatz shows none: its Tafel alarms nothing (R3).
@@ -981,7 +981,7 @@ export function AtemschutzView({
    */
   const confirmLineTake = (f: TruppFields, ownId?: string): true | Promise<string | false> => {
     const clash = f.lineNo == null ? undefined
-      : trupps.find((t) => t.id !== ownId && t.status !== 'raus' && truppLineNo(t) === f.lineNo)
+      : trupps.find((t) => t.id !== ownId && !truppOut(t) && truppLineNo(t) === f.lineNo)
     if (!clash) return true
     return confirmDialog({
       title: fillTemplate(az.lineTakeTitle, { n: String(f.lineNo) }),
@@ -1150,7 +1150,7 @@ export function AtemschutzView({
    * was out, its biggest control «Wieder in den Einsatz», while another crew was inside). With
    * nobody inside it is the board's first Trupp, as before. */
   const firstFocus = focusMode
-    ? [...board.filter((t) => isAtemschutzTrupp(t) && inFieldNow(t))].sort((a, b) =>
+    ? [...board.filter((t) => isAtemschutzTrupp(t) && truppInside(t))].sort((a, b) =>
       (sevOf(b.id) - sevOf(a.id)) || (urgency(b) - urgency(a)) || (runningSec(b) - runningSec(a)))[0] ?? board[0]
     : undefined
   const focusId = focusMode
@@ -1396,7 +1396,7 @@ export function AtemschutzView({
     return () => window.clearTimeout(h)
   }, [pinHeld])
   const pinnedDue: Trupp[] = !phoneMode || !form ? []
-    : pinHeld ? pinHeld.ids.map((id) => trupps.find((t) => t.id === id)).filter((t): t is Trupp => !!t && inFieldNow(t))
+    : pinHeld ? pinHeld.ids.map((id) => trupps.find((t) => t.id === id)).filter((t): t is Trupp => !!t && truppInside(t))
     : phoneIn.filter((t) => isAtemschutzTrupp(t) && sevOf(t.id) >= 1).slice(0, 2)
   const pinnedRows = pinnedDue.length > 0 ? (
     <div className={s.formPinned} role="region" aria-label={az.pinnedLabel} data-swipe-ignore="">
@@ -1497,7 +1497,7 @@ export function AtemschutzView({
           anybody who had not held them. Where the row runs out the bell gives it up last of the
           tiles — it is its honest state — and the hold-tooltip is the way of asking. The focus
           board keeps the square: its row belongs to the Einsatz name. */}
-      {!focusMode && headerWords && <span className="fold-long">{muted ? az.alarmMutedWord : audioBlocked ? az.alarmBlockedWord : az.alarmWord}</span>}
+      {!focusMode && headerWords && <span className="fold-long" data-holds={[az.alarmWord, az.alarmMutedWord, az.alarmBlockedWord].reduce((a, b) => (b.length > a.length ? b : a))}>{muted ? az.alarmMutedWord : audioBlocked ? az.alarmBlockedWord : az.alarmWord}</span>}
     </button>
   )
 
@@ -1678,7 +1678,7 @@ export function AtemschutzView({
     const x = trupps.find((t) => t.id === p.id)
     if (!x) return
     // a crew that is out needs a fresh bottle: the re-entry form, never a bare «Sichern»
-    if (x.status === 'raus') { openForm('redeploy', { ...x, auftrag: 'sichern' }); return }
+    if (truppOut(x)) { openForm('redeploy', { ...x, auftrag: 'sichern' }); return }
     freezeOrder()
     if (forId && designateSafety) designateSafety(x.id, forId)
     else editTrupp(x.id, truppFieldsOf(x, { auftrag: 'sichern' }))
@@ -2252,7 +2252,7 @@ export function AtemschutzView({
              ⚠️ ALL Trupps, not the board's `trupps`: the Atemschutz-Link board shows only the
              Atemschutz ones (`lite`), and somebody in a Trupp without PA is still in a Trupp –
              the picker and the tag scan offered them (Sol review 19.11.2026). */
-          assignedIds={form.mode === 'edit' && form.trupp?.status === 'raus' ? NO_ASSIGNED
+          assignedIds={form.mode === 'edit' && form.trupp && truppOut(form.trupp) ? NO_ASSIGNED
             : assignedPersonIds(allTrupps.filter((t) => t.id !== form.trupp?.id))}
           /* …and the way OUT of that conflict, in one tap (11.09.). Both halves read the same
              `truppOfPerson` index, so the state the warning shows and the Trupp the move writes
@@ -2285,7 +2285,7 @@ export function AtemschutzView({
         const t = trupps.find((x) => x.id === pressureAsk.id)
         // the Trupp went out (or away, or out and back in) on another device while the sheet stood
         // open — nothing to ask
-        if (!t || !inFieldNow(t) || t.entryTime !== pressureAsk.run) return null
+        if (!t || !truppInside(t) || t.entryTime !== pressureAsk.run) return null
         const lv = live.get(t.id)!
         const close = () => setPressureAsk(null)
         return pressureAsk.kind === 'exit' ? (
@@ -2324,7 +2324,7 @@ export function AtemschutzView({
              answers the form gets (see TruppForm's props below); a Trupp that has come OUT binds
              nobody, for the reason given there */
           : <TruppSheet t={t} personnel={personnel} legacyRoster={roster} presentIds={presentIds} stationIds={stationIds} rolesById={rolesById}
-              assignedIds={t.status === 'raus' ? NO_ASSIGNED : assignedPersonIds(allTrupps.filter((x) => x.id !== t.id))}
+              assignedIds={truppOut(t) ? NO_ASSIGNED : assignedPersonIds(allTrupps.filter((x) => x.id !== t.id))}
               transferState={(personId) => transferStateFor(personId, t.id)}
               groupTransferState={(personIds) => groupTransferStateFor(personIds, t.id)}
               onTransfer={transferOutOfTrupp && ((personIds, toName) => movePeople(personIds, toName, t.id))}
