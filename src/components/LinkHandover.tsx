@@ -11,9 +11,9 @@ import s from './Atemschutz.module.css'
  *  pick 23.12.2026, «one question at a time»). The board under it works all the while. */
 function Handover({ incidentId, screenMaySleep }: { incidentId: string; screenMaySleep: boolean }) {
   const az = appConfig.copy.atemschutz
-  const { time, known, failed, sending, confirm } = usePhoneHandover(incidentId)
+  const { taken, known, failed, sending, confirm } = usePhoneHandover(incidentId)
   const keepOpen = screenMaySleep ? az.screenMaySleep : undefined
-  const asks = known && !time
+  const asks = known && !taken
   useMeldung(asks ? {
     id: 'handover',
     kind: 'handover',
