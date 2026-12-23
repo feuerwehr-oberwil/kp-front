@@ -41,7 +41,7 @@ export const reportCopy = {
     legendMilestone: 'Meilenstein',
     legendPhase: 'Phase: erster bis letzter Haken',
     footnotesHead: 'Definitionen',
-    lehrenSeePage1: 'Lehren / Sicherheit: siehe Seite 1',
+    lehrenSeeSignoff: 'Lehren / Sicherheit: siehe unter den Unterschriften',
     graceMin: '{n} min',
     graceSec: '{n} s',
   },
