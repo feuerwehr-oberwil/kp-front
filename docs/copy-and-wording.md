@@ -70,6 +70,8 @@ a Checkliste, a Verlauf-Eintrag, a Mittel line).
   and friends keep their names, and so does `alarmText.ts`'s `LINK_PREFIX = 'Lage & Pläne:'`,
   which is a **wire literal** matching what the external alerting gateway (fwo-divera ·
   `src/api/sms.py`) emits – renaming it would break link extraction on every real alarm.
+  One line says «Lage» on purpose: «Lage vom 01:12 – Server antwortet nicht» in the Einsatz card
+  means everything on the screen, not the map.
 - **A storey is a «Geschoss», the Plan surface an «Arbeitsfläche» – never «Stockwerk» or
   «Whiteboard» in user-facing copy** (2026-09-23: the controls, the Plan stack, the admin and
   OG/UG already said Geschoss while the help and the Verlauf rows said Stockwerk). Already-written

@@ -270,6 +270,20 @@ describe('IncidentSwitcher · card acts', () => {
     }
   })
 
+  // polish sweep 22.12.2026: a network, but no answer to the reads. «Synchronisiert» stays – it is
+  // about this device's entries – and the card adds how old the picture is
+  it('says «Lage vom …» while the reads fail, and leaves the place to the offline lines', () => {
+    const lageFrom = new Date().setHours(1, 12, 0, 0)
+    const line = () => document.querySelector('.ip-card-age')?.textContent
+    renderActive({ active, lageFrom })
+    expect(line()).toBe('Lage vom 01:12 – Server antwortet nicht')
+    expect(screen.getAllByText(cp.saved).length).toBeGreaterThan(0)
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    expect(line() ?? '').not.toContain('Lage vom')
+    act(() => { window.dispatchEvent(new Event('online')) })
+    expect(line()).toContain('Lage vom')
+  })
+
   it('says the data age offline with unsaved edits too (the pill then says «pending»)', async () => {
     const { noteStationData } = await import('../../lib/offlineFacts')
     try {

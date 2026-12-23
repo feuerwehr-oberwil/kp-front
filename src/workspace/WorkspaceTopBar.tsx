@@ -147,13 +147,13 @@ function subscribeStandalone(changed: () => void): () => void {
 
 /** The switcher with the Einsatz's save state: the one part of the bar that renders on a save
  *  (perf sweep 2, 29.11.2026 – the state lived in the workspace and rendered all of it). */
-function SavedSwitcher({ save, ...props }: Omit<ComponentProps<typeof IncidentSwitcher>, 'syncStatus' | 'syncDetail' | 'lastSyncedAt'> & { save: SaveStatusStore }) {
+function SavedSwitcher({ save, ...props }: Omit<ComponentProps<typeof IncidentSwitcher>, 'syncStatus' | 'syncDetail' | 'lastSyncedAt' | 'lageFrom'> & { save: SaveStatusStore }) {
   // the detail words follow a late catalogue
   useLateText()
   const s = useSaveStatus(save)
   const syncDetail = s.deliveryFailed && s.badge !== 'storage' ? appConfig.copy.journal.delivery.short
     : s.closedRefusedUnexported && s.base === 'synced' ? appConfig.copy.journal.delivery.closedShort : undefined
-  return <IncidentSwitcher {...props} syncStatus={s.badge} syncDetail={syncDetail} lastSyncedAt={s.lastSyncedAt} />
+  return <IncidentSwitcher {...props} syncStatus={s.badge} syncDetail={syncDetail} lastSyncedAt={s.lastSyncedAt} lageFrom={s.lageFrom} />
 }
 
 /** The workspace's top bar. `memo`: it renders when one of its props changes, so every prop is a

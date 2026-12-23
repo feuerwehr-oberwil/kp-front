@@ -50,12 +50,14 @@ function CardAlarmMessage({ id, updatedAt }: { id: string; updatedAt: string }) 
 }
 
 /** The Einsatz card's ⚠ «Stationsdaten vom …» + «Für den Abgleich voraussichtlich neu anmelden.»
- *  (lib/offlineFacts · offlineAge) – the first fact in bold, the second under it; nothing when
- *  neither is known. */
+ *  (lib/offlineFacts · offlineAge); nothing when neither is known. */
 function CardOfflineAge({ now }: { now: number }) {
   const lines = Object.values(offlineAge(now, 0)).filter((l): l is string => l != null)
-  if (!lines.length) return null
-  const [head, ...rest] = lines
+  return lines.length ? <CardWarning lines={lines} /> : null
+}
+
+/** A ⚠ in the Einsatz card about how old what it shows is: the first fact in bold, the rest under it. */
+function CardWarning({ lines: [head, ...rest] }: { lines: string[] }) {
   return (
     <p className="ip-card-age" role="status">
       <Icon id="warn" />
@@ -69,7 +71,7 @@ function CardOfflineAge({ now }: { now: number }) {
  *  handlers (workspace/WorkspaceTopBar), so a workspace commit renders it only when it shows
  *  something new. */
 export const IncidentSwitcher = memo(function IncidentSwitcher({
-  active, incidents, isEditor, syncStatus, lastSyncedAt, user, startedAt, endedAt, onSettings, onSwitch, onHistory, onObjectVisits, onKarte, onDivera, onEditMeta, onArchive, onShare, archiveOpenCount = 0, onHelp, onInstall, onSyncNow, onLogout, onLogin, onPresent, alarms, folded, navKey, sheetOpen = false, syncDetail,
+  active, incidents, isEditor, syncStatus, lastSyncedAt, lageFrom = null, user, startedAt, endedAt, onSettings, onSwitch, onHistory, onObjectVisits, onKarte, onDivera, onEditMeta, onArchive, onShare, archiveOpenCount = 0, onHelp, onInstall, onSyncNow, onLogout, onLogin, onPresent, alarms, folded, navKey, sheetOpen = false, syncDetail,
   onBackFromArchive, onReactivate, viewOnly = null,
 }: {
   active: IncidentMeta | null
@@ -78,6 +80,8 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   syncStatus: SyncStatus
   syncDetail?: string
   lastSyncedAt: number | null
+  /** the reads of this Einsatz keep failing: when its Lage last came from the server (saveStatus) */
+  lageFrom?: number | null
   user: { display_name: string; color: string | null; role: string }
   /** the Einsatzuhr's start and (for a closed Einsatz) end — the SAME two the top bar's clock gets.
    *  On a phone the clock is the pill's second line (see `twoLine` below). */
@@ -467,7 +471,10 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
                   says: how old the station's data is and whether the login has run out (mock pick
                   kpf-08 A, 13.12.2026 – a tablet back after three months said «Offline» and
                   nothing else; the launcher's line says the same, lib/bootWait · offlineLine). */}
-              {(!online || syncStatus === 'offline') && <CardOfflineAge now={now} />}
+              {!online || syncStatus === 'offline' ? <CardOfflineAge now={now} />
+                // …and a device with a network whose reads find no server says how old its Lage is:
+                // «Synchronisiert» above is about this device's own entries (lib/staleRead)
+                : lageFrom != null && <CardWarning lines={[fillTemplate(cp.lageStale, { time: fmtWhen(new Date(lageFrom).toISOString(), { todayShort: true }) })]} />}
               {/* the closed pill's fold: the sentence, then the exits on one line — «Wieder öffnen»
                   first and wider, the tile family of the card's own acts (neutral since M2: a button
                   is not a state) */}
