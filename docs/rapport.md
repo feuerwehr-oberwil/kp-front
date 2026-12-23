@@ -242,6 +242,16 @@ the three mockup rounds: `docs/planning/signature-2026-10-15/` (local, gitignore
 - **The server never refuses a save to keep a signature valid.** An offline tablet's Anwesenheit
   must still arrive. Validity is COMPUTED on every device (hash of now vs hash at signing); a
   signature that no longer holds shows «ungültig ›» and a tap signs anew.
+- **The server checks once more before it prints** (23.12.2026, `backend/app/report/signed_part.py`):
+  it printed whatever strokes a request carried, so a changed Rapport could come out signed. Now the
+  one composer (PDF, station printer, poster, Einsatz-Ablage) hashes the signed part of the request
+  itself and prints a role's signature only if the Einsatz's STORED live one was made for that hash –
+  name, place, time and strokes from the record. Otherwise the line prints empty and the app says
+  «Ohne Unterschrift … gedruckt» (`useReportOutput · sayLeftOff`); a print is never refused. The app
+  saves before a signed paper goes out, so a signature of a second ago is known there. What is left
+  out of the hash is one list for both sides (`backend/app/data/report_signed_part.json`, tested from
+  both). It is no protection from an editor who writes a false signature into the record: that leaves
+  its audit event, and a key per person is what would stop it.
 - **Who signs**: name + drawn strokes, the same trust as a pen (the login is a shared station
   account). The Einsatzleiter's name IS the Rapport's Einsatzleiter (written back when signing);
   the Kommandant's defaults to `identity.kommandant`, and a deputy picks themselves.

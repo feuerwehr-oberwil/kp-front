@@ -173,6 +173,8 @@ export const reportCopy = {
     // ⚠️ Verlauf-Zeilen und die Zeile unter der Unterschrift auf dem Papier: kein «→» (Helvetica)
     logSigned: 'Rapport unterschrieben: {role} {name} (Prüfsumme {sum})',
     failed: 'Unterschrift nicht gespeichert – erneut versuchen',
+    // the server found no stored signature for this content: the line on the paper is empty
+    leftOff: 'Ohne Unterschrift {roles} gedruckt – noch nicht gespeichert oder nicht mehr gültig',
     // an open Rapport signed without an Einsatzende: the close writes one and voids the signature (owner, 14.11.2026)
     endMissing: 'Einsatzende fehlt – beim Abschluss wird es gesetzt, die Unterschrift wird dann ungültig.',
     endNow: 'Jetzt eintragen',

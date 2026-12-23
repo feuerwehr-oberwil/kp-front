@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { mergeWorkspace } from './mergeWorkspace'
 import { buildDirectReportPayload, signedPartOf } from './reportPdfDirect'
 import {
-  activeSignatures, addSignature, canonicalJson, isBlank, sha256Hex,
+  activeSignatures, addSignature, canonicalJson, isBlank, META_NOT_SIGNED, NOT_SIGNED, sha256Hex,
   shortChecksum, signatureScope, signatureState, strokesPath, type ReportSignature,
 } from './reportSignature'
 import type { TimelineEvent } from '../types'
@@ -109,10 +110,39 @@ describe('reportSignature · signedPartOf (the PDF payload\'s signed part)', () 
     expect(at({ is_archived: false }, { ...ended, summary: 'Keller' })).not.toBe(open)
   })
 
+  // the server hashes the payload that PRINTS (backend/app/report/signed_part.py), the app the one
+  // built for the hash: a section only one of them has would drop every signature from the paper
+  it('is the signed part of the full print too, with every Beilage on it', () => {
+    const row: TimelineEvent = { id: 'r', t: '', at: '2026-10-15T01:00:00.000Z', icon: 'radio', text: 'Funk', kind: 'journal' }
+    const base = args({ events: [row], attendance: { p1: { status: 'present', in: '2026-10-15T00:55:00.000Z' } } })
+    const all = { journal: true, attendance: true, mittel: true, kroki: true, annotatedPlans: true, allPlans: true, gebaeude: true, tafel: true, atemschutz: true, pendenzen: true, attachments: true, auswertung: true }
+    const full = { ...base, draft: { ...(base.draft as object), options: all } as never, scene: { layers: [], entities: [], drawings: [] } as never, board: {}, contactIntervalMin: 10,
+      attachments: [{ id: 'a', url: '/api/media/a', caption: 'Foto' }] as never, signatures: [{ role: 'el' as const, name: 'W', placeDate: '', at: '', checksum: '', strokes }] }
+    const printed = JSON.parse(JSON.stringify(buildDirectReportPayload(full))) as Record<string, unknown>
+    expect(printed.journal).toHaveLength(1)
+    expect(signatureScope(printed)).toBe(signedPartOf(full))
+  })
+
   it('the printed payload carries the signatures it was given', () => {
     const printed = [{ role: 'el' as const, name: 'Widmer Céline', placeDate: 'Oberwil, 15.10.2026', at: '15.10.2026 04:12', checksum: '3fa9 c210 7be1', strokes }]
     const out = buildDirectReportPayload({ ...args(), signatures: printed }) as { signatures: unknown[] }
     expect(out.signatures).toEqual(printed)
+  })
+})
+
+// one file, two readers: the server prints a signature only when it comes to the same hash
+describe('the signed part ↔ the server (backend/app/data/report_signed_part.json)', () => {
+  const shared = JSON.parse(readFileSync(new URL('../../backend/app/data/report_signed_part.json', import.meta.url), 'utf-8')) as {
+    notSigned: string[]; metaNotSigned: string[]; examples: { name: string; payload: string; sha256: string }[]
+  }
+
+  it('leaves out the same keys', () => {
+    expect([...NOT_SIGNED].sort()).toEqual(shared.notSigned.sort())
+    expect([...META_NOT_SIGNED].sort()).toEqual(shared.metaNotSigned.sort())
+  })
+
+  it.each(shared.examples)('$name: the same SHA-256', async ({ payload, sha256 }) => {
+    expect(await sha256Hex(signatureScope(JSON.parse(payload) as Record<string, unknown>))).toBe(sha256)
   })
 })
 

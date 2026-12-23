@@ -1,0 +1,119 @@
+"""The server prints a signature only when the stored one was made for exactly this Rapport
+(app/report/signed_part.py). The app's half is pinned in src/lib/reportSignature.test.ts, against
+the same examples (app/data/report_signed_part.json)."""
+
+import json
+import uuid
+from pathlib import Path
+
+import pypdfium2 as pdfium
+import pytest
+
+from app import report
+from app.config import settings
+from app.models import Incident
+from app.report.signed_part import signed_part_hash
+
+RULES = json.loads((Path(report.__file__).parents[1] / "data" / "report_signed_part.json").read_text("utf-8"))
+STROKES = {"w": 1000, "h": 300, "d": [[10, 200, 60, 120, 120, 210, 200, 150]]}
+
+
+@pytest.mark.parametrize("example", RULES["examples"], ids=lambda e: e["name"])
+def test_the_hash_is_the_one_the_app_makes(example):
+    assert signed_part_hash(example["payload"]) == example["sha256"]
+
+
+def _payload(
+    inc: str, *, summary: str = "Küche gelöscht", signs: str = "Beispiel Céline", roles: tuple[str, ...] = ("el",)
+) -> str:
+    sent = [
+        {"role": r, "name": signs, "placeDate": "Musterdorf, 01.01.2020", "at": "01.01.2020 00:00", "strokes": STROKES}
+        for r in roles
+    ]
+    return json.dumps(
+        {
+            "incident": {"title": "Brand", "id": inc},
+            "meta": {"summary": summary},
+            "generatedAt": "15.10.2026 04:20",
+            "signatures": sent,
+        }
+    )
+
+
+def _record(scope: str, **over) -> dict:
+    record = {
+        "id": "s1",
+        "role": "el",
+        "name": "Beispiel Céline",
+        "place": "Musterdorf",
+        "at": "2026-10-15T02:12:00.000Z",
+    }
+    return {**record, "scope": scope, "strokes": STROKES, **over}
+
+
+@pytest.fixture
+async def signed(client, editor, db_session):
+    """An Einsatz, and what its Rapport prints once `records(scope of the plain payload)` are stored."""
+    assert (await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})).status_code == 200
+    inc = (await client.post("/api/incidents", json={"title": "Brand"})).json()["id"]
+
+    async def store(records) -> None:
+        row = await db_session.get(Incident, uuid.UUID(inc))
+        row.map_workspace_json = {"reportSignatures": records(signed_part_hash(_payload(inc)))}
+        await db_session.commit()
+
+    async def paper(**over) -> tuple[str, str]:
+        r = await client.post(f"/api/incidents/{inc}/report/pdf", data={"payload": _payload(inc, **over)})
+        assert r.status_code == 200, r.text
+        doc = pdfium.PdfDocument(r.content)
+        return "\n".join(p.get_textpage().get_text_range() for p in doc), r.headers["x-signatures-left-off"]
+
+    return inc, store, paper
+
+
+async def test_a_signature_that_holds_prints_as_it_is_stored(signed):
+    """Name, place and time come from the record: the request can only ask for the signature."""
+    _, store, paper = signed
+    await store(lambda scope: [_record(scope)])
+    text, left_off = await paper(signs="Jemand Anders")
+    assert "Am Bildschirm unterschrieben" in text and "15.10.2026 04:12" in text and "Musterdorf, 15.10.2026" in text
+    assert "Beispiel Céline" in text and "Jemand Anders" not in text and "01.01.2020" not in text
+    assert left_off == ""
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        lambda scope: [_record("0" * 64)],  # signed, and the Rapport changed since
+        lambda scope: [],  # not saved yet, or never signed
+        lambda scope: [_record(scope, voidedAt="2026-10-15T03:00:00.000Z", voidReason="replaced")],
+        lambda scope: [_record(scope), _record("0" * 64, id="s2", at="2026-10-15T03:00:00.000Z")],  # a newer one stands
+        lambda scope: [_record(scope, role="kdt")],  # another line's
+        lambda scope: [_record(scope, strokes="?")],
+        lambda scope: "not a list",
+    ],
+)
+async def test_any_other_signature_leaves_the_line_empty_and_still_prints(signed, records):
+    _, store, paper = signed
+    await store(records)
+    text, left_off = await paper()
+    assert "Küche gelöscht" in text and "Am Bildschirm unterschrieben" not in text
+    assert left_off == "el"
+
+
+async def test_a_changed_rapport_loses_its_signature(signed):
+    _, store, paper = signed
+    await store(lambda scope: [_record(scope), _record(scope, id="s2", role="kdt", name="Muster Urs")])
+    text, left_off = await paper(summary="Keller gelöscht", roles=("el", "kdt"))
+    assert "Keller gelöscht" in text and "Am Bildschirm unterschrieben" not in text
+    assert left_off == "el,kdt"
+
+
+async def test_the_station_printer_asks_the_same(signed, client, monkeypatch):
+    monkeypatch.setattr(settings, "print_agent_secret", "print-agent-secret-for-tests-0123456789")  # gitleaks:allow
+    inc, store, _ = signed
+    await store(lambda scope: [_record(scope)])
+    for summary, left_off in (("Küche gelöscht", []), ("Keller gelöscht", ["el"])):
+        r = await client.post(f"/api/incidents/{inc}/report/print", data={"payload": _payload(inc, summary=summary)})
+        assert r.status_code == 200, r.text
+        assert r.json()["signatures_left_off"] == left_off

@@ -28,14 +28,18 @@ from ..database import get_db
 from ..deployment_config import read_config
 from ..incident_archive import keep_report_safely
 from ..incident_service import get_incident_or_404
-from ..models import DiveraEmergency, Media, PlanRevision, ReferenceDataset
+from ..models import DiveraEmergency, Incident, Media, PlanRevision, ReferenceDataset
 from ..report import ReportPayload, TafelPrintPayload, compose_report_pdf, compose_tafel_pdf
 from ..report.schema import MAX_PHOTO_PAGES, PlanPhotoIn
+from ..report.signed_part import held_signatures
 from ..schichtplan_pdf import compose_schichtplan_pdf
 from ..zeitplan_pdf import ZeitplanPayload, compose_zeitplan_pdf
 from .media import ensure_page_rendition, page_key
 
 router = APIRouter(tags=["report"])
+
+#: Says which roles' signatures did not hold, so that the app can tell whoever printed: «el,kdt» or empty.
+LEFT_OFF_HEADER = "X-Signatures-Left-Off"
 
 #: Whose composed Rapport the Einsatz-Ablage keeps – the roles that write the record.
 ARCHIVE_ROLES = frozenset({"editor", "el"})
@@ -377,8 +381,15 @@ async def _alarm_ref(db: AsyncSession, incident_id: str) -> str | None:
     ).scalar_one_or_none()
 
 
+async def _stored_signatures(db: AsyncSession, incident_id: uuid.UUID) -> object:
+    return (
+        await db.execute(select(Incident.map_workspace_json["reportSignatures"]).where(Incident.id == incident_id))
+    ).scalar_one_or_none()
+
+
 async def compose_report_from_payload(
     db: AsyncSession,
+    incident_id: uuid.UUID,
     payload: str,
     figs: dict[str, bytes] | None = None,
     scope: ReportAssetScope | None = None,
@@ -386,10 +397,14 @@ async def compose_report_from_payload(
     """Validate the JSON `payload` and compose the Rapport-PDF — the one path shared by
     the download endpoints (editor + capture) and the print-relay enqueue endpoints.
 
+    `incident_id` is the Einsatz the ROUTE authorised, whose record says which signatures hold.
     `scope` narrows which server-owned assets the payload may reach (`ReportAssetScope`);
     omitting it keeps the station-wide behaviour every logged-in session already has.
     """
     data = parse_report_payload(payload)
+    sent = data.signatures
+    data.signatures = held_signatures(payload, sent, await _stored_signatures(db, incident_id) if sent else None)
+    data.signaturesLeftOff = sorted({s.role for s in sent} - {s.role for s in data.signatures})
     figs = figs if figs is not None else {}
     data.incident.alarmRef = await _alarm_ref(db, data.incident.id)
     plan_pdfs = await resolve_report_assets(db, data, figs, scope)
@@ -456,7 +471,7 @@ async def report_pdf(
         if is_viewer(user)
         else None
     )
-    pdf, data = await compose_report_from_payload(db, payload, figs, scope)
+    pdf, data = await compose_report_from_payload(db, inc.id, payload, figs, scope)
     # The Einsatz-Ablage keeps the newest Rapport an editor or EL composed (docs/incident-archive.md);
     # a viewer's narrowed print is not the station's Rapport. Never fails the download.
     if user.role in ARCHIVE_ROLES:
@@ -464,7 +479,7 @@ async def report_pdf(
     return Response(
         content=pdf,
         media_type="application/pdf",
-        headers=attachment_headers(report_filename(inc.title)),
+        headers=attachment_headers(report_filename(inc.title)) | {LEFT_OFF_HEADER: ",".join(data.signaturesLeftOff)},
     )
 
 

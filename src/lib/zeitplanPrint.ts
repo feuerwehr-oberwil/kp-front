@@ -105,11 +105,12 @@ export async function downloadZeitplanPdf(incidentId: string, payload: ZeitplanP
 }
 
 /** Queue the sheet on the station printer; resolves to the job id (for the live toast). */
-export function printZeitplan(incidentId: string, payload: ZeitplanPrintPayload): Promise<string> {
+export async function printZeitplan(incidentId: string, payload: ZeitplanPrintPayload): Promise<string> {
   const t = editorPrintTransport(BASE)
-  return enqueuePrint(
+  const { jobId } = await enqueuePrint(
     { ...t, enqueueUrl: (id) => `${BASE}/api/incidents/${encodeURIComponent(id)}/zeitplan/print` },
     incidentId,
     payload,
   )
+  return jobId
 }

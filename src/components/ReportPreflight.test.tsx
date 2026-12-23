@@ -21,7 +21,7 @@ import type { Person, Trupp } from '../types'
 vi.mock('../lib/reportPdfDirect', async (orig) => {
   const real = await orig<typeof import('../lib/reportPdfDirect')>()
   // spied, not replaced: a signature test reads back what the Rapport hashes
-  return { ...real, downloadDirectReportPdf: vi.fn(async () => {}), signedPartOf: vi.fn(real.signedPartOf) }
+  return { ...real, downloadDirectReportPdf: vi.fn(async () => []), signedPartOf: vi.fn(real.signedPartOf) }
 })
 // no station printer here: the relay answers «not configured», so the head carries the PDF only
 // the live crop is a MapLibre map, which jsdom cannot draw

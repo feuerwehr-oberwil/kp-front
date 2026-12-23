@@ -787,8 +787,9 @@ class SignatureStrokesIn(BaseModel):
 
 
 class SignatureIn(BaseModel):
-    """A digital signature that still holds, as the client decided (a signature that no longer
-    matches the Rapport is simply not sent — its line prints empty)."""
+    """A digital signature that still holds. The client sends only those (a signature that no longer
+    matches the Rapport is simply not sent — its line prints empty), and the server checks it again
+    and prints the stored one (report/signed_part · held_signatures)."""
 
     role: str  # "el" | "kdt"
     name: str = ""
@@ -864,6 +865,9 @@ class ReportPayload(BaseModel):
     boardMap: KrokiIn | None = None
     #: drawn signatures on the Visum lines (15.10.2026) — at most one per role, the last wins
     signatures: list[SignatureIn] = []
+    #: Roles whose signature was sent and did not hold (report/signed_part). Filled server-side in
+    #: ``api.report.compose_report_from_payload``, like ``alarmRef``.
+    signaturesLeftOff: list[str] = []
     #: «Oberwil, 25.11.2026» — the Einsatzleiter's «Ort, Datum» when the line is signed by pen:
     #: the station's place and the day of printing (25.11.2026, owner). Not part of the signed
     #: scope (lib/reportSignature).

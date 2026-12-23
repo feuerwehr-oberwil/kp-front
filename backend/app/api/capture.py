@@ -413,7 +413,7 @@ async def capture_report_pdf(
 
     from .report import compose_report_from_payload
 
-    pdf, _ = await compose_report_from_payload(db, payload, scope=_asset_scope(inc))
+    pdf, _ = await compose_report_from_payload(db, inc.id, payload, scope=_asset_scope(inc))
     return Response(content=pdf, media_type="application/pdf")
 
 
@@ -440,7 +440,9 @@ async def capture_report_print(
     # (Kept out of the docstring: route docstrings are published in docs/openapi.json.)
     from .print_relay import enqueue_print_job
 
-    job = await enqueue_print_job(db, inc, payload, kind="capture_report", requested_by=None, scope=_asset_scope(inc))
+    job, _ = await enqueue_print_job(
+        db, inc, payload, kind="capture_report", requested_by=None, scope=_asset_scope(inc)
+    )
     return {"job_id": str(job.id), "status": job.status}
 
 
