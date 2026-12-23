@@ -30,7 +30,7 @@ so this file – not the log – is the record of what shipped up to that point.
 
 ## [Unreleased]
 
-Work since 2026-11-19: about 280 changes, most of them fixes from the station's own Einsätze and
+Work since 2026-11-19: about 300 changes, most of them fixes from the station's own Einsätze and
 Übungen. The Atemschutz watch, the alarm intake and work without network got the most. New: scan a
 Trupp's crew off their Atemschutz tags, a photo as a Tafel page, the Karte as GeoJSON, and an
 app that starts and draws faster on a phone.
@@ -61,11 +61,14 @@ docs/DEPLOYMENT.md §6): going back to 0.13.0 needs it.
   - A new alarm sounds a short tone on a device that shows the Karte outside an Einsatz. *The browser
     needs one tap on the page first – after every start, every reload and every time the screen was
     locked. Until then the alarm shows without a tone.*
+  - **Hours in the Rapport:** started seconds no longer count. 35 minutes and 30 seconds are 0:30, not 1:00, the same
+    as in KP Rück. *An old Rapport that is printed again can show half an hour less for a person than the first print.*
   - A picture over 64 megapixels (WebP over 24) is refused at upload; a baseline
     JPEG, as cameras write it, passes up to 268, a progressive one up to 64.
 - **`.env`:** an empty value (`MAX_UPLOAD_MB=`) now means the default instead of a failed start.
 - **API.** `POST /api/alarms` takes an optional `upstream_source` + `upstream_id`: a hand-over then
-  joins the Einsatz that holds that alarm. `GET /api/system` has a list `attention`. New:
+  joins the Einsatz that holds that alarm. A closing `status` on `PATCH /api/incidents/{id}` now closes like the
+  button: archived, with the Einsatzende and the copy in the Ablage. `GET /api/system` has a list `attention`. New:
   `GET /api/media/{id}/page`.
 
 ### Added
@@ -106,12 +109,17 @@ docs/DEPLOYMENT.md §6): going back to 0.13.0 needs it.
   options replace the tool bar.
 - **One thing at a time after an alarm is taken:** first «Einsatzdaten prüfen» with «Rückgängig», then
   the Gebäude card.
+- **Nothing moves on its own.** On a slow connection, names, counts and messages that arrive late no longer push a
+  button away from under the finger.
+- **Android: the back gesture closes one thing at a time** in «Karte & Objekte»: first the plan, then the object, then
+  the page.
 - **An open Pendenz counts as «Noch offen»** when an Einsatz is closed.
 - **Opening the Rapport writes nothing.** Any change after «Wieder öffnen» marks the printed Rapport as old.
 - **Same button, same place.** One field ✕, one selection rule and one back / Esc rule on every surface; what was
   typed is kept when a sheet closes, and «Abbrechen» is the one way to discard it.
 - **Faster.** The login loads a third less code and shows about 0.4 s earlier. A pan, a drag or a tick of the clock
-  no longer redraws the whole app, and the server sends files compressed at build time.
+  no longer redraws the whole app, and the server sends files compressed at build time. A device's check for a new
+  version, every 5 minutes, takes about 300 bytes instead of 12 KB.
 
 ### Fixed
 
@@ -119,21 +127,30 @@ docs/DEPLOYMENT.md §6): going back to 0.13.0 needs it.
   watch of a crew that is inside. The alarm stays live while somebody watches a Wiedergabe, and keeps
   «Zum Trupp» on a phone. A contact deadline that passes during a Notfall gets its own Verlauf line. The
   Rapport names crews as on the clocks.
-- **Alarms.** Of two alarms at the same moment, one opens and the other waits for the Einsatzleiter. A
-  KP Rück hand-over and its Divera alarm share one Einsatz, whichever comes first, and an address corrected in KP
-  Rück reaches the crew. A real alarm during an Übung no longer joins the drill by default. A phone that only
-  receives alarms stays registered and signed in: each push renews its login. *Open the app on it once
-  after this update*, while its login (90 days) is still good, and close and open it again if it says
+- **Alarms.** One faulty Divera alarm no longer holds up the others. Of two alarms at the same moment, one opens and
+  the other waits for the Einsatzleiter. A KP Rück hand-over and its Divera alarm share one Einsatz, whichever comes
+  first, and an address corrected in KP Rück reaches the crew. A real alarm during an Übung no longer joins the drill
+  by default. A phone that only receives alarms stays registered and signed in: each push renews its login. *Open the
+  app on it once after this update*, while its login (90 days) is still good, and close and open it again if it says
   that a new version is ready; the old version does not renew.
 - **Offline.** The offline map stores exactly the tiles the map asks for. «Alles für offline laden» fetches
   the plan versions the Einsatz uses, names each missing plan and says how old the station data is.
 - **Photos and voice memos** of the Verlauf are no longer lost during the upload.
 - **Karte and Plan.** Shapes given in metres are true to the ground at every zoom. An Undo takes back
-  one act.
+  one act. A symbol in any storey drawing of a one-page floor pack stands on the building, not beside it. «Stattdessen
+  GPS-TLF hier festhalten» takes the hoses along. A line that the tablet interrupts leaves nothing half-finished on a
+  plan. In the Wiedergabe, the playback bar no longer covers a plan's chips. An Einsatz without a pin no longer shows
+  the red ring at the station's default place.
 - **Rapport.** Two devices' times for one vehicle both arrive. A failed PDF or a failed read of the Alarmmeldung says so
-  instead of showing nothing.
-- **Einsatz-Ablage** keeps every Rapport version, also after a lost connection, and backups accept large dumps.
-- **«Alle Einsätze»** reads every Einsatz, not only the newest 100.
+  instead of showing nothing, and so does a print that fails after it was sent.
+- **/admin.** A key that could not be read says so. It used to look «deaktiviert», and «Aktivieren» would have made a
+  new one in place of the key on your printed posters.
+- **Einsatz-Ablage** keeps every Rapport version, also after a lost connection, and backups accept large dumps. A weekly
+  check in this repo now restores a backup of example data and compares every row and file.
+- **The crew's QR page.** A text that could not be saved keeps its warning until it is saved, and it prints.
+  «Rückgängig» for one Einsatz no longer changes the lists of the next one you opened.
+- **«Alle Einsätze»** reads every Einsatz, not only the newest 100. «Zurück» out of a closed one goes to the running
+  Einsatz, also when it is tapped twice on a slow network.
 - **SharePoint plans** over the upload limit are named with their size instead of being skipped in silence.
 
 ### Security
