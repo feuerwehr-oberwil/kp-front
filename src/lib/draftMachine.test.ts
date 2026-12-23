@@ -56,6 +56,7 @@ describe('releaseDraft (leaving an open drawing)', () => {
 
   it('drops a Freihand remnant silently — it dies with its tool', () => {
     expect(releaseDraft({ from: 'line', lineMode: 'freehand', count: 7 })).toEqual({ type: 'drop' })
+    expect(releaseDraft({ from: 'area', lineMode: 'nodes', areaMode: 'freehand', count: 7 })).toEqual({ type: 'drop' })
   })
 
   it('keeps a draft that is not the left tool\'s — «Weiterzeichnen» re-arming its tool is no leave', () => {

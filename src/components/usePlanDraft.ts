@@ -376,11 +376,11 @@ export function usePlanDraft({
   }
   /** Pick the Linie's / Fläche's input on the dock: Freihand, Punkte, or (Linie, on the stack) the
    *  Wand. An open drawing of another kind is left first (it asks), so a Wand never turns into a
-   *  Leitung half-way. */
+   *  Leitung half-way; a stroke still under the finger is dropped. */
   const pickInput = (next: 'freehand' | 'nodes' | GrundrissRole) => {
     const role = next === 'freehand' || next === 'nodes' || tool !== 'line' ? null : next
     const mode = next === 'freehand' ? 'freehand' : 'nodes'
-    if (draft?.length && (role !== draftRole || mode === 'freehand')) releaseDraft(tool)
+    if (draft?.length && (role !== draftRole || mode === 'freehand' || inking)) releaseDraft(tool)
     setPreset(role)
     if (tool === 'area') setAreaMode(mode)
     else setLineMode(mode)
@@ -457,13 +457,15 @@ export function usePlanDraft({
     const role = draftRole
     // ⚠️ the lock of NOW, not of this closure: the document cleanup calls the release of the last
     // unlocked render when the Wiedergabe takes the sheet away in the same step (releaseRef)
-    const release = releaseDraftOf({ from, lineMode: role ? 'nodes' : lineMode, count: d.length, locked: lockedNow.current, ask })
+    const release = releaseDraftOf({ from, lineMode: role ? 'nodes' : lineMode, areaMode, count: d.length, locked: lockedNow.current, ask })
     if (release.type === 'keep') return
     setDraft(null)
     const att = { ...draftAttachments.current } // commitLine consumes the ref
     draftAttachments.current = {}
     const sayDiscarded = () => toast(appConfig.copy.toolDock.draftDiscarded, { icon: 'info' })
     if (release.type === 'discard') sayDiscarded()
+    // a stroke cut off mid-drag: its magnet goes with it, or the ring would hang on the sheet
+    if (release.type === 'drop') planMagnet.end()
     if (release.type === 'drop' || release.type === 'discard') return
     const kind = release.kind
     const save = () => {
