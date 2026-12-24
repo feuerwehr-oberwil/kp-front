@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import manifest from './workspaceManifest.json'
 import { MERGE_POLICY } from './mergeWorkspace'
 import { DRAW_KINDS, ENTITY_KINDS, WORKSPACE_SCHEMA_VERSION } from './workspace'
 
@@ -9,11 +10,14 @@ import { DRAW_KINDS, ENTITY_KINDS, WORKSPACE_SCHEMA_VERSION } from './workspace'
 // in the field at the same version (`reportSignatures` joined v3 that way on 15.10.2026). The
 // manifest pins each version's set; these tests fail when the set changes without a bump.
 
-const keys: Record<string, number> = manifest.keys
-const kinds: Record<string, number> = manifest.entityKinds
-const drawKinds: Record<string, number> = manifest.drawKinds
-const shipped: Record<string, string> = manifest.shipped
-const shippedDrawKinds: Record<string, string> = manifest.shippedDrawKinds
+// The server reads the table too (app/workspace_kinds.py), so it lies there; read from disk, not
+// imported, because the image's frontend stage holds `src/` alone (boardKinds.test.ts).
+const read = (file: string) => JSON.parse(readFileSync(new URL(`../../backend/app/data/${file}`, import.meta.url), 'utf-8'))
+const { on, keys, entityKinds: kinds, drawKinds, shipped, shippedDrawKinds, shippedBoardKinds }: {
+  on: number; keys: Record<string, number>; entityKinds: Record<string, number>; drawKinds: Record<string, number>
+  shipped: Record<string, string>; shippedDrawKinds: Record<string, string>; shippedBoardKinds: Record<string, string>
+} = read('workspace_manifest.json')
+const boardKinds: Record<string, number> = read('board_kinds.json').since
 
 /** The entries of one section a build at version `v` knows, one line each. */
 const known = (section: Record<string, number>, tag: string, v: number) =>
@@ -21,7 +25,7 @@ const known = (section: Record<string, number>, tag: string, v: number) =>
 /** A set of lines as one short fingerprint. */
 const fingerprint = (lines: string[]) => createHash('sha256').update(lines.sort().join('\n')).digest('hex').slice(0, 16)
 
-describe('workspace manifest (src/lib/workspaceManifest.json)', () => {
+describe('workspace manifest (backend/app/data/workspace_manifest.json)', () => {
   it('lists exactly the synced keys', () => {
     const synced = Object.entries(MERGE_POLICY).filter(([, p]) => p !== 'local').map(([k]) => k)
     expect(Object.keys(keys).sort()).toEqual(synced.sort())
@@ -46,13 +50,29 @@ describe('workspace manifest (src/lib/workspaceManifest.json)', () => {
   it('changes no shipped version: a new key or kind needs the next version and a bump', () => {
     const versions = Array.from({ length: WORKSPACE_SCHEMA_VERSION }, (_, i) => i + 1)
     const hint = `builds in the field know this set, so a new key or kind needs "since": ${WORKSPACE_SCHEMA_VERSION + 1} `
-      + `and WORKSPACE_SCHEMA_VERSION ${WORKSPACE_SCHEMA_VERSION + 1}. A new version adds its line to "shipped" and `
-      + `"shippedDrawKinds"; a shipped line is never edited.`
+      + `and WORKSPACE_SCHEMA_VERSION ${WORKSPACE_SCHEMA_VERSION + 1}. A new version adds its line to "shipped", `
+      + `"shippedDrawKinds" and "shippedBoardKinds"; a shipped line is never edited.`
     for (const v of versions) {
       expect(fingerprint([...known(keys, 'key', v), ...known(kinds, 'kind', v)]), `version ${v}: ${hint}`).toBe(shipped[v])
       expect(fingerprint(known(drawKinds, 'draw', v)), `version ${v} (drawing kinds): ${hint}`).toBe(shippedDrawKinds[v])
+      expect(fingerprint(known(boardKinds, 'board', v)), `version ${v} (kinds on the sheets): ${hint}`).toBe(shippedBoardKinds[v])
     }
     expect(Object.keys(shipped).map(Number)).toEqual(versions)
     expect(Object.keys(shippedDrawKinds).map(Number)).toEqual(versions)
+    expect(Object.keys(shippedBoardKinds).map(Number)).toEqual(versions)
+  })
+
+  // The phone apps bring their own build: on an Einsatz with data they do not know they are
+  // read-only until the person updates. So its function waits behind the switch (owner, 24.12.2026).
+  it('hides what writes data that the apps in the stores do not know', () => {
+    expect(on).toBeLessThanOrEqual(WORKSPACE_SCHEMA_VERSION)
+    const versions = [keys, kinds, drawKinds, boardKinds].flatMap(Object.values<number>)
+    const newer = [...new Set(versions)].filter((since) => since > on)
+    const src = fileURLToPath(new URL('..', import.meta.url))
+    const code = newer.length ? readdirSync(src, { recursive: true, encoding: 'utf-8' })
+      .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file)).map((file) => readFileSync(src + file, 'utf-8')).join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '') : ''
+    expect(newer.filter((since) => !code.includes(`dataOn(${since})`)),
+      `the phone apps know version ${on}: a function that writes newer data asks lib/dataVersion · dataOn(<version>) `
+      + 'and stays hidden until "on" is raised (docs/native-release.md · «A new kind of data»)').toEqual([])
   })
 })

@@ -122,12 +122,19 @@ The first version cannot be halted. «Unpublish» (Google) or «Remove from sale
 ## A new kind of data: first the apps, then the switch
 
 An app that is older than the saved data opens an Einsatz only to read («Neuere App-Version nötig», with the button to
-the store). It cannot be otherwise: its next save would delete what it does not know (`src/lib/workspaceManifest.json`).
+the store). It cannot be otherwise: its next save would delete what it does not know (`backend/app/data/workspace_manifest.json`).
 So a new synced key or kind goes out in this order:
 
-1. The web and both apps get the function **switched off**. The switched-off build reads the new data and writes none.
+1. The web and both apps get the function **switched off**: it asks `dataOn(5)` (`src/lib/dataVersion.ts`), 5 being the new
+   data version. The switched-off build reads the new data and writes none, and the older apps go on writing.
+   `workspaceManifest.test.ts` is red without that question.
 2. Both app versions are in the stores at 100 %, and the log shows no older ones at the station.
-3. The station switches it on.
+3. Raise `on` in `backend/app/data/workspace_manifest.json` to 5, in a pull request of its own. With that server the
+   function is there on every device. It cannot go back: an Einsatz that holds the new data stays closed to older apps.
+   A device that is running shows the function at its next start or sign-in.
+
+⚠️ A station updates its server before its phones take a new app. An app with a newer data version on a server from
+before this switch makes that station's browsers read-only.
 
 Everything else in the web goes out at once, as before.
 

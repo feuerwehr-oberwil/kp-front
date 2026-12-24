@@ -11,9 +11,15 @@
     "`shipped` is the fingerprint of each version's keys and entity kinds, the baseline from",
     "25.11.2026 on (earlier releases at one version did not all carry the same set);",
     "`shippedDrawKinds` is the same for the drawing kinds, from 26.11.2026 on (its own line, so the",
-    "shipped key lines stay as they are). Never edit a shipped line: a new version adds its line to",
-    "both. src/lib/workspaceManifest.test.ts checks all of it."
+    "shipped key lines stay as they are), and `shippedBoardKinds` for the kinds on the sheets",
+    "(board_kinds.json), from 24.12.2026 on. Never edit a shipped line: a new version adds its line to",
+    "all three. src/lib/workspaceManifest.test.ts checks all of it.",
+    "`on`: the newest version whose data may be written. The phone apps bring their own build, so data",
+    "they do not know would make them read-only. A function that writes newer data asks",
+    "src/lib/dataVersion.ts · dataOn and stays hidden until this number is raised: when both apps",
+    "in the stores know the version (docs/native-release.md · «A new kind of data»)."
   ],
+  "on": 4,
   "keys": {
     "entities": 1,
     "drawings": 1,
@@ -65,5 +71,11 @@
     "2": "ddbbf428bda2fee0",
     "3": "ddbbf428bda2fee0",
     "4": "ddbbf428bda2fee0"
+  },
+  "shippedBoardKinds": {
+    "1": "26115ed481d418b7",
+    "2": "26115ed481d418b7",
+    "3": "195bf2b67d70cfaa",
+    "4": "195bf2b67d70cfaa"
   }
 }

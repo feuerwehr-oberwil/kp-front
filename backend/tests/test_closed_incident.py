@@ -700,6 +700,22 @@ async def test_a_newer_build_correcting_the_rapport_of_an_older_builds_einsatz_i
     assert r.status_code == 200, r.text
 
 
+async def test_a_key_without_data_is_no_operation_on_a_closed_einsatz(client, editor):
+    """The web is newer than the phone apps (workspace_kinds · settle_stamp) and saves the empty
+    list of its new key. A phone app leaves that key out when it corrects the Rapport."""
+    await _login(client, editor)
+    inc = await _incident(client)
+    web = {"schemaVersion": 5, "reportMeta": {"kurzbericht": "Brand"}, "newList": []}
+    r = await client.put(f"/api/incidents/{inc}/workspace", json={"workspace": web, "base_rev": 0})
+    assert r.status_code == 200, r.text
+    await _close(client, inc)
+    phone = {"schemaVersion": 4, "reportMeta": {"kurzbericht": "korrigiert"}}
+    r = await client.put(
+        f"/api/incidents/{inc}/workspace", json={"workspace": phone, "base_rev": r.json()["workspace_rev"]}
+    )
+    assert r.status_code == 200, r.text
+
+
 async def test_an_older_builds_rapport_correction_is_refused_and_the_pages_stay(client, editor):
     """…and the other way round: a v2 device never saw the Tafel pages a v3 one wrote. Until
     30.10.2026 its Rapport correction went through with the pages put back; now a save from an

@@ -252,9 +252,16 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   `updatedAt` because it's pulled from Divera, not merged.) Both ends of the blob name every
   `Saved` key (`workspace · EverySavedKey`: the load gate and `buildPayload` fail `tsc` without
   it). ⚠️ A new synced field, `EntityKind` or `DrawKind` (26.11.2026) also gets a row in
-  `src/lib/workspaceManifest.json` with the next version and bumps `WORKSPACE_SCHEMA_VERSION`
+  `backend/app/data/workspace_manifest.json` with the next version and bumps `WORKSPACE_SCHEMA_VERSION`
   (25.11.2026): a build at the SAME version deletes a key it does not know, and the server
   refuses only older builds. `workspaceManifest.test.ts` fails on a set that changed without a bump.
+  ⚠️ **The web is newer than the phone apps** for days or weeks after every release (24.12.2026). So
+  the function that writes such data asks `dataOn(<version>)` (`src/lib/dataVersion.ts`) and stays hidden
+  until `on` in the same table is raised – the server hands it out as `dataVersion` – and the same test
+  fails without the question. Until then a newer web build shuts no app out: the server stamps a save
+  with the version its DATA needs, not with the build's own (`workspace_kinds · settle_stamp`; never
+  below the stored stamp). When to raise `on`:
+  [`native-release.md`](native-release.md#a-new-kind-of-data-first-the-apps-then-the-switch).
 - ⚠️ **An object kind a build does not understand is a passenger, never dropped** (review of
   #338, 10.10.2026). An older build that opened a Tafel with pages on it filtered the unknown
   `form` objects out at the load gate and its next full save deleted every page. So: (1) the

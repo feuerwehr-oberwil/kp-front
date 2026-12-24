@@ -78,6 +78,7 @@ from ..schemas import (
 from ..vehicle_presence import keep_server_gps
 from ..workspace_kinds import (
     UNVERSIONED_SLICE_VERSION,
+    holds_data,
     keep_newer_board_kinds,
     record_slice_stamp,
     schema_version_of,
@@ -147,11 +148,12 @@ VIEW_WORKSPACE_KEYS = frozenset(
 def operational_keys_changed(stored: dict, submitted: dict) -> list[str]:
     """The workspace keys OUTSIDE the record that a full save would change — what a closed
     Einsatz refuses. Both sides are compared scrubbed (`_scrub_drawing_props`, the same pass the
-    save applies), so an untouched legacy key resubmitted as-is compares equal. Deep copies,
-    because the scrub mutates; this runs only for a closed Einsatz, never on the live save path."""
+    save applies), so an untouched legacy key resubmitted as-is compares equal. A key without data is
+    the same as no key: a phone app older than the web does not send the empty list of a new one. Deep
+    copies, because the scrub mutates; this runs only for a closed Einsatz, never on the live save path."""
     keys = (set(stored) | set(submitted)) - RECORD_WORKSPACE_KEYS - VIEW_WORKSPACE_KEYS
-    before = deepcopy({k: stored[k] for k in keys if k in stored})
-    after = deepcopy({k: submitted[k] for k in keys if k in submitted})
+    before = deepcopy({k: stored[k] for k in keys if holds_data(stored.get(k))})
+    after = deepcopy({k: submitted[k] for k in keys if holds_data(submitted.get(k))})
     _scrub_drawing_props(before)
     _scrub_drawing_props(after)
     return sorted(k for k in keys if before.get(k) != after.get(k))

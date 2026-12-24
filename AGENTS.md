@@ -105,7 +105,8 @@ rules that break silently.
   three ways to join it, what is deliberately not undoable.
 - **Synced state, storage, ids, the Verlauf, the record** → [`docs/sync-and-offline.md`](docs/sync-and-offline.md):
   - ⚠️ a new synced field needs a `MERGE_POLICY` row (`mergeWorkspace.ts`). It, a new `EntityKind` and
-    a new `DrawKind` bump `WORKSPACE_SCHEMA_VERSION` and join `src/lib/workspaceManifest.json`;
+    a new `DrawKind` bump `WORKSPACE_SCHEMA_VERSION`, join `backend/app/data/workspace_manifest.json` and
+    stay hidden behind `dataOn` (`src/lib/dataVersion.ts`) until the apps in the stores know them;
   - ⚠️ a board object kind that a build does not draw is a passenger, never dropped. A new kind
     bumps `WORKSPACE_SCHEMA_VERSION` and joins `backend/app/data/board_kinds.json`;
   - operational state in IndexedDB, «saved» means every queue acknowledged, records append-only,
