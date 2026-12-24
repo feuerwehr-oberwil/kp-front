@@ -215,6 +215,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       address: 'Address search',
       weather: 'Weather · vehicles',
       addressCount: '{n} addresses · searchable offline',
+      addressCountShort: '{n} addresses',
       onlineOnly: 'network only',
       storage: 'Device storage',
       storageFree: '{free} free',

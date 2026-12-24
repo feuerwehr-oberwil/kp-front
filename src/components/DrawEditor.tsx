@@ -967,7 +967,7 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                     edit, so the Schlauch row reads 75 from here on (hydraulics · relayAddPatch) */}
                 {/* the group's own gap above it (sp-4), not the 8px a stats row leaves: it is the
                     next question, not one more number (owner 05.11.2026, «too tight») */}
-                {relayOffered && <AddRelayButton className="de-relay-add" onClick={() => {
+                {relayOffered && <AddRelayButton className="de-relay-add" saved={!!drawing.relay} onClick={() => {
                   setRelayAdded(true)
                   const patch = relayAddPatch(drawing)
                   if (patch && !relayCtrl.readOnly) waterRelay?.onChange?.(patch)

@@ -8,6 +8,7 @@ import { HOSES, RELAY, RELAY_HOSE_SIZES, type RelayPlan } from '../lib/hydraulic
 import { pumpWarnings } from '../lib/linePumps'
 import { Icon } from '../lib/icons'
 import { Popover } from '../lib/overlays'
+import { useOnline } from '../lib/useOnline'
 import { useIsPhone } from '../lib/useIsPhone'
 import { fmtBar, parseFlow, pumpLabel, pumpsText, PUMP_ATTR, type RelayController } from '../lib/useRelay'
 import type { RelaySource } from '../types'
@@ -146,10 +147,12 @@ export function WaterRelay({ ctrl, showHose = false, wide = false, onClose, onAd
 }
 
 /** «Wassertransport berechnen» – under the host's Höhenprofil, the app's standard button; it ADDS
- *  the section (owner 04.11.2026), which then closes with its own ×. `className`: the host's room
+ *  the section (owner 04.11.2026), which then closes with its own ×. A new one needs the network for
+ *  its Höhenprofil (owner 06.12.2026); one the line has `saved` opens again without. `className`: the host's room
  *  above it (the Leitung editor's group gap, DrawEditor · .de-relay-add). */
-export function AddRelayButton({ onClick, className }: { onClick: () => void; className?: string }) {
-  return <Button block className={className} icon={<Icon id="plus" />} onClick={onClick}>{appConfig.copy.relay.add}</Button>
+export function AddRelayButton({ onClick, className, saved = false }: { onClick: () => void; className?: string; saved?: boolean }) {
+  const usable = useOnline() || saved
+  return <Button block disabled={!usable} className={className} icon={<Icon id="plus" />} onClick={onClick}>{usable ? appConfig.copy.relay.add : appConfig.copy.relay.offline}</Button>
 }
 
 /** The warnings, in the order they matter: a pump that gets no water first, then the estimate. */

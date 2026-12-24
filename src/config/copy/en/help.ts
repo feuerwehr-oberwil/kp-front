@@ -257,7 +257,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Calculates a relay line: how much pressure arrives where, and where the pumps have to stand. A **planning aid** – the sources of the numbers are behind the **ⓘ** in the header (AGV, FKS).' },
           { kind: 'sub', text: 'Drawing the line' },
           { kind: 'list', items: [
-            'Draw a **Line** along the road, **from the source to the incident** – the water runs from the first point to the last. Tap the line, open **Dimensions** and tap **Calculate water relay**.',
+            'Draw a **Line** along the road, **from the source to the incident** – the water runs from the first point to the last. Tap the line, open **Dimensions** and tap **Calculate water relay** (needs a network; a saved calculation opens without one too – where the elevation profile is missing, the numbers are estimates).',
             'Or try it first: **Measure › Distance**, then **Calculate water relay** below the elevation profile. **Put on the map as a line** keeps the distance with the whole calculation.',
             'Wrong direction? **⇄** in the header reverses it; the drawing stays. The letter at the start of the line (**H**, **W**, **P**) shows where the source is.',
           ] },
@@ -503,7 +503,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             '**Offline preparation**: the installed app fetches map, plans, symbols and reference layers by itself shortly after an incident is opened – no dialog, no toast. **Every** configured map layer comes along, including the one currently hidden: experience says it gets switched on once the network is already gone. The **Load everything for offline** button fetches the same at any time by hand.',
             'How much is loaded is set by the station’s **Offline radius** (in the administration, the same for every device).',
-            'What is actually ready is shown by **Settings › This device** in the menu – row by row: map, plans, symbols, dangerous goods, reference layers, personnel, device storage. **Weather** and **Object search** need a network and stand there as «network only».',
+            'What is actually ready is shown by **Settings › This device** in the menu – row by row: map, plans, symbols, dangerous goods, reference layers, personnel, device storage. **Weather** needs a connection. Stored addresses and objects are searchable offline.',
             'Only the **installed app** is reliably offline. In a browser tab the storage can be cleared at any time, and the tab would have to still be open at the next incident.',
             'Without a network everything on the device keeps working: drawing and placing symbols, SCBA, attendance, material, log and report. Photos and voice memos stay stored and go out later.',
             'As soon as there is a network again the changes go out by themselves and are merged with the other devices – per object, latest change wins. While anything is pending, the indicator on top says so.',

@@ -276,7 +276,7 @@ export const helpCopy = {
           { kind: 'lead', text: 'Rechnet eine Transportleitung durch: wie viel Druck wo ankommt und wo die Pumpen stehen müssen. Eine **Planungshilfe** – die Quellen der Zahlen stehen hinter dem **ⓘ** im Kopf (AGV, FKS).' },
           { kind: 'sub', text: 'Leitung zeichnen' },
           { kind: 'list', items: [
-            'Mit **Linie** der Strasse entlang zeichnen, **von der Quelle zum Einsatzort** – das Wasser läuft vom ersten zum letzten Punkt. Die Leitung antippen, **Vermessung** öffnen und **Wassertransport berechnen** tippen.',
+            'Mit **Linie** der Strasse entlang zeichnen, **von der Quelle zum Einsatzort** – das Wasser läuft vom ersten zum letzten Punkt. Die Leitung antippen, **Vermessung** öffnen und **Wassertransport berechnen** tippen (braucht Netz; eine gespeicherte Rechnung öffnet sich auch ohne Netz – fehlt dort das Höhenprofil, sind die Zahlen geschätzt).',
             'Oder zuerst ausprobieren: **Messen › Strecke**, unter dem Höhenprofil **Wassertransport berechnen**. **Als Leitung auf die Karte** übernimmt die Strecke mit der ganzen Rechnung.',
             'Falsche Richtung? **⇄** im Kopf kehrt sie um, die Zeichnung bleibt. Der Buchstabe am Anfang der Leitung (**H**, **W**, **P**) zeigt, wo die Quelle ist.',
           ] },
@@ -525,7 +525,7 @@ export const helpCopy = {
           { kind: 'list', items: [
             'Die installierte App lädt Karte, Pläne, Symbole und Referenzebenen kurz nach dem Öffnen eines Einsatzes automatisch für die Offline-Nutzung. Dabei werden alle eingerichteten Kartenebenen geladen, auch ausgeblendete. Mit **Alles für offline laden** lässt sich derselbe Vorgang jederzeit manuell starten.',
             'Der in der Verwaltung festgelegte **Offline-Umkreis** bestimmt, wie viel geladen wird, und gilt für alle Geräte.',
-            'Unter **Einstellungen › Dieses Gerät** zeigt die App für Karte, Pläne, Symbole, Gefahrgut, Referenzebenen, Personal und Gerätespeicher, was offline bereitsteht. **Wetter** und **Objektsuche** benötigen eine Verbindung und sind als «nur mit Netz» gekennzeichnet.',
+            'Unter **Einstellungen › Dieses Gerät** zeigt die App für Karte, Pläne, Symbole, Gefahrgut, Referenzebenen, Personal und Gerätespeicher, was offline bereitsteht. **Wetter** braucht Netz. Gespeicherte Adressen und Objekte lassen sich offline suchen.',
             'Verlässlich offline arbeitet nur die **installierte App**. In einem Browser-Tab kann der Speicher jederzeit gelöscht werden; ausserdem müsste der Tab bis zum nächsten Einsatz geöffnet bleiben.',
             'Ohne Netzwerkverbindung funktionieren alle auf dem Gerät verfügbaren Bereiche weiter: Zeichnen und Symbole, Atemschutz, Anwesenheit, Material, Verlauf und Rapport. Fotos und Sprachnotizen bleiben lokal gespeichert und werden später synchronisiert.',
             'Sobald wieder eine Verbindung besteht, werden ausstehende Änderungen automatisch synchronisiert und mit den anderen Geräten zusammengeführt. Bei gleichzeitigen Änderungen am selben Objekt gilt die jüngste Änderung. Die Anzeige oben weist auf noch ausstehende Daten hin.',

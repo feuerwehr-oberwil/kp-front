@@ -255,7 +255,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Calcule une conduite de transport : quelle pression arrive où, et où les pompes doivent se trouver. Une **aide à la planification** – les sources des chiffres sont derrière le **ⓘ** de l’en-tête (AGV, FKS).' },
           { kind: 'sub', text: 'Dessiner la conduite' },
           { kind: 'list', items: [
-            'Dessiner une **Ligne** le long de la route, **de la source jusqu’au lieu d’intervention** – l’eau va du premier au dernier point. Toucher la conduite, ouvrir **Dimensions** et toucher **Calculer le transport d’eau**.',
+            'Dessiner une **Ligne** le long de la route, **de la source jusqu’au lieu d’intervention** – l’eau va du premier au dernier point. Toucher la conduite, ouvrir **Dimensions** et toucher **Calculer le transport d’eau** (nécessite le réseau ; un calcul enregistré s’ouvre aussi sans réseau – s’il manque le profil altimétrique, les chiffres sont estimés).',
             'Ou d’abord essayer : **Mesurer › Distance**, puis **Calculer le transport d’eau** sous le profil altimétrique. **Mettre sur la carte comme conduite** reprend la distance avec tout le calcul.',
             'Mauvais sens ? **⇄** dans l’en-tête l’inverse, le dessin reste. La lettre au début de la conduite (**H**, **É**, **P**) montre où est la source.',
           ] },
@@ -501,7 +501,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             '**Préparation hors ligne** : l’app installée va chercher d’elle-même carte, plans, symboles et couches de référence peu après l’ouverture d’une intervention – sans dialogue, sans notification. **Toutes** les couches cartographiques configurées sont chargées, y compris celle qui est masquée : l’expérience montre qu’on l’active une fois le réseau déjà perdu. Le bouton **Tout charger pour le hors ligne** fait de même à tout moment, à la main.',
             'La quantité chargée dépend du **Rayon hors ligne** de la station (dans l’administration, le même pour tous les appareils).',
-            'Ce qui est réellement prêt est indiqué par **Réglages › Cet appareil** dans le menu – ligne par ligne : carte, plans, symboles, matières dangereuses, couches de référence, effectif, stockage de l’appareil. **Météo** et **Recherche d’objet** nécessitent du réseau et y figurent comme «avec réseau uniquement».',
+            'Ce qui est réellement prêt est indiqué par **Réglages › Cet appareil** dans le menu – ligne par ligne : carte, plans, symboles, matières dangereuses, couches de référence, effectif, stockage de l’appareil. La **météo** nécessite le réseau. Les adresses et les objets enregistrés restent consultables hors ligne.',
             'Seule l’**app installée** est fiable hors ligne. Dans un onglet de navigateur, le stockage peut être vidé à tout moment, et l’onglet devrait encore être ouvert à la prochaine intervention.',
             'Sans réseau, tout ce qui est sur l’appareil continue de fonctionner : dessiner et poser des symboles, équipes, présence, matériel, journal et rapport. Photos et notes vocales restent enregistrées et partent plus tard.',
             'Dès que le réseau revient, les modifications partent d’elles-mêmes et sont fusionnées avec les autres appareils – par objet, la modification la plus récente l’emporte. Tant que quelque chose est en attente, l’indicateur en haut le dit.',

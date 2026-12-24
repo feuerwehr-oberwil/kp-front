@@ -255,7 +255,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Calcola una condotta di trasporto: quanta pressione arriva dove, e dove devono stare le pompe. Un **aiuto alla pianificazione** – le fonti dei numeri sono dietro la **ⓘ** nell’intestazione (AGV, FKS).' },
           { kind: 'sub', text: 'Disegnare la condotta' },
           { kind: 'list', items: [
-            'Disegnare una **Linea** lungo la strada, **dalla fonte al luogo d’intervento** – l’acqua scorre dal primo all’ultimo punto. Toccare la condotta, aprire **Dimensioni** e toccare **Calcolare il trasporto d’acqua**.',
+            'Disegnare una **Linea** lungo la strada, **dalla fonte al luogo d’intervento** – l’acqua scorre dal primo all’ultimo punto. Toccare la condotta, aprire **Dimensioni** e toccare **Calcolare il trasporto d’acqua** (serve la rete; un calcolo salvato si apre anche senza – se manca il profilo altimetrico, i numeri sono stimati).',
             'Oppure provare prima: **Misura › Distanza**, poi **Calcolare il trasporto d’acqua** sotto il profilo altimetrico. **Mettere sulla carta come condotta** riprende la distanza con tutto il calcolo.',
             'Direzione sbagliata? **⇄** nell’intestazione la inverte, il disegno resta. La lettera all’inizio della condotta (**I**, **S**, **P**) mostra dov’è la fonte.',
           ] },
@@ -501,7 +501,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             '**Preparazione offline**: l’app installata scarica da sé carta, piani, simboli e livelli di riferimento poco dopo l’apertura di un intervento – senza dialoghi, senza notifiche. Vengono presi **tutti** i livelli cartografici configurati, anche quello ora nascosto: l’esperienza dice che lo si attiva quando la rete è già andata. Il pulsante **Carica tutto per l’offline** fa lo stesso in qualsiasi momento, a mano.',
             'Quanto viene caricato dipende dal **Raggio offline** della stazione (nell’amministrazione, uguale per tutti i dispositivi).',
-            'Che cosa sia davvero pronto lo dice **Impostazioni › Questo dispositivo** nel menu – riga per riga: carta, piani, simboli, merci pericolose, livelli di riferimento, personale, memoria del dispositivo. **Meteo** e **Ricerca oggetti** richiedono la rete e vi figurano come «solo con rete».',
+            'Che cosa sia davvero pronto lo dice **Impostazioni › Questo dispositivo** nel menu – riga per riga: carta, piani, simboli, merci pericolose, livelli di riferimento, personale, memoria del dispositivo. Per il **meteo** serve la rete. Gli indirizzi e gli oggetti salvati si possono cercare offline.',
             'Affidabile offline è solo l’**app installata**. In una scheda del browser la memoria può essere svuotata in qualsiasi momento, e la scheda dovrebbe essere ancora aperta al prossimo intervento.',
             'Senza rete continua a funzionare tutto ciò che sta sul dispositivo: disegnare e posare simboli, autoprotezione, presenze, materiale, diario e rapporto. Foto e note vocali restano salvate e partono più tardi.',
             'Appena la rete torna, le modifiche escono da sé e vengono unite con gli altri dispositivi – per oggetto, vince la modifica più recente. Finché qualcosa è in attesa, lo dice l’indicatore in alto.',

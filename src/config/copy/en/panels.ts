@@ -172,7 +172,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     loadingForOffline: 'Loading for offline …',
     cancel: 'Cancel',
     loadAll: 'Load everything for offline',
-    foot: 'Loads map, plans, symbols and utility lines for this incident onto this device. Weather and object search need network.',
+    foot: 'Loads map, plans, symbols and utility lines for this incident onto this device. Weather needs a connection.',
     wsDropped: 'Skipped {n} corrupted entries while loading',
     wsNewer: 'Newer app version required',
     wsNewerSub: 'View only until then – changes are locked.',

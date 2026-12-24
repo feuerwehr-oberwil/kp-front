@@ -258,6 +258,7 @@ export const karteCopy = {
       address: 'Adresssuche',
       weather: 'Wetter · Fahrzeuge',
       addressCount: '{n} Adressen · suchbar ohne Netz',
+      addressCountShort: '{n} Adressen',
       onlineOnly: 'nur mit Netz',
       storage: 'Gerätespeicher',
       storageFree: '{free} frei',
