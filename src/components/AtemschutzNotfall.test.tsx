@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { render, cleanup, fireEvent, act } from '@testing-library/react'
+import { render, cleanup, fireEvent, act, screen } from '@testing-library/react'
 import { AtemschutzNotfallMeldungen, NOTFALL_FIRED_MS, NOTFALL_TAP_HINT_MS, NotfallBanner, NotfallHold } from './AtemschutzNotfall'
 import { ageWords, freshNotfallKeys, notfallFactLine } from '../lib/notfall'
 import { atemschutzAlarmRows } from './AtemschutzAlarmMeldung'
@@ -230,6 +230,20 @@ describe('the Notfall on the Meldeleiste', () => {
     fireEvent.click([...rows[0].querySelectorAll('.ml-act button')][0])
     expect(deployed).toEqual(['s'])
     expect(went).toEqual(['a'])
+  })
+
+  // its clock and the age of its pressure grow every second; a screen reader would read each change
+  it('is spoken once, with its facts, and not again for a running clock', () => {
+    vi.useFakeTimers({ now: NOW })
+    render(<><AtemschutzNotfallMeldungen trupps={[inNotfall]} placeOf={() => '2. OG'} onGoToTrupp={() => {}} /><Meldeleiste /></>)
+    act(() => { vi.advanceTimersByTime(100) })
+    const spoken = screen.getByRole('status').firstElementChild!
+    const said = spoken.textContent
+    const shown = document.querySelector('.ml-row')!.textContent
+    expect(said).toMatch(/^Notfall – Trupp 2 \(Keller Anna \/ Frei Nina\)\. seit .* Uhr · 2\. OG · 180 bar · Kanal 11\.$/)
+    act(() => { vi.advanceTimersByTime(65_000) })
+    expect(document.querySelector('.ml-row')!.textContent).not.toBe(shown)
+    expect(spoken.textContent).toBe(said)
   })
 
   // during a replay the Notfall is NOW, not part of the replayed past (AtemschutzAlarmMeldung · live)

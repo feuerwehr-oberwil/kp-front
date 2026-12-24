@@ -3,12 +3,13 @@ import { Button } from './Button'
 import { useLayoutEffect, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { getMeldeleisteHost, subscribeMeldeleisteHost } from '../lib/meldeleisteHost'
-import { readsDock, stripHeight, useReaderRef } from '../lib/laneVars'
+import { readsDock, stripFoot, stripHeight, useReaderRef } from '../lib/laneVars'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { Menu } from '../lib/overlays'
 import { appConfig } from '../config/appConfig'
 import { rankMeldungen, type Meldung, type MeldungAction, type MeldungText } from '../lib/meldungen'
+import { useLate } from '../lib/useLate'
 import { getMeldungen, liveMeldung, subscribeMeldungen } from '../lib/useMeldung'
 
 // ══ Die Meldeleiste ══════════════════════════════════════════════════════════════════════
@@ -53,7 +54,7 @@ import { getMeldungen, liveMeldung, subscribeMeldungen } from '../lib/useMeldung
 // is about, CaptureUsageChip inside the capture surface. Both are uncoverable by construction —
 // this strip is the answer for everything that cannot be.
 
-/** Mount ONCE, next to the top bar. Renders nothing while nothing is pending. `only` narrows what
+/** Mount ONCE, next to the top bar. Shows nothing while nothing is pending. `only` narrows what
  *  this screen shows — the Atemschutz-Link keeps just the rows that block work (meldungen ·
  *  linkShowsMeldung); the rest stay published, unpainted. */
 export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
@@ -70,17 +71,27 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   // the strip's height, for what must stand BELOW it rather than under it (the pages, the toasts,
   // the controls under the top bar …) – published onto those readers, never onto <html>
   // (lib/laneVars: on <html> a Meldung arriving restyled the whole page, 29.11.2026)
+  // …and its foot, for a plan's fit. `offset*`, not the rect: the strip slides in over 8px, and the
+  // plan must not follow that.
   useLayoutEffect(() => {
     const el = box.current
-    if (!el) { stripHeight.set(null); return }
-    const put = () => stripHeight.set(`${Math.ceil(el.getBoundingClientRect().height)}px`)
+    const gone = () => { stripHeight.set(null); stripFoot.set(null) }
+    if (!el) { gone(); return }
+    const put = () => {
+      stripHeight.set(`${Math.ceil(el.getBoundingClientRect().height)}px`)
+      stripFoot.set(el.offsetTop + el.offsetHeight)
+    }
     put()
-    if (typeof ResizeObserver === 'undefined') return () => stripHeight.set(null)
+    if (typeof ResizeObserver === 'undefined') return gone
     const ro = new ResizeObserver(put)
     ro.observe(el)
-    return () => { ro.disconnect(); stripHeight.set(null) }
+    // …and the bar it hangs under: its foot moves with the bar's height («Karte verknüpfen» on a phone)
+    const bar = el.parentElement?.querySelector('.topbar')
+    if (bar) ro.observe(bar)
+    return () => { ro.disconnect(); gone() }
   }, [shown, host, box])
-  if (rows.length === 0) return null
+  const spoken = <SpokenRows rows={rows} />
+  if (rows.length === 0) return spoken
   // The ✕ column is held open only when a ✕ exists to hold it open FOR. Reserving it
   // unconditionally straightened the right edge but left every row of a strip that carries no
   // dismissible message ending 44px short of its own border — empty space with nothing in it.
@@ -90,10 +101,7 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   const folded = rows.length - (line ? 2 : 1)
 
   const strip = (
-    // ONE live region for the whole layer, and a polite one: the strip is persistent content that
-    // stays until it is handled, not an event that flies past. Four assertive regions talking
-    // over each other is what this replaces.
-    <div ref={attachBox} className={all ? 'ml ml-all' : 'ml'} data-msg-lane="" role="status" aria-live="polite" aria-label={C.region}>
+    <div ref={attachBox} className={all ? 'ml ml-all' : 'ml'} data-msg-lane="" role="region" aria-label={C.region}>
       {rows.map((m) => m === line?.m ? <MeldungLine key={m.id} {...line} /> : (
         <div key={m.id} className={`ml-row t-${m.tone}${m.wrap ? ' wrap' : ''}${m.subLines === 2 ? ' sub2' : ''}${m.quote ? ' quote' : ''}${m.kind === 'handover' ? ' ask' : ''}`}>
           {m.icon && <Icon id={m.icon} className="ml-ic" />}
@@ -121,8 +129,29 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
       )}
     </div>
   )
-  return host ? createPortal(strip, host) : strip
+  return <>{spoken}{host ? createPortal(strip, host) : strip}</>
 }
+
+/** The strip, said to a screen reader: each row when it comes, and again when its words change. ONE
+ *  polite region for the whole layer (four assertive ones talked over each other). It stands apart
+ *  from the strip because a live region speaks only what changes INSIDE it: the strip arrives with its
+ *  first message, and that one – often the Atemschutz alarm – was not read out. So this one is always
+ *  mounted, and empty for a moment first (as SpokenWarning). */
+function SpokenRows({ rows }: { rows: readonly Meldung[] }) {
+  const standing = useLate(rows.length > 0, 100)
+  return (
+    // not atomic: a second message does not read the first again
+    <div className="sr-only" role="status" aria-live="polite" aria-atomic="false">
+      {standing && rows.map((m) => <p key={m.id}>{sentence(m)}</p>)}
+    </div>
+  )
+}
+
+/** A row's words in the order they stand, as one line. */
+const sentence = (m: Meldung) => (m.said ? [m.said] : [m.title, m.sub, m.sub2, m.quote?.head, m.quote?.text])
+  .filter((t) => t != null && t !== '').map((t) => `${plainText(t)}.`).join(' ')
+const plainText = (t: MeldungText | undefined) => typeof t === 'string' ? t
+  : (t ?? []).map((s) => (typeof s === 'string' ? s : Object.values(s).join(''))).join('')
 
 /** «Kein Sicherungstrupp bereit» right under the open handover question («Übernimmst du die Tafel?»)
  *  stands as ONE line, its whole width opening the choice «Bestimmen» opens: the question keeps the

@@ -418,13 +418,16 @@ function NotfallMeldung({ t, now, place, ready, insideCount, canEdit, live, onAc
   const deploy = canEdit && insideCount === 0 && ready.length > 0 && onDeploySafety
     ? () => { onAcknowledge?.(); if (ready.length === 1) onDeploySafety(ready[0].id); onGoToTrupp(t.id) }
     : null
+  const title = `${live ? `${az.alarmRowNow} · ` : ''}${fillTemplate(nf.rowTitle, { name: truppLogName(t) })}`
+  const facts = (spoken: boolean) => [...notfallFactLine(t, now, place, spoken), ...(onAck ? [az.alarmRowReadOnly] : [])].join(' · ')
   useMeldung({
     id: `notfall:${t.id}`,
     kind: 'notfall',
     tone: 'alarm',
     icon: 'warn',
-    title: `${live ? `${az.alarmRowNow} · ` : ''}${fillTemplate(nf.rowTitle, { name: truppLogName(t) })} · ${fmtClock(f.sinceSec)}`,
-    sub: [...notfallFactLine(t, now, place), ...(onAck ? [az.alarmRowReadOnly] : [])].join(' · '),
+    title: `${title} · ${fmtClock(f.sinceSec)}`,
+    sub: facts(false),
+    said: `${title}. ${facts(true)}`,
     // the facts are the message — a row cut at «seit 14:32 · 2. O…» would hide the place
     wrap: true,
     actions: [

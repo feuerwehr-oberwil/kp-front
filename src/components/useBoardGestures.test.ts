@@ -24,7 +24,7 @@ const setup = (annos: BoardAnno[], tool: BoardTool = 'lasso') => {
   const posRef: MutableRefObject<{ x: number; y: number }> = { current: { x: 0, y: 0 } }
   const hook = renderHook(() => useBoardGestures({
     tool, annos, setSelId, setSelIds, setTool,
-    applyView: () => {}, zoomTo: () => {}, scaleRef, posRef,
+    applyView: () => {}, zoomTo: () => {}, scaleRef, posRef, restRef: { current: { scale: 1, x: 0, y: 0, top: 0 } },
     canvasRef: { current: null }, boardRef,
     mapY: (_f, y) => y, manipMove: () => {}, manipUp: () => {},
   }))
@@ -110,7 +110,7 @@ describe('the board’s one-finger zoom', () => {
     const canvasRef = { current: { getBoundingClientRect: () => ({ left: 10, top: 20, width: 400, height: 600 }) } } as unknown as RefObject<HTMLDivElement | null>
     const h = renderHook(() => useBoardGestures({
       tool, annos: [], setSelId, setSelIds: vi.fn(), setTool: vi.fn(),
-      applyView, zoomTo, scaleRef, posRef, canvasRef, boardRef,
+      applyView, zoomTo, scaleRef, posRef, restRef: { current: { scale: 1, x: 0, y: 0, top: 0 } }, canvasRef, boardRef,
       mapY: (_f, y) => y, manipMove: () => {}, manipUp: () => {},
     }))
     const g = () => h.result.current

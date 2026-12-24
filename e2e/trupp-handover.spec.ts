@@ -37,7 +37,8 @@ test('Trupps teilen – only an explicit tap confirms the QR on the open KP tabl
     const confirm = board.getByRole('button', { name: 'Übernahme bestätigen' })
     await expect(confirm).toBeVisible()
     // the question alone names the screen; the board under it stays in reach
-    await expect(board.getByText('Bildschirm offen halten – gesperrt kann der Alarm ausbleiben.')).toHaveCount(1)
+    await expect(board.locator('.ml').getByText('Bildschirm offen halten – gesperrt kann der Alarm ausbleiben.')).toBeVisible()
+    await expect(board.getByRole('note')).toHaveCount(0)
     const contact = board.getByRole('button', { name: 'Kontakt', exact: true })
     await expect(contact).toBeInViewport({ ratio: 1 })
     await expect(page.getByText('Bestätigung ausstehend')).toBeVisible()
@@ -47,7 +48,7 @@ test('Trupps teilen – only an explicit tap confirms the QR on the open KP tabl
     expect((await (await station.get(path)).json()).confirmed_at).toBeFalsy()
     await phone.setOffline(true)
     await confirm.click()
-    await expect(board.getByText('Bestätigung unklar – nochmals versuchen')).toBeVisible()
+    await expect(board.locator('.ml').getByText('Bestätigung unklar – nochmals versuchen')).toBeVisible()
     await phone.setOffline(false)
     // Only the phone operator can repeat the tap. Reconnection cannot accept a handover.
     await board.reload()
