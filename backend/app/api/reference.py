@@ -20,14 +20,17 @@ from ..board_templates import board_template_problem
 from ..checklist_templates import template_problem
 from ..config import settings
 from ..database import get_db
+from ..deployment_config import read_config
 from ..gzip_response import COMPRESS_LEVEL
 from ..models import ObjectSite, PlanAlignment, PlanAlignmentEvent, PlanRevision, ReferenceDataset, User
 from ..plan_floors import fit_publishable, load_floors
+from ..plan_manifest import PlanManifest, current_plan_manifest
 from ..plan_revision_info import revision_page_count
 from ..plans import (
     TooLargeError,
     brief_lock_wait,
     lock_object_plans,
+    plan_identity,
     plan_target,
     plans_pull_enabled,
     pull_one_plan,
@@ -150,6 +153,12 @@ async def list_reference(_user: UserOrAdmin, db: AsyncSession = Depends(get_db))
         )
     ).scalars()
     return list(rows)
+
+
+@router.get("/plans/manifest")
+async def plan_manifest(_user: UserOrAdmin, db: AsyncSession = Depends(get_db)) -> PlanManifest:
+    """List the current object-plan PDFs for offline download."""
+    return await current_plan_manifest(db)
 
 
 def _coords_bbox(node, acc: list[float]) -> None:
@@ -335,6 +344,8 @@ async def download_reference(
     v: int | None = Query(default=None, ge=1, description="Exact pinned revision (plans)"),
     db: AsyncSession = Depends(get_db),
 ):
+    if dataset_id == "gwr" and (await read_config(db)).map.buildingRegister is False:
+        raise HTTPException(status_code=404, detail="Datensatz nicht gefunden")
     ds = (await db.execute(select(ReferenceDataset).where(ReferenceDataset.id == dataset_id))).scalar_one_or_none()
     if ds is None or not ds.storage_key or not storage.exists(ds.storage_key):
         raise HTTPException(status_code=404, detail="Datensatz nicht gefunden")
@@ -387,10 +398,17 @@ async def download_reference(
         except (ValueError, TypeError, OSError):
             pass  # malformed bbox / unreadable → fall through to the full file
     media_type = ds.content_type or None
+    headers = _download_headers(v is not None, media_type, _raw_bytes(ds.storage_key))
+    if ds.kind in {"addresses", "gwr"} and ds.source_digest:
+        headers.update({"ETag": f'W/"{ds.source_digest}"', "Vary": "Accept-Encoding"})
+        if _etag_matches(request.headers.get("if-none-match"), headers["ETag"]):
+            return Response(status_code=304, headers=headers)
+    if ds.kind == "pdf" and (ds.object_id is not None or dataset_id.startswith("plan:")):
+        headers["X-Plan-Version"] = str(ds.current_version)
     return FileResponse(
         storage.local_path(ds.storage_key),
         media_type=media_type,
-        headers=_download_headers(v is not None, media_type, _raw_bytes(ds.storage_key)),
+        headers=headers,
     )
 
 
@@ -556,10 +574,13 @@ async def _replace_reference(
     source_note: str | None,
 ) -> ReferenceDataset:
     # The id `store_plan` writes for (object, module): lock 3 FIRST, then read – the object or its
-    # row may be a run's, not yet committed, and must not be taken for «no such plan».
+    # row may be a run's, not yet committed, and must not be taken for «no such plan». Any
+    # `plan:<uuid>:<module>` id takes the lock – also a legacy module label (`Plan:West`) that
+    # writes through the plain replace below – so two replaces can't both bump to one version.
     canonical = plan_target(dataset_id)
-    if canonical is not None:
-        await lock_object_plans(db, canonical[0])
+    identity = plan_identity(dataset_id)
+    if identity is not None:
+        await lock_object_plans(db, identity[0])
     ds = (
         await db.execute(
             select(ReferenceDataset).where(ReferenceDataset.id == dataset_id).execution_options(populate_existing=True)

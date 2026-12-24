@@ -1690,6 +1690,53 @@
         "operationId": "create_incident_api_incidents_post",
         "parameters": [
           {
+            "name": "x-create-owner",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Create-Owner"
+            }
+          },
+          {
+            "name": "x-create-offline",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "The Einsatz was opened offline: hold it while a running Einsatz may be the same event.",
+              "default": false,
+              "title": "X-Create-Offline"
+            },
+            "description": "The Einsatz was opened offline: hold it while a running Einsatz may be the same event."
+          },
+          {
+            "name": "x-create-reviewed",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated ids of the matches the operator compared before publishing separately.",
+              "title": "X-Create-Reviewed"
+            },
+            "description": "Comma-separated ids of the matches the operator compared before publishing separately."
+          },
+          {
             "name": "access_token",
             "in": "cookie",
             "required": false,
@@ -2596,6 +2643,93 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents/{incident_id}/offline-attachment": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Attach Offline Original",
+        "description": "File the original of an offline Einsatz as a Beilage of this Einsatz.\n\nThe Einsatz gets one system Verlauf row that links a PDF and a ZIP of the original. Nothing\nelse changes. The same original again gets the same answer and no second Beilage.\n\nRefusals: 403 another editor's original · 409 `stale_match` (the target closed, disappeared\nor no longer matches, and `matches` names the current ones) · 409\n`offline_attached` / `offline_published` (the original is filed or published already;\n`incident_id` names where) · 413 too large · 415 a file type no upload may have · 422\nincomplete or invalid. Only `offline_not_filed` with both ids or `stale_match` releases an unanswered upload for editing.",
+        "operationId": "attach_offline_original_api_incidents__incident_id__offline_attachment_post",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfflineAttachmentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "payload"
+                ],
+                "properties": {
+                  "payload": {
+                    "type": "string",
+                    "description": "JSON: {source: IncidentCreate with id, owner, started_at, workspace, journal, audit, media: [{rowId, kind, filename, createdAt, …}], lines: [{id, at, text}], kroki}"
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    },
+                    "description": "One file per `media` entry, in that order."
+                  }
                 }
               }
             }
@@ -8630,6 +8764,72 @@
         }
       }
     },
+    "/api/reference/plans/manifest": {
+      "get": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "Plan Manifest",
+        "description": "List the current object-plan PDFs for offline download.",
+        "operationId": "plan_manifest_api_reference_plans_manifest_get",
+        "parameters": [
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanManifest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/reference/{dataset_id}": {
       "get": {
         "tags": [
@@ -11665,6 +11865,118 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/push/native": {
+      "post": {
+        "tags": [
+          "push"
+        ],
+        "summary": "Register Native",
+        "description": "Register only when user_id matches this session; an absent or different account returns 409.",
+        "operationId": "register_native_api_push_native_post",
+        "parameters": [
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NativeTokenIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Register Native Api Push Native Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "push"
+        ],
+        "summary": "Unregister Native",
+        "operationId": "unregister_native_api_push_native_delete",
+        "parameters": [
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NativeTokenIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -20252,6 +20564,18 @@
             ],
             "title": "Lng"
           },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
           "title": {
             "type": "string",
             "maxLength": 1000,
@@ -21288,6 +21612,95 @@
         ],
         "title": "LoginRequest"
       },
+      "ManifestPlan": {
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "object_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Object Id"
+          },
+          "object_name": {
+            "type": "string",
+            "title": "Object Name"
+          },
+          "object_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Address"
+          },
+          "module": {
+            "type": "string",
+            "title": "Module"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "content_type": {
+            "type": "string",
+            "title": "Content Type"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_id",
+          "object_id",
+          "object_name",
+          "object_address",
+          "module",
+          "title",
+          "version",
+          "sha256",
+          "size_bytes",
+          "content_type",
+          "updated_at",
+          "path",
+          "url"
+        ],
+        "title": "ManifestPlan"
+      },
       "MapConfig": {
         "properties": {
           "defaultView": {
@@ -21918,6 +22331,39 @@
         ],
         "title": "ModuleConfig",
         "description": "One Objektplan module — drives BOTH the app's plan tile and the import parsing, so a\nstation configures its module set / labels / parsing in one place.\n\nDisplay: ``code`` is the short tile label ('M1', '2/3', 'Wasser'), plus title/subtitle/\norientation/order/icon. Parsing: ``match`` is a regex tested (case-insensitive) against a\nsource PDF's filename stem — the first module whose ``match`` hits claims the file.\n``combinedWith`` marks a combined sheet that also fills other slots (modul2-3 → modul2 +\nmodul3). ``family`` marks a generative module whose ``match`` has a capture group for a\nsub-slot — \"Modul 5 - Wasser\" → ``modul5-wasser`` labelled \"Wasser\".\n\n``alignment`` says how this module's sheets get onto the Karte: ``auto`` — the server\nproposes a fit for the admin to approve on Objektpläne (the field sets points by hand until\nthen); ``manual`` — reference points by hand only (admin wall or field); ``none`` — the sheet is\nnever laid on the map. Unset = ``auto`` for modul1/modul2/modul2-3, ``none`` otherwise\n(``module_alignment`` in plan_alignment_compute is the one resolver)."
+      },
+      "NativeTokenIn": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Token"
+          },
+          "platform": {
+            "type": "string",
+            "const": "android",
+            "title": "Platform",
+            "default": "android"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "NativeTokenIn"
       },
       "ObjectCategoryConfig": {
         "properties": {
@@ -24171,6 +24617,27 @@
         ],
         "title": "ObjectWithPlans"
       },
+      "OfflineAttachmentOut": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Id"
+          },
+          "incident_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Incident Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "incident_id"
+        ],
+        "title": "OfflineAttachmentOut",
+        "description": "The acknowledgement: the offline Einsatz and the Einsatz that holds its Beilage."
+      },
       "OrganizerCatalogueOut": {
         "properties": {
           "generatedAt": {
@@ -25029,6 +25496,38 @@
         ],
         "title": "PlaceHitOut",
         "description": "One register address for the «Lage korrigieren» picker."
+      },
+      "PlanManifest": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "total_bytes": {
+            "type": "integer",
+            "title": "Total Bytes"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/ManifestPlan"
+            },
+            "type": "array",
+            "title": "Plans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at",
+          "count",
+          "total_bytes",
+          "plans"
+        ],
+        "title": "PlanManifest"
       },
       "PlanPoint": {
         "properties": {
