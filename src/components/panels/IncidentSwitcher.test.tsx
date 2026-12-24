@@ -535,7 +535,7 @@ describe('IncidentSwitcher · the next Rapport', () => {
       renderShut({ nextRapport: rapport, startedAt: active.started_at })
       const line = [...pill().querySelector('.ip-switch-clock')!.children].map((c) => c.className.toString().split(' ').pop() || c.tagName)
       expect(line.slice(-3)).toEqual(['B', 'ip-switch-rapport', 'ip-viewonly-chip'])
-      expect(pill().querySelector('.ip-switch-rapport')?.textContent).toBe('02:30Uhr')
+      expect(pill().querySelector('.ip-switch-rapport')?.textContent).toBe('02:30')
       expect(pill().getAttribute('aria-label')).toContain(`${cp.viewOnly}, `)
       expect(pill().getAttribute('aria-label')).toContain('Nächster Rapport 02:30 Uhr')
     } finally { vi.unstubAllGlobals() }

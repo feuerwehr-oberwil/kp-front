@@ -136,10 +136,10 @@ describe('the next Rapport in the bar', () => {
   const rapport = { time: '02:30', due: new Date(2026, 10, 6, 2, 30).getTime(), writtenAt: WRITTEN, page: 'Rapport', passed: false }
   const item = () => screen.queryByRole('button', { name: R.label.replace('{t}', '02:30') })
 
-  it('shows the glyph and «02:30 Uhr», and a tap says the words and the source', async () => {
+  it('shows the glyph and the bare «02:30», and a tap says the words and the source', async () => {
     vi.useFakeTimers({ now: new Date(2026, 10, 6, 1, 20), toFake: ['Date'] })
     profiledBar({ nextRapport: rapport })
-    expect(item()?.textContent).toBe('02:30Uhr')
+    expect(item()?.textContent).toBe('02:30')
     expect(item()?.querySelector('use')?.getAttribute('href')).toBe('#people')
     expect(item()?.dataset.passed).toBeUndefined()
     fireEvent.click(item()!)
@@ -149,7 +149,7 @@ describe('the next Rapport in the bar', () => {
   it('a passed time stays and is marked for the grey, with no other word', () => {
     profiledBar({ nextRapport: { ...rapport, passed: true } })
     expect(item()?.dataset.passed).toBe('true')
-    expect(item()?.textContent).toBe('02:30Uhr')
+    expect(item()?.textContent).toBe('02:30')
   })
 
   it('names the source without a time for a value that carries no stamp', async () => {

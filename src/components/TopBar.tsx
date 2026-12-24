@@ -253,9 +253,9 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextR
           <p className="tb-gps-hint">{fillTemplate(E.tap, { t: timeOfDay(formatTime(new Date(startedAt))) })}</p>
         </Popover>
       )}
-      {/* The time of the next Rapport (owner picks 24.12.2026): the two-persons glyph and «02:30
-          Uhr» – «Uhr» also here, a bare figure beside the Einsatzuhr reads as a duration. A value
-          only: a tap says what it is and where it comes from, and opens nothing else. It is the
+      {/* The time of the next Rapport (owner picks 24.12.2026): the two-persons glyph and the
+          bare «02:30» – a head stays wordless, like the Einsatzuhr and the save stamp (owner,
+          sign-off 24.12.2026: no «Uhr» here); the tap and the card say «Uhr». A value only: a tap says what it is and where it comes from, and opens nothing else. It is the
           FIRST thing the bar's ladder folds (lib/useHeadFit · 'next-rapport'); the Einsatz card
           always has it in words. Passed, it stays in grey (18-audio · .tb-rapport). Not on a
           phone: there it rides the pill's clock line (panels/IncidentSwitcher). */}
@@ -263,7 +263,7 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextR
         <Popover side="bottom" align="start" popupClassName="tb-gps-pop" ariaLabel={rapport.label} zIndex={201} sideOffset={BAR_POP_OFFSET}
           trigger={
             <button type="button" className="stat tb-einsatzuhr tb-rapport" aria-label={rapport.label} data-passed={nextRapport.passed || undefined}>
-              <Icon id="people" /><b>{nextRapport.time}</b>{rapport.unit && <span className="tb-rapport-unit">{rapport.unit}</span>}
+              <Icon id="people" /><b>{nextRapport.time}</b>
             </button>
           }
         >

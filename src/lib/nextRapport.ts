@@ -67,9 +67,9 @@ export const rapportPassed = (r: NextRapport, now: number) => now >= r.due + MIN
 
 /**
  * What the head and the card say of it: `label` «Nächster Rapport 02:30 Uhr» (the card's pill, the
- * head item's name), `tap` and `source` (the two lines behind a tap on the tablet's item: the
- * words, then where the value comes from and when it was written), and `unit`, the «Uhr» a head
- * sets after the bare figure ('' in a language whose time of day has no word).
+ * head item's name), and `tap` and `source` (the two lines behind a tap on the tablet's item: the
+ * words, then where the value comes from and when it was written). The head itself shows the bare
+ * figure `time` behind its glyph: a head stays wordless (docs/copy-and-wording).
  */
 export function rapportWords(r: NextRapport) {
   const c = appConfig.copy.nextRapport
@@ -78,7 +78,6 @@ export function rapportWords(r: NextRapport) {
     tap: fillTemplate(c.tap, { t: r.time }),
     source: r.writtenAt == null ? fillTemplate(c.source, { page: r.page })
       : fillTemplate(c.sourceAt, { page: r.page, at: fmtWhen(new Date(r.writtenAt).toISOString(), { todayShort: true }) }),
-    unit: fillTemplate(appConfig.copy.timeOfDay, { time: '' }).trim(),
   }
 }
 

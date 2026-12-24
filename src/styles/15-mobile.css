@@ -537,7 +537,7 @@
   .ip-switch-btn .ip-switch-clock svg { width: 14px; height: 14px; stroke-width: 2.2; }
   /* the time of the next Rapport on the same line, between the Einsatzuhr and «Nur ansehen» (owner
      pick 24.12.2026): its glyph and figure as the clock's, 8px clear of it. The bar's ladder takes
-     it away first (10-journal · fit-1); 18-audio · .tb-rapport holds its «Uhr» and its passed grey */
+     it away first (10-journal · fit-1); 18-audio · .tb-rapport holds its passed grey */
   .ip-switch-rapport { display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: var(--sp-2); }
   .topbar .ip-switch-two .ip-status { display: inline-flex; }
   /* the Übung marker in this pill is ONE letter («Ü», copy.exerciseInitial) in a hatched square (amber until M2, 13.11.2026)

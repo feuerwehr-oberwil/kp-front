@@ -378,7 +378,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
                 {uhr && <><Icon id="hourglass" /><b>{uhr}</b></>}
                 {rapport && (
                   <span className="ip-switch-rapport" data-passed={rapport.passed || undefined}>
-                    <Icon id="people" /><b>{rapport.time}</b>{rapport.unit && <span className="tb-rapport-unit">{rapport.unit}</span>}
+                    <Icon id="people" /><b>{rapport.time}</b>
                   </span>
                 )}
                 {offlineMark || viewOnlyMark}

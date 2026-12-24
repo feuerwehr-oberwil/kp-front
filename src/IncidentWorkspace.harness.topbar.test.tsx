@@ -335,7 +335,7 @@ describe('(u) the top bar still follows its data', () => {
     const workspace = { entities: [truck], board: { tafel: [page] } } as unknown as Saved
     const utils = render(workspaceTree(m, { sync, workspace }).tree)
     await settle()
-    expect(one('.tb-rapport').textContent).toBe('23:45Uhr')
+    expect(one('.tb-rapport').textContent).toBe('23:45')
     fireEvent.click(switcher()); await settle()
     expect(one('.ip-card-rapport').textContent).toBe('Nächster Rapport 23:45 Uhr')
     const closed = { ...m, status: 'abgeschlossen', is_archived: true, closed_at: new Date().toISOString() }
