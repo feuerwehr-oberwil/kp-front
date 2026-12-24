@@ -30,149 +30,158 @@ so this file – not the log – is the record of what shipped up to that point.
 
 ## [Unreleased]
 
-Work since 2026-11-19: about 300 changes, most of them fixes from the station's own Einsätze and
-Übungen. The Atemschutz watch, the alarm intake and work without network got the most. New: scan a
-Trupp's crew off their Atemschutz tags, a photo as a Tafel page, the Karte as GeoJSON, and an
-app that starts and draws faster on a phone.
+About 370 changes since 2026-11-19, half of them fixes. The biggest one: **KP Front now works without a
+network**, from opening an Einsatz to the address search. Also new: a persons overview, the signed handover of
+the site, «Geräte» (where a tool lies on which vehicle), the scan of Atemschutz tags and a photo as a Tafel
+page.
 
 ### Upgrade notes
 
-**No action needed for the usual Compose update.** Take a backup first (`scripts/backup.sh`,
-docs/DEPLOYMENT.md §6): going back to 0.13.0 needs it.
+**The usual Compose update is enough, and `docker-compose.yml` needs no change.** Four things to know first:
 
-- **Four migrations run on boot.** They add `incidents.source_number`, `address_pin`,
-  `address_no_fit` and `address_pin_removed_at`, correct the Einsatzende of an Einsatz that was
-  closed twice before 0.12.0 (from its audit log; nothing else changes), and let the SharePoint plan
-  sync walk its folder once more. To go back, follow
-  [the schema rollback procedure](docs/DEPLOYMENT.md#rolling-back-across-a-schema-upgrade).
-- **A script that reads `GET /api/config` must sign in.** Without a session the route answers a short
-  list only: the branding, the demo flags and whether Microsoft login is on. It used to show the fleet, the radio
-  channels, the alarm groups and the Kommandant's name to anybody (docs/CONFIGURATION.md, «Who can read
+1. **Take a backup** (`scripts/backup.sh`, docs/DEPLOYMENT.md §6). It is the only way back: six migrations run
+   at the first start, and 0.13.0 does not start on the new database. To go back, follow [the schema rollback
+   procedure](docs/DEPLOYMENT.md#rolling-back-across-a-schema-upgrade).
+2. **Update while no Einsatz is running.** An Einsatz that a device with 0.14.0 has saved has a new data
+   version. A device that still runs 0.13.0 can read it but not change it, until it has loaded the new
+   version. It does that by itself.
+3. **Half an hour later, open the app once on every device, with a network** – also on phones that only
+   receive alarms. This loads the new version, and the addresses and buildings for use without a network. *If
+   the app says «Neue Version bereit», close it and open it again.*
+4. **The lock screen now says only «Neuer Einsatz».** It used to show Stichwort and address to anybody who
+   held the phone. Both are in the app, behind the login. Atemschutz alarms and Wiedervorlagen keep their
+   text.
+
+**What behaves differently** – nothing to do unless you disagree:
+
+- **Hours in the Rapport:** started seconds no longer count. 35 minutes and 30 seconds are 0:30, not 1:00, the
+  same as in KP Rück. *An old Rapport that is printed again can show half an hour less for a person than the
+  first print.*
+- «Lehren / Sicherheit» prints **below the signatures** of the Rapport, because no signature covers this text.
+- An **alarm link** opened while an Einsatz runs asks which Einsatz is meant. It used to open the newest one.
+- «Abmelden» also ends the alarms on that device. *A phone that must be woken stays signed in.*
+- A new alarm sounds a short tone on a device that shows the Karte outside an Einsatz. *The browser needs one
+  tap on the page first – after every start, every reload and every time the screen was locked. Until then the
+  alarm shows without a tone.*
+- The **Anwesenheit is sorted by name**, no longer by Grad («Filter › Grad» still narrows it).
+- An Einsatz that closes itself because nobody closed it (`alarms.staleIncidentDays`, 30 days) is now also
+  copied to the Einsatz-Ablage.
+- The help and the menu link to narrated videos on `https://lernen.kp-front.ch` (German). The app sends
+  nothing there; `identity.clipsUrl: "off"` removes the links.
+
+**For the person who runs the server** – only if it applies to you:
+
+- **New downloads.** For the search without a network the server fetches public address and building data from
+  swisstopo and the Confederation, once a week: about 200 MB in Basel-Landschaft, more in a large canton. It
+  keeps only the part of your station. Once a month it also loads about 20 MB of map data for the coming phone
+  apps. Nothing about an Einsatz is sent. *A host with an outbound allowlist adds `public.madd.bfs.admin.ch`.*
+  `map.buildingRegister: false` leaves out the buildings.
+- **A script that reads `GET /api/config` must sign in.** Without a session the route answers a short list
+  only: the branding, the demo flags and whether Microsoft login is on (docs/CONFIGURATION.md, «Who can read
   it back»).
-- **`HEALTHCHECK_PING_URL` reports more.** While something needs attention – an Einsatz not
-  filed, a failed print job, a connector without an answer for 30 minutes – the heartbeat goes to
-  `<url>/fail` with the list. *Check that your monitor accepts `/fail` (Healthchecks.io does).*
-- **Defaults that changed** – nothing to do unless you disagree:
-  - The help sections and the menu link to narrated videos on `https://lernen.kp-front.ch` (German).
-    The app sends nothing there; `identity.clipsUrl: "off"` removes the links.
-  - An **alarm link** opened while an Einsatz runs asks which Einsatz is meant. It used to open the newest one.
-  - «Abmelden» also ends the push alarms of that browser. *A phone that must be woken stays signed in.*
-  - The **Anwesenheit is sorted by name**, no longer by Grad («Filter › Grad» still narrows it).
-  - A new alarm sounds a short tone on a device that shows the Karte outside an Einsatz. *The browser
-    needs one tap on the page first – after every start, every reload and every time the screen was
-    locked. Until then the alarm shows without a tone.*
-  - **Hours in the Rapport:** started seconds no longer count. 35 minutes and 30 seconds are 0:30, not 1:00, the same
-    as in KP Rück. *An old Rapport that is printed again can show half an hour less for a person than the first print.*
-  - A picture over 64 megapixels (WebP over 24) is refused at upload; a baseline
-    JPEG, as cameras write it, passes up to 268, a progressive one up to 64.
+- **`HEALTHCHECK_PING_URL` reports more.** While something needs attention – an Einsatz not filed, a failed
+  print job, a connector without an answer for 30 minutes – the heartbeat goes to `<url>/fail` with the list.
+  *Check that your monitor accepts `/fail` (Healthchecks.io does).*
 - **`.env`:** an empty value (`MAX_UPLOAD_MB=`) now means the default instead of a failed start.
-- **API.** `POST /api/alarms` takes an optional `upstream_source` + `upstream_id`: a hand-over then
-  joins the Einsatz that holds that alarm. A closing `status` on `PATCH /api/incidents/{id}` now closes like the
-  button: archived, with the Einsatzende and the copy in the Ablage. `GET /api/system` has a list `attention`. New:
-  `GET /api/media/{id}/page`.
+- **API.** `POST /api/alarms` takes an optional `upstream_source` + `upstream_id`: a hand-over then joins the
+  Einsatz that holds that alarm. A closing `status` on `PATCH /api/incidents/{id}` now closes like the button.
+  `GET /api/system` has a list `attention`. New: `GET /api/media/{id}/page`.
+
+**Apps for iPhone and Android** are in preparation and not in the stores yet. This version already holds their
+code. A browser shows none of it, and you have nothing to set up.
 
 ### Added
 
-- **Scan a Trupp off its Atemschutz tags.** «Trupp anmelden» has a scan button beside the search: the
-  camera reads the crew's tags one after another. It needs a camera and a synced Mannschaft.
-- **A photo becomes a Tafel page.** «+ Seite» takes a photo, picks one from the Mediathek or from the
-  Verlauf – the escape plan in the stairwell, to draw on like the Skizze. It prints with the Rapport.
-  «Messen» asks for the scale first.
-- **The Karte as GeoJSON.** «PDF ▾ › Karte herunterladen (GeoJSON)» in the Rapport saves the visible
-  Ebenen for Zivilschutz, Polizei or Kanton. It works offline. Names on the Karte are in the file.
-- **«Bereit für Alarme»** in the head of the Karte says whether this device would hear of a new alarm; it turns
-  red when the connection is gone.
-- **«Braucht Aufmerksamkeit»** is the first card of the admin's System tab: what was not filed, not
-  printed, not delivered, or which connector is silent.
-- **A line end snaps to a hydrant** of the Hydranten Ebene, and the line editor says what each end holds.
-  Hydrants stand on a white plate.
-- **The symbol search knows your vehicles**: «TLF» arms the Fahrzeug with its name.
-- **The Rapport has a Verursacher again.** Name and Telefon on one line under the Kontaktperson,
-  with the call button and «Entfällt», printed in the Details box the same way. It is optional:
-  an empty Verursacher does not keep the Rapport «noch offen». The bill for a Strassensperrung or
-  an Ölspur goes to the Verursacher, and the name was missing from the paper.
-- **The Einsatzleiter's «Ort, Datum» comes filled in.** A Rapport signed by pen prints the
-  station's place and the day of printing on the EL's line («Oberwil, 25.11.2026»; the place is
-  the station setting `map.geocoder.defaultLocality`). The Kommandant's line gets the place only
-  («Oberwil, ____») – he may sign days later. A reprint on another day does not break an
-  on-screen signature.
-- **After the close, a receipt** stays in the Meldeleiste: the Einsatzende, whether the Rapport was made, and
-  «Rapport öffnen».
-- **KP Rück's Einsatz number** stands on the card and answers the search («Einsatz 14»).
-- **Floor packs on a phone.** /admin's floor-pack and alignment editors fit a phone.
+- **Work without a network.** An editor can open an Einsatz or an Übung on a signed-in device; entries, photos
+  and documents wait there and go out when the network is back. Search and building card work for the
+  addresses of your area. If a running Einsatz fits in place and time (150 m, 4 hours), the app asks «Ist das
+  derselbe Einsatz?» before it sends; nothing merges by itself. Login, PDF, print and weather still need a
+  network. *Use the installed app: a browser tab can lose its storage.*
+- **«Personen» on the Karte and on every plan.** One tap shows who is missing, trapped or rescued, read off
+  the «Rettung» symbols, and how many persons stand at each collection point. Nothing to type.
+- **«Übergabe Einsatzort» in the Rapport.** Who takes the site over, their phone, when, and the open dangers.
+  The receiver signs on the screen and gets their own page, «Übergabeprotokoll (PDF)».
+- **«Geräte»: where a tool lies.** The search on Material and «Geräte» in the menu name the vehicle and the
+  compartment, with a photo and an arrow. It needs your inventory Excel and photos of the vehicles (/admin ›
+  «Fahrzeugfotos», docs/CONFIGURATION.md §9i). A station without them sees nothing new.
+- **Messages can be put aside.** A swipe up or the arrow puts all messages of this device into one sign
+  «Meldungen» in the top bar; a tap brings them back. The tone of an Atemschutz alarm goes on, the sign stays
+  red, and a new alarm stands in full again.
+- **Scan a Trupp off its Atemschutz tags.** The camera button in «Trupp anmelden» reads the crew's tags one
+  after another. It needs a synced Mannschaft.
+- **Handing over the Atemschutz board** asks the other phone «Übernimmst du die Tafel?». The KP sees the
+  confirmation with its time.
+- **A photo becomes a Tafel page.** «+ Seite» takes a photo or picks one – the escape plan in the stairwell,
+  to draw on like the Skizze. It prints with the Rapport.
+- **The time of the next Rapport** from the Tafel page «Rapport» stands in the top bar and on the Einsatz
+  card.
+- **Search by coordinates:** the address fields take LV95, LV03 and WGS84.
+- **More on the printed Rapport:** the Alarmmeldung, who printed the Kroki, the Verursacher (optional, for the
+  bill), and «Ort, Datum» filled in for a signature by pen (the place is `map.geocoder.defaultLocality`).
+- **The Karte as GeoJSON** for Zivilschutz, Polizei or Kanton: «PDF ▾ › Karte herunterladen (GeoJSON)» in the
+  Rapport. Names on the Karte are in the file.
+- **«Alarmabruf aktiv»** in the head of the Karte: the open app gets new alarms from the server. It turns red
+  («Alarmabruf unterbrochen») when it does not. A tap shows whether this device is set up for notifications.
+- **«Braucht Aufmerksamkeit»** is the first card of the admin's System tab: what was not filed, not printed or
+  not delivered, and which connector is silent.
+- **Smaller things.** A line end snaps to a hydrant of the Hydranten Ebene. The symbol search knows your
+  vehicles («TLF»). KP Rück's Einsatz number stands on the card. After the close, a receipt offers «Rapport
+  öffnen».
 
 ### Changed
 
-- **The crew's QR page is in four steps** – Anwesenheit, Material, Rapport, Abschluss – and names each missing field.
-  It opens the running Einsatz, asks when two run, and a new one appears by itself.
-- **A phone held sideways** keeps room for the map and the Rapport: warnings take one line and a tool's
-  options replace the tool bar. A plan is 184 px high instead of 100 px on a usual phone.
-- **One thing at a time after an alarm is taken:** first «Einsatzdaten prüfen» with «Rückgängig», then
-  the Gebäude card.
-- **Nothing moves on its own.** On a slow connection, names, counts and messages that arrive late no longer push a
-  button away from under the finger.
-- **Android: the back gesture closes one thing at a time** in «Karte & Objekte»: first the plan, then the object, then
-  the page.
+- **Without a connection the whole top bar is amber,** with «Offline» under the Einsatz's name. A screen
+  reader says it too.
+- **The «Testalarm» waits 10 seconds,** so that you can lock the phone first.
+- **The crew's QR page is in four steps** – Anwesenheit, Material, Rapport, Abschluss – and names each missing
+  field. It opens the running Einsatz and asks when two run.
+- **A phone held sideways** keeps room for the Karte, a plan, the storeys and the Wiedergabe.
+- **A plan opens whole,** centred below the top bar and the messages.
+- **One thing at a time after an alarm is taken:** first «Einsatzdaten prüfen», then the Gebäude card.
+- **Nothing moves on its own.** What arrives late no longer pushes a button away from under the finger.
+- **Same button, same place** on every surface. What was typed is kept when a sheet closes; «Abbrechen» is the
+  one way to discard it.
 - **An open Pendenz counts as «Noch offen»** when an Einsatz is closed.
-- **Opening the Rapport writes nothing.** Any change after «Wieder öffnen» marks the printed Rapport as old.
-- **Same button, same place.** One field ✕, one selection rule and one back / Esc rule on every surface; what was
-  typed is kept when a sheet closes, and «Abbrechen» is the one way to discard it.
-- **Faster.** The login loads a third less code and shows about 0.4 s earlier. A pan, a drag or a tick of the clock
-  no longer redraws the whole app, and the server sends files compressed at build time. A device's check for a new
-  version, every 5 minutes, takes about 300 bytes instead of 12 KB.
+- **Faster.** The login shows about 0.4 s earlier, and a pan or a drag no longer redraws the whole app.
 
 ### Fixed
 
 - **Atemschutz.** Two tablets that merge, a late offline «Raus» or a late «Notfall beendet» no longer end the
-  watch of a crew that is inside. The alarm stays live while somebody watches a Wiedergabe, and keeps
-  «Zum Trupp» on a phone. A contact deadline that passes during a Notfall gets its own Verlauf line. The
-  Rapport names crews as on the clocks.
-- **Alarms.** One faulty Divera alarm no longer holds up the others. Of two alarms at the same moment, one opens and
-  the other waits for the Einsatzleiter. A KP Rück hand-over and its Divera alarm share one Einsatz, whichever comes
-  first, and an address corrected in KP Rück reaches the crew. A real alarm during an Übung no longer joins the drill
-  by default. A phone that only receives alarms stays registered and signed in: each push renews its login. *Open the
-  app on it once after this update*, while its login (90 days) is still good, and close and open it again if it says
-  that a new version is ready; the old version does not renew.
-- **Offline.** The offline map stores exactly the tiles the map asks for. «Alles für offline laden» fetches
-  the plan versions the Einsatz uses, names each missing plan and says how old the station data is.
-- **«Abmelden» without network** says so: the login screen tells you that the server did not confirm the sign-out, and
-  what to do about it.
-- **Photos and voice memos** of the Verlauf are no longer lost during the upload.
-- **Karte and Plan.** Shapes given in metres are true to the ground at every zoom. An Undo takes back
-  one act. A symbol in any storey drawing of a one-page floor pack stands on the building, not beside it. «Stattdessen
-  GPS-TLF hier festhalten» takes the hoses along. A line that the tablet interrupts leaves nothing half-finished on a
-  plan. In the Wiedergabe, the playback bar no longer covers a plan's chips. An Einsatz without a pin no longer shows
+  watch of a crew that is inside. The alarm stays live while somebody watches a Wiedergabe. In the open app,
+  the tone also sounds on an iPhone on silent.
+- **Alarms.** One faulty Divera alarm no longer holds up the others, and one with a broken character or a very
+  long text comes in too. A KP Rück hand-over and its Divera alarm share one Einsatz, whichever comes first. A
+  real alarm during an Übung no longer joins the drill by default. A phone that only receives alarms stays
+  signed in: each alarm renews its login.
+- **Two tablets.** Both can change different fields of the same symbol, and both values stay. A change that
+  was taken back stays taken back, also after a lost connection. A corrected address reaches the other devices
+  and brings the plans of the new building.
+- **Rapport.** «Rapport erstellt» goes away when the text, the address or the alarm time changes after the
+  print. The server prints a signature only on exactly the Rapport that was signed; if one is missing, the app
+  says so. A PDF or a print that fails says so.
+- **iPhone and iPad.** With iOS 27.3 the keyboard no longer covers the text field. On an iPad the top bar no
+  longer covers the head of a page, and «Erste Führung» keeps its words and times whole.
+- **Photos and voice memos** are no longer lost during the upload, and the app asks before a recording is
+  dropped.
+- **Offline.** «Alles für offline laden» fetches the plan versions the Einsatz uses, names each missing plan
+  and says how old the station data is. «Abmelden» without a network says that the server did not confirm it.
+- **Karte and Plan.** Shapes given in metres are true to the ground at every zoom. An Undo takes back one act.
+  A symbol in a storey drawing stands on the building, not beside it. An Einsatz without a pin no longer shows
   the red ring at the station's default place.
-- **Rapport.** Two devices' times for one vehicle both arrive. A failed PDF or a failed read of the Alarmmeldung says so
-  instead of showing nothing, and so does a print that fails after it was sent.
-- **/admin.** A key that could not be read says so. It used to look «deaktiviert», and «Aktivieren» would have made a
-  new one in place of the key on your printed posters.
-- **Einsatz-Ablage** keeps every Rapport version, also after a lost connection, and backups accept large dumps. A weekly
-  check in this repo now restores a backup of example data and compares every row and file.
-- **The crew's QR page.** A text that could not be saved keeps its warning until it is saved, and it prints.
-  «Rückgängig» for one Einsatz no longer changes the lists of the next one you opened.
-- **«Alle Einsätze»** reads every Einsatz, not only the newest 100. «Zurück» out of a closed one goes to the running
-  Einsatz, also when it is tapped twice on a slow network.
-- **SharePoint plans** over the upload limit are named with their size instead of being skipped in silence.
+- **The crew's QR page.** A text that could not be saved keeps its warning until it is saved.
+- **Einsatz-Ablage** keeps every Rapport version and every late photo, also after a lost connection.
+  `scripts/backup.sh` accepts large dumps.
+- **«Alle Einsätze»** reads every Einsatz, not only the newest 100.
+- **/admin.** A key that could not be read says so; it used to look «deaktiviert». SharePoint plans over the
+  upload limit are named with their size. «Link erneuern» replaces «Token rotieren».
 
 ### Security
 
-- `GET /api/config` answers a caller without a session with a fixed short list (see Upgrade notes).
-- An uploaded picture is measured before it is decoded, so a small file cannot fill the server's memory.
-- «Abmelden» removes the browser's push registration: a signed-out phone no longer shows alarm addresses.
-
-### Changed
-
-- **Without a connection the whole top bar is amber.** «Offline» stands under the Einsatz's name, on
-  the phone beside the clock, and no button moves when the connection goes or comes back. On «Karte &
-  Objekte» the word stands where the weather was.
-- **Small ends of the polish round.** «Aufnehmen» over a finished recording asks first. The handed-over
-  Atemschutz board says «Server antwortet nicht · 18:12» when other devices' Trupps do not arrive; on the
-  phone its warnings are one row across the head, and a removed Trupp no longer squeezes the Einsatz title
-  to one letter per line. The page of a closed Einsatz notices when its link was
-  revoked. The Verwaltung says «Link erneuern», not «Token rotieren».
-- **A screen reader says when the connection fails.** «Offline», «Nicht synchronisiert» and «Server antwortet
-  nicht» were only to be seen: in the head of an Einsatz, on the Karte and on the handed-over Atemschutz board.
+- `GET /api/config` no longer shows the fleet, the radio channels, the alarm groups and the Kommandant's name
+  to a caller without a session.
+- The Rapport of the crew's QR page never carries a signature.
+- A picture is measured before it is decoded, so a small file cannot fill the server's memory. Over 64
+  megapixels (WebP 24, a baseline JPEG from a camera 268) it is refused.
 
 ## [0.13.0] – 2026-11-19
 
