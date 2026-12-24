@@ -14,7 +14,7 @@ import type { BoardAnno, BuildingDoc, PlanDocument, TimelineEvent, Trupp } from 
 // it for this file. Without the pin «Oberwil, 25.11.2026» was the 26th on a machine at UTC+14.
 const tz = process.env.TZ
 process.env.TZ = 'Europe/Zurich'
-afterAll(() => { process.env.TZ = tz })
+afterAll(() => { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz })
 
 describe('planAnnosForPdf', () => {
   it('resolves a plan shape to a client-rendered svg glyph with its plan-relative size', () => {

@@ -107,7 +107,7 @@ describe('Journal · a page boundary', () => {
   // the 21st and the Verlauf shows one separator
   const tz = process.env.TZ
   beforeAll(() => { process.env.TZ = 'Europe/Zurich' })
-  afterAll(() => { process.env.TZ = tz })
+  afterAll(() => { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz })
 
   // two days, two rows a minute: the first page ends between the two rows of one minute
   const day1 = Date.parse('2026-11-20T20:00:00Z')

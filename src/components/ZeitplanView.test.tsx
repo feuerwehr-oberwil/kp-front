@@ -11,7 +11,7 @@ import type { AttendanceState, Person, Shift } from '../types'
 // never labels, and «its neighbours two hours out stay» has nothing to find.
 const tz = process.env.TZ
 process.env.TZ = 'Europe/Zurich'
-afterAll(() => { process.env.TZ = tz })
+afterAll(() => { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz })
 
 afterEach(cleanup)
 
