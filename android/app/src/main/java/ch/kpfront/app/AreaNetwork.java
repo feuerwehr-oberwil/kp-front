@@ -1,4 +1,4 @@
-// Android bridge for map network cost, notification settings and push token removal.
+// Android bridge for map network cost and free space, notification settings and push token removal.
 package ch.kpfront.app;
 
 import android.content.Context;
@@ -61,6 +61,8 @@ public class AreaNetwork extends Plugin {
         ConnectivityManager manager = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
         JSObject result = new JSObject();
         result.put("unmetered", manager.getActiveNetwork() != null && !manager.isActiveNetworkMetered());
+        // the phone's real room: the web view says «used + 10 GB», whatever is free
+        result.put("free", getContext().getFilesDir().getUsableSpace());
         call.resolve(result);
     }
 }

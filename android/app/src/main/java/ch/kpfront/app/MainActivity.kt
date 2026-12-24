@@ -29,6 +29,8 @@ class MainActivity : BridgeActivity() {
         private const val AGAIN_MS = 30_000L
         /** uptime when the page last lost its process */
         private var goneAt = 0L
+        /** this process already had a web view, which holds the list of its stores (StoreGuard.kt) */
+        private var hadPage = false
     }
 
     override fun onCreate(state: Bundle?) {
@@ -40,6 +42,8 @@ class MainActivity : BridgeActivity() {
             Inbox::class.java, PhoneSettings::class.java, Feel::class.java, Notices::class.java, AppLock::class.java).forEach(::registerPlugin)
         if (Dictates.on(this)) registerPlugin(Dictates::class.java)
         if (Scans.on(this)) registerPlugin(Scans::class.java)
+        if (!hadPage) StoreGuard.keep(StoreGuard.list(this), origin)
+        hadPage = true
         config = pageConfig()
         // ⚠️ Without a path Capacitor loads the page inside its constructor, before load() below has set
         // who answers: its own server then hands out the page with the placeholder address in its
