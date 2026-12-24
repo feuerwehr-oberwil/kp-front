@@ -11,7 +11,9 @@ import { withAuthLock } from './authLock'
 
 // The editor registers its queue only while it holds local creates. Importing that
 // queue here would load IndexedDB with every API client and cycle back to this module.
-let createQueue: { waitingForCreate(path: string): boolean; flushCreates(): Promise<void> } | null = null
+/** `pendingCreate`: the unsent create that `path` depends on. It sends that create and resolves
+ *  whether the server has the Einsatz now, for the same session. */
+let createQueue: { pendingCreate(path: string): (() => Promise<boolean>) | undefined } | null = null
 
 export function setCreateQueue(queue: typeof createQueue) {
   createQueue = queue
@@ -277,11 +279,12 @@ export function eitherSignal(a?: AbortSignal, b?: AbortSignal | null): AbortSign
  * must not carry it.
  */
 async function rawFetch(path: string, init?: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
-  if (createQueue?.waitingForCreate(path)) {
+  const create = createQueue?.pendingCreate(path)
+  if (create) {
     // Join the create on reconnect before an outbox sends its first write. Keepalive
     // requests during teardown stay best effort; the durable outbox holds the edit.
-    if (init?.method && !init.keepalive && navigator.onLine !== false) await createQueue.flushCreates()
-    if (createQueue?.waitingForCreate(path)) throw networkError(null)
+    const write = init?.method && !init.keepalive && navigator.onLine !== false
+    if (!write || !await create()) throw networkError(null)
   }
   const sentAt = Date.now()
   const mark = offlineMark()

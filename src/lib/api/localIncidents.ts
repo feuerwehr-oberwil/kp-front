@@ -8,11 +8,13 @@
 // the outboxes hold it until a separate publish or «Original als Beilage sichern».
 // An unanswered attachment stays pinned to one target. Only a matching receipt may retire it.
 // A stale target returns the current matches and restores the original for editing.
-// A second tab can hold an older list in memory. Check the shared receipt before publishing.
+// A second tab can hold an older list in memory. Each change tells the other tabs, and a publish
+// checks the shared receipt first.
 import { appConfig } from '../../config/appConfig'
 import { ApiError, apiPost, isUnverifiable, setCreateQueue } from '../api'
 import { commitSnapshot, idbGet, idbUpdate } from '../idb'
 import { newId } from '../ids'
+import { serverNowIso } from '../serverClock'
 import type { IncidentCreate, IncidentFull, IncidentMeta } from './incidents'
 
 /** `{code}` of the hold – mirrors backend app/incident_duplicates · POSSIBLE_DUPLICATE_CODE. */
@@ -41,10 +43,24 @@ const listeners = new Set<CreateListener>()
 const sending = new Map<string, Promise<PublishOutcome>>()
 function setReceipts(next: Receipt[], publishedId?: string) {
   receipts = next
-  setCreateQueue(next.length ? { waitingForCreate, flushCreates } : null)
+  setCreateQueue(next.length ? { pendingCreate } : null)
   // one array per change: useSyncExternalStore reads it as its snapshot
   held = next.flatMap(r => r.review ? [{ incident: r.meta, ...r.review, uploading: attaching.has(r.meta.id) }] : [])
   for (const cb of listeners) cb(publishedId)
+}
+
+/** The other tabs of this device. `null` where the browser has no channel. */
+let tabs: BroadcastChannel | null = null
+/** Take a change that is already in the shared store, and tell the other tabs to read it. */
+function share(next: Receipt[], publishedId?: string) {
+  setReceipts(next, publishedId)
+  tabs?.postMessage(publishedId)
+}
+async function readShared(publishedId?: string) {
+  const author = owner
+  if (!author) return
+  const rows = await idbGet<unknown>(key(author))
+  if (author === owner && isReceiptList(rows)) setReceipts(rows, publishedId)
 }
 
 /** Only a server acknowledgement supplies an id. Sign-out also empties the queue. */
@@ -58,6 +74,9 @@ export function setCreateOwner(next: string | null) {
   if (next === owner) return
   if (owner) window.removeEventListener('online', flushCreates)
   owner = next
+  tabs?.close()
+  tabs = next && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('kp-front-creates') : null
+  if (tabs) tabs.onmessage = (e: MessageEvent<string | undefined>) => void readShared(e.data)
   if (next) window.addEventListener('online', flushCreates)
   errors.clear()
   setReceipts([])
@@ -91,10 +110,10 @@ export async function createOrKeep(body: IncidentCreate) {
   const id = newId('incident')
   const author = owner
   const offline = !!author && navigator.onLine === false
-  const at = new Date().toISOString()
-  // Keep the time of an offline start, even with an empty alarm time. Never change a
-  // body after the first POST because the server may already have its receipt.
-  const withId = { ...body, id, ...(offline && !body.started_at ? { started_at: at } : {}) }
+  const at = serverNowIso()
+  // Keep the time of the start, even with an empty alarm time: a replay without one is refused.
+  // Never change a body after the first POST because the server may already have its receipt.
+  const withId = { ...body, id, started_at: body.started_at ?? at }
   try {
     if (!offline) return await apiPost<IncidentFull>('/api/incidents', withId, author ? { 'X-Create-Owner': author } : undefined)
   } catch (err) {
@@ -104,7 +123,7 @@ export async function createOrKeep(body: IncidentCreate) {
   if (!author || author !== owner) throw new ApiError(403, appConfig.copy.errors.httpForbidden)
   const meta: IncidentFull = {
     id, title: body.title, type: body.type ?? null, priority: body.priority ?? null, text: body.text ?? null,
-    address: body.address ?? null, lat: body.lat ?? null, lng: body.lng ?? null, started_at: body.started_at ?? at,
+    address: body.address ?? null, lat: body.lat ?? null, lng: body.lng ?? null, started_at: withId.started_at,
     status: 'offen', is_archived: false, is_exercise: body.is_exercise ?? false, source: 'manual', source_ref: null,
     divera_id: null, auto_opened: false, closed_at: null, report_done_at: null, workspace_rev: 0,
     created_by: author, created_at: at, updated_at: at, details_json: body.details_json ?? null, map_workspace_json: null,
@@ -114,7 +133,7 @@ export async function createOrKeep(body: IncidentCreate) {
     throw new ApiError(507, appConfig.copy.incidentSwitcher.badgeStorage)
   }
   if (author !== owner) throw new ApiError(403, appConfig.copy.errors.httpForbidden)
-  setReceipts([...receipts, receipt])
+  share([...receipts, receipt])
   return meta
 }
 
@@ -151,7 +170,7 @@ async function publish(receipt: Receipt, reviewed?: readonly string[]): Promise<
     if (await idbUpdate<Receipt[]>(key(author), rows => rows?.filter(r => r.meta.id !== id) ?? null)) {
       if (author !== owner) return 'refused'
       errors.delete(id)
-      setReceipts(receipts.filter(r => r.meta.id !== id), id)
+      share(receipts.filter(r => r.meta.id !== id), id)
     }
     return 'published'
   } catch (err) {
@@ -173,7 +192,7 @@ async function publish(receipt: Receipt, reviewed?: readonly string[]): Promise<
       })
       if (owner !== author) return 'refused'
       errors.delete(id)
-      setReceipts(receipts.map(r => r.meta.id === id ? next : r))
+      share(receipts.map(r => r.meta.id === id ? next : r))
       return 'held'
     }
     if (isUnverifiable(err)) return 'unreached'
@@ -240,7 +259,7 @@ export async function attachOriginal(id: string, target: string): Promise<Attach
         return rows
       })
       if (!next || owner !== author) return false
-      setReceipts(next)
+      share(next)
       return true
     })
   } catch {
@@ -252,7 +271,8 @@ export async function attachOriginal(id: string, target: string): Promise<Attach
 }
 
 /** Keep child requests in their native retry paths until creation has committed. */
-function waitingForCreate(path: string) {
+function pendingCreate(path: string) {
   const id = /^\/api\/incidents\/([^/?]+)/.exec(path)?.[1]
-  return receipts.some(r => r.meta.id === id)
+  const receipt = receipts.find(r => r.meta.id === id)
+  return receipt && (async () => !receipt.review && await send(receipt) === 'published')
 }
