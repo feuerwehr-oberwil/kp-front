@@ -12,7 +12,7 @@ import { journalSlot } from '../journalSlots'
 import { chronological, foldJournalRows, type Persisted } from '../journalStore'
 import { buildKrokiPayload } from '../krokiPayload'
 import { isMediaQueueDurable, isReceipt, keyFor as mediaSlot, type MediaQueueItem } from '../mediaQueue'
-import { incidentLockName } from '../tabLock'
+import { capturesQueued, incidentLockName } from '../tabLock'
 import { SYMBOLS_CACHE_KEY } from '../useSymbols'
 import { rowText } from '../verlauf'
 import { deriveInitial, sanitizeWorkspace } from '../workspace'
@@ -88,6 +88,7 @@ export async function saveAttachment(
   source: IncidentCreate, meta: IncidentFull, owner: string, target: string, retry: boolean, commit: Commit,
 ): Promise<AttachOutcome> {
   async function send(): Promise<AttachOutcome> {
+    if (!await capturesQueued(meta.id)) return 'locked'
     const snapshot = await original(source, meta, owner)
     if (!snapshot) return 'storage'
     if (snapshot.tooLarge && !retry) return 'refused'

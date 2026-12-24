@@ -1902,7 +1902,7 @@ function IncidentWorkspaceView({
   // as the REF OBJECTS: rememberOneShotRef is assigned much further down, and lastCaptionStep is
   // reset by the remote hydrate above.
   const { uploadPhotoForRow, uploadAudioForRow, addAttachments, captionAttachment, removeAttachment, swapAttachmentMedia } = useRowMediaUpload({
-    canWriteRecord, media, attachments, setAttachments, emit,
+    incidentId: incidentMeta.id, canWriteRecord, media, attachments, setAttachments, emit,
     rememberOneShotRef, lastCaptionStepRef: lastCaptionStep,
   })
   // Install before the media queue's passive restore effect can finish its IndexedDB read.

@@ -7,9 +7,11 @@ import type { MediaQueueApi } from './useMediaQueue'
 import { prepareUploadImage } from './imagePrep'
 import { mintLocalThumb } from './mediaUrl'
 import { newId } from './ids'
+import { holdCapture } from './tabLock'
 import { REPORT_COALESCE_MS } from './reportUndo'
 
 interface Args {
+  incidentId: string
   /** this session may write the record domains (IncidentWorkspace · canWriteRecord) */
   canWriteRecord: boolean
   media: MediaQueueApi
@@ -36,7 +38,7 @@ interface Args {
  * uploaded URL too.
  */
 export function useRowMediaUpload({
-  canWriteRecord, media, attachments, setAttachments, emit,
+  incidentId, canWriteRecord, media, attachments, setAttachments, emit,
   rememberOneShotRef, lastCaptionStepRef,
 }: Args) {
   /**
@@ -50,7 +52,7 @@ export function useRowMediaUpload({
    * without its picture or voice memo while the badge said «gespeichert».
    * `slot` is the photo's place in the row as captured (mediaQueue · slot).
    */
-  const queueRowCapture = useCallback(async (rowId: string, localUrl: string, kind: 'photo' | 'audio', slot?: number, file?: File) => {
+  const queueRowCapture = useCallback((rowId: string, localUrl: string, kind: 'photo' | 'audio', slot?: number, file?: File) => holdCapture(incidentId, async () => {
     if (!canWriteRecord) return
     let blob: Blob | null
     try {
@@ -65,7 +67,7 @@ export function useRowMediaUpload({
     // evict the previous one; a Sprachnotiz is one per row (mediaQueue · mediaQueueId)
     await media.enqueue(rowId, kind, blob, `${kind}-${rowId}`, new Date().toISOString(), kind === 'photo' ? localUrl : undefined, undefined, undefined, slot)
     void media.flush()
-  }, [canWriteRecord, media])
+  }), [incidentId, canWriteRecord, media])
   /** picture `slot` of the row's list */
   const uploadPhotoForRow = useCallback((rowId: string, localUrl: string, slot: number, file?: File) => queueRowCapture(rowId, localUrl, 'photo', slot, file), [queueRowCapture])
   /** the row's in-app Sprachnotiz */
@@ -92,7 +94,7 @@ export function useRowMediaUpload({
     for (const file of files) {
       const id = newId('att')
       const localUrl = URL.createObjectURL(file)
-      void (async () => {
+      void holdCapture(incidentId, async () => {
         // the Beilagen list shows a session thumbnail, never the camera file (lib/mediaUrl) —
         // minted before the row appears, so the chip never renders without one
         await mintLocalThumb(localUrl, file)
@@ -117,9 +119,9 @@ export function useRowMediaUpload({
         // The shared status reports pending/error/storage, and the queue retries on reconnect.
         await media.enqueue(id, 'photo', blob, file.name || 'beilage.jpg', at, localUrl, 'attachment')
         void media.flush()
-      })()
+      })
     }
-  }, [canWriteRecord, media, setAttachments, emit, rememberOneShotRef])
+  }, [incidentId, canWriteRecord, media, setAttachments, emit, rememberOneShotRef])
   const captionAttachment = useCallback((id: string, caption: string) => {
     if (!canWriteRecord) return
     // Stored AS TYPED. `.trim()` here ran on every keystroke, so the space you pressed was

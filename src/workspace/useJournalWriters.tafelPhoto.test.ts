@@ -2,7 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { useJournalWriters, type UseJournalWritersInputs } from './useJournalWriters'
+import { mintLocalThumb } from '../lib/mediaUrl'
+import { capturesQueued } from '../lib/tabLock'
 import { createUndoTimeline } from '../lib/undoTimeline'
+import { FakeLocks } from '../lib/webLocks.test-utils'
 
 vi.mock('../lib/ui', () => ({ toast: vi.fn(), undoToast: vi.fn(), confirmDialog: vi.fn() }))
 // jsdom decodes no image and reads no EXIF: the thumbnail and the position are ready at once
@@ -15,7 +18,7 @@ function writers() {
     uploadPhotoForRow: vi.fn(), pushEvent: vi.fn(), emit: vi.fn(), log: vi.fn(), mode: 'plans' as const, timeline: [], running: true,
     undoHist: createUndoTimeline(), composerOpenedAtRef: { current: null as string | null }, stepLabelRef: { current: null },
     incidentView: { center: [7.6, 47.5] }, doc: { entities: [], drawings: [] }, building: null, player: null,
-    tacticalLocked: false, replayActive: false as boolean, activePlanId: 'tafel',
+    tacticalLocked: false, replayActive: false as boolean, activePlanId: 'tafel', incidentMeta: { id: 'inc' } as UseJournalWritersInputs['incidentMeta'],
   } satisfies Partial<Omit<UseJournalWritersInputs, 'incidentView'>> & { incidentView: { center: [number, number] } }
   const deps = new Proxy(given, {
     get: (t, k) => (k in t ? t[k as keyof typeof t] : (k === 'then' ? undefined : vi.fn())),
@@ -55,6 +58,25 @@ describe('«+ Seite › Foto aufnehmen / aus der Mediathek» (takeTafelPhoto)', 
     stored()
     await taking
     expect(ready).toHaveBeenCalledWith(given.pushEvent.mock.lastCall?.[1])
+  })
+
+  // «Original als Beilage sichern» reads the queue of an Einsatz that was left (lib/api/offlineAttachment)
+  it('is under way from the pick on, until its bytes are queued', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:slow')
+    vi.stubGlobal('navigator', { ...navigator, locks: new FakeLocks() })
+    const { given, hook: { result } } = writers()
+    let decoded = () => {}, stored = () => {}
+    vi.mocked(mintLocalThumb).mockReturnValueOnce(new Promise<void>((done) => { decoded = done }))
+    given.uploadPhotoForRow.mockReturnValue(new Promise<void>((done) => { stored = done }))
+    const taking = result.current.takeTafelPhoto(new File(['x'], 'plan.jpg', { type: 'image/jpeg' }))
+    const settled = vi.fn()
+    const queued = capturesQueued('inc').then(settled)
+    decoded()
+    await vi.waitFor(() => expect(given.uploadPhotoForRow).toHaveBeenCalled())
+    expect(settled).not.toHaveBeenCalled()
+    stored()
+    await Promise.all([taking, queued])
+    expect(settled).toHaveBeenCalledWith(true)
   })
 
   it('the quick photo queues the original file without closing an open Meldung', async () => {
