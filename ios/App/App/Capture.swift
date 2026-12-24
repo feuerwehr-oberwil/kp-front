@@ -42,7 +42,8 @@ class Capture: CAPPlugin, CAPBridgedPlugin {
     /// `action`: start (`words` = names to expect) · stop. The text so far arrives as «heard».
     @objc func dictate(_ call: CAPPluginCall) {
         guard call.getString("action") == "start" else {
-            DispatchQueue.main.async { self.dictation?.stop(); self.dictation = nil; call.resolve() }
+            // kept until the next start: its last words are still on their way
+            DispatchQueue.main.async { self.dictation?.stop(); call.resolve() }
             return
         }
         let words = call.getArray("words", String.self) ?? []
