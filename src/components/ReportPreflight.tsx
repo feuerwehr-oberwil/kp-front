@@ -1599,7 +1599,8 @@ export function ReportPreflight({
               admin/capturePdf.ts, both tested) — the columns only decide WHERE, never in which
               order things are read. */}
           <div className="rp-col rp-col-form">
-          {/* ONE disabled fieldset rather than a `readOnly` on twenty controls: a viewer, and an
+          {/* A disabled fieldset (two of them: «Übergabe Einsatzort» stands between, because its receiver
+              also signs on a closed Einsatz) rather than a `readOnly` on twenty controls: a viewer, and an
               archived Einsatz («nur ansehen – zum Bearbeiten reaktivieren»), can read every
               recorded value here and change none of it. `persist` refuses too, so a stray
               handler can't slip past the markup.
