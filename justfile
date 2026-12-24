@@ -824,3 +824,22 @@ branding-push slot file *args:
 [group('Tools')]
 tool script *args:
     cd tools && uv run python {{script}} {{args}}
+
+# Build a locally installable Android debug APK.
+native-apk: (_android "assembleDebug")
+
+# Build the Play Store bundle and the same build as an APK, signed with the upload key.
+native-release: (_android "test" "lintRelease" "bundleRelease" "assembleRelease")
+    python3 scripts/check-android-release.py
+
+_android *tasks:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ ! -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}" && ! -f android/local.properties ]]; then
+        echo 'Android SDK missing. Set ANDROID_HOME or sdk.dir in android/local.properties.' >&2
+        exit 1
+    fi
+    pnpm android:web
+    pnpm exec cap sync android
+    cd android
+    ./gradlew {{tasks}}
