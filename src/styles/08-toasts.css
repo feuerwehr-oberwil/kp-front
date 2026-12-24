@@ -240,7 +240,7 @@
 @property --ml-push { syntax: '*'; inherits: false; }
 @property --under-alert { syntax: '*'; inherits: false; }
 @property --dock-w { syntax: '*'; inherits: false; }
-:root:has(.ml):not(:has(.as-link-shell)) [data-ml-reader] { --ml-push: calc(var(--ml-h, 0px) + 12px + env(safe-area-inset-top)); }
+:root:has(.ml):not(:has(.as-link-shell)) [data-ml-reader] { --ml-push: calc(var(--ml-h, 0px) + 12px); }
 @media (--phone) {
   :root:has(.ml):not(:has(.as-link-shell)) [data-ml-reader] { --ml-push: calc(var(--ml-h, 0px) + 2px); }
 }
