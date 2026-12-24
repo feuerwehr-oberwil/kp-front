@@ -234,7 +234,10 @@ describe('a row held for its length names the limit', () => {
 
   describe('Korrekturvorschlag fields', () => {
     const labels = () => screen.getAllByPlaceholderText(T.fieldLabelPlaceholder)
-    const fields = [{ id: 'lang', label: 'L'.repeat(121) }, { id: 'kurz', label: 'Kurz' }]
+    // new row objects for every test: the editor remembers a stored original by its identity
+    // (useStoredRows · origins, retired – module state), so a row object that one test repaired
+    // and saved is no stored original for the test that gets the same object next
+    const fields = () => [{ id: 'lang', label: 'L'.repeat(121) }, { id: 'kurz', label: 'Kurz' }]
 
     it('says so under a label typed past the limit', async () => {
       await mount(<ProposalFieldsEditor />, T.fieldAdd)
@@ -244,7 +247,7 @@ describe('a row held for its length names the limit', () => {
     })
 
     it('says under a stored field past the limit that no settings save', async () => {
-      apiGet.mockResolvedValue({ ...structuredClone(STATION), objectVisits: { proposalFields: fields } })
+      apiGet.mockResolvedValue({ ...structuredClone(STATION), objectVisits: { proposalFields: fields() } })
       await act(async () => { render(<ConfigProvider><ProposalFieldsEditor /></ConfigProvider>) })
       const note = await waitFor(() => storedLine(T.fieldLabel, 120)!)
       expect(note.closest('.adm-rec')?.textContent).toContain('lang')
@@ -261,7 +264,7 @@ describe('a row held for its length names the limit', () => {
     })
 
     it('keeps that line beside another reason the edit gives the row, also once the label fits', async () => {
-      apiGet.mockResolvedValue({ ...structuredClone(STATION), objectVisits: { proposalFields: fields } })
+      apiGet.mockResolvedValue({ ...structuredClone(STATION), objectVisits: { proposalFields: fields() } })
       await act(async () => { render(<ConfigProvider><ProposalFieldsEditor /></ConfigProvider>) })
       await type((await waitFor(labels))[0], 'L'.repeat(120))
       await type(screen.getAllByPlaceholderText(T.fieldIdPlaceholder)[0], '')
@@ -270,7 +273,7 @@ describe('a row held for its length names the limit', () => {
     })
 
     it('says «not saved like this» again once the repair was saved', async () => {
-      apiGet.mockResolvedValue({ ...structuredClone(STATION), objectVisits: { proposalFields: fields } })
+      apiGet.mockResolvedValue({ ...structuredClone(STATION), objectVisits: { proposalFields: fields() } })
       await act(async () => { render(<ConfigProvider><ProposalFieldsEditor /></ConfigProvider>) })
       await waitFor(() => expect(storedLine(T.fieldLabel, 120)).not.toBeNull())
       await type(labels()[0], 'L'.repeat(120))

@@ -173,3 +173,10 @@ async def test_the_station_printer_asks_the_same(signed, client, monkeypatch):
         r = await client.post(f"/api/incidents/{inc}/report/print", data={"payload": _payload(inc, summary=summary)})
         assert r.status_code == 200, r.text
         assert r.json()["signatures_left_off"] == left_off
+
+
+async def test_an_unknown_role_is_refused_before_the_paper_is_made(signed, client):
+    """The role went into a response header: a letter outside Latin-1 answered 500 after the Rapport was filed."""
+    inc, _, _ = signed
+    r = await client.post(f"/api/incidents/{inc}/report/pdf", data={"payload": _payload(inc, roles=("č",))})
+    assert r.status_code == 422, r.text[:200]

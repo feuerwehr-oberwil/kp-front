@@ -1237,8 +1237,8 @@ describe('a pull of rows already held', () => {
   it('writes and announces nothing when it changes nothing', async () => {
     fakeServer([row('a')])
     const store = new JournalStore(INC, false)
+    const write = vi.spyOn(idb, 'idbSet')
     try {
-      const write = vi.spyOn(idb, 'idbSet')
       await store.init([])
       // init's own write has landed, and announced that it did, before anything is counted
       await vi.waitFor(() => expect(write).toHaveBeenCalled())
@@ -1257,7 +1257,7 @@ describe('a pull of rows already held', () => {
       expect(write).not.toHaveBeenCalled()
       expect(changes).not.toHaveBeenCalled()
       expect(store.view()).toBe(view)
-    } finally { store.dispose() }
+    } finally { write.mockRestore(); store.dispose() }
   })
 
   it('still writes the cursor a held row advances, so a reload does not pull from the old one', async () => {

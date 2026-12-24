@@ -12,6 +12,7 @@ import json
 import math
 import tempfile
 import zipfile
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -77,6 +78,21 @@ async def area(db: AsyncSession) -> tuple[set[str], Box | None]:
                 await asyncio.to_thread(_layer_extent, row.storage_key, bounds)
     w, s, e, n = bounds
     return set(), bbox_of([(w, s), (e, n)], 350) if math.isfinite(w) else None
+
+
+def area_note(municipalities: set[str], box: Box | None, cantons: Iterable[str] = ()) -> str:
+    """What a stored register covers (`source_note`): its cantons, «#», a digest of the station area."""
+    digest = hashlib.sha256(json.dumps([sorted(municipalities), box]).encode()).hexdigest()[:12]
+    return f"{','.join(sorted(cantons))}#{digest}"
+
+
+def is_current(row: ReferenceDataset | None, now: datetime, municipalities: set[str], box: Box | None) -> bool:
+    """Whether a stored register can stay: under a week old and cut from today's station area."""
+    return (
+        row is not None
+        and (row.source_note or "").endswith(area_note(municipalities, box))
+        and now - row.updated_at.replace(tzinfo=UTC) < timedelta(days=7)
+    )
 
 
 def read_register(path: Path, municipalities: set[str], box: Box | None) -> tuple[list[Address], set[str]]:
@@ -147,15 +163,8 @@ async def refresh(db: AsyncSession, path: Path | None = None, *, force: bool = F
     """Atomically replace the reference blob after a complete register import."""
     row = await db.get(ReferenceDataset, ID)
     now = datetime.now(UTC)
-    if (
-        row
-        and row.source_note is not None
-        and not force
-        and now - row.updated_at.replace(tzinfo=UTC) < timedelta(days=7)
-    ):
-        return
     municipalities, box = await area(db)
-    if not municipalities and not box:
+    if (not municipalities and not box) or (not force and is_current(row, now, municipalities, box)):
         return
     with tempfile.TemporaryDirectory() as folder:
         if path is None:
@@ -164,9 +173,8 @@ async def refresh(db: AsyncSession, path: Path | None = None, *, force: bool = F
         rows, cantons = await asyncio.to_thread(read_register, path, municipalities, box)
     if not rows:
         raise ValueError("Station register contains no addresses")
-    await publish(
-        db, ID, row, {"generatedAt": now.isoformat(), "rows": rows}, len(rows), now, ",".join(sorted(cantons))
-    )
+    note = area_note(municipalities, box, cantons)
+    await publish(db, ID, row, {"generatedAt": now.isoformat(), "rows": rows}, len(rows), now, note)
 
 
 async def publish(
@@ -176,7 +184,7 @@ async def publish(
     payload: dict,
     count: int,
     now: datetime,
-    note: str | None = None,
+    note: str,
 ) -> None:
     """Replace one complete station register. The row lock is taken here, after the download,
     never across it; a concurrent import that already published something newer wins."""

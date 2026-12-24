@@ -159,7 +159,6 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
       // the SAME arguments the PDF download sends, signatures included — paper and PDF are one document
       const payload = await readyDirectReportPayload(await savedPaper(also))
       const { jobId, leftOff } = await enqueuePrint(t, incidentId, payload)
-      sayLeftOff(leftOff)
       // ⚠️ NOT `stampReportMade`. EINGEREIHT IST NICHT GEDRUCKT: the stamp is the sole condition
       // for the head's green «Einsatz abschliessen» (`closeReady`), and until
       // 22.08. it was set the instant the job left this device — including straight after the
@@ -173,6 +172,9 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
         relayOffline: !printStatus?.online,
         onSettled: (status) => settlePrintJob(jobId, status),
       })
+      // after the job's own pill: with two older jobs still open that one is past the cap and sends
+      // out the oldest timed pill (lib/ui · MAX_TOASTS), which would be this warning
+      sayLeftOff(leftOff)
     } catch {
       toast(R.failed, { icon: 'warn', tone: 'fail' })
     } finally {

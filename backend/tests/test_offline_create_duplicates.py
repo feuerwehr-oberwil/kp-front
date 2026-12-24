@@ -196,9 +196,10 @@ async def test_malformed_reviewed_list_and_foreign_owner_are_refused(client, edi
     assert await _ids(db_session) == {str(alarm.id)}
 
 
-async def test_offline_create_without_its_owner_or_id_is_refused(client, editor, db_session):
+async def test_offline_create_without_its_owner_id_or_alarm_time_is_refused(client, editor, db_session):
     await _login(client, editor)
     assert (await _publish(client, _offline(id=None))).status_code == 422
+    assert (await _publish(client, _offline(started_at=None))).status_code == 422
     del client.headers["X-Create-Owner"]
     assert (await _publish(client, _offline())).status_code == 422
     assert await _ids(db_session) == set()

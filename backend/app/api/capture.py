@@ -385,6 +385,8 @@ def _asset_scope(inc: Incident) -> "ReportAssetScope":
     · plans — none at all. `CAPTURE_WORKSPACE_KEYS` never hands the poster the board, and the
       capture form posts `plans: []`; a reference-plan URL can therefore only come from a
       caller reaching past its own surface.
+    · signatures — none. `CAPTURE_WORKSPACE_KEYS` leaves them out and the form sends none; a hand-made
+      payload that matches a signed Rapport would otherwise print it with the stored signature.
     """
     from .report import ReportAssetScope
 
@@ -392,6 +394,7 @@ def _asset_scope(inc: Incident) -> "ReportAssetScope":
         incident_id=inc.id,
         media_incident_ids=frozenset({inc.id}),
         plan_dataset_ids=frozenset(),
+        signatures=False,
     )
 
 

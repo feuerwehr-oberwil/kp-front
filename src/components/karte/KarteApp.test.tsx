@@ -145,8 +145,10 @@ beforeEach(() => {
 })
 afterEach(async () => {
   cleanup(); vi.unstubAllGlobals(); vi.mocked(toast).mockClear()
-  // a sheet's entry walked off on the way out lands before the next test sets its address
-  await act(() => new Promise<void>((r) => whenSettled(r)))
+  // a sheet's entry walked off on the way out lands before the next test sets its address – and
+  // so does a walk that waited behind it (lib/historyTrail queues its own with whenSettled)
+  const settled = () => { let now = false; whenSettled(() => { now = true }); return now }
+  while (!settled()) await act(() => new Promise<void>((r) => whenSettled(r)))
   resetLayers()
 })
 

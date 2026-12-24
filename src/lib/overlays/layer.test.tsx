@@ -7,7 +7,11 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetLayers, useLayer } from './layer'
 
-afterEach(() => { cleanup(); resetLayers() })
+// A test can end ON the layers' history entry (the «page that is gone» case never walks it back)
+// or one step before it. The next test starts on a plain entry of its own at the end of the
+// history: a back press that lands on a stale layer entry reads as no back at all, and an entry
+// pushed over a forward one does not make the history longer.
+afterEach(() => { cleanup(); resetLayers(); window.history.pushState(null, '') })
 
 function Card({ name, onClose = () => {}, throughBars }: { name: string; onClose?: () => void; throughBars?: boolean }) {
   const [open, setOpen] = useState(true)

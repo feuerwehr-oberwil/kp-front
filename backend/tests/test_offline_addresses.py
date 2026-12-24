@@ -63,6 +63,21 @@ async def test_refresh_and_conditional_download(client, viewer, db_session, tmp_
     assert conditional.content == b""
 
 
+async def test_a_changed_station_area_refreshes_within_the_week(db_session, tmp_path, monkeypatch, archive):
+    monkeypatch.setattr(storage, "_ROOT", str(tmp_path))
+    config = await db_session.merge(
+        DeploymentConfig(id=1, config_json={"map": {"serviceArea": {"municipalities": [13]}}})
+    )
+    await db_session.commit()
+    await register.refresh(db_session, archive)
+    config.config_json = {"map": {"serviceArea": {"municipalities": [12]}}}
+    await db_session.commit()
+    await register.refresh(db_session, archive)
+    row = await db_session.get(register.ReferenceDataset, register.ID)
+    assert b"Birkenweg" in storage.get_bytes(row.storage_key)
+    assert row.source_note.startswith("be#")
+
+
 @pytest.mark.parametrize(
     ("limit", "value"), [("MAX_ROWS", 0), ("MAX_CSV_BYTES", 1), ("MAX_DOWNLOAD_BYTES", 1), (None, None)]
 )

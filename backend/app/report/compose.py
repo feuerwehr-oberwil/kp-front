@@ -41,6 +41,7 @@ from .schema import (
     PersonalTimeIn,
     PlanPageIn,
     ReportPayload,
+    SignatureIn,
     _alarm_ref_text,
     _clip_print,
     _trupp_heading,
@@ -452,7 +453,7 @@ def compose_report_pdf(
     # A DRAWN signature (15.10.2026) changes none of that: it is put on the same line a pen would
     # use, «Ort, Datum» is filled in for it, and the paper that comes out is still what gets filed.
     # Only signatures that still hold arrive here; a line without one prints empty, as always.
-    signed = {g.role: g for g in payload.signatures}
+    signed: dict[str, SignatureIn] = {g.role: g for g in payload.signatures}
 
     def visum(
         role: str, label: str, default_name: str | None, place_date: str = "", date_open: bool = False
