@@ -8,12 +8,12 @@ import android.os.Build;
 import android.provider.Settings;
 import androidx.core.app.NotificationManagerCompat;
 import android.net.ConnectivityManager;
-import com.google.firebase.messaging.FirebaseMessaging;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import kotlin.Unit;
 
 @CapacitorPlugin(name = "AreaNetwork")
 public class AreaNetwork extends Plugin {
@@ -31,19 +31,20 @@ public class AreaNetwork extends Plugin {
             call.unavailable();
             return;
         }
-        PushToken.delete(call);
+        PushToken.INSTANCE.forget(getContext(), done -> {
+            if (done) call.resolve();
+            else call.reject("FCM token deletion failed");
+            return Unit.INSTANCE;
+        });
     }
 
-    // Keep Firebase types out of the bridge reflected by Capacitor on keyless builds.
-    private static class PushToken {
-        static void delete(PluginCall call) {
-            FirebaseMessaging messaging = FirebaseMessaging.getInstance();
-            messaging.setAutoInitEnabled(false);
-            messaging.deleteToken().addOnCompleteListener(task -> {
-                if (task.isSuccessful()) call.resolve();
-                else call.reject("FCM token deletion failed");
-            });
-        }
+    /** Before a new registration: whether the last one is really gone (PushToken.kt). */
+    @PluginMethod
+    public void settlePushToken(PluginCall call) {
+        PushToken.INSTANCE.settle(getContext(), done -> {
+            call.resolve(new JSObject().put("settled", done));
+            return Unit.INSTANCE;
+        });
     }
 
     @PluginMethod

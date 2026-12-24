@@ -27,6 +27,8 @@
     </plurals>
     <!-- Wiedervorlagen (Notices.kt) -->
     <string name="notice_channel">Wiedervorlage</string>
+    <!-- Arbeit, die noch auf dem Gerät ist (Unsent.kt) -->
+    <string name="unsent_channel">Nicht gesendete Einträge</string>
     <!-- Diktat und Teilen (Capture.kt, Inbox.kt) -->
     <string name="dictation_language">Deutsch ist auf diesem Gerät noch nicht für das Diktat geladen.</string>
     <string name="dictation_failed">Das Diktat wurde unterbrochen.</string>

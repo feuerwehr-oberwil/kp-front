@@ -86,6 +86,10 @@
             </intent-filter>
         </receiver>
 
+        <!-- the notice for work that is not sent (Unsent.kt), and what waits for a network (WhenOnline.kt) -->
+        <receiver android:name=".UnsentReceiver" android:exported="false" />
+        <service android:name=".OnlineJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver android:name=".DoorWidget" android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
