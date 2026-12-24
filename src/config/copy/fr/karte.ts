@@ -15,7 +15,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     einsaetzeBadge: 'Interventions ouvertes : {n}',
     runningOpen: 'Ouvrir l’intervention : {t}',
     runningMore: 'Autres ouvertes : {n} – ouvrir le menu',
-    searchPlaceholder: 'Chercher une adresse ou un objet …',
+    searchPlaceholder: 'Adresse, objet ou coordonnées …',
     searchOpen: 'Rechercher',
     searchObjects: 'Objets',
     searchAddresses: 'Adresses',
@@ -219,5 +219,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       lampWord: { device: 'sur cet appareil', part: 'en partie sur cet appareil', online: 'avec réseau seulement' },
     },
     alarmChipOpen: 'Alarme PR dans {t} : {names} – vers l’équipe',
+    searchCoords: 'Coordonnées',
+    searchCoordsHint: 'Toucher pose le point sur la carte.',
   },
 }
