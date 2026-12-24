@@ -64,7 +64,7 @@ places differ. The app shows «1.0.1 (2)» in its menu.
 
 | Step | Google Play | App Store |
 | --- | --- | --- |
-| 1. Test from the store | Internal testing, up to 100 people, there in minutes | TestFlight, internal testers, up to 100, a build lasts 90 days |
+| 1. Test from the store | Internal testing, up to 100 people, there in minutes. Google reviews the very first one, but not before «App content» is filled in: upload first | TestFlight, internal testers, up to 100, a build lasts 90 days |
 | 2. Test **over** the last store version | the list below | the same |
 | 3. Review | hours to 7 days | half of them within 24 hours, 90 % within 48 |
 | 4. Slow start | Production at 20 %, raise it by hand after a day | «Phased release»: 1, 2, 5, 10, 20, 50, 100 % over 7 days. Anybody can still load it by hand |
@@ -75,6 +75,7 @@ places differ. The app shows «1.0.1 (2)» in its menu.
 - ⚠️ Google takes «Managed publishing» only for an app that is already available. So the very first Android version
   goes to a **closed test** first (a list of e-mail addresses, with a full review). Then turn «Managed publishing» on,
   and only then send the version to Production. Without that, it is public the minute the review ends.
+  Somebody in the internal test does not get the closed one: they leave the internal test first.
 - The very first version has no slow start. With a few stations a small share can be nobody: step 2 is the real test.
 
 **The test over the last version.** In an Übung, with the old version: sign in, open the Einsatz, load the area, put
