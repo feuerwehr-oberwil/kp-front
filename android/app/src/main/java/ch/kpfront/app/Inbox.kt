@@ -27,6 +27,8 @@ class Inbox : Plugin() {
     @PluginMethod fun list(call: PluginCall) {
         val account = Account.current(context)
         val (own, others) = boxes(context).partition { belongs(it, account) }
+        // whoever sees it first has it
+        own.map { File(it, "account") }.filter { !it.isFile }.forEach { it.writeText(account.orEmpty()) }
         val items = own.map { box ->
             val files = File(box, "files").listFiles().orEmpty().sortedBy { it.name }.flatMap { it.listFiles().orEmpty().toList() }
                 .map { JSObject().put("path", it.absolutePath).put("name", it.name).put("mime", mimeOf(it.name)) }

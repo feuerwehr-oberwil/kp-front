@@ -74,17 +74,23 @@ class Notices : Plugin() {
             val time = System.currentTimeMillis()
             val alarms = context.getSystemService(AlarmManager::class.java)
             val stay = now.map { it.id to it.at }.toSet()
-            for (old in kept(context)) {
+            val before = kept(context)
+            for (old in before) {
                 alarms.cancel(dueIntent(context, old.id))
                 if (old.id to old.at !in stay) NotificationManagerCompat.from(context).cancel(old.id, ID)
             }
-            // a time that is over: the page that sends it is open and says it
-            keep(context, now.sortedBy { it.at }.map { it.copy(said = it.at <= time) })
-            plan(context, time)
+            // a time that is over: the open page says it. One the phone still had to say (without the exact
+            // time it can be late) comes now.
+            val waits = before.filter { !it.said }.map { it.id }.toSet()
+            keep(context, now.sortedBy { it.at }.map { it.copy(said = it.at <= time && (MainActivity.inFront || it.id !in waits)) })
+            catchUp(context, time)
         }
 
         /** After a restart of the phone: the alarms again, and what came due while it was off. */
         @Synchronized fun restore(context: Context, time: Long = System.currentTimeMillis()) {
+            catchUp(context, time)
+        }
+        private fun catchUp(context: Context, time: Long) {
             kept(context).filter { !it.said && it.at <= time }.forEach { due(context, it.id) }
             plan(context, time)
         }

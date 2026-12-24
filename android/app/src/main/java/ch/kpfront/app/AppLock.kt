@@ -33,7 +33,7 @@ class AppLock : Plugin() {
     private var answer: ((Boolean) -> Unit)? = null
     private var cover: View? = null
     /** «Zurück» on the cover leaves the app; it must not reach the page behind it. */
-    private val back = object : OnBackPressedCallback(false) {
+    private val back = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() { activity.moveTaskToBack(true) }
     }
 
@@ -41,7 +41,6 @@ class AppLock : Plugin() {
         question = bridge.registerForActivityResult(StartActivityForResult()) { result ->
             answer.also { answer = null }?.invoke(result.resultCode == Activity.RESULT_OK)
         }
-        activity.onBackPressedDispatcher.addCallback(activity, back)
         hideInRecents()
         if (on(context) && !open) hide()
     }
@@ -52,7 +51,9 @@ class AppLock : Plugin() {
         hide()
     }
     override fun handleOnStart() {
-        if (cover == null || answer != null) return
+        if (cover == null) return
+        backFirst()
+        if (answer != null) return
         if (mayOpen(left, SystemClock.elapsedRealtime())) show() else ask()
     }
 
@@ -90,7 +91,7 @@ class AppLock : Plugin() {
     private fun show() {
         (cover?.parent as? ViewGroup)?.removeView(cover)
         cover = null
-        back.isEnabled = false
+        back.remove()
         bridge.webView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         left = null
         open = true
@@ -112,7 +113,12 @@ class AppLock : Plugin() {
         bridge.webView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(bridge.webView.windowToken, 0)
         button.requestFocus()
-        back.isEnabled = true
+        backFirst()
+    }
+    /** Android asks the newest one first; Capacitor adds its own after this plugin is loaded. */
+    private fun backFirst() {
+        back.remove()
+        activity.onBackPressedDispatcher.addCallback(activity, back)
     }
     /** Android takes the picture for the app switcher before the cover is there. Before 13 it stays visible. */
     private fun hideInRecents() { if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(!on(context)) }

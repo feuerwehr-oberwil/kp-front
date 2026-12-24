@@ -53,6 +53,14 @@ class NoticesTest {
         assertNull(shown("a"))
     }
 
+    @Test fun `a late one comes although the page sends a new list`() {
+        Notices.apply(context, listOf(notice("a", 0).copy(at = System.currentTimeMillis() + 40)))
+        Thread.sleep(60)
+        Notices.apply(context, listOf(notice("a", 0), notice("new", -3)))
+        assertNotNull(shown("a"))
+        assertNull("the page that sends it for the first time says it", shown("new"))
+    }
+
     @Test fun `it comes only for the account it was made for`() {
         fun signIn(sub: String) = CookieManager.getInstance().setCookie("https://kp.example.ch",
             "access_token=e30.${Base64.encodeToString("{\"sub\":\"$sub\"}".toByteArray(), Base64.URL_SAFE or Base64.NO_WRAP)}.x")

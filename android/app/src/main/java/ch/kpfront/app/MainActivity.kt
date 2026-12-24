@@ -19,7 +19,10 @@ class MainActivity : BridgeActivity() {
     private var painted = false
     companion object {
         /** the person looks at the app: the page says what is due (Notices.kt) */
-        var inFront = false; private set
+        @Volatile var inFront = false; private set
+        private const val AGAIN_MS = 30_000L
+        /** uptime when the page last lost its process */
+        private var goneAt = 0L
     }
 
     override fun onCreate(state: Bundle?) {
@@ -56,10 +59,20 @@ class MainActivity : BridgeActivity() {
         CookieHandler.setDefault(null)
         StationWipe.start(this, bridge.webView)
         val files = StationFiles(assets, origin) { bridge.localServer.shouldInterceptRequest(it) }
-        bridge.webViewClient = StationWebViewClient(bridge, origin, files) { painted = true }
+        bridge.webViewClient = StationWebViewClient(bridge, origin, files, ::freshPage) { painted = true }
         ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
             override fun shouldInterceptRequest(request: WebResourceRequest) = files.answer(request)
         })
+    }
+
+    /** The page lost its process: start it again in a new web view. What it wrote is on the disk, as after
+     *  a reload. False when that happens twice at once: a page that always crashes must not run in a circle. */
+    private fun freshPage(): Boolean {
+        val now = SystemClock.uptimeMillis()
+        val again = goneAt != 0L && now - goneAt < AGAIN_MS
+        goneAt = now
+        if (!again) recreate()
+        return !again
     }
 
     /** The web view writes its cookies to the disk only every 30 s. Closed before that, the app would come

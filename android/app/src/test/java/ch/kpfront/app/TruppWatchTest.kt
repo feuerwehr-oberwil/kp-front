@@ -6,6 +6,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Looper
 import org.junit.Assert.assertEquals
@@ -16,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -102,6 +104,34 @@ class TruppWatchTest {
         assertNotNull("the page's own empty picture follows", shown.getNotification(73))
         TruppWatch.apply(context, Watch(listOf(alarm("1", 6)), null))
         assertNull(shown.getNotification(73))
+    }
+
+    @Test fun `a time that moves by seconds neither ends an alarm nor loses one`() {
+        fun picture(vararg at: Long) = Watch(at.mapIndexed { i, it -> Alarm("${i + 1}", it, "Trupp") }, null)
+        TruppWatch.apply(context, picture(now - 1000, now + 3000))
+        WatchReceiver().onReceive(context, Intent(TruppWatch.RING).putExtra(TruppWatch.TRUPP, "1").putExtra(TruppWatch.AT, now - 1000))
+        TruppWatch.apply(context, picture(now - 6000, now - 2000))
+        assertNotNull("still overdue", ringing("1"))
+        assertNotNull("its time jumped over now", ringing("2"))
+        TruppWatch.quiet(context, "1")
+        TruppWatch.apply(context, picture(now - 1000, now - 2000))
+        assertNull("answered stays answered", ringing("1"))
+    }
+
+    @Test fun `it listens again although something sounds`() {
+        shadowOf(context.getSystemService(AudioManager::class.java)).setActivePlaybackConfigurationsFor(listOf(TruppWatch.LOUD))
+        TruppWatch.apply(context, Watch(listOf(alarm("1", 0)), null))
+        WatchReceiver().onReceive(context, Intent(TruppWatch.RING).putExtra(TruppWatch.TRUPP, "1").putExtra(TruppWatch.AT, alarm("1", 0).at))
+        assertEquals(1, planned(TruppWatch.LISTEN).size)
+    }
+
+    @Test fun `«Ton aus» of the notice ends it`() {
+        TruppWatch.apply(context, Watch(listOf(alarm("1", 0)), null))
+        WatchReceiver().onReceive(context, Intent(TruppWatch.RING).putExtra(TruppWatch.TRUPP, "1").putExtra(TruppWatch.AT, alarm("1", 0).at))
+        ringing("1").actions[1].actionIntent.send()
+        shadowOf(Looper.getMainLooper()).idle()
+        Robolectric.buildService(WatchQuiet::class.java, shadowOf(context).nextStartedService).create().startCommand(0, 1)
+        assertNull(ringing("1"))
     }
 
     @Test fun `an alarm of an older picture stays quiet`() {

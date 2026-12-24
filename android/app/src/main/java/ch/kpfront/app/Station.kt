@@ -16,6 +16,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebStorage
@@ -132,7 +133,8 @@ class StationFiles(private val assets: AssetManager, private val origin: String,
 }
 
 class StationWebViewClient(
-    private val bridge: Bridge, private val origin: String, private val files: StationFiles, private val onPainted: () -> Unit,
+    private val bridge: Bridge, private val origin: String, private val files: StationFiles,
+    private val onGone: () -> Boolean, private val onPainted: () -> Unit,
 ) : BridgeWebViewClient(bridge) {
     override fun onPageCommitVisible(view: WebView, url: String) {
         super.onPageCommitVisible(view, url)
@@ -140,6 +142,10 @@ class StationWebViewClient(
     }
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = files.answer(request)
+
+    /** The page's own process is gone: Android took its memory, or it crashed. Unanswered, Android ends the whole app. */
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail) =
+        super.onRenderProcessGone(view, detail) || onGone()
 
     /** A link to an API answer would replace the app by an empty page. */
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
