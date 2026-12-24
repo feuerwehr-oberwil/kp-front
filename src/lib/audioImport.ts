@@ -70,10 +70,16 @@ export function validateFileImport(
   maxBytes: number = MAX_FILE_UPLOAD_BYTES,
 ): { ok: true; contentType: string } | { ok: false; reason: AudioImportError } {
   const contentType = normalizeFileType(file.type, file.name)
-  if (!contentType) return { ok: false, reason: 'type' }
+  if (!contentType || !file.size) return { ok: false, reason: 'type' }
   if (file.size > maxBytes) return { ok: false, reason: 'size' }
   return { ok: true, contentType }
 }
+
+/** Does the server take this document's bytes? It reads the first ones of a PDF, of no other type
+ *  (media.py · _MAGIC_PREFIXES). A file that cannot be read here says nothing: true. */
+export const bytesFit = (file: Blob, contentType: string): Promise<boolean> =>
+  contentType !== 'application/pdf' ? Promise.resolve(true)
+    : file.slice(0, 5).text().then((head) => head === '%PDF-', () => true)
 
 /** Which of the three paths a picked file takes. A picture goes to the photo list, a recording
  *  to the voice-memo import (one per entry, with its duration probe), the rest to Beilagen. */
