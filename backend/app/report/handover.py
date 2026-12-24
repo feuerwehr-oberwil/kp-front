@@ -28,7 +28,7 @@ from reportlab.platypus import (
 )
 
 from .labels import _LINE_STUB, _WRITE_DASH, L
-from .styles import _WRITE, _esc, _FormRows, _logo_flowable, _NumberedCanvas, _styles
+from .styles import _WRITE, _esc, _FormRows, _logo_flowable, _NumberedCanvas, _str_w, _styles
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -79,25 +79,25 @@ def state_text(text: str, body: ParagraphStyle, inner_w: float) -> tuple[list[Fl
     return ([parts[0]], parts[1:]) if len(parts) > 1 else ([], [p])
 
 
+#: the least width the strokes get beside the receiver's name; a name that leaves less stands on a line of its own
+_INK_MIN_W = 35 * mm
+
+
 def receiver_line(inner_w: float, sig: HandoverSignatureIn | None) -> _FormRows:
     """The receiver's Visum line – the look of the Rapport's own: «Ort, Datum» and the line to sign
     on. Signed on the screen (`sig`, already checked against the stored record): the name, the
-    strokes and «Am Bildschirm unterschrieben …». Else both rules stay empty, for a pen."""
-    signed = (
-        {"value": sig.name or None, "ink": sig.strokes, "foot": L["sigOnScreen"].format(at=sig.at, sum=sig.checksum)}
-        if sig
-        else {"value": None}
-    )
-    return _FormRows(
-        inner_w,
-        [
-            [
-                {"label": L["sigOrtDatum"], "w": 0.4, "value": (sig.placeDate or None) if sig else None},
-                {"label": L["handoverReceiver"], "w": 0.6, "sign": True, **signed},
-            ]
-        ],
-        pitch=11.5 * mm,
-    )
+    strokes and «Am Bildschirm unterschrieben …». Else both rules stay empty, for a pen. A name too
+    long to share the line with the strokes – a Verwaltung with its department – stands whole above it."""
+    place = {"label": L["sigOrtDatum"], "w": 0.4, "value": (sig.placeDate or None) if sig else None}
+    line = {"label": L["handoverReceiver"], "w": 0.6, "sign": True, "value": None}
+    if not sig:
+        return _FormRows(inner_w, [[place, line]], pitch=11.5 * mm)
+    line |= {"ink": sig.strokes, "foot": L["sigOnScreen"].format(at=sig.at, sum=sig.checksum)}
+    label_w = _str_w(f"{L['handoverReceiver']}:", "Helvetica", 9.5)
+    if inner_w * 0.6 - label_w - _str_w(sig.name, "Helvetica", 9) - 8 * mm >= _INK_MIN_W:
+        return _FormRows(inner_w, [[place, line | {"value": sig.name or None}]], pitch=11.5 * mm)
+    name = {"label": L["handoverReceiver"], "w": 1, "value": sig.name, "lines": _NAME_LINES}
+    return _FormRows(inner_w, [[name], [place, line | {"label": L["handoverSignature"]}]], pitch=11.5 * mm)
 
 
 def handover_story(

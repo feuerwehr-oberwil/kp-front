@@ -15,7 +15,7 @@ import pytest
 from PIL import Image
 
 from app.report import ReportPayload, compose_report_pdf
-from app.report.schema import ReportMetaIn
+from app.report.schema import HandoverSignatureIn, ReportMetaIn
 
 
 def test_no_blank_page_between_kroki_and_beilagen():
@@ -1397,6 +1397,43 @@ def test_a_long_receiver_prints_to_its_last_word():
     name = " ".join(["Verwaltung Musterdorf AG, Abteilung Wohnliegenschaften,"] * 12) + " Frau Schlusswort"
     doc = pdfium.PdfDocument(compose_report_pdf(_handover_payload(**{**_HANDOVER, "uebergabeAn": name}), {}))
     assert "Schlusswort" in "".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Frau Muster",
+        "Verwaltung Musterdorf AG, Abteilung Wohnliegenschaften, Frau Muster",
+        "Immobilien-Treuhand Musterdorf-Leimental AG, Bewirtschaftung Wohnliegenschaften, Sabine Hohenstein-Oberholzer",
+    ],
+)
+def test_the_receivers_strokes_print_beside_a_name_of_any_length(name):
+    """The name must not take the room of the strokes: the paper said «Am Bildschirm unterschrieben»
+    and showed no signature."""
+
+    def paper(signed: bool):
+        payload = _handover_payload(**{**_HANDOVER, "uebergabeAn": name})
+        sig = {
+            "name": name,
+            "placeDate": "Musterdorf, 24.12.2026",
+            "at": "24.12.2026 02:41",
+            "checksum": "4f2a 91c7 0be3",
+        }
+        if signed:
+            sig = HandoverSignatureIn.model_validate({**sig, "strokes": _STROKES})
+            payload = payload.model_copy(update={"handoverSignature": sig})
+        doc = pdfium.PdfDocument(compose_report_pdf(payload, {}))
+        return [doc[i] for i in range(len(doc))]
+
+    def drawn(pages) -> int:
+        """The paths taller than a rule and wider than a tick: here only a signature adds one."""
+        boxes = [o.get_bounds() for p in pages for o in p.get_objects() if o.type == pdfium_c.FPDF_PAGEOBJ_PATH]
+        return len([b for b in boxes if b[3] - b[1] > 8 and b[2] - b[0] > 20])
+
+    pages = paper(signed=True)
+    assert drawn(pages) == drawn(paper(signed=False)) + 1
+    text = " ".join(" ".join(p.get_textpage().get_text_range() for p in pages).split())
+    assert text.count(name) == 2 and "Am Bildschirm unterschrieben 24.12.2026 02:41" in text
 
 
 def test_a_rapport_without_a_handover_prints_no_block_and_one_with_a_receiver_only_asks_for_the_rest():
