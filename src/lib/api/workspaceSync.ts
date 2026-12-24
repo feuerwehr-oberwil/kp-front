@@ -1454,16 +1454,16 @@ export class WorkspaceSync {
    * device's own write: `ancestorOf` reads both at the next conflict, the cache carries the list
    * for a reload. One list per revision; «saved» ends it. A refused save stays in it: its id made
    * no revision, so the server never names it.
-   * The same state again is the same save: it takes the note that is there (`keptNotes`: how many
-   * stay).
+   * The same state again is the same save: it takes the note that is there, and that note moves to
+   * the end of the list (`keptNotes` drops by age, and this save may be the one that lands). Only
+   * the first note keeps its place: it is never dropped.
    */
   private noteSent(serverHad: Workspace, pushed: Workspace): NotedSave {
     const state = this.opts.slice ? landedSlice(serverHad, pushed, this.opts.slice) : pushed
     const sent = notesOf(this.entry)
-    const again = sent.find((note) => jsonEqual(note.state, state))
-    if (again) return again
-    const note = { id: newId('sv'), state }
-    this.entry = { ...this.entry, unanswered: { rev: this.entry.baseRev, sent: keptNotes([...sent, note]) } }
+    const note = sent.find((n) => jsonEqual(n.state, state)) ?? { id: newId('sv'), state }
+    if (note === sent[0] || note === sent[sent.length - 1]) return note // its place is right already
+    this.entry = { ...this.entry, unanswered: { rev: this.entry.baseRev, sent: keptNotes([...sent.filter((n) => n !== note), note]) } }
     this.writeCache()
     return note
   }
