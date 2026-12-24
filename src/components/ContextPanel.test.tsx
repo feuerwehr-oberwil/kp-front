@@ -158,9 +158,10 @@ describe('ContextPanel — basic wiring', () => {
     fireEvent.blur(field)
     expect(p.onTitle).toHaveBeenCalledExactlyOnceWith('Klasse 3a')
     expect(rowName(p.onTitle.mock.calls[0][0])).toBe('Klasse 3a')
-    // emptied: the symbol's own name stands again, and the row has no name
+    // emptied: the symbol's own name stands again, and the row has no name – also when the stored
+    // name has spaces around it (an older record), which the ✕ must not write back trimmed
     cleanup()
-    const named = setup({ entity: { ...entity, label: 'Klasse 3a' } })
+    const named = setup({ entity: { ...entity, label: ' Klasse 3a ' } })
     fireEvent.click(screen.getByLabelText(appConfig.copy.clear))
     expect(named.onTitle).toHaveBeenCalledExactlyOnceWith(own)
     expect(rowName(own)).toBe('')

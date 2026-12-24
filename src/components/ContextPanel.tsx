@@ -1101,11 +1101,12 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
               ) : (
                 <ClearableInput className="kv-val" value={labelDraft.value} placeholder={C.titlePlaceholder}
                   onChange={labelDraft.change}
-                  onCommit={() => {
+                  onCommit={(typed) => {
                     // the field shows what gets stored: spaces alone or the symbol's own name are
-                    // no Bezeichnung, and a name loses the spaces around it
-                    const shown = shownLabel(stripUnprintable(labelDraft.value).trim())
-                    if (shown !== labelDraft.value) labelDraft.change(shown)
+                    // no Bezeichnung, and a name loses the spaces around it. `typed` and not the
+                    // draft: the ✕ of a field without focus hands its '' in the same tick
+                    const shown = shownLabel(stripUnprintable(typed).trim())
+                    if (shown !== typed) labelDraft.change(shown)
                     labelDraft.commit()
                   }} />
               )}
