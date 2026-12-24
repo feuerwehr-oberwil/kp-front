@@ -13,11 +13,11 @@ export const stationHost = () => new URL(appOrigin()).host
 /** Asks; then ends the session, drops all this device holds of the station and asks for the next. */
 export async function changeStation() {
   const unsent = await unsentAccounts().catch(() => [])
-  const shared = has('Inbox') ? (await Inbox.list().catch(() => ({ items: [] }))).items : []
+  const shared = has('Inbox') ? await Inbox.list().then(({ items, others = 0 }) => items.length + others, () => 0) : 0
   const yes = await confirmDialog({
     title: C.changeTitle,
     message: fillTemplate(C.changeBody, { host: stationHost() }),
-    note: unsent.length || shared.length ? C.changeUnsent : undefined,
+    note: unsent.length || shared ? C.changeUnsent : undefined,
     confirmLabel: C.changeConfirm,
     cancelLabel: C.cancel,
     danger: true,

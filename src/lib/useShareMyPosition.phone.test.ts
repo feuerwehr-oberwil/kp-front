@@ -31,7 +31,7 @@ it('starts the phone on the tap, shows what it says, and ends it before the posi
   expect(result.current.state).toBe('on')
   act(() => { vi.advanceTimersByTime(100_000) }) // the station took nothing for that long
   expect(result.current.state).toBe('paused')
-  act(() => result.current.stop())
+  await act(async () => { result.current.stop() })
   expect(phone.stop.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(fetch).mock.invocationCallOrder[0])
   expect(fetch).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`${PATH}/p1`), expect.objectContaining({ method: 'DELETE' }))
   unmount()

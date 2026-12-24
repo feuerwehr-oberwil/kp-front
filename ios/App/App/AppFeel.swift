@@ -6,20 +6,61 @@ import WebKit
 
 class AppController: CAPBridgeViewController {
     override func capacitorDidLoad() {
-        for part in [NoHttp(), NoCookies(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox(), SharePosition(), Notices()] as [CAPPlugin] {
+        for part in [NoHttp(), NoCookies(), NoWebView(), AppFiles(), ShareSheet(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox(), SharePosition(), Notices(), AppLock()] as [CAPPlugin] {
             bridge?.registerPluginInstance(part)
         }
         KpProxy.shared.onLeave = {
             TruppWatch.clear()
             Notices.clear()
+            SharePosition.clear()
+            AppLock.clear()
             ShareBox.clear()
         }
+        // signed out, or somebody else signed in. The alarms of the Trupps are the page's: it says so when they end.
+        KpProxy.shared.onAccount = { account in
+            SharePosition.clear()
+            Notices.clear()
+            Capture.clear()
+            ShareBox.target = nil
+            ShareBox.account = account
+        }
+        ShareBox.account = KpProxy.shared.account
+        #if DEBUG
+        // as if two people had shared something (AppUITests · testShared)
+        if ProcessInfo.processInfo.environment["KP_SHARE"] != nil {
+            for (words, account) in [("Geteilt für dich", nil), ("Geteilt für jemand anderen", "somebody-else")] {
+                ShareBox.account = account
+                try? ShareBox.save([(Data("%PDF-1.4".utf8), "Probe.pdf")], note: words, ShareBox.Now())
+            }
+            ShareBox.account = KpProxy.shared.account
+        }
+        #endif
         // the start screen's ground, until the page paints its own
         let ground = UIColor(named: "Boot")
         view.backgroundColor = ground
         webView?.backgroundColor = ground
         webView?.scrollView.backgroundColor = ground
     }
+
+    #if DEBUG
+    /// A question of the simulator tests to the page (AppUITests · testProbe); its answer is a text on the screen.
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard let probe = ProcessInfo.processInfo.environment["KP_PROBE"], let webView else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            webView.callAsyncJavaScript(probe, arguments: [:], in: nil, in: .page) { answer in
+                let said = UILabel(frame: CGRect(x: 0, y: 60, width: 200, height: 20))
+                said.accessibilityIdentifier = "probe"
+                switch answer {
+                case .success(let value): said.text = value as? String
+                case .failure(let error): said.text = String(describing: error)
+                }
+                said.accessibilityLabel = said.text
+                self.view.addSubview(said)
+            }
+        }
+    }
+    #endif
 
     /// Capacitor's web view with the station's proxy in front of the files. A scheme can only get
     /// its handler once, so this is a new configuration with everything Capacitor set on its own.
@@ -58,8 +99,9 @@ extension KpProxy {
     }()
 }
 
-/// Capacitor always brings a plugin that asks any server and one for the system's cookies. The page
-/// has the proxy instead, so these two take their names and can do nothing.
+/// Capacitor always brings a plugin that asks any server, one for the system's cookies and one that
+/// opens another folder as the page. The page has the proxy and its own files instead, so these take
+/// their names and can do nothing.
 @objc(NoHttp)
 class NoHttp: CAPPlugin, CAPBridgedPlugin {
     let identifier = "CAPHttpPlugin"
@@ -73,17 +115,31 @@ class NoCookies: CAPPlugin, CAPBridgedPlugin {
     let pluginMethods: [CAPPluginMethod] = []
 }
 
+@objc(NoWebView)
+class NoWebView: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "CAPWebViewPlugin"
+    let jsName = "WebView"
+    let pluginMethods: [CAPPluginMethod] = []
+}
+
 /// The app's web view: no ‹ › bar above the keyboard.
 class KpWebView: WKWebView {
     override var inputAccessoryView: UIView? { nil }
 }
 
-/// The app's one short buzz, «Leicht» (web: lib/haptics). iOS has no vibration in the browser.
+/// The app's one short buzz, «Leicht», and the Atemschutz alarm's «Warnung» (web: lib/haptics). iOS has
+/// no vibration in the browser.
 @objc(Feel)
 class Feel: CAPPlugin, CAPBridgedPlugin {
     let identifier = "Feel"
     let jsName = "Feel"
-    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "buzz", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = ["buzz", "warn"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+    @objc func warn(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            call.resolve()
+        }
+    }
     @objc func buzz(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()

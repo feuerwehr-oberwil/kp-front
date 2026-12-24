@@ -21,5 +21,6 @@ export default {
   // FirebaseMessaging.getInstance() throws on an unconfigured APK. Keep keyless builds usable.
   android: { loggingBehavior: 'none', minWebViewVersion: 98, includePlugins: existsSync('android/app/google-services.json') ? [...plugins, '@capacitor/push-notifications'] : plugins },
   plugins: { PushNotifications: { presentationOptions: ['alert', 'sound'] } },
-  ios: { loggingBehavior: 'none' },
+  // the page's «Filesystem» and «Share» are the app's own there (ios/App/App/AppFiles.swift)
+  ios: { loggingBehavior: 'none', includePlugins: ['@capacitor/app'] },
 } satisfies CapacitorConfig

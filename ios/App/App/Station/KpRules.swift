@@ -38,8 +38,14 @@ enum KpRules {
         let parts = read.dropFirst().split(separator: "/", omittingEmptySubsequences: false)
         return !read.contains("\\") && !parts.dropLast().contains("") && !parts.contains(".") && !parts.contains("..")
     }
-    /// The answers that say who is signed in.
-    static func saysWho(_ path: String) -> Bool { ["/api/auth/login", "/api/auth/me", "/api/auth/refresh"].contains(path) }
+    /// The path as the station matches it: decoded, without its query.
+    static func plain(_ path: String) -> String { path.split(separator: "?", maxSplits: 1).first?.removingPercentEncoding ?? "" }
+    static let signOut = "/api/auth/logout"
+    static func signsIn(_ path: String) -> Bool { plain(path) == "/api/auth/login" }
+    /// What begins, renews or ends a session.
+    static func signs(_ method: String, _ path: String) -> Bool { method == "POST" && ["/api/auth/login", "/api/auth/refresh", signOut].contains(plain(path)) }
+    /// The other answer that says who is signed in.
+    static func saysWho(_ method: String, _ path: String) -> Bool { method == "GET" && plain(path) == "/api/auth/me" }
 
     /// Everything of the station that goes when the session is refused or signed out.
     static let onSignOut = ["incident-media", "tafel-pages", "reference-data", "station-geodata", "reference-plans",

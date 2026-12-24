@@ -25,3 +25,13 @@ it('a share closed with ✕ stays what «Neuer Eintrag» starts with, and leaves
   expect(result.current.draft).toBeNull()
   expect(box.removed).toEqual(['s1'])
 })
+
+it('a share whose row is already written leaves the box and is not offered again', async () => {
+  box.removed.length = 0
+  const openComposer = vi.fn()
+  renderHook(() => useSharedIn({
+    incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal: vi.fn(), hasRow: (id) => id === 'es1-j', openComposer,
+  }))
+  await waitFor(() => expect(box.removed).toEqual(['s1']))
+  expect(openComposer).not.toHaveBeenCalled()
+})

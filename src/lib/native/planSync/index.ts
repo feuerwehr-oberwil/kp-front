@@ -24,7 +24,15 @@ interface Status extends SyncCheck {
 }
 /** One plan of the last valid manifest: the revision and the place a copy must have to count. */
 interface Required { id: string; version: number; path: string }
-interface Journal { installed: Installed[]; required?: Required[]; stamp: string; pendingStamp?: string; status: Status }
+interface Journal {
+  installed: Installed[]
+  required?: Required[]
+  stamp: string
+  pendingStamp?: string
+  /** plans being put in the folder: there without a row in `installed` when the app ends between the two */
+  installing?: Plan[]
+  status: Status
+}
 const initial: Status = { phase: 'pending', reason: 'manifest', held: 0, count: 0, total: 0, bytes: 0, last: 0 }
 let status = initial
 const listeners = new Set<() => void>()
@@ -70,6 +78,11 @@ async function matches(plan: Plan, digest?: string | null) {
   const { bytes } = await folder.size({ path: plan.path })
   if (bytes !== plan.size_bytes) return false
   return !digest || (await folder.digest({ path: plan.path })).hex === digest.toLowerCase()
+}
+
+/** The rows with this plan as the one at its place. */
+function withRow(rows: Installed[], { dataset_id, path, version, size_bytes, updated_at }: Plan, digest?: string): Installed[] {
+  return [...rows.filter(row => pathKey(row.path) !== pathKey(path)), { dataset_id, path, version, size_bytes, updated_at, digest }]
 }
 
 /** Resolve only this folder's installed revision. A moved file can have two journal rows. */
@@ -129,10 +142,14 @@ export async function forgetPlans() {
   const key = 'native-plan-copy:' + id
   const read = await idbRead<Journal>(key)
   if (!read.ok || !read.value) return
-  const { installed, stamp, pendingStamp } = read.value
+  const { installed, installing, stamp, pendingStamp } = read.value
   for (const { path } of installed) {
     await folder.remove({ path })
     await folder.remove({ path: backupPath(path) })
+  }
+  // the files of an interrupted run, unless one is somebody else's under the same name
+  for (const plan of installing ?? []) {
+    if (await matches(plan, plan.sha256).catch(() => false)) await folder.remove({ path: plan.path })
   }
   for (const path of [stamp, pendingStamp]) if (path) await folder.remove({ path })
   await idbSet(key, { installed: [], stamp: '', status: initial })
@@ -178,6 +195,13 @@ async function run() {
     publish({ ...journal.status, checked: journal.status.checked, changed: journal.status.changed, removed: journal.status.removed, loadedBytes: journal.status.loadedBytes, incomplete: journal.status.incomplete, work: undefined, held: sameFolder ? status.held : 0, installedBytes: journal.status.installedBytes, totalBytes: journal.status.totalBytes, folderName, phase: 'running', skippedDeletes: false })
     const inventory = await folder.inventory()
     const present = new Set(inventory.paths.map(pathKey))
+    // what an interrupted run put there is a file of this module like any other: this run checks,
+    // replaces or deletes it. Without a checksum it could still be the file from before: that one waits.
+    for (const plan of journal.installing?.filter(p => p.sha256) ?? []) {
+      if (!present.has(pathKey(plan.path)) || !await matches(plan, plan.sha256).catch(() => false)) continue
+      journal.installed = withRow(journal.installed, plan, plan.sha256?.toLowerCase())
+    }
+    journal.installing = journal.installing?.filter(p => !p.sha256)
     // A journal from before `required` counts nothing until one online run has checked it.
     // what the folder holds now, before the restores below take their time
     const held = covered(journal, present).size
@@ -254,6 +278,7 @@ async function run() {
       if (previous && previous.dataset_id !== plan.dataset_id && activeIds.has(previous.dataset_id) &&
         !verified.has(previous.dataset_id)) { failed = true; continue }
       const alt = backupPath(plan.path)
+      const others = journal.installing?.filter(p => pathKey(p.path) !== pathKey(plan.path)) ?? []
       let digest: string | undefined
       try {
         const unowned = !previous && present.has(pathKey(plan.path))
@@ -264,6 +289,8 @@ async function run() {
         } else {
           const preserve = !previous || indexedPaths.has(pathKey(alt))
           publish({ work: { ...work } })
+          journal.installing = [...others, plan]
+          await save()
           digest = await download(plan, preserve, bytes => { loadedBytes += bytes })
           changed++
           work.done += plan.size_bytes
@@ -278,15 +305,14 @@ async function run() {
         if (heldIds.size !== before) publish({ held: heldIds.size })
         continue
       }
-      const installed = journal.installed.filter(old => pathKey(old.path) !== pathKey(plan.path))
-      installed.push({ dataset_id: plan.dataset_id, path: plan.path, version: plan.version, size_bytes: plan.size_bytes, updated_at: plan.updated_at, digest })
+      const installed = withRow(journal.installed, plan, digest)
       const key = pathKey(plan.path)
       installedBytes += plan.size_bytes - (installedSizes.get(key) ?? 0)
       installedSizes.set(key, plan.size_bytes)
       heldIds.add(plan.dataset_id)
       const next = { ...status, work: status.work && { ...work }, installedBytes, held: heldIds.size, count: status.count + 1, bytes: status.bytes + plan.size_bytes }
-      await save(next, { ...journal, installed })
-      journal.installed = installed
+      await save(next, { ...journal, installed, installing: others })
+      Object.assign(journal, { installed, installing: others })
       publish(next)
       verified.set(plan.dataset_id, plan.path)
     }

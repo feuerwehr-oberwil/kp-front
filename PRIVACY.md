@@ -101,8 +101,8 @@ nowhere else. Beyond that, the rules are deliberately narrow.
 | | |
 |---|---|
 | Who decides | The person holding the phone. Nobody can switch it on for somebody else. |
-| How | Asked once per device — agree, pick your own name from the roster, and it resumes automatically at later Einsätze until you switch it off. Declining is remembered too. |
-| When | Only while an Einsatz is open, and only while the app is actually in the foreground. A locked phone reports nothing; the last position simply ages, and the command post sees how old it is. |
+| How | Switched on by hand at every Einsatz: agree, pick your own name from the roster. It never starts by itself. |
+| When | Only while an Einsatz is open. In a browser and in the Android app only while the app is in the foreground: a locked phone reports nothing; the last position simply ages, and the command post sees how old it is. The iPhone app goes on while the phone is locked, until you stop it, the Einsatz ends or you sign out, at most 12 hours. iOS shows its location sign all that time. |
 | Who sees it | Signed-in editor and viewer accounts — the command post. Someone who merely tapped the Einsatz-Link on their own phone can *send* their position and can read **nobody else's**. This is enforced server-side, not in the UI. |
 | What is stored | One row per person per Einsatz: name, coordinates, accuracy, time. It is overwritten on every update, so no track of anyone's movements is ever built. |
 | How long | Until the Einsatz is closed, which deletes it. A position that goes untouched is swept anyway (`POSITION_TTL_HOURS`, default 6). Stopping deletes it at once. |
@@ -121,9 +121,10 @@ no advertising and no tracking. What the phone adds stays between the phone and 
 | | |
 |---|---|
 | Camera | Photos you take for an Einsatz, and the QR code of your station. A photo goes to your own server when you add it to an Einsatz. |
-| Location | The place of such a photo, your position on the map, and [«Standort teilen»](#sharing-your-own-location-during-an-einsatz). Only while the app is open, never in the background. |
+| Location | The place of such a photo, your position on the map, and [«Standort teilen»](#sharing-your-own-location-during-an-einsatz). Only while the app is open – except «Standort teilen» on the iPhone, which goes on while the phone is locked until you stop it. |
 | Microphone | Voice notes, which go to your own server. Dictation runs on the phone: no sound leaves it, only the text you save. |
-| Notifications | The alarm and the running clock of the Atemschutz-Überwachung. The phone makes them itself. They show the Trupp's name and the Einsatz on the lock screen. |
+| Notifications | The alarm and the running clock of the Atemschutz-Überwachung, and open Wiedervorlagen when their time comes. The phone makes them itself. They show the Trupp's name, the Einsatz and the text of a Wiedervorlage on the lock screen. |
+| Face ID or Touch ID | iPhone, only if you switch it on in the app's settings: it uncovers the app. iOS checks it and tells the app yes or no; the app never sees your face or finger. |
 | Files you share into the app | They wait in the app's own folder until you choose an Einsatz or discard them. |
 | Document scanner | iPhone: a part of iOS, on the phone. Android: a part of the Google Play services. The pictures stay on the phone. Google receives device and app details, an installation number and usage and error data of the scanner ([ML Kit](https://developers.google.com/ml-kit/android-data-disclosure)). |
 | On the phone | The app keeps a copy of the Einsatz data so that it works without a network. «Station wechseln» in the app deletes it, together with the plan PDFs that the app copied into the phone's files and with files you shared but did not file. Uninstalling the app does the same, except for the plan PDFs in a folder of an Android phone: they stay until you delete them. The copy is not part of the iPhone's backup. |

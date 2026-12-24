@@ -25,10 +25,11 @@ struct KpSession: Codable {
         return sent.isEmpty ? nil : sent.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.value)" }.joined(separator: "; ")
     }
 
-    /// Takes the cookies of an answer, if it brings any; one that has run out goes.
-    mutating func take(_ answer: HTTPURLResponse) -> Bool {
+    /// Takes the cookies of an answer, if it brings any; one that has run out goes. `session: false` leaves
+    /// those of the account out: they only come with the answer that names it (KpProxy · adopt).
+    mutating func take(_ answer: HTTPURLResponse, session: Bool = true) -> Bool {
         guard let url = answer.url, let line = answer.allHeaderFields.first(where: { String(describing: $0.key).lowercased() == "set-cookie" })?.value as? String else { return false }
-        for cookie in HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": line], for: url) {
+        for cookie in HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": line], for: url) where session || !["access_token", "refresh_token"].contains(cookie.name) {
             if ["", "\"\""].contains(cookie.value) || cookie.expiresDate.map({ $0 <= Date() }) ?? false { crumbs[cookie.name] = nil }
             else { crumbs[cookie.name] = Crumb(value: cookie.value, path: cookie.path, until: cookie.expiresDate?.timeIntervalSince1970) }
         }

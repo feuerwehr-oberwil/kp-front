@@ -8,6 +8,7 @@ import { getDeploymentConfig, isDemoMode } from '../../lib/deploymentConfig'
 import { demoInTranslation } from '../../lib/demoLocale'
 import { DemoLanguagePicker } from '../DemoLanguage'
 import { loadRoster } from '../../lib/usePersonnel'
+import { AppLockRow } from './AppLockRow'
 import { Modal } from './_shared'
 import { OnOff, Segmented } from '../Segmented'
 import { Slider } from '../Slider'
@@ -224,6 +225,7 @@ export function SettingsSheet({
               <span className="set-row-l">{cp.keepScreenOn}<small>{cp.keepScreenOnSub}</small></span>
               <OnOff ariaLabel={cp.keepScreenOn} value={keepScreenOn} onChange={onKeepScreenOn} />
             </div>
+            <AppLockRow />
             {onPhotoPosition && (
               <div className="set-row">
                 <span className="set-row-l">{appConfig.copy.photoGeo.settingsLabel}<small>{appConfig.copy.photoGeo.settingsHint}</small></span>

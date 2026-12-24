@@ -26,6 +26,8 @@
 	<string>Mit der Kamera machst du Fotos für den Verlauf, scannst Dokumente und liest QR-Codes.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Mit dem Mikrofon nimmst du Sprachnotizen auf und diktierst Einträge für den Verlauf.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>KP Front öffnet sich mit Face ID, wenn du das in den Einstellungen der App einschaltest.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Dein Standort erscheint auf der Karte, und ein Foto bekommt Ort und Richtung der Aufnahme. Mit «Standort teilen» sieht die Einsatzleitung, wo du bist – auch mit gesperrtem iPhone, bis du es beendest.</string>
 	<key>NSAlarmKitUsageDescription</key>

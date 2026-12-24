@@ -137,13 +137,10 @@ function ensureDeviceId(pref: SharePositionPref | undefined): string {
 const reportPath = (incidentId: string) => `/api/incidents/${incidentId}/positions`
 
 let ending: ReturnType<typeof setTimeout> | undefined
-/** The phone stops reporting – `later`: a workspace that mounts again at once keeps it going. */
-const stopPhone = (later = false) => {
-  if (!has('SharePosition')) return
+/** The phone stops reporting: nothing leaves it any more once this has settled. */
+const stopPhone = async () => {
   clearTimeout(ending)
-  const end = () => void SharePosition.stop().catch(() => undefined)
-  if (later) ending = setTimeout(end, 1500)
-  else end()
+  if (has('SharePosition')) await SharePosition.stop().catch(() => undefined)
 }
 
 /**
@@ -216,7 +213,7 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
   /** Delete the row this device put on the map. Best-effort and fire-and-forget: the sweep and
    *  the Einsatz-Abschluss are the guarantees, this is the one that makes the dot go NOW. */
   const clearRow = useCallback(() => {
-    stopPhone() // first, so no report follows the DELETE
+    const stopped = stopPhone()
     const current = loadPrefs().sharePosition
     // nothing was ever reported on the demo, so there is nothing to delete
     if (isDemoMode()) return
@@ -224,7 +221,8 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
     const url = `${reportPath(incidentId)}/${current.personId}?device=${encodeURIComponent(current.deviceId)}`
     // Bare `fetch` because this one is fire-and-forget — no ApiError, no refresh-and-retry, no
     // toast. It still has to say which session it is asking with (api · rawFetch).
-    void fetch(url, { method: 'DELETE', headers: linkSessionHeaders() }).catch(() => {})
+    // After the phone's own reporting, so no report follows the DELETE.
+    void stopped.then(() => fetch(url, { method: 'DELETE', headers: linkSessionHeaders() })).catch(() => {})
   }, [incidentId])
 
   const stop = useCallback(() => {
@@ -276,12 +274,12 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
     if (!incidentId || !has('SharePosition')) return
     void SharePosition.current().then(({ path }) => {
       if (path === reportPath(incidentId)) setSharingFor(incidentId)
-      else if (path) stopPhone()
+      else if (path) void stopPhone()
     }, () => undefined)
   }, [incidentId])
 
   useEffect(() => {
-    if (!active || !has('SharePosition')) return
+    if (!active || !incidentId || !pref || !has('SharePosition')) return
     let alive = true
     clearTimeout(ending)
     const listener = SharePosition.addListener('position', ({ state, at }) => {
@@ -291,14 +289,16 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
       if (state !== 'imprecise') setWatch(state)
     })
     void SharePosition.start({
-      path: reportPath(incidentId!),
-      person: { person_id: pref!.personId, display_name: pref!.displayName ?? '', device_id: pref!.deviceId },
+      path: reportPath(incidentId),
+      person: { person_id: pref.personId, display_name: pref.displayName ?? '', device_id: pref.deviceId },
       headers: linkSessionHeaders(),
       sendMs: cfg.sendMs, minMoveM: cfg.minMoveM, maxAccuracyM: cfg.maxAccuracyM,
     }).catch(() => { if (alive) setWatch('failing') })
     return () => {
       alive = false
-      stopPhone(true)
+      // a moment later: a workspace that mounts again at once keeps it going
+      clearTimeout(ending)
+      ending = setTimeout(() => void stopPhone(), 1500)
       void listener.then((l) => l.remove())
     }
   }, [active, incidentId, pref, lastSent])
@@ -313,14 +313,14 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
   }, [active])
 
   useEffect(() => {
-    if (!active || has('SharePosition') || !hasGeolocation()) return
+    if (!active || !incidentId || !pref || has('SharePosition') || !hasGeolocation()) return
     let alive = true
 
     const send = async (coord: LngLat, accuracyM: number | null, at: number) => {
       const body = {
-        person_id: pref!.personId,
-        display_name: pref!.displayName ?? '',
-        device_id: pref!.deviceId,
+        person_id: pref.personId,
+        display_name: pref.displayName ?? '',
+        device_id: pref.deviceId,
         lat: coord[1],
         lng: coord[0],
         accuracy_m: accuracyM,
@@ -328,7 +328,7 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
       }
       // Bare `fetch` because a 409 is an ANSWER here, not an error to be thrown (see below) —
       // so the session-mode header rides by hand, as it must on every /api call (api · rawFetch).
-      const res = await fetch(reportPath(incidentId!), {
+      const res = await fetch(reportPath(incidentId), {
         method: 'POST',
         headers: { ...linkSessionHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
