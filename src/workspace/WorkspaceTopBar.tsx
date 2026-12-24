@@ -156,11 +156,15 @@ function SavedSwitcher({ save, ...props }: Omit<ComponentProps<typeof IncidentSw
   // the detail words follow a late catalogue
   useLateText()
   const s = useSaveStatus(save)
+  const online = useOnline()
+  // an Einsatz opened offline that is not on the server yet: why, in the card
+  const localStatus = useSyncExternalStore(subscribeCreates, () => props.active && createStatus(props.active.id))
   const reviewPending = useSyncExternalStore(subscribeCreates, () => heldCreates().some(h => h.incident.id === props.active?.id))
   const syncDetail = s.deliveryFailed && s.badge !== 'storage' ? appConfig.copy.journal.delivery.short
-    : s.closedRefusedUnexported && s.base === 'synced' ? appConfig.copy.journal.delivery.closedShort : undefined
+    : s.closedRefusedUnexported && s.base === 'synced' ? appConfig.copy.journal.delivery.closedShort
+      : (online && localStatus) || undefined
   const cp = appConfig.copy.incidentSwitcher
-  const warning = headWarning(s, useOnline())
+  const warning = headWarning(s, online)
   const spoken = { offline: cp.offlineShort, error: syncDetail ?? cp.errorShort, storage: cp.storageShort }
   return <>
     <IncidentSwitcher {...props} reviewPending={reviewPending} syncStatus={s.badge} syncDetail={syncDetail} lastSyncedAt={s.lastSyncedAt} lageFrom={s.lageFrom} />
@@ -272,9 +276,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
   const sheetOpen = settingsOpen || helpOpen || installGuideOpen || offlineReadyOpen || !!shareLink
   // The two slots are elements, so TopBar's `memo` sees the same ones only while their inputs
   // are the same: built here once per change, not once per render.
-  const localStatus = useSyncExternalStore(subscribeCreates, () => createStatus(incidentMeta.id))
   const titleSlot = useMemo(() => (
-    <>
     <SavedSwitcher
       save={saveStatus}
       active={incidentMeta}
@@ -313,9 +315,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
       sheetOpen={sheetOpen}
       viewOnly={viewOnly}
     />
-    {localStatus && <span role="status" className="stat">{localStatus}</span>}
-    </>
-  ), [localStatus, incidentMeta, incidents, isEditor, saveStatus, endedAt, switcherUser, bar, onSwitchIncident,
+  ), [incidentMeta, incidents, isEditor, saveStatus, endedAt, switcherUser, bar, onSwitchIncident,
     linkScoped, onOpenHistory, onOpenInventory, onOpenKarte, canEditMeta, onEditMeta, onOpenDivera, menuAlarms, menuFolded, archiveOpenCount,
     syncNow, onBackFromArchive, onReactivateActive, navKey, sheetOpen, viewOnly])
   // On EVERY surface, unlike the GPS caveat: this says what the device in your hand
