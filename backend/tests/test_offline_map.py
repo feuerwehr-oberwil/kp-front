@@ -88,6 +88,9 @@ async def test_station_slice_and_download(client, viewer, db_session, web, monke
     await db_session.commit()
     await offline_map.refresh(db_session)
     assert await db_session.get(ReferenceDataset, offline_map.BASE) is None  # half the area is not the area
+    borders[2769] = [[[]]]
+    await offline_map.refresh(db_session)
+    assert await db_session.get(ReferenceDataset, offline_map.BASE) is None  # …nor with an empty border
     borders[2769] = borders[2768]
 
     await offline_map.refresh(db_session)
@@ -99,6 +102,7 @@ async def test_station_slice_and_download(client, viewer, db_session, web, monke
     assert login.status_code == 200
     for dataset_id, repeat in ((offline_map.BASE, 9000), (offline_map.PHOTO, 1)):
         response = await client.get(f"/api/reference/{dataset_id}")
+        assert "content-encoding" not in response.headers
         found = _unpack(response.content)
         assert (17 if repeat == 1 else 14) in {z for z, _, _ in found}
         assert all(data == f"{z}/{x}/{y}".encode() * repeat for (z, x, y), data in found.items())
@@ -137,6 +141,16 @@ def test_the_file_does_not_pile_up_in_memory(web, monkeypatch):
         assert b"".join(parts) == web[0][offline_map.URLS[offline_map.BASE]][: 5 * offline_map.BLOCK]
         with pytest.raises(ValueError, match="part of"):
             remote.read(0, offline_map.MAX_PART + 1)
+        with pytest.raises(ValueError, match="part of"):
+            remote.read(remote.size - 10, 11)
+
+
+def test_a_packed_part_never_unpacks_without_a_limit():
+    packed = gzip.compress(bytes(5000))
+    assert offline_map.gunzip(packed, 5000) == bytes(5000)
+    for part, limit in ((packed, 4999), (packed[:-9], 5000)):
+        with pytest.raises(ValueError, match="gzip part"):
+            offline_map.gunzip(part, limit)
 
 
 def test_a_wide_area_gets_whole_coarser_levels():

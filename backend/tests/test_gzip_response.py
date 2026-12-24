@@ -32,7 +32,7 @@ def _app() -> Starlette:
             Route("/svg", serve("image/svg+xml")),
             Route("/tile", serve("image/webp")),
             Route("/pdf", serve("application/pdf")),
-            Route("/map", serve("application/octet-stream")),
+            Route("/map", serve("application/vnd.kp-front.map-slice")),
         ]
     )
     app.add_middleware(SelectiveGZipMiddleware, minimum_size=1024)

@@ -11,7 +11,6 @@ older web views have no way to undo it). The app unpacks it into its own tile st
 """
 
 import asyncio
-import gzip
 import json
 import logging
 import math
@@ -45,8 +44,11 @@ MAX_BYTES = 100_000_000
 MAX_AGE_DAYS = 30
 MARGIN_M = 350
 BLOCK = 1 << 16
-#: The import runs beside the live API: at most 32 MB of the file stay in memory, 8 MB come in one part.
-MAX_BLOCKS, MAX_PART = 512, 1 << 23
+#: The import runs beside the live API: at most 32 MB of the file stay in memory, 8 MB come in one part
+#: (or out of one tile's gzip), and a directory of the photo has at most 1 MB.
+MAX_BLOCKS, MAX_PART, MAX_DIRECTORY = 512, 1 << 23, 1 << 20
+#: Its own type: app/gzip_response.py sends it as it is.
+CONTENT_TYPE = "application/vnd.kp-front.map-slice"
 type Tile = tuple[int, int, int]
 
 logger = logging.getLogger(__name__)
@@ -71,8 +73,8 @@ class RemoteFile:
             return part.read()
 
     def read(self, offset: int, length: int) -> bytes:
-        if length > MAX_PART:
-            raise ValueError(f"Map file asks for a part of {length} bytes")
+        if length > MAX_PART or offset + length > self.size:
+            raise ValueError(f"Map file asks for a part of {length} bytes at {offset}")
         first, last = offset // BLOCK, (offset + length - 1) // BLOCK
         missing = [i for i in range(first, last + 1) if i not in self.blocks]
         if missing:
@@ -154,6 +156,15 @@ def tiles(box: addresses.Box, zooms: range, limit: int = MAX_TILES) -> list[Tile
     return found
 
 
+def gunzip(data: bytes, limit: int) -> bytes:
+    """Unpack, but never more than `limit` bytes."""
+    unpack = zlib.decompressobj(wbits=31)
+    out = unpack.decompress(data, limit)
+    if not unpack.eof:
+        raise ValueError("Map file has a cut or oversized gzip part")
+    return out
+
+
 def read_mbtiles(file: RemoteFile, wanted: list[Tile]) -> Iterator[tuple[Tile, bytes]]:
     vfs = _RemoteDatabase(file)
     with closing(apsw.Connection("map", flags=apsw.SQLITE_OPEN_READONLY, vfs=vfs.vfs)) as db:
@@ -163,7 +174,7 @@ def read_mbtiles(file: RemoteFile, wanted: list[Tile]) -> Iterator[tuple[Tile, b
                 " (SELECT tile_id FROM map WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?)",
                 (z, x, (1 << z) - 1 - y),  # MBTiles count the rows from the south
             ):
-                yield (z, x, y), gzip.decompress(data)
+                yield (z, x, y), gunzip(data, MAX_PART)
 
 
 def read_pmtiles(file: RemoteFile, wanted: list[Tile]) -> Iterator[tuple[Tile, bytes]]:
@@ -171,7 +182,9 @@ def read_pmtiles(file: RemoteFile, wanted: list[Tile]) -> Iterator[tuple[Tile, b
 
     @lru_cache(maxsize=8)  # a station's tiles lie in one or two directories per zoom level
     def directory(offset: int, length: int):
-        return deserialize_directory(file.read(offset, length))
+        packed = file.read(offset, length)
+        gunzip(packed, MAX_DIRECTORY)  # the library unpacks without a limit
+        return deserialize_directory(packed)
 
     for z, x, y in wanted:
         tile_id = zxy_to_tileid(z, x, y)
@@ -209,9 +222,10 @@ async def station_box(municipalities: set[str], extent: addresses.Box | None) ->
         return extent
     async with httpx.AsyncClient(timeout=30) as client:
         borders = [await underground.municipality_boundary(client, int(number)) for number in sorted(municipalities)]
-    if not all(borders):
+    points = [[point for rings in polygons for ring in rings for point in ring] for polygons in borders]
+    if not all(points):
         raise ValueError("A municipality of the station area has no border")  # never a part of the area as the whole
-    return bbox_of([point for polygons in borders for rings in polygons for ring in rings for point in ring], MARGIN_M)
+    return bbox_of([point for border in points for point in border], MARGIN_M)
 
 
 async def refresh(db: AsyncSession, *, force: bool = False) -> None:
@@ -237,7 +251,7 @@ async def refresh(db: AsyncSession, *, force: bool = False) -> None:
         except (httpx.HTTPError, OSError, EOFError, ValueError, KeyError, zlib.error, apsw.Error):
             logger.warning("Offline map %s unavailable", dataset_id, exc_info=True)
             continue
-        await addresses.publish(db, dataset_id, row, body, count, now, note, content_type="application/octet-stream")
+        await addresses.publish(db, dataset_id, row, body, count, now, note, content_type=CONTENT_TYPE)
 
 
 async def run(*, force: bool = False) -> None:
