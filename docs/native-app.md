@@ -39,6 +39,7 @@ web view's part goes at the restart that follows (`StationWipe`), and no station
 | Alarm in the Atemschutz-Überwachung | `TruppWatch.kt`: this phone rings at überfällig with the alarm volume, also locked, silent and offline, with «Öffnen» and «Ton aus». The alarms survive a restart of the phone. |
 | Running clock | an ongoing notification with the most urgent Trupp |
 | Photo with place | the phone's camera app; no direction, because Android's camera app does not pass one on |
+| Entries that are not sent | `Unsent.kt`: when the app is left with entries that are still only on this phone, a notification says how many, and once more when the network is back |
 | Dictation | on the phone only, Android 12 and later with Google's German speech pack; without it the button is absent |
 | Scan papers to PDF | the scanner of the Google Play services; its first use needs a network; without Play services the button is absent |
 | «Teilen» into the app | `Inbox.kt` copies the files, the app asks which Einsatz they belong to |
@@ -117,6 +118,7 @@ hard questions about the session: two sign-ins at once, late answers. The `AppUI
 | --- | --- | --- |
 | Overdue alarm that rings locked and silent (iOS 26.1), clock on the lock screen and in the Dynamic Island | the clock starts by itself on every device that has the Einsatz open while a Trupp is inside. The alarm is a choice per device and Einsatz (`useTruppWatch`): a row asks for it until it is answered (`TruppWatchMeldung`), and the bell on the Trupps board changes it later. The clock runs without the alarm's permission too. | tone in the open app |
 | Wiedervorlage as a notification, also with the app closed | the phone gets the list of all open ones (`lib/native/notices`) | tone in the open app |
+| Entries that are not sent, as a silent notification a minute after the app is left | the page says the number while it still runs (`lib/native/useUnsentNotice`); a tap opens the Einsatz | the sync sign in the open app |
 | The app opens with Face ID, Touch ID or the phone's code | a switch in «Einstellungen», off at first (`AppLockRow`); it covers the app after a minute in the background and is no sign-in | – |
 | Photo with place and direction | «Foto» in a new entry | the browser's camera, no direction |
 | Paper as PDF | «Anhang» → «Dokument scannen» | photo |
