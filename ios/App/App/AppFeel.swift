@@ -21,6 +21,7 @@ class AppController: CAPBridgeViewController {
             SharePosition.clear()
             Notices.clear()
             Capture.clear()
+            AppFiles.clear()
             ShareBox.target = nil
             ShareBox.account = account
         }

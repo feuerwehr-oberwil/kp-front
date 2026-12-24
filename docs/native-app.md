@@ -87,7 +87,8 @@ An answer of the station is data, never a page: it comes with `Content-Security-
 `nosniff`, and HTML or script as plain text. Capacitor's own `CapacitorHttp`, `CapacitorCookies`
 and `WebView` are switched off (`AppFeel.swift`), so the page has no second way out and no other
 folder can become the page. Capacitor's `Filesystem` and `Share` are replaced by `AppFiles.swift`: the
-page writes only downloads and plans, and only a download reaches the share sheet. `KpSchemeHandler`
+page writes only downloads and plans, and only a download reaches the share sheet. Downloads and
+photos go at the next start and with the account. `KpSchemeHandler`
 gives the page by path only what was photographed, or shared for the account signed in.
 
 «Station wechseln» (login screen, app menu) signs out, stops every call and deletes the session, the
