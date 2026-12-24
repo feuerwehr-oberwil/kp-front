@@ -10,6 +10,8 @@ import { downloadDirectReportPdf, signedPartOf } from '../lib/reportPdfDirect'
 import { sha256Hex, type ReportSignature } from '../lib/reportSignature'
 import { fetchPrintStatus } from '../lib/printRelay'
 import { getIncidentMeta } from '../lib/incidents'
+import { setDeviceName } from '../lib/deviceName'
+import { savePrefs } from '../lib/prefs'
 import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
 import type { Person, Trupp } from '../types'
 
@@ -446,6 +448,28 @@ describe('ReportPreflight · a signature after an edit', () => {
     await act(async () => { fireEvent.click(within(ask).getByRole('button', { name: P.pdfFull })) })
     const calls = vi.mocked(downloadDirectReportPdf).mock.calls
     expect(calls[calls.length - 1][0].signatures).toEqual([])
+  })
+})
+
+// The line under «Kroki» names who prints (owner pick, 24.12.2026): the paper of a press carries
+// the login's Anzeigename and this device's name, as they are at the press.
+describe('ReportPreflight · who prints', () => {
+  afterEach(() => savePrefs({}))
+
+  it('hands the login and the name of this device to the paper', async () => {
+    render(<>
+      <Overlays />
+      <ReportPreflight
+        incident={{ ...incident, id: 'who-prints' }} reportMeta={{}} events={[]} loginName="Führungsunterstützung"
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}}
+      />
+    </>)
+    await act(async () => {})
+    setDeviceName('Tablet 2') // named after the Rapport opened: the press reads it
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    await act(async () => { fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: P.pdfFull })) })
+    const calls = vi.mocked(downloadDirectReportPdf).mock.calls
+    expect(calls[calls.length - 1][0].printedBy).toEqual({ login: 'Führungsunterstützung', device: 'Tablet 2' })
   })
 })
 

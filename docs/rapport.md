@@ -360,6 +360,13 @@ Einsatzjournal and the Pendenzen (`lib/readingLog · readingsForReport` → `Rep
     kind of figure page joins that list; it does not get a layout block of its own. Orientation is
     per kind ON PURPOSE: the Kroki is a free crop (the operator's choice), a plan sheet has the
     shape its author gave it (the bitmap decides).
+  - **The Kroki's line names who prints** (24.12.2026): «Einsatz · Stand … · erstellt von
+    Führungsunterstützung, Tablet 2» – the Anzeigename of the login, then «Name dieses Geräts»; a
+    device with no name leaves the login alone (`reportPdfDirect · printedBy`, copy
+    `report.krokiStateBy`). The Kroki page only: the login that prints did not make a plan, and the
+    Tafel has its own stamp. Nothing is stored with the Einsatz, so a reprint names the login and
+    the device that print then – also under a «Kroki-Stand» in the past. The tablet writes the
+    line and the server prints it as it comes; a line that wraps takes its second line off the picture.
   - **A sheet the renderer throws on keeps its place** (23.10.2026): heading plus «Seite «…»
     konnte nicht gedruckt werden.», logged at ERROR. It used to be skipped with a warning – and
     from 22.07. to 23.10.2026 that silently dropped every Tafel-Skizze with a Linie or Fläche,
