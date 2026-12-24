@@ -216,7 +216,7 @@ questions, and what the record keeps (`components/AtemschutzView`; the card and 
 The board works immediately. Opening it or recording a Kontakt leaves the handover pending.
 The first tap records the server time for this QR. An unsuccessful request needs a deliberate retry.
 «Übernimmst du die Tafel?» is the strip's first message, one question at a time (owner pick
-23.12.2026). «Kein Sicherungstrupp bereit» stands under it as one line, and a tap on the line opens
+23.12.2026). «Kein Sicherungstrupp» stands under it as one line, and a tap on the line opens
 the same choice as «Bestimmen». After the tap the question goes and the full row returns.
 The open «Trupps teilen» sheet checks every five seconds. It shows the time, without implying that anyone still watches.
 Closing the Einsatz or revoking the QR ends the confirmation. The fixed station URL has no handover.
@@ -573,7 +573,7 @@ open — also while «Karte & Objekte» or the Objektbesuche stand in front of i
 stays mounted there with `covered` (App): no screen, no keys, but the same `AtemschutzAlarmHost`
 (tone, OS notification with its sound and vibration, the Verlauf rows), the same live poll that
 ends an alarm with a Funkkontakt from another device, and the same `AtemschutzAlarmMeldungen` /
-`AtemschutzNotfallMeldungen` / `SafetyMissingMeldung` («Kein Sicherungstrupp bereit») rows over
+`AtemschutzNotfallMeldungen` / `SafetyMissingMeldung` («Kein Sicherungstrupp») rows over
 the surface in front, whose «Zum Trupp» (the safety row's pick) brings the Einsatz back on this
 board (at that card). Until then the Objektbesuche over an Einsatz unmounted it and
 the alarm went silent. Details: docs/karte-objekte.md · «Home»; pinned by
@@ -587,7 +587,7 @@ never the replayed `effTrupps`) on the live clock, so the tone, the OS notificat
 and the NavRail dot run as outside a replay. The Meldeleiste row says «Jetzt ·» before its title
 (`AtemschutzAlarmMeldungen · live`; the Notfall row too), stands on the replayed Trupps board too,
 and its «Zum Trupp» ends the replay first, then opens the live board on the Trupp
-(`WorkspaceMeldungen · toLiveTrupp`; the Notfall row, «Kein Sicherungstrupp bereit» and the TopBar
+(`WorkspaceMeldungen · toLiveTrupp`; the Notfall row, «Kein Sicherungstrupp» and the TopBar
 chip the same – the chip steps aside only on the LIVE board). Its «nur lesend» is judged on the live
 board (`canEndAzAlarm`). The replayed Karte and Plan draw their hose tags without the live alarm
 (`pictureAlarm`). The device writes no Verlauf row while it replays; a crossing it saw is written

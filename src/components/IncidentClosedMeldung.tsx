@@ -20,7 +20,7 @@ import { useMeldung } from '../lib/useMeldung'
  * Rapport again (`canCorrect`), and nothing for a viewer – «wieder bearbeitbar» is not news to
  * a session that edits nothing either way.
  */
-export function IncidentClosedMeldung({ event, at, refused, onExport, onDismiss, forLink = false, canReopen = false, canCorrect = false }: {
+export function IncidentClosedMeldung({ event, at, refused, onExport, onDismiss, forLink = false, canReopen = false, canCorrect = false, withheld = false }: {
   event: 'closed' | 'reopened'
   /** the Atemschutz-Link page (staging r3): its holder cannot reopen the Einsatz, so the closed
    *  row never says «zum Bearbeiten wieder öffnen» — it says what the board still is */
@@ -29,6 +29,8 @@ export function IncidentClosedMeldung({ event, at, refused, onExport, onDismiss,
   at: number
   /** entries of this device the closed Einsatz refused (journal + audit + workspace saves) */
   refused: number
+  /** the Rapport is in front (Meldung · withheld) */
+  withheld?: boolean
   onExport: () => void
   onDismiss: () => void
   /** this session has «Wieder öffnen» (the closed chip's own exit) */
@@ -50,6 +52,9 @@ export function IncidentClosedMeldung({ event, at, refused, onExport, onDismiss,
     id: 'incident-lifecycle',
     kind: 'lifecycle',
     tone: closed && refused > 0 ? 'warn' : 'info',
+    // one per refused entry: only MORE of them is news
+    facts: [`${event} ${at}`, ...Array.from({ length: refused }, (_, i) => String(i))],
+    withheld,
     icon: closed ? 'lock' : 'pen',
     title: closed && forLink ? C.linkClosedTitle : fillTemplate(closed ? C.closedElsewhere : C.reopenedElsewhere, { t: formatTime(new Date(at)) }),
     sub: closed && forLink && refused === 0 ? undefined : sub,

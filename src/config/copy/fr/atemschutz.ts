@@ -334,7 +334,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       logAtClose: 'Équipe {name} : urgence non terminée à la clôture',
       notifyTitle: 'Urgence PR – {name}',
       notifyBody: 'Urgence depuis {time} – engager l’équipe de sécurité.',
-      noSafetyHint: 'Aucune équipe de sécurité prête',
+      noSafetyHint: 'Pas d’équipe de sécurité',
       abschlussTitle: 'Urgence en cours',
       abschlussMsg: '{list} – pas encore terminée.',
       abschlussClose: 'Clôturer quand même',

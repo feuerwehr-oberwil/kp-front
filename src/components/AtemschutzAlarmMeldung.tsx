@@ -206,15 +206,13 @@ export function AtemschutzAlarmMeldungen({ trupps, severities, intervalMin, grac
   // …and nothing once unmounted (a replay, the Einsatz closing), or the chip would stay hidden
   // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount only
   useEffect(() => () => onShown?.([]), [])
-  // withheld, not acknowledged: the publishers below simply unmount, so their rows retract —
-  // and remount unchanged when the operator leaves the board (after the hooks, so the visited
-  // pruning above never skips a beat)
-  if (onBoard) return null
+  // on the board: withheld, not acknowledged – the rows stay published (`Meldung.withheld`), so they
+  // stand unchanged when the operator leaves it, and one put aside stays aside
   const groups = groupAlarmRows(open)
   const markVisited = (g: AtemschutzAlarmGroup) =>
     setVisited((v) => ({ ...v, ...Object.fromEntries(g.rows.map((r) => [r.id, r.reason])) }))
   return <>{groups.map((g) => (
-    <AtemschutzAlarmMeldung key={g.reason} group={g} live={live} onAcknowledge={onAcknowledge}
+    <AtemschutzAlarmMeldung key={g.reason} group={g} withheld={onBoard} live={live} onAcknowledge={onAcknowledge}
       onGo={(id) => { markVisited(g); onGoToTrupp(id) }}
       // a device that cannot end the alarm may at least stop being shouted at by it — the SAME
       // per-Trupp, per-reason bookkeeping, so a new emergency on a Trupp brings the row back
@@ -222,8 +220,9 @@ export function AtemschutzAlarmMeldungen({ trupps, severities, intervalMin, grac
   ))}</>
 }
 
-function AtemschutzAlarmMeldung({ group, live, onAcknowledge, onGo, onAck }: {
+function AtemschutzAlarmMeldung({ group, withheld, live, onAcknowledge, onGo, onAck }: {
   group: AtemschutzAlarmGroup
+  withheld: boolean
   live: boolean
   onAcknowledge?: () => void
   onGo: (id: string) => void
@@ -263,6 +262,8 @@ function AtemschutzAlarmMeldung({ group, live, onAcknowledge, onGo, onAck }: {
     // the instruction is what to do: two lines before the ellipsis (see the header). ⚠️ It is
     // also how 08-toasts finds THIS row for the compact phone-landscape layout.
     subLines: 2,
+    facts: group.rows.map((r) => r.id),
+    withheld,
     // ONE move, and it is forward: the board is where a Funkkontakt or a Druckmeldung is
     // entered, i.e. where this row is actually ended. The read-only device's second button is
     // secondary and hides the row here only.
@@ -336,6 +337,7 @@ function ForeignAlarmMeldung({ incident, reason, due, onGo }: {
     icon: reason === 'pressure' ? 'manometer' : 'gauge',
     title: fillTemplate(az.foreign.rowTitle, { einsatz: incident.title, title }),
     sub: reason === 'notfall' ? az.foreign.notfallSub : reason === 'pressure' ? az.alarmRowPressureManySub : az.alarmRowOverdueSub,
+    facts: due.map((t) => t.id),
     actions: [{ label: az.alarmRowGo, primary: true, onClick: go }],
     onOpen: { label: az.alarmRowGo, onClick: go },
   })

@@ -577,7 +577,7 @@ export function safetyReady(trupps: readonly Trupp[]): Trupp[] {
 
 /**
  * The Atemschutz-Trupps inside with NOBODY ready to go in after them – what the standing
- * «Kein Sicherungstrupp bereit» row names (FEEDBACK.1, 17.11.2026, components/SafetyMissingMeldung).
+ * «Kein Sicherungstrupp» row names (FEEDBACK.1, 17.11.2026, components/SafetyMissingMeldung).
  * Empty as soon as one Sicherungstrupp is ready (`safetyReady`) or the last crew is out. A
  * Sicherungstrupp that went in itself is not «uncovered», and while a Notfall runs its own banner
  * is the one row about the Sicherungstrupp (one emergency, one row), so nothing is named then.

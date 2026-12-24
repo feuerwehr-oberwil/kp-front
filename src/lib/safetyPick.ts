@@ -5,7 +5,7 @@ import type { MenuActionItem, MenuHeading, MenuSeparator } from './overlays/Menu
 import type { Trupp } from '../types'
 
 // «Sicherungstrupp bestimmen» – ONE choice, wherever it is asked: the Notfall banner and the link
-// page's «Anderer ⌄» (AtemschutzView · candidateMenu), and the «Kein Sicherungstrupp bereit» row's
+// page's «Anderer ⌄» (AtemschutzView · candidateMenu), and the «Kein Sicherungstrupp» row's
 // «Bestimmen» (components/SafetyMissingMeldung, owner pick UX journeys M·16, 25.11.2026).
 //
 // The row stands on every surface, but the acts live on the board: a crew turns «Sichern» there,

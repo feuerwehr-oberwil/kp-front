@@ -52,6 +52,7 @@ import { karteToolKey } from '../../lib/karte/hotkeys'
 import { moduleNumbers } from '../../lib/navRail'
 import { useOnline } from '../../lib/useOnline'
 import { useReaderRef } from '../../lib/laneVars'
+import { MeldungenSign } from '../MeldungenSign'
 import { registerMeldeleisteHost } from '../../lib/meldeleisteHost'
 import { useViewportPan } from '../../lib/useViewportPan'
 import { noPanTouchEnd, useTypingLock } from '../../lib/iosKeyboard'
@@ -732,6 +733,9 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             {/* `chev` = the app's shared flip on [aria-expanded=true] (02-base.css), as every other dropdown */}
             <Icon id="chevron-down" className={cx('chev', s.chev)} />
           </button>
+          {/* the messages put aside on this device, as in the Einsatz's bar; a phone's bar has no
+              room for the word beside the running Einsatz */}
+          <MeldungenSign bare={phone} />
           {/* the Checkliste: the bar's field searches the library (on a phone too, inline — the map's
               round search button is the map's) */}
           {onLibrary ? (

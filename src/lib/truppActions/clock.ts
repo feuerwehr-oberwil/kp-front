@@ -357,7 +357,7 @@ export function truppClockActions(deps: ClockDeps) {
      * Tafel too) — the confirm toast that used to double it went 09.09. with all the board's
      * popping confirmations. */
     remember(id, line ?? (tr ? truppLogName(tr) : ''), tr, apply)
-    /* «Kein Sicherungstrupp bereit» is no longer a toast at the Eintritt (FEEDBACK.1, 17.11.2026):
+    /* «Kein Sicherungstrupp» is no longer a toast at the Eintritt (FEEDBACK.1, 17.11.2026):
      * it is a STANDING Meldeleiste row for as long as it is true (components/SafetyMissingMeldung,
      * lib/atemschutz · safetyMissing) – the toast vanished, and on the Atemschutz-Link it never
      * showed. Never a question either way: the Eintritt is written, a crew is not held at the door. */
