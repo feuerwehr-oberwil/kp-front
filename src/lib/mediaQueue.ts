@@ -235,18 +235,16 @@ export async function enqueueMedia(
 
 export interface JournalFile { file: File; url: string }
 
-/** Commit all documents of one draft together. On failure the composer still owns the files. */
+/** Queue all documents of one row together, in their order. Resolves like enqueueMedia: false
+ *  means that they are held in memory only (still listed, still flushed). */
 export function enqueueJournalFiles(incidentId: string, rowId: string, files: JournalFile[], createdAt: string, owner?: string) {
   return laneFor(incidentId).edit(async () => {
     const { items, known } = await readQueue(incidentId)
-    if (!known) return false
     const captures = files.map(({ file, url }, slot): MediaCapture => ({
       id: mediaQueueId(rowId, 'file', url), incidentId, rowId, owner, kind: 'file', filename: file.name,
       blob: file, localUrl: url, slot, createdAt, attempts: 0, status: 'pending', rev: newId('mq'),
     }))
-    if (!await writeQueue(incidentId, [...items, ...captures])) return false
-    unstored.delete(incidentId)
-    return true
+    return storeQueue(incidentId, [...items, ...captures], known)
   })
 }
 

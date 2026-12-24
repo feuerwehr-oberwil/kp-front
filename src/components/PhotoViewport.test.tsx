@@ -28,6 +28,18 @@ describe('a Tafel photo page’s picture', () => {
     expect(state()).toBe('Foto fehlt')
   })
 
+  it('a queued picture that this browser cannot decode waits for the server’s rendition', () => {
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:heic', revokeObjectURL: () => {} })
+    try {
+      const { container, rerender } = render(<PhotoViewport bg={{ blob: new Blob(['heic']) }} onAspect={() => {}} />)
+      fireEvent.error(container.querySelector('img')!)
+      expect(state()).toBe('Foto wird hochgeladen …')
+      rerender(<PhotoViewport bg={{ src: SRC }} onAspect={() => {}} />)
+      expect(container.querySelector('img')?.style.visibility).toBe('')
+      expect(state()).toBeNull()
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('offline and never fetched: «nicht offline verfügbar», and tried again when the network is back', () => {
     resetConnectivityForTests(false)
     const { container } = render(<PhotoViewport bg={{ src: SRC }} onAspect={() => {}} />)
