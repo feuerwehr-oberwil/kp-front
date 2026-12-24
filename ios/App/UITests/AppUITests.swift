@@ -203,7 +203,9 @@ final class AppUITests: XCTestCase {
             sleep(1)
             for digit in pin { app.webViews.firstMatch.buttons[String(digit)].tap() }
             tap("Anmelden", 2)
-            sleep(6)
+            // the map asks for the position; an unanswered question would be refused by the next tap
+            if XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.waitForExistence(timeout: 8) { allow() }
+            sleep(2)
         }
         // what a phone is asked at its first start
         for later in ["Später", "Los geht"] { tap(later, 3) }
