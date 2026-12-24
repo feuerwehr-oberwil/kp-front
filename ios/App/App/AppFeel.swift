@@ -12,6 +12,7 @@ class AppController: CAPBridgeViewController {
         KpProxy.shared.onLeave = {
             TruppWatch.clear()
             Notices.clear()
+            SharePosition.clear()
             ShareBox.clear()
         }
         // the start screen's ground, until the page paints its own

@@ -25,7 +25,12 @@ class SharePosition: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
     /// a forgotten one ends by itself, long after an Einsatz
     private static let longest: TimeInterval = 12 * 3600
 
+    private static weak var current: SharePosition?
+    /// The app leaves its station: nothing is reported any more.
+    static func clear() { DispatchQueue.main.async { current?.end() } }
+
     override func load() {
+        Self.current = self
         NotificationCenter.default.addObserver(self, selector: #selector(front), name: UIApplication.didBecomeActiveNotification, object: nil)
     }
     @objc private func front() { if let word { notifyListeners("position", data: word) } }
