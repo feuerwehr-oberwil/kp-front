@@ -388,11 +388,13 @@ final class AppUITests: XCTestCase {
 
     /// Two shares wait: the one for this account opens in «Neuer Eintrag» with its file, the other one stays hidden.
     func testShared() {
-        app.launchEnvironment["KP_SHARE"] = "1"
         enter()
+        // the shared item opens its entry over the running Einsatz, so it comes with a second start
+        app.launchEnvironment["KP_SHARE"] = "1"
+        app.launch()
         let web = app.webViews.firstMatch
         let words = web.textViews.matching(NSPredicate(format: "value CONTAINS 'Geteilt für dich'")).firstMatch
-        XCTAssert(words.waitForExistence(timeout: 30))
+        XCTAssert(words.waitForExistence(timeout: 60))
         sleep(2)
         shot("shared"); tree("shared")
         XCTAssert(web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Probe.pdf'")).firstMatch.exists, "the file did not come along")
