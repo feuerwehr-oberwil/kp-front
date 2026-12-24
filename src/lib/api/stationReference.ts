@@ -12,6 +12,7 @@
 // stay searchable without a network, and each building answer under the place it was asked for
 // (`buildingWhere`), so an offline tap on a building already looked at still shows its register
 // hints — and a building never wears another one's facts.
+import { offlineBuilding, registerUnavailable } from '../karte/stationBuildings'
 import { apiGet, isDenial } from '../api'
 import { idbDel, idbKeys, idbRead, idbSet, readThrough, type ReadThroughSource } from '../idb'
 import { buildingWhere, isBuildingInfo, type BuildingInfo } from './building'
@@ -115,18 +116,22 @@ export const stationBuildingUrl = (lat: number, lng: number, address?: string | 
 }
 
 /** The register hints for one point. `source` says whether the answer is fresh or the device's
- *  copy for exactly this place; null when the place was never looked at and the server cannot be
- *  asked (offline) — the panel says so instead of drawing nothing. */
+ *  copy for this place or the entrance selected from the station register. Null when no source answers. */
 export async function loadStationBuilding(lat: number, lng: number, address: string | null | undefined, lang: string): Promise<{ value: BuildingInfo; source: ReadThroughSource } | null> {
   const where = buildingWhere(address, lat, lng)
   try {
     const r = await readThrough<BuildingInfo>(BUILDING_CACHE(where), async () => ({ ...(await apiGet<BuildingInfo>(stationBuildingUrl(lat, lng, address, lang))), where }), {
       validate: isBuildingInfo,
     })
+    if (r.value.gwr_status === 'error') {
+      const held = await offlineBuilding(lat, lng, address, lang)
+      if (held) return { value: { ...r.value, ...held, object: r.value.object, visit: r.value.visit }, source: 'cache' }
+    }
     if (r.source === 'network') void rememberBuilding(where)
     return r
-  } catch {
-    return null
+  } catch (error) {
+    const held = registerUnavailable(error) && await offlineBuilding(lat, lng, address, lang)
+    return held ? { value: held, source: 'cache' } : null
   }
 }
 

@@ -15,6 +15,7 @@ export function useBuildingInfo(
   objectId: string | null | undefined,
   enabled = true,
 ): BuildingInfo | null {
+  const { address = null, lat = null, lng = null } = incident ?? {}
   const incidentId = incident?.id
   const where = buildingWhere(incident?.address, incident?.lat, incident?.lng)
   // keyed by the Einsatz AND the place it was asked for, so neither switching Einsätze nor
@@ -25,8 +26,8 @@ export function useBuildingInfo(
     if (!incidentId || !enabled) return
     let alive = true
     const lang = getLocaleId().slice(0, 2).toLowerCase()
-    void buildingResilient(incidentId, objectId, lang, where).then((info) => { if (alive) setGot({ incidentId, where, info }) }).catch(() => {})
+    void buildingResilient(incidentId, objectId, lang, where, { address, lat, lng }).then((info) => { if (alive) setGot({ incidentId, where, info }) }).catch(() => {})
     return () => { alive = false }
-  }, [incidentId, where, objectId, enabled, online])
+  }, [incidentId, where, objectId, enabled, online, address, lat, lng])
   return enabled && got && got.incidentId === incidentId && got.where === where ? got.info : null
 }

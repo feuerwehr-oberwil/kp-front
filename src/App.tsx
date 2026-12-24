@@ -10,6 +10,7 @@ import { isKartePath, KARTE_BASE, useKarteRoute } from './lib/karte/route'
 import { appScreen, bootPlan } from './lib/karte/home'
 import { heldCreates, localIncident } from './lib/api/localIncidents'
 import { useLeavePinnedOriginal } from './lib/useLeavePinnedOriginal'
+import { useRegisterWarmup } from './lib/karte/stationRegisterWarmup'
 import { startOutboxRunner } from './objectVisits/outbox'
 import { fillTemplate } from './lib/format'
 import { Overlays, toast, confirmDialog } from './lib/ui'
@@ -134,6 +135,7 @@ function IncidentApp() {
   // that cache (usePersonnel · loadRoster). A link session may not list the roster (403).
   const rosterUserId = user && !linkScoped ? user.id : null
   useEffect(() => { if (rosterUserId) void loadRoster().catch(() => {}) }, [rosterUserId])
+  useRegisterWarmup(rosterUserId)
 
   // Objektbesuche: what a save point could not send (offline, a lapsed session) goes up on its
   // own — at every start and every reconnect, whether or not anybody opens that visit again.

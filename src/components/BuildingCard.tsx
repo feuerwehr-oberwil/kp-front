@@ -59,7 +59,7 @@ export function BuildingCard({ info, onClose }: { info: BuildingInfo | null; onC
       <StationNotes measures={measures} remarks={remarks} source={caption} end={slot} />
       <RegisterSection title={C.title} chips={lines} className={notes ? s.facts : undefined}
         end={<>
-          <RegisterHintButton className={cx(s.hint, s.hintBtn)} open={hint} onToggle={() => setHint((o) => !o)} />
+          <RegisterHintButton stand={info?.areaRegister ? info.gwr?.stand : null} className={cx(s.hint, s.hintBtn)} open={hint} onToggle={() => setHint((o) => !o)} />
           {!notes && slot}
         </>}
         below={hint && <RegisterHintBody className={s.hintBody} textClassName={s.sources}>{sources && <div className={s.sources}>{sources}</div>}</RegisterHintBody>} />

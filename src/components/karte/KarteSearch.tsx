@@ -1,5 +1,5 @@
 // «Karte & Objekte» — the search results under the bar: station objects first (found on the
-// device, offline too — lib/karte/search), then addresses from the geocoder (online only).
+// device, offline too — lib/karte/search), then addresses from the geocoder or the device register.
 // An empty query lists the station objects nearest the map centre, nearest first (lib/karte/search ·
 // nearestObjects; owner, review round 11: «have more items to scroll through»), as hit rows.
 // Typed coordinates (lib/coordParse) are ONE row under «Koordinaten» and nothing else: no
@@ -27,9 +27,9 @@ import { objectRowSub, splitAddress } from '../../lib/karte/places'
 import { ListCard, ListRow } from '../ListRow'
 import s from './Karte.module.css'
 
-export type AddrState = 'idle' | 'short' | 'loading' | 'ok' | 'offline' | 'error'
+export type AddrState = 'device' | 'idle' | 'short' | 'loading' | 'ok' | 'offline' | 'error'
 
-export function KarteSearch({ query, coord, center, hits, nearest, addresses, addrState, objectsNote, onPickObject, onPickAddress, onPickCoord, inSheet = false }: {
+export function KarteSearch({ query, coord, center, hits, nearest, addresses, addrState, objectsNote, fromDevice, onPickObject, onPickAddress, onPickCoord, inSheet = false }: {
   query: string
   /** the point the query names when it is typed coordinates, else null */
   coord: LngLat | null
@@ -38,10 +38,11 @@ export function KarteSearch({ query, coord, center, hits, nearest, addresses, ad
   hits: ObjectHit[]
   /** shown while nothing is typed: the objects nearest the map centre */
   nearest: ObjectHit[]
-  addresses: GeoHit[]
+  addresses: readonly GeoHit[]
   addrState: AddrState
   /** why there are no station objects to search at all (catalogue failed / never loaded) */
   objectsNote?: string | null
+  fromDevice?: boolean
   onPickObject: (id: string) => void
   onPickAddress: (hit: GeoHit) => void
   onPickCoord: (at: LngLat) => void
@@ -71,7 +72,7 @@ export function KarteSearch({ query, coord, center, hits, nearest, addresses, ad
   }
   return (
     <div className={inSheet ? s.resultsIn : s.results} role="listbox" aria-label={C.searchObjects}>
-      <div className={s.grp}>{C.searchObjects}</div>
+      <div className={s.grp}>{fromDevice ? C.deviceObjects : C.searchObjects}</div>
       {objectsNote ? (
         <div className="form-warn form-warn-amber form-warn-compact" role="status"><Icon id="warn" /><span className="form-warn-text">{objectsNote}</span></div>
       ) : !q ? (
@@ -84,7 +85,7 @@ export function KarteSearch({ query, coord, center, hits, nearest, addresses, ad
       )}
       {q && (
         <>
-          <div className={s.grp}>{C.searchAddresses}</div>
+          <div className={s.grp}>{addrState === 'device' ? C.deviceAddresses : C.searchAddresses}</div>
           {addrState === 'offline' ? <div className={s.note}><Icon id="info" /><span>{C.searchOffline}</span></div>
             : addrState === 'error' ? <div className="form-warn form-warn-amber form-warn-compact"><Icon id="warn" /><span className="form-warn-text">{C.searchFailed}</span></div>
               : addrState === 'short' ? <div className={s.quiet}>{C.searchMinChars}</div>
@@ -99,7 +100,7 @@ export function KarteSearch({ query, coord, center, hits, nearest, addresses, ad
                         )
                       })}
                     </ListCard>
-                  ) : addrState === 'ok' ? <p className="no-hits">{C.searchNoAddress}</p> : null}
+                  ) : addrState === 'ok' || addrState === 'device' ? <p className="no-hits">{C.searchNoAddress}</p> : null}
         </>
       )}
       <div className={s.quiet}>{C.searchFoot}</div>

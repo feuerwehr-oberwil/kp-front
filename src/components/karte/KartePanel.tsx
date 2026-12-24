@@ -450,7 +450,7 @@ function Register({ reg, address, onRetry }: { reg: RegisterState; address: stri
     const hazards = chips.filter((c) => c.hazard)
     const facts = chips.filter((c) => !c.hazard)
     const sources = [buildingSources(info)]
-    if (reg.cached && info.registers_fetched_at) sources.push(fillTemplate(C.registerCached, { d: fmtDay(info.registers_fetched_at) }))
+    if (reg.cached && !info.areaRegister && info.registers_fetched_at) sources.push(fillTemplate(C.registerCached, { d: fmtDay(info.registers_fetched_at) }))
     // the register's building is not the object's address — say so, never pass it off as the object's
     const other = address && info.address && streetKey(info.address) !== streetKey(address)
       ? fillTemplate(C.registerOther, { a: splitAddress(info.address)[0], b: splitAddress(address)[0] }) : ''
@@ -468,7 +468,7 @@ function Register({ reg, address, onRetry }: { reg: RegisterState; address: stri
     <div className={s.sec} data-section="register">
       <div className={s.secHead}>
         <span className={s.eyebrow}>{C.registerTitle}</span>
-        <RegisterHintButton className={cx(s.hint, s.hintBtn)} open={open} onToggle={() => setOpen((o) => !o)} />
+        <RegisterHintButton stand={reg.info?.areaRegister ? reg.info.gwr?.stand : null} className={cx(s.hint, s.hintBtn)} open={open} onToggle={() => setOpen((o) => !o)} />
       </div>
       {inner}
       {open && <RegisterHintBody className={s.hintBody} textClassName={s.src}>{source}</RegisterHintBody>}

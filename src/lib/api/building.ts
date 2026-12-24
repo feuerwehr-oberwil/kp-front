@@ -4,6 +4,7 @@
 // Cached per Einsatz in IndexedDB (readThrough), so the card is there offline — and merged per
 // SOURCE: a fresh answer in which the GWR could not be asked keeps the GWR half of the last good
 // one instead of wiping it. Each half fails on its own, on the device as on the server.
+import { offlineBuilding, registerUnavailable } from '../karte/stationBuildings'
 import { apiGet } from '../api'
 import { idbGet, readThrough } from '../idb'
 import type { CachedWithout, Out } from './wire'
@@ -27,6 +28,8 @@ export type BuildingInfo = Omit<Out<'BuildingOut'>, 'gwr'> & {
   /** device-side only: WHERE this answer was asked for (`buildingWhere`) — a cached copy or a
    *  kept half is only ever reused for the same Einsatzort */
   where?: string
+  /** The GWR and BFE dates belong to the area exports. */
+  areaRegister?: boolean
   /** device-side only: the register half was kept from an earlier answer (the source failed now) */
   gwr_kept_from?: string | null
   pv_kept_from?: string | null
@@ -87,9 +90,10 @@ export const getBuilding = (incidentId: string, objectId?: string | null, lang =
 }
 
 /** The card for one Einsatz: fresh when the server answers, the last copy when it cannot be
- *  asked, null when there never was one. Never throws — the card is a hint, not a gate. */
-export async function buildingResilient(incidentId: string, objectId: string | null | undefined, lang: string, where: string): Promise<BuildingInfo | null> {
+ *  asked, then the station register for the incident point. Never throws — the card is a hint, not a gate. */
+export async function buildingResilient(incidentId: string, objectId: string | null | undefined, lang: string, where: string, place?: { lat: number | null; lng: number | null; address: string | null }): Promise<BuildingInfo | null> {
   const key = BUILDING_CACHE(incidentId)
+  const fromArea = () => place?.lat != null && place.lng != null ? offlineBuilding(place.lat, place.lng, place.address, lang) : null
   try {
     const { value } = await readThrough<BuildingInfo | null>(key, async () => {
       const fresh = { ...(await getBuilding(incidentId, objectId, lang)), where }
@@ -101,9 +105,15 @@ export async function buildingResilient(incidentId: string, objectId: string | n
       validate: (v): v is BuildingInfo | null => isBuildingInfo(v) && v.where === where,
       fallback: () => null,
     })
+    if (!value) return await fromArea()
+    if (value.gwr_status === 'error') {
+      const area = await fromArea()
+      if (area) return { ...area, where, object: value.object, visit: value.visit }
+    }
     return value
-  } catch {
-    // the server ANSWERED no (401/403/404/500): not silence, so not the cache's to answer
+  } catch (error) {
+    if (registerUnavailable(error)) return await fromArea()
+    // An explicit denial or unknown incident closes the offline fallback.
     return null
   }
 }
