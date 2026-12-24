@@ -5,7 +5,7 @@
 
 import { appConfig } from '../config/appConfig'
 import { isFreshSampleSource, noteServerTime } from './serverClock'
-import { noteAnswered, noteUnreached } from './connectivity'
+import { noteAnswered, noteUnreached, offlineMark } from './connectivity'
 import { linkPageOwnsSession, linkSessionHeaders } from './linkMode'
 import { withAuthLock } from './authLock'
 
@@ -270,6 +270,7 @@ export function eitherSignal(a?: AbortSignal, b?: AbortSignal | null): AbortSign
  */
 async function rawFetch(path: string, init?: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
   const sentAt = Date.now()
+  const mark = offlineMark()
   const res = await fetch(`${BASE}${path}`, {
     credentials: 'include',
     // API JSON must never come from the HTTP cache: responses carry no Cache-Control, and
@@ -303,9 +304,10 @@ async function rawFetch(path: string, init?: RequestInit, timeoutMs = DEFAULT_TI
   if (fresh) noteServerTime(res.headers.get('X-Server-Time'), Date.now(), sentAt)
   // …and the same answer says the server is REACHABLE (lib/connectivity), which the browser's
   // `online` event does not reliably say. Fresh only, for the same reason: a cached answer is
-  // not today's. A 304 is the live-follow poll's «nothing new» — an answer all the same.
+  // not today's. A 304 is the live-follow poll's «nothing new» — an answer all the same. The mark
+  // drops an answer that was on its way when the link went: it would switch «Offline» off again.
   if (res.status === 502 || res.status === 503 || res.status === 504) noteUnreached()
-  else if (fresh && (res.ok || res.status === 304)) noteAnswered()
+  else if (fresh && (res.ok || res.status === 304)) noteAnswered(mark)
   return res
 }
 
