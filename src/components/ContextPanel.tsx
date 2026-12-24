@@ -496,8 +496,12 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
   }
   // …typed into the one-line field (no station list): written when the field is left, however it
   // is left, and only a Bezeichnung that changed
+  /** What a typed Bezeichnung stores as: no emoji, no spaces around it, and the symbol's own name
+   *  is none. ONE rule for the write (a blur, or the card closing on the field) and for what the
+   *  field shows after it. */
+  const typedLabel = (typed: string) => shownLabel(stripUnprintable(typed).trim())
   const labelDraft = useFieldDraft(shownLabel(entity.label ?? ''), (typed) => {
-    const v = stripUnprintable(typed).trim()
+    const v = typedLabel(typed)
     if (v !== shownLabel(entity.label ?? '')) storeLabel(v)
   })
   // Committed against a ref, not `entity.notes`: the unmount commit below re-runs blurNotes
@@ -1106,7 +1110,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                     // no Bezeichnung, and a name loses the spaces around it. `typed` and not the
                     // draft: the ✕ of a field without focus hands its '' in the same tick. An
                     // edit only – a focus and a blur of an untouched field write nothing
-                    const shown = shownLabel(stripUnprintable(typed).trim())
+                    const shown = typedLabel(typed)
                     if (typed !== shownLabel(entity.label ?? '') && shown !== typed) labelDraft.change(shown)
                     labelDraft.commit()
                   }} />

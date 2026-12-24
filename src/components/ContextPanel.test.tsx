@@ -168,6 +168,12 @@ describe('ContextPanel — basic wiring', () => {
     fireEvent.click(screen.getByLabelText(appConfig.copy.clear))
     expect(named.onTitle).toHaveBeenCalledExactlyOnceWith(own)
     expect(rowName(own)).toBe('')
+    // the card closes on the field while it holds the symbol's own name: no write either
+    cleanup()
+    const closed = setup({ entity })
+    fireEvent.change(screen.getByPlaceholderText(appConfig.copy.contextPanel.titlePlaceholder), { target: { value: own } })
+    cleanup()
+    expect(closed.onTitle).not.toHaveBeenCalled()
   })
 
   it('offers the Bezeichnung on the five counted collection points, and on no other symbol', () => {
