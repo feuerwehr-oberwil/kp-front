@@ -76,14 +76,19 @@ def _unpack(blob: bytes) -> dict[tuple[int, int, int], bytes]:
     return found
 
 
-async def test_station_slice_and_download(client, viewer, db_session, web):
+async def test_station_slice_and_download(client, viewer, db_session, web, monkeypatch):
+    borders: list = []
+
+    async def boundary(_client, number):
+        assert number == 2768
+        return borders
+
+    monkeypatch.setattr(offline_map.underground, "municipality_boundary", boundary)
     db_session.add(DeploymentConfig(id=1, config_json={"map": {"serviceArea": {"municipalities": [2768]}}}))
     await db_session.commit()
     await offline_map.refresh(db_session)
-    assert await db_session.get(ReferenceDataset, offline_map.BASE) is None  # no addresses yet, so no extent
-    key = await storage.aput_bytes("reference/a.json", json.dumps({"rows": [["", "", "", "", 47.515, 7.55]]}).encode())
-    db_session.add(ReferenceDataset(id="addresses", kind="addresses", storage_key=key))
-    await db_session.commit()
+    assert await db_session.get(ReferenceDataset, offline_map.BASE) is None  # no border, so no extent
+    borders.append([[(7.548, 47.514), (7.552, 47.514), (7.552, 47.516), (7.548, 47.514)]])
 
     await offline_map.refresh(db_session)
     asked = len(web[1])
@@ -108,6 +113,30 @@ def test_a_file_replaced_during_the_read_is_refused(web):
         files[offline_map.URLS[offline_map.PHOTO]] += b"new"
         with pytest.raises(ValueError, match="changed"):
             remote.read(0, 127)
+
+
+def test_a_server_that_sends_the_whole_file_is_not_read():
+    class Whole(httpx.SyncByteStream):
+        def __iter__(self):
+            raise AssertionError("the 230 GB came in")
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        headers = {"etag": '"a"', "content-length": "230000000000"}
+        return httpx.Response(200, headers=headers, stream=None if request.method == "HEAD" else Whole())
+
+    with httpx.Client(transport=httpx.MockTransport(answer)) as http, pytest.raises(ValueError, match="HTTP 200"):
+        offline_map.RemoteFile(http, "https://maps.test/a").read(0, 127)
+
+
+def test_the_file_does_not_pile_up_in_memory(web, monkeypatch):
+    monkeypatch.setattr(offline_map, "MAX_BLOCKS", 2)
+    with offline_map.httpx.Client() as http:
+        remote = offline_map.RemoteFile(http, offline_map.URLS[offline_map.BASE])
+        parts = [remote.read(i * offline_map.BLOCK, offline_map.BLOCK) for i in range(5)]
+        assert len(remote.blocks) == 2
+        assert b"".join(parts) == web[0][offline_map.URLS[offline_map.BASE]][: 5 * offline_map.BLOCK]
+        with pytest.raises(ValueError, match="part of"):
+            remote.read(0, offline_map.MAX_PART + 1)
 
 
 def test_a_wide_area_gets_whole_coarser_levels():

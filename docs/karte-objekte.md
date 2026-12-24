@@ -1132,8 +1132,8 @@ What the surface shows offline:
   The map restores the selection on reconnect. The switch leaves the saved layer preferences unchanged.
 - **The station's area of swisstopo's maps** (`app/offline_map`, for the phone apps; no browser asks for it):
   swisstopo's terms send offline users to its download files, not to its tile services. The server reads
-  only the parts of those files with the station's tiles (about 13 MB of base map and 23 MB of air photo for a small
-  station) and keeps them as the datasets `map:base` and `map:photo`. The scheduler checks daily and takes a
+  only the parts of those files with the station's tiles (about 6 MB of base map and 13 MB of air photo for one
+  municipality) and keeps them as the datasets `map:base` and `map:photo`. The scheduler checks daily and takes a
   new copy once a month, or when the Einsatzgebiet changed. `python -m app.offline_map` does it at once.
 - **Missing coverage:** where the device holds neither a tile nor a parent MapLibre could scale up (4
   levels), the viewer HATCHES the tile (a `polygons` overlay with `hatch`, the Schraffur pattern),
