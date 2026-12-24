@@ -2,7 +2,7 @@
 // Deliver Android back events with an open layer above a plan and a history entry below it.
 import { act, renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { useBackLayer } from '../overlays/layer'
+import { useBackLayer, useCoveringPage } from '../overlays/layer'
 import { useScreenBack } from '../useScreenBack'
 
 const app = vi.hoisted(() => ({
@@ -53,4 +53,23 @@ it('an Einsatz tab steps back to its Karte before Android leaves the app', async
   tab.unmount()
   act(() => back({ canGoBack: false }))
   expect(app.minimizeApp).toHaveBeenCalledOnce()
+})
+
+it('under a page that covers the app an open sheet keeps still: Back is the page’s, then what opens over it', async () => {
+  await import('./backButton')
+  const [, back] = app.addListener.mock.calls[0]
+  const hidden = vi.fn(), page = vi.fn(), menu = vi.fn()
+  const sheet = renderHook(() => useBackLayer(true, hidden))
+  const cover = renderHook(({ open }) => { useCoveringPage(open); useScreenBack(open ? page : undefined, { foreground: true }) }, { initialProps: { open: true } })
+  act(() => back({ canGoBack: true }))
+  expect(page).toHaveBeenCalledOnce()
+  const over = renderHook(() => useBackLayer(true, menu))
+  act(() => back({ canGoBack: true }))
+  expect(menu).toHaveBeenCalledOnce()
+  over.unmount()
+  expect(hidden).not.toHaveBeenCalled()
+  cover.rerender({ open: false })
+  act(() => back({ canGoBack: true }))
+  expect(hidden).toHaveBeenCalledOnce()
+  sheet.unmount()
 })

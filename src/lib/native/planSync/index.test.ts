@@ -94,12 +94,25 @@ it('keeps occupied paths and releases a previous owner only after its move is ve
   io.folder.size.mockResolvedValue({ bytes: 3 })
   io.api.mockResolvedValue({ plans: [{ ...a, path: b.path }, { ...b, path: 'H/C.pdf' }], count: 2, total_bytes: 6 })
   io.download.mockClear().mockResolvedValue('digest')
+  const before = structuredClone(journal)
+  // the move of the first owner fails: its place stays as it is
+  io.download.mockRejectedValueOnce(new Error('network'))
   await sync()
   expect(io.download.mock.calls.map(([p]) => p.path)).toEqual(['H/C.pdf'])
-  expect(snapshot().phase).toBe('failed')
+  expect(snapshot()).toMatchObject({ phase: 'failed' })
+  io.download.mockClear()
   await sync()
   expect(io.download.mock.calls.map(([p]) => p.path)).toEqual(['H/C.pdf', 'H/B.pdf'])
   expect(snapshot().phase).toBe('complete')
+
+  // two plans swapped their names: each place holds the other's copy, so one of them goes first
+  journal = before
+  io.api.mockResolvedValue({ plans: [{ ...a, path: b.path }, { ...b, path: a.path }], count: 2, total_bytes: 6 })
+  io.download.mockClear()
+  await sync()
+  expect(io.download.mock.calls.map(([p]) => [p.dataset_id, p.path])).toEqual([['a', 'H/B.pdf'], ['b', 'H/A.pdf']])
+  expect(snapshot()).toMatchObject({ phase: 'complete', held: 2 })
+  expect(journal).toMatchObject({ installed: [{ dataset_id: 'a', path: 'H/B.pdf' }, { dataset_id: 'b', path: 'H/A.pdf' }] })
   vi.unstubAllGlobals()
 })
 

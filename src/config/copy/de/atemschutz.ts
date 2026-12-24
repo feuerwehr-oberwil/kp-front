@@ -597,6 +597,9 @@ export const atemschutzCopy = {
     watchClockOnly: 'Dieses Gerät klingelt nur bei offener App. Die Uhr läuft auf dem Sperrbildschirm.',
     watchLabel: 'Dieses Gerät klingelt, sobald ein Trupp überfällig ist – auch gesperrt oder stumm.',
     watchDeniedLabel: 'Alarm im Telefon nicht erlaubt. Dieses Gerät klingelt nur bei offener App.',
+    watchFailedWord: 'Klingelt nicht',
+    watchFailedLabel: 'Das Telefon hat den Alarm nicht angenommen. Dieses Gerät klingelt nur bei offener App.',
+    watchRetry: 'Nochmals versuchen',
     restoreItem: '{name} wiederherstellen',
     // OS notification when a Trupp goes überfällig while the app is backgrounded
     alarmNotifyTitle: 'Atemschutz überfällig',

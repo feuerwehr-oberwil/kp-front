@@ -4,6 +4,7 @@ import { stationCopy as C } from '../config/copy/de/station'
 import { appOrigin } from '../lib/appOrigin'
 import { fillTemplate } from '../lib/format'
 import { has, Inbox } from '../lib/native/features'
+import { forgetPushRegistration } from '../lib/push'
 import { confirmDialog, toast } from '../lib/ui'
 import { unsentAccounts } from '../lib/unsentAccounts'
 import { leaveStation } from './station'
@@ -23,7 +24,12 @@ export async function changeStation() {
     danger: true,
   })
   if (!yes) return
-  // without a net the server keeps the session until it runs out; its cookie goes either way
-  await fetch('/api/auth/logout', { method: 'POST', signal: AbortSignal.timeout(4000) }).catch(() => {})
+  // The phone's push token ends with the session (lib/auth · logout), or the station would go on
+  // alarming this phone. Without a net the server keeps both until they run out; the cookie goes either way.
+  const token = await forgetPushRegistration(4000)
+  await fetch('/api/auth/logout', {
+    method: 'POST', signal: AbortSignal.timeout(4000),
+    ...(token && { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) }),
+  }).catch(() => {})
   await leaveStation().catch(() => { toast(C.changeFailed, { icon: 'warn', tone: 'fail' }) })
 }

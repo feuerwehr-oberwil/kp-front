@@ -272,11 +272,19 @@ async function run() {
     if (downloads.length) await prepareTransfers()
     const activeIds = new Set(journal.required.map(r => r.id))
     let failed = false
-    for (const plan of downloads) {
+    const waited = new Set<Plan>()
+    const lost = new Set<string>()
+    const queue = [...downloads]
+    for (const plan of queue) {
       if (pauseRequested) return await savePause()
       const previous = journal.installed.find(old => pathKey(old.path) === pathKey(plan.path))
-      if (previous && previous.dataset_id !== plan.dataset_id && activeIds.has(previous.dataset_id) &&
-        !verified.has(previous.dataset_id)) { failed = true; continue }
+      // its place still holds the only copy of another plan: once more after the others. Then that copy
+      // could not move and stays – or the two swapped names, and one of them has to go first.
+      if (previous && previous.dataset_id !== plan.dataset_id && activeIds.has(previous.dataset_id) && !verified.has(previous.dataset_id)) {
+        if (!waited.has(plan)) { waited.add(plan); queue.push(plan); continue }
+        if (lost.has(previous.dataset_id)) { failed = true; continue }
+        if (heldIds.delete(previous.dataset_id)) publish({ held: heldIds.size })
+      }
       const alt = backupPath(plan.path)
       const others = journal.installing?.filter(p => pathKey(p.path) !== pathKey(plan.path)) ?? []
       let digest: string | undefined
@@ -299,6 +307,7 @@ async function run() {
       } catch {
         // the installer may already have moved the old file away: count neither until a run verifies them
         failed = true
+        lost.add(plan.dataset_id)
         const before = heldIds.size
         heldIds.delete(plan.dataset_id)
         if (previous) heldIds.delete(previous.dataset_id)

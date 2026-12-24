@@ -98,6 +98,25 @@ describe('useTruppWatch', () => {
   })
 })
 
+describe('a chosen alarm the phone did not take', () => {
+  afterEach(() => { localStorage.clear(); vi.clearAllMocks(); phone.set.mockImplementation(async () => undefined) })
+
+  it('stands in the strip and on the bell until it is set, also where the question was waved away', async () => {
+    localStorage.setItem('kp.atemschutz.watch', 'einsatz-1')
+    localStorage.setItem('kp.atemschutz.watch.later', 'einsatz-1')
+    phone.set.mockRejectedValue(new Error('no alarm service'))
+    const trupps = [trupp({})]
+    const { result } = renderHook(() => useTruppWatch({
+      incidentId: 'einsatz-1', incident: 'Zimmerbrand', startedAt: station.startedAt, trupps, active: true, intervalMin: 5, graceSec: 60,
+    }))
+    await act(async () => undefined)
+    expect(result.current).toMatchObject({ on: true, limit: 'failed', ask: 'failed' })
+    phone.set.mockImplementation(async () => undefined)
+    await act(async () => result.current!.retry())
+    expect(result.current).toMatchObject({ on: true, limit: null, ask: null })
+  })
+})
+
 describe('useTruppWatchOpened', () => {
   afterEach(() => localStorage.clear())
 

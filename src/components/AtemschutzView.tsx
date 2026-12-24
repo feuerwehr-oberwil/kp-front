@@ -1493,7 +1493,7 @@ export function AtemschutzView({
     bellPress.current = null
     if (audioBlocked || (press?.ended && press.blocked)) onUnlockAudio?.(); else onToggleMuted()
   }
-  const watchLabel = watch?.limit === 'denied' ? az.watchDeniedLabel : watch?.limit ? az.watchClockOnly : watch?.on ? az.watchLabel : bellLabel
+  const watchLabel = watch?.limit === 'denied' ? az.watchDeniedLabel : watch?.limit === 'failed' ? az.watchFailedLabel : watch?.limit ? az.watchClockOnly : watch?.on ? az.watchLabel : bellLabel
   const bellMenu = watch && (
     <Menu
       trigger={(
@@ -1506,7 +1506,7 @@ export function AtemschutzView({
         >
           <Icon id={watch.limit || (muted && !watch.on) ? 'bell-off' : 'bell'} />
           {!focusMode && headerWords && <span className="fold-long">
-            {watch.limit === 'denied' ? az.watchDeniedWord : watch.limit ? az.watchClockWord : watch.on ? az.watchWord : muted ? az.alarmMutedWord : audioBlocked ? az.alarmBlockedWord : az.alarmWord}
+            {watch.limit === 'denied' ? az.watchDeniedWord : watch.limit === 'failed' ? az.watchFailedWord : watch.limit ? az.watchClockWord : watch.on ? az.watchWord : muted ? az.alarmMutedWord : audioBlocked ? az.alarmBlockedWord : az.alarmWord}
           </span>}
         </button>
       )}

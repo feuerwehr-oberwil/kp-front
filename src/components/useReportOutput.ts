@@ -242,7 +242,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     // the JOB (it stopped existing — clear it, outcome unknown), the second about the network.
     // every answer to «Prüfen» is ONE pill: pressing it again replaces the last answer
     if (s === 'gone') { settlePrintJob(job.id, 'gone'); toast(R.jobGone, { icon: 'warn', tone: 'warn', kind: PRINT_CHECK }); return }
-    if (!s) { toast(R.jobUnreachable, { icon: 'warn', tone: 'fail', kind: PRINT_CHECK, passiveConnectivity: true }); return }
+    if (!s) { toast(R.jobUnreachable, { icon: 'warn', tone: 'fail', kind: PRINT_CHECK }); return }
     if (s.status === 'done') { settlePrintJob(job.id, 'done'); toast(R.printed, { icon: 'check', tone: 'success', kind: PRINT_CHECK }); return }
     if (s.status === 'failed') { settlePrintJob(job.id, 'failed'); sayPrintFailed(job.id, PRINT_CHECK); return }
     if (s.status === 'cancelled') { settlePrintJob(job.id, 'cancelled'); toast(R.cancelled, { kind: PRINT_CHECK }); return }

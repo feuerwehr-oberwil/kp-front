@@ -1,4 +1,4 @@
-// Cold path loaded when an incident write needs to reclaim storage.
+// Which tiles go when an Einsatz write needs room (lib/tileEvict). The iPhone app has its own (src/native).
 import { LEGACY_TILE_CACHES, tileTransaction } from './tileStore'
 
 /** Reclaim station tiles before touching the incident cache. */

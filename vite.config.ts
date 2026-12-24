@@ -18,6 +18,7 @@ import { VitePWA, type VitePWAOptions } from 'vite-plugin-pwa'
 import { resolveCustomMedia } from './src/lib/breakpoints.ts'
 import { gradientPngs, splashGradients, startupImages } from './scripts/startup-images.mjs'
 import { precompress } from './scripts/precompress.mjs'
+import { browserOnly } from './scripts/browser-build.ts'
 import { nativeApp } from './scripts/native-build.ts'
 
 type RuntimeCache = NonNullable<NonNullable<VitePWAOptions['workbox']>['runtimeCaching']>[number]
@@ -183,9 +184,6 @@ function outsideFieldPrecache(): { plugin: Plugin; isExcluded: (url: string) => 
       const byFile = new Map(chunks.map((c) => [c.fileName, c]))
       const admin = chunks.find((c) => c.facadeModuleId?.replaceAll('\\', '/').endsWith('/src/admin/AdminApp.tsx'))
       if (!admin) throw new Error('kp-admin-outside-precache: no chunk for src/admin/AdminApp.tsx — did it move? Fix the path here.')
-      // Native-only chunks (src/lib/native, ~17 KB gzip) stay PRECACHED on purpose (06.12.2026):
-      // a build that takes over offline – a cold start after a background update – must find its
-      // own plan-folder reader, or the app's plans fail offline. scripts/check-sourcemaps pins it.
       /** every file (chunk, its CSS, its assets) reachable from `from`, never walking into `stop` */
       const reach = (from: Rollup.OutputChunk[], stop: Rollup.OutputChunk[] = []) => {
         const seen = new Set<string>()
@@ -286,7 +284,7 @@ export default defineConfig(({ mode }) => {
     css: { postcss: { plugins: [customMedia()] } },
     plugins: [
       inlineSnailLoader(),
-      app ? nativeApp('ios') : android ? nativeApp('android') : iosStartupImages(),
+      app ? nativeApp('ios') : android ? nativeApp('android') : [iosStartupImages(), browserOnly()],
       buildStampMeta(),
       customMediaResolved(),
       react(),

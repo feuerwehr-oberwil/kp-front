@@ -36,10 +36,12 @@ export function useAlarmReadiness() {
     }
   }, [native, refresh])
   const [nativePermission, setNativePermission] = useState<ReadinessFacts['permission']>('default')
+  // the phone's own answers can change in its settings: read again whenever the app comes back
+  const recheck = native ? now : 0
   useEffect(() => {
     let alive = true
     const check = () => {
-      void pushAvailable().then(v => { if (alive) setAvailable(v) })
+      void pushAvailable().then((v) => { if (alive) setAvailable(v) })
       if (native) {
         void import('../../lib/native/push').then(m => m.alarmPermission()).catch(() => 'unsupported' as const)
           .then(p => { if (alive) setNativePermission(p) })
@@ -48,7 +50,7 @@ export function useAlarmReadiness() {
     check()
     window.addEventListener('online', check)
     return () => { alive = false; window.removeEventListener('online', check) }
-  }, [native, now])
+  }, [native, recheck])
   const sessionUntil = user?.session_until ? new Date(user.session_until).getTime() : null
   const rows = readinessRows({
     now, standalone: isStandalone(), platform: getInstallPlatform(), native, permission: native ? nativePermission : permissionNow(),

@@ -101,7 +101,7 @@ if (typeof window !== 'undefined') {
   // Android back reaches the newest sheet before the underlying surface can take it.
   window.addEventListener('kp-native-back', event => {
     const top = backStack[backStack.length - 1]
-    if (!top) return
+    if (!top || underPage.has(top)) return
     event.preventDefault()
     event.stopImmediatePropagation()
     top.close()
@@ -114,6 +114,17 @@ if (typeof window !== 'undefined') {
  */
 export function layerOpen(): boolean {
   return backStack.length > 0
+}
+
+let underPage: ReadonlySet<BackLayer> = new Set()
+/** A page that covers the whole app (the phone apps' karte/OfflineHost): Android's Back belongs to the
+ *  page and to what opens over it, not to a sheet that stays open under it. */
+export function useCoveringPage(open: boolean): void {
+  useEffect(() => {
+    if (!open) return
+    underPage = new Set(backStack)
+    return () => { underPage = new Set() }
+  }, [open])
 }
 
 /** Test seam – the stack is module state. */

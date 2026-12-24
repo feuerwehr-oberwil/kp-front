@@ -74,14 +74,16 @@ export function useTruppWatch({ incidentId, incident, startedAt, trupps, active,
   intervalMin: number; graceSec: number
 }) {
   const offered = has('TruppWatch')
-  const [chosen, setChosen] = useState(() => readKey(KEY))
-  const [later, setLater] = useState(() => readKey(LATER_KEY))
+  const [chosen, setChosen] = useState(() => offered ? readKey(KEY) : null)
+  const [later, setLater] = useState(() => offered ? readKey(LATER_KEY) : null)
   const on = offered && chosen === incidentId
   /** why this phone cannot ring although it is chosen: refused (now or later in the settings), or an
    *  older system that has the clock only */
   const [limit, setLimit] = useState<'denied' | 'clock' | null>(null)
   /** Live Activities are off for this app in the phone's settings: no clock */
   const [noClock, setNoClock] = useState(false)
+  /** the phone did not take the alarms of the last picture: it does not ring, whatever it allowed before */
+  const [failed, setFailed] = useState(false)
 
   const turn = useCallback(async (next: boolean) => {
     const say = appConfig.copy.atemschutz
@@ -102,6 +104,8 @@ export function useTruppWatch({ incidentId, incident, startedAt, trupps, active,
     keep(KEY, next ? incidentId : null)
     setChosen(next ? incidentId : null)
   }, [incidentId])
+  const [tries, setTries] = useState(0)
+  const retry = useCallback(() => setTries((n) => n + 1), [])
   const notNow = useCallback(() => { keep(LATER_KEY, incidentId); setLater(incidentId) }, [incidentId])
 
   // the phone's settings can change while the app sleeps: the bell says what is true
@@ -114,30 +118,39 @@ export function useTruppWatch({ incidentId, incident, startedAt, trupps, active,
   }, [on])
 
   const picture = useMemo(() => {
+    if (!offered) return ''
     // whole steps: the measured difference moves a little with every answer of the station
     const ahead = Math.round((serverClockOffsetMs() ?? 0) / 5000) * 5000
     return JSON.stringify(active ? { ...truppPicture(trupps, { incident, startedAt, intervalMin, graceSec, ahead }), ...(!on && { alarms: [] }) } : NOTHING)
-  }, [on, active, trupps, incident, startedAt, intervalMin, graceSec])
+  }, [offered, on, active, trupps, incident, startedAt, intervalMin, graceSec])
   useEffect(() => {
     if (!offered) return
     const now = JSON.parse(picture) as Picture
     if (now.status) keep(SHOWN_KEY, incidentId)
     // again when the app comes back: iOS starts no clock from the background, and a setting can have changed there
-    const tell = () => void send(now).then((why) => setNoClock(why === 'clock'))
+    let current = true
+    const tell = () => void send(now).then((why) => {
+      if (!current) return
+      setNoClock(why === 'clock')
+      if (!now.alarms.length) { setFailed(false); return }
+      if (why === 'denied') setLimit('denied')
+      setFailed(why === 'failed')
+    })
     const back = () => { if (!document.hidden) tell() }
     tell()
     document.addEventListener('visibilitychange', back)
-    return () => document.removeEventListener('visibilitychange', back)
-  }, [offered, picture, incidentId])
+    return () => { current = false; document.removeEventListener('visibilitychange', back) }
+  }, [offered, picture, incidentId, tries])
   useEffect(() => offered ? end : undefined, [offered])
 
   const inside = active && trupps.some(truppInField)
   return useMemo(() => offered ? {
-    on, limit: on ? limit : null, turn,
-    /** what the row says while a Trupp is inside (components/TruppWatchMeldung) */
-    ask: !inside || later === incidentId ? null : noClock ? 'clock' as const : on ? null : 'ring' as const,
-    notNow,
-  } : undefined, [offered, on, limit, turn, inside, later, incidentId, noClock, notNow])
+    on, limit: !on ? null : failed ? 'failed' as const : limit, turn,
+    /** what the row says while a Trupp is inside (components/TruppWatchMeldung) – that a chosen alarm
+     *  failed stands until it is set, also where the question was waved away */
+    ask: !inside ? null : on && failed ? 'failed' as const : later === incidentId ? null : noClock ? 'clock' as const : on ? null : 'ring' as const,
+    notNow, retry,
+  } : undefined, [offered, on, limit, failed, turn, inside, later, incidentId, noClock, notNow, retry])
 }
 export type TruppWatchSwitch = NonNullable<ReturnType<typeof useTruppWatch>>
 

@@ -18,13 +18,14 @@ export function TruppWatchMeldung({ watch, canEdit }: {
   useMeldung(!watch || !ask ? null : {
     id: 'trupp-watch',
     kind: 'watch',
-    tone: 'info',
+    tone: ask === 'failed' ? 'warn' : 'info',
     icon: 'bell',
-    ...(ask === 'ring'
-      ? { title: az.watchAsk, sub: az.watchAskSub, actions: [{ label: az.watchWord, primary: true, onClick: () => void watch.turn(true) }] }
+    ...(ask === 'failed'
+      ? { title: az.watchAsk, sub: az.watchFailedLabel, actions: [{ label: az.watchRetry, primary: true, onClick: watch.retry }] }
+      : ask === 'ring' ? { title: az.watchAsk, sub: az.watchAskSub, actions: [{ label: az.watchWord, primary: true, onClick: () => void watch.turn(true) }] }
       : { title: az.watchNoClock, sub: Capacitor.getPlatform() === 'android' ? az.watchNoClockSubAndroid : az.watchNoClockSub, actions: [{ label: appConfig.copy.openSettings, onClick: () => void PhoneSettings.open() }] }),
     subLines: 2,
-    dismiss: { label: az.watchLater, onClick: watch.notNow },
+    dismiss: ask === 'failed' ? undefined : { label: az.watchLater, onClick: watch.notNow },
   })
   return null
 }
