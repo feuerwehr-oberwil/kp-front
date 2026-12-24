@@ -7,12 +7,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import type { MapRef } from 'react-map-gl/maplibre'
 import { appConfig } from '../config/appConfig'
 import { offlineRadiusM as stationOfflineRadiusM } from '../lib/deploymentConfig'
-import { cartoRasterTiles } from '../lib/carto'
 import { LABEL_WARM_BYTES, labelTileUrls, labelWarmUrls } from '../lib/basemapLabels'
 import { fillTemplate, fmtFileSize } from '../lib/format'
 import { isStorageDegraded } from '../lib/idb'
 import { isStandalone } from '../lib/installPrompt'
-import { bulkFetchAllowed, fillTileTemplate, predownloadArea, tileRequestUrl, tilesForBounds } from '../lib/offlineTiles'
+import { bulkFetchAllowed, fillTileTemplate, offlineBase, predownloadArea, tileRequestUrl, tilesForBounds } from '../lib/offlineTiles'
 import { useNightTheme } from '../lib/useNightTheme'
 import { WARM_BYTES, estimateStorage, fittedTileCap, prefetchFit, tileBytesFor } from '../lib/storageBudget'
 import { confirmDialog, toast } from '../lib/ui'
@@ -112,11 +111,9 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDoc
   const downloadOffline = useCallback(async ({ quiet = false } = {}): Promise<boolean> => {
     const map = mapRef.current?.getMap()
     if (!map) return false
-    const base = layers.find((l) => l.base && l.visible)
-    // OSM's own servers may be viewed but not bulk-fetched (offlineTiles · bulkFetchAllowed):
-    // with OSM as base, Carto is warmed instead — the same OSM data, from a host that allows it.
-    const active = activeBaseTiles(base, night)
-    const templates = active?.every(bulkFetchAllowed) ? active : cartoRasterTiles('rastertiles/voyager', ['a'])
+    const base = offlineBase(layers)
+    const templates = activeBaseTiles(base, night)
+    if (!templates?.length || !templates.every(bulkFetchAllowed)) return false
     const rasterOverlays = layers.filter((l) => !l.base && l.tiles?.length).map((l) => l.tiles as string[])
     const bounds = incidentBounds
     // warm: the Einsatz's plan PDFs (pinned revisions) and the geojson overlays cropped to the
@@ -253,7 +250,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDoc
   // Einsatz location or newly configured WMS/WMTS layer owes the device another warm pass.
   // …and the tiles the map shows (its dark variant at night): only a style that asks for other
   // tiles owes another pass
-  const warmBase = activeBaseTiles(layers.find((l) => l.base && l.visible), night)?.join(' ') ?? ''
+  const warmBase = activeBaseTiles(offlineBase(layers), night)?.join(' ') ?? ''
   const offlineWarmSig = `${incidentId}|${warmBase}|${center.join(',')}|${offlineRadiusM}|${[...plans].sort().join(',')}|${layers.filter((l) => l.geojson || (!l.base && l.tiles?.length)).map((l) => l.id).join(',')}`
   const offlineWarmed = useRef('')
   useEffect(() => {
@@ -272,7 +269,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDoc
   // Offline-readiness: the representative URLs the readiness sheet probes against the SW
   // Cache to report REAL offline presence (not a guess) for the runtime-cached resources.
   const offlineProbeUrls = useMemo(() => {
-    const base = layers.find((l) => l.base && l.visible)
+    const base = offlineBase(layers)
     const tpls = activeBaseTiles(base, night) ?? []
     // The incident-centre tile under the URL MapLibre requests (offlineTiles · tileRequestUrl) –
     // the only one the worker serves; a copy under another host is no offline map.

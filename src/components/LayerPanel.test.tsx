@@ -13,6 +13,24 @@ afterEach(cleanup)
 
 const noop = () => {}
 const plan: LayerDef = { id: 'modul5', group: 'Pläne', label: 'Hydrantenplan', icon: 'layers', visible: true, opacity: 60 }
+it('shows the cached Carto base and its credits in flight mode, then returns to the selected OSM base', () => {
+  const bases: LayerDef[] = [
+    { ...plan, base: true, id: 'base-carto', visible: false, tiles: ['https://a.basemaps.cartocdn.com/voyager/{z}/{x}/{y}.png'], label: 'Carto', attribution: '© Carto' },
+    { ...plan, base: true, id: 'base-osm', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], label: 'OSM', attribution: '© OSM' },
+  ]
+  const onToggle = vi.fn()
+  const link = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    render(<LayerPanel layers={bases} onToggle={onToggle} onOpacity={noop} />)
+    expect(screen.getByRole('radio', { checked: true }).textContent).toContain('Carto')
+    expect(screen.getByText(/© Carto/)).toBeTruthy()
+    link.mockReturnValue(true)
+    fireEvent(window, new Event('online'))
+    expect(screen.getByRole('radio', { checked: true }).textContent).toContain('OSM')
+    expect(onToggle).not.toHaveBeenCalled()
+  } finally { link.mockRestore() }
+})
+
 const twin: TwinLayerRow = {
   id: twinPlanImageLayerId('p1'), group: 'Pläne', label: 'Objektplan A – Blatt',
   icon: 'layers', visible: true, opacity: 55,
