@@ -10,17 +10,17 @@ class Notices: CAPPlugin, CAPBridgedPlugin {
     let jsName = "Notices"
     let pluginMethods: [CAPPluginMethod] = ["allow", "set"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
     private static let mark = "due."
-    /// one picture after the other
+    /// one picture after the other; both on the main thread only
     private static var last: Task<Void, Never>?
-    private struct Item { var id: String, at: Date, title: String, text: String }
     private static var wanted: [Item] = []
+    private struct Item { var id: String, at: Date, title: String, text: String }
 
     /// Asks once; only a tap that sets a time may call it.
     @objc func allow(_ call: CAPPluginCall) {
         Task {
             let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
             // what was set before the answer
-            if allowed { Self.plan(Self.wanted) }
+            if allowed { DispatchQueue.main.async { Self.plan(Self.wanted) } }
             call.resolve(["allowed": allowed])
         }
     }
@@ -28,15 +28,16 @@ class Notices: CAPPlugin, CAPBridgedPlugin {
     /// `items`: id, at (ms), title, text – every open one, also after its time: what iOS already showed
     /// stays in its list until the web no longer names it.
     @objc func set(_ call: CAPPluginCall) {
-        Self.plan((call.getArray("items") ?? []).compactMap { $0 as? JSObject }.compactMap { item in
+        // the page is still there for a moment after the sign-out
+        let items = KpProxy.shared.account == nil ? [] : (call.getArray("items") ?? []).compactMap { $0 as? JSObject }.compactMap { item in
             guard let id = item["id"] as? String, let ms = (item["at"] as? NSNumber)?.doubleValue else { return nil }
             return Item(id: Self.mark + id, at: Date(timeIntervalSince1970: ms / 1000), title: item["title"] as? String ?? "", text: item["text"] as? String ?? "")
-        })
-        call.resolve()
+        }
+        DispatchQueue.main.async { Self.plan(items); call.resolve() }
     }
 
-    /// The app leaves its station: none is left.
-    static func clear() { plan([]) }
+    /// Signed out, or the app leaves its station: none is left, on the lock screen either.
+    static func clear() { DispatchQueue.main.async { plan([]) } }
 
     private static func plan(_ items: [Item]) {
         wanted = items

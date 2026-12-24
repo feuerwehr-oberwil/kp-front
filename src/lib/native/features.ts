@@ -68,7 +68,8 @@ export interface CapturePlugin {
 export interface Shared { id: string; at: number; files: PhoneFile[]; note?: string; incident?: string }
 /** What other apps shared into this one and nobody has taken yet, oldest first. */
 export interface InboxPlugin {
-  list(): Promise<{ items: Shared[] }>
+  /** what the account signed in may see; `others` = how many more wait for somebody else */
+  list(): Promise<{ items: Shared[]; others?: number }>
   remove(o: { ids: string[] }): Promise<void>
   /** The Einsatz that is open (its id and title): the share sheet says where it goes (iOS). */
   expect?(o: { incident?: string; name?: string }): Promise<void>

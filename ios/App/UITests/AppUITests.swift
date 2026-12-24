@@ -271,12 +271,40 @@ final class AppUITests: XCTestCase {
         shot("reminder-came")
     }
 
-    /// What the web part of the app finds in iOS's web view: the ground for the parity table.
+    /// Two shares wait: the one for this account opens in «Neuer Eintrag» with its file, the other one stays hidden.
+    func testShared() {
+        app.launchEnvironment["KP_SHARE"] = "1"
+        enter()
+        let web = app.webViews.firstMatch
+        let words = web.textViews.matching(NSPredicate(format: "value CONTAINS 'Geteilt für dich'")).firstMatch
+        XCTAssert(words.waitForExistence(timeout: 30))
+        sleep(2)
+        shot("shared"); tree("shared")
+        XCTAssert(web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Probe.pdf'")).firstMatch.exists, "the file did not come along")
+        XCTAssertFalse(web.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'jemand anderen'")).firstMatch.exists)
+        // the demo is one for all visitors: nothing of this is written there
+        tap("Schliessen", 3); sleep(1); tap("Schliessen", 2)
+        tap("Löschen", 3)
+    }
+
+    /// What the web part of the app finds in iOS's web view: the ground for the parity table. And what it must not
+    /// reach: a «READ» in the answer is a file of the app that the page could read.
     func testProbe() {
         app.launchEnvironment["KP_PROBE"] = """
         const has = (o, k) => { try { return typeof o?.[k] } catch (e) { return String(e) } }
-        const tried = async (f) => { try { return await f() } catch (e) { return e.name + ': ' + e.message } }
-        return JSON.stringify({
+        const tried = async (f) => { try { return await f() } catch (e) { return (e.name ?? 'Error') + ': ' + e.message } }
+        const files = await tried(async () => {
+          const F = Capacitor.Plugins.Filesystem, own = { path: 'downloads/probe/a.txt', directory: 'CACHE' }
+          const { uri } = await F.writeFile({ ...own, recursive: true, data: btoa('hal') })
+          await F.appendFile({ ...own, data: btoa('lo') })
+          const text = atob((await F.readFile({ ...own, offset: 1, length: 3 })).data), { size } = await F.stat(own)
+          const home = decodeURI(new URL(uri).pathname).split('/Library/')[0], session = '/Library/Application Support/Station/station.sqlite'
+          const page = (path) => tried(async () => { const res = await fetch('/_capacitor_file_' + encodeURI(path)); return res.ok ? 'READ' : res.status })
+          const plugin = (directory, path) => tried(async () => { await F.readFile({ directory, path }); return 'READ' })
+          return { text, size, page: await page(home + session), up: await page(home + '/tmp/Capture/../..' + session), download: await page(home + '/Library/Caches/' + own.path),
+            library: await plugin('LIBRARY', 'Application Support/Station/station.sqlite'), cache: await plugin('CACHE', 'downloads/../../Application Support/Station/station.sqlite'), path: await plugin(undefined, 'file://' + encodeURI(home + session)) }
+        })
+        return JSON.stringify({ files,
           agent: navigator.userAgent, secure: isSecureContext, origin: location.origin, languages: navigator.languages,
           share: has(navigator, 'share'), shareFile: await tried(() => navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] })),
           clipboard: has(navigator.clipboard, 'writeText'), wakeLock: has(navigator, 'wakeLock'), wake: await tried(async () => { const w = await navigator.wakeLock.request('screen'); await w.release(); return 'ok' }),
@@ -297,6 +325,8 @@ final class AppUITests: XCTestCase {
         text.name = "tree-probe"
         text.lifetime = .keepAlways
         add(text)
+        XCTAssert(said.label.contains(#""text":"all","size":5"#), "the page's own file")
+        XCTAssertFalse(said.label.contains("READ"), "the page reads a file of the app")
     }
 
     /// The way out of a station and back to the first screen.

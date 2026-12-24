@@ -13,11 +13,16 @@ class SharePosition: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
 
     /// What the web says once: where to report, as whom and how often.
     private struct Order {
+        /// one tap on «teilen», for the account signed in then
+        let id = UUID()
+        var account: String
         var path: String, person: [String: Any], headers: [String: String]
         var every: TimeInterval, moved: Double, accuracy: Double
     }
     private var places: CLLocationManager?
     private var order: Order?
+    /// the report on its way
+    private var sending: Status?
     private var began = Date(), asked = Date.distantPast
     private var sent: CLLocation?, sentAt: Date?
     /// the last word, for the web when it is back in front
@@ -26,7 +31,7 @@ class SharePosition: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
     private static let longest: TimeInterval = 12 * 3600
 
     private static weak var current: SharePosition?
-    /// The app leaves its station: nothing is reported any more.
+    /// Signed out, or the app leaves its station: nothing is reported any more.
     static func clear() { DispatchQueue.main.async { current?.end() } }
 
     override func load() {
@@ -37,8 +42,8 @@ class SharePosition: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
 
     /// `path` of the station, `person` as the station takes it, `headers`, `sendMs`, `minMoveM`, `maxAccuracyM`.
     @objc func start(_ call: CAPPluginCall) {
-        guard let path = call.getString("path"), path.hasPrefix("/api/incidents/"), let person = call.getObject("person") else { return call.reject("No order") }
-        let order = Order(path: path, person: person, headers: call.getObject("headers") as? [String: String] ?? [:],
+        guard let path = call.getString("path"), path.hasPrefix("/api/incidents/"), let person = call.getObject("person"), let account = KpProxy.shared.account else { return call.reject("No order") }
+        let order = Order(account: account, path: path, person: person, headers: call.getObject("headers") as? [String: String] ?? [:],
                           every: (call.getDouble("sendMs") ?? 20_000) / 1000, moved: call.getDouble("minMoveM") ?? 25, accuracy: call.getDouble("maxAccuracyM") ?? 500)
         DispatchQueue.main.async {
             self.end()
@@ -70,6 +75,8 @@ class SharePosition: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
         places?.delegate = nil
         places = nil
         order = nil
+        sending?.cancel()
+        sending = nil
         sent = nil
         sentAt = nil
         asked = .distantPast
@@ -108,10 +115,14 @@ class SharePosition: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
         said["accuracy_m"] = spot.horizontalAccuracy
         said["ts"] = ISO8601DateFormatter().string(from: at)
         guard let body = try? JSONSerialization.data(withJSONObject: said) else { return }
-        var status = await Self.post(order.path, order.headers, body)
+        var status = await post(order.path, order, body)
         // the page renews the session as it goes; nobody does while the iPhone is locked
-        if status == 401, await Self.post("/api/auth/refresh", order.headers, nil) == 200 { status = await Self.post(order.path, order.headers, body) }
-        guard self.order?.path == order.path else { return }
+        if status == 401, self.order?.id == order.id, await post("/api/auth/refresh", order, nil) == 200, self.order?.id == order.id {
+            status = await post(order.path, order, body)
+        }
+        // ended meanwhile, or started again
+        guard self.order?.id == order.id else { return }
+        sending = nil
         switch status {
         case 200..<300:
             asked = .distantPast
@@ -125,14 +136,19 @@ class SharePosition: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
         }
     }
 
-    /// The station's status, 0 = no answer.
-    private static func post(_ path: String, _ headers: [String: String], _ body: Data?) async -> Int {
+    /// The station's status, 0 = no answer. Only as the account that shares.
+    @MainActor private func post(_ path: String, _ order: Order, _ body: Data?) async -> Int {
         await withCheckedContinuation { answer in
-            let request = KpRequest(method: "POST", path: path, headers: headers.merging(["Content-Type": "application/json"]) { $1 }, body: body)
-            _ = KpProxy.shared.start(request, Status { answer.resume(returning: $0) })
+            var request = KpRequest(method: "POST", path: path, headers: order.headers.merging(["Content-Type": "application/json"]) { $1 }, body: body)
+            request.account = order.account
+            let status = Status { answer.resume(returning: $0) }
+            status.job = KpProxy.shared.start(request, status)
+            // a renewal belongs to the session, not to the report: it is never broken off
+            if body != nil { sending = status }
         }
     }
     private final class Status: KpSink {
+        var job: KpProxy.Job?
         private var status = 0
         private var done: ((Int) -> Void)?
         init(_ done: @escaping (Int) -> Void) { self.done = done }
@@ -140,5 +156,9 @@ class SharePosition: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
         func body(_ data: Data) {}
         func end() { done?(status); done = nil }
         func fail(_ error: Error) { done?(0); done = nil }
+        func cancel() {
+            job?.cancel()
+            KpProxy.shared.queue.async { self.fail(URLError(.cancelled)) }
+        }
     }
 }

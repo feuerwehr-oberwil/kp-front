@@ -76,13 +76,17 @@ app holds the session itself (`KpSession`, in the file of the copies, outside th
 system's cookie storage: `Set-Cookie` never reaches the page, and `Cookie`, `Origin`, `Referer` and
 `Sec-*` from the page never reach the station, which therefore sees one more client that is not a
 browser. There is no CORS entry and no token in the page. The app learns who is signed in from the
-station's own answers; the page can only end a session. Signing out ends it in the app at once, also
-without a network, and an answer that comes later brings no cookie back. Another account finds no
-copies of the one before.
+station's own answers and takes its cookies in the same step; the page can only end a session.
+Sign-in, renewal and sign-out go one after the other. Signing out ends the session in the app at once,
+also without a network; an answer that comes later brings no cookie back and does not reach the page.
+Another account finds no copies of the one before. The shared position, the reminders on the lock
+screen and what other apps shared into this one belong to the account too (`KpProxy.onAccount`).
 
 An answer of the station is data, never a page: it comes with `Content-Security-Policy: sandbox` and
 `nosniff`, and HTML or script as plain text. Capacitor's own `CapacitorHttp` and `CapacitorCookies`
-are switched off (`AppFeel.swift`), so the page has no second way out.
+are switched off (`AppFeel.swift`), so the page has no second way out. Capacitor's `Filesystem` is
+replaced by `AppFiles.swift`, and `KpSchemeHandler` gives the page by path only what was photographed
+or shared: neither reaches the session.
 
 «Station wechseln» (login screen, app menu) signs out, stops every call and deletes the session, the
 copies, the plan PDFs the app put into «Dateien», files that were shared but not filed, the alarms
@@ -101,7 +105,8 @@ Code for the phone apps only stands behind `PHONE_APP` (`lib/appOrigin.ts`) or `
 
 **Tests.** `ios/App/ProxyCheck` runs the same proxy without a phone: `swift run ProxyCheck <port>
 <dist-app> <data folder>`, on Linux too. `VITE_API_PROXY=http://localhost:<port> pnpm dev --mode app`
-puts the dev server in front of it. The `AppUITests` scheme walks through the demo on a simulator.
+puts the dev server in front of it. `node ios/App/ProxyCheck/session.mjs <ProxyCheck>` asks it the
+hard questions about the session: two sign-ins at once, late answers. The `AppUITests` scheme walks through the demo on a simulator.
 
 ### What the iPhone adds
 
@@ -218,12 +223,6 @@ The first native launch shows the folder, download, alarm and offline-check step
 machen** in **Speicher & Abgleich** opens them again. **Bereit – offline und für Alarme** requires
 a healthy alarm, a complete plan copy, full station raster coverage and the configured registers.
 
-## Known limits
-
-Capacitor File Transfer on iOS allocates a session per transfer. The plan downloader uses
-a shared URLSession to read the version header. Revisit the plugin lifecycle if another
-feature starts using it.
-
 ## Release checklist
 
 - [ ] Raise the version, run `just native-release` (Android) or archive in Xcode (iOS).
@@ -233,11 +232,11 @@ feature starts using it.
 - [ ] Set the alarm in the Überwachung, lock the phone on silent and let a Trupp get überfällig.
 - [ ] Check the store's data and permission answers against this page and
   [`PRIVACY.md`](../PRIVACY.md).
-- [ ] Give the reviewer the public demo: it needs no account.
+- [ ] Give the reviewer the public demo: it needs no account. It only plays the shared position, so the
+  iPhone's reporting with the phone locked needs a film in the review notes, or a test station with
+  invented data and its PIN.
 - [ ] **Owner, iPhone and iPad** – enrol in the Apple Developer Program, register `ch.kpfront.app`,
   its two extensions (`.share`, `.widgets`) and the app group `group.ch.kpfront.app`, configure
   signing in Xcode and create the App Store Connect record. Increment the build number (the same in
   all three targets), archive for a physical device and upload. Complete the privacy disclosures and
-  submit for review. State the unlisted distribution intent in the review notes and
-  submit Apple's unlisted-app request. Share the direct link after approval.
-  [Apple unlisted distribution](https://developer.apple.com/support/unlisted-app-distribution/)
+  submit for review. The app is public in the store: any fire station with its own server can use it.

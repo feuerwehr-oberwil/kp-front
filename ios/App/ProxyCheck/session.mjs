@@ -1,0 +1,96 @@
+// The proxy's session rules against a station that answers late or out of order.
+// Usage: swift build, then `node session.mjs <path of the ProxyCheck binary>`
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { mkdtempSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const PORT = 8961, STATION = 8962, OTHER = 8963
+const app = `http://127.0.0.1:${PORT}`
+/** what the station got, and the answers a test holds back */
+const got = [], held = new Map()
+const hold = (path) => { let go; const until = new Promise((r) => { go = r }); held.set(path, until); return () => { held.delete(path); go() } }
+const user = (id, role = 'editor') => JSON.stringify({ id, role })
+const station = (name) => createServer(async (req, res) => {
+  let body = ''
+  for await (const part of req) body += part
+  got.push(`${req.method} ${req.url} ${req.headers.cookie ?? '-'}`)
+  const who = body ? JSON.parse(body).user_id : /access_token=(\w+)/.exec(req.headers.cookie ?? '')?.[1]
+  const until = held.get(req.url)
+  if (until) await until
+  if (req.url === '/api/config') return res.end(JSON.stringify({ identity: { appName: name } }))
+  if (req.url === '/api/auth/logout') { res.setHeader('Set-Cookie', ['access_token=""; Path=/; Max-Age=0']); return res.end('{}') }
+  if (req.url === '/api/auth/login') { res.setHeader('Set-Cookie', [`access_token=${who}; Path=/; HttpOnly`]); return res.end(user(who)) }
+  if (!who) { res.statusCode = 401; return res.end('{}') }
+  if (req.url === '/api/auth/refresh') { res.setHeader('Set-Cookie', [`access_token=${who}2; Path=/; HttpOnly`]); return res.end(user(who)) }
+  if (req.url === '/api/auth/me') return res.end(user(who.replace(/2$/, '')))
+  res.end('{}')
+})
+const ask = (path, body, init) => fetch(app + path, { method: body === undefined ? 'GET' : 'POST', body: body && JSON.stringify(body), ...init })
+const status = (answer) => answer.then((r) => r.status, () => 'none')
+const pause = (ms = 150) => new Promise((r) => setTimeout(r, ms))
+const cookieNow = async () => { await ask('/api/incidents'); return got.at(-1).split(' ')[2] }
+const login = (id) => status(ask('/api/auth/login', { user_id: id }))
+
+const servers = [station('Wehr').listen(STATION), station('Andere').listen(OTHER)]
+const proxy = spawn(process.argv[2], [String(PORT), tmpdir(), mkdtempSync(join(tmpdir(), 'kp-'))], { stdio: 'inherit' })
+try {
+  for (let i = 0; i < 50 && await status(ask('/__kp/station')) !== 200; i++) await pause(100)
+
+  // two confirmations at once: one station
+  let go = hold('/api/config')
+  const first = ask('/__kp/station', { url: `http://127.0.0.1:${STATION}`, take: true }).then((r) => r.json(), () => null)
+  const second = ask('/__kp/station', { url: `http://127.0.0.1:${OTHER}`, take: true }).then((r) => r.json(), () => null)
+  await pause(); go()
+  const taken = [await first, await second].filter((a) => a?.ok)
+  assert.equal(taken.length, 1, 'only one station is taken')
+  assert.equal((await (await ask('/__kp/station')).json()).url, taken[0].url)
+  if (taken[0].url.endsWith(String(OTHER))) { await fetch(`${app}/__kp/station`, { method: 'DELETE' }); await ask('/__kp/station', { url: `http://127.0.0.1:${STATION}`, take: true }) }
+
+  // two sign-ins at once: one after the other, and the cookie is the last one's
+  go = hold('/api/auth/login')
+  const a = login('a'); await pause(50)
+  const b = login('b'); await pause()
+  assert.equal(got.filter((l) => l.includes('/login')).length, 1, 'the second waits')
+  go()
+  assert.deepEqual([await a, await b], [200, 200])
+  assert.equal(await cookieNow(), 'access_token=b')
+
+  // «who am I» asked by b, answered after b signed out: the page gets nothing, the session stays closed
+  go = hold('/api/auth/me')
+  const late = status(ask('/api/auth/me')); await pause()
+  assert.equal(await status(ask('/api/auth/logout', {})), 200)
+  assert.match(got.at(-1), /logout access_token=b/, 'the sign-out still has the cookies')
+  go()
+  assert.equal(await late, 'none')
+  assert.equal(await cookieNow(), '-')
+
+  // the sign-out counts at once, also while the station does not answer it
+  assert.equal(await login('a'), 200)
+  go = hold('/api/auth/logout')
+  const out = status(ask('/api/auth/logout', {})); await pause()
+  assert.equal(await cookieNow(), '-')
+  const next = login('b'); await pause()
+  assert.ok(!got.at(-1).includes('/login'), 'the next sign-in waits for it')
+  go()
+  assert.deepEqual([await out, await next], [200, 200])
+  assert.equal(await cookieNow(), 'access_token=b')
+
+  // a renewal keeps the session; a refused one says so
+  assert.equal(await status(ask('/api/auth/refresh', {}, { body: undefined })), 200)
+  assert.equal(await cookieNow(), 'access_token=b2')
+  assert.equal(await status(ask('/api/auth/me')), 200)
+
+  // the page gives up on a sign-in: nobody is signed in behind it
+  await status(ask('/api/auth/logout', {}))
+  go = hold('/api/auth/login')
+  assert.equal(await status(ask('/api/auth/login', { user_id: 'a' }, { signal: AbortSignal.timeout(100) })), 'none')
+  go(); await pause()
+  assert.equal(await cookieNow(), '-')
+  console.log('ok')
+} finally {
+  proxy.kill()
+  servers.forEach((s) => s.close())
+}

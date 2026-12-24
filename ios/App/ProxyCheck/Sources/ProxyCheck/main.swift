@@ -65,7 +65,11 @@ func serve(_ fd: Int32) {
         var request = KpRequest(method: String(first[0]), path: path, headers: headers, body: length > 0 ? body : nil)
         request.fresh = ["no-cache", "no-store"].contains(header("cache-control") ?? "")
         client.job = proxy.start(request, client)
-        client.done.wait()
+        // a page that gives up closes its connection, as WebKit stops the task
+        var byte: UInt8 = 0
+        while client.done.wait(timeout: .now() + 0.05) == .timedOut {
+            if recv(fd, &byte, 1, Int32(MSG_PEEK) | Int32(MSG_DONTWAIT)) == 0 { client.job?.cancel(); return }
+        }
         return
     }
     let file = path.split(separator: "?")[0].removingPercentEncoding ?? "/"

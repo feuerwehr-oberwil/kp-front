@@ -13,7 +13,7 @@ class Inbox: CAPPlugin, CAPBridgedPlugin {
         // shared while the app slept: seen when it comes to the front
         NotificationCenter.default.addObserver(self, selector: #selector(look), name: UIApplication.didBecomeActiveNotification, object: nil)
     }
-    @objc private func look() { if !shares().isEmpty { notifyListeners("shared", data: [:]) } }
+    @objc private func look() { if !own().isEmpty { notifyListeners("shared", data: [:]) } }
 
     private func shares() -> [URL] {
         guard let folder = ShareBox.folder else { return [] }
@@ -21,27 +21,37 @@ class Inbox: CAPPlugin, CAPBridgedPlugin {
             .filter(\.hasDirectoryPath).sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    /// One item per share, oldest first.
+    private func slip(_ share: URL) -> ShareBox.Slip? {
+        (try? Data(contentsOf: share.appendingPathComponent(ShareBox.slip))).flatMap { try? JSONDecoder().decode(ShareBox.Slip.self, from: $0) }
+    }
+    /// What the account signed in may see: its own, and what was shared while nobody was.
+    private func own() -> [URL] {
+        guard let account = KpProxy.shared.account else { return [] }
+        return shares().filter { slip($0)?.account.map { $0 == account } ?? true }
+    }
+
+    /// One item per share, oldest first. `others`: how many wait for somebody else.
     @objc func list(_ call: CAPPluginCall) {
-        let items: [[String: Any]] = shares().map { share in
+        let own = own()
+        let items: [[String: Any]] = own.map { share in
             let inside = ((try? files.contentsOfDirectory(at: share, includingPropertiesForKeys: nil)) ?? []).sorted { $0.lastPathComponent < $1.lastPathComponent }
             let parts: [[String: Any]] = inside.filter { $0.lastPathComponent != ShareBox.slip }.map { file in
                 let name = file.lastPathComponent.split(separator: "_", maxSplits: 1).last.map(String.init) ?? file.lastPathComponent
                 return ["path": file.path, "name": name, "mime": UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"]
             }
             let id = share.lastPathComponent
-            let slip = (try? Data(contentsOf: share.appendingPathComponent(ShareBox.slip))).flatMap { try? JSONDecoder().decode(ShareBox.Slip.self, from: $0) }
+            let slip = slip(share)
             var item: [String: Any] = ["id": id, "at": Double(id.split(separator: "-").first ?? "0") ?? 0, "files": parts]
             item["note"] = slip?.note
             item["incident"] = slip?.incident
             return item
         }
-        call.resolve(["items": items])
+        call.resolve(["items": items, "others": shares().count - own.count])
     }
 
     @objc func remove(_ call: CAPPluginCall) {
         let ids = call.getArray("ids", String.self) ?? []
-        for share in shares() where ids.contains(share.lastPathComponent) { try? files.removeItem(at: share) }
+        for share in own() where ids.contains(share.lastPathComponent) { try? files.removeItem(at: share) }
         call.resolve()
     }
 

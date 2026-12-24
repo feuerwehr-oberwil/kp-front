@@ -24,7 +24,15 @@ interface Status extends SyncCheck {
 }
 /** One plan of the last valid manifest: the revision and the place a copy must have to count. */
 interface Required { id: string; version: number; path: string }
-interface Journal { installed: Installed[]; required?: Required[]; stamp: string; pendingStamp?: string; status: Status }
+interface Journal {
+  installed: Installed[]
+  required?: Required[]
+  stamp: string
+  pendingStamp?: string
+  /** the plan being put in the folder: there without a row in `installed` when the app ends between the two */
+  installing?: Plan
+  status: Status
+}
 const initial: Status = { phase: 'pending', reason: 'manifest', held: 0, count: 0, total: 0, bytes: 0, last: 0 }
 let status = initial
 const listeners = new Set<() => void>()
@@ -129,11 +137,13 @@ export async function forgetPlans() {
   const key = 'native-plan-copy:' + id
   const read = await idbRead<Journal>(key)
   if (!read.ok || !read.value) return
-  const { installed, stamp, pendingStamp } = read.value
+  const { installed, installing, stamp, pendingStamp } = read.value
   for (const { path } of installed) {
     await folder.remove({ path })
     await folder.remove({ path: backupPath(path) })
   }
+  // the file of an interrupted run, unless it is somebody else's under the same name
+  if (installing && await matches(installing, installing.sha256).catch(() => false)) await folder.remove({ path: installing.path })
   for (const path of [stamp, pendingStamp]) if (path) await folder.remove({ path })
   await idbSet(key, { installed: [], stamp: '', status: initial })
   publish(initial)
@@ -264,6 +274,8 @@ async function run() {
         } else {
           const preserve = !previous || indexedPaths.has(pathKey(alt))
           publish({ work: { ...work } })
+          journal.installing = plan
+          await save()
           digest = await download(plan, preserve, bytes => { loadedBytes += bytes })
           changed++
           work.done += plan.size_bytes
@@ -285,6 +297,7 @@ async function run() {
       installedSizes.set(key, plan.size_bytes)
       heldIds.add(plan.dataset_id)
       const next = { ...status, work: status.work && { ...work }, installedBytes, held: heldIds.size, count: status.count + 1, bytes: status.bytes + plan.size_bytes }
+      delete journal.installing
       await save(next, { ...journal, installed })
       journal.installed = installed
       publish(next)

@@ -9,6 +9,7 @@ import { mintLocalThumb } from '../mediaUrl'
 import { rememberPhotoGeo } from '../photoGeo'
 import { toast } from '../ui'
 import { has, Inbox, nativeFile, type Shared } from './features'
+import { sharedRowId } from './sharedRowId'
 import type { JournalDraft } from '../../components/JournalComposer'
 
 export interface SharedDraft { id: string; note: string; files: File[] }
@@ -37,8 +38,7 @@ export function useSharedIn({ incidentId, title, canWrite, addJournal, hasRow, o
     let gone = false, busy = false, again = false
     const write = async (share: Shared, files: File[]) => {
       // the share's own number: iOS can stop the app after the row and before the box is emptied
-      const rowId = `e${share.id}-j`
-      if (latest.current.hasRow(rowId)) return void await Inbox.remove({ ids: [share.id] })
+      const rowId = sharedRowId(share.id)
       const photos = files.filter((f) => classifyPick(f) === 'photo')
       const urls = photos.map((f) => URL.createObjectURL(f))
       await Promise.all(photos.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
@@ -57,6 +57,8 @@ export function useSharedIn({ incidentId, title, canWrite, addJournal, hasRow, o
         for (const share of items.filter((s) => !seen.current.has(s.id))) {
           if (gone) return
           seen.current.add(share.id)
+          // the app ended between the row and the box
+          if (latest.current.hasRow(sharedRowId(share.id))) { await Inbox.remove({ ids: [share.id] }); continue }
           const files = await Promise.all(share.files.map(nativeFile))
           if (gone) { seen.current.delete(share.id); return }
           const fits = files.every((f) => classifyPick(f) === 'photo' || (classifyPick(f) === 'file' && validateFileImport(f).ok))

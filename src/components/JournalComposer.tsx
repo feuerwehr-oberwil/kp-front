@@ -20,6 +20,7 @@ import { forgetPhotoGeo, givePhotoGeo, photoGeoSettled, rememberPhotoGeo } from 
 import { canScan, Capture, has, nativeFile, type PlacedPhoto } from '../lib/native/features'
 import { sayRefused } from '../lib/native/sayRefused'
 import { useDictation } from '../lib/native/useDictation'
+import { sharedRowId } from '../lib/native/sharedRowId'
 import type { SharedDraft } from '../lib/native/useSharedIn'
 import {
   MAX_AUDIO_UPLOAD_MB,
@@ -738,7 +739,8 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const fileDraft = async (draft: JournalDraft) => {
     if (draft.files?.length) setSavingFiles(true)
     try {
-      const saved = onSubmit(draft)
+      // one row per share, also when the app ended before the share was taken out of the phone's box
+      const saved = onSubmit(sharedId ? { ...draft, rowId: sharedRowId(sharedId) } : draft)
       if (saved) await saved
       filedRef.current = true
       clearDraft(draftKey); clearDraft(restKey)

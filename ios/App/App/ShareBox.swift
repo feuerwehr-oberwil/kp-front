@@ -4,7 +4,8 @@
 import Foundation
 
 enum ShareBox {
-    struct Slip: Codable { var note: String?, incident: String? }
+    /// `account`: who was signed in in the app; nobody else gets it there. None = whoever signs in next.
+    struct Slip: Codable { var note: String?, incident: String?, account: String? }
     static let slip = "share.json"
     /// The Einsatz the app has open; the share sheet names it. Written by the app (Inbox.expect).
     struct Target: Codable { var id: String, name: String }
@@ -23,14 +24,21 @@ enum ShareBox {
         set { UserDefaults(suiteName: group)?.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "target") }
     }
 
+    /// Who is signed in in the app. Written by the app (KpProxy · onAccount).
+    static var account: String? {
+        get { UserDefaults(suiteName: group)?.string(forKey: "account") }
+        set { UserDefaults(suiteName: group)?.set(newValue, forKey: "account") }
+    }
+
     /// The app leaves its station: what waits here was meant for it.
     static func clear() {
         target = nil
         if let folder { try? FileManager.default.removeItem(at: folder) }
     }
 
-    /// All files of one share, or none: the app never sees half of it.
-    static func save(_ files: [(data: Data, name: String)], note text: String) throws {
+    /// All files of one share, or none: the app never sees half of it. `target` and `account` as the sheet
+    /// found them when it opened.
+    static func save(_ files: [(data: Data, name: String)], note text: String, target: Target?, account: String?) throws {
         guard let folder else { throw CocoaError(.fileNoSuchFile) }
         let id = "\(Int(Date().timeIntervalSince1970 * 1000))-\(Int.random(in: 1000...9999))"
         let half = folder.appendingPathComponent(".\(id)", isDirectory: true)
@@ -43,7 +51,7 @@ enum ShareBox {
         for (index, file) in files.enumerated() {
             try file.data.write(to: half.appendingPathComponent("\(index)_" + file.name.replacingOccurrences(of: "/", with: "-")))
         }
-        try JSONEncoder().encode(Slip(note: text.isEmpty ? nil : text, incident: target?.id)).write(to: half.appendingPathComponent(slip))
+        try JSONEncoder().encode(Slip(note: text.isEmpty ? nil : text, incident: target?.id, account: account)).write(to: half.appendingPathComponent(slip))
         try FileManager.default.moveItem(at: half, to: folder.appendingPathComponent(id, isDirectory: true))
     }
 }

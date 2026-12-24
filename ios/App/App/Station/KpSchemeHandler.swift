@@ -1,5 +1,7 @@
 // The web view's half of the proxy: «/api/…» and «/__kp/…» of the app's page go to KpProxy,
-// everything else is a file of the web code inside the app (Capacitor's own handler).
+// everything else is a file of the web code inside the app (Capacitor's own handler). That handler
+// also gives the page any file by its path; here only what was photographed or shared into the app.
+import Capacitor
 import WebKit
 
 final class KpSchemeHandler: NSObject, WKURLSchemeHandler {
@@ -14,6 +16,7 @@ final class KpSchemeHandler: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url, url.path.hasPrefix("/api/") || url.path.hasPrefix("/__kp/") else {
+            guard Self.open(task.request.url?.path ?? "") else { return task.didFailWithError(URLError(.noPermissionsToReadFile)) }
             return files.webView(webView, start: task)
         }
         // the station answers the app's own page, and is never that page itself
@@ -44,6 +47,13 @@ final class KpSchemeHandler: NSObject, WKURLSchemeHandler {
         guard let answer = answers.removeValue(forKey: ObjectIdentifier(task)) else { return files.webView(webView, stop: task) }
         answer.task = nil
         answer.job?.cancel()
+    }
+
+    private static func open(_ path: String) -> Bool {
+        let mark = CapacitorBridge.fileStartIdentifier
+        guard path.contains(mark) else { return true }
+        // as Capacitor's handler will read it
+        return AppFiles.inside(URL(fileURLWithPath: path.replacingOccurrences(of: mark, with: "")), [Capture.folder, ShareBox.folder])
     }
 
     /// Path and query exactly as the page wrote them (an encoded «:» or «/» stays encoded).

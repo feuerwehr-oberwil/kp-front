@@ -6,7 +6,7 @@ import WebKit
 
 class AppController: CAPBridgeViewController {
     override func capacitorDidLoad() {
-        for part in [NoHttp(), NoCookies(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox(), SharePosition(), Notices(), AppLock()] as [CAPPlugin] {
+        for part in [NoHttp(), NoCookies(), AppFiles(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox(), SharePosition(), Notices(), AppLock()] as [CAPPlugin] {
             bridge?.registerPluginInstance(part)
         }
         KpProxy.shared.onLeave = {
@@ -16,6 +16,22 @@ class AppController: CAPBridgeViewController {
             AppLock.clear()
             ShareBox.clear()
         }
+        // signed out, or somebody else signed in. The alarms of the Trupps are the page's: it says so when they end.
+        KpProxy.shared.onAccount = { account in
+            SharePosition.clear()
+            Notices.clear()
+            ShareBox.target = nil
+            ShareBox.account = account
+        }
+        ShareBox.account = KpProxy.shared.account
+        #if DEBUG
+        // as if two people had shared something (AppUITests · testShared)
+        if ProcessInfo.processInfo.environment["KP_SHARE"] != nil {
+            for (words, account) in [("Geteilt für dich", nil), ("Geteilt für jemand anderen", "somebody-else")] {
+                try? ShareBox.save([(Data("%PDF-1.4".utf8), "Probe.pdf")], note: words, target: nil, account: account)
+            }
+        }
+        #endif
         // the start screen's ground, until the page paints its own
         let ground = UIColor(named: "Boot")
         view.backgroundColor = ground

@@ -9,7 +9,7 @@ const io = vi.hoisted(() => ({
 vi.mock('../../api', async original => ({ ...await original<typeof import('../../api')>(), apiGet: io.api }))
 vi.mock('../../idb', () => ({ idbRead: io.read, idbSet: io.save }))
 vi.mock('./files', () => ({ download: io.download, prepareTransfers: vi.fn(), folder: io.folder, writeStamp: io.stamp }))
-import { choosePlanFolder, heldDatasets, pausePlans, plansUsable, snapshot, sync } from './index'
+import { choosePlanFolder, forgetPlans, heldDatasets, pausePlans, plansUsable, snapshot, sync } from './index'
 
 beforeEach(() => { vi.clearAllMocks() })
 
@@ -41,6 +41,33 @@ it('continues past a failed file, resumes and only then stamps and deletes', asy
   await sync()
   expect(snapshot().phase).toBe('folder')
   expect(io.api).toHaveBeenCalledTimes(2)
+  vi.unstubAllGlobals()
+})
+
+it('takes the plan of an interrupted run along when the app leaves its station, never somebody else\'s file', async () => {
+  const sha256 = 'a'.repeat(64)
+  const plan: Plan = { dataset_id: 'a', version: 1, size_bytes: 3, path: 'House/A.pdf', url: '/api/reference/a', sha256 }
+  vi.stubGlobal('location', { origin: 'https://station.test' })
+  let journal: unknown = { installed: [], stamp: '', status: snapshot() }
+  io.read.mockImplementation(() => ({ ok: true, value: structuredClone(journal) }))
+  io.save.mockImplementation((_key, value) => { journal = structuredClone(value); return true })
+  io.folder.root.mockResolvedValue({ id: 'documents' })
+  io.folder.inventory.mockResolvedValue({ paths: [] })
+  io.folder.size.mockResolvedValue({ bytes: 3 })
+  io.api.mockResolvedValue({ plans: [plan], count: 1, total_bytes: 3 })
+  // the file is in the folder, and the app ends before its row is written
+  let atInstall: unknown
+  io.download.mockImplementation(async () => { atInstall = journal; return sha256 })
+  await sync()
+  journal = atInstall
+
+  io.folder.digest.mockResolvedValue({ hex: 'other' })
+  await forgetPlans()
+  expect(io.folder.remove).not.toHaveBeenCalledWith({ path: plan.path })
+  journal = atInstall
+  io.folder.digest.mockResolvedValue({ hex: sha256 })
+  await forgetPlans()
+  expect(io.folder.remove).toHaveBeenCalledWith({ path: plan.path })
   vi.unstubAllGlobals()
 })
 

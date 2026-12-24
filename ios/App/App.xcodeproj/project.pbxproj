@@ -11,6 +11,7 @@
 		1AB026000000000000000311 /* ShareBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000201 /* ShareBox.swift */; };
 		1AB026000000000000000320 /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000202 /* Inbox.swift */; };
 		1AB026000000000000000251 /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000250 /* AppLock.swift */; };
+		1AB026000000000000000261 /* AppFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000260 /* AppFiles.swift */; };
 		1AB026000000000000000241 /* Notices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000240 /* Notices.swift */; };
 		1AB026000000000000000231 /* SharePosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000230 /* SharePosition.swift */; };
 		1AB026000000000000000330 /* Door.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB026000000000000000203 /* Door.swift */; };
@@ -87,6 +88,7 @@
 		1AB026000000000000000201 /* ShareBox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareBox.swift; sourceTree = "<group>"; };
 		1AB026000000000000000202 /* Inbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Inbox.swift; sourceTree = "<group>"; };
 		1AB026000000000000000250 /* AppLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLock.swift; sourceTree = "<group>"; };
+		1AB026000000000000000260 /* AppFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppFiles.swift; sourceTree = "<group>"; };
 		1AB026000000000000000240 /* Notices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notices.swift; sourceTree = "<group>"; };
 		1AB026000000000000000230 /* SharePosition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharePosition.swift; sourceTree = "<group>"; };
 		1AB026000000000000000203 /* Door.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Door.swift; sourceTree = "<group>"; };
@@ -201,6 +203,7 @@
 				1AB026000000000000000201 /* ShareBox.swift */,
 				1AB026000000000000000202 /* Inbox.swift */,
 				1AB026000000000000000250 /* AppLock.swift */,
+				1AB026000000000000000260 /* AppFiles.swift */,
 				1AB026000000000000000240 /* Notices.swift */,
 				1AB026000000000000000230 /* SharePosition.swift */,
 				1AB026000000000000000203 /* Door.swift */,
@@ -422,6 +425,7 @@
 				1AB026000000000000000310 /* ShareBox.swift in Sources */,
 				1AB026000000000000000320 /* Inbox.swift in Sources */,
 				1AB026000000000000000251 /* AppLock.swift in Sources */,
+				1AB026000000000000000261 /* AppFiles.swift in Sources */,
 				1AB026000000000000000241 /* Notices.swift in Sources */,
 				1AB026000000000000000231 /* SharePosition.swift in Sources */,
 				1AB026000000000000000330 /* Door.swift in Sources */,

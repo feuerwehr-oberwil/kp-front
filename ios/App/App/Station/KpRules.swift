@@ -40,6 +40,8 @@ enum KpRules {
     }
     /// The answers that say who is signed in.
     static func saysWho(_ path: String) -> Bool { ["/api/auth/login", "/api/auth/me", "/api/auth/refresh"].contains(path) }
+    /// What begins, renews or ends a session.
+    static func signs(_ path: String) -> Bool { ["/api/auth/login", "/api/auth/refresh", "/api/auth/logout"].contains(path) }
 
     /// Everything of the station that goes when the session is refused or signed out.
     static let onSignOut = ["incident-media", "tafel-pages", "reference-data", "station-geodata", "reference-plans",

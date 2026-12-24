@@ -10,6 +10,7 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
     private let save = UIButton(configuration: .filled())
     private var files: [(data: Data, name: String)] = []
     private var missing = 0
+    private let target = ShareBox.target, account = ShareBox.account
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -32,7 +33,7 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
         save.setContentHuggingPriority(.required, for: .horizontal)
 
         place.font = .preferredFont(forTextStyle: .title3)
-        place.text = ShareBox.target?.name ?? "Nächster geöffneter Einsatz"
+        place.text = target?.name ?? "Nächster geöffneter Einsatz"
         what.font = .preferredFont(forTextStyle: .body)
         what.textColor = .secondaryLabel
         what.text = "Wird gelesen …"
@@ -48,7 +49,7 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
         empty.isAccessibilityElement = false
         hint.font = .preferredFont(forTextStyle: .footnote)
         hint.textColor = .secondaryLabel
-        hint.text = ShareBox.target == nil ? "Öffne in KP Front einen Einsatz und erfasse den Eintrag dort." : "Wird gesendet, sobald du KP Front öffnest."
+        hint.text = target == nil ? "Öffne in KP Front einen Einsatz und erfasse den Eintrag dort." : "Wird gesendet, sobald du KP Front öffnest."
         for label in [title, place, what, hint] { label.adjustsFontForContentSizeCategory = true; label.numberOfLines = 0 }
 
         let stack = UIStackView(arrangedSubviews: [head, place, what, text, hint])
@@ -97,7 +98,7 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
 
     private func keep() {
         do {
-            try ShareBox.save(files, note: text.text.trimmingCharacters(in: .whitespacesAndNewlines))
+            try ShareBox.save(files, note: text.text.trimmingCharacters(in: .whitespacesAndNewlines), target: target, account: account)
             extensionContext?.completeRequest(returningItems: nil)
         } catch {
             hint.text = "Nicht gesichert. Versuche es noch einmal."

@@ -368,6 +368,21 @@ describe('AuthProvider — a logout during the boot probe is not undone', () => 
     otherTab.close()
   })
 
+  it('stays signed out when the late answer of that /me is a 200', async () => {
+    vi.spyOn(deploymentConfig, 'isDemoMode').mockReturnValue(false)
+    idbGet.mockResolvedValue(EDITOR_USER)
+    let answer!: (u: unknown) => void
+    apiGet.mockReturnValueOnce(new Promise((res) => { answer = res }))
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await waitFor(() => expect(result.current.user).toEqual(EDITOR_USER)) // open on the cached user
+
+    apiPost.mockResolvedValue({ ok: true })
+    await act(() => result.current.logout())
+    await act(async () => { answer(EDITOR_USER); await Promise.resolve() })
+    expect(result.current.user).toBeNull()
+    expect(setWorkspaceCacheOwner).toHaveBeenLastCalledWith(null)
+  })
+
   it('still logs in on a live /me 200 mid-boot — a real answer legitimately lifts a denial', async () => {
     vi.spyOn(deploymentConfig, 'isDemoMode').mockReturnValue(false)
     idbGet.mockResolvedValue(EDITOR_USER)
