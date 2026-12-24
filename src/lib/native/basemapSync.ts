@@ -1,5 +1,5 @@
 // Station-wide native raster copy. Reuse the plan scheduler and the renderer’s exact URL templates.
-import { layers } from '../../data/demoIncident'
+import { builtinLayers } from '../../data/demoIncident'
 import { apiGet, ApiError, eitherSignal, timeoutSignal } from '../api'
 import { loadStationObjects } from '../api/stationReference'
 import { keyCartoTileTemplates, retinaCartoTileTemplates } from '../carto'
@@ -159,7 +159,7 @@ async function refreshArea(signal: AbortSignal) {
     await idbSet(key, bounds)
   }
   if (!bounds) return
-  const groups = layers.filter(l => l.id === 'base-carto' || l.id === 'base-air')
+  const groups = builtinLayers().filter(l => l.id === 'base-carto' || l.id === 'base-air')
     .map(l => keyCartoTileTemplates(retinaCartoTileTemplates(l)))
     .flatMap(l => [l.tiles ?? [], l.nightTiles ?? []].filter(g => g.length))
   const plan = planArea(bounds, groups)

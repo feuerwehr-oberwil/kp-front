@@ -191,7 +191,7 @@ describe('this browser’s registration', () => {
     expect(await under).toBe(false)
     expect(apiPost).not.toHaveBeenCalled()
     expect(await pushManager.getSubscription()).toBeNull()
-    expect(fetch).toHaveBeenCalledWith('/api/push/subscriptions', expect.objectContaining({ method: 'DELETE', body: JSON.stringify(SUB) }))
+    expect(fetch).toHaveBeenCalledWith('/api/push/subscriptions', expect.objectContaining({ method: 'DELETE', body: JSON.stringify({ ...SUB, endpoint: SUB.endpoint + '-fresh' }) }))
   })
 
   it('«Keine Alarme» is through even where no service worker runs, so «einschalten» never waits for it', async () => {

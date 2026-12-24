@@ -443,8 +443,7 @@ export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false, c
         trigger={
           <button className="tb-weather"
             title={`${cond ? `${cond.label} · ` : ''}${fillTemplate(appConfig.copy.weather.windTitle, { dir: fromLabel(weather.wind_dir_deg), deg: Math.round(weather.wind_dir_deg) })}${appConfig.copy.weather.detailsHint}`}
-            aria-label={stamp ? `${appConfig.copy.weather.label} · ${stamp}` : appConfig.copy.weather.label}>
-            {stamp && <span>{stamp}</span>}
+            aria-label={appConfig.copy.weather.label}>
             {cond && <span className="tb-weather-cond" aria-hidden><Icon id={cond.icon} /></span>}
             {weather.temp_c != null && <b className="tb-weather-temp">{Math.round(weather.temp_c)}°</b>}
             {/* arrow points DOWNWIND (where the wind/smoke is going); follows the map rotation */}

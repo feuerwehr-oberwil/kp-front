@@ -710,13 +710,13 @@ describe('JournalComposer · the one row under the field', () => {
 
     it('goes along with a Beilage too', async () => {
       const mic = slowMic()
-      const { onSubmit } = setup({ uploadFile: async () => ({ url: '/media/plan.pdf' }) })
+      const { onSubmit } = setup()
       type('Plan vom Eigentümer')
       fireEvent.change(document.querySelectorAll('input[type=file]')[1], { target: { files: [new File(['x'], 'plan.pdf', { type: 'application/pdf' })] } })
       await tapRecord(); await mic.grant()
       send(); await mic.handOver()
       await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
-      expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioUrl: 'blob:clip-1', files: [{ url: '/media/plan.pdf' }] })
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioUrl: 'blob:clip-1', files: [{ name: 'plan.pdf' }] })
     })
 
     it('stays with the draft when the sheet is closed', async () => {
@@ -782,7 +782,7 @@ describe('JournalComposer · the one row under the field', () => {
       type('Rauch')
       await tapRecord(); await mic.grant()
       cleanup()
-      const { onSubmit } = setup({ uploadFile: async () => ({ url: '/media/plan.pdf' }) })
+      const { onSubmit } = setup()
       if (beilage) fireEvent.change(document.querySelectorAll('input[type=file]')[1], { target: { files: [new File(['x'], 'plan.pdf', { type: 'application/pdf' })] } })
       send()
       expect(onSubmit).not.toHaveBeenCalled()
