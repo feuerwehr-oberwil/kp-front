@@ -1122,8 +1122,8 @@ What the browser and installed PWA show offline:
   A failed or stale poll shows «Alarmabruf unterbrochen» (`lib/alarmPollHealth`).
   A phone shows only the lamp. A tap shows connection details and notification setup.
   The lamp stays hidden until the first poll finishes.
-- **The bar's «Offline» chip** (a dot on the phone) stays beside the last dated weather reading for this map location.
-  Older readings include the day and month. The chip opens **«Dieses Gerät»** scrolled to what the device holds (`KarteDeviceRows`, under the Alarm line;
+- **The bar's «Offline» chip** (a dot only on the phone) stands where the weather was and opens
+  **«Dieses Gerät»** scrolled to what the device holds (`KarteDeviceRows`, under the Alarm line;
   the «Keine Basiskarte» Meldung opens it the same way): Objektkatalog · Karte (this view) · Pläne (PDFs of the whole catalogue) ·
   Gebäuderegister · Gefahrgut · Adresssuche · Wetter/Fahrzeuge · Gerätespeicher (Pläne counts the
   plans that open here, by the rule above), each with ● on
@@ -1144,22 +1144,22 @@ What the browser and installed PWA show offline:
   storey's pages are fully (PDF or every tile), ◐ when some storeys are, or only as underlay (the
   stack then says some are missing). «Objektplan auf der Karte» is offered offline
   only when the aligned plan's PDF and metadata are both stored.
-- **The offline base map** uses the configured Carto layer when the operator selects OpenStreetMap.
-  The download, availability check and map share the same day or night tiles, labels and zoom limit (17).
-  The map restores the selection on reconnect. The switch leaves the saved layer preferences unchanged.
 - **The phone apps draw swisstopo instead of Carto** (`src/native/swissMap.ts` takes the place of
   `lib/swissMap`, see `scripts/native-build.ts`): vector tiles with our own few layers and colours,
   under the same layer id. Levels end at z14 and stay sharp at every zoom, so an Einsatz keeps a
   handful of tiles instead of a thousand. Outside Switzerland and Liechtenstein the map is an empty area; a
   station abroad keeps Carto. Paper keeps the browser's map (`krokiPayload` · `paperBase`).
+- **The phone apps keep the station's area of that map** (`lib/native/basemapSync`): they take the datasets
+  `map:base` and `map:photo` from their station when the ETag changed and store the tiles one by one. Without
+  them the readiness screen says «Der Server der Station hat noch keine Karte zum Laden».
+- **The offline base map** uses the configured Carto layer when the operator selects OpenStreetMap.
+  The download, availability check and map share the same day or night tiles, labels and zoom limit (17).
+  The map restores the selection on reconnect. The switch leaves the saved layer preferences unchanged.
 - **The station's area of swisstopo's maps** (`app/offline_map`, for the phone apps; no browser asks for it):
   swisstopo's terms send offline users to its download files, not to its tile services. The server reads
   only the parts of those files with the station's tiles (about 6 MB of base map and 13 MB of air photo for one
   municipality) and keeps them as the datasets `map:base` and `map:photo`. The scheduler checks daily and takes a
   new copy once a month, or when the Einsatzgebiet changed. `python -m app.offline_map` does it at once.
-  The app takes the two files from its station when their ETag changed and stores the tiles one by one
-  (`lib/native/basemapSync`). Without them the readiness screen says «Der Server der Station hat noch keine
-  Karte zum Laden».
 - **Missing coverage:** where the device holds neither a tile nor a parent MapLibre could scale up (4
   levels), the viewer HATCHES the tile (a `polygons` overlay with `hatch`, the Schraffur pattern),
   so a blank area reads as «no map stored» and objects stay on top. Probed only while offline or
