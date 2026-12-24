@@ -57,6 +57,7 @@ from ..incident_service import (
     happened_after_close,
     incident_closed,
     resolved_lifecycle,
+    save_that_made,
     workspace_revision_conflict,
 )
 from ..models import INCIDENT_ACTIVE_STATUSES, Incident, IncidentEvent
@@ -71,6 +72,7 @@ from ..schemas import (
     TruppsPut,
     WorkspaceOut,
     WorkspacePut,
+    WorkspaceRead,
     _scrub_drawing_props,
 )
 from ..vehicle_presence import keep_server_gps
@@ -480,12 +482,13 @@ async def _presentation_marker(db: AsyncSession, incident_id: uuid.UUID, is_open
     return p.id if p is not None else "none"
 
 
-@router.get("/{incident_id}/workspace", response_model=WorkspaceOut)
+@router.get("/{incident_id}/workspace", response_model=WorkspaceRead, response_model_exclude_unset=True)
 async def get_workspace(
     incident_id: uuid.UUID,
     user: CurrentUser,
     response: Response,
     since: int | None = None,
+    after: int | None = None,
     wait: bool = False,
     open_: bool | None = Query(default=None, alias="open"),
     writer: str | None = None,
@@ -515,6 +518,12 @@ async def get_workspace(
     until another device's save bumps the revision — or ~20 s pass, and the answer is the same
     304 it would have been. The follower gets a cross-device edit in the time it takes to commit,
     and a quiet incident costs one request per 20 s instead of one every 2–15 s.
+
+    `after` is the revision a device built a save on that got no answer. The blob then comes
+    with `next_save`: the id of the save that made revision `after + 1`, or null. The device
+    compares it with the ids of its own saves (`WorkspacePut.save`) and knows whether one of them
+    landed (24.12.2026 — before, it compared the values of the blob, which do not say whose save
+    wrote them). Absent → no `next_save` in the answer.
     """
     # Editors latch on read too (opening an incident GETs the workspace before any edit);
     # viewers (EL-Ansicht) don't — a read-only follower is not "the KP has it".
@@ -556,7 +565,10 @@ async def get_workspace(
     lifecycle = await resolved_lifecycle(db, incident_id, IncidentLifecycle(inc.is_archived, inc.status, inc.closed_at))
     response.headers.update(_lifecycle_headers(lifecycle))
     response.headers[PRESENTATION_HEADER] = await _presentation_marker(db, incident_id, lifecycle.is_open)
-    return WorkspaceOut(workspace=inc.map_workspace_json, workspace_rev=inc.workspace_rev)
+    answer = WorkspaceRead(workspace=inc.map_workspace_json, workspace_rev=inc.workspace_rev)
+    if after is not None:
+        answer.next_save = await save_that_made(db, incident_id, after + 1, inc.workspace_rev)
+    return answer
 
 
 @router.put("/{incident_id}/workspace", response_model=WorkspaceOut)
@@ -599,7 +611,9 @@ async def put_workspace(
             raise incident_closed(closed_at)
     # a full blob has carried its stamp since v1: none at all is the oldest build there is
     version = schema_version_of(body.workspace.get("schemaVersion"), 1)
-    saved = await apply_workspace_put(db, incident_id, body, user_id=user.id, inc=inc, writer=writer, version=version)
+    saved = await apply_workspace_put(
+        db, incident_id, body, user_id=user.id, inc=inc, writer=writer, version=version, save=body.save
+    )
     # `slim=1`: only the revision goes back — the caller sent the blob and reads nothing but
     # the rev (workspaceSync · pushCurrent), and echoing it doubled the wire cost of every
     # save. Opt-in per request so an older cached PWA build keeps the full echo it was built
@@ -651,6 +665,7 @@ async def put_workspace_trupps(
         inc=inc,
         writer=writer,
         version=schema_version_of(body.schemaVersion, UNVERSIONED_SLICE_VERSION),
+        save=body.save,
     )
     # Only the revision goes back: the caller sent a slice and reads nothing but the rev
     # (workspaceSync · push), and a phone on one bar has no use for the whole blob per tap.
@@ -739,6 +754,7 @@ async def put_workspace_record(
         inc=inc,
         writer=writer,
         version=schema_version_of(body.workspace.get("schemaVersion"), UNVERSIONED_SLICE_VERSION),
+        save=body.save,
     )
     # Only the revision goes back — the caller sent a slice and reads nothing but the rev.
     return WorkspaceOut(workspace=None, workspace_rev=saved.workspace_rev)

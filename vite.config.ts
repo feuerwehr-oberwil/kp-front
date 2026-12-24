@@ -544,7 +544,9 @@ export default defineConfig(({ mode }) => {
       // Fast, dependency-light unit tests for pure lib code. jsdom only where a test needs
       // the DOM (the hook test); most run in the default node environment.
       environment: 'node',
-      include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.mjs'],
+      // sim/repro: the plain tests of the sync harness. Its long parts (the merge properties, the
+      // engine simulator) have a config of their own and stay outside this suite (sim/README.md).
+      include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.mjs', 'sim/repro/**/*.test.ts'],
       // jsdom files start with a matchMedia that matches no query (the file says why)
       setupFiles: ['src/test/jsdom.setup.ts'],
       // Coverage (08.10.2026): CI runs the suite ONCE, with coverage (`pnpm test:coverage`), and

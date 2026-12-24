@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select, update
+from sqlalchemy import String, cast, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
@@ -240,8 +240,12 @@ async def apply_workspace_put(
     writer: str | None = None,
     version: int | None = None,
     capture_op: str | None = None,
+    save: str | None = None,
 ) -> WorkspaceOut:
     """Shared save path for the editor endpoint and the station capture endpoint.
+
+    `save`: the id the saving device gave this save (WorkspacePut.save). It goes into the save's
+    audit event, where `save_that_made` reads it. None, or not an id a device mints → none kept.
 
     `version`: the saving BUILD's workspace schema version — refused when the stored blob is
     newer (workspace_kinds · refuse_older_build), checked after the revision so a refused save
@@ -314,13 +318,50 @@ async def apply_workspace_put(
     # A later check-in can look identical to the first. Record affected keys on every
     # writer's save so the poster can distinguish them, even after a delete and re-add.
     changes = _attendance_changes(stored, body.workspace)
+    # a save id has the shape of a writer id (lib/ids · newId); anything else is not kept
+    save_id = live_wait.writer_id(save)
     await audit.append_event(
         db,
         incident_id=incident_id,
         op_type="workspace.save",
         source=source,
         user_id=user_id,
-        payload={"rev": new_rev, **({"attendanceChanges": changes} if changes else {})},
+        payload={
+            "rev": new_rev,
+            **({"save": save_id} if save_id else {}),
+            **({"attendanceChanges": changes} if changes else {}),
+        },
         client_id=f"capture:{capture_op}" if capture_op and changes else None,
     )
     return WorkspaceOut(workspace=body.workspace, workspace_rev=new_rev)
+
+
+async def save_that_made(db: AsyncSession, incident_id: uuid.UUID, rev: int, current_rev: int) -> str | None:
+    """The id of the save that made revision `rev` (WorkspacePut.save). None when no save with an
+    id made it: an older client, capture, or a server write (GPS presence, a Meilenstein).
+
+    For a device whose save got no answer (get_workspace · `after`): the save landed exactly when
+    its id made the revision after its base. Read from the audit events, not from `live_wait`:
+    each save appends one `workspace.save` event with its revision, in the transaction that bumps
+    the revision. So the answer is exact, and a restart does not lose it.
+
+    `current_rev` is the revision of the blob the caller answers with. ⚠️ A newer `rev` is None: a
+    save that lands between the read of the blob and this one is not in that blob.
+    """
+    from .models import IncidentEvent
+
+    if rev > current_rev:
+        return None
+    payload = (
+        await db.execute(
+            select(IncidentEvent.payload_json)
+            .where(
+                IncidentEvent.incident_id == incident_id,
+                IncidentEvent.op_type == "workspace.save",
+                # as text: a cast to a number could fail on the payload of another event
+                cast(IncidentEvent.payload_json["rev"].as_string(), String) == str(rev),
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return (payload or {}).get("save")

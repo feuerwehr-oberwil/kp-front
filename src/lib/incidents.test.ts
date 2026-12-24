@@ -156,7 +156,8 @@ describe('WorkspaceSync conflict resolution (409) — three-way auto-merge', () 
     sync.save({ drawings: [{ id: 'm1' }] }) // I added m1
     const flushP = sync.flush()
     // let the 409 → getWorkspace → merge PUT chain run until the (slow) merge PUT is in flight
-    for (let i = 0; i < 20 && !resolveMergePut; i++) await Promise.resolve()
+    // (each save waits for its cache write first, which fake-indexeddb settles on macrotasks)
+    for (let i = 0; i < 50 && !resolveMergePut; i++) await flushIdb()
 
     sync.save({ drawings: [{ id: 'm1' }, { id: 'm2' }] }) // I draw m2 while the merge PUT is in flight
     resolveMergePut(wsPut(2))
@@ -189,16 +190,19 @@ describe('WorkspaceSync — flush must not drop the newest edit', () => {
     // must not claim it is synced merely because the older snapshot reached the server.
     let resolveFirst!: (v: ReturnType<typeof wsPut>) => void
     let resolveSecond!: (v: ReturnType<typeof wsPut>) => void
+    let firstStarted!: () => void
     let secondStarted!: () => void
+    const enteredFirst = new Promise<void>((resolve) => { firstStarted = resolve })
     const enteredSecond = new Promise<void>((resolve) => { secondStarted = resolve })
     apiPut
-      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; firstStarted() }))
       .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; secondStarted() }))
 
     const sync = mk(ID, { debounceMs: 0 })
     sync.save({ v: 1 })
     let completed = false
     const flushP = sync.flush().then(() => { completed = true })
+    await enteredFirst // a save leaves once its cache write is done
 
     sync.save({ v: 2 })
     resolveFirst(wsPut(1))
@@ -438,8 +442,12 @@ describe('getObjectResilient — offline picked-object cache', () => {
 })
 
 describe('WorkspaceSync — automatic retry backoff (stuck-dirty recovery)', () => {
+  /** The clock and the timers of the engine only: a save waits for its cache write, and
+   *  fake-indexeddb settles on setImmediate, which must stay real. */
+  const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+
   it('re-flushes on its own after a server error, backing off, until the push lands', async () => {
-    vi.useFakeTimers()
+    fakeClock()
     apiPut
       .mockRejectedValueOnce(new ApiError(500, 'boom'))
       .mockRejectedValueOnce(new ApiError(500, 'boom'))
@@ -464,7 +472,7 @@ describe('WorkspaceSync — automatic retry backoff (stuck-dirty recovery)', () 
   })
 
   it('also arms the retry when the failure is a network drop (offline)', async () => {
-    vi.useFakeTimers()
+    fakeClock()
     apiPut.mockRejectedValueOnce(new ApiError(0, 'offline')).mockResolvedValueOnce(wsPut(1))
     const sync = mk(ID, { debounceMs: 0 })
     sync.save({ a: 1 })
@@ -477,7 +485,7 @@ describe('WorkspaceSync — automatic retry backoff (stuck-dirty recovery)', () 
   })
 
   it('stops retrying after dispose()', async () => {
-    vi.useFakeTimers()
+    fakeClock()
     apiPut.mockRejectedValue(new ApiError(500, 'boom'))
     const sync = mk(ID, { debounceMs: 0 })
     sync.save({ a: 1 })

@@ -37,6 +37,9 @@ import {
 export { denyWorkspaceCache, setWorkspaceCacheOwner, unsentWorkspaces } from './workspaceCacheOwner'
 
 // --- Workspace sync: offline cache + debounced save with three-way merge -------------
+/** A save on its way: the id it carries (the server keeps it with the revision the save made) and
+ *  what the server holds if it lands. */
+type NotedSave = { id: string; state: Workspace }
 // `base` is the last server revision we shared with everyone else — the common ancestor a
 // conflict merges against (see mergeWorkspace). It rides the cache so an offline edit still
 // has an ancestor to merge from on reconnect.
@@ -65,6 +68,12 @@ type CacheEntry = {
    *  that opens unsynced work of a WIDER shape parks a copy first (see `parkForRole`). Absent on
    *  entries written before 22.10.2026 — read as «unknown», never parked. */
   shape?: 'all' | Slice
+  /** The saves noted at revision `rev` that have no «saved» yet, oldest first (`noteSent`). A
+   *  save is noted before it leaves (`cacheLanded`), so one of them may never have left. The
+   *  server knows which of them landed (`ancestorOf`). Absent on entries of an older build – read
+   *  as «none». ⚠️ A list of another revision than `baseRev` is void (`notesOf`): an older build
+   *  carries the field along and does not keep it. */
+  unanswered?: { rev: number; sent: NotedSave[] }
 }
 // A fallback slot, one per (incident, owner). Another user's UNSYNCED work is parked here so the
 // main slot can be reused without destroying it, and so its owner recovers it on their next
@@ -141,6 +150,9 @@ function mayRead(entry: CacheEntry): boolean {
 
 /** how long after the last save() the offline cache write waits for the next one */
 export const CACHE_DEBOUNCE_MS = 300
+/** How long a save waits for its cache write before it leaves without it (see `cacheLanded`).
+ *  A write takes a few milliseconds; this is for a storage that does not answer at all. */
+export const CACHE_WAIT_MS = 2000
 /** how often a main slot init() could not read is read again, whether or not anything is saved */
 export const SLOT_PROBE_MS = 8_000
 
@@ -149,6 +161,9 @@ export const SLOT_PROBE_MS = 8_000
 export const CONFLICT_ATTEMPTS = 4
 /** Base of the wait before a RE-merge after a second 409 (24.09.2026). */
 export const CONFLICT_BACKOFF_MS = 250
+/** How many saves without an answer the engine keeps (CacheEntry.unanswered): the first one of a
+ *  row and the newest ones. Each is a whole workspace in the cache. */
+export const UNANSWERED_KEPT = 4
 
 /**
  * The wait before re-merge attempt `attempt` (1-based: the first merge after the original 409
@@ -252,6 +267,9 @@ export interface WorkspaceSyncOptions {
   /** called after a 409 was auto-merged, so the app can show a non-blocking notice. */
   onMerged?: () => void
   debounceMs?: number
+  /** How long a save waits for its cache write (default CACHE_WAIT_MS). For a test whose
+   *  storage has no clock of its own. */
+  cacheWaitMs?: number
   /**
    * Push only ONE slice of the blob instead of the whole document.
    *
@@ -380,6 +398,14 @@ function landedSlice(server: Workspace, local: Workspace, slice: Slice): Workspa
 /** The `'local'` rows of MERGE_POLICY — this device's own view state, kept by every merge. */
 const LOCAL_KEYS = (Object.entries(MERGE_POLICY) as [string, unknown][]).filter(([, p]) => p === 'local').map(([k]) => k)
 
+/** The saves of `entry` without an answer that still count (CacheEntry.unanswered). */
+const notesOf = (entry: CacheEntry | null): readonly NotedSave[] =>
+  entry?.unanswered?.rev === entry?.baseRev ? entry?.unanswered?.sent ?? [] : []
+/** At most UNANSWERED_KEPT notes. The first one stays – its answer was lost when the link went
+ *  down, so it is the one most likely to have landed – then the newest. */
+const keptNotes = (notes: readonly NotedSave[]): NotedSave[] =>
+  notes.length <= UNANSWERED_KEPT ? [...notes] : [notes[0], ...notes.slice(1 - UNANSWERED_KEPT)]
+
 /**
  * A slice session's merge result: the server's copy (`theirs`) for everything the session cannot
  * push, the merged slice, and this device's own view keys. A local difference outside the slice
@@ -413,6 +439,7 @@ export class WorkspaceSync {
   private disposed = false
   private saveSeq = 0 // bumped on each save(); lets a flush detect an edit that landed mid-PUT
   private readonly debounceMs: number
+  private readonly cacheWaitMs: number
   // Automatic retry after a FAILED flush (server 5xx / network drop): without it a dirty
   // workspace on an idle device stays unsynced forever — the live-poll gates on !hasUnsynced,
   // so it stops pulling too — until the operator happens to edit again. Exponential backoff,
@@ -543,6 +570,7 @@ export class WorkspaceSync {
     this.followed = this.lockAnswers.anotherTabHolds(incidentId)
     this.offLock = this.lockAnswers.on(incidentId, (held) => { if (!held) this.follow() })
     this.debounceMs = opts.debounceMs ?? 3000
+    this.cacheWaitMs = opts.cacheWaitMs ?? CACHE_WAIT_MS
     // The cache lives in IndexedDB (async), so it can't be read in the constructor; init()
     // loads it before the first edit. Start empty/synced until then.
     // …stamped with the session that opened this incident, so a teardown write that lands AFTER
@@ -576,8 +604,8 @@ export class WorkspaceSync {
    *  is a structured clone + IDB put of the WHOLE blob — on a full device also a tile eviction
    *  per key, which destroyed the prefetched map area while a Bemerkung was being typed. Only the
    *  latest entry matters, so a burst lands once. Every path that must not lose the write flushes
-   *  synchronously first: teardown, an owner change and the server push (the cache ancestor
-   *  has to be the one we pushed). */
+   *  synchronously first: teardown and an owner change. The server push waits for the write
+   *  (cacheLanded): the cache ancestor has to be the one we pushed. */
   private writeCache() {
     if (!this.ownsCache || this.followed) return
     if (this.cacheTimer) clearTimeout(this.cacheTimer)
@@ -660,6 +688,23 @@ export class WorkspaceSync {
     return this.cacheWrite
   }
 
+  /**
+   * Write the entry to the cache now, and resolve when that write is done. A save leaves only
+   * after this, so the cache names what the save carries before the server can hold it.
+   * ⚠️ Why (24.12.2026): the save used to leave beside its cache write. A page that the browser
+   * killed between the two had a cache older than its own save, and on reopen that older state
+   * was merged over the newer one on the server – on every device, with no notice.
+   * A write that fails resolves at once (`false`; the status says `storage`). A write that does
+   * not end must not hold a save back for ever: after `cacheWaitMs` the save leaves without it.
+   */
+  private cacheLanded(): Promise<boolean> {
+    return new Promise((resolve) => {
+      const done = (ok: boolean) => { clearTimeout(limit); resolve(ok) }
+      const limit = setTimeout(() => done(false), this.cacheWaitMs)
+      this.flushCache().then(done, () => done(false))
+    })
+  }
+
   /** Try the main slot init() could not read once more — on the next blocked cache write, and
    *  every SLOT_PROBE_MS on its own, so a session that saves nothing still finds out.
    *  Missing or clean (the server has it) ⇒ lift the block and write the cache again.
@@ -692,7 +737,9 @@ export class WorkspaceSync {
         if (this.mustParkForRole(recovered) && !(await this.parkForRole(recovered))) { this.scheduleProbe(); return }
         if (!this.sessionActive || !this.slotUnread) return
         if (recovered.quotaReceipt) this.entry = { ...this.entry, quotaReceipt: recovered.quotaReceipt }
-        this.mergeFoundSlot(recovered)
+        const nextSave = await this.nextSaveInCopy(recovered)
+        if (!this.sessionActive || !this.slotUnread) return
+        this.mergeFoundSlot(recovered, nextSave)
       }
       this.slotUnread = false
       this.mainSlotBlocked = false
@@ -710,16 +757,29 @@ export class WorkspaceSync {
     this.probeTimer = setTimeout(() => { this.probeTimer = null; void this.probeUnreadSlot() }, SLOT_PROBE_MS)
   }
 
+  /** Which save made the revision after `stored`'s – for the merge of a slot found late. Only when
+   *  this session's copy holds that revision: a save that landed later is not in the copy, and as
+   *  the ancestor it would read as «deleted by another device». No answer → the old rule. */
+  private async nextSaveInCopy(stored: CacheEntry): Promise<string | null | undefined> {
+    if (!notesOf(stored).length || this.entry.baseRev <= stored.baseRev) return null
+    try { return (await this.readFor(stored)).next_save } catch { return null }
+  }
+
   /** The late answer to init()'s cold-reopen merge: the slot's own unsynced edits against their
-   *  cached ancestor, merged over what this session holds now (the server copy plus anything
-   *  edited since). The server ancestor and rev stay this session's, so the push goes at them. */
-  private mergeFoundSlot(stored: CacheEntry) {
-    const merged = this.mergeReporting(stored.base ?? {}, stored.workspace, this.entry.workspace)
+   *  ancestor (ancestorOf), merged over what this session holds now (the server's copy plus
+   *  anything edited since). The server ancestor and rev stay this session's, so the push goes at
+   *  them. ⚠️ Found at the revision this session holds, the slot's saves without an answer can
+   *  still land as the next one: their notes go along, or that save would read as another
+   *  device's at the conflict of the push. */
+  private mergeFoundSlot(stored: CacheEntry, nextSave: string | null | undefined) {
+    const merged = this.mergeReporting(this.ancestorOf(stored, nextSave), stored.workspace, this.entry.workspace)
     // both halves were written under their numbers: this session's view, and the slot's offline work
     this.reportRenumbered(this.viewState, merged)
     this.reportRenumbered(stored.workspace, merged)
     this.saveSeq++ // a push in flight carries the pre-merge state: it must not mark this clean
-    this.entry = { ...this.entry, workspace: merged, dirty: true, owner: this.entry.owner ?? stored.owner ?? cacheOwner ?? undefined, shape: this.shape }
+    const { baseRev } = this.entry
+    const sent = [...(stored.baseRev === baseRev ? notesOf(stored) : []), ...notesOf(this.entry)]
+    this.entry = { ...this.entry, unanswered: sent.length ? { rev: baseRev, sent: keptNotes(sent) } : undefined, workspace: merged, dirty: true, owner: this.entry.owner ?? stored.owner ?? cacheOwner ?? undefined, shape: this.shape }
     this.handToView(merged, this.entry.baseRev)
     this.setStatus('pending')
     this.armDebounce()
@@ -762,6 +822,28 @@ export class WorkspaceSync {
   private merge(base: Workspace, mine: Workspace, theirs: Workspace): Workspace {
     const merged = mergeWorkspace(base, mine, theirs, undefined, undefined, { numbers: this.numberScope })
     return this.opts.slice ? sliceMerged(merged, theirs, this.opts.slice) : merged
+  }
+
+  /** The server's copy for a merge of `entry`. With saves that got no answer, the server is asked
+   *  which save made the revision after theirs (`next_save`). */
+  private readFor(entry: CacheEntry | null) {
+    return entry && notesOf(entry).length ? getWorkspace(this.incidentId, entry.baseRev) : getWorkspace(this.incidentId)
+  }
+
+  /**
+   * The common ancestor for a merge of `entry` with the server's copy: `entry.base`, or the save
+   * of this device that got no answer and landed. `nextSave` is the server's word for it: the id
+   * of the save that made the revision after `entry.baseRev` (`readFor`). Every save of the list
+   * was built on that revision, so at most one of them landed, and only as the next one.
+   * What this device changed after that save – a take-back too – is then this device's change.
+   * Against `entry.base` the take-back read as «nothing changed here», and this device's own
+   * earlier write came back from the server (docs/sync-and-offline.md, case 10).
+   * No id (a save of an older build, a server write, a server that does not know the question) or
+   * the id of another device → `entry.base`: none of this device's noted saves is known to be there.
+   */
+  private ancestorOf(entry: CacheEntry, nextSave: string | null | undefined): Workspace {
+    const landed = nextSave ? notesOf(entry).find((note) => note.id === nextSave) : undefined
+    return landed?.state ?? entry.base ?? {}
   }
 
   /** Hand a merged state to the live view (in place, else the remount fallback) and remember it
@@ -1095,7 +1177,7 @@ export class WorkspaceSync {
       this.entry = cached
       this.setStatus(cached.dirty ? 'pending' : 'synced')
     }
-    const request = getWorkspace(this.incidentId)
+    const request = this.readFor(cached)
     // The boot stopped waiting (storedFirst): serve what the silence fallback below would serve,
     // now; the request goes on for the editor latch and its refusal (WorkspaceSyncOptions ·
     // storedFirst). Only a copy every guard above let through: a parked or unparkable entry, an
@@ -1108,7 +1190,7 @@ export class WorkspaceSync {
       return { workspace: cached.workspace, rev: cached.baseRev, fromCache: true }
     }
     try {
-      const { workspace, workspace_rev } = await request
+      const { workspace, workspace_rev, next_save } = await request
       this.requireOpeningOwner()
       const ws = workspace ?? {}
       // The main slot holds an unserved dirty entry loadReadableEntry could NOT park durably. It is
@@ -1119,7 +1201,8 @@ export class WorkspaceSync {
         // Unsynced local edits sit in the offline cache. If they're at the same base the server
         // is at, keep them verbatim. If the server advanced while we were offline (a cold reopen
         // after another device pushed), three-way merge our edits against it using the cached
-        // ancestor — the reopen analogue of the live 409 path — so independent edits both survive
+        // ancestor (ancestorOf: the server may have moved by a save of the page before this one,
+        // whose answer it never got) – the reopen analogue of the live 409 path – so independent edits both survive
         // instead of the local ones being silently dropped. The merge result stays dirty and a
         // later flush pushes it at the new rev.
         if (cached.baseRev === workspace_rev) {
@@ -1128,7 +1211,7 @@ export class WorkspaceSync {
           return { workspace: cached.workspace, rev: workspace_rev, fromCache: true }
         }
         const server = workspace ?? {}
-        const merged = this.mergeReporting(cached.base ?? {}, cached.workspace, server)
+        const merged = this.mergeReporting(this.ancestorOf(cached, next_save), cached.workspace, server)
         // the offline work was written (and its Verlauf rows with it) under the cached numbers
         this.reportRenumbered(cached.workspace, merged)
         this.entry = { workspace: merged, base: server, baseRev: workspace_rev, dirty: true, lastSyncedAt: cached.lastSyncedAt, owner: this.sessionOwner ?? cached.owner, requeuedRefused: cached.requeuedRefused, quotaReceipt: cached.quotaReceipt, shape: this.shape }
@@ -1246,8 +1329,6 @@ export class WorkspaceSync {
           this.writeCache()
           await this.flushCache()
           if (!this.sessionActive) return
-        } else {
-          this.flushCache() // the cache must carry what is about to become the ancestor
         }
         await this.pushCurrent()
       } catch (e) {
@@ -1304,26 +1385,33 @@ export class WorkspaceSync {
    * starved the Trupp and Verlauf beacons beside it. A whole-document edit waits in the cache
    * for the next open (15.11.2026). */
   flushKeepalive(): void {
+    const { workspace, base, baseRev } = this.entry
+    const beacon = this.entry.dirty && this.sessionActive && !this.followed
+      ? this.opts.slice ?? (onlyTruppsChanged(base, workspace) ? 'trupps' : null)
+      : null
+    const save = beacon ? this.noteSent(base ?? {}, workspace).id : undefined // no answer by design: the cache says that it left
     this.flushCache() // the page is dying — the debounce would never fire
-    if (!this.entry.dirty || !this.sessionActive || this.followed) return
-    const v = versionOf(this.entry.workspace)
-    if (this.opts.slice === 'record') putWorkspaceRecordBeacon(this.incidentId, recordSlice(this.entry.workspace), this.entry.baseRev, v)
-    else if (this.opts.slice === 'trupps' || onlyTruppsChanged(this.entry.base, this.entry.workspace)) putWorkspaceTruppsBeacon(this.incidentId, truppSlice(this.entry.workspace), this.entry.baseRev, this.editedAtIso(), v)
+    const v = versionOf(workspace)
+    if (beacon === 'record') putWorkspaceRecordBeacon(this.incidentId, recordSlice(workspace), baseRev, v, save)
+    else if (beacon === 'trupps') putWorkspaceTruppsBeacon(this.incidentId, truppSlice(workspace), baseRev, this.editedAtIso(), v, save)
   }
 
   /** The ONE write. A `slice` sends its subset on its own route; everything else about a
    *  push — when, at which base_rev, and what a 409 means — is identical, which is why the
    *  merge/retry machinery below never has to know which session it is running in.
    *  Both callers set `entry.base` to the server's copy at `baseRev` before they push, so an
-   *  editor's save that changed only Trupps goes the slice route as well (onlyTruppsChanged). */
-  private async push(workspace: Workspace, baseRev: number) {
+   *  editor's save that changed only Trupps goes the slice route as well (onlyTruppsChanged).
+   *  `editedAt` is the caller's too, read when it chose `workspace` (editedAtIso): the save waits
+   *  for its cache write in between, and an edit made in that wait is not in it. `save` is the id
+   *  the save was noted under (noteSent). */
+  private async push(workspace: Workspace, baseRev: number, editedAt: string | undefined, save: string) {
     if (this.followed) throw new Error('Another tab holds the edit lock') // caught quietly: drain, resolveConflict
     const v = versionOf(workspace)
-    if (this.opts.slice === 'trupps') return putWorkspaceTrupps(this.incidentId, truppSlice(workspace), baseRev, this.editedAtIso(), this.writerId, v)
-    if (this.opts.slice === 'record') return putWorkspaceRecord(this.incidentId, recordSlice(workspace), baseRev, this.writerId, v)
+    if (this.opts.slice === 'trupps') return putWorkspaceTrupps(this.incidentId, truppSlice(workspace), baseRev, editedAt, this.writerId, v, save)
+    if (this.opts.slice === 'record') return putWorkspaceRecord(this.incidentId, recordSlice(workspace), baseRev, this.writerId, v, save)
     if (onlyTruppsChanged(this.entry.base, workspace)) {
       try {
-        return await putWorkspaceTrupps(this.incidentId, truppSlice(workspace), baseRev, this.editedAtIso(), this.writerId, v)
+        return await putWorkspaceTrupps(this.incidentId, truppSlice(workspace), baseRev, editedAt, this.writerId, v, save)
       } catch (e) {
         // ⚠️ The slice validates EVERY Trupp it is sent; the full save keeps an unchanged legacy
         // row it would refuse (backend alarm_validation · retained rows). A 422 here may be one
@@ -1331,12 +1419,34 @@ export class WorkspaceSync {
         if (!this.sessionActive || this.followed || !(e instanceof ApiError && e.status === 422)) throw e
       }
     }
-    return putWorkspace(this.incidentId, workspace, baseRev, this.editedAtIso(), this.writerId)
+    return putWorkspace(this.incidentId, workspace, baseRev, editedAt, this.writerId, save)
   }
 
   /** `edited_at` for a push — when the newest edit in it was made (CacheEntry.editedAt) */
   private editedAtIso(): string | undefined {
     return this.entry.editedAt != null ? new Date(this.entry.editedAt).toISOString() : undefined
+  }
+
+  /**
+   * A save of `pushed` is about to leave: note it with an id of its own and what the server holds
+   * if it lands – all of it, or (a slice session) its copy `serverHad` with our slice in it
+   * (landedSlice). The answer may never come (a timeout, a page that reloads, the teardown
+   * beacon). Then this list and the id that the save carries say whether the server holds this
+   * device's own write: `ancestorOf` reads both at the next conflict, the cache carries the list
+   * for a reload. One list per revision; «saved» ends it. A refused save stays in it: its id made
+   * no revision, so the server never names it.
+   * The same state again is the same save: it takes the note that is there (`keptNotes`: how many
+   * stay).
+   */
+  private noteSent(serverHad: Workspace, pushed: Workspace): NotedSave {
+    const state = this.opts.slice ? landedSlice(serverHad, pushed, this.opts.slice) : pushed
+    const sent = notesOf(this.entry)
+    const again = sent.find((note) => jsonEqual(note.state, state))
+    if (again) return again
+    const note = { id: newId('sv'), state }
+    this.entry = { ...this.entry, unanswered: { rev: this.entry.baseRev, sent: keptNotes([...sent, note]) } }
+    this.writeCache()
+    return note
   }
 
   // Push the current workspace at the current baseRev. On success, advance baseRev and
@@ -1347,22 +1457,26 @@ export class WorkspaceSync {
     const seqAtStart = this.saveSeq
     const pushed = this.entry.workspace
     const serverHad = this.entry.base ?? {}
-    const { workspace_rev } = await this.push(pushed, this.entry.baseRev)
+    const baseRev = this.entry.baseRev
+    const editedAt = this.editedAtIso()
+    const { id, state: landed } = this.noteSent(serverHad, pushed)
+    // the cache must carry what is about to become the ancestor, and that it left
+    await this.cacheLanded()
+    if (!this.sessionActive) return
+    const { workspace_rev } = await this.push(pushed, baseRev, editedAt, id)
     if (!this.sessionActive) return
     this.retryCount = 0 // server accepted a push → backoff starts over on the next failure
     // a merge this device made earlier (a cold reopen, a found slot) may have renumbered what the
     // server held; now that it is ON the server, this device says so — see resolveConflict
     this.reportRenumbered(serverHad, pushed)
-    // the server now holds what we pushed — all of it, or (a slice session) its copy with our
-    // slice in it (landedSlice). That becomes the new merge ancestor.
-    const landed = this.opts.slice ? landedSlice(serverHad, pushed, this.opts.slice) : pushed
+    // the server now holds what we pushed (`landed`). That becomes the new merge ancestor.
     if (this.saveSeq === seqAtStart) {
-      this.entry = { ...this.entry, base: landed, baseRev: workspace_rev, dirty: false, lastSyncedAt: Date.now() }
+      this.entry = { ...this.entry, base: landed, baseRev: workspace_rev, dirty: false, lastSyncedAt: Date.now(), unanswered: undefined }
       this.setStatus('synced')
     } else {
       // a newer edit arrived mid-flush — keep it dirty (rebased) and schedule another flush.
       // The ancestor is still what we just pushed (the part the server has).
-      this.entry = { ...this.entry, base: landed, baseRev: workspace_rev, lastSyncedAt: Date.now() }
+      this.entry = { ...this.entry, base: landed, baseRev: workspace_rev, lastSyncedAt: Date.now(), unanswered: undefined }
       this.setStatus('pending')
       this.armDebounce()
     }
@@ -1371,7 +1485,7 @@ export class WorkspaceSync {
   }
 
   // The server moved ahead of us (409). Instead of one whole snapshot winning, three-way
-  // merge our edits and the server's against their common ancestor (entry.base) and push the
+  // merge our edits and the server's against their common ancestor (ancestorOf) and push the
   // union: independent edits both survive, same-object edits are last-writer-wins, deletes
   // beat concurrent edits. We're inside an in-flight flush(), so push DIRECTLY (calling
   // flush() would join the very promise we are resolving). Retry a fresh 409 by re-merging.
@@ -1397,15 +1511,19 @@ export class WorkspaceSync {
         if (!this.sessionActive) return false
       }
       try {
-        const server = await getWorkspace(this.incidentId)
+        const server = await this.readFor(this.entry)
         if (!this.sessionActive) return false
-        const merged = this.mergeReporting(this.entry.base ?? {}, this.entry.workspace, server.workspace ?? {})
+        const merged = this.mergeReporting(this.ancestorOf(this.entry, server.next_save), this.entry.workspace, server.workspace ?? {})
         this.pendingViewMerge = { view: this.viewState, merged }
         this.entry = { ...this.entry, workspace: merged, base: server.workspace ?? {}, baseRev: server.workspace_rev, dirty: true }
         this.writeCache()
-        this.flushCache() // persist this dirty ancestor before the PUT, as drain() does on the first attempt
+        const { id, state: landed } = this.noteSent(server.workspace ?? {}, merged)
         const seqAtStart = this.saveSeq
-        const { workspace_rev } = await this.push(merged, server.workspace_rev)
+        const editedAt = this.editedAtIso()
+        // the cache holds this dirty ancestor before the PUT leaves, as on the first attempt (pushCurrent)
+        await this.cacheLanded()
+        if (!this.sessionActive) return false
+        const { workspace_rev } = await this.push(merged, server.workspace_rev, editedAt, id)
         if (!this.sessionActive) return false
         this.opts.onRev?.(workspace_rev)
         this.retryCount = 0 // merge landed → backoff starts over on the next failure
@@ -1415,14 +1533,13 @@ export class WorkspaceSync {
         // from a clean cache and simply adopt the server copy with nothing to compare. The row
         // id is derived from the change (truppNumbers · renumberRow), so saying it twice is once.
         this.reportRenumbered(server.workspace ?? {}, merged)
-        const landed = this.opts.slice ? landedSlice(server.workspace ?? {}, merged, this.opts.slice) : merged
         if (this.saveSeq === seqAtStart) {
-          this.entry = { ...this.entry, base: landed, baseRev: workspace_rev, dirty: false, lastSyncedAt: Date.now() }
+          this.entry = { ...this.entry, base: landed, baseRev: workspace_rev, dirty: false, lastSyncedAt: Date.now(), unanswered: undefined }
           this.writeCache()
           this.setStatus('synced')
         } else {
           // save() already rebased the newer draft onto this merge. Only its ancestor advances.
-          this.entry = { ...this.entry, base: landed, baseRev: workspace_rev, dirty: true, lastSyncedAt: Date.now() }
+          this.entry = { ...this.entry, base: landed, baseRev: workspace_rev, dirty: true, lastSyncedAt: Date.now(), unanswered: undefined }
           this.writeCache()
           this.setStatus('pending')
           this.armDebounce()

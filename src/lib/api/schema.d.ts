@@ -708,6 +708,12 @@ export interface paths {
          *     until another device's save bumps the revision — or ~20 s pass, and the answer is the same
          *     304 it would have been. The follower gets a cross-device edit in the time it takes to commit,
          *     and a quiet incident costs one request per 20 s instead of one every 2–15 s.
+         *
+         *     `after` is the revision a device built a save on that got no answer. The blob then comes
+         *     with `next_save`: the id of the save that made revision `after + 1`, or null. The device
+         *     compares it with the ids of its own saves (`WorkspacePut.save`) and knows whether one of them
+         *     landed (24.12.2026 — before, it compared the values of the blob, which do not say whose save
+         *     wrote them). Absent → no `next_save` in the answer.
          */
         get: operations["get_workspace_api_incidents__incident_id__workspace_get"];
         /** Put Workspace */
@@ -9071,6 +9077,8 @@ export interface components {
             edited_at?: string | null;
             /** Schemaversion */
             schemaVersion?: number | null;
+            /** Save */
+            save?: string | null;
         };
         /**
          * UserAdminOut
@@ -9398,6 +9406,27 @@ export interface components {
             base_rev: number;
             /** Edited At */
             edited_at?: string | null;
+            /** Save */
+            save?: string | null;
+        };
+        /**
+         * WorkspaceRead
+         * @description What the plain workspace read answers (api/incidents · get_workspace).
+         *
+         *     `next_save` is in the answer only when the caller asked with `after`: the id of the save that
+         *     made revision `after + 1` (WorkspacePut.save), or null when that revision came from a save
+         *     with no id. A device whose save got no answer reads from it whether that save is in the
+         *     history of this blob (incident_service · save_that_made).
+         */
+        WorkspaceRead: {
+            /** Workspace */
+            workspace?: {
+                [key: string]: unknown;
+            } | null;
+            /** Workspace Rev */
+            workspace_rev: number;
+            /** Next Save */
+            next_save?: string | null;
         };
     };
     responses: never;
@@ -10464,6 +10493,7 @@ export interface operations {
         parameters: {
             query?: {
                 since?: number | null;
+                after?: number | null;
                 wait?: boolean;
                 open?: boolean | null;
                 writer?: string | null;
@@ -10485,7 +10515,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceOut"];
+                    "application/json": components["schemas"]["WorkspaceRead"];
                 };
             };
             /** @description Validation Error */

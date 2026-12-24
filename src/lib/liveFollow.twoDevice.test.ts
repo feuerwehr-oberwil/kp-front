@@ -136,6 +136,8 @@ const pass = (ms: number) => act(async () => {
   }
 })
 const downloads = (d: Device) => server.downloads.get(d.writer) ?? 0
+/** how many saves reached the server (held or not) */
+const puts = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'PUT').length
 
 let a: Device
 let b: Device
@@ -184,7 +186,11 @@ describe('the live follow after a save', () => {
     let release!: () => void
     server.holdSave = new Promise((r) => { release = r })
     const kontakt = '2026-10-18T10:02:00.000Z'
-    const aSave = tap(a, 'tr1', { lastContactTime: kontakt }) // on the wire, not committed
+    const before = puts()
+    const aSave = tap(a, 'tr1', { lastContactTime: kontakt })
+    // a save leaves once its cache write is done: then it is on the wire, not committed
+    for (let i = 0; i < 100 && puts() === before; i++) await new Promise((r) => setImmediate(r))
+    expect(puts(), 'the save of A is on the wire before B saves').toBe(before + 1)
     server.holdSave = null
     const notfall = '2026-10-18T10:02:00.500Z'
     await act(() => tap(b, 'tr3', { notfallAt: notfall })) // commits first
