@@ -138,6 +138,9 @@ export interface Meldung {
    *  no tone to carry – every message that reports something has one. */
   icon?: string
   title: string
+  /** the whole row for a screen reader, where the shown words carry a running clock: every change of
+   *  the words is read out (Meldeleiste · SpokenRows) */
+  said?: string
   sub?: MeldungText
   /** a second sub-line, under `sub` – for a row that has two things to say (old → new, and the
    *  new Meldung). Two at most: a third is a sheet, not a row. */
