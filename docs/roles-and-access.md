@@ -217,6 +217,15 @@ their offline copy already lives in IndexedDB (`lib/api/stationReference`).
 
 The door rule above, applied to the Rapport, Anwesenheit and lifecycle (RBAC audit, round 2):
 
+- **Übergabe Einsatzort** (24.12.2026, [`rapport.md`](rapport.md)): the section follows the
+  Rapport's rules – editor and `el` write its four fields; on a closed Einsatz they are read-outs.
+  The receiver's signature is taken by the sessions that take the Rapport's (`canSignRapport`:
+  editor / `el`, open or closed) and stored through the record slice (`handoverSignatures` is a
+  `RECORD_WORKSPACE_KEYS` key, so an `el` session and a closed Einsatz take it). A viewer or a
+  view link reads a signature that exists and sees no empty line. The sheet «Übergabeprotokoll»
+  (`POST …/handover/pdf`) answers every signed-in session, as the Rapport-PDF does; an
+  Einsatz-Link is refused – the route is not on its list (`auth/incident_link.py`,
+  `tests/test_incident_link.py`).
 - **Rapport** for a session that cannot edit it (`canEditRapport` false: viewer, view link, and
   every closed Einsatz since 12.11.2026 – its keeper only signs it, `canSignRapport`): every field
   is a read-out – the

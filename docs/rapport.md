@@ -295,6 +295,69 @@ the three mockup rounds: `docs/planning/signature-2026-10-15/` (local, gitignore
   no outside timestamp). Hence «Am Bildschirm», never «digital», on the paper. A recipient who
   needs the written form gets a printout signed by hand.
 
+## Übergabe Einsatzort – the handover of the site (24.12.2026)
+
+When the work is done the Einsatzleiter hands the site back – to an owner, a Verwaltung, the
+police. The Rapport records to whom, when, in which state, and which dangers stay.
+**Optional**: nothing asks for it, the close does not wait for it, there is no «Entfällt».
+One handover per Einsatz, one receiver.
+
+- **Where**: the section «Übergabe Einsatzort» between «Zeiten» and «Nachbearbeitung»
+  (`components/ReportHandover`), on every station. Whoever keeps the Rapport writes it (editor,
+  `el`).
+- **The fields** are four flat keys of the Rapport data, the Kontaktperson pattern
+  (`workspace · ReportMeta`): `uebergabeAn` («Übergeben an», grows to several lines, a Return
+  is a space), `uebergabeTelefon`, `uebergabeAt` («Zeit der Übergabe», the Rapport's date-time
+  control with «Jetzt» on the server clock – its own time, not the Einsatzende) and
+  `uebergabeZustand` («Zustand und offene Gefahren», ONE free text: no rows, no ticks, nothing
+  offered from the Karte or from the Kontaktperson). They sync, merge and log as every Rapport
+  field does (`report.ts · META_SHORT / META_PROSE`).
+- **Words**: «Übergabe», never «Übernahme» (the station hands over; it does not take over).
+  «Offene Gefahren», never «Sicherheit» («Lehren / Sicherheit» is the crew's own note and stays
+  inside the station). «Empfänger» for whoever takes the site.
+- **Part of what the Einsatzleiter signs.** The four values print in the Rapport's block
+  «Übergabe Einsatzort» ABOVE «Unterschriften» (`backend/app/report/handover.py ·
+  handover_story`), so they are in the signed part: none of them is on a not-signed list. A
+  change of one makes the Einsatzleiter's and the Kommandant's signature «ungültig». An Einsatz
+  without a handover sends none of the keys and prints no block, so its signed part hashes as
+  before the handover existed. A block with a receiver but no time or text prints write-in lines.
+- **The receiver signs alone**, with a finger, on the tablet: the line «Unterschrift» ·
+  «Empfänger» · name · «Unterschreiben» under the fields, shown once a receiver is named. The
+  sheet «Übergabe unterschreiben» (`components/HandoverSignSheet`) shows what is signed (to
+  whom, when, the text), the signer's name (the receiver's, changeable) and the pad. The
+  Einsatzleiter does not sign the handover itself: the Rapport's signature covers it.
+- **The receiver's signature is a record of its own** (`lib/handover · HandoverSignature`, the
+  workspace key `handoverSignatures`), not a third role of the Rapport's signatures: an outsider
+  signs another statement, and the Rapport may still be written after they left. It follows the
+  Rapport signature in everything else: the same strokes and pad, appended and only ever voided
+  (a new one marks the old `replaced`), a SHA-256 over what it covers – the four values exactly
+  as the papers' payloads carry them (`reportPdfDirect · handoverPartOf`, `handover ·
+  handoverScope`) – and validity COMPUTED, never stored. A changed handover shows the line as
+  «ungültig»; a tap signs anew. It locks nothing: the section stays open. The sessions that take
+  the Rapport's signatures take it, open or closed (`canSignRapport`). Signing writes one
+  Verlauf row («Übergabe Einsatzort unterschrieben: Empfänger … (Prüfsumme …)») and the audit
+  event `report.handover.sign`.
+- **The server asks the same question again** before a paper carries the strokes
+  (`report/signed_part · held_handover_signature`): the Einsatz's own stored record, the newest
+  that was not voided, made for exactly the handover of this request. Else the line prints empty
+  for a pen and the answer names `handover` in `X-Signatures-Left-Off` (the toast says
+  «Empfänger»). The list of keys and two example hashes are shared by both sides
+  (`backend/app/data/report_signed_part.json · handoverSigned / handoverExamples`).
+- **The receiver's copy** is the sheet «Übergabeprotokoll»: ONE page for somebody outside the
+  station – the station's logo, the Einsatz (what, where, when), the Einsatzleiter by name, the
+  receiver, the time, the text, the receiver's line (`handover.py · compose_handover_pdf`,
+  `POST /api/incidents/{id}/handover/pdf`). No Personal, no crew names, no «Lehren /
+  Sicherheit», no Alarmmeldung: the payload has no field for them
+  (`report/schema · HandoverSheetPayload`), and the client cuts the Rapport's own payload down to
+  six values (`reportPdfDirect · handoverSheetPayload`). The door is one item
+  «Übergabeprotokoll (PDF)» in the Rapport's PDF menu, shown once «Übergeben an» is filled. A
+  download only: no station-printer job, no copy in the Einsatz-Ablage, no share sheet, no link.
+  The sessions of the Rapport-PDF; an Einsatz-Link is refused. A text longer than the sheet runs
+  on to a second one; it is never cut.
+- **On paper it says «Am Bildschirm unterschrieben … · Prüfsumme …»**, never «digital» – the
+  legal standing is the Rapport signature's (above). The strokes of the receiver:
+  [`PRIVACY.md`](../PRIVACY.md).
+
 ## The Einsatzjournal on paper
 
 - **Zeit and Bereich are as wide as their widest label** (`app/report` · journal `col_w`, capped at

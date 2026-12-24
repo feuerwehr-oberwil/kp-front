@@ -562,6 +562,16 @@ not operator actions. Ordered by operational impact.
 *(The file paths deliberately carry no line numbers: this file has gone stale twice because
 `IncidentWorkspace.tsx` moved, not because the behavior changed.)*
 
+## Übergabe Einsatzort (2026-12-24)
+
+| Action | Verlauf | Audit |
+|---|---|---|
+| A handover field is written or changed (receiver, phone, time) | «Rapportangaben: Übergeben an «…»» and its siblings, as every short Rapport field (`report · META_SHORT`) | the workspace save |
+| The handover text is written, reworded or removed | «Rapportangaben: Zustand und offene Gefahren geschrieben / überarbeitet / entfernt» – the fact, not the text (`META_PROSE`) | the workspace save |
+| The receiver signs | «Übergabe Einsatzort unterschrieben: Empfänger … (Prüfsumme …)» | `report.handover.sign` (id, name, hash) |
+| A signature becomes «ungültig» | nothing: validity is computed from the content, never stored ([`rapport.md`](rapport.md)); the edit that caused it has its own row above | – |
+| The sheet «Übergabeprotokoll» is downloaded | nothing: a read-only output, like the Tafel's print | – |
+
 ## If you add something
 
 - An action that changes the **content of the record** belongs in the Verlauf.
