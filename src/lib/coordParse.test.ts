@@ -95,14 +95,14 @@ describe('parseCoordinate', () => {
     }
   })
 
-  it('takes WGS84 anywhere: latitude first outside Switzerland, the letters and the sign count', () => {
-    near('52.52, 13.405', [13.405, 52.52])
+  it('takes WGS84 outside Switzerland only with hemisphere letters or degree marks', () => {
     near('13.405 E 52.52 N', [13.405, 52.52])
     near('33.92 S 18.42 E', [18.42, -33.92])
-    near('40.71, -74.01', [-74.01, 40.71])
-    expect(parseCoordinate('91, 10')).toBeNull()
-    expect(parseCoordinate('52,5,13')).toBeNull() // 52 / 5.13 or 52.5 / 13: nobody can say
-    near('47,5,7', [7, 47.5]) // … inside Switzerland one of the two readings is left
+    near('52.52° 13.405°', [13.405, 52.52]) // latitude first, as fmtWGS prints it
+    near('40.71°, -74.01°', [-74.01, 40.71])
+    for (const text of ['52.52, 13.405', '40.71, -74.01', '12 34', '91, 10', '91 N 10 E']) expect(parseCoordinate(text), text).toBeNull()
+    expect(parseCoordinate('52,5,13')).toBeNull()
+    near('47,5,7', [7, 47.5]) // 47 / 5.7 or 47.5 / 7: inside Switzerland one of the two readings is left
   })
 
   it.each([
@@ -126,6 +126,11 @@ describe('parseCoordinate', () => {
     '47.5-7.5',
     '47.53 7.54 400',
     '47°31\'48" N',
+    '47,53', // one number with a decimal comma, not 47 / 53
+    '47,7', // … also where the pair would lie inside Switzerland
+    '47°75\' N 7°32\' E', // 75 minutes
+    'Pumpwerk · 47.53 7.54', // a word beside a pair
+    'Pumpwerk LV95 2608086 1264369',
   ])('leaves «%s» to the address search', (text) => {
     expect(parseCoordinate(text)).toBeNull()
   })

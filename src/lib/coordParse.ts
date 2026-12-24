@@ -6,9 +6,10 @@
 // Taken: what the app prints (`fmtLV95`, `fmtWGS`, the copied line «LV95 … · WGS84 …»), the same
 // digits with other marks or none, LV03, WGS84 in decimal degrees and in degrees with minutes and
 // seconds. There is no rule for order or system: inside Switzerland the ranges do not overlap, so
-// each text has one reading. LV95 and LV03 count only inside their Swiss range; WGS84 counts
-// anywhere (the distance in the row is the guard against a typing error). Half a pair, one number
-// or any other word gives null: the text stays an address search.
+// each text has one reading. LV95 and LV03 count only inside their Swiss range. Bare WGS84 numbers
+// count only inside Switzerland too («12 34» is no point); with degree marks or hemisphere letters
+// a pair counts anywhere (the distance in the row is the guard against a typing error). Half a
+// pair, one number or any other word gives null: the text stays an address search.
 
 import type { LngLat } from '../types'
 import { lv95ToWgs84, wgs84ToLV95 } from './geo'
@@ -78,38 +79,42 @@ function parsePart(part: string): LngLat | null {
   if (word || (hemi && !/^(?:[NS][EW]|[EW][NS])$/.test(hemi))) return null
 
   if (s.includes('°')) {
-    const angles = [...s.matchAll(ANGLE)].map(([, d, m = '0', sec = '0']) => (d.startsWith('-') ? -1 : 1) * (Math.abs(num(d)) + num(m) / 60 + num(sec) / 3600))
+    // 60 minutes or seconds and more are a typing error, not a point further on
+    const angles = [...s.matchAll(ANGLE)].map(([, d, m = '0', sec = '0']) => (num(m) < 60 && num(sec) < 60
+      ? (d.startsWith('-') ? -1 : 1) * (Math.abs(num(d)) + num(m) / 60 + num(sec) / 3600) : NaN))
     return angles.length === 2 && !/[^\s,;/]/.test(s.replace(ANGLE, '')) ? fromDegrees(angles[0], angles[1], hemi) : null
   }
 
   // Every gap between two runs of digits may be the one between the two numbers: «47,5 7,5» and
   // «2 608 086 1 264 369» do not say which. A reading counts when both sides are whole numbers.
+  // A lone comma between two bare whole angles is a decimal comma: «47,7» is one number.
   const runs = [...s.matchAll(/\d+/g)]
   const angles: LngLat[] = []
   for (let k = 1; k < runs.length; k++) {
     const end = runs[k - 1].index + runs[k - 1][0].length
     const start = runs[k].index - (s[runs[k].index - 1] === '-' ? 1 : 0)
-    if (start === end || !/^\s*[,;/]?\s*$/.test(s.slice(end, start))) continue
+    const gap = s.slice(end, start)
+    if (start === end || !/^\s*[,;/]?\s*$/.test(gap)) continue
     const a = s.slice(0, end), b = s.slice(start)
     const ma = METRES.exec(a), mb = METRES.exec(b)
     const flat = ma && mb && fromMetres(metres(ma), metres(mb))
     if (flat) return flat
-    const at = DEGREES.test(a) && DEGREES.test(b) && fromDegrees(num(a), num(b), hemi)
+    const oneNumber = gap === ',' && /^\d+$/.test(a) && /^\d+$/.test(b)
+    const at = !oneNumber && DEGREES.test(a) && DEGREES.test(b) && fromDegrees(num(a), num(b), hemi)
     if (at) angles.push(at)
   }
-  // «47,5,7» has two readings in degrees: the one inside Switzerland counts, else none does
+  // «47,5,7» has two readings in degrees: the one inside Switzerland counts. Outside Switzerland
+  // only a pair with hemisphere letters counts: bare numbers there are no coordinates
   const swiss = angles.filter(([lng, lat]) => inSwitzerland(lat, lng))
-  const one = swiss.length ? swiss : angles
+  const one = swiss.length || !hemi ? swiss : angles
   return one.length === 1 ? one[0] : null
 }
 
 /** The point a typed text names, as WGS84 `[lng, lat]` – or null when the text is no coordinate
  *  pair. Call it on the raw text of a search field before the address search. */
 export function parseCoordinate(text: string): LngLat | null {
-  // «LV95 … · WGS84 …» names one point twice: the first half that reads is the point
-  for (const part of text.split(/·|(?=WGS|LV)/i)) {
-    const at = parsePart(part)
-    if (at) return at
-  }
-  return null
+  // «LV95 … · WGS84 …» names one point twice: each half must read, and the first is the point.
+  // A word beside a pair («Pumpwerk · 47.53 7.54») stays an address search.
+  const points = text.split(/·|(?=WGS|LV)/i).filter((part) => part.trim()).map(parsePart)
+  return points.every(Boolean) ? points[0] ?? null : null
 }
