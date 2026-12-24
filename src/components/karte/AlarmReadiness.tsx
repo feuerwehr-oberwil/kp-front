@@ -5,7 +5,7 @@
 // file gathers the facts (display mode, Notification.permission, the device record, the login's
 // expiry and role) and wires the fixes: «Erlauben» = the permission ask + the push registration,
 // «Erneuern» = re-register, «Installieren» = the InstallGuide, «Testalarm senden» = one push to
-// this browser, «Mitteilungen ausschalten» = push off (undo toast; reversible in the rows).
+// this browser ten seconds later, so the phone can be locked first (owner, 24.12.2026), «Mitteilungen ausschalten» = push off (undo toast; reversible in the rows).
 // The 3am rule: nothing modal by itself, no OS dialog without a tap.
 //
 // Beside them, the Karte head's sign «Alarmabruf aktiv» (owner pick UX journeys B3·6, 25.11.2026 –
@@ -13,7 +13,7 @@
 // «Alarmabruf unterbrochen» when it fails (lib/alarmPollHealth); a phone shows the dot
 // alone. A tap shows the connection and the rows above («Mitteilungen») in a popover.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { cx } from '../../lib/cx'
 import { fillTemplate, formatTime } from '../../lib/format'
@@ -23,13 +23,13 @@ import { permissionPath } from '../../lib/permissionPath'
 import { Icon } from '../../lib/icons'
 import { toast, undoToast } from '../../lib/ui'
 import { requestNotifyPermission } from '../../lib/alarm'
-import { isStandalone } from '../../lib/installPrompt'
+import { getInstallPlatform, isStandalone } from '../../lib/installPrompt'
 import { permissionNow, useAlarmReadiness } from './useAlarmReadiness'
 import {
   LATER_DAYS, alarmReady, nudgeDue, patchReadinessStore, readinessSummary,
   type ReadinessFix, type ReadinessRow, type ReadinessState,
 } from '../../lib/alarmReadiness'
-import { disablePush, enablePush, ensurePushSubscription, renewPushSubscription, sendTestPush } from '../../lib/push'
+import { disablePush, enablePush, ensurePushSubscription, renewPushSubscription, sendTestPush, subscribeTestPush, testPushRunning } from '../../lib/push'
 import { useAlarmPollHealth } from '../../lib/alarmPollHealth'
 import { BAR_POP_OFFSET, Popover } from '../../lib/overlays'
 import { Button, IconButton } from '../Button'
@@ -42,6 +42,7 @@ const DAY = 24 * 3600 * 1000
 /** The fixes. Each ends in a re-read so the row it belongs to answers at once. */
 function useFixes(refresh: () => void) {
   const [guide, setGuide] = useState(false)
+  const testing = useSyncExternalStore(subscribeTestPush, testPushRunning)
   const A = appConfig.copy.karte.device.alarm
   const run = async (fix: ReadinessFix) => {
     if (fix === 'install') { setGuide(true); return }
@@ -54,9 +55,11 @@ function useFixes(refresh: () => void) {
     refresh()
   }
   const test = async () => {
-    const r = await sendTestPush()
-    const text = r === 'sent' ? A.testSent : r === 'wait' ? A.testWait : r === 'unavailable' ? A.unavailable : r === 'unregistered' ? A.testUnregistered : A.testFailed
-    toast(text, r === 'sent' ? { icon: 'bell' } : { icon: 'warn', tone: r === 'wait' || r === 'unregistered' ? 'warn' : 'fail' })
+    // a desktop has no silent switch and nobody locks it for a test
+    const phone = ['ios', 'android'].includes(getInstallPlatform())
+    const r = await sendTestPush((n) => toast(fillTemplate(phone ? A.testLock : A.testSoon, { n: String(n) }), { icon: 'bell', duration: n * 1000, kind: 'alarm-test' }))
+    const text = r === 'sent' ? (phone ? A.testSentPhone : A.testSent) : r === 'wait' ? A.testWait : r === 'unknown' ? A.testUnknown : r === 'unavailable' ? A.unavailable : r === 'unregistered' ? A.testUnregistered : A.testFailed
+    toast(text, { kind: 'alarm-test', ...(r === 'sent' ? { icon: 'bell' } : { icon: 'warn', tone: r === 'failed' || r === 'unavailable' ? 'fail' : 'warn' }) })
     refresh()
   }
   const optIn = async () => {
@@ -75,7 +78,7 @@ function useFixes(refresh: () => void) {
     undoToast(A.optOutDone, () => void optIn(), undefined, { kind: 'alarm-optout' })
   }
   const guideEl = guide ? <InstallGuide onClose={() => setGuide(false)} /> : null
-  return { run, test, optOut, optIn, guideEl }
+  return { run, test, testing, optOut, optIn, guideEl }
 }
 
 const fixLabel = (fix: ReadinessFix, A: typeof appConfig.copy.karte.device.alarm) =>
@@ -111,7 +114,7 @@ function Row({ row, role, onFix }: { row: ReadinessRow; role: string | null; onF
 export function AlarmReadinessRows({ className }: { className?: string }) {
   const A = appConfig.copy.karte.device.alarm
   const { rows, store, available, refresh, linkSession, role } = useAlarmReadiness()
-  const { run, test, optOut, optIn, guideEl } = useFixes(refresh)
+  const { run, test, testing, optOut, optIn, guideEl } = useFixes(refresh)
   const [open, setOpen] = useState(false)
   const ready = alarmReady(rows)
   useEffect(() => {
@@ -136,7 +139,7 @@ export function AlarmReadinessRows({ className }: { className?: string }) {
       title={<span className={cx(s0.state === 'red' && s.alarmHeadRed)}>{label}</span>}
       sub={s0.sub}
       end={<span className={s.alarmSumEnd}>
-        {available && <Button onClick={() => void test()} aria-label={A.test} data-alarm-test="">{A.testShort}</Button>}
+        {available && <Button disabled={testing} onClick={() => void test()} aria-label={A.test} data-alarm-test="">{A.testShort}</Button>}
         {toggle}
       </span>} />
   )
@@ -184,7 +187,7 @@ const nudgeHeight = publishHeight('--nudge-h')
 export function AlarmNudgeCard({ inIncident, phone }: { inIncident: boolean; phone: boolean }) {
   const A = appConfig.copy.karte.device.alarm
   const { now, rows, store, available, refresh, linkSession, role } = useAlarmReadiness()
-  const { run, test, optOut, guideEl } = useFixes(refresh)
+  const { run, test, testing, optOut, guideEl } = useFixes(refresh)
   if (available == null || !nudgeDue(rows, { now, standalone: isStandalone(), inIncident, linkSession, pushUnavailable: !available, store })) return guideEl
   const red = rows.find((r) => r.state === 'red') ?? null
   const head = red ? A.nudgeRed : store.lastCheck == null ? A.nudgeCheck : A.nudgeCheckOld
@@ -196,7 +199,7 @@ export function AlarmNudgeCard({ inIncident, phone }: { inIncident: boolean; pho
         {red ? (
           <ListCard><Row row={red} role={role} onFix={(f) => void run(f)} /></ListCard>
         ) : (
-          <Button icon={<Icon id="bell" />} onClick={() => void test()} data-alarm-test="">{A.test}</Button>
+          <Button icon={<Icon id="bell" />} disabled={testing} onClick={() => void test()} data-alarm-test="">{A.test}</Button>
         )}
         <div className={s.alarmActs}>
           <Button variant="quiet" onClick={() => patchReadinessStore({ laterUntil: Date.now() + LATER_DAYS * DAY })} data-alarm-later="">{A.later}</Button>

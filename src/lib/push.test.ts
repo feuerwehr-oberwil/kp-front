@@ -195,14 +195,53 @@ describe('this browser’s registration', () => {
     expect(apiPost).not.toHaveBeenCalled()
   })
 
+  // The server sends the test some seconds after the tap, so the phone can be locked first (owner,
+  // 24.12.2026: sent at once, it only ever showed that the OPEN app gets it).
+  const SCHEDULED = { ok: true, outcome: 'scheduled', delay_seconds: 10 }
+  const testAndWait = async (onScheduled?: (s: number) => void) => {
+    vi.useFakeTimers()
+    try {
+      const outcome = sendTestPush(onScheduled)
+      await vi.advanceTimersByTimeAsync(60_000)
+      return await outcome
+    } finally { vi.useRealTimers() }
+  }
+
+  it('says when the test comes, and asks how it went only when the phone is unlocked again', async () => {
+    browserWithSubscription()
+    vi.mocked(apiPost).mockResolvedValueOnce(SCHEDULED).mockResolvedValueOnce({ outcome: 'accepted' })
+    const locked = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const onScheduled = vi.fn()
+    vi.useFakeTimers()
+    try {
+      const outcome = sendTestPush(onScheduled)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(onScheduled).toHaveBeenCalledExactlyOnceWith(10)
+      expect(apiPost).toHaveBeenCalledOnce()
+
+      locked.mockReturnValue('visible')
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(await outcome).toBe('sent')
+      expect(apiPost).toHaveBeenLastCalledWith('/api/push/test/result', { endpoint: SUB.endpoint })
+      expect(readReadinessStore().lastTest).not.toBeNull()
+    } finally { vi.useRealTimers(); locked.mockRestore() }
+  })
+
+  it('claims neither «sent» nor «failed» when the server cannot be asked', async () => {
+    browserWithSubscription()
+    vi.mocked(apiPost).mockResolvedValueOnce(SCHEDULED).mockRejectedValue(new TypeError('offline'))
+    expect(await testAndWait()).toBe('unknown')
+    expect(readReadinessStore().lastTest).toBeNull()
+  })
+
   it('replaces a gone endpoint and sends the test to the new one once', async () => {
     const { unsubscribe } = browserWithSubscription()
     vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
-    vi.mocked(apiPost).mockResolvedValueOnce({ ok: false, outcome: 'gone' })
-      .mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: true, outcome: 'accepted' })
-    expect(await sendTestPush()).toBe('sent')
+    vi.mocked(apiPost).mockResolvedValueOnce(SCHEDULED).mockResolvedValueOnce({ outcome: 'gone' })
+      .mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce(SCHEDULED).mockResolvedValueOnce({ outcome: 'accepted' })
+    expect(await testAndWait()).toBe('sent')
     expect(unsubscribe).toHaveBeenCalledOnce()
-    expect(apiPost).toHaveBeenNthCalledWith(3, '/api/push/test', { endpoint: SUB.endpoint + '-fresh' })
+    expect(apiPost).toHaveBeenNthCalledWith(4, '/api/push/test', { endpoint: SUB.endpoint + '-fresh' })
     expect(readReadinessStore().subscribedAt).not.toBeNull()
   })
 
@@ -210,9 +249,9 @@ describe('this browser’s registration', () => {
     const { pushManager } = browserWithSubscription()
     patchReadinessStore({ subscribedAt: Date.now(), lastTest: Date.now() })
     vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
-    vi.mocked(apiPost).mockResolvedValueOnce({ ok: false, outcome: 'gone' })
+    vi.mocked(apiPost).mockResolvedValueOnce(SCHEDULED).mockResolvedValueOnce({ outcome: 'gone' })
     pushManager.subscribe.mockRejectedValueOnce(new DOMException('not allowed', 'NotAllowedError'))
-    expect(await sendTestPush()).toBe('unregistered')
+    expect(await testAndWait()).toBe('unregistered')
     expect(readReadinessStore()).toMatchObject({ subscribedAt: null, lastTest: null, optedOut: false })
   })
 
@@ -230,12 +269,12 @@ describe('this browser’s registration', () => {
 
   it('keeps a replacement that arrived while the old endpoint was being tested', async () => {
     const { unsubscribe, pushManager } = browserWithSubscription()
-    vi.mocked(apiPost).mockImplementationOnce(async () => {
+    vi.mocked(apiPost).mockResolvedValueOnce(SCHEDULED).mockImplementationOnce(async () => {
       await pushManager.subscribe()
-      return { ok: false, outcome: 'gone' }
+      return { outcome: 'gone' }
     })
     patchReadinessStore({ subscribedAt: 123 })
-    expect(await sendTestPush()).toBe('failed')
+    expect(await testAndWait()).toBe('failed')
     expect(unsubscribe).not.toHaveBeenCalled()
     expect(readReadinessStore().subscribedAt).toBe(123)
   })

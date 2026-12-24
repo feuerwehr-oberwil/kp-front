@@ -118,7 +118,7 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: '**Alarm feed active** means the open app recently reached the server.' },
           { kind: 'list', items: [
-            'Check **Settings › This device** for notification setup. Send a **Test alarm** and check that it appears on this device.',
+            'Check **Settings › This device** for notification setup. Tap **Test alarm** and lock the device: the notification comes after 10 seconds. On silent it comes without a sound.',
             '**Editors** receive «Neuer Einsatz». The **Account** row shows restrictions for **Incident commanders** and **Viewers**.',
             '**SCBA** alarms (overdue, alarm pressure, emergency) sound on every device that has the incident open, with any account.',
             '**Turn off notifications** stops them on this device. Alarms in the open app remain active.',

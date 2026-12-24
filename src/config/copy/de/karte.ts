@@ -194,8 +194,14 @@ export const karteCopy = {
         showAll: 'Alle Punkte zeigen',
         hideAll: 'Punkte ausblenden',
         testNever: 'Noch kein Test gesendet',
+        // on a phone: lock it first, or the test only shows that the open app gets it. The app cannot
+        // read the silent switch, so the answer names it (owner, 24.12.2026: «because it was silent»)
+        testLock: 'Gerät jetzt sperren – der Testalarm kommt in {n} Sekunden',
+        testSoon: 'Der Testalarm kommt in {n} Sekunden',
         testSent: 'Testalarm gesendet – Empfang auf diesem Gerät prüfen',
-        testWait: 'Testalarm: bitte eine Minute warten',
+        testSentPhone: 'Testalarm gesendet. Kein Ton? Auf «Lautlos» kommt die Mitteilung ohne Ton.',
+        testWait: 'Kein Testalarm gesendet – bitte eine Minute warten',
+        testUnknown: 'Kam der Testalarm an? Der Server hat nicht geantwortet.',
         testUnregistered: 'Gerät nicht registriert – Benachrichtigung und Alarm-Abo prüfen',
         testFailed: 'Testalarm liess sich nicht senden',
         optOut: 'Mitteilungen ausschalten',

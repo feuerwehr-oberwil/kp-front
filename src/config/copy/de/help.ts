@@ -137,7 +137,7 @@ export const helpCopy = {
         blocks: [
           { kind: 'lead', text: '**Alarmabruf aktiv** bedeutet, dass die offene App den Server kürzlich erreicht hat.' },
           { kind: 'list', items: [
-            'Unter **Einstellungen › Dieses Gerät** siehst du, ob die Mitteilungen eingerichtet sind. Sende einen **Testalarm** und prüfe, ob die Mitteilung auf diesem Gerät erscheint.',
+            'Unter **Einstellungen › Dieses Gerät** siehst du, ob die Mitteilungen eingerichtet sind. Tippe auf **Testalarm** und sperre das Gerät: Die Mitteilung kommt nach 10 Sekunden. Auf «Lautlos» kommt sie ohne Ton.',
             '«Neuer Einsatz» geht an **Bearbeiter**. Die Zeile **Konto** zeigt Einschränkungen für **Einsatzleiter** und **Betrachter**.',
             '**Atemschutz**-Alarme (überfällig, Alarmdruck, Notfall) klingen auf jedem Gerät, das den Einsatz offen hat, mit jedem Konto.',
             '**Mitteilungen ausschalten** stoppt sie auf diesem Gerät. Alarme in der offenen App bleiben aktiv.',

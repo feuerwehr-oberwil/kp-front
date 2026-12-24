@@ -2,19 +2,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { appConfig } from '../../config/appConfig'
+import { patchReadinessStore } from '../../lib/alarmReadiness'
 
 // Sweep 09.11.2026, UX.8: «Mitteilungen ausschalten» sits beside «Später» on the Karte
 // home's card, and a slip turned alarm push off without a word. It answers with the house undo
 // toast now, and «Rückgängig» switches push on again.
 
-const { disablePush, enablePush, register } = vi.hoisted(() => ({
+const { disablePush, enablePush, register, testPush } = vi.hoisted(() => ({
+  testPush: { running: false, changed: () => {}, send: vi.fn<typeof import('../../lib/push').sendTestPush>() },
   // never answers, as in a browser with no service worker (navigator.serviceWorker.ready)
   disablePush: vi.fn(() => new Promise<void>(() => {})), enablePush: vi.fn(() => Promise.resolve(true)), register: vi.fn(),
 }))
 vi.mock('../../lib/push', () => ({
   disablePush, enablePush,
   pushAvailable: () => Promise.resolve(true),
-  ensurePushSubscription: register, renewPushSubscription: vi.fn(), sendTestPush: vi.fn(),
+  ensurePushSubscription: register, renewPushSubscription: vi.fn(), sendTestPush: testPush.send,
+  testPushRunning: () => testPush.running,
+  subscribeTestPush: (l: () => void) => { testPush.changed = l; return () => { testPush.changed = () => {} } },
 }))
 vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }))
 vi.mock('../../lib/installPrompt', () => ({
@@ -35,6 +39,33 @@ it('registers exactly once when «Erlauben» grants permission on the device', a
   fireEvent.click(await screen.findByRole('button', { name: A.allow }))
   await act(async () => { await vi.dynamicImportSettled() })
   expect(register).toHaveBeenCalledOnce()
+})
+
+// owner, 24.12.2026: his phone was on silent, and the app said nothing about it
+it('the Testalarm asks for a locked phone, takes no second tap meanwhile, and then names the silent switch', async () => {
+  vi.stubGlobal('Notification', { permission: 'granted' })
+  patchReadinessStore({ subscribedAt: Date.now() })
+  let done = (_: 'sent') => {}
+  const running = (on: boolean) => { testPush.running = on; testPush.changed() }
+  testPush.send.mockImplementation((onScheduled) => {
+    running(true)
+    onScheduled?.(10)
+    return new Promise((r) => { done = (how) => { running(false); r(how) } })
+  })
+  const button = () => screen.findByRole('button', { name: A.test })
+  const card = render(<AlarmNudgeCard inIncident={false} phone />)
+  render(<Overlays />)
+  fireEvent.click(await button())
+  expect(await screen.findByText(A.testLock.replace('{n}', '10'))).toBeTruthy()
+  expect(await button()).toHaveProperty('disabled', true)
+
+  // «Einstellungen» closed and opened again: the same test is still on its way
+  card.unmount()
+  render(<AlarmNudgeCard inIncident={false} phone />)
+  expect(await button()).toHaveProperty('disabled', true)
+  await act(async () => done('sent'))
+  expect(await screen.findByText(A.testSentPhone)).toBeTruthy()
+  expect(await button()).toHaveProperty('disabled', false)
 })
 
 describe('«Mitteilungen ausschalten» on the readiness card', () => {
