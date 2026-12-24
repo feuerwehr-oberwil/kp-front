@@ -11,6 +11,7 @@ import type { JournalDraft } from '../components/JournalComposer'
 import { appConfig } from '../config/appConfig'
 import { gebaeudeDoc } from '../data/demoIncident'
 import { ensureNotifyPermission } from '../lib/alarm'
+import { askForNotices } from '../lib/native/notices'
 import { formatAudioDuration } from '../lib/audioImport'
 import { fillTemplate, formatTime, timeOfDay } from '../lib/format'
 import { newRowId, newId } from '../lib/ids'
@@ -257,7 +258,7 @@ export function useJournalWriters({
     else if (d.noteFor) emit('reminder.note', { id: d.noteFor.id, ...(d.dueAt ? { dueAt: d.dueAt } : {}) })
     // …and only a row that will actually ring asks for the OS permission — on this submit gesture,
     // which is the only moment a browser grants it.
-    if (d.dueAt) void ensureNotifyPermission()
+    if (d.dueAt) { void ensureNotifyPermission(); askForNotices() }
     const C = appConfig.copy.journal
     // ⚠️ The composer closing IS the confirmation (toast diet call 1, 17.11.2026: «Eintrag
     // erfasst» after every Meldung was an echo; an offline Eintrag is queued and the head chip
@@ -345,6 +346,7 @@ export function useJournalWriters({
     emit('reminder.create', { id, dueAt })
     // a row that will ring asks for the OS permission on this gesture, like the composer does
     void ensureNotifyPermission()
+    askForNotices()
     undoToast(fillTemplate(appConfig.copy.journal.againToast, { mins: String(mins) }), () => {
       if (!openRef.current.some((r) => r.id === id)) return // closed meanwhile: nothing to take back
       pushEvent({

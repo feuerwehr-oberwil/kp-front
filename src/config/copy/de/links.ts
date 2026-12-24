@@ -83,6 +83,8 @@ export const linksCopy = {
     askWho: 'Sichtbar nur für den Kommandoposten. Andere, die den Einsatz-Link haben, sehen deinen Standort nicht.',
     askHowLong: 'Nur solange dieser Einsatz läuft. Beim Abschluss wird der Standort gelöscht.',
     askBackground: 'Wenn du das Handy sperrst, wird nichts mehr übermittelt – die letzte Position bleibt mit Zeitangabe stehen.',
+    // the phone app that sends by itself, also locked (lib/native/features · SharePosition)
+    askBackgroundPhone: 'Läuft auch mit gesperrtem Handy weiter – bis du es beendest oder der Einsatz endet.',
     // No more «du wirst nur einmal gefragt»: the permission persists, but the sharing itself has
     // to be switched on deliberately for every Einsatz (compass menu).
     askAgain: 'Bei jedem Einsatz musst du das Teilen selbst einschalten – es startet nie von allein.',
@@ -110,6 +112,7 @@ export const linksCopy = {
     starting: 'Standort wird gesucht …',
     paused: 'Standort pausiert',
     pausedHint: 'Das Handy übermittelt nichts, solange die App im Hintergrund oder das Display gesperrt ist. App wieder öffnen, dann läuft es weiter.',
+    pausedHintPhone: 'Das Handy findet gerade keinen Standort oder erreicht die Station nicht. Es läuft von selbst weiter.',
     denied: 'Standort gesperrt',
     deniedHint: 'Die Standortfreigabe ist blockiert. Wieder erlauben unter {path}.',
     taken: 'Name bereits vergeben',

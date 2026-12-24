@@ -3,6 +3,7 @@ import { appConfig } from '../config/appConfig'
 import { isDemoMode } from './deploymentConfig'
 import { haversineM } from './geo'
 import { linkSessionHeaders } from './linkMode'
+import { has, SharePosition } from './native/features'
 import { loadPrefs, savePrefs, type SharePositionPref } from './prefs'
 import type { LngLat } from '../types'
 
@@ -27,7 +28,8 @@ const cfg = appConfig.personGps
  *   shared Tablet reported one Einsatz's positions under the previous Einsatz's name, and a
  *   wrong name on the Lagekarte is worse than no name. The picker may put the remembered
  *   person first; the tap on it is the confirmation.
- * - **Foreground only, and honest about it.** A browser gets no fixes while the phone is
+ * - **Foreground only, and honest about it** (the iPhone app reports by itself, also locked –
+ *   native/features · SharePosition; the rules above hold there too). A browser gets no fixes while the phone is
  *   locked or the tab is in the background. There is no fixing that from here (no background
  *   geolocation on the web, and a Wake Lock burning the screen in someone's pocket is a worse
  *   trade). So sharing simply pauses, the last position ages, and the command post reads the
@@ -132,6 +134,18 @@ function ensureDeviceId(pref: SharePositionPref | undefined): string {
   return `dev-${Date.now().toString(36)}${rand}`
 }
 
+const reportPath = (incidentId: string) => `/api/incidents/${incidentId}/positions`
+
+let ending: ReturnType<typeof setTimeout> | undefined
+/** The phone stops reporting – `later`: a workspace that mounts again at once keeps it going. */
+const stopPhone = (later = false) => {
+  if (!has('SharePosition')) return
+  clearTimeout(ending)
+  const end = () => void SharePosition.stop().catch(() => undefined)
+  if (later) ending = setTimeout(end, 1500)
+  else end()
+}
+
 /**
  * `enabled` is the caller's gate — an open incident the caller may report into. The demo is
  * refused here as well as server-side, so neither half depends on the other.
@@ -153,7 +167,6 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
   const lastSentAt = useRef<number>(0)
   const lastSentCoord = useRef<LngLat | null>(null)
   const watchId = useRef<number | null>(null)
-  const idleTimer = useRef<number | null>(null)
 
   const ready = !!pref?.allowed && !!pref.personId
   // Who this device is, for THIS Einsatz. The name survives the Einsatz, the confirmation does
@@ -203,11 +216,12 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
   /** Delete the row this device put on the map. Best-effort and fire-and-forget: the sweep and
    *  the Einsatz-Abschluss are the guarantees, this is the one that makes the dot go NOW. */
   const clearRow = useCallback(() => {
+    stopPhone() // first, so no report follows the DELETE
     const current = loadPrefs().sharePosition
     // nothing was ever reported on the demo, so there is nothing to delete
     if (isDemoMode()) return
     if (!incidentId || !current?.personId || !current.deviceId) return
-    const url = `/api/incidents/${incidentId}/positions/${current.personId}?device=${encodeURIComponent(current.deviceId)}`
+    const url = `${reportPath(incidentId)}/${current.personId}?device=${encodeURIComponent(current.deviceId)}`
     // Bare `fetch` because this one is fire-and-forget — no ApiError, no refresh-and-retry, no
     // toast. It still has to say which session it is asking with (api · rawFetch).
     void fetch(url, { method: 'DELETE', headers: linkSessionHeaders() }).catch(() => {})
@@ -256,8 +270,50 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
     })
   }, [incidentId, sharingFor, clearRow, start, persist])
 
+  // the phone app: a page that iOS restarted behind the locked screen takes the running report up
+  // again, and one for another Einsatz ends
   useEffect(() => {
-    if (!active || !hasGeolocation()) return
+    if (!incidentId || !has('SharePosition')) return
+    void SharePosition.current().then(({ path }) => {
+      if (path === reportPath(incidentId)) setSharingFor(incidentId)
+      else if (path) stopPhone()
+    }, () => undefined)
+  }, [incidentId])
+
+  useEffect(() => {
+    if (!active || !has('SharePosition')) return
+    let alive = true
+    clearTimeout(ending)
+    const listener = SharePosition.addListener('position', ({ state, at }) => {
+      if (!alive) return
+      if (at) { lastSentAt.current = at; lastSent.set(at) }
+      setImprecise(state === 'imprecise')
+      if (state !== 'imprecise') setWatch(state)
+    })
+    void SharePosition.start({
+      path: reportPath(incidentId!),
+      person: { person_id: pref!.personId, display_name: pref!.displayName ?? '', device_id: pref!.deviceId },
+      headers: linkSessionHeaders(),
+      sendMs: cfg.sendMs, minMoveM: cfg.minMoveM, maxAccuracyM: cfg.maxAccuracyM,
+    }).catch(() => { if (alive) setWatch('failing') })
+    return () => {
+      alive = false
+      stopPhone(true)
+      void listener.then((l) => l.remove())
+    }
+  }, [active, incidentId, pref, lastSent])
+
+  // nothing taken for well over a heartbeat: «pausiert», never a green light on a phone that reports nothing
+  useEffect(() => {
+    if (!active) return
+    const idle = window.setInterval(() => {
+      setWatch((s) => s === 'on' && Date.now() - lastSentAt.current > cfg.sendMs * 3 ? 'paused' : s)
+    }, cfg.sendMs)
+    return () => window.clearInterval(idle)
+  }, [active])
+
+  useEffect(() => {
+    if (!active || has('SharePosition') || !hasGeolocation()) return
     let alive = true
 
     const send = async (coord: LngLat, accuracyM: number | null, at: number) => {
@@ -272,7 +328,7 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
       }
       // Bare `fetch` because a 409 is an ANSWER here, not an error to be thrown (see below) —
       // so the session-mode header rides by hand, as it must on every /api call (api · rawFetch).
-      const res = await fetch(`/api/incidents/${incidentId}/positions`, {
+      const res = await fetch(reportPath(incidentId!), {
         method: 'POST',
         headers: { ...linkSessionHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -329,23 +385,10 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
       timeout: 30_000,
     })
 
-    // Nothing arriving for well over a heartbeat means the browser has stopped feeding us —
-    // the pocketed phone. Say "pausiert" rather than leaving a green light on a page that is
-    // reporting nothing.
-    idleTimer.current = window.setInterval(() => {
-      if (!alive) return
-      setWatch((s) => {
-        if (s !== 'on') return s
-        return Date.now() - lastSentAt.current > cfg.sendMs * 3 ? 'paused' : s
-      })
-    }, cfg.sendMs)
-
     return () => {
       alive = false
       if (watchId.current != null) navigator.geolocation.clearWatch(watchId.current)
       watchId.current = null
-      if (idleTimer.current != null) window.clearInterval(idleTimer.current)
-      idleTimer.current = null
     }
   }, [active, incidentId, pref, lastSent])
 

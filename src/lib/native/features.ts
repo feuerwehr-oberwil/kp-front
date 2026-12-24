@@ -75,6 +75,25 @@ export interface InboxPlugin {
   addListener(event: 'shared', listener: () => void): Promise<PluginListenerHandle>
 }
 
+/** «Standort teilen» done by the phone itself, also locked (iOS). The web says once where to report,
+ *  as whom and how often (config · personGps); the phone sends with the station's session. */
+export interface SharePositionPlugin {
+  start(o: { path: string; person: Record<string, unknown>; headers: Record<string, string>; sendMs: number; minMoveM: number; maxAccuracyM: number }): Promise<void>
+  stop(): Promise<void>
+  /** where it reports right now: iOS can restart the page behind a locked screen */
+  current(): Promise<{ path?: string }>
+  /** `at`: the last report the station took (epoch ms). Said again whenever the app is back in front. */
+  addListener(event: 'position', listener: (o: { state: 'on' | 'imprecise' | 'failing' | 'taken' | 'denied' | 'paused'; at?: number }) => void): Promise<PluginListenerHandle>
+}
+
+/** Wiedervorlagen as the phone's own notifications: they come with the app closed and no network. */
+export interface NoticesPlugin {
+  /** the system's question, once – only from a tap that sets a time */
+  allow(): Promise<{ allowed: boolean }>
+  /** all open ones of the Einsatz, also those whose time is over; it replaces the last list */
+  set(o: { items: { id: string; at: number; title: string; text: string }[] }): Promise<void>
+}
+
 /** The app's page in the phone's settings. */
 export interface PhoneSettingsPlugin { open(): Promise<void> }
 
@@ -83,8 +102,10 @@ const parts = {
   Capture: registerPlugin<CapturePlugin>('Capture'),
   Inbox: registerPlugin<InboxPlugin>('Inbox'),
   PhoneSettings: registerPlugin<PhoneSettingsPlugin>('PhoneSettings'),
+  SharePosition: registerPlugin<SharePositionPlugin>('SharePosition'),
+  Notices: registerPlugin<NoticesPlugin>('Notices'),
 }
-export const { TruppWatch, Capture, Inbox, PhoneSettings } = parts
+export const { TruppWatch, Capture, Inbox, PhoneSettings, SharePosition, Notices } = parts
 export const has = (part: keyof typeof parts) => Capacitor.isNativePlatform() && Capacitor.isPluginAvailable(part)
 /** Android has these only on some phones (Capture.kt · Dictates, Scans). */
 const onThisPhone = (part: string) => has('Capture') && (Capacitor.getPlatform() !== 'android' || Capacitor.isPluginAvailable(part))
