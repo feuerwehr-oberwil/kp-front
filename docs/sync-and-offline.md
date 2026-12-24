@@ -368,37 +368,26 @@ that day.
     compares states, not writes: a device that changes a value and changes it back, or makes a
     record and deletes it, holds the ancestor's state again and has changed nothing for the merge.
     When the save in between had reached the server and only its answer was lost, the server's
-    copy counted as another device's change and won: the ↶ or the delete was undone. Now the
-    engine notes the state of each save before the save leaves and keeps it until an answer comes
-    (`CacheEntry.unanswered`: at most four for one revision, the first one and the newest three).
-    The server's «no» is an answer too: a save that the server refused did not land. Its state
-    leaves the list, unless another save of the same state has no answer: an earlier one, or the
-    teardown beacon (`workspaceSync · pushNoted`).
-    At the next merge the newest noted state of which the server's copy holds each change is the
-    ancestor (`workspaceSync · ancestorOf`), so what the device did after that save is its own
-    change and stands. «Holds» is read on the values, not through the merge
-    (`jsonEqual · carriesChanges`): each value that the save wrote is in the copy, and each
-    record or key that it deleted is gone from it. Guarded by `sim/repro/lost-answer.test.ts`.
-    ⚠️ The limit: the server's copy does not say whose save wrote a value, and the server does
-    not tell a device which of its saves landed. So the device can read the copy wrong in two
-    ways (the test file has three forms as expected failures):
-    - **A save that landed reads as «not landed».** A noted state of which the server's copy lacks
-      a change is never the ancestor, because that save may not have arrived: taken as the
-      ancestor, it would make the merge drop this device's unsent work. So when another device
-      has, in between, deleted a record or changed a value that this save had written, the device
-      cannot tell whether the save landed, and the old rules apply to all of that save. A record
-      that this device made in it, and that the other device deleted since, comes back. A value
-      of it that the other device changed since is this device's again. A take-back of another
-      change of that save is undone as before.
-    - **A save that did not land reads as «landed».** That needs a noted save that did not land
-      and of which the device has no «no» from the server. For example, the request never left
-      or never arrived, the server failed (a 5xx), or it refused a teardown beacon, whose answer
-      nobody hears. And it needs other devices that made each change of that save in between: the
-      same new name, the same tick, the same delete. What this device did after that save is then
-      its own change. So when it takes such a change back, the take-back wins over the same
-      change of the other device. Before this rule the other device's change stood. In a plain
-      record (case 2) the whole record of this device stands then, so another field that the
-      other device changed in it is gone.
+    copy counted as another device's change and won: the ↶ or the delete was undone. In the same
+    way a record of that save that another device had deleted since came back.
+    Now the server says which save landed:
+    - Each save carries an id (`save` in its body, the teardown beacon too). The engine notes the id
+      and the state of the save before the save leaves (`CacheEntry.unanswered`,
+      `workspaceSync · noteSent`). The server keeps the id with the audit event of the save, in the
+      transaction that makes the revision (`incident_service · apply_workspace_put`).
+    - At the next merge the device asks for the server's copy with `?after=<its revision>`. The
+      answer names the save that made the revision after it (`next_save`). When that is one of the
+      noted saves, its state is the ancestor (`workspaceSync · ancestorOf`): what the device did
+      after that save is its own change and stands, and what another device did after it stands too.
+    - Any other answer – the id of another device, `null`, no `next_save` from an older server –
+      leaves the last state that both sides knew as the ancestor. A save that did not land is never
+      the ancestor: against it, the merge would drop this device's unsent work.
+
+    The values of the copy are not asked: they do not say whose save wrote them. Guarded by
+    `sim/repro/lost-answer.test.ts` and `test_workspace_save_id.py`.
+    ⚠️ The limit: a device keeps at most four saves for one revision, the first one and the newest
+    three. When it sent five different states with no answer to any of them, and the one that landed
+    is not among the four, the old rules apply to that save.
 11. **A save leaves after its cache write is done** (24.12.2026). The server never holds a state
     of a device that the device's own cache does not name. The save used to leave beside its
     cache write. A page that the browser killed between the two came back with a cache older than

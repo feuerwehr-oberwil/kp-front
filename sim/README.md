@@ -32,13 +32,13 @@ SIM_SEED=1136 SIM_RUNS=200 pnpm exec vitest run --config sim/vitest.config.ts si
 
 # Level B: the campaign. A chain of one-minute processes, inside a network namespace without a
 # route, until 2,000,000 command steps brought no new kind of failure or the stop time is reached.
-# With the filter for the known limit (below), no failure is expected
-SIM_KNOWN=unanswered-create sim/campaign.sh tmp/sim/night 1000 "2027-01-31 06:00"
+# One rare kind of failure is known (below, «Filters»)
+sim/campaign.sh tmp/sim/night 1000 "2027-01-31 06:00"
 ```
 
 One test process meets node's heap limit after about 80,000 simulator runs (about four minutes),
 so a campaign longer than that needs `sim/campaign.sh`. A seed gives the same runs in each
-process: use the same `SIM_RUNS`, `SIM_CLIENTS`, `SIM_LINKS`, `SIM_COMMANDS` and `SIM_KNOWN`.
+process: use the same `SIM_RUNS`, `SIM_CLIENTS`, `SIM_LINKS` and `SIM_COMMANDS`.
 
 The test process of Level A and Level B may talk to loopback only: `sim/netblock.ts` is a setup
 file that refuses every other connection, and `sim/netblock.test.ts` proves it. For a second lock,
@@ -56,7 +56,7 @@ run the command inside a network namespace without a route: `unshare -rn pnpm ex
 | `engine.sim.test.ts` | Level B: the commands, self-tests B0–B2, the campaign B3. |
 | `netblock.ts`, `netblock.test.ts` | No outbound network for the test process. |
 | `campaign.sh` | One campaign as a chain of short processes, with the stop rule counted over the whole chain. |
-| `repro/*.test.ts` | The plain tests: the key order of the server's copy (`key-order*`), a save whose answer was lost (`lost-answer`), a page that is killed between its cache write and its save (`stale-cache`). Each file has controls. `lost-answer` holds three forms of the known limit as expected failures (`it.fails`). |
+| `repro/*.test.ts` | The plain tests: the key order of the server's copy (`key-order*`), a save whose answer was lost (`lost-answer`), a page that is killed between its cache write and its save (`stale-cache`). Each file has controls. |
 
 ## Level A
 
@@ -97,7 +97,7 @@ no property. `A1b` also feeds JSON that no type allows.
 Environment: `SIM_SEED` (first seed), `SIM_RUNS` (runs per seed, default 200), `SIM_MINUTES`
 (campaign length; unset = B3 is skipped), `SIM_CLIENTS` (default 3), `SIM_LINKS` (how many of the
 clients are link sessions that write only Trupps, default 1), `SIM_COMMANDS` (most commands in a
-run, default 40), `SIM_KNOWN` (the filter for the known limit, see below), `SIM_OUT` (folder for
+run, default 40), `SIM_OUT` (folder for
 `seeds.tsv`, `counters.json`, `failure-seed-<n>.json`).
 
 One run: the server holds two records in each collection; every client opens; up to 40 commands;
@@ -139,33 +139,16 @@ The accept-order model (`ServerOrderModel`: writes in the order the server accep
 compared at the end of each run and counted, not failed: it differs where a save landed without
 its answer (MODEL.md, D10).
 
-### The known limit and its filter (`SIM_KNOWN`)
+### Filters
 
-With no filter, a campaign tests everything, and one kind of failure is expected: «check b: a
-deleted record is back (R13)». It is the limit of the rule for a save that got no answer
-(`docs/sync-and-offline.md`, case 10; MODEL.md, D11). Where another device deleted a record or
-changed a value of that save before the device merged again, the device cannot tell that its
-save landed, and its retry puts the deleted record back. `repro/lost-answer.test.ts` has the two
-forms as expected failures. The campaign of 24.12.2026 with no filter (nine settings, 5,636
-seeds, 24,463,120 command steps) had 31 failing seeds, each of this kind, and none in the setting
-with one device.
-
-The limit has a third form, which a campaign cannot make: a save that did not land reads as landed
-when another device made the same change. Every value of a run is new, so two devices never make
-the same change. `repro/lost-answer.test.ts` has it as the third expected failure.
-
-A campaign stops a seed at its first failure, so a kind of failure that is known hides what comes
-after it. The filter keeps the generator away from it – as a filter on the commands, never as a
-weaker check:
-
-- `unanswered-create` – no `delete` of a record that some client holds while its merge ancestor
-  does not (the answer to the save that created it did not arrive). The filter is wider than the
-  limit: it also skips the take-back that works (a device deletes its own new record again, and
-  no other device changed that save). The plain tests have that case.
-
-With the filter, a campaign is expected to end with no failure (24.12.2026: the six settings that
-failed without it, 3,008 seeds, 13,588,782 command steps). A failure there, or another kind of
-failure without the filter, is a finding.
+There is none: a campaign tests everything. One kind of failure is known: «a deleted record is
+back» after five different states with no answer at one revision, when the save that landed is not
+among the four that the device keeps (`docs/sync-and-offline.md`, case 10; the expected failure of
+`repro/lost-answer.test.ts`). The campaign of 24.12.2026 (nine settings, 5,086 seeds, 21,821,400
+command steps) had it once. With a higher `UNANSWERED_KEPT` (and `SENT_KEPT` in `world.ts`) that
+seed passes. Every other failure is a finding. If a known kind of failure ever has to be left in, keep the generator away from it with a
+filter on the commands, never with a weaker check: a run stops at its first failure, so a known one
+hides what comes after it.
 
 ### Data of a run
 

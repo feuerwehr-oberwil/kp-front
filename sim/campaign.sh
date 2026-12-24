@@ -10,7 +10,7 @@
 #
 # The stop rule is the one of the test, counted over the whole chain: 2,000,000 command steps
 # (SIM_STOP_STEPS) without a new kind of failure, or the stop time. The settings come from the
-# environment (SIM_KNOWN, SIM_CLIENTS, SIM_LINKS, SIM_COMMANDS, SIM_RUNS).
+# environment (SIM_CLIENTS, SIM_LINKS, SIM_COMMANDS, SIM_RUNS).
 #
 # Each chunk runs inside `unshare -rn` (no network but loopback). Files: <out>/k<n>/seeds.tsv,
 # counters.json, failure-seed-<n>.json, run.log; <out>/cell.json holds the totals.

@@ -137,28 +137,17 @@ merge decides, case by case»): D1 to D9 are its cases 1 to 9, D11 is case 10, D
   device that changes a value and changes it back (A → B → A), or makes a record and deletes it,
   holds the ancestor's state again: for the merge it changed nothing. With D10 (the save with B
   landed, its answer was lost) the server's B then counted as another device's change and won: the
-  undo or the delete was gone. The doc at that commit does not say which side wins. The engine
-  decides it (`workspaceSync.ts` · `ancestorOf`; in the model: `ancestor`, `sim/world.ts`). A device
-  notes the state of each save before the save leaves, and keeps it until an answer comes: at most
-  four for one revision, the first one and the newest. The server's «no» is an answer: a refused
-  save did not land, so its state leaves the list, unless another save of the same state has no
-  answer (an earlier one, or the teardown beacon; in the model: `noted`, `sole`). At the next merge
-  with the server's copy, the
-  newest of these states of which the copy holds each change is the common ancestor. What the device
-  changed after that save, a take-back too, is then its own change and stands. A noted state of
-  which the copy lacks a change is never the ancestor: that save may not have arrived, and its
-  records are still unsent. The engine reads «holds» on the values (`jsonEqual.ts` ·
-  `carriesChanges`), not through its merge: a merge rule that lets the server's value win a clash (a
-  Tafel cell with the later stamp) would call a value held that the copy lacks. The model reads it
-  on the values too, in its own words (`sim/world.ts` · `holds`): its merge lets a delete of the
-  server stand against an edit (R13), so a reading through it would call a record held that the
-  copy lacks. So the rule does not reach a save of which another device deleted a record or changed
-  a value in between: there check b of Level B fails with «a deleted record is back» (README, «The
-  known limit and its filter»). And the values do not say whose save wrote them: a noted save
-  that did not land reads as landed when other devices made each of its changes. Level B cannot
-  make that case, because each value of a run is new. Checks b and c of Level B test the rule;
-  `sim/repro/lost-answer.test.ts` has the plain cases, and three forms of the limit as expected
-  failures.
+  undo or the delete was gone. The doc at that commit does not say which side wins. The engine and
+  the server decide it: a device notes each save before the save leaves (an id and the state), and
+  the save carries the id. It keeps the notes until a «saved» comes: at most four for one revision,
+  the first one and the newest. The server keeps the id of each save. At the next merge with the
+  server's copy the server names the save that made the revision after the device's own
+  (`workspaceSync.ts` · `ancestorOf`; in the model: `ancestor`, `sim/world.ts`). When that is a noted
+  save, its state is the common ancestor. What the device changed after that save, a take-back too,
+  is then its own change and stands. A save that did not land made no revision, so it is never the
+  ancestor. The model reads the id off the fake server, not off what the engine asked, so an engine
+  that forgets to ask fails check c. Checks b and c of Level B test the rule;
+  `sim/repro/lost-answer.test.ts` has the plain cases.
 - **D12 – a device's older write against its own newer one.** A cache that holds an older state than
   the server got from the same device is «mine» on reopen and wins: by R15 for a map or Plan object,
   and for every other record because the merging device keeps its own copy (D2, D3). The save used
