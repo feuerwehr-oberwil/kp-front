@@ -55,6 +55,7 @@ vi.mock('../lib/api', async (importOriginal) => {
 vi.mock('../lib/incidents', () => ({ uploadMedia: upload }))
 vi.mock('../lib/mediaUrl', async (load) => ({ ...await load<typeof import('../lib/mediaUrl')>(), forgetLocalThumb: vi.fn(), mintLocalThumb: async () => {} }))
 
+import { ApiError } from '../lib/api'
 import { JournalStore } from '../lib/journalStore'
 import { createSaveStatus } from '../lib/saveStatus'
 import { __resetMediaQueueForTests, enqueueMedia, flushMediaQueue, type MediaQueueItem } from '../lib/mediaQueue'
@@ -282,4 +283,19 @@ it('retracting the only photo row while its picture is queued: the receipt links
   expect(upload).toHaveBeenCalledTimes(1)
   // the retraction is the row's only patch: no picture went onto the retracted row
   expect(patchesOnServer().map((r) => r.row.retracted)).toEqual([true])
+})
+
+it('a file the server refuses holds the sync state only while its row is there: retracting ends it, ↶ brings it back', async () => {
+  upload.mockRejectedValue(new ApiError(415, 'refused'))
+  try {
+    const page = await open()
+    const retry = () => act(async () => { await page.page.result.current.media.flush({ retry: true }) })
+    for (let i = 0; i < 3; i++) await retry()
+    expect(page.page.result.current.media).toMatchObject({ syncStatus: 'error', pendingCount: 1 })
+    act(() => { page.store.appendPatch('r1', { retracted: true }) })
+    await waitFor(() => expect(page.page.result.current.media).toMatchObject({ syncStatus: 'synced', pendingCount: 0 }))
+    expect(storedQueue()).toMatchObject([{ status: 'failed' }]) // the bytes stay for ↶
+    act(() => { page.store.appendPatch('r1', { retracted: false }) })
+    await waitFor(() => expect(page.page.result.current.media).toMatchObject({ syncStatus: 'error', pendingCount: 1 }))
+  } finally { upload.mockImplementation(async () => ({ url: `/media/up-${++server.uploads}` })) }
 })
