@@ -65,6 +65,11 @@ const TITLE_FLOOR = 112
  */
 export const STREET_BEFORE_STEP = HEAD_FIT_STEPS.indexOf('redo') + 1
 
+/** The tablet's title before the next Rapport's time: while that time stands in the bar, a title
+ *  that ellipsises at all counts as «does not fit» – the time takes no room from the Einsatzdaten,
+ *  also not the part of the title above its 112px floor. Past this step the floor rules again. */
+const TITLE_BEFORE_STEP = HEAD_FIT_STEPS.indexOf('next-rapport') + 1
+
 /**
  * Run `measure` with every chip that is still arriving shown at its settled width, then put the
  * animations back where they were. The weather grows in from max-width 0 (10-journal · tb-chip-in),
@@ -109,6 +114,8 @@ function crowdedNow(bar: HTMLElement, step: number): boolean {
   const cut = wanted > title.clientWidth + 1
   // the phone's name: whole before ↷ and the weather (STREET_BEFORE_STEP)
   if (cut && step < STREET_BEFORE_STEP && btn.classList.contains('ip-switch-two')) return true
+  // the tablet's title: whole before the next Rapport's time (TITLE_BEFORE_STEP)
+  if (cut && step < TITLE_BEFORE_STEP && bar.querySelector('.tb-rapport')) return true
   if (cut && title.clientWidth < Math.min(wanted, TITLE_FLOOR)) return true
   return false
 }

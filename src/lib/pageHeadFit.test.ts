@@ -181,6 +181,16 @@ describe('the top bar · the phone street before ↷ (headCrowded)', () => {
     expect(headCrowded(bar(128, 146, false), 0)).toBe(false)
     expect(headCrowded(bar(100, 146, false), 0)).toBe(true)
   })
+  it('the tablet\'s title is whole before the next Rapport\'s time stands beside it', () => {
+    const withRapport = (shown: number) => {
+      const el = bar(shown, 146, false)
+      el.append(Object.assign(document.createElement('button'), { className: 'tb-rapport' }))
+      return el
+    }
+    expect(headCrowded(withRapport(128), 0)).toBe(true) // cut, above the floor: the time goes first
+    expect(headCrowded(withRapport(128), 1)).toBe(false) // the time is folded: the floor rules again
+    expect(headCrowded(withRapport(146), 0)).toBe(false) // whole: the time may stay
+  })
   it('reads a cut part of «Stichwort · street» as a cut name (12.11.2026)', () => {
     // the parts ellipsise inside a title that itself never overflows
     const el = bar(160, 160)
