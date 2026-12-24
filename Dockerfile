@@ -21,9 +21,10 @@ RUN pnpm install --frozen-lockfile
 # Only SPA inputs: a backend, workflow or docs edit must not rebuild the frontend. Vite also
 # reads the coverage floor while resolving its config, even for a production build, and
 # imports the iOS launch-image generator (vite.config · iosStartupImages), the .br/.gz writer
-# (vite.config · precompress) and what a browser's build leaves out (vite.config · browserOnly).
+# (vite.config · precompress), what a browser's build leaves out (vite.config · browserOnly) and what the
+# phone apps' builds change (vite.config · nativeApp).
 COPY index.html vite.config.ts tsconfig.json ./
-COPY scripts/coverage-floor.json scripts/startup-images.mjs scripts/precompress.mjs scripts/browser-build.ts ./scripts/
+COPY scripts/coverage-floor.json scripts/startup-images.mjs scripts/precompress.mjs scripts/browser-build.ts scripts/native-build.ts ./scripts/
 COPY src ./src
 COPY public ./public
 # .git is dockerignored, so the build stamp's sha comes in as a build arg: Railway passes

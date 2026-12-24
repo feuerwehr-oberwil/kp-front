@@ -20,5 +20,5 @@
     "checkJs": false,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "vitest.mutation.config.ts", "scripts/eslint-kp.mjs", "scripts/eslint-kp.test.mjs"]
+  "include": ["capacitor.config.ts", "vite.config.ts", "vitest.mutation.config.ts", "scripts/eslint-kp.mjs", "scripts/eslint-kp.test.mjs"]
 }

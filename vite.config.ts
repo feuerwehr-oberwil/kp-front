@@ -19,6 +19,7 @@ import { resolveCustomMedia } from './src/lib/breakpoints.ts'
 import { gradientPngs, splashGradients, startupImages } from './scripts/startup-images.mjs'
 import { precompress } from './scripts/precompress.mjs'
 import { browserOnly } from './scripts/browser-build.ts'
+import { nativeApp } from './scripts/native-build.ts'
 
 type RuntimeCache = NonNullable<NonNullable<VitePWAOptions['workbox']>['runtimeCaching']>[number]
 type RuntimePlugin = NonNullable<NonNullable<RuntimeCache['options']>['plugins']>[number]
@@ -253,6 +254,10 @@ function customMediaResolved(): Plugin {
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const adminPrecache = adminOutsidePrecache()
+  // the web code inside the phone apps (scripts/native-build.ts); every other mode is the PWA.
+  // Android's web view keeps the service worker, so its build is the PWA with another start.
+  const app = mode === 'app'
+  const android = mode === 'android'
   const env = loadEnv(mode, process.cwd(), '')
   // kp-rueck backend (Traccar GPS feed). Proxying /api in dev means the browser
   // talks to the Vite origin and Vite forwards server-side, so the live vehicle
@@ -279,12 +284,12 @@ export default defineConfig(({ mode }) => {
     css: { postcss: { plugins: [customMedia()] } },
     plugins: [
       inlineSnailLoader(),
-      iosStartupImages(),
-      browserOnly(),
+      app ? nativeApp('ios') : android ? nativeApp('android') : [iosStartupImages(), browserOnly()],
       buildStampMeta(),
       customMediaResolved(),
       react(),
       VitePWA({
+        disable: app,
         // 'prompt' (not 'autoUpdate'): a fresh deploy installs and WAITS instead of silently
         // taking over and reloading the page — so the app is never swapped out from under an
         // operator mid-incident (the 3am rule). Boot-time discoveries apply silently; a
@@ -550,10 +555,12 @@ export default defineConfig(({ mode }) => {
         },
         devOptions: { enabled: false },
       }),
-      adminPrecache.plugin,
-      // MUST stay after VitePWA — it rewrites the sw.js that plugin has just written.
-      dropManifestFromPrecache(),
-      precompress(), // last: .br/.gz copies of the finished files (scripts/precompress.mjs)
+      ...(app ? [] : [
+        adminPrecache.plugin,
+        // MUST stay after VitePWA — it rewrites the sw.js that plugin has just written.
+        dropManifestFromPrecache(),
+        ...(android ? [] : [precompress()]), // last: .br/.gz copies of the finished files (scripts/precompress.mjs)
+      ]),
     ],
     server: {
       // Loopback-only by default (SEC-11): a bare `pnpm dev` no longer exposes the dev server —
@@ -564,7 +571,8 @@ export default defineConfig(({ mode }) => {
       host: env.VITE_LAN === '1' ? true : undefined,
       port: 5188,
       strictPort: true,
-      proxy: { '/api': { target: apiTarget, changeOrigin: true } },
+      // `--mode app`: VITE_API_PROXY is the app's proxy (ios/App/ProxyCheck), which also answers /__kp
+      proxy: { [app ? '^/(api|__kp)/' : '/api']: { target: apiTarget, changeOrigin: true } },
     },
     test: {
       // Fast, dependency-light unit tests for pure lib code. jsdom only where a test needs
@@ -597,7 +605,8 @@ export default defineConfig(({ mode }) => {
       // in the image and are served beside the chunks — how to symbolicate: docs/SOURCEMAPS.md.
       // scripts/check-sourcemaps.mjs (CI) holds all three facts: maps exist, no bundle points at
       // them, the service worker precaches none.
-      sourcemap: 'hidden',
+      sourcemap: app || android ? false : 'hidden',
+      outDir: app ? 'dist-app' : android ? 'dist-android' : 'dist',
       // The browser floor (13.10.2026): Safari/iPadOS 15.4, Chrome/Edge 98, Firefox 94. It is set
       // by what the app already calls unpolyfilled — `structuredClone` in the journal, audit and
       // workspace-sync stores — not by a wish; MapLibre 6 (`Object.hasOwn` / `Array.at`, Safari
