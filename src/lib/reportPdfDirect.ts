@@ -364,6 +364,9 @@ export interface DirectReportArgs {
   /** build only what a signature covers (signedPartOf): skips the Journal and Pendenzen, which
    *  are Beilagen and the costly part of a fat Einsatz */
   scopeOnly?: boolean
+  /** who prints: the Anzeigename of the login and «Name dieses Geräts» (lib/deviceName). The line
+   *  under the heading «Kroki» names them, and no other page does. Absent = the line of before. */
+  printedBy?: { login?: string; device?: string }
 }
 
 /** a signature as the paper prints it */
@@ -649,9 +652,14 @@ function composePayload(args: DirectReportArgs): Record<string, unknown> {
   const cfg = getDeploymentConfig()
   const catalogue = cfg.mittel?.catalogue ?? appConfig.mittel.catalogue
   // The caption dates the PICTURE, not the printing: a Kroki reconstructed for 21:14 says 21:14.
-  const krokiCaption = fillTemplate(appConfig.copy.report.krokiState, {
+  // …and it names who PRINTS, so a reader knows whom to ask (owner pick, 24.12.2026): «erstellt von
+  // Führungsunterstützung, Tablet 2». A device with no name leaves the login alone. Nothing is
+  // stored: a reprint names whoever prints then, also under a «Kroki-Stand» in the past.
+  const printedBy = [args.printedBy?.login, args.printedBy?.device].map((s) => s?.trim()).filter(Boolean).join(', ')
+  const krokiCaption = fillTemplate(printedBy ? appConfig.copy.report.krokiStateBy : appConfig.copy.report.krokiState, {
     title: incident.title,
     at: formatDateTime(draft.options.krokiAt ?? draft.generatedAt),
+    by: printedBy,
   })
   const messungen = readingsForReport(scene?.entities ?? [], board ?? {})
   const payload = {

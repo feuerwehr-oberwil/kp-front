@@ -101,6 +101,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     pdfBusy: 'Creazione del PDF …',
     pdfFailed: 'PDF non creato – riprovare',
     lehren: 'Insegnamenti / sicurezza',
+    krokiStateBy: '{title} · stato {at} · creato da {by}',
   },
   wheel: {
     invalidTime: 'Ora nel formato HH:MM, ad es. 23:53',

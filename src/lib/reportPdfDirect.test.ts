@@ -606,6 +606,42 @@ describe('buildDirectReportPayload · Verursacher and the EL\'s Ort, Datum', () 
   })
 })
 
+// The line under the heading «Kroki» names who prints (owner pick, 24.12.2026): the login's
+// Anzeigename and this device's name. The tablet writes the line, the server prints it as it comes.
+describe('buildDirectReportPayload · who printed the Kroki', () => {
+  const generatedAt = '2026-12-24T08:30:00.000Z'
+  const fire = { id: 'f1', kind: 'symbol', layer: 'taktisch', coord: [7.5, 47.5], symbol: 'VKF Feuer' }
+  const build = (printedBy?: { login?: string; device?: string }, options: Record<string, unknown> = {}) => buildDirectReportPayload({
+    incident: { id: 'i1', title: 'Zimmerbrand', started_at: '2026-12-24T08:00:00.000Z', is_archived: false } as never,
+    draft: { meta: {}, generatedAt, proof: {}, options: { ...defaultReportOptions, kroki: true, ...options } } as never,
+    trupps: [], attendance: {}, events: [], plans: [], printedBy,
+    scene: { entities: [fire] as never, drawings: [], byName: {}, center: [7.5, 47.5], view: { center: [7.5, 47.5], zoom: 17 },
+      layers: [{ id: 'base', name: 'Base', base: true, visible: true, tiles: ['https://tiles.example/{z}/{x}/{y}.png'] }] as never },
+  }) as { krokiCaption?: string }
+  const state = `Zimmerbrand · Stand ${formatDateTime(generatedAt)}`
+
+  it('names the login and the device, the login alone on a device with no name', () => {
+    expect(build({ login: 'Führungsunterstützung', device: 'Tablet 2' }).krokiCaption).toBe(`${state} · erstellt von Führungsunterstützung, Tablet 2`)
+    expect(build({ login: 'Führungsunterstützung' }).krokiCaption).toBe(`${state} · erstellt von Führungsunterstützung`)
+    // no name at all (the Erfassungs-Poster prints no Kroki, a test passes none): the line of before
+    expect(build({ login: ' ' }).krokiCaption).toBe(state)
+    expect(build().krokiCaption).toBe(state)
+  })
+
+  it('prints long names whole – the server wraps the line and takes it off the picture', () => {
+    const login = 'Führungsunterstützung Kommandoposten Front Musterdorf'
+    const device = 'KP-Laptop Süd Einsatzleitwagen 2' // the 32 letters a device name can have
+    expect(build({ login, device }).krokiCaption).toBe(`${state} · erstellt von ${login}, ${device}`)
+  })
+
+  it('names who prints under a «Kroki-Stand» in the past too, and stays off the signed part', () => {
+    const past = '2026-12-24T08:10:00.000Z'
+    const out = build({ login: 'Führungsunterstützung', device: 'Tablet 2' }, { krokiAt: past })
+    expect(out.krokiCaption).toBe(`Zimmerbrand · Stand ${formatDateTime(past)} · erstellt von Führungsunterstützung, Tablet 2`)
+    expect(signatureScope(out)).toBe(signatureScope(build()))
+  })
+})
+
 // The Rapport-open tile warm-up (ReportPreflight · warmTiles): the server reads only the Kroki and
 // its two options from it (backend/app/report/kroki_view.py · warm_report_tiles), so those must
 // be the print's own — the same tiles — and nothing else is worth building on every open.

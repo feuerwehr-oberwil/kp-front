@@ -3693,7 +3693,7 @@ function IncidentWorkspaceView({
         running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
         setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly,
         confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures,
-        canSignRapport, onReactivateActive, replayActive, saveNow: syncWorkspaceNow,
+        canSignRapport, onReactivateActive, replayActive, saveNow: syncWorkspaceNow, loginName: user?.display_name,
         // open or closed alike (owner, 14.11.2026)
         signRapport: canEditRapport || canSignRapport ? signRapport : undefined,
       }} />
