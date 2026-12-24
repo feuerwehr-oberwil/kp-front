@@ -25,7 +25,7 @@ from .database import execute_dml
 from .models import INCIDENT_ACTIVE_STATUSES, Incident, lifecycle_open
 from .schemas import WorkspaceOut, WorkspacePut, _scrub_drawing_props
 from .vehicle_presence import keep_server_gps
-from .workspace_kinds import keep_newer_board_kinds, refuse_older_build
+from .workspace_kinds import keep_newer_board_kinds, refuse_older_build, settle_stamp
 
 #: What every surface says when the incident behind an id is not there. One string, because
 #: it is also the answer a caller must not be able to tell apart from «not yours» — every
@@ -286,6 +286,7 @@ async def apply_workspace_put(
     # …and a board object of a kind newer than the saving build is the server's to keep: that
     # build dropped it at load, so its absence here is not a deletion (app/workspace_kinds)
     keep_newer_board_kinds(body.workspace, stored)
+    settle_stamp(body.workspace, stored)
     try:
         validate_alarm_workspace(body.workspace, previous)
     except ValueError as exc:

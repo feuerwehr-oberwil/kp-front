@@ -6081,6 +6081,8 @@ export interface components {
             appsMin?: {
                 [key: string]: string;
             } | null;
+            /** Dataversion */
+            dataVersion?: number | null;
             /** Warnings */
             warnings?: string[];
         };
