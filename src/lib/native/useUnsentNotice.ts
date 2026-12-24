@@ -41,18 +41,19 @@ export function useUnsentNotice(userId: string | null, ready: boolean, onOpen: (
   useEffect(() => {
     if (!userId || !has('Unsent')) return
     let timer: ReturnType<typeof setTimeout> | undefined
-    let over = false
-    const look = async () => {
+    /** one per time the app is left: a read that comes back later belongs to none */
+    let away = 0
+    const look = async (mine: number) => {
       const { rows, other, incident } = await unsentHere(userId)
-      if (over || !document.hidden) return
+      if (mine !== away) return
       const count = rows + other
       await Unsent.set({ count, sending: count > 0 && isOnline(), incident, notice: { title: title(rows), text: appConfig.copy.incidentSwitcher.unsentText } }).catch(() => undefined)
-      if (!over && document.hidden) timer = setTimeout(() => void look(), AGAIN_MS)
+      if (mine === away) timer = setTimeout(() => void look(mine), AGAIN_MS)
     }
-    const changed = () => { clearTimeout(timer); if (document.hidden) void look() }
+    const changed = () => { clearTimeout(timer); away++; if (document.hidden) void look(away) }
     document.addEventListener('visibilitychange', changed)
     return () => {
-      over = true
+      away++
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', changed)
       void Unsent.set({ count: 0, sending: false }).catch(() => undefined)

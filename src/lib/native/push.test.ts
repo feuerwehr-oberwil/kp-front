@@ -4,12 +4,12 @@ import { renderHook, cleanup, act } from '@testing-library/react'
 import { readinessTone } from '../alarmPollHealth'
 import { alarmReady, readinessRows, readReadinessStore } from '../alarmReadiness'
 
-const { plugin, post, station, status, deleteToken } = vi.hoisted(() => ({
+const { plugin, post, station, status, deleteToken, settle } = vi.hoisted(() => ({
   plugin: { listChannels: vi.fn(), checkPermissions: vi.fn(), requestPermissions: vi.fn(), register: vi.fn(), createChannel: vi.fn(), addListener: vi.fn() },
-  post: vi.fn(), station: vi.fn(), status: vi.fn(), deleteToken: vi.fn(),
+  post: vi.fn(), station: vi.fn(), status: vi.fn(), deleteToken: vi.fn(), settle: vi.fn(),
 }))
 vi.mock('../nativePlatform', () => ({ isNativeApp: () => true }))
-vi.mock('./areaNetwork', () => ({ network: { notificationStatus: status, deletePushToken: deleteToken } }))
+vi.mock('./areaNetwork', () => ({ network: { notificationStatus: status, deletePushToken: deleteToken, settlePushToken: settle } }))
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true } }))
 vi.mock('@capacitor/push-notifications', () => ({ PushNotifications: plugin }))
 vi.mock('../api', () => ({ ApiError: class extends Error { constructor(readonly status: number, message: string) { super(message) } }, apiPost: post, apiGet: station, timeoutSignal: (ms: number) => AbortSignal.timeout(ms) }))
@@ -33,6 +33,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   status.mockResolvedValue({ enabled: true, hasChannels: true })
   deleteToken.mockResolvedValue(undefined)
+  settle.mockResolvedValue({ settled: true })
   localStorage.clear()
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers() })
@@ -155,6 +156,15 @@ async function connectedDot() {
   }
   return { stop, result, resume }
 }
+
+it('registers only once the old registration is deleted', async () => {
+  const push = await import('./push')
+  settle.mockResolvedValueOnce({ settled: false }).mockRejectedValueOnce(new Error('no answer'))
+  expect(await push.register('one')).toBe(false)
+  expect(await push.register('one')).toBe(false)
+  expect(plugin.register).not.toHaveBeenCalled()
+  expect(await push.register('one')).toBe(true)
+})
 
 it('has no alarm to set up at a station without Firebase, and takes one it cannot ask at its word', async () => {
   const { pushAvailable } = await import('../push')

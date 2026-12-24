@@ -229,6 +229,7 @@ async function run() {
       } catch (error) { console.warn('Plan backup restore failed', item.path, error) }
     }
     journal.backups = made
+    const onDisk = new Set(present)
     const presentRows = journal.installed.filter(row => present.has(pathKey(row.path)))
     const installedSizes = new Map(presentRows.map(row => [pathKey(row.path), row.size_bytes]))
     let installedBytes = [...installedSizes.values()].reduce((sum, size) => sum + size, 0)
@@ -305,7 +306,7 @@ async function run() {
           const preserve = !previous || indexedPaths.has(pathKey(alt))
           publish({ work: { ...work } })
           journal.installing = [...others, plan]
-          if (inventory.saf && !preserve && !present.has(pathKey(alt)) && !isMade(alt)) journal.backups = made = [...made, alt]
+          if (inventory.saf && !preserve && onDisk.has(pathKey(plan.path)) && !onDisk.has(pathKey(alt))) journal.backups = made = [...made, alt]
           await save()
           digest = await download(plan, preserve, bytes => { loadedBytes += bytes })
           changed++
@@ -315,7 +316,7 @@ async function run() {
         // the installer may already have moved the old file away: count neither until a run verifies them
         failed = true
         // it had not: the name is free again, and whoever uses it next is not this module
-        if (isMade(alt) && !present.has(pathKey(alt)) && await folder.size({ path: alt }).then(({ bytes }) => bytes < 0, () => false)) journal.backups = made = made.filter(path => path !== alt)
+        if (isMade(alt) && !onDisk.has(pathKey(alt)) && await folder.size({ path: alt }).then(({ bytes }) => bytes < 0, () => false)) journal.backups = made = made.filter(path => path !== alt)
         lost.add(plan.dataset_id)
         const before = heldIds.size
         heldIds.delete(plan.dataset_id)

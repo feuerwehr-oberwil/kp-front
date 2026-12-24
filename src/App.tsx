@@ -432,7 +432,7 @@ function IncidentApp() {
     return list
   }, [isSessionCurrent])
 
-  const selectIncident = useCallback(async (id: string, opts: { readOnly?: boolean; meta?: IncidentMeta; boot?: boolean; storedFirst?: boolean } = {}) => {
+  const selectIncident = useCallback(async (id: string, opts: { readOnly?: boolean; meta?: IncidentMeta; boot?: boolean; storedFirst?: boolean; fromPhone?: boolean } = {}) => {
     // No audio unlock here any more: the tap that opens an Einsatz has already armed the tone on
     // its way down (useArmOnAnyTap, above – owner pick M·3, 25.11.2026, replacing the unlock that
     // lived here since 2026-08). A boot auto-open still leaves the bell honestly saying «Ton nicht
@@ -493,7 +493,9 @@ function IncidentApp() {
     // it came through (the red chip, the «Einsätze» sheet, a banner, the wizard, «Alle Einsätze»):
     // otherwise the viewer, entered over the previous Einsatz, would stay on top of the new one.
     // A failed open never gets here, so the viewer stays where it was and the toast says why.
-    if (!opts.boot) {
+    // A tap on something the phone shows leaves an Objektbesuch as well.
+    if (opts.fromPhone) uncoverEinsatz()
+    else if (!opts.boot) {
       setKarteEntered(false); setKarteFromEinsatz(false)
       if (isKartePath(window.location.pathname)) leaveAppEntries('/')
     }
@@ -505,7 +507,7 @@ function IncidentApp() {
     savePrefs(opts.boot
       ? { ...prev, incidentId: id }
       : { ...prev, incidentId: id, incidentChosenAt: Date.now(), landedAt: undefined })
-  }, [markOpened, syncRef, isSessionCurrent, show, replaceWorkspace])
+  }, [markOpened, syncRef, isSessionCurrent, show, replaceWorkspace, uncoverEinsatz])
 
   // A tab that took the edit lock over (the holder closed, or «Hier bearbeiten») starts from the
   // cache as the holder left it: the engine that followed writes nothing again (WorkspaceSync ·
@@ -798,9 +800,9 @@ function IncidentApp() {
   useTruppWatchLost()
   /** a tap on something the phone shows of an Einsatz: true = it is open here and in front now */
   const openFromPhone = (incidentId: string) => {
-    setLandingSheet(null); setFeedbackFor(null); setOverlay(null)
+    setLandingSheet(null); setFeedbackFor(null); setEditMeta(null); setOverlay(null)
     window.dispatchEvent(new Event('kp-close-offline'))
-    if (incidentId !== activeId) { void openIncident(incidentId); return false }
+    if (incidentId !== activeId) { void openIncident(incidentId, { fromPhone: true }); return false }
     if (einsatzBehind) uncoverEinsatz()
     return true
   }

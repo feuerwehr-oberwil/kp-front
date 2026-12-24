@@ -96,6 +96,9 @@ export async function register(account?: string): Promise<boolean> {
   if (!supported() || readReadinessStore().optedOut || await permission() !== 'granted') return false
   await startNativePush()
   await Promise.all([writes, firebaseDeletion])
+  // Firebase hands out the old registration until it is deleted. A late deletion would end the new one, so
+  // this waits for the next try (watchPushRegistration).
+  if (!await Promise.race([network.settlePushToken().then(({ settled }) => settled, () => false), new Promise<false>(resolve => setTimeout(resolve, 5000, false))])) return false
   if (generation !== epoch || !allowsPushSession(owner)) return false
   active = true
   registering ??= new Promise<boolean>(resolve => {

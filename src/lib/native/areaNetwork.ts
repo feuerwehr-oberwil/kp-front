@@ -5,7 +5,10 @@ export const network = registerPlugin<{
   /** `free`: the phone's real free space in bytes */
   status(): Promise<{ unmetered: boolean; free?: number }>
   notificationStatus(): Promise<{ enabled: boolean; hasChannels: boolean }>
+  /** Kept by the phone and done with the next network when there is none now; it rejects then. */
   deletePushToken(): Promise<void>
+  /** `settled`: no deletion is still owed, so a new registration cannot be ended by a late one */
+  settlePushToken(): Promise<{ settled: boolean }>
   openNotificationSettings(): Promise<void>
 }>('AreaNetwork')
 /** What the phone itself has free. Android's web view reports 10 GB as free on a full phone too. */
