@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { besideInsets, chipsBeside, clamp01, floorGeometry, floorLabel, OFF_BOARD_Y, planUrl, storeyTowards, TILE_AR, tileAspectOf, TOP_INSET, pdfPageOf, signedFloor, withPdfPage, floorSections, floorCrossings, containFit, bottomInset, sideInsets, annoMiddle, STACK_LABEL_LANE } from './whiteboard'
+import { besideInsets, restView, chipsBeside, clamp01, floorGeometry, floorLabel, OFF_BOARD_Y, planUrl, storeyTowards, TILE_AR, tileAspectOf, TOP_INSET, pdfPageOf, signedFloor, withPdfPage, floorSections, floorCrossings, containFit, bottomInset, sideInsets, annoMiddle, STACK_LABEL_LANE } from './whiteboard'
 
 describe('planUrl', () => {
   it('leaves absolute http(s) URLs untouched', () => {
@@ -244,5 +244,42 @@ describe('annoMiddle', () => {
   })
   it('is a circle\'s anchor', () => {
     expect(annoMiddle({ x: 0.3, y: 0.7, floor: 2 })).toEqual({ x: 0.3, y: 0.7, floor: 2 })
+  })
+})
+
+// owner, 24.12.2026 (his iPhone): the sheet opened behind the top bar and behind «Kein
+// Sicherungstrupp bereit». The numbers are that phone's: bar foot 125, one message to 234.
+describe('restView — «eingepasst» while the message strip stands', () => {
+  const A4P = 1.414
+  const vp = { w: 402, h: 696 }, inset = { top: 139, bottom: 66, l: 0, r: 0 }
+  const foot = vp.h - inset.bottom
+  /** the sheet's edges on the glass, as the board transform puts them */
+  const edges = (top: number, aspect = A4P) => {
+    const { scale, y } = restView(vp, aspect, inset, top)
+    const h = containFit(vp, aspect, inset).h * scale, centre = (inset.top + foot) / 2 + y
+    return { scale, top: centre - h / 2, bottom: centre + h / 2 }
+  }
+
+  it('is the plain fit while no strip reaches into the lane', () => {
+    expect(restView(vp, A4P, inset, inset.top)).toEqual({ scale: 1, y: 0 })
+  })
+
+  it('puts the whole sheet between the strip and the chip row', () => {
+    const e = edges(242)
+    expect(e.top).toBeCloseTo(242, 6)
+    expect(e.bottom).toBeCloseTo(foot, 6)
+  })
+
+  it('moves a sheet that still fits down without shrinking it', () => {
+    const e = edges(242, 0.7)
+    expect(e.scale).toBe(1)
+    expect((e.top + e.bottom) / 2).toBeCloseTo((242 + foot) / 2, 6)
+  })
+
+  it('keeps a readable size under three messages, its foot clear and its head behind them', () => {
+    const e = edges(480)
+    expect(e.scale).toBe(0.6)
+    expect(e.bottom).toBeCloseTo(foot, 6)
+    expect(e.top).toBeLessThan(480)
   })
 })

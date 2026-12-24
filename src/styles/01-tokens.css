@@ -1,4 +1,6 @@
 :root {
+  /* the phone's own status bar over the app, for JS (lib/useSafeTop) – `env()` is CSS-only */
+  --safe-top: env(safe-area-inset-top);
   /* Tells the UA which palette our OWN chrome is drawn in — the in-app day/night toggle,
      not the OS setting. Without it Safari defaults native surfaces it paints itself
      (scrollbars, form controls, and — the one that actually bit us — the iOS keyboard's

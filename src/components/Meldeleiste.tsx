@@ -3,7 +3,7 @@ import { Button } from './Button'
 import { useLayoutEffect, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { getMeldeleisteHost, subscribeMeldeleisteHost } from '../lib/meldeleisteHost'
-import { readsDock, stripHeight, useReaderRef } from '../lib/laneVars'
+import { readsDock, stripFoot, stripHeight, useReaderRef } from '../lib/laneVars'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { Menu } from '../lib/overlays'
@@ -70,15 +70,24 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   // the strip's height, for what must stand BELOW it rather than under it (the pages, the toasts,
   // the controls under the top bar …) – published onto those readers, never onto <html>
   // (lib/laneVars: on <html> a Meldung arriving restyled the whole page, 29.11.2026)
+  // …and its foot, for a plan's fit. `offset*`, not the rect: the strip slides in over 8px, and the
+  // plan must not follow that.
   useLayoutEffect(() => {
     const el = box.current
-    if (!el) { stripHeight.set(null); return }
-    const put = () => stripHeight.set(`${Math.ceil(el.getBoundingClientRect().height)}px`)
+    const gone = () => { stripHeight.set(null); stripFoot.set(null) }
+    if (!el) { gone(); return }
+    const put = () => {
+      stripHeight.set(`${Math.ceil(el.getBoundingClientRect().height)}px`)
+      stripFoot.set(el.offsetTop + el.offsetHeight)
+    }
     put()
-    if (typeof ResizeObserver === 'undefined') return () => stripHeight.set(null)
+    if (typeof ResizeObserver === 'undefined') return gone
     const ro = new ResizeObserver(put)
     ro.observe(el)
-    return () => { ro.disconnect(); stripHeight.set(null) }
+    // …and the bar it hangs under: its foot moves with the bar's height («Karte verknüpfen» on a phone)
+    const bar = el.parentElement?.querySelector('.topbar')
+    if (bar) ro.observe(bar)
+    return () => { ro.disconnect(); gone() }
   }, [shown, host, box])
   if (rows.length === 0) return null
   // The ✕ column is held open only when a ✕ exists to hold it open FOR. Reserving it
