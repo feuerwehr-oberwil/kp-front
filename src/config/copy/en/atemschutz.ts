@@ -371,7 +371,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       logAtClose: 'Team {name}: emergency not ended at closing',
       notifyTitle: 'SCBA emergency – {name}',
       notifyBody: 'Emergency since {time} – deploy the safety team.',
-      noSafetyHint: 'No safety team ready',
+      noSafetyHint: 'No safety team',
       abschlussTitle: 'Emergency still running',
       abschlussMsg: '{list} – not ended yet.',
       abschlussClose: 'Close anyway',

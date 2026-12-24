@@ -141,6 +141,8 @@ export function useWorkspaceBlob({
   useMeldung(skipped === 0 || skipped === skippedSeen ? null : {
     id: 'workspace:dropped', kind: 'workspace', tone: 'warn', icon: 'warn', wrap: true,
     title: fillTemplate(C.wsDropped, { n: skipped }),
+    // one per entry: only MORE of them is news
+    facts: Array.from({ length: skipped }, (_, i) => String(i)),
     dismiss: { label: C.wsDroppedDismiss, onClick: () => setSkippedSeen(skipped) },
   })
 

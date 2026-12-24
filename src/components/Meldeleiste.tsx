@@ -1,6 +1,6 @@
 import { ShellLoader } from './ShellLoader'
 import { Button } from './Button'
-import { useLayoutEffect, useState, useSyncExternalStore, type ReactElement } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore, type MouseEvent, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { getMeldeleisteHost, subscribeMeldeleisteHost } from '../lib/meldeleisteHost'
 import { readsDock, stripFoot, stripHeight, useReaderRef } from '../lib/laneVars'
@@ -10,7 +10,8 @@ import { Menu } from '../lib/overlays'
 import { appConfig } from '../config/appConfig'
 import { rankMeldungen, type Meldung, type MeldungAction, type MeldungText } from '../lib/meldungen'
 import { useLate } from '../lib/useLate'
-import { getMeldungen, liveMeldung, subscribeMeldungen } from '../lib/useMeldung'
+import { canFold, foldMeldungen, getFolded, getMeldungen, liveMeldung, subscribeMeldungen } from '../lib/useMeldung'
+import { foldAway, handFocus, useSwipeFold } from '../lib/useSwipeFold'
 
 // ══ Die Meldeleiste ══════════════════════════════════════════════════════════════════════
 // ONE strip under the top bar, spanned between the two rails, for every message that has no
@@ -50,6 +51,13 @@ import { getMeldungen, liveMeldung, subscribeMeldungen } from '../lib/useMeldung
 // reads it (lib/laneVars). On the handed-over Tafel the missing Sicherungstrupp stays visible
 // under the handover question, as one line (`asLine`).
 //
+// ⚠️ Every row can be put ASIDE on this device since 24.12.2026 (owner: «no message is persistently
+// there … in the heat of battle you just need a couple of seconds where you have an empty screen»):
+// the arrow on the first row, or a swipe up, and all rows of the moment go into ONE sign in the top
+// bar (MeldungenSign), the Atemschutz alarm and the Notfall with them. That is no disclosure by
+// default: rows arrive open, and one that gets worse comes back alone (lib/meldungenFold). The ✕ is
+// something else, it ends a message.
+//
 // A message that has a PLACE stays out of here: ShiftConflictNotice sits inside the Zeitplan it
 // is about, CaptureUsageChip inside the capture surface. Both are uncoverable by construction —
 // this strip is the answer for everything that cannot be.
@@ -63,7 +71,10 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
 
   // the `.app` in front, so the strip stacks UNDER its top bar and menus (lib/meldeleisteHost)
   const host = useSyncExternalStore(subscribeMeldeleisteHost, getMeldeleisteHost, () => null)
-  const rows = rankMeldungen(only ? items.filter(only) : items)
+  const pending = rankMeldungen(only ? items.filter(only) : items)
+  const aside = useSyncExternalStore(subscribeMeldungen, getFolded, getFolded)
+  const foldable = useSyncExternalStore(subscribeMeldungen, canFold, () => false)
+  const rows = pending.filter((m) => !aside.has(m.id))
   const shown = rows.length > 0
   const [all, setAll] = useState(false)
   // the strip reads the width of an armed tool's column (ToolDock · useRailLevel)
@@ -90,20 +101,25 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
     if (bar) ro.observe(bar)
     return () => { ro.disconnect(); gone() }
   }, [shown, host, box])
-  const spoken = <SpokenRows rows={rows} />
+  // the rows as they stood when the press began: one that came during the swipe is not read yet, so it stays
+  const fold = () => foldMeldungen(rows)
+  const swipe = useSwipeFold(foldable ? fold : null)
+  // all of them, those put aside too: a row that is opened again is no news to a screen reader
+  const spoken = <SpokenRows rows={pending} />
   if (rows.length === 0) return spoken
   // The ✕ column is held open only when a ✕ exists to hold it open FOR. Reserving it
   // unconditionally straightened the right edge but left every row of a strip that carries no
   // dismissible message ending 44px short of its own border — empty space with nothing in it.
-  const anyDismiss = rows.some((m) => m.dismiss != null)
+  // The first row's arrow stands in it too, unless that row has a ✕ of its own.
+  const column = foldable || rows.some((m) => m.dismiss != null)
   const line = asLine(rows)
   // what the Tafel folds away: every row but the first, and but the one that stands as a line
   const folded = rows.length - (line ? 2 : 1)
 
   const strip = (
-    <div ref={attachBox} className={all ? 'ml ml-all' : 'ml'} data-msg-lane="" role="region" aria-label={C.region}>
-      {rows.map((m) => m === line?.m ? <MeldungLine key={m.id} {...line} /> : (
-        <div key={m.id} className={`ml-row t-${m.tone}${m.wrap ? ' wrap' : ''}${m.subLines === 2 ? ' sub2' : ''}${m.quote ? ' quote' : ''}${m.kind === 'handover' ? ' ask' : ''}`}>
+    <div ref={attachBox} className={all ? 'ml ml-all' : 'ml'} data-msg-lane="" role="region" aria-label={C.region} {...swipe}>
+      {rows.map((m, i) => m === line?.m ? <MeldungLine key={m.id} {...line} /> : (
+        <div key={m.id} className={`ml-row t-${m.tone}${m.wrap ? ' wrap' : ''}${m.subLines === 2 ? ' sub2' : ''}${m.quote ? ' quote' : ''}${m.short ? ' short' : ''}${m.kind === 'handover' ? ' ask' : ''}`}>
           {m.icon && <Icon id={m.icon} className="ml-ic" />}
           <span className="ml-txt">
             <MeldungTitle m={m} />
@@ -118,7 +134,8 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
             )}
           </span>
           <MeldungActions m={m} />
-          <MeldungDismiss m={m} column={anyDismiss} />
+          {foldable && i === 0 && <FoldArrow onFold={(e) => foldAway(box.current, () => { fold(); handFocus(e, '.tb-sign') })} />}
+          {(m.dismiss || !foldable || i > 0) && <MeldungDismiss m={m} column={column} />}
         </div>
       ))}
       {/* the count the Tafel folds the rest into — drawn only there (08-toasts · .ml-more) */}
@@ -130,6 +147,16 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
     </div>
   )
   return <>{spoken}{host ? createPortal(strip, host) : strip}</>
+}
+
+/** Puts every row aside (lib/meldungenFold) – the swipe up for a mouse, a keyboard and a glove. */
+function FoldArrow({ onFold }: { onFold: (e: MouseEvent) => void }) {
+  const label = appConfig.copy.meldeleiste.fold
+  return (
+    <button type="button" className="ml-x ml-fold" aria-label={label} title={label} onClick={onFold}>
+      <Icon id="chevron-up" />
+    </button>
+  )
 }
 
 /** The strip, said to a screen reader: each row when it comes, and again when its words change. ONE
@@ -153,7 +180,7 @@ const sentence = (m: Meldung) => (m.said ? [m.said] : [m.title, m.sub, m.sub2, m
 const plainText = (t: MeldungText | undefined) => typeof t === 'string' ? t
   : (t ?? []).map((s) => (typeof s === 'string' ? s : Object.values(s).join(''))).join('')
 
-/** «Kein Sicherungstrupp bereit» right under the open handover question («Übernimmst du die Tafel?»)
+/** «Kein Sicherungstrupp» right under the open handover question («Übernimmst du die Tafel?»)
  *  stands as ONE line, its whole width opening the choice «Bestimmen» opens: the question keeps the
  *  strip's only button, and the warning never leaves the screen (owner pick 23.12.2026, #1060). */
 const asLine = ([first, m]: readonly Meldung[]): { m: Meldung; a: MeldungAction } | null => {

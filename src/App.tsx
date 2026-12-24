@@ -1140,8 +1140,10 @@ function IncidentApp() {
           the list poll (every device within a tick), so the list's copy of the Einsatz is read,
           not `activeMeta`, which only moves when this device changes it. For whoever keeps the
           Einsatzdaten (editor, el) on a running Einsatz – components/panels/Banners. */}
-      {(isEditor || isEl) && screen === 'einsatz' && activeMeta != null && isIncidentRunning(activeMeta) && (
+      {(isEditor || isEl) && activeMeta != null && isIncidentRunning(activeMeta) && (
         <AlarmUpdateBanner
+          // the Einsatz is behind another screen: not shown there, and one put aside stays aside
+          withheld={screen !== 'einsatz'}
           meta={incidents?.find((i) => i.id === activeMeta.id) ?? activeMeta}
           onChanged={(inc) => reflectMeta(inc)}
           onEdit={() => setEditMeta(incidents?.find((i) => i.id === activeMeta.id) ?? activeMeta)}

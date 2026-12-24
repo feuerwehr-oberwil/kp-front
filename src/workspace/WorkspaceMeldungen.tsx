@@ -180,10 +180,10 @@ export function WorkspaceMeldungen({
         />
       )}
 
-      {/* «Kein Sicherungstrupp bereit» – standing while a PA crew is inside uncovered, except on the live
+      {/* «Kein Sicherungstrupp» – standing while a PA crew is inside uncovered, except on the live
           phone board, where the amber Sicherungstrupp row carries it. */}
-      {azAlarmActive && !(isPhone && onLiveBoard) && (
-        <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps}
+      {azAlarmActive && (
+        <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps} withheld={isPhone && onLiveBoard}
           onGoToBoard={onLiveBoard ? undefined : toLiveBoard} />
       )}
 

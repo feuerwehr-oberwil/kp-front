@@ -53,7 +53,7 @@ const browser = await webkit.launch()
 const station = await browser.newContext({ baseURL: BASE })
 await login(station.request)
 const id = process.env.INCIDENT ?? (await (await station.request.get('/api/incidents', { headers: H })).json())[0].id
-/** «Kein Sicherungstrupp bereit» comes (another device's save) or goes */
+/** «Kein Sicherungstrupp» comes (another device's save) or goes */
 const message = async (on) => {
   const url = `/api/incidents/${id}/workspace`
   const { workspace, workspace_rev: base_rev } = await (await station.request.get(url, { headers: H })).json()

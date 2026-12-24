@@ -909,7 +909,7 @@ export const atemschutzCopy = {
       notifyTitle: 'Atemschutz-Notfall – {name}',
       notifyBody: 'Notfall seit {time} Uhr – Sicherungstrupp einsetzen.',
       // der ruhige Hinweis beim Eintritt eines AS-Trupps, wenn niemand sichert
-      noSafetyHint: 'Kein Sicherungstrupp bereit',
+      noSafetyHint: 'Kein Sicherungstrupp',
       // der Abschluss fragt zuerst danach
       abschlussTitle: 'Notfall läuft noch',
       abschlussMsg: '{list} – noch nicht beendet.',

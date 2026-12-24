@@ -43,6 +43,13 @@ const overdue = async (page: Page) => {
   await page.locator('.ml-row.t-alarm.sub2').first().waitFor()
 }
 
+/** Every message of the strip put aside into the sign in the top bar (lib/meldungenFold). */
+const aside = async (page: Page) => {
+  await page.getByRole('button', { name: 'Meldungen verkleinern' }).click()
+  await page.locator('.tb-sign').waitFor()
+  await page.locator('.ml').waitFor({ state: 'detached' })
+}
+
 /** The link is gone and nothing waits to be sent. Settled first, so no save is in flight. Every /api
  *  request fails, the harness's canned answers too (perf/harness · isolateFromOutside): any answer
  *  counts as reach (lib/connectivity). */
@@ -171,6 +178,10 @@ const STATES: State[] = [
     await overdue(page)
     await mapDrawn(page)
   } },
+  // the messages put aside (owner's picks 24.12.2026): the missing Sicherungstrupp on the phone, an
+  // Atemschutz alarm with it on the tablet
+  { name: 'meldungen-aside-phone', device: PHONE, surface: 'map', then: async (page) => { await mapDrawn(page); await aside(page) } },
+  { name: 'meldungen-aside-tablet', device: TABLET, surface: 'map', then: async (page) => { await mapDrawn(page); await overdue(page); await aside(page) } },
   { name: 'karte-home-phone-bare', device: PHONE, surface: 'karte', prefs: { railLabels: 'off', railLabelsChosen: true }, then: mapDrawn },
   // the PDF ▾ menu open: its last row «Karte herunterladen (GeoJSON)» (full sweep 03.12.2026)
   { name: 'rapport-pdf-menu-tablet', device: TABLET, surface: 'rapport', then: async (page) => {
@@ -179,7 +190,7 @@ const STATES: State[] = [
     // the menu scrolls inside itself: the new row is its last
     await page.getByRole('menuitem', { name: 'Karte herunterladen (GeoJSON)' }).scrollIntoViewIfNeeded()
   } },
-  // «Karte & Objekte» opened in front of the running Einsatz: «Kein Sicherungstrupp bereit» stands
+  // «Karte & Objekte» opened in front of the running Einsatz: «Kein Sicherungstrupp» stands
   // over it like the alarm (sweep follow-up 05.12.2026). No station objects, no registers – the
   // outside world stays out of the shot, as in openKarte.
   { name: 'safety-cover-phone', device: PHONE, surface: 'map', then: async (page) => {
@@ -193,7 +204,7 @@ const STATES: State[] = [
     const naming = page.getByRole('dialog', { name: 'Name dieses Geräts' })
     await naming.getByRole('button', { name: 'Später' }).click()
     await naming.waitFor({ state: 'detached' })
-    await page.locator('.ml-row', { hasText: 'Kein Sicherungstrupp bereit' }).waitFor()
+    await page.locator('.ml-row', { hasText: 'Kein Sicherungstrupp' }).waitFor()
     await mapDrawn(page)
   } },
 ]

@@ -76,6 +76,9 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     more: '+{n} more message',
     moreMany: '+{n} more messages',
     less: 'Show less',
+    fold: 'Make messages small',
+    showOne: 'Show message',
+    show: 'Show {n} messages',
   },
   session: {
     expiredTitle: 'Sign-in expired',

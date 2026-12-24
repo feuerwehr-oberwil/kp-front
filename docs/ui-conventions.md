@@ -568,7 +568,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     «they just hide things»; `<Overlays toasts={false} />`): undo is the header's ↶ ↷, the sync
     state its mark, and its Meldeleiste keeps only the rows that block work (`meldungen ·
     linkShowsMeldung`), plus a refused act's row (`refuse()`, see the toast rule below) and
-    «Kein Sicherungstrupp bereit» (FEEDBACK.1, 17.11.2026). Where they stand (20.10.2026, owner:
+    «Kein Sicherungstrupp» (FEEDBACK.1, 17.11.2026). Where they stand (20.10.2026, owner:
     «all notifications appear at the same place: at the top
     cleanly below the main navbar»): where the Meldeleiste starts (92px; on a phone `--msg-top`, 4px under the bar), one 8px
     channel under the strip while one stands (`--ml-reserve` from its measured `--ml-h`, written on
@@ -608,7 +608,17 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     move as the row's filled button (the Atemschutz «Zum Trupp» — `Meldung.onOpen.label` = the
     primary action's label) stays tappable but draws NO underline (`.ml-open.plain`, derived in
     `Meldeleiste · MeldungTitle`); the underline is only the signal where the title is the ONLY
-    door. A button never repeats the glyph its row already leads with: **a message's buttons are
+    door. **Every row can be put ASIDE on this device** (owner, 24.12.2026: «no message is
+    persistently there»): the arrow on the first row or a swipe up takes the whole strip into one
+    sign in the top bar (`MeldungenSign`: the tone, the words and the number), a tap brings it back.
+    The Atemschutz alarm and the Notfall too; their tone, the OS notification and the other devices
+    go on. A row comes back alone when it gets worse – a louder tone, or a new entry in its `facts`
+    (`lib/meldungenFold`) – never by a timer. So the ✕ is only for ENDING a message, and a new row
+    needs no «Ausblenden» just to get out of the way. A row that can get worse under one `id` names
+    its `facts`; a surface that says the message itself sets `withheld`, it does not unmount the row.
+    No sign in the bar (the Atemschutz-Link) = no arrow. A short title with ONE short button is
+    `short`: one line on a phone. A button never repeats the glyph its row already leads with:
+    **a message's buttons are
     THE button, word only** (button sweep SHEETS.4 + SHEETS.5, 17.11.2026) – the Meldeleiste's
     (only a busy loader takes the glyph slot) and the toast's «Rückgängig» alike, 14/700 framed at
     `--r-msg-in`; primary filled only in the Meldeleiste.
@@ -636,8 +646,8 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     already shows (a row appeared, a lamp turned green, a sheet closed on its result, a stepper
     shows the number – the composer closing IS «Eintrag erfasst»); a standing state (offline,
     catalogue missing, read-only tab) – that is the head chip, the Meldeleiste or the empty state;
-    a safety warning – the Meldeleiste, it stays until it is resolved («Kein Sicherungstrupp
-    bereit»); a refusal inside an open form – inline at the field, `form-warn` (the composer's
+    a safety warning – the Meldeleiste, it stays until it is resolved («Kein
+    Sicherungstrupp»); a refusal inside an open form – inline at the field, `form-warn` (the composer's
     attach row, the wizard's «Hier»); background news (a merge) – two stay by owner pick:
     «Aktualisiert – v…» once per version, and «Wieder bei …» on a return (mock j8-5). A loop never
     toasts per item; what can fire again carries a `kind`.

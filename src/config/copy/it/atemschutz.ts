@@ -359,7 +359,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       logAtClose: 'Squadra {name}: emergenza non conclusa alla chiusura',
       notifyTitle: 'Emergenza ARA – {name}',
       notifyBody: 'Emergenza da {time} – impiegare la squadra di sicurezza.',
-      noSafetyHint: 'Nessuna squadra di sicurezza pronta',
+      noSafetyHint: 'Nessuna squadra di sicurezza',
       abschlussTitle: 'Emergenza in corso',
       abschlussMsg: '{list} – non ancora conclusa.',
       abschlussClose: 'Chiudere comunque',

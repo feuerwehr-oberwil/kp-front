@@ -1725,7 +1725,7 @@ export function AtemschutzView({
    * anmelden (Sichern)». A crew
    * bereit or inside turns «Sichern» in one act (designateSafety: its own Verlauf row, one ↶); a
    * crew that is out needs a fresh bottle first, so its pick opens its re-entry form on «Sichern». */
-  // ONE answer to a pick, from the menu here or from the «Kein Sicherungstrupp bereit» row's
+  // ONE answer to a pick, from the menu here or from the «Kein Sicherungstrupp» row's
   // «Bestimmen» (lib/safetyPick, owner pick UX journeys M·16): in a Notfall (`forId`) the crew is
   // designated for it (its own Verlauf row); without one it is an ordinary edit to «Sichern».
   const answerSafetyPick = (p: SafetyPick, forId?: string) => {

@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { MeldungenSign } from './MeldungenSign'
 import { BAR_POP_OFFSET, OVERLAY_GAP, Popover, PopoverClose } from '../lib/overlays'
 import { fmtMMSS } from '../lib/format'
 import { formatTime, fillTemplate, timeOfDay } from '../lib/format'
@@ -275,6 +276,8 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextR
           word "global" — ESLint reads such a block as a globals declaration and then reports
           every word in it as an unused variable. */}
       <div className="tb-actions">
+        {/* the messages put aside on this device – the way back to them (lib/meldungenFold) */}
+        <MeldungenSign />
         {mapNav && (
           <button className="tb-act quiet" title={mapNav.action.label} aria-label={mapNav.action.label} onClick={mapNav.action.onClick}><Icon id={mapNav.action.icon} />{worded && <span>{mapNav.action.label}</span>}</button>
         )}
