@@ -1287,6 +1287,9 @@ describe('the mobile composer caret', () => {
     fireEvent.change(field, { target: { value: 'EL meldet' } })
     field.focus()
     fireEvent.mouseDown(ring())
+    // the press ends: React holds back every `select` while a mouse button is down (react-dom,
+    // module state), also in the tests that run after this one
+    fireEvent.mouseUp(ring())
     fireEvent.click(ring())
     // ONE button since B2·40: a relative time is a Pendenz pick
     fireEvent.click(await screen.findByRole('menuitem', { name: /^10 min$/ }))
@@ -1319,6 +1322,13 @@ describe('JournalComposer · what did not attach is said at the attach row', () 
   const warn = () => document.querySelector('.jc-attach-warn')
   // the toast store is module-wide: earlier tests' closes leave their own pills standing
   const toastsSaying = (t: string) => [...document.querySelectorAll('.toast')].filter((el) => el.textContent?.includes(t))
+  /** the picked file stands in the composer's list, one time – for the same reason not «anywhere
+   *  on the page»: a pill that an earlier test's close left standing can name a file of the same name */
+  const staged = (name: RegExp) => waitFor(() => {
+    const files = document.querySelector<HTMLElement>('.jc-files')
+    if (!files) throw new Error('no file is staged yet')
+    within(files).getByText(name)
+  })
 
   it('offline: offers «Ohne Beilage erfassen» beside the line, which files what was written', async () => {
     vi.stubGlobal('navigator', { ...navigator, onLine: false })
@@ -1327,7 +1337,7 @@ describe('JournalComposer · what did not attach is said at the attach row', () 
     const { onSubmit } = setup({ uploadFile })
     render(<Overlays />)
     pick(new File(['x'], 'Plan.pdf', { type: 'application/pdf' }))
-    await screen.findByText(/Plan\.pdf/)
+    await staged(/Plan\.pdf/)
     type('Lüfter gestellt')
     send()
     expect(onSubmit).not.toHaveBeenCalled()
@@ -1348,7 +1358,7 @@ describe('JournalComposer · what did not attach is said at the attach row', () 
     expect(warn()?.textContent).toContain(appConfig.copy.journal.attachUnsupported)
     expect(toastsSaying(appConfig.copy.journal.attachUnsupported)).toHaveLength(0)
     pick(new File(['x'], 'Plan.pdf', { type: 'application/pdf' }))
-    await screen.findByText(/Plan\.pdf/)
+    await staged(/Plan\.pdf/)
     expect(warn()).toBeNull()
   })
 
@@ -1357,7 +1367,7 @@ describe('JournalComposer · what did not attach is said at the attach row', () 
     render(<Overlays />)
     const { unmount } = render(<JournalComposer onSubmit={vi.fn()} onClose={vi.fn()} uploadFile={vi.fn()} />)
     pick(new File(['x'], 'A.pdf', { type: 'application/pdf' }), new File(['y'], 'B.pdf', { type: 'application/pdf' }))
-    await screen.findByText(/B\.pdf/)
+    await staged(/B\.pdf/)
     unmount()
     const pills = toastsSaying('A.pdf')
     expect(pills).toHaveLength(1)

@@ -11,8 +11,11 @@ import { readFileSync } from 'node:fs'
 vi.mock('./KrokiFramingPanel', () => ({ KrokiFramingPanel: () => null }))
 
 import { ReportPreflight, requestReportStep } from './ReportPreflight'
+import { rapportKept } from './useReportPlace'
 
-afterEach(cleanup)
+// every test opens the same Einsatz, and the unmount keeps its place (tab, scroll, print choices)
+// like a hop to another surface does — forget it, so the next test opens the Rapport fresh
+afterEach(() => { cleanup(); rapportKept.forget() })
 
 const START = new Date(2026, 7, 14, 19, 42)
 const INCIDENT = {

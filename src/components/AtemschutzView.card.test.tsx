@@ -812,7 +812,8 @@ describe('a low first Druck right after «Im Einsatz»', () => {
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText(fillTemplate(az.earlyLowTitle, { bar: 180 }))).toBeTruthy()
     const safe = within(dialog).getByRole('button', { name: az.earlyLowAsReading })
-    expect(document.activeElement).toBe(safe)
+    // the dialog moves the focus once it has opened, a moment after it is on the page
+    await waitFor(() => expect(document.activeElement).toBe(safe))
     fireEvent.click(safe)
     await waitFor(() => expect(recordPressure).toHaveBeenCalledWith('tr1', 180, { as: 'reading' }))
   })
