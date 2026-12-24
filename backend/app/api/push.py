@@ -14,14 +14,18 @@ import asyncio
 import hmac
 import json
 import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
+from typing import Literal
 
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request
 from jwt import InvalidTokenError
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import Delete, delete, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from .. import fcm
 from ..auth.cookies import REFRESH_COOKIE
@@ -33,7 +37,7 @@ from ..credentials import load as load_credentials
 from ..database import dialect_insert, get_db
 from ..egress import EgressRefusedError, require_public_https
 from ..models import NativePushToken, PushSubscription, RevokedToken, User
-from ..push import NEW_ALARM_ROLES, SUBSCRIPTION_TTL_DAYS, _send_one, is_known_push_host
+from ..push import NEW_ALARM_ROLES, SUBSCRIPTION_TTL_DAYS, SendOutcome, _send_one, is_known_push_host
 from ..push import web_push_enabled as push_enabled
 from ..schemas import NativeTokenIn
 
@@ -54,7 +58,24 @@ MAX_KEY_CHARS = 256
 #: «Testalarm senden» — one per browser per minute. The push goes to ONE endpoint the caller owns,
 #: so the cap only keeps a stuck finger from spamming the push service (and the person's own tray).
 TEST_PUSH_INTERVAL_SECONDS = 60
-_last_test: dict[str, float] = {}
+#: How long a Testalarm waits before it goes out (owner, 24.12.2026): the person locks the phone in
+#: this time. Sent at once, it was on the screen a second after the tap and never showed whether a
+#: LOCKED phone rings.
+TEST_PUSH_DELAY_SECONDS = 10
+
+
+@dataclass
+class _TestPush:
+    at: float
+    """event-loop time of the tap"""
+    outcome: Literal["scheduled"] | SendOutcome = "scheduled"
+
+
+#: The last Testalarm per endpoint. In memory: a restart loses one that still waits, and
+#: ``/test/result`` then answers «none», which the app shows as not sent.
+_tests: dict[str, _TestPush] = {}
+#: asyncio itself keeps only a weak reference to a task
+_test_tasks: set[asyncio.Task[None]] = set()
 
 
 class SubscriptionKeys(BaseModel):
@@ -245,11 +266,12 @@ async def test_push(body: TestPushIn, user: CurrentUser, db: AsyncSession = Depe
     """«Testalarm senden»: one push to THIS browser's registration, so the person sees with their
     own eyes that an alarm would reach this phone (3am sweep §1.1, 23.10.2026).
 
+    It goes out ``delay_seconds`` after the tap, so the person can lock the phone first. The answer
+    comes at once (``scheduled``); ``/test/result`` has the push service's.
+
     Only a row the caller owns — the endpoint is the device's capability URL, and sending to
     somebody else's would be a stranger ringing their phone. 409 while push is not configured,
-    429 inside the per-endpoint minute, 404 for a registration this login does not hold. The
-    outcome is the push service's answer, not the phone's: ``accepted`` means it took the
-    message; a ``gone`` row is pruned here like in a sweep.
+    429 inside the per-endpoint minute, 404 for a registration this login does not hold.
     """
     endpoint = body.endpoint.strip()
     native = endpoint.startswith("native:")
@@ -268,10 +290,10 @@ async def test_push(body: TestPushIn, user: CurrentUser, db: AsyncSession = Depe
     if row is None:
         raise HTTPException(status_code=404, detail="Dieses Gerät ist nicht für Alarme registriert.")
     now = asyncio.get_running_loop().time()
-    last = _last_test.get(endpoint)
-    if last is not None and now - last < TEST_PUSH_INTERVAL_SECONDS:
-        raise HTTPException(status_code=429, detail="Testalarm: bitte eine Minute warten.")
-    _last_test[endpoint] = now
+    last = _tests.get(endpoint)
+    if last is not None and now - last.at < TEST_PUSH_INTERVAL_SECONDS:
+        raise HTTPException(status_code=429, detail="Kein Testalarm gesendet – bitte eine Minute warten.")
+    test = _tests[endpoint] = _TestPush(at=now)
     # promise only what this login gets: «Neuer Einsatz» wakes NEW_ALARM_ROLES alone, every other
     # account only the Atemschutz alarms (the readiness card's «Konto» row says the same)
     body_text = (
@@ -281,17 +303,39 @@ async def test_push(body: TestPushIn, user: CurrentUser, db: AsyncSession = Depe
     )
     payload = json.dumps({"title": "Testalarm", "body": body_text, "tag": "kp-test", "target": None})
     if isinstance(row, NativePushToken):
-        outcome = await asyncio.to_thread(
-            fcm.send, row.token, fcm.Message("Testalarm", body_text, "kp-test", None, 120, True)
-        )
+        send = partial(fcm.send, row.token, fcm.Message("Testalarm", body_text, "kp-test", None, 120, True))
+        prune = delete(NativePushToken).where(NativePushToken.token == row.token)
     else:
-        outcome = await asyncio.to_thread(
-            _send_one, {"endpoint": row.endpoint, "p256dh": row.p256dh, "auth": row.auth}, payload, urgency="high"
-        )
+        sub = {"endpoint": row.endpoint, "p256dh": row.p256dh, "auth": row.auth}
+        send = partial(_send_one, sub, payload, urgency="high")
+        prune = delete(PushSubscription).where(PushSubscription.endpoint == row.endpoint)
+    task = asyncio.create_task(_send_test(test, send, prune, async_sessionmaker(db.bind, class_=AsyncSession)))
+    _test_tasks.add(task)
+    task.add_done_callback(_test_tasks.discard)
+    return {"ok": True, "outcome": test.outcome, "delay_seconds": TEST_PUSH_DELAY_SECONDS}
+
+
+async def _send_test(
+    test: _TestPush, send: Callable[[], SendOutcome], prune: Delete, factory: async_sessionmaker[AsyncSession]
+) -> None:
+    """The waiting half of ``test_push``. A ``gone`` registration is pruned like in a sweep."""
+    await asyncio.sleep(TEST_PUSH_DELAY_SECONDS)
+    outcome = await asyncio.to_thread(send)
     if outcome == "gone":
-        await db.delete(row)
-        await db.flush()
-    return {"ok": outcome == "accepted", "outcome": outcome}
+        async with factory() as db, db.begin():
+            await db.execute(prune)
+    test.outcome = outcome
+
+
+@router.post("/test/result")
+async def test_push_result(body: TestPushIn, _user: CurrentUser) -> dict:
+    """What became of this device's last Testalarm: ``scheduled`` while it waits, then the push
+    service's answer, not the phone's: ``accepted`` means it took the message, ``gone`` that this
+    registration is dead. ``none``: this server knows of no test (it restarted). No owner check: the
+    endpoint is a capability only that device holds, and the answer says nothing else.
+    """
+    test = _tests.get(body.endpoint.strip())
+    return {"outcome": test.outcome if test else "none"}
 
 
 @router.delete("/subscriptions", status_code=204)

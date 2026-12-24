@@ -7,6 +7,7 @@ lifecycle with closure expiry — so the killed-app push fires exactly when the 
 alarm would have.
 """
 
+import asyncio
 import base64
 import json
 from datetime import datetime
@@ -1536,9 +1537,22 @@ async def test_testalarm_goes_to_the_callers_own_registration_only(client, edito
 
     bodies: list[str] = []
     monkeypatch.setattr(api_push, "_send_one", fake_send)
-    api_push._last_test.clear()
+    monkeypatch.setattr(api_push, "TEST_PUSH_DELAY_SECONDS", 0.05)
+    api_push._tests.clear()
+
+    async def sent_out() -> None:
+        await asyncio.gather(*api_push._test_tasks)
+
+    async def result(endpoint: str) -> str:
+        return (await client.post("/api/push/test/result", json={"endpoint": endpoint})).json()["outcome"]
+
+    assert await result(sub["endpoint"]) == "none"
+    # the answer comes before the push: the person locks the phone in between (owner, 24.12.2026)
     r = await client.post("/api/push/test", json={"endpoint": sub["endpoint"]})
-    assert r.status_code == 200 and r.json() == {"ok": True, "outcome": "accepted"}
+    assert r.status_code == 200 and r.json() == {"ok": True, "outcome": "scheduled", "delay_seconds": 0.05}
+    assert sent == [] and await result(sub["endpoint"]) == "scheduled"
+    await sent_out()
+    assert await result(sub["endpoint"]) == "accepted"
     assert sent[0][0]["endpoint"] == sub["endpoint"] and sent[0][1] == {"urgency": "high"}
     assert bodies == ["Dieses Gerät bekommt Alarme von KP Front."]
     # a second tap inside the minute is refused, not sent
@@ -1556,7 +1570,30 @@ async def test_testalarm_goes_to_the_callers_own_registration_only(client, edito
     sub2 = {"endpoint": "https://fcm.googleapis.com/fcm/send/test2", "keys": {"p256dh": "k2", "auth": "a2"}}
     assert (await client.post("/api/push/subscriptions", json=sub2)).status_code == 201
     assert (await client.post("/api/push/test", json={"endpoint": sub2["endpoint"]})).status_code == 200
+    await sent_out()
     assert bodies[-1] == "Dieses Gerät bekommt Atemschutz-Alarme von KP Front – keinen «Neuer Einsatz»."
+
+
+async def test_testalarm_prunes_a_dead_registration(client, db_session, editor, monkeypatch):
+    import app.api.push as api_push
+    from app import egress
+
+    monkeypatch.setattr(egress, "_resolved_addresses", lambda host: ["93.184.216.34"])
+    monkeypatch.setattr(api_push, "push_enabled", lambda: True)
+    monkeypatch.setattr(api_push, "_send_one", lambda *_a, **_kw: "gone")
+    # not 0: the request must be over first (one shared connection on SQLite, conftest's ⚠️)
+    monkeypatch.setattr(api_push, "TEST_PUSH_DELAY_SECONDS", 0.05)
+    sub = {"endpoint": "https://fcm.googleapis.com/fcm/send/dead", "keys": {"p256dh": "k", "auth": "a"}}
+    await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
+    assert (await client.post("/api/push/subscriptions", json=sub)).status_code == 201
+
+    assert (await client.post("/api/push/test", json={"endpoint": sub["endpoint"]})).status_code == 200
+    await asyncio.gather(*api_push._test_tasks)
+
+    # the app reads «gone» and registers the browser anew (src/lib/push.ts · sendTestPush)
+    r = await client.post("/api/push/test/result", json={"endpoint": sub["endpoint"]})
+    assert r.json() == {"outcome": "gone"}
+    assert await _endpoints(db_session) == []
 
 
 # ---------------------------------------------------------------------------------------

@@ -3499,13 +3499,37 @@ export interface paths {
          * @description «Testalarm senden»: one push to THIS browser's registration, so the person sees with their
          *     own eyes that an alarm would reach this phone (3am sweep §1.1, 23.10.2026).
          *
+         *     It goes out ``delay_seconds`` after the tap, so the person can lock the phone first. The answer
+         *     comes at once (``scheduled``); ``/test/result`` has the push service's.
+         *
          *     Only a row the caller owns — the endpoint is the device's capability URL, and sending to
          *     somebody else's would be a stranger ringing their phone. 409 while push is not configured,
-         *     429 inside the per-endpoint minute, 404 for a registration this login does not hold. The
-         *     outcome is the push service's answer, not the phone's: ``accepted`` means it took the
-         *     message; a ``gone`` row is pruned here like in a sweep.
+         *     429 inside the per-endpoint minute, 404 for a registration this login does not hold.
          */
         post: operations["test_push_api_push_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/push/test/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Push Result
+         * @description What became of this device's last Testalarm: ``scheduled`` while it waits, then the push
+         *     service's answer, not the phone's: ``accepted`` means it took the message, ``gone`` that this
+         *     registration is dead. ``none``: this server knows of no test (it restarted). No owner check: the
+         *     endpoint is a capability only that device holds, and the answer says nothing else.
+         */
+        post: operations["test_push_result_api_push_test_result_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15614,6 +15638,43 @@ export interface operations {
         };
     };
     test_push_api_push_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestPushIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_push_result_api_push_test_result_post: {
         parameters: {
             query?: never;
             header?: never;

@@ -116,7 +116,7 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: '**Ricezione allarmi attiva** indica che l’app aperta ha raggiunto il server di recente.' },
           { kind: 'list', items: [
-            'Verificare le notifiche in **Impostazioni › Questo dispositivo**. Inviare un **Allarme di prova** e verificarne la ricezione su questo dispositivo.',
+            'Verificare le notifiche in **Impostazioni › Questo dispositivo**. Toccare **Allarme di prova** e bloccare il dispositivo: la notifica arriva dopo 10 secondi. In modalità silenziosa arriva senza suono.',
             'Gli **Editori** ricevono «Neuer Einsatz». La riga **Account** indica le limitazioni per i **Capi intervento** e gli **Osservatori**.',
             'Gli allarmi di **autoprotezione** (in ritardo, pressione d’allarme, emergenza) suonano su ogni dispositivo che ha l’intervento aperto, con qualsiasi account.',
             '**Disattiva notifiche** le interrompe su questo dispositivo. Gli allarmi restano attivi nell’app aperta.',
