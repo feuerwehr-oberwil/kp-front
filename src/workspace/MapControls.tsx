@@ -24,6 +24,8 @@ import type { useIsPhone } from '../lib/useIsPhone'
 import type { MapCamera, WeatherData, LayerDef, LayerId } from '../types'
 import type { MeasuredPoint } from '../lib/readingsList'
 import { ReadingsChip } from '../components/ReadingsChip'
+import type { PersonsOverview, PersonsRow } from '../lib/personsOverview'
+import { PersonsChip } from '../components/PersonsChip'
 import { undergroundLayerDef } from '../lib/underground'
 import type { LayerPreset } from '../lib/layerPreset'
 import type { RailLabels } from '../lib/prefs'
@@ -76,6 +78,9 @@ export interface MapControlsProps {
   /** the «Messungen» chip (components/ReadingsChip): every Messpunkt worst first, and the way to
    *  one. Null in a replay; no chip while none is placed. */
   readings: { points: MeasuredPoint[]; go: (p: MeasuredPoint) => void } | null
+  /** the «Personen» chip (components/PersonsChip): the overview read off the picture, and the way
+   *  to a row's symbol. Null in a replay; no chip while no counted symbol stands. */
+  persons: { overview: PersonsOverview; go: (row: PersonsRow) => void } | null
 }
 
 export function MapControls({
@@ -83,14 +88,15 @@ export function MapControls({
   layersPreset, layersHidden, incidentType, togglePanel, isPhone, displayWeather, openWeatherDetails, replayActive,
   georefMode, buildingInfo, buildingFirst, setPanel, composerOpen, journalOpen, offlineReadyOpen, layers,
   toggleLayer, setOpacity, linkedPlans, twinLayers, twinLayerOpacity, setAllLayers, resetLayers,
-  weather, readings, railLabels,
+  weather, readings, persons, railLabels,
 }: MapControlsProps) {
-  // The Karte's ONE bottom-left chip row (below): the Gebäude chip and the radar pill, in that
-  // order. Each piece is decided HERE, so the row exists only when one of them has something to
+  // The Karte's ONE bottom-left chip row (below): the Gebäude chip, «Messungen», «Personen» and the
+  // radar pill, in that order. Each piece is decided HERE, so the row exists only when one of them has something to
   // say — its presence alone lifts the message lane (08-toasts, 15-mobile · --float-row).
   const rowAllowed = !replayActive && !georefMode.planId
   const showBuilding = rowAllowed && hasBuildingContent(buildingInfo)
   const showReadings = rowAllowed && !!readings?.points.length
+  const showPersons = rowAllowed && !!persons && persons.overview.groups.length + persons.overview.points.length > 0
   // …and it opens by itself the first time (lib/buildingFirstOpen) — not over a panel, the Verlauf
   // or the composer the operator went to: it waits until they come back to the bare Karte
   const buildingAutoOpen = buildingFirst.autoOpen && panel === null && !viewsOpen && !composerOpen && !journalOpen && !offlineReadyOpen
@@ -147,11 +153,13 @@ export function MapControls({
               the message lane. Not during replay (a past Lage, and its scrubber owns the foot) or
               «Karte verknüpfen». On a phone it stays one line: the
               Gebäude chip keeps its words, the radar pill gives way (WeatherLayer.module.css). */}
-          {(showBuilding || showReadings || wxRadarInRow) && (
+          {(showBuilding || showReadings || showPersons || wxRadarInRow) && (
             <div className="wb-botleft wx-row">
               {showBuilding && <BuildingFloat info={buildingInfo} autoOpen={buildingAutoOpen} onRead={buildingFirst.markRead} />}
               {/* «Messungen» + the worst reading: the list of every Messpunkt (ReadingsChip) */}
               {showReadings && <ReadingsChip points={readings.points} compact={isPhone} onGo={readings.go} />}
+              {/* «Personen» + who is not yet rescued: the «Personenübersicht» (PersonsChip) */}
+              {showPersons && <PersonsChip overview={persons.overview} compact={isPhone} onGo={persons.go} />}
               {wxRadarInRow && (
                 <Suspense fallback={null}>
                   <WeatherRadarControls radar={weather.radar} picked={weather.playback.picked}

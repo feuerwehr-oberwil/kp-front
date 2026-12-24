@@ -134,6 +134,8 @@ import { useObjectPlans, isSelectOnlySurface, otherBuildingDoc, railPlanTiles, B
 import { isOtherBuildingSheet, seatBoard, sheetSlot, type ShownBuilding } from './lib/sheetHome'
 import { measuredPoints, type MeasuredPoint } from './lib/readingsList'
 import { ReadingsChip } from './components/ReadingsChip'
+import { personsOverview } from './lib/personsOverview'
+import { PersonsChip } from './components/PersonsChip'
 import { PlanPicker } from './components/PlanPicker'
 import { fetchShareLink } from './lib/viewLink'
 import { useBuildingInfo } from './lib/useBuildingInfo'
@@ -1224,11 +1226,15 @@ function IncidentWorkspaceView({
   }, [effBuilding, resolvedPlanDocs, photoDocs, otherSheets, planBindings, incidentMeta.id])
   // the «Messungen» chip (components/ReadingsChip): every Messpunkt of the Einsatz, worst first,
   // tagged with where it stands – read off the store, so one point is one row (lib/readingsList)
-  const readingPoints = useMemo(() => measuredPoints(objects, {
-    plan: (id) => planDocs.find((p) => p.id === id)?.code ?? id,
+  const placeNames = useMemo(() => ({
+    plan: (id: string) => planDocs.find((p) => p.id === id)?.code ?? id,
     storey: floorLabel,
     karte: appConfig.copy.building.readingsOnMap,
-  }), [objects, planDocs])
+  }), [planDocs])
+  const readingPoints = useMemo(() => measuredPoints(objects, placeNames), [objects, placeNames])
+  // …and the «Personen» chip (components/PersonsChip): the «Rettung» symbols by Status and the
+  // counted collection points, read off the same store with the same place names
+  const persons = useMemo(() => personsOverview(objects, placeNames), [objects, placeNames])
   // The sheet on screen. «Gebäude» without storeys – the address was corrected and the new building
   // has none, or its plans are still coming – is its other face, the Umrisse, which take no ink:
   // the Plan would show the first module there, and file what is drawn on it under «Gebäude».
@@ -2473,8 +2479,9 @@ function IncidentWorkspaceView({
   }
   // which Verlauf rows are still a way somewhere: the same objects focusEntity / focusEvent land on
   const journalLive = useMemo(() => liveTargets([...entities, ...doc.drawings], planDocs, board), [entities, doc.drawings, planDocs, board])
-  // a «Messungen» row: to the point, on the surface it was placed on (the Verlauf's focusEvent recipe)
-  const goToReading = (p: MeasuredPoint) => {
+  // a «Messungen» or «Personen» row: to its symbol, on the surface it was placed on (the Verlauf's
+  // focusEvent recipe)
+  const goToReading = (p: Pick<MeasuredPoint, 'id' | 'at'>) => {
     if (p.at.surface === 'map') { setMode('map'); focusEntity(p.id); return }
     if (mode !== 'plans') clearMapUi()
     setMode('plans'); setPanel(null); setActivePlanId(p.at.planId)
@@ -3604,6 +3611,7 @@ function IncidentWorkspaceView({
         toggleLayer, setOpacity, linkedPlans, twinLayers, twinLayerOpacity, setAllLayers, resetLayers,
         weather, incidentType: incidentMeta.type,
         readings: replayActive ? null : { points: readingPoints, go: goToReading },
+        persons: replayActive ? null : { overview: persons, go: goToReading },
       }} />
 
       <MapDetailPanels {...{
@@ -3639,7 +3647,7 @@ function IncidentWorkspaceView({
         roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
         azAlarm: pictureAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel, tafelPhotos,
         truppFinder: { open: () => setFindTruppOpen(true), disabled: placed.length === 0 },
-        readingsChip: replayActive ? null : <ReadingsChip points={readingPoints} compact={isPhone} onGo={goToReading} />,
+        readingsChip: replayActive ? null : <><ReadingsChip points={readingPoints} compact={isPhone} onGo={goToReading} /><PersonsChip overview={persons} compact={isPhone} onGo={goToReading} /></>,
         presentation: presentation.board,
       }} />
 

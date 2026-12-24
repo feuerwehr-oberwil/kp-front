@@ -114,7 +114,7 @@ describe('personsOverview — the «Personenübersicht»', () => {
 
   it('animals are out and «erledigt» changes no number', () => {
     const o = personsOverview([
-      onMap(ent('a', { count: 2, fields: { Status: 'vermisst', 'Anzahl Tiere': '7' }, done: { at: 1 } })),
+      onMap(ent('a', { count: 2, fields: { Status: 'vermisst', 'Anzahl Tiere': '7' }, done: { at: '2026-12-24T03:10:00Z' } })),
     ], names)
     expect(o.groups.map((g) => [g.status, g.n])).toEqual([['vermisst', 2]])
     expect(o.open).toBe(2)

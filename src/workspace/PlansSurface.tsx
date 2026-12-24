@@ -66,7 +66,8 @@ export interface PlansSurfaceProps {
   setPickerOpen: Dispatch<SetStateAction<boolean>>
   symbolScale: Record<SymbolSurface, number>
   symbolCaptions: CaptionMode
-  /** the «Messungen» chip (components/ReadingsChip) for the plan's bottom-left row; null = none */
+  /** the «Messungen» and «Personen» chips (components/ReadingsChip, PersonsChip) for the plan's
+   *  bottom-left row; null = none */
   readingsChip: ReactNode
   /** the georeferenced sheets and what they project (lib/useGeorefFits) */
   georefFits: ReturnType<typeof useGeorefFits>

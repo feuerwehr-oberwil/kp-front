@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { PersonsChip } from './PersonsChip'
+import { personsOverview } from '../lib/personsOverview'
+import type { Entity } from '../types'
+
+afterEach(cleanup)
+
+/* The «Personen» chip and its card (24.12.2026): shown only with a counted symbol, a head per
+ * Status that folds, «gerettet» shut at each opening, a row goes to its symbol. */
+
+const sym = (id: string, over: Partial<Entity> = {}) =>
+  ({ id, entity: { id, kind: 'symbol' as const, layer: 'taktisch', coord: [7.55, 47.51] as [number, number], symbol: 'VKF Rettungen', ...over } })
+const names = { plan: (id: string) => id, storey: (f: number) => `${f}. OG`, karte: 'Karte' }
+const scene = personsOverview([
+  sym('a', { count: 3, label: 'Klasse 4b', floor: 1, fields: { Status: 'vermisst' } }),
+  sym('b', { fields: { Status: 'vermisst' } }),
+  sym('c', { count: 7, label: 'Klasse 5a', fields: { Status: 'gerettet' } }),
+  sym('p', { symbol: 'VKF Patientensammelstelle', count: 4, label: 'Vorplatz Nord' }),
+], names)
+
+const chip = () => screen.getByRole('button', { name: /Personenübersicht zeigen/ })
+const head = (status: string) => screen.getByRole('button', { name: new RegExp(`${status}\\s*\\d+ Symbol`) })
+const rows = () => within(screen.getByRole('dialog')).getAllByRole('button').filter((b) => b.classList.contains('list-row')).map((b) => b.textContent)
+
+describe('PersonsChip', () => {
+  it('draws nothing while no counted symbol stands on the picture', () => {
+    const { container } = render(<PersonsChip overview={personsOverview([sym('x', { symbol: 'FW Messpunkt' })], names)} onGo={() => {}} />)
+    expect(container.innerHTML).toBe('')
+  })
+
+  it('the chip wears the persons not yet rescued and says what the number counts', () => {
+    render(<PersonsChip overview={scene} onGo={() => {}} />)
+    expect(chip().textContent).toBe('Personen4')
+    expect(chip().getAttribute('aria-label')).toBe('Personenübersicht zeigen – 4 noch nicht gerettet')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('the card: a head per Status with its sum, «gerettet» folded shut, the collection points below', () => {
+    render(<PersonsChip overview={scene} onGo={() => {}} />)
+    fireEvent.click(chip())
+    expect(head('vermisst').textContent).toBe('4vermisst2 Symbole')
+    expect(head('vermisst').getAttribute('aria-expanded')).toBe('true')
+    expect(head('gerettet').textContent).toBe('7gerettet1 Symbol')
+    expect(head('gerettet').getAttribute('aria-expanded')).toBe('false')
+    // a symbol with no Beschriftung reads «Rettung»; the rescued row is not drawn while shut
+    expect(rows()).toEqual(['3Klasse 4b1. OG', '1RettungKarte', '4PatientensammelstelleVorplatz NordKarte'])
+    expect(screen.getByText('4 noch nicht gerettet')).toBeTruthy()
+  })
+
+  it('a tap on a head folds or opens its rows, and each opening of the card starts again', () => {
+    render(<PersonsChip overview={scene} onGo={() => {}} />)
+    fireEvent.click(chip())
+    fireEvent.click(head('gerettet'))
+    fireEvent.click(head('vermisst'))
+    expect(rows()).toEqual(['7Klasse 5aKarte', '4PatientensammelstelleVorplatz NordKarte'])
+    fireEvent.click(chip())
+    fireEvent.click(chip())
+    expect(rows()).toEqual(['3Klasse 4b1. OG', '1RettungKarte', '4PatientensammelstelleVorplatz NordKarte'])
+  })
+
+  it('a tap on a row goes to its symbol and closes the card', () => {
+    const onGo = vi.fn()
+    render(<PersonsChip overview={scene} onGo={onGo} />)
+    fireEvent.click(chip())
+    fireEvent.click(screen.getByText('Klasse 4b'))
+    expect(onGo).toHaveBeenCalledTimes(1)
+    expect(onGo.mock.calls[0][0]).toMatchObject({ id: 'a', at: { surface: 'map' } })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
