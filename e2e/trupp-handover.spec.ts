@@ -37,7 +37,7 @@ test('Trupps teilen – only an explicit tap confirms the QR on the open KP tabl
     const confirm = board.getByRole('button', { name: 'Übernahme bestätigen' })
     await expect(confirm).toBeVisible()
     // the question alone names the screen; the board under it stays in reach
-    await expect(board.getByText('Bildschirm offen halten')).toHaveCount(1)
+    await expect(board.getByText('Bildschirm offen halten – gesperrt kann der Alarm ausbleiben.')).toHaveCount(1)
     const contact = board.getByRole('button', { name: 'Kontakt', exact: true })
     await expect(contact).toBeInViewport({ ratio: 1 })
     await expect(page.getByText('Bestätigung ausstehend')).toBeVisible()
@@ -58,7 +58,7 @@ test('Trupps teilen – only an explicit tap confirms the QR on the open KP tabl
     // answered: the question goes, the time stands at the KP, and the phone keeps the note
     await expect(confirm).toHaveCount(0)
     await expect(page.getByText(/Übernahme bestätigt · \d\d:\d\d/)).toBeVisible()
-    const note = board.getByRole('note').filter({ hasText: 'Bildschirm offen halten' })
+    const note = board.getByRole('note').filter({ hasText: 'Bildschirm offen halten – gesperrt kann der Alarm ausbleiben.' })
     await expect(note).toBeVisible()
     await board.evaluate(() => navigator.serviceWorker.ready.then(() => true))
     await board.waitForFunction(() => !!navigator.serviceWorker.controller)
