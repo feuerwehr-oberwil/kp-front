@@ -1,5 +1,6 @@
 import { warnBuzz } from './haptics'
 import { isNativeApp } from './nativePlatform'
+import { soundOnSilent } from './soundOnSilent'
 
 // Reusable escalating alarm tone — Web Audio, dependency-free (no asset files, so
 // it works offline on station/vehicle tablets). Intended for the SCBA (Atemschutz)
@@ -21,7 +22,7 @@ import { isNativeApp } from './nativePlatform'
 // Wiedervorlage still used is gone), and the calm one comes in two shapes:
 //   - `Alarm` – the Atemschutz alarm, the LOUDEST thing the app says: square pip 820 Hz every
 //     2.4 s at Kontakt fällig / Alarmdruck, a 1100 Hz double pip every 1.5 s at überfällig /
-//     Notfall, with vibration and the wake-lock;
+//     Notfall, with vibration and the wake-lock, also on a silent iPhone (lib/soundOnSilent);
 //   - `chime()` – one soft 660 Hz sine pip: «something is due», calm. A due Wiedervorlage rings it
 //     once (useReminders · RemindersHost), and so does a station's opt-in «Kontakt fällig».
 //   - `arrivalTone()` – the chime's voice, three rising pips: a new alarm row on the Karte home
@@ -298,6 +299,7 @@ export class Alarm {
       clearInterval(this.timer)
       this.timer = null
     }
+    soundOnSilent(this, false)
     this.releaseWake()
   }
 
@@ -306,7 +308,9 @@ export class Alarm {
       clearInterval(this.timer)
       this.timer = null
     }
-    if (this.level <= 0 || this.muted) return
+    const sounding = this.level > 0 && !this.muted
+    soundOnSilent(this, sounding)
+    if (!sounding) return
     // a calmer cadence than a frantic beeper — still clearly an alarm, less nagging
     const periodMs = this.level >= 2 ? 1500 : 2400
     this.pip() // fire immediately, then repeat
