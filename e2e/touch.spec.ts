@@ -140,7 +140,7 @@ test.describe('offline journal', () => {
     try {
       await sheet.getByRole('button', { name: 'Erfassen' }).tap()
       await expect(sheet).toBeHidden()
-      await page.getByRole('button', { name: 'Verlauf', exact: true }).tap()
+      await page.getByRole('button', { name: /^Verlauf/ }).first().tap()
       await expect(page.getByRole('link', { name: /^Datei herunterladen: plan\.pdf$/ }).last()).toHaveAttribute('href', /^blob:/)
     } finally {
       await context.setOffline(false)
