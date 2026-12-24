@@ -23,7 +23,8 @@ export function useStoredSearch(active: boolean) {
     const arrive = async () => {
       if (!alive || onLinkPage()) return
       await warmRegisters()
-      if (alive) await probe()
+      const register = await storedAddresses()
+      if (alive) setHeld((now) => now && { ...now, addresses: register?.rows.length ?? 0 })
     }
     void probe().then(arrive)
     const stop = onReachable(() => { void arrive() })

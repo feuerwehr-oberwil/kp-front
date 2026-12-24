@@ -88,7 +88,7 @@ describe('KarteSurface · the plan', () => {
   it('offline, a sharper tile that is not stored says it needs the network', async () => {
     mount({ offline: true })
     await act(async () => {})
-    report('loading')
+    report('failed')
     wait(300)
     // (the lamp chip beside «Zurück» says «Auf diesem Gerät» for the PDF itself)
     expect(screen.getByText('Schärfere Ansicht nur mit Netz').closest('[role=status]')).toBeTruthy()

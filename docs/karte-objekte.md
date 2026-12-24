@@ -1091,7 +1091,7 @@ The viewer leaves the choice of plan and map downloads to the operator.
 | plan tiles | the service worker's tile store, IndexedDB `kp-tiles` (kinds `manifest` + `plan`), per revision | opening a tiled plan once online (the reader fetches the whole pyramid, `lib/planTilePrefetch`) |
 | Gebäude storeys, aligned plan | the plan's pages (PDF or tiles) + the revision's alignment metadata (IndexedDB, `lib/api/reference`) | opening Gebäude / the aligned plan once online |
 | base map | the service worker's tile store, IndexedDB `kp-tiles` (kind `map`) | looking at the area, or an Einsatz's Offline-Vorbereitung |
-| the station's own layers, whole | the service worker's `station-geodata` cache (an Einsatz's cut-outs stay in `reference-data`) | opening the Karte once online |
+| the station's own layers, whole | the service worker's `station-geodata` cache (an Einsatz's cut-outs stay in `reference-data`) | opening the Karte once online with the layer on |
 | Unterirdische Bauten | IndexedDB `kp-front-station-underground` (one entry, ~250 KB for FWO) | opening the Karte or an Einsatz once online with the row on (the default) |
 | the houses a building tap selects | IndexedDB `kp-front-station-houses` (one entry, ~1.5 MB for FWO) | opening the Karte once online |
 | Gefahrgut (UN/ADR) | bundled with the app | — |
