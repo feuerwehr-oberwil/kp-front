@@ -1,9 +1,10 @@
 // Under the accounts of the login screen, in the phone apps only: which station this is, and the
-// way to another one.
+// way to another one, and the rules that come with the sign-in.
 import { stationCopy as C } from '../config/copy/de/station'
 import { fillTemplate } from '../lib/format'
 import { Overlays } from '../lib/ui'
 import { changeStation, stationHost } from './changeStation'
+import { RulesLine } from './RulesLine'
 import s from './station.module.css'
 
 export default function StationLine() {
@@ -13,6 +14,7 @@ export default function StationLine() {
         <span>{fillTemplate(C.current, { host: stationHost() })}</span>
         <button type="button" className={s.quiet} onClick={() => void changeStation()}>{C.change}</button>
       </p>
+      <RulesLine before={C.rulesLogin} />
       {/* the question's host: the login screen has none */}
       <Overlays />
     </>

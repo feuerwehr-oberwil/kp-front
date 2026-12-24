@@ -97,7 +97,9 @@ def main() -> None:
     upload = path.suffix == ".ipa"
     store = any(re.search(rb"apps\.apple\.com/ch/app/id\d+", data) for name, data in files.items() if name.startswith("public/assets/") and name.endswith(".js"))
     if upload:
-        expect(re.search(rb"get-task-allow</key>\s*<false/>", files.get("embedded.mobileprovision", b"")), "not signed for the store")
+        profile = files.get("embedded.mobileprovision", b"")
+        expect(re.search(rb"get-task-allow</key>\s*<false/>", profile), "not signed for the store")
+        expect(not re.search(rb"<key>Provision(edDevices|sAllDevices)</key>", profile), "signed for chosen devices, not for the store")
         expect(store, "the way to the App Store is missing: put Apple's number into src/native/storePage.ts · APPLE_ID")
 
     for problem in problems:
