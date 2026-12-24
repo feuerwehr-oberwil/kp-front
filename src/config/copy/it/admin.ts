@@ -1281,7 +1281,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       posIntro: 'Toccare l\'immagine aerea o trascinare il punto – oppure cercare l\'indirizzo nel registro degli edifici. Una volta salvata, nessun import sovrascrive questa posizione.',
       posSuggest: 'Secondo il registro degli edifici «{label}» si trova a {m} m da questo punto.',
       posSuggestGo: 'Vai lì',
-      posSearch: 'Cerca l\'indirizzo nel registro',
+      posSearch: 'Cerca l\'indirizzo nel registro o le coordinate',
       posSearchNone: 'Nessun indirizzo trovato.',
       posOtherTown: 'non nel comune',
       posPin: 'Punto dell\'oggetto – trascinare per spostare',

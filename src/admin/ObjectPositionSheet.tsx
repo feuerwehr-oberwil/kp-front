@@ -16,6 +16,9 @@ import { searchPlaces, setObjectPosition, undoObjectPosition, type OutlineMode, 
 import { apiErrorText } from './apiErrors'
 import { M_PER_DEG_LAT, mPerDegLng } from '../lib/metresPerDegree'
 import { clearDraft, keepDraft, readDraft } from '../lib/draftKeep'
+import { parseCoordinate } from '../lib/coordParse'
+import { ListCard } from '../components/ListRow'
+import { CoordHitRow } from '../components/CoordHitRow'
 
 // «Lage korrigieren» — the station's own word on where an Einsatzobjekt is (Karte & Objekte,
 // review round 2, 17.10.2026: ARA Birsig stood 1.1 km off, in the wrong village). Lazy: MapLibre
@@ -23,7 +26,8 @@ import { clearDraft, keepDraft, readDraft } from '../lib/draftKeep'
 //
 // Two ways to the place, both on one map: tap / drag the pin (an aerial by default — a pin is
 // corrected against the roofs, not against a street map), or pick the address from the register
-// (the region-biased search, its town said). Plus how the Karte outlines the object: automatic,
+// (the region-biased search, its town said). Coordinates typed into that search (lib/coordParse)
+// move the pin like a tap: no address is written. Plus how the Karte outlines the object: automatic,
 // only the building at the pin, or none. Saving marks the position station-set: no import, push
 // or pull moves it again (backend api/objects · set_position), and «Rückgängig» takes it back.
 // The outline itself is derived server-side by the footprint job a few minutes later; the red
@@ -107,15 +111,17 @@ export default function ObjectPositionSheet({ object, onClose, onSaved }: {
     return () => { alive = false }
   }, [object.id])
 
+  // typed coordinates are a point, not a register address: one row, the register is not asked
+  const typedCoord = useMemo(() => parseCoordinate(q), [q])
   useEffect(() => {
     const query = q.trim()
-    if (query.length < 3) return
+    if (query.length < 3 || typedCoord) return
     let alive = true
     const t = window.setTimeout(() => {
       searchPlaces(query).then((list) => { if (alive) setHits({ q: query, list }) }).catch(() => { if (alive) setHits({ q: query, list: [] }) })
     }, 250)
     return () => { alive = false; window.clearTimeout(t) }
-  }, [q])
+  }, [q, typedCoord])
 
   const move = (at: [number, number], hit: PlaceHit | null = null) => {
     setPin(at)
@@ -123,10 +129,11 @@ export default function ObjectPositionSheet({ object, onClose, onSaved }: {
     keep({ pin: at, picked: hit })
     if (state.kind !== 'busy') setState({ kind: 'idle' })
   }
-  const pick = (h: PlaceHit) => {
-    move([h.lng, h.lat], h)
+  /** a pick from the search: a register address (it is written on save), or typed coordinates (the pin only) */
+  const pick = (at: [number, number], hit: PlaceHit | null = null) => {
+    move(at, hit)
     setQ(''); setHits(null)
-    mapRef.current?.flyTo({ center: [h.lng, h.lat], zoom: Math.max(mapRef.current.getZoom(), 18), duration: 600 })
+    mapRef.current?.flyTo({ center: at, zoom: Math.max(mapRef.current.getZoom(), 18), duration: 600 })
   }
 
   const save = async () => {
@@ -195,7 +202,7 @@ export default function ObjectPositionSheet({ object, onClose, onSaved }: {
         <div className="adm-pos-suggest" role="note">
           <Icon id="warn" />
           <span>{fillTemplate(C.posSuggest, { label: suggest.label, m: start ? Math.round(distanceM(start, [suggest.lng, suggest.lat])) : '—' })}</span>
-          <button type="button" className="btn adm-int-btn" onClick={() => pick(suggest)}>{C.posSuggestGo}</button>
+          <button type="button" className="btn adm-int-btn" onClick={() => pick([suggest.lng, suggest.lat], suggest)}>{C.posSuggestGo}</button>
         </div>
       )}
       <div className="adm-pos-search">
@@ -203,12 +210,17 @@ export default function ObjectPositionSheet({ object, onClose, onSaved }: {
           className="adm-input" value={q} onChange={(e) => setQ(e.target.value)}
           placeholder={C.posSearch} aria-label={C.posSearch} type="search"
         />
-        {q.trim().length >= 3 && list && (
+        {typedCoord ? (
+          <div role="listbox" aria-label={appConfig.copy.karte.searchCoords}>
+            <ListCard><CoordHitRow role="option" aria-selected={false} chevron={false} at={typedCoord} from={pin} onPick={() => pick(typedCoord)} /></ListCard>
+            <p className="adm-hint">{appConfig.copy.karte.searchCoordsHint}</p>
+          </div>
+        ) : q.trim().length >= 3 && list && (
           <ul className="adm-pos-hits" role="listbox" aria-label={C.posSearch}>
             {list.length === 0 && <li className="adm-hint">{C.posSearchNone}</li>}
             {list.map((h) => (
               <li key={`${h.label}|${h.lat}`}>
-                <button type="button" role="option" aria-selected={false} onClick={() => pick(h)}>
+                <button type="button" role="option" aria-selected={false} onClick={() => pick([h.lng, h.lat], h)}>
                   <Icon id="pin" /><span>{h.street}<small>{h.town}{h.home ? '' : ` · ${C.posOtherTown}`}</small></span>
                 </button>
               </li>
