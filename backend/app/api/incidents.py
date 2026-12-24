@@ -749,7 +749,7 @@ async def put_workspace_record(
         new_ws["trupps"] = _fold_crew_filed(stored["trupps"], body.workspace[RECORD_CREW_FILED_KEY])
     version = schema_version_of(body.workspace.get("schemaVersion"), UNVERSIONED_SLICE_VERSION)
     # the first signature on an Einsatz an older build saved last: that build must not delete it
-    if (stamp := record_slice_stamp(body.workspace, stored, version)) is not None:
+    if (stamp := record_slice_stamp(body.workspace, stored)) is not None:
         new_ws["schemaVersion"] = stamp
     # The incoming WorkspacePut is validated already; carrying over the editors' own keys must
     # not re-reject unchanged legacy fields (same reasoning as the trupps slice above).

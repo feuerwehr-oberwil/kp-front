@@ -162,6 +162,17 @@ async def test_a_record_slice_brings_its_version_and_its_save_id(client, editor)
     assert read["workspace"]["handoverSignatures"] == [receiver]
 
 
+async def test_a_client_cannot_raise_the_stamp_above_the_data_it_brings(client, editor):
+    """The stamp shuts older builds out, so it follows the key and not the number a client sends: with
+    a stamp above every build nobody could save this Einsatz again."""
+    inc, rev = await _seeded(client, editor, 3)
+    receiver = {"id": "h1", "name": "Muster Sabine", "at": "2026-12-24T01:40:00.000Z", "scope": "a" * 64}
+    record = {"schemaVersion": 999, "handoverSignatures": [receiver]}
+    r = await client.put(f"/api/incidents/{inc}/workspace/record", json={"workspace": record, "base_rev": rev})
+    assert r.status_code == 200, r.text
+    assert (await _stored(client, inc))["workspace"]["schemaVersion"] == 4
+
+
 async def test_a_build_from_before_the_handover_cannot_delete_the_receiver_s_signature(client, editor):
     """Schema 4 (24.12.2026) added `handoverSignatures`. A v3 build rebuilds the blob from the keys
     it knows, so its save holds no such key: full or record slice, it is refused and the signature
