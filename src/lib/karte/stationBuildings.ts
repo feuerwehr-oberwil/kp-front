@@ -12,7 +12,7 @@ type Plant = BuildingInfo['plants'][number] & { labels: Record<string, string> }
 interface Entry { gwr: BuildingGwr; entrances: Entrance[]; plants: Plant[] }
 interface Register { generatedAt: string; plantsAt: string | null; maxDistance: number; rows: Record<string, Entry> }
 
-const key = 'kp-front-station-gwr'
+export const BUILDINGS_CACHE = 'kp-front-station-gwr'
 
 function valid(value: unknown): value is Register {
   return !!value && typeof value === 'object' && 'generatedAt' in value && typeof value.generatedAt === 'string'
@@ -23,7 +23,7 @@ function valid(value: unknown): value is Register {
 
 export async function storedBuildings() {
   if (getDeploymentConfig().map?.buildingRegister === false) return null
-  const held = await idbGet<unknown>(key)
+  const held = await idbGet<unknown>(BUILDINGS_CACHE)
   return valid(held) ? held : null
 }
 
@@ -31,7 +31,7 @@ let pending: ReturnType<typeof readThrough<Register>> | undefined
 
 export async function loadBuildings() {
   if (getDeploymentConfig().map?.buildingRegister === false || onLinkPage()) return
-  pending ??= readThrough(key, () => apiGet<Register>('/api/reference/gwr', { revalidate: true }), { validate: valid }).finally(() => { pending = undefined })
+  pending ??= readThrough(BUILDINGS_CACHE, () => apiGet<Register>('/api/reference/gwr', { revalidate: true }), { validate: valid }).finally(() => { pending = undefined })
   return pending
 }
 
