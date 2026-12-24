@@ -239,3 +239,42 @@ it('sends no Rapport to the station printer while the Einsatz waits for the oper
   await expect(enqueuePrint(editorPrintTransport(), inc.id, {})).rejects.toMatchObject({ status: 0 })
   expect(fetch).toHaveBeenCalledOnce()
 })
+
+it('keeps no note of a save that waited for the create, so the one whose answer was lost is found', async () => {
+  setWorkspaceCacheOwner('notes')
+  const { inc, fetch } = await offlineEinsatz('notes')
+  const symbols = (...ids: string[]) => ({ objects: ids.map(id => ({ id, entity: { id, kind: 'symbol', layer: 'lage', coord: [7.5, 47.5], symbol: 'TLF' } })) })
+  let linked = false
+  let loseAnswer = true
+  let stored: { workspace: unknown; rev: number; save?: string } = { workspace: null, rev: 0 }
+  fetch.mockImplementation(async (path, init) => {
+    if (!linked) throw new TypeError('Failed to fetch')
+    if (path === '/api/incidents') return Response.json({})
+    if (init?.method !== 'PUT') return Response.json({ workspace: stored.workspace, workspace_rev: stored.rev, next_save: stored.save })
+    const body = JSON.parse(String(init.body)) as { workspace: unknown; base_rev: number; save: string }
+    if (body.base_rev !== stored.rev) return Response.json({ detail: 'veraltet' }, { status: 409 })
+    stored = { workspace: body.workspace, rev: stored.rev + 1, save: body.save }
+    if (loseAnswer) { loseAnswer = false; throw new TypeError('Failed to fetch') }
+    return Response.json({ workspace: null, workspace_rev: stored.rev })
+  })
+  const sync = new WorkspaceSync(inc.id, { debounceMs: 60_000 })
+  try {
+    await sync.init()
+    // four states without a link, then back to the second one: it leaves, and its answer is lost
+    for (const state of [['a'], ['a', 'b'], ['a', 'b', 'c'], ['a', 'b', 'c', 'd']]) {
+      sync.save(symbols(...state))
+      await sync.flush()
+    }
+    linked = true
+    sync.save(symbols('a', 'b'))
+    await sync.flush()
+    expect(stored.rev).toBe(1)
+    // «b» is deleted and «e» placed before the next try: the server's «b» is this device's own older save
+    sync.save(symbols('a', 'e'))
+    await sync.flush()
+    expect((stored.workspace as { objects: { id: string }[] }).objects.map(o => o.id)).toEqual(['a', 'e'])
+    expect(sync.hasUnsynced).toBe(false)
+  } finally {
+    sync.dispose()
+  }
+})
