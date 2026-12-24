@@ -67,7 +67,7 @@ describe('workspace manifest (backend/app/data/workspace_manifest.json)', () => 
     const newer = [...new Set(versions)].filter((since) => since > on)
     const src = fileURLToPath(new URL('..', import.meta.url))
     const code = newer.length ? readdirSync(src, { recursive: true, encoding: 'utf-8' })
-      .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file)).map((file) => readFileSync(src + file, 'utf-8')).join('\n') : ''
+      .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file)).map((file) => readFileSync(src + file, 'utf-8')).join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '') : ''
     expect(newer.filter((since) => !code.includes(`dataOn(${since})`)),
       `the phone apps know version ${on}: a function that writes newer data asks lib/dataVersion · dataOn(<version>) `
       + 'and stays hidden until "on" is raised (docs/native-release.md · «A new kind of data»)').toEqual([])
