@@ -142,6 +142,26 @@ async def test_the_first_receiver_s_signature_through_the_record_slice_locks_the
     assert after["workspace_rev"] == rev and after["workspace"]["handoverSignatures"] == [receiver]
 
 
+async def test_a_record_slice_brings_its_version_and_its_save_id(client, editor):
+    """The record route hands on both: the version, so the guard refuses a schema-3 slice on a
+    schema-4 blob, and the save id, so the read names the save that landed (test_workspace_save_id)."""
+    inc, rev = await _seeded(client, editor, 4)
+    receiver = {"id": "h1", "name": "Muster Sabine", "at": "2026-12-24T01:40:00.000Z", "scope": "a" * 64}
+    save = "sv1760800000000-1abc"
+
+    def put(version: int):
+        record = {"schemaVersion": version, "handoverSignatures": [receiver]}
+        body = {"workspace": record, "base_rev": rev, "save": save}
+        return client.put(f"/api/incidents/{inc}/workspace/record", json=body)
+
+    _refused(await put(3), 4)
+    r = await put(4)
+    assert r.status_code == 200, r.text
+    read = (await client.get(f"/api/incidents/{inc}/workspace?after={rev}")).json()
+    assert read["next_save"] == save
+    assert read["workspace"]["handoverSignatures"] == [receiver]
+
+
 async def test_a_build_from_before_the_handover_cannot_delete_the_receiver_s_signature(client, editor):
     """Schema 4 (24.12.2026) added `handoverSignatures`. A v3 build rebuilds the blob from the keys
     it knows, so its save holds no such key: full or record slice, it is refused and the signature
