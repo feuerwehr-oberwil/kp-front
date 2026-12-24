@@ -150,7 +150,7 @@ def main() -> None:
     )
     for path in (aab, apk):
         if not path.exists():
-            sys.exit(f"{path} missing – without the upload key Gradle writes app-release-unsigned.apk (docs/native-app.md › Release)")
+            sys.exit(f"{path} missing – without the upload key Gradle writes app-release-unsigned.apk (docs/native-release.md)")
     version = check_manifest(apk)
     check_files(apk, "assets/")
     check_files(aab, "base/assets/")
