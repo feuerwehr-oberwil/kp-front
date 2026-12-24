@@ -18,14 +18,15 @@ const station = (name) => createServer(async (req, res) => {
   for await (const part of req) body += part
   got.push(`${req.method} ${req.url} ${req.headers.cookie ?? '-'}`)
   const who = body ? JSON.parse(body).user_id : /access_token=(\w+)/.exec(req.headers.cookie ?? '')?.[1]
-  const until = held.get(req.url)
+  const path = decodeURIComponent(req.url.split('?')[0]), until = held.get(path)
   if (until) await until
   if (req.url === '/api/config') return res.end(JSON.stringify({ identity: { appName: name } }))
-  if (req.url === '/api/auth/logout') { res.setHeader('Set-Cookie', ['access_token=""; Path=/; Max-Age=0']); return res.end('{}') }
-  if (req.url === '/api/auth/login') { res.setHeader('Set-Cookie', [`access_token=${who}; Path=/; HttpOnly`]); return res.end(user(who)) }
+  if (path === '/api/auth/logout') { res.setHeader('Set-Cookie', ['access_token=""; Path=/; Max-Age=0']); return res.end('{}') }
+  if (path === '/api/auth/login') { res.setHeader('Set-Cookie', [`access_token=${who}; Path=/; HttpOnly`]); return res.end(user(who)) }
   if (!who) { res.statusCode = 401; return res.end('{}') }
-  if (req.url === '/api/auth/refresh') { res.setHeader('Set-Cookie', [`access_token=${who}2; Path=/; HttpOnly`]); return res.end(user(who)) }
-  if (req.url === '/api/auth/me') return res.end(user(who.replace(/2$/, '')))
+  if (path === '/api/auth/refresh') { res.setHeader('Set-Cookie', [`access_token=${who}2; Path=/; HttpOnly`]); return res.end(user(who)) }
+  if (path === '/api/other') res.setHeader('Set-Cookie', ['access_token=stray; Path=/'])
+  if (path === '/api/auth/me') return res.end(user(who.replace(/2$/, '')))
   res.end('{}')
 })
 const ask = (path, body, init) => fetch(app + path, { method: body === undefined ? 'GET' : 'POST', body: body && JSON.stringify(body), ...init })
@@ -83,11 +84,35 @@ try {
   assert.equal(await cookieNow(), 'access_token=b2')
   assert.equal(await status(ask('/api/auth/me')), 200)
 
-  // the page gives up on a sign-in: nobody is signed in behind it
+  // a sign-out that waits for a renewal: over at once, and the station hears of it with the renewed
+  // session, also when the page has given up on both
+  go = hold('/api/auth/refresh')
+  const renewed = status(ask('/api/auth/refresh', {}, { body: undefined })); await pause()
+  assert.equal(await status(ask('/api/auth/logout', {}, { signal: AbortSignal.timeout(100) })), 'none')
+  assert.equal(await cookieNow(), '-')
+  go()
+  assert.equal(await renewed, 'none'); await pause()
+  assert.match(got.at(-1), /logout access_token=b22/, 'the sign-out ends the renewed session')
+  assert.equal(await cookieNow(), '-')
+
+  // a sign-in is one however its address is written, and an Einsatz link beside it changes nothing
+  assert.equal(await status(ask('/api/auth/%6Cogin?x=1', { user_id: 'a' }, { headers: { 'X-Incident-Link': 'use' } })), 200)
+  assert.equal(await cookieNow(), 'access_token=a')
+  // …and no other answer brings a session
+  assert.equal(await status(ask('/api/other')), 200)
+  assert.equal(await cookieNow(), 'access_token=a')
+
+  // an answer for a, still on its way when a signs out: the page never gets it
+  go = hold('/api/media/1')
+  const picture = status(ask('/api/media/1')); await pause()
   await status(ask('/api/auth/logout', {}))
+  go()
+  assert.equal(await picture, 'none')
+
+  // the page gives up on a sign-in: nobody is signed in behind it
   go = hold('/api/auth/login')
   assert.equal(await status(ask('/api/auth/login', { user_id: 'a' }, { signal: AbortSignal.timeout(100) })), 'none')
-  go(); await pause()
+  await pause(); go(); await pause()
   assert.equal(await cookieNow(), '-')
   console.log('ok')
 } finally {

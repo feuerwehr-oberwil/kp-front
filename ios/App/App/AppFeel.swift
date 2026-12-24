@@ -6,7 +6,7 @@ import WebKit
 
 class AppController: CAPBridgeViewController {
     override func capacitorDidLoad() {
-        for part in [NoHttp(), NoCookies(), AppFiles(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox(), SharePosition(), Notices(), AppLock()] as [CAPPlugin] {
+        for part in [NoHttp(), NoCookies(), NoWebView(), AppFiles(), ShareSheet(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox(), SharePosition(), Notices(), AppLock()] as [CAPPlugin] {
             bridge?.registerPluginInstance(part)
         }
         KpProxy.shared.onLeave = {
@@ -20,6 +20,7 @@ class AppController: CAPBridgeViewController {
         KpProxy.shared.onAccount = { account in
             SharePosition.clear()
             Notices.clear()
+            Capture.clear()
             ShareBox.target = nil
             ShareBox.account = account
         }
@@ -28,8 +29,10 @@ class AppController: CAPBridgeViewController {
         // as if two people had shared something (AppUITests · testShared)
         if ProcessInfo.processInfo.environment["KP_SHARE"] != nil {
             for (words, account) in [("Geteilt für dich", nil), ("Geteilt für jemand anderen", "somebody-else")] {
-                try? ShareBox.save([(Data("%PDF-1.4".utf8), "Probe.pdf")], note: words, target: nil, account: account)
+                ShareBox.account = account
+                try? ShareBox.save([(Data("%PDF-1.4".utf8), "Probe.pdf")], note: words, ShareBox.Now())
             }
+            ShareBox.account = KpProxy.shared.account
         }
         #endif
         // the start screen's ground, until the page paints its own
@@ -96,8 +99,9 @@ extension KpProxy {
     }()
 }
 
-/// Capacitor always brings a plugin that asks any server and one for the system's cookies. The page
-/// has the proxy instead, so these two take their names and can do nothing.
+/// Capacitor always brings a plugin that asks any server, one for the system's cookies and one that
+/// opens another folder as the page. The page has the proxy and its own files instead, so these take
+/// their names and can do nothing.
 @objc(NoHttp)
 class NoHttp: CAPPlugin, CAPBridgedPlugin {
     let identifier = "CAPHttpPlugin"
@@ -108,6 +112,13 @@ class NoHttp: CAPPlugin, CAPBridgedPlugin {
 class NoCookies: CAPPlugin, CAPBridgedPlugin {
     let identifier = "CAPCookiesPlugin"
     let jsName = "CapacitorCookies"
+    let pluginMethods: [CAPPluginMethod] = []
+}
+
+@objc(NoWebView)
+class NoWebView: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "CAPWebViewPlugin"
+    let jsName = "WebView"
     let pluginMethods: [CAPPluginMethod] = []
 }
 

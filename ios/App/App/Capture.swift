@@ -66,7 +66,9 @@ class Capture: CAPPlugin, CAPBridgedPlugin {
 
     /// Where a photo or scan waits for the web to read it. Emptied at every start of the app.
     static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Capture", isDirectory: true)
-    override func load() { try? FileManager.default.removeItem(at: Self.folder) }
+    override func load() { Self.clear() }
+    /// The page has read them by then; a new session starts with none.
+    static func clear() { try? FileManager.default.removeItem(at: folder) }
 
     fileprivate static func save(_ data: Data, _ name: String, _ mime: String) throws -> [String: Any] {
         let place = folder.appendingPathComponent(UUID().uuidString, isDirectory: true)

@@ -76,3 +76,34 @@ class AppFiles: CAPPlugin, CAPBridgedPlugin {
         answer(call) { try files.removeItem(at: file(call)); return [:] }
     }
 }
+
+/// The page's «Share» (web: lib/native/downloads), with the answers of Capacitor's plugin: the share sheet
+/// for one or more downloads. That one hands over any file of the app.
+@objc(ShareSheet)
+class ShareSheet: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "ShareSheet"
+    let jsName = "Share"
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise)]
+
+    @objc func share(_ call: CAPPluginCall) {
+        let downloads = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("downloads", isDirectory: true)
+        let files = (call.getArray("files", String.self) ?? []).compactMap { URL(string: $0) }.filter { $0.isFileURL && AppFiles.inside($0, [downloads]) }
+        guard !files.isEmpty else { return call.reject("No file to share") }
+        DispatchQueue.main.async {
+            var host = self.bridge?.viewController
+            while let above = host?.presentedViewController { host = above }
+            guard let host, !(host is UIActivityViewController) else { return call.reject("Can't share while sharing is in progress") }
+            let sheet = UIActivityViewController(activityItems: files, applicationActivities: nil)
+            sheet.completionWithItemsHandler = { target, completed, _, error in
+                if let error { call.reject("Error sharing item", nil, error) }
+                else if completed { call.resolve(["activityType": target?.rawValue ?? ""]) }
+                else { call.reject("Share canceled") }
+            }
+            // on the iPad it hangs in the middle of the page
+            sheet.popoverPresentationController?.sourceView = host.view
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.midY, width: 0, height: 0)
+            sheet.popoverPresentationController?.permittedArrowDirections = []
+            host.present(sheet, animated: true)
+        }
+    }
+}

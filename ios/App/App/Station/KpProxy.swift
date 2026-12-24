@@ -12,9 +12,11 @@
 //   · who is signed in is read from the station's own answers. The page can end a session, never
 //     claim one;
 //   · a session, and with it everything asked under it, is one «visit». After a sign-out, another
-//     account or another station, an answer that is still on its way sets no cookie and keeps no copy;
+//     account or another station, an answer that is still on its way sets no cookie, keeps no copy
+//     and does not reach the page;
 //   · sign-in, renewal and sign-out go one after the other, and the cookies of such an answer are
-//     taken together with the account it names, or not at all. The page then gets no answer either.
+//     taken together with the account it names, or not at all. No other answer brings a session.
+//     A sign-out counts at once and reaches the station also when the page no longer waits for it.
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -30,6 +32,8 @@ struct KpRequest {
     var fresh = false
     /// only while this account is signed in (what the phone sends without the page)
     var account: String?
+    /// seconds without a sign of the station until it counts as no answer
+    var limit: TimeInterval?
 
     func header(_ name: String) -> String? { headers.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value }
 }
@@ -64,6 +68,8 @@ final class KpProxy: NSObject, @unchecked Sendable {
         var busy: Set<Int> = [503]
         /// the visit it was asked in
         var visit: Int
+        /// its answer is for the one who asked: nobody gets it once the visit is over
+        var personal = false
         /// an answer of «/api/auth/…» says who is signed in: held back until it is taken as a whole
         var identity = false
         var said: HTTPURLResponse?
@@ -85,9 +91,11 @@ final class KpProxy: NSObject, @unchecked Sendable {
             if oldValue.user?.id != signedIn.user?.id { onAccount(signedIn.user?.id) }
         }
     }
-    /// sign-in, renewal and sign-out: one on its way, the others wait
+    /// Sign-in, renewal and sign-out: one on its way, the others wait. `left` is the session a sign-out
+    /// ends; the app has forgotten it by then.
+    private struct Turn { var request: KpRequest, job: Job, out: URLRequest, left: KpSession? }
     private var signing = false
-    private var waiting: [(KpRequest, Job)] = []
+    private var turns: [Turn] = []
     private var calls: [Int: Call] = [:]
     private var renewing: Set<String> = []
     private var visit = 0
@@ -131,7 +139,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
         let job = Job()
         job.proxy = self
         job.sink = sink
-        job.finishes = request.header("X-Kp-Finish") != nil
+        job.finishes = request.header("X-Kp-Finish") != nil || KpRules.plain(request.path) == KpRules.signOut
         queue.async { self.route(request, job) }
         return job
     }
@@ -156,31 +164,23 @@ final class KpProxy: NSObject, @unchecked Sendable {
 
     private func station(_ request: KpRequest, _ job: Job) {
         guard station != nil else { return answer(job, 503, ["detail": "Keine Station gewählt"]) }
-        let signs = request.method == "POST" && KpRules.signs(request.path)
-        if signs, signing { return waiting.append((request, job)) }
         guard var out = stationRequest(request.path) else { return answer(job, 404) }
         out.httpMethod = request.method
         out.httpBody = request.body
         for (name, value) in request.headers where Self.passes(name) { out.setValue(value, forHTTPHeaderField: name) }
+        if let limit = request.limit { out.timeoutInterval = limit }
+        if KpRules.signs(request.method, request.path) { return sign(request, job, out) }
         let link = request.header("X-Incident-Link") == "use"
         let rule = request.method == "GET" ? KpRules.rule(for: request.path, ranged: request.header("Range") != nil) : .network(keep: false)
-        let identity = KpRules.saysWho(request.path) && !link
+        // the guest of an Einsatz link is nobody's account
+        let identity = KpRules.saysWho(request.method, request.path) && !link
         let retries = request.method == "GET" ? KpRules.retries(for: request.path) : []
 
         func network(_ keep: KpCache?, fresh: Bool, failed: ((Error) -> Void)? = nil, for asker: Job? = job, done: (() -> Void)? = nil) {
             out.cachePolicy = fresh ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy
-            send(Call(job: asker, request: out, keep: keep.map { ($0, request.path) }, retries: retries, visit: visit, identity: identity, failed: failed, done: done))
+            send(Call(job: asker, request: out, keep: keep.map { ($0, request.path) }, retries: retries, visit: visit, personal: true, identity: identity, failed: failed, done: done))
         }
 
-        if signs {
-            guard job.sink != nil || job.finishes else { return }
-            signing = true
-            out.timeoutInterval = 30
-            network(nil, fresh: true, done: { self.signed() })
-            // over at once, whatever the station answers: only this request still has the cookies
-            if request.path == "/api/auth/logout" { signOut() }
-            return
-        }
         switch rule {
         case .network(let keep): network(nil, fresh: !keep || request.fresh)
         case .copyFirst(let cache):
@@ -213,11 +213,27 @@ final class KpProxy: NSObject, @unchecked Sendable {
         }
     }
 
-    private func signed() {
-        signing = false
-        while !signing, !waiting.isEmpty {
-            let (request, job) = waiting.removeFirst()
-            route(request, job)
+    private func sign(_ request: KpRequest, _ job: Job, _ out: URLRequest) {
+        let ends = KpRules.plain(request.path) == KpRules.signOut
+        turns.append(Turn(request: request, job: job, out: out, left: ends ? signedIn : nil))
+        // over at once, whatever the station answers and whenever it is this one's turn
+        if ends { signOut() }
+        nextTurn()
+    }
+
+    private func nextTurn() {
+        while !signing, !turns.isEmpty {
+            var turn = turns.removeFirst()
+            let account = turn.request.account, says = turn.left == nil
+            guard turn.job.sink != nil || turn.job.finishes, account == nil || account == signedIn.user?.id else { fail(turn.job, URLError(.cancelled)); continue }
+            signing = true
+            turn.out.timeoutInterval = 30
+            turn.out.cachePolicy = .reloadIgnoringLocalCacheData
+            turn.out.setValue((turn.left ?? signedIn).header(for: turn.out.url?.path ?? ""), forHTTPHeaderField: "Cookie")
+            send(Call(job: turn.job, request: turn.out, retries: [], visit: visit, personal: says, identity: says, done: {
+                self.signing = false
+                self.nextTurn()
+            }))
         }
     }
 
@@ -351,8 +367,8 @@ final class KpProxy: NSObject, @unchecked Sendable {
         }
         renewing = []
         signing = false
-        waiting.forEach { fail($0.1, URLError(.cancelled)) }
-        waiting = []
+        turns.forEach { fail($0.job, URLError(.cancelled)) }
+        turns = []
         guard store.dropAll() else { return false }
         station = nil
         signedIn = KpSession()
@@ -366,10 +382,17 @@ final class KpProxy: NSObject, @unchecked Sendable {
     /// Signed out, or refused by the station. The cookies go here, whatever the station heard of it;
     /// only the mark of a known device stays, as in the browser.
     private func signOut() {
-        visit += 1
+        endVisit()
         signedIn = KpSession(crumbs: signedIn.crumbs.filter { $0.key == "known_device" })
         KpRules.onSignOut.forEach { store.drop($0) }
         dropHTTPCache()
+    }
+
+    /// What was asked until now reaches nobody any more. A change that is on its way still arrives at the
+    /// station.
+    private func endVisit() {
+        visit += 1
+        for call in calls.values where call.personal { fail(call.job, URLError(.cancelled)) }
     }
 
     /// The station answered who this is («/api/auth/login», «me», «refresh»): its cookies and the account
@@ -386,7 +409,8 @@ final class KpProxy: NSObject, @unchecked Sendable {
         signedIn = next
         // the pictures of an Einsatz are kept for one account in one role; the rest is the station's
         if let before, before.id == user.id, before.media == user.media { return }
-        visit += 1
+        // asked while nobody was signed in, or by the same person in another role: the page may have it
+        if let before, before.id != user.id { endVisit() } else { visit += 1 }
         store.drop("incident-media")
         store.drop("tafel-pages")
         dropHTTPCache()
@@ -514,7 +538,7 @@ extension KpProxy: URLSessionDataDelegate {
             return completionHandler(.allow)
         }
         var next = signedIn
-        if call.visit == visit, let station, http.url?.host == station.host, http.url?.port == station.port, next.take(http) { signedIn = next }
+        if call.visit == visit, let station, http.url?.host == station.host, http.url?.port == station.port, next.take(http, session: false) { signedIn = next }
         if http.statusCode != 200 { call.keep = nil }
         call.headers = Self.pageHeaders(http)
         calls[dataTask.taskIdentifier] = call
@@ -555,7 +579,11 @@ extension KpProxy: URLSessionDataDelegate {
         if let said = call.said {
             // asked before a sign-in or a sign-out: it tells of a session that is over. And nobody is signed
             // in behind a page that has given up on it.
-            guard call.visit == visit, call.job?.sink != nil || call.request.url?.path != "/api/auth/login" else { return fail(call.job, URLError(.cancelled)) }
+            guard call.visit == visit, call.job?.sink != nil || !KpRules.signsIn(call.request.url?.path ?? "") else {
+                // renewed or signed in under a sign-out that waits: this is the session it ends
+                for turn in turns.indices { _ = turns[turn].left?.take(said) }
+                return fail(call.job, URLError(.cancelled))
+            }
             adopt(said, call.kept)
             call.job?.begun = true
             call.job?.sink?.head(said.statusCode, Self.pageHeaders(said))

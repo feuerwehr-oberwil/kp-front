@@ -1,6 +1,7 @@
 // The web view's half of the proxy: «/api/…» and «/__kp/…» of the app's page go to KpProxy,
 // everything else is a file of the web code inside the app (Capacitor's own handler). That handler
-// also gives the page any file by its path; here only what was photographed or shared into the app.
+// also gives the page any file by its path; here only what was photographed, and what was shared into
+// the app for the account signed in.
 import Capacitor
 import WebKit
 
@@ -53,7 +54,7 @@ final class KpSchemeHandler: NSObject, WKURLSchemeHandler {
         let mark = CapacitorBridge.fileStartIdentifier
         guard path.contains(mark) else { return true }
         // as Capacitor's handler will read it
-        return AppFiles.inside(URL(fileURLWithPath: path.replacingOccurrences(of: mark, with: "")), [Capture.folder, ShareBox.folder])
+        return AppFiles.inside(URL(fileURLWithPath: path.replacingOccurrences(of: mark, with: "")), [Capture.folder] + Inbox.own().map { $0.at })
     }
 
     /// Path and query exactly as the page wrote them (an encoded «:» or «/» stays encoded).

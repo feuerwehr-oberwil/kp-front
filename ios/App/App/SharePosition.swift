@@ -21,8 +21,8 @@ class SharePosition: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
     }
     private var places: CLLocationManager?
     private var order: Order?
-    /// the report on its way
-    private var sending: Status?
+    /// The report on its way: one at a time, and never broken off – the station could have taken it already.
+    private var reporting: Task<Void, Never>?
     private var began = Date(), asked = Date.distantPast
     private var sent: CLLocation?, sentAt: Date?
     /// the last word, for the web when it is back in front
@@ -61,8 +61,13 @@ class SharePosition: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
             call.resolve()
         }
     }
+    /// Settles once nothing is on its way any more: the page deletes the dot after it.
     @objc func stop(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { self.end(); call.resolve() }
+        DispatchQueue.main.async {
+            self.end()
+            let last = self.reporting
+            Task { await last?.value; call.resolve() }
+        }
     }
 
     /// iOS can restart the page behind a locked screen; the sharing goes on and the page takes it up again.
@@ -75,8 +80,6 @@ class SharePosition: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
         places?.delegate = nil
         places = nil
         order = nil
-        sending?.cancel()
-        sending = nil
         sent = nil
         sentAt = nil
         asked = .distantPast
@@ -101,10 +104,13 @@ class SharePosition: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
         guard spot.horizontalAccuracy >= 0, spot.horizontalAccuracy <= order.accuracy else { return tell("imprecise") }
         let moved = sent.map { spot.distance(from: $0) } ?? .infinity
         guard Date().timeIntervalSince(sentAt ?? .distantPast) >= order.every || moved >= order.moved else { return }
-        // one report at a time; an answer that hangs holds the next one up for a while only
-        guard Date().timeIntervalSince(asked) > order.every else { return }
+        // after one that failed, a while passes until the next
+        guard reporting == nil, Date().timeIntervalSince(asked) > order.every else { return }
         asked = Date()
-        Task { @MainActor in await self.report(spot, order) }
+        reporting = Task { @MainActor in
+            await self.report(spot, order)
+            self.reporting = nil
+        }
     }
 
     @MainActor private func report(_ spot: CLLocation, _ order: Order) async {
@@ -122,7 +128,6 @@ class SharePosition: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
         }
         // ended meanwhile, or started again
         guard self.order?.id == order.id else { return }
-        sending = nil
         switch status {
         case 200..<300:
             asked = .distantPast
@@ -141,14 +146,11 @@ class SharePosition: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
         await withCheckedContinuation { answer in
             var request = KpRequest(method: "POST", path: path, headers: order.headers.merging(["Content-Type": "application/json"]) { $1 }, body: body)
             request.account = order.account
-            let status = Status { answer.resume(returning: $0) }
-            status.job = KpProxy.shared.start(request, status)
-            // a renewal belongs to the session, not to the report: it is never broken off
-            if body != nil { sending = status }
+            request.limit = 20
+            _ = KpProxy.shared.start(request, Status { answer.resume(returning: $0) })
         }
     }
     private final class Status: KpSink {
-        var job: KpProxy.Job?
         private var status = 0
         private var done: ((Int) -> Void)?
         init(_ done: @escaping (Int) -> Void) { self.done = done }
@@ -156,9 +158,5 @@ class SharePosition: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
         func body(_ data: Data) {}
         func end() { done?(status); done = nil }
         func fail(_ error: Error) { done?(0); done = nil }
-        func cancel() {
-            job?.cancel()
-            KpProxy.shared.queue.async { self.fail(URLError(.cancelled)) }
-        }
     }
 }

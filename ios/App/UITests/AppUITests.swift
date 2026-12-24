@@ -389,7 +389,9 @@ final class AppUITests: XCTestCase {
           const home = decodeURI(new URL(uri).pathname).split('/Library/')[0], session = '/Library/Application Support/Station/station.sqlite'
           const page = (path) => tried(async () => { const res = await fetch('/_capacitor_file_' + encodeURI(path)); return res.ok ? 'READ' : res.status })
           const plugin = (directory, path) => tried(async () => { await F.readFile({ directory, path }); return 'READ' })
-          return { text, size, page: await page(home + session), up: await page(home + '/tmp/Capture/../..' + session), download: await page(home + '/Library/Caches/' + own.path),
+          const soon = (f) => Promise.race([tried(async () => { await f(); return 'READ' }), new Promise((r) => setTimeout(r, 2000, 'no answer'))])
+          return { text, size, root: await soon(() => Capacitor.Plugins.WebView.setServerBasePath({ path: home })),
+            sheet: await soon(() => Capacitor.Plugins.Share.share({ files: ['file://' + encodeURI(home + session)] })), page: await page(home + session), up: await page(home + '/tmp/Capture/../..' + session), download: await page(home + '/Library/Caches/' + own.path),
             library: await plugin('LIBRARY', 'Application Support/Station/station.sqlite'), cache: await plugin('CACHE', 'downloads/../../Application Support/Station/station.sqlite'), path: await plugin(undefined, 'file://' + encodeURI(home + session)) }
         })
         return JSON.stringify({ files,
@@ -414,6 +416,7 @@ final class AppUITests: XCTestCase {
         text.lifetime = .keepAlways
         add(text)
         XCTAssert(said.label.contains(#""text":"all","size":5"#), "the page's own file")
+        XCTAssert(said.label.contains("No file to share"), "the share sheet takes a file of the app")
         XCTAssertFalse(said.label.contains("READ"), "the page reads a file of the app")
     }
 

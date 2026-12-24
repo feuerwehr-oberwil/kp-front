@@ -68,6 +68,17 @@ it('takes the plan of an interrupted run along when the app leaves its station, 
   io.folder.digest.mockResolvedValue({ hex: sha256 })
   await forgetPlans()
   expect(io.folder.remove).toHaveBeenCalledWith({ path: plan.path })
+
+  // the station has dropped it before the next run: that one deletes it, though it had no row
+  vi.clearAllMocks()
+  journal = atInstall
+  io.folder.inventory.mockResolvedValueOnce({ paths: [plan.path] })
+  io.api.mockResolvedValue({ plans: [{ ...plan, dataset_id: 'b', path: 'House/B.pdf' }], count: 1, total_bytes: 3 })
+  io.download.mockResolvedValue(sha256)
+  await sync()
+  expect(snapshot().phase).toBe('complete')
+  expect(io.folder.remove).toHaveBeenCalledWith({ path: plan.path })
+  expect(journal).toMatchObject({ installed: [{ dataset_id: 'b' }], installing: [] })
   vi.unstubAllGlobals()
 })
 

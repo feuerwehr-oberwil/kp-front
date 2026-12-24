@@ -28,12 +28,17 @@ class Notices: CAPPlugin, CAPBridgedPlugin {
     /// `items`: id, at (ms), title, text – every open one, also after its time: what iOS already showed
     /// stays in its list until the web no longer names it.
     @objc func set(_ call: CAPPluginCall) {
-        // the page is still there for a moment after the sign-out
-        let items = KpProxy.shared.account == nil ? [] : (call.getArray("items") ?? []).compactMap { $0 as? JSObject }.compactMap { item in
+        let account = KpProxy.shared.account
+        let items = (call.getArray("items") ?? []).compactMap { $0 as? JSObject }.compactMap { item -> Item? in
             guard let id = item["id"] as? String, let ms = (item["at"] as? NSNumber)?.doubleValue else { return nil }
             return Item(id: Self.mark + id, at: Date(timeIntervalSince1970: ms / 1000), title: item["title"] as? String ?? "", text: item["text"] as? String ?? "")
         }
-        DispatchQueue.main.async { Self.plan(items); call.resolve() }
+        DispatchQueue.main.async {
+            // The page is still there for a moment after the sign-out. One that comes from here on clears
+            // after this, and `plan` keeps that order.
+            if let account, account == KpProxy.shared.account { Self.plan(items) }
+            call.resolve()
+        }
     }
 
     /// Signed out, or the app leaves its station: none is left, on the lock screen either.

@@ -79,14 +79,16 @@ browser. There is no CORS entry and no token in the page. The app learns who is 
 station's own answers and takes its cookies in the same step; the page can only end a session.
 Sign-in, renewal and sign-out go one after the other. Signing out ends the session in the app at once,
 also without a network; an answer that comes later brings no cookie back and does not reach the page.
+The station hears of a sign-out also when the page has stopped waiting for it.
 Another account finds no copies of the one before. The shared position, the reminders on the lock
 screen and what other apps shared into this one belong to the account too (`KpProxy.onAccount`).
 
 An answer of the station is data, never a page: it comes with `Content-Security-Policy: sandbox` and
-`nosniff`, and HTML or script as plain text. Capacitor's own `CapacitorHttp` and `CapacitorCookies`
-are switched off (`AppFeel.swift`), so the page has no second way out. Capacitor's `Filesystem` is
-replaced by `AppFiles.swift`, and `KpSchemeHandler` gives the page by path only what was photographed
-or shared: neither reaches the session.
+`nosniff`, and HTML or script as plain text. Capacitor's own `CapacitorHttp`, `CapacitorCookies`
+and `WebView` are switched off (`AppFeel.swift`), so the page has no second way out and no other
+folder can become the page. Capacitor's `Filesystem` and `Share` are replaced by `AppFiles.swift`: the
+page writes only downloads and plans, and only a download reaches the share sheet. `KpSchemeHandler`
+gives the page by path only what was photographed, or shared for the account signed in.
 
 «Station wechseln» (login screen, app menu) signs out, stops every call and deletes the session, the
 copies, the plan PDFs the app put into «Dateien», files that were shared but not filed, the alarms
