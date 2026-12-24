@@ -54,7 +54,12 @@ interface Args {
    *  corners on a target, ring shown; `null` points clear the ring */
   snapMove: (ids: readonly string[], floor: number, moved: readonly (readonly [number, number])[] | null) => [number, number] | null
   pushPast: BoardDoc['pushPast']
-  set: (next: BoardAnno[]) => void
+  /** a frame of the gesture: shown, written only by `land` on release (Whiteboard · showDragFrame –
+   *  a write per frame rendered the whole workspace, KP phone 29.11.2026). Each frame REPLACES the
+   *  last, so nothing a frame no longer sets rides along to the release. */
+  show: (shown: Readonly<Record<string, Partial<BoardAnno>>>) => void
+  /** the release: the annos it wrote, as stored – `null` when the gesture was written already */
+  land: () => Readonly<Record<string, BoardAnno>> | null
   emit: (op: string, payload?: Record<string, unknown>) => void
   activeId: string
   boardRef: React.RefObject<HTMLDivElement | null>
@@ -62,10 +67,28 @@ interface Args {
   onStepEnd?: () => void
 }
 
+const STOREY_FIELDS = ['floor', 'storey', 'floorFrom', 'floorTo'] as const satisfies readonly (keyof BoardAnno)[]
+
+/** What one frame of the gesture writes for a member, `now` being the member as the frame moved
+ *  it: its geometry (`pts`, or `x`/`y`, and a turn's `rotation`s), and its storey fields ONLY when
+ *  they differ from the PRESS (`orig`) – then all of them, an absent one as `undefined`, which the
+ *  release reads as «remove» (Whiteboard · landDrag).
+ *  ⚠️ Against the press, never the last render: compared with the render, a move inside one storey
+ *  drawing put back the press's Von/Bis over another device's edit, and a symbol dragged into the
+ *  next drawing and released back in its own before React rendered the crossing kept the crossed
+ *  storey and lost its Von/Bis (review of #904, 29.11.2026). The frame is the whole patch, so the
+ *  release frame alone decides what lands. */
+function frameFields(orig: BoardAnno, now: BoardAnno, turned: Partial<BoardAnno> | null): Partial<BoardAnno> {
+  const storey = STOREY_FIELDS.some((k) => now[k] !== orig[k])
+    ? Object.fromEntries(STOREY_FIELDS.map((k) => [k, now[k]]))
+    : null
+  return { ...(now.pts ? { pts: now.pts } : { x: now.x, y: now.y }), ...turned, ...storey }
+}
+
 /** The Plan's selection-bar transform; see the file header. */
 export function useWbSelectionBar({
   tool, readOnly, georefArmed, annos, selIds, editDraw, selShape, setSelId, setSelIds, setNotePanelId, setEditId, setAnnoTap,
-  sW, sH, mapY, localY, boardPts, moveRigid, stack, drawings, floorAt, floorsTTB, setDropFloor, snapMove, pushPast, set, emit, activeId, boardRef, canvasRef, onStepEnd,
+  sW, sH, mapY, localY, boardPts, moveRigid, stack, drawings, floorAt, floorsTTB, setDropFloor, snapMove, pushPast, show, land, emit, activeId, boardRef, canvasRef, onStepEnd,
 }: Args) {
   // The selection bar's drag origin: the original board-space geometry and bearings of every
   // selected anno, plus the centre a turn pivots about. Pan/pinch/marquee refs live in
@@ -159,11 +182,11 @@ export function useWbSelectionBar({
     })
     return snapMove(barIds, floor, moved)
   }
-  /** write one frame of the gesture: `t` moves in board fractions, `deg` turns about `barCentre`.
+  /** show one frame of the gesture: `t` moves in board fractions, `deg` turns about `barCentre`.
    *  Members stay on their own storey unless a move drops them onto another tile (`crossing`), and
    *  an ATTACHED line end stays pinned to its target — the same rules the single-object body drag
-   *  follows. Returns what it wrote, so the release reports the frame it actually ended on. */
-  const barApply = (frame: { ndx: number; ndy: number; deg: number }, centre: { x: number; y: number } | null): BoardAnno[] => {
+   *  follows. */
+  const barApply = (frame: { ndx: number; ndy: number; deg: number }, centre: { x: number; y: number } | null) => {
     // x and y are fractions of DIFFERENT edges, so a turn has to happen in px proportions
     const xScale = (sW || 1) / (sH || 1)
     const turn = (x: number, by: number): [number, number] => (frame.deg && centre
@@ -174,8 +197,8 @@ export function useWbSelectionBar({
     const jump = across?.jump ?? 0
     const snap = snapWalls(frame, across)
     const t = snap ? { ...frame, ndx: frame.ndx + snap[0], ndy: frame.ndy + snap[1] } : frame
-    const next = annos.map((a) => {
-      const o = groupOrig.current.find((g) => g.id === a.id); if (!o) return a
+    const frameOf = (a: BoardAnno): Partial<BoardAnno> | null => {
+      const o = groupOrig.current.find((g) => g.id === a.id); if (!o) return null
       const src = across?.shifted.get(a.id) ?? o.orig
       const home = src.floor ?? 0
       const turned = t.deg
@@ -184,41 +207,53 @@ export function useWbSelectionBar({
       // ⚠️ each stroke is ONE body, turned and moved whole and kept whole at its tile's edge
       // (floorGeometry · moveRigid) — the same writer as the stroke body drag above
       const bpts = o.bpts && (across ? boardPts(src.pts ?? [], home) : o.bpts)
-      if (bpts) return { ...a, ...turned, ...storeyOf(src, a), pts: moveRigid(bpts, home, (x, by) => { const [rx, ry] = turn(x, by); return [rx + t.ndx, ry + t.ndy - jump] }, (i) => (
+      if (bpts) return frameFields(o.orig, { ...a, ...turned, ...storeyOf(src, a), pts: moveRigid(bpts, home, (x, by) => { const [rx, ry] = turn(x, by); return [rx + t.ndx, ry + t.ndy - jump] }, (i) => (
         (i === 0 && a.startAttachment) || (i === bpts.length - 1 && a.endAttachment)
           ? a.pts?.[i] ?? [bpts[i][0], localY(bpts[i][1], bpts[i][2] ?? o.floor), bpts[i][2] ?? o.floor]
-          : null)) }
+          : null)) }, turned)
       const [rx, ry] = turn(o.bx ?? 0, o.by ?? 0)
       const moved = { ...a, ...turned, ...storeyOf(src, a), x: rx + t.ndx, y: localY(ry + t.ndy - jump, o.floor) }
       // a storey drawing gives its storey on a MOVE only: a turn swings members across a drawing's
       // edge without anybody carrying them there (lib/floorPackBinding · barStorey, Sol review S3)
-      return barStorey(o.orig, moved, drawings, stack, t.deg)
-    })
-    set(next)
-    return next
+      return frameFields(o.orig, barStorey(o.orig, moved, drawings, stack, t.deg), turned)
+    }
+    // each member's fields this frame sets (frameFields). ⚠️ Never the whole anno: the release lays
+    // the patch on the sheet as it is then (Whiteboard · landDrag), and a whole copy put back the
+    // name, colour or note another device had changed during the drag (review of #904, 29.11.2026)
+    show(Object.fromEntries(annos.flatMap((a) => { const f = frameOf(a); return f ? [[a.id, f]] : [] })))
   }
   /** One `board.move` per member, carrying its POSITION — `pts` for ink, whose position IS its
    *  points (the same payload `drawUp` sends). ⚠️ It sent x/y/floor for everything, which a stroke
    *  does not have: the event named no position at all and the replay folded nothing (prod
-   *  23.09.2026 19:00:55). Read off the frame the gesture ended on, not off the last render. */
-  const barCommit = (written: BoardAnno[]) => {
+   *  23.09.2026 19:00:55). Read off the sheet as the release wrote it (`landed`), not off the last
+   *  render: that is one move behind, and holds the press's storey where the release kept it. A
+   *  member another device removed meanwhile was not written, and is not reported. */
+  const barCommit = (landed: NonNullable<ReturnType<Args['land']>>) => {
     setDropFloor(null)
     snapMove(barIds, 0, null) // the ring goes with the hand
-    written.filter((a) => barIds.includes(a.id))
+    barIds.flatMap((id) => (landed[id] ? [landed[id]] : []))
       .forEach((a) => emit('board.move', a.pts
         ? { id: a.id, pts: a.pts, ...(stack ? { floor: a.floor ?? 0 } : null), planId: activeId }
         : { id: a.id, x: a.x, y: a.y, floor: a.floor, ...(a.kind === 'symbol' ? storeyMove(a, stack, drawings) : null), planId: activeId }))
-    // the Durchgänge that rode along with a moved Wand (lib/grundriss · carryDoors), as the last
-    // rendered frame has them – the board funnel seats them after `written`, so it cannot say
-    doorsOn(annos, barIds).forEach((d) => emit('board.edit', { id: d.id, patch: { x: d.x, y: d.y, floor: d.floor, rotation: d.rotation }, planId: activeId }))
+    // the Durchgänge that rode along with a moved Wand (lib/grundriss · carryDoors), where the
+    // release seated them (`landed`) – the last rendered frame can be one move behind it, and the
+    // replay then put a Durchgang beside its Wand
+    doorsOn(annos, barIds).map((d) => landed[d.id] ?? d)
+      .forEach((d) => emit('board.edit', { id: d.id, patch: { x: d.x, y: d.y, floor: d.floor, rotation: d.rotation }, planId: activeId }))
   }
   const barMove = (dx: number, dy: number, phase: 'start' | 'move' | 'end') => {
     if (readOnly) return
     if (phase === 'start') { barSnapshot(); beginSheetPeek(); return }
     const rect = boardRef.current?.getBoundingClientRect(); if (!rect?.width) return
     const t = { ndx: dx / rect.width, ndy: dy / rect.height, deg: 0 }
-    const written = barApply(t, barCentre)
-    if (phase === 'end') { endSheetPeek(); barCommit(written); onStepEnd?.() }
+    barApply(t, barCentre)
+    if (phase !== 'end') return
+    const landed = land()
+    endSheetPeek()
+    // written already (the sheet unmounted under the drag): one gesture, one write
+    if (!landed) return
+    barCommit(landed)
+    onStepEnd?.()
   }
   const barRotate = (deg: number, phase: 'start' | 'move' | 'end') => {
     if (readOnly) return
@@ -227,8 +262,14 @@ export function useWbSelectionBar({
     else if (phase === 'start') { const c = barCentreClient(); setBarTurn(c ? { cx: c.x, cy: c.y, deg: 0 } : null) }
     else setBarTurn((t) => (t ? { ...t, deg } : t))
     if (phase === 'start') { barRotCentre.current = barCentre; barSnapshot(); return }
-    const written = barApply({ ndx: 0, ndy: 0, deg }, barRotCentre.current)
-    if (phase === 'end') { barCommit(written); barRotCentre.current = null; onStepEnd?.() }
+    barApply({ ndx: 0, ndy: 0, deg }, barRotCentre.current)
+    if (phase !== 'end') return
+    barRotCentre.current = null
+    const landed = land()
+    // written already (the sheet unmounted under the armed turn): one gesture, one write
+    if (!landed) return
+    barCommit(landed)
+    onStepEnd?.()
   }
   /** «Fertig» — the editing state ends: nothing selected, no mode armed, every sheet that was
    *  open for this selection closed. The bar carries no Löschen any more: an object is deleted

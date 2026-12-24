@@ -6,9 +6,10 @@ Split out of the former ``report_pdf.py``; rules for this area: docs/rapport.md.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..report_board import BoardPageIn
 from .labels import L
@@ -47,11 +48,27 @@ class PartnerContact(BaseModel):
     note: str | None = None
 
 
+#: The printed Alarmmeldung, in characters. Its twelve lines hold about 1200 (styles ·
+#: _ALARM_MAX_LINES), so the lines decide; this only keeps a pasted novel from being measured.
+_ALARM_MAX = 2000
+
+
+def _clip_alarm(v: str | None) -> str | None:
+    """Cut, never refuse: nobody can shorten the dispatch text before the print."""
+    return v if v is None or len(v) <= _ALARM_MAX else v[: _ALARM_MAX - 1].rstrip() + "…"
+
+
 class ReportMetaIn(BaseModel):
     #: dispatch text, not ours to edit — see _strip_pictographs
-    _no_emoji = field_validator("alarmText")(_strip_pictographs)
+    _no_emoji = field_validator("alarmText", "alarmMessage")(_strip_pictographs)
+    _alarm_length = field_validator("alarmMessage")(_clip_alarm)
 
+    #: the whole dispatch text, marching order and Einsatz-Link included: signed, never printed
     alarmText: str | None = None
+    #: what a person wrote of it (src/lib/alarmText): the «Alarmmeldung» line of the Details box
+    #: ⚠️ Left out of the dump while unset, like `PlanPageIn.photo`: a `null` would make every Rapport
+    #: printed before this field existed look new to the Einsatz-Ablage on a reprint.
+    alarmMessage: str | None = Field(default=None, exclude_if=lambda v: v is None)
     summary: str | None = None
     endedAt: str | None = None  # already display-formatted by the client
     remarks: str | None = None
@@ -65,6 +82,12 @@ class ReportMetaIn(BaseModel):
     #: and on a signed sheet that must not read like a field somebody forgot: the row then prints
     #: the word instead of the empty write-in rule.
     kontaktpersonNone: bool = False
+    #: who caused the event (25.11.2026, owner) — the bill for a Strassensperrung or an Ölspur
+    #: goes to them. Same shape as the Kontaktperson: name + Telefon, or «Entfällt». Optional:
+    #: an empty one prints its write-in rule and blocks nothing.
+    verursacher: str | None = None
+    verursacherTelefon: str | None = None
+    verursacherNone: bool = False
     einsatzleiter: str | None = None
     kommandant: str | None = None  # station Kdt from the deployment config (identity.kommandant)
     alarmiertAt: str | None = None
@@ -130,6 +153,15 @@ class JournalRowIn(BaseModel):
     #: store keeps them all, the paper shows where it started and where it ended, 19.08.).
     correctedAt: str | None = None  # client-formatted HH:MM of the LAST correction
     textOriginal: str | None = None
+    #: A row whose TIME was corrected (owner pick UX journeys B2·6, 25.11.2026) sorts and prints at
+    #: the corrected time, with a muted «Zeit korrigiert HH:MM · erfasst HH:MM» sub-line — when the
+    #: correction was made, and when the row was written. Both client-formatted HH:MM.
+    timeCorrectedAt: str | None = None
+    timeWritten: str | None = None
+    #: «Tablet 2» – the device that wrote the row (src/lib/deviceName, UX pick B3·47), sent only
+    #: where it CHANGES from the row above (src/lib/report · journalRows): printed small under the
+    #: time, like the Nachtrag mark, so a handover between tablets stands out on paper.
+    device: str | None = None
     #: the row reached the record after the Einsatzende — written after the close, or written
     #: before it and received after it (src/lib/report · journalRows, `receivedAfterClose`). The
     #: paper marks it the way the app does (D4, 25.09.2026: the flag was computed and dropped).
@@ -340,9 +372,23 @@ class PlanAnnoIn(BaseModel):
     notePlain: bool = False
 
 
+class PlanPhotoIn(BaseModel):
+    """The picture of a Tafel photo page (docs/board-templates.md › Foto-Seiten). `media` is the
+    media id; absent while the picture is still uploading – the page then prints the «Seite
+    fehlt» line in its place."""
+
+    media: str | None = None
+
+
+#: The most Tafel photo pages one Rapport prints (app/report/compose); the rest print one line.
+MAX_PHOTO_PAGES = 20
+
+
 class PlanPageIn(BaseModel):
     """An annotated Objektplan: the server loads the PDF from its own reference store
-    (`url` = /api/reference/<dataset_id>) and renders page 1 + annotations."""
+    (`url` = /api/reference/<dataset_id>) and renders page 1 + annotations. A Tafel photo page
+    carries `photo` instead: the server prints its own rendition of that picture
+    (api/media · ensure_page_rendition) with the annos on top."""
 
     label: str
     #: the muted line under the heading — which Einsatz, which moment (client-formatted, like
@@ -355,6 +401,10 @@ class PlanPageIn(BaseModel):
     # Gebäude floor-stack pages have no PDF: a white base of this aspect (h/w) instead,
     # with outline/labels/dial travelling as regular annos (composed client-side)
     blankAspect: float | None = None
+    # ⚠️ Left out of the dump while unset: the Einsatz-Ablage fingerprints the payload's JSON
+    # (incident_archive · fingerprint), and a `"photo": null` on every plan page would make each
+    # Rapport printed before this field existed look new – a duplicate version on reprint.
+    photo: PlanPhotoIn | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ReadingIn(BaseModel):
@@ -715,7 +765,7 @@ class AuswertungLegendIn(BaseModel):
 
 
 class AuswertungIn(BaseModel):
-    """The «Auswertung» Beilage (F7, 09.10.2026): key figures, swimlanes, Lehren — derived on the
+    """The «Auswertung» Beilage (F7, 09.10.2026): key figures, swimlanes — derived on the
     CLIENT where the ISO stamps are (src/lib/auswertung.ts) and sent as finished strings and minute
     offsets, in the deployment's language. Printed last, on its own landscape sheet."""
 
@@ -727,8 +777,8 @@ class AuswertungIn(BaseModel):
     noTimeline: str | None = None
     legend: AuswertungLegendIn = AuswertungLegendIn()
     footnotesHead: str = "Definitionen"
-    #: «Lehren / Sicherheit: siehe Seite 1» when the Lehren are filled. A pointer, not the text:
-    #: the Lehren print on page 1 with the signed record (review of #303 — one answer, one place).
+    #: «Lehren / Sicherheit: siehe unter den Unterschriften» when the Lehren are filled. A pointer,
+    #: not the text: they print once, below the signatures (review of #303 — one answer, one place).
     lehrenNote: str | None = None
 
 
@@ -753,10 +803,13 @@ class SignatureStrokesIn(BaseModel):
 
 
 class SignatureIn(BaseModel):
-    """A digital signature that still holds, as the client decided (a signature that no longer
-    matches the Rapport is simply not sent — its line prints empty)."""
+    """A digital signature that still holds. The client sends only those (a signature that no longer
+    matches the Rapport is simply not sent — its line prints empty), and the server checks it again
+    and prints the stored one (report/signed_part · held_signatures)."""
 
-    role: str  # "el" | "kdt"
+    #: another role is refused before anything is composed: it prints on no line, and it went into a
+    #: response header (api/report · LEFT_OFF_HEADER), where a letter outside Latin-1 made a 500
+    role: Literal["el", "kdt"]
     name: str = ""
     #: «Oberwil, 15.10.2026» — printed as the value of the row's «Ort, Datum»
     placeDate: str = ""
@@ -767,7 +820,26 @@ class SignatureIn(BaseModel):
     strokes: SignatureStrokesIn
 
 
+def _nfc(v: object) -> object:
+    """Every string of a payload in composed form (NFC). Text pasted from another app can spell
+    «ü» as «u» + a combining diaeresis; Helvetica has no glyph for the combining mark and printed
+    «Mu■ller» (hunt 24.11.2026, records-rapport F10). Only the paper is normalised – the journal
+    keeps what was typed."""
+    if isinstance(v, str):
+        return unicodedata.normalize("NFC", v)
+    if isinstance(v, list):
+        return [_nfc(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _nfc(x) for k, x in v.items()}
+    return v
+
+
 class ReportPayload(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def _composed_text(cls, data: object) -> object:
+        return _nfc(data)
+
     incident: IncidentFacts
     meta: ReportMetaIn = ReportMetaIn()
     options: ReportOptionsIn = ReportOptionsIn()
@@ -811,3 +883,13 @@ class ReportPayload(BaseModel):
     boardMap: KrokiIn | None = None
     #: drawn signatures on the Visum lines (15.10.2026) — at most one per role, the last wins
     signatures: list[SignatureIn] = []
+    #: Roles whose signature was sent and did not hold (report/signed_part). Filled server-side in
+    #: ``api.report.compose_report_from_payload``, like ``alarmRef``.
+    signaturesLeftOff: list[str] = []
+    #: «Oberwil, 25.11.2026» — the Einsatzleiter's «Ort, Datum» when the line is signed by pen:
+    #: the station's place and the day of printing (25.11.2026, owner). Not part of the signed
+    #: scope (lib/reportSignature).
+    elPlaceDate: str = ""
+    #: «Oberwil» — the station's place alone, for the Kommandant's «Ort, Datum»: he signs at the
+    #: station too, but maybe days later, so his date stays a write-in (owner, 25.11.2026).
+    signPlace: str = ""

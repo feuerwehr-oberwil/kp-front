@@ -151,6 +151,12 @@ export interface Prefs {
   weatherRadarIn?: string
   /** its transparency (0..100), the Ebenen panel's own slider */
   weatherRadarOpacity?: number
+  /** «Name dieses Geräts» – «Tablet 2» (lib/deviceName, owner pick UX journeys B3·47,
+   *  25.11.2026): every Verlauf row this device writes carries it. The device's IDENTITY, not a
+   *  display pref, so «Gerät auf Standard zurücksetzen» leaves it (not in DEVICE_PREF_KEYS). */
+  deviceName?: string
+  /** the first-login ask for `deviceName` was answered – a name, or «Später»; never asked again */
+  deviceNameAsked?: boolean
 }
 
 /** What a twin row remembers: visibility (absent = the row's default, lib/georefTwins ·
@@ -313,7 +319,14 @@ export function loadPrefs(): Prefs {
   } catch { return {} }
 }
 
+/** How many times this tab wrote the prefs cookie (`savePrefs`). A reader that caches what it
+ *  parsed compares this instead of reading `document.cookie` again (useDevicePrefs ·
+ *  useRailLabels) – the getter is not free: 5.2 ms over 10 keystrokes at CPU ÷4 (29.11.2026). */
+let prefsWrites = 0
+export const prefsWriteCount = () => prefsWrites
+
 export function savePrefs(prefs: Prefs) {
+  prefsWrites++
   try {
     const value = encodeURIComponent(JSON.stringify(prefs))
     document.cookie = `${COOKIE}=${value}; path=/; max-age=${MAX_AGE}; samesite=lax`

@@ -49,6 +49,7 @@
  */
 import { approvedUntouched, fitSimilarity, hasAutoPairs, residualClaim, type Georef, type GeorefFit, type GeorefPair, type PlanPt } from './georef'
 import type { PlanFit, TacticalObject } from './tacticalObjects'
+import type { JoinedDrawing } from './floorPackDrawings'
 import type { PlanScale } from './planScale'
 import type { StationPlanScales } from './stationPlanScale'
 import type { BoardAnno, Entity, LngLat, PlanDocument } from '../types'
@@ -137,6 +138,8 @@ export interface GeorefPlan {
    *  approvedUntouched, the Ampel's own condition): a published fit is linked, and the row says
    *  so instead (18.09.2026) */
   approved?: boolean
+  /** a one-page floor pack's storey drawings: its point objects cross through them (PlanFit) */
+  drawings?: readonly JoinedDrawing[]
 }
 
 /**
@@ -153,6 +156,8 @@ export function georefPlans(
   /** was this sheet's fit published by the station's approval? Handed in rather than read here,
    *  so this stays a pure derivation over the values it is given (and testable as one). */
   approvedOf: (georefKey: string) => boolean = () => false,
+  /** the storey drawings of a one-page floor pack (floorPackBinding · joinedDrawings) */
+  drawingsOf: (plan: PlanDocument) => readonly JoinedDrawing[] | undefined = () => undefined,
 ): GeorefPlan[] {
   const out: GeorefPlan[] = []
   for (const p of plans) {
@@ -164,7 +169,12 @@ export function georefPlans(
     if (!pairs?.length) continue
     const aspect = aspectOf(p)
     const fit = fitSimilarity(pairs, aspect)
-    if (fit) out.push({ id: p.id, code: p.code, title: p.title, imageUrl: p.imageUrl, fit, widthM: planGroundWidthM(fit, aspect), auto: hasAutoPairs(pairs), approved: approvedUntouched(pairs, approvedOf(key)) })
+    if (!fit) continue
+    const drawings = drawingsOf(p)
+    out.push({
+      id: p.id, code: p.code, title: p.title, imageUrl: p.imageUrl, fit, widthM: planGroundWidthM(fit, aspect),
+      auto: hasAutoPairs(pairs), approved: approvedUntouched(pairs, approvedOf(key)), ...(drawings ? { drawings } : {}),
+    })
   }
   return out
 }
@@ -176,10 +186,11 @@ export function georefPlans(
  * the honest test for «the georeference was corrected» — as opposed to «the memo that solves it
  * ran again», which happens on any re-render that touches planDocs or the station scales and
  * must NOT be read as a correction (it would re-bake, mark the store dirty and push).
+ * A floor pack's storey drawings place symbols too, so they are part of it where there are any.
  */
 export function fitSignature(p: GeorefPlan): string {
   const o = p.fit.toMap({ x: 0, y: 0 })
-  return `${p.id}:${p.fit.scaleMPerU}:${p.fit.rotationDeg}:${o.lng},${o.lat}:${p.widthM}`
+  return `${p.id}:${p.fit.scaleMPerU}:${p.fit.rotationDeg}:${o.lng},${o.lat}:${p.widthM}${p.drawings ? `:${JSON.stringify(p.drawings)}` : ''}`
 }
 
 /** The key a plan's reference is stored under: its `georefKey` where it has one, else its own id
@@ -508,7 +519,7 @@ function omit<T extends object, K extends readonly (keyof T)[]>(o: T, keys: K): 
  *  and the trail/Trupp link that belongs to the ONE surface the object is placed on. `kind` is
  *  re-stated by the transfer and `floor` (the signed storey badge) becomes the plan's `storey`. */
 const ENTITY_MAP_ONLY = [
-  'coord', 'layer', 'kind', 'symbolSvg', 'badge', 'photoUrl', 'live', 'directed', 'noteW',
+  'coord', 'layer', 'kind', 'symbolSvg', 'badge', 'photoUrl', 'live', 'directed', 'fixAt', 'noteW',
   'sizeM', 'reachM', 'truppId', 'trail', 't', 'floor',
   // a photo marker's picture reference and EXIF facts — a photo is never a sheet anno
   'photoOf', 'heading', 'takenAt',

@@ -14,8 +14,10 @@
 .einsaetze:global(.ip-switch-btn) { position: relative; min-height: var(--tap); max-width: none; flex: none;
   background-color: transparent; box-shadow: none; }
 /* the menu button's face (review round 5): the station's mark (an uploaded logo, any aspect, fitted
-   into the glyph's row height) and/or its short name (≤ 8, identity.shortName) — never wraps */
-.menuMark { height: 24px; width: auto; max-width: 48px; object-fit: contain; flex: none; }
+   into the glyph's row height) and/or its short name (≤ 8, identity.shortName) — never wraps.
+   Square until it has loaded, as most marks are: at `auto` alone it stood 0 wide and pushed the
+   whole bar along when the picture arrived (22.12.2026) */
+.menuMark { height: 24px; width: auto; min-width: 24px; max-width: 48px; object-fit: contain; flex: none; }
 /* ⚠️ optically centred, not box-centred (owner, review round 7: «FWO didn't feel perfectly
    centered»). A short name is all caps, and a line box reserves descender room the word never
    uses — Sora left 1px of slack above the caps and 2.4px below, so centring the BOX put the word
@@ -70,7 +72,11 @@
 }
 .runningText { min-width: 0; overflow: hidden; }
 .runningText b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pulse { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; animation: koPulse 1.4s infinite; }
+/* «Einsatz läuft»: three pulses, then the dot stands still, fully on (the keyframes end on the
+   base opacity) – like the rail's nudge (04b-rail · .rail-more-down): an endless animation in the
+   blurred top bar kept a device on this screen compositing for the whole Einsatz. A chip that
+   mounts again (a new Einsatz, back from a route) pulses again. */
+.pulse { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; animation: koPulse 1.4s 3; }
 @keyframes koPulse { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
 /* a live Ernstfall's Atemschutz alarm on the SAME chip (KarteApp · runningChip, round 2b): ⚠ before
@@ -87,7 +93,8 @@
    item never shrinks below its content, and a long title ran off the screen's edge instead of
    ending in «…» (owner, 22.10.2026) */
 .runningStrip { position: absolute; top: calc(88px + env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right));
-  z-index: var(--z-topbar); display: flex; }
+  /* the Meldeleiste stands in the same place: an alarm goes first */
+  z-index: calc(var(--z-messages) - 1); display: flex; }
 .runningStrip .running { max-width: none; min-width: 0; flex: 1; }
 /* …and on the phone's Karte it is IN the bar (owner's pick 6, 23.10.2026: «move phone one into
    the top bar too»), between the menu button and the search: it takes what the two leave, the
@@ -97,9 +104,9 @@
 /* ── search results ───────────────────────────────────────────────────────────────────────── */
 .results { position: absolute; top: calc(84px + env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); width: 470px; max-width: calc(100vw - 32px);
   max-height: calc(100% - 100px); overflow: auto; z-index: var(--z-floating-card);
-  background: var(--glass); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid var(--glass-line); border-radius: var(--r-bar);
+  background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line); border-radius: var(--r-bar);
   box-shadow: var(--e4); padding: var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-1); }
-.grp { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-dim); padding: var(--sp-2) var(--sp-2) var(--sp-1); }
+.grp { composes: eyebrow from global; color: var(--ink-dim); padding: var(--sp-2) var(--sp-2) var(--sp-1); }
 .quiet { font: var(--fw-medium) var(--fs-1)/var(--lh-1, 1.35) var(--body); color: var(--ink-dim); padding: 0 var(--sp-2); }
 
 /* ── the lists of rows (search, Pläne, In der Nähe, Besuche, the device sheet) are THE ListRow
@@ -128,7 +135,7 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 /* ── the one panel ────────────────────────────────────────────────────────────────────────── */
 .panel { position: absolute; top: calc(88px + env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); bottom: 16px; width: 404px; height: max-content;
   max-height: calc(100% - 104px - env(safe-area-inset-top)); z-index: var(--z-chrome); display: flex; flex-direction: column;
-  background: var(--glass); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid var(--glass-line); border-radius: var(--r-bar); box-shadow: var(--e4); }
+  background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line); border-radius: var(--r-bar); box-shadow: var(--e4); }
 /* beside the NavRail, which a tablet always shows (Karte · Checkliste — 05-navrail · .navrail is 16px in, --rail-w wide) */
 .panel.withRail { left: calc(max(16px, env(safe-area-inset-left)) + var(--rail-w, 60px) + 16px); }
 .head { display: grid; grid-template-columns: 44px 1fr auto; gap: var(--sp-3); align-items: start; padding: var(--sp-4) var(--sp-4) var(--sp-2); }
@@ -142,7 +149,7 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .glyph :global(.fks) { background: #fff; border-radius: var(--r-xs); }
 /* THE eyebrow in its one colour, --ink-faint (ui-conventions · eyebrows; owner, 12.11.2026: the
    panel's section heads were --ink-dim beside the Bemerkungen's --ink-faint) */
-.eyebrow { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.eyebrow { composes: eyebrow from global; }
 .title { font: var(--fw-heavy) var(--fs-4)/1.25 var(--body); color: var(--ink); margin: 0; overflow-wrap: anywhere; }
 .sub { font: var(--fw-medium) var(--fs-1)/1.35 var(--body); color: var(--ink-dim); }
 .coords { font-family: var(--mono); font-size: var(--fs-1); line-height: 1.5; color: var(--ink-dim); }
@@ -152,6 +159,18 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
    (owner, review round 5: «koordinaten kopieren clips the button»; it was a 1fr 1fr grid of
    nowrap labels that ran out of their column) */
 .quick { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+/* …PINNED at the panel's foot, outside the scrolling body (owner pick UX journeys, 25.11.2026 ·
+   B2·58): «Objektbesuch» and «Melden» stay in reach while the sections scroll above them. The
+   panel's frame is a flex column, so the foot never scrolls. It reads PINNED even scrolled to the
+   end (owner pick, morning round 26.11.2026 – a hairline over the glass looked like one more
+   row): the panel's own tone laid opaque (as .sym-ghead), a firmer edge and a light shadow
+   upward over the scrolling sections (as Zeitplan's pinned coverage row); its lower corners follow
+   the panel's inside the 1px frame. On a phone the foot pays the home indicator's inset, not the
+   body, and the sheet stands flush with the bottom edge, square (below). */
+.foot { flex: none; padding: var(--sp-3) var(--sp-4) var(--sp-4);
+  border-radius: 0 0 calc(var(--r-bar) - 1px) calc(var(--r-bar) - 1px);
+  background: linear-gradient(var(--glass), var(--glass)), var(--surface);
+  border-top: 1px solid var(--border); box-shadow: 0 -4px 12px -6px var(--ink-22); }
 /* ── one rhythm (owner, Karte Haus review round 4: «it feels like some buttons are larger than
    others»; picked mock A, the phone sheet too): ONE size per role in the panel – a list row 44px with a 14px title (round 6:
    «the text is too big for what it is»), its quiet sub on the title's line (it wraps under the title only where the two do not fit:
@@ -188,11 +207,12 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .note { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--ink-5);
   font: var(--fw-medium) var(--fs-1)/1.4 var(--body); color: var(--ink); }
 .note svg { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--ink-dim); }
-/* the plan tiles, two to a line (PlanTiles, owner 27.10.2026 · mock 2C): the list row's height and
-   type (one rhythm, below); a long name ends in «…» rather than growing the tile. The panel's ONE
+/* the plan tiles, ONE a line, named by the title (PlanTiles, owner pick UX journeys 25.11.2026 ·
+   B2·61; two to a line from 27.10.2026 · mock 2C): the list row's height and type (one rhythm,
+   below); a long title ends in «…» rather than growing the tile. The panel's ONE
    lifted surface – the .list-card's opaque fill and hairline ring, the glyph in full ink (owner,
    12.11.2026 · variant A «Leiser Rest»: the plans are what matters, they were the dimmest thing) */
-.planTiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+.planTiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
 .planTile { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: var(--tap); padding: 0 var(--sp-3);
   border: none; border-radius: var(--r-sm); background: var(--surface); box-shadow: 0 0 0 1px var(--border-soft); color: var(--ink); font: var(--fw-bold) var(--fs-2)/1.2 var(--body);
   text-align: left; cursor: pointer; }
@@ -216,6 +236,12 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .headSkeleton { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1) 0 2px; }
 .skTitle { height: 20px; width: 62%; }
 .skSub { height: 12px; width: 40%; }
+/* a bar as tall as the line it stands for (BuildingFacts · .lines, .quietLine), a list row's in its row */
+.skLines .skeleton { height: calc(var(--fs-2) * 1.4); }
+.skQuiet { height: calc(var(--fs-1) * 1.4); width: 60%; }
+.skLines .skeleton, .skQuiet { border-block: 3px solid transparent; background-clip: padding-box; }
+/* a length, not a share: the row's title box is as wide as what is in it, so a share of it is 0 */
+.skRow { display: block; width: 12em; }
 
 /* ── phone: the panel is the Ebenen sheet (R2, 17.10.2026) ──────────────────────────────────────
    KartePanel wears `.layers-card` on a phone, so the frame IS Ebenen's (15-mobile · flush with the
@@ -235,6 +261,10 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 /* the home indicator's inset is the body's end padding, inside the scroll – the frame pays none
    (15-mobile · .layers-card, scroll sweep 15.11.2026 #2) */
 .sheet .body { flex: 1 1 auto; min-height: 0; padding: 0 max(var(--sp-4), env(safe-area-inset-right)) calc(var(--sp-4) + env(safe-area-inset-bottom)) max(var(--sp-4), env(safe-area-inset-left)); }
+/* with the pinned actions (B2·58) the FOOT is the sheet's bottom edge and takes the inset */
+.sheet .body:has(+ .foot) { padding-bottom: var(--sp-3); }
+.sheet .foot { padding: var(--sp-3) max(var(--sp-4), env(safe-area-inset-right)) calc(var(--sp-4) + env(safe-area-inset-bottom)) max(var(--sp-4), env(safe-area-inset-left));
+  border-radius: 0; }
 
 /* ── name tags on the map ─────────────────────────────────────────────────────────────────── */
 /* a long name folds onto two, at most three, balanced lines at 280px instead of running off the
@@ -290,8 +320,6 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .hydDist { display: block; padding: 2px var(--sp-2); border-radius: var(--r-xs); background: var(--surface); border: 1px solid var(--blue); color: var(--ink);
   font: var(--fw-bold) var(--fs-micro)/1.3 var(--body); white-space: nowrap; box-shadow: var(--e1); pointer-events: none; }
 .pinMk { width: 34px; height: 44px; display: block; filter: drop-shadow(0 2px 2px var(--ink-28)); }
-.ergLbl { padding: 2px var(--sp-2); border-radius: var(--r-xs); background: var(--surface); border: 1px solid var(--amber-45); color: var(--amber-strong);
-  font: var(--fw-bold) var(--fs-micro)/1.3 var(--body); white-space: nowrap; box-shadow: var(--e1); }
 
 /* ── tool cards (Gefahrgut, tablet) ─────────────────────────────────────────────────────────
    Ebenen's card beside the tool rail (05-navrail · .layers-card + .lc-title/.lc-x/.lc-body, the
@@ -302,13 +330,13 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
    .layers-card, scroll sweep 15.11.2026 #2) */
 @media (--phone) { .toolCard :global(.lc-body) { padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom)); } }
 /* the card's «Auf die Karte tippen …»: the hint pill's words and glyph, as a line of the card */
-.toolHint { display: flex; align-items: center; gap: var(--sp-2); font: var(--fw-medium) var(--fs-2)/1.35 var(--body); color: var(--ink); }
+.toolHint { display: flex; align-items: center; gap: var(--sp-2); font: var(--msg-text); color: var(--ink); }
 .toolHint svg { width: 16px; height: 16px; flex: none; color: var(--ink-dim); }
 /* the card's field: above the scroller, never scrolled away by the readout under it */
 .toolField { flex: none; padding: 0 var(--sp-4) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-3); }
 /* the UN number field: the shared .ip-input (its frame and focus ring), in the Gefahrentafel's mono */
 .unField.unField { font: var(--fw-bold) var(--fs-4)/1 var(--mono); }
-.fieldLabel { font: var(--field-label); color: var(--ink-dim); }
+.fieldLabel { composes: field-label from global; } /* THE field label (13-incident · .field-label) */
 
 /* ── the keyboard (review round 3, 17.10.2026 — owner-r3-*-keyboard.png) ──────────────────────────
    Round 2 placed the phone's Gefahrgut card and search list from `--vv-pan` / `--vv-foot`, i.e. from
@@ -345,7 +373,10 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .keySheet .keyBody { overscroll-behavior: none; touch-action: pan-y; }
 /* the search: its full height from the first frame — a result list that grows or shrinks under the
    typing never lifts or drops the field (Ebenen's cap; on the keys, the room above them) */
-.keySheet.fill { height: min(72dvh, calc(100dvh - 84px - env(safe-area-inset-top))); }
+.keySheet.fill { height: min(72dvh, calc(100dvh - 84px - env(safe-area-inset-top)));
+  /* the top bar opens it, so it stands over the Meldeleiste (lib/meldeleisteHost): on the keys it
+     reaches up to where the strip stands, and an alarm lay over the field being typed in */
+  z-index: var(--z-fab); }
 .keySheet.fill[data-kb] { height: min(72dvh, var(--ks-max, 72dvh)); }
 .resultsIn { display: flex; flex-direction: column; gap: var(--sp-1); }
 .keySheet[data-kb] { bottom: var(--ks-bottom, 0px); max-height: min(72dvh, var(--ks-max, 72dvh));
@@ -394,6 +425,9 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .surface :global(.wb-botleft) { display: none; }
 /* …and one ground under it, the plan stage's own (09-whiteboard · .wb-canvas), to the screen's edge */
 .surface.reader { background: var(--canvas-bg); }
+/* («Einpassen + −» stand at the foot on the right, where an Einsatz's plan carries them – owner pick,
+   25.11.2026: the reader has no rail, so the Whiteboard puts them in its own view bar there, as
+   every plan without a rail does since 27.11.2026.) */
 /* ⚠️ The plan lies out EXACTLY as an Einsatz's plan does (owner, review round 4: «use the same
    display like we have for our plans normally -> not this clipping here»): the box of an
    Einsatz's plan with no tool bar under it — on a phone it ends 18px above the ONE bar
@@ -481,6 +515,12 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 /* the bar's chip IS the switcher's offline pill (13-incident · .ip-offline-chip); here a button at
    tap size, with the bar's corner */
 .offChip.offChip { min-height: var(--tap); padding: 0 var(--sp-3); gap: var(--sp-2); border: none; border-radius: var(--r-sm); cursor: pointer; }
+/* …on a wide bar over the weather, in its room, whatever the last reading was (KarteApp) */
+.offSlot { display: grid; align-self: stretch; }
+.offSlot > * { grid-area: 1 / 1; }
+.offSlot > .offChip { justify-content: center; }
+.offRoom { display: flex; }
+.offRoom[inert] { visibility: hidden; }
 @media (hover: hover) { .offChip:hover { background: var(--amber-22); } }
 .offChip:active { background: var(--amber-22); background-image: linear-gradient(var(--press), var(--press)); }
 .offDot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
@@ -538,20 +578,45 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .alarmDot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--green); }
 .alarmDot.alarmWarn { background: var(--amber); }
 .alarmDot.alarmRed { background: var(--red); }
-.alarmOk { width: 16px; height: 16px; color: var(--green); }
+.alarmOk { width: 16px; height: 16px; color: var(--green-strong); }
 /* the closed line's end: the Testalarm, then the ⌄ that opens the rows (sweep 28.10.2026, 17A) */
 .alarmSumEnd { display: flex; align-items: center; gap: var(--sp-1); }
-/* …a word-only Testalarm with a tighter inset, so «Alarm bereit» stands on one line beside it at
-   390px (the bell broke it after «Alarm»); a longer title wraps by words, never clipped */
+/* Keep room for the notification status beside the Testalarm. Longer titles wrap by word. */
 .alarmSum :global(.list-row-end) :global(.ip-btn) { padding-inline: var(--sp-3); }
 /* the nudge card on the Karte home: under the bar, where the running-Einsatz strip stands on a
    phone (.runningStrip); beside the bar's left edge on a tablet. Glass like the bar, below the
    menu (--z-drawer-menu) and the search results */
 .alarmCard { position: absolute; top: calc(84px + env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); width: 420px; max-width: calc(100vw - 32px);
   z-index: var(--z-topbar); display: grid; gap: var(--sp-2); padding: var(--sp-3);
-  background: var(--glass); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid var(--glass-line); border-radius: var(--r-bar); box-shadow: var(--e4); }
+  background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line); border-radius: var(--r-bar); box-shadow: var(--e4); }
 .alarmCardPhone { top: calc(88px + env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); width: auto; max-width: none; }
-.alarmEyebrow { font: var(--fw-bold) var(--fs-micro)/1.2 var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim); }
+/* …and it takes the weather's corner while it stands (the phone's `.phone-wx`, 01.12.2026): the
+   card is the thing to do, the wind can wait — a chip stepped under it would lie on the Meldeleiste
+   the card pushes down too */
+:global(:root:has([data-alarm-nudge]) .phone-wx) { display: none; }
+.alarmEyebrow { composes: eyebrow from global; } /* THE eyebrow, its ink too (it was --ink-dim, for no stated reason) */
 .alarmHead { margin: 0; font: var(--fw-bold) var(--fs-3)/1.25 var(--body); color: var(--ink); }
 .alarmHeadRed { color: var(--red-strong); }
 .alarmActs { display: flex; gap: var(--sp-2); justify-content: flex-end; flex-wrap: wrap; }
+
+/* ── «Alarmabruf aktiv» in the bar (owner pick UX journeys B3·6, 25.11.2026 · AlarmReadyPill) ──
+   A quiet pill after the weather, the bar's corner and tap height: the green tint while the alarm
+   polls answer, the red one when they do not. A phone has room for the lamp alone. */
+.readyPill { display: inline-flex; align-items: center; gap: var(--sp-2); flex: none; min-height: var(--tap);
+  padding: 0 var(--sp-3); border: none; border-radius: var(--r-sm); cursor: pointer; white-space: nowrap;
+  background: var(--green-12); color: var(--green-strong); font: var(--fw-bold) var(--fs-2) var(--body); }
+.readyPill.readyDown { background: var(--red-12); color: var(--red-strong); }
+.readyPill:active { background-image: linear-gradient(var(--press), var(--press)); }
+.readyLamp { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--green); box-shadow: 0 0 0 4px var(--green-16); }
+.readyDown .readyLamp { background: var(--red); box-shadow: none; }
+.readyPill.readyDot { min-width: var(--tap); padding: 0; justify-content: center; }
+/* the details: the top bar's glass, as every popup out of the bar (10-journal · .tb-weather-pop) */
+.readyPop { width: 380px; max-width: calc(100vw - 16px); display: grid; gap: var(--sp-3);
+  max-height: calc(100dvh - 90px - env(safe-area-inset-top)); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line);
+  border-radius: var(--r-bar); box-shadow: var(--e4); padding: var(--bar-pad); }
+.readyPop :global(.list-row-sub) { white-space: normal; display: block; -webkit-line-clamp: unset; }
+/* …and no lines inside it (owner, sign-off 25.11.2026: «drop the border inside the cards»): the
+   cards lose their ring and the hairlines between their rows – the glass is the one frame, the
+   gap between the cards keeps the connection apart from the device's rows */
+.readyPop :global(.list-card), .readyPop :global(.list-card > .list-row + .list-row) { box-shadow: none; }

@@ -21,7 +21,7 @@ span.prio { display: inline-flex; align-items: center; justify-content: center; 
 
 /* Status: two ticks, one over the other, each its word and time, as the form prints them */
 .status { flex-direction: column; justify-content: center; padding: var(--sp-1) 0; }
-.status > * + * { border-top: 1px dashed var(--ink-12); }
+.status > :where(:not(:first-child)) { border-top: 1px dashed var(--ink-12); } /* = `* + *` – styles/selectorCost.test.ts */
 .tickWord { flex: 1 0 auto; }
 /* a time from another day is «17.11. 01:50» (LISTS.10): it may break after the day, right-aligned,
    rather than run out of the Status column */
@@ -43,4 +43,6 @@ span.prio { display: inline-flex; align-items: center; justify-content: center; 
   border-bottom: 1px solid var(--ink-28); font-size: var(--fs-1); color: var(--ink-dim);
 }
 .saved :global(.i) { width: 16px; height: 16px; flex: none; }
-.empty { margin: 0; padding: var(--sp-3); font-size: var(--fs-2); color: var(--ink-dim); }
+/* no Pendenz yet: the one «nothing here» voice, 14/500 in --ink-faint (13-incident · .no-hits,
+   EmptyState's line), in the table's own inset */
+.empty { margin: 0; padding: var(--sp-3); font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-faint); }

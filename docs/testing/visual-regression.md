@@ -1,10 +1,11 @@
 # Screenshot regression tests – did this change the look by accident?
 
 **Status:** CI job «Visual», since 2026-10-09 – a required check since 2026-10-10, advisory since
-2026-11-15 (owner decisions): a difference warns and uploads the pictures, it no longer fails the check
+2026-11-15 (owner decisions): a difference warns and uploads the pictures, it no longer fails the check.
+An error the app reports while a state is open (`e2e/guard.ts`) does fail it, since 2026-12-22
 **Audience:** anyone whose PR gets the «Visual differs» warning, and whoever accepts a new baseline
 
-Every PR shoots sixteen frozen states of the app and compares them pixel by pixel with the baselines
+Every PR shoots thirty-four frozen states of the app and compares them pixel by pixel with the baselines
 committed in `e2e/visual/baseline/`. Unit tests and the e2e specs assert what someone thought to
 name; a screenshot catches the rest: a merged visual pass that a later merge silently undid (#231
 was lost from staging that way, 26.09.2026), a token that changed under a surface, a bar that
@@ -34,7 +35,17 @@ five hours in.
 | `symbol-editor-tablet` | 1180×820 | a selected symbol on the Karte with its editor open |
 | `karte-home-tablet` | 1180×820 | «Karte & Objekte», the home outside an Einsatz: bar, rails, three station objects |
 | `karte-home-phone` | 390×844 | the same home on a phone |
+| `alarm-replay-phone` | 390×844 | a replay of the running Einsatz ten minutes past SHOT: the live Atemschutz alarm row «Jetzt · …» over the replay (the scrubber, timed by the server, is blanked) |
+| `alarm-karte-phone-landscape` | 844×390 | the Karte on a phone held sideways with an overdue Trupp: the compact alarm row, «Zum Trupp» on the title's line |
+| `geraete-suche-phone` | 390×844 | the search on Material for a tool: the hits «Auf den Fahrzeugen» with their small photo, from a canned list and an invented vehicle |
+| `geraet-ort-phone` | 390×844 | where a tool lies: the whole vehicle side with the compartment framed and the arrow at the tool |
+| `geraet-ort-tablet` | 1180×820 | the same sheet on a tablet, the photo as wide as the sheet |
 | `kiosk-tablet` | 1180×820 | the kiosk login (signed out) |
+| `login-phone` | 390×844 | the login roster on a phone, from a fixed roster: a long name that wraps, a role account without its repeated tag |
+| `login-pin-wrong-phone` | 390×844 | the PIN pad after one wrong PIN: the error and «PIN vergessen? Die Verwaltung setzt sie neu.» under the keys |
+| `capture-anwesenheit-phone` | 390×844 | the Erfassungs-Poster (`/e/<token>`) right after the scan: the Anwesenheit with every row state – nobody yet, im Magazin, vor Ort, gegangen, a long double name, a Gast |
+| `capture-anwesenheit-tablet` | 1180×820 | the same form on a tablet: the side column with the open count and «Rapport-PDF» / «Drucken» |
+| `capture-abschluss-phone` | 390×844 | the poster's Abschluss: three «noch offen» (Kurzbericht, Einsatzende, Rückmeldung ELZ), PDF and Drucken |
 
 ## Keeping it deterministic
 
@@ -62,6 +73,12 @@ pinned (`e2e/visual/harness.ts`):
   (`/api/incidents/{id}/building`, whose registers the SERVER asks) are
   canned (`perf/harness · isolateFromOutside`, shared with the performance journeys). Nothing on
   screen comes from the internet.
+- **The Erfassungs-Poster.** The three `capture-*` states never reach the stack: a fictional token,
+  and every `/api/capture` read (the Einsatz, the roster, the workspace, the printer's status) is
+  answered from `screens.visual.ts · cannedCapture`. A write – a save, a Verlaufszeile, a photo, a
+  print or its prewarm – and any read the file does not know are refused and fail the state, so no
+  shot can save or print. The Abschluss state opens the tab from the roster and waits for the
+  Abschluss fields to appear.
 - **The device.** Fixed viewport, device pixel ratio 1, `de-CH` / `Europe/Zurich`, reduced motion,
   no service worker. `toHaveScreenshot` disables CSS animations and hides the caret.
 - **Fonts first.** Both faces are requested as soon as the stylesheet is in, and the shot waits
@@ -69,6 +86,21 @@ pinned (`e2e/visual/harness.ts`):
   canvas does not wait for a web font. One early local run drew the Karte's labels 1–2 px off
   against its baseline; a label measured before Spline Sans Mono arrived is the likeliest cause
   (see «Found on the way»), and nothing like it has shown since the fonts are requested first.
+- **No toast.** A toast lives a few seconds of real time, so a shot with one in it is a race; the
+  shot waits until none stands (`harness · settled`). The first tap of a state arms the alarm tone,
+  and «Alarmton an» stood beside the symbol editor (27.11.2026). The two Karte home states seed a
+  device name too: without one, «Name dieses Geräts» opens over the home.
+- **Layers drawn again.** Chromium keeps the first drawing of a `will-change: transform` layer
+  while the page does not change, and that first drawing differs from run to run although the DOM is
+  the same: the Plan board came out in one of two pictures, the caption «erledigt Sanität
+  eingetroffen» 1 px apart (9 of 264 local runs, 27.11.2026). So once the page stands, the hint is
+  taken off every element for the shot (`harness · dropWillChange`), and Chromium draws each layer
+  for where it stands. Until 13.12.2026 the hint came back after two frames: a race for the Karte's
+  markers, which MapLibre's `rotateX(0deg)` keeps as layers without it – their time chips came out
+  sharp in one CI run and resampled half a pixel off in the next (`symbol-editor-tablet`, 157 px).
+- **The build stamp.** The menu's version line prints the build's commit and day
+  (`<meta name="kp-build">`, `lib/buildInfo`), so every state is shown the build `dev@SHOT`:
+  «v… · dev · 20.09.2026», whatever day the image was built.
 - **A drawn Karte.** The map canvas must give two identical pictures 400 ms apart before the shot;
   `toHaveScreenshot` itself then waits for two identical pictures of the page.
 

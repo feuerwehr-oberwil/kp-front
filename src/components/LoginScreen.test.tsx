@@ -9,8 +9,9 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 // be typed out.
 
 const login = vi.fn()
+const session = vi.hoisted(() => ({ signOutOpen: false }))
 vi.mock('../lib/auth', () => ({
-  useAuth: () => ({ login }),
+  useAuth: () => ({ login, signOutOpen: session.signOutOpen }),
 }))
 vi.mock('../lib/api', () => ({
   apiGet: vi.fn(async () => [{ id: 'u1', display_name: 'Keller Anna', color: null, role: 'editor' }]),
@@ -18,7 +19,7 @@ vi.mock('../lib/api', () => ({
     constructor(public status: number, public detail: string, public retryAfter?: number, public hint?: string) { super(detail) }
   },
 }))
-const cfg = vi.hoisted(() => ({ microsoft: false }))
+const cfg = vi.hoisted(() => ({ microsoft: false, demo: false }))
 // what the device holds of unsent work (lib/unsentAccounts) — the store itself is pinned there
 const device = vi.hoisted(() => ({
   unsent: [] as { id: string; at: number }[],
@@ -33,12 +34,14 @@ vi.mock(import('../lib/unsentAccounts'), async (importOriginal) => ({
 vi.mock(import('../lib/deploymentConfig'), async (importOriginal) => ({
   ...(await importOriginal()),
   demoNote: () => null,
+  isDemoMode: () => cfg.demo,
   deploymentName: () => 'Test',
   getDeploymentConfig: () => ({ integrations: { microsoftLoginConfigured: cfg.microsoft } }),
 }))
 
 const { LoginScreen } = await import('./LoginScreen')
 const { apiGet, ApiError } = await import('../lib/api')
+const { FIRST_READS_MAX_MS } = await import('../lib/firstReads')
 
 const typePin = (digits: string) => {
   for (const d of digits) fireEvent.click(screen.getByRole('button', { name: d }))
@@ -69,6 +72,7 @@ function installLocalStorage() {
 
 beforeEach(() => {
   cfg.microsoft = false
+  cfg.demo = false
   device.unsent = []
   device.cachedRoster = []
   installLocalStorage()
@@ -131,10 +135,59 @@ describe('LoginScreen — auto-login at the remembered PIN length', () => {
     expect(JSON.parse(localStorage.getItem('kp.pinlen')!)).toEqual({ u1: 8 }) // re-learned
   })
 
+  // hunt 11.12.2026, kp-front-3: a PIN typed once, months ago — the pad says who resets one
+  it('after a wrong PIN says who resets one, and keeps saying it while the next try is typed', async () => {
+    login.mockRejectedValueOnce(await pinWrong())
+    await openPad()
+    expect(screen.queryByText('PIN vergessen? Die Verwaltung setzt sie neu.')).toBeNull()
+    typePin('123457')
+    fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }))
+    await act(async () => {})
+    expect(screen.getByText('PIN vergessen? Die Verwaltung setzt sie neu.')).toBeTruthy()
+    typePin('1')
+    expect(screen.getByText('PIN vergessen? Die Verwaltung setzt sie neu.')).toBeTruthy()
+  })
+
   it('ends the pad with ⌫ on the left and ✓ on the right of the 0', async () => {
     await openPad()
     const lastRow = [...document.querySelectorAll('.pin-grid > *')].slice(-3)
     expect(lastRow.map((k) => k.getAttribute('aria-label') ?? k.textContent)).toEqual(['Letzte Ziffer entfernen', '0', 'Anmelden'])
+  })
+})
+
+// Layout shifts 22.12.2026: the card grew under the finger when the roster landed
+describe('LoginScreen — while the roster is on its way', () => {
+  const pending = () => vi.mocked(apiGet).mockReturnValueOnce(new Promise(() => {}))
+  const microsoft = () => screen.queryByRole('link', { name: 'Mit Microsoft anmelden' })
+
+  it('holds the room of the roster this device showed last, out of reach', async () => {
+    cfg.microsoft = true
+    pending()
+    device.cachedRoster = [
+      { id: 'u1', display_name: 'Keller Anna', color: null, role: 'editor' },
+      { id: 'u2', display_name: 'Meier Beat', color: null, role: 'editor' },
+    ]
+    render(<LoginScreen />)
+    await act(async () => {})
+    expect(screen.getByRole('status').textContent).toContain('geladen')
+    const ghost = screen.getByText('Meier Beat').closest('[inert]')
+    expect(ghost?.getAttribute('aria-hidden')).toBe('true')
+    expect(screen.queryByRole('button', { name: /Meier Beat/ })).toBeNull()
+    expect(microsoft()).not.toBeNull() // under a held height it stands where it will stay
+  })
+
+  it('without one, nothing is offered under the loading line – until the roster is late: Microsoft is a way in of its own', async () => {
+    cfg.microsoft = true
+    pending()
+    vi.useFakeTimers()
+    try {
+      render(<LoginScreen />)
+      await act(async () => {})
+      expect(document.querySelector('.login-expected')).toBeNull()
+      expect(microsoft()).toBeNull()
+      act(() => { vi.advanceTimersByTime(FIRST_READS_MAX_MS) })
+      expect(microsoft()).not.toBeNull()
+    } finally { vi.useRealTimers() }
   })
 })
 
@@ -173,6 +226,27 @@ describe('LoginScreen — «Mit Microsoft anmelden»', () => {
     await act(async () => {})
     expect(screen.getByRole('alert').textContent).toContain('nicht freigeschaltet')
     expect(window.location.search).toBe('')
+  })
+})
+
+describe('LoginScreen — the demo\'s «Deutsch | Français»', () => {
+  const picker = () => screen.queryByRole('group', { name: 'Sprache der Demo' })
+
+  it('is not drawn on a station: its language is the deployment\'s', async () => {
+    render(<LoginScreen />)
+    await act(async () => {})
+    expect(picker()).toBeNull()
+  })
+
+  it('on the demo, «Français» is remembered on this device and reloads into it', async () => {
+    cfg.demo = true
+    const reload = vi.fn()
+    vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, reload })
+    render(<LoginScreen />)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Français' }))
+    expect(localStorage.getItem('kp-demo-locale')).toBe('fr')
+    expect(reload).toHaveBeenCalledOnce()
   })
 })
 
@@ -234,6 +308,18 @@ describe('LoginScreen — «Nicht synchronisierte Änderungen von …»', () => 
 
 // A roster that does not load is THE form warning (style sweep T3, 15.11.2026): one alert with the
 // failure, the advice and the status in its sentence, and «Erneut versuchen» as its one action.
+describe('LoginScreen — after an «Abmelden» without network', () => {
+  afterEach(() => { session.signOutOpen = false })
+
+  it('asks for another one with network, above the accounts and not over the PIN pad', async () => {
+    session.signOutOpen = true
+    await openPad()
+    expect(screen.queryByText('Bitte mit Netz nochmals abmelden.')).toBeNull()
+    fireEvent.click(document.querySelector('.pin-backuser')!)
+    expect(screen.getByText('Bitte mit Netz nochmals abmelden.')).toBeTruthy()
+  })
+})
+
 describe('LoginScreen — a roster that failed to load', () => {
   it('says so in one warning whose action loads the roster again', async () => {
     vi.mocked(apiGet).mockRejectedValueOnce(new ApiError(503, 'Server nicht erreichbar'))
@@ -247,5 +333,38 @@ describe('LoginScreen — a roster that failed to load', () => {
     await act(async () => {})
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByText('Keller Anna')).toBeTruthy()
+  })
+})
+
+// main.tsx starts the field app's chunk on it: earlier, the request for the accounts waited behind it.
+describe('LoginScreen — onRosterAnswered', () => {
+  it.each([
+    ['the accounts are in', () => []],
+    ['they could not be loaded', () => { throw new ApiError(503, 'weg') }],
+  ])('says so once %s, not before', async (_, answer) => {
+    let arrive = () => {}
+    vi.mocked(apiGet).mockReturnValueOnce(new Promise<void>((resolve) => { arrive = resolve }).then(answer))
+    const onRosterAnswered = vi.fn()
+    render(<LoginScreen onRosterAnswered={onRosterAnswered} />)
+    await act(async () => {})
+    expect(onRosterAnswered).not.toHaveBeenCalled()
+    await act(async () => arrive())
+    expect(onRosterAnswered).toHaveBeenCalledOnce()
+  })
+})
+
+// A role account named after its role would read its name twice (sweep 03.12.2026): its tile drops
+// the role tag; every other tile keeps it.
+describe('LoginScreen — roster role tag', () => {
+  it('is left out where it says the account name again, in any case or with a soft hyphen', async () => {
+    vi.mocked(apiGet).mockResolvedValueOnce([
+      { id: 'u1', display_name: 'einsatzleiter ', color: null, role: 'el' },
+      { id: 'u2', display_name: 'Einsatz\u00ADleiter', color: null, role: 'el' },
+      { id: 'u3', display_name: 'Keller Anna', color: null, role: 'el' },
+    ])
+    render(<LoginScreen />)
+    await act(async () => {})
+    const tags = [...document.querySelectorAll('.roster-tile')].map((t) => t.querySelector('.roster-role')?.textContent ?? null)
+    expect(tags).toEqual([null, null, 'Einsatzleiter'])
   })
 })

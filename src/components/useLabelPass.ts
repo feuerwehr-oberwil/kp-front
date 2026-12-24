@@ -3,9 +3,8 @@ import type { Map as MlMap } from 'maplibre-gl'
 import type { CaptionMode, Drawing, Entity, LayerId, LngLat, Trupp } from '../types'
 import { dockSlots } from '../lib/docking'
 import { boxesOverlap, cachedLabelSize, LABEL_RANK, placeLabels, type LabelBox, type LabelCandidate, type LabelStyle } from '../lib/labelPass'
-import { CRUMB_LABEL_DX, CRUMB_LABEL_STYLE, effectiveLayer, END_TAG_LABEL_STYLE, READOUT_LABEL_STYLE, READOUT_WORDS_STYLE, shapePx, symPx, SYM_CAPTION_GAP, SYM_CAPTION_STYLE, SYM_PILL_STYLE, teamDockAnchor, teamNameAtZoom, TEAM_DOT_PX, TEAM_LABEL_STYLE, TEAM_NAME_MIN_ZOOM, TEAM_PLATE_TUCK } from '../lib/mapView'
-import { noteWPx } from '../lib/notes'
-import { SHAPE_MAX_PX, shapeAspect } from '../lib/shapes'
+import { CRUMB_LABEL_DX, CRUMB_LABEL_STYLE, effectiveLayer, END_TAG_LABEL_STYLE, groundShapePx, noteBoxPx, READOUT_LABEL_STYLE, READOUT_WORDS_STYLE, shapeSizeM, SHAPE_DOT_BELOW_PX, symPx, SYM_CAPTION_GAP, SYM_CAPTION_STYLE, SYM_PILL_STYLE, teamDockAnchor, teamNameAtZoom, TEAM_DOT_PX, TEAM_LABEL_STYLE, TEAM_NAME_MIN_ZOOM, TEAM_PLATE_TUCK } from '../lib/mapView'
+import { shapeAspect } from '../lib/shapes'
 import { endTagLabel } from '../lib/endTagSpots'
 import { isNamedPerson, readingPillText, symbolCaptionBoxText, symbolReading } from '../lib/symbols'
 import { softHyphenateText } from '../lib/symbolWrap'
@@ -98,8 +97,17 @@ export interface LabelPassScene {
  * `cl:<circle>`, `crumb:<entity>:<index>` (a trail breadcrumb's time – its dot stays). Pure over `px` (screen px of a ground point at the current camera).
  */
 export function mapLabelDecisions(px: (c: LngLat) => { x: number; y: number }, scene: LabelPassScene): ReadonlySet<string> {
+  return wallOff(arbitrate(px, scene), scene.chrome ?? [])
+}
+
+/** The pass before the chrome: what arbitration hides, and the candidates the chrome may take off. */
+interface Arbitrated { suppressed: ReadonlySet<string>; cands: readonly LabelCandidate[] }
+
+/** `mapLabelDecisions` without the chrome walls – the O(n²) part, which `useLabelPass` keeps
+ *  while the scene and the camera stand still. */
+function arbitrate(px: (c: LngLat) => { x: number; y: number }, scene: LabelPassScene): Arbitrated {
   const { initialCenter, entities, isVisible, zoom, symMul, captionMode, selectedId, selectedEntityIds, teamLines, trupps, truppSeverities,
-    drawingsVisible, lineDecor, drawLabels, circleLabels, selectedDrawingId, storedDrawings, hiddenTrails, chrome = [] } = scene
+    drawingsVisible, lineDecor, drawLabels, circleLabels, selectedDrawingId, storedDrawings, hiddenTrails } = scene
   // ties inside a rank go to whatever is nearer the incident — never to placement order
   const hub = px(initialCenter)
   const near = (p: { x: number; y: number }) => Math.hypot(p.x - hub.x, p.y - hub.y)
@@ -118,14 +126,15 @@ export function mapLabelDecisions(px: (c: LngLat) => { x: number; y: number }, s
     const dock = teamDockAnchor(e, entities, dockedSlots, zoom, symMul)
     const own = px(dock?.host.coord ?? e.coord)
     const p = dock ? { x: own.x + dock.dx, y: own.y + dock.dy } : own
-    const g = e.kind === 'shape' ? shapePx(e.sizeM, e.coord[1], zoom, SHAPE_MAX_PX[e.shape ?? 'square'])
+    const note = e.kind === 'note' ? noteBoxPx(e) : null
+    const g = note ? note.w : e.kind === 'shape' ? Math.max(groundShapePx(shapeSizeM(e), e.coord[1], zoom), SHAPE_DOT_BELOW_PX)
       : e.kind === 'photo' ? 56
-      : e.kind === 'note' ? noteWPx(e.noteW)
       : e.kind === 'team' ? TEAM_DOT_PX
       : symPx(e.kind, e.coord[1], zoom, symMul)
-    // a stretched Rechteck/Rauch is g wide but g × aspect tall — seed the real box, or a
-    // label happily lands on the lower half of a tall shape it believes is square
-    const gh = e.kind === 'shape' ? g * shapeAspect(e.shape ?? 'square', e.aspect) : g
+    // a stretched Rechteck/Rauch is g wide but g × aspect tall, and a note is its text's lines
+    // tall — seed the real box, or a label lands on the lower half of a tall shape it believes
+    // is square, or yields to empty map above and below a one-line note
+    const gh = note ? note.h : e.kind === 'shape' ? g * shapeAspect(e.shape ?? 'square', e.aspect) : g
     const isSel = e.id === selectedId || selectedEntityIds.includes(e.id)
     if (e.kind === 'team') {
       // a resting Trupp marker is ONE piece, the dot its head, anchored by its LEFT edge
@@ -236,6 +245,11 @@ export function mapLabelDecisions(px: (c: LngLat) => { x: number; y: number }, s
   // captions – MapView reports the hidden captions to the plan twins, and a symbol under the map's
   // top bar must not lose its caption on the Plan – nor to the selection or a pinned label.
   const suppressed = zoomedOut.length ? new Set([...placeLabels(cands, occupied), ...zoomedOut]) : placeLabels(cands, occupied)
+  return { suppressed, cands }
+}
+
+/** The chrome walls over an arbitrated pass (see «The chrome is a wall too» above). */
+function wallOff({ suppressed, cands }: Arbitrated, chrome: readonly LabelBox[]): ReadonlySet<string> {
   if (!chrome.length) return suppressed
   const walls = chrome.map((b) => ({ x: b.x - CHROME_PAD, y: b.y - CHROME_PAD, w: b.w + 2 * CHROME_PAD, h: b.h + 2 * CHROME_PAD }))
   const out = new Set(suppressed)
@@ -261,18 +275,55 @@ function chromeBoxes(container: HTMLElement): LabelBox[] {
   })
 }
 
+/** The chrome's boxes as one string, in page px – what workspace/MapStage watches between the
+ *  Karte's renders, so the walls above follow a chrome that moved without the map rendering. */
+export function chromeKey(): string {
+  return [...document.querySelectorAll<HTMLElement>(CHROME_SELECTOR)]
+    .map((el) => { const r = el.getBoundingClientRect(); return `${r.left},${r.top},${r.width},${r.height}` })
+    .join('|')
+}
+
+/** Same plain data: arrays, plain objects, Maps and Sets by content, anything else (a function, a
+ *  class instance) by identity. MapView rebuilds its derived scene members (`lineDecor`,
+ *  `drawLabels`, `teamLines` …) on every render, so identity alone would never match. */
+function sameData(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => sameData(x, b[i]))
+  if (a instanceof Map) return b instanceof Map && a.size === b.size && [...a].every(([k, v]) => b.has(k) && sameData(v, b.get(k)))
+  if (a instanceof Set) return b instanceof Set && a.size === b.size && [...a].every((v) => b.has(v))
+  if (Object.getPrototypeOf(a) !== Object.prototype || Object.getPrototypeOf(b) !== Object.prototype) return false
+  const ka = Object.keys(a)
+  const ra = a as Record<string, unknown>, rb = b as Record<string, unknown>
+  return ka.length === Object.keys(b).length && ka.every((k) => k in rb && sameData(ra[k], rb[k]))
+}
+
+/** The last arbitration per map instance, with what it was taken for (see `useLabelPass`). */
+const lastPass = new WeakMap<MlMap, { scene: LabelPassScene; frame: number; pass: Arbitrated }>()
+
+/** `arbitrate`, unless this map's last pass was taken for the same scene and frame. */
+function arbitrateOnce(m: MlMap, scene: LabelPassScene, frame: number): Arbitrated {
+  const last = lastPass.get(m)
+  if (last && last.frame === frame && sameData(last.scene, scene)) return last.pass
+  const pass = arbitrate((c) => m.project(c as [number, number]), scene)
+  lastPass.set(m, { scene, frame, pass })
+  return pass
+}
+
 /**
- * MapView's label pass: runs `mapLabelDecisions` on every render against the live map, and
- * reports which symbol captions it hid (`onCaptionSuppressionChange` — the plan twins hide the
- * same ones). `bumpLabelFrame` is the re-run trigger for a pure PAN, which changes no other
- * state here but moves every label on screen: MapView bumps it on moveend — pan, zoom and rotate
- * all end there. Deliberately NOT per frame: labels appearing and disappearing under a moving
- * finger read as flicker, so the decision is taken once the map comes to rest.
+ * MapView's label pass: arbitrates the labels against the live map, walls them off from the
+ * chrome, and reports which symbol captions it hid (`onCaptionSuppressionChange` — the plan twins
+ * hide the same ones). Deliberately NOT per frame: labels appearing and disappearing under a
+ * moving finger read as flicker, and the arbitration compares every label with every other. So it
+ * is kept until the scene changes by content (a new object, a selection, a caption edit, a drag's
+ * release) or `bumpLabelFrame` – MapView calls it on moveend: pan, zoom and rotate all end there.
+ * The chrome walls are applied on every render, read fresh: the chrome moves without telling the
+ * map (a rail opening, the Meldeleiste pushing the phone's read-outs, the FAB lifted over a dock).
  */
 export function useLabelPass(mapInst: RefObject<MlMap | null>, scene: LabelPassScene, onCaptionSuppressionChange?: (ids: ReadonlySet<string>) => void) {
-  const [, bump] = useState(0)
+  const [frame, bump] = useState(0)
   const m = mapInst.current
-  const suppressedLabels = m ? mapLabelDecisions((c) => m.project(c as [number, number]), { ...scene, chrome: chromeBoxes(m.getContainer()) }) : NO_LABELS
+  const suppressedLabels = m ? wallOff(arbitrateOnce(m, scene, frame), chromeBoxes(m.getContainer())) : NO_LABELS
   const suppressedCaptionKey = [...suppressedLabels]
     .filter((key) => key.startsWith('cap:'))
     .map((key) => key.slice(4))

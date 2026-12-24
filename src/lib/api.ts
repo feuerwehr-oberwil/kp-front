@@ -7,6 +7,7 @@ import { appConfig } from '../config/appConfig'
 import { isFreshSampleSource, noteServerTime } from './serverClock'
 import { noteAnswered, noteUnreached } from './connectivity'
 import { linkPageOwnsSession, linkSessionHeaders } from './linkMode'
+import { withAuthLock } from './authLock'
 
 // Base URL: empty in dev (Vite proxies /api to the backend), or a fully-qualified
 // origin in a deployment that talks to the backend cross-origin.
@@ -84,6 +85,7 @@ function networkError(e: unknown): ApiError {
   const timeout = isTimeout(e)
   const err = new ApiError(0, timeout ? c.serverTimeout : c.serverUnreachable)
   err.hint = timeout ? c.serverTimeoutHint : c.serverUnreachableHint
+  err.transportHint = true
   err.timedOut = timeout
   return err
 }
@@ -122,6 +124,11 @@ export class ApiError extends Error {
   /** One line on what to do about it, when we can say something useful. The `detail` alone is a
    *  diagnosis; the hint is the instruction, and at 3am the instruction is the point. */
   hint?: string
+  /** `hint` is OUR line on the link, not on the request: no network, our timeout, or a proxy's
+   *  502–504 the server sent no words for (see isUnverifiable). Its wording is the field app's
+   *  («Gespeicherte Einsätze bleiben offline verfügbar»), so the Verwaltung leaves such a hint
+   *  out and keeps every other one (admin/apiErrors · describeApiError). */
+  transportHint?: boolean
   /** seconds to wait, parsed from the Retry-After header when the server sends one (429) */
   retryAfter?: number
   /** Which FIELDS the server refused, when it answered with FastAPI's 422 validation array.
@@ -133,7 +140,7 @@ export class ApiError extends Error {
    *  `kind` and `input` are FastAPI's `type` and `input` verbatim: the machine-readable half of
    *  the same answer. `kind` says what was EXPECTED («string_type») and `input` what was
    *  actually there («TLF 31») — the two things a config import has to say out loud, because
-   *  the file is hand-edited and the shape is the whole question (admin/ConfigContext ·
+   *  the file is hand-edited and the shape is the whole question (admin/apiErrors ·
    *  describeRejectedFields). */
   fields?: { path: string; msg: string; kind?: string; input?: unknown }[]
   /** WHICH refusal this is, when the backend named one — a `{code, message}` detail rather than
@@ -155,6 +162,10 @@ export class ApiError extends Error {
    *  wissen es noch nicht». The SharePoint sync button is the case that named this: a run
    *  carrying one 11 MB Modul 6 takes ~60 s, and the operator was told it had failed. */
   timedOut?: boolean
+  /** `detail` is the server's own sentence (a string `detail` or `detail.message` in the body),
+   *  not our wording for the bare status. A caller with a better sentence of its own for a bare
+   *  status keys on this, never on the text (admin/PlanAlignmentReview · refusalText). */
+  serverMessage?: boolean
   constructor(status: number, detail: string, retryAfter?: number) {
     super(detail)
     this.name = 'ApiError'
@@ -183,6 +194,11 @@ export function isUnverifiable(e: unknown): boolean {
 export function isDenial(e: unknown): boolean {
   return e instanceof ApiError && (e.status === 401 || e.status === 403)
 }
+
+/** 4xx = the server refused this request for good. 408 and 429 pass in a moment, like a 5xx. Only a
+ *  refusal may say «Link ungültig»: no new link cures a fault or a lost connection. */
+export const isRefusedStatus = (status: number): boolean =>
+  status >= 400 && status < 500 && status !== 408 && status !== 429
 
 /**
  * Fired on `window` when a 401 could not be repaired by the refresh: the session is gone for
@@ -289,8 +305,7 @@ async function rawFetch(path: string, init?: RequestInit, timeoutMs = DEFAULT_TI
   // `online` event does not reliably say. Fresh only, for the same reason: a cached answer is
   // not today's. A 304 is the live-follow poll's «nothing new» — an answer all the same.
   if (res.status === 502 || res.status === 503 || res.status === 504) noteUnreached()
-  // («Üben»: an answer of the on-device practice server — `X-Practice` — is not the server's)
-  else if (fresh && (res.ok || res.status === 304) && !res.headers.has('X-Practice')) noteAnswered()
+  else if (fresh && (res.ok || res.status === 304)) noteAnswered()
   return res
 }
 
@@ -307,7 +322,8 @@ type RefreshOutcome = 'ok' | 'refused' | 'unreachable'
 let refreshInFlight: Promise<RefreshOutcome> | null = null
 function tryRefresh(): Promise<RefreshOutcome> {
   if (!refreshInFlight) {
-    refreshInFlight = rawFetch('/api/auth/refresh', { method: 'POST' })
+    // under the cookie lock: the service worker refreshes on a delivered push (lib/authLock)
+    refreshInFlight = withAuthLock(() => rawFetch('/api/auth/refresh', { method: 'POST' }))
       .then((r): RefreshOutcome => r.ok ? 'ok' : r.status === 401 || r.status === 403 ? 'refused' : 'unreachable')
       .catch((): RefreshOutcome => 'unreachable')
       .finally(() => { refreshInFlight = null })
@@ -398,10 +414,12 @@ async function throwApiError(res: Response): Promise<never> {
     let fields: { path: string; msg: string; kind?: string; input?: unknown }[] | undefined
     let code: string | undefined
     let data: Record<string, unknown> | undefined
+    let serverMessage = false
     try {
       const body = await res.json()
       if (body && typeof body.detail === 'string') {
         detail = body.detail
+        serverMessage = detail !== ''
         hint = undefined
         // `{code, detail, …}` — a named refusal with its sentence beside the name (object visits)
         if (typeof body.code === 'string') { code = body.code; data = body as Record<string, unknown> }
@@ -411,6 +429,7 @@ async function throwApiError(res: Response): Promise<never> {
       // German sentence a string detail would have carried, so nothing is lost by ignoring code.
       else if (body?.detail && typeof body.detail === 'object' && typeof body.detail.message === 'string') {
         detail = body.detail.message
+        serverMessage = detail !== ''
         // `code` or `error` — the same field under the two names the backend has used for it
         // (`api/config` · would_empty_sections says `error`). One reader, both spellings.
         code = typeof body.detail.code === 'string' ? body.detail.code
@@ -449,9 +468,11 @@ async function throwApiError(res: Response): Promise<never> {
     const retryAfter = ra != null && ra !== '' ? Number(ra) : undefined
     const err = new ApiError(res.status, detail, Number.isFinite(retryAfter) ? retryAfter : undefined)
     err.hint = hint
+    if (hint != null && isUnverifiable(err)) err.transportHint = true
     err.fields = fields
     err.code = code
     err.data = data
+    err.serverMessage = serverMessage
     throw err
 }
 

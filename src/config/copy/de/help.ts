@@ -1,6 +1,7 @@
-// German copy · the «Funktionen & Hilfe» overlay.
-// One slice of the canonical `de` catalogue, assembled in ../de.ts — read the rules at the
-// top of that file before adding or renaming a key here.
+// German copy · the text of the «Funktionen & Hilfe» overlay.
+// ⚠️ Not in `Copy`: a part of its own (../help.ts), loaded with the overlay, so its ~20 KB (gzipped)
+// are not in front of the first paint. What a menu or /admin shows without opening it (`help.menu`,
+// `help.videos`, `help.introFallback`) is in ./shell.ts. The rules of ../de.ts apply here too.
 
 // Help overlay content model (authored as data so it bundles offline, no markdown dep).
 // Inline markup in `lead`/`sub`/list items: **bold** for emphasis, [[Key]] for keyboard chips.
@@ -18,8 +19,7 @@ export type HelpBlock =
 export interface HelpSection { id: string; title: string; icon: string; blocks: HelpBlock[]; only?: HelpOnly }
 
 export const helpCopy = {
-  help: {
-    menu: 'Funktionen & Hilfe',
+  helpText: {
     title: 'Was kann KP Front?',
     contents: 'Inhalt',
     close: 'Schliessen',
@@ -28,8 +28,6 @@ export const helpCopy = {
     // table of contents, so filtering the sections is the whole search there).
     search: 'Hilfe durchsuchen …',
     searchHint: 'Anderes Stichwort versuchen – gesucht wird in Überschriften und Text.',
-    // Fallback intro when the station has not configured a helpIntro of its own.
-    introFallback: 'KP Front ist die digitale Lage- und Einsatzführung deiner Feuerwehr: taktische Karte, Objektpläne, Atemschutzüberwachung und ein gemeinsames Verlaufsprotokoll – alles live auf mehreren Geräten gleichzeitig.',
     // Content of the help sections. Inline markup: **bold** for emphasis, [[Taste]] for
     // keyboard chips. blocks: lead/sub/list/note are rendered in HelpOverlay.
     sections: [
@@ -39,14 +37,25 @@ export const helpCopy = {
           { kind: 'intro' },
           { kind: 'sub', text: 'Die Arbeitsbereiche (linke Leiste)', only: 'wide' },
           { kind: 'sub', text: 'Die Arbeitsbereiche (Leiste unten)', only: 'phone' },
-          { kind: 'list', items: [
+          { kind: 'list', only: 'wide', items: [
             '**Karte** – die taktische Karte mit Symbolen, Linien, Flächen und den Werkleitungs-Ebenen.',
-            '**Pläne** – Module und Gebäudeansichten dieser Wehr als taktische Arbeitsflächen, geschossweise.',
+            '**Module** – die Pläne des Objekts dieses Einsatzes, jedes Modul ein eigenes Feld mit seinem Namen (z. B. «Modul 1», «Modul 2/3»).',
+            '**Tafel** – die leere Fläche für Skizzen und die Formularseiten der Wehr, auch ohne Objektplan.',
+            '**Gebäude** – zuerst die Wahl des Gebäudes auf der Karte, danach sein Geschoss-Stapel.',
             '**Checkliste** – abarbeitbare Einsatz-Checklisten.',
             '**Trupps** – Überwachung der eingesetzten Trupps mit Zeit und Druck, mit und ohne Atemschutz.',
             '**Anwesenheit** – wer im Einsatz ist, mit Zeiten und Bemerkung; auch Gäste von ausserhalb der Personalliste.',
             '**Material** – was eingesetzt wurde, aus dem Katalog oder frei erfasst.',
-            '**Rapport** – der Einsatzrapport: ein vorausgefülltes Formular, das über den ganzen Einsatz hinweg ergänzt und am Schluss gedruckt wird.',
+            '**Rapport** – der Einsatzrapport: ein vorausgefülltes Formular, das über den ganzen Einsatz hinweg ergänzt wird – als PDF erstellt oder gedruckt.',
+          ] },
+          { kind: 'list', only: 'phone', items: [
+            '**Karte** – die taktische Karte mit Symbolen, Linien, Flächen und den Werkleitungs-Ebenen.',
+            '**Pläne** – die Tafel, die Module des Objekts dieses Einsatzes und das Gebäude mit seinen Geschossen.',
+            '**Checkliste** – abarbeitbare Einsatz-Checklisten.',
+            '**Trupps** – Überwachung der eingesetzten Trupps mit Zeit und Druck, mit und ohne Atemschutz.',
+            '**Anwesenheit** (über **Rapport**) – wer im Einsatz ist, mit Zeiten und Bemerkung; auch Gäste von ausserhalb der Personalliste.',
+            '**Material** (über **Rapport**) – was eingesetzt wurde, aus dem Katalog oder frei erfasst.',
+            '**Rapport** – der Einsatzrapport: ein vorausgefülltes Formular, das über den ganzen Einsatz hinweg ergänzt wird – als PDF erstellt oder gedruckt.',
           ] },
           { kind: 'note', text: 'Leitgedanke: bedienbar um 3 Uhr morgens, nach einem halben Jahr ohne Übung. Wiedererkennen statt auswendig lernen, mit Handschuhen und offline nutzbar.' },
         ],
@@ -107,18 +116,18 @@ export const helpCopy = {
         blocks: [
           { kind: 'lead', text: 'Alles im **Menü** oben links – im Einsatz trägt es den Einsatznamen, auf «Karte & Objekte» das Zeichen der Wehr.' },
           { kind: 'list', items: [
-            'Zuoberst der offene Einsatz: **Bearbeiten** (die Einsatzdaten), **Abschliessen** mit der Zahl dessen, was noch offen ist, und **Teilen**.',
-            'Darunter die anderen laufenden Einsätze – antippen wechselt. Laufen mehrere, zeigt der Einsatz oben ein **+N**.',
+            'Zuoberst der offene Einsatz: **Ändern** (die Einsatzdaten), **Teilen**, **Präsentieren** und **Abschliessen** – die Zahl daran nennt die Pflichtangaben, die im Rapport noch fehlen.',
+            'Darunter die anderen laufenden Einsätze – antippen wechselt. Laufen mehrere, zeigt der Einsatz oben auf «Karte & Objekte» ein **+N**; im Einsatz trägt der Menüknopf einen roten Punkt, wenn daneben ein weiterer Ernstfall läuft, ein neuer Alarm wartet oder ein anderer Einsatz einen Atemschutz-Alarm hat.',
             '**Neuer Alarm** – ein eingegangener Alarm, der noch kein Einsatz ist: **Öffnen** eröffnet ihn. Das **✕** blendet nur die Meldung auf diesem Gerät aus; in **Einsätze** bleibt er mit der Glocke stehen, bis ihn jemand öffnet. Ein ausgeblendetes **Alarm aktualisiert** holt **Zeigen** im Einsatzmenü zurück.',
             '**Einsatz eröffnen** – ein Einsatz von Hand, ohne Alarm. Die erste Frage ist **Ernstfall | Übung**, danach Ort (Objekt, Adresse oder auf der Karte) und Stichwort. Halb Getipptes bleibt stehen, auch wenn die App neu lädt.',
             '**Alle Einsätze** – auch die abgeschlossenen: antippen öffnet zum Lesen, **Wieder öffnen** zum Ergänzen.',
             '**Einsatz verlassen** – zurück zur Karte; der Einsatz läuft weiter.',
-            '**Einsatz abschliessen** schliesst den laufenden Einsatz ab – derselbe Dialog wie im Rapport, mit derselben Liste dessen, was noch offen ist. Gibt es weder ein PDF noch einen fertigen Druck, steht **Rapport noch nicht erstellt** zuoberst – auch wieder, wenn danach etwas am Rapport geändert wurde; **Trotzdem abschliessen** geht.',
+            '**Abschliessen** schliesst den laufenden Einsatz ab – derselbe Dialog wie im Rapport, mit derselben Liste dessen, was noch offen ist. Gibt es weder ein PDF noch einen fertigen Druck, steht **Rapport noch nicht erstellt** darin; stammt der Rapport von vor einem Nachtrag, **Rapport von … – vor dem Nachtrag**. **Trotzdem abschliessen** geht.',
           ] },
           { kind: 'sub', text: 'Übung' },
           { kind: 'list', items: [
             'Eine Übung ist ein Einsatz wie jeder andere – alles funktioniert gleich. Sie zählt nicht zur Einsatzstatistik und steht schraffiert und mit dem Wort «Übung» in der Leiste.',
-            'Eröffnen: **Einsatz eröffnen** › **Übung** – der Knopf heisst dann **Übung eröffnen**. Ein laufender Einsatz wird über **Bearbeiten** zur Übung oder zurück.',
+            'Eröffnen: **Einsatz eröffnen** › **Übung** – der Knopf heisst dann **Übung eröffnen**. Ein laufender Einsatz wird über **Ändern** zur Übung oder zurück.',
             'Löschen lässt sich in **Alle Einsätze** nur eine abgeschlossene Übung, die von Anfang an eine war. Alle anderen löscht die Verwaltung.',
           ] },
         ],
@@ -126,12 +135,12 @@ export const helpCopy = {
       {
         id: 'alarme', title: 'Alarme auf diesem Gerät', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: 'Ein neuer Alarm weckt jedes Gerät, das mit einem **Bearbeiter**-Konto angemeldet ist und Alarme erlaubt – als «Neuer Einsatz», auch wenn die App zu ist.' },
+          { kind: 'lead', text: '**Alarmabruf aktiv** bedeutet, dass die offene App den Server kürzlich erreicht hat.' },
           { kind: 'list', items: [
-            'Ob dieses Gerät bereit ist, sagt **Einstellungen › Dieses Gerät** mit **Alarm bereit**: als App installiert, Benachrichtigung erlaubt, Alarm-Abo, Anmeldung. Was fehlt, steht offen da, mit dem Knopf dazu; **Testalarm** prüft den ganzen Weg.',
-            'Konten für **Einsatzleiter** und **Betrachter** weckt «Neuer Einsatz» nicht – unter «Alarm bereit» sagt es die Zeile **Konto**.',
+            'Unter **Einstellungen › Dieses Gerät** siehst du, ob die Mitteilungen eingerichtet sind. Sende einen **Testalarm** und prüfe, ob die Mitteilung auf diesem Gerät erscheint.',
+            '«Neuer Einsatz» geht an **Bearbeiter**. Die Zeile **Konto** zeigt Einschränkungen für **Einsatzleiter** und **Betrachter**.',
             '**Atemschutz**-Alarme (überfällig, Alarmdruck, Notfall) klingen auf jedem Gerät, das den Einsatz offen hat, mit jedem Konto.',
-            '**Keine Alarme auf diesem Gerät** schaltet sie hier ab; **Einschalten** wieder an.',
+            '**Mitteilungen ausschalten** stoppt sie auf diesem Gerät. Alarme in der offenen App bleiben aktiv.',
           ] },
         ],
       },
@@ -181,11 +190,11 @@ export const helpCopy = {
           { kind: 'list', items: [
             'Zahlen öffnen das Plan-Modul mit dieser Nummer – welche es gibt, richtet sich nach den Modulen dieser Wehr: [[1]] Modul 1, [[2]] oder [[3]] das Modul «2/3», [[4]] Modul 4 …',
             '[[K]] Karte · [[C]] Checkliste · [[A]] Trupps (A wie Atemschutz) · [[P]] Anwesenheit · [[M]] Material · [[R]] Rapport – jeweils der erste Buchstabe des Bereichs (Anwesenheit: P wie Personal).',
-            '[[⌘]] [[[]] / [[⌘]] [[]]] blättert Schritt für Schritt durch alle Bereiche (auch Umgebung und Gebäude, die keine Nummer haben).',
+            '[[⌘]] [[[]] / [[⌘]] [[]]] blättert Schritt für Schritt durch alle Bereiche (auch Tafel und Gebäude, die keine Nummer haben).',
           ] },
           { kind: 'sub', text: 'Werkzeuge (Karte & Plan gleich)' },
           { kind: 'list', items: [
-            '[[V]] Auswahl · [[W]] Mehrfach wählen · [[S]] Symbol · [[L]] Linie · [[F]] Fläche · [[U]] Umkreis · [[N]] Notiz · [[T]] Trupp · [[D]] Messen.',
+            '[[V]] Auswahl · [[W]] Mehrfach · [[S]] Symbol · [[L]] Linie · [[F]] Fläche · [[U]] Sperrkreis · [[N]] Notiz · [[T]] Trupp · [[D]] Messen.',
           ] },
           { kind: 'sub', text: 'Bearbeiten' },
           { kind: 'list', items: [
@@ -224,7 +233,7 @@ export const helpCopy = {
         blocks: [
           { kind: 'lead', text: 'Über **Ebenen** blendest du die Werkleitungs- und Gefahren-Daten ein – geordnet nach Typ.' },
           { kind: 'list', items: [
-            '**Inhalte** – Taktische Zeichen, Fahrzeuge, Fahrzeugspuren, Personen (live), Skizzen & Notizen. Ist eine davon ausgeblendet, trägt der Knopf **Ebenen** einen Punkt.',
+            '**Inhalte** – Taktische Zeichen, Fahrzeuge, Fahrzeugspuren, Personen (live), Skizzen & Notizen. Ist eine der Ebenen Taktische Zeichen, Fahrzeuge oder Skizzen & Notizen ausgeblendet, trägt der Knopf **Ebenen** einen Punkt.',
             '**Station** – Unterirdische Bauten (Tiefgaragen, Schutzräume, Tunnel) aus der amtlichen Vermessung, gestrichelt ab Strassenzoom; standardmässig eingeblendet.',
             'Welche Ebenen es gibt, hängt an den Geodaten dieser Wehr – nichts davon ist mitgeliefert. Üblich sind:',
             '**Abwasser** – Schmutz/Misch, Regen/Rein, Schächte / Gully.',
@@ -250,7 +259,7 @@ export const helpCopy = {
             '**Mehrfach** – nochmals auf **Auswahl** tippen, während sie aktiv ist: der Knopf wechselt auf Mehrfach (Zeichen und Wort), und ein gezogener Rahmen wählt mehrere Symbole/Zeichnungen auf einmal aus. Ein weiterer Tipp führt zurück zur Auswahl.',
             '**Linie** – ziehen (**Freihand**) oder Punkte tippen (**Punkte**, ✓ Fertig). Im Editor zuoberst das **Linienende** – Pfeil, Pfeil mit Stopp (Entwicklungsgrenze), Teilstück (die Leitung teilt sich) –, darunter die **Linienart**: durchgezogen, gestrichelt, Haltelinie, Wasserabwurfzone. **Richtung umkehren** setzt das Linienende ans andere Ende, ohne die Linie zu verschieben.',
             '**Fläche** – Umriss ziehen (**Freihand**) oder Ecken tippen und ✓ (**Punkte**); Ecken ziehen, einfügen, gedrückt halten entfernt eine.',
-            '**Absperrkreis** – von der Mitte zum Rand ziehen setzt den Radius in Metern (Füllung einstellbar).',
+            '**Absperrkreis** (in der Leiste «Sperrkreis») – von der Mitte zum Rand ziehen setzt den Radius in Metern (Füllung einstellbar).',
             '**Notiz** – freier Text direkt auf die Karte.',
             '**Trupp** – den Marker eines Trupps setzen: tippen und den Trupp wählen.',
             '**Messen** – Strecke (Distanz + Höhenprofil) oder Fläche (Inhalt + Umfang). Punkte ziehen verschiebt, das **+** in der Mitte einer Strecke setzt einen Zwischenpunkt, einen Punkt **gedrückt halten** entfernt ihn (mit der Maus: Rechtsklick).',
@@ -294,7 +303,8 @@ export const helpCopy = {
           { kind: 'list', items: [
             '**Pumpe 1: Eingangsdruck unter 2 bar** – eine von Hand gesetzte Pumpe steht zu weit hinten; näher zur Quelle ziehen oder **Alle Pumpen automatisch**. **Kein Druck**: dort kommt gar kein Wasser mehr an.',
             '**Mehr als üblich** – sehr viele Pumpen; daneben steht, wie viele ein anderer Schlauch-Ø bräuchte.',
-            '**Ohne Höhenprofil gerechnet** (offline, ausserhalb der Schweiz) und **ausserhalb der AGV-Tabelle** – die Zahlen sind geschätzt.',
+            '**Ohne Höhenprofil gerechnet** – eine Leitung holt ihr Höhenprofil online von swisstopo, sobald ihre **Vermessung** offen ist oder sie Pumpen zeichnet, und das Gerät behält es bis zu 30 Tage. Wurde ihr Verlauf nie online geladen – etwa offline gezeichnet oder verschoben – oder liegt er ausserhalb der Schweiz, hat sie keines: Der Wassertransport rechnet dann ohne Steigung, die Zahlen sind geschätzt.',
+            '**Ausserhalb der AGV-Tabelle** – die Wassermenge pro Schlauch liegt über der Tabelle; auch dann sind die Zahlen geschätzt.',
             'Eine Pumpenwarnung wird beim Auftauchen einmal im **Verlauf** notiert und erscheint damit im Rapport.',
           ] },
         ],
@@ -309,7 +319,8 @@ export const helpCopy = {
             '**Geschosse** als Stapel: mit den **OG/UG**-Knöpfen am Plan ein Geschoss darüber/darunter hinzufügen.',
             '**Einpassen** und der Nordpfeil in der Ansichtsleiste, wie auf der Karte.',
             '**Trupps** als farbige Marker; die **Spuren** eines Trupps zeigen seinen Weg: **Markieren** an seinem Marker setzt den nächsten Punkt, **Mehr** blendet sie ein und aus. Trupp-Chips, deren Trupp «raus» ist, werden ausgegraut/durchgestrichen.',
-            '**Massstab** – unter **Messen** «Massstab» wählen (oder in der Zeile **Massstab** hinter dem Objekt-Chip kalibrieren), die Schritte stehen unten von selbst: die zwei Enden des gedruckten Massstabs antippen, dann die reale Länge eingeben; **Abbrechen** beendet es. Danach zeigen Linien, Flächen und **Messen** echte Meter. Auf einem Plan ohne Massstab beginnt **Messen** damit – das Feld ist leer, bis eine Länge eingetippt ist, danach misst **Strecke**, und **Rückgängig** nimmt eine falsche Kalibrierung zurück.',
+            '**Foto-Seiten** – auf der **Tafel** unter **+ Seite** **Foto aufnehmen**, **Foto aus der Mediathek** oder **Foto aus dem Verlauf** wählen, z. B. für den Fluchtplan im Treppenhaus. Darauf gehen alle Werkzeuge des Plans und die Trupp-Chips. Im Rapport druckt die Seite mit ihrer Zeichnung, solange unter **Weitere Druckoptionen** **Fotos** angehakt ist. Unter **+ Seite** nimmt **Seite entfernen** die offene Fotoseite weg, ↶ holt sie samt Zeichnung zurück.',
+            '**Massstab** – unter **Messen** «Massstab» wählen (oder in der Zeile **Massstab** hinter dem Objekt-Chip kalibrieren), die Schritte stehen unten von selbst: die zwei Enden des gedruckten Massstabs antippen, dann die reale Länge eingeben; **Abbrechen** beendet es. Danach zeigen Linien, Flächen und **Messen** echte Meter. Auf einem Plan ohne Massstab beginnt **Messen** damit – das Feld ist leer, bis eine Länge eingetippt ist, danach misst **Strecke**, und **Rückgängig** nimmt eine falsche Kalibrierung zurück. Auf einer **Foto**-Seite der **Tafel** die zwei Enden einer bekannten Strecke antippen, z. B. einer Türbreite – jedes Foto hat seinen eigenen Massstab.',
             'Ein Blatt, das mit der Karte **verknüpft** ist, misst schon von selbst – ebenso der Geschoss-Stapel des Gebäudes, der seine Grösse aus dem Grundriss kennt. Dort sagt die Zeile **Massstab** hinter dem Objekt-Chip, woher er kommt. Von Hand kalibriert wird nur, was nicht verknüpft ist.',
             '**Schnelle Handnotiz?** Der Plan ist die Skizzenfläche: frei zeichnen, durchstreichen, kritzeln. Die Karte bleibt strukturiert (Symbole, Linien, Notizen), damit Rapport und Verlauf sauber bleiben.',
           ] },
@@ -317,12 +328,12 @@ export const helpCopy = {
           { kind: 'list', items: [
             '**Karte verknüpfen** (hinter dem Objekt-Chip) legt dieses Blatt auf die Karte: der Plan gibt die halbe Fläche frei, daneben liegt die Karte. Am Telefon reicht der Platz für beides nicht – dort schaltet die Leiste unten zwischen **Karte** und dem Plan, man schiebt die Stelle unter das Fadenkreuz und tippt **+**; die Lupe unten links zeigt, worauf es steht, und der Status **0/2** öffnet die Schritte. Dieselbe Stelle auf beiden Flächen setzen – Hausecke, Hydrant, Wegkreuzung. **Die Reihenfolge ist egal**: gesetzte Hälften suchen sich ihr Gegenstück selber, und man darf beliebig zwischen den Flächen wechseln. Zwei Punkte genügen fürs Auflegen.',
             'Die **Ampel** in der Leiste sagt die ganze Zeit, woran man ist: zwei Punkte lösen exakt und sind damit **ungeprüft** – erst der dritte misst die Abweichung («4 Punkte · ⌀ 1.2 m»). **Überlagerung prüfen** legt das Blatt zur Sichtprüfung auf die Karte.',
-            'Ein gesetztes Kreuz **ziehen** verschiebt es, **antippen** öffnet **Verschieben**, **Punkt entfernen** oder **Behalten**. Ein Tipp auf **Verknüpft** öffnet die **Genauigkeit** mit Paaren und Abweichung; **Kopieren** kopiert die Punkte auf ein anderes Modul desselben Objekts, **Entfernen** nimmt sie weg (mit Rückfrage). **Schliessen** verwirft nichts – Gesetztes ist längst gespeichert.',
+            'Ein gesetztes Kreuz **ziehen** verschiebt es, **antippen** öffnet **Verschieben**, **Punkt entfernen** oder **Behalten**. Ein Tipp auf **Verknüpft** öffnet die **Genauigkeit** mit Paaren und Abweichung; **Kopieren** kopiert die Punkte auf ein anderes Modul desselben Objekts, **Entfernen** nimmt sie weg (mit Rückfrage nur auf einem Stationsplan; sonst ↶). **Schliessen** verwirft nichts – Gesetztes ist längst gespeichert.',
             'Ab da zeigen **beide Flächen dieselben Objekte** – keine Kopie, dasselbe Objekt: antippen zeigt die Angaben, ziehen verschiebt, Eckpunkte und Griffe sind auf beiden Seiten dieselben.',
             'Wo ein Objekt **steht**, entscheidet die zuletzt setzende Hand: auf ein Blatt gezogen, steht es auf dem Blatt – und wird mitverschoben, wenn die Verknüpfung korrigiert wird. Auf die Karte gezogen, steht es am Boden. Eine korrigierte Verknüpfung verortet alles, was auf dem Blatt steht, neu – eine Zeile im Verlauf, ein ↶ nimmt sie zurück. **Blattform gemessen** ist dieselbe Neuverortung ohne Handgriff: die App hat das geöffnete Blatt vermessen und die Verknüpfung in der richtigen Form neu gelöst. Beim **Entfernen** der Verknüpfung geht nichts verloren: Blatt und Karte behalten beide, was sie zeigen.',
             'In den **Ebenen** bekommt jedes verknüpfte Blatt eine eigene Zeile («Plan (Modul 2)»): das Blatt selbst als Bild unter der Karte. Die Objekte darauf brauchen keine eigene Zeile mehr – sie gehören zu der Ebene, auf der sie gesetzt wurden.',
           ] },
-          { kind: 'note', text: '**Gebäude** ist EINE Kachel in der Bereichsleiste: solange keines gewählt ist (Umriss-Symbol), zeigt sie die Gebäudeumrisse live von OpenStreetMap – Gebäude antippen, übernehmen, und aus der Kachel wird der Geschoss-Stapel. Hat der Einsatz einen Ort, ist das Gebäude dort schon markiert – prüfen und übernehmen genügt. Unten links führt «Anderes Gebäude wählen» zurück zur Auswahl. **Modul 6** (Geschosspläne) ist standardmässig ein reiner Blätter-/Zoom-Betrachter – annotiert wird auf dem Geschoss-Stapel des Gebäudes, nicht auf dem Modul-6-PDF. Ob ein Modul Betrachter ist, steht in der Modul-Konfiguration dieser Wehr.' },
+          { kind: 'note', text: '**Gebäude** ist EINE Kachel in der Bereichsleiste: solange keines gewählt ist (Umriss-Symbol), zeigt sie die Gebäudeumrisse live von OpenStreetMap – Gebäude antippen, übernehmen, und aus der Kachel wird der Geschoss-Stapel. Hat der Einsatz einen Ort, ist das Gebäude dort schon markiert – prüfen und übernehmen genügt. Wo das Konto Gebäude wählen darf, führt danach der Gebäude-Chip unten links über «Plan · …» und dessen erste Zeile **anderes Gebäude wählen** zurück zur Auswahl. **Modul 6** (Geschosspläne) ist standardmässig ein reiner Blätter-/Zoom-Betrachter – annotiert wird auf dem Geschoss-Stapel des Gebäudes, nicht auf dem Modul-6-PDF. Ob ein Modul Betrachter ist, steht in der Modul-Konfiguration dieser Wehr.' },
           { kind: 'note', text: '**Wie herum steht das Gebäude?** Ein Tipp auf den **Nordpfeil** des Geschoss-Stapels (in der Ansichtsleiste) öffnet das kleine Fenster «Gebäude drehen»: ein Regler **Drehung** mit Vorschau, dazu **Norden oben** und **Auf Längsachse drehen** als je ein Tipp. Der Umriss dreht sich mit, die Markierungen bleiben, wo sie am Gebäude liegen – und die gedruckten Geschossseiten zeigen den eingestellten Winkel.' },
         ],
       },
@@ -332,10 +343,10 @@ export const helpCopy = {
           { kind: 'lead', text: 'Lückenlose Überwachung jedes Atemschutztrupps nach FKS – das Sicherheitssignal ist die **Zeit seit dem letzten Funkkontakt**, nicht eine geschätzte Restzeit.' },
           { kind: 'sub', text: 'Trupp anmelden' },
           { kind: 'list', items: [
-            '**Wer geht rein**: drei Slots, der oberste ist der **GF** – die ganze Zeile antippen macht jemanden zum Gruppenführer, das **✕** entfernt ihn. Ein grösserer Trupp hängt einfach weitere Zeilen an.',
-            'Über die **Personensuche** wird das ganze Personal gefunden, nicht nur die Anwesenden; neben jedem Namen steht, was dagegen spricht (nicht anwesend, Magazin, schon in einem Trupp). **(+)** erfasst einen Gast (Nachbarwehr) – der landet zugleich in der Anwesenheit und gilt dort als derselbe Mensch.',
+            'Unter **Trupp** kommt jede Person über **Person suchen …** dazu. Ein Tipp auf einen Namen im Trupp macht ihn zum Gruppenführer (**GF**), das **✕** daneben nimmt ihn aus dem Trupp.',
+            'Die Suche findet das ganze Personal, nicht nur die Anwesenden; neben jedem Namen steht, was dagegen spricht (nicht anwesend, Magazin, schon in einem Trupp). Für einen Gast (Nachbarwehr) den Namen eintippen und **«…» als Gast hinzufügen** wählen – beim Speichern kommt er auch in die Anwesenheit und gilt dort als derselbe Mensch.',
             '**Eingangsdruck** (bar) und **Funkkanal** stehen rechts daneben.',
-            'Darunter der **Auftrag**: Art (unter Atemschutz Retten, Löschen, Absuchen, Sichern, Erkunden, Anderes; ohne Atemschutz Verkehr, Sanität, Wasserversorgung, Sichern, Bereitstellung, Anderes), **Ziel / Ort** in Klartext, **Leitung Nr.** (die bereits gezeichneten Leitungen stehen als Schnellwahl daneben) und die **Farbe** auf Karte und Plan.',
+            'Darunter der **Auftrag**: Art (unter Atemschutz Retten, Löschen, Absuchen, Sichern, Erkunden, Anderes; ohne Atemschutz Verkehr, Sanität, Wasserversorgung, Sichern, Bereitstellung, Anderes), **Ziel** in Klartext und **Leitung** (die bereits gezeichneten Leitungen als Schnellwahl, **Nr. …** für eine noch nicht gezeichnete). Die Farbe auf Karte und Plan wird nicht gewählt: sie kommt vom Auftrag oder ist die nächste freie.',
             'Der Auftrag hält niemanden auf: **Trupp anmelden** geht auch ohne ihn. Die Karte trägt dann **«Auftrag offen»**, und ein Tipp darauf öffnet das Formular.',
             'Getippte Angaben bleiben erhalten, wenn das Fenster mit **✕** oder per Klick daneben geschlossen wird – nur **Abbrechen** verwirft sie.',
           ] },
@@ -344,14 +355,14 @@ export const helpCopy = {
             'Die Uhr jedes Trupps zählt **seit letztem Kontakt**: **Kontakt ok** → nach {contactMin} min gelb **Kontakt fällig** → nach weiteren {graceSec} s rot **Überfällig** mit Alarm. Beide Werte legt die Wehr in der Verwaltung fest.',
             '**Kontakt** bestätigt den Funkkontakt und stellt die Uhr zurück.',
             '**Druck** öffnet die Werte: **ein Tipp auf einen Wert speichert sofort** – es gibt kein Bestätigen. Das zählt als Kontakt und wird protokolliert. Falsch getippt? **↶ Rückgängig** nimmt ihn zurück. Am Alarmdruck wird der Druck rot.',
-            'Status **Angemeldet → Im Einsatz → Rückzug → Draussen**. **Rückzug** lässt sich mit **Fortsetzen** widerrufen; **Raus** fragt nach dem Restdruck. Ein draussener Trupp geht mit **Wieder in den Einsatz** (neue Flasche) zurück in die Überwachung – der **Druckverlauf der ersten Ausrückung bleibt dabei erhalten** und steht später vollständig auf dem Rapport.',
-            'Draussene Trupps stehen grau unter **Draussen**. In der Ordnung «Wie gesetzt» behalten sie stattdessen ihren Platz.',
+            'Status **Angemeldet → Im Einsatz → Rückzug → Draussen**. **Rückzug** lässt sich mit **Fortsetzen** widerrufen; **Raus** fragt nach dem Restdruck. Ein Trupp mit dem Status **Draussen** geht mit **Wieder in den Einsatz** (neue Flasche) zurück in die Überwachung – der **Druckverlauf der ersten Ausrückung bleibt dabei erhalten** und steht später vollständig auf dem Rapport.',
+            'Trupps mit dem Status **Draussen** werden unter **Draussen** grau angezeigt. In der Ordnung «Wie gesetzt» behalten sie stattdessen ihren Platz.',
             'Ein **entfernter Trupp** verschwindet nur aus der Überwachung: auf dem Rapport steht er weiter, mit allem, was gemessen wurde, und als **«Entfernt»**. Über **Entfernte Trupps** in der Kopfzeile kommt er zurück – der «Rückgängig»-Hinweis ist die schnelle Tür, nicht die einzige.',
             '**Verlauf** je Trupp (ausklappbar) zeigt jeden Kontakt mit Uhrzeit und Druck.',
-            'Das **⋯** am Fuss der Karte: **Bearbeiten** passt Auftrag / Ziel oder Trupp mitten im Einsatz an, **Platzieren** setzt den Trupp auf Karte oder Plan (danach **Auf Plan zeigen**), dazu Leitung, Sortierung und **Entfernen**.',
+            'Das **⋯ Mehr** am Fuss der Karte: **Bearbeiten** passt Auftrag / Ziel oder Trupp mitten im Einsatz an, **Platzieren** setzt den Trupp auf die Karte oder einen Plan (danach führt **Auf der Karte zeigen** bzw. **Auf Plan zeigen** zu seinem Marker), dazu Leitung, Sortierung und **Entfernen**.',
             'Wer in einem Trupp ist, lässt sich in der **Anwesenheit** nicht abmelden – ein Tipp auf die Zeile springt stattdessen auf die Karte dieses Trupps und hebt sie kurz hervor.',
             'Überfällige Trupps rücken nach oben, oben erscheint ein Zähler. Die **Glocke** schaltet den Alarm pro Gerät stumm – Ton **und** Benachrichtigung, und nur bis zum Ende dieses Einsatzes. Zeigt sie rot, hat der Browser den Ton nicht freigegeben: antippen. Die Überwachung selbst wird nie stumm. Alles landet im Verlauf.',
-            '**Trupps teilen** (der QR neben der Glocke) bringt die Trupps auch auf ein weiteres Gerät – siehe «Teilen & Präsentieren».',
+            '**Trupps teilen** (der QR neben der Glocke, bei wenig Platz oben unter **Mehr**) bringt die Trupps auch auf ein weiteres Gerät – siehe «Teilen & Präsentieren».',
           ] },
           { kind: 'sub', text: 'Atemschutz-Notfall' },
           { kind: 'list', items: [
@@ -370,19 +381,19 @@ export const helpCopy = {
           { kind: 'lead', text: 'Wer im Einsatz ist, von wann bis wann – die Grundlage für Personalblatt und Stunden. Das Personal kommt aus der Verwaltung; hier wird nur festgehalten, wer heute da ist.' },
           { kind: 'sub', text: 'Erfassen' },
           { kind: 'list', items: [
-            'Eine Zeile **antippen** schaltet weiter: **frei → anwesend → gegangen → frei**. «Anwesend» beginnt beim ersten Mal ab der **Zeit Alarmierung** (getippt wird meist später als angekommen), bei einer Rückkehr ab jetzt.',
-            'Jede Zeile hat eine **Bemerkung** («Fahrer TLF», «verletzt, abgelöst 21:40»). Sie beschreibt, was diese Person hier getan hat, und steht auf dem Personalblatt. Wird eine Zeile versehentlich auf «frei» gestellt, ist die Bemerkung beim nächsten «anwesend» wieder da.',
-            'Wer **vor Ort** oder im **Magazin** ist, steht als Paar in der Zeile – die Antwort auf «wen könnte ich noch nachziehen». In der Kopfzeile steht die Aufteilung, sobald jemand im Magazin ist.',
-            'Wer nicht auf der Personalliste steht (Nachbarwehr, Gast): den Namen in die Suche tippen, die letzte Zeile heisst dann **«…» als Gast hinzufügen**. Die Person trägt das Zeichen **Gast** – eine Aussage über diesen Einsatz, nicht über die Mitgliedschaft der Wehr.',
-            'Wer **in einem Trupp** ist, lässt sich hier nicht abmelden – ein Tipp springt stattdessen auf die Karte des Trupps; dort zuerst **Raus** melden.',
+            'Eine Zeile **antippen** schaltet weiter: **nicht anwesend → anwesend → gegangen → nicht anwesend**. «Anwesend» beginnt beim ersten Mal ab der **Zeit Alarmierung** (getippt wird meist später als angekommen), bei einer Rückkehr ab jetzt.',
+            'Jede Zeile hat eine **Bemerkung** («Fahrer TLF», «verletzt, abgelöst 21:40»). Sie beschreibt, was diese Person hier getan hat, und steht auf dem Personalblatt. Wird eine Zeile versehentlich auf «nicht anwesend» gestellt, ist die Bemerkung beim nächsten «anwesend» wieder da.',
+            'Die Zeile zeigt, ob jemand **vor Ort** oder im **Magazin** ist. So ist sofort ersichtlich, wer noch nachgezogen werden kann. Sobald sich jemand im Magazin befindet, zeigt die Kopfzeile die Aufteilung.',
+            'Steht eine Person nicht auf der Personalliste, gib ihren Namen in die Suche ein und wähle die letzte Zeile **«…» als Gast hinzufügen**. Die Person erhält die Kennzeichnung **Gast**. Diese gilt nur für den betreffenden Einsatz und sagt nichts über die Mitgliedschaft in der Feuerwehr aus.',
+            'Wer einem Trupp zugeteilt ist, kann hier nicht abgemeldet werden. Ein Tipp auf die Zeile springt zur Karte des Trupps; dort zuerst **Raus** melden.',
           ] },
           { kind: 'sub', text: 'Korrigieren' },
           { kind: 'list', items: [
-            '**Rückgängig / Wiederherstellen** in der Einsatzleiste nimmt den letzten Tipp zurück. Der Verlauf behält beides: den Tipp und die Korrektur.',
-            'Zeiten stimmen nicht? Die **Uhr** in der Zeile öffnet die **Erfassten Zeiten** der Person: von/bis korrigieren, auch für eine frühere Zeit, wenn jemand zweimal da war. Wer zurückkommt, bekommt mit **Wieder da** eine neue Zeit.',
+            '**Rückgängig / Wiederherstellen** in der Einsatzleiste nimmt den letzten Tipp zurück. Im Verlauf bleiben sowohl der ursprüngliche Tipp als auch die Korrektur nachvollziehbar.',
+            'Stimmen die Zeiten nicht, öffnet die **Uhr** in der Zeile die **Erfassten Zeiten** der Person. Dort lassen sich Beginn und Ende korrigieren, auch für einen früheren Zeitraum. Kehrt jemand zurück, wird mit **Wieder da** ein neuer Zeitraum erfasst.',
             'Die drei Ansichten oben: **Anwesenheit** (wer ist da), **Zeitplan** (wer ist wann verfügbar), **Schichten** (Ablösungen als Bänder).',
           ] },
-          { kind: 'note', text: 'Die Erfassung läuft auch **per QR** (Aushang am Magazin): wer sich dort einträgt, erscheint hier – und beide Seiten dürfen dieselbe Person anfassen, ohne dass etwas verloren geht.' },
+          { kind: 'note', text: 'Die Anwesenheit kann auch **per QR-Code** erfasst werden, beispielsweise über einen Aushang im Magazin. Einträge vom eigenen Gerät und aus der QR-Erfassung werden im selben Einsatz zusammengeführt.' },
         ],
       },
       {
@@ -390,9 +401,10 @@ export const helpCopy = {
         blocks: [
           { kind: 'lead', text: 'Was eingesetzt wurde – aus dem Katalog der Wehr oder frei erfasst. Der Rapport druckt daraus die Materialliste.' },
           { kind: 'list', items: [
-            'Der **Katalog** kommt aus der Verwaltung, mit Einheit und Bestand («auf dem TLF», «Pio»). **+** erhöht die Menge, die Zeile bleibt stehen.',
+            'Der **Katalog** stammt aus der Verwaltung und enthält Einheit und Bestand, beispielsweise «auf dem TLF» oder «Pio». Mit **+** wird die Menge erhöht; die Zeile bleibt bestehen.',
+            'Die **Suche** zeigt auch, **wo ein Gerät liegt**: das Fahrzeug, das Fach und ein Foto davon – beispielsweise «Ziehfix». Dieselbe Suche steht im Menü unter **Geräte**, auch ohne Einsatz. Beides erscheint, sobald die Feuerwehr ihre Inventarliste geladen hat.',
             '**Anderes Material** erfasst etwas, das der Katalog nicht kennt – Bezeichnung und Menge genügen.',
-            'Steht auf Karte oder Plan ein Symbol für ein Material (Lüfter, Ölbinder), das noch nicht erfasst ist, sagt es eine **Leiste über der Liste**: «Gesetzt, aber nicht erfasst». **Übernehmen** erfasst alles Fehlende mit der Quelle aus dem Bestand – einmal tippen, statt dieselbe Sache zweimal zu erfassen. Gibt es mehr als eine Möglichkeit, heisst der Knopf **Erfassen …** und fragt nach.',
+            'Steht auf der Karte oder auf einem Plan ein Symbol für Material, das noch nicht erfasst ist, erscheint über der Liste der Hinweis **«Gesetzt, aber nicht erfasst»**. Mit **Übernehmen** wird das fehlende Material mit der Quelle aus dem Bestand erfasst. Gibt es mehrere Möglichkeiten, heisst die Schaltfläche **Erfassen …** und öffnet eine Auswahl.',
             'Eine Menge auf **0** zu setzen entfernt die Zeile nicht aus dem Protokoll – der Rapport zeigt, was eingesetzt und was zurückgenommen wurde.',
           ] },
         ],
@@ -402,22 +414,22 @@ export const helpCopy = {
         blocks: [
           { kind: 'lead', text: 'Die zweite und dritte Ansicht der Anwesenheit: nicht «wer ist da», sondern **wer ist wann verfügbar** – für einen Einsatz, der länger dauert als eine Schicht.' },
           { kind: 'list', items: [
-            'Im **Zeitplan** liegt jede Person auf einer Zeile; ziehen (oder der Stift) plant ein Verfügbarkeitsfenster. Das ist ein **Plan**, kein Protokoll: er schreibt keine Anwesenheit – die entsteht erst, wenn jemand wirklich antippt.',
-            '**Verfügbar** (blass gefüllt) oder **eingeteilt** (Umriss) – der Unterschied zwischen «könnte» und «ist fest eingeplant». Wer tatsächlich da war, steht **grün gefüllt** darunter; das kommt aus der Anwesenheit.',
+            'Im **Zeitplan** liegt jede Person auf einer eigenen Zeile. Durch Ziehen oder über den Stift wird ein Verfügbarkeitsfenster geplant. Der Zeitplan ist eine Planung und erfasst keine Anwesenheit; diese entsteht erst durch die tatsächliche Anmeldung.',
+            '**Verfügbar** wird blass gefüllt, **eingeteilt** als Umriss dargestellt. So wird zwischen «könnte eingesetzt werden» und «ist fest eingeplant» unterschieden. Tatsächliche Anwesenheit erscheint darunter grün gefüllt und stammt aus der Anwesenheitserfassung.',
             'Der **Zeitraum** oben bestimmt, wie viele Stunden auf einmal zu sehen sind.',
-            'In **Schichten** werden dieselben Fenster zu benannten Bändern gruppiert («Nacht 22–06»): ein Band anzulegen schreibt keine Schicht, und eine gelöschte Zeile löscht keine Verfügbarkeit.',
-            'Beide Ansichten drucken: **Aufs Papier** (der Drucker in der Kopfzeile) – **Verfügbarkeiten**, und sobald es Bänder gibt **Schichtplan**; als PDF oder direkt auf den Stationsdrucker.',
+            'Unter **Schichten** werden dieselben Zeitfenster zu benannten Bändern gruppiert, beispielsweise «Nacht 22–06». Das Anlegen eines Bandes teilt noch niemanden ein; das Löschen einer Zeile entfernt keine Verfügbarkeit.',
+            'Beide Ansichten lassen sich über **Aufs Papier** in der Kopfzeile ausgeben: **Verfügbarkeiten** sowie, sobald Schichtbänder vorhanden sind, **Schichtplan**. Die Ausgabe erfolgt als PDF oder direkt über den Stationsdrucker.',
           ] },
         ],
       },
       {
         id: 'checkliste', title: 'Checkliste', icon: 'check',
         blocks: [
-          { kind: 'lead', text: 'Eine Liste mit einer Suche: abarbeitbare Aufgaben, Nachschlagen zu Taktik und Stichworten, die Geräte-Anleitungen der Wehr.' },
+          { kind: 'lead', text: 'Eine gemeinsame Liste mit Suche enthält abarbeitbare Aufgaben, taktische Hinweise und Stichworte sowie die Geräteanleitungen der Feuerwehr.' },
           { kind: 'list', items: [
             '**Passend** steht zuoberst: die Einträge zu dem, was im Stichwort des Einsatzes steht.',
             '**Aufgaben** – Einsatz-Checklisten (z. B. FU, Lagerapport) mit Fortschrittsanzeige; Punkte abhaken, Verzweigungen folgen mehrstufigen Abläufen.',
-            'Die Nachschlage-Gruppen der Wehr – Stichwort suchen und den Eintrag öffnen (mit Gefahren-Farbcode und Skizzen) – und **Anleitungen** für die Geräte.',
+            'Die weiteren Nachschlagegruppen der Feuerwehr lassen sich nach Stichwort durchsuchen. Einträge können Gefahren-Farbcodes und Skizzen enthalten. Auch die Geräteanleitungen sind hier verfügbar.',
           ] },
           { kind: 'lead', text: 'Der Stand bleibt erhalten und wird auf alle Geräte synchronisiert.' },
         ],
@@ -427,26 +439,26 @@ export const helpCopy = {
         blocks: [
           { kind: 'lead', text: 'Ein gemeinsames, fortlaufendes Protokoll über Karte und Plan – der Verlauf des Einsatzes.' },
           { kind: 'list', items: [
-            '**Eintrag**: kurz tippen öffnet die Texteingabe. **Gedrückt halten** öffnet zwei Felder – **Sprachnotiz** und **Foto** –, die stehen bleiben, bis eines angetippt ist; der Knopf selbst wird dabei zum **✕** und bricht ab. Im Eintrag selbst hängen Aufnehmen, Datei und Foto etwas an; wird der Platz knapp (meist mit offener Tastatur), stehen sie gesammelt unter der **Büroklammer**.',
-            'Ab **zwei Buchstaben** werden Namen vorgeschlagen – Personal, Material, Partnerorganisationen, Fahrzeuge und Alarmgruppen, dazu die Posten **EL** und **Stv. EL**. Angetippt wird der ganze Name eingesetzt; im Verlauf und auf dem gedruckten Rapport ist er hervorgehoben. Wer den Posten schreibt, bekommt den Namen dazu («EL (Widmer Céline)»), und wer den Namen schreibt, den Posten. Ein eigenes «Von»-Feld gibt es nicht: der Satz sagt schon, wer gemeldet hat.',
+            '**Eintrag** kurz antippen, um die Texteingabe zu öffnen. Gedrückt halten zeigt **Aufnehmen** und **Foto**; die Auswahl bleibt geöffnet, bis eine Funktion gewählt oder mit **✕** abgebrochen wird. Im geöffneten Eintrag ergänzt die **Büroklammer** Anhänge: **Aufnehmen**, **Datei anhängen** und **Foto**.',
+            'Ab **einem Buchstaben** werden Namen vorgeschlagen – Personal, Material, Partnerorganisationen, Fahrzeuge und Alarmgruppen, dazu die Posten **EL** und **Stv. EL**. Beim Antippen wird der ganze Name eingesetzt; im Verlauf und auf dem gedruckten Rapport ist er hervorgehoben. Wer den Posten schreibt, bekommt den Namen dazu («EL (Widmer Céline)»), und wer den Namen schreibt, den Posten. Ein eigenes «Von»-Feld gibt es nicht: der Satz sagt schon, wer gemeldet hat.',
             'Sobald der Satz auf einem Namen endet, stehen **→** und **←** als Vorschlag daneben: ein Tipp schreibt den Pfeil, und «EL → Sanität: Patient stabil» liest sich wie das Funkprotokoll, das der Verlauf ist. Auf dem Papier wird daraus «->».',
-            'Solange das Feld **leer** ist, stehen Startchips bereit: zuerst **EL →**, danach die Textbausteine, die auf diesem Einsatz schon geschrieben wurden (sonst die Liste der Wehr). Sie bleiben stehen, bis wirklich getippt wird – ein zweiter Chip hängt sich an den ersten an.',
+            'Solange das Feld leer ist, stehen Startchips bereit: zuerst **EL →**, danach bereits in diesem Einsatz verwendete Textbausteine oder, wenn noch keine vorhanden sind, die Vorgaben der Feuerwehr. Die Chips bleiben sichtbar, bis Text eingegeben wird; mehrere Chips lassen sich nacheinander einsetzen.',
             'Wesentliche Aktionen (Symbol gesetzt, Zeichnung erstellt/entfernt …) landen automatisch im Verlauf.',
-            '**Rückgängig/Wiederherstellen** gilt für Karte, Plan, Trupps – und für die **Anwesenheit**: dort nimmt es den letzten Tipp zurück.',
+            '**Rückgängig/Wiederherstellen** gilt für den ganzen Einsatz – Karte, Plan, Trupps, Material, Checkliste, Rapport – und für die **Anwesenheit**: dort nimmt es den letzten Tipp zurück.',
             'Ein Verlaufseintrag mit Ort springt beim Antippen zurück auf die Stelle in Karte oder Plan; Fotos und Sprachnotizen lassen sich direkt im Verlauf öffnen/abspielen.',
             'Ein **Vertipper** lässt sich korrigieren: der **Stift** in der Zeile steht auf allem, was jemand selber getippt hat – nicht auf dem, was die App über eine Aktion geschrieben hat («Trupp 2 eingerückt»). Die Zeile trägt danach **Korrigiert HH:MM**; der ursprüngliche Wortlaut bleibt im Protokoll und in der Prüfkette.',
-            '**Wiedergabe** (▶ beim Verlauf, am Telefon an der Zeitleiste) spielt Karte und Plan zu einem früheren Zeitpunkt ab (Zeitschieber; Bearbeiten ist dabei gesperrt). Im laufenden Einsatz öffnet sie bei «Jetzt», und **Abspielen** beginnt von vorn; im abgeschlossenen öffnet sie am Anfang.',
-            'Halb getippter Text im **Eintrag** bleibt stehen, auch wenn die App neu lädt – Fotos und Sprachnotizen nicht.',
+            '**Wiedergabe** – ▶ beim Verlauf, auf dem Telefon an der Zeitleiste – zeigt Karte und Pläne zu einem früheren Zeitpunkt. Währenddessen ist die Bearbeitung gesperrt. In einem laufenden Einsatz öffnet die Wiedergabe bei «Jetzt» und startet beim Abspielen von vorn; in einem abgeschlossenen Einsatz öffnet sie am Anfang.',
+            'Noch nicht abgesendeter Text im Eintrag bleibt auch nach einem Neuladen der App erhalten. Nicht abgeschickte Fotos und Sprachnotizen werden nicht übernommen.',
           ] },
           { kind: 'sub', text: 'Pendenzen' },
           { kind: 'list', items: [
-            'Der **Ring** neben «Info · Auftrag · Sofortmassnahme» macht aus einem Eintrag eine **Pendenz**: sie bleibt offen, bis sie abgehakt ist. Ein Tipp auf den Ring öffnet die Auswahl – **Neue Pendenz**, **Dringende Pendenz**, oder eine bereits offene, an die dieser Eintrag als **Meldung** gehängt wird.',
-            'Offene Pendenzen stehen **oben im Verlauf**, dringende zuoberst, danach die ältesten. Die Zeit sagt, **wann sie erteilt wurden**; ein Tipp darauf zeigt stattdessen das Alter. Der Ring links hakt sie ab.',
-            'Eine Pendenz sammelt **Meldungen**: die Zeile antippen schreibt eine dazu – mit allem, was ein Eintrag kann, also auch als Sprachnotiz oder Foto. Alle Meldungen stehen unter ihrer Pendenz, und im Verlauf trägt jede den Anfang der Pendenz als Verweis; ein Tipp darauf springt zu ihr.',
-            'Eine Pendenz hat von sich aus **keine Fälligkeit** – auf dem Schadenplatz meldet sich niemand zur Uhrzeit zurück. Wer eine will, tippt die **Uhr** neben dem Ring: **in 5/10/15/30/60 Minuten** oder **Uhrzeit …** mit Tag und Zeit – in derselben Zeitauswahl wie überall (Walzen, oder die Zeit eintippen), heute oder an einem der nächsten Tage; ein Zeitpunkt, der schon vorbei ist, lässt sich nicht übernehmen. Eine Erinnerung ist damit keine eigene Sorte Zeile mehr, sondern ein Eintrag, der sich zusätzlich selber meldet – mit Art, Foto und Sprachnotiz wie jeder andere. In der Liste steht die Fälligkeit als Zeit neben der Zeile.',
-            'Auf dem Rapport erscheinen sie als **«Aufträge / Pendenzen»** mit Was, Wer, Erteilt und Erledigt; noch offene stehen als **offen** da. Der Abschnitt lässt sich unter **Weitere Druckoptionen** (das **▾** neben dem PDF) abwählen. Auf der **Tafel** steht dieselbe Liste als Seite «Aufträge / Pendenzen» – abgehakt ist auf beiden Seiten abgehakt.',
+            'Der Knopf **Pendenz** neben «Info · Auftrag · Sofortmassnahme» macht aus einem Eintrag eine Pendenz, die offen bleibt, bis sie abgehakt wird. Sein Menü: **Ohne Erinnern**, **Dringend** oder **Keine Pendenz** – und unter **Meldung zu** die offenen Pendenzen, denen der Eintrag als **Meldung** zugeordnet wird.',
+            'Offene Pendenzen stehen oben im Verlauf, dringende zuerst, danach die ältesten. Die Zeit zeigt, wann die Pendenz erteilt wurde; ein Tipp darauf zeigt stattdessen ihr Alter. Mit dem Ring links wird die Pendenz erledigt.',
+            'Eine Pendenz sammelt **Meldungen**. Durch Antippen der Zeile wird eine Meldung hinzugefügt, bei Bedarf mit Sprachnotiz oder Foto. Alle Meldungen stehen unter der Pendenz. Im Verlauf verweist jede Meldung auf den Anfang der zugehörigen Pendenz; ein Tipp springt dorthin.',
+            'Eine Pendenz hat standardmässig keine Fälligkeit. Falls eine Erinnerung nötig ist, im selben Menü unter **Pendenz – erinnern in** **10 min**, **30 min**, **60 min** oder **Uhrzeit …** wählen – das macht den Eintrag zugleich zur Pendenz; bei einer **Meldung** setzt oder verschiebt es stattdessen die Erinnerung ihrer Pendenz. Die Zeitauswahl erlaubt die direkte Eingabe oder die Auswahl über Walzen für heute oder einen der nächsten Tage; vergangene Zeitpunkte können nicht übernommen werden. Die Erinnerung bleibt Teil des Eintrags und kann wie jeder andere Eintrag Text, Foto oder Sprachnotiz enthalten. In der Liste steht die Fälligkeit neben der Zeile.',
+            'Im Rapport erscheinen Pendenzen unter **«Aufträge / Pendenzen»** mit Was, Wer, Erteilt und Erledigt; nicht erledigte Einträge sind als **offen** gekennzeichnet. Der Abschnitt lässt sich unter **Weitere Druckoptionen** über das ▾ neben dem PDF abwählen. Auf der Tafel zeigt die Seite **«Aufträge / Pendenzen»** denselben Stand.',
           ] },
-          { kind: 'note', text: '**Wer** wird nicht abgefragt: der Satz nennt ihn. «Werkhof Oberwil stellt Absperrmaterial» genügt – der markierte Name landet als Wer auf dem Rapport.' },
+          { kind: 'note', text: 'Die zuständige Person oder Stelle wird automatisch aus der Beschreibung erkannt und unter **Wer** eingetragen: der erste Name oder Link im Text, den die App erkennt und hervorhebt. Beispielsweise wird bei «Werkhof Oberwil stellt Absperrmaterial» der Werkhof Oberwil übernommen, sofern er als Partnerorganisation erfasst ist.' },
         ],
       },
       {
@@ -455,16 +467,16 @@ export const helpCopy = {
           { kind: 'lead', text: 'Der **Einsatzrapport** ist eine eigene Fläche in der Bereichsleiste, nach Material – ein vorausgefülltes Erfassungsblatt, kein Formular von null. Er wird über den ganzen Einsatz hinweg ergänzt, nicht erst am Schluss.' },
           { kind: 'list', items: [
             'Auf breiten Schirmen zwei Spalten: links das **Formular** zum Tippen (Alarmierung, Kurzbericht, Zeiten, Bemerkungen, Rückmeldung ELZ), rechts der **Abgleich** zum Abhaken (Anwesenheit, Material, Partnerorganisationen, Fotos).',
-            'Unter dem Titel steht, was erfasst ist – und ein Chip **Kontrolle**, der zählt, was **noch offen** ist («4 offen · 1 Hinweis»): Zeiten, Anwesenheit, Material, Einsatzleiter, Kurzbericht, Rückmeldung ELZ. Ein Tipp öffnet die Liste. Nichts davon blockiert je den Druck.',
+            'Unter dem Titel zeigt ein Chip **Kontrolle**, was noch offen ist, beispielsweise «4 offen · 1 Hinweis». Ein Tipp öffnet die Liste dessen, was davon noch offen ist: Kurzbericht, Einsatzleiter, Kontaktperson, Einsatzende, Rückmeldung ELZ, Anwesenheit, Material, Abweichungen. Offene Punkte verhindern den Druck nicht.',
             'Der **Kroki-Ausschnitt** liegt als Feld neben dem Formular: verschieben, zoomen, **Hoch/Quer** und der **Kroki-Stand** – welchen Zeitpunkt das Bild zeigt, mit Strichen dort, wo etwas passiert ist. Gedruckt wird genau das, was auf dem Schirm steht; es gibt keinen Bestätigungsschritt.',
-            '**Einsatzrapport (PDF)** erzeugt den fertigen Rapport – serverseitig gerendert, ein Knopf. Das **▾** daneben, **Weitere Druckoptionen**, wählt die Abschnitte – was aufs Papier kommt (Kroki, Pläne, Gebäude, Atemschutz, Anwesenheit, Material, Einsatzjournal, Aufträge / Pendenzen, Fotos …) – und lädt die Beilagen als ZIP. Das Menü bleibt beim Anhaken offen.',
-            'Wo eine Wehr einen **Stationsdrucker** betreibt: **Drucken** reiht den Rapport dort ein. Eingereiht ist nicht gedruckt – solange der Auftrag hängt, steht **Druckauftrag offen** unter dem Rapportkopf, mit **Prüfen** und **Abbrechen**. Erst wenn der Drucker «gedruckt» meldet, gilt der Rapport als erstellt.',
-            'Hat die Wehr eigene Formulare hinterlegt (Verwaltung › Rapport), steht am Ende, unter dem Kroki-Ausschnitt, **Formulare & Links** – eine Liste zum Abhaken. **Öffnen** ruft das Formular auf, mit Stichwort, Ort, Datum und Einsatzleiter bereits ausgefüllt, soweit der Link das vorsieht. Der Haken wird von Hand gesetzt: ob ein Formular abgeschickt wurde, sieht die App nicht.',
-            'Stimmt etwas mit dem Datensatz nicht – eine unterbrochene Prüfkette, eine Sprachnotiz ohne Transkript, ein Foto noch in der Warteschlange –, zählt die **Kontrolle** das als **Hinweis** mit; ist alles in Ordnung, erscheint der Chip gar nicht.',
-            'Kontaktperson und Rückmeldung ELZ haben am Ende der Zeile ein **Entfällt** – für den Fehlalarm oder die Ölspur, wo es beides nicht gibt. Das ist eine Antwort, keine Übergehung: sie wird festgehalten und steht so im Rapport.',
-            '**Einsatz abschliessen** schliesst den Einsatz ab und hält das Einsatzende fest – im Rapportkopf, sobald ein PDF oder ein Druck da ist, sonst im Menü (dann nennt der Dialog den fehlenden Rapport als offenen Punkt). Danach ist der Rapport nur noch zu lesen und zu unterschreiben. Fotos und Sprachnotizen, die noch nicht synchronisiert sind, werden vorher synchronisiert; geht das nicht (offline), **bleiben sie auf diesem Gerät gespeichert** und werden beim nächsten Öffnen synchronisiert – die Bestätigung sagt, wie viele.',
+            '**Einsatzrapport (PDF)** erstellt den fertigen Rapport serverseitig. Über das ▾ daneben, **Weitere Druckoptionen**, werden die gewünschten Abschnitte ausgewählt, darunter Kroki, Pläne, Gebäude, Atemschutz, Anwesenheit, Material, Einsatzjournal, Aufträge/Pendenzen und Fotos. Dort lassen sich die Beilagen auch als ZIP herunterladen. Das Menü bleibt beim Auswählen geöffnet.',
+            'Betreibt die Feuerwehr einen Stationsdrucker, reiht **Drucken** den Rapport dort ein. Eingereiht bedeutet noch nicht gedruckt: Solange der Auftrag wartet, steht unter dem Rapportkopf **Druckauftrag offen** mit **Prüfen** und **Abbrechen**. Erst die Rückmeldung «gedruckt» schliesst den Druckauftrag ab.',
+            'Hat die Feuerwehr eigene Formulare hinterlegt, erscheinen diese am Ende des Rapports unter **Formulare & Links**. Mit **Öffnen** wird das Formular aufgerufen; Stichwort, Ort, Datum und Einsatzleiter werden vorausgefüllt, soweit der Link dies unterstützt. Der Haken wird manuell gesetzt, weil die App nicht erkennen kann, ob das Formular übermittelt wurde.',
+            'Weist der Datensatz Probleme auf, beispielsweise eine unterbrochene Prüfkette, eine Sprachnotiz ohne Transkript oder ein noch nicht synchronisiertes Foto, zählt der Chip **Kontrolle** diese als Hinweise. Sind keine offenen Punkte oder Hinweise vorhanden, wird der Chip nicht angezeigt.',
+            'Kontaktperson, Verursacher und Rückmeldung ELZ haben am Ende der Zeile ein **Entfällt** – für den Fehlalarm oder die Ölspur, wo es sie nicht gibt. Das ist eine Antwort, keine Übergehung: sie wird festgehalten und steht so im Rapport.',
+            '**Einsatz abschliessen** beendet den Einsatz und hält die Endzeit fest. Im Rapportkopf steht es, sobald alle Pflichtangaben ausgefüllt sind und der Rapport als PDF oder gedruckt vorliegt; sonst schliesst **Abschliessen** im Menü ab, und der Dialog nennt, was noch fehlt. Danach kann der Rapport nur noch gelesen und unterschrieben werden. Noch nicht synchronisierte Fotos und Sprachnotizen werden vorher übertragen. Ist dies offline nicht möglich, bleiben sie auf dem Gerät gespeichert und werden beim nächsten Öffnen synchronisiert; die Bestätigung nennt die Anzahl.',
             '**Unterschriften** (freiwillig): Einsatzleiter und Kommandant unterschreiben mit dem Finger – im laufenden wie im abgeschlossenen Einsatz. Ändert sich danach etwas am unterschriebenen Teil, steht die Unterschrift als **ungültig** da; ein Tipp unterschreibt neu.',
-            '**Teilen** (unten im Rapport, und im Menü unter **Einsatz teilen**): ein Link auf genau diesen Einsatz, nur zum Lesen – mehr unter «Teilen & Präsentieren».',
+            'Über **Teilen** im Menü oder unten im Rapport (am Telefon unter **Beilagen**) entsteht mit **Link erstellen** ein Link auf genau diesen Einsatz. Der Link gewährt ausschliesslich Lesezugriff; weitere Informationen stehen unter **Teilen & Präsentieren**.',
           ] },
           { kind: 'note', text: 'Ein abgeschlossener Einsatz lässt sich **wieder öffnen** – spätere Ergänzungen erscheinen in Verlauf und Rapport als **Nachträge**, nichts geht verloren.' },
         ],
@@ -472,28 +484,30 @@ export const helpCopy = {
       {
         id: 'links', title: 'Teilen & Präsentieren', icon: 'link',
         blocks: [
-          { kind: 'lead', text: '**Einsatz teilen** (im Menü beim offenen Einsatz, und im Rapport) gibt einen Link als QR-Code und als Adresse. **Link aufheben** macht ihn sofort ungültig.' },
+          { kind: 'lead', text: '**Teilen** im Menü eines offenen Einsatzes oder der Abschnitt **Teilen** im Rapport (am Telefon unter **Beilagen**) öffnet die Freigabe: wo die Wahl steht, **Einsatz · lesen** wählen; **Link erstellen** erzeugt QR-Code und Adresse. **Link aufheben** macht den Link nach einer Rückfrage ungültig.' },
           { kind: 'list', items: [
-            '**Einsatz · lesen** – Karte, Pläne, Verlauf, Fotos, Zeiten. Kein Login, nichts lässt sich ändern. Für Zentrale, EL und Nachbarwehr mitten im Einsatz, für Gemeinde und Nachbarwehr danach: er gilt über den Abschluss hinaus.',
-            '**Trupps · bedienen** – nur die Trupps dieses Einsatzes, zum Mitführen auf einem eigenen Gerät (bei den Trupps: **Trupps teilen**). Was dort eingetragen wird, steht im Rapport. Gilt bis zum Abschluss.',
+            '**Einsatz · lesen** zeigt Karte, Pläne, Verlauf, Fotos und Zeiten. Ein Login ist nicht erforderlich, Änderungen sind nicht möglich. Der Link eignet sich während des Einsatzes für Zentrale, Einsatzleitung oder Nachbarwehr und bleibt auch nach dem Abschluss gültig.',
+            '**Trupps · bedienen** teilt ausschliesslich die Trupps dieses Einsatzes zur Bedienung auf einem separaten Gerät. Die Funktion ist bei den Trupps unter **Trupps teilen** erreichbar. Alle dort erfassten Angaben erscheinen im Rapport; der Link gilt bis zum Einsatzabschluss.',
             'Mitarbeiten statt nur ansehen? Auf dem anderen Gerät **anmelden** – ein Link macht niemanden zum Bearbeiter. Im Menü eines Link-Geräts steht dafür **Anmelden**.',
           ] },
           { kind: 'sub', text: 'Präsentieren' },
           { kind: 'list', items: [
-            '**Präsentieren** – im Menü auf der Karte des offenen Einsatzes, neben **Teilen** – startet sofort: wer den Einsatz oder den Lese-Link offen hat, kann **Folgen** – sein Bildschirm zeigt, was deiner zeigt, auf jeder Fläche.',
+            'Mit **Präsentieren** im Kartenmenü des offenen Einsatzes wird die Übertragung sofort gestartet. Wer den Einsatz oder den Leselink geöffnet hat, kann **Folgen** wählen und sieht auf jeder Fläche denselben Ausschnitt wie die präsentierende Person.',
             '**Zeigen** macht aus einem Tipp einen Punkt und aus einem Strich eine Linie, die wieder verblassen – für alle sichtbar, nichts wird gespeichert.',
-            '**Beenden** hört auf; **Nicht mehr folgen** gibt den eigenen Bildschirm wieder frei. Läuft schon eine Präsentation, lässt sie sich **übernehmen**. Präsentieren braucht Netz.',
+            '**Beenden** stoppt die Präsentation; **Nicht mehr folgen** gibt den eigenen Bildschirm wieder frei. Läuft bereits eine Präsentation, kann sie **übernommen** werden. Präsentieren benötigt eine Netzwerkverbindung.',
           ] },
         ],
       },
       {
         id: 'erfassung', title: 'Erfassung per QR', icon: 'cam',
         blocks: [
-          { kind: 'lead', text: 'Wo eine Wehr die Erfassung aktiviert hat (Verwaltung › «Links & Zugänge»), öffnet ein **QR-Poster** im Magazin die Erfassungs-Ansicht – ohne Login, für alle ohne Tablet-Zugriff.' },
+          { kind: 'lead', text: 'Ist die Erfassung in der Verwaltung unter **Links & Zugänge** aktiviert, öffnet ein QR-Poster im Magazin die Erfassungsansicht ohne Login. Sie ist für Personen vorgesehen, die keinen Zugriff auf das KP-Tablet haben.' },
           { kind: 'list', items: [
-            'Gewählt wird ein laufender Einsatz oder einer, dessen Rapport noch offen ist; am eigenen Handy lassen sich **Anwesenheit**, **Material**, Zeiten, Angaben, Partnerorganisationen und Fotos erfassen.',
-            'Ein Name wird durch Antippen weitergeschaltet: **nicht anwesend → Magazin → Vor Ort → gegangen**. Das **ⓘ** neben der Suche sagt es nochmals, samt der Bedeutung der Zeit daneben (von = Ankunft, bis = Weggang).',
-            'Die Angaben fliessen in **denselben Einsatz** wie am KP-Tablet und werden zusammengeführt (bei Abweichungen mit Hinweis zum Prüfen).',
+            'Den Einsatz wählen. **Anwesenheit**, **Material**, **Rapport** und **Abschluss** stehen unten am Handy oder links auf dem Tablet.',
+            'Neben dem Namen **Magazin** oder **Vor Ort** wählen. Die erste Ankunft zählt ab Alarmzeit. Zum Ändern die Zeit antippen.',
+            'Für einen Ortswechsel oder **Gegangen** den Namen antippen. **Wieder da** beginnt einen weiteren Zeitblock. Der Pfeil neben der Anzahl nimmt die letzte Änderung zurück.',
+            'Unter **Rapport** stehen auch der Kurzbericht, Alarmierung und Ausrücken, Partnerorganisationen und Fotos. Unter **Abschluss** führt jede offene Angabe zum Feld. Drucken ist auch mit Lücken möglich.',
+            'Die Angaben werden in denselben Einsatz wie auf dem KP-Tablet übernommen und zusammengeführt. Bei Abweichungen erscheint ein Hinweis zur Prüfung.',
             'Als Rückfall gibt es das **leere Erfassungsblatt (PDF)** zum Ausdrucken und Nachtragen von Hand.',
           ] },
         ],
@@ -503,18 +517,18 @@ export const helpCopy = {
         blocks: [
           { kind: 'lead', text: 'Alle Geräte sehen denselben Einsatz live.' },
           { kind: 'list', items: [
-            'Änderungen werden automatisch synchronisiert; die Anzeige oben zeigt den Stand.',
+            'Änderungen werden automatisch synchronisiert. Die Anzeige oben zeigt den aktuellen Stand.',
             'Gleichzeitige Bearbeitung wird pro Objekt zusammengeführt (jüngste Änderung gewinnt).',
-            '**Nur-Lesen**: Betrachter sehen die Karte live, ohne die taktischen Werkzeuge.',
+            '**Nur ansehen**: Betrachter sehen die Karte live, ohne die taktischen Werkzeuge.',
           ] },
           { kind: 'sub', text: 'Offline' },
           { kind: 'list', items: [
-            '**Offline-Vorbereitung**: die installierte App holt Karte, Pläne, Symbole und Referenzebenen kurz nach dem Öffnen eines Einsatzes von selbst – ohne Dialog, ohne Toast. Mitgeladen wird **jede** eingerichtete Kartenebene, auch die gerade ausgeblendete: eingeblendet wird sie erfahrungsgemäss erst, wenn das Netz schon weg ist. Der Knopf **Alles für offline laden** holt dasselbe jederzeit von Hand.',
-            'Wie viel geladen wird, bestimmt der **Offline-Umkreis** der Station (in der Verwaltung, für alle Geräte gleich).',
-            'Was tatsächlich bereit ist, sagt **Einstellungen › Dieses Gerät** im Menü – Zeile für Zeile: Karte, Pläne, Symbole, Gefahrgut, Referenzebenen, Personal, Gerätespeicher. **Wetter** und **Objektsuche** brauchen Netz und stehen dort als «nur mit Netz».',
-            'Verlässlich offline ist nur die **installierte App**. In einem Browser-Tab kann der Speicher jederzeit geleert werden, und der Tab müsste beim nächsten Einsatz noch offen sein.',
-            'Ohne Netz läuft weiter, was auf dem Gerät liegt: zeichnen und Symbole setzen, Atemschutz, Anwesenheit, Material, Verlauf und Rapport. Fotos und Sprachnotizen bleiben gespeichert und gehen später raus.',
-            'Sobald wieder Netz da ist, gehen die Änderungen von selbst hinaus und werden mit den anderen Geräten zusammengeführt – pro Objekt, jüngste Änderung gewinnt. Solange etwas aussteht, sagt es die Anzeige oben.',
+            'Die installierte App lädt Karte, Pläne, Symbole und Referenzebenen kurz nach dem Öffnen eines Einsatzes automatisch für die Offline-Nutzung. Dabei werden alle eingerichteten Kartenebenen geladen, auch ausgeblendete. Mit **Alles für offline laden** lässt sich derselbe Vorgang jederzeit manuell starten.',
+            'Der in der Verwaltung festgelegte **Offline-Umkreis** bestimmt, wie viel geladen wird, und gilt für alle Geräte.',
+            'Unter **Einstellungen › Dieses Gerät** zeigt die App für Karte, Pläne, Symbole, Gefahrgut, Referenzebenen, Personal und Gerätespeicher, was offline bereitsteht. **Wetter** und **Objektsuche** benötigen eine Verbindung und sind als «nur mit Netz» gekennzeichnet.',
+            'Verlässlich offline arbeitet nur die **installierte App**. In einem Browser-Tab kann der Speicher jederzeit gelöscht werden; ausserdem müsste der Tab bis zum nächsten Einsatz geöffnet bleiben.',
+            'Ohne Netzwerkverbindung funktionieren alle auf dem Gerät verfügbaren Bereiche weiter: Zeichnen und Symbole, Atemschutz, Anwesenheit, Material, Verlauf und Rapport. Fotos und Sprachnotizen bleiben lokal gespeichert und werden später synchronisiert.',
+            'Sobald wieder eine Verbindung besteht, werden ausstehende Änderungen automatisch synchronisiert und mit den anderen Geräten zusammengeführt. Bei gleichzeitigen Änderungen am selben Objekt gilt die jüngste Änderung. Die Anzeige oben weist auf noch ausstehende Daten hin.',
           ] },
         ],
       },
@@ -523,10 +537,15 @@ export const helpCopy = {
         blocks: [
           { kind: 'sub', text: 'Tippen & Ziehen (Touch/iPad)' },
           { kind: 'list', items: [
-            'Ein Finger schiebt die Karte/den Plan; zwei Finger zoomen (Pinch).',
-            'Kommt die App aus dem Hintergrund zurück, ist kein Werkzeug mehr in der Hand – eine angefangene Zeichnung fragt wie immer, ob sie bleibt.',
-            'Auch mit einem Finger: **doppeltippen** zoomt hinein; **tippen, nochmals drücken und ziehen** zoomt stufenlos – nach unten hinein, nach oben hinaus. Gleich auf Karte und Plan, mit der **Auswahl**. Ein Werkzeug hat Vorrang: wo es tippt (Punkte, Messen, Hinzufügen, Notiz, Kreis …), gehört jedes Tippen ihm; wo es zieht (Freihand, Mehrfach), zoomt Doppeltippen weiter. Zwei Finger zoomen immer. Linie und Fläche aus Punkten schliesst ✓ ab, nie ein Doppeltippen.',
-            'Nochmals auf **Auswahl** tippen schaltet den Knopf auf **Mehrfach**: ein gezogener Rahmen wählt mehrere Objekte. Ein Objekt zuerst antippen, dann ziehen – ein Finger auf einem nicht gewählten Objekt schiebt die Karte. Linien, Flächen und Kreise verschiebt **✥**. Ein einzelnes gewähltes Objekt kopiert **Duplizieren** in der Leiste der Auswahl.',
+            'Ein Finger verschiebt die Karte oder den Plan; mit zwei Fingern wird gezoomt.',
+            'Kehrt die App aus dem Hintergrund zurück, ist kein Werkzeug mehr aktiv. Bei einer begonnenen Zeichnung fragt die App, ob sie beibehalten werden soll.',
+            'Auch mit einem Finger lässt sich zoomen: Doppeltippen zoomt hinein. Für stufenloses Zoomen tippen, erneut drücken und ziehen: nach unten zum Vergrössern, nach oben zum Verkleinern.',
+            'Das funktioniert auf der Karte und auf Plänen, solange **Auswahl** aktiv ist.',
+            'Ein aktives Werkzeug hat Vorrang: Bei Punkt-, Hinzufügen-, Notiz- und Kreiswerkzeugen wird jeder Tipp vom Werkzeug verwendet. Bei **Messen** bleibt das stufenlose Zoomen verfügbar, bei **Freihand** das Doppeltippen, bei **Mehrfach** beides.',
+            'Mit zwei Fingern kann jederzeit gezoomt werden. Linien und Flächen im Punkte-Modus werden mit ✓ abgeschlossen, nicht durch Doppeltippen.',
+            'Ein erneuter Tipp auf **Auswahl** schaltet auf **Mehrfach**. Mit einem aufgezogenen Rahmen lassen sich mehrere Objekte auswählen.',
+            'Zum Verschieben zuerst ein Objekt auswählen und anschliessend ziehen. Wird auf einem nicht ausgewählten Objekt gezogen, verschiebt sich stattdessen die Karte.',
+            'Linien, Flächen und Kreise werden am Griff ✥ verschoben. Mit **Duplizieren** in der Auswahlleiste lässt sich ein einzelnes ausgewähltes Objekt kopieren.',
             'Einen Mess-, Linien- oder Flächenpunkt **gedrückt halten**, bis der Ring zu ist, entfernt ihn; das **+** in der Mitte einer Strecke fügt einen ein.',
           ] },
           { kind: 'sub', text: 'Maus', only: 'keyboard' },
@@ -539,15 +558,22 @@ export const helpCopy = {
             '[[Entf]] / [[Backspace]] löscht die Auswahl (nicht beim Tippen in ein Feld).',
           ] },
           { kind: 'sub', text: 'Beschriftete Leisten' },
+          { kind: 'lead', text: 'Unter **Einstellungen** ([[⌘]] / Cmd + [[,]]) › **Beschriftung der Werkzeugleisten** kann zwischen **An** und **Aus** gewählt werden.' },
           { kind: 'list', items: [
-            'In den **Einstellungen** ([[⌘]] [[,]]) unter «Beschriftung der Werkzeugleisten»: **An** schreibt unter jedes Zeichen sein Wort – in der linken und der rechten Leiste, in der Leiste des gewählten Werkzeugs (bei der Linie «Freihand» · «Punkte» · «Abbrechen») und in der Ansichtsleiste unten rechts, im Einsatz wie auf «Karte & Objekte». **Aus** lässt überall nur die Zeichen stehen. Für alle, die die Symbole noch nicht auswendig kennen – die Leisten werden dafür etwas breiter, und «Ausklappen» braucht es dann nicht mehr – im Einsatz wie auf «Karte & Objekte». Auf dem **Telefon** steht sie von Anfang an auf **An**.',
-            'Ist sie aus, bleibt es beim Zeichen; ein Tipp auf **Ausklappen** zeigt die Namen für so lange, wie die Leiste offen bleibt.',
-            'Überall sonst gilt: einen Knopf, auf dem nur ein Zeichen steht, **gedrückt halten** – nach einem kurzen Moment steht sein Wort als Blase darüber, auf Touch mit einem kurzen Summen. Das Loslassen löst den Knopf dabei **nicht** aus: fragen, was etwas ist, darf es nicht gleich auch tun. An der Maus genügt Draufzeigen.',
+            '**An:** Zeigt unter jedem Symbol seine Bezeichnung – in der linken und rechten Werkzeugleiste, in der Leiste des gewählten Werkzeugs sowie in der Ansichtsleiste unten rechts. Die Werkzeugleisten werden dadurch etwas breiter. Ein zusätzliches Ausklappen ist nicht nötig.',
+            '**Aus:** Zeigt nur die Symbole. Über **Ausklappen** werden die Bezeichnungen eingeblendet, solange die Leiste geöffnet ist.',
+            'Auf allen Geräten ist **An** standardmässig aktiviert.',
           ] },
+          { kind: 'lead', text: 'Bei allen anderen Schaltflächen, die nur ein Symbol zeigen, blendet langes Drücken die Bezeichnung ein. Auf Touch-Geräten wird dies kurz durch eine Vibration bestätigt. Beim Loslassen wird die Schaltfläche nicht ausgelöst. Mit der Maus genügt es, den Zeiger darüberzuhalten.' },
           { kind: 'sub', text: 'Tag / Nacht' },
+          { kind: 'lead', text: 'Unter **Einstellungen** ([[⌘]] / Cmd + [[,]]) › **Farbschema** stehen vier Optionen zur Wahl:' },
           { kind: 'list', items: [
-            'In den **Einstellungen** ([[⌘]] [[,]]) unter «Farbschema»: Automatisch (folgt dem Tageslicht), Gerät (folgt dem Hell/Dunkel des Tablets oder Telefons), Tag oder Nacht. Der Nachtmodus dämpft Karte und Oberfläche fürs Dunkle.',
+            '**Automatisch:** Passt das Farbschema dem Tageslicht an.',
+            '**Gerät:** Übernimmt den Hell- oder Dunkelmodus des Geräts.',
+            '**Tag:** Verwendet dauerhaft das helle Farbschema.',
+            '**Nacht:** Verwendet dauerhaft das dunkle Farbschema.',
           ] },
+          { kind: 'lead', text: 'Der Nachtmodus dämpft die Darstellung der Karte und der Benutzeroberfläche für den Einsatz in dunkler Umgebung.' },
         ],
       },
       // Die Stationsdaten stehen hier, weil die zwei Regeln der Arbeitsmappe sonst nur in einer
@@ -557,23 +583,30 @@ export const helpCopy = {
       {
         id: 'verwaltung', title: 'Verwaltung & Stationsdaten', icon: 'gear',
         blocks: [
-          { kind: 'lead', text: 'Was für die ganze Wehr gilt – Personal, Dienstgrade, Fahrzeuge, Material, Kartenebenen, Objektpläne, Checklisten – wird unter **Verwaltung** gepflegt, nicht im Einsatz. Der Zugang dorthin ist ein eigener **Adminschlüssel**, nicht die Einsatz-PIN.' },
+          { kind: 'lead', text: 'In der Verwaltung werden die Daten der Feuerwehr wie Personal, Dienstgrade, Fahrzeuge, Material, Kartenebenen, Objektpläne und Checklisten verwaltet. Der Zugriff erfolgt über einen eigenen Adminschlüssel, unabhängig von den Einsatz-PINs.' },
           { kind: 'sub', text: 'Die Arbeitsmappe (Excel)' },
           { kind: 'list', items: [
-            'Unter **Daten › Arbeitsmappe** gibt es die Listen der Wehr als eine einzige Excel-Datei: herunterladen, in Excel, Numbers oder LibreOffice bearbeiten, wieder hochladen. Acht Blätter – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (die Blätter heissen so, wie sie in der Datei stehen).',
-            'Vor dem Schreiben kommt immer eine **Vorschau**: Blatt für Blatt, was neu wäre, was sich ändert, was wegfällt – und jede abgelehnte Zeile mit Blatt und Zeilennummer. Bis zur Bestätigung ist nichts geschrieben, und Abbrechen schreibt nichts.',
-            'Dieselbe Datei nochmals hochgeladen ändert gar nichts. Der Download ist damit auch die Vorlage – und man kann ihn gefahrlos nur zum Nachschauen holen.',
+            'Im Bereich **Fahrzeuge & Material** unter **Arbeitsmappe** lassen sich die Listen der Feuerwehr als Excel-Datei herunterladen, mit einem geeigneten Tabellenkalkulationsprogramm bearbeiten und wieder hochladen. Die Arbeitsmappe enthält acht Tabellenblätter: Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen und Symbolfelder.',
+            'Vor dem Import zeigt eine Vorschau für jedes Tabellenblatt, welche Einträge neu angelegt, geändert oder entfernt werden. Abgelehnte Zeilen werden mit dem jeweiligen Tabellenblatt und der Zeilennummer angezeigt; solange eine Zeile abgelehnt ist, wird nichts übernommen, auch die übrigen Zeilen nicht. Erst nach der Bestätigung werden die Änderungen übernommen. Mit **Abbrechen** bleibt der bisherige Datenbestand unverändert.',
+            'Wird eine Arbeitsmappe unverändert erneut hochgeladen, werden keine Änderungen vorgenommen. Die heruntergeladene Arbeitsmappe dient gleichzeitig als aktuelle Vorlage für spätere Anpassungen und kann auch zur Kontrolle der vorhandenen Daten verwendet werden.',
           ] },
           { kind: 'note', text: '**Ein fehlendes Blatt ist kein leeres Blatt.** Ein Blatt ganz aus der Datei zu löschen lässt diese Liste unverändert. Nur die Zeilen zu löschen und die Titelzeile stehen zu lassen leert sie – genau so leert man eine Liste absichtlich.' },
           { kind: 'note', text: '**«Fehlt» heisst zweierlei.** Eine Person, die im Blatt «Personal» fehlt, wird **deaktiviert** und nie gelöscht – abgeschlossene Einsätze lösen ihren Namen über diese Zeile auf. Eine Kennung, die in einer der anderen Listen fehlt, wird **entfernt**. Die Vorschau benennt beides mit genau diesen Wörtern und zählt es nicht nur.' },
           { kind: 'sub', text: 'Wenn doch etwas schiefgeht' },
           { kind: 'list', items: [
-            'Jede Änderung an den **Listen** hebt den Stand von vorher auf: **Sicherung › Letzte Änderungen** zeigt sie mit Zeitpunkt und holt einen davon zurück – egal ob ein Formular, die Arbeitsmappe oder das Terminal geschrieben hat.',
-            '**Das Personal steht dort nicht drin.** Personen sind keine Konfiguration, sondern eigene Einträge – ein Import, der nur das Blatt Personal anfasst, taucht unter «Letzte Änderungen» gar nicht auf. Dafür wird dort auch nie jemand gelöscht, nur deaktiviert: rückgängig heisst wieder aktivieren. Wer die Liste als Ganzes zurückholen will, nimmt die Datei, die er vor dem Import heruntergeladen hat.',
-            'Die Arbeitsmappe ist **keine Sicherung**: sie deckt nur die Listen ab. Die Sicherung ist der JSON-Export unter **Sicherung**.',
+            'Bei jeder Änderung an den Konfigurationslisten wird der vorherige Stand automatisch gesichert. Im Bereich **Sicherung** unter **Letzte Änderungen** werden diese Versionen mit Zeitstempel angezeigt und können bei Bedarf wiederhergestellt werden. Dies gilt unabhängig davon, ob die Änderung über ein Formular, die Arbeitsmappe oder das Terminal vorgenommen wurde.',
+            'Änderungen am Personal werden nicht unter **Letzte Änderungen** angezeigt, da Personen als eigenständige Einträge verwaltet werden.',
+            'Ein Import, der ausschliesslich das Tabellenblatt **Personal** betrifft, erstellt deshalb keine wiederherstellbare Version in diesem Bereich.',
+            'Beim Import werden Personen nicht gelöscht, sondern deaktiviert. Eine Deaktivierung lässt sich durch erneutes Aktivieren rückgängig machen.',
+            'Soll die gesamte Personalliste auf einen früheren Stand zurückgesetzt werden, kann dafür die vor dem Import heruntergeladene Arbeitsmappe verwendet werden.',
+            'Die Arbeitsmappe enthält nur die darin aufgeführten Daten und ist deshalb keine vollständige Sicherung. Eine vollständige Datensicherung kann im Bereich **Sicherung** als JSON-Datei exportiert werden.',
           ] },
         ],
       },
     ] as HelpSection[],
+    // «Lernen» (lib/lernen, 04.12.2026): the line under a section's title that opens its clip on
+    // the Lern-Clips site – «Video: Trupp anmelden · 1:33 ↗». `clip` leads it; the title (German,
+    // the site's own) and the length follow. Other languages say the video is German.
+    clip: 'Video:',
   },
 } as const

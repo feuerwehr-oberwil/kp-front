@@ -13,8 +13,10 @@ import { confirmDialog } from '../lib/ui'
 import { beginTap, endGeorefMode, georefDispatch, georefLamp, georefOnPlan, georefOpenHint, georefPairIndex, georefPhoneTargetPoint, georefSnapshot, peekGeorefPhoneTarget, georefOpenCount, georefPlacing, georefSideCount, georefSlotLabel, GEOREF_TAP_SLOP_PX, isPlacingTap, placeGeorefPhoneTarget, registerGeorefPhoneTarget, trackTap, useGeorefEscape, useGeorefMode, type GeorefModeState, type GeorefSide, type TapGesture } from '../lib/georefMode'
 import { approvedUntouched, fitSimilarity, hasAutoPairs, residualClaim } from '../lib/georef'
 import { incidentBindingApproved, isIncidentGeorefKey } from '../lib/incidentPlanBindings'
+import { isAdminGeorefKey } from '../lib/adminGeorefSink'
 import { useIsPhone } from '../lib/useIsPhone'
 import { SheetGrab, useSwipeDismiss } from '../lib/overlays'
+import { useBackLayer } from '../lib/overlays/layer'
 import { getMeldeleisteHost, subscribeMeldeleisteHost } from '../lib/meldeleisteHost'
 import type { GeorefPair, PlanPt } from '../lib/georef'
 import { InfoToggle } from './InfoToggle'
@@ -400,7 +402,7 @@ export function GeorefPopoverCard({ mode, idx, side }: { mode: GeorefModeState; 
         <button type="button" onClick={() => georefDispatch({ type: 'beginMove' })}>
           <Icon id="move" />{C.popMove}
         </button>
-        <button type="button" className={s.popWarn} onClick={() => georefDispatch({ type: 'remove', idx })}>
+        <button type="button" className={s.popWarn} onClick={() => void removeGeorefPoint(idx)}>
           <Icon id="trash" />{C.removePoint}
         </button>
       </div>
@@ -556,6 +558,8 @@ export function GeorefDock({ label, onClose, children }: { label: string; onClos
   const isPhone = useIsPhone()
   const host = useSyncExternalStore(subscribeMeldeleisteHost, getMeldeleisteHost, () => null)
   const swipe = useSwipeDismiss({ onClose, enabled: isPhone })
+  // the native back closes it as Esc does (lib/overlays/layer · useBackLayer); the board stays live
+  useBackLayer(true, onClose)
   const dock = (
     <div className="wb-georef-dock" role="group" aria-label={label} {...swipe}>
       <SheetGrab />
@@ -638,6 +642,29 @@ async function clearGeorefPoints() {
     danger: true,
   })
   if (ok) georefDispatch({ type: 'clear' })
+}
+
+/** «Punkt entfernen» in the cross's popover — the guard of `clearGeorefPoints`, for one pair: an
+ *  Einsatz's own binding acts at once (↶ takes it back), a station sheet's points save to the
+ *  station for every Einsatz, so a removal that changes them asks first. A dangling half is not
+ *  stored anywhere, and the admin's editor is a draft – both go at once. */
+async function removeGeorefPoint(idx: number) {
+  const C = appConfig.copy.whiteboard.georef
+  const { storageKey: key, slots } = georefSnapshot()
+  const slot = slots[idx]
+  if (!slot) return
+  // the admin's plan editor holds a DRAFT until «Ausrichtung freigeben» (adminGeorefSink): no ask there
+  if (!key || isIncidentGeorefKey(key) || isAdminGeorefKey(key) || !slot.plan || !slot.map) { georefDispatch({ type: 'remove', idx }); return }
+  const ok = await confirmDialog({
+    title: fillTemplate(C.removePointTitle, { n: georefSlotLabel(slots, idx) }),
+    message: C.removePointBody,
+    confirmLabel: C.removePoint,
+    cancelLabel: C.cancel,
+    danger: true,
+  })
+  // the mode may have moved on while the card was up: drop THAT slot, wherever it stands now
+  const at = georefSnapshot().slots.indexOf(slot)
+  if (ok && at >= 0) georefDispatch({ type: 'remove', idx: at })
 }
 
 /** The Karte↔Modul opacity slider of the coverage view. The app's own `Slider` (20.10.2026, UX

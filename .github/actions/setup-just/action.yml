@@ -1,0 +1,11 @@
+name: Install just
+description: >-
+  Install the pinned `just`, so a CI job runs the same recipe as `just ci` locally (justfile ·
+  ci). The justfile uses `[parallel]`, which needs just 1.56 or later; the runner's apt package
+  is older. taiki-e/install-action verifies the release archive against its checksum manifest.
+runs:
+  using: composite
+  steps:
+    - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+      with:
+        tool: just@1.57.0

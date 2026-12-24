@@ -31,11 +31,14 @@ from pathlib import Path
 import httpx
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
-from . import carto
+from . import carto, image_safety
+from .geo_util import M_PER_DEG_EQUATOR, M_PER_DEG_LAT
 
 logger = logging.getLogger(__name__)
 
 TILE = 256
+#: The most pixels a downloaded tile may claim before it is decoded: a 512 px «@2x» tile, no more.
+_TILE_MAX_PIXELS = (2 * TILE) ** 2
 _UA = {"User-Agent": "kp-front-kroki/1.0 (+https://github.com/feuerwehr-oberwil/kp-front)"}
 
 # ----------------------------------------------------------------------------- projection
@@ -360,6 +363,11 @@ def render_base(
         with ThreadPoolExecutor(max_workers=8) as ex:
             for tx, ty, data in ex.map(fetch, coords):
                 if data is None:
+                    continue
+                # a tile is TILE px square: anything that claims more pixels is not decoded
+                # (app/image_safety – Pillow's own guard is set far above a tile's size)
+                if not image_safety.fits(data, _TILE_MAX_PIXELS):
+                    logger.warning("kroki: tile %s/%s is larger than a map tile and is left blank", tx, ty)
                     continue
                 try:
                     tile = Image.open(io.BytesIO(data)).convert("RGB")
@@ -1365,8 +1373,8 @@ def _hose_hint(m: float, hose_len: float = 20.0, reserve: float = 0.10) -> str:
 def _geodesic_m(coords: list[tuple[float, float]]) -> float:
     total = 0.0
     for (lng1, lat1), (lng2, lat2) in itertools.pairwise(coords):
-        dx = (lng2 - lng1) * 111320 * math.cos(math.radians((lat1 + lat2) / 2))
-        dy = (lat2 - lat1) * 110540
+        dx = (lng2 - lng1) * M_PER_DEG_EQUATOR * math.cos(math.radians((lat1 + lat2) / 2))
+        dy = (lat2 - lat1) * M_PER_DEG_LAT
         total += math.hypot(dx, dy)
     return total
 
@@ -1384,8 +1392,8 @@ class KrokiScene:
             pts.extend(tuple(c) for c in d.get("coords", []))
             if d.get("kind") == "circle" and d.get("radiusM") and d.get("coords"):
                 lng, lat = d["coords"][0]
-                dlat = d["radiusM"] / 110540
-                dlng = d["radiusM"] / (111320 * math.cos(math.radians(lat)))
+                dlat = d["radiusM"] / M_PER_DEG_LAT
+                dlng = d["radiusM"] / (M_PER_DEG_EQUATOR * math.cos(math.radians(lat)))
                 pts += [(lng - dlng, lat - dlat), (lng + dlng, lat + dlat)]
         return pts
 
@@ -1396,8 +1404,8 @@ def _circle_points(lng: float, lat: float, radius_m: float, n: int = 72) -> list
         a = 2 * math.pi * i / n
         out.append(
             (
-                lng + (radius_m * math.cos(a)) / (111320 * math.cos(math.radians(lat))),
-                lat + (radius_m * math.sin(a)) / 110540,
+                lng + (radius_m * math.cos(a)) / (M_PER_DEG_EQUATOR * math.cos(math.radians(lat))),
+                lat + (radius_m * math.sin(a)) / M_PER_DEG_LAT,
             )
         )
     return out
@@ -1902,13 +1910,44 @@ def render_blank_page(
     return _overlay_board_annos(base, annos, pack, width, supersample, ref_width, legend_out)
 
 
+#: The box a Tafel photo page is fitted into, portrait (w, h) – A4's proportions at the plan
+#: pages' 1600 px width. A landscape picture gets the box turned. Bounded in BOTH dimensions, so a
+#: narrow tall picture cannot grow a huge canvas.
+PHOTO_PAGE_BOX = (1600, 2263)
+
+
+def render_photo_page(
+    rendition: bytes,
+    annos: list[dict],
+    pack: SymbolPack | None,
+    supersample: int = 2,
+    ref_width: int = 1050,
+    legend_out: list[str] | None = None,
+) -> Image.Image:
+    """A Tafel photo page: the picture's page rendition (api/media · ensure_page_rendition –
+    upright, ≤ 2200 px, the same bitmap every screen draws on) fitted into `PHOTO_PAGE_BOX`, with
+    the sheet's board annos (0..1 of the picture) on top, drawn like a plan page's. Glyphs, text
+    and strokes are sized to the BOX, not the picture, so they read the same on paper as on a plan
+    page of the same orientation, however narrow the picture is. Raises what Pillow raises for a
+    file it cannot read; the caller prints a placeholder."""
+    with Image.open(io.BytesIO(rendition), formats=["JPEG"]) as src:
+        pw, ph = src.size
+        box_w, box_h = PHOTO_PAGE_BOX if ph >= pw else PHOTO_PAGE_BOX[::-1]
+        scale = min(box_w / pw, box_h / ph)
+        width, height = max(1, round(pw * scale)), max(1, round(ph * scale))
+        ss = supersample
+        base = src.convert("RGBA").resize((width * ss, height * ss), Image.Resampling.LANCZOS)
+    # u = width / ref → box_w / ref_width, whatever share of the box the picture fills
+    return _overlay_board_annos(base, annos, pack, width, supersample, ref_width * width / box_w, legend_out)
+
+
 def _overlay_board_annos(
     base: Image.Image,
     annos: list[dict],
     pack: SymbolPack | None,
     width: int,
     supersample: int,
-    ref_width: int,
+    ref_width: float,
     legend_out: list[str] | None = None,
 ) -> Image.Image:
     ss = supersample

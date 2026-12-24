@@ -14,9 +14,10 @@
  */
 
 import { appConfig } from '../config/appConfig'
+import { recordCopies } from '../config/copy'
 import { fillTemplate, formatLocale, formatTime } from './format'
 import { doneName, donePlace } from './objectDone'
-import { compareReadings, isMeasuredSymbol, measuredOf, readingRows, readingScale, readingState, recordReading, stateLevel, symbolReading, worstGas, type ReadingState } from './symbols'
+import { compareReadings, isMeasuredSymbol, lastReading, measuredOf, readingRows, readingScale, readingState, recordReading, stateLevel, symbolReading, worstGas, type ReadingState } from './symbols'
 import { GEBAEUDE_PLAN_ID } from './whiteboard'
 import type { BoardDoc, Entity, Reading, SymbolProps, TimelineEvent } from '../types'
 
@@ -68,7 +69,7 @@ export function readingAct(
   if (!readings || readings === props.readings) return null
   const C = appConfig.copy.readingLog
   const v = readings[readings.length - 1].v
-  const last = props.readings?.[props.readings.length - 1]?.v
+  const last = lastReading(props)?.v
   // a field commit names the gases it changed – one radio report typed gas by gas is three short
   // rows, never the same values three times; a gas emptied again reads «CO –»
   const keys = opts.again ? Object.keys(v) : [...new Set([...Object.keys(v), ...Object.keys(last ?? {})])].filter((k) => v[k] !== last?.[k])
@@ -86,8 +87,10 @@ export function readingAct(
  *  act's sentence but not its icon, so a `history` row is matched by the sentence's lead-in. */
 export function isReadingRow(e: Pick<TimelineEvent, 'icon' | 'text' | 'kind'>): boolean {
   if (e.icon === READING_ICON) return true
-  const lead = appConfig.copy.readingLog.row.split('{name}')[0]
-  return e.kind === 'history' && !!lead.trim() && e.text.startsWith(lead)
+  return e.kind === 'history' && recordCopies().some((c) => {
+    const lead = c.readingLog.row.split('{name}')[0]
+    return !!lead.trim() && e.text.startsWith(lead)
+  })
 }
 
 /** One printed reading: the worst gas of that moment in its own columns, the others beside it. */
@@ -111,7 +114,7 @@ export interface ReportReadingPoint {
 /**
  * The Rapport's «Messungen» (owner pick 1B): every Messpunkt of the Einsatz that was measured,
  * each with its readings in time order – one row per radio report (readingRows, the panel's own
- * fold). A row leads with the gas the pill would wear for those values (worstGas: highest stage
+ * fold, over the rows that hold a gas the station still measures). A row leads with the gas the pill would wear for those values (worstGas: highest stage
  * first), so a point's last row is what stood on the map at the end. Points in the one Messpunkt
  * order of their LAST reading, worst first (compareReadings, staleness aside – paper does not age).
  * One block per object however many surfaces draw it (the Gebäude's annos, the Karte's entities,
@@ -149,7 +152,7 @@ export function readingsForReport(entities: readonly Entity[], board: BoardDoc):
     })
     if (!rows.length) return []
     const point: ReportReadingPoint = { name: readingPointName(props, ''), place, rows }
-    return [{ point, symbol: props.symbol, last: symbolReading(props, props.readings?.[props.readings.length - 1]?.t) }]
+    return [{ point, symbol: props.symbol, last: symbolReading(props, lastReading(props)?.t) }]
   })
   const symbols = [...new Set(points.flatMap((p) => (p.symbol ? [p.symbol] : [])))]
   return {

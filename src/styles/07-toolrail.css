@@ -80,7 +80,7 @@
 .vrail-glyph .i { width: 22px; height: 22px; }
 /* The amber dot on the «Ebenen» glyph while a CONTENT layer is off on this device (rare-user round
    17.11.2026, M6 = A · lib/layerPreset · contentLayerHidden) – the Lage rail / view bar, the phone
-   bar, the mouse twin (MapUtility) and the Karte. Amber like the Trupps tile's «fällig» dot: a
+   bar, the Wiedergabe's view bar (MapViewControls) and the Karte. Amber like the Trupps tile's «fällig» dot: a
    warning, not the alarm. Hung off the icon's top-right corner, so it sits on the glyph whatever
    box the tile gives it (46px compact, 26px over a word). */
 .vrail-glyph { position: relative; }
@@ -169,11 +169,14 @@
   --view-bar-reserve: calc(16px + var(--view-bar-h) + var(--float-gap)); }
 @media (max-height: 699px) { :root { --vrail-tile: 50px; } }
 /* …and the bottom line wears the bar's height wherever the bar stands (01-tokens · --line-h, owner
-   pick 21): the plan's «Gebäude | Gebäude-Info» chips were 52px beside this 70px bar */
+   pick 21): the plan's «Gebäude | Gebäude-Info» chips were 52px beside this 70px bar. The Tafel's
+   page strip keeps that height on a form page too, which has no view bar: its tabs dropped 9px
+   under the pointer that had just pressed one (22.12.2026) */
 :root:has(.view-bar) { --line-h: var(--view-bar-h); }
+@media (--not-phone) { :root:has(.wb-tafel-page .tps) { --line-h: var(--view-bar-h); } }
 .view-bar { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 16px; z-index: var(--z-dock);
   display: flex; align-items: center; gap: 4px; padding: var(--bar-pad);
-  background: var(--glass); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid var(--glass-line);
+  background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line);
   box-shadow: var(--e4); border-radius: var(--r-bar); }
 /* each button: glyph over its word WHEN the rails wear theirs (`.labelled`, the device pref
    «Beschriftung»), a 46px glyph tile like the rail's compact ones when they do not – one rule for
@@ -202,14 +205,13 @@
 :is(.tool-rail, .wb-tools):has(+ .view-bar) { bottom: var(--view-bar-reserve);
   max-height: calc(100dvh - var(--rail-top) - var(--view-bar-reserve)); }
 
-/* (.toputil / .tu-btn / .tu-divider / .compass migrated → MapUtility.module.css) */
 
 /* coordinate readout — subtle, bottom-centre, shown only while picking/locked. Two columns: the
    value rows on the left, the ✕ on the right, the hint spanning under both. The glass itself
    lets pointer events through (the map under it stays pannable); only the ✕ catches them. */
 .coord-read { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: var(--z-chrome-raised);
   display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px;
-  padding: 8px 8px 8px 12px; background: var(--glass); backdrop-filter: blur(14px) saturate(1.4);
+  padding: 8px 8px 8px 12px; background: var(--glass); backdrop-filter: var(--float-blur);
   border: 1px solid var(--glass-line); border-radius: var(--r-ctl); box-shadow: var(--e4); pointer-events: none; }
 .coord-read.aiming { border-color: color-mix(in srgb, var(--blue) 50%, transparent); }
 .cr-rows { display: grid; gap: 2px; }
@@ -263,7 +265,7 @@
 /* keyboard-free stepper (− value +), used for Geschoss + Anzahl. The clear ✕ keeps
    a FIXED slot (visibility toggles, with a gap before it) so the + button never
    shifts under the finger between taps and never sits where clear will appear. */
-.step { display: inline-flex; align-items: center; gap: 8px; }
+.step { --step-gap: var(--sp-2); display: inline-flex; align-items: center; gap: var(--step-gap); }
 .step-btn { width: 44px; height: 44px; flex: none; border-radius: var(--r-sm); border: 1px solid var(--border);
   background: var(--surface-2); color: var(--ink); font-size: var(--fs-4); font-weight: var(--fw-bold); line-height: 1; cursor: pointer;
   display: grid; place-items: center; padding: 0; }
@@ -291,7 +293,10 @@
 .step-val-btn:disabled { cursor: default; }
 /* over-stock flag: the value reads red (e.g. Mittel used past the available amount) */
 .step-val.step-over { color: var(--red-strong); }
-.step-input { width: 52px; box-sizing: border-box; border: 1px solid var(--glass-edge); border-radius: var(--r-xs);
+/* the field stands in the value's own room (`--held`, Stepper) and reaches over the gaps beside it,
+   never over the ± buttons: 52px in a 30px slot pushed the + out from under the finger */
+.step-input { width: calc(var(--held, 36px) + 2 * var(--step-gap)); margin-inline: calc(-1 * var(--step-gap)); box-sizing: border-box;
+  border: 1px solid var(--glass-edge); border-radius: var(--r-xs);
   background: var(--surface); padding: 4px; outline: none; }
 /* typed-value mode: the one field focus (--focus-*, 28.09.2026), not a solid blue edge */
 .step-input:focus { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
@@ -380,8 +385,7 @@
 .sym-ghead { position: sticky; top: 0; z-index: 1;
   /* the sheet's own tone, laid opaque so a scrolled row never shows through the head */
   background: linear-gradient(var(--glass), var(--glass)), var(--surface);
-  /* a section head is an EYEBROW (29.09.2026, K9 — docs/ui-conventions.md · Fields, titles, eyebrows) */
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
+  /* a section head is an EYEBROW (29.09.2026, K9): its type is 02-base · .eyebrow */
   padding: 12px 4px 8px; }
 .sym-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); gap: 8px; align-content: start; margin-bottom: 8px; }
 /* ⚠️ The flex column lives on an INNER span (.sym-cell-in), never on the <button> itself:

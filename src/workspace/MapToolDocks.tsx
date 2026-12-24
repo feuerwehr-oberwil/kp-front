@@ -4,21 +4,22 @@
 // IncidentWorkspace (E1, 09.10.2026) verbatim; the tool state and every handler stay the
 // workspace's and come in as props (`mapUI` gates each piece exactly as before).
 
-import type { Dispatch, SetStateAction, RefObject } from 'react'
+import type { ComponentProps, Dispatch, SetStateAction, RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
-import { type ViewsApi, MapViewsButton } from '../components/MapViewsMenu'
+import type { ViewsApi } from '../components/MapViewsMenu'
+import { MapViewControls } from '../components/MapViewControls'
 import { MeasurePanel } from '../components/MeasurePanel'
+import { useLivePath } from '../lib/liveGeometry'
 import { Palette } from '../components/Palette'
 import { ToolDock } from '../components/ToolDock'
-import { RailKey, ToolRail } from '../components/ToolRail'
+import { ToolRail } from '../components/ToolRail'
 import { appConfig } from '../config/appConfig'
 import { armedReadout } from '../lib/armedTool'
 import { fillTemplate } from '../lib/format'
 import { isAtemschutzTrupp } from '../lib/atemschutz'
 import { truppStateWord } from '../components/truppCardText'
-import { PANEL_KEY } from '../lib/hotkeys'
 import { Icon } from '../lib/icons'
-import { layerPresetLabel, type LayerPreset } from '../lib/layerPreset'
+import type { LayerPreset } from '../lib/layerPreset'
 import { Overlay } from '../lib/overlays'
 import type { PlacedTrupp } from '../lib/placedTrupps'
 import { SHAPE_TWO_POINT } from '../lib/shapes'
@@ -27,13 +28,16 @@ import { adoptedRelay, type useMeasure } from '../lib/useMeasure'
 import type { useSymbols } from '../lib/useSymbols'
 import type { LngLat, MapTool, ShapeKind, LineAttachment, Drawing, Trupp, GeoTrailPoint } from '../types'
 import type { RailLabels } from '../lib/prefs'
+import { truppOut } from '../lib/truppPhase'
 
 export interface MapToolDocksProps {
   mapUI: boolean
   tool: MapTool
   pending: string | null
-  setPending: Dispatch<SetStateAction<string | null>>
-  setTool: Dispatch<SetStateAction<MapTool>>
+  pendingLabel?: string
+  /** arm a symbol, `label` = the name it is placed with (lib/useTacticalSelection · usePlacement) */
+  setPending: (symbol: string | null, label?: string) => void
+  setTool: (tool: MapTool) => void
   placeLock: boolean
   setPlaceLock: Dispatch<SetStateAction<boolean>>
   lineMode: 'freehand' | 'nodes'
@@ -51,7 +55,7 @@ export interface MapToolDocksProps {
   setFindTruppOpen: Dispatch<SetStateAction<boolean>>
   measure: ReturnType<typeof useMeasure>
   pendingShape: ShapeKind | null
-  setPendingShape: Dispatch<SetStateAction<ShapeKind | null>>
+  setPendingShape: (kind: ShapeKind | null) => void
   setRotStart: Dispatch<SetStateAction<LngLat | null>>
   rotStart: LngLat | null
   tacticalLocked: boolean
@@ -67,7 +71,6 @@ export interface MapToolDocksProps {
   layersHidden: boolean
   togglePanel: (name: 'layers') => void
   viewsApi: ViewsApi
-  view: { bearing: number; center: LngLat; zoom: number }
   readOnly: boolean
   isEl: boolean
   viewsOpen: boolean
@@ -89,17 +92,24 @@ export interface MapToolDocksProps {
   placeGenericTeam: (c: LngLat) => void
 }
 
+/** The Karte's Messen panel, over the Strecke with a node being dragged merged in
+ *  (lib/liveGeometry): the drag writes the path on release, and the panel – alone, not the docks –
+ *  follows the finger as it always did. */
+function LiveMeasurePanel(props: ComponentProps<typeof MeasurePanel>) {
+  return <MeasurePanel {...props} coords={useLivePath('measure', props.coords)} />
+}
+
 export function MapToolDocks({
-  mapUI, tool, pending, setPending, setTool, placeLock, setPlaceLock, lineMode, settleDraft,
+  mapUI, tool, pending, pendingLabel, setPending, setTool, placeLock, setPlaceLock, lineMode, settleDraft,
   setLineMode, draftActive, draftOpen, commitDraft, areaMode, setAreaMode, setTeamPick, placed, setFindTruppOpen,
   measure, pendingShape, setPendingShape, setRotStart, rotStart, tacticalLocked, createLine,
   createArea, replayActive, railLabels, slimMapTools, pick, panel, layersPreset, layersHidden, togglePanel, viewsApi,
-  view, readOnly, isEl, viewsOpen, sharePick, shareParent, toggleViews, coord, mapRef, paletteOpen,
+  readOnly, isEl, viewsOpen, sharePick, shareParent, toggleViews, coord, mapRef, paletteOpen,
   sym, setPaletteOpen, pickShape, teamPick, trupps, truppColors, placeTruppOnMap, placeGenericTeam,
 }: MapToolDocksProps) {
   // the armed tool's readout, the first tile of its dock (ToolDock · armed, lib/armedTool) – every
   // dock below but Messen's, whose results panel names the tool
-  const armed = armedReadout(tool, appConfig.copy.mapTools, { symbol: pending, svg: pending ? sym.byName[pending] : undefined, shape: pendingShape })
+  const armed = armedReadout(tool, appConfig.copy.mapTools, { symbol: pending, label: pendingLabel, svg: pending ? sym.byName[pending] : undefined, shape: pendingShape })
   return (
     <>
       {/* the symbol's dock (owner pick 15 + the phone WIP of 16.11., 17.11.2026): [Unfall · Mehrere ·
@@ -180,14 +190,17 @@ export function MapToolDocks({
           [{ type: 'info', text: appConfig.copy.dockHints.circle }],
         ]} />
       )}
+      {/* Messen: every way out KEEPS the measurement – ✕, Esc, another tool, a surface trip; arming
+          Messen again shows it and the next tap extends it. «Leeren» is the one wipe (UX sweep
+          29.11.2026 #10, owner pick B – the same on the Plan and the station viewer). */}
       {mapUI && tool === 'measure' && (
         <ToolDock groups={[
-          [{ type: 'close', onClick: () => { measure.reset(); setTool('select') } }],
+          [{ type: 'close', onClick: () => setTool('select') }],
           [
             { type: 'toggle', icon: 'measure', label: appConfig.copy.measure.modeLine, on: measure.mode === 'line', onClick: () => measure.setMode('line') },
             { type: 'toggle', icon: 'area', label: appConfig.copy.measure.modeArea, on: measure.mode === 'area', onClick: () => measure.setMode('area') },
           ],
-          [{ type: 'action', icon: 'trash', label: appConfig.copy.measure.clear, short: appConfig.copy.measure.clearShort, disabled: !measure.path.length, onClick: () => measure.setPath(() => []) }],
+          [{ type: 'action', icon: 'trash', label: appConfig.copy.clear, disabled: !measure.path.length, onClick: () => measure.setPath(() => []) }],
           [{ type: 'info', text: appConfig.copy.dockHints.measure }],
         ]} />
       )}
@@ -204,7 +217,7 @@ export function MapToolDocks({
         ]} />
       )}
       {mapUI && tool === 'measure' && (
-        <MeasurePanel mode={measure.mode} coords={measure.path} profile={measure.profile} profileLoading={measure.loading}
+        <LiveMeasurePanel mode={measure.mode} coords={measure.path} profile={measure.profile} profileLoading={measure.loading}
           relay={measure.relay}
           // «Als Linie/Fläche übernehmen»: the measured points become a real line resp. Fläche
           // (createLine/createArea drop into Select with it active, so its editor opens straight
@@ -218,7 +231,7 @@ export function MapToolDocks({
             ? () => {
               const coords = measure.path
               const relay = adoptedRelay(measure.relay)
-              measure.reset()
+              measure.setPath(() => []) // the adopted path – the other mode's stays
               if (measure.mode === 'line') createLine(coords, undefined, { props: relay })
               else createArea(coords)
             }
@@ -246,41 +259,27 @@ export function MapToolDocks({
           active={tool}
           open={draftOpen}
           onPick={pick}
-          controls={(() => {
-            const c = appConfig.copy.nav
-            return (
-              <>
-                {/* Ebenen — in the view bar (the phone: the bar's pinned end), so it never scrolls
-                    out of reach on short iPads; the Basiskarte choice lives inside its panel (the BaseSwitcher popover and
-                    the standalone Koordinaten button are folded away — coords is a row in
-                    the compass menu now, testing feedback 2026-07-14) */}
-                {/* which preset the Ebenen match is lit in the panel and said in the name — no mark
-                    on the glyph for it (05.10.2026, owner: «no need for this indicator»). The one
-                    mark is the amber dot while a CONTENT layer is off (rare-user round 17.11.2026,
-                    M6 = A): an empty Lage that nothing explains. */}
-                <button className={`vrail-nbtn vrail-layers ${panel === 'layers' ? 'on' : ''}`} title={`${appConfig.copy.panels.layers} · ${layerPresetLabel(layersPreset)}`} aria-label={`${appConfig.copy.panels.layers} – ${layerPresetLabel(layersPreset)}${layersHidden ? ` · ${appConfig.copy.whiteboard.floorHidden}` : ''}`} aria-expanded={panel === 'layers'} onClick={() => togglePanel('layers')}><span className="vrail-glyph"><Icon id="layers" />{layersHidden && <span className="layers-off-dot" aria-hidden />}</span><span className="vrail-label">{appConfig.copy.panels.layers}</span><RailKey k={PANEL_KEY.layers} /></button>
-                {/* multi-purpose compass: always shown, rotates to the live bearing, and opens the
-                    saved-views menu (Nach Norden · Einpassen · Standort · Koordinaten · saved
-                    framings · Ansicht speichern). `|| isEl` as on MapUtility's twin: saved views
-                    live in the shared blob, which the el record slice never pushes. */}
-                <MapViewsButton api={viewsApi} bearing={view.bearing} readOnly={readOnly || isEl} variant="rail" btnClassName="vrail-nbtn vrail-views" activeClassName="on" glyphClassName="vrail-compass" label={appConfig.copy.mapViews.title} open={viewsOpen && !(sharePick && shareParent === 'views')} onOpenChange={toggleViews} coordsOn={coord.mode !== 'off'} onToggleCoords={coord.cycle} />
-                {/* zoom ±: mouse only (.vrail-zoom is hidden under 1024px and on a coarse
-                    pointer). Every touch form factor pinches. «+» first, as on every map (owner
-                    pick C9, 05.11.2026). The pair is its own group, split from the compass by the
-                    rails' one hairline (owner pick C12) – the view bar draws it before the first
-                    .vrail-zoom (07-toolrail), so it goes wherever the buttons go. */}
-                <button className="vrail-nbtn vrail-zoom" title={c.zoomIn} aria-label={c.zoomIn} onClick={() => mapRef.current?.zoomIn()}><span className="vrail-glyph"><Icon id="plus" /></span><span className="vrail-label">{c.zoomIn}</span></button>
-                <button className="vrail-nbtn vrail-zoom" title={c.zoomOut} aria-label={c.zoomOut} onClick={() => mapRef.current?.zoomOut()}><span className="vrail-glyph"><Icon id="minus" /></span><span className="vrail-label">{c.zoomOut}</span></button>
-              </>
-            )
-          })()}
+          // the Karte's view controls – the SAME set the Wiedergabe stands in its own view bar
+          // (MapViewControls). `|| isEl`: saved camera views live in the shared blob
+          // (cameraViews), which the el record slice never pushes – offering «Speichern» would
+          // fake a shared save.
+          controls={
+            <MapViewControls
+              onZoomIn={() => mapRef.current?.zoomIn()} onZoomOut={() => mapRef.current?.zoomOut()}
+              views={viewsApi} readOnly={readOnly || isEl}
+              viewsOpen={viewsOpen && !(sharePick && shareParent === 'views')} onViewsOpenChange={toggleViews}
+              coordsOn={coord.mode !== 'off'} onToggleCoords={coord.cycle}
+              layersOn={panel === 'layers'} onToggleLayers={() => togglePanel('layers')}
+              layersPreset={layersPreset} layersHidden={layersHidden}
+            />
+          }
         />
       )}
 
       {mapUI && paletteOpen && sym.ready && (
         <Palette
           sym={sym}
-          onPick={(name) => { setTool('symbol'); setPending(name); setPaletteOpen(false) }}
+          onPick={(name, label) => { setTool('symbol'); setPending(name, label); setPaletteOpen(false) }}
           onPickShape={pickShape}
           // PHONE: Linie · Fläche · Absperrkreis · Notiz · Trupp are the sheet's first section
           // there, because they have left the bar for it (lib/toolFold). `pick` closes the sheet.
@@ -328,7 +327,7 @@ export function MapToolDocks({
                 {isAtemschutzTrupp(t) && <span className="wb-trupp-as" title={appConfig.copy.atemschutz.kindAtemschutz}>{appConfig.copy.atemschutz.asMark}</span>}
                 {here
                   ? <i>{appConfig.copy.whiteboard.truppPlacedHere}</i>
-                  : t.status === 'raus' ? <i>{truppStateWord(t)}</i>
+                  : truppOut(t) ? <i>{truppStateWord(t)}</i>
                   : t.lineNumber ? <i>{fillTemplate(appConfig.copy.atemschutz.lineChip, { n: t.lineNumber })}</i> : null}
               </button>
             )

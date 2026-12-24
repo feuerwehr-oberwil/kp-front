@@ -4,11 +4,16 @@
    the status bar insets the web view itself and the inset is always 0 (see index.html); kept so
    the base rules do not have to be rediscovered if any platform ever does report one. */
 .topbar { position: absolute; top: calc(16px + env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); display: flex; align-items: center;
-  gap: 8px; background: var(--glass); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid var(--glass-line);
+  gap: 8px; background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line);
   border-radius: var(--r-bar); padding: var(--bar-pad); z-index: var(--z-topbar); box-shadow: var(--e4); max-width: calc(100vw - 32px); }
 /* ⚠️ ONE gap all round (25.09.2026) — the pill at the left end used to stand 19px in from the
    side and 9px from the top, and no corner can run parallel to two different gaps. --r-bar is the
    buttons' corner plus exactly this gap (01-tokens · «ONE corner»). */
+/* ⚠️ offline the WHOLE bar turns amber, on the Einsatz and on the Karte (owner, 22.12.2026) – the
+   same sign as KP Rück's page head. The word stands under the name (13-incident · .ip-sync-word),
+   so no button moves when the connection goes or comes back. `data-offline` is on the bar (Karte) or
+   on the Einsatz pill in it. */
+.topbar:is([data-offline], :has([data-offline])) { background: var(--bar-offline); border-color: var(--amber-45); }
 
 .ename { font-weight: var(--fw-bold); font-size: var(--fs-2); white-space: nowrap; flex: none; }
 /* address yields first: it ellipsises so a long title/address can never push the
@@ -30,6 +35,6 @@
 .print-send-main { display: inline-flex; align-items: center; gap: 8px; }
 .print-send-off { font: var(--fw-bold) var(--fs-micro) var(--body); color: var(--amber-strong); padding-left: 24px; }   /* under the label: THE button's 16px glyph + its 8px gap */
 /* the capture poster's buttons are centred, so the second line centres with them */
-.cv-btn.print-send.offline { align-items: center; }
-.cv-btn .print-send-off { padding-left: 0; }
+.cv-pdfbar > .print-send.offline { align-items: center; }
+.cv-pdfbar .print-send-off { padding-left: 0; }
 

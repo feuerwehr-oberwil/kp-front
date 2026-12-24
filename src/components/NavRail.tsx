@@ -15,6 +15,7 @@ import { PlanGlyph } from './PlanGlyph'
 import { GroupChooser, type GroupRow } from './GroupChooser'
 import { SURFACE_KEY } from '../lib/hotkeys'
 import { controlChipLabel } from '../lib/abschlussOpen'
+import { prefetchSurface } from '../workspace/lazySurfaces'
 
 
 interface Props {
@@ -205,7 +206,7 @@ export function NavRail(p: Props) {
       {rail.edge.top && <button type="button" className="nav-more rail-more rail-more-up" aria-label={nav.scrollMore} onClick={() => rail.nudge(-1)}><Icon id="chevron-down" /></button>}
       {rail.edge.bottom && <button type="button" className="nav-more rail-more rail-more-down" aria-label={nav.scrollMore} onClick={() => rail.nudge(1)}><Icon id="chevron-down" /></button>}
       <div ref={rail.scrollRef} className={`nav-scroll rail-scroll${rail.edge.top ? ' more-top' : ''}${rail.edge.bottom ? ' more-bottom' : ''}`}>
-        <button className={`nav-item${p.mode === 'map' ? ' on' : ''}`} aria-pressed={p.mode === 'map'} aria-label={nav.map} data-mode="map" onClick={() => p.onMode('map')}>
+        <button className={`nav-item${p.mode === 'map' ? ' on' : ''}`} aria-pressed={p.mode === 'map'} aria-label={nav.map} onClick={() => p.onMode('map')}>
           <span className="nav-glyph"><Icon id="map" /></span>
           <span className="nav-label">{nav.map}</span>
           {keyHint(SURFACE_KEY.map)}
@@ -231,6 +232,7 @@ export function NavRail(p: Props) {
             aria-label={`${nav.plansGroup} · ${folded.target.code}`}
             aria-haspopup={folded.many ? 'dialog' : undefined}
             {...(folded.many ? { 'data-holdaction': true as const } : null)}
+            {...prefetchSurface('plans')}
             onPointerDown={(e) => { held.current = false; if (folded.many) holdProps.onPointerDown(e) }}
             onClick={() => {
               if (held.current) { held.current = false; return } // the hold already answered
@@ -258,7 +260,7 @@ export function NavRail(p: Props) {
           // a bordered chip (.nav-mono-chip) so they read as document tabs, not bare tool glyphs
           // («1», «2/3», «W1», «PV»); the Gebäude/Umgebung/Tafel wear an icon, un-chipped (planGlyph).
           return (
-            <button key={doc.id} className={`nav-item${on ? ' on' : ''}`} aria-pressed={on} aria-label={doc.code} onClick={() => p.onSelectPlan(doc.id)}>
+            <button key={doc.id} className={`nav-item${on ? ' on' : ''}`} aria-pressed={on} aria-label={doc.code} {...prefetchSurface('plans')} onClick={() => p.onSelectPlan(doc.id)}>
               <PlanGlyph doc={doc} />
               <span className="nav-label">{doc.code}</span>
             </button>
@@ -266,7 +268,7 @@ export function NavRail(p: Props) {
         })}
 
         {!p.fold && <div className="nav-sep rail-sep" />}
-        <button className={`nav-item${p.mode === 'checklists' ? ' on' : ''}`} aria-pressed={p.mode === 'checklists'} aria-label={appConfig.copy.modes.checklists} onClick={() => p.onMode('checklists')}>
+        <button className={`nav-item${p.mode === 'checklists' ? ' on' : ''}`} aria-pressed={p.mode === 'checklists'} aria-label={appConfig.copy.modes.checklists} {...prefetchSurface('checklists')} onClick={() => p.onMode('checklists')}>
           <span className="nav-glyph"><Icon id="checklist" /></span>
           <span className="nav-label">{appConfig.copy.modes.checklists}</span>
           {keyHint(SURFACE_KEY.checklists)}
@@ -285,14 +287,14 @@ export function NavRail(p: Props) {
             full pages there; a second tap or a hold on that tile chooses between them. Everywhere
             else they keep the tiles they have always had. */}
         {!p.fold && (
-          <button className={`nav-item${p.mode === 'anwesenheit' ? ' on' : ''}`} aria-pressed={p.mode === 'anwesenheit'} aria-label={appConfig.copy.modes.anwesenheit} onClick={() => p.onMode('anwesenheit')}>
+          <button className={`nav-item${p.mode === 'anwesenheit' ? ' on' : ''}`} aria-pressed={p.mode === 'anwesenheit'} aria-label={appConfig.copy.modes.anwesenheit} {...prefetchSurface('anwesenheit')} onClick={() => p.onMode('anwesenheit')}>
             <span className="nav-glyph"><Icon id="people" /></span>
             <span className="nav-label">{appConfig.copy.modes.anwesenheit}</span>
             {keyHint(SURFACE_KEY.anwesenheit)}
           </button>
         )}
         {!p.fold && (
-          <button className={`nav-item${p.mode === 'mittel' ? ' on' : ''}`} aria-pressed={p.mode === 'mittel'} aria-label={appConfig.copy.modes.mittel} onClick={() => p.onMode('mittel')}>
+          <button className={`nav-item${p.mode === 'mittel' ? ' on' : ''}`} aria-pressed={p.mode === 'mittel'} aria-label={appConfig.copy.modes.mittel} {...prefetchSurface('mittel')} onClick={() => p.onMode('mittel')}>
             <span className="nav-glyph"><Icon id="box" /></span>
             <span className="nav-label">{appConfig.copy.modes.mittel}</span>
             {keyHint(SURFACE_KEY.mittel)}
@@ -317,6 +319,7 @@ export function NavRail(p: Props) {
           aria-label={rapportCount ? `${rapportWord} · ${openWords(rapportCount)}` : rapportWord}
           aria-haspopup={p.fold ? 'dialog' : undefined}
           {...(p.fold ? { 'data-holdaction': true as const } : null)}
+          {...prefetchSurface(rapportGo)}
           onPointerDown={(e) => { heldR.current = false; if (p.fold) holdRapport.onPointerDown(e) }}
           onClick={() => {
             if (heldR.current) { heldR.current = false; return } // the hold already answered

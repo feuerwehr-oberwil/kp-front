@@ -171,6 +171,45 @@ test('closing another Einsatz from the list retries an unreadable crew roster be
   }
 })
 
+test('«Zurück» out of a closed Einsatz lands in the one being worked, live again – tapped twice on a slow network too', async ({ page }) => {
+  const title = `Alte Übung ${new Date().toISOString().slice(11, 19)}`
+  const { id } = await (await page.request.post('/api/incidents', { data: { title, is_exercise: true } })).json()
+  await page.request.patch(`/api/incidents/${id}`, { data: { is_archived: true } })
+  const card = page.locator('.ip-switch-btn')
+  const worked = (await card.innerText()).split('\n')[0]
+
+  await card.click()
+  await page.getByRole('button', { name: 'Alle Einsätze', exact: true }).click()
+  const list = page.getByRole('dialog', { name: 'Einsätze' })
+  await list.getByRole('textbox', { name: 'Einsatz suchen …' }).fill(title)
+  await list.getByText(title).click()
+  await expect(card).toContainText(title)
+  await expect(undoBtn(page)).toHaveCount(0) // read-only
+
+  // the Einsatz being worked is asked for once; its answer waits until the second tap is in
+  let asked = 0
+  let answer = () => {}
+  const waiting = new Promise<void>((resolve) => { answer = resolve })
+  await page.route(/\/api\/incidents\/[0-9a-f-]{36}$/, async (route) => {
+    if (++asked > 1) return route.abort()
+    await waiting
+    await route.continue()
+  })
+  const back = async () => {
+    await card.click()
+    await page.getByRole('button', { name: /^Abgeschlossen/ }).click()
+    await page.getByRole('button', { name: 'Zurück', exact: true }).click()
+  }
+  await back()
+  await expect.poll(() => asked).toBe(1)
+  await back()
+  answer()
+  await expect(card).toContainText(worked)
+  await expect(undoBtn(page)).toBeVisible()
+  await expect(list).toHaveCount(0)
+  expect(asked).toBe(1)
+})
+
 test('F7 · replay locks the drawing tools and «Zurück zu Live» hands them back', async ({ page }) => {
   await drawMapLine(page) // something for the replay to show
   await page.getByRole('button', { name: 'Verlauf', exact: true }).click()

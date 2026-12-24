@@ -1,6 +1,7 @@
 // German copy · the /admin deployment editor.
-// One slice of the canonical `de` catalogue, assembled in ../de.ts — read the rules at the
-// top of that file before adding or renaming a key here.
+// The German base of the admin part (../admin.ts), outside `Copy`: only /admin imports it, so
+// the field app never carries it. The rules at the top of ../de.ts apply all the same — read
+// them before adding or renaming a key here. Its overlays are ../en/admin.ts, ….
 
 export const adminCopy = {
   admin: {
@@ -79,7 +80,6 @@ export const adminCopy = {
       colAttempts: 'Versuche',
       colNext: 'Nächster Versuch',
       colError: 'Fehler',
-      deliveryStates: { pending: 'wartet', delivered: 'abgelegt', failed: 'Fehler', paused: 'pausiert' },
       retry: 'Erneut versuchen',
       retryAll: 'Alle Fehler erneut versuchen',
       retried: 'Wird erneut versucht',
@@ -124,6 +124,8 @@ export const adminCopy = {
     },
     common: {
       configLoading: 'Konfiguration wird geladen …',
+      loadFailed: 'Konnte nicht geladen werden',
+      retry: 'Erneut versuchen',
       // Relative Zeitangaben für die ganze Verwaltung (ui · fmtRelTime): «Daten» schreibt damit
       // den Stand eines Datensatzes, «System & Wartung» den letzten geglückten Abruf einer
       // Verbindung. Einheiten überall gleich abgekürzt: min · h – «Min.» und «Std.» daneben
@@ -133,7 +135,6 @@ export const adminCopy = {
       relHour: 'vor {n} h',
       copy: 'Kopieren',
       copied: 'Kopiert',
-      confirmYes: 'Ja, ausführen',
       confirmNo: 'Abbrechen',
       // Steht einmal pro Karten-Gruppe, in der eine Zeile gelöscht werden kann – der Weg
       // zurück ist sonst nirgends erwähnt, und die Konfiguration speichert nach 700 ms von
@@ -150,6 +151,11 @@ export const adminCopy = {
       // Überschrift einer Listen-Zeile, solange sie noch keinen eigenen Namen trägt
       // (Alarmgruppe, Fahrzeug, Formular).
       newEntry: 'Neuer Eintrag',
+      // ein Feld über der Länge, die der Server annimmt (configGuards · tooLongNote)
+      textTooLong: '{field}: höchstens {n} Zeichen – so wird der Eintrag nicht gespeichert.',
+      // …dasselbe für eine GESPEICHERTE Zeile über der Länge: sie bleibt in jedem Speichern, und
+      // der Server nimmt die ganze Konfiguration nicht an, bis sie gekürzt oder gelöscht ist
+      textTooLongStored: '{field}: höchstens {n} Zeichen – bitte kürzen oder die Zeile löschen. Bis dahin werden keine Einstellungen gespeichert.',
       // Zeilentitel des frisch erzeugten Werts auf jeder Schlüssel-Seite. Er steht genau
       // einmal – nach dem Erzeugen –, darum sagt der Titel, dass er neu ist, und nicht bloss
       // noch einmal «Schlüssel».
@@ -285,7 +291,7 @@ export const adminCopy = {
         label: 'Links & Zugänge',
         title: 'Links & Zugänge',
         lede: 'Alle Adressen, die diese Wehr nach aussen gibt – je ein Schlüssel, eine Adresse, ein Ausdruck.',
-        tip: 'Jede Zeile ist ein eigener Schlüssel: Erfassungs-Poster, Stations-Terminal, fixer Atemschutz-Code und der Statistik-Export. Rotieren macht die alte Adresse sofort ungültig.',
+        tip: 'Jede Zeile ist ein eigener Schlüssel: Erfassungs-Poster, Stations-Terminal, fixer Atemschutz-Code und der Statistik-Export. Erneuern macht die alte Adresse sofort ungültig.',
       },
       zugaenge: {
         label: 'Anbindungen',
@@ -307,6 +313,12 @@ export const adminCopy = {
         title: 'Material',
         lede: 'Der Mittel-Katalog dieser Wehr: was im Einsatz erfasst werden kann, woher es kommt und in welcher Einheit es zählt.',
         tip: 'Schreibgeschützt. Katalog, Quellen und Bestände schreibt die Arbeitsmappe (Blätter «Mittel», «Quellen», «Mittel-Bestände»).',
+      },
+      fahrzeugfotos: {
+        label: 'Fahrzeugfotos',
+        title: 'Fahrzeugfotos',
+        lede: 'Was die Gerätesuche zeigt: ein Foto pro Fahrzeugseite, jedes Fach mit einem Rahmen, einzelne Geräte mit einem Punkt.',
+        tip: 'Die Geräte und Fächer stammen aus der Inventarliste (Excel) der Wehr und werden nur dort geändert.',
       },
       system: { label: 'System & Wartung', title: 'System & Wartung', lede: 'Status & Wartung: Version, Datenbank, Bestand, Speicher und der Offline-Cache dieses Geräts.' },
       sicherung: { label: 'Sicherung', title: 'Sicherung', lede: 'Konfiguration als Datei sichern oder eine gesicherte Datei einspielen.' },
@@ -359,6 +371,68 @@ export const adminCopy = {
       // überschreiben würde. Neu laden ist der einzige Weg, und das muss dastehen.
       reloadHint: 'Die Änderungen sind gespeichert, aber diese Seite zeigt noch den Stand von vorher. Bitte die Seite neu laden, bevor hier weitergearbeitet wird.',
     },
+    // Verwaltung › Fahrzeuge & Material › Fahrzeugfotos (admin/VehiclePhotosView): die Fotos zur
+    // Gerätesuche. Die Liste kommt aus der Inventar-Excel, hier werden nur Rahmen und Punkte gesetzt.
+    vehiclePhotos: {
+      cardTitle: 'Fahrzeuge',
+      cardCaption: 'Fach wählen, auf dem Foto einen Rahmen aufziehen. Jede Änderung wird sofort gespeichert.',
+      importTip: 'Eine Excel-Datei mit einem Blatt pro Fahrzeug und den Spalten «Fach», «Anzahl» und «Material». Rahmen und Punkte bleiben beim nächsten Einlesen erhalten, solange Fach und Gerät gleich heissen.',
+      import: 'Inventarliste einlesen',
+      undo: 'Rückgängig',
+      retry: 'Nochmals speichern',
+      loading: 'Wird geladen …',
+      loadError: 'Die Gerätelisten konnten nicht geladen werden.',
+      none: 'Noch keine Inventarliste.',
+      noneHint: 'Zuerst die Inventarliste einlesen, danach pro Fahrzeug die Fotos hochladen.',
+      vehicles: 'Fahrzeug',
+      vehicleMenu: 'Fahrzeug – weitere Aktionen',
+      removeVehicle: 'Fahrzeug löschen',
+      removeBody: '«{name}» verschwindet aus der Gerätesuche, mit allen Fotos, Rahmen und Punkten. Das lässt sich nicht rückgängig machen.',
+      saving: 'Wird gespeichert …',
+      saved: 'Gespeichert',
+      saveFailed: 'Die Änderung konnte nicht gespeichert werden.',
+      readFailed: 'Die Datei konnte nicht gelesen werden.',
+      photoFailed: 'Das Foto konnte nicht hochgeladen werden.',
+      addPhoto: 'Foto hinzufügen',
+      replacePhoto: 'Foto ersetzen',
+      removePhoto: 'Foto entfernen',
+      noPhoto: 'Noch kein Foto von diesem Fahrzeug.',
+      noPhotoHint: 'Das Fahrzeug von der Seite, ganz im Bild und mit offenen Rolladen.',
+      noPlace: 'Ohne Fach',
+      entries: (n: number) => (n === 1 ? '1 Eintrag' : `${n} Einträge`),
+      onThisPhoto: 'Auf diesem Foto',
+      unframed: 'Noch ohne Rahmen',
+      places: 'Fächer',
+      toolsHint: 'Ein Gerät wählen und auf dem Foto antippen: Dorthin zeigt der Pfeil. Ohne Punkt zeigt er auf das Fach.',
+      toolSearch: 'Gerät suchen …',
+      hintPick: 'Ein Fach in der Liste wählen.',
+      hintFrame: '{name}: auf dem Foto einen Rahmen um das Fach ziehen.',
+      hintFrameMove: '{name} hat einen Rahmen. Zum Ändern neu aufziehen.',
+      hintSpot: '{name}: auf dem Foto antippen.',
+      hintSpotMove: '{name} hat einen Punkt. Zum Ändern neu antippen.',
+      removeFrame: 'Rahmen entfernen',
+      removeSpot: 'Punkt entfernen',
+      sideTitle: 'Welche Seite zeigt das Foto?',
+      sideLeft: 'Links',
+      sideRight: 'Rechts',
+      sideRear: 'Heck',
+      sideRoof: 'Dach',
+      sideCab: 'Kabine',
+      sideOwn: 'Andere Bezeichnung',
+      sideConfirm: 'Foto hochladen',
+      importTitle: 'Das würde sich ändern',
+      importHint: 'Bis hierhin ist nichts gespeichert. Blätter ohne Häkchen werden nicht übernommen.',
+      importConfirm: 'Übernehmen',
+      fromSheet: 'Blatt «{name}»',
+      size: (n: number, places: number) => `${n === 1 ? '1 Eintrag' : `${n} Einträge`}, ${places === 1 ? '1 Fach' : `${places} Fächer`}`,
+      unchanged: 'Keine Änderung.',
+      added: 'Neu:',
+      removed: 'Fällt weg:',
+      recounted: 'Andere Anzahl:',
+      framesLost: 'Rahmen fällt weg:',
+      spotsLost: 'Punkt fällt weg:',
+      more: 'und {n} weitere',
+    },
     // Verwaltung › Station › Material (admin/MaterialView) – der Mittel-Katalog, schreibgeschützt.
     // Geschrieben wird er ausschliesslich in der Arbeitsmappe; diese Seite zeigt nur, was drin
     // steht, damit «leer» überhaupt sichtbar ist.
@@ -386,10 +460,10 @@ export const adminCopy = {
       stateLabel: 'Erfassung',
       stateOn: 'aktiv',
       stateOff: 'deaktiviert',
-      enableBtn: 'Aktivieren & Token erzeugen',
-      rotateBtn: 'Token rotieren',
-      rotateMsg: 'Neuen Token erzeugen? Alle bereits gedruckten Poster werden sofort ungültig.',
-      rotated: 'Neuer Token erzeugt – Poster neu drucken.',
+      enableBtn: 'Aktivieren & Link erzeugen',
+      rotateBtn: 'Link erneuern',
+      rotateMsg: 'Link erneuern? Alle bereits gedruckten Poster werden sofort ungültig.',
+      rotated: 'Neuer Link erzeugt – Poster neu drucken.',
       disableBtn: 'Deaktivieren',
       disableMsg: 'Erfassung deaktivieren? Der QR-Code auf allen Postern funktioniert danach nicht mehr.',
       disabled: 'Erfassung deaktiviert.',
@@ -404,37 +478,10 @@ export const adminCopy = {
       posterHint: 'Kein Login, keine App. Alles wird sofort gespeichert.',
       posterFoot: 'Material, Zeiten und Kurzbericht trägt die Einsatzleitung nach.',
       failed: 'Aktion fehlgeschlagen',
-      sheetHead: 'Erfassungsblatt Einsatz',
-      sheetIncident: 'Einsatz',
-      sheetAdresse: 'Adresse / Objekt',
-      sheetEigentuemer: 'Eigentümer / Verursacher',
-      sheetGerettete: 'Gerettet',
-      sheetZeiten: 'Alarmierungs- / Ausrückzeiten',
-      sheetPartner: 'Partnerorganisationen',
-      sheetPartnerOther: 'Weitere',
-      sheetRueckmeldung: 'Rückmeldung ELZ',
-      sheetZeit: 'Zeit',
-      sheetDate: 'Datum',
-      sheetAlarm: 'Alarmiert',
-      sheetEnde: 'Einsatzende',
-      sheetKontakt: 'Kontaktperson',
-      sheetKontaktTelefon: 'Telefon',
-      // ⚠️ The section names are the Einsatzrapport's (backend · app/report · L) – the sheet is
-      // its paper twin, and whoever transfers a filled-in sheet into the app reads both side by
-      // side. Instructions like «(abhaken, ggf. von–bis)» only existed here and turned the same
-      // rubric into two differently named ones.
-      sheetSignatures: 'Unterschriften',
-      sheetOrtDatum: 'Ort, Datum',
-      sheetName: 'Name',
-      sheetEl: 'Einsatzleiter',
-      sheetKdt: 'Kommandant',
-      sheetPersonen: 'Personal / Anwesenheit',
-      sheetMaterial: 'Material',
-      sheetNotizen: 'Kurzbericht / durchgeführte Arbeiten',
       hint: 'Der Link gilt für laufende und noch nicht rapportierte Einsätze; rapportierte verschwinden nach wenigen Stunden (Standard 12 h, alarms.captureWindowHours). Kein Zugriff auf Karte, Verwaltung oder archivierte Einsätze.',
       // The link IS the poster's secret — whoever sends it around hands out the whole Wache's
       // access. It says so here, because this is exactly where the link is offered for copying.
-      linkWarn: 'Dieser Link ist der Poster-Schlüssel: Wer ihn hat, kann erfassen. Nach dem Verschicken (Test, Schulung) Token rotieren und Poster neu drucken.',
+      linkWarn: 'Dieser Link ist der Poster-Schlüssel: Wer ihn hat, kann erfassen. Nach dem Verschicken (Test, Schulung) den Link erneuern und das Poster neu drucken.',
     },
     statistik: {
       body: 'Read-only-Export aller Einsätze als flache JSON-Datensätze (Metadaten, Zeiten, Anwesenheit von–bis, Material, Rapportstatus) – für externe Auswertungen wie die Jahresstatistik. Keine Schreibrechte, kein Zugriff auf Karte oder Verwaltung.',
@@ -442,8 +489,8 @@ export const adminCopy = {
       stateOn: 'aktiv',
       stateOff: 'deaktiviert',
       enableBtn: 'Aktivieren & Token erzeugen',
-      rotateBtn: 'Token rotieren',
-      rotateMsg: 'Neuen Token erzeugen? Alle angebundenen Auswertungen müssen danach neu konfiguriert werden.',
+      rotateBtn: 'Token erneuern',
+      rotateMsg: 'Token erneuern? Alle angebundenen Auswertungen müssen danach neu konfiguriert werden.',
       rotated: 'Neuer Token erzeugt.',
       disableBtn: 'Deaktivieren',
       disableMsg: 'Statistik-Export deaktivieren? Angebundene Auswertungen erhalten keine Daten mehr.',
@@ -458,8 +505,8 @@ export const adminCopy = {
       stateOn: 'aktiv',
       stateOff: 'deaktiviert',
       enableBtn: 'Aktivieren & Schlüssel erzeugen',
-      rotateBtn: 'Schlüssel rotieren',
-      rotateMsg: 'Neuen Schlüssel erzeugen? Alle bereits verschickten Links werden sofort ungültig.',
+      rotateBtn: 'Schlüssel erneuern',
+      rotateMsg: 'Schlüssel erneuern? Alle bereits verschickten Links werden sofort ungültig.',
       rotated: 'Neuer Schlüssel erzeugt – sofort in der Alarmierung hinterlegen, sonst funktioniert kein Link mehr.',
       disableBtn: 'Deaktivieren',
       disableMsg: 'Einsatz-Links deaktivieren? Alle verschickten Links funktionieren danach nicht mehr.',
@@ -477,14 +524,14 @@ export const adminCopy = {
       exampleTip: 'Auf dem Terminal einmal öffnen, danach genügt dort die Adresse /terminal.',
       docsLink: 'Doku',
       enableBtn: 'Aktivieren & Einrichtungs-Link erzeugen',
-      rotateBtn: 'Schlüssel rotieren',
-      rotateMsg: 'Neuen Schlüssel erzeugen? Alle eingerichteten Terminals verlieren sofort den Zugriff und müssen neu eingerichtet werden.',
+      rotateBtn: 'Schlüssel erneuern',
+      rotateMsg: 'Schlüssel erneuern? Alle eingerichteten Terminals verlieren sofort den Zugriff und müssen neu eingerichtet werden.',
       rotated: 'Neuer Schlüssel erzeugt – Terminals mit dem neuen Einrichtungs-Link neu einrichten.',
       disableBtn: 'Deaktivieren',
       disableMsg: 'Stations-Terminal deaktivieren? Alle eingerichteten Geräte verlieren sofort den Zugriff.',
       disabled: 'Stations-Terminal deaktiviert.',
       failed: 'Aktion fehlgeschlagen',
-      hint: 'Der Einrichtungs-Link wird genau einmal auf dem Gerät geöffnet und hinterlässt dort eine Freigabe – der Schlüssel selbst bleibt auf dem Gerät nirgends sichtbar. «Schlüssel rotieren» nimmt die Freigabe von allen Geräten auf einmal zurück.',
+      hint: 'Der Einrichtungs-Link wird genau einmal auf dem Gerät geöffnet und hinterlässt dort eine Freigabe – der Schlüssel selbst bleibt auf dem Gerät nirgends sichtbar. «Schlüssel erneuern» nimmt die Freigabe von allen Geräten auf einmal zurück.',
     },
     // Fixer Atemschutz-Code — der laminierte QR an der Überwachungstafel (standing link `sk`).
     atemschutzUrl: {
@@ -495,7 +542,7 @@ export const adminCopy = {
       docsLink: 'Doku',
       enableBtn: 'Aktivieren & Code erzeugen',
       rotateBtn: 'Code erneuern',
-      rotateMsg: 'Neuen Code erzeugen? Der aufgehängte QR-Code wird sofort ungültig und muss neu gedruckt werden.',
+      rotateMsg: 'Code erneuern? Der aufgehängte QR-Code wird sofort ungültig und muss neu gedruckt werden.',
       rotated: 'Neuer Code erzeugt – QR-Karte neu drucken und aufhängen.',
       disableBtn: 'Deaktivieren',
       disableMsg: 'Fixen Atemschutz-Code deaktivieren? Der aufgehängte QR-Code funktioniert danach nicht mehr.',
@@ -518,7 +565,7 @@ export const adminCopy = {
       purposeFirehub: 'FireHub (Tercero) meldet Alarme an diese Adresse',
       nameStats: 'Statistik-Export',
       colActions: 'Aktionen',
-      rotateNote: 'Ein rotierter Schlüssel macht die alte Adresse sofort ungültig – ausgedruckte Poster und QR-Karten danach ersetzen.',
+      rotateNote: 'Ein erneuerter Schlüssel macht die alte Adresse sofort ungültig – ausgedruckte Poster und QR-Karten danach ersetzen.',
       purposeCapture: 'Personal meldet sich am Poster an',
       purposeTerminal: 'Fixe Adresse für das Gerät im Depot',
       purposeAtemschutz: 'Fixe Adresse hinter dem laminierten QR-Code',
@@ -661,7 +708,6 @@ export const adminCopy = {
     autosave: {
       retry: 'Erneut versuchen',
       saving: 'Wird gespeichert …',
-      pending: 'Änderungen werden gespeichert …',
       saved: 'Gespeichert',
       sessionExpired: 'Sitzung abgelaufen – bitte neu anmelden.',
       saveFailed: 'Speichern fehlgeschlagen',
@@ -678,7 +724,7 @@ export const adminCopy = {
       // FastAPI – englisch, mit dem Feldpfad davor: «map.defaultView.center: Input should be a
       // valid list». Genau das stand bei einer Ersteinrichtung auf dem Bildschirm einer
       // Deutschsprachigen, und der angebotene Ausweg («Erneut versuchen») half nicht. Hier steht
-      // stattdessen das Feld, wie es auf der Seite heisst (ConfigContext · rejectedFieldLabel).
+      // stattdessen das Feld, wie es auf der Seite heisst (apiErrors · rejectedFieldLabel).
       rejected: 'Vom Server nicht angenommen: {fields}',
       rejectedHint: 'Bitte den genannten Wert korrigieren – die übrigen Änderungen dieser Seite sind noch nicht gespeichert.',
       // ⚠️ Der ANDERE 409: nicht «jemand war schneller», sondern «dieser Schreibvorgang würde
@@ -796,6 +842,7 @@ export const adminCopy = {
       catModulesTip: 'Nur Objekte mit einem Plan dieses Moduls, durch Komma getrennt; * steht für beliebig viele Zeichen (modul5-pv* trifft modul5-pv, modul5-pv15 …). Leer = egal welche Pläne.',
       catModulesPlaceholder: 'modul5-pv*, modul5-wasser*',
       catAdd: 'Kategorie hinzufügen',
+      catId: 'Kennung',
     },
     journal: {
       quickPhrases: 'Textbausteine',
@@ -1016,7 +1063,6 @@ export const adminCopy = {
       replaceRollback: 'Der bisherige Stand wird vorher als «kp-front-config-vorher.json» heruntergeladen.',
       replaceGo: 'Ersetzen',
       imported: 'Konfiguration importiert.',
-      invalidSchema: 'Konfiguration ungültig (422) – Datei passt nicht zum Schema.',
       // ⚠️ Der Server sagt genau, WAS nicht passt (`loc: ["body","mittel","sources",0]`,
       // `input: "TLF 31"`) – die Oberfläche warf das weg und zeigte nur den 422 darüber. Eine
       // Testperson brauchte damit drei blinde Anläufe, um zu finden, dass `units` Zeichenketten
@@ -1036,10 +1082,15 @@ export const adminCopy = {
       // Bestände schreibt die Arbeitsmappe (Blätter «Mittel», «Quellen», «Mittel-Bestände»),
       // die Einheiten nur eine Konfigurationsdatei. Beide Wege melden Fehler über diese Labels
       // zurück, also braucht der Abschnitt hier seine deutschen Namen
-      // (ConfigContext · rejectedFieldLabel).
+      // (apiErrors · rejectedFieldLabel).
       fieldMittelCatalogue: 'Material – Katalog',
       fieldMittelSources: 'Material – Quellen',
       fieldMittelUnits: 'Material – Einheiten',
+      // …ebenso die Abschnitte, die nur eine Konfigurationsdatei schreibt (alarmKeywords, access)
+      // und die Häkchen der «Einrichtung» (setup.acknowledged, System & Wartung)
+      fieldAlarmKeywords: 'Alarm-Stichwörter',
+      fieldSetup: 'Einrichtung',
+      fieldAccess: 'Ansicht-Konten – Rückblick',
       importFailed: 'Import fehlgeschlagen',
       histTitle: 'Letzte Änderungen',
       histCaption: 'Jede Änderung an der Konfiguration wird aufbewahrt. «Wiederherstellen» schreibt den Stand von damals zurück – auch das ist wieder rückgängig zu machen.',
@@ -1178,9 +1229,6 @@ export const adminCopy = {
       displayName: 'Anzeigename',
       displayNamePlaceholder: 'z. B. Muster Felix',
       role: 'Rolle',
-      roleViewer: 'Betrachter',
-      roleEditor: 'Bearbeiter',
-      roleEl: 'Einsatzleiter',
       elViewDefault: 'Führungsansicht',
       elViewDefaultHint: 'Taktik gesperrt, Verlauf & Details aktiv – auf jedem Gerät dieser Anmeldung',
       colorLabel: 'Farbe',
@@ -1467,7 +1515,6 @@ export const adminCopy = {
       // Beschriftung des Kebab neben der einen Hauptaktion einer Planzeile.
       moreActions: "Weitere Aktionen · {module}",
       back: "Objekte",
-      prepare: "Vorbereiten",
       pdf: "PDF öffnen",
       unknown: "Vorbereitung ausstehend",
       document: "Dokument",
@@ -1661,6 +1708,8 @@ export const adminCopy = {
       deleteNote: 'Tablets, die die Vorlage schon geladen haben, behalten ihre Kopie bis zum nächsten Abgleich.',
       orphans: '{n} Diagramme ohne Vorlage – Reste einer umbenannten oder gelöschten Checkliste.',
       cleanOrphans: 'Reste löschen',
+      // a failed «Reste löschen»: what did not happen, the reason in brackets, what is still there
+      cleanFailed: 'Reste nicht gelöscht ({reason}) – sie bleiben in der Liste.',
       uploadTitle: 'Checklisten-Vorlage hochladen',
       uploadHint: 'Die Datei bestimmt selbst, wohin sie gehört: ihre eigene «id» ist die Kennung. '
         + 'Gleiche Kennung heisst ersetzen.',
@@ -1807,6 +1856,7 @@ export const adminCopy = {
         revision_missing: 'Die Plandatei fehlt auf dem Server.',
         preparation_failed: 'Vorbereitung fehlgeschlagen – «Neu berechnen» versucht es erneut.',
         pdf_unavailable: 'Das PDF konnte nicht gelesen werden.',
+        config_unreadable: 'Die Stationskonfiguration konnte nicht gelesen werden – in der Verwaltung prüfen.',
       },
       // Die Marker-Diagnose (16.09.2026): was die §-Marker IM PDF falsch sagen – ein
       // geschlossener Code-Satz aus `app/plan_markers.py`, hier zu Sätzen gemacht. Jeder Satz
@@ -1937,7 +1987,7 @@ export const adminCopy = {
         parts: '{n} Zeichnungen',
         regionHint: '{floor}: Rechteck um die Zeichnung ziehen',
         joinHint1: '{floor}: einen Punkt in dieser Zeichnung antippen – Treppenhaus, Lift oder ein Achsenkreuz',
-        joinHint2: 'Anderes Geschoss in der Liste wählen, dann dieselbe Treppenstelle antippen – auch auf einer anderen Seite.',
+        joinHint2: 'Anderes Geschoss wählen, dann dieselbe Treppenstelle antippen – auch auf einer anderen Seite.',
         stateWhole: 'Ganze Seite',
         stateJoined: 'Verbunden',
         stateUnjoined: 'Nicht verbunden',
@@ -2064,9 +2114,24 @@ export const adminCopy = {
       updatedAt: 'Stand {time}',
       healthSummary: 'Systemzustand',
       // Anmeldesperre für neue Geräte (backend auth/pin_limiter · NewDeviceBudget) — nur sichtbar, solange eine gilt
-      loginLocksTitle: 'Anmeldung für neue Geräte gesperrt',
+      loginLocksTitle: 'Anmeldesperren',
       loginLocksTip: 'Auf dieses Konto wurden von unbekannten Geräten zu viele falsche PINs eingegeben. Geräte, die schon einmal mit dem Konto angemeldet waren, sind nicht betroffen. Die Sperre endet von selbst; hält das Raten an, kehrt sie zurück. Bei Verdacht: PIN des Kontos zurücksetzen.',
       loginLockRow: '{name} – neue Geräte noch {minutes} min gesperrt',
+      // «Braucht Aufmerksamkeit» (hunt 11.12.2026, kp-front-1): was eine Person anschauen muss
+      attentionTitle: 'Braucht Aufmerksamkeit',
+      attentionTip: 'Was eine Person anschauen muss: nicht abgelegte Einsätze und Rapporte, fehlgeschlagene Druckaufträge, Verbindungen, die seit über 30 Minuten nicht mehr gehen, nicht zugestellte Webhook-Meldungen, und der letzte App-Fehler eines Geräts. Dieselbe Liste – ohne die App-Fehler – meldet KP Front dem Monitor (Anbindungen), der dann per Mail alarmiert.',
+      attentionEmpty: 'Alles in Ordnung',
+      attentionToday: '{time} Uhr',
+      attentionArchiveOne: 'Einsatz-Ablage: 1 Einsatz nicht abgelegt (seit {since})',
+      attentionArchiveMany: 'Einsatz-Ablage: {count} Einsätze nicht abgelegt (seit {since})',
+      attentionReportKeepOne: 'Einsatz-Ablage: neuster Rapport von 1 Einsatz nicht gespeichert (seit {since})',
+      attentionReportKeepMany: 'Einsatz-Ablage: neuster Rapport von {count} Einsätzen nicht gespeichert (seit {since})',
+      attentionPrintOne: 'Drucken: 1 Auftrag fehlgeschlagen',
+      attentionPrintMany: 'Drucken: {count} Aufträge fehlgeschlagen',
+      attentionConnectorSince: '{name}: fehlgeschlagen seit {since}',
+      attentionConnector: '{name}: fehlgeschlagen',
+      attentionWebhookMissed: '{name}: eine Meldung nicht zugestellt ({since})',
+      attentionClientErrors: 'App-Fehler auf einem Gerät ({since})',
       server: 'Server',
       reachable: 'erreichbar',
       error: 'Systemdaten konnten nicht geladen werden.',
@@ -2238,6 +2303,15 @@ export const adminCopy = {
       cleared: 'geleert',
       clearConfirm: 'Offline-Cache auf DIESEM Gerät leeren?\n\nDie gespeicherten Karten, Pläne und App-Dateien werden gelöscht. Beim nächsten Laden werden sie neu vom Server geholt (Internet nötig). Anmeldung und Server-Daten bleiben unberührt.',
       offlineCacheCaption: 'Lokale Wartung: leert nur den Offline-Cache auf DIESEM Gerät. Beim nächsten Laden werden die Dateien neu geholt. Anmeldung und Server bleiben unberührt.',
+      // Ausgehende Alarm-Webhooks (alarms.webhooks): eine Zeile pro Empfänger, benannt nur nach
+      // dem Host – die URL kann das Token des Empfängers tragen.
+      connOutboundWebhook: 'Alarm-Webhook an {host}',
+      connLastDelivery: 'Letzter Versand: {time} ({event})',
+      // Eine Adresse, die sich nicht lesen lässt: sie bekommt nichts und wird nach ihrer Stelle in der
+      // Liste benannt, nie nach ihrem Text. Ein fehlgeschlagener Versand ist ein Versuch.
+      connReceiverN: 'Empfänger {n}',
+      connUnreadableAddress: 'Adresse nicht lesbar – dieser Empfänger bekommt nichts',
+      connLastTry: 'Letzter Versuch: {time} ({event})',
     },
     // Error reports going outside. Default: off. The tone here is deliberately sober – the
     // installation belongs to the Feuerwehr, we ask, we don't merely inform.

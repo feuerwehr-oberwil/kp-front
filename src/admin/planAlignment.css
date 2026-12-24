@@ -6,7 +6,7 @@
 .adm-align-filters { display: flex; gap: 16px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
 .adm-align-filters input { max-width: 290px; }
 .adm-align-review { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-ctl); overflow: hidden; }
-.adm-align-status { display: inline-flex; width: fit-content; font-size: 12px; line-height: 1.5; font-weight: 600; padding: 3px 7px; border-radius: var(--r-xs); color: var(--ink-dim); background: var(--fill-soft); }
+.adm-align-status { display: inline-flex; width: fit-content; font: var(--fw-bold) var(--fs-micro)/1.5 var(--body); /* a tag */ padding: 3px 7px; border-radius: var(--r-xs); color: var(--ink-dim); background: var(--fill-soft); }
 .adm-align-status.ready, .adm-align-status.approved { color: var(--blue-strong); background: color-mix(in srgb, var(--blue) 9%, var(--surface)); }
 .adm-align-status.needs_review, .adm-align-status.no_match, .adm-align-status.unavailable { color: var(--amber-strong); background: color-mix(in srgb, var(--amber) 11%, var(--surface)); }
 .adm-align-status.failed { color: var(--red-strong); background: color-mix(in srgb, var(--red) 9%, var(--surface)); }
@@ -32,7 +32,10 @@
 .adm-marker-notes p { margin: 6px 0 0; }
 /* A reason the modal still has to say is a line, not a band – the person is already aligning. */
 .adm-align-reason { margin: 0; padding: 12px 20px 0; max-width: none; }
-.adm-align-review > .adm-state { margin: 15px 20px; }
+/* A refused write is a line too: the compact error line (`.adm-save-err`), never the empty-state
+   box – its 40px padding left ~100px of air around one sentence on a phone. */
+.adm-align-review > .adm-save-err { margin: 0; padding: 12px 20px; }
+.adm-align > .adm-save-err { margin: 0 0 var(--sp-3); }
 .adm-align-empty { padding: 20px; margin: 0; color: var(--ink-dim); font-size: 13px; }
 /* What «Übernehmen» did, beside the filters – it is a receipt, not an alert. */
 .adm-align-applied { margin: 0; flex: 1 1 auto; }
@@ -59,41 +62,51 @@
 /* The detail's own load error, wherever the review is mounted. */
 .am-error { margin: 12px 0; padding: 10px 14px; font-size: var(--fs-1); color: var(--red-strong); background: color-mix(in srgb, var(--red) 8%, var(--surface)); border-radius: var(--r-xs); display: flex; align-items: center; gap: 10px; }
 
-/* The review wall (AlignmentGrid): thumbnails with the outlines drawn through the fit. */
+/* The review wall (AlignmentGrid): thumbnails with the outlines drawn through the fit.
+   A tile is `.adm-tile-*`, never `.adm-card-*`: those names belong to the page card (admin.css ·
+   section cards), whose padding, shadow, `+ .adm-card` margin and caption voice a tile picked up
+   by name – an inset picture, the first tile 20px above its row, a clipped state chip. */
+/* ⚠️ …and the clash ran both ways: this sheet sits in the admin chunk BEFORE admin.css, so the old
+   tile rules gave EVERY page card these declarations, which admin.css never overrode. The page
+   card keeps them, at this cascade position, so no page card moves a pixel (they belong in
+   admin.css · section cards once someone checks each card there); the tile shares them. */
+:is(.adm-card, .adm-tile) { overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+:is(.adm-card-cap, .adm-tile-cap) { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px 4px; min-width: 0; }
 .adm-grid-section { margin: 22px 0 6px; }
 .adm-grid-head { display: flex; align-items: baseline; gap: 12px; margin: 0 0 10px; }
 .adm-grid-head h3 { margin: 0; font-size: 14.5px; }
 .adm-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); }
-.adm-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-ctl); overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
-.adm-card.busy { opacity: .6; }
+.adm-tile { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-ctl); }
+.adm-tile.busy { opacity: .6; }
 /* Every tile the same box (a portrait Modul 1 next to a landscape Modul 2 must not stagger the
    rows): the sheet is letterboxed inside, and the outline SVG keeps the sheet's own viewBox so
    it letterboxes identically and stays registered with the raster. */
-.adm-card-pic { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; appearance: none; background: #fff; cursor: zoom-in; overflow: hidden; }
-.adm-card-pic:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
-.adm-card-pic > img, .adm-card-pic > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.adm-card-pic img { object-fit: contain; }
-.adm-card-wait { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--ink-dim); background: var(--fill-soft); }
-.adm-card-cap { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px 4px; min-width: 0; }
-.adm-card-name { min-width: 0; font-size: var(--fs-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.adm-card-meta { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-dim); white-space: nowrap; }
-.adm-card-code { display: inline-block; min-width: 18px; margin-right: 6px; padding: 0 4px; border-radius: var(--r-xs); background: var(--fill-soft); color: var(--ink-dim); font-size: var(--fs-micro); text-align: center; }
-.adm-card.yes { outline: 2px solid var(--blue); outline-offset: -2px; }
-.adm-card.no { outline: 2px solid var(--red); outline-offset: -2px; }
-.adm-card-foot .btn[aria-pressed="true"].adm-card-yes { background: color-mix(in srgb, var(--blue) 14%, var(--surface)); border-color: var(--blue); }
-.adm-card-foot .btn[aria-pressed="true"].adm-card-no { background: color-mix(in srgb, var(--red) 10%, var(--surface)); border-color: var(--red); color: var(--red-strong); }
-.adm-card-reason { margin: 0; padding: 0 10px 6px; font-size: 11.5px; color: var(--ink-dim); }
-.adm-card-foot { display: flex; gap: 6px; padding: 6px 10px 10px; margin-top: auto; }
-.adm-card-foot .btn { flex: 1 1 0; padding: 6px 4px; font-size: var(--fs-1); }
-.adm-card-foot .adm-card-yes, .adm-card-foot .adm-card-no { font-size: var(--fs-3); line-height: 1; padding: 5px 0; }
+.adm-tile-pic { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; appearance: none; background: #fff; cursor: zoom-in; overflow: hidden; }
+.adm-tile-pic:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+.adm-tile-pic > img, .adm-tile-pic > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.adm-tile-pic img { object-fit: contain; }
+.adm-tile-wait { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--ink-dim); background: var(--fill-soft); }
+.adm-tile-name { min-width: 0; font-size: var(--fs-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a tile's caption (code · tags · state): the caption type, --fs-micro. It WRAPS: «Aucune
+   correspondance» beside a «MARQUEURS» tag is wider than a 160px phone tile, so the state takes
+   the next line, and a state still too long breaks inside its chip – nothing clips. */
+.adm-tile-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font: var(--fw-medium) var(--fs-micro)/var(--lh-micro) var(--body); color: var(--ink-dim); }
+.adm-tile-meta > .adm-align-status { max-width: 100%; }
+.adm-tile-code { display: inline-block; min-width: 18px; margin-right: 6px; padding: 0 4px; border-radius: var(--r-xs); background: var(--fill-soft); color: var(--ink-dim); font-size: var(--fs-micro); text-align: center; }
+/* the staged mark rings the whole tile – an overlay, not an `outline`: the picture runs edge to
+   edge and is positioned, so it would paint over an outline along three sides */
+.adm-tile:is(.yes, .no)::after { content: ''; position: absolute; inset: 0; z-index: 1; border: 2px solid var(--blue); border-radius: inherit; pointer-events: none; }
+.adm-tile.no::after { border-color: var(--red); }
+.adm-tile-foot .btn[aria-pressed="true"].adm-tile-yes { background: color-mix(in srgb, var(--blue) 14%, var(--surface)); border-color: var(--blue); }
+.adm-tile-foot .btn[aria-pressed="true"].adm-tile-no { background: color-mix(in srgb, var(--red) 10%, var(--surface)); border-color: var(--red); color: var(--red-strong); }
+.adm-tile-reason { margin: 0; padding: 0 10px 6px; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
+.adm-tile-foot { display: flex; gap: 6px; padding: 6px 10px 10px; margin-top: auto; }
+.adm-tile-foot .btn { flex: 1 1 0; padding: 6px 4px; font-size: var(--fs-1); }
+.adm-tile-foot .adm-tile-yes, .adm-tile-foot .adm-tile-no { font-size: var(--fs-3); line-height: 1; padding: 5px 0; }
 .adm-apply-summary { align-self: center; }
-.adm-card-yes { color: var(--blue-strong); }
-.adm-card-no { color: var(--ink-dim); }
-.adm-modal { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; padding: 20px; }
-.adm-modal-box { background: var(--surface); border-radius: var(--r-ctl); width: min(1100px, 100%); max-height: 100%; overflow: auto; }
-.adm-modal-bar { display: flex; justify-content: flex-end; padding: 10px 12px 0; }
-.adm-modal-box .adm-align-review { border: 0; border-radius: 0; }
-@media (max-width: 700px) { .adm-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); } .adm-modal { padding: 0; } .adm-modal-box { border-radius: 0; } }
+.adm-tile-yes { color: var(--blue-strong); }
+.adm-tile-no { color: var(--ink-dim); }
+@media (max-width: 700px) { .adm-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); } }
 
 
 /* By hand = the field's pairing mode inside the editor: sheet left, map right, the mode's own
@@ -150,7 +163,7 @@
 }
 .adm-floors-zoom button:disabled { opacity: var(--disabled); cursor: default; }
 .adm-floors-zoom .i { width: 16px; height: 16px; }
-.adm-floors-zoom .adm-floors-zoom-value { min-width: 58px; font: 600 var(--fs-1) var(--mono); font-variant-numeric: tabular-nums; }
+.adm-floors-zoom .adm-floors-zoom-value { min-width: 58px; font: var(--fw-medium) var(--fs-1) var(--mono); font-variant-numeric: tabular-nums; }
 .adm-floors-paper { position: relative; flex: 1; min-height: 0; display: flex; }
 .adm-floors-viewport { flex: 1; min-width: 0; min-height: 0; overflow: auto; background: var(--canvas-bg); }
 /* the raster IS the paper: the drawing must sit on a sheet, not on the panel surface */
@@ -164,7 +177,7 @@
 .adm-floors-hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 1;
   display: inline-flex; align-items: center; gap: 9px; max-width: min(88%, 74ch); padding: 9px 16px;
   border-radius: var(--r-pill); background: var(--ink-fill); color: var(--on-accent-ink);
-  font: 600 var(--fs-1)/1.4 var(--body); text-align: center; box-shadow: var(--e3); }
+  font: var(--fw-bold) var(--fs-1)/1.4 var(--body); text-align: center; box-shadow: var(--e3); }
 .adm-floors-hint.quiet { background: var(--surface); color: var(--ink-dim); border: 1px solid var(--border); font-weight: var(--fw-medium); }
 
 /* a floor's rectangle on the sheet, its index chip, and the join marks between two drawings */
@@ -213,11 +226,11 @@
 .adm-floor-select { display: flex; align-items: center; min-width: 0; flex: 1 1 auto; min-height: var(--tap);
   padding: 0; text-align: left; border: 0; background: transparent; color: var(--ink); cursor: pointer; font: inherit; }
 .adm-floor-id { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; }
-.adm-floor-id b { font: 600 13.5px var(--body); overflow-wrap: anywhere; }
+.adm-floor-id b { font: var(--fw-bold) 13.5px var(--body); overflow-wrap: anywhere; }
 /* state as WORDS, not as a dot-separated code line */
 .adm-floor-tags { display: flex; flex-wrap: wrap; gap: 5px; }
 .adm-floor-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: var(--r-pill);
-  border: 1px solid var(--border-soft); background: var(--fill-soft); font: 600 10.5px var(--body); color: var(--ink-dim); white-space: nowrap; }
+  border: 1px solid var(--border-soft); background: var(--fill-soft); font: var(--fw-bold) var(--fs-micro) var(--body); color: var(--ink-dim); white-space: nowrap; }
 .adm-floor-tag.warn { color: var(--amber-strong); border-color: color-mix(in srgb, var(--amber) 38%, var(--border-soft)); background: color-mix(in srgb, var(--amber) 10%, var(--surface)); }
 .adm-floor-tag.on { color: var(--blue-strong); border-color: color-mix(in srgb, var(--blue) 30%, var(--border-soft)); background: color-mix(in srgb, var(--blue) 9%, var(--surface)); }
 /* the index chip: the one thing that says WHICH storey – and, on the open row, the one tap that
@@ -246,7 +259,7 @@ button.adm-floor-index { min-width: var(--tap); min-height: var(--tap); cursor: 
 .adm-floor-fit.on { border-color: color-mix(in srgb, var(--blue) 45%, var(--border)); background: color-mix(in srgb, var(--blue) 7%, var(--surface)); cursor: default; }
 .adm-floor-fit input { margin-top: 2px; }
 .adm-floor-fit b { display: block; font: var(--fw-bold) var(--fs-1) var(--body); }
-.adm-floor-fit small { display: block; margin-top: 3px; font-size: 11.5px; line-height: 1.4; color: var(--ink-dim); }
+.adm-floor-fit small { display: block; margin-top: 3px; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 .adm-floors .adm-floor-fit-note { margin: 0; padding: 10px 13px; border: 1px dashed var(--border); border-radius: var(--r-ctl); }
 /* one Geschoss out of several drawings (16.09.2026): the pieces are SMALL rows under the storey
    record – a record's own lines, never rows of the Geschoss list, which stays a list of floors */
@@ -258,7 +271,7 @@ button.adm-floor-index { min-width: var(--tap); min-height: var(--tap); cursor: 
 .adm-floor-part.on .adm-floor-part-pick { border-color: color-mix(in srgb, var(--blue) 45%, var(--border)); background: color-mix(in srgb, var(--blue) 7%, var(--surface)); }
 .adm-floors .adm-floor-part-x { flex: 0 0 auto; min-width: var(--tap); padding-inline: 8px; color: var(--ink-dim); }
 @media (pointer: fine) {
-  .adm-floor-part-pick { min-height: 34px; font-size: 12px; }
+  .adm-floor-part-pick { min-height: 34px; }
   .adm-floors .adm-floor-part-x { min-height: 34px; min-width: 0; }
 }
 .adm-floor-acts { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -305,27 +318,78 @@ button.adm-floor-index { min-width: var(--tap); min-height: var(--tap); cursor: 
   max-width: calc(100% - 16px); padding: 5px 12px 5px 6px; border-radius: var(--r-ctl);
   background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: var(--e3); }
 .adm-floor-tile-cap .adm-floor-index { min-width: 28px; min-height: 24px; padding: 0 7px; font-size: var(--fs-1); border-radius: var(--r-xs); }
-.adm-floor-tile-cap b { min-width: 0; font: 600 var(--fs-1) var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adm-floor-tile-cap b { min-width: 0; font: var(--fw-bold) var(--fs-1) var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* a storey drawn in several pieces names them after its own name – «Westflügel · Ostflügel» */
 .adm-floor-tile-cap small { min-width: 0; font-size: var(--fs-micro); color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 1050px) { .adm-floors-split, .adm-floors-bar { grid-template-columns: minmax(0, 1fr) 320px; } .adm-floors-bar-main { padding: 8px 12px; gap: 10px; } }
-@media (max-width: 700px) { .adm-floors-split, .adm-floors-bar { grid-template-columns: minmax(0, 1fr) 270px; } .adm-floors-col { padding: 10px; } .adm-floors-colhead { padding: 8px 10px; } }
+/* ── Geschosse on a phone (owner pick C «Liste zuerst, Zeichnen im Vollbild», 27.11.2026) ──────
+   The floor LIST is the page: no sheet column (FloorPackEditor leaves it out under the same
+   700px), the column at full width, its head «Geschosse» + ⋯ over it, the tabs in ONE row of
+   44px. Each row shows a crop of its drawing – the way to the sheet without a mode. Drawing,
+   joining and moving happen in the full-screen view below (.adm-floors-full). */
+@media (max-width: 700px) {
+  .adm-floors-split, .adm-floors-bar { grid-template-columns: minmax(0, 1fr); }
+  .adm-floors-bar-main { min-height: 0; padding: 8px 12px; }
+  .adm-floors-bar-main > .useg { display: flex; flex: 1 1 100%; flex-wrap: nowrap; }
+  .adm-floors-bar-main > .useg > .useg-btn { flex: 1 1 auto; min-height: var(--tap); padding-inline: 8px; white-space: nowrap; }
+  .adm-floors-colhead { min-height: 52px; padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-4); border-left: 0; }
+  .adm-floors-col { border-left: 0; padding: 4px 12px 24px; }
+  .adm-floor-head { gap: var(--sp-2); padding-left: var(--sp-1); }
+  .adm-floor-grip { width: 18px; }
+}
+/* the drawing itself, fitted into a 64 × 76 tap box (RowCrop sizes the picture): the picture
+   carries its own edge, so no frame of another colour stands around the paper */
+.adm-floor-crop { flex: none; display: grid; place-items: center; width: 64px; height: 76px; padding: 0; cursor: pointer;
+  border: 0; border-radius: var(--r-xs); background: transparent; }
+.adm-floor-crop > svg { display: block; box-shadow: 0 0 0 1px var(--border); }
+
+/* The phone's full-screen sheet (FloorPackEditor's Overlay): over the editor and its header, the
+   way out and the mode's sentence on top, the sheet in the middle with its zoom floating on it,
+   the floors as chips at the foot. The frame pays the safe areas – the top bar the status bar,
+   the chip row the home indicator. */
+.adm-floors-full-scrim { position: fixed; inset: 0; z-index: calc(var(--z-admin-overlay) + 1); background: var(--canvas-bg); }
+.adm-floors-full { position: fixed; inset: 0; z-index: calc(var(--z-admin-overlay) + 1); display: flex; flex-direction: column; overflow: hidden; background: var(--canvas-bg); }
+.adm-floors-full-top { flex: none; display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top) + 8px) 12px 8px;
+  background: var(--surface); border-bottom: 1px solid var(--border); }
+.adm-floors-full-top .btn { flex: none; min-height: var(--tap); padding: 8px 16px; }
+.adm-floors-full-top p { flex: 1; min-width: 0; margin: 0; font: var(--fw-bold) var(--fs-1)/1.35 var(--body); color: var(--ink); }
+.adm-floors-full-top small { display: block; margin-top: 2px; font-weight: var(--fw-medium); color: var(--ink-dim); }
+.adm-floors-full-sheet { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* a sheet smaller than the view stands in its middle, not at its top – and above the floating
+   zoom: the foot keeps the cluster's height free, so it never covers the drawing at 100 % */
+.adm-floors-full .adm-floors-viewport { display: flex; flex-direction: column; padding-bottom: var(--sp-8); }
+.adm-floors-full .adm-floors-sheet { flex: none; margin-block: auto; }
+.adm-floors-full-sheet > .adm-floors-zoom { position: absolute; right: 10px; bottom: 10px; z-index: 2; background: var(--surface); box-shadow: var(--e3); }
+.adm-floors-zoom.compact button { height: var(--tap); min-width: var(--tap); padding: 0; justify-content: center; }
+.adm-floors-zoom.compact .adm-floors-zoom-value { min-width: 64px; }
+.adm-floors-chips { flex: none; display: flex; gap: 8px; overflow-x: auto; padding: var(--sp-2) var(--sp-3) calc(env(safe-area-inset-bottom) + var(--sp-2));
+  background: var(--surface); border-top: 1px solid var(--border); }
+.adm-floors-chips > button { flex: none; gap: var(--sp-2); padding-left: var(--sp-1); }
+.adm-floors-chips .adm-floor-index { min-width: 32px; min-height: 32px; padding: 0 var(--sp-1); font-size: var(--fs-1); }
+/* level 0's blue index keeps its edge on the chosen chip's blue */
+.adm-floors-chips [aria-pressed="true"] .adm-floor-index.zero { border-color: currentColor; }
 
 /* the Karte tab of the same editor – the pairing instrument carries its own instruction */
 .adm-pack-map { border-top: 1px solid var(--border); }
 
 /* Full-screen plan preparation: ONE header row, fixed decisions, independently bounded panes.
    The back action is the row's first item – it used to float over the header on `position:
-   absolute`, which cost the title 165px of padding it could never use. */
-.adm-plan-editor { position: fixed; inset: 0; z-index: var(--z-admin-overlay); background: var(--surface); display: flex; flex-direction: column; overflow: hidden; }
+   absolute`, which cost the title 165px of padding it could never use. Its head and its foot
+   (the point-pair instrument, the opacity row or the reload bar – none of them scrolls) are the
+   frame's edges, so the FRAME keeps the status bar and the home indicator clear. */
+.adm-plan-editor { position: fixed; inset: 0; z-index: var(--z-admin-overlay); background: var(--surface); display: flex; flex-direction: column; overflow: hidden;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
 .adm-plan-editor .adm-editor-detail { display: flex; flex: 1; flex-direction: column; min-height: 0; border: 0; border-radius: 0; overflow: hidden; }
 .adm-plan-editor .adm-editor-head { flex: 0 0 auto; display: flex; align-items: center; gap: 14px; min-height: 72px;
   padding: 11px 22px; border-bottom: 1px solid var(--border); }
 .adm-editor-back { flex: 0 0 auto; }
 .adm-editor-titles { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .adm-editor-titles h3 { margin: 0; font: var(--fw-bold) var(--fs-3)/1.25 var(--body); letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.adm-editor-meta { display: flex; gap: 6px; margin: 0; font: var(--fw-medium) 11.5px var(--mono); color: var(--ink-faint); white-space: nowrap; }
+.adm-editor-meta { display: flex; gap: 6px; margin: 0; font: var(--fw-medium) 11.5px var(--mono); color: var(--ink-faint); white-space: nowrap; overflow: hidden; }
+/* a narrow row cuts the module title, never «Stand N» */
+.adm-editor-meta span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.adm-editor-meta span + span { flex: none; }
 .adm-editor-meta span + span::before { content: '· '; }
 .adm-editor-header-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; flex: none; }
 .adm-editor-header-actions .adm-hint { margin: 0; }
@@ -347,15 +411,50 @@ button.adm-floor-index { min-width: var(--tap); min-height: var(--tap); cursor: 
 .adm-editor-pane .adm-pairing { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .adm-editor-pane .adm-pairing-panes { flex: 1; min-height: 0; }
 .adm-editor-pane .adm-pairing-plan, .adm-editor-pane .adm-pairing-map { height: 100%; min-height: 0; }
+/* A phone on its side leaves this map 72–85px. Under a finger its zoom row (03-map ·
+   NavigationControl, a row of --tap buttons) then steps one --tap left, out of the attribution ⓘ's
+   column. The map is a size container, so only a map this short moves its row – no other map, and
+   not this one on a taller screen. */
+.adm-editor-pane .adm-pairing-map { container: adm-pairing-map / size; }
+@media (pointer: coarse) {
+  @container adm-pairing-map (max-height: 95px) {
+    .adm-pairing-map .maplibregl-ctrl-top-right > .maplibregl-ctrl-group { margin-right: calc(var(--sp-1) + var(--tap)); }
+  }
+}
 .adm-editor-map-pane > .adm-align-map { flex: 1; min-height: 0; height: auto; }
+/* stacked, the plan and the map share the pane in two equal rows – with auto rows WebKit gave
+   the plan all of it and the map none once the instrument grew (its «Genauigkeit» opened) */
+@media (max-width: 900px) {
+  .adm-editor-pane .adm-pairing-panes { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  .adm-editor-pane .adm-pairing-panes.checking { grid-template-rows: minmax(0, 1fr); }
+}
 @media (max-width: 1050px) {
   .adm-editor-header-actions { gap: 6px; }
   .adm-editor-header-actions .adm-badge { display: none; }
 }
+/* A phone: the ONE row wraps instead of running past the right edge. «Zum Objekt» and the titles
+   keep the first line, what the sheet IS and what may be done to it start the second and wrap on
+   – every action stays a visible button. The point-pair instrument under the panes
+   (components/GeorefMode · GeorefInstrument, its actions block last) wraps the same way: the
+   sentence takes its line, the ⓘ and the actions follow as items of the pill's own rows. */
 @media (max-width: 700px) {
-  .adm-plan-editor .adm-editor-head { padding: 10px 12px; gap: 10px; }
+  .adm-plan-editor .adm-editor-head { flex-wrap: wrap; padding: 10px 12px; gap: 10px; }
+  .adm-editor-titles { flex: 1 1 0; }
+  .adm-editor-header-actions { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; }
   .adm-editor-header-actions .adm-hint { display: none; }
   .adm-editor-tabs { padding: 8px 12px; }
+  .adm-editor-pane .adm-pairing > [role=status] { flex-wrap: wrap; }
+  .adm-editor-pane .adm-pairing > [role=status] > :last-child { display: contents; }
+  /* the sentence beside its 9px lamp dot (and the pill's 12px gap), never on a line below it */
+  .adm-editor-pane .adm-pairing > [role=status] > :nth-child(2) { flex-basis: calc(100% - 21px); }
+  /* the shared `.btn` shrinks (flex 1, min-width 0) – beside a wrapped sentence it lost its word */
+  .adm-editor-reload .btn { flex: none; }
+  /* a crowded phone (the instrument's «Genauigkeit» open, a refusal and the reload bar under it)
+     no longer squeezes plan and map to nothing: the stack keeps two 140px rows and the detail
+     scrolls instead – the reload bar stays put below it */
+  .adm-plan-editor .adm-editor-detail { overflow-y: auto; }
+  .adm-editor-pane:has(> .adm-pairing) { flex: 1 0 auto; }
+  .adm-editor-pane .adm-pairing-panes { min-height: 280px; }
 }
 
 .adm-editor-backdrop { position: fixed; inset: 0; z-index: var(--z-admin-overlay-scrim); background: var(--surface); }

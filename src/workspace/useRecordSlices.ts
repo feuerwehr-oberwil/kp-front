@@ -104,7 +104,7 @@ export function useRecordSlices({
    */
   // ⚠️ the machine's own bookkeeping rides OUTSIDE the snapshots (lib/reportUndo ·
   // keepMachineFields): it lays no step of its own, so it travels inside whatever step stands —
-  // and a ↶ must not lose the «Rapport erstellt» mark to an undone sentence.
+  // and a ↶ must not lose an open print job to an undone sentence.
   const reportHist = useUndoableSlice(reportMeta, setReportMeta, !canWriteRecord, keepMachineFields, REPORT_RECORDS)
   const reportHistRef = useRef(reportHist); reportHistRef.current = reportHist
   const reportSet: typeof reportHist.set = (u) => {
@@ -115,6 +115,8 @@ export function useRecordSlices({
     const hist = reportHistRef.current
     const laid = hist.set(u, {
       coalesce: (prev, next) => {
+        // an updater that found nothing to write (SaveReportMeta) lays no step and ends none
+        if (next === prev) return true
         const step = reportStepOf(prev, next)
         // the app's own bookkeeping (reportMadeAt / krokiPrint) — it rides along with
         // whatever step stands and never becomes one of its own
@@ -212,13 +214,13 @@ export function useRecordSlices({
   // resolves either way (a failure is a toast), so the sheet's loader can wait on it
   const onDownloadZeitplan = (rowPeople: Person[], sheet: ZeitplanSheet) =>
     downloadZeitplanPdf(incidentMeta.id, zeitplanPayload(rowPeople, sheet))
-      .catch(() => { toast(appConfig.copy.zeitplan.printFailed, { icon: 'warn', tone: 'warn' }) })
+      .catch(() => { toast(appConfig.copy.zeitplan.printFailed, { icon: 'warn', tone: 'fail' }) })
   // No confirmDialog: the sheet picked from the printer menu IS the confirmation — it names the
   // sheet, how many people are on it and as of when, and offers PDF and printer side by side.
   // resolves once the job is queued (or its failure was told), so the sheet's loader waits for it
   const onPrintZeitplan = (rowPeople: Person[], sheet: ZeitplanSheet) =>
     printZeitplan(incidentMeta.id, zeitplanPayload(rowPeople, sheet))
       .then((jobId) => { trackPrintJob(editorPrintTransport(), jobId) })
-      .catch(() => { toast(appConfig.copy.zeitplan.printFailed, { icon: 'warn', tone: 'warn' }) })
+      .catch(() => { toast(appConfig.copy.zeitplan.printFailed, { icon: 'warn', tone: 'fail' }) })
   return { checklistSet, checklistDescribeRef, bandActions, addShift, addShiftSpan, replaceShift, setShiftTime, removeShift, onDownloadZeitplan, onPrintZeitplan, saveMittel, placedSymbols }
 }

@@ -31,7 +31,9 @@
  * asset for is refused by `admin_checklists validate`.
  */
 
+import { warmImages } from './warmImages'
 import { apiGet } from './api'
+import { resetSharedReferenceList, sharedReferenceList } from './api/reference'
 import { readThrough } from './idb'
 import genericAction from '../data/checklists/generic-action.json'
 import type { FormTrend } from './boardForm'
@@ -252,7 +254,7 @@ export async function loadTemplates(): Promise<ChecklistTemplate[]> {
   const { value } = await readThrough<ChecklistTemplate[]>(
     CACHE_KEY,
     async () => {
-      const list = await apiGet<{ id: string; current_version?: number }[]>('/api/reference')
+      const list = await sharedReferenceList()
       const ids = (list ?? []).filter((d) => isChecklistTemplateId(d.id)).map((d) => d.id)
       const fetched = await Promise.all(
         ids.map((id) =>
@@ -280,6 +282,13 @@ export const isProblemTemplate = (t: ChecklistTemplate) => t.kind === 'action' &
 /** how long a warmed list is handed out before a newer one is asked for behind it */
 export const TEMPLATES_FRESH_MS = 5 * 60_000
 let warm: { at: number; list: Promise<ChecklistTemplate[]> } | null = null
+/** the newest list that has LANDED (see warmTemplatesNow) */
+let landed: ChecklistTemplate[] | undefined
+function load(): Promise<ChecklistTemplate[]> {
+  const list = loadTemplates()
+  void list.then((l) => { landed = l; void warmManualImages(l) }, () => {})
+  return list
+}
 
 /**
  * The templates WITHOUT the wait (20.09.2026). `loadTemplates` is network-first, and it was only
@@ -293,15 +302,22 @@ let warm: { at: number; list: Promise<ChecklistTemplate[]> } | null = null
  * caller may apply when it lands, so a station that corrected a list mid-Einsatz still sees it.
  */
 export function warmTemplates(now = Date.now()): { list: Promise<ChecklistTemplate[]>; newer: Promise<ChecklistTemplate[]> | null } {
-  if (!warm) { warm = { at: now, list: loadTemplates() }; void warm.list.then(warmManualImages); return { list: warm.list, newer: null } }
+  if (!warm) { warm = { at: now, list: load() }; return { list: warm.list, newer: null } }
   if (now - warm.at <= TEMPLATES_FRESH_MS) return { list: warm.list, newer: null }
   const stale = warm.list
-  warm = { at: now, list: loadTemplates() }
-  void warm.list.then(warmManualImages)
+  warm = { at: now, list: load() }
   return { list: stale, newer: warm.list }
 }
+/**
+ * The warmed list itself, once it has landed – for a surface's FIRST render. Seeded from the
+ * promise alone, a surface mounted on an empty list, and the `.then` put the real one in a
+ * second render of the whole surface before its first frame (KP phone, 29.11.2026: ~20 ms of a
+ * Rapport tap at CPU ÷4). Seed `useState` from this; the `.then` that follows hands React the
+ * same array, which it skips.
+ */
+export function warmTemplatesNow(): ChecklistTemplate[] | undefined { return landed }
 /** test seam */
-export function resetWarmTemplates() { warm = null }
+export function resetWarmTemplates() { warm = null; landed = undefined; resetSharedReferenceList() }
 
 /** Every image URL the read-only kinds show: an Anleitung's cover and step images and a
  *  reference entry's diagrams. The templates are offline-cached as JSON; these are what
@@ -320,36 +336,13 @@ export function checklistImageUrls(templates: ChecklistTemplate[]): string[] {
   return [...urls]
 }
 
-const imagesStarted = new Set<string>()
-
 /**
- * Fetch every Anleitung step image (and playbook diagram) once in the background, so an
- * Anleitung opened for the first time in a cellar shows its pictures (05.10.2026). The JSON was
- * already offline (`loadTemplates`); the pictures were only cached once LOOKED at, which is the
- * wrong moment for a manual: you read it when you need it, not beforehand.
- *
- * The fetches only pass through the service worker, whose `checklist-assets` route keeps them
- * (vite.config) — same pattern as lib/planTilePrefetch. No controlling worker (dev server, first
- * visit), offline, or «Datensparmodus» → nothing fetched. One at a time; each URL once a session.
+ * Fetch every Anleitung step image (and playbook diagram) once in the background (lib/warmImages),
+ * so an Anleitung opened for the first time in a cellar shows its pictures (05.10.2026). The JSON
+ * was already offline (`loadTemplates`); the pictures were only cached once LOOKED at, which is
+ * the wrong moment for a manual: you read it when you need it, not beforehand.
  */
-export async function warmManualImages(templates: ChecklistTemplate[]): Promise<void> {
-  if (typeof navigator === 'undefined' || typeof caches === 'undefined') return
-  if (!navigator.serviceWorker?.controller) return
-  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true) return
-  for (const url of checklistImageUrls(templates)) {
-    if (imagesStarted.has(url)) continue
-    if (!navigator.onLine) return
-    imagesStarted.add(url)
-    try {
-      if (await caches.match(url)) continue
-      await fetch(url, { credentials: 'same-origin' }).then((r) => r.arrayBuffer())
-    } catch {
-      imagesStarted.delete(url) // try again on the next warm
-    }
-  }
-}
-/** test seam */
-export function resetWarmManualImages() { imagesStarted.clear() }
+export const warmManualImages = (templates: ChecklistTemplate[]) => warmImages(checklistImageUrls(templates))
 
 // --- pure logic (unit-tested) ----------------------------------------------------
 

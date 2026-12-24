@@ -14,15 +14,16 @@
 // and lives on the cookie — the secret leaves the address bar, the bookmark, the history.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { FieldApp } from './FieldApp'
 import { appConfig } from '../config/appConfig'
 import { deploymentName } from '../lib/deploymentConfig'
 import { fmtWhen, formatTime, formatLocale } from '../lib/format'
 import { EinsatzRow } from '../components/EinsatzRow'
 import { ListCard } from '../components/ListRow'
 import { Icon, IconSprite } from '../lib/icons'
+import { Button } from '../components/Button'
 import { Splash } from '../components/Splash'
 import { AuthProvider, useAuth } from '../lib/auth'
-import App from '../App'
 import { TERMINAL_PATH } from '../lib/linkMode'
 import {
   STANDING_POLL_MS,
@@ -59,7 +60,7 @@ function StandingSession({ terminal, onRetry }: { terminal: boolean; onRetry: ()
   }, [stuck, onRetry])
   if (stuck) return <FailedCard reason="offline" terminal={terminal} onRetry={onRetry} />
   if (loading || !user) return <Splash />
-  return <App />
+  return <FieldApp />
 }
 
 function Shell({ children, role = 'status' }: { children: React.ReactNode; role?: 'status' | 'alert' }) {
@@ -185,7 +186,7 @@ function FailedCard({ reason, terminal, onRetry }: { reason: StandingFailure; te
       <Icon id="warn" />
       <p>{title}</p>
       <p className="cv-hint">{hint}</p>
-      {canRetry && <button type="button" className="cv-btn" onClick={onRetry}>{CL.retry}</button>}
+      {canRetry && <Button onClick={onRetry}>{CL.retry}</Button>}
     </Shell>
   )
 }

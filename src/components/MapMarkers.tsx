@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Marker } from 'react-map-gl/maplibre'
 import type { CaptionMode, Entity, LngLat, Trupp } from '../types'
 import { useLayer } from '../lib/overlays/layer'
@@ -6,21 +6,25 @@ import { buzz } from '../lib/haptics'
 import { appConfig } from '../config/appConfig'
 import { shownTeamColor } from '../lib/teamColors'
 import { DRAG_DEADZONE_PX, useHoldToDrag } from '../lib/useHoldToDrag'
+import { useHeldMarker } from '../lib/useHeldMarker'
 import { TAP_GAP_MS, TAP_MAX_DIST_PX, TAP_MAX_MS } from '../lib/tapDragZoom'
 import { beginSheetPeek, endSheetPeek } from '../lib/sheetPeek'
 import { Icon } from '../lib/icons'
 import { ROTATION_MAX_M, ROTATION_W_M, SHAPE_AXIS_GRIPS, SHAPE_DEFS, SHAPE_FREE_ASPECT, SHAPE_MAX_M, SHAPE_MIN_M, rotationBox, rotationGripOffPx, rotationRun, shapeAspect, shapeAspectMax } from '../lib/shapes'
 import { isMagnetEntity, MAGNET_DWELL_MS, MAGNET_RADIUS_PX } from '../lib/lineAttachments'
-import type { TeamLineBadge } from '../lib/truppLines'
+import { truppMarkerTone, type TeamLineBadge } from '../lib/truppLines'
 import { ghostTrailLabel, type TruppTrail } from '../lib/truppTrails'
 import { fillTemplate } from '../lib/format'
 import { ConnectRing } from './NodeDeleteChip'
 import { EntityMarker, type ShapeGripMode } from './EntityMarker'
 import { useHazardData } from '../lib/useHazardData'
+import { anyPlacardUn } from '../lib/placard'
 import { fanOffsets, pileAt } from '../lib/labelPass'
-import { pxPerM, symPx, effectiveLayer } from '../lib/mapView'
+import { groundPxPerM, symPx, effectiveLayer } from '../lib/mapView'
 import { dockSlots, teamDockHost } from '../lib/docking'
+import { useSteadyFns } from '../lib/useSteadyFns'
 import { freeResizeLocal, rotationEnd, rotationEndDeg, rotorDeg } from '../lib/rotorMath'
+import { truppOut } from '../lib/truppPhase'
 
 /** Kinds the nearest-centre hit test arbitrates: compact glyphs, centred on their coordinate. */
 const PILE_KINDS: Entity['kind'][] = ['symbol', 'vehicle', 'person']
@@ -169,14 +173,17 @@ export interface MapMarkersProps {
  */
 export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelectedIds = [], networkEntityIds = [], zoom, bearing = 0, symMul = 1, captionMode = 'off', suppressedLabels, draggable, project, unproject, setDragPan, onSelect, onDeselect, onMarkerDragStart, onMarkerMove, onMarkerDragEnd, onDelete, onRotate, onShapeTransform, onUnlockShape, readOnly = false, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, hiddenTrails, onToggleTrail, teamLines, onTeamUnlink, onTeamUndock, ghostTrails, onGhostTrail, truppSeverities }: MapMarkersProps) {
   const ghostLabel = (g: TruppTrail) => ghostTrailLabel(g, appConfig.copy.whiteboard.team, trupps ?? [])
-  // repaint the baked placard glyphs (Kemler auto-derived via lookupUN) when the fetched
-  // ADR dataset lands — see lib/useHazardData.
-  useHazardData()
+  // the baked placard glyphs (Kemler auto-derived via lookupUN): the ADR table loads once a
+  // numbered Tafel is drawn, and they repaint when it lands — see lib/useHazardData.
+  useHazardData({ un: useMemo(() => anyPlacardUn(entities), [entities]) })
   // when the note input mounted — onBlur uses this to tell a real "done editing" click-away
   // (commit) apart from the placement focus-steal (bounce focus back). See onBlur below.
   const noteEditStart = useRef(0)
   // set on Enter so its blur() commits even inside the guard window (an explicit commit, not a steal)
   const noteForceCommit = useRef(false)
+  // the Notiz typed in the input and its text so far, until a commit ends the edit (noteBlur,
+  // noteDone) – or the input goes without one (noteEnd)
+  const noteTyped = useRef<{ id: string; text: string } | null>(null)
   // focus the note input when it mounts. MUST be stable (useCallback) — an inline ref callback
   // re-fires every render, which would re-focus/select on each keystroke (one-key-at-a-time).
   const focusNote = useCallback((el: HTMLTextAreaElement | null) => {
@@ -243,6 +250,19 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
    *  (see `grab` below): the host moves, but it is not the thing being handled, so it wears no
    *  halo – the halo on the symbol under a dragged Trupp read as «that symbol is selected» */
   const grabbedId = useRef<string | null>(null)
+  // ⚠️ The held marker moves through its own MapLibre Marker while the finger is down
+  // (lib/useHeldMarker – the Plan chip drag's rule). `onMarkerMove` still runs per move, and its
+  // writer decides whether the store follows live (workspace/useMapActions · writesLive): a plain
+  // symbol is written once, on release.
+  const heldMarker = useHeldMarker()
+  // one ref callback per marker for its life – a fresh one per render would re-attach it and render
+  // the memo'd marker (EntityMarker) every time
+  const [markerRefs] = useState(() => new globalThis.Map<string, ReturnType<typeof heldMarker.refOf>>())
+  const markerRefOf = (id: string) => {
+    let ref = markerRefs.get(id)
+    if (!ref) { ref = heldMarker.refOf(id); markerRefs.set(id, ref) }
+    return ref
+  }
 
   // ── the pile ────────────────────────────────────────────────────────────────────────────
   // Screen-px offsets for the markers of a fanned pile, keyed by entity id. Computed ONCE, at
@@ -397,7 +417,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
     let toCont = { x: 0, y: 0 }
     if ((mode === 'endA' || mode === 'endB') && ent) {
       const size = ent.sizeM ?? SHAPE_DEFS.rotation.defaultSizeM
-      const ppm = pxPerM(lat, zoom)
+      const ppm = groundPxPerM(lat, zoom)
       const half = (rotationRun(size, ent.aspect) * ppm) / 2
       const rad = (((ent.rotation ?? 0) - bearing) * Math.PI) / 180
       const away = mode === 'endA' ? 1 : -1 // the end that stays put is the far one
@@ -437,7 +457,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
       let { x: ex, y: ey } = rotationEnd({ x: clientX, y: clientY }, f, st.gripOffPx)
       const snap = trackEndMagnet(st.id, { x: ex, y: ey }, st.toCont)
       if (snap) { ex = snap.x; ey = snap.y }
-      const ppm = pxPerM(st.lat, zoom)
+      const ppm = groundPxPerM(st.lat, zoom)
       const runM = Math.max(SHAPE_MIN_M, Math.min(ROTATION_MAX_M, Math.hypot(ex - f.x, ey - f.y) / ppm))
       const { size, aspect } = rotationBox(runM, ROTATION_W_M)
       const c = unproject({ x: (f.x + ex) / 2 + st.toCont.x, y: (f.y + ey) / 2 + st.toCont.y })
@@ -457,7 +477,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
       // angle is the boom direction directly.
       const rotation2 = rotorDeg({ x: clientX, y: clientY }, { x: st.cx, y: st.cy }, 'aim', bearing)
       const dist = Math.hypot(clientX - st.cx, clientY - st.cy)
-      const reachM = Math.max(5, Math.min(120, Math.round(dist / pxPerM(st.lat, zoom))))
+      const reachM = Math.max(5, Math.min(120, Math.round(dist / groundPxPerM(st.lat, zoom))))
       onShapeTransform?.(st.id, { rotation2, reachM }, 'move')
     } else if (st.mode === 'rotate' || st.mode === 'rotate2') {
       // the body knob sits at the top (+90 → 0°); the fan knob sits at the BOTTOM (−90), so the two
@@ -470,7 +490,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
       // shape's own frame, sets width from |dx| and height from |dy| independently. Same
       // maths as the Plan's resize (Whiteboard · rotMove), so the two surfaces feel identical.
       const { lx, ly } = freeResizeLocal({ x: clientX, y: clientY }, { x: st.cx, y: st.cy }, st.rot)
-      const ppm = pxPerM(st.lat, zoom)
+      const ppm = groundPxPerM(st.lat, zoom)
       // ⚠️ GROUND metres, not screen px (lib/shapes · SHAPE_MIN_M): a pixel floor would store a
       // different real-world size depending on the zoom the drag happened at, and one zoom step
       // in would let the same drag continue past it.
@@ -502,7 +522,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
       const aspect = Math.max(0.2, Math.min(5, Math.round((heightM / sizeM) * 100) / 100))
       onShapeTransform?.(st.id, { sizeM, aspect }, 'move')
     } else {
-      const ppm = pxPerM(st.lat, zoom)
+      const ppm = groundPxPerM(st.lat, zoom)
       const dist = Math.hypot(clientX - st.cx, clientY - st.cy)
       const sizeM = (dist * Math.SQRT2) / ppm // corner handle = half-diagonal
       // …and the same ground floor for a proportional shape (the Pfeil)
@@ -538,7 +558,13 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
   }
 
   // ── the inline note editor (see focusNote above) ──
-  const noteChange = (ev: React.ChangeEvent<HTMLTextAreaElement>, id: string) => { onNoteText?.(id, ev.target.value); autoGrow(ev.currentTarget) }
+  const noteChange = (ev: React.ChangeEvent<HTMLTextAreaElement>, id: string) => {
+    noteTyped.current = { id, text: ev.target.value }
+    onNoteText?.(id, ev.target.value); autoGrow(ev.currentTarget)
+  }
+  const commitNote = (id: string, text: string) => { noteTyped.current = null; onNoteCommit?.(id, text) }
+  /** the input is going (NoteField): what was typed and not yet committed is, as its blur would */
+  const noteEnd = (id: string) => { const typed = noteTyped.current; if (typed?.id === id) commitNote(id, typed.text) }
   const noteBlur = (ev: React.FocusEvent<HTMLTextAreaElement>, id: string) => {
     // A blur in the first moment after placement is NOT the user leaving the
     // field — it's MapLibre focusing its canvas (and/or a select-panel mount)
@@ -549,7 +575,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
     const el = ev.currentTarget
     if (!noteForceCommit.current && Date.now() - noteEditStart.current < 350) { requestAnimationFrame(() => el.focus()); return }
     noteForceCommit.current = false
-    onNoteCommit?.(id, ev.target.value)
+    commitNote(id, ev.target.value)
   }
   // Enter makes a new line — the ✓, Esc and clicking away are the way out.
   // `noteForceCommit` tells the blur this is a deliberate commit, so the 350ms
@@ -560,7 +586,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
     }
   }
   /** the ✓ Fertig (bound on pointerdown: the textarea's blur unmounts the button first) */
-  const noteDone = (id: string, text: string) => { noteForceCommit.current = true; onNoteCommit?.(id, text) }
+  const noteDone = (id: string, text: string) => { noteForceCommit.current = true; commitNote(id, text) }
 
   /** A press on one marker's body (EntityMarker): tap selects, resolving the pile under the pad;
    *  press-and-hold (touch) / press-and-drag (mouse) moves. `dockDragStart` = where a docked
@@ -630,6 +656,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
         // phone let the detail sheet peek away, so the drag has the whole surface
         if (!st.moved) { st.moved = true; onMarkerDragStart(grab.id); setDraggingId(grab.id); beginSheetPeek() }
         st.last = nc
+        heldMarker.hold(grab.id, nc)
         onMarkerMove(grab.id, nc)
       },
       onDragEnd: () => {
@@ -637,12 +664,14 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
         setDragPan(true)
         setDraggingId(null) // drop the halo once it stops moving
         endSheetPeek() // …and the sheet comes back to the height it had
+        // the release writes where the Marker already stands, so the next render agrees with it
         if (st?.moved && st.last) onMarkerDragEnd(grab.id, st.last)
         // held but never dragged → treat as a select (open the panel). A SELECT
         // resolves the pile like a tap does — by nearest centre, never by whichever
         // node is on top — or a slow gloved tap would hand out the wrong marker
         // while a quick one on the same spot got it right.
         else if (selectedId !== near.id) selectEntity(near)
+        heldMarker.release()
       },
       // An already-selected symbol (panel open) drags INSTANTLY like a mouse — move
       // on the first travel, no hold delay. Unselected touch still needs the deliberate
@@ -667,28 +696,44 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
   // Resolved once per frame for the whole layer: every marker's slot depends on its siblings.
   const dockedSlots = dockSlots(entities)
 
+  // ⚠️ One identity for the life of the layer, calling the latest (lib/useSteadyFns): every marker
+  // is a memo (EntityMarker), and these close over the layer's live state, so as they are they
+  // would be new for every marker on every render – a Trupp edit redrew the whole Lage.
+  const fns = useSteadyFns({
+    onPress: pressMarker, rotDown, rotMove, rotUp, shapeDown, shapeMove, shapeUp,
+    noteChange, noteBlur, noteKeyDown, noteDone, noteEnd,
+    onSelect, onDeselect, onDelete, onRotate, onShapeTransform, onUnlockShape, onNoteEdit, onShowTrupp, onTeamTrupp,
+    onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, onToggleTrail, onTeamUnlink, onTeamUndock,
+    onRenaming: (id: string, on: boolean) => setRenameTeamId(on ? id : null),
+  })
+
   // entity markers — guard against malformed entities (e.g. a server workspace
   // missing a coord) so one bad row can't white-screen the whole map
   return (
     <>
-      {entities.filter((e) => isVisible(effectiveLayer(e)) && Array.isArray(e.coord)).map((e) => (
-        <EntityMarker
-          key={e.id} e={e} entities={entities} byName={byName} selectedId={selectedId}
-          groupSelectedIds={groupSelectedIds} networkEntityIds={networkEntityIds}
-          zoom={zoom} bearing={bearing} symMul={symMul} captionMode={captionMode} suppressedLabels={suppressedLabels}
-          readOnly={readOnly} draggable={draggable} editNoteId={editNoteId} project={project} unproject={unproject}
-          spoke={fan?.[e.id]} draggingId={draggingId} grabbedId={grabbedId.current}
-          renaming={renameTeamId === e.id} onRenaming={(on) => setRenameTeamId(on ? e.id : null)}
-          dockedSlots={dockedSlots} onPress={pressMarker}
-          rotDown={rotDown} rotMove={rotMove} rotUp={rotUp} shapeDown={shapeDown} shapeMove={shapeMove} shapeUp={shapeUp}
-          focusNote={focusNote} focusTeam={focusTeam} noteChange={noteChange} noteBlur={noteBlur} noteKeyDown={noteKeyDown} noteDone={noteDone}
-          onSelect={onSelect} onDeselect={onDeselect} onDelete={onDelete} onRotate={onRotate} onShapeTransform={onShapeTransform} onUnlockShape={onUnlockShape} onNoteEdit={onNoteEdit}
-          trupps={trupps} onShowTrupp={onShowTrupp} onTeamTrupp={onTeamTrupp} onTeamNewTrupp={onTeamNewTrupp} onTeamMark={onTeamMark}
-          onTeamRename={onTeamRename} onTeamClearTrail={onTeamClearTrail} onTeamRemoveWithTrail={onTeamRemoveWithTrail}
-          hiddenTrails={hiddenTrails} onToggleTrail={onToggleTrail} teamLines={teamLines} onTeamUnlink={onTeamUnlink} onTeamUndock={onTeamUndock}
-          truppSeverities={truppSeverities}
-        />
-      ))}
+      {entities.filter((e) => isVisible(effectiveLayer(e)) && Array.isArray(e.coord)).map((e) => {
+        const selected = selectedId === e.id
+        const team = e.kind === 'team'
+        return (
+          <EntityMarker
+            key={e.id} e={e} byName={byName} selected={selected}
+            groupSelected={groupSelectedIds.includes(e.id)} network={networkEntityIds.includes(e.id)}
+            zoom={zoom} bearing={bearing} symMul={symMul} captionMode={captionMode}
+            nameSuppressed={!!suppressedLabels?.has(`team:${e.id}`)} capSuppressed={!!suppressedLabels?.has(`cap:${e.id}`)}
+            readOnly={readOnly} draggable={draggable} editingNote={editNoteId === e.id} project={project} unproject={unproject}
+            spoke={fan?.[e.id]} dragging={draggingId === e.id} grabbed={grabbedId.current === e.id}
+            renaming={renameTeamId === e.id}
+            dockHost={teamDockHost(e, entities)} dockSlot={dockedSlots.get(e.id) ?? 0} markerRef={markerRefOf(e.id)}
+            focusNote={focusNote} focusTeam={focusTeam}
+            // the Trupp list goes to the one marker whose pill offers the picker
+            trupps={team && selected ? trupps : undefined}
+            raus={team && !!e.truppId && !!trupps?.some((t) => t.id === e.truppId && truppOut(t))}
+            tone={team ? truppMarkerTone(e.truppId, trupps, truppSeverities) : 'idle'}
+            badge={teamLines?.get(e.id)} trailShown={!hiddenTrails?.has(e.id)}
+            {...fns}
+          />
+        )
+      })}
       {/* the attachment ring at a Rotation end's claimed symbol — the same chip the Leitungen
           raise, so «halten, dann verbindet es» is one thing to learn (see trackEndMagnet) */}
       {endMagnet && (
@@ -739,7 +784,7 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
           Trupp's track wears its marker's done dim (`.raus`, as EntityMarker decides it) – on
           the dot and on the time's inner span, so its plate stays opaque over a line */}
       {entities.filter((e) => e.kind === 'team' && isVisible(effectiveLayer(e)) && Array.isArray(e.coord) && e.trail?.length && !hiddenTrails?.has(e.id)).flatMap((e) => {
-        const raus = !!e.truppId && !!trupps?.some((t) => t.id === e.truppId && t.status === 'raus')
+        const raus = !!e.truppId && !!trupps?.some((t) => t.id === e.truppId && truppOut(t))
         return (e.trail ?? []).map((p, i) => (
           // style on the Marker itself: the WRAPPER div must be pointer-transparent too,
           // or a dot lying under the pill (marked without moving) swallows the pill's tap

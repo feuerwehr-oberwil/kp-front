@@ -22,7 +22,7 @@ vi.mock('./FleetAttributesViewer', () => ({ FleetAttributesViewer: () => null })
 
 import { ConfigProvider } from './ConfigContext'
 import { FleetSection } from './ConfigSections'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const C = appConfig.copy.admin.fleet
 const STORED = { id: 'tlf-1', label: 'TLF Talheim 1', winfapAlias: 'TLF' }
@@ -96,7 +96,7 @@ describe('Fahrzeuge — what reaches the config document', () => {
     expect(apiPut).not.toHaveBeenCalled()
     expect(screen.getByText(C.vehicleRemoveConfirm)).toBeTruthy()
 
-    await act(async () => { screen.getByText(appConfig.copy.admin.common.confirmYes).click() })
+    await act(async () => { screen.getByRole('button', { name: C.vehicleRemove }).click() })
     await settle()
     expect(sentVehicles()).toEqual([])
   })

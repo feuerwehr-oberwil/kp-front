@@ -32,7 +32,8 @@ export function countDebt(raw: string): Counts {
   const css = raw.replace(/\/\*[\s\S]*?\*\//g, '')
   const fontSize = decls(css, /font-size/).filter(v => /\d(?:\.\d+)?px/.test(v)).length
     + decls(css, /font/).filter(v => /(?:^|\s)\d+(?:\.\d+)?px/.test(v)).length
-  const weight = decls(css, /font-weight/).filter(v => !WEIGHTS.has(v.trim()) && !v.includes('var(')).length
+  // «100 800» is the range a @font-face covers, not a weight something is drawn in
+  const weight = decls(css, /font-weight/).filter(v => !WEIGHTS.has(v.trim()) && !v.includes('var(') && !/^\d+\s+\d+$/.test(v.trim())).length
     + decls(css, /font/).filter(v => {
       const w = /^\s*(\d{3})\s/.exec(v)
       return !!w && !WEIGHTS.has(w[1])
@@ -59,7 +60,7 @@ describe('stylesheet debt ratchet', () => {
     expect(countDebt(`
       /* font-size: 99px; box-shadow: 0 0 1px #000 */
       .a { font-size: 13px; font: 700 12px/1.3 var(--body); font-size: var(--fs-2); font: inherit }
-      .b { font-weight: 600; font: 650 14px var(--body); font-weight: 700; font-weight: var(--fw-bold) }
+      .b { font-weight: 600; font: 650 14px var(--body); font-weight: 700; font-weight: var(--fw-bold); font-weight: 100 800 }
       .c { padding: 7px 8px 2px; margin: -5px 0; gap: var(--sp-2) 12px; margin-top: 10px }
       .d { box-shadow: 0 1px 2px rgba(0, 0, 0, .3); box-shadow: var(--e2); box-shadow: inset 0 0 0 1px #fff }
     `)).toEqual({ fontSize: 3, weight: 2, spacing: 3, shadow: 2 })

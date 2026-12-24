@@ -1,7 +1,13 @@
 import type { BuildingDoc } from '../types'
-import type { IncidentPlanBinding } from './incidentPlanBindings'
+import { floorsOf, type IncidentPlanBinding } from './incidentPlanBindings'
 
 const WHOLE = [0, 0, 1, 1]
+
+/** What a stack's drawings stand on: its floor pack, or the footprint picked by hand and where it is
+ *  on the ground – two houses of a row have the same outline. Another value = the coordinates of a
+ *  drawing begun before mean another place (Whiteboard · activeSheet, lib/useShownStack · stackOpen). */
+export const stackSheet = (building: BuildingDoc): string =>
+  building.pack?.bindingId ?? JSON.stringify([building.geo, building.src])
 
 /** Resolve a stack's frozen source without consulting the currently selected object. Older
  *  stacks can recover an unambiguous source; ambiguous stacks require an explicit choice. */
@@ -24,4 +30,18 @@ export function buildingPackBinding(
     return indices.size === building.floors.length && building.floors.every(index => indices.has(index))
   })
   return compatible.length === 1 ? compatible[0] : null
+}
+
+/** The binding whose pages the Gebäude stack shows: the stack's own frozen pack once it has one
+ *  (`buildingPackBinding`, which survives an object switch), else the selected object's floor
+ *  pack, from which the stack comes up. Read by the stack's fit (lib/useGeorefFits) and by the
+ *  offline download (workspace/useOfflinePrefetch), so both mean the same PDF. */
+export function stackPackBinding(
+  building: BuildingDoc | null | undefined,
+  bindings: IncidentPlanBinding[],
+  activeObjectId: string | null | undefined,
+): IncidentPlanBinding | null {
+  return building?.pack
+    ? buildingPackBinding(building, bindings)
+    : bindings.find((binding) => binding.objectId === activeObjectId && floorsOf(binding.planId, binding)) ?? null
 }

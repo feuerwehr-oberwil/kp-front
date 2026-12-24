@@ -16,10 +16,11 @@ import type {
 } from '../lib/incidents'
 import type { VehiclePosition } from '../types'
 import { providerLabel } from '../lib/deploymentConfig'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate, fmtFileSize } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { Card, Offer, StatusBadge, Table, EmptyState, ResultChip, fmtDate, fmtRelTime } from './ui'
+import { apiErrorText } from './apiErrors'
 
 // The three read-only "Daten" pages — Integrationen, Objekte & Pläne, Geodaten. Each is
 // its own nav destination (they used to be stacked cards in one DataView). Every fetch is
@@ -83,11 +84,8 @@ type TestState =
   | { kind: 'err'; detail: string }
 
 function classifyTest(e: unknown): TestState {
-  if (e instanceof ApiError) {
-    if (e.status === 503) return { kind: 'off' }
-    return { kind: 'err', detail: e.detail }
-  }
-  return { kind: 'err', detail: appConfig.copy.admin.data.genericError }
+  if (e instanceof ApiError && e.status === 503) return { kind: 'off' }
+  return { kind: 'err', detail: apiErrorText(e, appConfig.copy.admin.data.genericError) }
 }
 
 /** Small inline button + transient result chip for a single integration probe. */
@@ -316,20 +314,21 @@ export function AlarmProviderView({ onNavigate }: { onNavigate?: (id: string) =>
   // ⚠️ `label=""` — dot + state only. The page head («Alarmierung») and its lede already name
   // what this badge is the status OF, and a badge that repeats its own page is the shape the
   // house style calls out. Same rule on the Fahrzeugortung page and in every table cell.
-  const badge = setup === 'loading'
-    ? <StatusBadge tone="off" label="" state="…" />
-    : setup === 'configured'
-      ? <StatusBadge tone="on" label="" state={C.stateConnected} />
-      : <StatusBadge tone="off" label="" state={setup === 'unknown' ? C.stateUnavailable : C.stateNotConfigured} />
+  const badge = setup === 'configured'
+    ? <StatusBadge tone="on" label="" state={C.stateConnected} />
+    : <StatusBadge tone="off" label="" state={setup === 'unknown' ? C.stateUnavailable : C.stateNotConfigured} />
 
   // The pool is ordered received_at desc, so the first row is the most recent alarm.
   const newest = pool.kind === 'ok' ? pool.data[0] : undefined
 
+  // Not a half page with a «…» badge: whether the tall setup card stands above this one is part
+  // of the answer, and it would push the badge and its buttons down.
+  if (setup === 'loading') return <Card><EmptyState loading message={appConfig.copy.admin.common.configLoading} /></Card>
+
   return (
     <div className="adm-editor">
-      {/* Not while the status is still loading — «nicht konfiguriert» is not yet the answer, and
-          a setup card that flashes onto a working station is worse than none. Nor when /api/config
-          itself failed: an unreachable server has not told us this Wehr skipped the setup. */}
+      {/* Not when /api/config itself failed: an unreachable server has not told us this Wehr
+          skipped the setup. */}
       {setup === 'unconfigured' && <AlarmSetupCard onNavigate={onNavigate} />}
       {/* Titled only while the setup card stands above it: a page showing two cards titles both,
           a page showing this one alone leans on its own head (ui · Card). The word is «Verbindung»

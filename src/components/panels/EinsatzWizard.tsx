@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../lib/icons'
 import { LoadingStatus, ShellLoader } from '../ShellLoader'
 import { confirmDialog, toast } from '../../lib/ui'
@@ -107,7 +107,11 @@ type WizardFields = {
 }
 /** the part of a draft that is TEXT – what lib/draftKeep holds, and for a new Einsatz mirrors to
  *  the browser's storage so it survives a reload (owner call C2, 17.11.2026) */
-type WizardText = Omit<WizardFields, 'coord'> & { awaitingAddressPin?: true; tookDispatchAddress?: true }
+type WizardText = Omit<WizardFields, 'coord'> & {
+  awaitingAddressPin?: true; tookDispatchAddress?: true
+  /** the operator chose the point (`placedPin`) / the form geocoded a taken dispatch address (`guessedPin`) */
+  placedPin?: true; guessedPin?: true
+}
 
 /** Only an explicitly changed pin accompanies this exact text draft in memory. A reload,
  * cancel or incident switch drops the association; a title-only correction uses the latest server pin. */
@@ -152,7 +156,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // ⚠️ An outside tap, a swipe down, Esc or the ✕ close this sheet, and they used to take the
   // address, Stichwort, Kategorie, Alarmzeit and Alarmmeldung with them (sweep 09.11.2026, UX.5).
   // What differs from what the sheet opened with is kept like the composer's draft and seeds the
-  // next open – per Einsatz when correcting. «Abbrechen» and a save are what drop it.
+  // next open – per Einsatz when correcting. «Abbrechen» and a save are what drop it. A correction's
+  // close SAVES (see `dismiss`); the draft then only holds what could not be saved yet.
   const draftKey = `einsatz-wizard:${edit?.id ?? 'new'}`
   const [draft] = useState(() => readDraft<WizardText | null>(draftKey, null))
   const [title, setTitle] = useState(draft?.title ?? edit?.title ?? '')
@@ -162,6 +167,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // lands can't blank an existing Meldungstext.
   const [text, setText] = useState(draft?.text ?? '')
   const fetchedText = useRef('')
+  /** the number of the latest Einsatzort choice – see `newPlace` */
+  const placeSeq = useRef(0)
   const textTouched = useRef(draft?.text !== undefined)
   const [textReady, setTextReady] = useState(!edit)
   // Alarmierungszeit (= incident.started_at): correctable in edit mode, and settable on
@@ -171,12 +178,20 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // (TimeField · DateTimeField); a draft kept before 12.11.2026 holds a datetime-local string,
   // which `asIso` reads as the same local instant.
   const [openedAlarm] = useState(() => edit ? edit.started_at : new Date().toISOString())
-  const [alarmiertAt, setAlarmiertAt] = useState(() => asIso(draft?.alarmiertAt) ?? openedAlarm)
-  // category defaults to the first VKF type (Brandbekämpfung) so the dropdown is never empty;
-  // the list is the server's (`categoryLabels`), the option text translated per locale
+  // a draft's cleared time stays cleared: the server stamps an omitted one (Sol r2 S1 on kp-front-7)
+  const [alarmiertAt, setAlarmiertAt] = useState(() => draft?.alarmiertAt === '' ? '' : asIso(draft?.alarmiertAt) ?? openedAlarm)
+  // ⚠️ …and once a create was SENT, the time it sent is the Alarmierungszeit, touched or not
+  // (Astra hunt kp-front-7, 12.12.2026): «Server nicht erreichbar», a reload, and the draft came
+  // back with a fresh «now» – the retry filed the wait as the alarm time.
+  const sentAlarm = useRef(false)
+  // a NEW Einsatz's category defaults to the first VKF type (Brandbekämpfung) so the dropdown is
+  // never empty; the list is the server's (`categoryLabels`), the option text translated per
+  // locale. A correction opens on the stored one, none included: the default was written into an
+  // Einsatz that had none by any save, and since a close saves, by a bare open and close (Sol
+  // review 29.11.2026)
   const kategorien = incidentCategories()
   const kategorieText = (k: string) => ix.kategorienLabels[k] ?? k
-  const openedKategorie = edit?.type ?? kategorien[0] ?? null
+  const openedKategorie = edit ? edit.type ?? null : kategorien[0] ?? null
   const [kategorie, setKategorie] = useState<string | null>(draft ? draft.kategorie : openedKategorie)
   // Priorität has NO control any more (18.09.2026): it is inferred from the alarm keywords and
   // nobody was correcting it here — a field on the intake form that only ever repeated a guess.
@@ -190,6 +205,14 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   const [coord, setCoord] = useState<[number, number] | null>(() =>
     (draft && keptCoord.get(draft)) ?? (draft?.clearPin ? null : realCoord(edit?.lng, edit?.lat)),
   )
+  // The operator chose the point here (map, «Hier», an address hit, an object). That is their pin
+  // even on the coordinate the Einsatz already had: the save sends it, so the server stops
+  // treating a guessed pin as a guess (backend · Incident.address_pin; Sol S5, 13.12.2026).
+  const [placedPin, setPlacedPin] = useState(!!draft?.placedPin)
+  // …and the opposite: the point is the form's own first hit for a dispatch address it took. The
+  // save says so (`address_pin: 'guess'`), so the server drops it when the alerting system finds
+  // no hit fitting that address, before or after the save (Sol r2, 13.12.2026).
+  const [guessedPin, setGuessedPin] = useState(!!draft?.guessedPin)
   // Übung — stats-excluded + deletable. A Probealarm that opened itself gets retro-tagged here.
   const [isExercise, setIsExercise] = useState(draft?.isExercise ?? !!edit?.is_exercise)
   const [busy, setBusy] = useState(false)
@@ -198,21 +221,30 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     title: edit?.title ?? '', address: edit?.address ?? '', kategorie: openedKategorie,
     coord: realCoord(edit?.lng, edit?.lat), isExercise: !!edit?.is_exercise,
   }))
+  /** what the form holds now, as a draft keeps it */
+  const formNow = useCallback((): WizardText => ({
+    title, address, kategorie, isExercise, clearPin: tookDispatchAddress && !coord,
+    tookDispatchAddress: tookDispatchAddress || undefined,
+    placedPin: placedPin || undefined, guessedPin: guessedPin || undefined,
+    awaitingAddressPin: lookupAddress ? true : undefined,
+    text: textTouched.current ? text : undefined,
+    alarmiertAt: alarmiertAt !== openedAlarm || sentAlarm.current ? alarmiertAt : undefined,
+  }), [title, address, kategorie, isExercise, tookDispatchAddress, placedPin, guessedPin, coord, lookupAddress, text, alarmiertAt, openedAlarm])
+  /** did the operator change anything since the sheet opened – the draft's and the close's test */
+  const touched = useCallback((fields: WizardText) => tookDispatchAddress || placedPin || wizardChanged({ ...fields, coord }, opened),
+    [tookDispatchAddress, placedPin, coord, opened])
   useEffect(() => {
-    const fields: WizardText = {
-      title, address, kategorie, isExercise, clearPin: tookDispatchAddress && !coord,
-      tookDispatchAddress: tookDispatchAddress || undefined,
-      awaitingAddressPin: lookupAddress ? true : undefined,
-      text: textTouched.current ? text : undefined,
-      alarmiertAt: alarmiertAt !== openedAlarm ? alarmiertAt : undefined,
-    }
-    if (tookDispatchAddress || wizardChanged({ ...fields, coord }, opened)) {
+    const fields = formNow()
+    if (touched(fields)) {
       keepDraft(draftKey, fields)
-      if (coord && (tookDispatchAddress || coord[0] !== opened.coord?.[0] || coord[1] !== opened.coord?.[1])) keptCoord.set(fields, coord)
+      if (coord && (tookDispatchAddress || placedPin || coord[0] !== opened.coord?.[0] || coord[1] !== opened.coord?.[1])) keptCoord.set(fields, coord)
     } else clearDraft(draftKey)
-  }, [title, address, kategorie, coord, isExercise, tookDispatchAddress, lookupAddress, text, alarmiertAt, opened, openedAlarm, draftKey])
+  }, [formNow, touched, tookDispatchAddress, placedPin, coord, opened.coord, draftKey])
+  // closing drops every answer still on its way (placeSeq): a late «Hier» fix must not open the
+  // move confirm over whatever the operator went on to do
+  const close = () => { placeSeq.current++; onClose() }
   /** «Abbrechen»: the deliberate way out, so the draft goes too */
-  const cancel = () => { clearDraft(draftKey); onClose() }
+  const cancel = () => { clearDraft(draftKey); close() }
   // the Alarmmeldung fetch FAILED — the textarea is disabled and says so, and `text` stays out of
   // the PATCH body, so a save cannot blank what could not be read (see the fetch below)
   const [textFailed, setTextFailed] = useState(false)
@@ -279,8 +311,9 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   useEffect(() => {
     if (!lookupAddress) return
     let current = true
+    const seq = placeSeq.current
     void geocodeSearch(lookupAddress).then((hits) => {
-      if (current && hits[0]) setCoord([hits[0].lng, hits[0].lat])
+      if (current && seq === placeSeq.current && hits[0]) { setCoord([hits[0].lng, hits[0].lat]); setGuessedPin(true) }
     }).catch(() => { /* no match or offline: the address stays explicitly unlocated */ })
       .finally(() => { if (current) setLookupAddress(null) })
     return () => { current = false }
@@ -308,20 +341,30 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       confirmLabel: ix.moveConfirmBtn,
     })
   }
+  // ⚠️ Every choice of the Einsatzort gets a number, and an answer that arrives for an older one
+  // is dropped (hunt 24.11.2026, frontend-state F2): «Hier» pressed, then an object picked while
+  // the GPS was still looking – the late fix replaced the object's coordinate, and the Einsatz
+  // opened where the phone stood. A newer choice also ends the «sucht…» state of the old one.
+  // (`placeSeq` is declared with the form's other refs, above its first reader.)
+  const newPlace = () => { setLocating(false); return ++placeSeq.current }
   const useHere = () => {
     if (locating) return
     // blocked says where to allow it (lib/permissionPath, rare-user round F9)
     const failed = (err?: GeolocationPositionError) => setHereFailed({ at: coord, blocked: err?.code === 1 })
     if (!navigator.geolocation) { failed(); return }
     setHereFailed(null)
+    // not a choice yet (no newPlace): a pending dispatch lookup may still land – only the fix the
+    // operator accepts replaces it (applyPicked). Any choice made meanwhile drops this fix.
+    const seq = placeSeq.current
     setLocating(true)
     navigator.geolocation.getCurrentPosition(
       (p) => {
+        if (seq !== placeSeq.current) return
         setLocating(false)
         const c: [number, number] = [p.coords.longitude, p.coords.latitude]
-        void confirmMove(c).then((ok) => { if (ok) applyPicked(c) })
+        void confirmMove(c).then((ok) => { if (ok && seq === placeSeq.current) applyPicked(c) })
       },
-      (err) => { setLocating(false); failed(err) },
+      (err) => { if (seq !== placeSeq.current) return; setLocating(false); failed(err) },
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
     )
   }
@@ -329,12 +372,13 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // a coordinate from the map picker → set it and reverse-geocode the address (so a
   // map-click fills the nearest registered address, not just bare coords)
   const applyPicked = (c: [number, number]) => {
-    setLookupAddress(null); setCoord(c); setMapOpen(false); closeMenu()
+    const seq = newPlace()
+    setLookupAddress(null); setCoord(c); setPlacedPin(true); setGuessedPin(false); setMapOpen(false); closeMenu()
     // ⚠️ Fills a BLANK address only — the same rule the Rapport uses for the Kroki-seeded
     // Einsatzleiter. A nudge of the map pin used to overwrite an address somebody had just
     // typed by hand, and a typed address is a statement; a reverse-geocode is a guess.
     geocodeReverse(c[1], c[0])
-      .then((hit) => { if (hit?.label) setAddress((a) => (a.trim() ? a : hit.label)) })
+      .then((hit) => { if (hit?.label && seq === placeSeq.current) setAddress((a) => (a.trim() ? a : hit.label)) })
       .catch(() => {})
   }
 
@@ -400,13 +444,15 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   }, [edit?.id])
 
   const pickHit = (h: GeoHit) => {
-    setLookupAddress(null); setAddress(h.label); setCoord([h.lng, h.lat]); closeMenu(); setHits([])
+    newPlace()
+    setLookupAddress(null); setAddress(h.label); setCoord([h.lng, h.lat]); setPlacedPin(true); setGuessedPin(false); closeMenu(); setHits([])
   }
   const pickObject = (o: ObjectWithPlans) => {
+    newPlace()
     setLookupAddress(null)
     if (!title.trim()) setTitle(o.name)
     if (o.address) setAddress(o.address)
-    if (o.lng != null && o.lat != null) setCoord([o.lng, o.lat])
+    if (o.lng != null && o.lat != null) { setCoord([o.lng, o.lat]); setPlacedPin(true); setGuessedPin(false) }
     closeMenu()
   }
 
@@ -427,13 +473,24 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   const demoBlocked = isDemoMode() && !edit
   const titleRef = useRef<HTMLLabelElement>(null)
   const demoRef = useRef<HTMLParagraphElement>(null)
-  const submit = async () => {
-    if (busy || lookupAddress) return
+  const alarmRef = useRef<HTMLLabelElement>(null)
+  /** `dismissing`: a close that saves (`dismiss`) – one that cannot save closes into the draft */
+  const submit = async (dismissing = false) => {
+    if (busy) return
+    if (lookupAddress) { if (dismissing) close(); return }
+    placeSeq.current++ // a «Hier» fix still on its way must not open the move confirm after the save
     // Blocked — the Stichwort (an edit with it emptied) or the demo: the button stays tappable
     // and points at what holds it back (lib/pointAtField); a grey «Speichern» with a «*» somewhere
     // above it said nothing. `busy` stays a native disabled: that press is in flight.
-    if (!effectiveTitle) { pointAtField(titleRef.current, { focus: titleRef.current?.querySelector('input') }); return }
+    if (!effectiveTitle) {
+      if (dismissing) { close(); return }
+      pointAtField(titleRef.current, { focus: titleRef.current?.querySelector('input') }); return
+    }
     if (demoBlocked) { pointAtField(demoRef.current); return }
+    // a correction whose Alarmzeit was cleared: no save at all, by «Speichern» or a close – the
+    // rest written alone would drop the cleared time silently (lead's Sol check, #906). The sheet
+    // stays and points at the field.
+    if (edit && alarmiertAt !== openedAlarm && !asIso(alarmiertAt)) { pointAtField(alarmRef.current); return }
     setBusy(true)
     // A correction writes the Alarmmeldung only when this operator actually changed it.
     const full = {
@@ -458,19 +515,53 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     const patch = edit ? changedOnly(full, seed) : null
     // Taking the dispatch explicitly selects this whole location. Another tablet may have
     // moved its pin since opening, even when both chosen coordinates equal the original ones.
-    if (patch && tookDispatchAddress) Object.assign(patch, { address: full.address, lng: coord?.[0] ?? null, lat: coord?.[1] ?? null })
+    if (patch && tookDispatchAddress) {
+      Object.assign(patch, { address: full.address, lng: coord?.[0] ?? null, lat: coord?.[1] ?? null },
+        guessedPin && coord ? { address_pin: 'guess' as const } : {})
+    }
+    // …and so does a point the operator placed, even on the coordinate it already had (`placedPin`)
+    else if (patch && placedPin && coord) Object.assign(patch, { lng: coord[0], lat: coord[1] })
     // nothing was touched — closing is the honest outcome, and it skips a write that would
     // otherwise re-stamp the record for no reason
     if (patch && !Object.keys(patch).length) { cancel(); return }
+    if (!edit) {
+      // the draft holds the time this attempt sends (see `sentAlarm`) before it goes out: a
+      // failure, a reload or a close keeps it; an edit while it is on its way rewrites the draft
+      // through the effect above; a success or «Abbrechen» clears it (Sol r1 S1)
+      sentAlarm.current = true
+      const kept = formNow()
+      keepDraft(draftKey, kept)
+      if (coord) keptCoord.set(kept, coord)
+    }
     try {
       const inc = edit && patch ? await patchIncident(edit.id, patch) : await createIncident(full)
       // no «Einsatz erstellt» toast (toast diet, 17.11.2026): the Einsatz opening IS the answer
       clearDraft(draftKey) // saved – the next open starts from the record
       onCreated(inc)
     } catch (e) {
-      toast(e instanceof ApiError ? e.detail : edit ? ix.errorUpdate : ix.errorCreate, { icon: 'warn', tone: 'warn' })
+      toast(e instanceof ApiError ? e.detail : edit ? ix.errorUpdate : ix.errorCreate, { icon: 'warn', tone: 'fail' })
       setBusy(false)
+      // a close that could not save still closes: the toast says why, the draft keeps the edit
+      if (dismissing) close()
     }
+  }
+  /**
+   * Every close but «Abbrechen» – the ✕, a tap beside, Esc, the native back, a swipe down
+   * (ui-conventions · Editor sheets: any close with typed changes SAVES, only «Abbrechen»
+   * discards; UX pattern sweep 29.11.2026). «Einsatzdaten bearbeiten» saves through «Speichern»'s
+   * own door – nothing changed closes, as there. It used to close into a hidden draft while the
+   * Einsatz kept the old value. A close that cannot save (no Stichwort, a lookup still running,
+   * offline, an Alarmmeldung typed before the stored one could be read) closes into the draft.
+   * Nothing changed – measured against what the FORM opened with, so a Kategorie the picker only
+   * defaulted is no change – closes without a write. «Neuer Einsatz» is a create: its close keeps
+   * the draft, as before – nothing is opened by a tap beside.
+   */
+  const dismiss = () => {
+    if (!edit) { close(); return }
+    if (!touched(formNow())) { cancel(); return }
+    // the save leaves an Alarmmeldung out while the stored one is unread (`textReady`): keep it
+    if (textTouched.current && !textReady) { close(); return }
+    void submit(true)
   }
 
   // THE object order (lib/karte/places · sortObjects, LISTS.7): a name hit first, then nearest
@@ -511,11 +602,14 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   return (
     <>
     {mapOpen && <MapPicker initial={coord} onCancel={() => setMapOpen(false)} onConfirm={applyPicked} />}
-    <Modal title={edit ? ix.editTitle : isExercise ? ix.titleNewExercise : ix.titleNew} onClose={onClose} footer={<>
+    {/* `fit` (owner, 30.11.2026): a short form, so the sheet ends under its last field instead of
+        an empty band above the buttons on a tall tablet. The address list is absolute
+        (`.ip-ac-menu`), so typing does not resize the sheet. */}
+    <Modal title={edit ? ix.editTitle : isExercise ? ix.titleNewExercise : ix.titleNew} onClose={dismiss} fit footer={<>
       {/* «Abbrechen» in both modes (29.09.2026): the wizard is ONE step, and closing it goes back
           to the landing without opening anything — a cancel, not a «Zurück» to a previous step */}
       <button className="ip-btn" onClick={cancel}>{ix.cancel}</button>
-      <button className="ip-btn primary" disabled={busy || !!lookupAddress} aria-disabled={busy || !!lookupAddress || !effectiveTitle || demoBlocked} onClick={submit}>
+      <button className="ip-btn primary" disabled={busy || !!lookupAddress} aria-disabled={busy || !!lookupAddress || !effectiveTitle || demoBlocked} onClick={() => void submit()}>
         {/* one verb, title and button alike: «eröffnen» – and «Übung» once the kind says so */}
         {busy ? <><ShellLoader /> {edit ? ix.saving : ix.opening}</> : edit ? ix.save : isExercise ? ix.openExercise : ix.open}
       </button>
@@ -536,11 +630,13 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
         {/* ⚠️ defused (lib/typingField): «Adresse» / «Strasse» made Safari offer contact AutoFill */}
         <span id="einsatz-address-label">{defuseAutofill(ix.addressLabel)}</span>
         <AlarmNew field={alarmNew('address')} value={address} onTake={(v) => {
+          newPlace() // the dispatch's place is a choice too: a pending «Hier» fix must not replace it
           setAddress(v); closeMenu()
           // the pin comes along: the alarm's own coordinate, else the first hit for the address
           const u = edit?.alarm_update
           const c = realCoord(u?.lng, u?.lat)
           setCoord(c)
+          setPlacedPin(false); setGuessedPin(false) // the dispatch's point now – the lookup may make it a guess
           setTookDispatchAddress(true)
           setLookupAddress(c ? null : v)
         }} />
@@ -602,6 +698,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
           value={kategorie ? kategorieText(kategorie) : ''}
           options={kategorien.map(kategorieText)}
           placeholder={ix.categoryLabel}
+          searchPlaceholder={ix.categorySearch}
           clearable={false}
           onChange={(label) => {
             const key = kategorien.find((k) => kategorieText(k) === label) ?? label
@@ -618,7 +715,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
           Creating, the time is prefilled with now — leave it for a live incident, set it back to
           enter an analog one afterwards (the paper report keeps the bookkeeping; this row is what
           puts the right date into the catalogue). --- */}
-      <label className="ip-field"><span>{ix.alarmTime}</span>
+      <label className="ip-field" ref={alarmRef}><span>{ix.alarmTime}</span>
         <DateTimeField ariaLabel={ix.alarmTime} value={alarmiertAt}
           onCommit={(iso) => setAlarmiertAt(iso ?? '')} />
       </label>

@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { appConfig } from '../config/appConfig'
+import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type SVGProps } from 'react'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { LoadingStatus, ShellLoader } from '../components/ShellLoader'
+import { Chip } from '../components/Chip'
+import { Overlay } from '../lib/overlays'
+import { useMediaQuery } from '../lib/useIsPhone'
 import { joinShifts } from '../lib/floorPackBinding'
+import { frameBatch } from '../lib/frameBatch'
 import { ActionMenu } from './ui'
 import { hasMarkerWarnings } from './markerNotes'
 import { alignmentPagePreview, type AlignmentItem } from './planAlignmentApi'
@@ -46,7 +50,17 @@ import {
  * stand in the same row as the sheet's zoom and the floors column's head. That is why the editor
  * is mounted on the Karte tab too, where it is the bar and nothing else – the row used to be two
  * (tabs, then an almost empty sheet toolbar holding the zoom cluster alone).
+ *
+ * On a PHONE (owner pick C «Liste zuerst, Zeichnen im Vollbild», 27.11.2026) the list IS the page:
+ * no sheet column, each row shows a crop of its own drawing. The sheet appears only FULL SCREEN,
+ * over the editor's header, through the overlay system: «Bereich zeichnen» and «Verbinden» open
+ * it in their mode, and a tap on a row's crop opens it without one, to move a box or a join point.
+ * Its foot holds the floors as chips – a chip is `selected`, so a join reaches the other floor
+ * there. The view is open exactly while a mode runs (or the crop opened it), so it closes the way
+ * a mode ends: after the rectangle unless the join takes over, after the join, on «Abbrechen».
  */
+/** the editor's phone width – the same 700px as planAlignment.css's phone blocks and the header (#811) */
+const PHONE_EDITOR = '(max-width: 700px)'
 type Mode = { key: string; kind: 'region' } | { key: string; kind: 'join'; at?: Pt } | null
 
 export interface FloorDraft { floors: PlanFloor[]; fitPage?: number; dirty: boolean; complete: boolean }
@@ -75,6 +89,28 @@ export function FloorPackEditor({ item, onDraft, view, tabs, historyRef, onUndoS
     return sameStack(next, h.stack) ? h : { stack: next, past: [...h.past, h.stack] }
   })
   const [mode, setMode] = useState<Mode>(null)
+  const phone = useMediaQuery(PHONE_EDITOR)
+  /** the phone's full-screen sheet opened from a row's crop, with no mode */
+  const [browsing, setBrowsing] = useState(false)
+  const fullOpen = phone && view === 'edit' && (mode != null || browsing)
+  const closeFull = () => { setMode(null); setBrowsing(false) }
+  // the full-screen sheet is the phone layout's own session: crossing the breakpoint, either
+  // way, ends it and any mode with it, so neither layout inherits a mode the other armed (its
+  // floor may sit on a page the other one is not showing). The edits and their undo stay.
+  const [layout, setLayout] = useState(phone)
+  if (layout !== phone) { setLayout(phone); setMode(null); setBrowsing(false) }
+  /** the control that opened the full-screen sheet – focus goes back there when it closes, or,
+   *  when the sheet's work took it away (a join opens the other floor's row), to the open row's
+   *  crop, brought into view (the overlay returns focus without scrolling) */
+  const opener = useRef<HTMLElement | null>(null)
+  const section = useRef<HTMLElement>(null)
+  const focusBack = () => {
+    if (opener.current?.isConnected) return opener.current
+    const crop = section.current?.querySelector<HTMLElement>('.adm-floor.active .adm-floor-crop')
+    crop?.scrollIntoView?.({ block: 'nearest' })
+    return crop ?? true
+  }
+  const chipsHeld = mode?.kind === 'region' || (mode?.kind === 'join' && !mode.at)
   const undo = () => { setHistory((h) => h.past.length ? { stack: h.past[h.past.length - 1], past: h.past.slice(0, -1) } : h); setMode(null) }
   useEffect(() => {
     if (historyRef) historyRef.current = { undo }
@@ -101,6 +137,8 @@ export function FloorPackEditor({ item, onDraft, view, tabs, historyRef, onUndoS
   const complete = stackComplete(stack)
   useEffect(() => { onDraft?.({ floors: floorsFromStack(stack), fitPage: stack.fitPage, dirty, complete }) }, [stack, dirty, complete]) // eslint-disable-line react-hooks/exhaustive-deps
   const regionsOn = (page: number) => stack.order.filter((e) => e.page === page && e.clip)
+  // the phone list's row crops draw from the page rasters; a wide screen has the sheet instead
+  const crops = usePageImages(item.id, phone && view === 'edit' ? [...pages] : [], { measure: true })
   /** «Geschoss hinzufügen», the dashed row at the FOOT of the list: the next storey BELOW the
    *  lowest, on the same page as that one – or, on a fresh single-page pack, the one whole-page
    *  entry itself becomes the first drawing (= level 0). Then straight into region mode; the
@@ -128,7 +166,25 @@ export function FloorPackEditor({ item, onDraft, view, tabs, historyRef, onUndoS
     return `${signedIndex(index)} · ${named || standardFloorName(index)}`
   }
 
-  return <section className={`adm-floors${view === 'map' ? ' adm-floors-baronly' : ''}`} aria-label={C.title}>
+  /** the sheet with everything it changes – in the split's sheet column on a wide screen, in the
+   *  full-screen view on a phone, where the top bar says the mode's sentence (`bare`) */
+  const sheet = (bare: boolean) => <FloorSheet zoom={zoom} item={item} page={sheetPage} entries={stack.order} selected={selectedEntry?.key ?? null} mode={mode} labelOf={labelOf} indexOf={(k) => indexOf(stack, k)} zero={stack.zero}
+    onClip={(key, clip) => { setStack((s) => patchEntry(s, key, { clip })); setMode(regionsOn(sheetPage).some((e) => e.key !== key) ? { key, kind: 'join' } : null) }}
+    onJoinAt={(key, at) => setMode({ key, kind: 'join', at })}
+    onJoin={(key, at, toKey, there) => { setStack((s) => patchEntry(s, key, { join: { toKey, at, there } })); setMode(null) }}
+    onMove={(key, clip, dx, dy) => setStack((s) => ({
+      ...s,
+      // the rectangle and its own join point move; a join of ANOTHER floor that lands in this
+      // drawing (its `there`) moves with it too – the staircase went along
+      order: s.order.map((e) => e.key === key
+        ? { ...e, clip, ...(e.join ? { join: { ...e.join, at: [e.join.at[0] + dx, e.join.at[1] + dy] as Pt } } : {}) }
+        : e.join?.toKey === key ? { ...e, join: { ...e.join, there: [e.join.there[0] + dx, e.join.there[1] + dy] as Pt } } : e),
+    }))}
+    onMovePoint={(hit, at) => setStack((s) => moveJoinPoint(s, hit, [round(at[0]), round(at[1])]))}
+    onSelect={setSelected} bare={bare} />
+
+  return <section ref={section} className={`adm-floors${view === 'map' ? ' adm-floors-baronly' : ''}`} aria-label={C.title}
+    onClickCapture={(e) => { if (phone && !fullOpen) opener.current = e.target instanceof Element ? e.target.closest('button') : null }}>
     {/* ONE row over both columns: the editor's tabs left, then – only where there is a sheet to
         look at – what belongs to the SHEET (which page, how close) right above it, and the floors
         column's own head above its column. The zoom is the Geschosse tab's business: the Karte
@@ -136,16 +192,11 @@ export function FloorPackEditor({ item, onDraft, view, tabs, historyRef, onUndoS
     <div className={`adm-floors-bar${view === 'edit' ? '' : ' solo'}`}>
       <div className="adm-floors-bar-main">
         {tabs}
-        {view === 'edit' && <div className="adm-floors-bar-tools">
+        {/* on a phone the sheet and its tools live in the full-screen view instead */}
+        {view === 'edit' && !phone && <div className="adm-floors-bar-tools">
           {mode && <button type="button" className="btn" onClick={() => setMode(null)}>{appConfig.copy.cancel}</button>}
           {pageCount > 1 && <span className="adm-hint" role="status">{fillTemplate(C.pageOf, { n: sheetPage + 1, total: pageCount })}</span>}
-          {/* glyph + word like the tabs and «Abbrechen» in the same bar (button sweep audit, owner
-              pick 24, 17.11.2026): the zoom pair was bare and the reset a bare percentage */}
-          <div className="adm-floors-zoom">
-            <button type="button" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z / 1.5))}><Icon id="minus" />{appConfig.copy.nav.zoomOut}</button>
-            <button type="button" className="adm-floors-zoom-value" aria-label={`${C.zoomReset} – ${Math.round(zoom * 100)} %`} title={C.zoomReset} onClick={() => setZoom(1)}><Icon id="resize" />{Math.round(zoom * 100)} %</button>
-            <button type="button" disabled={zoom >= 4} onClick={() => setZoom((z) => Math.min(4, z * 1.5))}><Icon id="plus" />{appConfig.copy.nav.zoomIn}</button>
-          </div>
+          <SheetZoom zoom={zoom} onZoom={setZoom} />
         </div>}
       </div>
       {/* the head names the column against the sheet beside it and carries the list's own menu –
@@ -156,22 +207,7 @@ export function FloorPackEditor({ item, onDraft, view, tabs, historyRef, onUndoS
     </div>
     {view === 'preview' && <FloorPreview item={item} floors={floorsFromStack(stack)} fitPage={stack.fitPage ?? zeroEntry?.page ?? item.page} map={mapPreview} />}
     <div className="adm-floors-split" hidden={view !== 'edit'}>
-      <div className="adm-floors-sheetcol">
-        <FloorSheet zoom={zoom} item={item} page={sheetPage} entries={stack.order} selected={selectedEntry?.key ?? null} mode={mode} labelOf={labelOf} indexOf={(k) => indexOf(stack, k)} zero={stack.zero}
-          onClip={(key, clip) => { setStack((s) => patchEntry(s, key, { clip })); setMode(regionsOn(sheetPage).some((e) => e.key !== key) ? { key, kind: 'join' } : null) }}
-          onJoinAt={(key, at) => setMode({ key, kind: 'join', at })}
-          onJoin={(key, at, toKey, there) => { setStack((s) => patchEntry(s, key, { join: { toKey, at, there } })); setMode(null) }}
-          onMove={(key, clip, dx, dy) => setStack((s) => ({
-            ...s,
-            // the rectangle and its own join point move; a join of ANOTHER floor that lands in this
-            // drawing (its `there`) moves with it too – the staircase went along
-            order: s.order.map((e) => e.key === key
-              ? { ...e, clip, ...(e.join ? { join: { ...e.join, at: [e.join.at[0] + dx, e.join.at[1] + dy] as Pt } } : {}) }
-              : e.join?.toKey === key ? { ...e, join: { ...e.join, there: [e.join.there[0] + dx, e.join.there[1] + dy] as Pt } } : e),
-          }))}
-          onMovePoint={(hit, at) => setStack((s) => moveJoinPoint(s, hit, [round(at[0]), round(at[1])]))}
-          onSelect={setSelected} />
-      </div>
+      {!phone && <div className="adm-floors-sheetcol">{sheet(false)}</div>}
       <aside className="adm-floors-col">
         {/* ONE line, and only here: a pack with nothing assigned yet is a fact about this column,
             not about the Vorschau or the Karte, where it used to repeat as an amber band.
@@ -213,6 +249,13 @@ export function FloorPackEditor({ item, onDraft, view, tabs, historyRef, onUndoS
               onDrop={(e) => { e.preventDefault(); e.stopPropagation(); if (dragging != null) setStack((s) => reorderStack(s, dragging, entry.key)); setDragging(null); setOver(null) }}>
               <div className="adm-floor-head">
                 <span className="adm-floor-grip" draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; setDragging(entry.key) }} onDragEnd={() => { setDragging(null); setOver(null) }} aria-hidden><Icon id="move" /></span>
+                {/* phone: the drawing itself, and the way to the sheet without a mode – to move
+                    its box or a join point */}
+                {phone && <button type="button" className="adm-floor-crop" aria-haspopup="dialog"
+                  aria-label={`${labelOf(drawing)} · ${fillTemplate(C.page, { n: drawing.page + 1 })}`}
+                  onClick={(e) => { e.stopPropagation(); setSelected(drawing.key); setBrowsing(true) }}>
+                  <RowCrop entry={drawing} images={crops.images} aspect={crops.aspects[drawing.page] ?? item.aspect ?? 1.414} />
+                </button>}
                 {/* the chip says WHICH storey; on the open row it is also the one tap that says
                     «this one is level 0» – nested in a select button it could never be that */}
                 {active
@@ -288,15 +331,83 @@ export function FloorPackEditor({ item, onDraft, view, tabs, historyRef, onUndoS
             : tray.map((page) => <button key={page} type="button" className="btn" onClick={() => setStack((s) => restoreToStack(s, page))} title={C.restore}>{fillTemplate(C.page, { n: page + 1 })} · {C.restore}</button>)}</span></div>
       </aside>
     </div>
+    {/* the phone's full-screen sheet: the way out and the mode's sentence on top, the sheet with
+        its zoom floating on it, the floors as chips at the foot – a chip is the selected floor,
+        which is how a join reaches the other drawing */}
+    {phone && <Overlay open={fullOpen} onClose={closeFull} className="adm-floors-full" backdropClassName="adm-floors-full-scrim" swipeToClose={false} finalFocus={focusBack}
+      ariaLabel={mode ? (mode.kind === 'region' ? C.region : C.join) : C.title}>
+      <div className="adm-floors-full-top">
+        <button type="button" className="btn" onClick={closeFull}>{mode ? appConfig.copy.cancel : appConfig.copy.done}</button>
+        <p role="status"><b>{modeHint(mode, stack.order, labelOf) ?? C.moveHint}</b>
+          {(mode || pageCount > 1) && <small>{[mode && (mode.kind === 'region' ? C.region : C.join), pageCount > 1 && fillTemplate(C.pageOf, { n: sheetPage + 1, total: pageCount })].filter(Boolean).join(' · ')}</small>}
+        </p>
+      </div>
+      <div className="adm-floors-full-sheet">
+        {sheet(true)}
+        <SheetZoom zoom={zoom} onZoom={setZoom} compact />
+      </div>
+      <div className="adm-floors-chips" role="group" aria-label={C.title}>
+        {/* held while the sheet must show the mode's OWN floor – its rectangle, or a join's first
+            point; once that point stands, a chip picks the drawing it is joined to */}
+        {stack.order.map((e) => {
+          const group = partsOf(stack, e.key)
+          const index = indexOf(stack, e.key)
+          const name = group.length > 1 ? e.name || fillTemplate(C.partName, { n: group.indexOf(e) + 1 }) : e.name || standardFloorName(index)
+          return <Chip key={e.key} selected={e.key === selectedEntry?.key} disabled={chipsHeld} aria-label={`${signedIndex(index)} · ${name}`} onClick={() => setSelected(e.key)}>
+            <span className={`adm-floor-index${e.key === stack.zero ? ' zero' : ''}`}>{signedIndex(index)}</span>{name}
+          </Chip>
+        })}
+      </div>
+    </Overlay>}
   </section>
 }
+
+/** The sentence a running mode asks with – on the paper on a wide screen, in the full-screen
+ *  view's top bar on a phone. Null outside a mode. */
+function modeHint(mode: Mode, entries: FloorEntry[], labelOf: (e: FloorEntry) => string): string | null {
+  const C = appConfig.copy.admin.alignment.floors
+  const entry = mode && entries.find((e) => e.key === mode.key)
+  if (!mode || !entry) return null
+  return mode.kind === 'region' ? fillTemplate(C.regionHint, { floor: labelOf(entry) }) : mode.at ? C.joinHint2 : fillTemplate(C.joinHint1, { floor: labelOf(entry) })
+}
+
+/** The sheet's zoom: − · back to 100 % · +. A wide screen says each step in a word beside its
+ *  glyph, like the tabs and «Abbrechen» in the same bar (button sweep audit, owner pick 24,
+ *  17.11.2026). `compact` is the phone's cluster floating on the full-screen sheet (owner pick C,
+ *  27.11.2026): glyphs and the percentage only, the words kept as the buttons' names. */
+function SheetZoom({ zoom, onZoom, compact = false }: { zoom: number; onZoom: (zoom: number) => void; compact?: boolean }) {
+  const C = appConfig.copy.admin.alignment.floors
+  const { zoomOut, zoomIn } = appConfig.copy.nav
+  return <div className={`adm-floors-zoom${compact ? ' compact' : ''}`}>
+    <button type="button" aria-label={compact ? zoomOut : undefined} disabled={zoom <= 1} onClick={() => onZoom(Math.max(1, zoom / 1.5))}><Icon id="minus" />{!compact && zoomOut}</button>
+    <button type="button" className="adm-floors-zoom-value" aria-label={`${C.zoomReset} – ${Math.round(zoom * 100)} %`} title={C.zoomReset} onClick={() => onZoom(1)}>{!compact && <Icon id="resize" />}{Math.round(zoom * 100)} %</button>
+    <button type="button" aria-label={compact ? zoomIn : undefined} disabled={zoom >= 4} onClick={() => onZoom(Math.min(4, zoom * 1.5))}><Icon id="plus" />{!compact && zoomIn}</button>
+  </div>
+}
+
+/** A phone list row's picture: its drawing cut from the page raster (the Vorschau's own
+ *  `FloorCrop`), fitted into the row's crop box. A whole-page floor shows the whole page. */
+function RowCrop({ entry, images, aspect }: { entry: FloorEntry; images: Record<number, string>; aspect: number }) {
+  const frame = entry.clip ?? [0, 0, 1, 1]
+  const ratio = ((frame[2] - frame[0]) * aspect) / (frame[3] - frame[1])
+  const size = ratio > CROP_BOX.width / CROP_BOX.height
+    ? { width: CROP_BOX.width, height: CROP_BOX.width / ratio }
+    : { width: CROP_BOX.height * ratio, height: CROP_BOX.height }
+  return <FloorCrop parts={[{ page: entry.page, clip: entry.clip }]} images={images} frame={frame} aspect={aspect} style={size} aria-hidden />
+}
+/** the row crop's box in CSS px (planAlignment.css · .adm-floor-crop) */
+const CROP_BOX = { width: 64, height: 76 }
 
 /** The sheet: one page as its exact raster, the floors on it as rectangles and join lines. In
  *  `region` mode a drag draws the selected floor's rectangle; in `join` mode the first tap picks a
  *  point in the floor's own drawing, the second the same point in another drawing. Outside any
  *  mode a press GRABS: a join point if one is within reach, otherwise the rectangle under the
- *  finger. Coordinates are normalized to the page, exactly what the pack fit speaks. */
-function FloorSheet({ zoom, item, page, entries, selected, mode, labelOf, indexOf: indexOfKey, zero, onClip, onJoinAt, onJoin, onMove, onMovePoint, onSelect }: {
+ *  finger. Coordinates are normalized to the page, exactly what the pack fit speaks.
+ *  An edit in progress is ONE record (`Edit`), owned by the pointer that pressed: only that
+ *  pointer moves or finishes it, and its release writes only in the generation it began in –
+ *  so a join tap, too, writes on release, never on the press. TWO fingers on the sheet move it
+ *  inside its viewport (`usePan`) and take over a TOUCH edit. */
+function FloorSheet({ zoom, item, page, entries, selected, mode, labelOf, indexOf: indexOfKey, zero, onClip, onJoinAt, onJoin, onMove, onMovePoint, onSelect, bare }: {
   zoom: number; item: AlignmentItem; page: number; entries: FloorEntry[]; selected: string | null; mode: Mode
   labelOf: (e: FloorEntry) => string; indexOf: (key: string) => number; zero: string
   onClip: (key: string, clip: Clip) => void
@@ -307,6 +418,8 @@ function FloorSheet({ zoom, item, page, entries, selected, mode, labelOf, indexO
   /** a placed join point dragged to a new place – the reference point, not its drawing */
   onMovePoint: (hit: JoinPointHit, at: Pt) => void
   onSelect: (key: string) => void
+  /** no sentence on the paper – the phone's full-screen view says it in its top bar */
+  bare: boolean
 }) {
   const C = appConfig.copy.admin.alignment.floors
   const source = `${item.id}:${page}`
@@ -314,12 +427,37 @@ function FloorSheet({ zoom, item, page, entries, selected, mode, labelOf, indexO
   const url = preview?.source === source ? preview.url : null
   const failed = preview?.source === source && preview.failed
   const [draft, setDraft] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
-  const moving = useRef<{ kind: 'clip'; key: string; from: Pt; clip: Clip } | { kind: 'point'; hit: JoinPointHit } | null>(null)
+  /** the edit in progress, null while the sheet is free – the one record of who holds the sheet */
+  const edit = useRef<Edit | null>(null)
   const [shift, setShift] = useState<{ key: string; dx: number; dy: number } | null>(null)
   /** the join point under the finger while it is being dragged – drawn there, committed on release */
   const [held, setHeld] = useState<{ hit: JoinPointHit; at: Pt } | null>(null)
   const [aim, setAim] = useState<{ point: Pt; left: number; top: number } | null>(null)
-  const viewport = useRef<HTMLDivElement>(null)
+  /** every change of what an edit stands on – the mode (floor, join phase), the page, the
+   *  selection – starts a new generation; an edit writes only in the generation it began in, so
+   *  B-then-A-again counts as a change even though the values are back */
+  const [context, setContext] = useState({ mode, page, selected, generation: 0 })
+  let generation = context.generation
+  if (context.mode !== mode || context.page !== page || context.selected !== selected) {
+    generation += 1
+    setContext({ mode, page, selected, generation })
+  }
+  /** drops the edit in progress – dropping it IS the cancellation, nothing of it is written.
+   *  `giveBack` when a second touch took the sheet over: a grab selected what it took hold of,
+   *  and the selection goes back to what it was before the press – only while nothing newer
+   *  has changed it. */
+  const drop = (giveBack = false) => {
+    const was = edit.current
+    edit.current = null
+    if (giveBack && was?.before && was.generation === generation) onSelect(was.before)
+    setAim(null); setShift(null); setHeld(null); setDraft(null)
+  }
+  // a mouse or pen edit keeps the sheet: touches neither cancel it nor start a pan under it
+  const { viewport, handlers: pan, panning } = usePan(() => {
+    if (edit.current && edit.current.pointerType !== 'touch') return false
+    drop(true)
+    return true
+  })
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 })
   const [pageAspect, setPageAspect] = useState(item.aspect ?? 1.414)
   const box = useRef<HTMLDivElement>(null)
@@ -329,12 +467,16 @@ function FloorSheet({ zoom, item, page, entries, selected, mode, labelOf, indexO
     const el = viewport.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(() => {
-      const { width, height } = el.getBoundingClientRect()
+      // the room the sheet may fill: the phone's full-screen view keeps its foot free for the
+      // floating zoom (planAlignment.css · .adm-floors-full), the split has no padding
+      const { width, height: outer } = el.getBoundingClientRect()
+      const style = getComputedStyle(el)
+      const height = outer - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
       if (width > 0 && height > 0) setViewportSize({ width, height })
     })
     observer.observe(el)
     return () => observer.disconnect()
-  }, [])
+  }, [viewport])
   useEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return
@@ -365,76 +507,102 @@ function FloorSheet({ zoom, item, page, entries, selected, mode, labelOf, indexO
   const modeEntry = mode ? entries.find((e) => e.key === mode.key) : undefined
   const clampShift = (c: Clip, dx: number, dy: number): Pt => [Math.min(1 - c[2], Math.max(-c[0], dx)), Math.min(1 - c[3], Math.max(-c[1], dy))]
   const down = (e: ReactPointerEvent) => {
+    // the sheet belongs to the pointer holding an edit, or to the pan; another press waits
+    if (panning() || (edit.current && edit.current.pointerId !== e.pointerId)) return
     const p = norm(e); if (!p) return
+    drop()
     setAim({ point: p, left: e.clientX, top: e.clientY })
-    moving.current = null; setShift(null); setHeld(null)
+    /** this pointer takes the sheet. A grab selects what it takes hold of: when that changes the
+     *  selection, its own change is the next generation, and the edit stands on that one. */
+    const hold = (what: EditKind, selects = selected) => {
+      e.preventDefault(); e.stopPropagation()
+      ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+      edit.current = { pointerId: e.pointerId, pointerType: e.pointerType, generation: selects === selected ? generation : generation + 1, before: selected, ...what }
+    }
     if (!mode) {
       // the points are the smallest marks and they sit INSIDE the rectangles, so they are asked
       // first: grabbing a staircase point must not drag the whole drawing away under it
       const point = hitJoinPoint(entries, page, p, size, POINT_GRAB)
       if (point) {
-        e.preventDefault(); e.stopPropagation()
-        ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
-        onSelect(point.key)
-        moving.current = { kind: 'point', hit: point }
-        setHeld({ hit: point, at: clampToClip(p, joinPointClip(entries, point)) })
+        // the point's OWN drawing is selected – for the far end of a join from another page that
+        // is the joined floor, or the sheet would turn to the other page under the finger
+        const owner = entries.find((en) => en.key === point.key)
+        const key = point.end === 'there' && owner?.join && owner.page !== page ? owner.join.toKey : point.key
+        const at = clampToClip(p, joinPointClip(entries, point))
+        hold({ kind: 'point', hit: point, at }, key)
+        onSelect(key)
+        setHeld({ hit: point, at })
         return
       }
       const hit = hitRegion(p)
       if (!hit?.clip) return
-      e.preventDefault(); e.stopPropagation()
-      ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+      hold({ kind: 'box', key: hit.key, from: p, clip: hit.clip, shift: [0, 0] }, hit.key)
       onSelect(hit.key)
-      moving.current = { kind: 'clip', key: hit.key, from: p, clip: hit.clip }
       return
     }
     if (!modeEntry) return
-    e.preventDefault(); e.stopPropagation()
-    if (mode.kind === 'join') {
-      if (!mode.at) { if (modeEntry.page === page && (!modeEntry.clip || inside(p, modeEntry.clip))) onJoinAt(mode.key, [round(p[0]), round(p[1])]); return }
-      const picked = visibleEntries.find((entry) => entry.key === selected && entry.key !== mode.key && (!entry.clip || inside(p, entry.clip)))
-      const other = picked ?? hitRegion(p, mode.key) ?? visibleEntries.find((entry) => entry.key !== mode.key && !entry.clip)
-      if (other) onJoin(mode.key, mode.at, other.key, [round(p[0]), round(p[1])])
-      return
-    }
-    if (modeEntry.page !== page) return
-    ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+    if (mode.kind === 'join') { hold({ kind: 'tap', at: p }); return }
+    if (modeEntry.page !== page) { e.preventDefault(); e.stopPropagation(); return }
+    hold({ kind: 'rect', from: p, to: p })
     setDraft({ x0: p[0], y0: p[1], x1: p[0], y1: p[1] })
   }
+  /** a join tap at `p`, the point pressed: the first point in the mode's own drawing, then the same
+   *  point in the selected (or tapped) other drawing */
+  const joinTap = (p: Pt) => {
+    if (mode?.kind !== 'join' || !modeEntry) return
+    if (!mode.at) { if (modeEntry.page === page && (!modeEntry.clip || inside(p, modeEntry.clip))) onJoinAt(mode.key, [round(p[0]), round(p[1])]); return }
+    const picked = visibleEntries.find((entry) => entry.key === selected && entry.key !== mode.key && (!entry.clip || inside(p, entry.clip)))
+    const other = picked ?? hitRegion(p, mode.key) ?? visibleEntries.find((entry) => entry.key !== mode.key && !entry.clip)
+    if (other) onJoin(mode.key, mode.at, other.key, [round(p[0]), round(p[1])])
+  }
   const move = (e: ReactPointerEvent) => {
+    const r = edit.current
+    if (r && r.pointerId !== e.pointerId) return
+    if (r && r.generation !== generation) { drop(); return }
     const p = norm(e); if (!p) return
     setAim({ point: p, left: e.clientX, top: e.clientY })
-    if (moving.current?.kind === 'point') { const hit = moving.current.hit; setHeld({ hit, at: clampToClip(p, joinPointClip(entries, hit)) }); return }
-    if (moving.current) { const [dx, dy] = clampShift(moving.current.clip, p[0] - moving.current.from[0], p[1] - moving.current.from[1]); setShift({ key: moving.current.key, dx, dy }); return }
-    if (draft) setDraft({ ...draft, x1: p[0], y1: p[1] })
+    if (r?.kind === 'point') {
+      const at = clampToClip(p, joinPointClip(entries, r.hit))
+      edit.current = { ...r, at }; setHeld({ hit: r.hit, at })
+    } else if (r?.kind === 'box') {
+      const [dx, dy] = clampShift(r.clip, p[0] - r.from[0], p[1] - r.from[1])
+      edit.current = { ...r, shift: [dx, dy] }; setShift({ key: r.key, dx, dy })
+    } else if (r?.kind === 'rect') {
+      edit.current = { ...r, to: p }; setDraft({ x0: r.from[0], y0: r.from[1], x1: p[0], y1: p[1] })
+    }
   }
-  const up = () => {
-    if (moving.current?.kind === 'point') {
-      const { hit } = moving.current; moving.current = null
+  /** the owner's release writes its edit – if nothing it stands on has changed since */
+  const up = (e: ReactPointerEvent) => {
+    const r = edit.current
+    if (!r || r.pointerId !== e.pointerId) return
+    if (r.generation !== generation) { drop(); return }
+    edit.current = null
+    if (r.kind === 'tap') { joinTap(r.at); return }
+    if (r.kind === 'point') {
       // one undo step per drag; a point put back where it was changes nothing and makes none
-      if (held) onMovePoint(hit, held.at)
+      onMovePoint(r.hit, r.at)
       setHeld(null); return
     }
-    if (moving.current) {
-      const m = moving.current; moving.current = null
-      if (shift && (Math.abs(shift.dx) > 0.002 || Math.abs(shift.dy) > 0.002)) {
-        const dx = round(shift.dx), dy = round(shift.dy)
-        onMove(m.key, [round(m.clip[0] + dx), round(m.clip[1] + dy), round(m.clip[2] + dx), round(m.clip[3] + dy)], dx, dy)
+    if (r.kind === 'box') {
+      if (Math.abs(r.shift[0]) > 0.002 || Math.abs(r.shift[1]) > 0.002) {
+        const dx = round(r.shift[0]), dy = round(r.shift[1])
+        onMove(r.key, [round(r.clip[0] + dx), round(r.clip[1] + dy), round(r.clip[2] + dx), round(r.clip[3] + dy)], dx, dy)
       }
       setShift(null); return
     }
-    if (!draft || !mode) { setDraft(null); return }
-    const x0 = Math.min(draft.x0, draft.x1), x1 = Math.max(draft.x0, draft.x1), y0 = Math.min(draft.y0, draft.y1), y1 = Math.max(draft.y0, draft.y1)
     setDraft(null)
+    if (mode?.kind !== 'region') return
+    const x0 = Math.min(r.from[0], r.to[0]), x1 = Math.max(r.from[0], r.to[0]), y0 = Math.min(r.from[1], r.to[1]), y1 = Math.max(r.from[1], r.to[1])
     if (x1 - x0 < 0.02 || y1 - y0 < 0.02) return // a tap, not a rectangle
     onClip(mode.key, [round(x0), round(y0), round(x1), round(y1)])
   }
+  /** the browser took the pointer away (a cancel, a lost capture): its edit is dropped as it is –
+   *  a grab keeps the selection it made, as before */
+  const lose = (e: ReactPointerEvent) => { if (edit.current?.pointerId === e.pointerId) drop() }
   const pct = (v: number) => `${(v * 100).toFixed(2)}%`
-  const hint = mode && modeEntry
-    ? mode.kind === 'region' ? fillTemplate(C.regionHint, { floor: labelOf(modeEntry) }) : mode.at ? C.joinHint2 : fillTemplate(C.joinHint1, { floor: labelOf(modeEntry) })
-    : null
+  const hint = modeHint(mode, entries, labelOf)
   const shifted = (key: string, p: Pt): Pt => shift?.key === key ? [p[0] + shift.dx, p[1] + shift.dy] : p
-  return <div className="adm-floors-paper"><div ref={viewport} className="adm-floors-viewport"><div style={{ width: viewportSize.width ? Math.min(viewportSize.width, viewportSize.height * pageAspect) * zoom : `${zoom * 100}%` }} ref={box} className={`adm-floors-sheet${mode ? ' drawing' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={() => setAim(null)} onPointerCancel={() => { setAim(null); moving.current = null; setShift(null); setHeld(null); setDraft(null) }}>
+  return <div className="adm-floors-paper"><div ref={viewport} className="adm-floors-viewport" {...pan}><div style={{ width: viewportSize.width ? Math.min(viewportSize.width, viewportSize.height * pageAspect) * zoom : `${zoom * 100}%` }} ref={box} className={`adm-floors-sheet${mode ? ' drawing' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={() => setAim(null)} onPointerCancel={lose} onLostPointerCapture={lose}>
     {failed ? <div className="adm-floors-sheet-wait" role="alert">{appConfig.copy.admin.alignment.previewFailed}</div>
       : url ? <img src={url} alt={fillTemplate(C.page, { n: page + 1 })} draggable={false} onLoad={(e) => { if (e.currentTarget.naturalHeight) setPageAspect(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight) }} />
       : <div className="adm-floors-sheet-wait"><LoadingStatus size="surface">{C.sheetLoading}</LoadingStatus></div>}
@@ -464,7 +632,7 @@ function FloorSheet({ zoom, item, page, entries, selected, mode, labelOf, indexO
   </div></div>
     {/* the sentence stands ON the paper, where the eye is while drawing – dark while a mode is
         on (something is expected of you), quiet when it only says what the rectangles can do */}
-    {hint ? <span className="adm-floors-hint" role="status">{hint}</span>
+    {bare ? null : hint ? <span className="adm-floors-hint" role="status">{hint}</span>
       : visibleEntries.some((e) => e.clip) ? <span className="adm-floors-hint quiet" role="status">{C.moveHint}</span> : null}
     {/* the loupe is for HITTING the same staircase twice – it belongs to the join, and nowhere
         else: while drawing or moving a rectangle it only covers the paper being worked on */}
@@ -476,6 +644,95 @@ function FloorSheet({ zoom, item, page, entries, selected, mode, labelOf, indexO
   </div>
 }
 const round = (v: number) => Math.round(v * 10000) / 10000
+
+/** what an edit on the sheet is: a join tap (written on release at the point pressed), a
+ *  rectangle being drawn, a join point dragged, a placed rectangle moved – each with its live
+ *  geometry, which the release writes (the drawn preview is React state and may lag a frame) */
+type EditKind = { kind: 'tap'; at: Pt } | { kind: 'rect'; from: Pt; to: Pt } | { kind: 'point'; hit: JoinPointHit; at: Pt }
+  | { kind: 'box'; key: string; from: Pt; clip: Clip; shift: Pt }
+/** The edit in progress on the sheet, bound to the pointer that pressed (its id and type) and to
+ *  the generation it stands on (`FloorSheet`). `before` is the selection before the press. */
+type Edit = EditKind & { pointerId: number; pointerType: string; generation: number; before: string | null }
+
+/** The sheet's two-finger pan, spread on its viewport. The first two touches that go down IN the
+ *  viewport are the pan's – a finger on a floating control (the hint, the phone's zoom, a chip)
+ *  never is, and a third touch is ignored. With both down the scroll position follows their
+ *  midpoint 1:1, one step per animation frame, clamped to the sheet's edges (a sheet that fits
+ *  does not move); no zoom – that stays the buttons. The second touch asks `takeOver` (the sheet
+ *  drops its edit, or refuses while a mouse or pen holds one – then that touch is not counted),
+ *  and both are captured on the viewport, so the sheet sees nothing more of them. The pan ends
+ *  when either lifts; the sheet is free again once both are up (`panning`). A mouse or a pen
+ *  scrolls as before, by wheel and scrollbars. */
+function usePan(takeOver: () => boolean) {
+  const viewport = useRef<HTMLDivElement>(null)
+  /** the pan's touches, at most two, by pointer id */
+  const pointers = useRef(new Map<number, Pt>())
+  /** set from the second touch until both are up */
+  const panning = useRef(false)
+  /** the midpoint at the last step, and the scroll position set for it */
+  const from = useRef<{ mid: Pt; scroll: Pt } | null>(null)
+  const mid = (): Pt | null => {
+    const [a, b] = pointers.current.values()
+    return a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : null
+  }
+  /** moves the sheet by the midpoint's travel since the last step, clamped, and re-anchors there –
+   *  once per frame, so that the two touches' moves of one sample count as one travel and what an
+   *  edge swallowed is not owed back */
+  const step = () => {
+    const el = viewport.current, m = mid(), last = from.current
+    if (!el || !m || !last) return
+    const scroll: Pt = [
+      Math.max(0, Math.min(el.scrollWidth - el.clientWidth, last.scroll[0] - (m[0] - last.mid[0]))),
+      Math.max(0, Math.min(el.scrollHeight - el.clientHeight, last.scroll[1] - (m[1] - last.mid[1]))),
+    ]
+    el.scrollLeft = scroll[0]; el.scrollTop = scroll[1]
+    from.current = { mid: m, scroll }
+  }
+  /** made on the first event and kept: its step reads only refs, so it never goes stale */
+  const frames = useRef<ReturnType<typeof frameBatch> | null>(null)
+  const batch = () => (frames.current ??= frameBatch(step))
+  /** one of the pan's touches lifts or is cancelled: the pan stops, the travel so far stays */
+  const end = (e: ReactPointerEvent) => {
+    if (!pointers.current.has(e.pointerId)) return
+    if (panning.current) batch().flush()
+    pointers.current.delete(e.pointerId)
+    from.current = null
+    if (pointers.current.size === 0) panning.current = false
+  }
+  const handlers = {
+    onPointerDownCapture: (e: ReactPointerEvent) => {
+      if (e.pointerType !== 'touch' || panning.current) return
+      // a fresh touch: no pointer of an earlier gesture can still count
+      if (e.isPrimary) pointers.current.clear()
+      const [partner] = pointers.current.keys()
+      pointers.current.set(e.pointerId, [e.clientX, e.clientY])
+      if (partner === undefined) return
+      if (!takeOver()) { pointers.current.delete(e.pointerId); return }
+      const el = e.currentTarget
+      // the browser refuses to capture a touch it no longer knows: its release was lost, it is no
+      // partner, and this touch goes on as the first one
+      try { el.setPointerCapture?.(partner) } catch { pointers.current.delete(partner); return }
+      el.setPointerCapture?.(e.pointerId)
+      e.stopPropagation()
+      panning.current = true
+      const m = mid()
+      from.current = m && { mid: m, scroll: [el.scrollLeft, el.scrollTop] }
+    },
+    onPointerMoveCapture: (e: ReactPointerEvent) => {
+      if (!pointers.current.has(e.pointerId)) return
+      pointers.current.set(e.pointerId, [e.clientX, e.clientY])
+      if (panning.current && from.current) batch().schedule()
+    },
+    onPointerUpCapture: end,
+    onPointerCancelCapture: end,
+    // only the viewport's own capture: the sheet's, given up when a pan takes its touch, bubbles here too
+    onLostPointerCapture: (e: ReactPointerEvent) => { if (e.target === e.currentTarget) end(e) },
+  }
+  /** the pan holds the sheet – from its second touch until both are up */
+  const isPanning = () => panning.current
+  return { viewport, handlers, panning: isPanning }
+}
+
 /** how close a press has to be to a join point to grab it, in screen pixels – a 6px circle is a
  *  mark to read, not a target to hit, so the reach is a fingertip's */
 const POINT_GRAB = 22
@@ -495,26 +752,11 @@ const POINT_GRAB = 22
  */
 function FloorPreview({ item, floors, fitPage, map }: { item: AlignmentItem; floors: PlanFloor[]; fitPage: number; map?: ReactNode }) {
   const C = appConfig.copy.admin.alignment.floors
-  const pages = [...new Set(floors.map((f) => f.page))].sort((a, b) => a - b).join(',')
-  const [images, setImages] = useState<Record<number, string>>({})
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    const abort = new AbortController()
-    const urls: string[] = []
-    for (const page of pages.split(',').filter(Boolean).map(Number)) {
-      void alignmentPagePreview(item.id, page, abort.signal).then((blob) => {
-        if (abort.signal.aborted) return
-        const url = URL.createObjectURL(blob); urls.push(url)
-        setImages((current) => ({ ...current, [page]: url }))
-      }).catch(() => { if (!abort.signal.aborted) setFailed(true) })
-    }
-    return () => { abort.abort(); urls.forEach(URL.revokeObjectURL) }
-  }, [item.id, pages])
+  const { images, failed } = usePageImages(item.id, floors.map((f) => f.page))
   const onFitPage = floors.filter((f) => f.page === fitPage && !(f.part ?? 0))
   const reference = onFitPage.find((f) => f.index === 0) ?? onFitPage[0] ?? floors[0]
   if (!reference) return null
   const frame = reference.clip ?? [0, 0, 1, 1]
-  const width = frame[2] - frame[0], height = frame[3] - frame[1]
   const shifts = joinShifts(floors, reference)
   // ONE tile per Geschoss; a storey drawn as two wings shows both in it, each in its own place.
   // ⚠️ Sorted HERE and not left to the order the stack happens to hand over: the tiles are a
@@ -530,17 +772,8 @@ function FloorPreview({ item, floors, fitPage, map }: { item: AlignmentItem; flo
       const chip = signedIndex(index)
       const name = (parts.length === 1 && parts[0].name) || standardFloorName(index)
       return <div className="adm-floor-tile" key={index}>
-        <svg viewBox={`${frame[0]} ${frame[1]} ${width} ${height}`} preserveAspectRatio="none" style={{ aspectRatio: `${width * (item.aspect ?? 1.414)} / ${height}` }} role="img" aria-label={`${chip} · ${name}`} aria-busy={!failed && parts.some(floor => !images[floor.page]) || undefined}>
-          {parts.map((floor) => {
-            const shift = shifts.get(floorKey(floor)) ?? [0, 0]
-            const clip = floor.clip ?? [0, 0, 1, 1]
-            const clipId = `floor-preview-${item.id}-${floorKey(floor).replace(':', '-')}`
-            return <g key={clipId}>
-              <defs><clipPath id={clipId}><rect x={clip[0] + shift[0]} y={clip[1] + shift[1]} width={clip[2] - clip[0]} height={clip[3] - clip[1]} /></clipPath></defs>
-              {images[floor.page] && <image href={images[floor.page]} x={shift[0]} y={shift[1]} width={1} height={1} preserveAspectRatio="none" clipPath={`url(#${clipId})`} />}
-            </g>
-          })}
-        </svg>
+        <FloorCrop parts={parts.map((floor) => ({ page: floor.page, clip: floor.clip, shift: shifts.get(floorKey(floor)) }))} images={images} frame={frame} aspect={item.aspect ?? 1.414}
+          role="img" aria-label={`${chip} · ${name}`} aria-busy={!failed && parts.some(floor => !images[floor.page]) || undefined} />
         {!failed && parts.some(floor => !images[floor.page]) && <div className="adm-floor-tile-wait" aria-hidden><ShellLoader size="surface" /></div>}
         <span className="adm-floor-tile-cap" aria-hidden><span className="adm-floor-index">{chip}</span><b>{name}</b>
           {parts.length > 1 && <small>{parts.map((f, n) => f.name || fillTemplate(C.partName, { n: n + 1 })).join(' · ')}</small>}
@@ -549,4 +782,63 @@ function FloorPreview({ item, floors, fitPage, map }: { item: AlignmentItem; flo
     })}
     </div>
   </div>
+}
+
+/** One storey's drawings cut out of their page rasters and laid into `frame` (normalized page
+ *  coordinates), each moved by its `shift` – the Vorschau tile's picture (the pack's common frame
+ *  and join shifts) and the phone list's row crop (the drawing's own rectangle, no shift). */
+function FloorCrop({ parts, images, frame, aspect, style, ...svg }: {
+  parts: { page: number; clip?: readonly number[] | null; shift?: readonly number[] }[]
+  images: Record<number, string>
+  frame: readonly number[]
+  /** the page's width / height – the frame is normalized, the picture must not be */
+  aspect: number
+  style?: CSSProperties
+} & Omit<SVGProps<SVGSVGElement>, 'viewBox' | 'preserveAspectRatio' | 'style'>) {
+  const id = useId()
+  const width = frame[2] - frame[0], height = frame[3] - frame[1]
+  return <svg viewBox={`${frame[0]} ${frame[1]} ${width} ${height}`} preserveAspectRatio="none" style={{ aspectRatio: `${width * aspect} / ${height}`, ...style }} {...svg}>
+    {parts.map((part, n) => {
+      const [dx, dy] = part.shift ?? [0, 0]
+      const clip = part.clip ?? [0, 0, 1, 1]
+      const clipId = `${id}-${n}`
+      return <g key={clipId}>
+        <defs><clipPath id={clipId}><rect x={clip[0] + dx} y={clip[1] + dy} width={clip[2] - clip[0]} height={clip[3] - clip[1]} /></clipPath></defs>
+        {images[part.page] && <image href={images[part.page]} x={dx} y={dy} width={1} height={1} preserveAspectRatio="none" clipPath={`url(#${clipId})`} />}
+      </g>
+    })}
+  </svg>
+}
+
+/** The rasters of a sheet's pages as object URLs by page number, fetched per distinct set of
+ *  `pages` and revoked – and dropped from `images` – when the set changes or the caller
+ *  unmounts, so no picture points at a dead blob. With `measure`, each
+ *  raster's own width / height lands in `aspects` (a pack may mix portrait and landscape pages);
+ *  only the phone's row crops ask, the Vorschau fits its common frame. `failed` once any page
+ *  did not arrive. An empty list fetches nothing. */
+function usePageImages(id: number, pages: readonly number[], { measure = false }: { measure?: boolean } = {}) {
+  const key = [...new Set(pages)].sort((a, b) => a - b).join(',')
+  const [images, setImages] = useState<Record<number, string>>({})
+  const [aspects, setAspects] = useState<Record<number, number>>({})
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const abort = new AbortController()
+    const urls: string[] = []
+    for (const page of key.split(',').filter(Boolean).map(Number)) {
+      void alignmentPagePreview(id, page, abort.signal).then((blob) => {
+        if (abort.signal.aborted) return
+        const url = URL.createObjectURL(blob); urls.push(url)
+        setImages((current) => ({ ...current, [page]: url }))
+        if (measure && typeof createImageBitmap === 'function') void createImageBitmap(blob).then((bitmap) => {
+          if (!abort.signal.aborted && bitmap.height) setAspects((current) => ({ ...current, [page]: bitmap.width / bitmap.height }))
+          bitmap.close()
+        }).catch(() => { /* the pack's own aspect stands in */ })
+      }).catch(() => { if (!abort.signal.aborted) setFailed(true) })
+    }
+    return () => {
+      abort.abort(); urls.forEach(URL.revokeObjectURL)
+      if (urls.length) setImages((current) => Object.fromEntries(Object.entries(current).filter(([, url]) => !urls.includes(url))))
+    }
+  }, [id, key, measure])
+  return { images, aspects, failed }
 }

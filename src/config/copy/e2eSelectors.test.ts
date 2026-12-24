@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { de } from './de'
+import { adminCopy } from './de/admin'
+import { helpCopy } from './de/help'
 
 // The e2e specs address the app the way an operator does: by the German words on
 // screen. That makes every `getByRole('button', { name: 'Karte' })` a second,
@@ -33,6 +35,7 @@ const NOT_COPY = new Map<string, string>([
   ['Vor dem nächsten Einsatz nötig?', 'a checklist item of the place template object-visits.spec uploads itself'],
   ['Hydrant · Neuer Hydrant fehlt im Plan', 'the answers object-visits.spec gives the place template, as the visit card sums them up'],
   ['Perf Meldung 10', 'the Meldung the performance journeys type in themselves (e2e/journeys.journey.ts)'],
+  ['Spreizer', 'a tool of the invented vehicle that screens.visual.ts brings along itself'],
 ])
 
 /** Locator calls that take a user-visible string. `locator('text=…')` is included
@@ -74,7 +77,7 @@ function matchesTemplate(literal: string, template: string): boolean {
 }
 
 describe('the e2e specs select by strings the app still renders', () => {
-  const values = copyValues(de)
+  const values = copyValues({ ...de, ...adminCopy, ...helpCopy }) // the parts outside `de` that the specs select by too
   const templates = [...values].filter((v) => v.includes('{'))
 
   const used = tsFiles(E2E_DIR).flatMap((file) => {

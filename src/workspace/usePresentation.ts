@@ -138,7 +138,7 @@ function surfaceScroller(where: 'surface' | 'journal', mode: string): HTMLElemen
 const round = (v: number, d: number) => Math.round(v * 10 ** d) / 10 ** d
 
 export function usePresentation({
-  incidentId, enabled, canPresent, isLink, mode, setMode, activePlanId, setActivePlanId, hasPlan, mapRef, setPlanFocus,
+  incidentId, enabled, canPresent, isLink, mode, setMode, activePlanId, openPlanId = activePlanId, setActivePlanId, hasPlan, mapRef, setPlanFocus,
   selectedId = null, setSelectedId, journalOpen = false, setJournalOpen,
 }: {
   incidentId: string
@@ -150,7 +150,12 @@ export function usePresentation({
   isLink: boolean
   mode: WorkspaceMode
   setMode: (m: WorkspaceMode) => void
+  /** the plan chosen here: what is presented and followed. The Gebäude stays the Gebäude while its
+   *  storeys are away or still coming */
   activePlanId: string
+  /** the sheet on screen, which «Zeigen» marks belong to: without storeys the Gebäude's is the
+   *  Umrisse */
+  openPlanId?: string
   setActivePlanId: (id: string) => void
   /** does this device have that plan (a link sees fewer Objektpläne)? A plan it lacks is not
    *  followed – the follower stays where it is */
@@ -424,15 +429,22 @@ export function usePresentation({
   }, [strokes])
 
   // --- presenting: send what is on screen --------------------------------------------------
-  const sender = useRef<ReturnType<typeof throttle<PresentedView>> | null>(null)
+  // ⚠️ The throttle carries the BUILDER, not the view: building reads the layout (the map's free
+  // area, a scroller's top row), and a map move fires every frame while the throttle sends one in
+  // VIEW_MS – it built and dropped ~8 views of 10, each with two forced layout reads (KP phone,
+  // 29.11.2026). Now a view is built only when it goes, from the refs as they stand then.
+  const sender = useRef<ReturnType<typeof throttle<() => PresentedView | null>> | null>(null)
   useEffect(() => {
-    const t = throttle<PresentedView>(VIEW_MS, (view) => void signal({ kind: 'view', view }))
+    const t = throttle<() => PresentedView | null>(VIEW_MS, (build) => {
+      const view = build()
+      if (view) void signal({ kind: 'view', view })
+    })
     sender.current = t
     return () => t.cancel()
   }, [signal])
   const presenting = follow.kind === 'presenting'
-  const pushView = useCallback(() => {
-    if (followRef.current.kind !== 'presenting') return
+  const buildView = useCallback((): PresentedView | null => {
+    if (followRef.current.kind !== 'presenting') return null
     const md = modeRef.current
     const sel = selRef.current
     const journalScroller = sel.journal ? surfaceScroller('journal', 'journal') : null
@@ -442,7 +454,7 @@ export function usePresentation({
     }
     if (md === 'map') {
       const m = mapRef.current?.getMap()
-      if (!m) return
+      if (!m) return null
       const free = freeArea(m.getContainer().getBoundingClientRect())
       const c = m.unproject([free.x, free.y])
       const sized = free.w >= 1 && free.h >= 1
@@ -461,8 +473,11 @@ export function usePresentation({
       if (scroller) view.scroll = topAnchor(scroller)
       if (md === 'checklists') view.checklist = checklistPick(incidentId)
     }
-    sender.current?.push(view)
+    return view
   }, [incidentId, mapRef])
+  const pushView = useCallback(() => {
+    if (followRef.current.kind === 'presenting') sender.current?.push(buildView)
+  }, [buildView])
   useEffect(() => { if (presenting) pushView() }, [presenting, mode, activePlanId, tafelPage, pickKey, selectedId, boardSel, journalOpen, pushView])
   useEffect(() => {
     const m = mapRef.current?.getMap()
@@ -494,7 +509,7 @@ export function usePresentation({
       dispatch({ type: 'server', id: s.id, mine: true })
       restart(0)
     } catch {
-      toast(C.startFailed, { icon: 'warn', tone: 'warn' })
+      toast(C.startFailed, { icon: 'warn', tone: 'fail' })
     }
   }, [incidentId, restart, C])
   const end = useCallback(async () => {
@@ -509,7 +524,7 @@ export function usePresentation({
       dispatch({ type: 'server', id: null, mine: false })
       restart(0)
     } catch {
-      toast(C.endFailed, { icon: 'warn', tone: 'warn' })
+      toast(C.endFailed, { icon: 'warn', tone: 'fail' })
     }
   }, [incidentId, restart, C])
   const followNow = useCallback((name?: string) => {
@@ -612,9 +627,9 @@ export function usePresentation({
   const mapRings = useMemo(() => (onMap ? ringsOn(rings, { surface: 'map' }) : []), [onMap, rings])
   const mapStrokes = useMemo(() => (onMap ? strokesOn(strokes, { surface: 'map' }) : []), [onMap, strokes])
   const presenter = snap?.active ? snap.presenter?.client ?? null : null
-  const pageHere = activePlanId === TAFEL_ID ? tafelPage : null
-  const onPage = { surface: 'page' as const, planId: activePlanId, page: pageHere ?? SKIZZE }
-  const onPlan = { surface: 'plan' as const, planId: activePlanId, page: pageHere }
+  const pageHere = openPlanId === TAFEL_ID ? tafelPage : null
+  const onPage = { surface: 'page' as const, planId: openPlanId, page: pageHere ?? SKIZZE }
+  const onPlan = { surface: 'plan' as const, planId: openPlanId, page: pageHere }
 
   const board: BoardPresentation | undefined = available && joined ? {
     rings: ringsOn(shown, onPlan),
@@ -624,18 +639,18 @@ export function usePresentation({
     presenter,
     pointing,
     onPoint: ({ x, y, floor }) => point({
-      surface: 'plan', plan_id: activePlanId, page: pageHere, x, y, floor, lng: null, lat: null, anchor: null,
+      surface: 'plan', plan_id: openPlanId, page: pageHere, x, y, floor, lng: null, lat: null, anchor: null,
     }),
     draw: {
-      start: ({ x, y, floor }) => beginLine({ surface: 'plan', plan_id: activePlanId, page: pageHere, floor, anchor: null }, [round(x, 4), round(y, 4)]),
+      start: ({ x, y, floor }) => beginLine({ surface: 'plan', plan_id: openPlanId, page: pageHere, floor, anchor: null }, [round(x, 4), round(y, 4)]),
       add: ([x, y]) => addToLine([round(x, 4), round(y, 4)]),
       end: endLine,
     },
     onPagePoint: (anchor) => point({
-      surface: 'page', plan_id: activePlanId, page: pageHere ?? SKIZZE, anchor, x: null, y: null, floor: null, lng: null, lat: null,
+      surface: 'page', plan_id: openPlanId, page: pageHere ?? SKIZZE, anchor, x: null, y: null, floor: null, lng: null, lat: null,
     }),
     pageDraw: {
-      start: (anchor) => beginLine({ surface: 'page', plan_id: activePlanId, page: pageHere ?? SKIZZE, floor: null, anchor }, [0, 0]),
+      start: (anchor) => beginLine({ surface: 'page', plan_id: openPlanId, page: pageHere ?? SKIZZE, floor: null, anchor }, [0, 0]),
       add: ([dx, dy]) => addToLine([round(dx, 4), round(dy, 4)]),
       end: endLine,
     },

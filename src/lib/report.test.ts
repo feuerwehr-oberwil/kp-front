@@ -1,10 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allAuftragTypes, appConfig } from '../config/appConfig'
+import { applyLocale, getCopy, inGerman, loadRecordCopy } from '../config/copy'
 import type { BoardDoc, Drawing, Entity, MittelEntry, PlanDocument, TimelineEvent, Trupp, TruppReading } from '../types'
 
 // The Zeiten grid is built from the deployment's Gruppen/Fahrzeuge, so the rows have to come
 // from a config. Oberwil's shape in miniature: two groups (one with a colour), two vehicles.
 const deployment = {
+  identity: undefined as { demoMode: boolean } | undefined,
   alarms: { groups: [{ id: 'g1', label: 'Gr. 1', color: 'Rot' }, { id: 'tgp', label: 'Gr. 9' }] },
   fleet: { vehicles: [{ id: 'tlf', label: 'TLF' }, { id: 'pio', label: 'Pio' }] },
 }
@@ -22,12 +24,15 @@ import {
   changedReportMetaLines,
   einsatzleiterFromScene,
   einsatzleiterSuccession,
+  EINSATZLEITER_WORDS,
   eventIso,
   normalizeReportMeta,
   hasVisiblePlanAnnotation,
   journalArea,
   journalDisc,
+  journalPhotos,
   journalRows,
+  withoutAreaPrefix,
   pendenzRows,
   metaExtrasForPdf,
   missingTranscriptCount,
@@ -259,6 +264,21 @@ describe('report journal rows', () => {
     expect(journalRows(events, plans).map((r) => r.id)).toEqual(['set', 'setU', 'setR'])
   })
 
+  // one deadline, one alarm line on paper too (lib/verlauf · repeatRuns): the plain row another
+  // device wrote before it heard of the Notfall prints as the Notfall one
+  it('prints the plain Atemschutz-Alarm and its Notfall twin as ONE line', () => {
+    const alarm = (id: string, m: number, text: string): TimelineEvent =>
+      ({ id, t: `11:0${m}`, at: `2026-12-05T10:0${m}:00.000Z`, icon: 'warn', text, kind: 'team', subjectId: 'T1' })
+    const turnus = '2026-12-05T10:00:00.000Z'
+    const events = [
+      alarm(`azal-T1-${turnus}`, 6, 'Atemschutz-Alarm: Trupp Fabich – Überfällig'),
+      alarm(`azal-T1-${turnus}-nf`, 6, 'Atemschutz-Alarm (Notfall): Trupp Fabich – Überfällig'),
+      alarm(`azcl-T1-${turnus}`, 9, 'Atemschutz-Alarm beendet: Trupp Fabich – Funkkontakt'),
+      alarm(`azcl-T1-${turnus}-nf`, 9, 'Atemschutz-Alarm (Notfall) beendet: Trupp Fabich – Funkkontakt'),
+    ]
+    expect(journalRows(events, plans).map((r) => r.id)).toEqual([`azal-T1-${turnus}-nf`, `azcl-T1-${turnus}-nf`])
+  })
+
   it('names the Bereich each row actually came from', () => {
     const at = (n: number) => `2026-08-08T2${n}:00:00.000Z`
     const events: TimelineEvent[] = [
@@ -295,6 +315,64 @@ describe('report journal rows', () => {
     expect(journalRows([old], plans, undefined, null, { includeBookkeeping: true })[0].area).toBe('Anwesenheit')
     const fresh: TimelineEvent = { ...old, id: 'u2', icon: 'people' }
     expect(journalRows([fresh], plans, undefined, null, { includeBookkeeping: true })[0].area).toBe('Anwesenheit')
+  })
+
+  // Owner pick 3A, 21.12.2026: the QR poster's attendance and material rows follow the tablet's
+  // print rule – off the default Einsatzjournal, in the detailed audit and the Verlauf. The
+  // poster is known by the server's `via: 'capture'` stamp, or by its `qr<ms>-` id on rows from
+  // before that stamp; never by the wording.
+  describe('QR poster bookkeeping (owner pick 3A, 21.12.2026)', () => {
+    const at = (m: number) => `2026-12-21T17:${String(m).padStart(2, '0')}:00.000Z`
+    const qr = (id: string, m: number, icon: string, text: string, extra: Partial<TimelineEvent> = {}): TimelineEvent =>
+      ({ id, t: `18:${String(m).padStart(2, '0')}`, at: at(m), icon, text, surface: 'map', via: 'capture', ...extra })
+    // Frei Anna straight to the scene, Bieri Luca stays in the Magazin and leaves at 18:57 –
+    // the noisy tap sequence of the round, plus every other routine row the poster writes
+    const noise: TimelineEvent[] = [
+      qr('qr1', 1, 'user', 'Frei Anna im Magazin'),
+      qr('qr2', 2, 'user', 'Frei Anna vor Ort'),
+      qr('qr3', 3, 'user', 'Bieri Luca im Magazin'),
+      qr('qr4', 4, 'user', 'Frei Anna – Bemerkung: Einsatzleiter'),
+      qr('qr5', 5, 'clock', 'Zeiten von Bieri Luca korrigiert (QR)'),
+      qr('qr6', 6, 'user', 'Gast Peter als weitere Person erfasst'),
+      qr('qr7', 7, 'box', 'Ölbinder: 3 Sack (QR)'),
+      qr('qr8', 8, 'user', 'Gast Peter aus der Anwesenheit entfernt (QR)'),
+      qr('qr9', 9, 'user', 'Gast Peter wiederhergestellt (QR)'),
+      qr('qr10', 57, 'user', 'Bieri Luca gegangen (QR)'),
+      // a legacy poster row: written before the server stamped `via`, known by its id alone
+      qr('qr1755000000000-3', 10, 'user', 'Huber Sarah anwesend (QR)', { via: undefined }),
+    ]
+    const kept: TimelineEvent[] = [
+      // the poster's role assignment and Rapport facts, and a Beilage under both glyphs
+      qr('qrMeta', 11, 'clipboard', 'Rapportangaben geändert (QR): Einsatzleiter Frei Anna'),
+      qr('qrPartner', 12, 'clipboard', 'Rapportangaben (QR): Partnerorganisation Polizei ergänzt'),
+      qr('qrAttach', 13, 'attach', 'Rapport-Foto hinzugefügt (QR)', { photoUrl: '/api/media/1' }),
+      qr('qr1755000000000-4', 14, 'photo', 'Rapport-Foto entfernt (QR)', { via: undefined }),
+      // the tablet's and the server's own rows, and a divergence the merge raised
+      { id: 'note', t: '18:15', at: at(15), icon: 'type', text: 'Frei Anna anwesend', kind: 'journal' },
+      { id: 'sys1', t: '18:16', at: at(16), icon: 'lock', text: 'Rapport abgeschlossen' },
+      { id: 'warn', t: '18:17', at: at(17), icon: 'warn', text: 'Funkkontakt Trupp 1 überfällig', kind: 'team' },
+      { id: 'c1', t: '18:18', at: at(18), icon: 'warn', text: 'Anwesenheit Frei Anna: bitte prüfen', kind: 'team',
+        conflict: { op: 'raised', sig: 'p1:ort', key: 'p1' } },
+      // a 'user' / 'clock' row from somewhere else is not the poster's – no id, no stamp, no rule
+      { id: 'e1', t: '18:19', at: at(19), icon: 'user', text: 'Bieri Luca im Magazin' },
+      { id: 'snooze', t: '18:20', at: at(20), icon: 'clock', text: 'Wiedervorlage Pikett 18:30', reminder: { op: 'snoozed', id: 'r1', dueAt: at(30) } },
+    ]
+    const events = [...noise, ...kept]
+
+    it('keeps the routine attendance, times, remarks and amounts off the default print', () => {
+      const ids = journalRows(events, plans).map((r) => r.id)
+      expect(ids.filter((id) => noise.some((e) => e.id === id))).toEqual([])
+      expect(ids).toEqual(kept.map((e) => e.id))
+    })
+
+    it('prints every one of them in the detailed audit', () => {
+      const ids = journalRows(events, plans, undefined, null, { includeBookkeeping: true }).map((r) => r.id)
+      expect(ids).toEqual([...noise, ...kept].sort((a, b) => a.at!.localeCompare(b.at!)).map((e) => e.id))
+    })
+
+    it('still lists the poster’s Beilage among the Rapport photos', () => {
+      expect(journalPhotos(events).map((p) => p.rowId)).toEqual(['qrAttach'])
+    })
   })
 
   it('drops a prefix the Bereich column already says', () => {
@@ -372,9 +450,13 @@ describe('report journal rows', () => {
   })
 
   it('uses fallback date for legacy HH:MM rows', () => {
+    // local dates on both sides: the row's «12:34» is a wall-clock time on the Einsatz's own
+    // calendar day, so a UTC-midnight fixture failed west of Greenwich (tests-quality F6)
     const e: TimelineEvent = { id: 'a', t: '12:34', icon: 'type', text: 'Alt', kind: 'journal' }
-    expect(eventIso(e, '2026-06-23T00:00:00.000Z')).toContain('2026-06-23T')
-    expect(journalRows([e], plans, '2026-06-23T00:00:00.000Z')[0].iso).toBeTruthy()
+    const day = new Date(2026, 5, 23).toISOString()
+    const expected = new Date(2026, 5, 23, 12, 34).toISOString()
+    expect(eventIso(e, day)).toBe(expected)
+    expect(journalRows([e], plans, day)[0].iso).toBe(expected)
   })
 
   it('counts missing audio transcripts — sections written in the player count too', () => {
@@ -832,6 +914,13 @@ describe('changedReportMetaFields (what the Verlauf row says)', () => {
     expect(out[0]).toContain('TLF') // the configured label, never the raw id
   })
 
+  // clearing a row's last time drops the row (lib/alarmzeiten) – that clear still writes its line
+  it('names a cleared Gruppe or Fahrzeug time whose row the clear dropped', () => {
+    const set = { ...base, gruppen: [{ id: 'g1', alarmedAt: '2026-08-10T12:00:00Z' }], fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-08-10T12:05:00Z' }] }
+    expect(changedReportMetaLines(set, { ...set, gruppen: undefined }).statements).toEqual(['Alarmzeit Gr. 1 entfernt'])
+    expect(changedReportMetaLines(set, { ...set, fahrzeuge: [] }).statements).toEqual(['TLF: Zeit entfernt'])
+  })
+
   it('never prints a raw field identifier on the signed rapport', () => {
     // `startedAt` has no human name; a row reading «startedAt» is worse than no row
     expect(changedReportMetaFields(base, { ...base, startedAt: '2026-08-10T12:00:00Z' })).toEqual([])
@@ -906,6 +995,36 @@ describe('report Pendenzen rows', () => {
     const [first, second] = pendenzRows(timed)
     expect(first.faellig).toBe('21:25') // moved by the Meldung, not the 21:15 it was raised with
     expect(second.faellig).toBeUndefined() // untimed item prints none
+  })
+
+  // the text «00:10» sorted above «23:50», and no row said which day it was on
+  it('orders by the instant past midnight and dates every clock like the rest of the sheet', () => {
+    const night: TimelineEvent[] = [
+      entry('d1', '2026-08-17T00:20:00', 'erledigt', { op: 'done', id: 'p1' }),
+      entry('e2', '2026-08-17T00:10:00', 'Strasse sperren', { op: 'created', id: 'p2', text: 'Strasse sperren', dueAt: '2026-08-17T00:40:00' }),
+      entry('e1', '2026-08-16T23:50:00', 'Werkhof aufbieten', { op: 'created', id: 'p1', text: 'Werkhof aufbieten' }),
+    ]
+    const rows = pendenzRows(night, { alarmedAt: '2026-08-16T23:40:00', endedAt: '2026-08-17T01:30:00' })
+    expect(rows.map((r) => [r.text, r.erteilt])).toEqual([
+      ['Werkhof aufbieten', '16.08. 23:50'],
+      ['Strasse sperren', '17.08. 00:10'],
+    ])
+    expect(rows[0].erledigt).toBe('17.08. 00:20')
+    expect(rows[1].faellig).toBe('17.08. 00:40')
+  })
+
+  it('keeps an old clock-only row in its slot, with no invented day', () => {
+    const legacy = { id: 'e0', t: '23:55', icon: 'type', text: 'alt', kind: 'journal', surface: 'map', reminder: { op: 'created', id: 'p0', text: 'alt' } } satisfies TimelineEvent
+    // newest first, as the Verlauf holds it: the record reads alt · spät · früh
+    const mixed = [
+      entry('e1', '2026-08-16T23:50:00', 'früh', { op: 'created', id: 'p1', text: 'früh' }),
+      entry('e2', '2026-08-17T00:10:00', 'spät', { op: 'created', id: 'p2', text: 'spät' }),
+      legacy,
+    ]
+    const rows = pendenzRows(mixed, { alarmedAt: '2026-08-16T23:40:00', endedAt: '2026-08-17T01:30:00' })
+    expect(rows.map((r) => [r.text, r.erteilt])).toEqual([
+      ['alt', '23:55'], ['früh', '16.08. 23:50'], ['spät', '17.08. 00:10'],
+    ])
   })
 })
 
@@ -1037,8 +1156,10 @@ describe('truppRunTimes (the Eintritt/Austritt the header prints)', () => {
 
   // …per side, so a Trupp exited before `exit` rows existed (19.08.) still prints its Austritt
   it('falls back to the card for a record written before the log carried that row', () => {
-    expect(truppRunTimes([r('13:44', 'entry')], { entryTime: '13:44', exitTime: '15:03' }))
-      .toEqual({ entries: ['13:44'], exits: ['15:03'], registered: [] })
+    // stored stamps are ISO (the pairing orders them by time)
+    const at = (hhmm: string) => `2026-08-01T${hhmm}:00Z`
+    expect(truppRunTimes([r(at('13:44'), 'entry')], { entryTime: at('13:44'), exitTime: at('15:03') }))
+      .toEqual({ entries: [at('13:44')], exits: [at('15:03')], registered: [] })
     expect(truppRunTimes(undefined, { entryTime: '13:44', exitTime: '15:03' }))
       .toEqual({ entries: ['13:44'], exits: ['15:03'], registered: [] })
   })
@@ -1151,6 +1272,12 @@ describe('normalizeReportMeta («entfällt» clears when the answer arrives)', (
     expect(out.kontaktpersonNone).toBe(false)
   })
 
+  it('…and the Verursacher\'s «Entfällt» falls the same way', () => {
+    expect(normalizeReportMeta({ verursacher: 'Max Muster' }, { verursacherNone: true }))
+      .toEqual({ verursacher: 'Max Muster', verursacherNone: false })
+    expect(normalizeReportMeta({ verursacherTelefon: '076 555 11 22' }, { verursacherNone: true }).verursacherNone).toBe(false)
+  })
+
   it('drops a flag the same patch tries to raise beside its value — nothing to widerrufen', () => {
     const out = normalizeReportMeta({ kontaktperson: 'Huber Res', kontaktpersonNone: true }, {})
     expect(out).toEqual({ kontaktperson: 'Huber Res' })
@@ -1242,6 +1369,61 @@ describe('einsatzleiterSuccession (who led, since when)', () => {
   })
 })
 
+// the demo holds German rows (its seed, its German visitors) and French ones side by side, and
+// its paper is composed in German whatever the screen shows
+describe('a Verlauf written in two languages', () => {
+  const row = (id: string, at: string, text: string, icon = 'clipboard'): TimelineEvent => ({ id, t: at.slice(11, 16), at, icon, text })
+  const events = [
+    row('e2', '2026-08-29T14:20:00.000Z', 'Données du rapport : Chef d’intervention «Meier Hans»'),
+    row('e1', '2026-08-29T12:00:00.000Z', 'Rapportangaben: Einsatzleiter «Widmer Céline»'),
+  ]
+  afterEach(() => applyLocale('de-CH'))
+
+  // the signature covers who led and since when: no device of the demo may read it differently
+  it('the demo names every Einsatzleiter on every device; a station reads its own language', async () => {
+    const names = () => einsatzleiterSuccession(events).map((s) => s.name)
+    expect(names()).toEqual(['Widmer Céline'])
+    deployment.identity = { demoMode: true }
+    try {
+      expect(names()).toEqual(['Widmer Céline', 'Meier Hans'])
+      await applyLocale('fr')
+      expect(names()).toEqual(['Widmer Céline', 'Meier Hans'])
+      expect(inGerman(names)).toEqual(['Widmer Céline', 'Meier Hans'])
+    } finally { deployment.identity = undefined }
+    expect(names()).toEqual(['Meier Hans'])
+  })
+
+  it('files a row under its Bereich and drops the doubled prefix, whichever language wrote it', async () => {
+    await applyLocale('fr')
+    const { anwesenheit, journal } = getCopy()
+    const undone = row('e3', '2026-08-29T15:00:00.000Z', anwesenheit.undone.replace(/\{\w+\}/, 'Meier Hans'), 'undo')
+    expect(inGerman(() => journalArea(undone, []))).toBe('Anwesenheit')
+    expect(inGerman(() => withoutAreaPrefix(`${journal.entryTypes.auftrag} · Halle`))).toBe('Halle')
+    expect(withoutAreaPrefix('Auftrag · Halle')).toBe('Halle')
+  })
+
+  it('EINSATZLEITER_WORDS are the words the catalogues write', async () => {
+    const words: string[] = []
+    for (const locale of ['de-CH', 'en', 'fr', 'it']) {
+      await applyLocale(locale)
+      words.push(getCopy().report.metaFieldLabels.einsatzleiter)
+      expect(getCopy().preflight.metaValue).toBe('{label} «{value}»')
+    }
+    expect(words).toEqual(EINSATZLEITER_WORDS)
+  })
+
+  // last in this file: a loaded record language stays for the life of the page
+  it('a German device that loaded the French record reads the French rows too', async () => {
+    const move = row('e4', '2026-08-29T15:10:00.000Z', 'Symbole «Feu» déplacé', 'hex')
+    const note = row('e6', move.at!, 'Note «PC déplacé au dépôt»', 'hex')
+    expect(journalRows([move, note], []).map((r) => r.id)).toEqual(['e4', 'e6'])
+    await loadRecordCopy('fr')
+    expect(journalRows([move, note], []).map((r) => r.id)).toEqual(['e6'])
+    const undone = (e: TimelineEvent): TimelineEvent => ({ ...e, id: `${e.id}u`, icon: 'undo', kind: 'history', text: `${e.text} annulé` })
+    expect(journalRows([move, undone(move), undone(row('e5', move.at!, 'Mesure Keller : CO 180 ppm'))], [])).toEqual([])
+  })
+})
+
 // ⚠️ Mirrored by backend · app/report · _kroki_fit_max_z (+1: MapLibre camera zoom vs projection).
 describe('krokiFitMaxZoom', () => {
   it('lets only a COMPACT Lage zoom one level past the basemap\'s last sharp one', () => {
@@ -1252,6 +1434,32 @@ describe('krokiFitMaxZoom', () => {
 })
 
 // staging r3
+// owner pick UX journeys B3·47: the writing device prints where it changes, not on every row
+describe('journalRows · the device', () => {
+  it('keeps the device only where it changes', () => {
+    const at = (m: number) => `2026-11-25T14:${String(m).padStart(2, '0')}:00`
+    const row = (id: string, m: number, device?: string) =>
+      ({ id, t: '', at: at(m), icon: 'type', text: id, kind: 'journal' as const, ...(device ? { device } : {}) })
+    const rows = journalRows([row('d', 4, 'KP-Laptop'), row('c', 3), row('b', 2, 'Tablet 2'), row('a', 1, 'Tablet 2')], [])
+    expect(rows.map((r) => [r.id, r.device])).toEqual([['a', 'Tablet 2'], ['b', undefined], ['c', undefined], ['d', 'KP-Laptop']])
+  })
+})
+
+// owner pick UX journeys B2·6: a row moved to its real time prints there, and says when it was written
+describe('journalRows · a corrected time', () => {
+  it('sorts at the corrected time and carries the written one', () => {
+    const events = [
+      { id: 'b', t: '', at: '2026-11-25T00:41:00', icon: 'type', text: 'Eintreffen TLF', kind: 'journal' as const },
+      { id: 'a', t: '', at: '2026-11-25T00:40:00', icon: 'type', text: 'Wasserversorgung sichergestellt', kind: 'journal' as const,
+        atOriginal: '2026-11-25T00:44:00', timeCorrectedAt: '2026-11-25T01:04:00' },
+    ]
+    const rows = journalRows(events, [])
+    expect(rows.map((r) => r.id)).toEqual(['a', 'b'])
+    expect(rows[0]).toMatchObject({ timeCorrectedAt: '01:04', timeWritten: '00:44' })
+    expect(rows[1].timeCorrectedAt).toBeUndefined()
+  })
+})
+
 describe('journalRows · Nachtrag', () => {
   it('prints a row the server received after the close as a Nachtrag, in its own time order', () => {
     const closed = '2026-07-02T18:00:00Z'

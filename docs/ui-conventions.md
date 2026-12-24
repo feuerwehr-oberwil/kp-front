@@ -34,6 +34,18 @@ sheets, overlays, the button spec and the touch vocabulary. Phone-only layout is
   the admin UI uses `src/admin/admin.css`. Form controls take the page's family from ONE reset
   in 02-base (`button, input, select, textarea { font-family: inherit }`, 07.10.2026): never add
   a per-control `font-family: inherit`. The reset is the family only; sizes stay per rule.
+- **A `:has()` above the subject needs a class on the subject.** `.a:has(.x) .b > :not(.c)` makes
+  Chromium restyle the whole page on every DOM change anywhere: on a phone each key typed into
+  the Meldung composer cost ~890 elements and ~30 ms at CPU ÷4 (perf sweep 27.11.2026). Name the
+  subject by a class (`.a:has(.x) .b > .hides`). `src/styles/selectorCost.test.ts` fails on the
+  shape.
+- **A sibling combinator needs a subject it can key on** (29.11.2026). `.x > * + *`, `i + *`,
+  `.a:not(:last-child) + *` and any `~ *` inside `:not()` made Chromium restyle every element below
+  a parent that got a child: each phone tab switch restyled the whole page (~950 elements on the
+  Rapport). Write `.x > :where(:not(:first-child))` for `* + *`, or name the subject
+  (`i + :where(i)`); `:where()` keeps the specificity. The same test fails on the shape.
+- **The icon sprite stays `display: none`** (`lib/icons · IconSprite`): its ~400 elements are then
+  never styled. It holds only while no symbol carries a gradient, mask, clipPath, filter or pattern.
 - **New CSS picks from the scales** (07.10.2026, UI sweep C1–C5; `01-tokens.css` · «THE SCALES»,
   «THE TINTS»): type `--fs-1…7` (12.5 · 14 · 16 · 19 · 24 · 32 · 40, each with its `--lh-*`) and
   `--fs-micro` (11, read-only captions, never a tappable label – except the word UNDER a tile's
@@ -57,7 +69,15 @@ sheets, overlays, the button spec and the touch vocabulary. Phone-only layout is
   «Von der Station freigegeben» 14/500 body.
 - **Text sizes have floors** (style sweep T4): a hint sentence is the `.ip-hint` voice (12.5/500
   `--ink-dim`), a row's second line the `.list-row-sub` voice (the same, 1.3 leading) – never 11px,
-  never `--ink-faint` plus an opacity dim. `--fs-micro` stays for captions, tags and eyebrows.
+  never 400, never `--ink-faint` plus an opacity dim. `--fs-micro` stays for captions, tags and eyebrows.
+  A voice is worn, never retyped (UI consistency sweep, 29.11.2026): the class in markup, a module's
+  `composes: ip-hint from global`, or – for a global rule – its selector in the voice's list in
+  13-incident (type only; each rule keeps its own margin and layout). The same holds for THE field
+  label (`.field-label`, 13-incident). Compose only `from global`: a `composes: x from './Other.module.css'`
+  can break the build's admin precache split (`vite.config · adminOutsidePrecache` found no
+  admin-only file, 29.11.2026) – set the other module's class beside yours in the markup instead. The compact Checkliste rail
+  (`.list-card-rail`, owner pick 20.10.2026) and the Checkliste's milestone and completion
+  metadata are captions, not second lines.
   …and a ceiling (owner 16.11.2026, «just a bit too big»): a READ value – a read-out beside its
   key, a name in a list, a sheet's lede – is `--fs-2`. 16 (`--fs-3`) is a typed field's size (iOS
   zooms into a smaller one – a field set smaller for a mouse is 16 under `pointer: coarse`,
@@ -105,7 +125,8 @@ sheets, overlays, the button spec and the touch vocabulary. Phone-only layout is
   edge (`.de-act` places it; owner, button sweep SHEETS.6, 17.11.2026 – it was an unframed 12.5 row
   that read as a label) – never toggle chrome, because it has no state to be in. «Lösen» is the
   neutral framed `unlink` + word wherever a bond is cut (SHEETS.3): a detach can be taken back, so
-  it is never a red word and never an ✕. Rows are
+  it is never a red word and never an ✕ – the map's line-end chip «Verbindung lösen» (Lage and Plan,
+  `.line-detach-chip`) wears the same `unlink` glyph (UX pattern sweep, 29.11.2026). Rows are
   grouped in `.de-group`, and since 18.09.2026 a group boundary is SPACING: a hairline is drawn
   ONLY above a group that opens a NAMED section («Messung», «Verbindungen» — matched on the
   `.de-group-toggle`/`.de-conn-title` it starts with), because four or five rules stacked down a
@@ -122,13 +143,18 @@ sheets, overlays, the button spec and the touch vocabulary. Phone-only layout is
   or laptop they are their own small **view bar** in the bottom corner on the rail's side
   (`ToolRail` · `ViewBar`, `.view-bar`, staging review 06.11.2026 — the rail's old pinned footer
   cost the tools ~245px and a laptop scrolled «Messen» away), on the phone the folded bar's pinned
-  end. Its buttons wear their words exactly when the rails do («Beschriftung», `railLabels`;
+  end. A surface with NO rail – the Wiedergabe, a viewer-only plan – stands the SAME controls in the
+  same `ViewBar` in the same corner (owner, Üben feedback 27.11.2026: «every UI has the core elements
+  at the same place»; the Karte's set is `MapViewControls`, the Plan's `Whiteboard · viewControls`),
+  and the ReplayBar takes the band between the nav rail and that bar – above it on a tablet. A
+  tool's option dock stands level with the rail's TOP on every surface (`ToolDock · useRailLevel`,
+  same feedback). Its buttons wear their words exactly when the rails do («Beschriftung», `railLabels`;
   owner, 07.11.2026 – words there beside unlabelled rails read as a fault): glyph over word, or a
   46px glyph tile and a lower bar (`--view-bar-h` follows, and with it the reserve). Whatever shares that corner clears it through ONE reserve, `--view-bar-reserve`: the
   rail's foot, the detail panel, the Verlauf drawer, Ebenen and the Ansichten menu (which open
   upward from it), the presentation pill (Presentation · PILL_OBSTACLES) and the Plan's fit
   (`lib/whiteboard · VIEW_BAR_INSET`); the map's ⓘ stands left
-  of it. Below a 700px window the rail's labelled tiles are 50px, not 56; the map-utility cluster has air; and
+  of it. Below a 700px window the rail's labelled tiles are 50px, not 56; and
   the Einsatz menu draws ONE hairline, above the identity row (the small-caps label heads «App»
   on its own, but the signed-in row is not an action and the rule says «the list ends here»).
   The Trupps section heads draw no rule either (29.09.2026 — see the Atemschutz board).
@@ -156,8 +182,15 @@ Mittel erfassen) or where a typed value would otherwise write a record per keyst
 Auftrag sheet, the Schichtband edit and the Mittel pencil KEEP their Speichern / Abbrechen (owner,
 29.09.2026), and **any close – ✕, swipe, a tap beside it, Esc, the native back – with typed
 changes SAVES them** (owner, 17.11.2026, duck sweep call 7: the radio cut in while an Auftrag was
-half-typed, a swipe down and the Ziel was gone); only «Abbrechen» discards. «Abbrechen» means
-discard wherever it stands (the Mittel composer, the wizard, the Trupp form).
+half-typed, a swipe down and the Ziel was gone); only «Abbrechen» discards. The same holds for every
+EDIT sheet (UX pattern sweep 29.11.2026): Trupp «Bearbeiten», «Einsatzdaten bearbeiten» and a
+Verlauf correction save on any close, through their «Speichern»'s own door; one that cannot save
+yet (a required field empty, offline) closes into its kept draft (lib/draftKeep). A CREATE form
+(Trupp anmelden, Einsatz eröffnen, the Mittel composer) is «not now»: any close keeps its draft
+for the next open, nothing is created by a tap beside it. A field that writes when it is left
+(a blur) writes when it goes without one too – a swipe, a tap on the map (lib/useFieldDraft,
+held by lint `kp/blur-commit-draft`). «Abbrechen» means discard wherever it stands (the Mittel
+composer, the wizard, the Trupp form, the Rückmeldung, the signature).
 **ONE footer, in this order** (UX sweep F5, 20.10.2026): **[danger, far left] · Abbrechen ·
 primary**. The sheet's one destructive action leads the row and stands in the FOOTER, never in
 the body (13-incident · `.ui-sheet-foot > .danger:first-child` pushes the rest right); then the
@@ -165,14 +198,16 @@ framed «Abbrechen», then the primary. Trupp Auftrag, Trupp Mannschaft, the Kan
 Schichtband edit and the Mittel pencil wear it; a live sheet has no Abbrechen / primary, so its
 footer is the danger alone (TimeBlockSheet `danger` — the Anwesenheit's «Person entfernen»).
 A save / send / confirm primary is the WORD only (button sweep SHEETS.7, 17.11.2026: a ✓ there
-read as «already saved» – ✓ is «done», the DoneChip's and the Erledigt tile's); a glyph only names
+read as «already saved» – ✓ is «done», the DoneChip's); a glyph only names
 a verb that is not a commit (Drucken, Herunterladen, Orten).
 **A map card's foot is the same family** (button sweep SHEETS.2 + SHEETS.9, 17.11.2026): the
 symbol panel, the Linien-/Flächen-/Absperrkreis-Editor and the Form's sheet render `<Button>` in
 `.ctx-actions` (06-contextpanel only places them, sharing the row by their words), in ONE order on
-the Lage and the Plan: **[Zentrieren · its toggle · bin + «Entfernen»]** – the symbol's toggle is
-«Erledigt», a drawing's and a Form's «Sperren»; a toggle keeps its glyph in both states and only
-its fill says «set» (`--sel`). «Zentrieren» frames a drawing's whole extent on the Karte and
+the Lage and the Plan: **[Zentrieren · its toggle · bin + «Entfernen»]** – a drawing's and a
+Form's toggle is «Sperren»; a toggle keeps its glyph in both states and only its fill says «set»
+(`--sel`). A symbol's foot is **[Zentrieren · Entfernen]**: its «Gelöscht / erledigt» is a
+«Zustand [Brennt | Gelöscht]» row like «Beschriftung» (owner pick UX journeys M·6, 25.11.2026 –
+the tile «Erledigt» read like «close the panel»; replaces SHEETS.9 of 17.11.2026 for symbols). «Zentrieren» frames a drawing's whole extent on the Karte and
 centres the board on it on a Plan; a locked panel keeps it.
 
 **Every row of an editor sheet is a label column and a control edge** (owner pick 27B, sweep
@@ -205,12 +240,21 @@ while the head's subtitle says when («Schadenlage · erledigt 10:57»).
   `block`, `icon`; `IconButton` requires `label` (aria-label + title, which the hold-tooltip
   reads), variant `quiet | secondary`; `Chip` is a choice (`selected` → `--sel` + aria-pressed); `outlined` is the one action chip among answers – framed, no wash, «tapping opens something» (the Leitung's «Nr. …», owner pick M5b 1, 18.11.2026).
   All default to `type="button"`. A surface's `className` on them is for placement only; a new
-  look is a new variant there, not a local override. Do not write a new `.foo-btn` rule.
+  look is a new variant there, not a local override. Do not write a new `.foo-btn` rule (the
+  QR-Bogen's `.cv-btn` and the time wheel's `.wheelpop-btn` went onto `<Button>` / `<IconButton>`,
+  sweep 29.11.2026 #17). A framed glyph square that stands as its own action (Material's «+»
+  beside the ±stepper) is `<IconButton variant="secondary">`; the `Stepper`'s − + keep their own
+  states.
   `<Button>` and `.ip-btn` are ONE definition (08.10.2026): the component renders the global
   `.ip-btn` family (`primary` · `danger` · `quiet` (old name `ghost`) · `lg` · `block`; 13-incident ·
   «THE button»), 44px on every pointer and 52 for `lg`, so a hand-written `.ip-btn` and a
   `<Button>` cannot drift apart and 20-touch-floors needs no entry for either. The sheet ✕ stays
   `.ip-x` (36px, grey, 44 pad; owner spec below), not an `IconButton`.
+  The head tiles – `.head-tile` (13-incident), Atemschutz · `.headTile`, SurfaceControls ·
+  `.iconBtn` – are one recipe in three sheets (head-tile mock, owner pick A, 29.11.2026): a white
+  tile, ONE 1px `--glass-edge` border (never an inset ring), and THE button's hover – the
+  `--hover-strong` wash as `background-color`, the ink and the edge unchanged. A tile with a state
+  of its own (a filter ON, the bell's tint, an open menu) keeps it under the pointer.
 - **A row of worded controls has no wordless member, and it folds TOGETHER** (button sweep audit,
   owner pick 24a, 17.11.2026). A control in a head, a bar or a mode row whose neighbours carry a
   word carries one too (the top bar's ↶ «Rückgängig» ↷ «Wiederherstellen»
@@ -249,6 +293,15 @@ while the head's subtitle says when («Schadenlage · erledigt 10:57»).
   A STATE is a switch, not a button (the Leitung's «Pumpen auf Karte»): a second tap of «An»
   changes nothing by construction. Tools meant for repeated placement (the palette, «Mehrere
   platzieren») are not one-time actions.
+- **Nothing moves on its own** (layout-shift sweep, 22.12.2026): what arrives late – a font, a
+  read, a badge – or swaps in place finds its room already there.
+  - a **skeleton is as tall as its usual answer** (the Karte panel's register: five lines, «In der
+    Nähe»: `NEARBY_MAX` rows), and an empty state is said only after the read has answered;
+  - a **word that swaps** keeps the room of the longest: `data-holds="<longest word>"` (02-base);
+    a badge or row that comes and goes keeps its place empty, or stands where nothing follows it;
+  - an **Admin page of independent cards** shows them together, once the first read of each has
+    settled (`ReadTogether`, admin/ui · `lib/firstReads`) – not one by one, each pushing the next;
+  - a **figure that counts** is tabular (`tabular-nums`; after a `font:` shorthand, which resets it).
 
 ## Overlays
 
@@ -264,7 +317,10 @@ while the head's subtitle says when («Schadenlage · erledigt 10:57»).
 - **The way out of a layer is ONE rule** (duck sweep 17.11.2026, owner calls 2 + 3;
   `lib/overlays/layer`): **a tap beside a menu, popover or card only closes it** – the whole
   gesture is swallowed, it never places, selects, deselects or pans what lies under it, on every
-  width; **one Esc closes one layer** (taken in the capture phase and stopped, so the surface's
+  width. One exception (owner pick UX journeys M·2, 25.11.2026): a layer that opts in with
+  `throughBars` – today the Gebäude card – lets a tap on a «Bedienleiste» (the rails, the tool
+  bar, the head) close it AND do what the tile says; a tap on the map beside it still only closes
+  it. **One Esc closes one layer** (taken in the capture phase and stopped, so the surface's
   ladder never peels a second); **the native back closes the top layer**, one per press (Android's
   back, the iOS edge swipe – the 05.10. rule «no entry behind the operational screens» stands when
   nothing is open: then back does what it did before); and focus goes back to the opener. The
@@ -272,14 +328,23 @@ while the head's subtitle says when («Schadenlage · erledigt 10:57»).
   **hand-rolled** container through `useLayer`: the Einsatz-Menü (`IncidentSwitcher`), the Karte
   menu (`useKarteMenu`), Ansichten (`MapViewsMenu`), `ComboMenu` (`Combo`, `PersonField`), the
   Gebäude card (`BuildingFloat`), the Messungen list (`ReadingsChip`), Ebenen (`LayerPanel`); the ✥ ⟳
-  mode and a fanned pile join its Esc only. They stay hand-rolled because a focus trap would break
-  the map under them, not because their way out may differ. Bespoke beside them, each saying why in
-  its header: the time wheel (`WheelPicker`, its own swallowing scrim), `DockInfo`/`InfoTip` (a
-  tablet tap model), the admin `Select` (keyboard-driven, unportalled), the admin drawer. The
-  **work sheets** that stand beside a live map – the `.ctx` editors, the Karte object sheet and its
-  search / Gefahrgut sheets, the Passung dock – are not layers in this sense: a tap on the map is
-  the next thing being worked on (it selects or deselects), so it acts. A new hand-rolled popover
-  takes `useLayer`; copying the Gebäude card's old listeners is how the 16.11. outliers came about.
+  mode and a fanned pile join its Esc only; a running Wiedergabe («Zurück zu Live») and «Zeigen»
+  (off) take theirs after every layer and every control with an Esc of its own, before the
+  surface's ladder (`useEscapeMode`). They stay hand-rolled
+  because a focus trap would break the map under them, not because their way out may differ.
+  Bespoke beside them, each saying why in its header: the time wheel (`WheelPicker`, its own
+  swallowing scrim), `DockInfo`/`InfoTip` (a tablet tap model), the admin `Select` (keyboard-driven,
+  unportalled), the admin drawer. The **work sheets** that stand beside a live map – the `.ctx`
+  editors (`CtxShell`), the Karte object sheet and its search / Gefahrgut sheets, the Karte's plan
+  reader, the Passung dock – are not layers in this sense: a tap on the map is the next thing being
+  worked on (it selects or deselects), so it acts. **Back = Esc** (UX pattern sweep 29.11.2026) for
+  the `.ctx` editors, the Passung dock, the time wheel and `DockInfo`: each joins the back stack
+  (`useBackLayer`) with the very close its Esc or ✕ runs, so the back peels the time wheel alone,
+  not the sheet under it, and never leaves the app from an open object. ⚠️ Not yet the Karte
+  object, search and Gefahrgut sheets and its plan reader, nor the admin drawer, `InfoTip` and
+  `Select`: their surface replaces its address (`?objekt=`) or pushes a page while they are open,
+  and the back stack's one shared entry is left behind then (#905). A new hand-rolled popover takes
+  `useLayer`; copying the Gebäude card's old listeners is how the 16.11. outliers came about.
 - **One look per overlay kind** (hill climb r35, 06.11.2026 – converged on what most of them
   already did). A **modal** dims the room with ONE scrim, `.ui-backdrop`'s rgba(20,28,40,.32) + 2px
   blur (13-incident · «ONE modal scrim» paints `.modal-backdrop`, `.mp-backdrop` and `.help-scrim`
@@ -330,7 +395,10 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
   without asking first and without a toast (owner pick 28, 17.11.2026 – ↶ is the way back). A confirm
   that acts on ONE thing picked from a list of look-alikes names it right above its buttons
   (`ConfirmSpec.subject`; every close, reopen and Übung delete names its Einsatz by name and Zeit
-  Alarmierung – `lib/einsatzSubject`, duck sweep LISTS.11, 17.11.2026). (3) A **short
+  Alarmierung – `lib/einsatzSubject`, duck sweep LISTS.11, 17.11.2026). A confirm taller than the
+  screen scrolls its BODY only: the title stands above it, the subject and the answers below it, so
+  the focused answer never scrolls the question away and the button never stands without its
+  Einsatz (UI sweep 29.11.2026). (3) A **short
   pick-one menu that belongs to its tile or chip** — Ansichten at the compass, the Einsatz-Menü,
   the Meteo chip, every `Menu` — is a **popover anchored to that control**. Three exceptions,
   each a rule: a page you READ (Hilfe) is full-screen, and a search that opens with the keyboard
@@ -414,9 +482,18 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
 - **One menu row, one wash.** Every row `Menu`/`ContextMenu` renders wears `ui-menu-item`
   (+ `ui-menu-danger`), which carries the hover (`--blue` at 8 %, gated on `hover: hover`), the
   keyboard `[data-highlighted]` (a sliding finger's `[data-slide-on]` is the same wash), the `--press` wash and the `--r-ctl` row radius
-  (13-incident.css · «ONE menu row»). A caller's `itemClassName` skin owns padding, type and
-  icons — never what a press looks like. Hand-rolled option lists (`.combo-opt`, `.pickOpt`,
-  `.pp-row`, `.ip-ac-row`, `.lrow`) match those values.
+  (13-incident.css · «ONE menu row»). The `Menu` and `ContextMenu` popups wear `ui-menu`: the
+  shell and the row – 200–320px wide, `--tap` tall, 8px 12px, 14/500 ink, an 8px gap, a disabled
+  row dimmed – are the Menu's own (13-incident.css · «THE menu shell and row», at zero weight); the
+  admin's ⋯ menus too. A plain menu passes no
+  class; a caller's `popupClassName` sets only a width or height (the print menus' 240, the Verlauf
+  filter's 250), an `itemClassName` only what is its own (a grid, its glyphs) — never the shell,
+  the type or what a press looks like. Two hand-rolled lists wear the shell by name and keep only
+  their anchoring and width: the Einsatz-Menü (`.ip-menu`, its action rows `.ip-menu-act` are the
+  Menu row) and the admin's listbox (`.adm-select-list`). Hand-rolled option lists (`.combo-opt`, `.pickOpt`,
+  `.pp-row`, `.ip-ac-row`, `.lrow`, the Ansichten rows) match those values: 14/500 words, a 16px
+  glyph, the `--blue-8` hover. An ⓘ in a menu – a row's or a locked device's foot – is the
+  `InfoToggle`, never a row action.
 
 ## Buttons follow one spec
 
@@ -460,13 +537,28 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     the zoom buttons in their group) are the control's corner less their inset. No literal px
     radius above `--r-xs` (hairline ticks and handles aside); the old 10 · 14 · 16 · 20 · 22 scale put three corners on three neighbouring
     buttons and read as a mess.
+  - *An item card's edge is ONE ring (UI sweep 29.11.2026):* a card in a page's list (a Material
+    row, an Anwesenheit person, the «Anrückend» block, a Checkliste item, a Trupp card) is
+    `--surface` with `box-shadow: var(--item-ring)` – 1px of `--glass-edge` outside the box, never
+    a `border` (a ring takes no room, so a row moved from a border kept its size by 1px more
+    padding). `--glass-edge` because it stands off both the card and the page ground more than
+    `--border-soft` does, by day and at night. Only the Trupp card adds a lift (`--item-lift`, its
+    `--e3`: the one live card). A hover sets the token itself (`--item-ring: 0 0 0 1px
+    var(--ink-faint)`); a phone page switches it off ([`phone-layout.md`](phone-layout.md)).
   - *Messages – ONE surface, ONE lane (25.09.2026):* a toast, a mode's instruction (Gebäude
     wählen), a tool's tip and the hold-tip wear the same look (08-toasts.css · «ONE message
     surface»): the floating family's material (below — light by day, dark by night, never a dark
-    pill on a light UI), ink 14/700 like a Meldeleiste row's `.ml-title` (13/600 until 08.10.2026, 14/500 until the S3 rework of 21.10.2026), the one corner, no outline of its own. A tone is the colour of
-    the glyph the sentence leads with – never an edge, never a fill; red is a failure's only, so
-    an act still under way (the print job queued or printing) leads with a neutral glyph
-    (FEEDBACK.11, 17.11.2026). What goes away **by itself**
+    pill on a light UI), ink 14/700 like a Meldeleiste row's `.ml-title` – ONE recipe, `--msg-text`
+    (01-tokens), on the toast, the present-hint, the hold-tip, the GPS sentence, the Gebäude pick's
+    bar, a Karte tool card's hint, a tool's tip, the «in der Nähe» banner, the map pick's address
+    and the tag scan's lines (UI sweep 29.11.2026; a form's hint under its field is not a
+    message and keeps `.ip-hint`) – the one corner, no outline of its own. A tone is the colour of
+    the glyph the sentence leads with – never an edge, never a fill – from ONE tone map shared with
+    the Meldeleiste (08-toasts · `--msg-tone`): a toast's `warn` is the strip's amber (a refusal, a
+    partial result, a loss, a clock off – the act went through or was declined on purpose), its
+    `fail` red with a trace of red in the pill (an act that did not happen, a job that broke). Red is
+    a failure's only, so an act still under way (the print job queued or printing) leads with a
+    neutral glyph (FEEDBACK.11, 17.11.2026). What goes away **by itself**
     shows a ✕ and a line that runs out with its time (lib/ui · ToastRow); what stays while its
     mode is on shows neither. A tap on the pill itself does nothing (05.10.2026): the ✕ closes,
     the action button acts, a sideways swipe throws it away (a finger on a pill holds its clock;
@@ -479,7 +571,8 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     «Kein Sicherungstrupp bereit» (FEEDBACK.1, 17.11.2026). Where they stand (20.10.2026, owner:
     «all notifications appear at the same place: at the top
     cleanly below the main navbar»): where the Meldeleiste starts (92px; on a phone `--msg-top`, 4px under the bar), one 8px
-    channel under the strip while one stands (`--ml-reserve` from its measured `--ml-h`), at the
+    channel under the strip while one stands (`--ml-reserve` from its measured `--ml-h`, written on
+    each element that reads it, never on `<html>` – `src/lib/laneVars.ts`), at the
     bars' own width on a phone (8px in from each side). A mode's instruction and a tool's tip keep
     the phone's foot lane (`--msg-lane-bottom`, 15-mobile), one `--float-gap` above THE floating
     row (below) – while a tool is out, above the highest piece of the tool stack, measured
@@ -492,18 +585,26 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     its column, and «Rückgängig» + ✕ stay beside it. The column has a floor of 10em (05.10.2026):
     only an action too wide to leave the sentence that much wraps under it, right-aligned. On
     the launcher the lane is the card's own column. There is no standing «Offline» row
-    (removed 05.10.2026 — the head's «● Offline» chip says it), and «Jetzt synchronisieren» is
+    (removed 05.10.2026 — the amber bar with «Offline» under the name says it), and «Jetzt synchronisieren» is
     never offered while the device is offline. While a MODAL bottom sheet is open on a phone the lane stands ON the sheet, one `--float-gap`
     above its top edge (`lib/toastLane` · `useToastLane` → `.toaster[data-lane]`); only a sheet
     that leaves no room for a pill above it sends the lane to the top of the screen, never over
     the sheet's head. A PLACEMENT MODE (any armed map or plan tool, Messen, the Passung, the
     Karte's Punkt setzen / Gefahrgut) calls `usePlacementLane(active)` (lib/toastLane → `<html
     data-placing>`), which bounds the strip so the lane under it stays near the head; a new mode
-    calls the hook, it never adds a selector to a list. On the Karte the lane also clears the
-    running-Einsatz strip. The Karte's «Auf die Karte tippen …» is a `MapHint` in the foot lane
+    calls the hook, it never adds a selector to a list. While an armed tool's column stands beside
+    the tool rail (tablet, laptop – it stands level with the rail's top, in the lane's band), the
+    lane – Meldeleiste, toasts, the Plan's «in der Nähe» banner – ends 24px left of it and never
+    moves it (ToolDock · `--dock-w` on the lane's pieces, lib/laneVars, 08-toasts; owner, Üben feedback 27.11.2026: the strip lay on
+    «Freihand»); where the centred strip already clears it, nothing moves. The lane keeps a 220px
+    floor, and a strip or toast lane of 440px or less takes the phone's rows: where the floor binds
+    (an expanded rail on a window under ~650–800px) an unreadable alert would be worse, so only
+    there it still reaches onto the column's edge. On the Karte the lane
+    also clears the running-Einsatz strip. The Karte's «Auf die Karte tippen …» is a `MapHint` in the foot lane
     (components/karte/KarteApp), not a toast. No Meldeleiste row has a left edge (29.09.2026: the alarm's red
     bar first, then amber / blue / grey): a row's tone is its leading glyph's colour, so every
-    `Meldung` carries an `icon`. A row TITLE whose way in is the same
+    `Meldung` carries an `icon`, except the handed-over board's plain question
+    «Übernimmst du die Tafel?». A row TITLE whose way in is the same
     move as the row's filled button (the Atemschutz «Zum Trupp» — `Meldung.onOpen.label` = the
     primary action's label) stays tappable but draws NO underline (`.ml-open.plain`, derived in
     `Meldeleiste · MeldungTitle`); the underline is only the signal where the title is the ONLY
@@ -516,7 +617,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     **a toast is for what the operator must know NOW and cannot see where they are looking – or
     the one tap back when nothing else on screen can undo it.** Five things earn one:
     the confirm-with-undo of an act just done **that the top bar's ↶ cannot reach**
-    (`undoToast`: the Alarm take, an «Alarm aktualisiert», a record outside the
+    (`undoToast`: an «Alarm aktualisiert», a record outside the
     workspace undo – a Verlauf patch, a Wiedervorlage, a Trupp's Leitung unlinked, the plan's
     Massstab, the Rapport poster's rows, an Objektbesuch, a device reset, the alarm opt-out); a
     failure after the operator's own act, saying the state it leaves; a refusal the tapped control
@@ -590,13 +691,15 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     dialog opens EMPTY – only a length typed earlier in the session is offered – and, when
     «Massstab» was lit by Messen itself, first says why («Dieser Plan hat noch keinen Massstab …»);
     a calibration goes on to «Strecke», and «Massstab kalibriert» carries «Rückgängig», which
-    restores what the plan had (C9). On a phone the pieces stand on ONE baseline,
+    restores what the plan had (C9). A Tafel photo page: [`board-templates.md`](board-templates.md#foto-seiten-05122026) ›
+    «Foto-Seiten». On a phone the pieces stand on ONE baseline,
     `--float-bottom` (15-mobile): `--float-gap` (8px) above the highest bar (nav bar · Rapport tab
     strip · tool bar · a tool's option dock), 8px from the screen's edge and from
     each other. The FAB is a `--line-h` square in the bars' corner (round until 16.11.2026, owner:
-    «match the corner radius of the other things»; r12 until pick 20, 17.11.2026), «Eintrag» always under its glyph like a
-    worded tool-bar tile (the 22px glyph flush on the 11/700 word, centred) – not tied to «Beschriftung der Werkzeugleisten», which is the bars'
-    setting, not the floating row's – on that baseline; `--fab-safe` is its width + the gap. On a
+    «match the corner radius of the other things»; r12 until pick 20, 17.11.2026), «Eintrag» under its glyph like a
+    worded tool-bar tile (the 22px glyph flush on the 11/700 word, centred) – and, like every word of
+    the floating row and the top bar's actions, gone with «Beschriftung der Werkzeugleisten» off
+    (owner, Üben feedback 27.11.2026; the floating row ignored the setting until then) – on that baseline; `--fab-safe` is its width + the gap. On a
     phone EVERY piece of that row is such a tile (button round 17.11.2026, owner pick 12C): the
     chips (`.wb-tile`) and the Karte's squares too, the lamp or › at the tile's corner, a long word
     cut inside a tile capped at 136px – the street on the Objekt tile is spelt out, uncapped
@@ -620,6 +723,17 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     OUT OF THE TOP BAR wears the bar's own glass (`--glass` + blur + `--glass-line` + `--shadow`):
     the Atemschutz head detail and the Meteo details (30.09.2026:
     `.tb-weather-pop` wore `--surface`, a lighter slate than the bar at night).
+    **The blur is `--float-blur`, never its value** (`styles/paintCost.test.ts`) – the bars, and
+    the sheets, dialogs and cards on `--glass` too. A literal `blur()` stands only where the
+    background is see-through, so the blur shows: the scrims and the capture view's 88 % heads,
+    each on the test's allow-list with its reason. The token is `none`
+    in both themes: the glass is solid – `--surface` by day (owner pick, 27.11.2026: at 90 %
+    without the blur map labels read through the top bar) and `#141a24` at night (owner, 30.11.2026:
+    at 97 % the streets ghosted through the Karte's search field). The token stays for a re-themed
+    deployment with a see-through glass. ⚠️ Without the blur a bar is no longer the containing
+    block of its positioned children: a bar that hangs an ABSOLUTE child must be positioned
+    itself; a FIXED child counts from the viewport, so it must not depend on the bar
+    (`.wb-join` drops its blur while its fixed Gebäude card stands).
     **Nothing is dark by day**: the last exception, the Trupp marker's action bar (`.wb-pill-acts`,
     `--ink-fill`), docks at the foot in the ✥ ⟳ bar's glass on every screen since 18.11.2026
     (phone-layout.md); a new surface that is dark by day is a bug. **Tool docks wear the floating material too** (`.wb-dock`, 20.10.2026, owner: «why do we
@@ -679,29 +793,38 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     broken, act now; grey = normal status and in-progress. **Blue means «chosen» and nothing else**
     (style sweep T2, owner pick A, 15.11.2026): a filled `--sel` or a `--sel-wash` marks the
     SELECTED thing (and the «open/armed» wash). A text link is ink (an `<a>` keeps its underline),
-    a text action is the neutral `<Button>` or a `.row-go` row («Alle zeigen», «Zum Original»), a
+    a text action is the neutral `<Button>` or a `.row-go` row («Alle zeigen»), a
     count is `--ink-dim`, a decorative glyph or bullet `--ink-dim`/`--ink-faint`. A drawing's own
     colour (the Messen/Massstab path, the edit handles) is not chrome and keeps its blue.
-  - *Text on colour (23.10.2026, sweep G.2/G.4–G.6):* red as TEXT or a glyph is `--red-strong`;
-    `--red` only fills and strokes. A word on an `--amber` fill is `--on-amber` (dark in both
+  - *Text on colour (23.10.2026, sweep G.2/G.4–G.6):* a hue as TEXT or a small glyph is its
+    `-strong` tier – `--red-strong`, `--green-strong`, `--amber-strong` (green and the last
+    plain-hue words and clocks since the UI sweep of 29.11.2026: plain `--green` is 4.4:1 on
+    `--surface` by day and 3.7:1 on the «anwesend» tint); the plain hues fill and stroke, and
+    colour only the few listed marks below. A word on an `--amber` fill is `--on-amber` (dark in both
     themes – white on amber is 2.5:1 by day), on the other hues `--on-fill`. A green or red fill
     that carries a word or glyph is `--green-fill` / `--red-fill` (24.10.2026, sweep Q1: a touch
     darker than `--green` / `--red` by day, the hue itself at night); the plain hues stay for
     dots, lamps, edges and tints. The three ink tiers and these fill pairs clear 4.5:1 in both
     themes; `src/styles/tokenContrast.test.ts` measures them from `01-tokens.css` and also fails
-    on a control filled with `--ink` (that is `--btn-primary`'s job – `--ink` glares at night) or
-    a labelled rule filled with the plain `--green` / `--red`.
+    on a control filled with `--ink` (that is `--btn-primary`'s job – `--ink` glares at night), on
+    a labelled rule filled with the plain `--green` / `--red`, and on a rule whose `color:` is a
+    plain `--red` / `--green` / `--amber` / `--blue` – unless its role is listed there as one that
+    passes (a glyph of 20px and more at 3:1, a status dot, the map pin, a drawing's handle), each
+    with its reason. Plain `--blue` passes as a word on `--surface` and the day `--glass` (4.6:1),
+    not on `--canvas-bg` (4.1:1), its own tints or the `--blue-8` row wash (4.0–4.2:1): there it is
+    `--blue-strong` (UI sweep follow-ups, 29.11.2026).
   - *Disabled:* `opacity: var(--disabled)` + `cursor: default`. Never inline the number.
     **A save that cannot save YET is never natively `disabled`** (UX sweep F2, 20.10.2026; the
-    Trupp form since 02.09.): it is `aria-disabled` (the same dimmed look, `.ip-btn` /
-    `.wheelpop-btn` `[aria-disabled='true']`) and its tap calls `lib/pointAtField` on the field it
+    Trupp form since 02.09.): it is `aria-disabled` (the same dimmed look, `.ip-btn[aria-disabled='true']`
+    – the time wheel's «OK» is a `<Button>` too) and its tap calls `lib/pointAtField` on the field it
     waits for — ring, scroll only if out of view, focus — instead of swallowing the tap. A press
     already in flight (`busy`) stays natively disabled.
   - *Selected – three roles, one look each (28.09.2026, owner: «all buttons have different
     selected states» — the Trupp form alone wore four: ink outline, blue ring, ink fill, blue
     segment).* (1) A **choice** — a segment, a chip, an option tile, a toggle chip, single or
     multi — is `--sel` filled with `--on-sel` text and `--sel-shadow` (01-tokens), whether it
-    sits in a Segmented track, stands as chips (the Segmented's ≥5 mode too) or is a module's
+    sits in a Segmented track, stands as chips (the Segmented's ≥5 mode too, in THE `Chip` skin –
+    the `--ink-8` wash, no edge, the one corner: sweep 29.11.2026 #12) or is a module's
     own class – best a real `Segmented` (13.11.2026, owner M5: the Linien-Editor's «Linie» stood
     as a grey wash right under the blue «Abschluss»; it and the Form's «Strichstärke» are
     `Segmented` now). (2) A **row** in a list or menu (a combo option, a picker row, an option card
@@ -738,9 +861,10 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     word, always (owner, button sweep SHEETS.1, 17.11.2026 – the symbol panel's bin SQUARE went;
     a confirm's answer that removes carries the bin too, `ConfirmSpec.bin`, while a danger answer
     that removes nothing – «Abmelden», «Trotzdem abschliessen» – stays a word). A bin at the end of a ROW — a time
-    block, a Rapport line, a saved Ansicht, an admin record — is the quiet grey glyph instead
+    block, a Rapport line or Beilage, a saved Ansicht, an admin record — is the quiet grey glyph
+    instead (an `<IconButton>` in `--ink-faint`, its neutral hover)
     (21.10.2026, owner, UX sweep F4/A3): the row is the context, and the admin ones ask first, their
-    armed «Ja» wearing the delete look. Red never fills it (`.btn.warn`,
+    armed answer («Löschen», never a bare «Ja») wearing the delete look. Red never fills it (`.btn.warn`,
     `.ip-btn-danger`/`.ip-btn.danger`, `.adm-danger-btn`,
     the audio player's marker row `.ap-row-del` all wear it; `.btn.warn-solid` is gone). ✕ only
     ever closes or clears — a ✕ that deletes is a bug. **Red is for what nothing brings back**
@@ -776,7 +900,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     A dock item has a word by type (`ToolDock` · `DockItem`); there is no wordless item. A word that
     does not fit a tile (the tablet column's ≈74px, the phone's «+» tile) gets a short tile word of
     its own – a `…Short` copy key, the item's / tool's `short` – and the long form stays its title and
-    accessible name: «Mehrere» for «Mehrere platzieren», «Leeren» for «Zurücksetzen», «Sperrkreis» on
+    accessible name: «Mehrere» for «Mehrere platzieren», «Sperrkreis» on
     the «+» tile (round 15.11.2026 r2). Never an abbreviation with a dot. The «Linie offen» pill at the
     draft's last point steps to the point's left rather than lie under the dock (`OpenPill`). The dock's ✕
     / Esc leave the draft through `settleDraft` (a committable draft is asked about – «Speichern ·
@@ -790,16 +914,14 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     cards, a message keeps `.ml-x`. The ✕ ENDS every dock – the phone's bar and, since T2 (owner
     pick 15, 17.11.2026), the tablet's column too, sticky at its foot (it stood at the column's head
     until then): the armed tool's name leads, the way out closes. A symbol's dock is [Unfall ·
-    Mehrere · Abbrechen] – the same controls a Form's dock carries. Every armed state has a visible ✕ – the Karte's «Punkt setzen» too. Text editors' in-place ✓ (a Notiz, a box label) commit
+    Mehrere · Abbrechen] – the same controls a Form's dock carries. Every armed state has a visible ✕ and its name tile – the Karte's «Punkt setzen» too. Text editors' in-place ✓ (a Notiz, a box label) commit
     typed text and keep their ✓.
   - *Cancel (28.09.2026, owner pick A):* «Abbrechen» in a footer is a FRAMED `.ip-btn` 14/700 at
     its word's width, never a ghost word; the primary takes the rest of the row, same height (on a
     phone `[role=dialog] .ui-sheet-foot > .ip-btn.primary` flexes).
   - *A label never leaves its button* (30.09.2026, owner: «fix this» – a door's label ran out of
     its tile over «Zentrieren»). A tile in a row whose share is fixed (`flex: 1 1 0`) cuts its
-    label with an ellipsis (ContextPanel · `LinkBtn`, `.btn-t` / `.btn-t-cut`), with the whole
-    label as the button's name. A door to the object's original («Zum Original») stands on a row
-    of its own above the symbol panel's foot. A rotation reads in whole degrees; ± from a hand-turned angle snaps to the next
+    label with an ellipsis, with the whole label as the button's name. A rotation reads in whole degrees; ± from a hand-turned angle snaps to the next
     15° mark (`Stepper · snap`).
   - *Text actions (28.09.2026, owner pick A):* no bare blue word as an action. A verb that ends a
     row makes the WHOLE row the button — `.row-go` (13-incident): ink text, the verb in
@@ -817,12 +939,40 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     **sheet or dialog title** is `--sheet-title` (800/16, `--fs-3`). The page head's `--head-title` (19; 16 on a phone) is
     for surfaces, so a sheet never out-shouts the page it opens over; a card head (Ebenen)
     is that sheet title without a leading glyph. A **field label** is
-    `--field-label` (700/12.5, `--fs-1`) in `--ink-dim`, sentence case. (3) An **eyebrow**, the small
-    uppercase label over a section or a menu group, is `font: var(--eyebrow); letter-spacing:
-    var(--eyebrow-track); text-transform: uppercase` in `--ink-faint` (section heads such as
-    `.lgroup`, `.sym-ghead`). When the colour carries a
-    meaning (the amber Sicherungstrupp head, the red alarm kicker, a head that inherits its tone),
-    it keeps that colour and only takes the type. Badges, state words in a row, brand wordmarks
+    `--field-label` (700/12.5, `--fs-1`) in `--ink-dim`, sentence case – THE `.field-label` class
+    (13-incident; an `.ip-field`'s label span gets it by place), worn in markup or composed `from global`. A **typed field** in a sheet
+    or a page is THE typed field (`.ip-field input` / `.ip-input` / `.ip-textarea`, 13-incident; the
+    QR-Bogen's `.cv-input`, every `ClearableInput`, the presenter's name, the rename fields of an
+    audio row and of an Ansicht, and the feedback message wear it): white `--surface`, 1px `--glass-edge`,
+    16/500, `--tap` tall (UI consistency sweep, 29.11.2026 – the wizard's address stood 47px over a 44px
+    field, the Rapport's fields were 400, the QR-Bogen's and the time field's edge was the white
+    `--glass-line`). A variant changes only its layout (the address field's action pair, a textarea's
+    inset), never the box or the type. In a map panel the field is the panel's recessed grey
+    (`--fill-soft`, one `--border` edge – `.kv-val`, `.de-input`, the note fields). **Every one-line
+    typed field is `ClearableInput`** and shows THE field ✕ while it holds text (UX pattern sweep,
+    29.11.2026, owner: «users can always expect the same»): the Trupp's Ziel, the Rapport's and the
+    QR-Bogen's lines (`capture/DraftField`), a Linie's «Text» and «Marker», an Abschnitt's «Auftrag»,
+    a symbol's text rows, the device name. It is safe everywhere – a live field's edit is one ↶ step,
+    a Speichern sheet has «Abbrechen». A field that commits when it is LEFT passes `onCommit`: a ✕
+    beside the unfocused field commits the empty value at once, inside the focused one it only
+    empties and the blur commits. In a map panel it keeps the panel's grey (`className`). A
+    textarea has no ✕ (prose, not a value to retype); a number has the Stepper's reset. A **pick field**
+    (tap to pick from a list) is THE pick field, `.combo-pick` (06-contextpanel): `Combo`,
+    `PersonField` and the Linien-Editor's Menu triggers – the typed field's box and type (in a map
+    panel the panel's grey and its 14px value type, the text running on to the ▾ glyph while no ✕
+    stands there), the value from the 12px inset and ONE `--tap` end slot: the ▾, or, once a
+    clearable field holds a value, its ✕ in the same place. A field's **clear ✕** is ONE look, `.ci-clear`
+    (13-incident): a `--tap` square over the field's right end, no plate, a 16px glyph in `--ink-dim` –
+    a ClearableInput's and a pick field's alike. The search pill's ✕ and the Stepper's reset keep
+    their own rules (their own roles, the same glyph). (3) An **eyebrow**, the small
+    uppercase label over a section or a menu group, is THE `.eyebrow` class (02-base: `--eyebrow`
+    type, `--eyebrow-track`, uppercase, `--ink-faint`) – in markup, as a module's
+    `composes: eyebrow from global`, or as a global rule's selector in its list (section heads such
+    as `.lgroup`, `.sym-ghead`). Never the four declarations typed out again: they had drifted to
+    11/800 (the Rapport's «Legende») and a 1.2 leading (the alarm heads). When the colour carries a
+    meaning (the amber Sicherungstrupp head, a head that inherits its tone), it keeps that colour
+    and only takes the type; the red alarm kicker is `.eyebrow-alarm`. A row-state caption (the
+    Trupp clock's «SEIT KONTAKT», `.trowSub`) is not an eyebrow. Badges, state words in a row, brand wordmarks
     and the Kroki paper facsimile are not eyebrows. (4) A **warning inside a form** is THE global
     `.form-warn` (13-incident, 29.09.2026; lifted from the Trupp form): a rounded `--r-sm` box, ink
     text 13/700, the leading glyph in the tone over a 10% tint of it — `--warn-tone` red by
@@ -835,12 +985,13 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     opacity drop. A QR is framed once: its white tile is the frame, no box around it.
   - *Small roles – one look each (28.09.2026, owner: «remove contradicting UI»).*
     (1) **Add** is a framed «+ word» button: 1px `--glass-edge`, `--surface`, ink 14/700, `--tap`
-    tall, the one corner — the `.cv-btn-add` look (13-incident). Dashed means «missing», never
+    tall, the one corner — THE button with a «+» (`<Button icon>`, `.ip-btn`). Dashed means «missing», never
     «add»; the ONE dashed add is «Foto hinzufügen» (`.cv-beilagen-add`, `.report-att-add`,
     decision D6 — it is the placeholder for a file). Icon-only where a column has no room (the
-    Schichten ＋), still a framed --tap square. The Tafel's «+ Seite» is this framed Add too (button
-    sweep HEADS.10, 17.11.2026 – it was a frameless quiet button, read as one more tab), its word
-    UNDER the ＋ on a phone. On the Plan's storey stack (`.wb-floor-add`) it
+    Schichten ＋), still a framed --tap square. The Tafel's «+ Seite» is the one exception: it is
+    the last segment INSIDE the page bar's frame (Skizze | Foto | ＋), same 44 px height (owner
+    phone feedback 06.12.2026, superseding button sweep HEADS.10 of 17.11.2026), its word under
+    the ＋ unless toolbar labels are off. On the Plan's storey stack (`.wb-floor-add`) it
     stands flat at the storey plates' level – their `--surface` and 1px `--border`, no shadow
     (hill climb r20, 05.11.2026: the glass tile outweighed the plates). Never a grey disc, a pill or
     a sub-44 tile.
@@ -868,7 +1019,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     prefix («almost invisible»), with stripes strong enough to read at a glance, not as flat grey. Amber
     on the Einsatz card is the COUNT of open points alone; «Abgeschlossen» is the grey tag «Archiv»
     wears, «Nicht synchronisiert» a cloud and the word, «Offline» the cloud struck through
-    (`#cloud-off`, round 2b: a plain cloud reads «online»), «Abschliessen» a normal tile. The
+    (`#cloud-off`, round 2b: a plain cloud reads «online») on an amber bar (22.12.2026), «Abschliessen» a normal tile. The
     Einsatz head shows a state mark only for a problem (round 2b, owner's pick «Only show
     problems»): no ✓ while all is saved – that lives in the card's pill – and «Nicht
     synchronisiert» only after 10 s (a normal save is pending for ~3 s). Status words in a picker row
@@ -887,6 +1038,11 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     own CLOSE ✕ stands beside the field and ends the search (the TruppFinder), the field drops
     its inner ✕ — `noClear`, a prop, never CSS hiding; Escape still
     closes. The Palette keeps both: its ✕ closes the whole «+» chooser, clearing only the query.
+    **Escape is two steps in every search** (UX pattern sweep, 29.11.2026 – the Verlauf's own copy
+    went into the field): with text it empties the field and goes no further; on an empty field it
+    leaves the field and travels on, so the sheet or layer around it closes. A `noClear` search
+    closes on the first Escape and keeps its query; a caller that takes the key itself
+    (`preventDefault`) keeps it.
     Never a bare native `type=search`, never a framed white box, never a ruled band.
     What it FINDS is one rule too (duck sweep LISTS.3, 17.11.2026): every list search matches
     through `lib/search` (`searchQuery` + `matchesQuery` / `matchesAnyQuery`) – umlauts fold both
@@ -901,17 +1057,22 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     top bar's Verlauf. **Every Menu trigger wears it while its menu is up**, keyed
     on the `data-popup-open` Base UI sets (button sweep HEADS.5, 17.11.2026): the list-head tiles
     (SurfaceControls · `.iconBtn`), the page-head tiles (`.head-tile`, Atemschutz · `.headTile`), any
-    `<Button>` trigger (`.ip-btn`), the admin's ⋯ – it outranks a filter's ON fill until the menu
+    `<Button>` trigger (`.ip-btn`), the admin's ⋯, and THE pick field (`.combo-pick`: a Combo, a
+    PersonField, the Linien-Editor's Inhalt/Schlauch/Trupp – there on `aria-expanded` too; until
+    29.11.2026 the Linien-Editor's only darkened its edge) – it outranks a filter's ON fill until the menu
     closes. A head menu trigger carries **no ▾** (owner pick, HEADS.11): the open look is how it
     says it opened a menu; glyph + word say what it is. The ink pill (`--here-fill`) is «where you are» only. The tool docks' ⓘ (DockInfo) rests bare like the dock's other tiles (the colour table).
-    (7) **No hits**: one line, `.no-hits` (13/500 `--ink-faint`, centred, 20px pad, never italic),
+    (7) **No hits**: one line, `.no-hits` (14/500 `--ink-faint`, centred, 24px pad, never italic),
     worded `copy.noHits` «Keine Treffer für «{q}».» while there IS a query – the Verlauf too, never
     a big `EmptyState` for a search. While only a FILTER narrows the list (no query), the line is
     `copy.filterNoHits` «Keine Einträge in dieser Auswahl.» – never «Keine Treffer für «».» (duck
     sweep LISTS.4, 17.11.2026); its way out is the «Gefiltert: …» strip right above it (9), the
     Verlauf adds «"Alle zeigen" hebt den Filter auf.». A noun of its own only where it helps
     («Kein Trupp gefunden»); one catalogue, one noun («Kein Objekt gefunden.» on the Karte and in
-    the PlanPicker). An EMPTY list (nothing there yet, no query, no filter) is `EmptyState`.
+    the PlanPicker). An EMPTY list (nothing there yet, no query, no filter) is `EmptyState`. Where a
+    whole `EmptyState` would out-shout its place – a section of a board, a menu, a table with its empty
+    row – the empty list is ONE line in the same voice, 14/500 `--ink-faint`, placed by its context
+    (Atemschutz · `.sectEmpty`, `.ip-menu-empty`, TafelPendenzen · `.empty`); never `--ink-dim`.
     (8) **Fold**: every disclosure — a `<details>`, an accordion head, a notice that folds —
     carries the global `<Icon id="chevron-down" className="chev" />`, turned by `aria-expanded` /
     `details[open]` (02-base). Never an up/down icon swap, never a text ▸, never the UA marker
@@ -922,7 +1083,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     on a phone like a nav tile (duck sweep ELEM.13, 17.11.2026 – the Anwesenheit was worded on the
     phone only, the Mittel on the tablet only). **Every list filter is that tile** (button sweep
     HEADS.2/.8, 17.11.2026): framed, `--ink` (dim is `:disabled` only), a 16px glyph – Anwesenheit,
-    Mittel, «Alle Einsätze», the QR-Bogen's «Erfasste N» and the Verlauf's «Art». **A list's search
+    Mittel, «Alle Einsätze», the QR-Bogen's «Erfasste» and the Verlauf's «Art». **A list's search
     and filters sit in its LIST ROW under the head, never in the head** (owner pick 25 B,
     17.11.2026): the field always in view and taking the slack, the filter tiles after it – the
     Anwesenheit's, the Mittel's and the Verlauf's row (a lens and an ⓘ «Legende» in the Verlauf's
@@ -972,8 +1133,9 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     Entwicklung toggles are drawn `#spread-*` arrows with their `#grenze-*` bar on the tip side,
     one capsule per direction (sweep G.10).
     (11) **Anwesend = the green tint, nothing else** (29.09.2026, owner pick B): no status dot, no
-    green border – on the QR-Bogen too (15.11.2026), whose state chip carries the Ort button's
-    glyph in its inks. Not colour alone: present rows are the ones with the Ort + Uhr buttons, gone
+    green border. On the QR-Bogen the Ort glyph has a visible word beside it. A recorded
+    name expands its controls. Only an explicit action changes the status or location.
+    In the tablet's Anwesenheit, present rows have Ort + Uhr buttons, gone
     rows are `--done-opacity`, and the state word is in the row button's accessible name
     (`.sr-only`). The filter menu shows each state as a small row swatch (plain · tint · dimmed),
     the look the row has.
@@ -1051,8 +1213,13 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     icon, a «has a note» marker or a decoration is ink / `--ink-dim` / `--ink-faint`, an action
     the neutral `Button` – the field focus edge and the menu row's hover wash keep their documented
     blue. `--mono` is for figures only (a clock, a duration, a pressure, a count): a word or a
-    sentence beside them – «Jetzt», «Deckung», «Sa 16.11.», «bis 14:00», a free-text value – is the
-    body face, with `font-variant-numeric: tabular-nums` where its figures should line up.
+    sentence beside them – «Jetzt», «Deckung», «Sa 16.11.», «bis 14:00», a free-text value (the map
+    panel's `.kv-val` / `.kv-val-ro`), the login's subtitle, the role in the Checkliste's «09:52 ·
+    Führungsunterstützung» – is the body face, with `font-variant-numeric: tabular-nums` where its
+    figures should line up. Where one class carries both, the figure says so: the panel's
+    `.kv-figure` (a value that is a number with at most a short unit – «12», «80 m³», «42 km/h», «10:00:15»
+    – read from the value by `lib/symbols · isFigureValue`, and the vehicle clocks), the
+    Checkliste's clock span.
   - *One green per surface that means «saved / alive»* (29.09.2026): the Einsatz menu card's green
     is its «✓ Gespeichert» pill – no green stripe, no green fill, the other Einsätze' ages
     `--ink-dim`.
@@ -1075,7 +1242,10 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     (`useHoldToDrag`); **GUARD 250 → 825 ms** when it takes something away (`lib/nodeHold`: a
     node, «Entsperren», the Notfall tile – nothing shows before 250, it acts at 825). A
     disclosure (`aria-expanded`: the ⓘ, a menu or card toggle) is never hold-explained – its tap
-    already shows what it means, and the same words twice read as a glitch (28.10.2026).
+    already shows what it means, and the same words twice read as a glitch (28.10.2026). The one
+    exception is a panel door that «Beschriftung … Aus» left a bare glyph (Verlauf, Gebäude-Info,
+    Messungen): its host marks it `data-holdname` while it shows no word, a hold names it and the
+    release opens nothing (owner, Üben feedback 27.11.2026).
   - *The compass hold* (GESTURES.7, owner 17.11.2026): **Einsatz → Einpassen, Frieden →
     Standort.** In an Einsatz a hold on the Lage's compass and on the Plan's north dial
     (`PlanCompass · onFit`, the whole plan) fits the view; on the peacetime Karte it finds

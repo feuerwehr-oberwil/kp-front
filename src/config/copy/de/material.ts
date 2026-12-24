@@ -3,6 +3,21 @@
 // top of that file before adding or renaming a key here.
 
 export const materialCopy = {
+  // «Geräte» – where a tool lies, on a photo of the vehicle (components/inventory)
+  inventory: {
+    title: 'Geräte',
+    launcher: 'Geräte',
+    search: 'Gerät suchen …',
+    onVehicles: 'Auf den Fahrzeugen',
+    inBox: 'in: {box}',
+    samePlace: 'Im gleichen Fach:',
+    more: 'und {n} weitere',
+    moreHits: '{n} weitere Treffer – genauer suchen',
+    record: 'Als Material erfassen',
+    noPhoto: 'Von diesem Fach fehlt noch ein Foto',
+    noPlace: 'Ohne Fach',
+    photoAlt: '{vehicle}, {side}',
+  },
   // Mittel surface (MittelView) — manual material capture for Rapport / resupply
   mittel: {
     title: 'Material',
@@ -23,9 +38,8 @@ export const materialCopy = {
     categoryOther: 'Übrige',
     // trailing group for free-typed (incident-local) lines in the unified list
     customGroup: 'Weitere',
-    // remaining-stock readout: dots up to 7 Stück, «noch N» beyond; aria/tooltip spells it out
+    // what a pick in «Gesetzt, aber nicht erfasst» leaves at its source
     noch: 'noch {n}',
-    stockAria: '{label}: noch {remaining} von {total}',
     // Kompakte Ruhezeile: eine unberührte Position (0 verwendet) zeigt nur Bezeichnung,
     // Restbestand und dieses «+» statt des ganzen ±Stellers – ein voller Katalog ist sonst auf
     // dem Telefon zwei Zeilen pro Position, von denen die zweite nur eine Null zeigt. Der erste
@@ -66,7 +80,6 @@ export const materialCopy = {
     qtyLabel: 'Menge',
     save: 'Speichern',
     cancel: 'Abbrechen',
-    removeRow: 'Auf 0 setzen',
     // deleting happens immediately – the ↶ brings it back; the Verlauf is kept
     // Verlauf rows
     logSet: '{label}: {menge} {unit}',
@@ -115,6 +128,10 @@ export const materialCopy = {
     // Retablierung per equipment row (consumable Mittel end up in the resupply list)
     viewBySourceWord: 'Verwendet',
     customMaterialWord: 'Anderes',
+    // remaining stock in WORDS, red only past what is there (owner pick UX journeys B2·31, 25.11.2026 –
+    // the dots meant «used», the red ring «none left», and both walkers read it as a fault)
+    stockLeft: '{n} von {total} übrig',
+    stockOver: '{n} mehr als vorhanden',
   },
   // Checkliste surface (ChecklistsView · ChecklistRunner · ChecklistReference)
   checklists: {

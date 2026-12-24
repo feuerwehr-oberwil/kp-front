@@ -26,6 +26,7 @@ byte-identical to the `LINK_ALLOWED` entries. The SPA fallback is `include_in_sc
 and is handled explicitly wherever that matters.
 """
 
+import asyncio
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -37,8 +38,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app import storage
 from app.auth.cookies import ACCESS_COOKIE
-from app.auth.incident_link import ATEMSCHUTZ_LINK_ALLOWED, LINK_ALLOWED, LINK_COOKIE, LINK_TOKEN_TYPE
-from app.models import DeploymentConfig, Incident, Media
+from app.auth.incident_link import ATEMSCHUTZ_LINK_ALLOWED, HANDOVER_ALLOWED, LINK_ALLOWED, LINK_COOKIE, LINK_TOKEN_TYPE
+from app.models import DeploymentConfig, Incident, IncidentEvent, Media
 from app.schemas import ConfigIntegrations
 
 MINT_KEY = "link-mint-key-0123456789-at-least-32-bytes"  # gitleaks:allow
@@ -478,6 +479,7 @@ async def test_allowlist_entries_all_name_a_real_route():
     assert stale == set(), f"LINK_ALLOWED entries matching no mounted route: {sorted(stale)}"
     stale_atemschutz = ATEMSCHUTZ_LINK_ALLOWED - mounted
     assert stale_atemschutz == set(), f"ATEMSCHUTZ_LINK_ALLOWED entries matching no route: {sorted(stale_atemschutz)}"
+    assert not HANDOVER_ALLOWED - mounted
 
 
 #: Values for every path param in the mounted routes. `incident_id` is deliberately the link's
@@ -511,6 +513,8 @@ _PARAM_VALUES = {
     # A programme is one path segment; a published list's ref above contains a slash.
     "programme_ref": "fwo-admin:fu",
     "year": "2027",
+    # a vehicle's tool list with its photos (app/api/reference) — an admin's to delete
+    "vehicle": "rw",
 }
 
 
@@ -853,32 +857,65 @@ async def test_deleting_the_key_ends_sessions_that_are_already_open(client, db_s
     _forget_link(client)
 
 
-async def test_a_link_during_a_running_einsatz_joins_it_instead_of_forking(client, link_key, pooled_alarm, db_session):
-    """The interaction between auto-open and the split-dispatch guard.
-
-    A Nachalarm to a second group is parked in the pool on purpose: an Einsatz is already
-    running and a second incident for it would split the Lage, the Zeiten and the GPS
-    milestones in two. The guard covers the poller — but the link bypasses it, and the link
-    is the likeliest way to trip it, because the re-dispatched group taps it within seconds
-    while the EL is still working the first alarm.
-
-    Joining the running Einsatz is not a lesser answer than opening one: a Nachalarm wants
-    that Einsatz's Lage, not a fresh empty one. The pool row is deliberately left alone so
-    the EL can still attach it properly afterwards.
-    """
-    running = Incident(title="Zimmerbrand", source="divera", source_ref="999000", status="offen")
-    db_session.add(running)
+async def test_a_link_during_running_einsaetze_waits_for_the_assignment(client, link_key, pooled_alarm, db_session):
+    """The split-dispatch guard parks a Nachalarm while an Einsatz runs – a second incident would
+    split the Lage. But «the» running Einsatz is a guess (hunt 24.11.2026, access-control F1): a
+    second, unrelated call landed its responders on the first one. So the phone WAITS for the EL's
+    assignment and is shown every running Einsatz, the oldest (where a Nachalarm is merged) marked;
+    a tapped one opens there, and once the EL assigns the alarm the poll opens that Einsatz."""
+    now = datetime.now(UTC)
+    older = Incident(
+        title="Zimmerbrand",
+        source="divera",
+        source_ref="999000",
+        status="offen",
+        started_at=now - timedelta(minutes=40),
+    )
+    newer = Incident(title="Ölspur", source="manual", status="offen", started_at=now - timedelta(minutes=5))
+    db_session.add_all([older, newer])
     await db_session.commit()
-    await db_session.refresh(running)
+    await db_session.refresh(older)
+    await db_session.refresh(newer)
 
     before = len(await _incidents(db_session))
-    r = await client.post("/api/incident-link/session", json={"token": _mint_divera()})
+    token = _mint_divera()
+    r = await client.post("/api/incident-link/session", json={"token": token})
     assert r.status_code == 200, r.text
-    assert r.json()["incident_id"] == str(running.id), "the link must land on the running Einsatz"
-
+    body = r.json()
+    assert body["status"] == "awaiting" and "incident_id" not in body, "no Einsatz is guessed"
+    assert LINK_COOKIE not in r.cookies, "and no session while it waits"
+    assert [c["id"] for c in body["candidates"]] == [str(older.id), str(newer.id)]
+    assert body["original"] == str(older.id)
     assert len(await _incidents(db_session)) == before, "no second Einsatz may be created"
     await db_session.refresh(pooled_alarm)
     assert pooled_alarm.is_taken is False, "the pool row stays, so the EL can still attach it"
+
+    # the responder taps the second card: that Einsatz opens on this phone
+    picked = await client.post("/api/incident-link/session", json={"token": token, "incident_id": str(newer.id)})
+    assert picked.json() == {"incident_id": str(newer.id)}
+    assert (await client.get(f"/api/incidents/{newer.id}")).status_code == 200, "the session is the chosen Einsatz's"
+    _forget_link(client)
+    # an id that is not a running candidate opens nothing
+    stray = await client.post("/api/incident-link/session", json={"token": token, "incident_id": str(uuid.uuid4())})
+    assert stray.json()["status"] == "awaiting"
+
+    # the EL attaches the alarm to the first Einsatz: the next poll opens it
+    pooled_alarm.taken_incident_id = older.id
+    pooled_alarm.is_taken = True
+    await db_session.commit()
+    assigned = await client.post("/api/incident-link/session", json={"token": token})
+    assert assigned.json() == {"incident_id": str(older.id)}
+
+
+async def test_a_pick_from_a_list_that_emptied_opens_nothing_of_its_own(client, link_key, pooled_alarm, db_session):
+    """The responder tapped a running Einsatz that closed in the meantime: no new Einsatz is opened
+    from the alarm on that tap – the next plain poll decides as usual."""
+    before = len(await _incidents(db_session))
+    r = await client.post(
+        "/api/incident-link/session", json={"token": _mint_divera(), "incident_id": str(uuid.uuid4())}
+    )
+    assert r.status_code == 404
+    assert len(await _incidents(db_session)) == before
 
 
 @pytest.mark.parametrize(
@@ -948,6 +985,21 @@ async def test_a_link_cannot_read_media_from_another_incident(client, link_key, 
         "carries no incident_id for enforce_link_scope to bind to, so the handler must narrow "
         "it itself"
     )
+    assert b"not-a-real-photo" not in r.content
+
+
+async def test_a_link_cannot_read_a_tafel_page_rendition(client, link_key, incident, db_session):
+    """`/api/media/{id}/page` is on no link allowlist (an Einsatz-Link session has no Tafel
+    pages): another Einsatz's picture is refused, never rendered."""
+    other = Incident(title="Anderer Einsatz", source="manual", status="offen")
+    db_session.add(other)
+    await db_session.commit()
+    await db_session.refresh(other)
+    theirs = await _media_on(db_session, other.id)
+
+    await _open_link(client)
+    r = await client.get(f"/api/media/{theirs.id}/page")
+    assert r.status_code == 403
     assert b"not-a-real-photo" not in r.content
 
 
@@ -1284,6 +1336,80 @@ async def test_atemschutz_link_needs_an_editor_and_is_idempotent(client, viewer,
     assert shown == {"enabled": True, "token": first}
 
 
+async def test_handover_needs_a_tap_and_belongs_to_one_live_qr(client, editor, incident, db_session):
+    url = f"/api/incidents/{incident.id}/atemschutz-link"
+    confirm = f"{url}/confirmation"
+    token = await _open_atemschutz(client, editor, incident)
+    assert (await client.get(confirm)).json() == {"confirmed_at": None}
+    assert (await client.post(f"/api/incidents/{uuid.uuid4()}/atemschutz-link/confirmation")).status_code == 403
+    before = datetime.now(UTC)
+    result = await client.post(confirm)
+    assert result.status_code == 200
+    receipt = result.json()
+    assert set(receipt) == {"confirmed_at"}
+    assert before <= datetime.fromisoformat(receipt["confirmed_at"]) <= datetime.now(UTC)
+    assert (await client.post(confirm)).json() == receipt
+    assert (await client.get(confirm)).json() == receipt
+    rows = (await db_session.scalars(select(IncidentEvent).where(IncidentEvent.op_type == "link.handover"))).all()
+    assert len(rows) == 1 and rows[0].user_id is None and not rows[0].payload_json
+
+    _forget_link(client)
+    await _login_editor(client, editor)
+    assert (await client.post(confirm)).status_code == 403
+    assert (await client.get(url)).json()["confirmed_at"] == receipt["confirmed_at"]
+    assert (await client.delete(url)).is_success
+    fresh = (await client.post(url)).json()["token"]
+    assert fresh != token
+    assert (await client.get(url)).json().get("confirmed_at") is None
+    assert (await client.post("/api/incident-link/session", json={"token": token})).status_code == 401
+    client.cookies.delete(ACCESS_COOKIE)
+    await _open_link(client, fresh)
+    assert (await client.get(confirm)).json() == {"confirmed_at": None}
+
+
+@pytest.mark.parametrize(
+    ("close", "reopen"),
+    [({"is_archived": True}, {"is_archived": False}), ({"status": "abgeschlossen"}, {"status": "offen"})],
+)
+async def test_handover_does_not_follow_a_reopened_incident(client, editor, incident, close, reopen):
+    url = f"/api/incidents/{incident.id}"
+    token = await _open_atemschutz(client, editor, incident)
+    confirm = f"{url}/atemschutz-link/confirmation"
+    first = (await client.post(confirm)).json()["confirmed_at"]
+    _forget_link(client)
+    await _login_editor(client, editor)
+    assert (await client.patch(url, json=close)).is_success
+    assert (await client.patch(url, json=reopen)).is_success
+    client.cookies.delete(ACCESS_COOKIE)
+    await _open_link(client, token)
+    assert (await client.get(confirm)).json() == {"confirmed_at": None}
+    assert (await client.post(confirm)).json()["confirmed_at"] != first
+
+
+async def test_simultaneous_handover_taps_return_one_receipt(client, editor, incident, engine):
+    if engine.dialect.name != "postgresql":
+        pytest.skip("PostgreSQL serializes taps with a row lock")
+    await _open_atemschutz(client, editor, incident)
+    url = f"/api/incidents/{incident.id}/atemschutz-link/confirmation"
+    first, second = await asyncio.gather(client.post(url), client.post(url))
+    assert first.status_code == second.status_code == 200
+    assert first.json()["confirmed_at"] == second.json()["confirmed_at"]
+
+
+async def test_handover_rejects_a_late_tap_after_close_or_revocation(client, editor, incident, db_session):
+    url = f"/api/incidents/{incident.id}/atemschutz-link/confirmation"
+    await _open_atemschutz(client, editor, incident)
+    await db_session.refresh(incident)
+    incident.is_archived = True
+    await db_session.commit()
+    assert (await client.post(url)).status_code in (403, 409)
+    incident.is_archived = False
+    incident.atemschutz_link_key = None
+    await db_session.commit()
+    assert (await client.post(url)).status_code == 403
+    assert await db_session.scalar(select(IncidentEvent).where(IncidentEvent.op_type == "link.handover")) is None
+
+
 async def test_atemschutz_link_cannot_be_minted_on_a_finished_einsatz(client, editor, incident, db_session):
     """It is the Atemschutzüberwachung of a RUNNING Einsatz. 409, not the exchange's blind
     404: the caller is a signed-in editor who knows the Einsatz exists."""
@@ -1377,7 +1503,7 @@ async def test_the_slice_put_does_not_latch_editor_opened(client, editor, worksp
 
 
 async def test_atemschutz_link_reaches_nothing_else_that_writes(client, editor, workspace):
-    """The three extra routes are the whole widening. Everything an editor may do to this
+    """Only the three board writes and the handover are allowed. Everything else an editor may do to this
     Einsatz besides them stays refused, with the same message as any other link."""
     await _open_atemschutz(client, editor, workspace)
     refused = [

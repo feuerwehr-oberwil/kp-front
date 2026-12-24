@@ -25,7 +25,7 @@
 // «Schlüssel fehlt» over two lines in a 16 %-wide cell.
 //
 // ⚠️ ONE action grammar, and it is worth keeping: everything a card offers is a secondary
-// `btn` — activate, print, «Anbindungen» — and the rare, destructive rest (rotieren,
+// `btn` — activate, print, «Anbindungen» — and the rare, destructive rest (erneuern,
 // deaktivieren, Doku) stays behind the ⋯ menu. No blue primary on a list: on a page of six
 // entries a filled button does not mean «do this», it means «this one is broken».
 //
@@ -47,11 +47,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ShellLoader } from '../components/ShellLoader'
 import { apiGet } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
+import { useFirstRead } from '../lib/firstReads'
 import { InfoTip } from './InfoTip'
 import {
-  ActionMenu, Card, ConfirmPrompt, CopyChip, ResultChip, StatusBadge, useSecret,
+  ActionMenu, Card, ConfirmPrompt, CopyChip, ReadTogether, ResultChip, RetryButton, StatusBadge, useSecret,
   type MenuAction, type SecretApi,
 } from './ui'
 import './links.css'
@@ -91,7 +92,7 @@ interface RowCopy {
 /** An armed action, waiting for its second click. Same two-step contract as ui/ConfirmButton
  *  (it renders the same ConfirmPrompt, 8 s auto-revert included) — the ⋯ menu closes on
  *  selection, so the question is asked on the card. */
-interface Pending { question: string; danger?: boolean; run: () => void }
+interface Pending { question: string; confirmLabel: string; danger?: boolean; run: () => void }
 
 /** One copyable value in a card's body, built from the key the backend returned.
  *
@@ -177,13 +178,23 @@ function SecretCard({ copy, secret, lines, tips, tipTone, docsUrl, print }: {
   const L = appConfig.copy.admin.links
   const [pending, setPending] = useState<Pending | null>(null)
   const [printing, setPrinting] = useState(false)
-  const { state, busy, result, clearResult, rotate, disable } = secret
-  if (state === null) return null
+  const { state, failed, reload, busy, result, clearResult, rotate, disable } = secret
+  const tip = [copy.body, copy.hint, ...(tips ?? [])].join(' ')
+  // no answer is not «aus»: no state, and no «Aktivieren» that would replace a key in use
+  if (state === null) {
+    const C = appConfig.copy.admin.common
+    return (
+      <LinkCard name={copy.name} tip={tip} tipTone={tipTone} purpose={copy.purpose}
+        rows={[{ label: L.addressLabel, value: <span className="lnk-none">{failed ? C.loadFailed : C.configLoading}</span> }]}
+        actions={failed && <RetryButton onRetry={reload} />}
+      />
+    )
+  }
   const token = state.configured ? state.token ?? null : null
 
   const actions: MenuAction[] = [
-    { label: copy.rotateBtn, onClick: () => setPending({ question: copy.rotateMsg, run: () => void rotate() }) },
-    { label: copy.disableBtn, danger: true, onClick: () => setPending({ question: copy.disableMsg, danger: true, run: () => void disable() }) },
+    { label: copy.rotateBtn, onClick: () => setPending({ question: copy.rotateMsg, confirmLabel: copy.rotateBtn, run: () => void rotate() }) },
+    { label: copy.disableBtn, danger: true, onClick: () => setPending({ question: copy.disableMsg, confirmLabel: copy.disableBtn, danger: true, run: () => void disable() }) },
   ]
   if (docsUrl && copy.docsLink) {
     actions.push({ label: copy.docsLink, onClick: () => window.open(docsUrl, '_blank', 'noopener,noreferrer') })
@@ -199,7 +210,7 @@ function SecretCard({ copy, secret, lines, tips, tipTone, docsUrl, print }: {
   return (
     <LinkCard
       name={copy.name}
-      tip={[copy.body, copy.hint, ...(tips ?? [])].join(' ')}
+      tip={tip}
       tipTone={tipTone}
       purpose={copy.purpose}
       badge={<StatusBadge tone={state.configured ? 'on' : 'off'} label=""
@@ -208,7 +219,7 @@ function SecretCard({ copy, secret, lines, tips, tipTone, docsUrl, print }: {
       actions={
         <>
           {pending ? (
-            <ConfirmPrompt question={pending.question} danger={pending.danger}
+            <ConfirmPrompt question={pending.question} confirmLabel={pending.confirmLabel} danger={pending.danger}
               onConfirm={() => { const { run } = pending; setPending(null); run() }}
               onCancel={() => setPending(null)} />
           ) : state.configured ? (
@@ -245,17 +256,18 @@ function SecretCard({ copy, secret, lines, tips, tipTone, docsUrl, print }: {
  */
 function useAlarmSecretSet(): boolean | null {
   const [keySet, setKeySet] = useState<boolean | null>(null)
+  const firstRead = useFirstRead()
 
   useEffect(() => {
     let alive = true
-    void (async () => {
+    firstRead((async () => {
       try {
         const creds = await apiGet<{ name: string; configured: boolean }[]>('/api/integrations/credentials')
         if (alive) setKeySet(creds.find((c) => c.name === 'alarm_webhook_secret')?.configured ?? false)
       } catch { /* unknown stays unknown */ }
-    })()
+    })())
     return () => { alive = false }
-  }, [])
+  }, [firstRead])
 
   return keySet
 }
@@ -307,6 +319,10 @@ function AlarmCard({ name, purpose, address, keySet, onNavigate }: {
 /** The page: six cards, in the order a station meets them — the poster on the wall first, the
  *  export token last, and the two addresses somebody else calls US on at the bottom. */
 export function LinksView({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
+  return <ReadTogether><LinkCards onNavigate={onNavigate} /></ReadTogether>
+}
+
+function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
   const E = appConfig.copy.admin.erfassung
   const T = appConfig.copy.admin.terminal
   const A = appConfig.copy.admin.atemschutzUrl
@@ -328,7 +344,7 @@ export function LinksView({ onNavigate }: { onNavigate?: (id: string) => void } 
   const printPoster = async (token: string) => {
     try {
       const { downloadPosterPdf } = await import('./capturePdf')
-      await downloadPosterPdf(captureUrl(token), appName())
+      await downloadPosterPdf(captureUrl(token), appName(), appConfig.copy.admin.erfassung)
     } catch { capture.report('err', E.failed) }
   }
   const printCard = async (token: string) => {

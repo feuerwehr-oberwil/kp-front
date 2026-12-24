@@ -1,18 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { ONE_LINE } from '../lib/fieldKeys'
 import { Icon } from '../lib/icons'
 import { SearchField } from './SearchField'
-import type { AttendanceState, LngLat, Person, PresenceInterval, Shift, ShiftBand } from '../types'
+import type { AttendanceEntry, AttendanceOrt, AttendanceState, LngLat, Person, PresenceInterval, ReactivateResult, Shift, ShiftBand } from '../types'
 import { ageMinutes, type LivePerson } from '../lib/usePersonPositions'
 import { fmtDistance, haversineM } from '../lib/geo'
 import type { ZeitplanSheet } from '../lib/zeitplanPrint'
 import { cx } from '../lib/cx'
+import { useSteadyFns } from '../lib/useSteadyFns'
+import { useFieldDraft } from '../lib/useFieldDraft'
 import { appConfig } from '../config/appConfig'
 import { useIsPhone } from '../lib/useIsPhone'
 import { incidentSlot, useIncidentSlot } from '../lib/draftKeep'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import { fillTemplate, fmtSpanShort, hhmm, stripUnprintable } from '../lib/format'
-import { personnelProviderName } from '../lib/deploymentConfig'
+import { getDeploymentConfig, personnelProviderName, subscribeDeploymentConfig } from '../lib/deploymentConfig'
 import { rankDisplay, rankOrder } from '../lib/rank'
 import { RankBadge } from './RankBadge'
 import { matchesQuery, searchQuery } from '../lib/search'
@@ -35,8 +37,11 @@ import { ZeitplanView } from './ZeitplanView'
 import { BandGrid } from './BandGrid'
 import { AnrueckendBlock } from './AnrueckendBlock'
 import s from './Anwesenheit.module.css'
+import { readsStrip } from '../lib/laneVars'
 import c from './SurfaceControls.module.css'
 import { FilterStrip } from './FilterStrip'
+import { ClosedStrip } from './ClosedStrip'
+import { useMinuteTick } from '../lib/minuteClock'
 
 /** Zeitraum stops for the Zeitplan axis, in hours — from one watch to a WEEK. The long tail
  *  (120 h, 168 h) is for the deployment that does not end on day four: an Elementarereignis
@@ -80,8 +85,9 @@ const fmtHours = (h: number): string =>
 const keptOnlyPresent = incidentSlot<boolean>('kp-front-anwesenheit-present-only', 'session')
 
 
-/** a block's duration for the card head — nothing (not «NaN min») when an end is unparseable */
-const spanOrNothing = (ms: number) => (Number.isFinite(ms) ? fmtSpanShort(ms) : undefined)
+/** a block's duration for the card head — nothing (not «NaN min») when an end is unparseable. Whole
+ *  minutes, cut like the Rapport's (attendanceIntervals · totalMinutes): 35:30 reads «35 min» on both */
+const spanOrNothing = (ms: number) => (Number.isFinite(ms) ? fmtSpanShort(Math.floor(ms / 60_000) * 60_000) : undefined)
 
 /**
  * Every recorded block of one person, opened from the row's «+».
@@ -91,7 +97,7 @@ const spanOrNothing = (ms: number) => (Number.isFinite(ms) ? fmtSpanShort(ms) : 
  * a return is opened. Built on the SAME sheet the Zeitplan's Schichten use, so the two stay
  * identical rather than drifting apart.
  */
-function PresenceSheet({ person, blocks, note, canEdit, startedAt, onSetTimes, onRemoveBlock, onSetNote, onRemoveGuest, onBack, onClose }: {
+function PresenceSheet({ person, blocks, note, canEdit, startedAt, endedAt, onSetTimes, onRemoveBlock, onSetNote, onRemoveGuest, onBack, onClose }: {
   person: Person
   blocks: PresenceInterval[]
   /** free remark on this person for this incident («Fahrer TLF», «abgelöst 21:40») */
@@ -102,6 +108,9 @@ function PresenceSheet({ person, blocks, note, canEdit, startedAt, onSetTimes, o
   canEdit: boolean
   /** incident alarm time — drives the day labels and the «ab Beginn» shortcut */
   startedAt?: string | null
+  /** the Rapport's Einsatzende, once there is one (closed, or reopened for a Nachtrag) – an open
+   *  stretch then reads as running to it, the way the Personalblatt prints it */
+  endedAt?: string | null
   onSetTimes?: (personId: string, patch: { from?: string; to?: string }, index?: number) => void
   /** drop one recorded block — the sheet was the only place it was visible and the only place it
    *  could not be removed, so a mis-tapped «Weiterer Block» was permanent */
@@ -117,6 +126,18 @@ function PresenceSheet({ person, blocks, note, canEdit, startedAt, onSetTimes, o
   // sheet is open, which is the right trade — this surface is transient, and a ticking hook here
   // is exactly the shape that once cost the phone its battery.
   const [openedAt] = useState(() => Date.now())
+  // ⚠️ Once the Einsatz HAS an Einsatzende, an open stretch does not run on: it ends there, on the
+  // Personalblatt as for everybody else (lib/report · open blocks borrow `endedAt`). «noch da · läuft
+  // 1 h 37» said otherwise, and both walkers set a «bis» by hand – one 6 minutes past the
+  // Einsatzende (owner pick UX journeys B3·22, 25.11.2026). Wording only: the record is unchanged.
+  const endMs = endedAt ? Date.parse(endedAt) : NaN
+  const ended = Number.isFinite(endMs)
+  const days = incidentDays(startedAt, openedAt)
+  const labels = timeBlockLabels(A.blockRemove)
+  // the Bemerkung writes when it is left – a blur, or the sheet swiped away under it – and only
+  // after an edit here: untouched, it shows the synced note (lib/useFieldDraft; a focus + blur
+  // wrote the opening value back over another device's change, UX pattern sweep 29.11.2026)
+  const noteDraft = useFieldDraft(note ?? '', (v) => onSetNote?.(person.id, stripUnprintable(v)))
   return (
     <TimeBlockSheet
       title={fillTemplate(A.blocksTitle, { name: person.displayName })}
@@ -131,8 +152,9 @@ function PresenceSheet({ person, blocks, note, canEdit, startedAt, onSetTimes, o
       addLabel={canEdit ? (open ? A.addBlock : A.backAgain) : undefined}
       onAdd={canEdit ? onBack : undefined}
       onClose={onClose}
-      labels={timeBlockLabels(A.blockRemove)}
-      days={incidentDays(startedAt, openedAt)}
+      // the «bis» picker's named clear says what it sets: «Einsatzende» once there is one
+      labels={ended ? { ...labels, reopen: A.incidentEnd } : labels}
+      days={days}
       // The remark belongs to the person on THIS Einsatz, not to their roster entry: «Fahrer
       // TLF», «abgelöst 21:40». It sits with the times because that is the one surface that is
       // already about what this person did here, and it prints on the Personalblatt beside them.
@@ -140,11 +162,11 @@ function PresenceSheet({ person, blocks, note, canEdit, startedAt, onSetTimes, o
         <label className="ip-field">
           <span>{A.noteLabel}</span>
           <input
-            className="ip-input" defaultValue={note ?? ''} placeholder={A.notePlaceholder}
+            className="ip-input" value={noteDraft.value} placeholder={A.notePlaceholder}
             // a remark is one line beside the name on the Personalblatt; an essay pasted in
             // here used to make the whole Rapport fail to compose (app/report · _clip_note)
             maxLength={240}
-            onBlur={(e) => onSetNote(person.id, stripUnprintable(e.target.value))}
+            onChange={(e) => noteDraft.change(e.target.value)} onBlur={noteDraft.commit}
             {...ONE_LINE}
           />
         </label>
@@ -166,14 +188,18 @@ function PresenceSheet({ person, blocks, note, canEdit, startedAt, onSetTimes, o
         key: String(i),
         from: iv.from,
         to: iv.to,
-        openLabel: A.stillHere,
+        openLabel: ended ? A.incidentEnd : A.stillHere,
+        openValue: ended && endedAt ? fmtStartValue(endedAt, days) : undefined,
+        fromStartClock: ended && startedAt ? fmtStartValue(startedAt, days) : undefined,
         // Same card as the Zeitplan, but the head is a READ-OUT here: a stretch of presence has no
         // second state to flip into — it is running or it is finished, and that is decided by the
         // row in the list, not in this sheet. So no switch, and no «umschalten» on hover.
         head: iv.to
           ? { label: A.ended, tone: 'done' as const }
-          : { label: A.running, tone: 'open' as const },
-        duration: spanOrNothing((iv.to ? Date.parse(iv.to) : openedAt) - Date.parse(iv.from)),
+          : ended
+            ? { label: startedAt && iv.from === startedAt ? A.wholeIncident : A.untilIncidentEnd, tone: 'open' as const }
+            : { label: A.running, tone: 'open' as const },
+        duration: spanOrNothing((iv.to ? Date.parse(iv.to) : ended ? endMs : openedAt) - Date.parse(iv.from)),
         // the instant as the picker showed it, date included (docs/rapport.md › Times): no day is
         // inferred from the other end any more, and a block that ends up reversed says so (warn)
         onFrom: canEdit && onSetTimes ? (iso) => onSetTimes(person.id, { from: iso }, i) : undefined,
@@ -189,7 +215,7 @@ function PresenceSheet({ person, blocks, note, canEdit, startedAt, onSetTimes, o
         onFromStart: canEdit && onSetTimes && startedAt && i === 0
           && (!iv.to || Date.parse(startedAt) < Date.parse(iv.to))
           ? () => onSetTimes(person.id, { from: startedAt }, i) : undefined,
-        fromStartValue: startedAt ? fmtStartValue(startedAt, incidentDays(startedAt, openedAt)) : undefined,
+        fromStartValue: startedAt ? fmtStartValue(startedAt, days) : undefined,
         fromIsStart: !!startedAt && iv.from === startedAt,
         // «noch da» on EVERY end, as asked: emptying it says the person never left, and an open
         // stretch runs to the Einsatzende for the Rapport (attendanceIntervals.totalMinutes).
@@ -277,24 +303,15 @@ function PaperSheet({ sheet, people, bands, printOnline, onPrint, onDownload, on
  * information, never a warning. Somebody 3 km out is doing what they were told, and colouring
  * that amber would turn a working picture into an accusation.
  *
- * Renders nothing at all when that person is not sharing — an empty slot says "no data",
+ * The row renders none at all when that person is not sharing — an empty slot says "no data",
  * which is honest, where a dash or a «kein Standort» label would imply something is missing.
  */
-function LivePositionChip({ live, center, onShow }: {
-  live: LivePerson | undefined
-  center?: LngLat
+function LivePositionChip({ text, atScene, onShow }: {
+  text: string
+  atScene: boolean
   onShow?: () => void
 }) {
   const L = appConfig.copy.livePosition
-  if (!live) return null
-  const mins = ageMinutes(live.at, Date.now())
-  const dist = center ? fmtDistance(haversineM(center, live.coord)) : ''
-  // Under the GPS noise floor there is no meaningful distance to state — «12 m» would be a
-  // precision the fix does not have. At the Einsatzort is the useful reading anyway.
-  const atScene = center ? haversineM(center, live.coord) < 60 : false
-  const text = atScene
-    ? L.atScene
-    : fillTemplate(mins === 0 ? L.chipNow : L.chip, { d: dist, n: String(mins) })
   // Icon ONLY on the row. «63 m · jetzt» is the answer to a question you ask about ONE person,
   // and printed behind every name it became a second column of numbers competing with the name
   // — the thing the list is actually read for. The reading is not lost: it is the tooltip and
@@ -314,15 +331,193 @@ function LivePositionChip({ live, center, onShow }: {
   )
 }
 
-// marking them gone (the checkout rule). Order is stable alphabetical so chips don't reflow
-// under your finger while you tap.
+/** The chip's reading for one shared position, as primitives (a row re-renders when they change,
+ *  not when the position map is rebuilt): «63 m · vor 2 min», or «am Einsatzort» under the GPS
+ *  noise floor. Read with the minute clock the list renders on. */
+function livePositionReading(live: LivePerson, center: LngLat | undefined, nowMs: number): { text: string; atScene: boolean } {
+  const L = appConfig.copy.livePosition
+  const mins = ageMinutes(live.at, nowMs)
+  const dist = center ? fmtDistance(haversineM(center, live.coord)) : ''
+  // Under the GPS noise floor there is no meaningful distance to state — «12 m» would be a
+  // precision the fix does not have. At the Einsatzort is the useful reading anyway.
+  const atScene = center ? haversineM(center, live.coord) < 60 : false
+  const text = atScene
+    ? L.atScene
+    : fillTemplate(mins === 0 ? L.chipNow : L.chip, { d: dist, n: String(mins) })
+  return { text, atScene }
+}
+
+/** The row's writers, each by person id – steady for the list's life (useSteadyFns), so a tap
+ *  on one row hands every other row the same props. */
+type PersonRowActions = {
+  cycle: (id: string) => void
+  openBlocks: (id: string) => void
+  setOrt?: (id: string) => void
+  showOnMap?: (id: string) => void
+}
+
+/**
+ * One person on the crew list: the name button whose tap cycles the presence, the Ort, the live
+ * position and the clock to the Zeiten sheet.
+ *
+ * Memo'd, with only row-own primitives for props: one tap on a 40-name list renders the tapped
+ * row and no other (perf sweep 26.11.2026 – every row rendered on every commit of the workspace).
+ * `copy` is the catalogue's Anwesenheit block, so a locale that lands renders the rows too; the
+ * station config (the rank list RankBadge reads) is subscribed, so a late answer renders them.
+ */
+const PersonRow = memo(function PersonRow({
+  id, name, rank, guest, inactive, state, ort, hasNote, hasBlocks, locked, canEdit,
+  rosterProvider, liveText, liveAtScene, actions, copy: A,
+}: {
+  id: string
+  name: string
+  rank?: string
+  guest: boolean
+  /** not (any more) on the roster's source – the button's title says so */
+  inactive: boolean
+  state: 'frei' | 'present' | 'left'
+  ort: AttendanceOrt
+  hasNote: boolean
+  hasBlocks: boolean
+  /** present and in an active Trupp – the tap jumps to the Trupp */
+  locked: boolean
+  canEdit: boolean
+  rosterProvider: string | null
+  /** the live-position reading, absent while this person is not sharing */
+  liveText?: string
+  liveAtScene: boolean
+  actions: PersonRowActions
+  copy: typeof appConfig.copy.anwesenheit
+}) {
+  useSyncExternalStore(subscribeDeploymentConfig, getDeploymentConfig)
+  const present = state === 'present'
+  const left = state === 'left'
+  const ortLabel = ort === 'station' ? A.ortStation : A.ortScene
+  return (
+    <div className={cx(s.person, present && s.isPresent, left && s.isLeft)}>
+      <button
+        type="button"
+        className={s.personMain}
+        disabled={!canEdit}
+        onClick={() => actions.cycle(id)}
+        // «zuerst über Raus melden austreten» tells a writer how to get the row free
+        title={locked && canEdit ? A.lockedTitle
+          : inactive ? (rosterProvider ? fillTemplate(A.notInSource, { provider: rosterProvider }) : A.notInDivera)
+            : undefined}
+      >
+        {/* no status dot (29.09.2026, owner: the tint alone says «anwesend»); the state
+            word rides in the button's name for a screen reader instead */}
+        <span className="sr-only">{present ? A.statusPresent : left ? A.statusLeft : A.statusFrei}: </span>
+        {/* the app's one Dienstgrad chip — it renders nothing for a rank the station's
+            list has no abbreviation for (an EMPTY badge in front of the name, once) */}
+        <RankBadge rank={rank} />
+        {/* somebody recorded for this Einsatz only — the badge sits where a Grad would,
+            so the row still reads «who is this» before it reads the name */}
+        {guest && <span className="ip-badge ip-badge-arch">{A.guestBadge}</span>}
+        <span className={s.name}>{name}</span>
+        {/* ⚠️ NO remark text in the row. It was shown here so it would not be
+            forgotten — and it took the width away from the NAME («Anna Me…»), which is
+            the one thing this list exists to show. The remark lives in the person's
+            sheet; a dot on the clock button says there IS one. */}
+        {/* «in a Trupp», with or without Atemschutz: the Trupps' own glyph, grey. The amber gauge is
+            the Atemschutz alarm's */}
+        {locked && <Icon id="stopwatch" />}
+      </button>
+      {/* NO time on the row. It carried a whole editor — and once a start sitting on the
+          alarm time read «ab Beginn», that word alone took most of the width and crushed
+          the name to «B…», which is the one thing this list must never do. The times
+          belong to the sheet, where a person's several stretches are all visible at once
+          instead of just the latest. The row answers «who is here», the sheet «since
+          when, exactly». */}
+      {/* Rückkehr — the tap cycle's third step CLEARS the row (frei), and it must keep
+          doing that (it is the only way back from a mis-tick). So coming back gets its
+          own control: it opens a NEW block instead of reopening the closed one. */}
+      {/* THE one clock in the row, always there: it opens the sheet where several
+          stretches — came, went, came back — are added and corrected. The chip beside it
+          edits the single time shown; this is the way to all the others. */}
+      {/* Am Einsatzort oder noch im Magazin – the place's GLYPH on the row (pin = vor Ort,
+          Haus = Magazin), and a tap opens the two-row choice that says it in words (owner
+          note 26.11.2026 – replaces M·8's «Vor Ort ▾» word on the chip, 25.11.2026: the
+          word took the row's width). Still never the one-tap flip of 09.08.2026: a stray
+          tap moved somebody to the Magazin without a word, two taps and a named choice
+          cannot. The accessible name carries the place. Only on somebody who is HERE:
+          «wo ist jemand, der gegangen ist» has no answer worth a control. */}
+      {present && (
+        canEdit && actions.setOrt ? (
+          <Menu
+            trigger={
+              <button type="button" className={cx(s.ort, ort === 'station' ? s.ortStation : s.ortScene)}
+                title={`${fillTemplate(A.ortPick, { name })}: ${ortLabel}`}
+                aria-label={`${fillTemplate(A.ortPick, { name })}: ${ortLabel}`}>
+                <span className={s.ortChip}>
+                  <Icon id={ort === 'station' ? 'station' : 'pin'} />
+                </span>
+              </button>
+            }
+            items={[{
+              kind: 'radio' as const,
+              // the menu IS this one choice: a pick closes it (owner note 26.11.2026)
+              closeOnPick: true,
+              value: ort,
+              // a pick of the place already set changes nothing – that is the point
+              onChange: (v: string) => { if (v !== ort) actions.setOrt?.(id) },
+              options: [
+                { value: 'scene', label: <span className={cx(s.markRow, s.markOrt)}><Icon id="pin" />{A.ortScene}</span> },
+                { value: 'station', label: <span className={cx(s.markRow, s.markOrt, s.markOrtStation)}><Icon id="station" />{ort === 'station' ? A.ortStation : A.ortToStationPick}</span> },
+              ],
+            }]}
+          />
+        ) : (
+          <span className={cx(s.ort, ort === 'station' ? s.ortStation : s.ortScene)}
+            role="img" aria-label={ortLabel} title={ortLabel}>
+            <span className={s.ortChip}>
+              <Icon id={ort === 'station' ? 'station' : 'pin'} />
+            </span>
+          </span>
+        )
+      )}
+      {/* Renders nothing at all when that person is not sharing (see LivePositionChip) */}
+      {liveText !== undefined && (
+        <LivePositionChip text={liveText} atScene={liveAtScene}
+          onShow={actions.showOnMap ? () => actions.showOnMap?.(id) : undefined} />
+      )}
+      {/* for a session that cannot write too (RBAC audit 22.10.2026): the sheet is the
+          only place the Zeiten and the Bemerkung can be READ, and it has a read-only mode
+          – the «mit Bemerkung» filter found people whose remark nobody could open */}
+      {hasBlocks && (
+        <button
+          type="button"
+          className={cx(s.backBtn, hasNote && s.hasNote)}
+          /* ⚠️ The blue dot on this button means «da steht eine Bemerkung» and nothing
+             on the row said so — a mark you have to be told about is a mark nobody
+             reads. It is named in the filter menu now, and the button says it too. */
+          title={fillTemplate(hasNote ? A.openBlocksNote : A.openBlocks, { name })}
+          aria-label={fillTemplate(hasNote ? A.openBlocksNote : A.openBlocks, { name })}
+          onClick={() => actions.openBlocks(id)}
+        >
+          <Icon id="clock" />
+          {/* its word under the glyph (pick M·8, 25.11.2026): the clock opened a sheet
+              nobody could name before tapping */}
+          <span className={s.actWord} aria-hidden="true">{A.zeitenWord}</span>
+        </button>
+      )}
+    </div>
+  )
+})
+
+/** a row's presence state from its attendance entry */
+const presenceState = (a: AttendanceEntry | undefined): 'frei' | 'present' | 'left' =>
+  isPresent(a) ? 'present' : a ? 'left' : 'frei'
+
+// marking them gone (the checkout rule). Order is stable alphabetical by name (A–Z, not by Grad –
+// pick M·7, 25.11.2026) so chips don't reflow under your finger while you tap.
 export function AnwesenheitView({
   people, attendance, canEdit, loading, error, blockedIds, truppOfPerson,
   onAddGuest, onMarkPresent, onMarkLeft, onClear, onSetOrt, onJumpToTrupp, onReload, onUndo, onRedo, canUndo = false, canRedo = false, topBarUndoHidden = false, onSetTimes, onRemoveBlock, onSetNote, captureUsage,
   shifts, bands, onCreateBand, onSaveBand, onRemoveBand, onCycleCell, onSetCellState, onPutCellState,
   startedAt, onAddShift, onAddShiftSpan, onReplaceShift, onSetShiftTime, onRemoveShift,
   onPrintZeitplan, onDownloadZeitplan, zeitplanPrintOnline,
-  livePositions, incidentCenter, onShowOnMap, incidentId, diveraResponsesFor,
+  livePositions, incidentCenter, onShowOnMap, incidentId, diveraResponsesFor, onBackToRapport, endedAt, closed = false, onReopen,
 }: {
   people: Person[]
   attendance: AttendanceState
@@ -417,7 +612,22 @@ export function AnwesenheitView({
    *  set only for a running Einsatz on a station with Divera, for the EL and the editors.
    *  Absent = no block, and no request: a station without Divera never sees it. */
   diveraResponsesFor?: string
+  /** «‹ Rapport» in the page head – set only while this surface was opened from a Rapport row
+   *  (owner pick UX journeys M·8, 25.11.2026: it replaces the floating «Zurück zum Rapport» pill
+   *  here, which covered the list's last row – WorkspaceMeldungen keeps it for Material) */
+  onBackToRapport?: () => void
+  /** the Rapport's Einsatzende (`reportMeta.endedAt`) – the Zeiten sheet reads an open stretch as
+   *  running to it once it is set (PresenceSheet, pick B3·22) */
+  endedAt?: string | null
+  /** the Einsatz is closed: the list is read-only, and the Rapport's amber strip says so above the
+   *  search, with «Wieder öffnen» for a session that may (owner pick UX journeys B3·24, 25.11.2026 –
+   *  a tap on a row did nothing, without a word) */
+  closed?: boolean
+  onReopen?: () => Promise<ReactivateResult>
 }) {
+  // the chips' «vor 2 min»: the list renders once a minute while somebody shares (perf sweep 2,
+  // 29.11.2026 – it rode the whole workspace's minute render before; lib/minuteClock)
+  const minuteNow = useMinuteTick(!!livePositions?.size)
   const [q, setQ] = useState('')
   const [rankSel, setRankSel] = useState<ReadonlySet<string>>(() => new Set())
   // Anwesenheit, Zeitplan and Schichten are three readings of the SAME filtered, ordered
@@ -578,8 +788,11 @@ export function AnwesenheitView({
       .filter((p) => !presentOnly || isOnlyPresentMatch(attendance[p.id]))
       .filter((p) => matchesAny(stateSel, (k) => stateMatches(k, attendance[p.id])))
       .filter((p) => !noteOnly || !!attendance[p.id]?.note)
-      // grouped by seniority (most senior first), alpha within a rank
-      .sort((a, b) => rankOrder(a.rank) - rankOrder(b.rank) || a.displayName.localeCompare(b.displayName, 'de'))
+      // ONE list by name, A–Z («Nachname Vorname»), guests among them; the Grad stays a chip on
+      // the row and the «Filter» menu still narrows to one (owner pick UX journeys M·7, 25.11.2026
+      // – replaces «grouped by seniority, alpha within a rank», 19.07.2026: a roll call goes by
+      // name, and the walker hunted for names jumping between rank blocks)
+      .sort((a, b) => a.displayName.localeCompare(b.displayName, 'de'))
   }, [people, guests, q, rankSel, presentOnly, stateSel, noteOnly, attendance])
 
   /* A status set from a SEARCH hands the field straight back, empty and focused (owner,
@@ -614,6 +827,15 @@ export function AnwesenheitView({
       onMarkPresent(p)
     }
   }
+
+  /** a row's person by id – the roster, then the guests (synthesised fresh on every write) */
+  const personById = (id: string) => people.find((p) => p.id === id) ?? guests.find((p) => p.id === id)
+  const rowActions = useSteadyFns<PersonRowActions>({
+    cycle: (id) => { const p = personById(id); if (p) cycle(p) },
+    openBlocks: setBlocksFor,
+    setOrt: onSetOrt ? (id) => { const p = personById(id); if (p) onSetOrt(p) } : undefined,
+    showOnMap: onShowOnMap,
+  })
 
   // where the axis reaches, in words — the grid's own span, so the two can never disagree
   const horizonEndLabel = useMemo(() => {
@@ -715,8 +937,15 @@ export function AnwesenheitView({
   ].join('|'))
 
   return (
-    <div className={s.surface}>
+    <div className={s.surface} ref={readsStrip}>
       <header ref={headRef} className={s.head}>
+        {/* the way back where a page's way up stands – before the title, never over the list */}
+        {onBackToRapport && (
+          <button type="button" className={cx('head-tile', s.headBack)} onClick={onBackToRapport}
+            aria-label={appConfig.copy.abschluss.backToRapport} title={appConfig.copy.abschluss.backToRapport}>
+            <Icon id="chevron-left" />{A.backToRapportWord}
+          </button>
+        )}
         <div className={s.headTitles}>
           <h2>{A.title}</h2>
           {/* «12 anwesend · 3 gegangen» — and, once anybody is at the Magazin,
@@ -808,8 +1037,6 @@ export function AnwesenheitView({
                   <span className="fold-long">{appConfig.copy.zeitplan.paperMenuWord}</span>
                 </button>
               }
-              popupClassName={c.menuPop}
-              itemClassName={() => c.menuItem}
               items={[
                 { kind: 'head' as const, label: appConfig.copy.zeitplan.paperMenu },
                 ...(bands?.length ? [{
@@ -858,6 +1085,9 @@ export function AnwesenheitView({
           </div>
         )}
       </header>
+
+      {/* a closed Einsatz says so before the first tap, the Rapport's own strip (ClosedStrip) */}
+      {closed && <ClosedStrip onReopen={onReopen} />}
 
       {/* always, even on an empty surface: the search is also the Gast entry */}
       <div className={c.controls}>
@@ -917,8 +1147,6 @@ export function AnwesenheitView({
                 <span className={c.word} aria-hidden="true">{A.filterWord}</span>
               </button>
             }
-            popupClassName={c.menuPop}
-            itemClassName={() => c.menuItem}
             // CHECKBOXES, not a one-of-N: «Of + Wm» is the Kader, and that is a real question.
             // Base UI keeps the menu open on a checkbox, which is what composing a set needs.
             // «Alle» leads each group – the readable «nothing is filtered» state of THAT group;
@@ -1047,94 +1275,17 @@ export function AnwesenheitView({
           )}
           {rows.map((p) => {
             const a = attendance[p.id]
-            const present = isPresent(a)
-            const left = !!a && !present
-            const locked = present && blockedIds.has(p.id)
-            const blocks = intervalsOf(a)
+            const state = presenceState(a)
+            const live = livePositions?.get(p.id)
+            const reading = live ? livePositionReading(live, incidentCenter, minuteNow) : undefined
             return (
-              <div key={p.id} className={cx(s.person, present && s.isPresent, left && s.isLeft)}>
-                <button
-                  type="button"
-                  className={s.personMain}
-                  disabled={!canEdit}
-                  onClick={() => cycle(p)}
-                  // «zuerst über Raus melden austreten» tells a writer how to get the row free
-                  title={locked && canEdit ? A.lockedTitle
-                    : !p.active ? (rosterProvider ? fillTemplate(A.notInSource, { provider: rosterProvider }) : A.notInDivera)
-                      : undefined}
-                >
-                  {/* no status dot (29.09.2026, owner: the tint alone says «anwesend»); the state
-                      word rides in the button's name for a screen reader instead */}
-                  <span className="sr-only">{present ? A.statusPresent : left ? A.statusLeft : A.statusFrei}: </span>
-                  {/* the app's one Dienstgrad chip — it renders nothing for a rank the station's
-                      list has no abbreviation for (an EMPTY badge in front of the name, once) */}
-                  <RankBadge rank={p.rank} />
-                  {/* somebody recorded for this Einsatz only — the badge sits where a Grad would,
-                      so the row still reads «who is this» before it reads the name */}
-                  {p.guest && <span className="ip-badge ip-badge-arch">{A.guestBadge}</span>}
-                  <span className={s.name}>{p.displayName}</span>
-                  {/* ⚠️ NO remark text in the row. It was shown here so it would not be
-                      forgotten — and it took the width away from the NAME («Anna Me…»), which is
-                      the one thing this list exists to show. The remark lives in the person's
-                      sheet; a dot on the clock button says there IS one. */}
-                  {locked && <Icon id="gauge" />}
-                </button>
-                {/* NO time on the row. It carried a whole editor — and once a start sitting on the
-                    alarm time read «ab Beginn», that word alone took most of the width and crushed
-                    the name to «B…», which is the one thing this list must never do. The times
-                    belong to the sheet, where a person's several stretches are all visible at once
-                    instead of just the latest. The row answers «who is here», the sheet «since
-                    when, exactly». */}
-                {/* Rückkehr — the tap cycle's third step CLEARS the row (frei), and it must keep
-                    doing that (it is the only way back from a mis-tick). So coming back gets its
-                    own control: it opens a NEW block instead of reopening the closed one. */}
-                {/* THE one clock in the row, always there: it opens the sheet where several
-                    stretches — came, went, came back — are added and corrected. The chip beside it
-                    edits the single time shown; this is the way to all the others. */}
-                {/* Am Einsatzort oder noch im Magazin. ONE tap flips it, and the chip says
-                    which it is in a word — this is read at a glance down a column of 12 names,
-                    so it must not be a colour alone. Only on somebody who is HERE: «wo ist
-                    jemand, der gegangen ist» has no answer worth a control. */}
-                {present && (
-                  canEdit && onSetOrt ? (
-                    <button
-                      type="button"
-                      className={cx(s.ort, ortOf(a) === 'station' ? s.ortStation : s.ortScene)}
-                      title={fillTemplate(ortOf(a) === 'station' ? A.ortToScene : A.ortToStation, { name: p.displayName })}
-                      aria-label={fillTemplate(ortOf(a) === 'station' ? A.ortToScene : A.ortToStation, { name: p.displayName })}
-                      onClick={() => onSetOrt(p)}
-                    >
-                      <Icon id={ortOf(a) === 'station' ? 'station' : 'pin'} />
-                    </button>
-                  ) : (
-                    <span className={cx(s.ort, ortOf(a) === 'station' ? s.ortStation : s.ortScene)}>
-                      <Icon id={ortOf(a) === 'station' ? 'station' : 'pin'} />
-                    </span>
-                  )
-                )}
-                <LivePositionChip
-                  live={livePositions?.get(p.id)}
-                  center={incidentCenter}
-                  onShow={onShowOnMap ? () => onShowOnMap(p.id) : undefined}
-                />
-                {/* for a session that cannot write too (RBAC audit 22.10.2026): the sheet is the
-                    only place the Zeiten and the Bemerkung can be READ, and it has a read-only mode
-                    – the «mit Bemerkung» filter found people whose remark nobody could open */}
-                {blocks.length > 0 && (
-                  <button
-                    type="button"
-                    className={cx(s.backBtn, attendance[p.id]?.note && s.hasNote)}
-                    /* ⚠️ The blue dot on this button means «da steht eine Bemerkung» and nothing
-                       on the row said so — a mark you have to be told about is a mark nobody
-                       reads. It is named in the filter menu now, and the button says it too. */
-                    title={fillTemplate(attendance[p.id]?.note ? A.openBlocksNote : A.openBlocks, { name: p.displayName })}
-                    aria-label={fillTemplate(attendance[p.id]?.note ? A.openBlocksNote : A.openBlocks, { name: p.displayName })}
-                    onClick={() => setBlocksFor(p.id)}
-                  >
-                    <Icon id="clock" />
-                  </button>
-                )}
-              </div>
+              <PersonRow key={p.id} id={p.id} name={p.displayName} rank={p.rank} guest={!!p.guest}
+                inactive={!p.active} state={state} ort={ortOf(a)} hasNote={!!a?.note}
+                hasBlocks={intervalsOf(a).length > 0}
+                locked={state === 'present' && blockedIds.has(p.id)}
+                canEdit={canEdit} rosterProvider={rosterProvider}
+                liveText={reading?.text} liveAtScene={!!reading?.atScene}
+                actions={rowActions} copy={A} />
             )
           })}
           {/* THE GAST DOOR, LAST under the matches — the same place and the same shape the Trupp
@@ -1166,11 +1317,14 @@ export function AnwesenheitView({
 
       {blocksPerson && (
         <PresenceSheet
+          // one sheet per person: the Bemerkung's draft is this person's (useFieldDraft)
+          key={blocksPerson.id}
           person={blocksPerson}
           blocks={intervalsOf(attendance[blocksPerson.id])}
           note={attendance[blocksPerson.id]?.note}
           canEdit={canEdit}
           startedAt={startedAt}
+          endedAt={endedAt}
           onSetTimes={onSetTimes}
           onRemoveBlock={onRemoveBlock}
           onSetNote={onSetNote}
@@ -1184,7 +1338,7 @@ export function AnwesenheitView({
 
       {/* PHONE: the three readings as the docked strip above the nav bar — the Rapport's own
           (PhoneTabBar · 15-mobile.css `.rp-tabs`). Rendering it is what reserves its lane:
-          `--rp-tabs-safe` lifts this shell's bottom edge, the FAB and «Zurück zum Rapport». */}
+          `--rp-tabs-safe` lifts this shell's bottom edge and the FAB. */}
       {!empty && planAvailable && isPhone && (
         <PhoneTabBar<AnwesenheitTab> ariaLabel={A.viewLabel} value={view} onChange={pickView} options={viewOptions} />
       )}

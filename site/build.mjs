@@ -26,6 +26,10 @@
  * all three from the same config – so a new language never needs a second list – and
  * site/content/release.json, the latest GitHub release as last seen (see below).
  *
+ * A side page is a further site/<name>.template.html (the demo wake page is one). It is
+ * built per language into <language dir><name>/index.html from the same texts – see
+ * «Side pages» below. A repository without one builds exactly what it built before.
+ *
  * theme.js is embedded before CSS in every page; picture sources retain both themes
  * in the offline bundle. Keep this builder and theme.js identical in both repositories.
  *
@@ -33,7 +37,7 @@
  * template does not change. A language ships only once it is listed in
  * config.json: an empty `it/` is worse than none.
  */
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -55,15 +59,14 @@ const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArr
 // back to German visibly instead of rendering empty – and the coverage figure
 // below makes sure "falls back" never quietly means "forgotten". Lists are
 // overlaid entry by entry, so a translation need not repeat file names or order.
-const merge = (base, over) => {
-  if (over === undefined) return base
+// `fallback` turns a value that stays German into what the page gets (see «Fallback texts»).
+const merge = (base, over, fallback = (v) => v) => {
+  if (over === undefined) return fallback(base)
   if (Array.isArray(base) && Array.isArray(over))
-    return base.map((item, i) => merge(item, over[i])).concat(over.slice(base.length))
-  if (isPlainObject(base) && isPlainObject(over)) {
-    const out = { ...base }
-    for (const key of Object.keys(over)) out[key] = merge(base[key], over[key])
-    return out
-  }
+    return base.map((item, i) => merge(item, over[i], fallback)).concat(over.slice(base.length))
+  if (isPlainObject(base) && isPlainObject(over))
+    return Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(over)])]
+      .map((key) => [key, key in base ? merge(base[key], over[key], fallback) : over[key]]))
   return over
 }
 
@@ -107,6 +110,29 @@ const typeset = (code, value) => {
   }
   return walk(value)
 }
+
+// ─── Fallback texts ───────────────────────────────────────────────────────────
+//
+// A German text on another language's page has to say so, or a screen reader reads it with that
+// language's voice. `marked` wraps every fallback text in two private-use characters, the page is
+// rendered as usual, and `nameFallbacks` turns the marks into `lang`: on the element when the text
+// is all it holds (`<li>`, `<p>`, `<h2>`), on a <span> inside a longer text, and on the <img> for
+// its alt text. Everywhere else – another attribute, a script – the marks are only removed.
+const [MARK_ON, MARK_OFF] = ['\uE000', '\uE001']
+const marked = (v) => {
+  if (typeof v === 'string') return v && MARK_ON + v + MARK_OFF
+  if (Array.isArray(v)) return v.map(marked)
+  return isPlainObject(v) ? Object.fromEntries(Object.entries(v).map(([key, x]) => [key, marked(x)])) : v
+}
+const unmarked = (text) => text.replace(/[\uE000\uE001]/g, '')
+const TAG = /<[a-z](?:"[^"]*"|'[^']*'|[^>"'])*>/gi
+const nameFallbacks = (html, lang) =>
+  html
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/g, unmarked)
+    .replace(TAG, (tag) => unmarked(/^<img\b[^>]*\salt="\uE000/.test(tag) ? tag.replace('<img', `<img lang="${lang}"`) : tag))
+    .replace(/(<([a-z][a-z0-9]*)\b(?:"[^"]*"|'[^']*'|[^>"'])*)>\uE000([^\uE000\uE001]*)\uE001(?=<\/\2>)/g, (whole, open, _, text) =>
+      /\slang=/.test(open) ? whole : `${open} lang="${lang}">${text}`)
+    .replace(/\uE000([^\uE000\uE001]*)\uE001/g, `<span lang="${lang}">$1</span>`)
 
 // Which leaves a language did NOT translate – reported as a coverage figure.
 const untranslated = (base, over, path = '', out = []) => {
@@ -202,6 +228,33 @@ const template = read('index.template.html')
   .replace(TEMPLATE_ONLY, '')
   .replace(STANDALONE, '$1')
 
+// ─── The stylesheet, inlined ──────────────────────────────────────────────────
+//
+// Every page carries its stylesheet in a <style> block instead of a <link>: a linked file is
+// render-blocking and the head of the critical request chain (Lighthouse, mobile ~100 ms), the
+// inline copy costs a few KB per page and no request. The source stays landing.css, written
+// for people; the page gets it minified. A relative url() in it pointed from landing.css's own
+// folder, so it is rebased onto the folder the template's href names (`../`, or `/` on the 404).
+//
+// The minifier only drops what cannot carry meaning: comments, runs of white space, the space
+// around { } ; , > and after a colon, and the last semicolon of a block. Strings pass untouched.
+const STRING_OR_COMMENT = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\/\*[\s\S]*?\*\//g
+const minifyCss = (css) =>
+  css
+    .replace(STRING_OR_COMMENT, (_, string) => string ?? '')
+    .split(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/)
+    .map((part, i) => i % 2 ? part : part
+      .replace(/\s+/g, ' ')
+      .replace(/ ?([{};,>]) ?/g, '$1')
+      .replace(/: /g, ':')
+      .replace(/;}/g, '}'))
+    .join('')
+    .trim()
+
+const inlineStyles = (html) =>
+  html.replace(/<link rel="stylesheet" href="((?:\.\.\/)*|\/)([^"/:]+\.css)">/g, (_, dir, file) =>
+    `<style>${minifyCss(read(file)).replace(/url\((?![a-z]+:|\/|#)/g, `url(${dir}`)}</style>`)
+
 const BANNER = (locale) =>
   `<!-- Built from site/index.template.html + site/content/${locale}.json.\n` +
   `     Edits here are lost on the next \`node site/build.mjs\`. -->`
@@ -245,13 +298,8 @@ const bundle = (html) => {
     .replace(/^[ \t]*<link rel="preload"[^>]*>\r?\n/gm, '')
     .replace(/<img\b[^>]*>/g, (img) => img.replace(/\s+srcset="[^"]*"/g, ''))
     .replace(/\s+sizes="[^"]*"/g, '')
-  // Stylesheet first, so the font URLs inside it come along in the same pass.
-  let out = html.replace(/<link rel="stylesheet" href="((?:\.\.\/)*[^"]+)">/g, (_, rel) => {
-    const flat = flatten(rel)
-    seen.push(flat)
-    return `<style>\n${read(flat)}</style>`
-  })
-  out = out.replace(/url\(((?:\.\.\/)*fonts\/[^)'"]+)\)/g, (_, rel) => `url(${inline(rel, seen)})`)
+  // The stylesheet is inline already (inlineStyles), so its font URLs are in the page.
+  let out = html.replace(/url\(((?:\.\.\/)*fonts\/[^)'"]+)\)/g, (_, rel) => `url(${inline(rel, seen)})`)
   // A picture's dark source must survive bundling. Keep its full-size image, without
   // a width descriptor: the offline hand-out embeds one image per theme.
   out = out.replace(/(<source\b[^>]*\bsrcset=")([^"]+)(")/g, (_, start, set, end) => {
@@ -318,6 +366,9 @@ const baseLocale = config.locales[0]
 const base = readJson('content', `${baseLocale.code}.json`)
 
 const dirOf = (locale) => locale.dir ?? (locale.code === baseLocale.code ? '' : `${locale.code}/`)
+/** A language's texts for a page: its own, German where it has none (marked), typeset. */
+const textsOf = (locale) =>
+  typeset(locale.code, locale === baseLocale ? base : merge(base, readJson('content', `${locale.code}.json`), marked))
 const urlOf = (locale) => `${config.origin}/${dirOf(locale)}`
 // The sister site's page in the same language. Both sites publish the same languages under the
 // same folders, so the language folder carries over unchanged (`config.sister` ends in a slash).
@@ -395,7 +446,8 @@ for (const locale of config.locales) {
   //   WebSite              this domain and the languages it is published in
   //   WebPage              this language page, with its own URL, title, language and the
   //                        day it last changed – not the release date, which is the app's
-  //   FAQPage              this page's visible FAQ
+  //   FAQPage              this page's visible FAQ – part of the WebPage (`hasPart` ⇄
+  //                        `isPartOf`) and `about` the app
   //
   // The publisher is Feuerwehr Oberwil, referenced by the @id its own website gives it
   // (`product.publisher`) and deliberately not described here: the full node lives on
@@ -420,6 +472,7 @@ for (const locale of config.locales) {
   const appId = `${config.origin}/#app`
   const siteId = `${config.origin}/#website`
   const webPageId = `${urlOf(locale)}#webpage`
+  const faqId = `${urlOf(locale)}#faq`
   const publisher = { '@id': p.publisher }
   const author = { '@id': p.author.id }
   const faqItems = content.faq?.items ?? []
@@ -500,11 +553,15 @@ for (const locale of config.locales) {
           dateModified: modified,
           isPartOf: { '@id': siteId },
           mainEntity: { '@id': appId },
+          ...(faqItems.length && { hasPart: { '@id': faqId } }),
         },
         ...(faqItems.length
           ? [{
               '@type': 'FAQPage',
-              '@id': `${urlOf(locale)}#faq`,
+              '@id': faqId,
+              url: urlOf(locale),
+              isPartOf: { '@id': webPageId },
+              about: { '@id': appId },
               inLanguage: locale.hreflang,
               mainEntity: faqItems.map((item) => ({
                 '@type': 'Question',
@@ -522,7 +579,7 @@ for (const locale of config.locales) {
   // Everything that is not text but follows from where the page sits: language,
   // path depth, canonical address, and the links to its sister languages.
   const page = {
-    ...typeset(locale.code, content),
+    ...textsOf(locale),
     lang: locale.code,
     ogLocale: locale.ogLocale,
     ogAlternates: config.locales.filter((l) => l.code !== locale.code).map((l) => l.ogLocale),
@@ -553,7 +610,7 @@ for (const locale of config.locales) {
   // `--check` compares like with like.
   const missing = new Set()
   const htmlFor = (modified) =>
-    hideSpriteIcons(render(template, [{ ...page, jsonLd: jsonLd(modified) }], missing))
+    inlineStyles(hideSpriteIcons(nameFallbacks(render(template, [{ ...page, jsonLd: jsonLd(modified) }], missing), baseLocale.code)))
       .replace(/^<!doctype html>/i, `<!doctype html>\n${BANNER(locale.code)}`)
   const rel = `${dir}index.html`
   const committed = existsSync(join(HERE, rel)) ? read(rel) : null
@@ -590,14 +647,61 @@ for (const locale of config.locales) {
 //
 // Without it GitHub serves its own «Page not found · GitHub Pages» — grey, GitHub-branded, and
 // with no way back to kp-front.ch.
+// ─── Side pages ───────────────────────────────────────────────────────────────
+//
+// Every site/<name>.template.html besides the landing and the 404 is a side page: one per
+// language, at <language dir><name>/index.html (`demo/`, `fr/demo/`, …), rendered from the
+// same merged and typeset texts as the landing. A side page is a utility, not content: it is
+// not in the sitemap and has no single-file hand-out, and its template says `noindex` itself.
+// The scope is the texts plus what a page one level down needs to stand up:
+//
+//   base       the way up to site/ (`../`, `../../`) – stylesheet, fonts, icons
+//   home       this language's landing, relative
+//   canonical  this side page's own absolute URL
+//   product    config.json `product`, so a page can name the app or the demo it is about
+//   langLinks  the same side page in every language, relative
+//   lang, themeScript
+const SIDE_PAGE = /^([a-z0-9-]+)\.template\.html$/
+const sidePages = readdirSync(HERE)
+  .map((file) => SIDE_PAGE.exec(file)?.[1])
+  .filter((name) => name && name !== 'index' && name !== '404')
+  .sort()
+
+for (const name of sidePages) {
+  const tpl = read(`${name}.template.html`).replace(TEMPLATE_ONLY, '').replace(STANDALONE, '$1')
+  for (const locale of config.locales) {
+    const rel = `${dirOf(locale)}${name}/`
+    const up = '../'.repeat(rel.split('/').filter(Boolean).length)
+    const missing = new Set()
+    const html = inlineStyles(hideSpriteIcons(nameFallbacks(render(tpl, [{
+      ...textsOf(locale),
+      lang: locale.code,
+      base: up,
+      home: `${up}${dirOf(locale)}` || './',
+      canonical: `${urlOf(locale)}${name}/`,
+      product: config.product,
+      themeScript: read('theme.js'),
+      langLinks: config.locales.map((l) => ({
+        code: l.code,
+        label: l.label,
+        name: l.name,
+        href: `${up}${dirOf(l)}${name}/`,
+        current: l.code === locale.code,
+      })),
+    }], missing), baseLocale.code)))
+      .replace(/^<!doctype html>/i, `<!doctype html>\n${BANNER(locale.code).replace('index.template', `${name}.template`)}`)
+    if (missing.size) problems.push(`${rel}: ${[...missing].join(', ')}`)
+    put(`${rel}index.html`, html)
+  }
+}
+
 {
   const notFoundTpl = read('404.template.html').replace(TEMPLATE_ONLY, '').replace(STANDALONE, '$1')
   const missing = new Set()
   const pages = config.locales.map((locale) => {
     const isBase = locale.code === baseLocale.code
-    const content = isBase ? base : merge(base, readJson('content', `${locale.code}.json`))
     return {
-      ...typeset(locale.code, content),
+      ...textsOf(locale),
       lang: locale.code,
       // absolute, because this page is displayed at an address that is not its own
       home: `/${dirOf(locale)}`,
@@ -605,12 +709,12 @@ for (const locale of config.locales) {
       hidden: !isBase,
     }
   })
-  const html = render(notFoundTpl, [{
+  const html = inlineStyles(nameFallbacks(render(notFoundTpl, [{
     pages,
     baseLang: baseLocale.code,
     baseTitle: base.notFound.pageTitle,
     themeScript: read('theme.js'),
-  }], missing)
+  }], missing), baseLocale.code))
     .replace(/^<!doctype html>/i, `<!doctype html>\n${BANNER(`${baseLocale.code} (+ ${config.locales.length - 1} more)`)}`)
   if (missing.size) problems.push(`404: ${[...missing].join(', ')}`)
   put('404.html', html)

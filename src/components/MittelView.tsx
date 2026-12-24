@@ -25,20 +25,16 @@ import {
 } from '../lib/mittel'
 import { CaptureUsageChip, type CaptureUsage } from './CaptureUsageChip'
 import s from './Mittel.module.css'
+import { readsStrip } from '../lib/laneVars'
 import { useIsPhone } from '../lib/useIsPhone'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import c from './SurfaceControls.module.css'
 import { FilterStrip } from './FilterStrip'
+import { ToolHits } from './inventory/ToolHits'
+import { findTools, useInventory, type VehicleInventory } from '../lib/inventory'
 
 /** (the draft type lives with the Mittel rules, lib/mittel; re-exported for the view's callers) */
 export type { MittelDraft }
-
-/** The largest stock still worth drawing as dots. Seven is where subitizing gives out — up to
- *  it you SEE «zwei von sieben», past it you start counting pips, which is slower than reading
- *  the number. Keyed to the stock, never to the current count, so a row keeps its shape all
- *  through the Einsatz instead of flipping format halfway. */
-const DOTS_MAX_STOCK = 7
-
 
 /** The identity of one recorded line: material + unit + source (see lib/mittel · mittelKey). */
 type MatProbe = Pick<MittelEntry, 'materialId' | 'label' | 'unit' | 'sourceId' | 'sourceLabel'>
@@ -55,29 +51,21 @@ interface EditTarget {
   stock?: number
 }
 
-/** Remaining stock, glanceable: filled dots = still there, empty = used (small stocks); larger
- *  stocks fall back to a «noch N» chip. Amber when low, red at nothing left / over-use. */
-function StockDots({ remaining, total, label }: { remaining: number; total: number; label: string }) {
+/** Remaining stock in WORDS: «0 von 1 übrig», red only past what is there – «1 mehr als vorhanden»
+ *  (owner pick UX journeys B2·31, 25.11.2026). Until then dots: filled = still there, empty =
+ *  used, red = none left, the meaning in the tooltip only – after «+» on the one Wärmebildkamera
+ *  both walkers read the red ring as «defekt» or «Fahrzeug fehlt». */
+function StockLeft({ remaining, total }: { remaining: number; total: number }) {
   const M = appConfig.copy.mittel
-  const st = remaining <= 0 ? 'out' : total > 0 && remaining <= total * 0.25 ? 'low' : 'ok'
-  const aria = fillTemplate(M.stockAria, { label, remaining: Math.max(0, remaining), total })
-  if (total > DOTS_MAX_STOCK) {
-    return (
-      <span className={cx(s.noch, st === 'low' && s.low, st === 'out' && s.over)} title={aria}>
-        {fillTemplate(M.noch, { n: Math.max(0, remaining) })}
-      </span>
-    )
-  }
-  return (
-    <span className={cx(s.dots, st === 'low' && s.low, st === 'out' && s.over)} role="img" aria-label={aria} title={aria}>
-      {Array.from({ length: total }, (_, i) => <i key={i} className={cx(i < remaining && s.dotOn)} />)}
-    </span>
-  )
+  return remaining < 0
+    ? <span className={cx(s.noch, s.over)}>{fillTemplate(M.stockOver, { n: -remaining })}</span>
+    : <span className={s.noch}>{fillTemplate(M.stockLeft, { n: remaining, total })}</span>
 }
 
 // The Mittel surface: a deliberately lean material-use log. ONE primary list (decision
 // 2026-07-09): the whole catalogue grouped by category, every row directly editable with a
-// ±stepper — the stepper value IS «verwendet», remaining stock reads as dots. Materials
+// ±stepper — the stepper value IS «verwendet», remaining stock reads in words («0 von 1 übrig»,
+// StockLeft) and a booked row names its vehicle (UX pick B2·31, 25.11.2026). Materials
 // stocked on several vehicles expand to per-source stepper sub-rows. Free-typed lines live
 // in a trailing «Weitere» group (the composer exists only for those). «nach Quelle» stays as
 // the second view — the Nachschub question (what does the TLF need back).
@@ -112,7 +100,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
    * carries the search query straight into the Bezeichnung — see `createRow` below. Null is
    * closed. It was a boolean until 11.09., when «suchen heisst erfassen» made the query the
    * first field's value rather than something to type a second time. */
-  const [composer, setComposer] = useState<{ seed?: string } | null>(null)
+  const [composer, setComposer] = useState<{ seed?: string; source?: string } | null>(null)
   // multi-source rows expanded to their per-source stepper sub-rows
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   // Row keys whose full ±form is standing. A row at 0 renders COMPACT (see the `compact` flags
@@ -162,6 +150,15 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
   const bySourceShown = useMemo(() => (needle
     ? bySource.map((g) => ({ ...g, items: g.items.filter((c) => matchesQuery(needle, c.label)) })).filter((g) => g.items.length)
     : bySource), [bySource, needle])
+
+  // «Auf den Fahrzeugen» (owner pick 1A, 22.12.2026): the same search also says where a tool lies –
+  // everything the vehicles carry, not only what the catalogue records
+  const inventory = useInventory()
+  const toolHits = useMemo(() => findTools(inventory, q), [inventory, q])
+  const recordTool = (label: string, vehicle: VehicleInventory) => {
+    const source = sources.find((x) => x.id === vehicle.id || x.label === vehicle.label)
+    setComposer({ seed: label, source: source?.label ?? vehicle.label })
+  }
 
   // expanding a multi-source row opens its sub-rows BELOW it, which on a full catalogue is
   // regularly below the fold — so the row that was just opened scrolls itself into view.
@@ -300,6 +297,11 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
     </button>
   ) : null
 
+  // …also under «In Verwendung»: that narrows the catalogue, not the question where a tool lies
+  const toolRows = toolHits.length > 0
+    ? <ToolHits hits={toolHits} label={appConfig.copy.inventory.onVehicles} onRecord={canEdit ? recordTool : undefined} />
+    : null
+
   // ONE ROW (lib/pageHeadFit)
   const headRef = useRef<HTMLElement>(null)
   usePageHeadFit(headRef, [lines, captureUsage?.writes, captureUsage?.lastAt, canEdit].join('|'))
@@ -308,7 +310,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
     <>
       {/* opaque backdrop so the Mittel surface reads as its own screen, not a card over the map */}
       <div className={s.backdrop} aria-hidden />
-      <div className={s.surface}>
+      <div className={s.surface} ref={readsStrip}>
       <header ref={headRef} className={s.head}>
         <div className={s.headTitles}>
           <h2>{M.title}</h2>
@@ -341,7 +343,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
       {/* the search line — the search and its filters, nothing else (pick 2A, 18.11.2026: «+ Anderes
           Material» went up into the head). «ich suche X – X gibt es nicht – also erfasse ich X»
           stays one motion through the create row under the list, which carries the typed name. */}
-      {!empty && (
+      {(!empty || inventory.length > 0) && (
         <div className={c.controls}>
           <SearchField className={c.search} value={q} onChange={setQ} placeholder={M.searchPlaceholder}
             aria-label={M.searchPlaceholder} inputMode="search" />
@@ -368,18 +370,18 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
               category row is only worth its space if it is used often, and in the field it is
               not: you search for the thing. What is picked is in the tooltip and ticked in the
               menu; it is never printed on the button, because a label that comes and goes
-              changes the button's width and re-anchors the dropdown. */}
-          {view === 'list' && categories.length > 1 && (
+              changes the button's width and re-anchors the dropdown. Off in the source view, which has
+              no categories, but still THERE: without it «In Verwendung» slid 132px to the right
+              under the finger that had just pressed it (22.12.2026). */}
+          {categories.length > 1 && (
             <Menu
               trigger={
-                <button className={cx(c.iconBtn, categorySel.size > 0 && c.iconBtnOn)}
+                <button className={cx(c.iconBtn, view === 'list' && categorySel.size > 0 && c.iconBtnOn)} disabled={view !== 'list'}
                   aria-label={categoryOn ? `${M.categoryFilterLabel} – ${categoryOn}` : M.categoryFilterLabel}
                   title={categoryOn ? `${M.categoryFilterLabel} – ${categoryOn}` : M.categoryFilterLabel}>
                   <Icon id="filter" /><span className={c.word} aria-hidden="true">{M.categoryFilterWord}</span>
                 </button>
               }
-              popupClassName={c.menuPop}
-              itemClassName={() => c.menuItem}
               // headed and multi-select, like the Anwesenheit's: «Schläuche + Geräte» is a real
               // question, and Base UI keeps the menu open on a checkbox so a set can be composed
               // in one visit. «Alle» stays as the readable «nothing is filtered» row.
@@ -427,13 +429,13 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
       {composer && canEdit && (
         <MittelComposer
           M={M} catalogue={catalogue} sources={sources} units={units} entries={entries} categorised={categorised}
-          seed={composer.seed}
+          seed={composer.seed} seedSource={composer.source}
           onCancel={() => setComposer(null)}
           onSubmit={(d) => { onSave(d); setComposer(null) }}
         />
       )}
 
-      {empty ? (
+      {empty && !needle ? (
         canEdit ? (
           // the taught action right where the teaching text is (recognition over recall)
           <EmptyState className="empty-fill" icon="box" title={M.emptyTitle} sub={M.emptyHint}
@@ -446,8 +448,8 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
           <EmptyState className="empty-fill" icon="box" title={M.emptyReadonly} />
         )
       ) : !(sourceView ? bySourceShown : groups).length ? (
-        <div className={s.noHits}>
-          <div className="no-hits">{fillTemplate(appConfig.copy.noHits, { q: q.trim() })}</div>
+        <div className={cx(s.noHits, toolRows && s.toolsOnly)}>
+          {toolRows ?? <div className="no-hits">{fillTemplate(appConfig.copy.noHits, { q: q.trim() })}</div>}
           {createRow}
         </div>
       ) : sourceView ? (
@@ -467,7 +469,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
                           view is open. «In Verwendung» used to write the stock as a «/ 4» chip
                           AFTER the stepper — a different notation for the same fact, and it
                           pushed every ± one chip-width off the alignment of the other view. */}
-                      {avail !== undefined && <StockDots remaining={avail - c.menge} total={avail} label={`${c.label} · ${c.sourceLabel ?? ''}`} />}
+                      {avail !== undefined && <StockLeft remaining={avail - c.menge} total={avail} />}
                       {/* the remark: what a number alone can never say — «an Werkhof übergeben»,
                           «Flasche defekt». It rides beside the count, not out at the row's edge. */}
                       {noteField({ materialId: c.materialId, label: c.label, unit: c.unit, sourceId: c.sourceId, sourceLabel: c.sourceLabel }, c.menge, c.label, !c.materialId)}
@@ -489,6 +491,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
               })}
             </section>
           ))}
+          {toolRows}
           {createRow}
         </div>
       ) : (
@@ -511,19 +514,22 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
                   return (
                     <div key={row.key} className={cx(s.row, compact && s.rowCompact)}>
                       <div className={s.rowMain}>
-                        <span className={s.rowLabel}>{row.label}</span>
+                        {/* the vehicle it was booked from, beside the name (UX pick B2·31) – the
+                            row said «1 Stk» and nothing about the TLF the card had named */}
+                        <span className={s.rowLabel}>
+                          {row.label}
+                          {cell.used > 0 && cell.sourceLabel && <span className={s.srcTag}>{cell.sourceLabel}</span>}
+                        </span>
                         {/* remaining-stock indicator sits BEFORE the ±stepper so the counting
                             buttons line up on a consistent right edge across rows */}
-                        {row.totalStock != null && <StockDots remaining={row.totalStock - row.totalUsed} total={row.totalStock} label={row.label} />}
+                        {row.totalStock != null && <StockLeft remaining={row.totalStock - row.totalUsed} total={row.totalStock} />}
                         {compact ? (
                           // ONE tap, not two: it books the 1 and opens the row's full form in the
                           // same beat, so «noch eine» lands on the ±stepper that is already there.
-                          <button
-                            type="button" className={s.addOne}
-                            title={fillTemplate(M.addOne, { label: row.label })}
-                            aria-label={fillTemplate(M.addOne, { label: row.label })}
+                          <IconButton
+                            variant="secondary" className={s.addOne} label={fillTemplate(M.addOne, { label: row.label })}
                             onClick={() => { mark(row.key, 1); saveCell(row, cell, 1) }}
-                          ><Icon id="plus" /></button>
+                          ><Icon id="plus" /></IconButton>
                         ) : (
                           <>
                             {/* the remark pencil travels WITH the count, not at the row's far edge —
@@ -573,7 +579,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
                         <Icon id="chevron-down" className="chev" />
                         <span className={s.rowLabel}>{row.label}</span>
                         {/* stock indicator before the count, matching the single rows */}
-                        {row.totalStock != null && <StockDots remaining={row.totalStock - row.totalUsed} total={row.totalStock} label={row.label} />}
+                        {row.totalStock != null && <StockLeft remaining={row.totalStock - row.totalUsed} total={row.totalStock} />}
                         {!compact && <>
                           {/* #8: allow over-use but flag it — count turns red past the available stock */}
                           <span className={cx(s.rowQty, row.totalStock != null && row.totalUsed > row.totalStock && s.over)}>{row.totalUsed}</span>
@@ -581,14 +587,14 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
                         </>}
                       </button>
                       {compact && (
-                        <button
-                          type="button" className={s.addOne} title={addLabel} aria-label={addLabel}
+                        <IconButton
+                          variant="secondary" className={s.addOne} label={addLabel}
                           onClick={() => {
                             if (!addTo) { toggleExpand(row.key); return }
                             mark(row.key, 1)
                             saveCell(row, addTo, 1)
                           }}
-                        ><Icon id="plus" /></button>
+                        ><Icon id="plus" /></IconButton>
                       )}
                     </div>
                     {open && row.cells.map((cell) => {
@@ -597,7 +603,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
                         <div key={cell.sourceId ?? cell.sourceLabel ?? ''} className={s.subRow}>
                           <div className={s.rowMain}>
                             <span className={s.subLabel}>{cell.sourceLabel ?? M.noSource}</span>
-                            {cell.stock != null && <StockDots remaining={cell.stock - cell.used} total={cell.stock} label={`${row.label} · ${cell.sourceLabel ?? ''}`} />}
+                            {cell.stock != null && <StockLeft remaining={cell.stock - cell.used} total={cell.stock} />}
                             {cell.used > 0 && noteField(
                               { materialId: row.materialId, label: row.label, unit: row.unit, sourceId: cell.sourceId, sourceLabel: cell.sourceLabel },
                               cell.used, `${row.label} · ${cell.sourceLabel ?? M.noSource}`,
@@ -627,6 +633,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
               })}
             </section>
           ))}
+          {toolRows}
           {createRow}
         </div>
       )}
@@ -677,7 +684,7 @@ function MittelPickSheet({ M, recommendations, sources, catalogue, entries, onCa
     })))
   /** what «noch N» would still stand at this source if the option is picked from it: configured
    *  stock minus what the sheet already carries on that exact line (display-only arithmetic,
-   *  the same as the list's StockDots) */
+   *  the same as the list's StockLeft) */
   const remainingFor = (item: DeploymentMittelItem, sourceId: string | undefined) => {
     const avail = availableFor(catalogue, item.id, sourceId)
     if (avail === undefined) return undefined
@@ -880,7 +887,7 @@ const EMPTY_DRAFT = {
   sourceId: undefined as string | undefined, sourceLabel: undefined as string | undefined, menge: 1,
 }
 
-function MittelComposer({ M, catalogue, sources, units, entries, categorised, seed, onCancel, onSubmit }: {
+function MittelComposer({ M, catalogue, sources, units, entries, categorised, seed, seedSource, onCancel, onSubmit }: {
   M: typeof appConfig.copy.mittel
   catalogue: DeploymentMittelItem[]
   sources: DeploymentMittelSource[]
@@ -891,6 +898,8 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
    *  Bezeichnung, resolved against the catalogue exactly as picking it would have been.
    *  It outranks a kept draft: the operator has just said what they are recording. */
   seed?: string
+  /** …and the vehicle it lies on, when it came from the vehicles' tool lists */
+  seedSource?: string
   onCancel: () => void
   onSubmit: (d: MittelDraft) => void
 }) {
@@ -905,8 +914,8 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
   // same fallback chain as `pickMaterial` below, so a seeded name and a picked one land on the
   // same Einheit — the catalogue's, else whatever the draft carried, else the first configured
   const [unit, setUnit] = useState(unitLabel(seeded ? (seedItem?.unit || kept.unit || units[0] || appConfig.mittel.defaultUnit) : kept.unit))
-  const [sourceId, setSourceId] = useState<string | undefined>(kept.sourceId)
-  const [sourceLabel, setSourceLabel] = useState<string | undefined>(kept.sourceLabel)
+  const [sourceId, setSourceId] = useState<string | undefined>(seedSource ? sources.find((x) => x.label === seedSource)?.id : kept.sourceId)
+  const [sourceLabel, setSourceLabel] = useState<string | undefined>(seedSource ?? kept.sourceLabel)
   const [menge, setMenge] = useState(kept.menge)
   useEffect(() => {
     keepDraft(DRAFT_KEY, { label, materialId, unit, sourceId, sourceLabel, menge })
@@ -968,7 +977,7 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
     >
       <div className={s.composerFields}>
         <div ref={materialRef} className={s.field}>
-          <label>{M.materialLabel}</label>
+          <label className="field-label">{M.materialLabel}</label>
           {/* clearable: this is the «Anderes Mittel» path, so the value here is often a name
               somebody typed and then wants to type differently. Clearing it used to mean
               reopening the picker and hunting for the free-type row again. */}
@@ -977,7 +986,7 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
             allowCustom onChange={pickMaterial} />
         </div>
         <div ref={unitRef} className={cx(s.field, s.fieldNarrow)}>
-          <label>{M.unitLabel}</label>
+          <label className="field-label">{M.unitLabel}</label>
           {/* the picker SHOWS «L» (unitLabel) but stores the catalogue's «l»: a picked «L» saved as-is
                     would be a different unit to mittelKey and split the line in two */}
                 <Combo value={unitLabel(unit)} options={units.map(unitLabel)} placeholder={M.unitPlaceholder} searchPlaceholder={M.unitSearchPlaceholder} allowCustom clearable={false} onChange={(v) => setUnit(v.trim() === 'L' ? 'l' : v)} />
@@ -985,7 +994,7 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
         {/* shown even where the station configured NO sources: with the free-text escape there
             is still something to pick, and «woher kam das» is worth recording either way */}
         <div className={s.field}>
-          <label>{M.sourceLabel}</label>
+          <label className="field-label">{M.sourceLabel}</label>
           {/* free text allowed: the configured Fahrzeuge are the usual Bezugsquelle, never the
               whole set — a Nachbarwehr's TLF, the Depot, the Werkhof. `pickSource` already copes
               with a label that matches no configured source (it keeps the label and leaves
@@ -997,7 +1006,7 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
           />
         </div>
         <div className={cx(s.field, s.fieldNarrow)}>
-          <label>{M.qtyLabel}</label>
+          <label className="field-label">{M.qtyLabel}</label>
           <Stepper value={menge} min={1} max={9999} ariaLabel={M.qtyLabel} onChange={setMenge} />
         </div>
       </div>

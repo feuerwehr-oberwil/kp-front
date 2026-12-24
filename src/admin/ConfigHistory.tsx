@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiGet, apiPost } from '../lib/api'
 import type { DeploymentConfig } from '../lib/deploymentConfig'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate, formatTime } from '../lib/format'
 import { EmptyState, fmtDateTime } from './ui'
 import { Sheet } from '../lib/overlays'
+import { apiErrorText } from './apiErrors'
 
 /** One kept configuration, as the API projects it (backend api/config · ConfigHistoryEntry). */
 interface HistoryEntry {
@@ -193,15 +194,15 @@ export function ConfigHistory({ onRestored }: { onRestored: (cfg: DeploymentConf
       onRestored(await apiPost<DeploymentConfig>(`/api/config/history/${e.id}/restore`))
       setNote(C.histRestored)
       await load() // the restore kept the document it replaced — that row belongs on the list
-    } catch {
-      setNote(C.histRestoreFailed)
+    } catch (e) {
+      setNote(apiErrorText(e, C.histRestoreFailed))
     } finally {
       setBusy(null)
     }
   }
 
   if (error) return <EmptyState tone="err" message={error} />
-  if (!rows) return null
+  if (!rows) return <EmptyState loading message={appConfig.copy.admin.common.configLoading} />
 
   return (
     <>

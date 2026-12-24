@@ -5,6 +5,12 @@
 .page {
   position: absolute; inset: 0; overflow: auto; box-sizing: border-box;
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  /* what the columns are decided by (.two): the page's own room between its insets, not the device */
+  container: tafel-page / inline-size;
+  /* a «Wann» column beside a phone: HH:MM at the touch size (44px), the cell's padding, its ruling */
+  --tafel-time-w: calc(var(--tap) + var(--sp-4) + 1px);
+  /* …and what the reorder grip takes of a cell's start beyond that padding (.tdGrip .cell) */
+  --tafel-grip-w: calc(var(--tap) - var(--sp-4) - var(--sp-2));
 }
 .paper {
   box-sizing: border-box; margin: 0 auto var(--sp-6); max-width: 1180px;
@@ -22,7 +28,14 @@
 /* the page's timeline under its last box (lib/boardForm · pageStamp) — quiet, like the paper's footer */
 .stamp { margin: var(--sp-3) 0 0; text-align: right; font-size: var(--fs-1); color: var(--ink-dim); }
 
-.grid { display: grid; gap: var(--sp-4); align-items: stretch; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); align-items: stretch; }
+/* the poster's two columns only where the page has room for them: on an upright iPad their words
+   broke into syllables. A phone never wears `.two` (TafelFormPage · cols) */
+.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container tafel-page (max-width: 999px) {
+  .two { grid-template-columns: minmax(0, 1fr); }
+  .paper { padding-right: var(--sp-4); }
+}
 .sec { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--ink-45); }
 .secText { border: none; }
 /* the poster's grey section bar */
@@ -55,7 +68,8 @@
    it was a 2px ring in the station's --accent, red by default (sweep 09.11.2026, UI.5) */
 .cell:focus { outline: none; background: var(--blue-8); box-shadow: inset 0 0 0 1px var(--focus-edge), var(--focus-halo); }
 .cell[readonly] { cursor: default; }
-.time { font-variant-numeric: tabular-nums; }
+/* only on an HH:MM: a page from before that rule may hold words in its «Wann», and those wrap */
+.time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* the soft keyboard's missing Shift+Enter: a line-break key on the focused cell, on touch only */
 .cellBreak { padding-right: calc(var(--tap) + var(--sp-1)); }
 /* ── reordering (owner, 10.10. evening): the grip at an entry's left edge — quiet, 44px to hit
@@ -81,6 +95,15 @@
   background: var(--surface); box-shadow: var(--e2); border-radius: var(--r-sm);
   font-size: var(--fs-1); color: var(--ink-dim);
 }
+/* «Zeit als HH:MM, z. B. 23:53» under a «Wann» that holds no time (lib/typedTime). Wider than
+   the 67px column it hangs from, so it reads on one line, like the wheel popover's own message –
+   and it grows to the LEFT from the cell's right edge: «Wann» is a table's last column, and
+   growing right ran it off the page. */
+.timeError {
+  position: absolute; right: 0; top: 100%; z-index: 2; width: max-content; max-width: 240px;
+  padding: var(--sp-1) var(--sp-2); background: var(--surface); box-shadow: var(--e2); border-radius: var(--r-sm);
+  font-size: var(--fs-1); line-height: 1.4; color: var(--red-strong);
+}
 .breakKey {
   position: absolute; top: 0; right: 0; width: var(--tap); height: var(--tap);
   display: inline-flex; align-items: center; justify-content: center;
@@ -102,7 +125,7 @@
 .trend { flex: none; width: var(--tap); min-height: var(--tap); }
 .trend span { font-size: var(--fs-4); line-height: 1; }
 .trend[data-trend='up'] { color: var(--red-strong); }
-.trend[data-trend='down'] { color: var(--green); }
+.trend[data-trend='down'] { color: var(--green-strong); }
 .trendGap { flex: none; width: var(--tap); }
 /* a locked page's Tendenz: the arrow alone, a read-out in the button's place and tone */
 .trendRo { display: inline-flex; align-items: center; justify-content: center; }
@@ -131,6 +154,8 @@
      browser's own dictionary picked «Entwicklungsten-denz»), a symbol group («➚ = ➘») held by
      its no-break spaces (owner, 10.10.); `anywhere` only for a word with no seam at all */
   hyphens: manual; -webkit-hyphens: manual; overflow-wrap: anywhere; min-width: 0; }
+/* the narrow «Wann» column's head in one piece in every language («Quando») */
+.thTime { padding-right: 0; }
 .sh, .boxLabel, .fieldLabel { hyphens: manual; -webkit-hyphens: manual; overflow-wrap: anywhere; }
 .td { display: flex; align-items: stretch; min-width: 0; border-right: 1px solid var(--ink-28); }
 .th:last-child, .td:last-child { border-right: none; }

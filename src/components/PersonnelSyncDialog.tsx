@@ -39,7 +39,7 @@ export function PersonnelSyncDialog({ provider, onClose, onSynced }: { provider:
       setResult(res)
       onSynced()
     } catch (e: unknown) {
-      toast(e instanceof Error ? e.message : ps.syncFailed, { icon: 'warn', tone: 'warn' })
+      toast(e instanceof Error ? e.message : ps.syncFailed, { icon: 'warn', tone: 'fail' })
     } finally {
       setBusy(false)
     }

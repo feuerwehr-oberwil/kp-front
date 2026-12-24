@@ -39,19 +39,20 @@ import mimetypes
 import os
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import httpx
-from sqlalchemy import and_, case, literal, or_, select, update
+from sqlalchemy import and_, case, delete, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from . import storage
+from . import connector_state, storage
 from .credentials import load as load_credentials
 from .database import async_session_maker
-from .models import DeploymentConfig, Incident, IncidentArchiveDelivery, IncidentArchiveReport, Media
+from .deployment_config import read_config
+from .models import ConnectorState, Incident, IncidentArchiveDelivery, IncidentArchiveReport, Media
 from .object_visit_report import local_time
 from .object_visit_sharepoint import (
     SEGMENT_MAX,
@@ -66,13 +67,13 @@ from .object_visit_sharepoint import (
     sanitize_segment,
     short_error,
 )
-from .schemas import IncidentArchiveConfig, IncidentArchiveDestination, load_stored_config
 from .sharepoint_graph import GraphAuthError, GraphError
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from .report import ReportPayload
+    from .schemas import IncidentArchiveConfig, IncidentArchiveDestination
 
 logger = logging.getLogger("kpfront.incidentarchive")
 
@@ -136,13 +137,7 @@ class Plan:
 
 async def archive_config(db: AsyncSession) -> IncidentArchiveConfig:
     """The section of the stored config document. A broken document reads as «off»."""
-    row = (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
-    raw = row.config_json if (row and row.config_json) else {}
-    try:
-        return load_stored_config(raw).incidentArchive
-    except Exception:  # a bad stored row must not break a close
-        logger.warning("deployment config failed validation – Einsatz-Ablage read as off", exc_info=True)
-        return IncidentArchiveConfig()
+    return (await read_config(db)).incidentArchive
 
 
 def active(cfg: IncidentArchiveConfig) -> list[IncidentArchiveDestination]:
@@ -156,9 +151,18 @@ def is_filed(inc: Incident) -> bool:
 
 async def enqueue(db: AsyncSession, incident_id: uuid.UUID, *, now: datetime | None = None) -> int:
     """Owe every active destination a pass over this Einsatz (creating its row). In the caller's
-    transaction; never talks to Graph. Returns how many destinations were told."""
+    transaction; never talks to Graph. Returns how many destinations were told.
+
+    A destination that is switched off or gone from the config gets no new row, but a row it
+    already has is owed again: it waits as ``paused`` and resumes with the destination
+    (``housekeeping``). Left alone it would keep saying «delivered» over a photo it never got."""
     dests = active(await archive_config(db))
     now = now or datetime.now(UTC)
+    await db.execute(
+        update(T)
+        .where(T.incident_id == incident_id, T.destination.not_in([d.id for d in dests]))
+        .values(state="paused", wanted=T.wanted + 1, updated_at=now)
+    )
     for dest in dests:
         stmt = insert(T).values(
             id=uuid.uuid4(),
@@ -189,49 +193,83 @@ async def enqueue(db: AsyncSession, incident_id: uuid.UUID, *, now: datetime | N
 
 
 def report_content_sha(data: ReportPayload) -> str:
-    """What the Rapport SAYS – the payload without its print time, so the same Rapport printed
-    twice is one version and a Nachtrag, a signature or another Beilage is a new one."""
-    return hashlib.sha256(data.model_dump_json(exclude={"generatedAt"}).encode()).hexdigest()
+    """What the Rapport SAYS – the payload without its print time (and without the answer to the app
+    about its signatures), so the same Rapport printed twice is one version and a Nachtrag, a
+    signature or another Beilage is a new one."""
+    return hashlib.sha256(data.model_dump_json(exclude={"generatedAt", "signaturesLeftOff"}).encode()).hexdigest()
 
 
-async def keep_report(db: AsyncSession, inc: Incident, data: ReportPayload, pdf: bytes) -> None:
+async def keep_report(db: AsyncSession, inc: Incident, data: ReportPayload, pdf: bytes) -> bool:
     """Keep the Rapport-PDF just composed for ``inc`` as the one the Ablage files (only while the
-    Ablage is on). A closed Einsatz is enqueued when its content changed.
+    Ablage is on). A closed Einsatz is enqueued when its content changed. Returns whether the
+    Ablage now holds this Rapport (False: the Ablage is off).
 
     ⚠️ Best-effort for its caller: the download / print must never fail because of the Ablage –
     the callers run this in a savepoint and swallow what it raises."""
     if not active(await archive_config(db)):
-        return
+        return False
     # Serialize with legacy print recovery and another compose: a newer PDF must be able to
     # replace the recovered copy, never lose its insert to that copy in the best-effort wrapper.
     await db.refresh(inc, with_for_update=True)
     sha = report_content_sha(data)
     row = await db.get(IncidentArchiveReport, inc.id)
     if row is not None and row.content_sha == sha:
-        return
+        return True
     key = storage.new_key(f"incident-archive/{inc.id}", ".pdf")
     await storage.aput_bytes(key, pdf)
+    storage.created_in_transaction(db, key)
     now = datetime.now(UTC)
+    old_key = None
     if row is None:
-        storage.created_in_transaction(db, key)
         db.add(
             IncidentArchiveReport(incident_id=inc.id, content_sha=sha, storage_key=key, size=len(pdf), composed_at=now)
         )
     else:
-        storage.replaced_in_transaction(db, new_key=key, old_key=row.storage_key)
+        old_key = row.storage_key
         row.content_sha, row.storage_key, row.size, row.composed_at = sha, key, len(pdf), now
     if is_filed(inc):
         await enqueue(db, inc.id, now=now)
     await db.flush()
+    # only now: a failed enqueue or flush rolls the savepoint back to the older PDF, and that one
+    # must survive the caller's commit (Sol r1 S2 on kp-front-14)
+    if old_key != key:
+        storage.delete_after_commit(db, old_key)
+    return True
 
 
 async def keep_report_safely(db: AsyncSession, inc: Incident, data: ReportPayload, pdf: bytes) -> None:
-    """``keep_report`` in a savepoint: whatever goes wrong is logged and rolled back alone."""
+    """``keep_report`` in a savepoint: whatever goes wrong is logged and rolled back alone.
+
+    A failure is also noted in this Einsatz's own ``connector_state.report_keep_name`` row (Astra
+    hunt kp-front-14): the Ablage holds an older Rapport or none, and «Braucht Aufmerksamkeit»
+    (app/attention.py) says so until a later keep of that Einsatz works and deletes the row. The
+    caller's transaction commits the note with the download."""
+    # read before the savepoint: a rolled-back savepoint may expire `inc`, and an async session
+    # cannot lazy-load it back inside the except
+    title, incident_id = inc.title, inc.id
+    name = connector_state.report_keep_name(incident_id)
     try:
         async with db.begin_nested():
-            await keep_report(db, inc, data, pdf)
-    except Exception:  # the Rapport the person asked for goes out regardless
-        logger.exception("Einsatz-Ablage: could not keep the Rapport-PDF of %s", inc.id)
+            kept = await keep_report(db, inc, data, pdf)
+    except Exception as exc:  # the Rapport the person asked for goes out regardless
+        logger.exception("Einsatz-Ablage: could not keep the Rapport-PDF of %s", incident_id)
+        try:
+            async with db.begin_nested():
+                error = f"{title or 'Einsatz'}: {connector_state.safe_error(exc)}"
+                detail = {"incident": str(incident_id)}
+                await connector_state.record(db, name, ok=False, error=error, detail=detail)
+        except Exception:  # noting the miss must not fail the download either
+            logger.warning("Einsatz-Ablage: could not note the missed Rapport of %s", incident_id, exc_info=True)
+        return
+    if not kept:
+        return
+    # its own savepoint: a failed clear must not roll the keep back (the older PDF is already
+    # queued for deletion at commit – Sol r3 S1 on kp-front-14)
+    try:
+        async with db.begin_nested():
+            await db.execute(delete(ConnectorState).where(ConnectorState.name == name))
+    except Exception:
+        logger.warning("Einsatz-Ablage: could not clear the missed Rapport of %s", incident_id, exc_info=True)
 
 
 # --- names ---------------------------------------------------------------------------------------
@@ -529,9 +567,42 @@ async def folder_id(
     return str(entry["id"])
 
 
-async def write_remote(writer: GraphWriter, dest: IncidentArchiveDestination, c: Claim, p: Plan) -> bool:
+class LeaseLostError(Exception):
+    """The claim's lease went to another pass before the Rapport PUT – stop, send nothing."""
+
+
+def next_report_version(items: dict[str, Any], sha: str) -> int:
+    """The version a Rapport of content ``sha`` is filed under (``reportTry`` / ``reportHigh`` in
+    ``remote_items``). A try whose answer was lost may have landed: its name is reused only for the
+    SAME content (then it is the same bytes again). Any other content takes one more than the
+    highest version ever tried – ⚠️ not ``len(reports) + 1``: after a lost response the next
+    Rapport took v2, the lost try was forgotten, and the Rapport after that counted two filed
+    reports and replaced v2 (hunt 24.11.2026, records-rapport F1)."""
+    tried = items.get("reportTry")
+    filed = {int(r.get("version") or 0): r.get("sha") for r in items.get("reports") or []}
+    if isinstance(tried, dict) and tried.get("sha") == sha and int(tried.get("version") or 0) > 0:
+        version = int(tried["version"])
+        # an older build could try a version already filed with other content: never again
+        if filed.get(version, sha) == sha:
+            return version
+    seen = [*filed]
+    if isinstance(tried, dict):
+        seen.append(int(tried.get("version") or 0))
+    seen.append(int(items.get("reportHigh") or 0))
+    return max(seen) + 1
+
+
+async def write_remote(
+    writer: GraphWriter,
+    dest: IncidentArchiveDestination,
+    c: Claim,
+    p: Plan,
+    reserve: Callable[[], Awaitable[None]] | None = None,
+) -> bool:
     """Step 3 of the module docstring. Mutates ``c.remote_items`` as it goes (the caller persists
-    it either way). Returns True when the file budget ran out and more is owed."""
+    it either way). ``reserve`` persists ``c.remote_items`` before the Rapport PUT, so a worker
+    that dies mid-request still knows the version it may have filed. Returns True when the file
+    budget ran out and more is owed."""
     items = c.remote_items
     filed: dict[str, Any] = items.setdefault("media", {})
     counters: dict[str, int] = items.setdefault("counters", {})
@@ -554,13 +625,11 @@ async def write_remote(writer: GraphWriter, dest: IncidentArchiveDestination, c:
         except OSError as e:
             # replaced by a newer compose a moment ago – the next pass files that one
             raise GraphError("Rapport-PDF wurde eben ersetzt – nächster Versuch legt den neuen ab") from e
-        version = len(reports) + 1
-        # A try whose answer was lost may have landed: its name is reused only for the SAME
-        # content (then it is the same bytes again), never for a newer Rapport.
-        tried = items.get("reportTry")
-        if isinstance(tried, dict) and tried.get("sha") != sha and int(tried.get("version") or 0) >= version:
-            version = int(tried["version"]) + 1
+        version = next_report_version(items, sha)
         items["reportTry"] = {"sha": sha, "version": version}
+        items["reportHigh"] = max(int(items.get("reportHigh") or 0), version)
+        if reserve is not None:
+            await reserve()
         item = await writer.upload_into(drive, folder, report_name(version), data, "application/pdf")
         del data
         items.pop("reportTry", None)
@@ -643,7 +712,13 @@ async def finish_error(
         "updated_at": now,
     }
     if is_actionable(error):
-        values.update(state="failed", failed_fingerprint=fingerprint(dest), next_attempt_at=None)
+        # something was enqueued during the pass: it gets its own try before the row stands still
+        again = T.wanted != c.wanted
+        values.update(
+            state=case((again, "pending"), else_="failed"),
+            failed_fingerprint=case((again, None), else_=fingerprint(dest)),
+            next_attempt_at=case((again, now), else_=None),
+        )
     else:
         values.update(next_attempt_at=now + backoff(c.attempts))
     await db.execute(update(T).where(T.id == c.id, T.lease_owner == c.lease).values(**values))
@@ -664,8 +739,27 @@ async def deliver(
             p = await plan(db, c)
         if p is None:
             return "gone"  # the Einsatz was deleted; its row went with it (CASCADE)
+
+        async def reserve() -> None:
+            # under a live lease only, renewed for the PUT that follows: a pass whose lease is gone
+            # or about to go (another may claim it) must neither write its view back nor PUT
+            at = now()
+            async with factory() as db:
+                result = await db.execute(
+                    update(T)
+                    .where(T.id == c.id, T.lease_owner == c.lease, T.lease_until > at)
+                    .values(remote_items=dict(c.remote_items), lease_until=at + LEASE)
+                    .returning(T.id)
+                )
+                kept = result.one_or_none() is not None
+                await db.commit()
+            if not kept:
+                raise LeaseLostError
+
         async with httpx.AsyncClient(transport=transport, timeout=120.0) as client:
-            more = await write_remote(export_writer(client), dest, c, p)
+            more = await write_remote(export_writer(client), dest, c, p, reserve)
+    except LeaseLostError:
+        return "lost_lease"  # another pass owns the row now; it files what is owed
     except Exception as e:
         if not isinstance(e, (GraphError, MissingFileError, AmbiguousArchiveFolderError)):
             logger.exception("Einsatz %s → %s: Ablage crashed", c.incident_id, c.destination)

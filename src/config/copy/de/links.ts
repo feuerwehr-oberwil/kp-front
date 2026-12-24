@@ -12,6 +12,13 @@ export const linksCopy = {
     // This is the only state that resolves itself.
     pendingTitle: 'Einsatz noch nicht verfügbar',
     pendingHint: 'Der Alarm ist eben erst eingetroffen. Wird automatisch nochmals versucht …',
+    // der Alarm wartet beim EL auf die Zuordnung, weil schon Einsätze laufen (Splitalarm-Sperre):
+    // das Handy wartet und zeigt die laufenden Einsätze; der erste ist der, auf den ein Nachalarm
+    // zusammengeführt wird (Owner, KP-Hunt 24.11.2026)
+    awaitingTitle: 'Warten auf die Zuordnung',
+    awaitingHint: 'Sobald die Einsatzleitung diesen Alarm einem Einsatz zuordnet, öffnet er sich hier von selbst.',
+    awaitingChoose: 'Laufende Einsätze – antippen, um einen schon jetzt anzusehen:',
+    awaitingOriginal: 'Erster Einsatz',
     notReadyTitle: 'Dieser Einsatz ist nicht abrufbar.',
     notReadyHint: 'Der Link gilt nur, solange der Einsatz läuft. Kam der Alarm eben erst, ist der Einsatz vielleicht noch nicht bereit – sonst bei der Einsatzleitung melden.',
     invalidTitle: 'Dieser Link gilt nicht mehr.',
@@ -31,6 +38,8 @@ export const linksCopy = {
     // the Einsatz could not be loaded after opening the link (signal gone) – the landing page
     // says so instead of showing an empty incident list
     unavailable: 'Dieser Einsatz ist gerade nicht abrufbar. Seite neu laden, sobald du wieder Netz hast.',
+    // «Teilen» made this link (view, Trupps): the next one comes from the KP, not from an alarm
+    invalidHintShared: 'Beim KP einen neuen Link verlangen.',
   },
   // Standing links (Stations-Terminal /terminal + fixe Atemschutz-URL /l/s…): the states such
   // a page can be in besides «the app» — src/link/StandingApp renders them. Both bind to

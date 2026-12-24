@@ -5,7 +5,9 @@ import { Icon } from '../lib/icons'
 import { SearchField } from './SearchField'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate, formatSymbolName } from '../lib/format'
-import { symbolMatchesQuery } from '../lib/symbolSearch'
+import { shapeHits, symbolMatchesQuery, vehicleHits } from '../lib/symbolSearch'
+import { symbolTitleOptions } from '../lib/symbols'
+import { vehicleSymbolSvg } from '../lib/useVehiclePositions'
 import { matchesRaw } from '../lib/search'
 import { softHyphenate } from '../lib/symbolWrap'
 import { FORMEN_ORDER, SHAPE_DEFS, ShapeGlyph } from '../lib/shapes'
@@ -14,10 +16,14 @@ import { bareBlack } from '../lib/glyphTile'
 import { useIsPhone } from '../lib/useIsPhone'
 import { addTools } from '../lib/toolFold'
 import { Overlay } from '../lib/overlays'
+import { usePaintedOnce } from '../lib/usePaintedOnce'
 
 // the geometric «Formen» section (Pfeil · Rechteck) renders right after this pack category,
 // before Wasser (the pack's order: tools/gen_symbols.py · ORDER).
 const FORMEN_AFTER_CAT = 'Gefahren'
+/** The categories in the sheet's FIRST frame – with the phone's tools, more than a phone screen
+ *  holds (Schadenlage and Fahrzeuge / Mittel). The other ~150 cells follow a frame later. */
+const FIRST_CATS = 2
 
 function ShapeCell({ kind, onPick }: { kind: ShapeKind; onPick: (k: ShapeKind) => void }) {
   return (
@@ -33,7 +39,8 @@ function ShapeCell({ kind, onPick }: { kind: ShapeKind; onPick: (k: ShapeKind) =
 
 interface Props {
   sym: SymbolsApi
-  onPick: (name: string) => void
+  /** `label`: an own vehicle picked by its Bezeichnung («TLF») – placed already named */
+  onPick: (name: string, label?: string) => void
   onClose: () => void
   /** when provided, a "Formen" section lets the user place editable shapes */
   onPickShape?: (kind: ShapeKind) => void
@@ -51,8 +58,7 @@ interface PaletteTool { id: string; icon: string; label: string; sep?: boolean; 
 /** a tool in the sheet: the same cell a symbol gets, wearing the glyph its rail tile wears */
 function ToolCell({ tool, onPick }: { tool: PaletteTool; onPick: (id: string) => void }) {
   return (
-    // `data-tool` / `data-sym`: the anchors «Üben»'s «Zeigen» rings (lib/ueben)
-    <button className="sym-cell sym-cell-tool" title={tool.label} onClick={() => onPick(tool.id)} draggable={false} data-tool={tool.id}>
+    <button className="sym-cell sym-cell-tool" title={tool.label} onClick={() => onPick(tool.id)} draggable={false}>
       <span className="sym-cell-in">
         <span className="sym-tool-glyph"><Icon id={tool.icon} /></span>
         <small>{tool.label}</small>
@@ -63,7 +69,7 @@ function ToolCell({ tool, onPick }: { tool: PaletteTool; onPick: (id: string) =>
 
 function Cell({ name, svg, onPick }: { name: string; svg: string; onPick: (n: string) => void }) {
   return (
-    <button className="sym-cell" title={name} onClick={() => onPick(name)} draggable={false} data-sym={name}>
+    <button className="sym-cell" title={name} onClick={() => onPick(name)} draggable={false}>
       {/* ⚠️ layout on the inner span, not the button — see .sym-cell-in in 07-toolrail.css */}
       <span className="sym-cell-in">
         {/* ⚠️ SEC-01 — sanitise AT THIS SINK. This glyph string can be an editor-supplied
@@ -80,9 +86,32 @@ function Cell({ name, svg, onPick }: { name: string; svg: string; onPick: (n: st
   )
 }
 
+/** An own vehicle found by its Bezeichnung (lib/symbolSearch · vehicleHits): the Fahrzeug glyph
+ *  wearing the name, as it will stand on the Karte – the generic Fahrzeug, picked already named. */
+function VehicleCell({ label, onPick }: { label: string; onPick: (n: string, label: string) => void }) {
+  return (
+    <button className="sym-cell" title={label} onClick={() => onPick(appConfig.symbols.vehicleName, label)} draggable={false}>
+      <span className="sym-cell-in">
+        {/* SEC-01: the label is station config, and the glyph is built from it – sanitised here too */}
+        <span dangerouslySetInnerHTML={{ __html: sanitizeSvg(vehicleSymbolSvg(label, 0)) }} />
+        <small>{label}</small>
+      </span>
+    </button>
+  )
+}
+
 // Centred symbol-search modal — no tabs; all signs shown, grouped, scrollable.
+// A query finds the station's own vehicles FIRST, as their own section «Eigene Fahrzeuge» (owner
+// picks UX journeys M·9 + M·10, 25.11.2026: «TLF» found nothing); the other hits then stand under
+// their category headings, so the two kinds of hit never read as one list. The Formen a query
+// finds stand under their own «Formen» heading after the tools (Manuel 30.11.2026: «Pfeil» found
+// nothing – lib/symbolSearch · shapeHits).
 export function Palette({ sym, onPick, onClose, onPickShape, tools, onPickTool }: Props) {
   const [q, setQ] = useState('')
+  // ⚠️ The whole pack at once was ~850 elements and a 120–180 ms long task before the sheet
+  // showed (KP phone, 29.11.2026). The first frame draws what is on screen; the rest comes as a
+  // transition right after it, which a tap on a cell interrupts. A search draws its hits at once.
+  const whole = usePaintedOnce()
   const phone = useIsPhone()
   const sheetTools = phone && tools && onPickTool ? addTools(tools) : []
   // the search is NOT autofocused — opening the palette shouldn't grab the keyboard (or pop the
@@ -100,6 +129,9 @@ export function Palette({ sym, onPick, onClose, onPickShape, tools, onPickTool }
   // …and a tool is found by its word too: somebody who types «Linie» must not be told there is
   // no such symbol
   const toolMatches = query ? sheetTools.filter((t) => matchesRaw(query, t.label)) : []
+  const toolMatchCells = toolMatches.map((t) => <ToolCell key={t.id} tool={t} onPick={onPickTool!} />)
+  const vehicles = vehicleHits(symbolTitleOptions(appConfig.symbols.vehicleName), query)
+  const shapes = onPickShape ? shapeHits(FORMEN_ORDER, query) : []
   // an `Overlay` since 15.11.2026 (scroll sweep #5): it was the one hand-rolled sheet, and the
   // one that ignored the keyboard – the keys covered the lower half of the grid. The primitive
   // brings what every other sheet has: focus trap, Esc, backdrop, scroll lock, the grab bar and
@@ -121,12 +153,45 @@ export function Palette({ sym, onPick, onClose, onPickShape, tools, onPickTool }
 
       <div className="sym-scroll">
         {query ? (
-          matches.length + toolMatches.length === 0
+          matches.length + toolMatches.length + vehicles.length + shapes.length === 0
             ? <div className="sym-empty no-hits">{fillTemplate(appConfig.copy.noHits, { q: q.trim() })}</div>
-            : <div className="sym-grid">
-                {toolMatches.map((t) => <ToolCell key={t.id} tool={t} onPick={onPickTool!} />)}
-                {matches.map((s) => <Cell key={s.name} name={s.name} svg={s.svg} onPick={onPick} />)}
-              </div>
+            : vehicles.length + shapes.length === 0
+              ? <div className="sym-grid">
+                  {toolMatchCells}
+                  {matches.map((s) => <Cell key={s.name} name={s.name} svg={s.svg} onPick={onPick} />)}
+                </div>
+              : <>
+                  {vehicles.length > 0 && (
+                    <section>
+                      <div className="sym-ghead">{appConfig.copy.addSheet.ownVehicles}</div>
+                      <div className="sym-grid">
+                        {vehicles.map((v) => <VehicleCell key={v} label={v} onPick={onPick} />)}
+                      </div>
+                    </section>
+                  )}
+                  {toolMatches.length > 0 && (
+                    <section>
+                      <div className="sym-ghead">{appConfig.copy.addSheet.tools}</div>
+                      <div className="sym-grid">{toolMatchCells}</div>
+                    </section>
+                  )}
+                  {onPickShape && shapes.length > 0 && (
+                    <section>
+                      <div className="sym-ghead">{appConfig.copy.shapes.sectionTitle}</div>
+                      <div className="sym-grid">
+                        {shapes.map((kind) => <ShapeCell key={kind} kind={kind} onPick={onPickShape} />)}
+                      </div>
+                    </section>
+                  )}
+                  {sym.order.filter((cat) => matches.some((s) => s.cat === cat)).map((cat) => (
+                    <section key={cat}>
+                      <div className="sym-ghead">{appConfig.copy.symbolCategories[cat] ?? cat}</div>
+                      <div className="sym-grid">
+                        {matches.filter((s) => s.cat === cat).map((s) => <Cell key={s.name} name={s.name} svg={s.svg} onPick={onPick} />)}
+                      </div>
+                    </section>
+                  ))}
+                </>
         ) : (
           <>
             {sheetTools.length > 0 && (
@@ -137,7 +202,7 @@ export function Palette({ sym, onPick, onClose, onPickShape, tools, onPickTool }
                 </div>
               </section>
             )}
-            {sym.order.map((cat) => (
+            {(whole ? sym.order : sym.order.slice(0, FIRST_CATS)).map((cat) => (
               <Fragment key={cat}>
                 <section>
                   <div className="sym-ghead">{appConfig.copy.symbolCategories[cat] ?? cat}</div>

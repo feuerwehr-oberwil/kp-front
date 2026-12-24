@@ -6,7 +6,8 @@ import { gebaeudeDoc } from '../../data/demoIncident'
 import { newId } from '../ids'
 import { serverNowIso } from '../serverClock'
 import { truppAwaitsEntry, truppLogName } from '../atemschutz'
-import { resolveMarkerJoin } from '../placedTrupps'
+import { chipSheet, resolveMarkerJoin } from '../placedTrupps'
+import { sheetSlot } from '../sheetHome'
 import { floorLabel } from '../whiteboard'
 import { truppLabel, type TruppActionCore, type TruppActionDeps } from './core'
 import type { TruppColorActions } from './colors'
@@ -17,7 +18,7 @@ import type { TruppColorActions } from './colors'
 // deployment's time (lib/serverClock), like the clock family's stamps.
 
 type PlacementDeps = Pick<TruppActionDeps, 'trupps' | 'drawings' | 'objects' | 'board' | 'setBoard' | 'setDocRaw'
-  | 'building' | 'log' | 'logPlan' | 'emit' | 'setMode' | 'setActivePlanId' | 'setPanel' | 'setPlanFocus' | 'mapCenter' | 'focusMapEntity'>
+  | 'building' | 'keepStack' | 'log' | 'logPlan' | 'emit' | 'setMode' | 'setActivePlanId' | 'setPanel' | 'setPlanFocus' | 'mapCenter' | 'focusMapEntity' | 'liveTrupps'>
   & Pick<TruppActionCore, 'updateTrupp'>
   & Pick<TruppColorActions, 'teamColor'>
   & {
@@ -30,7 +31,7 @@ type PlacementDeps = Pick<TruppActionDeps, 'trupps' | 'drawings' | 'objects' | '
   }
 
 export function truppPlacementActions(deps: PlacementDeps) {
-  const { trupps, drawings, objects, board, setBoard, setDocRaw, building, log, logPlan, emit, setMode, setActivePlanId, setPanel, setPlanFocus, mapCenter, focusMapEntity, updateTrupp, teamColor, setTruppStatus, linkTruppLine, unlinkTruppLine } = deps
+  const { trupps, drawings, objects, board, setBoard, setDocRaw, building, log, logPlan, emit, setMode, setActivePlanId, setPanel, setPlanFocus, mapCenter, focusMapEntity, keepStack, updateTrupp, teamColor, setTruppStatus, linkTruppLine, unlinkTruppLine, liveTrupps } = deps
 
   /** The hose whose start or end is docked onto this marker, on either surface — what a marker
    *  that is only NOW being bound to a Trupp may already be carrying (see adoptTruppMarker). */
@@ -47,7 +48,7 @@ export function truppPlacementActions(deps: PlacementDeps) {
   const dropPlacements = (tr: Trupp) => {
     if (tr.annoId && tr.planId) {
       const { annoId, planId } = tr
-      setBoard((b) => ({ ...b, [planId]: (b[planId] ?? []).filter((a) => a.id !== annoId) }))
+      setBoard((b) => { const on = chipSheet(b, planId, annoId); return { ...b, [on]: (b[on] ?? []).filter((a) => a.id !== annoId) } })
     }
     if (tr.entityId) {
       const { entityId } = tr
@@ -60,7 +61,7 @@ export function truppPlacementActions(deps: PlacementDeps) {
   const syncPlacementLabel = (tr: Trupp, name: string) => {
     if (tr.annoId && tr.planId) {
       const { annoId, planId } = tr
-      setBoard((b) => ({ ...b, [planId]: (b[planId] ?? []).map((a) => (a.id === annoId ? { ...a, text: truppLabel(name) } : a)) }))
+      setBoard((b) => { const on = chipSheet(b, planId, annoId); return { ...b, [on]: (b[on] ?? []).map((a) => (a.id === annoId ? { ...a, text: truppLabel(name) } : a)) } })
     }
     if (tr.entityId) {
       const { entityId } = tr
@@ -88,8 +89,9 @@ export function truppPlacementActions(deps: PlacementDeps) {
     const spot = at ?? { x: 0.5, y: 0.5, floor: 0 }
     const chip: BoardAnno = { id: annoId, kind: 'resource', ...spot, text: truppLabel(tr.name), t: formatTime(new Date(serverNowIso())), color: teamColor(id), trail: revive?.trail ?? [], truppId: id }
     dropPlacements(tr)
+    if (planId === gebaeudeDoc.id) keepStack?.()
     setBoard((b) => ({ ...b, [planId]: [...(b[planId] ?? []), chip] }))
-    updateTrupp(id, { annoId, planId, entityId: undefined })
+    updateTrupp(id, { annoId, planId: sheetSlot(planId), entityId: undefined })
     if (!at) {
       setMode('plans'); setActivePlanId(planId); setPanel(null)
       setPlanFocus({ ...spot, annoId, nonce: Date.now() })
@@ -98,10 +100,11 @@ export function truppPlacementActions(deps: PlacementDeps) {
     // on a Gebäude floor-stack that place is a tile — «Trupp 3 auf Plan platziert» said nothing
     // about the 2. OG the Trupp was actually sent to. Appended rather than templated: the row is
     // the one string the Verlauf, the Rapport and the hash chain all read, and `floorLabel` is
-    // already the localised word for it. Off a stack there is no storey to name.
+    // already the localised word for it. Off a stack there is no storey to name. The row names
+    // the plan the chip went onto, which need not be the open one (the placement picker).
     const onStack = planId === gebaeudeDoc.id
     logPlan('flag', fillTemplate(appConfig.copy.atemschutz.logPlaced, { name: truppLogName(tr, 'leader') })
-      + (onStack ? ` · ${floorLabel(spot.floor)}` : ''), { kind: 'team', annoId, ...spot })
+      + (onStack ? ` · ${floorLabel(spot.floor)}` : ''), { kind: 'team', annoId, ...spot, planId })
     emit('atemschutz.place', { id, annoId, planId })
     void askTruppEntry(id)
     return annoId
@@ -143,6 +146,12 @@ export function truppPlacementActions(deps: PlacementDeps) {
    * ⚠️ The confirm runs the board's OWN action (setTruppStatus 'aktiv'), so the entry time, the
    * entry reading and the ↶ timeline step are the same ones «Im Einsatz» writes — the clock
    * logic exists once. Declining does nothing at all: the marker stays where it was put.
+   *
+   * ⚠️ The answer may come long after the question (hunt 24.11.2026, frontend-state F1): another
+   * tablet can have entered the crew and logged a pressure meanwhile. So the crew is read LIVE
+   * when the answer arrives and must still await its entry; otherwise the answer does nothing —
+   * a stale «Einrücken» used to land as a step whose ↶ put the crew back on standby on top of
+   * the other tablet's entry and reading.
    */
   const askTruppEntry = async (id: string) => {
     const tr = trupps.find((t) => t.id === id)
@@ -154,7 +163,9 @@ export function truppPlacementActions(deps: PlacementDeps) {
       confirmLabel: az.actEnter,
       cancelLabel: az.entryAskCancel,
     })
-    if (ok) setTruppStatus(id, 'aktiv')
+    if (!ok) return
+    const now = (liveTrupps?.() ?? trupps).find((t) => t.id === id)
+    if (now && truppAwaitsEntry(now)) setTruppStatus(id, 'aktiv')
   }
 
   /**
@@ -214,9 +225,10 @@ export function truppPlacementActions(deps: PlacementDeps) {
       : { annoId: join.site.annoId, planId: join.site.planId, entityId: undefined })
 
     // the same line placing a Trupp writes: what happened IS that this Trupp now stands there,
-    // and a second vocabulary for it would only make the Verlauf harder to read
+    // and a second vocabulary for it would only make the Verlauf harder to read. A plan row names
+    // the plan the chip stands on, which need not be the open one.
     if (join.site.kind === 'map') log('flag', fillTemplate(appConfig.copy.atemschutz.logPlacedMap, { name: truppLogName(tr, 'leader') }), 'team', undefined, join.site.entityId)
-    else logPlan('flag', fillTemplate(appConfig.copy.atemschutz.logPlaced, { name: truppLogName(tr, 'leader') }), { kind: 'team', annoId: join.site.annoId })
+    else logPlan('flag', fillTemplate(appConfig.copy.atemschutz.logPlaced, { name: truppLogName(tr, 'leader') }), { kind: 'team', annoId: join.site.annoId, planId: join.site.planId })
     emit('atemschutz.place', { id: truppId, ...(join.site.kind === 'map' ? { entityId: join.site.entityId } : { annoId: join.site.annoId, planId: join.site.planId }) })
     // …and a Leitung that already ends on this symbol becomes this Trupp's — the third way into
     // the same automatic join (15.09.): the hose was coupled to a marker nobody stood on yet, so
@@ -255,10 +267,11 @@ export function truppPlacementActions(deps: PlacementDeps) {
     if (!tr) return
     if (tr.entityId) { setPanel(null); focusMapEntity(tr.entityId); return }
     if (!tr.annoId || !tr.planId) return
-    setMode('plans'); setActivePlanId(tr.planId); setPanel(null)
+    const sheet = chipSheet(board, tr.planId, tr.annoId)
+    setMode('plans'); setActivePlanId(sheet); setPanel(null)
     // Centre on the Trupp's actual chip, not the plan centre — look up its anchor + floor from
     // the board (was hard-coded 0.5,0.5,0, so it only opened the plan at the current position).
-    const anno = (board[tr.planId] ?? []).find((a) => a.id === tr.annoId)
+    const anno = (board[sheet] ?? []).find((a) => a.id === tr.annoId)
     setPlanFocus({ x: anno?.x ?? 0.5, y: anno?.y ?? 0.5, floor: anno?.floor ?? 0, annoId: tr.annoId, nonce: Date.now() })
   }
 

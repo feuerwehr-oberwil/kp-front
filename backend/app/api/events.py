@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import audit, vehicle_presence
@@ -22,7 +22,7 @@ from ..auth.dependencies import (
 from ..auth.incident_link import _Denied
 from ..database import get_db
 from ..incident_service import INCIDENT_NOT_FOUND, happened_after_close, incident_closed, incident_lifecycle
-from ..models import Incident, IncidentEvent
+from ..models import Incident, IncidentEvent, WorkspaceSnapshot
 from ..schemas import EventBatchIn, EventOut, SnapshotOut, VehicleSampleOut
 
 router = APIRouter(prefix="/incidents", tags=["events"])
@@ -87,8 +87,9 @@ EL_EVENT_PREFIXES = (
 #: scheduler every 10 min (app/observations, id `wx:<incident>:<observed_at>`). A device still
 #: running the previous build emits its own `weather.observe` per reading — up to five copies of
 #: one reading in the Übung of 23.09.2026. Acknowledged and dropped here, so a mixed-version day
-#: carries one reading per observation: the server's.
-SERVER_OBSERVED_OPS = frozenset({"weather.observe"})
+#: carries one reading per observation: the server's. Similarly only a committed workspace
+#: write can record a revision and invalidate the poster's attendance undo.
+SERVER_OBSERVED_OPS = frozenset({"weather.observe", "workspace.save"})
 
 
 def _el_event_ok(op_type: str) -> bool:
@@ -120,13 +121,16 @@ async def ingest_events(
         raise _Denied()
     if not link and user.role == "el" and any(not _el_event_ok(e.op_type) for e in body.events):
         raise _Denied()
+    # Check permissions on the whole request, then ignore server-only events for both
+    # lifecycle validation and append. They cannot block a correction after the close.
+    events = [e for e in body.events if e.op_type not in SERVER_OBSERVED_OPS]
     # A CLOSED Einsatz takes the record vocabulary and nothing else — the same line as the `el`
     # role's (N3, 25.09.2026; see incident_service · `incident_closed`): no `atemschutz.contact`, no
     # `atemschutz.alarm`, no Karte edit lands in it after the Abschluss. Checked under the row
     # lock the chain append takes next, and only for a batch that holds such an op.
     # An event that HAPPENED before the close is recorded, and one the chain already holds (a
     # retry) is the idempotent answer it always was; only a new one from after the close is not.
-    live = [e for e in body.events if not _el_event_ok(e.op_type)]
+    live = [e for e in events if not _el_event_ok(e.op_type)]
     if live:
         lifecycle = await incident_lifecycle(db, incident_id, lock=True)
         if not lifecycle.is_open:
@@ -154,9 +158,7 @@ async def ingest_events(
     # device flushing, a status webhook) waits for it instead of colliding on
     # uq_incident_events_seq, which is what a 500 on somebody's phone mid-Einsatz used to be.
     out = []
-    for e in body.events:
-        if e.op_type in SERVER_OBSERVED_OPS:
-            continue  # acknowledged, not stored — see SERVER_OBSERVED_OPS
+    for e in events:
         try:
             ev = await audit.append_event(
                 db,
@@ -190,9 +192,15 @@ async def snapshot_at(
     """
     await _ensure(db, incident_id)
     snap, blob = await audit.load_snapshot_at(db, incident_id, at)
+    # the anchor's interval ends where the next snapshot begins (hunt 24.11.2026, performance F2)
+    later = select(func.min(WorkspaceSnapshot.occurred_at)).where(
+        WorkspaceSnapshot.incident_id == incident_id,
+        WorkspaceSnapshot.occurred_at > (snap.occurred_at if snap is not None else at),
+    )
+    next_at = (await db.execute(later)).scalar_one_or_none()
     if snap is None:
-        return SnapshotOut(found=False)
-    return SnapshotOut(found=True, occurred_at=snap.occurred_at, seq_at=snap.seq_at, workspace=blob)
+        return SnapshotOut(found=False, next_at=next_at)
+    return SnapshotOut(found=True, occurred_at=snap.occurred_at, seq_at=snap.seq_at, workspace=blob, next_at=next_at)
 
 
 @router.get("/{incident_id}/samples", response_model=list[VehicleSampleOut])

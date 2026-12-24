@@ -1,5 +1,8 @@
 import { appConfig } from '../config/appConfig'
 import type { PlanDocument } from '../types'
+import { TAFEL_ID } from './boardForm'
+import { GEBAEUDE_PLAN_ID } from './whiteboard'
+import { isOtherBuildingSheet } from './sheetHome'
 
 // Pure rail geometry + glyph helpers — no DOM/React, so the snap math and the
 // per-document monogram/icon mapping are node-testable in isolation (the live
@@ -34,8 +37,9 @@ export function snapExpanded(width: number, snap = (RAIL_COMPACT + RAIL_WIDE) / 
   return width > snap
 }
 
-/** The ONE name a plan goes by — the rail tile, the phone's «Plan wählen», the object's plan tiles
- *  on the Karte, the Objektbesuch and the Verknüpfen toggle all say it (owner, 27.10.2026: «spelled
+/** The ONE name a plan goes by — the rail tile, the phone's «Plan wählen», the Objektbesuch and the
+ *  Verknüpfen toggle all say it (the object's sheet on the Karte says the plan's TITLE since the
+ *  owner pick UX journeys, 25.11.2026 · B2·61 — KartePanel · PlanTiles) (owner, 27.10.2026: «spelled
  *  out as Wasser, and then with 1 or 2 if there are multiple … the same way as for photovoltaic,
  *  where it's just PV»; on a visit «Modul 1 exactly like on the object»).
  *
@@ -67,6 +71,17 @@ export function planLabel(id: string, fallback = ''): string {
   const single = /^modul(\d+)$/.exec(key)
   if (single) return say(single[1])
   return fallback || id
+}
+
+/** The Tafel, its photo sheets and the Gebäude under the interface's own names: the bundled catalogue
+ *  (data/demoIncident) is German. Every other document is the station's and keeps its name. */
+export function namedSurface(p: PlanDocument): PlanDocument {
+  const { tafel, building } = appConfig.copy
+  if (p.id === TAFEL_ID) return { ...p, code: tafel.name, title: tafel.blank }
+  // a Tafel photo page's own sheet (lib/tafelPhoto · photoPlanDocs): the page keeps the title it has
+  if (p.photo) return { ...p, code: `${tafel.name} · ${p.title}` }
+  if (p.id === GEBAEUDE_PLAN_ID) return { ...p, code: building.title, title: building.title }
+  return p
 }
 
 /** a sub-slot key's word and sibling number: `modul5-wasser2` → { word: 'wasser', num: '2' } */
@@ -117,6 +132,8 @@ export function moduleNumbers(doc: PlanDocument): number[] {
   // A sub-slot answers to no digit — and a NUMBERED one ("modul5-wasser2") must not answer to
   // its sheet number either: that 2 is the second waterplan, not Modul 2.
   if (/^modul\d+-\D/i.test(doc.id)) return []
+  // …and the digit is the SHOWN building's sheet, never another one's that still carries marks
+  if (isOtherBuildingSheet(doc.id)) return []
   const g = planGlyph(doc)
   if (!('mono' in g)) return []
   const nums = g.mono.match(/\d+/g)

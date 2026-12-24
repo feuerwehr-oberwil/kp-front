@@ -23,8 +23,9 @@ import s from './PlanCompass.module.css'
  * `.vrail-views` tile, so the phone's bottom bar keeps it like the Karte's (15-mobile · the
  * pinned `.vrail-views`/`.vrail-fit` tiles). It floated top-right until 20.10.2026 – the corner
  * the Karte's compass had left because its menu opened half a screen from the thumb.
- * `variant="float"` is the old viewport-corner chip, kept ONLY for a plan that has no rail at all
- * (a replay, a viewer-only document): there the dial is a read-out and nothing else.
+ * `variant="float"` is the old viewport-corner chip, kept ONLY for a phone's plan that has no rail
+ * (a replay, a viewer-only document): there the dial is a read-out and nothing else. A tablet's
+ * plan with no rail shows the rail tile in its view bar (Whiteboard · viewControls, 27.11.2026).
  *
  * `deg` is the ACTIVE view angle including the popover's live preview, so the needle turns with
  * the slider before the rotation is committed. Pass `controls` (the orientation popover's
@@ -108,14 +109,14 @@ export function PlanCompass({ deg, controls, northUnknown = false, variant, onFi
  *  ring, needle a dart in ink. No ring circle: the chip's own round glass edge IS the ring. */
 function FloatDial({ deg, northUnknown }: { deg: number; northUnknown: boolean }) {
   return northUnknown ? (
-    <svg viewBox="-25 -25 50 50" aria-hidden>
+    <svg className={s.dial} viewBox="-25 -25 50 50" aria-hidden>
       <g className={s.unknown} style={{ transform: `rotate(${deg}deg)`, transformOrigin: '0px 0px' }}>
         <path d="M-11 -3 A11 11 0 1 1 -6 8" fill="none" strokeWidth="3.4" strokeLinecap="round" />
         <path d="M-11 -9 L-11 -2 L-4.5 -2 Z" />
       </g>
     </svg>
   ) : (
-    <svg viewBox="-25 -25 50 50" aria-hidden>
+    <svg className={s.dial} viewBox="-25 -25 50 50" aria-hidden>
       <g style={{ transform: `rotate(${deg}deg)`, transformOrigin: '0px 0px' }}>
         <text y="-13" className={s.n}>{appConfig.copy.whiteboard.northLabel}</text>
         <path d="M0 -8 L10 16 L0 7 L-10 16 Z" className={s.needle} />

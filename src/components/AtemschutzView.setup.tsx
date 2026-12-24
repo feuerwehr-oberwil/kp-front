@@ -5,6 +5,7 @@ import { appConfig } from '../config/appConfig'
 import { atemschutzDoctrine } from '../lib/deploymentConfig'
 import { fillTemplate } from '../lib/format'
 import { clearAllDrafts } from '../lib/draftKeep'
+import { resetLayers } from '../lib/overlays/layer'
 import type { AttendanceState, Trupp } from '../types'
 
 // What the AtemschutzView test files (`AtemschutzView.<topic>.test.tsx`) share: the hooks, the
@@ -12,19 +13,17 @@ import type { AttendanceState, Trupp } from '../types'
 // `vi.mock('../lib/useIsPhone', …)` — vi.mock is hoisted per test file and cannot live here —
 // and calls `registerAtemschutzViewHooks()` once at the top level.
 
-/** cleanup, the kept drafts, and the jsdom gaps (matchMedia, scrollIntoView) */
+/** cleanup, the open layers, the kept drafts, and the jsdom gap (scrollIntoView) */
 export function registerAtemschutzViewHooks() {
-  afterEach(cleanup)
+  // ⚠️ …and the LAYERS with it (lib/overlays/layer is module state): a form left open is a layer
+  // with a history entry. Its unmount queues the walk back for a task later, which is in the
+  // next test: there `history.back()` puts a timer on that test's faked clock.
+  afterEach(() => { cleanup(); resetLayers() })
   // ⚠️ …and the kept DRAFTS with it (lib/draftKeep is a module-level store): a form that was
   // deliberately left blocked here — «Anderes» without its word — would otherwise hand its
   // half-typed crew to the next test in this file.
   afterEach(clearAllDrafts)
   beforeAll(() => {
-    window.matchMedia = ((q: string) => ({
-      matches: false, media: q, onchange: null,
-      addEventListener: () => {}, removeEventListener: () => {},
-      addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia
     Element.prototype.scrollIntoView = () => {}
   })
 }

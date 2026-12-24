@@ -10,7 +10,8 @@ import { createShareLink, fetchShareLink, revokeShareLink, type ShareLink } from
 // rather than what it looks like:
 //   1. Opening the surface never mints a link — only the button that says so does.
 //   2. Wherever the address is shown, the sentence saying what it hands over is shown WITH it —
-//      and it is the sentence of the door actually selected.
+//      and it is the sentence of the door actually selected. It stands above «Link erstellen»
+//      too, so it is read before the link exists (owner pick B2·55, 25.11.2026).
 //   3. Revoking asks first, and only revokes on a yes.
 //   4. Each door talks to its own link; switching never re-asks for one already fetched.
 //   5. A closed Einsatz is never offered the Atemschutz door: that link is dead (404).
@@ -58,14 +59,23 @@ describe('«Einsatz · lesen»', () => {
     expect(screen.getByText(C.shareWarn)).toBeTruthy()
   })
 
+  it('says what the link hands over before it exists, above «Link erstellen»', async () => {
+    render(<ShareIncident incidentId="i1" />)
+    const create = await screen.findByText(C.shareCreate)
+    const warn = screen.getByText(C.shareWarn)
+    expect(warn.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   // One line, before and after (29.09.2026): the tab already says «lesen», so the lede carries the
-  // two facts it does not — no login, and it outlives the Abschluss. The long explanation (both
-  // audiences, both lifetimes) is in Hilfe · «Rapport & Abschluss».
+  // two facts it does not — no login, and it outlives the Abschluss. Before the link exists it also
+  // says «bis du den Link aufhebst» (B2·55, 25.11.2026): there is no «Link aufheben» button yet to
+  // say it. The long explanation (both audiences, both lifetimes) is in Hilfe · «Rapport & Abschluss».
   it('says in one line that it needs no login and outlives the Abschluss, with a link and without', async () => {
     render(<ShareIncident incidentId="i1" />)
     const before = await screen.findByText(C.shareLede)
     expect(before.textContent).toMatch(/Login/)
     expect(before.textContent).toMatch(/Abschluss/)
+    expect(before.textContent).toMatch(/aufhebst/)
 
     cleanup()
     vi.mocked(fetchShareLink).mockResolvedValue(on)
@@ -103,7 +113,9 @@ describe('«Einsatz · lesen»', () => {
   })
 })
 
-describe('clipboard feedback belongs to the latest press on the displayed link', () => {
+// a CI budget: the first fetch waits a frame (afterPaint), and on a loaded CI runner the 1 s
+// findBy default ran out before the address showed (locally it takes ~20–60 ms)
+describe('clipboard feedback belongs to the latest press on the displayed link', { timeout: 10_000 }, () => {
   const writeText = vi.fn<(url: string) => Promise<void>>()
   beforeEach(() => {
     writeText.mockReset()
@@ -114,7 +126,7 @@ describe('clipboard feedback belongs to the latest press on the displayed link',
 
   async function open() {
     render(<ShareIncident incidentId="i1" />)
-    await screen.findByText(/\/l\/view$/)
+    await screen.findByText(/\/l\/view$/, undefined, { timeout: 5_000 })
   }
   const button = () => screen.getByRole('button', { name: C.shareCopy })
   function holdNextWrite() {
@@ -184,7 +196,10 @@ describe('… und «Trupps · bedienen»', () => {
   it('opens on the door the entry point meant, with that door’s sentences', async () => {
     render(<ShareIncident incidentId="i1" initialKind="atemschutz" />)
     await screen.findByText(C.shareAsLede)
-    expect(fetchShareLink).toHaveBeenCalledWith('i1', 'atemschutz')
+    // the question leaves a frame after the mount, and the lede can stand before it: the sheet
+    // keeps the room of the create layout while it asks, unless a link ran last time (lastHeard,
+    // module state that an earlier test may have set either way)
+    await waitFor(() => expect(fetchShareLink).toHaveBeenCalledWith('i1', 'atemschutz'))
     // ⚠️ the read-only link's warning must not be the one standing over an operable board
     expect(screen.queryByText(C.shareLede)).toBeNull()
   })
@@ -208,6 +223,8 @@ describe('… und «Trupps · bedienen»', () => {
   it('remembers each door’s state instead of re-asking', async () => {
     render(<ShareIncident incidentId="i1" />)
     await screen.findByText(C.shareLede)
+    // the mount's two questions are out before the first switch (see «opens on the door …»)
+    await waitFor(() => expect(fetchShareLink).toHaveBeenCalledTimes(2))
     fireEvent.click(screen.getByText(C.shareKindAtem))
     await screen.findByText(C.shareAsLede)
     fireEvent.click(screen.getByText(C.shareKindFull))
@@ -280,14 +297,29 @@ describe('… und «Trupps · bedienen»', () => {
   it('offers nothing to press while a door’s state is still unknown', async () => {
     let answer!: (l: ShareLink) => void
     vi.mocked(fetchShareLink).mockReturnValue(new Promise<ShareLink>((r) => { answer = r }))
-    render(<ShareIncident incidentId="i1" />)
+    render(<ShareIncident incidentId="i-new" />)
     // «noch nicht gefragt» is not «gibt es keinen»: no mint button, no address, no claim either way
     expect(screen.getByText(C.shareLoading)).toBeTruthy()
     expect(screen.queryByText(C.shareCreate)).toBeNull()
-    expect(screen.queryByText(C.shareLede)).toBeNull()
+    // the sentences keep their room only (22.12.2026): unseen, and out of reach
+    expect(screen.getByText(C.shareLede).closest('[inert]')).not.toBeNull()
 
     answer(off)
     await screen.findByText(C.shareCreate)
+    expect(document.querySelector('[inert]')).toBeNull()
+  })
+
+  it('waits in the size of the link where one was running last time', async () => {
+    vi.mocked(fetchShareLink).mockResolvedValue(on)
+    const first = render(<ShareIncident incidentId="i-known" />)
+    await screen.findByText(/\/l\/tok123$/)
+    first.unmount()
+
+    vi.mocked(fetchShareLink).mockReturnValue(new Promise<ShareLink>(() => {}))
+    render(<ShareIncident incidentId="i-known" />)
+    expect(screen.getByText(C.shareLiveLede).closest('[inert]')).not.toBeNull()
+    // its room, never its address: another device may have revoked it since
+    expect(screen.queryByText(/\/l\/tok123$/)).toBeNull()
   })
 })
 
@@ -300,7 +332,8 @@ describe('nach dem Abschluss', () => {
     await screen.findByText(C.shareLede)
     expect(screen.queryByText(C.shareKindAtem)).toBeNull()
     expect(screen.queryByText(C.shareKindFull)).toBeNull()
-    expect(fetchShareLink).toHaveBeenCalledWith('i1', 'view')
+    // the doors are asked in one go, a frame after the mount (see «opens on the door …»)
+    await waitFor(() => expect(fetchShareLink).toHaveBeenCalledWith('i1', 'view'))
     expect(fetchShareLink).not.toHaveBeenCalledWith('i1', 'atemschutz')
   })
 
@@ -309,6 +342,8 @@ describe('nach dem Abschluss', () => {
     // tabs to get back off a dead surface
     render(<ShareIncident incidentId="i1" initialKind="atemschutz" archived />)
     await screen.findByText(C.shareLede)
+    // once the question is out: before it, «not asked for the Atemschutz link» is true of any sheet
+    await waitFor(() => expect(fetchShareLink).toHaveBeenCalledWith('i1', 'view'))
     expect(fetchShareLink).not.toHaveBeenCalledWith('i1', 'atemschutz')
   })
 })
@@ -327,10 +362,45 @@ describe('«Nur Atemschutz» aus dem QR — ein Tipp', () => {
     expect(screen.queryByText(C.shareCreate)).toBeNull()
   })
 
+  // the sheet opened on a loading line, grew to the question and grew again to the QR (22.12.2026)
+  it('waits in the size of the link, not on a question it answers itself', async () => {
+    let made!: (l: ShareLink) => void
+    vi.mocked(createShareLink).mockReturnValue(new Promise<ShareLink>((r) => { made = r }))
+    render(<ShareIncident incidentId="i1" initialKind="atemschutz" autoCreate />)
+    await waitFor(() => expect(createShareLink).toHaveBeenCalled())
+    expect(screen.getByText(C.shareLoading)).toBeTruthy()
+    expect(screen.queryByText(C.shareCreate)).toBeNull()
+    expect(screen.getByText(C.shareAsWarn).closest('[inert]')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: C.shareRevoke })).toBeNull()
+
+    made(on)
+    await screen.findByRole('button', { name: C.shareRevoke })
+    expect(document.querySelector('[inert]')).toBeNull()
+  })
+
   it('leaves a link that already exists alone', async () => {
     vi.mocked(fetchShareLink).mockResolvedValue(on)
     render(<ShareIncident incidentId="i1" initialKind="atemschutz" autoCreate />)
     await screen.findByText(/\/l\/tok123$/)
+    expect(createShareLink).not.toHaveBeenCalled()
+  })
+
+  it('never restores a receipt from a poll that finishes after revocation', async () => {
+    vi.mocked(fetchShareLink).mockResolvedValue(on)
+    render(<ShareIncident incidentId="i1" initialKind="atemschutz" autoCreate />)
+    const revoke = await screen.findByRole('button', { name: C.shareRevoke })
+    expect(screen.getByText(appConfig.copy.atemschutz.handoverWaiting)).toBeTruthy()
+    await act(async () => {}) // the watch listens for «online» from here
+    let answer!: (link: ShareLink) => void
+    vi.mocked(fetchShareLink).mockReturnValueOnce(new Promise<ShareLink>((resolve) => { answer = resolve }))
+    fireEvent(window, new Event('online'))
+    expect(fetchShareLink).toHaveBeenCalledTimes(3)
+    confirmDialog.mockResolvedValueOnce(true)
+    fireEvent.click(revoke)
+    await screen.findByText(C.shareCreate)
+    await act(async () => { answer({ ...on, confirmed_at: '2026-12-21T12:30:00Z' }) })
+    expect(screen.getByText(C.shareCreate)).toBeTruthy()
+    expect(screen.queryByText(appConfig.copy.atemschutz.handoverStatus)).toBeNull()
     expect(createShareLink).not.toHaveBeenCalled()
   })
 
@@ -380,10 +450,10 @@ describe('«Link aufheben» – one confirmation from every door', () => {
     vi.mocked(fetchShareLink).mockResolvedValue(on)
     confirmDialog.mockResolvedValue(true)
     render(<ShareIncident incidentId="i1" {...props} />)
-    await screen.findByText(C.shareRevoke)
+    await screen.findByRole('button', { name: C.shareRevoke })
     if (opens !== kind) fireEvent.click(screen.getByText(tab))
 
-    fireEvent.click(await screen.findByText(C.shareRevoke))
+    fireEvent.click(await screen.findByRole('button', { name: C.shareRevoke }))
     await screen.findByText(C.shareCreate)
     expect(screen.getByText(lede)).toBeTruthy()
     expect(confirmDialog).toHaveBeenCalledTimes(1)

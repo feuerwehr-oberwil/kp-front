@@ -54,18 +54,17 @@ export function initials(name: string): string {
 // keeps the English role name. Read from the copy catalogue inside the call, so the
 // deployment locale applies (module-level capture would freeze it — docs/copy-and-wording.md).
 export function roleLabel(role: string): string {
-  const C = appConfig.copy.admin.members
-  return role === 'editor' ? C.roleEditor : role === 'el' ? C.roleEl : C.roleViewer
+  const C = appConfig.copy.roles
+  return role === 'editor' ? C.editor : role === 'el' ? C.el : C.viewer
 }
 
+/** A symbol's display label: the active locale's `copy.symbolNames` entry, else the raw library
+ *  name with its prefix and numbers stripped and its umlauts restored. The raw name stays the
+ *  stored identity; only the label localizes. */
 export function formatSymbolName(name: string): string {
-  // localized display label wins, then the per-deployment displayNames override (keeps de output
-  // identical + custom overrides working), then strip prefix/numbers and restore umlauts
   const key = name.trim()
   const localized = appConfig.copy.symbolNames[key]
   if (localized) return localized
-  const override = appConfig.symbols.displayNames[key]
-  if (override) return override
   const base = key.replace(prefixPattern, '').replace(/^\d+\s+\d+\s+/, '').trim()
   return restoreUmlauts(base)
 }
@@ -112,26 +111,29 @@ export function fmtSpanShort(ms: number): string {
   return `${Math.floor(mins / 60)} h ${pad2(mins % 60)}`
 }
 
-/** A due time that fell to the next day (an exact Uhrzeit earlier than now rolls forward). */
-export function isNextDay(iso: string): boolean {
-  const due = new Date(iso)
-  const today = new Date()
-  return due.getDate() !== today.getDate() || due.getMonth() !== today.getMonth()
+/** A time of day as a value, in the locale's words: «22:10 Uhr» (`copy.timeOfDay`; en/fr/it keep
+ *  the bare clock). Owner pick UX journeys B2·43, 25.11.2026: a time of day ends on «Uhr», a
+ *  duration never – a walker read «00:15» as the Einsatz clock's «5:00». For a clock that stands
+ *  alone in a line (a banner's sub, the bell's due time); a template that frames the time says
+ *  «{t} Uhr» in its own copy. '' stays '', so a missing stamp never reads «Uhr». */
+export function timeOfDay(clock: string): string {
+  return clock ? fillTemplate(appConfig.copy.timeOfDay, { time: clock }) : ''
 }
 
-/** «06:30» or «06:30 · morgen» — a Wiedervorlage's due time, with the day when it is not today.
+/** «06:30 Uhr» or «06:30 Uhr · morgen» — a Wiedervorlage's due time, with the day when it is not today.
  *  The composer said «morgen» while the banner and the journal row showed the bare clock, so a
  *  reminder set for 06:30 tomorrow read as one that was already 14 hours overdue. A due time on
  *  any OTHER day (yesterday's, once an Einsatz has crossed midnight) is `fmtWhen`'s «16.11. 23:50»
- *  – «morgen» was said of every day that was not today (duck sweep LISTS.10, 17.11.2026). */
+ *  – «morgen» was said of every day that was not today (duck sweep LISTS.10, 17.11.2026). Every
+ *  shape says «Uhr» (timeOfDay, B2·43): the bell's time stands beside the Einsatz clock. */
 export function dueClock(iso: string, now = new Date()): string {
   const d = new Date(iso)
-  if (d.toDateString() === now.toDateString()) return formatTime(d)
+  if (d.toDateString() === now.toDateString()) return timeOfDay(formatTime(d))
   const tomorrow = new Date(now)
   tomorrow.setDate(now.getDate() + 1)
   return d.toDateString() === tomorrow.toDateString()
-    ? `${formatTime(d)}${appConfig.copy.journal.reminderTomorrow}`
-    : fmtWhen(iso, { todayShort: true, now })
+    ? `${timeOfDay(formatTime(d))}${appConfig.copy.journal.reminderTomorrow}`
+    : timeOfDay(fmtWhen(iso, { todayShort: true, now }))
 }
 
 /** Local wall-clock HH:MM (24h, always zero-padded) from a Date or an ISO string — the
@@ -207,15 +209,50 @@ export function formatLocale(): string {
   return id.includes('-') ? id : `${id}-CH`
 }
 
-/** `Date#toLocaleDateString` in the deployment's locale (formatLocale) — the options stay the
- *  caller's, so each surface keeps its own shape («08.10.», «08.10.2026», «Mi 08.10.»). */
-export function localeDate(date: Date | string | number, opts?: Intl.DateTimeFormatOptions): string {
-  return new Date(date).toLocaleDateString(formatLocale(), opts)
+// One formatter per (locale, option set): `toLocale*String(locale, opts)` builds a new ICU
+// formatter on every call, ~50× the cost of `format()` on a cached one, and the Verlauf and the
+// Rapport format several stamps per row. A formatter keeps the zone it was built in, so the cached
+// ones are UTC formatters fed the date's LOCAL wall time (`getHours()` & co. always read the
+// current zone): a TZ switch in a test or a device that changes zone can never leave one stale.
+// Not for a zone name – zoneIfTwice builds its own.
+const formatters = new Map<string, Intl.DateTimeFormat>()
+
+function utcFormat(opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const locale = formatLocale()
+  const key = `${locale} ${JSON.stringify(opts)}`
+  let f = formatters.get(key)
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale, { ...opts, timeZone: 'UTC' })
+    formatters.set(key, f)
+  }
+  return f
 }
 
-/** `Date#toLocaleString` (date AND time) in the deployment's locale (formatLocale). */
-export function localeDateTime(date: Date | string | number, opts?: Intl.DateTimeFormatOptions): string {
-  return new Date(date).toLocaleString(formatLocale(), opts)
+/** `date` in the deployment's locale (formatLocale) and the local zone, through a cached
+ *  formatter for `opts` – for anything that formats per row or per tick; hoist `opts` to a
+ *  constant. An invalid date reads «Invalid Date», as `toLocale*String` says it. */
+export function formatDate(date: Date, opts: Intl.DateTimeFormatOptions): string {
+  if (Number.isNaN(date.getTime())) return String(date)
+  const wall = new Date(0)
+  wall.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate())
+  wall.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds())
+  return utcFormat(opts).format(wall)
+}
+
+const DATE_DEFAULT: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'numeric', day: 'numeric' }
+const DATE_TIME_DEFAULT: Intl.DateTimeFormatOptions = { ...DATE_DEFAULT, hour: 'numeric', minute: 'numeric', second: 'numeric' }
+
+/** A date in the deployment's locale (formatLocale) — the options stay the caller's, so each
+ *  surface keeps its own shape («08.10.», «08.10.2026», «Mi 08.10.»). Without options: numeric day,
+ *  month and year, as `toLocaleDateString` says it. Options must name a date field. */
+export function localeDate(date: Date | string | number, opts: Intl.DateTimeFormatOptions = DATE_DEFAULT): string {
+  return formatDate(new Date(date), opts)
+}
+
+/** Date AND time in the deployment's locale (formatLocale). Without options: the numeric date and
+ *  the time with seconds, as `toLocaleString` says it. */
+export function localeDateTime(date: Date | string | number, opts: Intl.DateTimeFormatOptions = DATE_TIME_DEFAULT): string {
+  return formatDate(new Date(date), opts)
 }
 
 /** Text order by the deployment's language (names, catalogue labels, Gerät groups). */
@@ -223,13 +260,42 @@ export function compareText(a: string, b: string): number {
   return a.localeCompare(b, formatLocale())
 }
 
-/** HH:MM (24 h, two digits; with seconds on request) in the deployment's locale (formatLocale). */
+const HOUR_MS = 3_600_000
+const sameWall = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()
+  && a.getDate() === b.getDate() && a.getHours() === b.getHours() && a.getMinutes() === b.getMinutes()
+
+/**
+ * The instant a local wall time names (picker wheels: year, month 1–12, day, hour, minute), across
+ * the clock changes (hunt 24.11.2026, records-rapport F6): null when the spring change skips it
+ * (02:15 on the last Sunday of March never happened); at the autumn change 02:15 happens twice,
+ * and `prefer` – the value the picker opened on – keeps its own one, else the first.
+ */
+export function wallInstant(v: { y: number; mo: number; d: number; h: number; mi: number }, prefer?: Date): Date | null {
+  const guess = new Date(v.y, v.mo - 1, v.d, v.h, v.mi, 0, 0).getTime()
+  const hits = [-HOUR_MS, 0, HOUR_MS].map((dt) => new Date(guess + dt)).filter((c) => c.getFullYear() === v.y
+    && c.getMonth() === v.mo - 1 && c.getDate() === v.d && c.getHours() === v.h && c.getMinutes() === v.mi)
+  if (!hits.length) return null
+  return hits.find((c) => prefer && c.getTimezoneOffset() === prefer.getTimezoneOffset()) ?? hits[0]
+}
+
+/** « MEZ» / « MESZ» when the autumn change shows this wall time twice (the printed Verlauf tells
+ *  the two 02:15 apart), else ''. Builds its formatter fresh: the zone name needs the live zone,
+ *  and only one hour a year asks for it. */
+export function zoneIfTwice(date: Date): string {
+  const twice = [-HOUR_MS, HOUR_MS].some((dt) => sameWall(new Date(date.getTime() + dt), date))
+  if (!twice) return ''
+  const zone = new Intl.DateTimeFormat(formatLocale(), { timeZoneName: 'short' }).formatToParts(date)
+    .find((p) => p.type === 'timeZoneName')?.value
+  return zone ? ` ${zone}` : ''
+}
+
+const HM: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }
+const HMS: Intl.DateTimeFormatOptions = { ...HM, second: '2-digit' }
+
+/** HH:MM (24 h, two digits; with seconds on request) in the deployment's locale (formatLocale).
+ *  An invalid date reads «Invalid Date». */
 export function formatTime(date: Date, withSeconds = false): string {
-  return date.toLocaleTimeString(formatLocale(), {
-    hour: '2-digit',
-    minute: '2-digit',
-    ...(withSeconds ? { second: '2-digit' as const } : {}),
-  })
+  return formatDate(date, withSeconds ? HMS : HM)
 }
 
 export function fillTemplate(template: string, values: Record<string, string | number>): string {

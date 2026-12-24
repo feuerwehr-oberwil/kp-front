@@ -9,7 +9,7 @@ import secrets
 import sys
 from datetime import timedelta
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,6 +34,24 @@ def is_production() -> bool:
         "RAILWAY_PUBLIC_DOMAIN",
     )
     return any(os.getenv(k) is not None for k in railway_indicators)
+
+
+def is_staging() -> bool:
+    """A staging copy of production (docs/DEPLOYMENT.md · «A staging copy on Railway»):
+    ``ENVIRONMENT``/``APP_ENV`` = staging, or the Railway environment named «staging»."""
+    names = ("ENVIRONMENT", "APP_ENV", "RAILWAY_ENVIRONMENT_NAME", "RAILWAY_ENVIRONMENT")
+    return any((os.getenv(n) or "").strip().lower() == "staging" for n in names)
+
+
+def external_delivery_allowed() -> bool:
+    """May this deployment WRITE to an external archive (the Einsatz-Ablage, the Objektbesuche
+    delivery)? Not on staging, unless ``STAGING_EXTERNAL_DELIVERY=1`` says so on purpose.
+
+    ⚠️ Staging runs on a copy of prod's database – its archive destinations and export
+    credentials included (hunt 24.11.2026, ops-integrations F1) – and its own scheduler, with no
+    lease shared with prod: a copied pending delivery could replace a file in prod's SharePoint.
+    The refresh script clears the copies; this gate also holds for a copy made any other way."""
+    return not is_staging() or os.getenv("STAGING_EXTERNAL_DELIVERY", "").strip() == "1"
 
 
 class Settings(BaseSettings):
@@ -118,6 +136,10 @@ class Settings(BaseSettings):
     # «Wer bist du?» + PIN on nearly every alarm, and an alarm push the app cannot open into a live
     # session is a notification, not an alarm. Rotation and revocation rules are unchanged: every
     # refresh mints a one-time successor, a PIN reset or a role change ends the session at once.
+    # The service worker refreshes on every delivered push while no app window is open
+    # (public/sw-notify.js · renewOnPush), so a phone that receives alarms stays signed in while
+    # its refresh token is still valid when a push arrives – once its updated worker is installed,
+    # which takes one opening of the app after the deploy (hunt 11.12.2026).
     refresh_token_expire_days: int = 90
     # How long a just-rotated refresh token is still answered — with the SAME successor, never a
     # second one (auth/security · successor_jti). Covers a rotation whose answer never arrived:
@@ -300,11 +322,13 @@ class Settings(BaseSettings):
     # GitHub Actions cron delays/skips. DESTRUCTIVE — it wipes ALL incidents and roster rows — so
     # it is fail-closed twice: unset/0 means no job, and demo_reset.reset separately requires
     # KP_DEMO_RESET=1 before opening a DB session. A real station must never set any of them.
-    # The GitHub demo-reset workflow still handles the static config/geodata/objects reload.
+    # The GitHub demo-reset workflow (by hand) handles the static config/geodata/objects reload.
+    # Setting either one also makes this box the public demo (`is_public_demo`): it resets on every
+    # boot and goes quiet when unused so Railway can put it to sleep (app/demo_sleep).
     demo_reset_seconds: int = 0
-    # Preferred over demo_reset_seconds: a crontab expression (Europe/Zurich) for the daily hard
-    # reset, e.g. "0 0 * * *" = every night at 00:00. The demo persists edits DURING the day (like a
-    # real station) and only resets on this schedule. When set, it wins over demo_reset_seconds. Same
+    # Preferred over demo_reset_seconds: a crontab expression (Europe/Zurich) for the timed hard
+    # reset, e.g. "0 0 * * *" = every night at 00:00. On top of the reset on every boot; it fires
+    # only while the demo is in use. When set, it wins over demo_reset_seconds. Same
     # fail-closed contract: empty → no in-process reset job. A real station must never set either.
     demo_reset_cron: str = ""
 
@@ -335,14 +359,6 @@ class Settings(BaseSettings):
     # by default, and injecting additionally requires ALARM_WEBHOOK_SECRET. Never set in
     # a field deployment — the map would show the fake fleet instead of the real one.
     traccar_fake: bool = False
-
-    @field_validator("traccar_fake", mode="before")
-    @classmethod
-    def _empty_fake_flag_is_false(cls, v: object) -> object:
-        # compose passes TRACCAR_FAKE through as "" when unset — treat blank as off.
-        if isinstance(v, str) and v.strip() == "":
-            return False
-        return v
 
     # --- Speech-to-text (player drafts) ---
     # One OpenAI-compatible adapter: POST {stt_base_url}/v1/audio/transcriptions covers
@@ -402,14 +418,6 @@ class Settings(BaseSettings):
     # separate and unaffected.) Same switch as kp-rueck's WEATHER_ENABLED.
     weather_layer_enabled: bool = True
 
-    @field_validator("weather_layer_enabled", mode="before")
-    @classmethod
-    def _blank_weather_layer_flag_is_default(cls, v: object) -> object:
-        # compose passes an unset variable through as "" – that means «leave the default» (on).
-        if isinstance(v, str) and v.strip() == "":
-            return True
-        return v
-
     # --- Geocoder (swisstopo), biased to the brigade's region ---
     # The bias is normally supplied per-deployment via the DeploymentConfig singleton
     # (map.geocoder.defaultLocality / .bboxLv95); these settings are the fallback when no
@@ -465,26 +473,34 @@ class Settings(BaseSettings):
     # third party — PRIVACY.md § «Counting visitors without recognising them» has the whole story.
     visit_stats: bool = False
 
-    @field_validator("visit_stats", mode="before")
-    @classmethod
-    def _empty_visit_stats_flag_is_false(cls, v: object) -> object:
-        # Same compose-passthrough trap as EXPOSE_API_DOCS — blank means off, not a crash.
-        if isinstance(v, str) and v.strip() == "":
-            return False
-        return v
-
     # Expose the OpenAPI docs (/docs, /redoc, /openapi.json) in production. Off by default —
     # the API has no public surface beyond the same-origin SPA — but a self-hoster can turn it
     # on for integration work. Dev always exposes them regardless of this flag.
     expose_api_docs: bool = False
 
-    @field_validator("expose_api_docs", mode="before")
+    @field_validator(
+        # The optional typed overrides a deployer plausibly leaves empty: compose passes every
+        # listed variable through, unset ones as "", and Railway or `docker run -e X=` do the same.
+        "trusted_forwarded_hops",
+        "seed_database",
+        "dev_create_all",
+        "max_upload_mb",
+        "plans_pull_interval_minutes",
+        "demo_reset_seconds",
+        "require_plan_digest",
+        "traccar_fake",
+        "weather_layer_enabled",
+        "visit_stats",
+        "expose_api_docs",
+        mode="before",
+    )
     @classmethod
-    def _empty_docs_flag_is_false(cls, v: object) -> object:
-        # compose passes EXPOSE_API_DOCS through as "" when unset — treat blank as off
-        # instead of letting pydantic's bool parsing crash the whole boot.
-        if isinstance(v, str) and v.strip() == "":
-            return False
+    def _blank_is_default(cls, v: object, info: ValidationInfo) -> object:
+        """An empty value means the field's default (docs/CONFIGURATION.md), not a crash at start.
+        Only these fields: a blank anywhere else still fails, and so does a malformed value here
+        (``MAX_UPLOAD_MB=abc``)."""
+        if isinstance(v, str) and v.strip() == "" and info.field_name:
+            return cls.model_fields[info.field_name].default
         return v
 
     @property

@@ -4,7 +4,7 @@ import { withRetiredKinds, type StationObject } from '../api/stationReference'
 import type { DeploymentModule } from '../deploymentConfig'
 import { nearestObjects, normText, openableCount, searchObjects } from './search'
 import {
-  compass8, nearbyPlaces, NEARBY_MAX, normAddress, objectAtAddress, splitAddress, objectVisitHref, outlineFor, pinNear, placeVisitHref,
+  compass8, hydrantAt, isHydrantLayer, nearbyPlaces, NEARBY_MAX, normAddress, objectAtAddress, splitAddress, objectVisitHref, outlineFor, pinNear, placeVisitHref,
   pointsFromGeoJson, ringAt, ringsFromOverpass, streetKey,
   nameIsAddress, nameSaysAddress, objectAddress, objectHeadSub, objectPicklistSub, objectRowSub,
 } from './places'
@@ -117,6 +117,24 @@ describe('places', () => {
     expect(near.map((n) => n.distanceM)).toEqual([...near.map((n) => n.distanceM)].sort((a, b) => a - b))
   })
 
+  it('names the hydrant a line end sits at, within 10 m, and nothing farther (B2·49)', () => {
+    const hyd = pointsFromGeoJson({ features: [
+      { geometry: { type: 'Point', coordinates: [7.57, 47.52] }, properties: {} },
+      { geometry: { type: 'Point', coordinates: [7.57, 47.52004] }, properties: {} }, // ~4.4 m north
+    ] }, 'h')
+    // the NEAREST one, not the first: an end ~2 m north of the first sits ~2.4 m from the second
+    expect(hydrantAt(hyd, [7.57, 47.52002])).toBeCloseTo(2.2, 0)
+    expect(hydrantAt(hyd, [7.57, 47.5202])).toBeNull() // ~18 m from the nearest
+    expect(hydrantAt([], [7.57, 47.52])).toBeNull()
+  })
+
+  it('finds the hydrant layer among point layers only', () => {
+    const l = { geojson: '/h.geojson', vectorKind: 'point', id: 'wasser', label: 'Hydranten', symbol: undefined } as const
+    expect(isHydrantLayer(l)).toBe(true)
+    expect(isHydrantLayer({ ...l, vectorKind: 'line' })).toBe(false)
+    expect(isHydrantLayer({ ...l, label: 'Defibrillatoren' })).toBe(false)
+  })
+
   it('keeps the nearest hydrant in the list, however far, in place of the last row', () => {
     const at: LngLat = [7.57, 47.52]
     // six objects within ~60 m, the only hydrant ~1 km away
@@ -144,6 +162,9 @@ describe('places', () => {
       { geometry: { type: 'LineString', coordinates: [[7, 47], [7.1, 47.1]] }, properties: {} },
     ] }, 'h')
     expect(pts.map((p) => p.label)).toEqual(['H-101', '7'])
+    // a MultiPoint is one point per member, as the map draws it
+    const multi = pointsFromGeoJson({ features: [{ geometry: { type: 'MultiPoint', coordinates: [[7.57, 47.52], [7.571, 47.52]] }, properties: { nr: 9 } }] }, 'h')
+    expect(multi.map((p) => [p.id, p.label, p.coord])).toEqual([['h0.0', '9', [7.57, 47.52]], ['h0.1', '9', [7.571, 47.52]]])
     expect(pointsFromGeoJson(null)).toEqual([])
   })
 
@@ -371,6 +392,18 @@ describe('plans as the rail documents', () => {
     // no catalogue at all (and an untitled sheet): the key in words, never an empty row
     expect(planTitle(p('modul2', 'Migros – modul2'), [])).toBe('Modul 2')
     expect(planTitle(p('modul4', ''), STATION)).toBe('Modul 4')
+  })
+
+  // owner pick B2·61 (25.11.2026): the sheet's row says the title, without the object the head names
+  it('titleUnderObject drops the object\'s own name before the dash, nothing else', async () => {
+    const { titleUnderObject } = await import('./plans')
+    expect(titleUnderObject('Schloss Musterdorf – Übersicht', 'Schloss Musterdorf')).toBe('Übersicht')
+    expect(titleUnderObject('Gemeindehaus - Zugang & Objekt', 'Gemeindehaus')).toBe('Zugang & Objekt')
+    // another object's name, a name that only starts the same, no dash: the title as it is
+    expect(titleUnderObject('Gemeindehaus – Übersicht', 'Schloss Musterdorf')).toBe('Gemeindehaus – Übersicht')
+    expect(titleUnderObject('Schlossgarten – Übersicht', 'Schloss')).toBe('Schlossgarten – Übersicht')
+    expect(titleUnderObject('Übersicht', 'Schloss Musterdorf')).toBe('Übersicht')
+    expect(titleUnderObject('Schloss Musterdorf', 'Schloss Musterdorf')).toBe('Schloss Musterdorf')
   })
 
   // duck sweep ENT.10: the Ebenen row names the plan as its tile does, never «5-wasser2»

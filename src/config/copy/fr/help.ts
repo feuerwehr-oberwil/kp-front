@@ -1,15 +1,14 @@
 // French copy · the «Funktionen & Hilfe» overlay.
-// One slice of the `fr` overlay, assembled in ../fr.ts; the German base is ../de/help.ts.
+// The `fr` overlay of the help part (../help.ts); the German base is ../de/help.ts.
 
-import type { Copy, Localizable } from '../index'
+import type { HelpCopy } from '../help'
+import type { Localizable } from '../index'
 
-export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
-  help: {
-    menu: 'Fonctions et aide',
-    title: 'Que fait PC Front ?',
+export const helpCopy: Localizable<HelpCopy> = {
+  helpText: {
+    title: 'Que fait KP Front ?',
     contents: 'Sommaire',
     close: 'Fermer',
-    introFallback: 'PC Front est la conduite d’intervention numérique de votre corps de sapeurs-pompiers : carte de situation tactique, plans d’objet, surveillance de la protection respiratoire et un journal partagé – le tout en direct sur plusieurs appareils à la fois.',
     sections: [
       {
         id: 'ueberblick', title: 'Aperçu', icon: 'info',
@@ -17,14 +16,25 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'intro' },
           { kind: 'sub', text: 'Les espaces de travail (barre de gauche)', only: 'wide' },
           { kind: 'sub', text: 'Les espaces de travail (barre du bas)', only: 'phone' },
-          { kind: 'list', items: [
+          { kind: 'list', only: 'wide', items: [
             '**Carte** – la carte tactique avec symboles, lignes, surfaces et les couches des réseaux.',
-            '**Plans** – les modules et vues de bâtiment de ce corps comme surfaces de travail tactiques, étage par étage.',
+            '**Modules** – les plans de l’objet de cette intervention, chaque module dans son propre champ avec son nom (p. ex. «Module 1», «Module 2/3»).',
+            '**Tableau** – la surface vierge pour les croquis et les pages de formulaire du corps, aussi sans plan d’objet.',
+            '**Bâtiment** – d’abord le choix du bâtiment sur la carte, ensuite sa pile d’étages.',
             '**Checklist** – listes de contrôle d’intervention à dérouler.',
-            '**Binômes** – surveillance des binômes engagés avec temps et pression, avec ou sans ARI.',
+            '**Équipes** – surveillance des équipes engagées avec temps et pression, avec ou sans ARI.',
             '**Présence** – qui est engagé, avec heures et remarque ; aussi des invités hors de la liste du personnel.',
             '**Matériel** – ce qui a été engagé, depuis le catalogue ou saisi librement.',
-            '**Rapport** – le rapport d’intervention : un formulaire prérempli, complété tout au long de l’intervention et imprimé à la fin.',
+            '**Rapport** – le rapport d’intervention : un formulaire prérempli, complété tout au long de l’intervention – établi en PDF ou imprimé.',
+          ] },
+          { kind: 'list', only: 'phone', items: [
+            '**Carte** – la carte tactique avec symboles, lignes, surfaces et les couches des réseaux.',
+            '**Plans** – le tableau, les modules de l’objet de cette intervention et le bâtiment avec ses étages.',
+            '**Checklist** – listes de contrôle d’intervention à dérouler.',
+            '**Équipes** – surveillance des équipes engagées avec temps et pression, avec ou sans ARI.',
+            '**Présence** (via **Rapport**) – qui est engagé, avec heures et remarque ; aussi des invités hors de la liste du personnel.',
+            '**Matériel** (via **Rapport**) – ce qui a été engagé, depuis le catalogue ou saisi librement.',
+            '**Rapport** – le rapport d’intervention : un formulaire prérempli, complété tout au long de l’intervention – établi en PDF ou imprimé.',
           ] },
           { kind: 'note', text: 'Principe directeur : utilisable à 3 h du matin, après six mois sans entraînement. Reconnaître plutôt que retenir, utilisable avec des gants et hors ligne.' },
         ],
@@ -41,8 +51,8 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           ] },
           { kind: 'sub', text: 'Rôles' },
           { kind: 'list', items: [
-            '**Éditeur** – tout : carte, plans, binômes, journal, rapport ; ouvrir et partager des interventions.',
-            '**Chef d’intervention** – voit tout et écrit présence, matériel, checklists, rapport, données d’intervention et journal ; clôt et rouvre. Carte, plans et binômes restent en lecture.',
+            '**Éditeur** – tout : carte, plans, équipes, journal, rapport ; ouvrir et partager des interventions.',
+            '**Chef d’intervention** – voit tout et écrit présence, matériel, checklists, rapport, données d’intervention et journal ; clôt et rouvre. Carte, plans et équipes restent en lecture.',
             '**Observateur** – lecture seule.',
             'Ce qu’un rôle n’a pas le droit de faire n’apparaît tout simplement pas – pas de bouton grisé. En haut figure alors **Consultation**, et le menu dit pourquoi. Quel compte a quel rôle, l’administration le décide.',
           ] },
@@ -51,7 +61,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
       {
         id: 'karte-objekte', title: 'Carte & objets – sans intervention', icon: 'pin',
         blocks: [
-          { kind: 'lead', text: 'Sans intervention ouverte, PC Front arrive ici : la carte du corps avec tous ses objets, pour consulter et préparer. Ce n’est pas une intervention – mesurer, marquer et consulter se fait sur cet appareil seulement, et rien n’en est enregistré.' },
+          { kind: 'lead', text: 'Sans intervention ouverte, KP Front arrive ici : la carte du corps avec tous ses objets, pour consulter et préparer. Ce n’est pas une intervention – mesurer, marquer et consulter se fait sur cet appareil seulement, et rien n’en est enregistré.' },
           { kind: 'sub', text: 'Recherche et objets' },
           { kind: 'list', items: [
             'Le champ en haut cherche des **adresses et des objets**. Un résultat ouvre ses informations : dangers, hydrantes à proximité et les **plans d’objet**.',
@@ -85,13 +95,13 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'Tout se trouve dans le **Menu** en haut à gauche – en intervention il porte le nom de l’intervention, sur «Carte & objets» l’emblème du corps.' },
           { kind: 'list', items: [
-            'Tout en haut, l’intervention ouverte : **Modifier** (les données d’intervention), **Clore** avec le nombre de points encore ouverts, et **Transmettre**.',
-            'En dessous, les autres interventions en cours – un toucher change d’intervention. S’il y en a plusieurs, l’intervention en haut affiche un **+N**.',
+            'Tout en haut, l’intervention ouverte : **Modifier** (les données d’intervention), **Transmettre**, **Présenter** et **Clore** – son nombre compte les indications obligatoires qui manquent encore au rapport.',
+            'En dessous, les autres interventions en cours – un toucher change d’intervention. S’il y en a plusieurs, l’intervention en haut de «Carte & objets» affiche un **+N** ; pendant une intervention, le bouton du menu porte un point rouge quand une autre intervention réelle est en cours, qu’une nouvelle alarme attend ou qu’une autre intervention a une alarme PR.',
             '**Nouvelle alarme** – une alarme reçue qui n’est pas encore une intervention : **Ouvrir** l’ouvre. Le **✕** masque seulement le message sur cet appareil ; sous **Interventions** elle reste listée avec la cloche jusqu’à ce que quelqu’un l’ouvre. Une **Alarme mise à jour** masquée revient avec **Afficher** dans le menu de l’intervention.',
             '**Ouvrir une intervention** – une intervention à la main, sans alarme. La première question est **Réel | Exercice**, ensuite le lieu (objet, adresse ou sur la carte) et le mot-clé. Ce qui est à moitié saisi reste, même si l’app se recharge.',
             '**Toutes les interventions** – aussi les clôturées : un toucher ouvre en lecture, **Rouvrir** pour compléter.',
             '**Quitter l’intervention** – retour à la carte ; l’intervention continue.',
-            '**Clore l’intervention** clôt l’intervention en cours – le même dialogue que dans le rapport, avec la même liste de ce qui reste ouvert. Sans PDF ni impression terminée, **Rapport pas encore établi** est indiqué tout en haut – de nouveau aussi si le rapport est modifié ensuite ; **Clore quand même** reste possible.',
+            '**Clore** clôt l’intervention en cours – le même dialogue que dans le rapport, avec la même liste de ce qui reste ouvert. Sans PDF ni impression terminée, **Rapport pas encore établi** y figure ; avec un rapport établi avant un ajout, **Rapport de … – avant l’ajout**. **Clore quand même** reste possible.',
           ] },
           { kind: 'sub', text: 'Exercice' },
           { kind: 'list', items: [
@@ -104,12 +114,12 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
       {
         id: 'alarme', title: 'Alarmes sur cet appareil', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: 'Une nouvelle alarme réveille chaque appareil connecté avec un compte **Éditeur** et qui autorise les alarmes – comme «Neuer Einsatz», même app fermée.' },
+          { kind: 'lead', text: '**Suivi des alarmes actif** indique que l’app ouverte a récemment joint le serveur.' },
           { kind: 'list', items: [
-            'Si cet appareil est prêt, **Réglages › Cet appareil** le dit avec **Alarme prête** : installée comme app, notifications autorisées, abonnement alarme, connexion. Ce qui manque est affiché, avec le bouton correspondant ; **Alarme test** vérifie tout le chemin.',
-            'Les comptes **Chef d’intervention** et **Observateur** ne sont pas réveillés par «Neuer Einsatz» – sous «Alarme prête», la ligne **Compte** le dit.',
-            'Les alarmes **ARI** (en retard, pression d’alarme, urgence) sonnent sur chaque appareil qui a l’intervention ouverte, avec n’importe quel compte.',
-            '**Pas d’alarmes sur cet appareil** les coupe ici ; **Activer** les remet.',
+            'Vérifiez les notifications dans **Réglages › Cet appareil**. Envoyez une **Alarme test** et vérifiez sa réception sur cet appareil.',
+            'Les **Éditeurs** reçoivent «Neuer Einsatz». La ligne **Compte** indique les restrictions pour les **Chefs d’intervention** et les **Observateurs**.',
+            'Les alarmes **PR** (en retard, pression d’alarme, urgence) sonnent sur chaque appareil qui a l’intervention ouverte, avec n’importe quel compte.',
+            '**Désactiver les notifications** les coupe sur cet appareil. Les alarmes restent actives dans l’app ouverte.',
           ] },
         ],
       },
@@ -120,7 +130,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'lead', text: 'Deux barres en bas, une en haut : tout en bas la barre des espaces, au-dessus la barre d’outils, en haut la barre d’intervention.', only: 'phone' },
           { kind: 'sub', text: 'Barres du bas', only: 'phone' },
           { kind: 'list', only: 'phone', items: [
-            'La **barre des espaces** tout en bas a cinq cases : Carte, Plans, Checklist, Binômes et Rapport. **Plans** et **Rapport** regroupent plusieurs pages (Rapport, Présence, Matériel) : toucher la case une seconde fois ou la maintenir ouvre le choix.',
+            'La **barre des espaces** tout en bas a cinq cases : Carte, Plans, Checklist, Équipes et Rapport. **Plans** et **Rapport** regroupent plusieurs pages (Rapport, Présence, Matériel) : toucher la case une seconde fois ou la maintenir ouvre le choix.',
             'Au-dessus, la **barre d’outils** de la carte ou du plan. **+** est l’unique porte vers tout ce qu’on y place.',
             'Un bouton qui ne porte qu’un symbole dit son nom quand on le **maintient appuyé**. Dans les **Réglages**, «Étiquettes des barres» écrit les mots dessous en permanence.',
           ] },
@@ -140,8 +150,8 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           ] },
           { kind: 'sub', text: 'Bandeau de messages' },
           { kind: 'list', items: [
-            'Juste sous la barre d’intervention se trouve **un** bandeau pour tout ce qui est en attente et le reste jusqu’à ce que quelqu’un agisse : un binôme ARI en retard, une nouvelle alarme, un rappel échu, des données d’alarme non vérifiées, une mise à jour prête. Chaque message est une ligne sous la précédente – plus de cartes qui se recouvrent.',
-            'L’ordre est fixe, pas chronologique : d’abord l’**ARI**, puis l’**Alarme**, puis le **Rappel**. Ce qui attend quelqu’un passe toujours avant ce qui disparaît de soi-même.',
+            'Juste sous la barre d’intervention se trouve **un** bandeau pour tout ce qui est en attente et le reste jusqu’à ce que quelqu’un agisse : une équipe sous PR en retard, une nouvelle alarme, un rappel échu, des données d’alarme non vérifiées, une mise à jour prête. Chaque message est une ligne sous la précédente – plus de cartes qui se recouvrent.',
+            'L’ordre est fixe, pas chronologique : d’abord la **PR**, puis l’**Alarme**, puis le **Rappel**. Ce qui attend quelqu’un passe toujours avant ce qui disparaît de soi-même.',
             'Seuls les boutons libellés agissent, le **✕** et – si le message mène quelque part – son **titre**. Toucher la ligne ailleurs ne fait rien : lire ne doit pas être la même chose qu’agir. Si rien n’est en attente, le bandeau n’existe pas.',
           ] },
           { kind: 'sub', text: 'Barre d’outils (droite)', only: 'wide' },
@@ -158,12 +168,12 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'sub', text: 'Changer d’espace' },
           { kind: 'list', items: [
             'Les chiffres ouvrent le module de plan portant ce numéro – lesquels existent dépend des modules de ce corps : [[1]] module 1, [[2]] ou [[3]] le module «2/3», [[4]] module 4 …',
-            '[[K]] Carte · [[C]] Checklist · [[A]] Binômes (A comme Atemschutz) · [[P]] Présence · [[M]] Matériel · [[R]] Rapport – chaque fois la première lettre du mot ALLEMAND, car c’est à lui que la touche est liée (Présence : P comme Personal).',
-            '[[⌘]] [[[]] / [[⌘]] [[]]] parcourt tous les espaces un à un (y compris Environs et Bâtiment, qui n’ont pas de numéro).',
+            '[[K]] Carte · [[C]] Checklist · [[A]] Équipes (A comme Atemschutz) · [[P]] Présence · [[M]] Matériel · [[R]] Rapport – chaque fois la première lettre du mot ALLEMAND, car c’est à lui que la touche est liée (Présence : P comme Personal).',
+            '[[⌘]] [[[]] / [[⌘]] [[]]] parcourt tous les espaces un à un (y compris Tableau et Bâtiment, qui n’ont pas de numéro).',
           ] },
           { kind: 'sub', text: 'Outils (identiques sur la carte et le plan)' },
           { kind: 'list', items: [
-            '[[V]] Sélection · [[W]] Sélection multiple · [[S]] Symbole · [[L]] Ligne · [[F]] Surface · [[U]] Périmètre · [[N]] Note · [[T]] Équipe · [[D]] Mesurer.',
+            '[[V]] Sélection · [[W]] Multiple · [[S]] Symbole · [[L]] Ligne · [[F]] Surface · [[U]] Périmètre · [[N]] Note · [[T]] Équipe · [[D]] Mesurer.',
           ] },
           { kind: 'sub', text: 'Édition' },
           { kind: 'list', items: [
@@ -192,7 +202,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             '**Carte de base** (en haut du panneau des couches) change le fond : Carto, OpenStreetMap ou satellite.',
             '**Vues** – la boussole (en bas à droite, sur le téléphone dans la barre d’outils à côté de Couches) – propose **Vers le nord** (seulement si la carte est tournée), **Ajuster**, **Ma position**, **Relever les coordonnées** et les vues enregistrées ; avec une souris, **−** et **+** se trouvent à côté. Lors du relevé, toucher la carte pour fixer un point (LV95 + WGS84).',
             '**Météo** figure en continu dans la barre d’intervention : température, une flèche dans la direction où va le vent, et sa force – la direction de propagation d’un coup d’œil. Un toucher montre les rafales et la direction en degrés.',
-            '**Véhicules** apparaissent en direct par GPS (nom + orientation), votre propre position sous forme de point bleu discret.',
+            '**Véhicules** apparaissent en direct par GPS (nom + orientation), sa propre position sous forme de point bleu discret.',
             '**Info bâtiment** en bas à gauche indique les dangers du bâtiment sur le lieu d’intervention (⚠ gaz · PV) – le chiffre à côté compte les mesures immédiates – et ouvre sa fiche : dangers, **Mesures immédiates** et remarques en haut, les données des registres en dessous. À la première ouverture de l’intervention sur cet appareil, la fiche s’ouvre d’elle-même pour être lue – la carte reste utilisable. ✕ la ferme ; ensuite, la puce la rouvre. Un autre lieu ou objet avec du contenu l’affiche une nouvelle fois.',
           ] },
         ],
@@ -200,9 +210,9 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
       {
         id: 'ebenen', title: 'Couches et données', icon: 'layers',
         blocks: [
-          { kind: 'lead', text: 'Via **Couches**, vous affichez les données des réseaux et des dangers – classées par type.' },
+          { kind: 'lead', text: 'Via **Couches**, on affiche les données des réseaux et des dangers – classées par type.' },
           { kind: 'list', items: [
-            '**Inhalte** – symboles tactiques, véhicules, traces de véhicules, personnes (en direct), croquis et notes. Si l’une d’elles est masquée, le bouton **Couches** porte un point.',
+            '**Contenu** – Signes conventionnels, Véhicules, Traces des véhicules, Personnes (en direct), Croquis et notes : les contenus de l’intervention. Si Signes conventionnels, Véhicules ou Croquis et notes sont masqués, le bouton **Couches** porte un point.',
             '**Corps** – constructions souterraines (garages, abris, tunnels) de la mensuration officielle, en tirets dès le zoom rue ; affichées par défaut.',
             'Les couches disponibles dépendent des géodonnées de ce corps – aucune n’est fournie avec l’app. Courantes sont :',
             '**Eaux usées** – eaux sales/mixtes, eaux pluviales/propres, regards / grilles.',
@@ -222,15 +232,15 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'Les outils de la carte – les mêmes sur le plan.' },
           { kind: 'list', items: [
-            '**Symbole** – le symbole tactique (FKS/VKF). Sélection rapide des symboles les plus courants ou recherche dans toute la bibliothèque. Toucher pour placer ; avec «Placer plusieurs», en poser plusieurs à la suite.',
-            '**Formes** – dans la même fenêtre, après les dangers : **Flèche**, **Rectangle** et **Rotation** (avec porteur Héli ou TLF), pour tout ce qui n’a pas de symbole tactique. La poignée fait pivoter ; sur le rectangle, des poignées propres tirent largeur et hauteur, sur la flèche l’extrémité fixe longueur et direction. Sur la flèche, **Barre d’arrêt** ajoute la barre en travers de la pointe – la limite de propagation : jusqu’ici, et arrêté là.',
+            '**Symbole** – le signe conventionnel (FKS/VKF). Sélection rapide des symboles les plus courants ou recherche dans toute la bibliothèque. Toucher pour placer ; avec «Placer plusieurs», en poser plusieurs à la suite.',
+            '**Formes** – dans la même fenêtre, après les dangers : **Flèche**, **Rectangle** et **Rotation** (avec porteur Héli ou TLF), pour tout ce qui n’a pas de signe conventionnel. La poignée fait pivoter ; sur le rectangle, des poignées propres tirent largeur et hauteur, sur la flèche l’extrémité fixe longueur et direction. Sur la flèche, **Barre d’arrêt** ajoute la barre en travers de la pointe – la limite de propagation : jusqu’ici, et arrêté là.',
             '**Sélection** – toucher des objets, les déplacer, les ajuster dans l’éditeur.',
             '**Multiple** – toucher **Sélection** une nouvelle fois pendant qu’elle est active : le bouton passe sur Multiple (icône et mot), et tirer un cadre sélectionne plusieurs symboles/dessins à la fois. Un nouveau toucher ramène à Sélection.',
-            '**Ligne** – glisser (**Main levée**) ou toucher des points (**Points**, ✓ Terminé). Dans l’éditeur, d’abord l’**Extrémité** – flèche, flèche avec arrêt (limite de propagation), Teilstück (la conduite se divise) –, en dessous le **Type de ligne** : continue, tiretée, ligne d’arrêt, zone de largage. **Inverser le sens** place l’extrémité à l’autre bout sans déplacer la ligne.',
+            '**Ligne** – glisser (**Main levée**) ou toucher des points (**Points**, ✓ Terminé). Dans l’éditeur, d’abord l’**Extrémité** – flèche, flèche avec arrêt (limite de propagation), division (la conduite se divise) –, en dessous le **Type de ligne** : continue, tiretée, ligne d’arrêt, zone de largage. **Inverser le sens** place l’extrémité à l’autre bout sans déplacer la ligne.',
             '**Surface** – glisser le contour (**Main levée**) ou toucher les sommets et ✓ (**Points**) ; tirer les sommets, en insérer, maintenir l’un d’eux le retire.',
             '**Périmètre de sécurité** – glisser du centre vers le bord fixe le rayon en mètres (remplissage réglable).',
             '**Note** – texte libre directement sur la carte.',
-            '**Équipe** – poser le marqueur d’un binôme : toucher et choisir le binôme.',
+            '**Équipe** – poser le marqueur d’une équipe : toucher et choisir l’équipe.',
             '**Mesurer** – distance (longueur + profil altimétrique) ou surface (aire + périmètre). Tirer les points pour déplacer, le **+** au milieu d’un segment pose un point intermédiaire, **maintenir appuyé** un point le supprime (à la souris : clic droit).',
             '**Point de mesure** – pour les mesures de gaz (CO, Ex, O₂, H₂S) à un endroit, sur la carte ou un étage : chercher «Point de mesure» dans la fenêtre des symboles, le poser, saisir les valeurs. Jaune = A1 (préalarme), rouge = A2 (alarme principale) ; une ancienne valeur porte son âge («18′»). **Mesures gaz** liste tous les points de mesure.',
             '**Transport d’eau** – sous le profil altimétrique d’une distance ou dans une conduite : choisir le Ø du tuyau, le débit, la source (hydrante, étang, pompe) et la pression d’entrée ; le graphique montre la pression le long de la conduite et place les pompes. **Mettre sur la carte comme conduite** garde le calcul ; sur une conduite, l’interrupteur **Pompes sur la carte** les dessine comme symboles.',
@@ -272,7 +282,8 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'list', items: [
             '**Pompe 1 : pression d’entrée sous 2 bar** – une pompe placée à la main est trop loin ; la rapprocher de la source ou **Toutes les pompes automatiques**. **Pas de pression** : plus aucune eau n’y arrive.',
             '**Plus que d’habitude** – beaucoup de pompes ; à côté, combien il en faudrait avec un autre Ø de tuyau.',
-            '**Calculé sans profil altimétrique** (hors ligne, hors de Suisse) et **hors de la table AGV** – les chiffres sont estimés.',
+            '**Calculé sans profil altimétrique** – une conduite obtient son profil altimétrique en ligne auprès de swisstopo dès que ses **Dimensions** sont ouvertes ou qu’elle dessine ses pompes, et l’appareil le garde jusqu’à 30 jours. Un tracé jamais chargé en ligne – dessiné ou déplacé hors ligne, par exemple – ou situé hors de Suisse n’en a pas : le transport d’eau est alors calculé sans pente, et les chiffres sont estimés.',
+            '**Hors de la table AGV** – le débit par tuyau dépasse la table ; là aussi, les chiffres sont estimés.',
             'Un avertissement de pompe est noté une fois dans le **journal** quand il apparaît, et figure ainsi au rapport.',
           ] },
         ],
@@ -286,8 +297,9 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             'Les mêmes outils que sur la carte : **Sélection**, **Symbole**, **Ligne**, **Surface**, **Périmètre de sécurité**, **Note**, **Équipe** et **Mesurer**.',
             '**Étages** en pile : avec les boutons **étage sup./sous-sol** sur le plan, ajouter un étage au-dessus/en dessous.',
             '**Ajuster** et la flèche du nord dans la barre d’affichage, comme sur la carte.',
-            '**Binômes** sous forme de marqueurs colorés ; les **Traces** d’un binôme montrent son trajet : **Marquer** à son marqueur pose le point suivant, **Plus** les affiche ou les masque. Les pastilles de binôme «sorti» sont grisées/barrées.',
-            '**Échelle** – sous **Mesurer**, choisir «Échelle» (ou calibrer depuis la ligne **Échelle** derrière la puce de l’objet), les étapes s’affichent en bas d’elles-mêmes : toucher les deux extrémités de l’échelle imprimée, puis saisir la longueur réelle ; **Annuler** l’interrompt. Ensuite lignes, surfaces et **Mesurer** affichent de vrais mètres. Sur un plan sans échelle, **Mesurer** commence par là – le champ reste vide jusqu’à ce qu’une longueur soit saisie, ensuite **Distance** mesure, et **Annuler** reprend une calibration fausse.',
+            '**Équipes** sous forme de marqueurs colorés ; les **Traces** d’une équipe montrent son trajet : **Marquer** à son marqueur pose le point suivant, **Plus** les affiche ou les masque. Les pastilles des équipes sorties sont grisées et barrées.',
+            '**Pages photo** – sur le **Tableau**, sous **+ Page**, choisir **Prendre une photo**, **Photo de la photothèque** ou **Photo du journal**, p. ex. pour le plan d’évacuation de la cage d’escalier. Tous les outils du plan et les pastilles d’équipe y fonctionnent. Le rapport imprime la page avec son dessin tant que **Photos** est coché sous **Autres options d’impression**. Sous **+ Page**, **Retirer la page** retire la page photo ouverte, ↶ la ramène avec son dessin.',
+            '**Échelle** – sous **Mesurer**, choisir «Échelle» (ou calibrer depuis la ligne **Échelle** derrière la puce de l’objet), les étapes s’affichent en bas d’elles-mêmes : toucher les deux extrémités de l’échelle imprimée, puis saisir la longueur réelle ; **Annuler** l’interrompt. Ensuite lignes, surfaces et **Mesurer** affichent de vrais mètres. Sur un plan sans échelle, **Mesurer** commence par là – le champ reste vide jusqu’à ce qu’une longueur soit saisie, ensuite **Distance** mesure, et ↶ retire une calibration fausse. Sur une page **Photo** du **Tableau**, toucher les deux extrémités d’une distance connue, p. ex. la largeur d’une porte – chaque photo a sa propre échelle.',
             'Une feuille **liée** à la carte mesure déjà d’elle-même – de même que la pile d’étages du bâtiment, qui connaît sa taille d’après l’emprise. La ligne **Échelle** derrière la puce de l’objet dit alors d’où elle vient. On ne calibre à la main que ce qui n’est pas lié.',
             '**Une note rapide à la main ?** Le plan est la surface de croquis : dessiner librement, barrer, griffonner. La carte reste structurée (symboles, lignes, notes) pour que le rapport et le journal restent propres.',
           ] },
@@ -295,47 +307,47 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'list', items: [
             '**Lier à la carte** (derrière la puce de l’objet) pose cette feuille sur la carte : le plan cède la moitié de la surface, la carte se place à côté. Sur un téléphone il n’y a pas de place pour les deux – la barre du bas passe alors entre **Carte** et le plan, on glisse l’endroit sous le réticule et on touche **+** ; la loupe en bas à gauche montre sur quoi il se trouve, et le statut **0/2** ouvre les étapes. Poser le même endroit sur les deux surfaces – un angle de maison, une hydrante, un croisement. **L’ordre n’a pas d’importance** : une moitié posée trouve seule son homologue, et on peut passer d’une surface à l’autre à volonté. Deux points suffisent à poser la feuille.',
             'Le **feu tricolore** dans la barre dit en permanence où l’on en est : deux points donnent une solution exacte et donc **non vérifiée** – seul le troisième mesure l’écart («4 points · ⌀ 1.2 m»). **Vérifier la superposition** pose la feuille sur la carte pour un contrôle visuel.',
-            '**Tirer** une croix posée la déplace, la **toucher** ouvre **Déplacer**, **Retirer le point** ou **Garder**. Toucher **lié** ouvre la **Précision** avec les paires et l’écart ; **Copier** copie les points sur un autre module du même objet, **Retirer** les enlève (avec confirmation). **Fermer** n’abandonne rien – ce qui est posé est déjà enregistré.',
+            '**Tirer** une croix posée la déplace, la **toucher** ouvre **Déplacer**, **Retirer le point** ou **Garder**. Toucher **lié** ouvre la **Précision** avec les paires et l’écart ; **Copier** copie les points sur un autre module du même objet, **Retirer** les enlève (avec confirmation seulement sur un plan de la station ; sinon ↶). **Fermer** n’abandonne rien – ce qui est posé est déjà enregistré.',
             'Dès lors, **les deux surfaces montrent les mêmes objets** – pas une copie, le même objet : le toucher montre les données, le tirer le déplace, mêmes sommets et mêmes poignées des deux côtés.',
             'Là où un objet **se trouve** est décidé par la dernière main qui l’a posé : tiré sur une feuille, il est sur la feuille – et suit la correction du lien. Tiré sur la carte, il est au sol. Un lien corrigé replace tout ce qui est posé sur cette feuille – une ligne au journal, qu’un ↶ annule. **Forme de la feuille mesurée** est le même repositionnement sans intervention : l’app a mesuré la feuille ouverte et résolu le lien à sa vraie forme. **Retirer** le lien ne perd rien : la feuille et la carte gardent toutes deux ce qu’elles montrent.',
             'Dans les **Couches**, chaque feuille liée reçoit une ligne propre («Plan (module 2)») : la feuille elle-même, en image sous la carte. Les objets qui y sont posés n’ont plus besoin de ligne – ils appartiennent à la couche sur laquelle ils ont été posés.',
           ] },
-          { kind: 'note', text: '**Bâtiment** est UNE case dans la barre des espaces : tant qu’aucun n’est choisi (symbole de contour), elle montre les contours de bâtiment en direct d’OpenStreetMap – toucher un bâtiment, le reprendre, et la case devient la pile d’étages. Si l’intervention a un lieu, le bâtiment y est déjà marqué – vérifier et reprendre suffit. En bas à gauche, «Choisir un autre bâtiment» ramène au choix. Le **module 6** (plans d’étage) est par défaut une simple visionneuse à feuilleter/zoomer – on annote sur la pile d’étages du bâtiment, pas sur le PDF du module 6. Si un module est une visionneuse, la configuration des modules de ce corps le dit.' },
+          { kind: 'note', text: '**Bâtiment** est UNE case dans la barre des espaces : tant qu’aucun n’est choisi (symbole de contour), elle montre les contours de bâtiment en direct d’OpenStreetMap – toucher un bâtiment, le reprendre, et la case devient la pile d’étages. Si l’intervention a un lieu, le bâtiment y est déjà marqué – vérifier et reprendre suffit. Là où le compte peut choisir un bâtiment, la puce du bâtiment en bas à gauche ramène ensuite au choix par «Plan · …» et sa première ligne, **choisir un autre bâtiment**. Le **module 6** (plans d’étage) est par défaut une simple visionneuse à feuilleter/zoomer – on annote sur la pile d’étages du bâtiment, pas sur le PDF du module 6. Si un module est une visionneuse, la configuration des modules de ce corps le dit.' },
           { kind: 'note', text: '**Dans quel sens se trouve le bâtiment ?** Un toucher sur la **Flèche du nord** de la pile d’étages (dans la barre d’affichage) ouvre la petite fenêtre «Pivoter le bâtiment» : un curseur **Rotation** avec aperçu, plus **Nord en haut** et **Pivoter sur le grand axe** en un seul toucher chacun. Le contour tourne avec, les marquages restent où ils sont sur le bâtiment – et les pages d’étage imprimées montrent l’angle réglé.' },
         ],
       },
       {
-        id: 'atemschutz', title: 'Binômes et surveillance ARI', icon: 'stopwatch',
+        id: 'atemschutz', title: 'Équipes et surveillance PR', icon: 'stopwatch',
         blocks: [
-          { kind: 'lead', text: 'Surveillance sans faille de chaque binôme ARI selon FKS – le signal de sécurité est le **temps depuis le dernier contact radio**, et non une autonomie restante estimée.' },
-          { kind: 'sub', text: 'Annoncer le binôme' },
+          { kind: 'lead', text: 'Surveillance sans faille de chaque équipe sous PR selon la CSSP – le signal de sécurité est le **temps depuis le dernier contact radio**, et non une autonomie restante estimée.' },
+          { kind: 'sub', text: 'Annoncer l’équipe' },
           { kind: 'list', items: [
-            '**Qui entre** : trois emplacements, celui du haut est le **CG** – toucher toute la ligne désigne quelqu’un comme chef de groupe, le **✕** le retire. Un binôme plus grand ajoute simplement des lignes.',
-            'La **recherche de personne** atteint tout l’effectif, pas seulement les présents ; à côté de chaque nom figure ce qui s’y oppose (absent, à la caserne, déjà dans un binôme). **(+)** enregistre un invité (corps voisin) – ajouté en même temps à la présence, où il compte comme la même personne.',
+            'Sous **Équipe**, chaque personne s’ajoute par **Rechercher une personne …**. Toucher un nom dans l’équipe désigne cette personne chef de groupe (**CG**), le **✕** à côté le retire de l’équipe.',
+            'La recherche atteint tout l’effectif, pas seulement les présents ; à côté de chaque nom figure ce qui s’y oppose (absent, à la caserne, déjà dans une équipe). Pour un invité (corps voisin), taper le nom et choisir **Ajouter «…» comme invité** – à l’enregistrement, il est aussi ajouté à la présence, où il compte comme la même personne.',
             'La **Pression d’entrée** (bar) et le **Canal radio** sont juste à côté.',
-            'En dessous, la **Mission** : type (sous ARI Sauver, Éteindre, Fouiller, Sécuriser, Reconnaître, Autre ; sans ARI Circulation, Sanitaire, Alimentation en eau, Sécuriser, Mise à disposition, Autre), **Objectif / lieu** en clair, **Conduite n°** (les conduites déjà dessinées sont proposées à côté) et la **Couleur** sur la carte et le plan.',
-            'La mission ne retient personne : **Annoncer le binôme** fonctionne sans elle. La carte affiche alors **«mission ouverte»**, et un toucher dessus ouvre le formulaire.',
+            'En dessous, la **Mission** : type (sous ARI Sauver, Éteindre, Fouiller, Sécuriser, Reconnaître, Autre ; sans ARI Circulation, Sanitaire, Alimentation en eau, Sécuriser, Mise à disposition, Autre), **Objectif** en clair et **Conduite** (les conduites déjà dessinées en choix rapide, **N° …** pour une conduite pas encore dessinée). La couleur sur la carte et le plan ne se choisit pas : elle vient de la mission, sinon c’est la prochaine libre.',
+            'La mission ne retient personne : **Annoncer l’équipe** fonctionne sans elle. La carte affiche alors **«mission ouverte»**, et un toucher dessus ouvre le formulaire.',
             'Ce qui est saisi survit à une fermeture par **✕** ou par un clic à côté – seul **Annuler** l’efface.',
           ] },
-          { kind: 'sub', text: 'Surveillance par binôme' },
+          { kind: 'sub', text: 'Surveillance par équipe' },
           { kind: 'list', items: [
-            'L’horloge de chaque binôme compte **depuis le dernier contact** : **Contact ok** → après {contactMin} min jaune **Contact à faire** → après encore {graceSec} s rouge **En retard** avec alarme. Les deux valeurs sont fixées par le corps dans l’administration.',
+            'L’horloge de chaque équipe compte **depuis le dernier contact** : **Contact ok** → après {contactMin} min jaune **Contact à faire** → après encore {graceSec} s rouge **En retard** avec alarme. Les deux valeurs sont fixées par le corps dans l’administration.',
             '**Contact** confirme le contact radio et réinitialise l’horloge.',
             '**Pression** ouvre les valeurs : **un toucher sur une valeur l’enregistre aussitôt** – il n’y a pas de confirmation. Cela compte comme contact et est journalisé. Mauvaise valeur ? **↶ Annuler** la reprend. À la pression d’alarme, la pression passe au rouge.',
-            'Statut **Annoncé → En intervention → Repli → Sorti**. **Repli** peut être annulé avec **Poursuivre** ; **Sorti** demande la pression restante. Un binôme sorti revient à la surveillance avec **Réengager** (nouvelle bouteille) – le **relevé de pression du premier engagement est conservé** et figure entièrement sur le rapport.',
-            'Les binômes sortis figurent en gris sous **Sortis**. Dans l’ordre «Tel que placé», ils gardent au contraire leur place.',
-            'Un **binôme retiré** ne quitte que la surveillance : il figure toujours sur le rapport, avec tout ce qui a été mesuré, marqué **«Retiré»**. **Groupes retirés** dans l’en-tête le ramène – le message «annuler» est la porte rapide, pas la seule.',
-            'Le **journal** par binôme (dépliable) montre chaque contact avec l’heure et la pression.',
-            'Le **⋯** au pied de la carte : **Modifier** ajuste la mission / l’objectif ou le binôme en cours d’intervention, **Placer** pose le binôme sur la carte ou le plan (ensuite **Montrer sur le plan**), plus conduite, tri et **Retirer**.',
-            'Une personne dans un binôme ne peut pas être désinscrite dans la **Présence** – toucher sa ligne saute à la carte de ce binôme et la met brièvement en évidence.',
-            'Les binômes en retard remontent en haut et un compteur apparaît. La **cloche** coupe l’alarme par appareil – son **et** notification, et seulement jusqu’à la fin de cette intervention. Si elle est rouge, le navigateur n’a pas autorisé le son : la toucher. La surveillance elle-même n’est jamais muette. Tout est consigné au journal.',
-            '**Partager les binômes** (le QR à côté de la cloche) met les binômes aussi sur un autre appareil – voir «Partager et présenter».',
+            'Statut **Annoncée → En intervention → Repli → Sortie**. **Repli** peut être annulé avec **Poursuivre** ; **Sortie** demande la pression restante. Une équipe sortie revient à la surveillance avec **Réengager** (nouvelle bouteille) – le **relevé de pression du premier engagement est conservé** et figure entièrement sur le rapport.',
+            'Les équipes sorties figurent en gris sous **Sorties**. Dans l’ordre «Tel que placées», elles gardent au contraire leur place.',
+            'Une **équipe retirée** ne quitte que la surveillance : elle figure toujours sur le rapport, avec tout ce qui a été mesuré, marquée **«Retirée»**. **Équipes retirées** dans l’en-tête la ramène – le message «annuler» est la porte rapide, pas la seule.',
+            'Le **journal** par équipe (dépliable) montre chaque contact avec l’heure et la pression.',
+            'Le **⋯ Plus** au pied de la carte : **Modifier** ajuste la mission / l’objectif ou l’équipe en cours d’intervention, **Placer** pose l’équipe sur la carte ou sur un plan (ensuite **Montrer sur la carte** ou **Montrer sur le plan** mène à son marqueur), plus conduite, tri et **Retirer**.',
+            'Une personne dans une équipe ne peut pas être désinscrite dans la **Présence** – toucher sa ligne saute à la carte de cette équipe et la met brièvement en évidence.',
+            'Les équipes en retard remontent en haut et un compteur apparaît. La **cloche** coupe l’alarme par appareil – son **et** notification, et seulement jusqu’à la fin de cette intervention. Si elle est rouge, le navigateur n’a pas autorisé le son : la toucher. La surveillance elle-même n’est jamais muette. Tout est consigné au journal.',
+            '**Partager les équipes** (le QR à côté de la cloche, ou en haut sous **Plus** quand la place manque) met les équipes aussi sur un autre appareil – voir «Partager et présenter».',
           ] },
-          { kind: 'sub', text: 'Urgence ARI' },
+          { kind: 'sub', text: 'Urgence PR' },
           { kind: 'list', items: [
-            'Sur un binôme engagé figure la large tuile **Urgence**. On la **maintient appuyée** jusqu’à ce qu’elle soit entièrement remplie – un toucher bref ne déclenche rien.',
-            'Le binôme est alors rouge partout, avec sa propre horloge d’urgence et une alarme sur chaque appareil. Sa page dit ce qui compte maintenant : où il était, dernier contact, dernière pression, canal – et **Engager l’équipe de sécurité**.',
-            'On y met fin de la même façon : maintenir **Urgence terminée** appuyé – ou annoncer **Sorti**, ce qui la termine aussi. Les deux figurent au journal et sur le rapport ; ↶ les reprend.',
+            'Sur une équipe engagée figure la large tuile **Urgence**. On la **maintient appuyée** jusqu’à ce qu’elle soit entièrement remplie – un toucher bref ne déclenche rien.',
+            'L’équipe est alors rouge partout, avec sa propre horloge d’urgence et une alarme sur chaque appareil. Sa page dit ce qui compte maintenant : où elle était, dernier contact, dernière pression, canal – et **Engager l’équipe de sécurité**.',
+            'On y met fin de la même façon : maintenir **Urgence terminée** appuyé – ou annoncer la **Sortie**, ce qui la termine aussi. Les deux figurent au journal et sur le rapport ; ↶ les reprend.',
           ] },
         ],
       },
@@ -345,11 +357,11 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'lead', text: 'Qui est engagé, et de quand à quand – la base de la feuille de personnel et des heures. L’effectif vient de l’administration ; ici on note seulement qui est là aujourd’hui.' },
           { kind: 'sub', text: 'Saisir' },
           { kind: 'list', items: [
-            '**Toucher** une ligne la fait avancer : **libre → présent → parti → libre**. Le premier «présent» commence à l’**Heure d’alarme** (on saisit en général après l’arrivée) ; un retour commence maintenant.',
-            'Chaque ligne a une **Remarque** («chauffeur TLF», «blessé, relevé 21:40»). Elle dit ce que cette personne a fait ici et figure sur la feuille de personnel. Si une ligne passe par «libre» par erreur, la remarque revient au prochain «présent».',
+            '**Toucher** une ligne la fait avancer : **non présent → présent → parti → non présent**. Le premier «présent» commence à l’**Heure d’alarme** (on saisit en général après l’arrivée) ; un retour commence maintenant.',
+            'Chaque ligne a une **Remarque** («chauffeur TLF», «blessé, relevé 21:40»). Elle dit ce que cette personne a fait ici et figure sur la feuille de personnel. Si une ligne passe par «non présent» par erreur, la remarque revient au prochain «présent».',
             '**Sur place** ou à la **Caserne** forme une paire dans la ligne – la réponse à «qui pourrait-on encore appeler». L’en-tête montre la répartition dès que quelqu’un est à la caserne.',
             'Quelqu’un qui n’est pas sur la liste du personnel (corps voisin, invité) : taper son nom dans la recherche, la dernière ligne devient alors **Ajouter «…» comme invité**. La personne porte la marque **Invité** – une affirmation sur cette intervention, pas sur l’appartenance au corps.',
-            'Une personne **dans une équipe** ne peut pas être désinscrite ici – un toucher saute à la carte du binôme ; y annoncer d’abord **Sorti**.',
+            'Une personne **dans une équipe** ne peut pas être désinscrite ici – un toucher saute à la carte de l’équipe ; y annoncer d’abord la **Sortie**.',
           ] },
           { kind: 'sub', text: 'Corriger' },
           { kind: 'list', items: [
@@ -366,6 +378,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'lead', text: 'Ce qui a été engagé – depuis le catalogue du corps ou saisi librement. Le rapport en imprime la liste de matériel.' },
           { kind: 'list', items: [
             'Le **Catalogue** vient de l’administration, avec unité et stock («sur le TLF», «Pio»). **+** augmente la quantité, la ligne reste.',
+            'La **recherche** montre aussi **où se trouve un engin** : le véhicule, le casier et une photo. La même recherche se trouve dans le menu sous **Engins**, aussi sans intervention. Les deux apparaissent dès que le corps a chargé sa liste d’inventaire.',
             '**Autre matériel** saisit ce que le catalogue ne connaît pas – une désignation et une quantité suffisent.',
             'Si un symbole de matériel (ventilateur, absorbant) est posé sur la carte ou le plan sans être encore saisi, une **barre au-dessus de la liste** le dit : «Posé, mais pas saisi». **Reprendre** saisit tout ce qui manque avec la provenance du stock – un toucher plutôt que la même chose saisie deux fois. S’il y a plus d’une possibilité, le bouton s’appelle **Saisir …** et demande.',
             'Mettre une quantité à **0** ne retire pas la ligne du procès-verbal – le rapport montre ce qui a été engagé et ce qui a été repris.',
@@ -378,7 +391,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'lead', text: 'Les deuxième et troisième vues de la présence : non pas «qui est là» mais **qui est disponible quand** – pour une intervention qui dure plus d’un tour.' },
           { kind: 'list', items: [
             'Dans le **Planning**, chaque personne a sa ligne ; tirer (ou le crayon) planifie une fenêtre de disponibilité. C’est un **plan**, pas un procès-verbal : il n’écrit aucune présence – celle-ci naît quand quelqu’un touche vraiment.',
-            '**Disponible** (rempli pâle) ou **affecté** (contour) — la différence entre «pourrait venir» et «est prévu». Qui était vraiment là figure dessous en **vert plein**, d’après la présence.',
+            '**Disponible** (rempli pâle) ou **affecté** (contour) – la différence entre «pourrait venir» et «est prévu». Qui était vraiment là figure dessous en **vert plein**, d’après la présence.',
             'La **Période** en haut décide du nombre d’heures visibles à la fois.',
             'Dans **Tours**, les mêmes fenêtres sont groupées en bandes nommées («nuit 22–06») : créer une bande n’écrit aucun tour, et une ligne supprimée ne supprime aucune disponibilité.',
             'Les deux vues s’impriment : **Sur papier** (l’imprimante dans l’en-tête) – **Disponibilités**, et dès qu’il y a des bandes **Plan des tours** ; en PDF ou directement sur l’imprimante de caserne.',
@@ -402,26 +415,26 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'Un journal partagé et continu à travers la carte et le plan – la chronique de l’intervention.' },
           { kind: 'list', items: [
-            '**Entrée** : un toucher bref ouvre la saisie de texte. **Maintenir appuyé** ouvre deux champs – **Note vocale** et **Photo** – qui restent jusqu’à ce qu’on en touche un ; le bouton lui-même devient un **✕** et annule. Dans l’entrée même, enregistrement, fichier et photo joignent quelque chose ; quand la place manque (surtout clavier ouvert), ils sont réunis sous le **trombone**.',
-            'Dès **deux lettres**, des noms sont proposés – effectif, matériel, organisations partenaires, véhicules et groupes d’alarme, plus les postes **CI** et **Rempl. CI**. Un toucher insère le nom entier ; il est mis en évidence dans le journal et sur le rapport imprimé. Écrire le poste donne le nom («CI (Widmer Céline)»), écrire le nom donne le poste. Il n’y a pas de champ «De» séparé : la phrase dit déjà qui a annoncé.',
+            '**Entrée** : un toucher bref ouvre la saisie de texte. **Maintenir appuyé** ouvre deux champs – **Enregistrer** et **Photo** – qui restent jusqu’à ce qu’on en touche un ; le bouton lui-même devient un **✕** et annule. Dans l’entrée même, le **trombone** joint quelque chose : **Enregistrer**, **Joindre un fichier** et **Photo**.',
+            'Dès **une lettre**, des noms sont proposés – effectif, matériel, organisations partenaires, véhicules et groupes d’alarme, plus les postes **CI** et **Rempl. CI**. Un toucher insère le nom entier ; il est mis en évidence dans le journal et sur le rapport imprimé. Écrire le poste donne le nom («CI (Widmer Céline)»), écrire le nom donne le poste. Il n’y a pas de champ «De» séparé : la phrase dit déjà qui a annoncé.',
             'Dès que la phrase se termine par un nom, **→** et **←** sont proposés à côté : un toucher écrit la flèche, et «CI → sanitaire : patient stable» se lit comme le protocole radio qu’est le journal. Sur le papier cela devient «->».',
             'Tant que le champ est **vide**, des puces de départ attendent : d’abord **CI →**, puis les formulations déjà écrites sur cette intervention (sinon la liste du corps). Elles restent jusqu’à ce que l’on tape vraiment – une deuxième puce s’ajoute à la première.',
             'Les actions importantes (symbole posé, dessin créé/supprimé …) sont consignées automatiquement au journal.',
-            '**Annuler/Rétablir** s’applique à la carte, au plan, aux binômes – et à la **Présence**, où il reprend le dernier toucher.',
+            '**Annuler/Rétablir** s’applique à toute l’intervention – carte, plan, équipes, matériel, checklist, rapport – et à la **Présence**, où il reprend le dernier toucher.',
             'Une entrée de journal avec un lieu ramène à l’endroit dans la carte ou le plan quand on la touche ; photos et notes vocales s’ouvrent/se lisent directement dans le journal.',
-            'Une **faute de frappe** se corrige : le **crayon** de la ligne figure sur tout ce que quelqu’un a tapé lui-même – pas sur ce que l’app a écrit au sujet d’une action («binôme 2 rentré»). La ligne porte ensuite **Corrigé HH:MM** ; le texte d’origine reste dans le journal et dans la chaîne de vérification.',
+            'Une **faute de frappe** se corrige : le **crayon** de la ligne figure sur tout ce que quelqu’un a tapé lui-même – pas sur ce que l’app a écrit au sujet d’une action («équipe 2 rentrée»). La ligne porte ensuite **Corrigé HH:MM** ; le texte d’origine reste dans le journal et dans la chaîne de vérification.',
             '**Lecture** (▶ au journal) rejoue la carte et le plan à un instant antérieur (curseur temporel ; l’édition est bloquée pendant ce temps). Pendant l’intervention elle s’ouvre à «Maintenant», et **Lire** repart du début ; après la clôture elle s’ouvre au début. Sur un téléphone, ▶ se trouve à la règle temporelle.',
             'Le texte à moitié saisi dans l’**Entrée** reste, même si l’app se recharge – photos et notes vocales non.',
           ] },
           { kind: 'sub', text: 'En suspens' },
           { kind: 'list', items: [
-            'L’**anneau** à côté de «Info · Ordre · Mesure immédiate» fait d’une entrée un **point en suspens** : il reste ouvert jusqu’à ce qu’il soit coché. Un toucher sur l’anneau ouvre le choix – **Nouvel en-suspens**, **En-suspens urgent**, ou un point déjà ouvert auquel cette entrée est rattachée comme **Message**.',
+            'Le bouton **Point** à côté de «Info · Ordre · Mesure immédiate» fait d’une entrée un point en suspens : il reste ouvert jusqu’à ce qu’il soit coché. Son menu : **Sans rappel**, **Urgent** ou **Pas de point en suspens** – et sous **Message sur** les points déjà ouverts, auxquels cette entrée est rattachée comme **Message**.',
             'Les points ouverts figurent **en haut du journal**, les urgents tout en haut, puis les plus anciens. L’heure dit **quand ils ont été donnés** ; un toucher dessus montre plutôt leur âge. L’anneau à gauche les coche.',
             'Un point en suspens rassemble des **Messages** : toucher la ligne en écrit un – avec tout ce qu’une entrée sait faire, donc aussi en note vocale ou en photo. Tous les messages figurent sous leur point, et dans le journal chacun porte le début du point comme renvoi ; un toucher dessus y saute.',
-            'Un point en suspens n’a de lui-même **aucune échéance** – sur le lieu du sinistre, personne ne rappelle à l’heure. Qui en veut une touche l’**horloge** à côté de l’anneau : **dans 5/10/15/30/60 minutes** ou **Heure …** avec jour et heure – dans le même sélecteur d’heure que partout (rouleaux, ou saisir l’heure), aujourd’hui ou l’un des prochains jours ; un moment déjà passé ne peut pas être repris. Un rappel n’est donc plus une sorte de ligne à part, mais une entrée qui se signale en plus d’elle-même – avec type, photo et note vocale comme toute autre. Dans la liste, l’échéance figure comme heure à côté de la ligne.',
-            'Sur le rapport, ils apparaissent comme **«Ordres / en-suspens»** avec Quoi, Qui, Donné et Fait ; ceux encore ouverts figurent comme **ouvert**. La section peut être décochée sous **Autres options d’impression** (le **▾** à côté du PDF). Sur le **tableau**, la même liste est une page «Ordres / en-suspens» – coché d’un côté, coché de l’autre.',
+            'Un point en suspens n’a de lui-même **aucune échéance** – sur le lieu du sinistre, personne ne rappelle à l’heure. Qui en veut une la choisit dans le même menu sous **Point en suspens – rappel dans** : **10 min**, **30 min**, **60 min** ou **Heure …** avec jour et heure – dans le même sélecteur d’heure que partout (rouleaux, ou saisir l’heure), aujourd’hui ou l’un des prochains jours ; un moment déjà passé ne peut pas être repris. Un rappel fait aussi de l’entrée un point en suspens ; sur un **Message**, il fixe ou déplace plutôt le rappel de son point. Un rappel n’est donc plus une sorte de ligne à part, mais une entrée qui se signale en plus d’elle-même – avec type, photo et note vocale comme toute autre. Dans la liste, l’échéance figure comme heure à côté de la ligne.',
+            'Sur le rapport, ils apparaissent comme **«Ordres / points en suspens»** avec Quoi, Qui, Donné et Fait ; ceux encore ouverts figurent comme **ouvert**. La section peut être décochée sous **Autres options d’impression** (le **▾** à côté du PDF). Sur le **tableau**, la même liste est une page «Ordres / points en suspens» – coché d’un côté, coché de l’autre.',
           ] },
-          { kind: 'note', text: '**Qui** n’est pas demandé : la phrase le nomme. «Werkhof Oberwil fournit du matériel de barrage» suffit – le nom mis en évidence arrive comme Qui sur le rapport.' },
+          { kind: 'note', text: 'La personne ou le service responsable est reconnu dans la description et inscrit sous **Qui** : le premier nom ou lien du texte que l’application reconnaît et met en évidence. Avec «Werkhof Oberwil fournit du matériel de barrage», par exemple, Werkhof Oberwil est repris – à condition qu’il soit saisi comme organisation partenaire.' },
         ],
       },
       {
@@ -430,16 +443,16 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'lead', text: 'Le **Rapport d’intervention** est une surface à part dans la barre des espaces, après Matériel – une feuille de saisie préremplie, pas un formulaire à partir de zéro. Il se complète tout au long de l’intervention, pas seulement à la fin.' },
           { kind: 'list', items: [
             'Sur les écrans larges, deux colonnes : à gauche le **formulaire** à remplir (alarme, bref rapport, heures, remarques, retour à la centrale d’engagement), à droite la **mise en concordance** à cocher (présences, matériel, organisations partenaires, photos).',
-            'Sous le titre figure ce qui est saisi – et une puce **Contrôle** qui compte ce qui est **en suspens** («4 en suspens · 1 remarque») : heures, présences, matériel, chef d’intervention, bref rapport, retour à la centrale. Un toucher ouvre la liste. Rien de tout cela ne bloque jamais l’impression.',
-            'Le **Cadrage du croquis** se trouve à côté du formulaire : déplacer, zoomer, **Portrait/Paysage** et le **Kroki à** – quel moment l’image montre, avec des repères là où quelque chose s’est produit. Ce qui s’imprime est exactement ce qui est à l’écran ; il n’y a pas d’étape de confirmation.',
-            '**Rapport d’intervention (PDF)** produit le rapport fini – rendu côté serveur, un seul bouton. Le **▾** à côté, **Autres options d’impression**, choisit les sections – ce qui part sur le papier (croquis, plans, bâtiment, ARI, présences, matériel, journal d’intervention, ordres / en-suspens, photos …) – et télécharge les annexes en ZIP. Le menu reste ouvert pendant que l’on coche.',
+            'Sous le titre figure ce qui est saisi – et une puce **Contrôle** qui compte ce qui est **en suspens** («4 en suspens · 1 remarque»). Un toucher ouvre la liste de ce qui reste ouvert parmi : rapport succinct, chef d’intervention, personne de contact, fin d’intervention, retour à la CET, présences, matériel, divergences. Rien de tout cela ne bloque jamais l’impression.',
+            'Le **Cadrage du croquis** se trouve à côté du formulaire : déplacer, zoomer, **Portrait/Paysage** et le **Croquis à** – quel moment l’image montre, avec des repères là où quelque chose s’est produit. Ce qui s’imprime est exactement ce qui est à l’écran ; il n’y a pas d’étape de confirmation.',
+            '**Rapport d’intervention (PDF)** produit le rapport fini – rendu côté serveur, un seul bouton. Le **▾** à côté, **Autres options d’impression**, choisit les sections – ce qui part sur le papier (croquis, plans, bâtiment, PR, présences, matériel, journal d’intervention, ordres / points en suspens, photos …) – et télécharge les annexes en ZIP. Le menu reste ouvert pendant que l’on coche.',
             'Là où un corps exploite une **imprimante de caserne** : **Imprimer** met le rapport dans sa file d’attente. Mis en file n’est pas imprimé – tant qu’un travail reste en suspens, **Impression en attente** figure sous l’en-tête du rapport, avec **Vérifier** et **Annuler**. Le rapport ne compte comme établi que lorsque l’imprimante annonce «imprimé».',
             'Si le corps a déposé ses propres formulaires (Administration › Rapport), **Formulaires & liens** apparaît à la fin, sous le cadrage du croquis – une liste à cocher. **Ouvrir** appelle le formulaire avec le mot-clé, le lieu, la date et le chef d’intervention déjà remplis, dans la mesure où le lien le prévoit. La coche se met à la main : l’app ne voit pas si un formulaire a été envoyé.',
             'Si quelque chose cloche dans l’enregistrement – une chaîne de vérification rompue, une note vocale sans transcription, une photo encore en file d’attente –, le **Contrôle** le compte comme **remarque** ; si tout est en ordre, la puce n’apparaît pas.',
-            'La personne de contact et le retour à la centrale portent un **Sans objet** en fin de ligne – pour la fausse alarme ou la nappe d’huile où ni l’un ni l’autre n’existe. C’est une réponse, pas un contournement : elle est consignée et figure ainsi au rapport.',
-            '**Clore l’intervention** clôt l’intervention et fixe l’heure de fin – dans l’en-tête du rapport dès qu’un PDF ou une impression existe, sinon dans le menu (le dialogue cite alors le rapport manquant comme point ouvert). Ensuite, le rapport ne peut plus qu’être lu et signé. Les photos et notes vocales non encore synchronisées le sont d’abord ; si c’est impossible (hors ligne), elles **restent enregistrées sur cet appareil** et seront synchronisées à la prochaine ouverture – la confirmation dit combien.',
+            'La personne de contact, le responsable et le retour à la centrale portent un **Sans objet** en fin de ligne – pour la fausse alarme ou la nappe d’huile où ils n’existent pas. C’est une réponse, pas un contournement : elle est consignée et figure ainsi au rapport.',
+            '**Clore l’intervention** clôt l’intervention et fixe l’heure de fin – dans l’en-tête du rapport dès que toutes les indications obligatoires sont remplies et que le rapport est établi en PDF ou imprimé ; sinon **Clore** dans le menu, et le dialogue cite ce qui manque encore. Ensuite, le rapport ne peut plus qu’être lu et signé. Les photos et notes vocales non encore synchronisées le sont d’abord ; si c’est impossible (hors ligne), elles **restent enregistrées sur cet appareil** et seront synchronisées à la prochaine ouverture – la confirmation dit combien.',
             '**Signatures** (facultatives) : le chef d’intervention et le commandant signent du doigt – en intervention comme après la clôture. Si la partie signée change ensuite, la signature figure comme **non valable** ; un toucher signe à nouveau.',
-            '**Partager** (en bas du rapport, et dans le menu sous **Partager l’intervention**) : un lien vers cette intervention uniquement, en lecture seule – plus sous «Partager et présenter».',
+            '**Transmettre** (dans le menu) ou **Partager** (en bas du rapport – sur un téléphone sous **Annexes**), puis **Créer le lien** : un lien vers cette intervention uniquement, en lecture seule – plus sous «Partager et présenter».',
           ] },
           { kind: 'note', text: 'Une intervention close peut être **rouverte** – les compléments ultérieurs apparaissent dans le journal et dans le rapport comme **compléments**, et rien n’est perdu.' },
         ],
@@ -447,10 +460,10 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
       {
         id: 'links', title: 'Partager et présenter', icon: 'link',
         blocks: [
-          { kind: 'lead', text: '**Partager l’intervention** (dans le menu à l’intervention ouverte, et dans le rapport) donne un lien en QR code et en adresse. **Révoquer le lien** le rend immédiatement invalide.' },
+          { kind: 'lead', text: '**Transmettre** dans le menu d’une intervention ouverte, ou la section **Partager** du rapport (sur un téléphone sous **Annexes**), ouvre le partage : là où le choix apparaît, choisir **Intervention · lire** ; **Créer le lien** donne le QR code et l’adresse. **Révoquer le lien** le rend invalide après confirmation.' },
           { kind: 'list', items: [
             '**Intervention · lire** – carte, plans, journal, photos, heures. Sans connexion, rien ne peut être modifié. Pour la centrale, le CI et un corps voisin pendant l’intervention, pour la commune et le corps voisin après : il reste valable au-delà de la clôture.',
-            '**Binômes · utiliser** – seulement les binômes de cette intervention, à tenir sur un appareil à part (aux binômes : **Partager les binômes**). Ce qui y est saisi figure au rapport. Valable jusqu’à la clôture.',
+            '**Équipes · utiliser** – seulement les équipes de cette intervention, à tenir sur un appareil à part (aux équipes : **Partager les équipes**). Ce qui y est saisi figure au rapport. Valable jusqu’à la clôture.',
             'Collaborer plutôt que regarder ? **Se connecter** sur l’autre appareil – un lien ne fait de personne un éditeur. Le menu d’un appareil à lien propose pour cela **Se connecter**.',
           ] },
           { kind: 'sub', text: 'Présenter' },
@@ -466,8 +479,10 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'Là où un corps a activé la saisie (Administration › «Liens et accès»), un **poster QR** à la caserne ouvre la vue de saisie – sans connexion, pour tous ceux qui n’ont pas accès à une tablette.' },
           { kind: 'list', items: [
-            'On choisit une intervention en cours ou une dont le rapport est encore ouvert ; depuis son propre téléphone, on saisit **présences**, **matériel**, heures, données, organisations partenaires et photos.',
-            'Un nom avance en le touchant : **absent → caserne → sur place → parti**. Le **ⓘ** à côté de la recherche le redit, y compris ce que signifie l’heure à côté (de = arrivée, à = départ).',
+            'Choisir l’intervention. **Présences**, **Matériel**, **Rapport** et **Clôture** se trouvent en bas sur le téléphone ou à gauche sur la tablette.',
+            'Choisir **Caserne** ou **Sur place** à côté du nom. La première arrivée prend par défaut l’heure de l’alarme. Toucher l’heure pour la corriger.',
+            'Toucher le nom pour changer de lieu ou choisir **Parti**. **De retour** ouvre une nouvelle période. La flèche près du nombre annule la dernière modification.',
+            '**Rapport** regroupe aussi le résumé, les heures d’alarme et de départ, les partenaires et les photos. Sous **Clôture**, chaque élément manquant mène au champ à compléter. On peut imprimer avec des champs vides.',
             'Les données rejoignent la **même intervention** que la tablette du poste de commandement et sont fusionnées (avec un avis de contrôle en cas d’écart).',
             'En repli, il existe la **feuille de saisie vierge (PDF)** à imprimer et à compléter à la main.',
           ] },
@@ -480,7 +495,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'list', items: [
             'Les modifications sont synchronisées automatiquement ; l’indicateur en haut montre l’état.',
             'Les éditions simultanées sont fusionnées par objet (la modification la plus récente l’emporte).',
-            '**Lecture seule** : les observateurs voient la carte en direct, sans les outils tactiques.',
+            '**Consultation** : les observateurs voient la carte en direct, sans les outils tactiques.',
           ] },
           { kind: 'sub', text: 'Hors ligne' },
           { kind: 'list', items: [
@@ -488,7 +503,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             'La quantité chargée dépend du **Rayon hors ligne** de la station (dans l’administration, le même pour tous les appareils).',
             'Ce qui est réellement prêt est indiqué par **Réglages › Cet appareil** dans le menu – ligne par ligne : carte, plans, symboles, matières dangereuses, couches de référence, effectif, stockage de l’appareil. **Météo** et **Recherche d’objet** nécessitent du réseau et y figurent comme «avec réseau uniquement».',
             'Seule l’**app installée** est fiable hors ligne. Dans un onglet de navigateur, le stockage peut être vidé à tout moment, et l’onglet devrait encore être ouvert à la prochaine intervention.',
-            'Sans réseau, tout ce qui est sur l’appareil continue de fonctionner : dessiner et poser des symboles, ARI, présence, matériel, journal et rapport. Photos et notes vocales restent enregistrées et partent plus tard.',
+            'Sans réseau, tout ce qui est sur l’appareil continue de fonctionner : dessiner et poser des symboles, équipes, présence, matériel, journal et rapport. Photos et notes vocales restent enregistrées et partent plus tard.',
             'Dès que le réseau revient, les modifications partent d’elles-mêmes et sont fusionnées avec les autres appareils – par objet, la modification la plus récente l’emporte. Tant que quelque chose est en attente, l’indicateur en haut le dit.',
           ] },
         ],
@@ -515,7 +530,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           ] },
           { kind: 'sub', text: 'Barres avec libellés' },
           { kind: 'list', items: [
-            'Dans les **Réglages** ([[⌘]] [[,]]) sous «Étiquettes des barres» : **Activé** écrit sous chaque symbole son mot – dans la barre de gauche et de droite, dans la barre de l’outil choisi (pour la ligne «Main levée» · «Points» · «Annuler») et dans la barre d’affichage en bas à droite, en intervention comme sur «Carte & objets». **Désactivé** ne laisse partout que les symboles. Pour tous ceux qui ne connaissent pas encore les symboles par cœur – les barres deviennent un peu plus larges, et en intervention «Déplier» n’est alors plus nécessaire. Sur le **téléphone**, c’est **Activé** dès le départ.',
+            'Dans les **Réglages** ([[⌘]] [[,]]) sous «Étiquettes des barres» : **Activé** écrit sous chaque symbole son mot – dans la barre de gauche et de droite, dans la barre de l’outil choisi (pour la ligne «Main levée» · «Points» · «Annuler») et dans la barre d’affichage en bas à droite, en intervention comme sur «Carte & objets». **Désactivé** ne laisse partout que les symboles – aussi sur les boutons de la barre du haut («Annuler», «Rétablir», «Journal», «Entrée») et sur les boutons flottants au bord de la carte («Info bâtiment», «Mesures gaz»). «Journal», «Info bâtiment» et «Mesures gaz» ouvrent ce qu’ils sont d’un appui ; maintenir «Entrée» propose mémo vocal et photo. Pour tous ceux qui ne connaissent pas encore les symboles par cœur – les barres deviennent un peu plus larges, et en intervention «Déplier» n’est alors plus nécessaire. Sur le **téléphone**, c’est **Activé** dès le départ.',
             'Si c’est désactivé, seul le symbole reste ; un toucher sur **Déplier** montre les noms tant que la barre reste ouverte.',
             'Partout ailleurs : **maintenir appuyé** un bouton qui ne porte qu’un symbole – après un court instant, son mot apparaît en bulle au-dessus, avec une brève vibration sur tactile. Relâcher ne déclenche **pas** le bouton : demander ce qu’est une chose ne doit pas la faire en même temps. À la souris, il suffit de survoler.',
           ] },
@@ -531,8 +546,8 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'lead', text: 'Tout ce qui vaut pour l’ensemble du corps – personnel, grades, véhicules, matériel, couches cartographiques, plans d’objet, checklists – se gère sous **Administration**, pas pendant une intervention. L’accès est une **Clé d’administration** propre, ce n’est pas le NIP d’intervention.' },
           { kind: 'sub', text: 'Le classeur (Excel)' },
           { kind: 'list', items: [
-            'Sous **Données › Classeur**, les listes du corps forment un seul fichier Excel : le télécharger, le modifier dans Excel, Numbers ou LibreOffice, le réimporter. Huit feuilles – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (les feuilles portent ces noms dans le fichier).',
-            'Un **Aperçu** précède toujours l’écriture : feuille par feuille, ce qui serait nouveau, ce qui change, ce qui disparaît – et chaque ligne refusée avec sa feuille et son numéro. Rien n’est écrit avant la confirmation, et annuler n’écrit rien.',
+            'Sous **Véhicules et matériel › Classeur**, les listes du corps forment un seul fichier Excel : le télécharger, le modifier dans Excel, Numbers ou LibreOffice, le réimporter. Huit feuilles – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (les feuilles portent ces noms dans le fichier).',
+            'Un **Aperçu** précède toujours l’écriture : feuille par feuille, ce qui serait nouveau, ce qui change, ce qui disparaît – et chaque ligne refusée avec sa feuille et son numéro. Tant qu’une ligne est refusée, rien n’est importé, pas même les lignes correctes. Rien n’est écrit avant la confirmation, et annuler n’écrit rien.',
             'Réimporter le même fichier ne change absolument rien. Le téléchargement est donc aussi le modèle – et on peut le prendre sans risque juste pour regarder.',
           ] },
           { kind: 'note', text: '**Une feuille absente n’est pas une feuille vide.** Supprimer une feuille entière du fichier laisse cette liste inchangée. N’en supprimer que les lignes en gardant la ligne de titre la vide – c’est exactement ainsi qu’on vide une liste volontairement.' },
@@ -547,7 +562,8 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
       },
     ],
 
-    search: 'Rechercher dans l\'aide …',
+    search: 'Rechercher dans l’aide …',
     searchHint: 'Essaie un autre mot-clé – la recherche porte sur les titres et le texte.',
+    clip: 'Vidéo (en allemand) :',
   },
 }

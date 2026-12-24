@@ -2,7 +2,7 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <!-- interactive-widget=overlays-content (Android only; iOS ignores it): the keyboard slides
+    <!-- interactive-widget=overlays-content (Android only, see the script below): the keyboard slides
          OVER the app instead of shrinking the layout viewport. resizes-content reflowed the whole
          UI on every keyboard open/close — top bar, rails and map all jumped (28.08. field
          feedback), and the Atemschutz board reflow pushed the very field being edited off screen.
@@ -14,6 +14,15 @@
          what keeps iOS from zooming into a focused field any more: no field is under 16px on touch
          (20-touch-floors.css, design pass E1, 18.11.2026), so the lock can go without that coming back. -->
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=overlays-content" />
+    <!-- Safari follows that key since iOS 27.3: the visual viewport then keeps its height, and without
+         the VirtualKeyboard API nothing says how tall the keyboard is – it covered every sheet with a
+         text field. So a browser without that API gets its default back (resizes-visual). -->
+    <script id="keyboard-viewport">
+      if (!navigator.virtualKeyboard) {
+        var v = document.querySelector('meta[name=viewport]')
+        v.setAttribute('content', v.getAttribute('content').replace(', interactive-widget=overlays-content', ''))
+      }
+    </script>
     <meta name="theme-color" content="#1b2330" />
     <!-- «This page ships its own dark theme» for Samsung Internet. Its dark mode is its own
          recolouring filter and ignores the CSS `color-scheme`; the one opt-out it reads is
@@ -21,7 +30,7 @@
          surfaces still follow the root's CSS `color-scheme: only light|dark` (01-tokens.css),
          which overrides this document-level default, so the iOS accessory bar is unaffected. -->
     <meta name="color-scheme" content="light dark" />
-    <meta name="description" content="Operative Lagekarte der Feuerwehr – Einsätze, Pläne, Fahrzeuge." />
+    <meta name="description" content="KP Front ist der digitale Kommandoposten am Einsatzort: Karte, Pläne, Trupps, Verlauf und Rapport – offline-fähig und quelloffen." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <!-- Installed-app feel on iOS/Android: launch standalone with our own home-screen label. -->
@@ -38,7 +47,7 @@
       top cannot be reclaimed. The bar takes its colour from the theme-color meta the boot script
       below keeps in sync with day/night, which is the best available outcome.
     -->
-    <title>KP Front – Lagekarte</title>
+    <title>KP Front</title>
     <!-- Fonts are self-hosted (see src/fonts.css) so they precache for offline cold-start. -->
     <!--
       Colour scheme BEFORE first paint. `html { background: var(--app-bg) }` resolves to the
@@ -74,7 +83,7 @@
       an unstyled flash of raw German text on white.
 
       Same selectors as src/styles/08-toasts.css (.login/.boot-splash/.loading-card/
-      .loading-stuck/.boot-hint) and src/styles/02-base.css (html background) on purpose: once
+      .loading-stuck/.boot-hint) and src/styles/02-base.css (html background, body font) on purpose: once
       the real stylesheet loads it sits AFTER this block in the cascade, so at equal specificity
       it simply wins and takes over — no !important tug-of-war, no double-maintenance beyond
       keeping the two copies' declarations in sync (a pointing comment sits at both). The theme
@@ -113,8 +122,11 @@
       }
       html, body { margin: 0; }
       html { background: var(--app-bg); }
+      /* the fallback face on BODY, where 02-base sets the app's: on `.login` it outlived the real
+         sheet (12-login's .login sets no font) and the real login came up in system-ui */
+      body { font-family: system-ui, sans-serif; }
       .login { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px;
-        background: var(--app-bg); color: var(--ink); font-family: system-ui, sans-serif; }
+        background: var(--app-bg); color: var(--ink); }
       /* Paint immediately so the snail's entrance is visible. It sits OVER #root, where React
          mounts beneath it, until the arrival has finished and the app is on screen
          (lib/snailLaunch · liftBootCover). Same rule in 08-toasts.css. */
@@ -125,8 +137,8 @@
       /* the reserved (empty) text lines below the snail — same METRICS as 08-toasts.css, so
          the line boxes are the right height before the real stylesheet arrives and nothing
          moves when it does (the fonts differ, the geometry must not) */
-      .loading-name { font-size: 16px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); }
-      .loading-sub { font-family: ui-monospace, monospace; font-size: 12.5px; color: var(--ink-dim); }
+      .loading-name { font-size: 16px; font-weight: 700; line-height: 21px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); }
+      .loading-sub { font-family: ui-monospace, monospace; font-size: 12.5px; line-height: 15px; color: var(--ink-dim); }
       /* the snail loader needs no rules here: its animation rides in the SVG's own style block */
       .loading-stuck { display: flex; flex-direction: column; align-items: center; gap: 8px;
         max-width: 30ch; text-align: center; padding-top: 16px; border-top: 1px solid var(--border-soft); }
@@ -168,8 +180,8 @@
       its inline twin above): if the boot path wedges BEFORE React mounts — an IndexedDB open
       that never answers — this pulse would otherwise run forever with nothing to read and
       nothing to tap. The cover lifts long before it on a normal launch, and never onto an
-      empty #root. German inline: the locale is a deployment setting that has not loaded at
-      this point either.
+      empty #root. The deployment locale is still unknown, so the hint uses German.
+      A device can hold the only copy of an offline Einsatz. Never suggest clearing site data.
     -->
     <div id="root"></div>
     <div class="login splash boot-splash">
@@ -187,7 +199,7 @@
         <div class="loading-sub">&nbsp;</div>
         <div class="loading-stuck boot-hint" role="status">
           <div class="loading-stuck-title">Start dauert länger als gewöhnlich</div>
-          <p class="loading-stuck-hint">App schliessen und neu öffnen. Bleibt es dabei: die Website-Daten dieser App im Browser löschen – Einsätze liegen auf dem Server.</p>
+          <p class="loading-stuck-hint">App schliessen und neu öffnen.</p>
         </div>
       </div>
     </div>

@@ -22,10 +22,10 @@ export const panelsCopy = {
     whereN: 'Aufnahmeort Foto {n}',
     distance: '{d} vom Einsatzort',
     facing: 'Blick nach {dir}',
-    takenAt: 'aufgenommen {t}',
+    takenAt: 'aufgenommen {t} Uhr',
     tooFar: 'Zu weit weg für die Karte',
     marker: 'Foto vom Verlauf',
-    markerTaken: 'Foto vom Verlauf · aufgenommen {t}',
+    markerTaken: 'Foto vom Verlauf · aufgenommen {t} Uhr',
     planMark: 'Foto – auf der Karte verschieben oder entfernen',
     // the device position stands in for a photo without EXIF position (lib/devicePosition)
     sourceExif: 'Ort aus dem Foto',
@@ -42,7 +42,6 @@ export const panelsCopy = {
   },
   // running incident clock in the TopBar
   einsatzuhr: {
-    title: 'Einsatzdauer – Beginn {t}',
     /** the read-out's accessible name: «Einsatzdauer: 1:54» */
     label: 'Einsatzdauer',
     // what a tap on the head's clock says (round 2b: the clock wears no label, the tap names it)
@@ -185,10 +184,19 @@ export const panelsCopy = {
     // the folded readiness section (round 2b, owner 13.11.2026: «the settings should be the
     // settings and not just some info»): its title and the parts of its one summary row
     deviceGroup: 'Dieses Gerät',
-    deviceSumAlarm: 'Alarm',
+    deviceSumAlarm: 'Mitteilungen',
     deviceSumOffline: 'Offline',
     deviceSumApp: 'App installiert',
     deviceSumNoApp: 'Nicht installiert',
+    // «Name dieses Geräts» (owner pick UX journeys B3·47, 25.11.2026, lib/deviceName): every Verlauf row
+    // this device writes says it – the row's detail and the printed Einsatzjournal show it. Asked once,
+    // at the first login on the device (DeviceNameAsk), and set here.
+    deviceName: 'Name dieses Geräts',
+    deviceNameSub: 'Steht bei jedem Eintrag im Verlauf, z. B. «Tablet 2».',
+    deviceNamePlaceholder: 'z. B. Tablet 2',
+    deviceNameAskBody: 'Jeder Eintrag im Verlauf merkt sich, auf welchem Gerät er erfasst wurde – so lässt sich eine Übergabe nachvollziehen. Der Name gilt nur auf diesem Gerät und lässt sich in den Einstellungen ändern.',
+    deviceNameSave: 'Speichern',
+    deviceNameLater: 'Später',
   },
   // Rückmeldung — the feedback composer + the prompt after something went wrong. Nothing here
   // is sent automatically: the app writes the text, the operator sends it (see lib/feedbackReport).
@@ -287,6 +295,8 @@ export const panelsCopy = {
     noLayer: 'keine Ebene',
     rowPlans: 'Pläne',
     noObject: 'kein Objekt',
+    /** a plan PDF that answered 404: no retry fixes it, the station's Verwaltung must */
+    planGone: 'nicht auf dem Server – Verwaltung melden',
     rowLeitung: 'Referenzebenen',
     geoAllReady: 'alle {n} bereit',
     geoSome: '{cached}/{total} geladen',
@@ -327,14 +337,14 @@ export const panelsCopy = {
     // Drei Ergebnisse, drei Nachrichten – nicht eine Nachricht mit unterschiedlichen Zahlen.
     // «Karte offline verfügbar (0 Kacheln)» war grün, mit Haken, für einen Download, der nichts
     // geladen hatte; die Zahl in der Klammer, die alles widerlegte, liest um 03:10 niemand.
-    dlPartial: 'Teilweise geladen – {n} von {total}. Am Rand des Ausschnitts fehlt die Karte.',
+    dlPartial: 'Teilweise geladen – {n} von {total}. Karte, Pläne oder Ebenen fehlen noch.',
     // begrenzt UND unvollständig: ohne den Zusatz versprach «Weiterladen» Kacheln, die der
     // Speicher-Deckel gleich wieder ausschliesst
-    dlPartialCapped: 'Teilweise geladen – {n} von {total}, Ausschnitt begrenzt. Am Rand fehlt die Karte.',
+    dlPartialCapped: 'Teilweise geladen – {n} von {total}, Ausschnitt begrenzt. Karte, Pläne oder Ebenen fehlen noch.',
     dlNone: 'Nichts geladen – kein Netz. Die Karte ist am Einsatzort nicht verfügbar.',
     // alles 404, nichts angekommen: die Quelle HAT geantwortet – «kein Netz» wäre die falsche
     // Diagnose. Bewusst ohne «Nochmals»: dieselben 404 kämen wieder.
-    dlNoCoverage: 'Nichts geladen – die Kartenquelle kennt dieses Gebiet nicht. Kartenebene bzw. Kachel-URL prüfen.',
+    dlNoCoverage: 'Nichts geladen – die Kartenquelle kennt dieses Gebiet nicht. Der Verwaltung melden.',
     dlContinue: 'Weiterladen',
     dlRetry: 'Erneut versuchen',
     dlFailed: 'Karte nicht für offline geladen – erneut versuchen',
@@ -350,7 +360,6 @@ export const panelsCopy = {
     // deploymentConfig · alarmProviderName().
     bodyEditor: 'Eröffne einen Einsatz.',
     bodyEditorAlarm: 'Eröffne einen Einsatz oder übernimm einen {provider}-Alarm.',
-    history: 'Verlauf',
   },
   // «Neuer Einsatz» banner — announces an Einsatz that appeared mid-session (auto-open, a
   // generic incoming alarm, or a take on another device); never switches automatically.

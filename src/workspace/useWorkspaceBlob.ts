@@ -1,11 +1,11 @@
 // The workspace blob, both ways: the load gate's honest Meldungen (and, for a blob from a newer
 // build, the reload into that build — swUpdate · requireNewerBuild), `applyWorkspace` (a merged or
-// polled blob written into every synced slice, the undo timeline carried through the merge) and
+// polled blob written into each synced slice it changed, the undo timeline carried through the merge) and
 // `buildPayload` (the slices back into the blob the sync saves) — plus this device's own Ebenen,
 // which deliberately never ride the blob. Split out of IncidentWorkspace (E1, 09.10.2026)
 // verbatim; useIncidentSync, which drives both, is still called by the workspace.
 
-import { type Dispatch, type SetStateAction, type RefObject, useRef, useCallback, useEffect, useState } from 'react'
+import { type Dispatch, type SetStateAction, type RefObject, useRef, useCallback, useEffect, useMemo, useState } from 'react'
 import { type BoardHistory, keepPlanSteps } from '../components/useBoardDoc'
 import { appConfig } from '../config/appConfig'
 import { prefs } from './bootPrefs'
@@ -14,19 +14,21 @@ import { fillTemplate } from '../lib/format'
 import type { IncidentPlanBinding } from '../lib/incidentPlanBindings'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import { saveLayerPrefs } from '../lib/layerPrefs'
-import { type TacticalObject, type PlanFit, viewsOf } from '../lib/tacticalObjects'
+import { type TacticalObject, viewsOf } from '../lib/tacticalObjects'
 import type { TruppTrail } from '../lib/truppTrails'
 import { NEWER_BUILD_MELDUNG_ID } from '../lib/meldungen'
 import { useMeldung } from '../lib/useMeldung'
 import { carryUndoThroughMerge, workspaceChanges, planViewChanges } from '../lib/undoKeys'
 import type { UndoEntry, UndoTimeline } from '../lib/undoTimeline'
 import type { useJournal } from '../lib/useJournal'
-import { boardViewOf } from '../lib/useObjectStore'
 import { onNewerBuildMissing, requireNewerBuild, updateForNewerData } from '../lib/swUpdate'
 import type { VehicleOverrides } from '../lib/useVehicleLayer'
-import { type WorkspaceGate, type PlanScales, type ReportMeta, type IncidentSettings, type Saved, type InitialState, gateReport, sanitizeWorkspace, deriveInitial, applyInitialState, WORKSPACE_SCHEMA_VERSION } from '../lib/workspace'
-import type { LayerDef, BuildingDoc, Trupp, AttendanceState, MittelEntry, Shift, ShiftBand, CameraView, ReportAttachment, BoardDoc } from '../types'
+import { type WorkspaceGate, type PlanScales, type ReportMeta, type IncidentSettings, type Saved, type EverySavedKey, type InitialState, type LiveSlices, gateReport, sanitizeWorkspace, deriveInitial, applyInitialState, WORKSPACE_SCHEMA_VERSION } from '../lib/workspace'
+import type { LayerDef, BuildingDoc, Trupp, AttendanceState, MittelEntry, Shift, ShiftBand, CameraView, ReportAttachment, BoardDoc, TimelineEvent } from '../types'
 import type { ReportSignature } from '../lib/reportSignature'
+
+/** the same Verlauf rows, by id and order — what the blob's echo of them changes on */
+const sameRowIds = (a: readonly TimelineEvent[], b: readonly TimelineEvent[]) => a.length === b.length && a.every((r, i) => r.id === b[i]?.id)
 
 export interface UseWorkspaceBlobInputs {
   bootGate: WorkspaceGate
@@ -60,18 +62,16 @@ export interface UseWorkspaceBlobInputs {
   /** a merge leaves word that ↶'s step is gone, for the next ↶ press to say (IncidentWorkspace · pressHistory) */
   setUndoTopLost: (lost: UndoTopLost) => void
   liveWs: RefObject<Partial<Record<keyof Saved, unknown>>>
+  /** the store as it is SAVED (useObjectStore · storedObjects): a merge knows no shown building */
   liveObjects: () => TacticalObject[]
   boardRef: RefObject<BoardDoc>
-  getFits: () => Map<string, PlanFit>
+  /** what every sheet would draw of these stored objects (planViewChanges) */
+  boardOf: (objects: TacticalObject[]) => BoardDoc
   rebaseObjects: (objects: TacticalObject[], keep: (step: string) => boolean) => void
   replaceObjects: (objects: TacticalObject[]) => void
   setPlanHistory: Dispatch<SetStateAction<BoardHistory>>
   lastReportStepRef: RefObject<{ key: string; at: number } | null>
   lastCaptionStepRef: RefObject<{ key: string; at: number; from: string | undefined; drop: () => void } | null>
-  lastReorientRef: RefObject<{ at: number; from: BuildingDoc; drop: () => void } | null>
-  setSelectedId: Dispatch<SetStateAction<string | null>>
-  setSelectedDrawingId: Dispatch<SetStateAction<string | null>>
-  setSelectedDrawIds: Dispatch<SetStateAction<string[]>>
   objects: TacticalObject[]
   recent: string[]
   activePlanId: string
@@ -103,9 +103,9 @@ export function useWorkspaceBlob({
   bootGate, olderBuild, setOlderBuild, incidentMeta, setLayers, journal, setRecent, setBuilding, setVehicleOverrides,
   setChecklists, setTrupps, setAttendance, setMittel, setShifts, setBands, setCameraViews, setTrails,
   setPlanScale, setReportMeta, setAttachments, setReportSignatures, setIncidentSettings, setPlanBindings, setPickedObjectId,
-  setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects, boardRef, getFits, rebaseObjects, replaceObjects,
-  setPlanHistory, lastReportStepRef, lastCaptionStepRef, lastReorientRef, setSelectedId, setSelectedDrawingId,
-  setSelectedDrawIds, objects, recent, activePlanId, pickedObjectId, building, vehicleOverrides,
+  setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects, boardRef, boardOf, rebaseObjects, replaceObjects,
+  setPlanHistory, lastReportStepRef, lastCaptionStepRef,
+  objects, recent, activePlanId, pickedObjectId, building, vehicleOverrides,
   checklists, allTrupps, attendance, mittel, shifts, bands, cameraViews, trails, planScale, reportMeta,
   attachments, reportSignatures, incidentSettings, planBindings, intakeReviewedAt, layers,
 }: UseWorkspaceBlobInputs) {
@@ -145,8 +145,8 @@ export function useWorkspaceBlob({
   })
 
   // Write an authoritative workspace (conflict take-server or live-follow poll) into App's
-  // state slices. useIncidentSync wraps this with its skip-save guard and drives it from the
-  // poll/auto-merge paths; the state lives here, so the writer does too.
+  // state slices. useIncidentSync drives it from the poll/auto-merge paths and asks `echoOfPull`
+  // before it saves; the state lives here, so the writer does too.
   // …reached through a ref because the Anwesenheit's history is created much further down (it
   // needs the roster and the attendance actions), while this merge path has to exist up here.
   // Same shape as `planHist` below.
@@ -162,15 +162,43 @@ export function useWorkspaceBlob({
    * device reads on its first open (lib/workspace · deriveInitial). So: never written from the
    * live layers, never wiped — whatever the record already says goes back unchanged. */
   const syncedLayerState = useRef<Saved['layerState']>(bootGate.ws?.layerState ?? [])
+  /** The synced slices the blob is built from, one object per change of any of them — what
+   *  `buildPayload` writes. */
+  const slices = useMemo((): Omit<LiveSlices, 'objects' | 'layers'> => ({
+    recent, building, vehicleOverrides, checklists, trupps: allTrupps, attendance, mittel, shifts, bands, cameraViews, trails,
+    planScale, reportMeta, attachments, reportSignatures, settings: incidentSettings, planBindings, pickedObjectId, intakeReviewedAt,
+  }), [recent, building, vehicleOverrides, checklists, allTrupps, attendance, mittel, shifts, bands, cameraViews, trails, planScale, reportMeta, attachments, reportSignatures, incidentSettings, planBindings, pickedObjectId, intakeReviewedAt])
+  /** The slices the last merge handed out, until the save builds again — the state a second merge
+   *  before that render is written over */
+  const handed = useRef({ slices })
+  /** ⚠️ THE ECHO GUARD's memory: every input exactly as the last pull handed it in — a record the
+   *  pull did not change keeps its live identity (lib/workspace · shareLive). The next build is an
+   *  echo of the pull (`echoOfPull`) only when each input IS that; a tap rendered with the pull
+   *  (folded into a store that already held it), an async write landing in that render, or a
+   *  re-pick back to the old value makes it a local edit, and it is saved. Spent by that build.
+   *  Replaces «skip the next save», which such a tap spent on itself. */
+  const pulled = useRef<{ slices: typeof slices; objects: TacticalObject[]; timeline: TimelineEvent[] } | null>(null)
+  /** the Plan the last build showed — a pull never moves it */
+  const builtPlanId = useRef(activePlanId)
+  /** the last build that was an echo of a pull — what `echoOfPull` answers for */
+  const echoBuild = useRef<Saved | null>(null)
+  /** the Ebenen as this device last remembered them (below) */
+  const rememberedLayers = useRef(layers)
+  /** Write `ws` into the slices, and remember what it handed in (`pulled`). */
   const applyWorkspace = useCallback((ws: Workspace) => {
     const gate = sanitizeWorkspace(ws)
     reportGate(gate)
     syncedLayerState.current = gate.ws?.layerState ?? []
-    const next = deriveInitial(gate.ws, incidentMeta.id, prefs, incidentMeta.type)
-    // every synced slice takes the merged value (the objects come in with their history below)
+    // ⚠️ A pull never moves this device's Ebenen (lib/layerPrefs): what deriveInitial reads back is
+    // this device's own remembered set — or, where that store failed, the blob's seed, which must
+    // not reset what the operator is looking at.
+    const derived = { ...deriveInitial(gate.ws, incidentMeta.id, prefs, incidentMeta.type), layers: rememberedLayers.current }
+    // every synced slice the merge CHANGED takes the merged value (the objects come in with their
+    // history below); every record it did not change keeps its live identity (lib/workspace ·
+    // shareLive), so one Trupp saved elsewhere re-renders what shows that Trupp, not the workspace.
     // ⚠️ One setter per slice, typed (lib/workspace · WorkspaceAppliers): a synced slice without
     // a line here fails tsc. This was a hand-kept list until 25.09.2026, and it had lost `mittel`.
-    applyInitialState(next, {
+    const { next, held } = applyInitialState(derived, { ...handed.current.slices, layers: rememberedLayers.current, objects: liveObjects() }, {
       // the store swaps in below, WITH its history (carryUndoThroughMerge: `rebaseObjects`, or
       // `replaceObjects` when the bookkeeping fails) — a replace here would drop every Karte step
       objects: () => {},
@@ -193,7 +221,7 @@ export function useWorkspaceBlob({
      * applies — the whole timeline and every history go — and the merged state still lands. */
     carryUndoThroughMerge(undoHist, () => {
       const changed = workspaceChanges({ ...liveWs.current, objects: liveObjects() }, next)
-      for (const k of planViewChanges(boardRef.current, () => boardViewOf(next.objects, getFits()), changed)) changed.add(k)
+      for (const k of planViewChanges(boardRef.current, () => boardOf(next.objects), changed)) changed.add(k)
       return changed
     }, [
       // the whole store swaps in — the Karte AND every sheet, they are one collection now
@@ -216,16 +244,16 @@ export function useWorkspaceBlob({
     // every marker on it would read as «vanished» and the merge would ghost the whole picture.
     // Through a ref, because the hook that owns it is declared further down this component.
     ghostReseedRef.current?.()
-    // …and every OPEN fold window with them — the Rapport's typing burst, the Bildlegende, the
-    // Gebäude-Drehung (the plan sheet-step token is re-opened by the store itself when its step
-    // went, useObjectStore · rebaseObjects). A burst still collecting points at a state the merge has replaced:
+    // …and every OPEN fold window with them — the Rapport's typing burst, the Bildlegende (the
+    // plan sheet-step token is re-opened by the store itself when its step went, useObjectStore ·
+    // rebaseObjects). A burst still collecting points at a state the merge has replaced:
     // folding the next write into it would write a pre-merge value back, and — worse — lay no
     // step of its own, so the edit that followed a merge would be the one thing with no way back.
-    lastReportStepRef.current = null; lastCaptionStepRef.current = null; lastReorientRef.current = null
-    // Drop any selection pointing at an entity/drawing that no longer exists after the merge.
-    setSelectedId((id) => (id && next.doc.entities.some((e) => e.id === id) ? id : null))
-    setSelectedDrawingId((id) => (id && next.doc.drawings.some((d) => d.id === id) ? id : null))
-    setSelectedDrawIds((ids) => ids.filter((id) => next.doc.drawings.some((d) => d.id === id)))
+    lastReportStepRef.current = null; lastCaptionStepRef.current = null
+    // (No selection cleanup here: usePruneSelection (lib/pruneSelection, in useMapActions) keeps
+    // what the merge left – a GPS vehicle or responder included – and drops what went.)
+    handed.current = { slices: held }
+    pulled.current = { slices: held, objects: next.objects, timeline: next.timeline }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incidentMeta.id, incidentMeta.type])
 
@@ -241,10 +269,23 @@ export function useWorkspaceBlob({
      * every device can resolve, and is part of the record like any placed object. */
     const persisted = objects.filter((o) => o.entity?.kind !== 'photo' || !!o.entity.photoOf)
     const views = viewsOf(persisted)
-    return {
+    // an echo is exactly what the pull handed in (see `pulled`) — the Verlauf echo by its row ids,
+    // because the journal store hands out its own copy (journalStore · ingestLegacy)
+    const p = pulled.current
+    const echo = p !== null && activePlanId === builtPlanId.current && objects === p.objects
+      && sameRowIds(journal.blobTimeline, p.timeline)
+      && (Object.keys(slices) as (keyof typeof slices)[]).every((k) => slices[k] === p.slices[k])
+    pulled.current = null
+    builtPlanId.current = activePlanId
+    handed.current = { slices }
+    // Every `Saved` key is named (EverySavedKey), so a new one that is not written here fails
+    // tsc instead of being deleted by this save. Left out: `activeModule` (device-local, this build
+    // never writes it) and `weather` (the replay fold's alone).
+    const payload: Saved = {
+    ...slices,
     objects: persisted,
     entities: views.entities,
-    drawings: views.drawings, recent, board: views.board, activePlanId, pickedObjectId, building, vehicleOverrides, checklists, trupps: allTrupps, attendance, mittel, shifts, bands, cameraViews, trails, planScale, reportMeta, attachments, reportSignatures, settings: incidentSettings, planBindings, intakeReviewedAt,
+    drawings: views.drawings, board: views.board, activePlanId,
     // ⚠️ NOT `layers` — the Ebenen this device is looking at stay on this device (see
     // syncedLayerState above and lib/layerPrefs). The record's own value goes back unchanged.
     layerState: syncedLayerState.current,
@@ -252,14 +293,20 @@ export function useWorkspaceBlob({
     // rows only until they're safely on the server, then ships empty forever (see JournalStore).
     timeline: journal.blobTimeline,
     schemaVersion: WORKSPACE_SCHEMA_VERSION,
-  }
-  }, [objects, journal.blobTimeline, recent, activePlanId, pickedObjectId, building, vehicleOverrides, checklists, allTrupps, attendance, mittel, shifts, bands, cameraViews, trails, planScale, reportMeta, attachments, reportSignatures, incidentSettings, planBindings, intakeReviewedAt])
+  } satisfies EverySavedKey<'activeModule' | 'weather'>
+    echoBuild.current = echo ? payload : null
+    return payload
+  }, [objects, journal.blobTimeline, activePlanId, slices])
+  /** Whether `payload` (a `buildPayload` result) is built from nothing but what pulls handed in —
+   *  the one save useIncidentSync skips. Asked about the build just made. */
+  const echoOfPull = useCallback((payload: Saved) => payload === echoBuild.current, [])
 
   // …and they are remembered here instead, per incident, on this device only. Written on every
   // change (not just on a deliberate toggle) so the set derived at boot — including the
   // category pre-activation — is what this device comes back to.
   useEffect(() => {
+    rememberedLayers.current = layers
     saveLayerPrefs(incidentMeta.id, layers.map((l) => ({ id: l.id, visible: l.visible, opacity: l.opacity })))
   }, [layers, incidentMeta.id])
-  return { buildPayload, applyWorkspace, ghostReseedRef, sliceRebase }
+  return { buildPayload, applyWorkspace, echoOfPull, ghostReseedRef, sliceRebase }
 }

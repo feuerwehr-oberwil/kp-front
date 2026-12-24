@@ -42,14 +42,14 @@ export function ContextMenu({ trigger, items, disabled }: {
     <BaseContextMenu.Root>
       <BaseContextMenu.Trigger render={trigger} />
       <BaseContextMenu.Portal>
-        <BaseContextMenu.Positioner className="ui-ctxmenu-pos">
-          <BaseContextMenu.Popup className="ui-pop ui-ctxmenu">
+        <BaseContextMenu.Positioner className="ui-menu-pos">
+          <BaseContextMenu.Popup className="ui-pop ui-menu ui-ctxmenu">
             {items.map((it, i) => (
               <BaseContextMenu.Item
                 key={i}
-                // `ui-menu-item`/`ui-menu-danger` carry the app's one menu-row treatment — the
-                // same rows overlays·Menu renders (see rowClass there); `ui-ctxmenu-item` is left
-                // with this menu's own geometry and its tick slot.
+                // `ui-menu-item`/`ui-menu-danger` are the app's one menu row — the same rows
+                // overlays·Menu renders (see rowClass there), in the same `ui-menu` shell;
+                // `ui-ctxmenu-item` keeps only this menu's own (17-rapport.css; the tick slot).
                 className={`ui-menu-item${it.danger ? ' ui-menu-danger' : ''} ui-ctxmenu-item${it.danger ? ' danger' : ''}${it.checked ? ' on' : ''}`}
                 disabled={it.disabled}
                 onClick={it.onClick}

@@ -3,7 +3,21 @@
 
 import type { Copy, Localizable } from '../index'
 
-export const materialCopy: Localizable<Pick<Copy, 'mittel' | 'checklists'>> = {
+export const materialCopy: Localizable<Pick<Copy, 'inventory' | 'mittel' | 'checklists'>> = {
+  inventory: {
+    title: 'Equipment',
+    launcher: 'Equipment',
+    search: 'Find a tool …',
+    onVehicles: 'On the vehicles',
+    inBox: 'in: {box}',
+    samePlace: 'In the same compartment:',
+    more: 'and {n} more',
+    moreHits: '{n} more results – search more precisely',
+    record: 'Record as material',
+    noPhoto: 'No photo of this compartment yet',
+    noPlace: 'No compartment',
+    photoAlt: '{vehicle}, {side}',
+  },
   mittel: {
     title: 'Material',
     summary: (n: number) => (n === 1 ? '1 entry' : `${n} entries`),
@@ -24,7 +38,6 @@ export const materialCopy: Localizable<Pick<Copy, 'mittel' | 'checklists'>> = {
     categoryOther: 'Other',
     customGroup: 'Additional',
     noch: '{n} left',
-    stockAria: '{label}: {remaining} of {total} left',
     emptyTitle: 'No material recorded yet.',
     emptyHint: 'Use «+ Material» to record what was used.',
     emptyReadonly: 'No material recorded yet.',
@@ -40,7 +53,6 @@ export const materialCopy: Localizable<Pick<Copy, 'mittel' | 'checklists'>> = {
     qtyLabel: 'Quantity',
     save: 'Save',
     cancel: 'Cancel',
-    removeRow: 'Set to 0',
     logSet: '{label}: {menge} {unit}',
     logRemoved: '{label} set to 0',
     logDeleted: '{label} deleted',
@@ -72,6 +84,8 @@ export const materialCopy: Localizable<Pick<Copy, 'mittel' | 'checklists'>> = {
     notePlaceholder: 'e.g. handed over to the works depot',
     viewBySourceWord: 'Used',
     customMaterialWord: 'Other',
+    stockLeft: '{n} of {total} left',
+    stockOver: '{n} more than stocked',
   },
   checklists: {
     railLabel: 'Checklists',

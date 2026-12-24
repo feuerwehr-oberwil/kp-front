@@ -11,9 +11,11 @@ import itertools
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
+import pytest
 from PIL import Image
 
 from app.report import ReportPayload, compose_report_pdf
+from app.report.schema import ReportMetaIn
 
 
 def test_no_blank_page_between_kroki_and_beilagen():
@@ -170,7 +172,37 @@ def test_the_kontaktperson_row_carries_the_phone_number():
     answered = _text(
         compose_report_pdf(ReportPayload.model_validate({**base, "meta": {"kontaktpersonNone": True}}), {})
     )
-    assert "Telefon" not in answered
+    # one Telefon fewer: the Verursacher row below keeps its own
+    assert answered.count("Telefon") == filled.count("Telefon") - 1
+
+
+def test_the_verursacher_row_reads_like_the_kontaktperson_row():
+    """The Verursacher (25.11.2026) is the Kontaktperson's twin: name and Telefon on one row, a
+    dash for «Entfällt», and its own write-in line when nobody filled it in."""
+    base = {
+        "incident": {"title": "Ölspur Hauptstrasse", "id": "i"},
+        "generatedAt": "25.11.2026 09:00",
+        "proof": {"statusLabel": "intakt", "count": 1, "head": "0"},
+    }
+
+    def rows(meta: dict) -> dict[str, tuple[float, float]]:
+        return _details_rows(compose_report_pdf(ReportPayload.model_validate({**base, "meta": meta}), {}))
+
+    blank = rows({})
+    assert "Verursacher" in blank
+    assert blank["Verursacher"][1] < blank["Kontaktperson"][1]  # right under it
+
+    filled = _text(
+        compose_report_pdf(
+            ReportPayload.model_validate(
+                {**base, "meta": {"verursacher": "Max Muster", "verursacherTelefon": "076 555 11 22"}}
+            ),
+            {},
+        )
+    )
+    assert "Max Muster" in filled and "076 555 11 22" in filled
+    answered = _text(compose_report_pdf(ReportPayload.model_validate({**base, "meta": {"verursacherNone": True}}), {}))
+    assert answered.count("–") == 1
 
 
 def _details_rows(pdf: bytes) -> dict[str, tuple[float, float]]:
@@ -244,7 +276,15 @@ def test_a_kontaktperson_that_fits_leaves_the_box_exactly_as_it_was():
             f"«{label}» moved when a fitting Kontaktperson was printed"
         )
     # the box's rows still sit one uniform pitch apart, top row to bottom row
-    order = ["Kategorie", "Adresse / Objekt", "Ausgerückt", "Einsatzleiter", "Kontaktperson", "Rückmeldung ELZ"]
+    order = [
+        "Kategorie",
+        "Adresse / Objekt",
+        "Ausgerückt",
+        "Einsatzleiter",
+        "Kontaktperson",
+        "Verursacher",
+        "Rückmeldung ELZ",
+    ]
     pitches = [filled[a][1] - filled[b][1] for a, b in itertools.pairwise(order)]
     assert max(pitches) - min(pitches) < 0.5, f"the box lost its uniform pitch: {pitches}"
 
@@ -263,6 +303,96 @@ def test_a_kontaktperson_too_long_even_for_two_lines_ends_in_an_ellipsis():
     lines.sort(key=lambda p: -p[0])
     assert not lines[0][1].endswith("…"), "the FIRST line must be full, not truncated"
     assert lines[1][1].endswith("…"), "the value was clipped without saying so"
+
+
+def _alarm_pdf(message: str | None) -> bytes:
+    payload = {
+        "incident": {"title": "Zimmerbrand", "id": "i"},
+        "generatedAt": "22.12.2026 09:00",
+        "proof": {"statusLabel": "intakt", "count": 1, "head": "0"},
+        "meta": {"alarmText": "Ausrückeordnung: 1. TLF", "alarmMessage": message, "summary": "Küche gelöscht"},
+    }
+    return compose_report_pdf(ReportPayload.model_validate(payload), {})
+
+
+def _alarm_lines(pdf: bytes, words: str) -> list[tuple[float, float, float, str]]:
+    """(left, bottom, right, text) of each printed line that has one of ``words``, top to bottom"""
+    tp = pdfium.PdfDocument(pdf)[0].get_textpage()
+    rects = [tp.get_rect(i) for i in range(tp.count_rects())]
+    out = [(r[0], r[1], r[2], tp.get_text_bounded(*r).strip()) for r in rects]
+    return sorted((o for o in out if any(w in o[3] for w in words.split())), key=lambda o: -o[1])
+
+
+def test_the_alarmmeldung_is_the_last_line_of_the_details_box():
+    """The ELZ's message prints under «Rückmeldung ELZ». Without one there is no row – nobody writes
+    it by hand – and the box is what it was; the rest of the dispatch text never reaches the paper."""
+    pdf = _alarm_pdf("Rauch im 2. OG")
+    rows = _details_rows(pdf)
+    order = sorted(rows, key=lambda k: -rows[k][1])
+    assert order[order.index("Rückmeldung ELZ") + 1] == "Alarmmeldung"
+    assert _alarm_lines(pdf, "Kurzbericht")[0][1] < rows["Alarmmeldung"][1]
+    assert "Rauch im 2. OG" in _text(pdf) and "Ausrückeordnung" not in _text(pdf)
+    for nothing in (None, "", " \n "):
+        without = _details_rows(_alarm_pdf(nothing))
+        assert "Alarmmeldung" not in without
+        assert without["Rückmeldung ELZ"] == rows["Rückmeldung ELZ"]
+
+
+def test_a_long_alarmmeldung_wraps_inside_the_box():
+    """Its own line breaks are kept, nothing is lost, and the Kurzbericht moves down by the lines."""
+    message = "Person vermisst\n\n" + "Rauch dringt aus dem Dachstock und dem Treppenhaus " * 8 + "Ende"
+    pdf = _alarm_pdf(message)
+    lines = _alarm_lines(pdf, "vermisst Rauch Treppenhaus Ende")
+    assert lines[0][3] == "Person vermisst" and len(lines) > 4
+    assert " ".join(ln[3] for ln in lines).split() == message.split()
+    assert max(ln[0] for ln in lines) - min(ln[0] for ln in lines) < 1.5  # one column
+    width = pdfium.PdfDocument(pdf)[0].get_width()
+    assert max(ln[2] for ln in lines) < width - (min(_details_rows(pdf).values())[0])  # the box's own inner margin
+    summary = _alarm_lines(pdf, "Kurzbericht")[0]
+    assert summary[1] < lines[-1][1] - 15
+
+
+def test_an_endless_alarmmeldung_stops_with_an_ellipsis_on_page_one():
+    """The field takes 10'000 characters; the box cannot split over two pages."""
+    pdf = _alarm_pdf("Wort " * 2000)
+    lines = _alarm_lines(pdf, "Wort")
+    assert len(lines) == 12
+    assert lines[-1][3].endswith("…") and not any("…" in ln[3] for ln in lines[:-1])
+    assert "Kurzbericht" in _text(pdf)
+
+
+@pytest.mark.parametrize("nl", ["\n", "\r\n", "\r"], ids=["LF", "CRLF", "CR"])
+def test_the_alarmmeldung_breaks_where_the_parser_breaks(nl):
+    """The same rule as src/lib/alarmText: LF, CRLF and a bare CR end a line, nothing else does."""
+    lines = _alarm_lines(_alarm_pdf(f"Rauch oben{nl}{nl}Person\x0bvermisst\u2028dort"), "Rauch Person")
+    assert [ln[3] for ln in lines] == ["Rauch oben", "Person vermisst dort"]
+
+
+def test_the_twelfth_line_says_that_more_lines_follow():
+    """Twelve short lines fit, a thirteenth is not run into the twelfth without a word."""
+    message = "\n".join(f"Zeile {i}" for i in range(1, 13))
+    assert [ln[3] for ln in _alarm_lines(_alarm_pdf(message), "Zeile")] == message.split("\n")
+    more = _alarm_lines(_alarm_pdf(message + "\nZeile 13"), "Zeile")
+    assert [ln[3] for ln in more][-2:] == ["Zeile 11", "Zeile 12…"] and len(more) == 12
+
+
+def test_an_overlong_alarmmeldung_is_cut_and_never_refused():
+    """A text over the limit prints up to the limit with «…»; it blocks neither print nor signature."""
+    for text in ("i" * 50_000, "a\n" * 50_000):
+        kept = ReportMetaIn.model_validate({"alarmMessage": text}).alarmMessage
+        assert kept is not None and len(kept) <= 2000 and kept.endswith("…")
+    pdf = _alarm_pdf("i" * 50_000)
+    lines = _alarm_lines(pdf, "iii …")
+    assert 1 < len(lines) <= 12 and lines[-1][3].endswith("…")
+    assert _text(pdf).count("…") == 1 and "Kurzbericht" in _text(pdf)
+    assert ReportMetaIn.model_validate({"alarmMessage": "i" * 2000}).alarmMessage == "i" * 2000
+
+
+def test_a_payload_without_an_alarmmeldung_keeps_its_archive_fingerprint():
+    """The Einsatz-Ablage fingerprints the payload's JSON (incident_archive · report_content_sha): a
+    Rapport without an alarm text, printed again, is the version it was before the field existed."""
+    assert '"alarmMessage"' not in ReportMetaIn.model_validate({"summary": "Küche"}).model_dump_json()
+    assert '"alarmMessage":"Rauch"' in ReportMetaIn.model_validate({"alarmMessage": "Rauch"}).model_dump_json()
 
 
 def test_the_atemschutz_sheet_numbers_its_adf_the_way_the_form_does():
@@ -818,6 +948,50 @@ def test_a_corrected_journal_row_prints_its_first_wording():
     assert text.count("korrigiert") == 1
 
 
+def test_a_journal_row_moved_to_its_real_time_says_when_it_was_written():
+    """Owner pick UX journeys B2·6: a late entry prints at the time it happened, and a muted
+    sub-line says when its time was corrected and when it was written — the record keeps both."""
+    payload = ReportPayload.model_validate(
+        {
+            "incident": {"title": "Zeit-Probe", "id": "z"},
+            "generatedAt": "25.11.2026 01:10",
+            "journal": [
+                {
+                    "timeLabel": "00:40",
+                    "area": "Manuell",
+                    "text": "Wasserversorgung sichergestellt",
+                    "timeCorrectedAt": "01:04",
+                    "timeWritten": "00:44",
+                },
+                {"timeLabel": "00:48", "area": "Manuell", "text": "Unverändert"},
+            ],
+        }
+    )
+    doc = pdfium.PdfDocument(io.BytesIO(compose_report_pdf(payload, {}, {})))
+    text = "\n".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
+
+    assert "Zeit korrigiert 01:04 · erfasst 00:44" in text
+    assert text.count("Zeit korrigiert") == 1
+
+
+def test_the_device_that_wrote_a_row_prints_under_its_time():
+    """UX pick B3·47: «Tablet 2» under the time where the writing device changes."""
+    payload = ReportPayload.model_validate(
+        {
+            "incident": {"title": "Geräte-Probe", "id": "g"},
+            "generatedAt": "25.11.2026 15:00",
+            "journal": [
+                {"timeLabel": "14:40", "area": "Manuell", "text": "Erste Zeile", "device": "Tablet 2"},
+                {"timeLabel": "14:47", "area": "Manuell", "text": "Übergabe", "device": "KP-Laptop"},
+            ],
+        }
+    )
+    doc = pdfium.PdfDocument(io.BytesIO(compose_report_pdf(payload, {}, {})))
+    text = "\n".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
+    assert "Tablet 2" in text
+    assert "KP-Laptop" in text
+
+
 def test_pendenzen_section_is_absent_without_any():
     """An Einsatz that raised none must not print an empty table — the blank form costs paper."""
     payload = ReportPayload.model_validate(
@@ -1009,7 +1183,7 @@ def _auswertung(lanes: int = 3, **over) -> dict:
             ],
             "milestones": [{"at": 33, "label": "Feuer unter Kontrolle", "time": "19:33"}],
         },
-        "lehrenNote": "Lehren / Sicherheit: siehe Seite 1",
+        "lehrenNote": "Lehren / Sicherheit: siehe unter den Unterschriften",
     }
     block.update(over)
     return block
@@ -1047,7 +1221,7 @@ def test_the_auswertung_is_the_last_sheet_landscape_and_says_what_it_is():
         "—",
         "Definition B.",
         "Feuer unter Kontrolle 19:33",
-        "siehe Seite 1",
+        "siehe unter den Unterschriften",
     ):
         assert words in text, words
 
@@ -1138,9 +1312,35 @@ def test_a_drawn_signature_prints_on_its_line_with_ort_datum_and_its_small_line(
     assert dark > 50
 
 
+def test_the_lehren_print_below_the_signatures():
+    """The signatures do not cover them (owner, 23.12.2026), so nothing above the line may be a Lehre."""
+    payload = _signature_payload([])
+    payload.meta.lehren = "Zugang Hinterhof früher sichern."
+    payload.meta.remarks = "Schlüssel beim Nachbarn."
+    doc = pdfium.PdfDocument(compose_report_pdf(payload, {}))
+    text = "".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
+    order = [
+        text.index(t) for t in ("Schlüssel beim Nachbarn", "Unterschriften", "Lehren / Sicherheit", "Zugang Hinterhof")
+    ]
+    assert order == sorted(order)
+    assert text.count("Zugang Hinterhof") == 1
+
+
 def test_an_unsigned_rapport_prints_no_signature_line():
     page = _signoff_page(compose_report_pdf(_signature_payload([]), {}))
     assert "Am Bildschirm unterschrieben" not in page.get_textpage().get_text_range()
+
+
+def test_ort_datum_is_prefilled_with_the_place_and_only_the_einsatzleiter_gets_the_date():
+    """Signed by pen (25.11.2026, owner): both sign at the station. The EL signs the day it prints,
+    so his «Ort, Datum» is filled in whole; the Kommandant may sign days later, so his carries the
+    place and leaves the date to the pen."""
+    payload = _signature_payload([]).model_copy(update={"elPlaceDate": "Oberwil, 25.11.2026", "signPlace": "Oberwil"})
+    text = _signoff_page(compose_report_pdf(payload, {})).get_textpage().get_text_range()
+    lines = [ln for ln in text.splitlines() if "Ort, Datum" in ln]
+    assert len(lines) == 2
+    assert "Oberwil, 25.11.2026" in lines[0]
+    assert "Oberwil," in lines[1] and "25.11.2026" not in lines[1]
 
 
 def test_signature_strokes_are_bounded():
@@ -1219,3 +1419,200 @@ def test_the_journal_bereich_never_breaks_a_word():
     text = _all_text(pdf)
     assert "Einsatzjournal · 23.10.2026" in text
     assert "Sofortmassnahme" in text
+
+
+def _beilagen_payload(n: int) -> ReportPayload:
+    return ReportPayload.model_validate(
+        {
+            "incident": {"title": "Beilagen-Probe", "id": "p"},
+            "generatedAt": "05.12.2026 01:00",
+            "proof": {"statusLabel": "intakt", "count": 1, "head": "0"},
+            "attachments": [{"url": f"/api/media/a{i}"} for i in range(n)],
+        }
+    )
+
+
+def _jpeg(w: int, h: int, orientation: int = 1) -> bytes:
+    exif = Image.Exif()
+    exif[0x0112] = orientation
+    b = io.BytesIO()
+    Image.new("RGB", (w, h), (30, 60, 200)).save(b, "JPEG", exif=exif)
+    return b.getvalue()
+
+
+def test_a_rapport_holds_one_decoded_photo_at_a_time():
+    """ReportLab decodes every placed picture to name it in the PDF and kept each raster until the
+    whole Rapport was built: six Beilagen of a 50 MP photo peaked at 2.2 GB. Python's own
+    allocations show it: six 2000 × 1500 photos held seven rasters; now at most two at a time (the
+    raster and ReportLab's hash input)."""
+    import tracemalloc
+
+    photo = _jpeg(2000, 1500)
+    raster = 2000 * 1500 * 3
+    payload = _beilagen_payload(6)
+    compose_report_pdf(payload, {})  # fonts and styles load once, outside the measurement
+    tracemalloc.start()
+    try:
+        compose_report_pdf(payload, {f"photo:/api/media/a{i}": photo for i in range(6)})
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 3 * raster, f"peak {peak / 2**20:.0f} MB for six photos of {raster / 2**20:.0f} MB each"
+
+
+def test_a_released_photo_prints_the_same_pdf(monkeypatch):
+    """The hard rule of the memory fix: the PDF is byte-for-byte the one ReportLab's own Image
+    flowable gives – a JPEG, a JPEG turned by its EXIF tag, a WebP, and a logo PNG with alpha."""
+    from reportlab import rl_config
+    from reportlab.platypus import Image as RLImage
+
+    from app.report import styles
+
+    monkeypatch.setattr(rl_config, "invariant", 1)  # no creation date or random document id
+    rgba = io.BytesIO()
+    Image.new("RGBA", (400, 120), (200, 20, 20, 128)).save(rgba, "PNG")
+    webp = io.BytesIO()
+    Image.new("RGB", (1200, 800), (20, 160, 60)).save(webp, "WEBP")
+    figs = {
+        "logo": rgba.getvalue(),
+        "photo:/api/media/a0": _jpeg(1200, 900),
+        "photo:/api/media/a1": _jpeg(1200, 900, orientation=6),
+        "photo:/api/media/a2": _jpeg(900, 1200),
+        "photo:/api/media/a3": webp.getvalue(),
+    }
+    ours = compose_report_pdf(_beilagen_payload(4), figs)
+    monkeypatch.setattr(
+        styles, "_Picture", lambda data, width, height: RLImage(io.BytesIO(data), width=width, height=height)
+    )
+    assert ours == compose_report_pdf(_beilagen_payload(4), figs)
+
+
+_RED_SQUARE = (
+    '<svg viewBox="0 0 10 10" xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" fill="#e8392b"/></svg>'
+)
+
+
+def _legend_payload(*pages: tuple[float, list[str]], caption: str | None = None) -> ReportPayload:
+    """Blank Skizze pages (height / width, symbol captions): every caption is a numbered legend line.
+    `caption` is the muted line under each page's heading."""
+    return ReportPayload.model_validate(
+        {
+            "incident": {"title": "Legende", "id": "p"},
+            "generatedAt": "23.10.2026 09:00",
+            "proof": {"statusLabel": "intakt", "count": 1, "head": "0"},
+            "planPages": [
+                {
+                    "label": f"Tafel · Skizze {n + 1}",
+                    "caption": caption,
+                    "blankAspect": aspect,
+                    "annos": [
+                        {
+                            "kind": "symbol",
+                            "x": 0.1 + 0.1 * (i % 8),
+                            "y": 0.1 + 0.1 * (i // 8),
+                            "symbolSvg": _RED_SQUARE,
+                            "caption": c,
+                        }
+                        for i, c in enumerate(captions)
+                    ],
+                }
+                for n, (aspect, captions) in enumerate(pages)
+            ],
+        }
+    )
+
+
+_LONG_CAPTION = (
+    "Atemschutz-Sammelplatz beim Haupteingang Nord, Zufahrt über Hauptstrasse, Wasserbezug ab Hydrant H12 Ost"
+)
+
+
+def test_a_wrapping_legend_stays_on_its_pictures_sheet():
+    """Symbol captions of 104 characters wrap to three lines in the legend's half-width columns
+    on a portrait sheet. The legend measured one line per row, so the picture took the room and
+    the last rows printed on a sheet of their own, away from the discs they explain. Four of
+    them, and twenty – a legend that still fits beside a smaller picture is not split either."""
+    for n in (4, 20):
+        doc = pdfium.PdfDocument(compose_report_pdf(_legend_payload((1.414, [_LONG_CAPTION] * n)), {}))
+        texts = [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
+        sheet = next(i for i, t in enumerate(texts) if "Tafel · Skizze 1" in t)
+        assert [i for i, t in enumerate(texts) if "Hydrant" in t] == [sheet], n
+        assert sheet == len(doc) - 1, n  # nothing after the picture's sheet
+
+
+def test_a_dense_wrapping_legend_leaves_the_picture_a_quarter_of_its_sheet():
+    """A legend of long captions that cannot fit beside the picture leaves it a quarter of the
+    room, and the legend runs on to the next sheet – the picture never gets a height of zero or
+    below. Portrait with 40, and landscape with 68, where the one-line rows alone overfill it."""
+    for aspect, n in ((1.414, 40), (0.707, 68)):
+        doc = pdfium.PdfDocument(compose_report_pdf(_legend_payload((aspect, [_LONG_CAPTION] * n)), {}))
+        page = doc[1]
+        (picture,) = [o for o in page.get_objects() if o.type == pdfium_c.FPDF_PAGEOBJ_IMAGE]
+        _, bottom, _, top = picture.get_bounds()
+        assert top - bottom > page.get_height() / 8, n
+
+
+def test_a_legend_that_does_not_wrap_prints_the_same_pdf(monkeypatch):
+    """The hard rule of the wrap measure: with no wrapping row the PDF is byte-for-byte the one
+    the one-line-per-row measure gave – landscape and portrait, odd and even line counts."""
+    from reportlab import rl_config
+    from reportlab.lib.units import mm
+
+    from app.report import compose
+
+    monkeypatch.setattr(rl_config, "invariant", 1)  # no creation date or random document id
+    payload = _legend_payload((1.414, ["Melder 3. OG", "Fahrer Keller", "O₂ 20,4"]), (0.707, ["Brandherd"] * 4))
+    ours = compose_report_pdf(payload, {})
+    monkeypatch.setattr(
+        compose, "_legend_height", lambda lines, *_: (5 * mm + ((len(lines) + 1) // 2) * 4.6 * mm) if lines else 0.0
+    )
+    assert ours == compose_report_pdf(payload, {})
+
+
+_LONG_PAGE_CAPTION = (
+    "Brand Mehrfamilienhaus, Hauptstrasse 12, Oberwil · Stand 05.12.2026 03:14 · gezeichnet von Gruppenführer "
+    "Keller nach Rückmeldung Atemschutztrupp 2 aus dem 3. Obergeschoss, Treppenhaus rauchfrei, Lift ausser Betrieb"
+)
+
+
+def test_a_wrapping_page_caption_keeps_the_legend_on_its_pictures_sheet():
+    """A plan or Kroki page's caption wraps under its heading. The 22 mm above the picture hold one
+    caption line, so the further lines pushed the last legend rows onto a sheet of their own –
+    Tafel photo pages already measured their caption; now every figure page does."""
+    rows = [f"Abschnitt {i + 1}" for i in range(20)]  # enough that the picture fills the height
+    for aspect in (1.414, 0.707):
+        payload = _legend_payload((aspect, rows), caption=_LONG_PAGE_CAPTION)
+        doc = pdfium.PdfDocument(compose_report_pdf(payload, {}))
+        texts = [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
+        sheet = next(i for i, t in enumerate(texts) if "Tafel · Skizze 1" in t)
+        assert [i for i, t in enumerate(texts) if "Abschnitt 20" in t] == [sheet], aspect
+        assert sheet == len(doc) - 1, aspect  # nothing after the picture's sheet
+
+
+def test_a_page_caption_that_does_not_wrap_prints_the_same_pdf(monkeypatch):
+    """The hard rule of the caption measure: a figure page whose caption fits on one line prints
+    byte-for-byte as before, when only Tafel photo pages measured their caption – the Kroki and
+    plan pages, landscape and portrait, with and without a legend; a blank caption too."""
+    from reportlab import rl_config
+
+    from app.report import compose
+
+    monkeypatch.setattr(rl_config, "invariant", 1)  # no creation date or random document id
+    measure = compose._caption_extra
+    for caption in ("Brand MFH · 05.12.2026 03:14", " "):
+        plans = _legend_payload((1.414, ["Melder 3. OG", "Fahrer Keller", "O₂ 20,4"]), (0.707, []), caption=caption)
+        payload = ReportPayload.model_validate(
+            {
+                **plans.model_dump(),
+                # a real Kroki page with no network: an unknown tile host prints the grey base
+                "kroki": {
+                    "tiles": "https://tiles.invalid/{z}/{x}/{y}.png",
+                    "entities": [{"coord": [7.55, 47.51], "symbol": "VKF Feuer"}],
+                },
+                "krokiCaption": caption,
+            }
+        )
+        monkeypatch.setattr(compose, "_caption_extra", measure)
+        ours = compose_report_pdf(payload, {})
+        monkeypatch.setattr(compose, "_caption_extra", lambda *_: 0.0)
+        assert ours == compose_report_pdf(payload, {}), repr(caption)

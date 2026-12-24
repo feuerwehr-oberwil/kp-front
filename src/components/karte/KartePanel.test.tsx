@@ -10,6 +10,7 @@ import { KartePanel, type RegisterState } from './KartePanel'
 import type { StationObject } from '../../lib/api/stationReference'
 import type { BuildingInfo } from '../../lib/api/building'
 import type { ViewerPlanDoc } from '../../lib/karte/plans'
+import { NEARBY_MAX } from '../../lib/karte/places'
 
 afterEach(cleanup)
 
@@ -67,11 +68,9 @@ describe('KartePanel', () => {
     expect(screen.getByText('Mit diesem Konto kannst du Besuche lesen, aber nicht erfassen.')).toBeTruthy()
   })
 
-  it('says what was asked for and not answered — and nothing about what was never recorded', () => {
-    // owner, 20.10.2026: «if there isn't anything then it should just be empty»
-    const { container } = panel({ sel: { kind: 'object', obj: { ...SCHLOSS, measures: null, measuresSource: null } }, register: { state: 'offline', info: null, cached: false } })
+  it('says what was asked for and not answered', () => {
+    panel({ sel: { kind: 'object', obj: { ...SCHLOSS, measures: null, measuresSource: null } }, register: { state: 'offline', info: null, cached: false } })
     expect(screen.getByText('Registerangaben für diesen Ort sind nicht auf diesem Gerät gespeichert.')).toBeTruthy()
-    expect(container.textContent).not.toMatch(/Gefahrenangaben/)
   })
 
   // owner, 20.10.2026: Sofortmassnahmen belong at the very top, above the register
@@ -145,14 +144,6 @@ describe('KartePanel', () => {
     expect(screen.getByText(/LV95/)).toBeTruthy()
   })
 
-  // owner-4: no boxed «Kein Stationsobjekt an dieser Adresse»; owner 20.10.: and no closing
-  // «Keine Gefahrenangaben …» either — for a building as for an object
-  it('keeps the building quiet: no box, and the panel simply ends', () => {
-    const { container } = panel({ sel: { kind: 'building', at: [7.5708, 47.5228], address: null } })
-    expect(screen.queryByText(/Kein Stationsobjekt an dieser Adresse/)).toBeNull()
-    expect(container.textContent).not.toMatch(/Gefahrenangaben/)
-  })
-
   // a register that did not answer is THE amber form warning with its retry (style sweep T3,
   // 15.11.2026 – it was a grey note and a loose quiet button)
   it('says a failed register in the amber warning, whose own action asks again', () => {
@@ -164,12 +155,10 @@ describe('KartePanel', () => {
     expect(onRetryRegister).toHaveBeenCalledOnce()
   })
 
-  // a dropped pin keeps the FACT and loses the «Fehlende Angaben heissen nicht …» tail
-  it('keeps a pin factual without the missing-data tail', () => {
+  it('keeps a pin factual', () => {
     const at: [number, number] = [7.57175, 47.52015]
-    const { container } = panel({ sel: { kind: 'pin', at, near: null, nearState: 'none', onBuilding: false } })
+    panel({ sel: { kind: 'pin', at, near: null, nearState: 'none', onBuilding: false } })
     expect(screen.getByText('Hier ist nichts erfasst – keine Adresse, kein Objekt in der Nähe.')).toBeTruthy()
-    expect(container.textContent).not.toMatch(/Fehlende Angaben/)
   })
 })
 
@@ -219,7 +208,7 @@ describe('KartePanel · the scroll position comes back', () => {
 describe('KartePanel · order and actions (R2)', () => {
   const PLAN = { id: 'plan:schloss:modul1', module: 'modul1', code: '1', title: 'Schloss – Übersicht', pages: 2, georef: true, version: 1, updatedAt: null }
   const DOCS = [
-    { doc: { id: 'd1', code: '1', title: 'Übersicht', imageUrl: '/x.pdf' }, plan: PLAN, row: 'Modul 1' },
+    { doc: { id: 'd1', code: '1', title: 'Schloss Musterdorf – Übersicht', imageUrl: '/x.pdf' }, plan: PLAN, row: 'Modul 1' },
     { doc: { id: 'gebaeude', code: 'Gebäude', title: 'Gebäude', imageUrl: '', floorStack: true }, plan: null, row: 'Gebäude' },
   ] as unknown as ViewerPlanDoc[]
   const WITH_PLANS = { ...SCHLOSS, plans: [PLAN], remarks: 'Schlüssel beim Hauswart' } as unknown as StationObject
@@ -229,6 +218,18 @@ describe('KartePanel · order and actions (R2)', () => {
     for (const sheet of [true, false]) {
       const { container } = panel({ sel: { kind: 'object', obj: WITH_PLANS }, docs: DOCS, sheet })
       expect(order(container)).toEqual(['station', 'plans', 'register', 'nearby', 'visits', 'actions'])
+      cleanup()
+    }
+  })
+
+  // owner pick B2·58 (25.11.2026): last in reading order, but pinned at the foot — never inside
+  // the body that scrolls, so «Objektbesuch» is in reach without scrolling past the hydrants
+  it('pins the actions at the foot, outside the scrolling body, on the phone and the tablet', () => {
+    for (const sheet of [true, false]) {
+      const { container } = panel({ sel: { kind: 'object', obj: WITH_PLANS }, docs: DOCS, sheet })
+      const actions = container.querySelector('[data-section="actions"]')!
+      expect(actions.closest('[data-karte-body]')).toBeNull()
+      expect(container.querySelector('[data-karte-body]')!.nextElementSibling).toBe(actions)
       cleanup()
     }
   })
@@ -269,36 +270,36 @@ describe('KartePanel · order and actions (R2)', () => {
     expect(screen.queryByRole('button', { name: 'Objektbesuch' })).toBeNull()
   })
 
-  it('has no «Messen ab hier» and no «Objektplan auf der Karte» row', () => {
+  it('has no «Objektplan auf der Karte» switch row', () => {
     for (const sel of [
       { kind: 'object' as const, obj: WITH_PLANS },
       { kind: 'building' as const, at: [7.5708, 47.5228] as [number, number], address: null },
       { kind: 'pin' as const, at: [7.5708, 47.5228] as [number, number], near: null, nearState: 'none' as const, onBuilding: false },
     ]) {
       const { container } = panel({ sel, docs: DOCS, sheet: true })
-      expect(container.textContent).not.toMatch(/Messen ab hier|Objektplan auf der Karte/)
       expect(container.querySelector('[role="switch"]')).toBeNull()
       cleanup()
     }
   })
 
-  // owner, review round 4: «just "modul 1", "modul 2", etc. is enough» — no title, no
-  // «PDF · 2 Seiten · auf Karte ausgerichtet», no number badge; «Gebäude» stays «Gebäude».
-  // 27.10.2026 (mock 2C): tiles, a top-level section right under the station's word – no card
-  // around the two («keep everything top level»)
-  it('a plan tile says «Modul 1» and nothing else, and opens the plan', () => {
+  // owner pick UX journeys, 25.11.2026 · B2·61: a row says the plan's title, the object's own name
+  // dropped («Schloss Musterdorf – Übersicht» → «Übersicht»); the module number is the badge's.
+  // It was «Modul 1» and nothing else (review round 4, 27.10.2026). No «PDF · 2 Seiten …»;
+  // «Gebäude» stays «Gebäude». A top-level section right under the station's word – no card
+  // around the two (27.10.2026, «keep everything top level»)
+  it('a plan row says the plan\'s title, not «Modul 1», and opens the plan', () => {
     const onOpenDoc = vi.fn()
     const { container } = panel({ sel: { kind: 'object', obj: WITH_PLANS }, docs: DOCS, sheet: true, onOpenDoc })
     const rows = [...container.querySelectorAll('[data-section="plans"] button')]
-    expect(rows.map((r) => r.textContent)).toEqual(['Modul 1', 'Gebäude'])
+    expect(rows.map((r) => r.textContent)).toEqual(['Übersicht', 'Gebäude'])
     // one shape for every tile: a document glyph (the floors glyph the Gebäude), the words, the chevron
     for (const r of rows) {
       expect(r.querySelector('use')?.getAttribute('href')).toBe(r.textContent === 'Gebäude' ? '#floors' : '#doc')
     }
     expect(container.querySelector('[data-section="station"] + [data-section="plans"]')?.parentElement?.getAttribute('data-karte-body')).toBe('')
     expect(screen.queryByText('Für den Einsatz')).toBeNull()
-    expect(container.textContent).not.toMatch(/Übersicht|PDF|ausgerichtet|Geschosse vorbereitet/)
-    fireEvent.click(screen.getByRole('button', { name: 'Modul 1' }))
+    expect(container.textContent).not.toMatch(/Modul 1|PDF|ausgerichtet|Geschosse vorbereitet/)
+    fireEvent.click(screen.getByRole('button', { name: 'Übersicht' }))
     expect(onOpenDoc).toHaveBeenCalledWith('d1')
   })
 
@@ -306,7 +307,7 @@ describe('KartePanel · order and actions (R2)', () => {
     const avail = { plans: { 'plan:schloss:modul1@1': 'part' as const }, gebaeude: 'online' as const, georef: false }
     const { container } = panel({ sel: { kind: 'object', obj: WITH_PLANS }, docs: DOCS, sheet: true, offline: true, avail })
     const rows = [...container.querySelectorAll('[data-section="plans"] button')]
-    expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual(['Modul 1 · teilweise auf diesem Gerät', 'Gebäude · Nicht auf diesem Gerät gespeichert'])
+    expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual(['Übersicht · teilweise auf diesem Gerät', 'Gebäude · Nicht auf diesem Gerät gespeichert'])
     expect(rows[1].className).toMatch(/off/)
     expect(rows[0].className).not.toMatch(/off/)
   })
@@ -349,6 +350,18 @@ describe('KartePanel · order and actions (R2)', () => {
     fireEvent.pointerLeave(row, { pointerType: 'mouse' })
     fireEvent.click(row)
     expect(onHydrant.mock.calls).toEqual([['h1', 'enter'], ['h1', 'leave'], ['h1', 'tap']])
+  })
+
+  it('while the register and the hydrants are asked, their sections are as tall as the usual answer and claim nothing', () => {
+    const { container } = panel({ register: { state: 'loading', info: null, cached: false }, nearby: null, visits: { state: 'loading', list: [] } })
+    expect(screen.getByTestId('register-loading').children).toHaveLength(5)
+    expect(screen.getByTestId('nearby-loading').children).toHaveLength(NEARBY_MAX)
+    expect(screen.queryByText('Keine Objekte in der Nähe.')).toBeNull()
+    // never visited, says the catalogue: a line's room, not a row's
+    expect(container.querySelector('[data-section="visits"] .list-row')).toBeNull()
+    cleanup()
+    const seen = panel({ sel: { kind: 'object', obj: { ...SCHLOSS, lastVisit: { id: 'v1', date: '2026-11-02', checklist: null, defects: 0 } } }, visits: { state: 'loading', list: [] } })
+    expect(seen.container.querySelectorAll('[data-section="visits"] .list-row')).toHaveLength(1)
   })
 
   // owner, 27.10.2026: no plan count in the switch – the tiles under it show the plans

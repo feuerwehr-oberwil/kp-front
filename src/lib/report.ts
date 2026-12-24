@@ -9,18 +9,20 @@
 import type { AttendanceState, BoardDoc, Drawing, Entity, LngLat, MittelEntry, PlanDocument, TimelineEvent, Trupp, TruppReading } from '../types'
 import type { FahrzeugZeit, GruppeZeit, PartnerContact, ReportMeta } from './workspace'
 import { allAuftragTypes, appConfig } from '../config/appConfig'
-import { fmtDistance } from './geo'
-import { fillTemplate, fmtDuration, hhmm, pad2, restoreUmlauts, unitLabel, compareText, formatLocale } from './format'
+import { recordCopies, type Copy } from '../config/copy'
+import { fillTemplate, fmtDuration, formatDate, formatTime, hhmm, pad2, restoreUmlauts, unitLabel, compareText, formatLocale } from './format'
 import { fahrzeugRows, gruppenRows } from './alarmzeiten'
 import { fahrtenText } from './vehiclePresence'
 import { intervalsOf, mergeCloseBlocks } from './attendanceIntervals'
 import { truppNeverDeployed } from './atemschutz'
+import { truppPhase } from './truppPhase'
 import { atemschutzEquipment, attendanceMergeGapMin, getDeploymentConfig } from './deploymentConfig'
 import { mittelReportRows } from './mittel'
 import { isNachtrag, repeatRuns, rowPhotos, rowText } from './verlauf'
 import { linkMarkup, type JournalLink } from './journalLinks'
 import { jsonEqual } from './jsonEqual'
 import { isReadingRow } from './readingLog'
+import { M_PER_DEG_EQUATOR, M_PER_DEG_LAT } from './metresPerDegree'
 
 export interface KrokiView {
   center: LngLat
@@ -58,7 +60,7 @@ export interface ReportOptions {
   /** print the Rapport-Beilagen (document/damage photos) as full-width plates at the end */
   attachments: boolean
   detailedAudit: boolean
-  /** the «Auswertung» Beilage — key figures, swimlanes, Lehren (lib/auswertung). Internal: it
+  /** the «Auswertung» Beilage — key figures, swimlanes (lib/auswertung). Internal: it
    *  prints on its own landscape sheet at the very end, after everything that gets signed. */
   auswertung: boolean
   /** the Tafel's Skizze, when it carries ink (10.10.2026). Until 09.11.2026 this one switch also
@@ -147,8 +149,9 @@ export function hasVisiblePlanAnnotation(board: BoardDoc, planId: string): boole
  *  counts as annotated by construction. It used to take a second list beside this one, and the
  *  two then had to be concatenated everywhere — which is how every anno came to print twice. */
 export function annotatedPlans(plans: PlanDocument[], board: BoardDoc, includeAll: boolean): PlanDocument[] {
-  // the Gebäude floor stack is not a «Plan» on paper — it has its own section (options.gebaeude)
-  const sheets = plans.filter((p) => !p.floorStack)
+  // the Gebäude floor stack is not a «Plan» on paper — it has its own section (options.gebaeude),
+  // and a Tafel photo page prints in the Tafel's (reportPdfDirect · tafelPayload)
+  const sheets = plans.filter((p) => !p.floorStack && !p.photo)
   return includeAll ? sheets : sheets.filter((p) => hasVisiblePlanAnnotation(board, p.id))
 }
 
@@ -188,7 +191,7 @@ const OMIT_TEXT = [
  *  statement that something was taken back. */
 function historyCountersPrintedRow(e: TimelineEvent): boolean {
   const text = e.text.trim()
-  for (const tpl of [appConfig.copy.log.undoNamed, appConfig.copy.log.redoNamed]) {
+  for (const tpl of recordCopies().flatMap((c) => [c.log.undoNamed, c.log.redoNamed])) {
     const [, suffix = ''] = tpl.split('{action}')
     if (suffix && text.endsWith(suffix)) {
       const action = text.slice(0, text.length - suffix.length).trim()
@@ -206,6 +209,8 @@ function printableTacticalText(e: TimelineEvent): boolean {
   if (isReadingRow(e)) return false
   if (OMIT_TEXT.some((p) => p && text.includes(p))) return false
   if (/verschoben$/i.test(text)) return false
+  // …and a move logged in another language of the record; only at the end, a note may say it inside
+  if (recordCopies().some((c) => text.endsWith(c.log.objectMoved.replace('{name}', '')))) return false
   return true
 }
 
@@ -231,6 +236,15 @@ export interface JournalPrintRow {
    *  HH:MM · ursprünglich: …») and skips intermediate revisions. Absent on untouched rows. */
   correctedAt?: string
   textOriginal?: string
+  /** HH:MM when the row's TIME was corrected + HH:MM it was written («Zeit korrigiert 01:04 ·
+   *  erfasst 00:44», owner pick UX journeys B2·6) – the row itself sorts and prints at the
+   *  corrected time. Absent on rows whose time stands as written. */
+  timeCorrectedAt?: string
+  timeWritten?: string
+  /** «Tablet 2» – the device that wrote this row (lib/deviceName, owner pick UX journeys B3·47),
+   *  set only where it CHANGES from the row printed before: on paper the device is a heading of
+   *  its run, so a handover stands out and 200 rows do not repeat one name 200 times. */
+  device?: string
   /** how often this line repeated within the repeat window (lib/verlauf · repeatRuns). >1 prints
    *  as «6×» after the entry; the repeats themselves are in the record, not on the paper. */
   repeats?: number
@@ -276,7 +290,7 @@ export function journalArea(e: TimelineEvent, plans: PlanDocument[]): string {
   // thing `journal` is written for besides the composer
   if (e.kind === 'journal' && e.icon === 'check') return r.areaChecklist
   // …and so is taking one back: its ↶ glyph is shared, the template it was written from is not
-  if (e.kind === 'journal' && startsWithTemplate(e.text, appConfig.copy.checklists.milestoneUndone)) return r.areaChecklist
+  if (e.kind === 'journal' && startsWithTemplate(e.text, (c) => c.checklists.milestoneUndone)) return r.areaChecklist
   // ⚠️ A row that WAS given a type says so in this column — and the type was already in the
   // text as a «Auftrag · » prefix, so `withoutAreaPrefix` drops the duplicate from the text.
   // A hand-written row without one is «Info», the composer's own word for the plain entry: the
@@ -307,8 +321,8 @@ export function journalArea(e: TimelineEvent, plans: PlanDocument[]): string {
   // also the Atemschutz-Rückzug's, so «Anwesenheit zurückgenommen: Studer Corinne» printed under
   // «Atemschutz». New rows carry 'people' (IncidentWorkspace · stepAttendance); this reads the
   // ones already in the record, off the same copy template that wrote them.
-  if (startsWithTemplate(e.text, appConfig.copy.anwesenheit.undone)
-    || startsWithTemplate(e.text, appConfig.copy.anwesenheit.redone)) return r.areaAnwesenheit
+  if (startsWithTemplate(e.text, (c) => c.anwesenheit.undone)
+    || startsWithTemplate(e.text, (c) => c.anwesenheit.redone)) return r.areaAnwesenheit
   if (e.icon === 'clipboard') return r.areaRapport
   // Beilage added/removed at the poster. TWO glyphs, one Bereich: 'attach' is what
   // `captureClient` writes since 23.08., 'photo' is what it wrote before — and the record is
@@ -350,11 +364,13 @@ export function journalDisc(e: TimelineEvent, plans: PlanDocument[]): { label: s
 }
 
 /** Does this row's text begin with what a copy template writes before its first placeholder?
- *  The only handle on rows whose icon cannot say where they came from — read from the live copy,
- *  so it answers in whatever locale wrote them. */
-function startsWithTemplate(text: string, template: string): boolean {
-  const prefix = template.split('{')[0].trim()
-  return prefix.length > 0 && text.startsWith(prefix)
+ *  The only handle on rows whose icon cannot say where they came from — read from every
+ *  catalogue the row may have been written in (config/copy · recordCopies). */
+function startsWithTemplate(text: string, template: (c: Copy) => string): boolean {
+  return recordCopies().some((c) => {
+    const prefix = template(c).split('{')[0].trim()
+    return prefix.length > 0 && text.startsWith(prefix)
+  })
 }
 
 /** Prefixes a printed entry no longer needs, because the Bereich beside it now says the same
@@ -364,10 +380,8 @@ function startsWithTemplate(text: string, template: string): boolean {
  *  names the Art / Bereich (Journal · the detail sheet, sweep E.4). Returns '' for a row that is
  *  the bare type tag (see below); the caller decides what stands there instead. */
 export function withoutAreaPrefix(text: string): string {
-  const prefixes = [
-    appConfig.copy.preflight.logMetaChanged,
-    appConfig.copy.capture.logMeta,
-  ].map((tpl) => tpl.replace('{fields}', '').trimEnd()).filter(Boolean)
+  const copies = recordCopies()
+  const prefixes = copies.flatMap((c) => [c.preflight.logMetaChanged, c.capture.logMeta]).map((tpl) => tpl.replace('{fields}', '').trimEnd()).filter(Boolean)
   for (const p of prefixes) {
     // ⚠️ The `|| text` fallback stays HERE on purpose. «Rapportangaben» is not the word the
     // column prints («Rapport»), so a row stripped to nothing would leave the line with no
@@ -377,7 +391,7 @@ export function withoutAreaPrefix(text: string): string {
   // …and the entry-type tag the composer writes into the text («Auftrag · Trupp 2 sichert»),
   // now that the Bereich column carries the same word. Only the printed row drops it — the
   // record keeps its wording, and the live Verlauf has no column to lean on.
-  for (const [key, label] of Object.entries(appConfig.copy.journal.entryTypes)) {
+  for (const [key, label] of copies.flatMap((c) => Object.entries(c.journal.entryTypes))) {
     if (key === 'info') continue
     // ⚠️ The BARE tag counts too. A photo-only entry has no body, so the composer returns the
     // tag alone (lib/journalEntry · composeJournalText) and the row's entire text is the word
@@ -409,6 +423,66 @@ function withFileNames(text: string, files?: { name: string }[]): string {
   return text.trim() ? `${text} · ${label}` : label
 }
 
+/** The glyphs of the poster's routine rows (lib/captureClient · captureJournalRows): 'user' for
+ *  presence, Ort, a Gast, a Bemerkung, removing and restoring; 'clock' for its Zeiten; 'box' for
+ *  a Mittel amount. Its Rapportangaben ('clipboard') and Beilagen ('attach' / 'photo') print. */
+const CAPTURE_BOOKKEEPING_ICONS: ReadonlySet<string> = new Set(['user', 'clock', 'box'])
+
+/**
+ * Is this the QR poster's attendance or material bookkeeping – the rows the tablet writes as
+ * `kind: 'team'` with 'people' / 'box' and keeps off the default print?
+ *
+ * ⚠️ By provenance, never by wording: a hand-written «Frei Anna anwesend» prints. The poster is
+ * known by the server's `via: 'capture'` stamp (since 22.10.2026), or, on rows from before it, by
+ * the id the poster minted since it first wrote rows (07.08.2026: `qr<ms>-…`, now newId('qr')).
+ * The poster writes no `kind`, and a row with a `conflict` or `reminder` is about something else.
+ * Read-only: the stored rows stay as they are.
+ */
+function isCaptureBookkeeping(e: TimelineEvent): boolean {
+  if (e.kind || e.conflict || e.reminder) return false
+  if (e.via ? e.via !== 'capture' : !/^qr\d{13}-/.test(e.id)) return false
+  return CAPTURE_BOOKKEEPING_ICONS.has(e.icon)
+}
+
+/**
+ * Which Verlauf rows the Einsatzjournal prints – THE rule, shared by `journalRows` and
+ * `journalPhotos` so the Rapport's photo list can never drift from the paper. `repeats` are the
+ * events' `repeatRuns`: a line the app repeated while nothing changed prints ONCE, with its count
+ * — the same rule the Verlauf reads by, so paper and screen tell the same story (lib/verlauf).
+ * `includeBookkeeping` is the detailed print.
+ */
+function printsInJournal(
+  repeats: Pick<ReturnType<typeof repeatRuns>, 'hidden'>, opts?: { includeBookkeeping?: boolean },
+): (e: TimelineEvent) => boolean {
+  return (e) => {
+    if (repeats.hidden.has(e.id)) return false
+    // attendance/material bookkeeping rows («X anwesend», «Ölbinder: 3 Sack») duplicate
+    // the Anwesenheit/Mittel sections — hidden from the default print, shown only with
+    // the detailed audit option (then EVERY action counts). Decided 2026-07-14.
+    if (!opts?.includeBookkeeping && e.kind === 'team' && (e.icon === 'people' || e.icon === 'box')) return false
+    // …and the same rows from the QR poster, so one act prints by one rule whoever recorded it
+    // (owner pick 3A, 21.12.2026)
+    if (!opts?.includeBookkeeping && isCaptureBookkeeping(e)) return false
+    if (e.kind === 'audio' || e.kind === 'photo' || e.kind === 'journal' || e.kind === 'team') return true
+    if (e.kind === 'layer') return false
+    // a ↶ / ↷ row is the second half of an act that was taken back (or put back) — printed, or
+    // the journal describes a picture that is not the one on the paper beside it. ⚠️ …but only
+    // WITH its first half (D6, 26.09.2026): a move prints no row (below), so «KP Front
+    // verschoben rückgängig gemacht» stood alone on paper, countering nothing it had said.
+    if (e.kind === 'history') return historyCountersPrintedRow(e)
+    return printableTacticalText(e)
+  }
+}
+
+/** The Einsatzjournal's order: timed rows by their instant, then the untimed ones by their
+ *  label («HH:MM»). Stable, so rows of one instant keep the Verlauf's order. */
+function byPrintTime(a: { iso: string | null; timeLabel: string }, b: { iso: string | null; timeLabel: string }): number {
+  if (a.iso && b.iso) return new Date(a.iso).getTime() - new Date(b.iso).getTime()
+  if (a.iso) return -1
+  if (b.iso) return 1
+  return a.timeLabel.localeCompare(b.timeLabel)
+}
+
 export function journalRows(
   events: TimelineEvent[], plans: PlanDocument[], fallbackDate?: string, closedAt?: string | null,
   /** `truppIds`: which subjects are Trupps, so a row that enumerates a crew can print the
@@ -417,25 +491,9 @@ export function journalRows(
    *  existed simply keeps every suffix, which is what it printed yesterday. */
   opts?: { includeBookkeeping?: boolean; vocab?: JournalLink[]; truppIds?: ReadonlySet<string> },
 ): JournalPrintRow[] {
-  // …and a line the app repeated while nothing changed prints ONCE, with its count — the same
-  // rule the Verlauf reads by, so paper and screen tell the same story (lib/verlauf).
-  const repeats = repeatRuns(events)
+  const repeats = repeatRuns(events, closedAt)
   return events
-    .filter((e) => {
-      if (repeats.hidden.has(e.id)) return false
-      // attendance/material bookkeeping rows («X anwesend», «Ölbinder: 3 Sack») duplicate
-      // the Anwesenheit/Mittel sections — hidden from the default print, shown only with
-      // the detailed audit option (then EVERY action counts). Decided 2026-07-14.
-      if (!opts?.includeBookkeeping && e.kind === 'team' && (e.icon === 'people' || e.icon === 'box')) return false
-      if (e.kind === 'audio' || e.kind === 'photo' || e.kind === 'journal' || e.kind === 'team') return true
-      if (e.kind === 'layer') return false
-      // a ↶ / ↷ row is the second half of an act that was taken back (or put back) — printed, or
-      // the journal describes a picture that is not the one on the paper beside it. ⚠️ …but only
-      // WITH its first half (D6, 26.09.2026): a move prints no row (below), so «KP Front
-      // verschoben rückgängig gemacht» stood alone on paper, countering nothing it had said.
-      if (e.kind === 'history') return historyCountersPrintedRow(e)
-      return printableTacticalText(e)
-    })
+    .filter(printsInJournal(repeats, opts))
     .map((e) => {
       const iso = eventIso(e, fallbackDate)
       // …and through `rowText` first, so a picture on paper carries no «Foto» caption either —
@@ -475,14 +533,49 @@ export function journalRows(
         // the original through the same prefix-strip as the latest text, or the two would
         // differ by the «Auftrag · » tag alone and read as a phantom correction
         textOriginal: e.correctedAt && e.textOriginal ? withoutAreaPrefix(e.textOriginal) : undefined,
+        timeCorrectedAt: e.timeCorrectedAt && e.atOriginal ? hhmm(new Date(e.timeCorrectedAt)) : undefined,
+        timeWritten: e.timeCorrectedAt && e.atOriginal ? hhmm(new Date(e.atOriginal)) : undefined,
+        device: e.device,
       }
     })
-    .sort((a, b) => {
-      if (a.iso && b.iso) return new Date(a.iso).getTime() - new Date(b.iso).getTime()
-      if (a.iso) return -1
-      if (b.iso) return 1
-      return a.timeLabel.localeCompare(b.timeLabel)
+    .sort(byPrintTime)
+    .map(deviceWhereItChanges())
+}
+
+/** One picture of the Verlauf as the Einsatzjournal prints it – «Beilagen › Fotos» lists these
+ *  (ReportPreflight · journalPhotos). `key` is the row's id and the picture's slot in it. */
+export interface JournalPhoto { key: string; rowId: string; url: string; text: string; iso: string | null }
+
+/**
+ * The Verlauf's photos in print order, one entry per picture, with the text and time their
+ * printed row carries (`journalRows` · `text`, `iso`) – the same rows, the same order, without
+ * building a print row (links, Bereich, date label) for each of the hundreds without a picture.
+ */
+export function journalPhotos(events: TimelineEvent[]): JournalPhoto[] {
+  return events
+    .filter(printsInJournal(repeatRuns(events)))
+    // every printed row is sorted, not just the photo rows: a malformed instant compares as NaN,
+    // and only the same input keeps the same order. The untimed row's label is its «HH:MM»,
+    // exactly what `journalRows` sorts it by.
+    .map((e) => ({ e, iso: eventIso(e), timeLabel: e.t }))
+    .sort(byPrintTime)
+    .flatMap(({ e, iso }) => {
+      const urls = rowPhotos(e)
+      if (!urls.length) return []
+      const text = withFileNames(withoutAreaPrefix(rowText(e)), e.files)
+      return urls.map((url, i) => ({ key: `${e.id}:${i}`, rowId: e.id, url, text, iso }))
     })
+}
+
+/** Keeps a row's `device` only where it differs from the last device printed above it
+ *  (JournalPrintRow · device) – a row without one changes nothing. Stateful: one per pass. */
+function deviceWhereItChanges(): (r: JournalPrintRow) => JournalPrintRow {
+  let last: string | undefined
+  return (r) => {
+    if (!r.device || r.device === last) return r.device ? { ...r, device: undefined } : r
+    last = r.device
+    return r
+  }
 }
 
 /** One row of the Rapport's «Aufträge / Pendenzen» section — the BGV form's columns. */
@@ -490,11 +583,12 @@ export interface PendenzPrintRow {
   text: string
   assignee?: string
   urgent: boolean
+  /** every clock of the row follows the sheet's midnight rule (`spanAwareClock`) */
   erteilt: string
   /** absent ⇒ still open when the Rapport was written; the cell prints «offen» */
   erledigt?: string
-  /** HH:MM of the Erinnerung, when the item carried one — the LATEST Wiedervorlage (a Meldung
-   *  can move it), the same rule the pinned block runs on (lib/reminders). */
+  /** the Erinnerung, when the item carried one — the LATEST Wiedervorlage (a Meldung can move
+   *  it), the same rule the pinned block runs on (lib/reminders). */
   faellig?: string
   notes: { timeLabel: string; text: string }[]
 }
@@ -511,12 +605,14 @@ export interface PendenzPrintRow {
  * the timestamp of the row that closed it. Nobody fills a form in for this.
  * ⚠️ The same states as the Tafel's ledger (lib/reminders · pendenzLedger, ENT.4): no closure
  * expiry – an item open at the Einsatzende prints «offen» – and a withdrawn re-raise not at all.
+ *
+ * `bounds` are the incident's, so the clocks carry their day exactly when the rest of the sheet's
+ * do. A row with only its «HH:MM» (`t`, no `at`) prints that and keeps its place: its day is not
+ * known, and guessing one is how 00:10 landed above 23:50.
  */
-export function pendenzRows(events: TimelineEvent[], fallbackDate?: string): PendenzPrintRow[] {
-  const clock = (e: TimelineEvent) => {
-    const iso = eventIso(e, fallbackDate)
-    return iso ? hhmm(new Date(iso)) : e.t
-  }
+export function pendenzRows(events: TimelineEvent[], bounds?: IncidentBounds): PendenzPrintRow[] {
+  const span = spanAwareClock(bounds)
+  const clock = (e: TimelineEvent) => span(e.at) ?? e.t
   const created = new Map<string, TimelineEvent>()
   const doneAt = new Map<string, string>()
   const urgency = new Map<string, boolean>()
@@ -550,22 +646,25 @@ export function pendenzRows(events: TimelineEvent[], fallbackDate?: string): Pen
       })
     } else if (r.op === 'note') notes.set(r.id, [...(notes.get(r.id) ?? []), { timeLabel: clock(e), text: e.text }])
   }
-  return [...created.entries()]
-    .filter(([id]) => !withdrawn.has(id))
-    .map(([id, e]) => ({
-      // the BARE text — the row's own text carries the «Auftrag · » tag or the «Erinnerung gesetzt
-      // für …» lead-in, and the section's own heading already says what these are
-      text: edits.get(id)?.text || e.reminder?.text?.trim() || e.text,
-      assignee: (edits.get(id)?.assignee ?? e.reminder?.assignee) || undefined,
-      urgent: !!urgency.get(id),
-      erteilt: clock(e),
-      erledigt: doneAt.get(id),
-      faellig: due.has(id) ? hhmm(new Date(due.get(id)!)) : undefined,
-      notes: notes.get(id) ?? [],
-    }))
-    // chronological by Erteilt, like the paper form it replaces — NOT the screen's
-    // dringend-first order, which is a working order for a list you act on
-    .sort((a, b) => a.erteilt.localeCompare(b.erteilt))
+  const items = [...created.entries()].filter(([id]) => !withdrawn.has(id))
+  // chronological by Erteilt, like the paper form it replaces — NOT the screen's dringend-first
+  // order, which is a working order for a list you act on. By the instant, never the printed
+  // text; the undated rows stay in the slots they hold in the record.
+  const instant = (e: TimelineEvent) => Date.parse(e.at ?? '')
+  const isDated = (e: TimelineEvent) => Number.isFinite(instant(e))
+  const dated = items.filter(([, e]) => isDated(e)).sort(([, a], [, b]) => instant(a) - instant(b))
+  let next = 0
+  return items.map((item) => (isDated(item[1]) ? dated[next++] : item)).map(([id, e]) => ({
+    // the BARE text — the row's own text carries the «Auftrag · » tag or the «Erinnerung gesetzt
+    // für …» lead-in, and the section's own heading already says what these are
+    text: edits.get(id)?.text || e.reminder?.text?.trim() || e.text,
+    assignee: (edits.get(id)?.assignee ?? e.reminder?.assignee) || undefined,
+    urgent: !!urgency.get(id),
+    erteilt: clock(e),
+    erledigt: doneAt.get(id),
+    faellig: span(due.get(id)),
+    notes: notes.get(id) ?? [],
+  }))
 }
 
 export function missingTranscriptCount(events: TimelineEvent[]): number {
@@ -584,6 +683,8 @@ export function krokiStandLabel(ms: number | null): string {
     : new Date(ms).toLocaleString(formatLocale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
+const DMY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digit', year: 'numeric' }
+
 /**
  * «16.08.2026 15:35» — date and time, one space between them.
  *
@@ -595,9 +696,7 @@ export function krokiStandLabel(ms: number | null): string {
 export function formatDateTime(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  const date = d.toLocaleDateString(formatLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' })
-  const time = d.toLocaleTimeString(formatLocale(), { hour: '2-digit', minute: '2-digit' })
-  return `${date} ${time}`
+  return `${formatDate(d, DMY)} ${formatTime(d)}`
 }
 
 export function proofLabel(proof: AuditProof): string {
@@ -618,7 +717,7 @@ export function truppStatusLabel(t: Trupp | Trupp['status']): string {
   // ever brought back out.
   if (typeof t !== 'string' && t.removedAt) return az.statusRemoved
   if (typeof t !== 'string' && truppNeverDeployed(t)) return az.statusNotDeployed
-  const status = typeof t === 'string' ? t : t.status
+  const status = typeof t === 'string' ? t : truppPhase(t)
   return az.status[status] ?? status
 }
 
@@ -710,6 +809,10 @@ export function readingBarShown(r: Pick<TruppReading, 'kind' | 'bar' | 'measured
  * The scalars stay as the per-side FALLBACK, for a Trupp whose log predates the row that would
  * carry it: `exit` rows only exist since 19.08., and a Trupp registered before 09.08. may carry no
  * log at all.
+ *
+ * Once the Trupp went in, the Austritte are those of its deployments (`truppRuns`): a stand-down
+ * before a later Eintritt is not one. A Trupp that never went in keeps its stand-down as its one
+ * Austritt – the sheet's «Nicht eingesetzt» line reads it.
  */
 export function truppRunTimes(
   readings: readonly Pick<TruppReading, 't' | 'kind'>[] | undefined,
@@ -717,11 +820,11 @@ export function truppRunTimes(
 ): { entries: string[]; exits: string[]; registered: string[] } {
   const of = (kind: TruppReading['kind']) =>
     (readings ?? []).filter((r) => r.kind === kind).map((r) => r.t).filter(Boolean)
-  const entries = of('entry')
+  const runs = truppRuns(readings, fallback)
   const exits = of('exit')
   return {
-    entries: entries.length ? entries : ([fallback.entryTime].filter(Boolean) as string[]),
-    exits: exits.length ? exits : ([fallback.exitTime].filter(Boolean) as string[]),
+    entries: runs.map((r) => r.entry),
+    exits: runs.length ? runs.flatMap((r) => (r.exit ? [r.exit] : [])) : exits.length ? exits : ([fallback.exitTime].filter(Boolean) as string[]),
     // ⚠️ The ANMELDUNG travels too (04.09.). A Trupp that never went in prints one line —
     // «Nicht eingesetzt: …» — and that line carried the Draussen stamp alone, so the sheet said
     // 06:50 about a crew that had stood ready since 06:32 and the reader had no way to see the
@@ -732,11 +835,57 @@ export function truppRunTimes(
   }
 }
 
+/**
+ * The Trupp's deployments, Eintritt → Austritt, read off its log in TIME order.
+ *
+ * ⚠️ Paired by time, never zipped by position (hunt 24.11.2026, records-rapport F3): a
+ * Sicherungstrupp that stood down at 09:20 and later went in 09:40–09:49 has two `exit` rows, and
+ * zipping the lists printed «09:40 – 09:20». An Austritt closes the running Eintritt; one with no
+ * Eintritt running is a stand-down (atemschutz · isStandDownExit) and opens nothing. An Eintritt
+ * or a new Anmeldung while one runs leaves that one without an Austritt. A log with no `entry` row falls back to the scalars; one
+ * with no `exit` row at all (before 19.08.) closes its last run with the scalar Austritt.
+ */
+export function truppRuns(
+  readings: readonly Pick<TruppReading, 't' | 'kind'>[] | undefined,
+  fallback: { entryTime?: string; exitTime?: string },
+): { entry: string; exit?: string; cut?: true; cutAt?: string }[] {
+  const rows = (readings ?? [])
+    .map((r, i) => ({ r, i }))
+    .filter(({ r }) => !!r.t && (r.kind === 'entry' || r.kind === 'exit' || r.kind === 'registered'))
+    .sort((a, b) => (Date.parse(a.r.t) || 0) - (Date.parse(b.r.t) || 0) || a.i - b.i)
+  if (!rows.some(({ r }) => r.kind === 'entry')) {
+    return fallback.entryTime ? [{ entry: fallback.entryTime, ...(fallback.exitTime ? { exit: fallback.exitTime } : {}) }] : []
+  }
+  const runs: { entry: string; exit?: string; cut?: true; cutAt?: string }[] = []
+  let open: { entry: string; exit?: string } | null = null
+  for (const { r } of rows) {
+    if (r.kind === 'entry') {
+      if (open) runs.push({ ...open, cut: true, cutAt: r.t })
+      open = { entry: r.t }
+    } else if (r.kind === 'registered') {
+      // a fresh Anmeldung ends a run whose Austritt was never written: its exit stays unknown
+      // (`cut`), and the stand-down that may follow is not dated onto it
+      if (open) runs.push({ ...open, cut: true, cutAt: r.t })
+      open = null
+    } else if (open) {
+      runs.push({ ...open, exit: r.t })
+      open = null
+    }
+  }
+  if (open) {
+    const late = !rows.some(({ r }) => r.kind === 'exit') && fallback.exitTime && Date.parse(fallback.exitTime) >= Date.parse(open.entry)
+    runs.push(late ? { ...open, exit: fallback.exitTime } : open)
+  }
+  return runs
+}
+
 /** One crew change on the Atemschutz page — dated, in the words of copy · atemschutz.crewChange. */
 export interface TruppCrewChange { t: string; text: string }
 /** One deployment cycle of a Trupp: its Eintritt/Austritt, the crew that went in, and what
  *  changed about that crew while it ran. */
-export interface TruppCycle { entry: string; exit?: string; crew: string[]; changes: TruppCrewChange[] }
+export interface TruppCycle { entry: string; exit?: string; crew: string[]; changes: TruppCrewChange[]
+  /** ended by a later Anmeldung or Eintritt with no Austritt written (truppRuns) – not still inside */
+  cut?: true }
 
 /** everybody a `crew` row names, leader first, blanks dropped */
 const crewNames = (c: { name: string; members: string[] }): string[] =>
@@ -775,13 +924,13 @@ export function truppCrewHistory(t: Trupp, all: readonly Trupp[] = []): { leader
   const ms = (s: string) => Date.parse(s) || 0
   const rows = crewRowsOf(t)
   const leader = rows[0]?.crew.name.trim() || t.name.trim()
-  const { entries, exits } = truppRunTimes(t.readings, { entryTime: t.entryTime, exitTime: t.exitTime })
+  const runs = truppRuns(t.readings, { entryTime: t.entryTime, exitTime: t.exitTime })
   const crewAt = (at: string): string[] => {
     let best: (typeof rows)[number] | undefined
     for (const r of rows) if (ms(r.t) <= ms(at)) best = r
     return best ? crewNames(best.crew) : crewNames({ name: t.name, members: t.members ?? [] })
   }
-  const cycles: TruppCycle[] = entries.map((entry, i) => ({ entry, exit: exits[i], crew: crewAt(entry), changes: [] }))
+  const cycles: TruppCycle[] = runs.map(({ entry, exit, cut }) => ({ entry, exit, crew: crewAt(entry), changes: [], ...(cut ? { cut } : {}) }))
   if (!cycles.length) return { leader, cycles }
 
   const C = appConfig.copy.atemschutz.crewChange
@@ -814,7 +963,9 @@ export function truppCrewHistory(t: Trupp, all: readonly Trupp[] = []): { leader
     for (let k = 0; k < cycles.length; k++) if (ms(cycles[k].entry) <= ms(at)) i = k
     // after that cycle's Austritt and before the next Eintritt → the next cycle, if there is one
     const c = cycles[i]
-    if (c.exit && ms(c.exit) <= ms(at) && i + 1 < cycles.length) return cycles[i + 1]
+    // …and after the Anmeldung / Eintritt that cut it short, the same (CodeRabbit on #734)
+    const ended = c.exit ?? runs[i]?.cutAt
+    if (ended && ms(ended) <= ms(at) && i + 1 < cycles.length) return cycles[i + 1]
     return c
   }
   for (let i = 0; i < rows.length; i++) {
@@ -907,20 +1058,10 @@ export function krokiFitMaxZoom(points: LngLat[]): number {
   const lngs = points.map((p) => p[0]), lats = points.map((p) => p[1])
   const lat = (Math.min(...lats) + Math.max(...lats)) / 2
   const spanM = Math.max(
-    (Math.max(...lngs) - Math.min(...lngs)) * 111320 * Math.cos((lat * Math.PI) / 180),
-    (Math.max(...lats) - Math.min(...lats)) * 110540,
+    (Math.max(...lngs) - Math.min(...lngs)) * M_PER_DEG_EQUATOR * Math.cos((lat * Math.PI) / 180),
+    (Math.max(...lats) - Math.min(...lats)) * M_PER_DEG_LAT,
   )
   return spanM < KROKI_COMPACT_SPAN_M ? 21 : 20
-}
-
-export function describeDrawing(d: Drawing): string {
-  const r = appConfig.copy.report
-  if (d.kind === 'circle') return `${r.drawCircle}${d.radiusM ? ` ${fmtDistance(d.radiusM)}` : ''}`
-  if (d.kind === 'area') return d.label ? fillTemplate(r.drawAreaLabeled, { label: d.label }) : r.drawArea
-  if (d.label) return d.label
-  if (d.marker === 'R') return r.drawRescueAxis
-  if (d.showDistance) return r.drawMeasureArrow
-  return r.drawLine
 }
 
 /** The Einsatzleiter as drawn on the Lage, for pre-filling the Rapport field that would
@@ -1079,7 +1220,7 @@ const META_QUIET = new Set(['erfasser', 'krokiPrint', 'linksDone', 'printJob'])
  *  Bemerkung is a paragraph — quoting it would turn the log into a second copy of the rapport,
  *  so those report only THAT they were written (see `_prose`). */
 const META_SHORT = new Set([
-  'einsatzleiter', 'kontaktperson', 'kontaktpersonTelefon', 'kommandant', 'endedAt',
+  'einsatzleiter', 'kontaktperson', 'kontaktpersonTelefon', 'verursacher', 'verursacherTelefon', 'kommandant', 'endedAt',
   'ausgeruecktAt', 'alarmiertAt',
 ])
 
@@ -1178,12 +1319,13 @@ export function normalizeReportMeta(
   const next = { ...prev, ...patch }
   const out = { ...patch }
   let changed = false
-  const clear = (flag: 'kontaktpersonNone' | 'rueckmeldungNone' | 'mittelConfirmedNone' | 'geretteteNone') => {
+  const clear = (flag: 'kontaktpersonNone' | 'verursacherNone' | 'rueckmeldungNone' | 'mittelConfirmedNone' | 'geretteteNone') => {
     if (!next[flag]) return
     if (prev[flag]) { out[flag] = false; changed = true }
     else if (flag in out) { delete out[flag]; changed = true }
   }
   if (_hasText(next.kontaktperson) || _hasText(next.kontaktpersonTelefon)) clear('kontaktpersonNone')
+  if (_hasText(next.verursacher) || _hasText(next.verursacherTelefon)) clear('verursacherNone')
   // a counted rescue and «keine» are the same contradiction the two above resolve
   const g = next.gerettete
   if ((g?.personen ?? 0) > 0 || (g?.tiere ?? 0) > 0) clear('geretteteNone')
@@ -1200,14 +1342,17 @@ export interface EinsatzleiterSpan {
   fromTs: string | null
 }
 
-/** Matches the «Einsatzleiter «Name»» fragment a Rapportangaben row carries (the META_SHORT
- *  quoting above) — built from the LIVE metaValue template, so it reads rows in whatever locale
- *  wrote them, the same reasoning as startsWithTemplate. */
-function _einsatzleiterPattern(): RegExp {
-  const marker = '\u0000'
-  const filled = fillTemplate(appConfig.copy.preflight.metaValue, { label: metaFieldLabels().einsatzleiter, value: marker })
-  const escaped = filled.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(escaped.replace(marker, '(.+?)'), 'g')
+/** «Einsatzleiter» as each language of the app writes it into a Rapportangaben row (copy ·
+ *  report.metaFieldLabels), held against the catalogues by report.test.ts. For the public demo,
+ *  whose one record is written in two languages: the succession is part of what a signature covers,
+ *  so there it depends neither on the device's language nor on what it has loaded. */
+export const EINSATZLEITER_WORDS = ['Einsatzleiter', 'Incident commander', 'Chef d’intervention', 'Capo intervento']
+
+/** Matches the «Einsatzleiter «Name»» fragment a Rapportangaben row carries (copy ·
+ *  preflight.metaValue). A station's rows are in its own language. */
+function einsatzleiterRow(): RegExp {
+  const words = getDeploymentConfig().identity?.demoMode === true ? EINSATZLEITER_WORDS : [metaFieldLabels().einsatzleiter]
+  return new RegExp(`(?:${words.join('|')}) «(.+?)»`, 'g')
 }
 
 /**
@@ -1220,13 +1365,12 @@ function _einsatzleiterPattern(): RegExp {
  * «Einsatzleitung: A (bis 14:20), B (ab 14:20)».
  */
 export function einsatzleiterSuccession(events: TimelineEvent[], fallbackDate?: string): EinsatzleiterSpan[] {
-  const pattern = _einsatzleiterPattern()
+  const pattern = einsatzleiterRow()
   const out: EinsatzleiterSpan[] = []
   // oldest → newest, same iteration as pendenzRows — the Verlauf array is newest-first
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]
     let name: string | undefined
-    pattern.lastIndex = 0
     // the LAST mention in a row wins — one debounced row can carry several joined fields
     for (const m of e.text.matchAll(pattern)) name = m[1]?.trim() || name
     if (!name) continue
@@ -1267,9 +1411,9 @@ function _structuredMetaLines(k: string, a: unknown, b: unknown): string[] | und
   if (k === 'geretteteNone') return [b ? P.metaGeretteteNone : P.metaGeretteteNoneOff]
   if (k === 'mittelConfirmedNone') return [b ? P.metaMittelNoneOn : P.metaMittelNoneOff]
   // «Entfällt» is a deliberate ANSWER, so it is recorded as one — a blank line in the record
-  // looks like something forgotten, which is the whole reason these two fields exist.
-  if (k === 'kontaktpersonNone') {
-    return [fillTemplate(b ? P.metaNoneOn : P.metaNoneOff, { label: metaFieldLabels().kontaktpersonNone })]
+  // looks like something forgotten, which is the whole reason these fields exist.
+  if (k === 'kontaktpersonNone' || k === 'verursacherNone') {
+    return [fillTemplate(b ? P.metaNoneOn : P.metaNoneOff, { label: metaFieldLabels()[k] })]
   }
   if (k === 'rueckmeldungNone') {
     return [fillTemplate(b ? P.metaNoneOn : P.metaNoneOff, { label: metaFieldLabels().rueckmeldungNone })]
@@ -1342,13 +1486,19 @@ function _partnerLines(before: PartnerContact[], after: PartnerContact[]): strin
   return [...adds, ...changes, ...removals]
 }
 
+/** The rows `before` had and `after` dropped, as empty rows. Clearing a row's last time drops the
+ *  row (lib/alarmzeiten), and that clear is a change the Verlauf has to name. */
+const _droppedRows = (before: { id: string }[], after: { id: string }[]): { id: string }[] =>
+  before.filter((x) => !after.some((y) => y.id === x.id)).map((x) => ({ id: x.id }))
+
 /** Alarmzeit per Gruppe, named by its configured label — «g2» means nothing on paper. */
 function _gruppenLines(before: GruppeZeit[], after: GruppeZeit[]): string[] {
   const P = appConfig.copy.preflight
   const labels = new Map((getDeploymentConfig().alarms?.groups ?? []).map((g) => [g.id, g.label || g.id]))
   const A = new Map(before.map((g) => [g.id, g]))
   const out: string[] = []
-  for (const g of after) {
+  const rows: GruppeZeit[] = [...after, ..._droppedRows(before, after)]
+  for (const g of rows) {
     if (A.get(g.id)?.alarmedAt === g.alarmedAt) continue
     const gruppe = labels.get(g.id) ?? g.id
     out.push(g.alarmedAt
@@ -1368,7 +1518,8 @@ function _fahrzeugLines(before: FahrzeugZeit[], after: FahrzeugZeit[]): string[]
   const slots: [keyof FahrzeugZeit, string][] = [
     ['ausgerueckt', P.metaFahrzeugAus], ['vorOrt', P.metaFahrzeugVorOrt], ['zurueck', P.metaFahrzeugZurueck],
   ]
-  for (const v of after) {
+  const rows: FahrzeugZeit[] = [...after, ..._droppedRows(before, after)]
+  for (const v of rows) {
     const fahrzeug = labels.get(v.id) ?? v.id
     const prev = A.get(v.id)
     for (const [slot, tpl] of slots) {
@@ -1443,7 +1594,7 @@ export function personalForPdf(
  *  labels / sourced positions) appended so nothing recorded is ever hidden. */
 export function mittelFormForPdf(
   mittel: MittelEntry[],
-  catalogue: { id: string; label: string; unit?: string }[],
+  catalogue: { id: string; label: string; unit?: string | null }[],
 ): { mittelForm: { label: string; menge?: string; unit: string; note?: string }[] } {
   const noSource = appConfig.copy.mittel.noSource
   const recorded = mittelReportRows(mittel, noSource)

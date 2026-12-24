@@ -33,12 +33,14 @@
 
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { apiDelete, apiGet, apiPut } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { useFirstRead } from '../lib/firstReads'
+import { appConfig } from './adminAppConfig'
 import {
-  Card, ConfirmButton, CopyChip, EmptyState, ResultChip, SettingRow, SettingsGroup, SettingsNote,
+  Card, ConfirmButton, CopyChip, EmptyState, NotLoaded, ReadTogether, ResultChip, SettingRow, SettingsGroup, SettingsNote,
   SettingsSheet, StatusBadge, fmtDateTime, useSecret,
 } from './ui'
 import './credentials.css'
+import { apiErrorText } from './apiErrors'
 
 type Source = 'env' | 'stored' | 'unset' | 'unreadable'
 
@@ -110,7 +112,8 @@ function CredentialRow({ cred, onChanged }: { cred: CredentialState; onChanged: 
     } catch (e) {
       // The server's German refusal is the useful message («… muss mit https:// beginnen»),
       // so it is shown verbatim rather than replaced by a generic failure.
-      setResult({ tone: 'err', text: e instanceof Error && e.message ? e.message : C.failed })
+      // a 422 names the body's one field, `value` – which is this row's own label
+      setResult({ tone: 'err', text: apiErrorText(e, C.failed, { value: cred.label }) })
     } finally {
       setBusy(false)
     }
@@ -123,7 +126,7 @@ function CredentialRow({ cred, onChanged }: { cred: CredentialState; onChanged: 
       setResult({ tone: 'ok', text: C.removed })
       onChanged()
     } catch (e) {
-      setResult({ tone: 'err', text: e instanceof Error && e.message ? e.message : C.failed })
+      setResult({ tone: 'err', text: apiErrorText(e, C.failed) })
     } finally {
       setBusy(false)
     }
@@ -235,9 +238,15 @@ function IncidentLinkKey() {
   const C = appConfig.copy.admin.zugaenge
   const I = appConfig.copy.admin.einsatzlink
   const D = appConfig.copy.admin.docs
-  const { state, busy, result, clearResult, rotate, disable } = useSecret(
+  const { state, failed, reload, busy, result, clearResult, rotate, disable } = useSecret(
     '/api/incident-link/secret', { rotated: I.rotated, disabled: I.disabled, failed: I.failed })
-  if (state === null) return null
+  if (state === null) {
+    return (
+      <Card title={C.minted.title} caption={C.minted.caption} tip={I.body}>
+        <NotLoaded failed={failed} onRetry={reload} />
+      </Card>
+    )
+  }
   const token = state.configured ? state.token ?? null : null
 
   return (
@@ -286,31 +295,32 @@ function IncidentLinkKey() {
 }
 
 export function CredentialsView() {
+  return <ReadTogether><CredentialCards /></ReadTogether>
+}
+
+function CredentialCards() {
   const C = appConfig.copy.admin.zugaenge
-  const [creds, setCreds] = useState<CredentialState[] | null>(null)
-  const [audit, setAudit] = useState<AuditEntry[]>([])
-  const [failed, setFailed] = useState(false)
+  // null = not read, 'failed' = asked and not answered – each card says so for itself, the rest
+  // of the page stays (22.12.2026: one failed read used to take all four cards away)
+  const [creds, setCreds] = useState<CredentialState[] | 'failed' | null>(null)
+  const [audit, setAudit] = useState<AuditEntry[] | 'failed' | null>(null)
 
-  const reload = useCallback(async () => {
-    try {
-      setCreds(await apiGet<CredentialState[]>('/api/integrations/credentials'))
-      setAudit(await apiGet<AuditEntry[]>('/api/integrations/credentials-audit?limit=20'))
-      setFailed(false)
-    } catch {
-      setFailed(true)
-    }
-  }, [])
-  useEffect(() => { void reload() }, [reload])
-
-  if (failed) return <EmptyState message={C.loadFailed} tone="err" />
-  if (creds === null) return null
+  const loadCreds = useCallback(() => apiGet<CredentialState[]>('/api/integrations/credentials')
+    .then(setCreds, () => setCreds('failed')), [])
+  const loadAudit = useCallback(() => apiGet<AuditEntry[]>('/api/integrations/credentials-audit?limit=20')
+    .then(setAudit, () => setAudit('failed')), [])
+  const reload = () => { void loadCreds(); void loadAudit() }
+  const firstRead = useFirstRead()
+  useEffect(() => { firstRead(loadCreds()); firstRead(loadAudit()) }, [firstRead, loadCreds, loadAudit])
 
   return (
     <>
       {/* One sheet for every integration, not a card each: what an operator comes here to read
           is a COLUMN of states, and eight cards put a heading and a paragraph between every two
           of them. The integration is a group divider now, and its explanation its ⓘ. */}
-      <SettingsSheet>
+      {!Array.isArray(creds) ? (
+        <Card><NotLoaded failed={creds === 'failed'} message={C.loadFailed} onRetry={loadCreds} /></Card>
+      ) : <SettingsSheet>
         {GROUPS.map((g) => {
           const rows = creds.filter((c) => c.group === g)
           if (rows.length === 0) return null
@@ -319,12 +329,12 @@ export function CredentialsView() {
             <Fragment key={g}>
               <SettingsGroup title={group.title} tip={group.caption} />
               {rows.map((c) => (
-                <CredentialRow key={c.name} cred={c} onChanged={() => void reload()} />
+                <CredentialRow key={c.name} cred={c} onChanged={reload} />
               ))}
             </Fragment>
           )
         })}
-      </SettingsSheet>
+      </SettingsSheet>}
 
       {/* The one key this page hands OUT instead of taking in — its own sheet, because it is
           the one that can be read back and the sheet above must keep meaning «never again». */}
@@ -345,7 +355,7 @@ export function CredentialsView() {
       </Card>
 
       <Card title={C.audit.title} tip={C.audit.caption}>
-        {audit.length === 0 ? (
+        {!Array.isArray(audit) ? <NotLoaded failed={audit === 'failed'} onRetry={loadAudit} /> : audit.length === 0 ? (
           <EmptyState message={C.audit.empty} />
         ) : (
           <ul className="adm-cred-notes">

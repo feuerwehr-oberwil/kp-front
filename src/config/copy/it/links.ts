@@ -11,6 +11,10 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     opening: 'Apertura dell\'intervento …',
     pendingTitle: 'Intervento non ancora disponibile',
     pendingHint: 'L\'allarme è appena arrivato. Nuovo tentativo automatico …',
+    awaitingTitle: 'In attesa dell\'assegnazione',
+    awaitingHint: 'Appena la direzione d\'intervento assegna questo allarme a un intervento, si apre qui da solo.',
+    awaitingChoose: 'Interventi in corso – tocca per vederne uno subito:',
+    awaitingOriginal: 'Primo intervento',
     notReadyTitle: 'Questo intervento non è disponibile.',
     notReadyHint: 'Il link vale solo finché l\'intervento è in corso. Se l\'allarme è appena arrivato, l\'intervento forse non è ancora pronto – altrimenti avvisare il comando d\'intervento.',
     invalidTitle: 'Questo link non è più valido.',
@@ -26,6 +30,7 @@ export const linksCopy: Localizable<Pick<Copy, Keys>> = {
     closedAt: 'Chiuso alle {time}.',
     closedHint: 'Se l’intervento viene riaperto, ricompare qui da solo.',
     unavailable: 'Questo intervento non è raggiungibile al momento. Ricarica la pagina appena hai di nuovo rete.',
+    invalidHintShared: 'Chiedere un nuovo link al PC.',
   },
   standingLink: {
     idleTitle: 'Nessun intervento in corso',

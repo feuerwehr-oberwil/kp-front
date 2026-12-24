@@ -1746,6 +1746,7 @@
           "incidents"
         ],
         "summary": "Get Incident",
+        "description": "The Einsatz. `?workspace=false` leaves the blob out (hunt 24.11.2026, performance F4): the\nlink boot only needs the metadata – WorkspaceSync reads the workspace itself right after, and\na responder's phone downloaded it twice before the Einsatz opened.",
         "operationId": "get_incident_api_incidents__incident_id__get",
         "parameters": [
           {
@@ -1757,6 +1758,18 @@
               "format": "uuid",
               "title": "Incident Id"
             }
+          },
+          {
+            "name": "workspace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "false: without the workspace blob",
+              "default": true,
+              "title": "Workspace"
+            },
+            "description": "false: without the workspace blob"
           },
           {
             "name": "access_token",
@@ -2808,7 +2821,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ViewLinkOut"
+                  "$ref": "#/components/schemas/AtemschutzLinkOut"
                 }
               }
             }
@@ -2925,6 +2938,148 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ViewLinkOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents/{incident_id}/atemschutz-link/confirmation": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Atemschutz Handover",
+        "description": "A QR can read or confirm its own handover. A retry returns the original server time.",
+        "operationId": "atemschutz_handover_api_incidents__incident_id__atemschutz_link_confirmation_post",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "title": "Response Atemschutz Handover Api Incidents  Incident Id  Atemschutz Link Confirmation Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Atemschutz Handover",
+        "description": "A QR can read or confirm its own handover. A retry returns the original server time.",
+        "operationId": "atemschutz_handover_api_incidents__incident_id__atemschutz_link_confirmation_get",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "title": "Response Atemschutz Handover Api Incidents  Incident Id  Atemschutz Link Confirmation Get"
                 }
               }
             }
@@ -3641,8 +3796,66 @@
           "media"
         ],
         "summary": "Get Media Thumb",
-        "description": "A small JPEG for list chips and map markers. Photos only — everything else is a 404, so a\ncaller can never make this route decode an arbitrary stored blob.",
+        "description": "A small JPEG for list chips and map markers. Photos only — everything else is a 404, so a\ncaller can never make this route decode an arbitrary stored blob. A photo that cannot be\nthumbnailed is a 404 too («Kein Vorschaubild»), never the original; a render that takes too\nlong is a 503 (`ensure_thumbnail`).",
         "operationId": "get_media_thumb_api_media__media_id__thumb_get",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Media Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/media/{media_id}/page": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Get Media Page",
+        "description": "The picture of a Tafel photo page: an upright JPEG at most `PAGE_EDGE` px on its long side.\nPhotos only, like the thumbnail; a photo that cannot be rendered is a 404 («Kein\nVorschaubild»), never the original; a render that takes too long is a 503.",
+        "operationId": "get_media_page_api_media__media_id__page_get",
         "parameters": [
           {
             "name": "media_id",
@@ -3872,6 +4085,7 @@
           "media"
         ],
         "summary": "Get Transcription",
+        "description": "The transcription job and its UNREVIEWED segments – editor-only like starting and deciding\nthem (hunt 24.11.2026, access-control F8): an el or viewer read the drafts nobody had checked,\nand a status read could mark an orphaned job failed.",
         "operationId": "get_transcription_api_media__media_id__transcription_get",
         "parameters": [
           {
@@ -4393,7 +4607,7 @@
           "divera"
         ],
         "summary": "Attach",
-        "description": "Attach a pool alarm to an EXISTING incident instead of opening a new one.\n\nThe dispatch center may split one physical Einsatz into several Divera alarms\n(re-worded group dispatches, Nachalarm); taking each would create duplicate\nincidents (2026-07-15: PIO's GPS milestones landed in a duplicate nobody had\nopen). Attach marks the alarm taken against the existing incident, so milestone\nrouting (`/api/alarms/milestones`) follows it there via `taken_incident_id`.\nThe incident's own title/address/coords are deliberately NOT touched — the\nalarm's Meldung lands as a Verlauf row instead.",
+        "description": "Attach a pool alarm to an EXISTING incident instead of opening a new one.\n\nThe dispatch center may split one physical Einsatz into several Divera alarms\n(re-worded group dispatches, Nachalarm); taking each would create duplicate\nincidents (2026-07-15: PIO's GPS milestones landed in a duplicate nobody had\nopen). Attach marks the alarm taken against the existing incident, so milestone\nrouting (`/api/alarms/milestones`) follows it there via `taken_incident_id`.\nThe incident's own title/address/coords are deliberately NOT touched — the\nalarm's Meldung lands as a Verlauf row instead.\n\n⚠️ Onto an Übung only with `?exercise=true` (Astra hunt kp-front-3, 12.12.2026): the client\nasked «zur Übung hinzufügen?» and the operator said yes. A real alarm attached to a drill\nwent where the drill went, and an editor may delete a drill (api/incidents · delete_incident,\nwhich now hands its attached alarms back to the pool).",
         "operationId": "attach_api_divera_pool__divera_id__attach__incident_id__post",
         "parameters": [
           {
@@ -4413,6 +4627,16 @@
               "type": "string",
               "format": "uuid",
               "title": "Incident Id"
+            }
+          },
+          {
+            "name": "exercise",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Exercise"
             }
           },
           {
@@ -5092,6 +5316,23 @@
             }
           },
           {
+            "name": "X-Capture-Op",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^qr[0-9]{13}-[a-z0-9]{2,5}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Capture-Op"
+            }
+          },
+          {
             "name": "x-capture-token",
             "in": "header",
             "required": false,
@@ -5114,7 +5355,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkspaceOut"
+                  "$ref": "#/components/schemas/CaptureWorkspaceOut"
                 }
               }
             }
@@ -5147,6 +5388,23 @@
               "type": "string",
               "format": "uuid",
               "title": "Incident Id"
+            }
+          },
+          {
+            "name": "X-Capture-Op",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^qr[0-9]{13}-[a-z0-9]{2,5}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Capture-Op"
             }
           },
           {
@@ -5581,7 +5839,7 @@
           "capture"
         ],
         "summary": "Capture Upload Media",
-        "description": "Upload one Rapport-Beilage (photo) from the poster.\n\nPHOTOS ONLY, and only for an incident this token may reach — the poster records paperwork,\nand a Beilage is paperwork. Everything else about the upload is the editor route's rules\n(`api/media`): the same content-type allowlist, the same size cap, the same storage. No\n`kind` parameter, because there is exactly one kind the poster may add: audio would be a\nrecording of people, which is not what the clipboard by the door is for.\n\nThe returned URL is what the caller writes into `attachments` on the workspace.",
+        "description": "Upload one Rapport-Beilage (photo) from the poster.\n\nPHOTOS ONLY, and only for an incident this token may reach — the poster records paperwork,\nand a Beilage is paperwork. Everything else about the upload is the editor route's rules\n(`api/media`): the same content-type allowlist, the same size and pixel caps, the same storage. No\n`kind` parameter, because there is exactly one kind the poster may add: audio would be a\nrecording of people, which is not what the clipboard by the door is for.\n\nThe returned URL is what the caller writes into `attachments` on the workspace.",
         "operationId": "capture_upload_media_api_capture_incidents__incident_id__media_post",
         "parameters": [
           {
@@ -7109,6 +7367,70 @@
         }
       }
     },
+    "/api/station-workbook/inventory": {
+      "post": {
+        "tags": [
+          "station-workbook"
+        ],
+        "summary": "Read Inventory",
+        "description": "Read the station's inventory Excel (one sheet per vehicle) for /admin › Fahrzeugfotos.\n\nWrites nothing. It is the station's own file, not this module's workbook: the page compares it\nwith the stored tool lists, shows what would change, and saves each list on its own\n(``PUT /reference/inventory:<vehicle>``, app/services/vehicle_inventory).",
+        "operationId": "read_inventory_api_station_workbook_inventory_post",
+        "parameters": [
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_read_inventory_api_station_workbook_inventory_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ParsedVehicle"
+                  },
+                  "title": "Response Read Inventory Api Station Workbook Inventory Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/station-workbook/import": {
       "post": {
         "tags": [
@@ -8421,6 +8743,7 @@
           "reference"
         ],
         "summary": "Replace Reference",
+        "description": "Replace one reference dataset's file. An Objektplan (``plan:…``) waits for its object at most\n`plans.LOCK_WAIT_MS` – also on its first import, while a run's own insert of the row is not\nvisible yet and the generic path below would wait on its key.",
         "operationId": "replace_reference_api_reference__dataset_id__put",
         "parameters": [
           {
@@ -8910,6 +9233,58 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reference/inventory/{vehicle}": {
+      "delete": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "Delete Inventory",
+        "description": "Delete one vehicle's tool list with every photo of it (/admin › Fahrzeugfotos).",
+        "operationId": "delete_inventory_api_reference_inventory__vehicle__delete",
+        "parameters": [
+          {
+            "name": "vehicle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Vehicle"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -9437,6 +9812,7 @@
           "admin-plan-alignments"
         ],
         "summary": "Retry Alignment",
+        "description": "«Neu berechnen»: requeues the job – status, reason, lease and attempts reset; the stored\nfit stays until the worker writes a new one. A replaced revision, an approved fit and one\nthe worker already holds are refused, each saying which it is.",
         "operationId": "retry_alignment_api_admin_plan_alignments__item_id__retry_post",
         "parameters": [
           {
@@ -11265,7 +11641,7 @@
           "push"
         ],
         "summary": "Renew",
-        "description": "Renew a registration WITHOUT a session: the subscription's own endpoint + keys are the\ncredential (3am sweep §1.3, 23.10.2026).\n\nThe 180-day TTL (``SUBSCRIPTION_TTL_DAYS``) used to be renewable only with a live login,\nso a phone whose session had lapsed silently fell out of the alarm audience. The endpoint is\na capability URL only that browser holds, and ``p256dh``/``auth`` are its private\nregistration — a caller who presents all three IS that browser. Nothing is created and no\nowner changes: an unknown endpoint or a key mismatch answers the same 404, so this cannot be\nused to probe which endpoints exist. The row keeps its user (and so its alarm audience).",
+        "description": "Renew a registration WITHOUT a session: the subscription's own endpoint + keys are the\ncredential (3am sweep §1.3, 23.10.2026).\n\nThe 180-day TTL (``SUBSCRIPTION_TTL_DAYS``) used to be renewable only with a live login,\nso a phone whose session had lapsed silently fell out of the alarm audience. The endpoint is\na capability URL only that browser holds, and ``p256dh``/``auth`` are its private\nregistration — a caller who presents all three IS that browser. Nothing is created and no\nowner changes: an unknown endpoint or a key mismatch answers the same 404, so this cannot be\nused to probe which endpoints exist. The row keeps its user (and so its alarm audience).\n\nCallers: the readiness card's button, and the service worker on every delivered push\n(public/sw-notify.js · renewOnPush, hunt 11.12.2026) – a phone that still receives alarms\nstays in the audience without being opened.",
         "operationId": "renew_api_push_subscriptions_renew_post",
         "requestBody": {
           "content": {
@@ -12815,7 +13191,7 @@
           "sharepoint"
         ],
         "summary": "Run Sync",
-        "description": "Run the pull now. `full=true` forgets the delta tokens and the eTag memo first.\n\nThe same mechanism the scheduler runs, not a shortcut around it — an operator pressing the\nbutton gets the mechanism (app/plans · pull_one_plan takes the same line). A full run is the\nanswer to «the file is in SharePoint and the app still has the old one»: it re-imports\neverything rather than trusting what we recorded.",
+        "description": "Run the pull now. `full=true` forgets the delta tokens and the eTag memo first.\n\nThe same mechanism the scheduler runs, not a shortcut around it — an operator pressing the\nbutton gets the mechanism (app/plans · pull_one_plan takes the same line). A full run is the\nanswer to «the file is in SharePoint and the app still has the old one»: it re-imports\neverything rather than trusting what we recorded. While another run (or a merge) holds the\nplans, nothing starts: 409 with RUN_BUSY, which the System card shows as it is.",
         "operationId": "run_sync_api_sharepoint_sync_post",
         "parameters": [
           {
@@ -13157,9 +13533,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Catalogue Api Object Visits Catalogue Get"
+                  "$ref": "#/components/schemas/ObjectVisitCatalogueOut"
                 }
               }
             }
@@ -13296,8 +13670,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/ObjectVisitSummaryOut"
                   },
                   "title": "Response List Visits Api Object Visits Get"
                 }
@@ -13373,9 +13746,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Visit Api Object Visits  Visit Id  Get"
+                  "$ref": "#/components/schemas/ObjectVisitOut"
                 }
               }
             }
@@ -13460,9 +13831,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Put Visit Api Object Visits  Visit Id  Put"
+                  "$ref": "#/components/schemas/ObjectVisitPutOut"
                 }
               }
             }
@@ -13577,7 +13946,19 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectVisitAttachmentOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The same bytes were already stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectVisitAttachmentOut"
+                }
               }
             }
           },
@@ -13626,6 +14007,88 @@
               "type": "boolean",
               "default": false,
               "title": "Thumb"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/object-visits/{visit_id}/attachments/{att_id}/view": {
+      "get": {
+        "tags": [
+          "object-visits"
+        ],
+        "summary": "Get Attachment View",
+        "description": "The photo for the Foto sheet: an upright JPEG at most 2200 px on its long side (the Tafel\npage rendition, api/media · ensure_page_copy), stored once next to the original. A photo it\ncannot render is a 404 («Kein Vorschaubild»), never the original; a render that takes too long\nis a 503. Read like the original: the same readers, nobody else.",
+        "operationId": "get_attachment_view_api_object_visits__visit_id__attachments__att_id__view_get",
+        "parameters": [
+          {
+            "name": "visit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Visit Id"
+            }
+          },
+          {
+            "name": "att_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Att Id"
             }
           },
           {
@@ -13741,8 +14204,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/ObjectVisitRevisionOut"
                   },
                   "title": "Response List Revisions Api Object Visits  Visit Id  Revisions Get"
                 }
@@ -13827,9 +14289,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Revision Api Object Visits  Visit Id  Revisions  Revision  Get"
+                  "$ref": "#/components/schemas/ObjectVisitRevisionDocOut"
                 }
               }
             }
@@ -13976,9 +14436,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Programme Api Integrations Visit Programmes  Programme Ref  Get"
+                  "$ref": "#/components/schemas/VisitProgrammeOut"
                 }
               }
             }
@@ -14046,9 +14504,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Put Programme Routes Api Integrations Visit Programmes  Programme Ref  Routes Put"
+                  "$ref": "#/components/schemas/VisitProgrammeOut"
                 }
               }
             }
@@ -14125,9 +14581,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Publish Programme Api Integrations Visit Programmes  Programme Ref  Years  Year  Put"
+                  "$ref": "#/components/schemas/VisitProgrammeOut"
                 }
               }
             }
@@ -14176,9 +14630,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Organizer Catalogue Api Integrations Object Visits Catalogue Get"
+                  "$ref": "#/components/schemas/OrganizerCatalogueOut"
                 }
               }
             }
@@ -14251,9 +14703,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Organizer Changes Api Integrations Object Visits Changes Get"
+                  "$ref": "#/components/schemas/OrganizerFeedOut"
                 }
               }
             }
@@ -14311,9 +14761,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Organizer Visit Api Integrations Object Visits  Visit Id  Get"
+                  "$ref": "#/components/schemas/ObjectVisitOut"
                 }
               }
             }
@@ -14529,9 +14977,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Organizer Object By Ref Api Integrations Objects By Ref  Source   External Id  Get"
+                  "$ref": "#/components/schemas/OrganizerObjectOut"
                 }
               }
             }
@@ -14593,8 +15039,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/OrganizerPlanOut"
                   },
                   "title": "Response Organizer Object Plans Api Integrations Objects  Object Id  Plans Get"
                 }
@@ -14748,11 +15193,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Organizer Delete Object Api Integrations Objects  Source   External Id  Delete"
+                  "$ref": "#/components/schemas/OrganizerObjectDeleteOut"
                 }
               }
             }
@@ -14830,9 +15271,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Organizer Put Object Api Integrations Objects  Source   External Id  Put"
+                  "$ref": "#/components/schemas/OrganizerObjectPutOut"
                 }
               }
             }
@@ -14902,9 +15341,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Organizer Put List Api Integrations Visit Lists  Ref  Put"
+                  "$ref": "#/components/schemas/OrganizerVisitListPutOut"
                 }
               }
             }
@@ -14960,9 +15397,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Organizer Delete List Api Integrations Visit Lists  Ref  Delete"
+                  "$ref": "#/components/schemas/OrganizerVisitListDeleteOut"
                 }
               }
             }
@@ -15073,8 +15508,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/ObjectVisitAdminSummaryOut"
                   },
                   "title": "Response Admin List Api Admin Object Visits Get"
                 }
@@ -15126,9 +15560,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Admin Notify Api Admin Object Visits Notify Get"
+                  "$ref": "#/components/schemas/ObjectVisitNotifyOut"
                 }
               }
             }
@@ -15188,9 +15620,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Admin Set Notify Api Admin Object Visits Notify Put"
+                  "$ref": "#/components/schemas/ObjectVisitNotifyOut"
                 }
               }
             }
@@ -15273,8 +15703,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/ObjectVisitDeliveryRowOut"
                   },
                   "title": "Response Admin Deliveries Api Admin Object Visits Deliveries Get"
                 }
@@ -15338,9 +15767,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Admin Retry Api Admin Object Visits Deliveries Retry Post"
+                  "$ref": "#/components/schemas/ObjectVisitRetryOut"
                 }
               }
             }
@@ -15399,9 +15826,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Admin Test Destination Api Admin Object Visits Destinations  Destination Id  Test Post"
+                  "$ref": "#/components/schemas/ObjectVisitDestinationTestOut"
                 }
               }
             }
@@ -15896,6 +16321,33 @@
               }
             ],
             "title": "Number"
+          },
+          "upstream_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16,
+                "minLength": 1,
+                "pattern": "^[a-z0-9][a-z0-9_-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstream Source"
+          },
+          "upstream_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstream Id"
           }
         },
         "type": "object",
@@ -16379,6 +16831,42 @@
         "title": "AtemschutzDue",
         "description": "One Trupp at the alarm tier, as the incident list names it."
       },
+      "AtemschutzLinkOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "AtemschutzLinkOut"
+      },
       "Body_capture_report_pdf_api_capture_incidents__incident_id__report_pdf_post": {
         "properties": {
           "payload": {
@@ -16496,6 +16984,20 @@
           "file"
         ],
         "title": "Body_preview_workbook_api_station_workbook_preview_post"
+      },
+      "Body_read_inventory_api_station_workbook_inventory_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_read_inventory_api_station_workbook_inventory_post"
       },
       "Body_replace_reference_api_reference__dataset_id__put": {
         "properties": {
@@ -17318,6 +17820,48 @@
         ],
         "title": "CapturePersonOut",
         "description": "One row of the Erfassungs-Poster's roster: what its form reads, and nothing else.\n\nThe poster ticks names off and sorts them by rank (src/lib/captureClient · CapturePerson).\nNo Divera id, no external identities, no name parts: the token goes to people outside the\ncommand post."
+      },
+      "CaptureWorkspaceOut": {
+        "properties": {
+          "workspace": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace"
+          },
+          "workspace_rev": {
+            "type": "integer",
+            "title": "Workspace Rev"
+          },
+          "receipt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "current",
+                  "superseded",
+                  "missing"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_rev"
+        ],
+        "title": "CaptureWorkspaceOut",
+        "description": "Only a poster checking its own operation receives a receipt. No history is exposed."
       },
       "ClientError": {
         "properties": {
@@ -19410,6 +19954,17 @@
               }
             ],
             "title": "Demonote"
+          },
+          "clipsUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clipsurl"
           }
         },
         "type": "object",
@@ -19835,6 +20390,24 @@
             ],
             "title": "Source Ref"
           },
+          "source_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Number"
+          },
+          "kp_rueck_numbers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Kp Rueck Numbers"
+          },
           "auto_opened": {
             "type": "boolean",
             "title": "Auto Opened",
@@ -19868,6 +20441,17 @@
               }
             ],
             "title": "Last Closed At"
+          },
+          "report_ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Ended At"
           },
           "is_archived": {
             "type": "boolean",
@@ -19967,6 +20551,33 @@
                 "type": "null"
               }
             ]
+          },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "guess",
+                  "no_fit"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
+          },
+          "address_pin_removed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin Removed At"
           },
           "text": {
             "anyOf": [
@@ -20114,6 +20725,24 @@
             ],
             "title": "Source Ref"
           },
+          "source_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Number"
+          },
+          "kp_rueck_numbers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Kp Rueck Numbers"
+          },
           "auto_opened": {
             "type": "boolean",
             "title": "Auto Opened",
@@ -20147,6 +20776,17 @@
               }
             ],
             "title": "Last Closed At"
+          },
+          "report_ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Ended At"
           },
           "is_archived": {
             "type": "boolean",
@@ -20246,6 +20886,33 @@
                 "type": "null"
               }
             ]
+          },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "guess",
+                  "no_fit"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
+          },
+          "address_pin_removed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin Removed At"
           }
         },
         "type": "object",
@@ -20416,11 +21083,70 @@
               }
             ],
             "title": "Report Done At"
+          },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "guess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
           }
         },
         "type": "object",
         "title": "IncidentPatch",
         "description": "A partial update: an omitted field is untouched (the route reads `exclude_unset`), an\nexplicit null clears a nullable column. The lat/lng PAIR is checked by the route against\nthe stored row, since only it knows the coordinate the body did not send."
+      },
+      "InventoryItem": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "qty": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Qty",
+            "default": ""
+          },
+          "at": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "number",
+                    "maximum": 1.0,
+                    "minimum": 0.0
+                  },
+                  {
+                    "type": "number",
+                    "maximum": 1.0,
+                    "minimum": 0.0
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "title": "InventoryItem"
       },
       "JournalAppendIn": {
         "properties": {
@@ -20837,6 +21563,30 @@
               }
             ],
             "title": "Origin"
+          },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "no_fit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
           }
         },
         "type": "object",
@@ -21770,6 +22520,481 @@
         "title": "ObjectUpsertIn",
         "description": "``PUT /api/objects/{id}`` — ``ObjectIn`` plus the OPTIONAL fields the manifest push\n(``admin_objects push``) carries: the station key the plan pull matches on, where the object's\ndocuments are filed, its outside ids and its Modul-1 notes. All are written only when SENT, so\na caller that does not know them (the admin's object mask) never clears them; ``refs`` are\nadded, never removed."
       },
+      "ObjectVisitAdminSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "objectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objectid"
+          },
+          "objectName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objectname"
+          },
+          "target_kind": {
+            "type": "string",
+            "enum": [
+              "object",
+              "location"
+            ],
+            "title": "Target Kind"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectVisitLocationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workref"
+          },
+          "lifecycle": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "completed",
+              "discarded"
+            ],
+            "title": "Lifecycle"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "visitedAt": {
+            "type": "string",
+            "title": "Visitedat"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          },
+          "by": {
+            "$ref": "#/components/schemas/ObjectVisitPersonOut"
+          },
+          "with": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "With"
+          },
+          "findings": {
+            "type": "integer",
+            "title": "Findings"
+          },
+          "checklist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectVisitChecklistRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deliveries": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectVisitFilingOut"
+            },
+            "type": "array",
+            "title": "Deliveries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "objectId",
+          "objectName",
+          "target_kind",
+          "location",
+          "workRef",
+          "lifecycle",
+          "revision",
+          "ready",
+          "visitedAt",
+          "updatedAt",
+          "by",
+          "with",
+          "findings",
+          "checklist",
+          "deliveries"
+        ],
+        "title": "ObjectVisitAdminSummaryOut",
+        "description": "One row of ``GET /api/admin/object-visits``: the summary plus where the visit was filed."
+      },
+      "ObjectVisitAttachmentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sha256",
+          "size"
+        ],
+        "title": "ObjectVisitAttachmentOut",
+        "description": "``PUT /{id}/attachments/{attId}``: the photo the server now holds (201 new · 200 already there)."
+      },
+      "ObjectVisitCatalogueObjectOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lng": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lng"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "refs": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectVisitRefOut"
+            },
+            "type": "array",
+            "title": "Refs"
+          },
+          "hasPlans": {
+            "type": "boolean",
+            "title": "Hasplans"
+          },
+          "lastVisit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectVisitLastVisitOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "address",
+          "lat",
+          "lng",
+          "folder",
+          "refs",
+          "hasPlans",
+          "lastVisit"
+        ],
+        "title": "ObjectVisitCatalogueObjectOut",
+        "description": "One station object as the field app caches it."
+      },
+      "ObjectVisitCatalogueOut": {
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "title": "Generatedat"
+          },
+          "canCapture": {
+            "type": "boolean",
+            "title": "Cancapture"
+          },
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectVisitCatalogueObjectOut"
+            },
+            "type": "array",
+            "title": "Objects"
+          },
+          "templates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Templates"
+          },
+          "lists": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectVisitListOut"
+            },
+            "type": "array",
+            "title": "Lists"
+          },
+          "proposalFields": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectVisitProposalField"
+            },
+            "type": "array",
+            "title": "Proposalfields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generatedAt",
+          "canCapture",
+          "objects",
+          "templates",
+          "lists",
+          "proposalFields"
+        ],
+        "title": "ObjectVisitCatalogueOut",
+        "description": "``GET /catalogue``: everything the field app caches for offline use."
+      },
+      "ObjectVisitChecklistRefOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "ObjectVisitChecklistRefOut",
+        "description": "The checklist a visit was made with; ``title`` null when the snapshot has none."
+      },
+      "ObjectVisitDeliveryOut": {
+        "properties": {
+          "destination": {
+            "type": "string",
+            "title": "Destination"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "delivered",
+              "failed",
+              "paused"
+            ],
+            "title": "State"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "destination",
+          "state",
+          "revision",
+          "at"
+        ],
+        "title": "ObjectVisitDeliveryOut",
+        "description": "One destination's state for one visit, as the visit itself reports it."
+      },
+      "ObjectVisitDeliveryRowOut": {
+        "properties": {
+          "destination": {
+            "type": "string",
+            "title": "Destination"
+          },
+          "visitId": {
+            "type": "string",
+            "title": "Visitid"
+          },
+          "objectName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objectname"
+          },
+          "wantedRevision": {
+            "type": "integer",
+            "title": "Wantedrevision"
+          },
+          "deliveredRevision": {
+            "type": "integer",
+            "title": "Deliveredrevision"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "delivered",
+              "failed",
+              "paused"
+            ],
+            "title": "State"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts"
+          },
+          "nextAttemptAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextattemptat"
+          },
+          "lastError": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lasterror"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "destination",
+          "visitId",
+          "objectName",
+          "wantedRevision",
+          "deliveredRevision",
+          "state",
+          "attempts",
+          "nextAttemptAt",
+          "lastError",
+          "updatedAt"
+        ],
+        "title": "ObjectVisitDeliveryRowOut",
+        "description": "One row of the delivery outbox (``GET /deliveries``)."
+      },
       "ObjectVisitDestination": {
         "properties": {
           "id": {
@@ -21852,6 +23077,558 @@
         "title": "ObjectVisitDestination",
         "description": "Where the server files a copy of every visit (docs/object-visits.md «Delivery»).\n\n⚠️ NO CREDENTIAL HERE — this document is served by the public ``GET /api/config``. The\nwriter's app registration lives in the encrypted credential group ``sharepoint_export``."
       },
+      "ObjectVisitDestinationTestOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "webUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weburl"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "status",
+          "detail"
+        ],
+        "title": "ObjectVisitDestinationTestOut",
+        "description": "``POST /destinations/{id}/test``: Graph's answer to the test upload, or why none was tried."
+      },
+      "ObjectVisitFilingOut": {
+        "properties": {
+          "destination": {
+            "type": "string",
+            "title": "Destination"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "delivered",
+              "failed",
+              "paused"
+            ],
+            "title": "State"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "destination",
+          "state",
+          "revision",
+          "at",
+          "folder"
+        ],
+        "title": "ObjectVisitFilingOut",
+        "description": "One destination's filing of a visit, as the admin list reports it."
+      },
+      "ObjectVisitLastVisitOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "visitedAt": {
+            "type": "string",
+            "title": "Visitedat"
+          },
+          "lifecycle": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "completed",
+              "discarded"
+            ],
+            "title": "Lifecycle"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "visitedAt",
+          "lifecycle"
+        ],
+        "title": "ObjectVisitLastVisitOut",
+        "description": "The latest visit to a catalogue object that was not discarded."
+      },
+      "ObjectVisitListOut": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "closesAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closesat"
+          },
+          "scheduledOn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduledon"
+          },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived"
+          },
+          "objectIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Objectids"
+          },
+          "unresolved": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectVisitRefOut"
+            },
+            "type": "array",
+            "title": "Unresolved"
+          },
+          "done": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ObjectVisitPriorDoneOut"
+            },
+            "type": "object",
+            "title": "Done"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ref",
+          "title",
+          "note",
+          "closesAt",
+          "scheduledOn",
+          "archived",
+          "objectIds",
+          "unresolved",
+          "done"
+        ],
+        "title": "ObjectVisitListOut",
+        "description": "A work list (visit programme): its stops resolved to object ids, the refs nothing knows yet."
+      },
+      "ObjectVisitLocationOut": {
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lng": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lng"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "address",
+          "lat",
+          "lng"
+        ],
+        "title": "ObjectVisitLocationOut",
+        "description": "Where a visit was (contract C2): the place of a location visit, the object for an object visit."
+      },
+      "ObjectVisitNotifyAccountOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "notify": {
+            "type": "boolean",
+            "title": "Notify"
+          },
+          "devices": {
+            "type": "integer",
+            "title": "Devices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "username",
+          "role",
+          "notify",
+          "devices"
+        ],
+        "title": "ObjectVisitNotifyAccountOut",
+        "description": "One active account: whether it gets «Neuer Objektbesuch», and how many browsers can receive it."
+      },
+      "ObjectVisitNotifyOut": {
+        "properties": {
+          "pushEnabled": {
+            "type": "boolean",
+            "title": "Pushenabled"
+          },
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectVisitNotifyAccountOut"
+            },
+            "type": "array",
+            "title": "Accounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pushEnabled",
+          "accounts"
+        ],
+        "title": "ObjectVisitNotifyOut",
+        "description": "``GET``/``PUT /notify``: who is told about a new visit."
+      },
+      "ObjectVisitOut": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing"
+          },
+          "createdBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectVisitPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          },
+          "updatedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectVisitPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "findings": {
+            "type": "integer",
+            "title": "Findings",
+            "default": 0
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "deliveries": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectVisitDeliveryOut"
+            },
+            "type": "array",
+            "title": "Deliveries"
+          },
+          "target_kind": {
+            "type": "string",
+            "enum": [
+              "object",
+              "location"
+            ],
+            "title": "Target Kind",
+            "default": "object"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectVisitLocationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completedat"
+          },
+          "lockedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lockedat"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "revision",
+          "ready",
+          "missing"
+        ],
+        "title": "ObjectVisitOut",
+        "description": "``GET /{id}``: the document plus the server's fields (docs/object-visits.md «Server-added on read»).\n\nOnly ``revision``/``ready``/``missing`` are required: the same model reads the visit inside a\nreplayed PUT answer, stored by whichever server version accepted the revision."
+      },
+      "ObjectVisitPersonOut": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ObjectVisitPersonOut",
+        "description": "Who did it: an account's id and display name; both null for the admin session or an organizer."
+      },
+      "ObjectVisitPriorDoneOut": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at"
+        ],
+        "title": "ObjectVisitPriorDoneOut",
+        "description": "A completion the organizer already holds for a stop (``at`` YYYY-MM-DD); never a visit."
+      },
       "ObjectVisitProposalField": {
         "properties": {
           "id": {
@@ -21874,6 +23651,272 @@
         ],
         "title": "ObjectVisitProposalField",
         "description": "One entry of the Korrekturvorschlag field list. The id is opaque to KP Front — the\norganizer maps it to its own master data (docs/object-visits.md)."
+      },
+      "ObjectVisitPutOut": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing"
+          },
+          "visit": {
+            "$ref": "#/components/schemas/ObjectVisitOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision",
+          "ready",
+          "missing",
+          "visit"
+        ],
+        "title": "ObjectVisitPutOut",
+        "description": "``PUT /{id}`` accepted (200) — also the replay of a known ``opId``."
+      },
+      "ObjectVisitRefOut": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "id"
+        ],
+        "title": "ObjectVisitRefOut",
+        "description": "An object's id in another system (the organizer's ``source`` + its own ``id``)."
+      },
+      "ObjectVisitRetryOut": {
+        "properties": {
+          "retried": {
+            "type": "integer",
+            "title": "Retried"
+          }
+        },
+        "type": "object",
+        "required": [
+          "retried"
+        ],
+        "title": "ObjectVisitRetryOut",
+        "description": "``POST /deliveries/retry``: how many deliveries went back to ``pending``."
+      },
+      "ObjectVisitRevisionDocOut": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "title": "Acceptedat"
+          },
+          "acceptedBy": {
+            "$ref": "#/components/schemas/ObjectVisitPersonOut"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "revision",
+          "ready",
+          "acceptedAt",
+          "acceptedBy"
+        ],
+        "title": "ObjectVisitRevisionDocOut",
+        "description": "``GET /{id}/revisions/{n}``: that revision's document plus when and by whom it was accepted."
+      },
+      "ObjectVisitRevisionOut": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "lifecycle": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "completed",
+              "discarded"
+            ],
+            "title": "Lifecycle"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "title": "Acceptedat"
+          },
+          "acceptedBy": {
+            "$ref": "#/components/schemas/ObjectVisitPersonOut"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision",
+          "lifecycle",
+          "acceptedAt",
+          "acceptedBy",
+          "ready"
+        ],
+        "title": "ObjectVisitRevisionOut",
+        "description": "One row of ``GET /{id}/revisions``."
+      },
+      "ObjectVisitSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "objectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objectid"
+          },
+          "objectName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objectname"
+          },
+          "target_kind": {
+            "type": "string",
+            "enum": [
+              "object",
+              "location"
+            ],
+            "title": "Target Kind"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectVisitLocationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workref"
+          },
+          "lifecycle": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "completed",
+              "discarded"
+            ],
+            "title": "Lifecycle"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "visitedAt": {
+            "type": "string",
+            "title": "Visitedat"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          },
+          "by": {
+            "$ref": "#/components/schemas/ObjectVisitPersonOut"
+          },
+          "with": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "With"
+          },
+          "findings": {
+            "type": "integer",
+            "title": "Findings"
+          },
+          "checklist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectVisitChecklistRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "objectId",
+          "objectName",
+          "target_kind",
+          "location",
+          "workRef",
+          "lifecycle",
+          "revision",
+          "ready",
+          "visitedAt",
+          "updatedAt",
+          "by",
+          "with",
+          "findings",
+          "checklist"
+        ],
+        "title": "ObjectVisitSummaryOut",
+        "description": "One row of ``GET /api/object-visits`` (newest first)."
       },
       "ObjectVisitsConfig": {
         "properties": {
@@ -22127,6 +24170,508 @@
           "updated_at"
         ],
         "title": "ObjectWithPlans"
+      },
+      "OrganizerCatalogueOut": {
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "title": "Generatedat"
+          },
+          "canCapture": {
+            "type": "boolean",
+            "title": "Cancapture"
+          },
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectVisitCatalogueObjectOut"
+            },
+            "type": "array",
+            "title": "Objects"
+          },
+          "templates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Templates"
+          },
+          "lists": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectVisitListOut"
+            },
+            "type": "array",
+            "title": "Lists"
+          },
+          "proposalFields": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectVisitProposalField"
+            },
+            "type": "array",
+            "title": "Proposalfields"
+          },
+          "cartoBasemapKey": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cartobasemapkey"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generatedAt",
+          "canCapture",
+          "objects",
+          "templates",
+          "lists",
+          "proposalFields",
+          "cartoBasemapKey"
+        ],
+        "title": "OrganizerCatalogueOut",
+        "description": "``GET /object-visits/catalogue``: the field catalogue (``canCapture`` false) plus the map key."
+      },
+      "OrganizerFeedItemOut": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "objectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objectid"
+          },
+          "objectRefs": {
+            "items": {},
+            "type": "array",
+            "title": "Objectrefs"
+          },
+          "objectName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objectname"
+          },
+          "workRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workref"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "lifecycle": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "completed",
+              "discarded"
+            ],
+            "title": "Lifecycle"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "visitedAt": {
+            "type": "string",
+            "title": "Visitedat"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          },
+          "by": {
+            "$ref": "#/components/schemas/ObjectVisitPersonOut"
+          },
+          "with": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "With"
+          },
+          "findings": {
+            "type": "integer",
+            "title": "Findings"
+          },
+          "proposals": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Proposals"
+          },
+          "deliveries": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectVisitDeliveryOut"
+            },
+            "type": "array",
+            "title": "Deliveries"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "target_kind": {
+            "type": "string",
+            "enum": [
+              "object",
+              "location"
+            ],
+            "title": "Target Kind"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectVisitLocationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "seq",
+          "id",
+          "objectId",
+          "objectRefs",
+          "objectName",
+          "workRef",
+          "revision",
+          "lifecycle",
+          "ready",
+          "visitedAt",
+          "updatedAt",
+          "by",
+          "with",
+          "findings",
+          "proposals",
+          "deliveries",
+          "url",
+          "target_kind",
+          "location"
+        ],
+        "title": "OrganizerFeedItemOut",
+        "description": "One visit at its latest state in the change feed (docs/object-visits.md «FeedItem»)."
+      },
+      "OrganizerFeedOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrganizerFeedItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "nextAfter": {
+            "type": "integer",
+            "title": "Nextafter"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "nextAfter"
+        ],
+        "title": "OrganizerFeedOut",
+        "description": "``GET /object-visits/changes``: poll again with ``after=nextAfter``."
+      },
+      "OrganizerObjectDeleteOut": {
+        "properties": {
+          "removed": {
+            "type": "string",
+            "enum": [
+              "ref",
+              "object",
+              "none"
+            ],
+            "title": "Removed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "title": "OrganizerObjectDeleteOut",
+        "description": "``DELETE /objects/{source}/{externalId}``: what went (idempotent)."
+      },
+      "OrganizerObjectOut": {
+        "properties": {
+          "objectId": {
+            "type": "string",
+            "title": "Objectid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lng": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lng"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "refs": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectVisitRefOut"
+            },
+            "type": "array",
+            "title": "Refs"
+          },
+          "hasPlans": {
+            "type": "boolean",
+            "title": "Hasplans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "objectId",
+          "name",
+          "address",
+          "lat",
+          "lng",
+          "folder",
+          "refs",
+          "hasPlans"
+        ],
+        "title": "OrganizerObjectOut",
+        "description": "``GET /objects/by-ref/{source}/{externalId}``: the station object behind the organizer's id."
+      },
+      "OrganizerObjectPutOut": {
+        "properties": {
+          "objectId": {
+            "type": "string",
+            "title": "Objectid"
+          },
+          "created": {
+            "type": "boolean",
+            "title": "Created"
+          }
+        },
+        "type": "object",
+        "required": [
+          "objectId",
+          "created"
+        ],
+        "title": "OrganizerObjectPutOut",
+        "description": "``PUT /objects/{source}/{externalId}``: the object the id resolved to, or was created as."
+      },
+      "OrganizerPlanOut": {
+        "properties": {
+          "module": {
+            "type": "string",
+            "title": "Module"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "contentType": {
+            "type": "string",
+            "title": "Contenttype"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "module",
+          "title",
+          "revision",
+          "contentType",
+          "size"
+        ],
+        "title": "OrganizerPlanOut",
+        "description": "One row of ``GET /objects/{id}/plans``: the current plan of one Modul-Slot."
+      },
+      "OrganizerVisitListDeleteOut": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ref",
+          "deleted"
+        ],
+        "title": "OrganizerVisitListDeleteOut",
+        "description": "``DELETE /visit-lists/{ref}``: whether a list was there (idempotent)."
+      },
+      "OrganizerVisitListPutOut": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "objectIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Objectids"
+          },
+          "unresolved": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectVisitRefOut"
+            },
+            "type": "array",
+            "title": "Unresolved"
+          },
+          "done": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ObjectVisitPriorDoneOut"
+            },
+            "type": "object",
+            "title": "Done"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ref",
+          "objectIds",
+          "unresolved",
+          "done"
+        ],
+        "title": "OrganizerVisitListPutOut",
+        "description": "``PUT /visit-lists/{ref}``: the stops resolved now, the refs nothing knows yet."
+      },
+      "ParsedPlace": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "items"
+        ],
+        "title": "ParsedPlace"
+      },
+      "ParsedVehicle": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/ParsedPlace"
+            },
+            "type": "array",
+            "title": "Places"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "places"
+        ],
+        "title": "ParsedVehicle",
+        "description": "One sheet of the workbook = one vehicle."
       },
       "PersonnelCreate": {
         "properties": {
@@ -25286,6 +27831,18 @@
               }
             ],
             "title": "Workspace"
+          },
+          "next_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next At"
           }
         },
         "type": "object",
@@ -25948,6 +28505,68 @@
         ],
         "title": "ViewLinkOut",
         "description": "The Rapport's view-only link. `token` is what goes in the URL (`/l/<token>`) — the\nclient builds the full address from its own origin, so nothing here has to be told what\nthe deployment is reachable under. None whenever `enabled` is False."
+      },
+      "VisitProgrammeOut": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/VisitProgrammeRouteOut"
+            },
+            "type": "array",
+            "title": "Routes"
+          },
+          "years": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Years"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision",
+          "routes",
+          "years"
+        ],
+        "title": "VisitProgrammeOut",
+        "description": "``GET``/``PUT …/visit-programmes/{ref}…``: the routes and the years published from them.\n\nAn unknown ref reads as revision 0 with no routes; ``revision`` guards the next write."
+      },
+      "VisitProgrammeRouteOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectVisitRefOut"
+            },
+            "type": "array",
+            "title": "Objects"
+          },
+          "retired": {
+            "type": "boolean",
+            "title": "Retired"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "title",
+          "objects",
+          "retired"
+        ],
+        "title": "VisitProgrammeRouteOut",
+        "description": "A reusable route: its ordered stops by the organizer's ids. Retired routes stay listed."
       },
       "WeatherData": {
         "properties": {

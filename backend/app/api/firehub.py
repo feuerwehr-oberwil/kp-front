@@ -38,13 +38,15 @@ from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, Request
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import audit
-from ..alarms import create_incident_from_alarm, find_by_source_ref, lock_alarm_identity
+from ..alarms import create_incident_from_alarm, find_by_source_ref, lock_alarm_identity, lock_alarm_opening
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import get_db
+from ..models import Incident
 from ..push import notify_new_alarm
 from ..schemas import FireHubWebhook
 from .alarms import ALARM_INTAKE
@@ -88,6 +90,7 @@ async def webhook(
 async def _handle_start(db: AsyncSession, payload: FireHubWebhook, source_id: str) -> dict:
     """Auto-open an incident from an Einsatzstart, deduping on (source, opsID)."""
     await lock_alarm_identity(db, SOURCE, source_id)
+    await lock_alarm_opening(db)
     existing = await find_by_source_ref(db, SOURCE, source_id)
     if existing is not None:
         logger.info("Duplicate FireHub alarm ignored: firehub:%s", source_id)
@@ -108,7 +111,7 @@ async def _handle_start(db: AsyncSession, payload: FireHubWebhook, source_id: st
         started_at=alarm.started_at,
     )
     logger.info("New FireHub alarm: firehub:%s, Title: %s", source_id, inc.title)
-    await notify_new_alarm(db, tag=f"firehub-{source_id}", title=inc.title, address=inc.address, target=None)
+    await notify_new_alarm(db, tag=f"firehub-{source_id}", target=None)
     return {"ok": True, "action": "start", "created": True, "incident_id": str(inc.id)}
 
 
@@ -124,6 +127,17 @@ async def _handle_end(db: AsyncSession, source_id: str) -> dict:
     if inc is None:
         logger.info("FireHub end for unknown operation firehub:%s — nothing to stamp", source_id)
         return {"ok": True, "action": "end", "stamped": False, "incident_id": None, "ended_at": None}
+    # ⚠️ Read `closed_at` UNDER the incident lock (hunt 24.11.2026, access-control F2): two
+    # concurrent deliveries both read it empty before either reached the first lock (in
+    # audit.append_event), and the second overwrote the first stamp and wrote a second end row.
+    locked = (
+        await db.execute(
+            select(Incident).where(Incident.id == inc.id).with_for_update().execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if locked is None:  # deleted meanwhile: nothing to stamp, as for an unknown operation
+        return {"ok": True, "action": "end", "stamped": False, "incident_id": None, "ended_at": None}
+    inc = locked
 
     if inc.closed_at is not None:
         logger.info("FireHub end for firehub:%s — Einsatzende already stamped", source_id)

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { DrawEditor } from './DrawEditor'
 import { appConfig } from '../config/appConfig'
 import { HOSE_SIZES } from '../lib/hydraulics'
 import { askLineMeasure } from '../lib/useRelay'
+import { addStyles, appStylesheets } from '../test/dom.test-utils'
 
 afterEach(cleanup)
 
@@ -23,10 +24,11 @@ describe('shared magnetic connection controls', () => {
       drawing={{ kind: 'line', startAttachment: { target: { kind: 'object', id: 'pump' }, routing: 'direct' }, endAttachment: { target: { kind: 'line', id: 'l2', endpoint: 'end' }, routing: 'trace', port: 2 } }}
       attachmentLabels={{ start: 'TLF 1', end: 'Leitung 2' }}
       onRouting={onRouting} onDetach={onDetach} onFocusAttachment={onFocusAttachment} />)
-    expect(screen.getByText('TLF 1')).toBeTruthy(); expect(screen.getByText('Leitung 2')).toBeTruthy()
+    // named twice: in the «Enden» row at the head (B2·49) and under «Verbindungen»
+    expect(screen.getAllByText('TLF 1')).toHaveLength(2); expect(screen.getAllByText('Leitung 2')).toHaveLength(2)
     fireEvent.click(screen.getAllByRole('button', { name: 'Spur' })[0])
     fireEvent.click(screen.getAllByRole('button', { name: 'Verbindung lösen' })[1])
-    fireEvent.click(screen.getByRole('button', { name: /TLF 1/ })) // tap the target chip to fly there
+    fireEvent.click(screen.getByRole('button', { name: 'TLF 1' })) // tap the target chip to fly there
     expect(onRouting).toHaveBeenCalledWith('start', 'trace')
     expect(onDetach).toHaveBeenCalledWith('end')
     expect(onFocusAttachment).toHaveBeenCalledWith('start')
@@ -43,9 +45,9 @@ describe('shared magnetic connection controls', () => {
       attachmentLabels={{ end: 'TLF' }}
       gpsInfo={{ end: { line: 'Leitung 1', vehicle: 'TLF', since: '20:31', distance: '1.1 km', onSite: true } }}
       onRouting={onRouting} onDetach={onDetach} onRevertGps={onRevertGps} onDetachHere={onDetachHere} />)
-    expect(screen.getByText('Leitung 1 · folgt TLF seit 20:31')).toBeTruthy()
+    expect(screen.getByText('Leitung 1 · folgt TLF seit 20:31 Uhr')).toBeTruthy()
     expect(screen.getByText('jetzt 1.1 km entfernt')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Zurück auf Stand am Einsatzort (20:31)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück auf Stand am Einsatzort (20:31 Uhr)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Folgen stoppen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Am Einsatzort lösen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Hier lösen (Spur behalten)' }))
@@ -91,6 +93,60 @@ describe('shared magnetic connection controls', () => {
   })
 })
 
+// B2·49 (owner pick UX journeys, 25.11.2026): the line's ends in words at the head of the panel
+describe('the «Enden» row', () => {
+  it('reads «Hydrant 2 m → TLF», releases the one docked end, and a tap goes to «Verbindungen»', () => {
+    const onDetach = vi.fn()
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    render(<DrawEditor {...base}
+      drawing={{ kind: 'line', endAttachment: { target: { kind: 'object', id: 'tlf' }, routing: 'direct' } }}
+      attachmentLabels={{ end: 'TLF' }} endHydrantM={{ start: 2.2 }} onDetach={onDetach} />)
+    const row = screen.getByTitle('Zu den Verbindungen')
+    expect(row.textContent).toBe('EndenHydrant2 m→TLF')
+    fireEvent.click(row)
+    expect(scroll).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Verbindung zu TLF lösen' }))
+    expect(onDetach).toHaveBeenCalledWith('end')
+  })
+
+  it('reads «beim Hydrant», not «Hydrant 0 m», for an end drawn on the hydrant', () => {
+    render(<DrawEditor {...base} drawing={{ kind: 'line' }} endHydrantM={{ start: 0.3, end: 0.6 }} />)
+    expect(screen.getByText('Enden').parentElement!.textContent).toBe('Endenbeim Hydrant→Hydrant1 m')
+  })
+
+  // Üben feedback (owner 27.11.2026, «the enden content should also be on the right»): the words
+  // stood right after «Enden»; every other row starts its control at the label column's edge.
+  it('puts its words in the control column, wrapping the two ends as units, a long name giving way first', () => {
+    const sheets = addStyles(...appStylesheets())
+    const { container } = render(<DrawEditor {...base}
+      drawing={{ kind: 'line', startAttachment: { target: { kind: 'object', id: 'h' }, routing: 'direct' } }}
+      attachmentLabels={{ start: 'Hydrant H-142 Schlossgasse Nord' }} onDetach={noop} onArrow={noop} />)
+    // the label column of every .de-row (Linienende below it), and the same gap to the value
+    // (jsdom keeps a var() declaration as written, so the rule text is what compares)
+    const css = (sel: string, prop: string) => getComputedStyle(container.querySelector(sel)!).getPropertyValue(prop)
+    expect(css('.de-ends-k', 'flex')).toBe(css('.de-row > :first-child', 'flex'))
+    expect(css('.de-ends-go', 'gap')).toBe(css('.de-row', 'gap'))
+    // two ends that cannot share the column beside «Lösen» stand on two lines, the → with the second
+    expect(css('.de-ends-v', 'flex-wrap')).toBe('wrap')
+    expect(container.querySelectorAll('.de-end')[1].textContent).toBe('→nichts')
+    expect(screen.getByTitle('Hydrant H-142 Schlossgasse Nord')).toBeTruthy()
+    expect(getComputedStyle(screen.getByText('nichts')).flexShrink).toBe('0')
+    for (const s of sheets) s.ownerNode?.remove()
+  })
+
+  it('stays away when neither end holds anything, and offers no «Lösen» read-only', () => {
+    const { container } = render(<DrawEditor {...base} drawing={{ kind: 'line' }} />)
+    expect(container.querySelector('.de-ends')).toBeNull()
+    cleanup()
+    render(<DrawEditor {...base} readOnly
+      drawing={{ kind: 'line', endAttachment: { target: { kind: 'object', id: 'tlf' }, routing: 'direct' } }}
+      attachmentLabels={{ end: 'TLF' }} onDetach={noop} />)
+    expect(screen.getByText('nichts')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Verbindung zu TLF/ })).toBeNull()
+  })
+})
+
 // Measuring a line AFTER it was drawn: before this the length was only reachable by re-drawing
 // the line with the Messen tool, and the Höhenprofil not at all.
 describe('Messung on an already drawn line', () => {
@@ -115,6 +171,41 @@ describe('Messung on an already drawn line', () => {
     expect(toggle).toHaveProperty('ariaExpanded', 'true')
     fireEvent.click(toggle)
     expect(toggle).toHaveProperty('ariaExpanded', 'false')
+  })
+
+  // Manuel 30.11.2026: a pump tapped on the map whose warning stood under the chart, out of sight
+  it('opened from a pump that warns, it brings the pump warnings into view rather than the group top', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))))
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    askLineMeasure('d1')
+    // a pump pinned 1.9 km down a 2 km line gets no water (flat ground: no profile offline)
+    render(<DrawEditor {...base} drawing={{ kind: 'line', hose: '75', relay: { pumps: [{ atM: 1900 }] } }} lengthM={2000}
+      profileCoords={[[7.5, 47.5], [7.5265, 47.5]]} waterRelay={{ lineId: 'd1', onChange: noop }} />)
+    const warning = await screen.findByText(/^Pumpe 1:/)
+    await waitFor(() => expect(scroll.mock.contexts[scroll.mock.contexts.length - 1]).toBe(warning.closest('p')))
+    expect(scroll).toHaveBeenLastCalledWith(expect.objectContaining({ block: 'nearest' }))
+    vi.unstubAllGlobals()
+  })
+
+  it('a pump warning that clears leaves the scroll where it is', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))))
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    askLineMeasure('d1')
+    const props = { ...base, lengthM: 2000, profileCoords: [[7.5, 47.5], [7.5265, 47.5]] as [number, number][],
+      waterRelay: { lineId: 'd1', onChange: noop } }
+    const { rerender } = render(<DrawEditor {...props} drawing={{ kind: 'line', hose: '75', relay: { pumps: [{ atM: 1900 }] } }} />)
+    const warning = await screen.findByText(/^Pumpe 1:/)
+    // the reveal scroll runs in a passive effect, a task AFTER the warning is drawn: count only once
+    // it landed, or under load it lands after the count and reads as a scroll on the clear
+    await waitFor(() => expect(scroll.mock.contexts[scroll.mock.contexts.length - 1]).toBe(warning.closest('p')))
+    const calls = scroll.mock.calls.length
+    // the pump dragged back towards the source: it gets water again
+    rerender(<DrawEditor {...props} drawing={{ kind: 'line', hose: '75', relay: { pumps: [{ atM: 300 }] } }} />)
+    await waitFor(() => expect(screen.queryByText(/^Pumpe 1:/)).toBeNull())
+    expect(scroll).toHaveBeenCalledTimes(calls)
+    vi.unstubAllGlobals()
   })
 
   it('fetches the Höhenprofil only when the group is opened (no swisstopo request on selection)', () => {
@@ -189,6 +280,17 @@ describe('line editor order', () => {
     // the reverse action sits directly under the Abschluss, in its group
     expect(screen.getByRole('button', { name: D.reverse }).closest('.de-group')!.querySelector('.de-row > span')!.firstChild!.textContent).toBe(D.ending)
     expect(labels(container)).not.toContain(D.width)
+  })
+
+  // Üben feedback (owner 27.11.2026, «align this to the proper right side»): at its word's width
+  // «Richtung umkehren» ran 6px past the sheet's content edge on the tablet. A body act fills the
+  // control column like a field or a menu, so it ends where every row ends (08-toasts · .de-act).
+  it('«Richtung umkehren» fills the control column, its word wrapping inside it if it must', () => {
+    const sheets = addStyles(...appStylesheets())
+    render(<DrawEditor {...base} drawing={{ kind: 'line' }} onEnding={noop} onReverse={noop} />)
+    const act = getComputedStyle(screen.getByRole('button', { name: D.reverse }))
+    expect([act.flexGrow, act.minWidth, act.whiteSpace]).toEqual(['1', '0px', 'normal'])
+    for (const s of sheets) s.ownerNode?.remove()
   })
 
   it('offers no Stärke on an area or a circle either', () => {
@@ -479,5 +581,80 @@ describe('the foot', () => {
   it('keeps only «Zentrieren» on a locked panel', () => {
     render(<DrawEditor {...base} readOnly drawing={{ kind: 'area' }} onToggleLock={noop} onCenter={noop} />)
     expect(foot()).toEqual([appConfig.copy.contextPanel.center])
+  })
+})
+
+// UX pattern sweep 29.11.2026: every one-line typed field and every pick that can go back to none
+// wears THE field ✕ while it holds a value (ClearableInput · Combo) – the Lage and the Plan alike
+describe('the field ✕', () => {
+  const D = appConfig.copy.drawingEditor
+  const R = appConfig.copy.relay
+  const xIn = (row: HTMLElement) => within(row).queryByRole('button', { name: appConfig.copy.clear })
+  const rowOf = (el: HTMLElement) => el.closest('.de-row') as HTMLElement
+
+  it('«Text» and «Marker» show it while they hold text; it empties «Text» as one commit', () => {
+    const onLabel = vi.fn(), onLabelCommit = vi.fn(), onMarker = vi.fn()
+    render(<DrawEditor {...base} drawing={{ kind: 'line', label: 'Zuleitung', marker: 'A' }} onLabel={onLabel} onLabelCommit={onLabelCommit} onMarker={onMarker} />)
+    fireEvent.click(xIn(rowOf(screen.getByDisplayValue('Zuleitung')))!)
+    expect(onLabel).toHaveBeenCalledWith('')
+    expect(onLabelCommit).toHaveBeenCalledExactlyOnceWith('')
+    fireEvent.click(xIn(rowOf(screen.getByDisplayValue('A')))!)
+    expect(onMarker).toHaveBeenCalledWith('')
+    cleanup()
+    render(<DrawEditor {...base} drawing={{ kind: 'line' }} />)
+    expect(screen.queryByRole('button', { name: appConfig.copy.clear })).toBeNull()
+  })
+
+  it('«Auftrag» shows it and the ✕ clears the Abschnitt\'s Auftrag', () => {
+    const onAuftrag = vi.fn()
+    render(<DrawEditor {...base} drawing={{ kind: 'area', abschnittAuftrag: 'Halten' }} onAbschnittAuftrag={onAuftrag} />)
+    fireEvent.click(xIn(rowOf(screen.getByPlaceholderText(D.abschnittAuftragPlaceholder)))!)
+    expect(onAuftrag).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+
+  it('«Schlauch» once a Ø is picked: the ✕ in place of the ▾ takes it back to none', () => {
+    const onHose = vi.fn()
+    render(<DrawEditor {...base} drawing={{ kind: 'line', hose: '75' }} onHose={onHose} />)
+    const row = rowOf(screen.getByRole('button', { name: `${D.hose}: ${R.hoseLabels['75']}` }))
+    expect(row.querySelector('.combo-chev')).toBeNull()
+    fireEvent.click(xIn(row)!)
+    expect(onHose).toHaveBeenCalledExactlyOnceWith(undefined)
+    cleanup()
+    // none picked, or a Wassertransport (its calculation needs a Ø): the ▾ and no ✕
+    for (const drawing of [{ kind: 'line' as const }, { kind: 'line' as const, hose: '75' as const, relay: {} }]) {
+      render(<DrawEditor {...base} drawing={drawing} onHose={noop} />)
+      const r = rowOf(screen.getByRole('button', { name: new RegExp(`^${D.hose}:`) }))
+      expect(xIn(r)).toBeNull()
+      expect(r.querySelector('.combo-chev')).toBeTruthy()
+      cleanup()
+    }
+  })
+
+  it('«Gehört zu Trupp» once a Trupp is set: the ✕ unlinks it', () => {
+    const onTrupp = vi.fn()
+    render(<DrawEditor {...base} drawing={{ kind: 'line' }} onTrupp={onTrupp} trupps={[{ id: 't1', name: 'Meier Anna' }]} truppOnLine="Meier Anna" />)
+    fireEvent.click(xIn(rowOf(screen.getByRole('button', { name: D.trupp })))!)
+    expect(onTrupp).toHaveBeenCalledExactlyOnceWith(undefined)
+    cleanup()
+    render(<DrawEditor {...base} drawing={{ kind: 'line' }} onTrupp={noop} trupps={[{ id: 't1', name: 'Meier Anna' }]} />)
+    expect(xIn(rowOf(screen.getByRole('button', { name: D.trupp })))).toBeNull()
+    cleanup()
+    // the linked Trupp is out and no active one is left to pick: the row and its ✕ stay
+    const unlink = vi.fn()
+    render(<DrawEditor {...base} drawing={{ kind: 'line' }} onTrupp={unlink} trupps={[]} truppOnLine="Meier Anna" truppOnLineOut />)
+    fireEvent.click(xIn(rowOf(screen.getByRole('button', { name: D.trupp })))!)
+    expect(unlink).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+
+  it('a ✕ tapped while ANOTHER field has the focus does not keep it there – that field leaves (and commits) as on any tap', () => {
+    render(<DrawEditor {...base} drawing={{ kind: 'line', label: 'Zuleitung', marker: 'A' }} onLabel={noop} onLabelCommit={noop} onMarker={noop} />)
+    const label = screen.getByDisplayValue('Zuleitung')
+    const markerX = xIn(rowOf(screen.getByDisplayValue('A')))!
+    label.focus()
+    expect(fireEvent.mouseDown(markerX)).toBe(true) // not prevented: the browser blurs «Text»
+    // …while its own field keeps the focus through its own ✕
+    const marker = screen.getByDisplayValue('A')
+    marker.focus()
+    expect(fireEvent.mouseDown(markerX)).toBe(false)
   })
 })

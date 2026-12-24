@@ -114,6 +114,33 @@ describe('alarm — an interrupted context', () => {
     lastCtx.dispatch()
     expect(seen).toHaveBeenCalledTimes(2)
   })
+
+  // owner pick M·3 (25.11.2026): the first tap anywhere arms the tone, not only the Tafel's
+  it('armOnAnyTap: the first tap anywhere arms the tone once; later taps do nothing', async () => {
+    const fresh = await import('./alarm')
+    const off = fresh.armOnAnyTap()
+    document.body.dispatchEvent(new Event('pointerup', { bubbles: true }))
+    expect(fresh.audioUnlocked()).toBe(true)
+    document.body.dispatchEvent(new Event('click', { bubbles: true }))
+    expect(lastCtx.resume).toHaveBeenCalledTimes(1)
+    off()
+  })
+
+  // iOS stops the context on every trip to the background, a lock or a call
+  it('armOnAnyTap: an interruption re-arms on the next tap, and the uninstall stops listening', async () => {
+    const fresh = await import('./alarm')
+    const off = fresh.armOnAnyTap()
+    document.body.dispatchEvent(new Event('touchend', { bubbles: true }))
+    const c = lastCtx
+    c.state = 'interrupted'
+    document.body.dispatchEvent(new Event('keydown', { bubbles: true }))
+    expect(c.resume).toHaveBeenCalledTimes(2)
+    expect(fresh.audioUnlocked()).toBe(true)
+    off()
+    c.state = 'interrupted'
+    document.body.dispatchEvent(new Event('pointerup', { bubbles: true }))
+    expect(c.resume).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('alarm delivery and lifecycle', () => {
@@ -186,6 +213,16 @@ describe('alarm delivery and lifecycle', () => {
       expect(decay[1]).toBeLessThan(stop)
     }
     expect(oscillators[1].start.mock.calls[0][0]).toBeGreaterThan(oscillators[0].stop.mock.calls[0][0])
+  })
+
+  it('arrivalTone: three rising sine pips once unlocked, silence before', () => {
+    api.arrivalTone() // a suspended context: nothing scheduled
+    expect(lastCtx.createOscillator).not.toHaveBeenCalled()
+    api.primeAudio()
+    api.arrivalTone()
+    const oscillators = lastCtx.createOscillator.mock.results.map((r) => r.value as FakeOsc)
+    expect(oscillators.map((o) => o.type)).toEqual(['sine', 'sine', 'sine'])
+    expect(oscillators.map((o) => o.frequency.value)).toEqual([660, 880, 1100])
   })
 
   it('unlocks through the shared call-site alias without creating audio on a read-out', () => {

@@ -22,7 +22,7 @@ how much they reach:
                           link that goes OUTSIDE the station, so it gets this Einsatz's own
                           record and nothing that enumerates the station.
   · Atemschutz (``ak``) — alive while ``Incident.atemschutz_link_key`` is unchanged AND the
-                          Einsatz is open. Reaches ``LINK_ALLOWED`` ∪ ``ATEMSCHUTZ_LINK_ALLOWED``.
+                          Einsatz is open. Also reaches the handover receipt for this QR.
 
 THE STANDING KINDS (2026-09-09)
 -------------------------------
@@ -50,7 +50,8 @@ operates the Atemschutzüberwachung of that one Einsatz from their own phone: Tr
 Kontakt, Druck, Rückzug, draussen. No identity is asked for, so what the session may do has to
 be narrow enough that possession of the QR is a proportionate credential.
 
-Narrow means three routes, and one of them is a *slice*: the Atemschutz writer PUTs
+Both kinds share three board writes. Only a per-incident QR can confirm its handover.
+One board write is a *slice*: the Atemschutz writer PUTs
 ``workspace/trupps``, never ``workspace``. Handing a link holder the whole-document PUT would
 hand them the whole Einsatz — every drawing, every Fläche, every setting — with a stale copy
 able to erase all of it. The slice route reads the server's own blob and replaces exactly the
@@ -389,8 +390,7 @@ LINK_ALLOWED: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
-#: The extra three an ATEMSCHUTZ link session may reach, on top of everything above — the
-#: complete write surface of «Atemschutzüberwachung von diesem einen Einsatz».
+#: The three board writes both kinds of Atemschutz link share.
 #:
 #: They are additive, not a replacement: the Atemschutz holder needs the ordinary reads too
 #: (the incident, the workspace, the journal — the surface they are annotating).
@@ -410,6 +410,11 @@ ATEMSCHUTZ_LINK_ALLOWED: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/incidents/{incident_id}/journal"),
         ("POST", "/api/incidents/{incident_id}/events"),
     }
+)
+
+#: A laminated station code cannot acknowledge an editor's per-incident handover.
+HANDOVER_ALLOWED = frozenset(
+    (method, "/api/incidents/{incident_id}/atemschutz-link/confirmation") for method in ("GET", "POST")
 )
 
 #: What a RAPPORT VIEW link may reach — its own, strictly narrower list (2026-09-05).
@@ -680,39 +685,18 @@ async def _incident_still_open(db: AsyncSession, incident_id: str) -> bool:
     return row is not None and row.is_open
 
 
-async def _surfaced_object_ids(db: AsyncSession, incident_id: str) -> frozenset[uuid.UUID]:
-    """The Einsatzobjekte one incident points at.
-
-    The same set ``GET /api/incidents/{id}/objects`` serves — address match, then 400 m — plus
-    the object an editor picked by hand on the KP tablet, which the workspace carries as
-    ``pickedObjectId`` and which may sit well outside that radius.
-
-    Derived by CALLING the listing handler rather than re-deriving its rule: a second copy of
-    the address/radius logic would drift, and it would drift silently in the worst direction —
-    the Rapport's own Objektplan answering 403 to the person it was sent to.
-    """
-    from ..api.objects import objects_near_incident
-    from ..models import Incident
+async def _surfaces(db: AsyncSession, incident_id: str, object_id: uuid.UUID) -> bool:
+    """Does this incident point at this object – the plan rail's own rule, asked for the ONE
+    object (api/objects · object_surfaced), never a second copy of the address/radius logic: that
+    would drift, and drift silently in the worst direction – the Rapport's own Objektplan
+    answering 403 to the person it was sent to."""
+    from ..api.objects import object_surfaced
 
     try:
         ident = uuid.UUID(incident_id)
     except (ValueError, AttributeError, TypeError):
-        return frozenset()
-
-    try:
-        # `_user` is that handler's auth dependency and is otherwise unused; this caller has
-        # already been authorised by the link session, so there is nobody to pass.
-        rows = await objects_near_incident(ident, None, db)  # type: ignore[arg-type]
-    except HTTPException:  # the incident is gone → it surfaces nothing
-        return frozenset()
-
-    ids = {row.id for row in rows}
-    workspace = (await db.execute(select(Incident.map_workspace_json).where(Incident.id == ident))).scalar_one_or_none()
-    picked = (workspace or {}).get("pickedObjectId") if isinstance(workspace, dict) else None
-    if isinstance(picked, str):
-        with contextlib.suppress(ValueError):
-            ids.add(uuid.UUID(picked))
-    return frozenset(ids)
+        return False
+    return await object_surfaced(db, ident, object_id)
 
 
 async def _link_param_allowed(request: Request, db: AsyncSession, path: str, incident_id: str) -> bool:
@@ -743,7 +727,7 @@ async def _link_param_allowed(request: Request, db: AsyncSession, path: str, inc
             wanted = uuid.UUID(str(got))
         except (ValueError, TypeError):
             return False
-        return wanted in await _surfaced_object_ids(db, incident_id)
+        return await _surfaces(db, incident_id, wanted)
 
     if path in (
         "/api/reference/{dataset_id}",
@@ -766,7 +750,7 @@ async def _link_param_allowed(request: Request, db: AsyncSession, path: str, inc
         # ``object_id is None`` grants nothing on its own: only the genuine station furniture
         # below passes without an object.
         if object_id is not None:
-            return object_id in await _surfaced_object_ids(db, incident_id)
+            return await _surfaces(db, incident_id, object_id)
         # No object behind it → allow ONLY map/report furniture: hydrant/GeoJSON layers, the
         # symbol pack, the Checklisten templates/assets. A PDF or an unknown kind is refused.
         return kind in _LINK_FURNITURE_KINDS
@@ -859,14 +843,14 @@ async def _enforce_link_scope(request: Request, db: AsyncSession) -> None:
     if path is None:  # unrouted (404) — refuse rather than fall through
         raise _Denied("unrouted")
 
-    # One list per kind. The Atemschutz sessions (per-incident `ak` AND standing `sk` — same
-    # surface, different credential) widen the alarm list by exactly three entries; the VIEW
-    # session gets its own, strictly narrower one (see VIEW_LINK_ALLOWED) because it is the
-    # only link that leaves the station. The terminal (`tk`) is the alarm list, unwidened.
+    # Both Atemschutz links write the board. Only the per-incident QR can confirm a handover.
+    # VIEW_LINK_ALLOWED restricts the external link. The terminal uses the alarm list.
     atemschutz = bool(claims.get("ak")) or bool(claims.get("sk"))
     view = bool(claims.get("vk"))
     if atemschutz:
         allowed = LINK_ALLOWED | ATEMSCHUTZ_LINK_ALLOWED
+        if claims.get("ak"):
+            allowed = allowed | HANDOVER_ALLOWED
     elif view:
         allowed = VIEW_LINK_ALLOWED
     else:
@@ -971,6 +955,15 @@ def link_session_incident(request: Request) -> str | None:
     """The incident a link session is bound to, for handlers that need to narrow a listing."""
     claims = read_link_session(request)
     return claims.get("inc") if claims else None
+
+
+def require_handover_qr(request: Request, incident_id: uuid.UUID, current_key: str | None) -> None:
+    """Check the QR again after acquiring the incident lock. An editor login alone cannot confirm."""
+    claims = read_link_session(request)
+    if not claims or not claims.get("ak") or claims.get("inc") != str(incident_id):
+        raise _Denied("handover needs a per-incident QR")
+    if not current_key or not secrets.compare_digest(claims["ak"], key_fingerprint(current_key)):
+        raise _Denied("handover link no longer current")
 
 
 def key_fingerprint(key: str) -> str:

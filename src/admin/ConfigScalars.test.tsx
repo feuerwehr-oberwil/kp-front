@@ -22,7 +22,7 @@ vi.mock('../lib/api', () => ({ apiGet, apiPut, ApiError }))
 
 import { ConfigProvider } from './ConfigContext'
 import { AlarmsSection, IdentitySection, MapSection, ReportSection } from './ConfigSections'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 
 const M = appConfig.copy.admin.map
@@ -220,14 +220,14 @@ describe('alarms.webhooks — how a second system learns an Einsatz exists', () 
 // Fahrzeug and Raster bins beside them asked first (A1, UX sweep). Every one asks now; the
 // webhook (a plain string row) and the map portal (an object row) stand for the two row shapes.
 describe('config-list bins ask before they delete', () => {
-  it('a webhook survives the first tap and the autosave, and goes on «Ja»', async () => {
+  it('a webhook survives the first tap and the autosave, and goes on the answer', async () => {
     apiGet.mockResolvedValue({ ...structuredClone(STATION), alarms: { ...STATION.alarms, webhooks: ['https://rueck.example.ch/api/alarms'] } })
     await setup(<AlarmsSection />, () => screen.queryByLabelText(A.webhookRemove))
     await act(async () => { fireEvent.click(screen.getByLabelText(A.webhookRemove)) })
     await settle()
     expect(screen.getByText(A.webhookRemoveConfirm)).toBeTruthy()
     expect(apiPut).not.toHaveBeenCalled()
-    await act(async () => { fireEvent.click(screen.getByText(appConfig.copy.admin.common.confirmYes)) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: A.webhookRemove })) })
     await settle()
     expect(sent()?.alarms.webhooks).toEqual([])
   })

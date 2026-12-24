@@ -6,12 +6,45 @@
 // ⚠️ THE TOAST IS NOT THE RECORD. It gives up when the poll does (90 s) and it is gone from the
 // screen long before that. Whoever queued the job owns the outstanding state and gets told about
 // it through `onSettled` — the editor keeps it on the Rapport head until the relay answers.
+// What goes on after the toast is only the ear for a FAILURE (`sayPrintFailed`), on every surface:
+// the Rapport reads its job only while it is open, the Zeitplan and the capture poster never do.
 
 import { appConfig } from '../config/appConfig'
 import { toast, updateToast, dismissToast, type ToastAction, type ToastStep } from './ui'
-import { cancelPrint, pollJobUntilDone, type PrintJobStatus, type PrintTransport } from './printRelay'
+import { cancelPrint, fetchJobStatus, pollJobUntilDone, type PrintJobStatus, type PrintTransport } from './printRelay'
 
 const TERMINAL = ['done', 'failed', 'cancelled']
+
+/** After the toast: a read every 15 s, for 45 min. The server gives a job its agent never reported up
+ *  after 35 min, in a sweep every 5 (backend · print_relay). A job still in the queue then waits for
+ *  the agent to come back, which the toast has said. */
+const FOLLOW_EVERY_MS = 15_000
+const FOLLOW_READS = 180
+
+/** the jobs whose failure this page has said */
+const failedSaid = new Set<string>()
+/** «Druck fehlgeschlagen», once per job: the job's pill, the follow after it and the Rapport's own
+ *  reads can each be first. In a background tab it waits for the reader, a pill there runs out unseen. */
+export function sayPrintFailed(jobId: string, kind?: string): void {
+  if (failedSaid.has(jobId)) return
+  failedSaid.add(jobId)
+  const say = () => { toast(appConfig.copy.printRelay.printFailed, { icon: 'warn', tone: 'fail', duration: 6000, kind }) }
+  if (document.hidden) document.addEventListener('visibilitychange', say, { once: true })
+  else say()
+}
+
+/** Say a failure that comes after the toast, and nothing else. ⚠️ No `onSettled` from here: the caller
+ *  may be long gone, and what it would write is the Rapport as it stood when it left. Counted in
+ *  reads, not by the clock, so a tablet that slept goes on where it was. */
+async function followFailure(t: PrintTransport, jobId: string): Promise<void> {
+  for (let read = 0; read < FOLLOW_READS; read++) {
+    const s = await fetchJobStatus(t, jobId)
+    if (s === 'gone') return
+    if (s?.status === 'failed') sayPrintFailed(jobId)
+    if (s && TERMINAL.includes(s.status)) return
+    await new Promise((r) => setTimeout(r, FOLLOW_EVERY_MS))
+  }
+}
 
 /** The three stages as a chain, so «wird gedruckt» shows WHERE the job is instead of only that
  * something is happening: reached stages keep their tick, the running one gets the printer with
@@ -66,14 +99,14 @@ export function trackPrintJob(t: PrintTransport, jobId: string, done?: ToastActi
         if (res === 'cancelled') { settle('cancelled'); return }
         // «zu spät» is a statement about the JOB, so it is only made when the relay answered.
         // A network failure says nothing about the job — say that instead.
-        if (res === 'unreachable') { toast(R.jobUnreachable, { icon: 'warn', tone: 'warn' }); return }
+        if (res === 'unreachable') { toast(R.jobUnreachable, { icon: 'warn', tone: 'fail' }); return }
         toast(res === 'gone' ? R.jobGone : R.undoTooLate, { icon: 'warn', tone: 'warn' })
       })
     },
   }
   // ⚠️ NEUTRAL while under way (duck sweep FEEDBACK.11, 17.11.2026): a job sitting in a queue is
   // not a finished print, but it is not a failure either, and this pill stays up for as long as
-  // the print takes. It led with a RED printer glyph (tone 'warn') for a minute and a half while
+  // the print takes. It led with a RED printer glyph (the failure tone) for a minute and a half while
   // the Epson warmed up – «Druck fehlgeschlagen», read the operator, and pressed print again. The
   // default tone keeps the glyph in ink; red is the failure step's alone, green the «gedruckt».
   const queuedText = opts?.relayOffline ? `${R.queued} – ${R.offline}` : R.queued
@@ -84,8 +117,9 @@ export function trackPrintJob(t: PrintTransport, jobId: string, done?: ToastActi
     // 4 s is enough to read a word, not to notice a button and decide to press it.
     else if (s.status === 'done') { settle('done'); updateToast(id, R.printed, { tone: 'success', steps: steps('done'), duration: done ? 8000 : 4000, action: done ?? null }) }
     // a failure drops the chain and keeps the sentence: «wo es hängt» is obvious, «Drucker
-    // prüfen» is the part the Erfasser has to read, and it does not fit next to three stages
-    else if (s.status === 'failed') { settle('failed'); updateToast(id, R.printFailed, { icon: 'warn', tone: 'warn', duration: 6000 }) }
+    // prüfen» is the part the Erfasser has to read, and it does not fit next to three stages.
+    // A pill of its own: this one may have been closed by hand, or «Prüfen» has said it already.
+    else if (s.status === 'failed') { settle('failed'); dismissToast(id); sayPrintFailed(jobId) }
     else if (s.status === 'cancelled') { settle('cancelled'); dismissToast(id) }
   }).then((final) => {
     // Never reached a terminal state within the window (agent offline, printer very slow):
@@ -94,6 +128,7 @@ export function trackPrintJob(t: PrintTransport, jobId: string, done?: ToastActi
     if (!final || !TERMINAL.includes(final.status)) {
       const stage = final?.status === 'printing' ? 'printing' : 'queued'
       updateToast(id, stage === 'printing' ? R.printing : queuedText, { steps: steps(stage), duration: 6000 })
+      void followFailure(t, jobId)
     }
   })
 }

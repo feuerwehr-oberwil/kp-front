@@ -34,11 +34,10 @@ import { TruppTeam } from './TruppTeam'
 import s from './Atemschutz.module.css'
 
 /**
- * The phone card's mini sheets (26.09.2026, phone card slim-down — docs/planning/az-card-2026-09-26,
- * Runde 3): ONE short sheet per fact the card shows as a chip. «The card is for reading, a sheet is
- * a form»: the labels the card dropped come back in here, small and grey, one word each, and the
- * Trupp's name stands under the title so it is always clear whose sheet is open over the dimmed
- * board.
+ * The phone card's mini sheets (26.09.2026, phone card slim-down): ONE short sheet per fact the
+ * card shows as a chip. «The card is for reading, a sheet is a form»: the labels the card dropped
+ * come back in here, small and grey, one word each, and the Trupp's name stands under the title so
+ * it is always clear whose sheet is open over the dimmed board.
  *
  * The frame is the `.modal` head with the ✕, grown a grab bar and the push-down-to-close gesture,
  * because on a phone these ARE bottom sheets (lib/overlays · Overlay, `.miniSheet` in
@@ -216,7 +215,7 @@ export function KanalPickSheet({ value, sub, name, takeLabel, onPick, onClose }:
         </>
       ) : (
         <div className={s.field}>
-          <span>{az.editFieldLabels.funkkanal}</span>
+          <span className="field-label">{az.editFieldLabels.funkkanal}</span>
           <KanalPicker value={typed} onPick={setTyped} />
         </div>
       )}
@@ -351,7 +350,7 @@ export function ZielField({ label, value, onChange, pickOn, onPick, className, f
   const labelId = useId()
   return (
     <div ref={fieldRef} className={cx(s.field, className)}>
-      <span id={labelId}>{label}</span>
+      <span id={labelId} className="field-label">{label}</span>
       <span className={s.zielRow}>
         {/* ✕: a Trupp that comes back and goes in again gets a NEW order, and the old one is not a
             starting point for typing it. ⚠️ ONE placeholder, for every Auftrag and both Arten (03.09.):
@@ -360,7 +359,7 @@ export function ZielField({ label, value, onChange, pickOn, onPick, className, f
         <ClearableInput value={value} placeholder={az.zielPlaceholder} maxLength={ZIEL_MAX_LEN}
           aria-labelledby={labelId} clearLabel={az.zielClear} onChange={(v) => onChange(stripUnprintable(v))} />
         {pickOn && onPick && (
-          <Button icon={<Icon id="map" />} title={pickOn === 'plans' ? az.zielPickPlanTitle : az.zielPickMapTitle} onClick={onPick}>
+          <Button className={s.fieldAction} icon={<Icon id="map" />} title={pickOn === 'plans' ? az.zielPickPlanTitle : az.zielPickMapTitle} onClick={onPick}>
             {pickOn === 'plans' ? az.zielPickPlan : az.zielPickMap}
           </Button>
         )}
@@ -432,7 +431,7 @@ export function LeitungField({ label, value, options, onChange, children }: {
   const choices = useMemo(() => leitungChoices(typing ? null : value, options), [typing, value, options])
   return (
     <div className={s.field}>
-      <span>{label}</span>
+      <span className="field-label">{label}</span>
       <LeitungChips value={value} options={choices} ariaLabel={label}
         onChange={(n) => { setTyping(false); onChange(n) }}>
         {typing ? (
@@ -456,6 +455,38 @@ export function LeitungField({ label, value, options, onChange, children }: {
         )}
       </LeitungChips>
       {children}
+    </div>
+  )
+}
+
+/**
+ * Ausrüstung – the station's equipment list (deploymentConfig · atemschutzEquipment) as
+ * multi-select chips: selected = filled, unselected = framed. ONE field for the big form and the
+ * Trupp sheet; each keeps its own state and hands `onToggle`. The tick box they wore until
+ * 27.09.2026 (mock 14.09.) was a second state mark inside a chip that already has one; the
+ * checkbox ROLE stays, because «several go» is what a screen reader has to hear. Only under
+ * Atemschutz – the caller decides: a work squad takes no Retthaube in.
+ */
+export function EquipmentField({ value, onToggle }: {
+  /** the ids that go in */
+  value: readonly string[]
+  onToggle: (id: string) => void
+}) {
+  const az = appConfig.copy.atemschutz
+  return (
+    <div className={s.field}>
+      <span className="field-label">{az.equipmentLabel}</span>
+      <div className={s.miniChips} role="group" aria-label={az.equipmentLabel}>
+        {atemschutzEquipment().map((e) => {
+          const on = value.includes(e.id)
+          return (
+            <Chip key={e.id} role="checkbox" selected={on} aria-pressed={undefined} aria-checked={on}
+              onClick={() => onToggle(e.id)}>
+              {az.equipmentLabels[e.id] ?? e.label}
+            </Chip>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -559,22 +590,7 @@ export function TruppSheet({ t, personnel, legacyRoster, presentIds, stationIds,
       </div>
       {conflict && <TeamConflictRow conflict={conflict} toName={team[0]?.name.trim() ?? ''} onTransfer={onTransfer}
         onPoint={() => teamRef.current?.scrollIntoView?.({ block: 'center' })} />}
-      {isPa && (
-        <div className={s.field}>
-          <span>{az.equipmentLabel}</span>
-          <div className={s.miniChips} role="group" aria-label={az.equipmentLabel}>
-            {atemschutzEquipment().map((e) => {
-              const on = equipment.includes(e.id)
-              return (
-                <Chip key={e.id} role="checkbox" selected={on} aria-pressed={undefined} aria-checked={on}
-                  onClick={() => toggle(e.id)}>
-                  {az.equipmentLabels[e.id] ?? e.label}
-                </Chip>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {isPa && <EquipmentField value={equipment} onToggle={toggle} />}
     </MiniSheet>
   )
 }

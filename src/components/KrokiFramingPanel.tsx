@@ -4,6 +4,7 @@ import Map, { Layer, Marker, Source, type MapRef } from 'react-map-gl/maplibre'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
+import { mapLocale } from '../lib/mapLocale'
 import { Icon } from '../lib/icons'
 import { cx } from '../lib/cx'
 import { motionDuration, prefersReducedMotion } from '../lib/reducedMotion'
@@ -28,6 +29,8 @@ import {
 } from '../lib/krokiLegend'
 import type { CaptionMode, Drawing, Entity, LayerDef, LngLat, Trupp } from '../types'
 import { krokiStandLabel, type KrokiView } from '../lib/report'
+import { anyPlacardUn } from '../lib/placard'
+import { useHazardData } from '../lib/useHazardData'
 import { cartoRasterTiles, withCartoLabelsBaked } from '../lib/carto'
 
 // WYSIWYG framing of the printed Kroki: the auto-fit (or the last chosen crop) is just the
@@ -129,6 +132,8 @@ export function KrokiFramingPanel({ scene, initial, atMs = null, atBusy = false,
   onViewChange?: (view: KrokiView) => void
 }) {
   const P = appConfig.copy.preflight
+  // the preview bakes a numbered Tafel's Kemler from the ADR table (lib/krokiPayload · krokiEntity)
+  useHazardData({ un: useMemo(() => anyPlacardUn(scene.entities), [scene.entities]) })
   // read once per open: a ticking «now» would move the slider's right end under the finger
   const [nowMs] = useState(() => Date.now())
   /** where the thumb is WHILE dragging — the reconstruction waits for it to stop */
@@ -467,6 +472,7 @@ export function KrokiFramingPanel({ scene, initial, atMs = null, atBusy = false,
           )}
           <Map
             ref={mapRef}
+            locale={mapLocale()}
             initialViewState={initial
               ? { longitude: initial.center[0], latitude: initial.center[1], zoom: initial.zoom }
               : { bounds, fitBoundsOptions: { padding: FIT_PAD, maxZoom: fitMaxZoom } }}

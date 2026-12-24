@@ -1,12 +1,5 @@
 /* info (ℹ) button + tap-toggle help popover, to the left of the right-edge dock */
 .wb-dock-info { position: relative; display: grid; place-items: center; }
-/* inline variant: help expands within its own container (a menu with room) — no floating tip.
-   The ℹ button stays bottom-right; the text sits above it, full-width, muted like the menu's
-   other help copy. Used by the compass/views popover, which a floating tip would collide with. */
-.wb-dock-info-inline { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; width: 100%; }
-/* the 8px inset is the host menu's text gutter (MapViewsMenu · .empty and the row labels) —
-   this paragraph sits directly under one of them and has to start on the same x */
-.wb-dock-tip-inline { margin: 0; width: 100%; padding: 0 8px; text-align: left; font-size: var(--fs-1); line-height: 1.4; color: var(--ink-dim); }
 /* BARE at rest like every tile of a dock (owner pick 22, 17.11.2026: the grey plate is the way
    out's only); open = the opener's wash */
 .wb-dock-ibtn { width: 34px; height: 34px; border-radius: var(--r-sm); border: none; background: transparent;
@@ -14,12 +7,6 @@
 @media (hover: hover) { .wb-dock-ibtn:hover:not(.on) { background: var(--hover); } }
 .wb-dock-ibtn.on { background: var(--sel-wash); color: var(--ink); }
 .wb-dock-ibtn:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-/* …and the inline variant lives in a LIGHT-by-day menu (the Ansichten popover, 29.09.2026 — the
-   floating family's glass): the grey wash of the house ✕ (.ip-x) instead of the dock's on-ink one,
-   «open» the row's --sel-wash. A menu is not a bar: this ⓘ is the house ⓘ chip (InfoToggle). */
-.wb-dock-info-inline .wb-dock-ibtn { background: var(--ink-8); color: var(--ink-dim); }
-@media (hover: hover) { .wb-dock-info-inline .wb-dock-ibtn:hover { background: var(--ink-12); color: var(--ink); } }
-.wb-dock-info-inline .wb-dock-ibtn.on { background: var(--sel-wash); color: var(--ink); }
 @media (pointer: coarse) { .wb-dock-ibtn { width: var(--tap); height: var(--tap); } }
 /* in the tool dock's column: the rail's 46px square, like the dock's other buttons (09-whiteboard) */
 :global(.wb-dock) .wb-dock-ibtn { width: 46px; height: 46px; }
@@ -40,7 +27,7 @@
      with its own corner and its own type */
   display: flex; align-items: center; min-height: var(--float-h); padding: var(--msg-pad) var(--float-pad-x);
   background: var(--float-bg); backdrop-filter: var(--float-blur); color: var(--ink); border: none; border-radius: var(--r-sm);
-  box-shadow: var(--float-edge); font: var(--fw-medium) var(--fs-2)/1.35 var(--body); text-align: left;
+  box-shadow: var(--float-edge); font: var(--msg-text); text-align: left;
   /* a standing card's steps are one per line (DockInfo · `open`) */
   white-space: pre-line; }
 /* …and where the Tafel's page strip reaches the middle of the bottom row, the card stands one row

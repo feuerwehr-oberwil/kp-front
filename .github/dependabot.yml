@@ -1,19 +1,26 @@
+# Monthly (on the 1st), reviewed on the first working Friday. Each ecosystem batches its minor
+# and patch bumps into one PR (GitHub Actions: every bump); other majors come one PR each. A
+# person merges every PR.
 version: 2
 updates:
   # Frontend (pnpm)
   - package-ecosystem: npm
     directory: "/"
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 5
     # jsdom from 30.1 on breaks maplibre-gl at import in vitest («reading '_buffer'» on the worker
     # Blob): MapView, mapTwist and the IncidentWorkspace harness fail to load (05.10.2026).
     # MapLibre 6 did not fix it: jsdom 31.0.0 on maplibre-gl 6.14 still fails that way, plus five
     # JournalComposer cases (#557, 08.11.2026). Held on 30.0.x with no upper bound, so no later
     # release is proposed again; lifting the hold is a deliberate PR that removes this rule.
+    # @types/node follows the Node runtime (24 LTS, Dockerfile and node-deps), not the newest
+    # release: Dependabot offered 25 (#925). Move it with the runtime, by hand.
     ignore:
       - dependency-name: jsdom
         versions: [">= 30.1.0"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       # Keep noise down: batch non-major bumps into one PR.
       minor-and-patch:
@@ -24,7 +31,7 @@ updates:
   - package-ecosystem: uv
     directory: "/backend"
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 5
     groups:
       minor-and-patch:
@@ -32,15 +39,18 @@ updates:
 
   # GitHub Actions
   - package-ecosystem: github-actions
-    directory: "/"
+    # "/" reads .github/workflows only; the composite actions pin their own actions
+    directories: ["/", "/.github/actions/*"]
     schedule:
-      interval: weekly
-    # codeql-action/init and /analyze must be the SAME version: proposed as two PRs (13.09.2026),
-    # each failed CodeQL against the other's old half and neither could ever go green.
+      interval: monthly
+    open-pull-requests-limit: 5
+    # ONE pull request a month for all of them, majors included: an action bump changes no code
+    # we ship. This also keeps codeql-action/init and /analyze on the SAME version: proposed as
+    # two PRs (13.09.2026), each failed CodeQL against the other's old half and neither could
+    # ever go green.
     groups:
-      codeql:
-        patterns:
-          - "github/codeql-action/*"
+      actions:
+        patterns: ["*"]
 
   # Base images. Added after Node 20 sat three months past its 2026-04-30 end-of-life in the
   # Dockerfile's build stage without anything proposing the bump: npm, pip and actions were
@@ -54,7 +64,7 @@ updates:
       - dependency-name: node
         versions: ["25.x"]
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 5
     groups:
       minor-and-patch:

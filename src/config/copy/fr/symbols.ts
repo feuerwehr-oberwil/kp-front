@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 export const symbolsCopy: Localizable<Pick<Copy, 'symbolNames' | 'symbolAliases' | 'symbolCategories'>> = {
-  // Libellés d'AFFICHAGE des symboles tactiques, indexés par le nom FireGIS brut. L'identité
+  // Libellés d'AFFICHAGE des signes conventionnels, indexés par le nom FireGIS brut. L'identité
   // stockée reste le nom brut ; seul le libellé est traduit.
   symbolNames: {
     'VKF Feuer': 'Feu',
@@ -26,14 +26,14 @@ export const symbolsCopy: Localizable<Pick<Copy, 'symbolNames' | 'symbolAliases'
     'VKF Totensammelstelle': 'Poste de rassemblement des décédés',
     'VKF Sammelstelle': 'Indemnes',
     'FW Sammelplatz': 'Point de rassemblement',
-    'FW Warteraum': 'Zone d\'attente',
+    'FW Warteraum': 'Zone d’attente',
     'FW Verwundetennest': 'Nid de blessés',
     'VKF Bereich Sanitaet': 'Sanitaire',
     'VKF KP Front': 'KP Front',
-    'VKF Einsatzleiter': 'Chef d\'intervention',
+    'VKF Einsatzleiter': 'Chef d’intervention',
     'FW Offizier': 'Officier',
     'VKF Kontrollposten': 'Poste de contrôle',
-    'VKF Informationszentrum': 'Centre d\'information',
+    'VKF Informationszentrum': 'Centre d’information',
     'VKF Bereich Materialdepot': 'Dépôt de matériel',
     'FW Absperrung': 'Barrage',
     'VKF Verkehrssperre ueberwacht': 'Barrage routier',
@@ -41,7 +41,7 @@ export const symbolsCopy: Localizable<Pick<Copy, 'symbolNames' | 'symbolAliases'
     'VKF Hubretter': 'Bras élévateur',
     'VKF Fahrzeug': 'Véhicule',
     'VKF Pumpe Typ2': 'Pompe',
-    'VKF Helilandeplatz': 'Aire d\'atterrissage hélico',
+    'VKF Helilandeplatz': 'Aire d’atterrissage hélico',
     'VKF Luefter mobil': 'Ventilateur',
     'FW Entrauchung': 'Désenfumage',
     'FW Kleinloeschgeraet': 'Petit extincteur',
@@ -50,8 +50,8 @@ export const symbolsCopy: Localizable<Pick<Copy, 'symbolNames' | 'symbolAliases'
     'SI Ueberflurhydrant': 'Hydrant aérien',
     'SI Unterflurhydrant': 'Hydrant souterrain',
     'VKF Innenhydrant': 'Hydrant intérieur',
-    'SI Wasserloeschposten': 'Poste d\'extinction',
-    'WV Loeschweier': 'Étang d\'extinction',
+    'SI Wasserloeschposten': 'Poste d’extinction',
+    'WV Loeschweier': 'Étang d’extinction',
     'SI Wasserbezugsort': 'Point de puisage',
     'SI Wasserdruckversorgung': 'Alimentation en eau sous pression',
     'GB Lift': 'Ascenseur',
@@ -94,6 +94,11 @@ export const symbolsCopy: Localizable<Pick<Copy, 'symbolNames' | 'symbolAliases'
     'FW Boot': 'Bateau',
     'FW Tauchpumpe': 'Pompe immergée',
     'FW Wassersauger': 'Aspirateur à eau',
+    'FW Beschaedigung': 'Dégât',
+    'FW Teilzerstoerung': 'Destruction partielle',
+    'FW Totalzerstoerung': 'Destruction totale',
+    'FW Ueberschwemmung': 'Inondation',
+    'VKF Drohne': 'Drone',
   },
   // En-têtes de catégories de la palette, indexés par la clé de catégorie allemande.
   symbolCategories: {

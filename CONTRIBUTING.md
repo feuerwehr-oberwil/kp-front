@@ -42,7 +42,7 @@ just demo-load      # optional: synthetic Musterdorf data + crew (no incident)
 just demo-off       # required after demo-load — the dataset's demoMode blocks new incidents
 just dev            # dev Postgres (Docker, :5434) + backend (:8001) + frontend (:5188)
                     # open http://localhost:5188 — an http:// origin, not file://
-just lint && just test   # both stacks – run before pushing
+just ci             # the gate before every push: the checks CI runs for what your branch changes
 ```
 
 Or drive the tools directly:
@@ -107,8 +107,11 @@ convention changes.
   component – add a key and reference it.
 - **Theming:** use tokens / `color-mix(in srgb, var(--accent) N%, …)`, never a frozen `rgba()`
   of the accent – that breaks day/night and per-station accent theming.
-- Pre-commit covers backend Ruff and staged frontend ESLint, not the full gate – **run
-  `pnpm lint && pnpm test` before pushing**. See [local validation](docs/testing/ci.md).
+- `just hooks` (once per clone) makes every push run `just ci-static` – lint, types, build,
+  Ruff, mypy and the static analysis, not the test suites – so **run `just ci` before pushing**. `just lint` and `just test` are no gate: they skip mypy and the
+  build, and `just test` can run the backend on in-memory SQLite, where Postgres-only test
+  modules skip. A `pre-commit` hook in your own hook folder for all repositories
+  (`git config --global core.hooksPath`) still runs on every commit. See [local validation](docs/testing/ci.md).
 - **Some files are shared with KP Rück by copy** – the telemetry sanitiser, the alarm keyword
   vocabulary, the roster-snapshot contract and reader, the station index, the alarm intake
   corpus, the loading snail and the shared check itself.
@@ -120,14 +123,17 @@ convention changes.
 
 - Keep PRs **small and focused** – one coherent change.
 - Describe **what** changed and **why**; include screenshots for UI changes.
-- Run `pnpm lint && pnpm test` (and the backend's `pytest` if you touched it) first.
+- Run `just ci` first – the checks CI runs for what your branch changes.
+- CodeRabbit reviews a pull request once, when it opens. The comment `@coderabbitai review`
+  starts another review ([`.coderabbit.yaml`](.coderabbit.yaml)).
 - There is **no per-file license-header requirement**, but new files must be compatible with
   AGPL-3.0-or-later.
 
 ## Dependency and build-input updates
 
-Dependabot checks pnpm, Python, GitHub Actions and Docker weekly. GitHub Actions are pinned to
-full commit SHAs and Docker build/runtime inputs to manifest digests; keep the readable release
+Dependabot checks pnpm, Python, GitHub Actions and Docker monthly: minor and patch bumps come as
+one PR per ecosystem (all Actions bumps as one PR), other majors alone. GitHub Actions are pinned
+to full commit SHAs and Docker build/runtime inputs to manifest digests; keep the readable release
 tag in the adjacent comment or image name. Review the upstream release, let Dependabot update the
 pin, then run the normal CI gate. Do not replace a digest with a mutable major tag to make an
 update easier.

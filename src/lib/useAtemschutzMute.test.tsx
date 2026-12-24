@@ -15,7 +15,9 @@ import { audioUnlocked } from './alarm'
 
 const fireStateChange = () => { for (const fn of audio.listeners) fn() }
 
-beforeEach(() => { vi.useFakeTimers(); audio.unlocked = false; audio.listeners.clear() })
+// the mute lives in localStorage (per device): a test that mutes must not hand the next test a
+// muted bell, which never reports a blocked tone
+beforeEach(() => { vi.useFakeTimers(); audio.unlocked = false; audio.listeners.clear(); localStorage.clear() })
 afterEach(() => { vi.useRealTimers(); vi.clearAllMocks() })
 
 describe('useAtemschutzMute — the bell reads the real audio state', () => {

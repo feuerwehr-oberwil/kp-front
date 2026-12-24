@@ -154,7 +154,8 @@ POST https://<your deployment>/api/divera/webhook?secret=<the secret>
 
 The secret may travel either as the `?secret=` query parameter or as an **`X-Webhook-Secret`**
 header – use the header if Divera lets you set one, so the secret stays out of your own proxy
-logs. Anything without a valid secret is refused with 403 and nothing is stored.
+logs. Nothing is stored without a valid secret: with no secret configured the webhook is off
+and answers **403**; a missing or wrong secret is answered with **401**.
 
 ### The Divera side
 
@@ -202,17 +203,24 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
   opening it would split the operational picture in two. The incoming-alarm banner then offers
   both «öffnen» and «zuordnen» – zuordnen is the one that keeps the GPS milestones together.
 - **Push goes out** to every subscribed editor browser, so a killed app still says «Neuer Einsatz»
-  (needs the VAPID pair – [`SETUP.md`](SETUP.md)). The dispatch travels with `Urgency: high` and a
+  (needs the VAPID pair – [`SETUP.md`](SETUP.md)). ⚠️ The notification says those two words and no
+  text of the alarm (owner, 21.12.2026). A lock screen shows a notification to whoever holds the
+  phone, so the Stichwort and the address stay in the app, behind the login. The server sends
+  neither (`push.py · NEW_ALARM_TITLE`). The service worker ignores both in the payload of an
+  older server. A tap opens the alarm in the app. The dispatch travels with `Urgency: high` and a
   TTL of ~2 h (`push.py · NEW_ALARM_TTL_SECONDS`), so a phone in Doze or briefly out of coverage
   still hears it when it wakes; the Atemschutz and Wiedervorlage re-notifies keep their 120 s. The
-  service worker shows it with icon, badge and vibration, keeps it on the lock screen until
-  somebody acts (`requireInteraction`) and sets the home-screen badge until the app has the alarm
-  in front of the operator (`public/sw-notify.js`, `src/lib/push.ts · clearAppBadge`).
-- **Whether THIS device would wake** is in «Einstellungen» › «Dieses Gerät» › «Alarm auf
+  service worker requests vibration and persistence (`requireInteraction`) for every `newAlarm` push.
+  Older payloads identify the intake by tag. Divera, FireHub and generic handovers use the same options.
+  The worker requests a badge while the field app is out of view (`public/sw-notify.js`).
+  A dispatch tap focuses the field app or opens it if only a QR board, terminal, capture poster or admin page is open.
+- **Notification setup** is in «Einstellungen» › «Dieses Gerät» › «Alarm auf
   diesem Gerät», on home and inside an Einsatz (`src/lib/alarmReadiness.ts`, 3am sweep §1,
   23.10.2026): installed · Benachrichtigung · Alarm-Abo · Anmeldung, each red row with its one-tap
   fix, «Testalarm senden» (`POST /api/push/test`, one push to the caller's own registration, one
-  per minute) and the opt-out «Keine Alarme auf diesem Gerät» (push off, reversible there). A nudge
+  per minute) and the opt-out «Mitteilungen ausschalten». The test date records when the provider accepted a test.
+  Check that the notification appears on the device. The app retries a missing registration once.
+  A provider response of `gone` also retires the browser endpoint before that retry. A nudge
   card on the home shows when a row is red or nothing was checked for 90 days – never inside an
   Einsatz; «Später» hides it 30 days. A registration is dropped after 180 days without renewal
   (`SUBSCRIPTION_TTL_DAYS`); the app re-registers on every boot, and a device whose login has
@@ -368,7 +376,8 @@ Where the data comes from, so nothing new has to be set up:
 
 | What you see | What happened | What to do |
 |--------------|---------------|------------|
-| Webhook answers **403** | no secret configured, or the value does not match | check the **Divera Webhook-Secret** field and the URL registered in Divera – and remember `.env` outranks the stored value |
+| Webhook answers **403** | no secret configured – the webhook is off | set the **Divera Webhook-Secret** field – and remember `.env` outranks the stored value |
+| Webhook answers **401** | the secret is missing from the request or does not match | check the secret in the URL / header registered in Divera against the EFFECTIVE secret – the `.env` value when one is set, else the **Divera Webhook-Secret** field |
 | Alarms arrive, but **up to 30 s late** (two minutes while an Einsatz runs) | the webhook is not registered (or the tier does not carry it) and you are running on the poll | Step 3; on FREE, this is the expected behaviour |
 | **HTTP 401 / 403** on the row | the key is wrong, was rotated, or its scope changed | re-enter the accesskey. For the personnel key, the rights of its user are the usual cause |
 | **HTTP 429** | polling too hard, or the tier's rate limit (FREE: one alarm per five minutes) | nothing to fix in KP Front; the next poll succeeds |

@@ -77,6 +77,14 @@
         {
           "path": "docs/roster-snapshot.example.csv",
           "sha256": "3addbbc94a755b66c7350d088177ccd2e89d6d888fcd63e87b78b33ccbfeb1f7"
+        },
+        {
+          "path": "backend/tests/test_roster_snapshot_ingest.py",
+          "sha256": "2a90fe47e6f2c827abbbc24459c63052b3bc03795140f7235abf9e11b9728f4b"
+        },
+        {
+          "path": "backend/tests/test_roster_snapshot_from_csv.py",
+          "sha256": "ef4fef23b851a18cb93181b44ca1f131c1a3e10f7cd7794b319c9bc5f439ddd2"
         }
       ]
     },
@@ -101,6 +109,10 @@
         {
           "path": "docs/station-index.example.json",
           "sha256": "607b30f7add0a6e8a93a61e362c5151952872e91b48737f953f0aa6e18526428"
+        },
+        {
+          "path": "backend/tests/test_station_index.py",
+          "sha256": "73aa518c46e602d42f5b0a5676a96b7ed10485b9235d6fbcab01b4b1e4facf72"
         }
       ]
     },
@@ -112,7 +124,19 @@
       "files": [
         {
           "path": "docs/alarm-intake-conformance.json",
-          "sha256": "606a97f28a17b62ed3c3c4cec1898e5073fa2412a6d4becb50d93bf412fd1af0"
+          "sha256": "b198db7eed7d9cbf082479a57d3f9529ab6922256537f6dacc66f63b28edb4dc"
+        }
+      ]
+    },
+    {
+      "id": "attendance-hours",
+      "title": "Attendance hours test values",
+      "owner": "kp-front",
+      "question": "Could the same presence count as different hours in the two reports?",
+      "files": [
+        {
+          "path": "docs/attendance-hours-cases.json",
+          "sha256": "d0ef74d187bbd9d2bc7e5a96cb586141536af48a190d363252f26cddd94e06c0"
         }
       ]
     },
@@ -137,15 +161,27 @@
       "files": [
         {
           "path": "site/landing.css",
-          "sha256": "569108699188e7f89c302c3e481a56d28028cd40d191fbf8c3456552c8abc95b"
+          "sha256": "0dbdafd83ae9d652088bd6502694af0c00f74e0c1b398a10274a3e02a7fe25a9"
         },
         {
           "path": "site/build.mjs",
-          "sha256": "0c130bef21665a82df975e4935f8714aa901b64219bec89a88b218a69748d8a3"
+          "sha256": "ebe19cf2c04e3b6337a4716dc17f52c0fb43fb8771e412cdf77ba2152e791349"
         },
         {
           "path": "site/theme.js",
           "sha256": "97548aec502fa30eee5956426de865bcdbe67da3b5f87233fc1c9e3922165396"
+        }
+      ]
+    },
+    {
+      "id": "release-notes",
+      "title": "Release notes from the CHANGELOG",
+      "owner": "kp-front",
+      "question": "Could the two apps publish a release with notes cut differently from their CHANGELOG?",
+      "files": [
+        {
+          "path": "scripts/changelog_section.py",
+          "sha256": "19f6340dae07d6cfad0db04d1ac3c39322904e8a05d8789921e3c761f664c52e"
         }
       ]
     },
@@ -161,7 +197,7 @@
         },
         {
           "path": "shared/README.md",
-          "sha256": "b076f8eb1f1f43e620c8ab953de17d38cca5db35a992a0bcd89519e0e158e833"
+          "sha256": "67423a5d33bec3ecfcc95a6b055224b81882252d1a9ed7514ea6180fb0853a1c"
         },
         {
           "path": "backend/tests/test_shared_files.py",

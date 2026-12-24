@@ -13,9 +13,14 @@
 //
 // The entries carry no content: what each level shows lives here (`levels`), so a sibling
 // (the next chapter) replaces its level in memory and never touches the history.
+//
+// A surface whose levels are its OWN state (the Karte: the object sheet, the plan over it) uses
+// `useBackSteps` instead: it says what stands open, and hears what the user's back took away.
 
-import { useEffect, useState } from 'react'
-import { appHistoryDepth, isWalkPop, pushAppEntry, walkBack, whenSettled } from '../objectVisits/route'
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { appHistoryDepth, isOvPath, isWalkPop, leaveAppEntries, pushAppEntry, walkBack, whenSettled } from '../objectVisits/route'
+import { layerOpen, whenNoLayer } from './overlays/layer'
+import { useLatest } from './useLatest'
 
 /** How to get from level `at` of `trail` to `target` (both top level first, `target` not empty):
  *  walk back `back` entries, then push `push`. The level walked back to is replaced in memory. */
@@ -28,8 +33,9 @@ export function trailStep<T>(
   return { back: at - keep, push: target.length - 1 - keep }
 }
 
-/** One surface's trail outside React (the hook below holds one): `show` hears the level to show. */
-function createTrail<T>(initial: T, show: (v: T) => void) {
+/** One surface's trail outside React (the hooks below hold one): `show` hears the level to show,
+ *  `popped` the levels the user's back left, lowest first. */
+function createTrail<T>(initial: T, show: (v: T) => void, popped: (gone: readonly T[]) => void = () => {}) {
   const t = {
     /** what each level shows; [0] is the entry the surface opened on (not ours) */
     levels: [initial] as T[],
@@ -73,8 +79,11 @@ function createTrail<T>(initial: T, show: (v: T) => void) {
     if (isWalkPop(e) || t.base === null) return
     const d = appHistoryDepth() - t.base
     if (d < 0) return // below our floor: not ours to show
+    const was = t.at
     t.at = Math.min(d, t.levels.length - 1)
     show(t.levels[t.at])
+    const gone = t.levels.slice(t.at + 1, was + 1)
+    if (gone.length) popped(gone)
   }
   /** the surface is on screen; returns its leaving */
   function mount(): () => void {
@@ -107,4 +116,28 @@ export function useHistoryTrail<T>(initial: T, same: (a: T, b: T) => boolean): {
   useEffect(() => trail.setSame(same))
   useEffect(() => trail.mount(), [trail])
   return { at: shown, go: trail.go }
+}
+
+/** One history entry per step a surface has open (`steps`, their names, lowest first): the user's
+ *  back takes the top one, and `popped` closes what it left – all of them, lowest first, after a
+ *  fast double back. A step the surface closes itself takes its entry along. While a layer stands
+ *  open (a sheet, a prompt) the back is the layer's, so a change waits until it is gone.
+ *  ⚠️ LAYOUT effects: a step that gives way to a child with a trail of its own (the Karte's sheet to
+ *  the Checkliste) must walk back before that child pushes. */
+export function useBackSteps(steps: readonly string[], popped: (gone: readonly string[]) => void): void {
+  const latest = useLatest(popped)
+  const [trail] = useState(() => createTrail<string | null>(null, () => {}, (gone) => latest.current(gone.filter((g) => g !== null))))
+  // Back on this surface by the native back out of one pushed from it (an Objektbesuch): the entries
+  // it was left on still stand under us. Down to the floor first – any layer's entry stays.
+  useLayoutEffect(() => whenSettled(() => {
+    const { pathname, search } = window.location
+    if (appHistoryDepth() > 0 && !layerOpen() && !isOvPath(pathname)) leaveAppEntries(`${pathname}${search}`)
+  }), [])
+  const path = steps.join('|')
+  useLayoutEffect(() => {
+    let current = true
+    whenNoLayer(() => { if (current) trail.go([null, ...path.split('|').filter(Boolean)]) })
+    return () => { current = false }
+  }, [trail, path])
+  useEffect(() => trail.mount(), [trail])
 }

@@ -5,7 +5,8 @@
 // what a draft becomes is components/usePlanDraft's, the Rotation's claim ring is useWbRotor's.
 // Lage ↔ Plan parity: docs/tactical-objects.md.
 
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type React from 'react'
 import type { BoardAnno, BoardPoint, BoardTool, NoteSize, ShapeKind, Trupp } from '../types'
 import type { SymbolsApi } from '../lib/useSymbols'
@@ -16,6 +17,7 @@ import { serverNow } from '../lib/serverClock'
 import { DRAG_DEADZONE_PX } from '../lib/useHoldToDrag'
 import { oneFingerZoom, type OneFingerZoom } from '../lib/tapDragZoom'
 import { rdpIndices, isTapStroke, FREEHAND_SIMPLIFY_PX } from '../lib/lineStyle'
+import { frameBatch } from '../lib/frameBatch'
 import { minPoints } from '../lib/vertexOps'
 import { nextTeamName } from '../lib/placedTrupps'
 import { seedSymbolProps } from '../lib/symbols'
@@ -43,9 +45,9 @@ interface Args {
   setTool: (tool: BoardTool) => void
   /** what the symbol / Form tool places next, and the place-lock (lib/useTacticalSelection · usePlacement) */
   pending: string | null
-  setPending: (name: string | null) => void
+  /** the name an armed own vehicle is placed with (components/Palette · VehicleCell) */
+  pendingLabel?: string
   pendingShape: ShapeKind | null
-  setPendingShape: (kind: ShapeKind | null) => void
   placeLock: boolean
   setPaletteOpen: (open: boolean) => void
   /** the Gebäude floor stack: a press lands on the storey under it */
@@ -104,7 +106,7 @@ interface Args {
 
 /** The ink overlay's pointer handlers and the placement they make; see the file header. */
 export function usePlanCreate({
-  tool, setTool, pending, setPending, pendingShape, setPendingShape, placeLock, setPaletteOpen, stack, drawings,
+  tool, setTool, pending, pendingLabel, pendingShape, placeLock, setPaletteOpen, stack, drawings,
   toNorm, floorAt, localY, mapY, sW, sH, tileAR, scale, posRef, scaleRef, applyView, zoomTo, canvasRef, boardRef, inkTapRef,
   planDraft, rotor, measure, rotPlacing, rotStart, setRotStart, rotN, noteDefaults, txtBase, setNotePanelId, setNotePlacedId,
   sym, onRecent, annos, trupps, placedTeamNames, onLinkTrupp, setTruppPick, add, log, setSelId, tapZoomPress, tapZoomOwns,
@@ -121,11 +123,39 @@ export function usePlanCreate({
   // plan WITHOUT leaving the active draw/measure tool (the overlay otherwise swallows pointers)
   const inkPtrs = useRef<Map<number, { x: number; y: number }>>(new Map())
   const inkPinch = useRef<number | null>(null)
+  /** The capture layer's ref. When the layer goes away under a finger (a lock, a tool put down),
+   *  that press is over: its release lands elsewhere, and a finger left in the map would make the
+   *  next one the second of a pinch. */
+  const inkLayer = useCallback(() => () => {
+    inkPtrs.current.clear()
+    inkPinch.current = null
+    inkTapRef.current = null
+    rotPanPausedRef.current = false
+  }, [inkTapRef, rotPanPausedRef])
   const inkPinchPts = () => {
     const [a, b] = [...inkPtrs.current.values()]
     if (!a || !b) return null
     return { dist: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }
   }
+
+  // A freehand Linie's samples wait here and join `draft` once per animation frame: a pencil gives
+  // several per frame, and each `setDraft` renders the whole Whiteboard. `draft` stays the one
+  // owner of the stroke – the frame commits it at once (flushSync), so the release reads a
+  // committed `draft` plus the samples no frame has drawn yet (`ink.take`). A draft dropped
+  // meanwhile (a tool change mid-stroke) stays dropped. A freehand Fläche is not batched.
+  const [ink] = useState(() => {
+    let queue: BoardPoint[] = []
+    const frame = frameBatch(() => {
+      const q = queue; queue = []
+      flushSync(() => { setDraft((d) => (d ? [...d, ...q] : d)) })
+    })
+    return {
+      push: (p: BoardPoint) => { queue.push(p); frame.schedule() },
+      /** the samples no frame has drawn yet; their frame is called off */
+      take: () => { const q = queue; queue = []; frame.cancel(); return q },
+      drop: () => { queue = []; frame.cancel() },
+    }
+  })
 
   /** Where a Durchgang placed at (x, y) on `floor` lands: on the nearest Wand within ~30 screen px,
    *  turned along it (lib/grundriss), else free and unturned. Gebäude stack only – null elsewhere. */
@@ -152,7 +182,7 @@ export function usePlanCreate({
       e.stopPropagation()
       // an aborted stroke leaves no line, so it may leave no attachment either — the start one
       // armed on pointerdown would otherwise ride along into the next line (see inkUp)
-      if (inking) { setDraft(null); if (tool === 'line') { finishPlanDraftMagnet(); draftAttachmentsRef.current = {} } }
+      if (inking) { ink.drop(); setDraft(null); if (tool === 'line') { finishPlanDraftMagnet(); draftAttachmentsRef.current = {} } }
       setCircleDraft(null) // two fingers navigate — no cordon is laid by a pinch
       inkTapRef.current = null // a second finger → pinch-zoom, not a node tap
       inkPinch.current = inkPinchPts()?.dist ?? null
@@ -188,6 +218,7 @@ export function usePlanCreate({
       ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
       draftFloorRef.current = floor
       setDraftRole(null) // a stroke is never a Grundriss piece
+      ink.drop()
       setDraft([[x, y, floor]])
       return
     }
@@ -286,13 +317,13 @@ export function usePlanCreate({
       // shared seeding (label / subtitle / fields) — identical to the Lage placement
       // path, so a plan symbol now carries the same editable structure as a map one
       // …and on a sheet with storey drawings (Modul 6) it takes the storey of the drawing it lands in
-      add(withDrawingStorey(null, { id, kind: 'symbol', x, y, floor, ...seedSymbolProps(s, sym.symbols), ...(seat ? { rotation: seat.rotation, onWall: seat.wallId } : null) }, drawings))
-      onRecent(s); log('hex', fillTemplate(appConfig.copy.whiteboard.placeSymbol, { name: formatSymbolName(s) }), { annoId: id, x, y, floor })
+      add(withDrawingStorey(null, { id, kind: 'symbol', x, y, floor, ...seedSymbolProps(s, sym.symbols, pendingLabel), ...(seat ? { rotation: seat.rotation, onWall: seat.wallId } : null) }, drawings))
+      onRecent(s); log('hex', fillTemplate(appConfig.copy.whiteboard.placeSymbol, { name: pendingLabel || formatSymbolName(s) }), { annoId: id, x, y, floor })
       // unlocked: place once, then drop to pan with the new symbol selected so its
       // editor + rotor are immediately usable. locked: stay armed (no selection) to
       // drop several in a row. Same one-at-a-time / lock model as the Lage map.
       if (placeLock) setSelId(null)
-      else { setPending(null); setTool('pan'); setSelId(id) }
+      else { setTool('pan'); setSelId(id) }
       return
     }
     if (tool === 'shape') {
@@ -335,7 +366,7 @@ export function usePlanCreate({
       // unlocked: place once → pan with the shape selected (its two ends usable); locked: keep
       // placing – a two-point Rotation too, as on the Lage (useMapActions · onMapClick, GESTURES.14)
       if (placeLock) setSelId(null)
-      else { setPendingShape(null); setTool('pan'); setSelId(id) }
+      else { setTool('pan'); setSelId(id) }
       return
     }
     if (tool === 'resource') {
@@ -407,8 +438,9 @@ export function usePlanCreate({
     if (!inking || !draft) return
     const n = toNorm(e.clientX, e.clientY); if (n) {
       const floor = stack ? floorAt(n[1]) : draftFloorRef.current
-      if (tool === 'line') updatePlanDraftMagnet([n[0], localY(n[1], floor), floor], 'move')
-      setDraft((d) => (d ? [...d, [n[0], localY(n[1], floor), floor]] : [[n[0], localY(n[1], floor), floor]]))
+      const p: BoardPoint = [n[0], localY(n[1], floor), floor]
+      if (tool === 'line') { updatePlanDraftMagnet(p, 'move'); ink.push(p) }
+      else setDraft((d) => (d ? [...d, p] : [p]))
     }
   }
   const inkUp = (e?: React.PointerEvent) => {
@@ -436,11 +468,14 @@ export function usePlanCreate({
       }
       return
     }
+    // A freehand stroke commits when the operator lifts the finger. Any other end – the system took
+    // the touch (a call, a system gesture) – drops it, as on the Karte (useMapCanvasGestures).
+    const released = e?.type === 'pointerup'
     // A dragged Fläche: the same thinned stroke as a freehand Linie, closed into a ring. No
     // magnet and no attachments — those belong to a Leitung's ends, and an area has none.
     if (tool === 'area' && areaMode === 'freehand' && draft) {
       const px = draft.map(([x, y, floor]): [number, number] => [x * sW, mapY(floor ?? draftFloorRef.current, y) * sH])
-      if (!isTapStroke(px)) {
+      if (released && !isTapStroke(px)) {
         const idx = rdpIndices(px, FREEHAND_SIMPLIFY_PX)
         if (idx.length >= minPoints('area')) addArea(idx.map((i) => draft[i]))
       }
@@ -455,13 +490,14 @@ export function usePlanCreate({
       finishPlanDraftMagnet()
       // thin the raw stroke into a clean, editable polyline (drops the point clusters a slow finger
       // dumps at the start/end). Node-mode lines keep their explicit taps (finishShape doesn't thin).
-      const px = draft.map(([x, y, floor]): [number, number] => [x * sW, mapY(floor ?? draftFloorRef.current, y) * sH])
-      if (!isTapStroke(px)) {
+      const stroke = [...draft, ...ink.take()]
+      const px = stroke.map(([x, y, floor]): [number, number] => [x * sW, mapY(floor ?? draftFloorRef.current, y) * sH])
+      if (released && !isTapStroke(px)) {
         const idx = rdpIndices(px, FREEHAND_SIMPLIFY_PX)
-        addLine(idx.map((i) => draft[i]))
+        addLine(idx.map((i) => stroke[i]))
       } else {
         // ── Abheben ist der Rückzieher ──────────────────────────────────────────────────────
-        // The stroke went nowhere, so nothing may be left behind — least of all the start
+        // The stroke went nowhere (or was cut off), so nothing may be left behind — least of all the start
         // attachment that armed the instant the finger landed on a target (lineAttachments ·
         // armDwell). Without this the next line drawn anywhere on the plan inherited it.
         draftAttachmentsRef.current = {}
@@ -470,5 +506,5 @@ export function usePlanCreate({
     }
   }
 
-  return { inkDown, inkMove, inkUp, placeTeamChip, doorGhost, clearDoorGhost: () => setDoorGhost(null) }
+  return { inkLayer, inkDown, inkMove, inkUp, placeTeamChip, doorGhost, clearDoorGhost: () => setDoorGhost(null) }
 }

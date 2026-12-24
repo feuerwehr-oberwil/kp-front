@@ -14,13 +14,12 @@ Module off ⇒ 404 ``{code: "object_visits_disabled"}`` for everyone but the adm
 
 from __future__ import annotations
 
-import asyncio
 import io
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Cookie, Depends, Header, HTTPException, Query, Request, Response, status
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import object_visits as ov
@@ -29,6 +28,15 @@ from ..auth.dependencies import _admin_session_valid, get_current_user
 from ..auth.incident_link import link_page_owns_session, read_link_session
 from ..database import get_db
 from ..models import ObjectVisit, User
+from ..object_visit_schemas import (
+    ObjectVisitAttachmentOut,
+    ObjectVisitCatalogueOut,
+    ObjectVisitOut,
+    ObjectVisitPutOut,
+    ObjectVisitRevisionDocOut,
+    ObjectVisitRevisionOut,
+    ObjectVisitSummaryOut,
+)
 
 router = APIRouter(prefix="/object-visits", tags=["object-visits"])
 
@@ -103,21 +111,30 @@ CurrentWriter = Annotated[Reader, Depends(get_writer)]
 # --- shared read helpers (the organizer router uses them too) --------------------------------
 
 
-async def attachment_response(db: AsyncSession, visit_id: str, att_id: str, thumb: bool) -> FileResponse:
-    from .media import _render_thumb
+#: Which stored copy of a visit photo a read answers with: the original (an export, the organizer),
+#: the 320 px thumbnail (tiles) or the ≤ 2200 px view (the Foto sheet).
+AttachmentCopy = Literal["original", "thumb", "view"]
+
+
+async def attachment_response(db: AsyncSession, visit_id: str, att_id: str, copy: AttachmentCopy) -> FileResponse:
+    """One stored photo of a visit, its thumbnail or its view – the two copies through the incident
+    media's rendition path (api/media · ensure_thumbnail, ensure_page_copy): bounded decode, EXIF
+    turn, the same render gate, 404 «Kein Vorschaubild» and never the original when it cannot be
+    made, 503 while the render waits."""
+    from .media import _thumb_key, ensure_page_copy, ensure_thumbnail
 
     stored = (await ov.stored_attachments(db, visit_id)).get(att_id)
     if stored is None or not storage.exists(stored.storage_key):
         raise ov.not_found("Foto nicht gefunden")
     headers = {"Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"}
-    if not thumb:
+    label = f"visit {visit_id} photo {att_id}"
+    if copy == "original":
         return FileResponse(storage.local_path(stored.storage_key), media_type=stored.content_type, headers=headers)
-    key = f"{stored.storage_key}.thumb.jpg"
-    if not storage.exists(key):
-        try:
-            await asyncio.to_thread(_render_thumb, storage.local_path(stored.storage_key), key)
-        except Exception:  # noqa: BLE001 — a derived file; the original is the fallback
-            return FileResponse(storage.local_path(stored.storage_key), media_type=stored.content_type, headers=headers)
+    if copy == "thumb":
+        key = _thumb_key(stored.storage_key)
+        await ensure_thumbnail(db, storage.local_path(stored.storage_key), key, label)
+    else:
+        key = await ensure_page_copy(db, stored.storage_key, f"{label} view")
     return FileResponse(storage.local_path(key), media_type="image/jpeg", headers=headers)
 
 
@@ -134,13 +151,13 @@ async def report_response(db: AsyncSession, visit: ObjectVisit, revision: int | 
 # --- routes ------------------------------------------------------------------------------------
 
 
-@router.get("/catalogue")
+@router.get("/catalogue", response_model=ObjectVisitCatalogueOut, response_model_exclude_unset=True)
 async def get_catalogue(reader: CurrentReader, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     """Everything the field app caches for offline use: objects, visit templates, work lists."""
     return await ov.catalogue(db, can_capture=reader.can_capture)
 
 
-@router.get("")
+@router.get("", response_model=list[ObjectVisitSummaryOut], response_model_exclude_unset=True)
 async def list_visits(
     reader: CurrentReader,
     object: str | None = None,
@@ -161,12 +178,12 @@ async def list_visits(
     return [ov.summary(v) for v in visits]
 
 
-@router.get("/{visit_id}")
+@router.get("/{visit_id}", response_model=ObjectVisitOut, response_model_exclude_unset=True)
 async def get_visit(visit_id: str, _reader: CurrentReader, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     return await ov.serialize_visit(db, await ov.get_visit(db, visit_id))
 
 
-@router.put("/{visit_id}")
+@router.put("/{visit_id}", response_model=ObjectVisitPutOut, response_model_exclude_unset=True)
 async def put_visit(
     visit_id: str,
     writer: CurrentWriter,
@@ -178,16 +195,22 @@ async def put_visit(
     return await ov.apply_put(db, visit_id, body, writer.actor)
 
 
-@router.put("/{visit_id}/attachments/{att_id}", status_code=201)
+@router.put(
+    "/{visit_id}/attachments/{att_id}",
+    status_code=201,
+    response_model=ObjectVisitAttachmentOut,
+    responses={200: {"model": ObjectVisitAttachmentOut, "description": "The same bytes were already stored"}},
+)
 async def put_attachment(
     visit_id: str,
     att_id: str,
     request: Request,
+    response: Response,
     writer: CurrentWriter,
     content_type: Annotated[str | None, Header()] = None,
     x_content_sha256: Annotated[str | None, Header()] = None,
     db: AsyncSession = Depends(get_db),
-) -> JSONResponse:
+) -> dict[str, Any]:
     """Raw photo bytes. 201 new · 200 the same bytes were already stored · 409 another body."""
     code, payload = await ov.store_attachment(
         db,
@@ -198,7 +221,8 @@ async def put_attachment(
         chunks=request.stream(),
         actor=writer.actor,
     )
-    return JSONResponse(payload, status_code=code)
+    response.status_code = code
+    return payload
 
 
 @router.get("/{visit_id}/attachments/{att_id}")
@@ -210,11 +234,28 @@ async def get_attachment(
     db: AsyncSession = Depends(get_db),
 ) -> FileResponse:
     await ov.get_visit(db, visit_id)
-    return await attachment_response(db, visit_id, att_id, thumb)
+    return await attachment_response(db, visit_id, att_id, "thumb" if thumb else "original")
 
 
-@router.get("/{visit_id}/revisions")
-async def list_revisions(visit_id: str, _reader: CurrentReader, db: AsyncSession = Depends(get_db)) -> list[dict]:
+@router.get("/{visit_id}/attachments/{att_id}/view")
+async def get_attachment_view(
+    visit_id: str,
+    att_id: str,
+    _reader: CurrentReader,
+    db: AsyncSession = Depends(get_db),
+) -> FileResponse:
+    """The photo for the Foto sheet: an upright JPEG at most 2200 px on its long side (the Tafel
+    page rendition, api/media · ensure_page_copy), stored once next to the original. A photo it
+    cannot render is a 404 («Kein Vorschaubild»), never the original; a render that takes too long
+    is a 503. Read like the original: the same readers, nobody else."""
+    await ov.get_visit(db, visit_id)
+    return await attachment_response(db, visit_id, att_id, "view")
+
+
+@router.get("/{visit_id}/revisions", response_model=list[ObjectVisitRevisionOut], response_model_exclude_unset=True)
+async def list_revisions(
+    visit_id: str, _reader: CurrentReader, db: AsyncSession = Depends(get_db)
+) -> list[dict[str, Any]]:
     from sqlalchemy import select
 
     from ..models import ObjectVisitRevision
@@ -246,7 +287,9 @@ async def list_revisions(visit_id: str, _reader: CurrentReader, db: AsyncSession
     ]
 
 
-@router.get("/{visit_id}/revisions/{revision}")
+@router.get(
+    "/{visit_id}/revisions/{revision}", response_model=ObjectVisitRevisionDocOut, response_model_exclude_unset=True
+)
 async def get_revision(
     visit_id: str, revision: int, _reader: CurrentReader, db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:

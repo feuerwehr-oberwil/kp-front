@@ -183,7 +183,7 @@ describe('request — error mapping', () => {
 // string, and that array is the only machine-readable account of what was wrong. Flattened it is
 // English Pydantic prose («Input should be a valid list»), which is what a German-speaking
 // volunteer was actually shown when a coordinate went in wrong – so the parsed pairs are kept as
-// `ApiError.fields` and admin/ConfigContext · describeRejectedFields turns them into a sentence
+// `ApiError.fields` and admin/apiErrors · describeRejectedFields turns them into a sentence
 // naming the field.
 //
 // ⚠️ That consumer is tested against a hand-built ApiError of its own (ConfigAutosave.test.tsx,
@@ -257,6 +257,19 @@ describe('request – the 422 validation array (ApiError.fields)', () => {
     const err = (await apiPut('/api/config', {}).catch((e: unknown) => e)) as ApiError
     expect(err.fields).toBeUndefined()
     expect(err.detail).toBe('Die Konfiguration wurde inzwischen geändert.')
+  })
+})
+
+describe('request – ApiError.serverMessage says whose sentence `detail` is', () => {
+  it.each([
+    ['a string detail', json({ detail: 'Dieser Plan wurde ersetzt – aktuelle Version prüfen' }, { status: 409 }), true],
+    ['a {code, message} detail', json({ detail: { code: 'stale', message: 'Bitte neu laden' } }, { status: 409 }), true],
+    ['an empty body', new Response('', { status: 409 }), false],
+    ['a {code} without a sentence', json({ detail: { code: 'stale' } }, { status: 409 }), false],
+  ])('%s', async (_, response, expected) => {
+    fetchMock.mockResolvedValueOnce(response)
+    const err = (await apiPost('/api/x', {}).catch((e: unknown) => e)) as ApiError
+    expect(err.serverMessage).toBe(expected)
   })
 })
 

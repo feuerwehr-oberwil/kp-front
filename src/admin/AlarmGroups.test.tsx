@@ -21,7 +21,7 @@ vi.mock('../lib/api', () => ({ apiGet, apiPut, ApiError }))
 
 import { ConfigProvider } from './ConfigContext'
 import { AlarmsSection } from './ConfigSections'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const C = appConfig.copy.admin.alarms
 // ⚠️ carries the two fields this form does NOT show. They are read by nothing today, but the CLI
@@ -121,7 +121,7 @@ describe('Alarmgruppen — what reaches the config document', () => {
     expect(apiPut).not.toHaveBeenCalled()
     expect(screen.getByText(C.groupRemoveConfirm)).toBeTruthy()
 
-    await act(async () => { screen.getByText(appConfig.copy.admin.common.confirmYes).click() })
+    await act(async () => { screen.getByRole('button', { name: C.groupRemove }).click() })
     await settle()
     expect(sentGroups()).toEqual([])
   })

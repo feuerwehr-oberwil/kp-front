@@ -25,7 +25,9 @@ AGENTS.md on 2026-10-08 (the wording) and 2026-10-18 (the mechanics), wording un
   unchanged (`appConfig.copy.x.y`). Locale is a **per-deployment** setting (one brigade = one
   language), resolved **once at boot** (`/api/config` `identity.locale` → `de-CH`) by
   `applyLocale()` in `main.tsx`. It's set in deployment config (CLI/config file first; admin UI
-  can inspect/basic-edit Station › Identität › Sprache), NOT per device. **Add a new string to
+  can inspect/basic-edit Station › Identität › Sprache), NOT per device – except on the public
+  demo (`identity.demoMode`), where the login card and Einstellungen › Bedienung let a device
+  pick Deutsch or Français and the French website opens it with `?lang=fr` (`lib/demoLocale`). **Add a new string to
   `de/<surface>.ts` first** (it defines the shape); translate in the other locales as desired.
   Two caveats: (1) module-level captures like `const C = appConfig.copy.x` freeze the language
   at import – read inside the component/function instead; (2) a few copy values are structural
@@ -33,6 +35,15 @@ AGENTS.md on 2026-10-08 (the wording) and 2026-10-18 (the mechanics), wording un
   fields, intake `kategorien` mirrors the backend) – leave these untranslated
   (German fallback). The document language follows the displayed catalogue, including a fallback
   to German when a requested overlay cannot load.
+- **The /admin texts are not in `Copy`.** `copy.admin.*` (`de/admin.ts` and its overlays) is a
+  part of its own (`copy/admin.ts`), so the field app's start files and precache never carry
+  it. A file in `src/admin/` that reads `copy.admin` imports `appConfig` from
+  `src/admin/adminAppConfig.ts` (the same config, `copy` = field catalogue + admin part); `AdminApp`
+  awaits `loadAdminCopy()` behind its Splash, in the language the field catalogue shows, and
+  re-renders when a language lands later (each part falls back to German on its own). A text
+  the field app shows too belongs in a field surface module, even when /admin uses it as well
+  (`roles`, `objectVisits.deliveryStates`, `capturePdf`); `copy/admin.test.ts` fails when
+  anything the field app loads reaches an admin copy module.
 - Help text is per device (`lib/helpDevice`).
 
 ## Removing is «Entfernen», «gelöscht» is a Feuer
@@ -61,6 +72,8 @@ a Checkliste, a Verlauf-Eintrag, a Mittel line).
   and friends keep their names, and so does `alarmText.ts`'s `LINK_PREFIX = 'Lage & Pläne:'`,
   which is a **wire literal** matching what the external alerting gateway (fwo-divera ·
   `src/api/sms.py`) emits – renaming it would break link extraction on every real alarm.
+  One line says «Lage» on purpose: «Lage vom 01:12 – Server antwortet nicht» in the Einsatz card
+  means everything on the screen, not the map.
 - **A storey is a «Geschoss», the Plan surface an «Arbeitsfläche» – never «Stockwerk» or
   «Whiteboard» in user-facing copy** (2026-09-23: the controls, the Plan stack, the admin and
   OG/UG already said Geschoss while the help and the Verlauf rows said Stockwerk). Already-written
@@ -124,7 +137,10 @@ réseau · rete).
 - **A confirm button never starts with «Ja,»** – it is the verb of the consequence, «Teilen» not
   «Weitergeben», «Drucken» not «Ausdrucken» (WORD.7).
 - **A confirm's button repeats the verb of its title** («… aufheben?» → «Link aufheben») or names
-  who gets what («Trupp {to} auf Leitung {n}») (WORD.8).
+  who gets what («Trupp {to} auf Leitung {n}») (WORD.8). The Verwaltung's inline questions do so by
+  themselves: `ConfirmButton` puts its trigger's words on the answer.
+- **A sentence that quotes a button uses the button's name in the reader's language**
+  (`quotedNames.test.ts` finds a German name left in en/fr/it).
 - **A tool ⓘ is one line: the gesture and the finish**; what the editor offers is the editor's
   job (WORD.9).
 - **An empty state names the button that fills it, in the button's own words** (WORD.10).
@@ -165,6 +181,19 @@ follow with their own word for each idea.
 - **A door that shows only a number says WHAT is counted in its title / screen-reader name** –
   «Verlauf – 3 Pendenzen offen», «Rapport: 2 offen», «Offene Einsätze: 1». A head that stands next
   to its noun («Pendenzen · 3 offen») keeps the short count.
+- **A time of day ends on «Uhr», a duration never** (owner pick UX journeys B2·43, 25.11.2026: a
+  walker read the Notfall banner's «00:15» as the Einsatz clock's «5:00»): «Notfall seit 00:15 Uhr»,
+  «drin seit 00:15 Uhr», «letzter Kontakt 22:10 Uhr» – «5:00», «drin 10:00 min» stay bare. The
+  heads stay wordless (the Einsatz clock's ⌛ and the save stamp «✓ 22:09», 13.11.2026). A bare
+  clock that stands alone in a line takes `lib/format · timeOfDay` («22:10 Uhr»: the bell's due
+  time `dueClock`, the alarm banners' «Adresse · 00:15 Uhr»); a template that frames the time says
+  «{t} Uhr» in its own words. Outside the Trupps that is the Verlauf rows' «Korrigiert 22:10 Uhr»,
+  «fällig 06:30 Uhr», the Rapportangaben's rows («TLF ausgerückt … Uhr», «Alarmzeit …»), the
+  photo's «aufgenommen», the GPS return, the «anderen Gerät abgeschlossen (14:45 Uhr)» banner and
+  the Rapport screen's hints and signature line. `copy.test` holds both lists. A column of times
+  (the Verlauf's and the Pendenzen block's time column, the Rapport's tables under «Zeit», the
+  Trupp's own log, the Anwesenheit's «bis 09:00» column) needs no word per cell, and the PDF keeps
+  its own formats (docs/rapport.md › Times).
 
 ## Failure, clear and search copy
 

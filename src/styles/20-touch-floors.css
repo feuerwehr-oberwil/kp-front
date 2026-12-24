@@ -6,7 +6,7 @@
    the rest of this file already uses for exactly this. */
 @media (pointer: coarse) {
   .rp-check-main { min-height: var(--tap); }
-  .report-att-x { width: var(--tap); height: var(--tap); }
+  /* (the Beilagen / partner bins `.report-att-x` are <IconButton> – --tap on every pointer) */
   /* (the partner rows are the shared TickRow since 20.10.2026 — --tap tall on every pointer) */
   /* (`.report-row-add` wears THE button since 08.10.2026 — --tap tall on every pointer) */
   /* The Rapport head's «noch offen» chips (55×18px, 5–7px apart — the smallest targets in the
@@ -39,10 +39,6 @@
      the other seven. (It only renders while that edge actually overflows, so on a rail that fits
      there is no cost.) */
   .nav-more, .vrail-more { height: var(--tap); }
-  /* Compass · Zoom · Standort, top-right of the map — 42×42, i.e. exactly the two pixels short
-     that `.tb-act` above was, and picked the same way: a number that looked right rather than one
-     measured against a finger. The glass cluster grows 2px with them; nothing else moves. */
-  .tu-btn { width: var(--tap); height: var(--tap); }
   /* The rest of the bar (22.09.2026, measured on an iPad-sized coarse pointer): the Einsatz pill
      and the Einsatzuhr were 31px tall, the weather 42 — beside a .tb-act that had just been
      raised to 44. The bar is already 62px tall around that button, so none of these move it. */
@@ -131,6 +127,6 @@
 @media (pointer: coarse) {
   input, textarea, select { font-size: var(--fs-3); }
   .ctx-note-input, .ctx-notes-input, .draw-editor .de-input, .wb-resource-input,
-  .ip-addlayer-row select, .jc-text, .jc-text-marks,
+  .jc-text, .jc-text-marks,
   .ap-add-row input, .ap-add-marks, .ap-draft-tx, .ap-row-input, .jr-transcript textarea { font-size: var(--fs-3); }
 }

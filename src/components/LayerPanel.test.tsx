@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { LayerPanel } from './LayerPanel'
+import { LayerPanel, type WeatherLayerRow } from './LayerPanel'
+import { liveValue } from '../lib/liveValue'
 import type { LayerDef } from '../types'
 import { appConfig } from '../config/appConfig'
 import { isTwinLayerId, twinPlanImageLayerId, type TwinLayerRow } from '../lib/georefTwins'
@@ -12,6 +13,24 @@ afterEach(cleanup)
 
 const noop = () => {}
 const plan: LayerDef = { id: 'modul5', group: 'Pläne', label: 'Hydrantenplan', icon: 'layers', visible: true, opacity: 60 }
+it('shows the cached Carto base and its credits in flight mode, then returns to the selected OSM base', () => {
+  const bases: LayerDef[] = [
+    { ...plan, base: true, id: 'base-carto', visible: false, tiles: ['https://a.basemaps.cartocdn.com/voyager/{z}/{x}/{y}.png'], label: 'Carto', attribution: '© Carto' },
+    { ...plan, base: true, id: 'base-osm', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], label: 'OSM', attribution: '© OSM' },
+  ]
+  const onToggle = vi.fn()
+  const link = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    render(<LayerPanel layers={bases} onToggle={onToggle} onOpacity={noop} />)
+    expect(screen.getByRole('radio', { checked: true }).textContent).toContain('Carto')
+    expect(screen.getByText(/© Carto/)).toBeTruthy()
+    link.mockReturnValue(true)
+    fireEvent(window, new Event('online'))
+    expect(screen.getByRole('radio', { checked: true }).textContent).toContain('OSM')
+    expect(onToggle).not.toHaveBeenCalled()
+  } finally { link.mockRestore() }
+})
+
 const twin: TwinLayerRow = {
   id: twinPlanImageLayerId('p1'), group: 'Pläne', label: 'Objektplan A – Blatt',
   icon: 'layers', visible: true, opacity: 55,
@@ -283,5 +302,30 @@ describe('LayerPanel · why «Standard» switches a row on', () => {
   it('says nothing without a category (the Karte home)', () => {
     render(<LayerPanel layers={[abwasser]} onToggle={noop} onOpacity={noop} />)
     expect(screen.queryByText(why)).toBeNull()
+  })
+})
+
+// review of #902: the radar's transparency is remembered at a gesture's end – Escape closing Ebenen
+// under the finger, or the page left mid-drag, ended no gesture: the map showed the new value, the
+// next Einsatz opened with the old one.
+describe('LayerPanel · the radar transparency', () => {
+  const radarRow = (saveOpacity: () => void): WeatherLayerRow => ({
+    id: 'wx-radar', group: 'Wetter', label: 'Niederschlag (Radar)', icon: 'wx-rain', visible: true,
+    attribution: '', legend: [], opacity: liveValue(75), saveOpacity,
+  })
+
+  it('is remembered when the panel goes mid-drag', () => {
+    const save = vi.fn()
+    const { unmount } = render(<LayerPanel layers={[]} onToggle={noop} onOpacity={noop} weather={radarRow(save)} />)
+    expect(save).not.toHaveBeenCalled()
+    unmount()
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('is remembered when the page is left mid-drag', () => {
+    const save = vi.fn()
+    render(<LayerPanel layers={[]} onToggle={noop} onOpacity={noop} weather={radarRow(save)} />)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(save).toHaveBeenCalledTimes(1)
   })
 })

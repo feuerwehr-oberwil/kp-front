@@ -1,5 +1,7 @@
 import { appConfig } from '../config/appConfig'
-import { formatTime, formatLocale } from './format'
+import { formatDate, formatTime } from './format'
+import { alarmTwinRows } from './atemschutzAlarmRows'
+import { isOtherBuildingSheet, sheetSlot } from './sheetHome'
 import type { BoardDoc, JournalEntryType, TimelineEvent } from '../types'
 
 /**
@@ -29,22 +31,28 @@ export interface LiveTargets {
   entity: (id: string) => boolean
   /** a plan document in this Einsatz's catalog (the Gebäude only while its stack exists) */
   plan: (planId: string) => boolean
-  /** an object still standing on that plan */
-  anno: (planId: string, annoId: string) => boolean
+  /** the sheet an object of that plan still stands on – another building's, when the plan's slot
+   *  shows a new one since (lib/sheetHome) */
+  anno: (planId: string, annoId: string) => string | undefined
 }
 
 /** The `LiveTargets` of a workspace: its Karte objects and drawings, its plan catalog and its
  *  plans' objects. */
 export function liveTargets(mapObjects: readonly { id: string }[], plans: readonly { id: string }[], board: BoardDoc): LiveTargets {
   let ents: Set<string> | undefined, planIds: Set<string> | undefined
-  const annos = new Map<string, Set<string>>()
+  let sheets: Map<string, string> | undefined
   return {
     entity: (id) => (ents ??= new Set(mapObjects.map((x) => x.id))).has(id),
     plan: (id) => (planIds ??= new Set(plans.map((p) => p.id))).has(id),
     anno: (planId, annoId) => {
-      let on = annos.get(planId)
-      if (!on) annos.set(planId, on = new Set((board[planId] ?? []).map((a) => a.id)))
-      return on.has(annoId)
+      if (!sheets) {
+        sheets = new Map()
+        // the slot's own sheet last, so it wins over another building's
+        for (const id of Object.keys(board).sort((a, b) => Number(isOtherBuildingSheet(b)) - Number(isOtherBuildingSheet(a)))) {
+          for (const a of board[id]) sheets.set(`${sheetSlot(id)} ${a.id}`, id)
+        }
+      }
+      return sheets.get(`${planId} ${annoId}`)
     },
   }
 }
@@ -86,8 +94,9 @@ export const rowTarget = (e: TimelineEvent, live: LiveTargets): 'map-entity' | '
   if (e.coord) return 'map-pin'
   if (e.entityId) return null
   const placedOnPlan = e.annoId != null || e.px != null || e.kind === 'symbol' || e.kind === 'team'
-  if (e.surface !== 'plan' || !e.planId || !placedOnPlan || !live.plan(e.planId)) return null
-  return e.annoId == null || live.anno(e.planId, e.annoId) ? 'plan' : null
+  if (e.surface !== 'plan' || !e.planId || !placedOnPlan) return null
+  const sheet = e.annoId == null ? e.planId : live.anno(e.planId, e.annoId)
+  return sheet && live.plan(sheet) ? 'plan' : null
 }
 
 /** appended after the Einsatzende (closed_at) → renders as a Nachtrag — and so does a row the
@@ -97,7 +106,9 @@ export const rowTarget = (e: TimelineEvent, live: LiveTargets): 'map-entity' | '
  *  Nachtrag beside an «Einsatz abgeschlossen» of the same minute that did not. */
 export const isNachtrag = (e: TimelineEvent, closedAt?: string | null): boolean => {
   const close = closedAt ? Date.parse(closedAt) : Number.NaN
-  const at = e.at ? Date.parse(e.at) : Number.NaN
+  // when the row REACHED the record – a time correction (`atOriginal`, B2·6) moves the event, not that
+  const written = e.atOriginal ?? e.at
+  const at = written ? Date.parse(written) : Number.NaN
   if (e.atClose && Number.isFinite(close) && Number.isFinite(at) && at <= close + AT_CLOSE_TOLERANCE_MS) return false
   return !!e.receivedAfterClose || (Number.isFinite(close) && Number.isFinite(at) && at > close)
 }
@@ -110,6 +121,9 @@ export interface DayGroup {
 }
 
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+
+const DAY_LABEL: Intl.DateTimeFormatOptions = { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }
+const DAY_MONTH: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digit' }
 
 /** Group a newest-first Verlauf into calendar-day runs. Rows without `at` (old data)
  *  stick to the running group rather than fragmenting the list.
@@ -137,9 +151,7 @@ export function groupByDay(events: readonly TimelineEvent[], now: Date = new Dat
         label:
           k === todayKey && !multiDay
             ? null
-            : (d ?? now).toLocaleDateString(formatLocale(), {
-                weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric',
-              }),
+            : formatDate(d ?? now, DAY_LABEL),
         events: [],
       })
     }
@@ -153,7 +165,7 @@ export function groupByDay(events: readonly TimelineEvent[], now: Date = new Dat
  *  detail sheet, staging review 06.11.2026 S5). */
 export function otherDay(at: Date, now: Date): string | null {
   if (Number.isNaN(at.getTime()) || dayKey(at) === dayKey(now)) return null
-  return at.toLocaleDateString(formatLocale(), { day: '2-digit', month: '2-digit' })
+  return formatDate(at, DAY_MONTH)
 }
 
 /** Every picture on a row, old shape and new: rows written before 2026-08-06 carry a single
@@ -185,12 +197,23 @@ export function rowText(e: { text: string; photoUrl?: string; photoUrls?: string
   return e.text.trim() || appConfig.copy.journal.photoNote
 }
 
+/** Where a picture goes back into its row once its old URL is gone (mediaQueue · slot): its index
+ *  as captured, and the server URLs of the row's lower-slot pictures whose upload receipts are not
+ *  linked yet — they come before it in the captured order but the list does not hold them. */
+export interface PhotoSlot { slot: number; ahead?: readonly string[] }
+
 /** Replace one URL in a row's photo list, keeping the others and the order. Used when one of
  *  several attached pictures finishes uploading: the row's other photos (still local blob:
- *  URLs, or already uploaded) must survive that patch untouched. */
-export function swapUrl(list: string[] | undefined, from: string, to: string): string[] {
+ *  URLs, or already uploaded) must survive that patch untouched. A `from` the list does not hold
+ *  (a reload dropped its session URL) goes to its captured place (`place`) — exact as long as the
+ *  row's lower slots come back first (useMediaQueue works a row in slot order) — else to the end. */
+export function swapUrl(list: string[] | undefined, from: string, to: string, place?: PhotoSlot): string[] {
   const arr = list ?? []
-  return arr.includes(from) ? arr.map((u) => (u === from ? to : u)) : [...arr, to]
+  if (arr.includes(from)) return arr.map((u) => (u === from ? to : u))
+  if (!place) return [...arr, to]
+  const notYet = (place.ahead ?? []).filter((u) => !arr.includes(u)).length
+  const at = Math.max(0, place.slot - notYet)
+  return [...arr.slice(0, at), to, ...arr.slice(at)]
 }
 
 /**
@@ -236,6 +259,23 @@ export function rowGlyph(e: TimelineEvent): { icon?: string; tone?: ArtTone } {
   return { icon: e.icon }
 }
 
+/** The rows of a run that name their device («auf Tablet 2»): a row whose device differs from the
+ *  last device named above it. Rows without a device (server rows) are skipped, as on the printed
+ *  Einsatzjournal (lib/report · deviceWhereItChanges) – «like the print» (owner pick, morning round
+ *  26.11.2026): Tablet 2 · server row · Tablet 2 names Tablet 2 once. `rows` is the order the
+ *  Verlauf SHOWS – after the search, the «Art» filter and the repeat fold – so a row compares with
+ *  what a reader sees above it, not with a row a filter hid. */
+export function deviceRunStarts(rows: Iterable<TimelineEvent>): Set<string> {
+  const starts = new Set<string>()
+  let lastNamed: string | undefined
+  for (const e of rows) {
+    if (!e.device) continue
+    if (e.device !== lastNamed) starts.add(e.id)
+    lastNamed = e.device
+  }
+  return starts
+}
+
 /** How close two identical lines have to be for the second to read as a REPEAT rather than as
  *  news. Deliberately short: the ping that spams is a state the app re-states every few seconds
  *  (an überfällige Kontaktuhr) or a button tapped six times in two seconds, while a genuinely
@@ -277,8 +317,13 @@ const REPEAT_WINDOW_MS = 2 * 60_000
  *
  * ⚠️ Hand-written rows are never collapsed. Somebody who types the same sentence twice meant it
  * both times, and the journal is their record, not the app's.
+ *
+ * ⚠️ …and ONE deadline is ONE alarm line: a plain Atemschutz-Alarm row beside the Notfall row of
+ * the same Trupp and turnus (two devices, one of which had not heard of the Notfall yet) is hidden
+ * behind the Notfall one, its end row too (atemschutzAlarmRows · alarmTwinRows). Every reader of
+ * the Verlauf goes through here, so the screen and the paper fold it alike.
  */
-export function repeatRuns(events: TimelineEvent[]): {
+export function repeatRuns(events: TimelineEvent[], closedAt?: string | null): {
   counts: Map<string, number>
   hidden: Set<string>
   /** ISO instant of the LAST repeat in each run — the detail sheet says «6× bis 14:34», because
@@ -286,21 +331,25 @@ export function repeatRuns(events: TimelineEvent[]): {
   lastAt: Map<string, string>
 } {
   const counts = new Map<string, number>()
-  const hidden = new Set<string>()
+  const twins = alarmTwinRows(events)
+  const hidden = new Set(twins)
   const lastAt = new Map<string, string>()
   const open = new Map<string, { id: string; lastMs: number }>()
   /** the ONE run each object currently has open — see the note above. Objectless rows are absent
    *  from here and fall back to the text+time rule alone. */
   const openOf = new Map<string, string>()
   const chrono = events
-    .filter((e) => e.at && !isHandWritten(e))
+    .filter((e) => e.at && !isHandWritten(e) && !twins.has(e.id))
     .sort((a, b) => Date.parse(a.at!) - Date.parse(b.at!))
   for (const e of chrono) {
     const text = e.text.trim()
     if (!text) continue
     const obj = e.entityId ?? e.annoId ?? e.subjectId ?? ''
     // NUL joins the two halves so an object id can never run into the text and fake a match.
-    const key = `${obj}\u0000${text}`
+    // ⚠️ …and a Nachtrag never folds into a row that was on the record in time (hunt 24.11.2026,
+    // records-rapport F9): «Kontakt 2×» hid that the second one reached the record after the close.
+    const late = isNachtrag(e, closedAt)
+    const key = `${obj}\u0000${text}\u0000${late ? 'n' : ''}`
     const ms = Date.parse(e.at!)
     if (!Number.isFinite(ms)) continue
     // ⚠️ A ↶ / ↷ row ends EVERY open run (staging walk-through 25.09.2026, F2c). It names no
@@ -320,6 +369,8 @@ export function repeatRuns(events: TimelineEvent[]): {
     // a fresh run under the same key REPLACES the closed one, so the second Austritt keeps its own
     // row rather than joining a run the Eintritt between them had already ended
     open.set(key, { id: e.id, lastMs: ms })
+    // …and it ENDS the same line's run of the other kind: in time, Nachtrag, in time is three rows
+    open.delete(`${obj}\u0000${text}\u0000${late ? '' : 'n'}`)
     if (obj) openOf.set(obj, key)
   }
   return { counts, hidden, lastAt }

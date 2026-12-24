@@ -3,7 +3,21 @@
 
 import type { Copy, Localizable } from '../index'
 
-export const materialCopy: Localizable<Pick<Copy, 'mittel' | 'checklists'>> = {
+export const materialCopy: Localizable<Pick<Copy, 'inventory' | 'mittel' | 'checklists'>> = {
+  inventory: {
+    title: 'Attrezzi',
+    launcher: 'Attrezzi',
+    search: 'Cerca un attrezzo …',
+    onVehicles: 'Sui veicoli',
+    inBox: 'in: {box}',
+    samePlace: 'Nello stesso vano:',
+    more: 'e altri {n}',
+    moreHits: 'altri {n} risultati – cercare in modo più preciso',
+    record: 'Registra come materiale',
+    noPhoto: 'Manca ancora una foto di questo vano',
+    noPlace: 'Senza vano',
+    photoAlt: '{vehicle}, {side}',
+  },
   checklists: {
     railLabel: 'Checklist',
     showList: 'Mostra elenco',
@@ -68,7 +82,6 @@ export const materialCopy: Localizable<Pick<Copy, 'mittel' | 'checklists'>> = {
     categoryOther: 'Vari',
     customGroup: 'Altri',
     noch: 'restano {n}',
-    stockAria: '{label}: restano {remaining} su {total}',
     emptyTitle: 'Nessun materiale registrato.',
     emptyHint: 'Registrare con «+ Materiale» ciò che è stato consumato.',
     emptyReadonly: 'Nessun materiale registrato.',
@@ -84,7 +97,6 @@ export const materialCopy: Localizable<Pick<Copy, 'mittel' | 'checklists'>> = {
     qtyLabel: 'Quantità',
     save: 'Salva',
     cancel: 'Annulla',
-    removeRow: 'Metti a 0',
     logSet: '{label}: {menge} {unit}',
     logRemoved: '{label} messo a 0',
     logDeleted: '{label} eliminato',
@@ -114,5 +126,7 @@ export const materialCopy: Localizable<Pick<Copy, 'mittel' | 'checklists'>> = {
     lagePickConfirmOne: 'Registra 1 posizione',
     viewBySourceWord: 'Usato',
     customMaterialWord: 'Altro',
+    stockLeft: 'restano {n} su {total}',
+    stockOver: '{n} in più della dotazione',
   },
 }

@@ -4,6 +4,10 @@
    `tacticalLocked`), and an editor gets a thumb-reachable "+ Eintrag" to add a
    journal note / photo / voice memo from the field.
    ============================================================ */
+/* Paint only below a rubber-banding sheet. A border image can extend beyond a clipped
+   scroller without affecting layout, hit targets or the sheet's shadow. */
+[data-sheet-overdrag] { border-image: linear-gradient(var(--sheet-fill), var(--sheet-fill)) 1 / 0 0 100vh / 0 0 100vh; }
+
 /* THE corner the FAB owns, declared once. Every surface that scrolls content under it reads this
    instead of inventing its own number — the old scattered 64/72/80/86px guesses each covered the
    place somebody remembered and missed the rest, and a hit-test found the circle sitting on the
@@ -53,49 +57,35 @@
    (design pass C6, 18.11.2026): the red and the counting timer already say «recording». */
 .fab-entry.rec { background: var(--red-fill); color: var(--on-accent-ink); border-color: transparent; }
 .fab-entry.rec span { font-family: var(--mono); }
-/* ⚠️ NO «quiet» step-back any more (18.09.2026, field ask). The circle used to shrink to .82
-   and half-fade while anything underneath was scrolled: on the Journal, where the list is
-   scrolled constantly, the one button that logs from the field spent most of its life small and
-   pale, and it read as a button that was disappearing rather than one getting out of the way.
-   It now keeps one size and one opacity at all times. (The `quiet` class and its scroll listener
-   went with it — see FabEntry.) */
+/* ⚠️ NO «quiet» step-back (18.09.2026, field ask): scrolling never shrinks or fades the FAB.
+   Shrunk and half-faded on the Journal, where the list is scrolled constantly, it read as a
+   button that was disappearing (FabEntry). */
 @media (prefers-reduced-motion: reduce) { .fab-entry { transition: none; } }
 
-/* ---- Tablet (the primary device, ~768–1024px): the desktop layout's fixed-width side
-   panels occlude the map. Narrow + tuck them so the centre stays usable. The phone rules
-   below override this.
-   ⚠️ The height/width clauses are not a second guess at the device — together they are the
-   exact NEGATION of the phone condition every block below carries («≤600px wide, OR landscape
-   and ≤520px tall and ≤1000px wide»). A phone turned sideways is 800–960px wide and would
-   otherwise land in this tablet band; the comma-OR `(min-width: 1001px)` half keeps a WIDE
-   tablet in the band even if something shortens its layout viewport below 521px (the old
-   `resizes-content` keyboard shrink did exactly that — see lib/useIsPhone). Change these here
-   and in the phone blocks together. ---- */
+/* ---- Tablet (the primary device, ~768–1024px): the top bar's Einsatz address
+   (`.eaddr`) is capped at 26vw. A phone matches no part of this block (its own block below hides
+   the address).
+   ⚠️ `--tablet` (lib/breakpoints · TABLET_QUERY) is `--not-phone` capped at 1024px wide, so a
+   phone turned sideways (800–960px wide, ≤520px tall) stays out of this band; the comma-OR
+   `(min-width: 1001px)` half keeps a WIDE tablet in it even if something shortens its layout
+   viewport below 521px (the old `resizes-content` keyboard shrink did exactly that — see
+   lib/useIsPhone). ---- */
 @media (--tablet) {
-  /* `.layers-card` needs no narrowing here any more: 320px IS its base width (05-navrail), and
-     it tracks --vrail-w on its own — the rule that used to sit here said nothing the base did
-     not. Don't put it back. */
-  /* 300px was below what the drawing editor's own rows need: «Abschluss» and «Inhalt» carry
-     control groups 200px+ wide, so at 300px the label and its buttons collided. Scale with the
-     viewport instead of pinning a number — on a 768px tablet this lands at 340px and still leaves
-     the map its centre. Only the WIDTH is a tablet matter: `right` was a frozen 96px with the
-     same defect the base rule had (an expanded tool rail sat on the panel), and now that the base
-     tracks --vrail-w there is nothing left to override. */
-  .app.mode-plans { --plan-ctx-w: clamp(300px, calc(100vw - 420px), 360px); }
-  .ctx { width: clamp(300px, calc(100vw - 420px), 360px); }
+  /* (`.ctx` keeps its 360px here – no tablet narrowing: the label column (--ctx-lbl) and the
+     control edge need the whole 360. Below ~355 the Linienende's four segments at the 44px touch
+     minimum break 2 × 2 and the «Text» field cuts its placeholder (owner, Üben feedback
+     27.11.2026). `--plan-ctx-w` (06) and the message lane's reserve (08-toasts) read 360 on a
+     tablet too.) */
   .eaddr { max-width: 26vw; }
 }
 
-/* ---- TopBar ⇄ top-right map utilities: never let them collide ----
-   Below 860px the bar would have to run under the zoom/locate cluster, so the
-   cluster drops below the bar (as on phones) and the bar gets the full width.
-   At 861px+ there is room side-by-side, so on the Lage surface (where the
-   utilities exist) the bar reserves space on the right for them. */
+/* ---- the TopBar under 860px ----
+   (The bar keeps no right-hand reserve: the Wiedergabe's view controls stand in the bottom-right
+   view bar, so the top-right corner holds nothing the bar must clear on any map.) */
 @media (max-width: 860px) {
-  /* .toputil reposition migrated → MapUtility.module.css */
-  /* (the journal actions' words are not ruled away here any more: the bar's ladder folds them
-     TOGETHER to tiles, glyph over word, where the bar is measured to need it – 10-journal ·
-     «the fold», owner pick 24a 17.11.2026) */
+  /* (the journal actions' words are not ruled away here: the bar's ladder folds them TOGETHER to
+     tiles, glyph over word, where the bar is measured to need it – 10-journal · «the fold», owner
+     pick 24a 17.11.2026) */
   .tb-actions .tb-act { min-width: var(--tap); min-height: var(--tap); }
   /* The weather goes to a SHORTER form here, not only on a phone: the condition glyph is the
      one part that is pure context, so it goes first. The TEMPERATURE stays — an iPad in
@@ -105,24 +95,6 @@
   .tb-weather { gap: 4px; padding: var(--sp-1); }
   .tb-weather-cond { display: none; }
 }
-/* …and the reservation is only owed while that cluster EXISTS. It floats top-right solely as the
-   tool rail's stand-in during replay (`.map-util`); every other map — editor, Viewer, Einsatz-
-   leiter-Ansicht — has an empty top-right corner, and paying 250px of rent for it is what pushed
-   the weather readout out through the bar's right edge from 1100px down (177px of «5 km/h»
-   painting on the map at 861px). Reserve it when it is there, hand it back when it is not. */
-@media (min-width: 861px) {
-  .mode-map.map-util .topbar { max-width: calc(100vw - 250px); }
-  /* 250px is a comfortable reservation, not a measured one: at 861px the right-hand utilities
-     start 158px past the bar's edge, so ~90px of that is slack. Slack is the right default — but
-     not when an überfällig chip is in the bar. Then the clamp is what breaks it: at 861px the bar
-     wants 617px and is handed 609px, the chip has already given everything it can give (the name
-     is at its floor, the countdown never truncates), and the last 8px come out through the pill's
-     right edge. 861–875px is a narrow band, and it is also the width an iPad in landscape with a
-     split view lands on. Hand back 50px of the slack while the chip is there and the band closes
-     with room to spare; the utilities still keep ~108px of clear air at the tightest width. */
-  .mode-map.map-util .topbar:has(.tb-az) { max-width: calc(100vw - 200px); }
-}
-
 @media (--phone) {
   /* ONE page-title size on a phone, set where the title's font is defined — as the token, not
      per surface. Anwesenheit, Material and Trupps each dropped their <h2> to 17px in their own
@@ -195,7 +167,7 @@
   :is(.tool-rail, .wb-tools) .vrail-tool { width: 50px; min-width: 50px; flex: 0 0 auto; }
 
   /* …and the same for the tool bar, which is the same shape one bar higher. ⚠️ `.vrail-label` is
-     hidden for BOTH bars up at line 116; the preference has to un-hide it here rather than rely on
+     hidden for BOTH bars in the rail-chrome rule above; the preference has to un-hide it here rather than rely on
      specificity from another file, which is how the desktop rule leaked onto the phone. */
   .vrail.labelled:not(.expanded):not(.dragging) {
     width: auto; padding: 4px 8px; }
@@ -317,8 +289,6 @@
     .sel-bar.worded > button) { grid-template-rows: 22px auto; gap: 0; }
   :is(.phone-tools .wb-dock.wb-dock-worded, .sel-bar.worded) .wb-dock-word { line-height: 1.3; }
   /* (the Eintrag-FAB clears both bars on the drawing surfaces through --float-bottom, below) */
-  /* (no armed tool's pill since 17.11.2026: the dock leads with the tool – ToolDock · armed – and a
-     symbol has a dock of its own, owner picks 14 + 15 and the phone WIP of 16.11.) */
 
   /* ── details as a bottom sheet ── the shared .ctx editors (ContextPanel / DrawEditor /
      ShapeEditor) become a drag-expandable bottom sheet: half-height default so the map and
@@ -329,18 +299,19 @@
      and the cap leaves the keys out (`--kb-inset`, CtxShell). Fixed at bottom 0 it was the one
      sheet that never moved – «Herkunft» and the Notizen ended 130–225px under the keys. */
   .ctx { position: fixed; display: flex; left: 0; right: 0; bottom: var(--vv-foot, 0px); top: auto; width: auto;
-    height: var(--sheet-h, 46dvh); max-height: calc(92dvh - var(--kb-inset, 0px)); border-radius: var(--r-hero) var(--r-hero) 0 0;
+    height: 46dvh; max-height: calc(92dvh - var(--kb-inset, 0px)); border-radius: var(--r-hero) var(--r-hero) 0 0;
     z-index: var(--z-drawer-menu); padding-bottom: env(safe-area-inset-bottom);
     /* bottom sheet enters from below (ctxIn slides sideways — desktop side-panel chrome),
        and the half↔full snap eases instead of jumping; live grip-drags disable the
-       transition (SheetGrip sets .sheet-dragging) so the sheet tracks the finger 1:1.
+       transition (SheetGrip sets .sheet-dragging) so the sheet tracks the finger 1:1 – an inline
+       `height` while the finger is down, gone on release.
        ⚠️ The rise is a TRANSITION from `@starting-style` (below), never a keyframe (design pass
        18.11.2026 B5): a pull in its first 220ms catches the sheet where it is (swipeDismiss reads
        the live transform) — a keyframe cannot be caught, it overrides the finger until it ends. */
     animation: none; transition: height .22s var(--ease), opacity .16s var(--ease), transform .22s var(--ease); }
   @starting-style { .ctx { opacity: 0; transform: translateY(26px); } }
   .ctx.sheet-dragging { transition: none; }
-  .ctx.sheet-full { height: var(--sheet-h, 88dvh); }
+  .ctx.sheet-full { height: 88dvh; }
   /* …and a FULLY expanded sheet owns the screen: nothing behind it still answers a tap.
      The two surfaces got here from opposite directions and arrived at the same fault. On the
      Karte the sheet (z 62) paints over the top bar (z 56) but stops a little short of it; on the
@@ -485,6 +456,10 @@
     --under-bar: calc(var(--bar-foot) + var(--float-gap));
     /* where the Meldeleiste and the toasts start: a --sp-1 under the bar (08-toasts · .ml) */
     --msg-top: calc(var(--bar-foot) + var(--sp-1)); }
+  /* …and while a Meldeleiste stands, one --float-gap under the strip, by its measured `--ml-h`:
+     where a piece hung under the bar goes instead (owner, 26.11.2026 – no piece lies on an alert:
+     the row under the bar, the Messen panel's top, the Plan's «in der Nähe» banner). */
+  :root:has(.ml) [data-ml-reader] { --under-alert: calc(var(--msg-top) + var(--ml-h, 0px) + var(--float-gap)); }
   .topbar { top: var(--bar-top); left: max(8px, env(safe-area-inset-left));
     right: max(8px, env(safe-area-inset-right)); max-width: none; gap: 8px; flex-wrap: nowrap; }
   .eaddr { display: none; }
@@ -574,7 +549,10 @@
   /* the Atemschutz chip is the last thing in the bar, so its own trailing margin is what tips it
      over the edge on a 390px phone — and the name floor that keeps it readable on a tablet is
      wider than a phone can spare. Both give here; the countdown still never truncates. */
-  .tb-az { margin-right: 0; }
+  /* …and it stands FIRST here (22.12.2026): this bar is as wide as the screen and its actions end on
+     its right edge, so a chip that came last pushed ↶ and «Verlauf» 76px to the left – under the
+     thumb that was on its way to them. The Einsatz pill gives the room instead. */
+  .tb-az { margin-right: 0; order: -1; }
   .tb-az-name { min-width: 3.5rem; }
   /* tighten the right cluster (wind · locate/fit · Verlauf) so it reads as one group —
      the vertical separators are dropped entirely: on a bar this narrow they read as
@@ -693,10 +671,9 @@
   .navrail.folded:not(.expanded):not(.dragging) :is(.rail-scroll-wrap, .nav-scroll) { display: contents; }
   .navrail.folded .nav-item { flex: 1 1 0; width: auto; }
 
-  /* ── the folded «Pläne» tile ── NO rules of its own any more (18.09.2026). It wears the
+  /* ── the folded «Pläne» tile ── one glyph, one word, like its neighbours (18.09.2026): the
      loaded document's own glyph at the size every other tile's glyph has, and the generic word
-     «Pläne» — one glyph, one word, like its neighbours. It used to stack chip + word + the
-     document's code into 46px and read cramped; the code is in the aria-label now.
+     «Pläne»; the document's code is in the aria-label.
      Only the glyph COLUMN is narrowed, because a tile here is 44px wide and the shared 46px
      column would centre the chip against the wrong box. */
   .nav-item.nav-plans .nav-glyph { width: auto; min-width: 0; }
@@ -743,8 +720,6 @@
     box-sizing: border-box; max-width: 100%; padding: 0 2px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; }
   .nav-sep { width: 1px; height: 26px; margin: 0 2px; flex: none; }   /* vertical divider in a row (see the width math on .nav-item) */
 
-  /* zoom controls reposition (.toputil) migrated → MapUtility.module.css */
-
   /* ── Ebenen and the Suche card: a SLIDE-UP bottom sheet (29.09.2026, owner: «rethink what is a
      modal and what a slide-up thing on mobile … ebenen, search, etc. should be a slide-up»).
      They were cards floating ABOVE the two bars, 10px in from each side — neither a sheet you
@@ -768,10 +743,6 @@
     /* rises from below, catchable (the `.ctx` rule above says why) */
     animation: none; transition: transform .22s var(--ease), opacity .22s var(--ease); }
   @starting-style { .layers-card { opacity: 0; transform: translateY(26px); } }
-  /* …in replay too, where the door is the top-right cluster (05-navrail · .map-util re-anchors the
-     tablet card under it, and at (0,2,0) it would hang this sheet from the top) */
-  .map-util .layers-card { top: auto; bottom: 0;
-    max-height: min(72dvh, calc(100dvh - var(--kb-inset, 0px) - var(--bar-foot) - var(--sp-4))); }
   /* the ✕'s plate ends on the content's right edge, as on the tablet card (05-navrail ·
      .lc-title): the sheet's body pad (.lc-body below, safe area included) + .lc-quick's 4 = 20;
      the title starts on the text edge, 24. It stood 12px in, then 24 (owner, 13.11.2026). */
@@ -788,7 +759,7 @@
   /* journal drawer → full-width bottom sheet (was a right-edge column too narrow on a
      phone); body scrolls, capped to the viewport with safe-area room top + bottom. The
      map rail is CSS-hidden here, so the scrim covers the full screen again (no rail strip
-     to expose) and the floating MapUtility provides map-nav. */
+     to expose). */
   .journal-scrim { inset: 0; }
   /* ⚠️ A real bottom sheet since 20.09.2026 – flush left, right and bottom, risen from below,
      grab bar on top (Overlay · grab). It used to float 8px off every edge as a card, which is
@@ -820,9 +791,7 @@
      against `.journal-drawer`, and on a phone this drawer is `height: auto` (bottom-anchored,
      capped by max-height) — an indefinite height, against which a percentage max-height computes
      to `none`, so a dozen open items would take the whole sheet and leave no Verlauf behind them.
-     40dvh ≈ the share the percentage gives a tablet. (The box is its OWN scrollport since 23.08.
-     — it no longer sits sticky over the log, so the old «taller than its scrollport» trap this
-     comment used to describe is gone with it.) */
+     40dvh ≈ the share the percentage gives a tablet. */
   .jr-pinned { max-height: 40dvh; }
   /* ⚠️ THE PHONE'S TEXT AXIS, 96px in from the sheet's edge (it wore a 1px border until r35), not 110 (hill
      climb r14, 05.11.2026: names with roles ran to three lines). The Pendenzen box and
@@ -844,18 +813,6 @@
   .jr-pinned-row .jr-pin-tick { width: 24px; }
   .jr-pinned-row button.jr-pin-tick { width: var(--tap); margin-inline: -10px; }
 
-  /* The suggestion row keeps its space even when it has nothing to suggest. The composer is
-     bottom-anchored here, so a row that comes and goes between the field and the chips moves
-     the FIELD — and matches come and go on nearly every keystroke, which is what made typing
-     with a photo attached feel like the text was hopping under the caret. One reserved row
-     (its own height, no border, no fill) costs nothing and holds the field still.
-     ⚠️ QUALIFIED with .journal-composer, and that is the whole rule. As a bare
-     `.jc-phrases.is-empty` it tied with the `display: none` in 18-audio.css — which is imported
-     AFTER this file, so the later one won and this row has never been reserved on a phone. The
-     hop it was written to stop was still there, silently, and no amount of reading either rule
-     showed it: only the load order in app.css does. */
-  .journal-composer .jc-phrases.is-empty { display: block; min-height: 44px; }
-
   /* journal composer → full-width bottom sheet that lifts above the keyboard (the inline
      marginBottom = keyboard height keeps the actions + send reachable).
      ⚠️ The cap SUBTRACTS the keyboard. It used to be a flat `86dvh`, measured against the whole
@@ -873,11 +830,9 @@
   /* the home indicator's inset is the pinned foot's last padding (10-journal · .jc-foot), the
      frame pays none – «Erfassen» stands clear of the indicator (scroll sweep 15.11.2026 #6) */
   .journal-composer > .jc-foot { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
-  /* (`.journal-composer > * { flex: none }` used to live here — it is a base rule now, in
-     10-journal.css: the tablet card is the same capped flex column and clipped the same row.) */
 
   /* ── the Art as «I · A · S» (owner, 19.11.2026: «on mobile do the same but just with I/A/S») ──
-     The one row (10-journal · .jc-row) has no room for three words beside ⏱ □ and the clip on a
+     The one row (10-journal · .jc-row) has no room for three words beside «Pendenz» and the clip on a
      phone, so each Art option shows its initial, three equal thirds of the track, big enough to
      read at arm's length with a glove on. The word stays the button's name and title. */
   .journal-composer .jc-art > .jc-chip { flex: 1 1 0; padding: var(--sp-1) 2px; font-size: var(--fs-3); }
@@ -911,9 +866,10 @@
     animation: none; transition: transform .22s var(--ease), opacity .22s var(--ease); }
 
   /* incident-management sheets (Einsatz wizard, Datenquellen, PlanPicker) become
-     near-full-width bottom sheets so the inputs + actions stay reachable */
-  .ip-ovl { place-items: end center; padding: 0; }
-  .ip-sheet, .ip-sheet.ip-wide, .pp-sheet:not(.pp-nomap) { width: 100%; max-width: none;
+     near-full-width bottom sheets so the inputs + actions stay reachable. `.ip-fit` is named:
+     its desktop cap (13-incident · 88dvh) outweighs a bare `.ip-sheet` and cost a short phone
+     27px of sheet (review #908, 30.11.2026). */
+  .ip-sheet, .ip-sheet.ip-wide, .ip-sheet.ip-fit, .pp-sheet:not(.pp-nomap) { width: 100%; max-width: none;
     height: auto; max-height: 92dvh; border-radius: var(--r-hero) var(--r-hero) 0 0; }
   .ip-body { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
   /* ⚠️ …but where a sheet HAS a footer, the footer is its bottom edge, and it paid no inset at
@@ -937,8 +893,8 @@
      the framed «Abbrechen» beside it stays at its word's width — one row, one height */
   [role='dialog'] .ui-sheet-foot > .ip-btn.primary { flex: 1 1 auto; justify-content: center; }
   .ip-sheet:has(> .ui-sheet-foot) .ip-body { padding-bottom: 12px; }
-  /* Base UI Dialog popup has no .ip-ovl grid parent, so bottom-anchor it here (the old
-     .ip-ovl{place-items:end center} did this) — same full-width bottom sheet + the rise above. */
+  /* Base UI Dialog popup has no .ip-ovl grid parent, so the `.ip-ovl { place-items: end center }`
+     above does not reach it: bottom-anchor it here — same full-width bottom sheet + the rise above. */
   .ip-sheet.ui-dialog { top: auto; bottom: 0; left: 0; transform: none; }
   /* …and now it can be pushed back down (lib/overlays · swipeDismiss). The bar is the SAME
      40×5px pill as the `.ctx` editors' grip below, hung in the same 24px band clear of the
@@ -962,8 +918,10 @@
   .ip-sheet .ui-sheet-grab + .ip-head { padding-top: 4px; }
   /* …and with the keyboard up it stays a bottom sheet, lifted by the inline `marginBottom`
      (13-incident.css rides a CENTRED sheet to the top instead — that rule outweighs the line
-     above, so it is undone here) and capped so the lifted sheet cannot run off the top. */
-  .ip-sheet.ui-dialog.is-kb { top: auto; bottom: 0; left: 0; transform: none;
+     above, so it is undone here) and capped so the lifted sheet cannot run off the top. The fit
+     sheet is named for the same reason as above: its desktop keyboard cap (13-incident, four
+     classes) left 24px at the top and no notch inset (review #908, 30.11.2026). */
+  .ip-sheet.ui-dialog.is-kb, .ip-sheet.ip-fit.ui-dialog.is-kb { top: auto; bottom: 0; left: 0; transform: none;
     height: auto; max-height: calc(100dvh - var(--kb-inset, 0px) - 10px - env(safe-area-inset-top)); }
   /* the rise's first frame (see «every ip-sheet is bottom-anchored» above) – here, after every
      rule of these frames that sets `transform`, so it is not outweighed by order */
@@ -973,7 +931,8 @@
   }
 
   /* (the map picker is full screen on every width since 30.10.2026 – 14-intake · .mp-sheet) */
-  .rp-control { max-height: var(--rp-control-room, 46dvh); }
+  /* no FAB to measure against (a phone held sideways): the positioner's room, as on a tablet */
+  .rp-control { max-height: var(--rp-control-room, var(--available-height, 46dvh)); }
 
   /* One bounded list above the object map, with rows retaining their own height. */
   .pp-sheet .pp-body { flex: 1 1 auto; min-height: 0; overflow: hidden; }
@@ -1039,9 +998,6 @@
   /* …the «Einsätze ▾» sheet of «Karte & Objekte» too (13-incident · .ip-einsaetze) */
   .ip-menu.ip-einsaetze { width: calc(100% + 2px); }
 
-  /* the plan's floating zoom (−/%/+/fit) is dropped on a phone — pinch handles zoom, and Fit is
-     the bottom bar's «Einpassen» tile; a sheet with no bar keeps it in the top bar (TopBar mapNav) */
-  .wb-zoom-float { display: none; }
   /* the plan stage spans the full width and clears the bottom bar (the board's fit
      re-measures to this area) so plan content isn't hidden behind the bar */
   .whiteboard { bottom: calc(var(--rail-h) + 18px + env(safe-area-inset-bottom)); }
@@ -1088,7 +1044,7 @@
     bottom: calc(var(--rail-h) + 14px + env(safe-area-inset-bottom));
     /* the bar's own glass, so the pair reads as one piece of chrome rather than as a panel
        floating over one (04b-rail.css · .rail) */
-    background: var(--glass); backdrop-filter: blur(14px) saturate(1.4);
+    background: var(--glass); backdrop-filter: var(--float-blur);
     border: 1px solid var(--glass-line); box-shadow: var(--e4);
     border-radius: var(--r-bar); padding: var(--bar-pad); box-sizing: border-box;
     /* shown on the phone only — 13-incident.css hides it above (`.rp-tabs { display: none }`) */
@@ -1120,6 +1076,10 @@
      · .wb-botleft): on the bars, beside a bar that leaves it room, risen past one that does not.
      The recording FAB on a detail sheet keeps its own place (below). */
   .fab-entry[data-float-placed] { bottom: calc(var(--float-floor) + var(--row-lift, 0px)); }
+  /* ⚠️ …and a piece of the row whose lift would carry it onto the Meldeleiste YIELDS (lib/floatRow ·
+     crossesCeiling, owner 26.11.2026: an open Messen panel under an alert lifted Eintrag onto the
+     strip's last row). Back when the panel folds or the strip goes. A running recording stays. */
+  :is(.fab-entry:not(.rec), .wb-botleft)[data-float-yield] { visibility: hidden; }
   /* ⚠️ …and it steps aside while a keyboard is up (`data-kb`, lib/useViewportPan · 30.09.2026).
      Its baseline is the bars', which go behind the keys, so it stood wherever iOS's pan happened
      to leave it — on the Rapport, over the Einsatzleiter field just under the Kurzbericht being
@@ -1148,12 +1108,14 @@
   /* the Gebäude's «+ UG» above the floating row (08-toasts · --stack-foot-lift): here the row's
      reserve already clears the chips, so the lift is only the pill's own band. On :root, like the
      other reserves, because THE message lane below is computed there. */
-  :root:has(.wb-floor-add-down) { --stack-foot-lift: 64px; } /* = lib/whiteboard · STACK_VPAD */
+  :root:has(.wb-floor-add-down:not(.wb-floor-beside)) { --stack-foot-lift: 64px; } /* = lib/whiteboard · STACK_VPAD */
   /* …and the docked tab strip (Rapport · Anwesenheit, PhoneTabBar) is one more fixed piece of
      bottom chrome, on whichever page shows one. `:has`, like every other lane state here, because
      the host is a root sibling of `.app`. Inside this media query a rendered strip is always
      shown (13-incident.css turns it on here), so the element itself is the whole condition. */
-  :root:has(.app .rp-tabs) { --rp-tabs-safe: calc(var(--tap) + 2 * 3px + 2 * var(--bar-pad) + 2px + 6px); }
+  /* …and the Rapport's lane is there from the first frame, before its page has loaded: the FAB
+     dropped onto the nav bar and climbed back up when the strip arrived (22.12.2026) */
+  :root:has(.app.mode-rapport, .app .rp-tabs) { --rp-tabs-safe: calc(var(--tap) + 2 * 3px + 2 * var(--bar-pad) + 2px + 6px); }
   /* ── THE floating row (26.09.2026) ── the one line just above the bars where the phone's small
      floating pieces stand: the plan's chips (09-whiteboard · .wb-botleft) and the Eintrag FAB. They stood at three heights of their own (6px,
      14px and 14px above the tool bar) in three looks; now they are ONE family (01-tokens ·
@@ -1192,7 +1154,8 @@
   /* the row is OCCUPIED while any of its pieces is on screen: a FAB, the plan's chip row, the
      strip, the way back to the Rapport. It publishes no height because it has only one: --line-h. */
   :root:has(:is(.fab-entry, .wb-botleft, .rp-return)) { --float-row: calc(var(--line-h) + var(--float-gap)); }
-  /* …and while «Zurück zum Rapport» stands (Anwesenheit / Material opened from the Rapport), the
+  /* …and while «Zurück zum Rapport» stands (Material opened from the Rapport – the Anwesenheit
+     carries «‹ Rapport» in its head since pick M·8, 25.11.2026), the
      page's scroller ENDS above that row (Surface.module.css · .shell): the pill and the FAB lay on
      the row resting at the list foot – its name under the pill, its 🕐 under the FAB, and a tap
      there left the page or opened «Neuer Eintrag» (occlusion sweep O1, owner pick A, 11.11.2026).
@@ -1214,8 +1177,9 @@
   /* ⚠️ …MEASURED while a tool is out (lib/floatRow · stackLane, sweep 30.10.2026 #7): one
      --float-gap above the highest thing in the stack. The reserve above counts a whole chip row
      whenever a chip is on screen, but beside a short dock the chip stands on the dock's line, not
-     on the pill's – and the tip floated 16px over «Linie · Freihand» instead of 8. */
-  :root[data-stack-lane] { --msg-lane-bottom: calc(var(--stack-lane) + var(--stack-foot-lift, 0px)); }
+     on the pill's – and the tip floated 16px over «Linie · Freihand» instead of 8. The measured
+     value is written inline on each piece in the lane (`data-msg-lane`), not here on :root: a
+     root value restyled the whole page on every tool armed or put away. */
   /* ⚠️ …which the TOASTER left on 20.10.2026 (S3, owner: «all notifications at the same place:
      at the top cleanly below the main navbar»): it stands under the bar, where the Meldeleiste
      starts (--msg-top), one 8px channel under the strip while one stands (`--ml-reserve`, the strip's
@@ -1265,7 +1229,6 @@
   :root:has(.app .layers-card:not([data-picking])) .ml {
     max-height: min(32dvh, 240px);
   }
-  /* (no sideways FAB reserve any more: the lane stands above the FAB — see «THE message lane») */
   /* long toast texts wrap on phones instead of nowrap-overflowing the fixed toaster
      (same layout-viewport-widening failure mode as the banners) */
   /* …and keeps a Meldeleiste row's phone insets, as it does on a tablet (08-toasts · S3 rework) */
@@ -1298,10 +1261,10 @@
      owner: «add a label below»; it was a bare circle from 08.2026, when a word BESIDE the glyph
      crowded the weather pill on the same baseline). The tool docks' shape (09-whiteboard ·
      .wb-dock-worded, #633): a glyph BAND of one fixed height over the word, so the word stands on
-     the bars' word line. ⚠️ ALWAYS worded, not tied to «Beschriftung der Werkzeugleisten»: that
-     setting is the BARS' (rail, tool bar, docks, view bar) — no piece of the floating row follows
-     it. The recording state keeps its timer beside the stop square so the running time stays
-     legible.
+     the bars' word line. ⚠️ Worded with «Beschriftung der Werkzeugleisten» like the bars (owner,
+     Üben feedback 27.11.2026 – it was ALWAYS worded until then): with the setting off the word is
+     not rendered (FabEntry · `worded`) and the glyph band stands alone, centred in the square. The
+     recording state keeps its timer beside the stop square so the running time stays legible.
      ⚠️ The tile's inside is the tool bar's worded tile, measured (round 16.11.2026, owner: «not sure
      if the padding is correct compared to the other tools»): a 22px glyph flush on the 11/700 word,
      no gap (07-toolrail · .vrail-glyph .i, 15-mobile · .labelled .vrail-label), the pair centred in
@@ -1317,12 +1280,10 @@
      then, which kept the ✕ in the glyph's band, 7px over the middle. The square keeps its size, so
      the target under the held finger does not move – only the glyph inside it. */
   .fab-entry.rec { min-height: var(--float-h); padding-top: 0; padding-bottom: 0; }
-  /* .cl-main FAB clearance migrated → Checklists.module.css */
 
-  /* a tool's option dock no longer hides the FAB (B+, owner pick 14, 17.11.2026): the dock HUGS its
+  /* a tool's option dock does not hide the FAB (B+, owner pick 14, 17.11.2026): the dock HUGS its
      tiles, centred, so the FAB stands beside a short one and a line above a long one (lib/floatRow).
-     It yielded from 08.2026 until then, when the full-width dock owned the bottom-right corner and
-     the FAB sat ON its ✕. A georef dock and a detail sheet still take its place. */
+     A georef dock and a detail sheet take its place. */
   /* ⚠️ …except a RUNNING RECORDING (sweep 27.10.2026 #10, lead call): the red FAB is the only
      sign a voice memo is being taken and the only way to stop it, so it never yields (FabEntry
      stays mounted too, IncidentWorkspace). A detail sheet it rides on top of, below. */
@@ -1340,7 +1301,7 @@
   /* floating compass + wind cluster on the phone map (rendered only there) — the
      rail-footer compass is hidden in the bottom tool bar, and the wind readout moved out
      of the top bar (it clipped at the screen edge on 375–393px). Sits BELOW the bar
-     (--under-bar: one --float-gap under the bar), mirroring the desktop .toputil placement. */
+     (--under-bar: one --float-gap under the bar). */
   /* Wind, floating top-right. It used to share this box with the compass; the compass lives in
      the tool bar (05.08.2026, and again since 19.09. after one day back up here) — the wind
      stayed: it is a READ-OUT, and the bar has no room for it. */
@@ -1368,9 +1329,11 @@
      i.e. the one control that must never be hard to reach was the one being clipped. So it
      leaves the flow and floats under the bar on the left, on the same row the wind read-out
      uses on the right, and the bar fits again. Still 44px, still tappable, still everywhere.
-     ⚠️ ABSOLUTE to the bar, not fixed to the screen: the bar's backdrop-filter makes it the
-     containing block of a fixed child anyway, so `fixed; top: 76px; left: 10px` counted from the
-     bar's inner edge and stood the chip at 87/19 – 11px under the wind chip it shares a row with.
+     ⚠️ ABSOLUTE to the bar (itself absolute), not fixed to the screen: by day the bar's
+     backdrop-filter makes it the containing block of a fixed child too, and the night theme has
+     none (01-tokens · --float-blur), so a fixed chip would stand in two places. It did count
+     `fixed; top: 76px; left: 10px` from the bar's inner edge and stood at 87/19 – 11px under the
+     wind chip it shares a row with.
      From the bar: one --float-gap under its outer edge (100% + its 1px border) and flush with its
      left edge, which is the screen's 8px (consistency sweep 12.11.2026). */
   .tb-share { position: absolute; top: calc(100% + 1px + var(--float-gap));
@@ -1404,6 +1367,19 @@
   /* …the family's row: --float-h tall with its 14px a side (owner pick 13.11.2026, sweep R2-C –
      it was --tap tall, 8px before the arrow and 12px after «km/h», owner note r11, 05.11.2026) */
   .phone-wx .tb-weather { min-height: var(--float-h); padding: 0 var(--float-pad-x); border-radius: inherit; }
+  /* ⚠️ No control of this row ever lies on an alert (owner, 26.11.2026: the Standort tile covered
+     «Atemschutz überfällig – Müller Hans / …» and its «Zum Trupp»). The row and the Meldeleiste
+     both hang under the bar (--under-bar, --msg-top), so while a strip stands the WHOLE row steps
+     down to `--under-alert` (one --float-gap below the strip). Never a z-index: Standort and the
+     GPS chip ride the top bar (z56, over the strip at 54) and covered it; the wind lay under it,
+     out of reach. One rule for the row, so a new piece of it yields too. */
+  :root:has(.ml) :is(.tb-share, .tb-gps, .phone-wx) { margin-top: calc(var(--under-alert) - var(--under-bar)); }
+  /* …and while the row holds a piece the strip ENDS one row higher (it scrolls past that), so the
+     row always finds its line between the strip and the floating row: at 320×640 three alarm rows
+     reached the floating row and the row stepped onto «Info» and the FAB. `:where()` keeps this at
+     `.ml`'s own weight, so a tighter cap (the Tafel's, 08-toasts) still wins. */
+  :where(:root:has(.tb-share > *, .tb-gps, .phone-wx)) .ml {
+    max-height: calc(100dvh - var(--msg-top) - var(--nudge-reserve, 0px) - var(--msg-lane-bottom) - var(--float-h) - var(--float-gap)); }
 
   /* Einstellungen rows: the 3-segment controls (Farbschema, Beschriftungen) are wider than
      a phone row leaves next to the label — let the control wrap onto its own right-aligned
@@ -1411,8 +1387,7 @@
   /* uniform phone layout: the label (+ sub) always takes the full first line, the control drops
      to its own right-aligned line below — for EVERY row (seg AND stepper), so short rows don't
      stay inline while long ones wrap and the stepper doesn't sit left while segments sit right */
-  /* 12 aside, not 16: the 12.5px hints («Verhindert das Abdunkeln während des Einsatzes») stay one line */
-  .set-row { flex-wrap: wrap; row-gap: 12px; padding-inline: var(--sp-3); }
+  .set-row { flex-wrap: wrap; row-gap: 12px; }
   .set-row-l { flex: 1 1 100%; }
   .set-row .useg, .set-row .step { margin-left: auto; }
   /* the sliders take the full wrapped row rather than a 260px slot — a thumb needs the travel */
@@ -1428,8 +1403,9 @@
    ⚠️ This lives AFTER the phone block, on purpose. Written INSIDE it, it needed its own @media —
    which meant closing the phone block early, and that silently re-parented everything below it
    (the whole NavRail → bottom bar section included) into this 359px query. The nav rail then
-   stayed a vertical sidebar on every phone. A media query in the middle of a block is a scissor. */
-@media (max-width: 359px) {
+   stayed a vertical sidebar on every phone. A media query in the middle of a block is a scissor.
+   The cut is THE narrow phone, `--narrow-phone` (lib/breakpoints). */
+@media (--narrow-phone) {
   .tb-az-clock { display: none; }
   /* …and a trade of the same shape: below 360px the bar's three gloved 44px actions leave the
      identity pill ~90px, which is less than the Einsatzname's marker and its dropdown arrow need
@@ -1441,11 +1417,15 @@
      AnwesenheitView): where the bar has no pair, the surface being tapped offers its own. */
   .topbar .tb-act-history { display: none; }
   /* …and «Neuer Eintrag»'s one row (10-journal · .jc-row): at 16px of gutter and 8px of gap the
-     three Art options were 39.7px wide at 320 (Sol review, PR #704). 12 + 4 hand back 16px, and
-     each option is 45px beside ⏱ □ and the clip (or the stop square in its place). */
+     three Art options were 39.7px wide at 320 (Sol review, PR #704). 12 + 4 hand back 16px.
+     The worded «Pendenz» button (UX pick B2·40, 25.11.2026) is 14px wider than the ⏱ □ pair it
+     replaced – at its 12px sides the options were 39.3px again. 4px sides and a 4px ring–word gap
+     hand back 20px: each option is 46px beside «Pendenz» and the clip (or the stop square in its
+     place), measured by e2e/touch.spec.ts. */
   .journal-composer { padding-inline: 12px; }
   .journal-composer > .jc-body { margin-inline: -12px; padding-inline: 12px; }
   .journal-composer .jc-row { gap: 4px; }
+  .journal-composer .jc-when .useg-btn { padding-inline: var(--sp-1); gap: var(--sp-1); }
 }
 
 /* The narrower phones' bar words (29.09.2026; on the type scale since 08.10.2026). The words are on
@@ -1460,4 +1440,61 @@
 @media (max-width: 413px) {
   :is(.tool-rail, .wb-tools).folded.labelled:not(.expanded):not(.dragging) .vrail-label,
   .navrail.folded.labelled:not(.expanded):not(.dragging) .nav-label { padding: 0; letter-spacing: -.03em; }
+}
+/* From 414px up the phone's bar words are 12px, --fs-bar-word (owner pick B, 29.11.2026, round
+   «phone label size»: 11px read small on the KP phone, 491px): the nav bar's words and the top
+   bar's tiles («Rückgängig», «Verlauf», «Eintrag» …). Measured at 491px: every word stays whole,
+   and the top bar's fit ladder keeps every control (at --fs-1, 12.5, it folds ↷ away). Under
+   414px the words stay at --fs-micro and close up (the block above): bigger, «Checkliste» would
+   end in «…» on a 390 iPhone.
+   Nested in the phone gate, so a short desktop or tablet window keeps its own size. */
+@media (--phone) {
+  @media (min-width: 414px) {
+    .navrail.labelled:not(.expanded):not(.dragging) .nav-label,
+    .topbar[data-tiles] .tb-act { font-size: var(--fs-bar-word); }
+  }
+}
+
+/* ── A PHONE HELD SIDEWAYS (owner's mock picks kpf-01 A and kpf-02 A, 13.12.2026) ── on 844×390
+   the head, the nav bar, the tool bar and a tool's dock left the map and the Rapport a strip. */
+@media (--phone-landscape) {
+  /* «Eintrag» stands in the head bar, as on the tablet – the FAB is not drawn here
+     (IncidentWorkspace · phoneLandscape), so the floating row above the bars stays free */
+  .tb-act-add { display: flex; }
+  /* drawing a line or an area: its options (Linie · Freihand · Punkte · Info · Abbrechen) take the
+     tool bar's place instead of a third bar above it. «Abbrechen», or the finished line handing
+     over to Auswahl (useMapDrawing · one-shot), brings the tool bar back. The Karte and a plan
+     (Whiteboard · .wb-drawing). */
+  .app.phone-tools:is(.maptool-line, .maptool-area) .tool-rail, .phone-tools .wb-drawing .wb-tools { display: none; }
+  .app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock, .app.phone-tools .wb-drawing .wb-dock {
+    bottom: var(--tools-bottom); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right));
+    transform: none; width: auto; max-width: none; justify-content: space-between; }
+  .app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock > :not(.wb-dock-gap),
+  .app.phone-tools .wb-drawing .wb-dock > :not(.wb-dock-gap) { flex: 1 1 0; }
+  /* the Rapport's head scrolls with the form (ReportPreflight · `head`): as the scroller's first
+     child it stands where it stood, edge to edge over the body's own inset, 16px above the form */
+  .report-preflight-body > .rp-head { margin: -16px calc(-1 * var(--content-pad-x)) 16px; }
+  /* …and what floats over the bars counts two of them, not three */
+  :root:has(.app.phone-tools:is(.maptool-line, .maptool-area) .wb-dock, .app.phone-tools .wb-drawing .wb-dock) {
+    --float-base: calc(var(--rail-h) * 2 + 8px + var(--float-gap)); }
+  /* over a PLAN the head is ONE line (owner's mock pick, 22.12.2026): the street beside the clock, a
+     glyph beside its word, no air above and below. The buttons keep their --tap height, the bar's
+     own; only their fill is 3px shorter at the top and the foot. The sheet gets the height
+     (lib/whiteboard · TOP_INSET_SIDEWAYS). Not while «Karte verknüpfen» shares the screen. */
+  :root:has(.app.mode-plans:not(.georef-mode)) { --bar-foot: calc(var(--bar-top) + var(--tap) + 2px); }
+  :root { --replay-w: 368px; }
+  /* the Wiedergabe stands LEFT of the plan (ReplayBar.module.css · --replay-w): the sheet, the
+     Tafel with its row of pages and a document take the room beside it */
+  :root:has([data-replay-bar]) :is(.whiteboard, .wb-botleft) { left: calc(max(8px, env(safe-area-inset-left)) + var(--replay-w) + var(--float-gap)); }
+  :root:has([data-replay-bar]) .whiteboard { right: env(safe-area-inset-right); }
+  /* …and its chip row ends where the sheet begins (Whiteboard · beside): the name truncates and the
+     Tafel's pages scroll, neither lies on the plan */
+  .wb-botleft.wb-beside { right: auto; max-width: calc(var(--chip-lane) - max(8px, env(safe-area-inset-left)) - 8px); }
+  /* «Messungen» gives its word up first, down to a tile: the row's name truncates last, as everywhere */
+  .wb-beside > :not(.wb-join):has(> .wb-tile) { flex: 0 1000 auto; min-width: var(--float-h); }
+  .app.mode-plans:not(.georef-mode) > .topbar { padding-block: 0; }
+  .app.mode-plans:not(.georef-mode) > .topbar .ip-switch-lines { flex-direction: row; align-items: center; gap: var(--sp-3); }
+  .app.mode-plans:not(.georef-mode) > .topbar :is(.tb-act, .ip-switch-btn, .tb-az) {
+    border-block: 3px solid transparent; background-clip: padding-box; padding-block: 0; }
+  .app.mode-plans:not(.georef-mode) > .topbar[data-tiles] .tb-act { flex-direction: row; gap: var(--sp-2); padding-inline: var(--sp-3); }
 }

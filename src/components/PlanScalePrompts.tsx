@@ -15,16 +15,24 @@ import type { PlanScale } from '../lib/planScale'
  * in the same slots as before — the order matters, they are stacked overlays.
  */
 
+/** a door is about 0,9 m – the photo page's own quick-pick, ahead of the plans' lengths */
+const PHOTO_CHIP_M = 1
+
 /** Metre entry after the two reference endpoints have been tapped. `why`: reached from Messen on a
- *  plan with no scale – the dialog first says so (C9, 17.11.2026), the field opens empty. */
-export function PlanScalePrompt({ refMInput, setRefMInput, onCommit, onClose, why = false }: {
+ *  plan with no scale – the dialog first says so (C9, 17.11.2026), the field opens empty. `photo`:
+ *  the sheet is a Tafel photo page – an escape plan rarely has a scale bar, so the why line speaks
+ *  of the photo, the example is a door and a 1 m chip comes first. */
+export function PlanScalePrompt({ refMInput, setRefMInput, onCommit, onClose, why = false, photo = false }: {
   why?: boolean
+  photo?: boolean
   refMInput: string
   setRefMInput: (v: string) => void
   onCommit: (refM: number) => void
   onClose: () => void
 }) {
+  const C = appConfig.copy.whiteboard.scale
   const step = appConfig.drawing.planScaleStepM
+  const chips = photo ? [PHOTO_CHIP_M, ...appConfig.drawing.planScaleDefaultsM] : appConfig.drawing.planScaleDefaultsM
   const val = parseFloat(refMInput) || 0
   const bump = (d: number) => setRefMInput(String(Math.max(0, Math.round((val + d) * 100) / 100)))
   // the metre field is what this dialog is FOR — focus lands there, not on the first quick-pick
@@ -37,11 +45,11 @@ export function PlanScalePrompt({ refMInput, setRefMInput, onCommit, onClose, wh
     // clearing the selection behind a dialog that stayed open. (The docs/ui-conventions.md · Overlays carve-out for
     // hand-rolled overlays covers the NON-modal tool docks, not this.)
     <Overlay open onClose={onClose} className="wb-cal-pop ui-dialog" ariaLabel={appConfig.copy.whiteboard.scale.promptTitle} initialFocus={inputRef}>
-      <div className="wb-cal-title">{appConfig.copy.whiteboard.scale.promptTitle}</div>
-      {why && <div className="wb-cal-body wb-cal-why">{appConfig.copy.whiteboard.scale.promptWhy}</div>}
-      <div className="wb-cal-body">{appConfig.copy.whiteboard.scale.promptBody}</div>
+      <div className="wb-cal-title">{C.promptTitle}</div>
+      {why && <div className="wb-cal-body wb-cal-why">{photo ? C.promptWhyPhoto : C.promptWhy}</div>}
+      <div className="wb-cal-body">{photo ? C.promptBodyPhoto : C.promptBody}</div>
       <div className="wb-cal-chips">
-        {appConfig.drawing.planScaleDefaultsM.map((m) => (
+        {chips.map((m) => (
           <Chip key={m} className="wb-cal-chip" selected={val === m} onClick={() => setRefMInput(String(m))}>{m} m</Chip>
         ))}
       </div>
@@ -73,13 +81,13 @@ export function PlanScalePrompt({ refMInput, setRefMInput, onCommit, onClose, wh
  * synchronously and drop the rejection on the floor: the operator was told «Als Standard-Massstab
  * gespeichert» while nothing of the sort had happened, and offline the claim was simply false. So
  * the save is awaited and its outcome reported, exactly as the Georeferenz's own writer does
- * (Whiteboard · setGeorefSaveErrorHandler). The prompt still closes at once — the operator has
+ * (lib/georefMode · saySaveFailed). The prompt still closes at once — the operator has
  * answered its question, and a dialog that waits for the network is a dialog in the way. Only
  * the failure is said (toast diet, 17.11.2026): a prompt that closed on its answer needs no echo.
  */
 function persisting(save: Promise<void>, onDone: () => void): void {
   const C = appConfig.copy.whiteboard.scale
-  void save.catch(() => toast(C.saveFailed, { icon: 'warn', tone: 'warn' }))
+  void save.catch(() => toast(C.saveFailed, { icon: 'warn', tone: 'fail' }))
   onDone()
 }
 

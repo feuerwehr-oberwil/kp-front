@@ -8,10 +8,15 @@ export const sessionCopy = {
     ribbon: 'DEMO',
     ariaLabel: 'Demo-Instanz mit synthetischen Daten',
     actionBlocked: 'In der Demo nicht möglich.',
+    // the demo's own language switch (lib/demoLocale) – login card and Einstellungen › Bedienung;
+    // `unverified` only shows while the demo runs in a language other than German
+    language: 'Sprache der Demo',
+    languageHint: 'Nur in der Demo und nur auf diesem Gerät. Beispieldaten und Rapport-PDF bleiben deutsch.',
+    unverified: 'Diese Übersetzung ist von der Feuerwehr noch nicht geprüft – Fachbegriffe können noch abweichen.',
     welcome: {
       title: 'Willkommen bei KP Front',
       intro: 'Ein vorbereiteter Einsatz mit erfundenen Daten. Zeichne, führe Trupps und probiere die Lageführung frei aus.',
-      reloadWarn: 'Keine echten Einsatz-, Personen-, Standort- oder Organisationsdaten eingeben. Alle Besucher arbeiten gemeinsam. Die Demo wird um Mitternacht und Mittag zurückgesetzt.',
+      reloadWarn: 'Keine echten Einsatz-, Personen-, Standort- oder Organisationsdaten eingeben. Alle Besucher arbeiten gemeinsam. Die Demo wird nach jeder Pause zurückgesetzt, sonst um Mitternacht und Mittag.',
       canTitle: 'Das kannst du ausprobieren',
       can: [
         'Karte und Plan bearbeiten',
@@ -37,7 +42,12 @@ export const sessionCopy = {
     unsentLogin: 'Als {name} anmelden',
     unsentMore: 'und {n} weitere',
     unsentBody: 'Sie liegen nur auf diesem Gerät und werden erst synchronisiert, wenn sich dieses Konto hier anmeldet.',
+    // after an «Abmelden» without network (lib/auth · signOutOpen): the session may still stand on the server
+    signOutOpenTitle: 'Bitte mit Netz nochmals abmelden.',
+    signOutOpenBody: 'Der Server hat die Abmeldung nicht bestätigt: Ist das Netz zurück, kann sich die App auf diesem Gerät ohne PIN öffnen.',
     loginFailed: 'Nicht angemeldet – PIN erneut eingeben',
+    // unter dem Ziffernblock, sobald eine PIN falsch war – wer sie neu setzt (LoginScreen · LoginPinPad)
+    pinForgotten: 'PIN vergessen? Die Verwaltung setzt sie neu.',
     // the PIN was right but the station's config did not load on a device that never held it
     configFailed: 'Stationsdaten nicht geladen – PIN erneut eingeben',
     pleaseWait: 'Bitte kurz warten …',

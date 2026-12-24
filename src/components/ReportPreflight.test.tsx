@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import { useEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { ReportPreflight } from './ReportPreflight'
 import { Overlays } from '../lib/ui'
 import { appConfig } from '../config/appConfig'
@@ -8,6 +9,8 @@ import type { IncidentMeta } from '../lib/incidents'
 import { downloadDirectReportPdf, signedPartOf } from '../lib/reportPdfDirect'
 import { sha256Hex, type ReportSignature } from '../lib/reportSignature'
 import { fetchPrintStatus } from '../lib/printRelay'
+import { getIncidentMeta } from '../lib/incidents'
+import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
 import type { Person, Trupp } from '../types'
 
 // The «Angaben fehlen noch» ask in front of the Rapport-PDF (14.09.): it used to list the open
@@ -19,9 +22,11 @@ import type { Person, Trupp } from '../types'
 vi.mock('../lib/reportPdfDirect', async (orig) => {
   const real = await orig<typeof import('../lib/reportPdfDirect')>()
   // spied, not replaced: a signature test reads back what the Rapport hashes
-  return { ...real, downloadDirectReportPdf: vi.fn(async () => {}), signedPartOf: vi.fn(real.signedPartOf) }
+  return { ...real, downloadDirectReportPdf: vi.fn(async () => []), signedPartOf: vi.fn(real.signedPartOf) }
 })
 // no station printer here: the relay answers «not configured», so the head carries the PDF only
+// the live crop is a MapLibre map, which jsdom cannot draw
+vi.mock('./KrokiFramingPanel', () => ({ KrokiFramingPanel: () => null }))
 vi.mock('../lib/printRelay', async (orig) => ({
   ...(await orig<typeof import('../lib/printRelay')>()),
   fetchPrintStatus: vi.fn(async () => null),
@@ -29,7 +34,7 @@ vi.mock('../lib/printRelay', async (orig) => ({
 vi.mock('../lib/incidents', async (orig) => ({
   ...(await orig<typeof import('../lib/incidents')>()),
   verifyChain: vi.fn(async () => ({ intact: true, broken_at_seq: null, count: 0, head: null })),
-  getIncident: vi.fn(async () => ({ text: '' })),
+  getIncidentMeta: vi.fn(async () => ({ text: '' })),
 }))
 vi.mock('../lib/replay', async (orig) => ({
   ...(await orig<typeof import('../lib/replay')>()),
@@ -49,12 +54,6 @@ const incident: IncidentMeta = {
 
 const scrollTo = vi.fn()
 beforeEach(() => {
-  // useIsPhone → matchMedia, which jsdom does not implement; pinned to «not a phone»
-  window.matchMedia = ((q: string) => ({
-    matches: false, media: q, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
   scrollTo.mockReset()
   vi.mocked(downloadDirectReportPdf).mockClear()
   // jsdom has no scrollTo on elements, and the jump measures a frame after switching tabs —
@@ -120,7 +119,9 @@ describe('ReportPreflight · the print tile', () => {
         onSaveMeta={() => {}}
       />,
     )
-    await act(async () => {})
+    // the relay's status is asked a frame after the mount (useReportOutput · afterPaint): the frame
+    // runs at once here (requestAnimationFrame above), the task after it is settled inside act()
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
     const tile = document.querySelector<HTMLElement>('.rp-head-actions .print-send')!
     const glyphs = tile.querySelector(':scope > .print-send-main')!
     expect(glyphs.querySelector('.print-relay-dot')).not.toBeNull()
@@ -180,6 +181,150 @@ describe('ReportPreflight · the Einsatzdaten card', () => {
     const valueOf = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling?.firstElementChild
     expect(valueOf(P.ort)).toHaveProperty('className', 'report-meta-missing')
     expect(valueOf(P.alarmMessage)).toHaveProperty('className', 'report-meta-empty')
+  })
+})
+
+// Astra hunt kp-front-6 (12.12.2026): a failed read of the Einsatz's dispatch text used to show
+// «Nicht erfasst» — the honest answer only to a read that worked — and a remount during a short
+// outage lost the message the sheet had already shown.
+describe('ReportPreflight · the Alarmmeldung read', () => {
+  const onEditDispatch = vi.fn()
+  // a read-only sheet (canEdit false: its fieldset is disabled) that may still edit the Einsatzdaten
+  const sheet = (id = 'inc-6') => (
+    <ReportPreflight
+      incident={{ ...incident, id }} reportMeta={{}} events={[]} canEdit={false}
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1}
+      onSaveMeta={() => {}} onEditDispatch={onEditDispatch}
+    />
+  )
+  const message = () => screen.getByText(P.alarmMessage, { selector: 'dt' }).nextElementSibling
+  afterEach(() => { vi.mocked(getIncidentMeta).mockReset() })
+
+  it('says «nicht geladen» on a failed read, and «Erneut laden» fetches it', async () => {
+    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
+    render(sheet('inc-6a'))
+    await act(async () => {})
+    expect(message()?.textContent).toContain(P.alarmNotLoaded)
+    expect(message()?.textContent).not.toContain(P.notRecorded)
+    const retry = within(message() as HTMLElement).getByRole('button', { name: P.alarmReload })
+    expect(retry.closest('fieldset')?.disabled).toBe(true) // …and still not a disabled <button>
+    expect(retry.tagName).not.toBe('BUTTON')
+    fireEvent.click(retry)
+    await act(async () => {})
+    expect(message()?.textContent).toBe('Brand Keller')
+    expect(onEditDispatch).not.toHaveBeenCalled() // the retry is not a tap on the card
+  })
+
+  it('keeps the retry on screen and focused while it runs, and a second press does nothing', async () => {
+    let answer: (v: unknown) => void = () => {}
+    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503')).mockImplementationOnce(() => new Promise((_r, no) => { answer = no }) as never)
+    render(sheet('inc-6d'))
+    await act(async () => {})
+    const retry = within(message() as HTMLElement).getByRole('button', { name: P.alarmReload })
+    retry.focus()
+    fireEvent.keyDown(retry, { key: 'Enter' })
+    fireEvent.keyDown(retry, { key: 'Enter' })
+    await act(async () => {})
+    expect(document.activeElement).toBe(retry)
+    expect(getIncidentMeta).toHaveBeenCalledTimes(2)
+    await act(async () => { answer(new Error('503')) })
+    expect(document.activeElement).toBe(retry)
+  })
+
+  it('says «Nicht erfasst» for a saved Alarmmeldung that holds no message, without a read', async () => {
+    render(<ReportPreflight incident={{ ...incident, id: 'inc-6e' }} reportMeta={{ alarmText: 'Ausrückeordnung: 1. TLF → 2. PIO' }} events={[]} canEdit={false}
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}} onEditDispatch={onEditDispatch} />)
+    await act(async () => {})
+    expect(getIncidentMeta).not.toHaveBeenCalled()
+    expect(message()?.textContent).toBe(P.notRecorded)
+  })
+
+  it('says nothing while the first read is out, and «Nicht erfasst» only after a read that worked', async () => {
+    let answer: (v: unknown) => void = () => {}
+    vi.mocked(getIncidentMeta).mockImplementationOnce(() => new Promise((r) => { answer = r }) as never)
+    render(sheet('inc-6c'))
+    await act(async () => {})
+    expect(message()?.textContent?.trim()).toBe('')
+    await act(async () => { answer({ text: '' }) })
+    expect(message()?.textContent).toBe(P.notRecorded)
+  })
+
+  // mock pick kpf-09 C (13.12.2026), owner: «just like a required field»: the failed read is one
+  // more «noch offen» – counted on the chip, a row in its list and in the print's ask, each row the
+  // retry – and the head does not say «alle Angaben erfasst» over it
+  const editable = (id: string) => (
+    <>
+      <Overlays />
+      <ReportPreflight
+        incident={{ ...incident, id }} reportMeta={{}} events={[]}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1}
+        onSaveMeta={() => {}}
+      />
+    </>
+  )
+  const openCount = () => Number(/(\d+)/.exec(document.querySelector('.rp-state-label')?.textContent ?? '')?.[1])
+
+  it('counts a failed read on the «offen» chip, and its row there is the retry', async () => {
+    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
+    render(editable('inc-6f'))
+    await act(async () => {})
+    const withAlarm = openCount()
+    fireEvent.click(document.querySelector('.rp-state') as HTMLElement)
+    const list = document.querySelector('.rp-control-open') as HTMLElement
+    const row = within(list).getByRole('button', { name: new RegExp(P.alarmNotLoaded) })
+    expect(row.textContent).toContain(P.alarmReload)
+    await act(async () => { fireEvent.click(row) })
+    expect(getIncidentMeta).toHaveBeenCalledTimes(2)
+    expect(message()?.textContent).toBe('Brand Keller')
+    expect(openCount()).toBe(withAlarm - 1)
+  })
+
+  it('leads the print ask with a failed read; its row retries and makes no PDF', async () => {
+    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
+    render(editable('inc-6g'))
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    const ask = screen.getByRole('alertdialog')
+    const rows = within(ask).getAllByRole('button').filter((b) => b.closest('.confirm-list'))
+    expect(rows[0].textContent).toContain(P.alarmNotLoaded)
+    await act(async () => { fireEvent.click(rows[0]) })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(getIncidentMeta).toHaveBeenCalledTimes(2)
+    expect(downloadDirectReportPdf).not.toHaveBeenCalled()
+  })
+
+  it('says neither «alle Angaben erfasst» nor the ready band while the read failed, and both after a retry', async () => {
+    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503'))
+    // every Mindestangabe set, so the failed read is the one open point
+    const done = { summary: 'Brand gelöscht', einsatzleiter: 'Muster Anna', endedAt: '2026-09-14T09:00:00.000Z',
+      kontaktpersonNone: true, rueckmeldungNone: true }
+    render(<ReportPreflight incident={{ ...incident, id: 'inc-6h' }} reportMeta={done as never} events={[]}
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}} onComplete={async () => true} />)
+    await act(async () => {})
+    expect(openCount()).toBe(1)
+    expect(screen.queryByText(P.headAllRecorded)).toBeNull()
+    expect(screen.queryByText(P.bandReady)).toBeNull()
+    // the retry is out: still open until it is answered
+    let answer: (m: { text: string }) => void = () => {}
+    vi.mocked(getIncidentMeta).mockImplementationOnce(() => new Promise((done) => { answer = done }) as never)
+    await act(async () => { fireEvent.click(within(message() as HTMLElement).getByRole('button', { name: P.alarmReload })) })
+    expect(openCount()).toBe(1)
+    expect(screen.queryByText(P.headAllRecorded)).toBeNull()
+    expect(screen.queryByText(P.bandReady)).toBeNull()
+    await act(async () => { answer({ text: 'Brand Keller' }) })
+    expect(screen.getByText(P.headAllRecorded)).toBeTruthy()
+    expect(screen.getByText(P.bandReady)).toBeTruthy()
+  })
+
+  it('keeps the last message it read when the sheet opens again during an outage', async () => {
+    vi.mocked(getIncidentMeta).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
+    render(sheet('inc-6b'))
+    await act(async () => {})
+    cleanup()
+    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503'))
+    render(sheet('inc-6b'))
+    await act(async () => {})
+    expect(message()?.textContent).toBe('Brand Keller')
   })
 })
 
@@ -279,22 +424,21 @@ describe('ReportPreflight · a signature after an edit', () => {
   const signed = (scope: string): ReportSignature => ({
     id: 'g1', role: 'el', name: 'Amrein Patrick', at, scope, strokes: { w: 100, h: 40, d: [[1, 1, 50, 30]] },
   })
-  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 300)) })
   const S = appConfig.copy.signature
 
   it('goes «ungültig» on a renamed person and leaves the printed line empty', async () => {
     const view = render(sheet('Amrein Patrick', [signed('0'.repeat(64))]))
-    await settle()
+    // the part is hashed (WebCrypto, a later task): a scope of zeros is then «ungültig»
+    await waitFor(() => expect(screen.getAllByText(S.invalid).length).toBeGreaterThan(0))
     // sign the content exactly as it stands
     const results = vi.mocked(signedPartOf).mock.results
     const part = results[results.length - 1].value as string
     view.rerender(sheet('Amrein Patrick', [signed(await sha256Hex(part))]))
-    await settle()
+    // the same part, its hash already known: valid in this render
     expect(screen.queryByText(S.invalid)).toBeNull()
 
     view.rerender(sheet('Amrein Peter', [signed(await sha256Hex(part))]))
-    await settle()
-    expect(screen.getAllByText(S.invalid).length).toBeGreaterThan(0)
+    await waitFor(() => expect(screen.getAllByText(S.invalid).length).toBeGreaterThan(0))
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
     // the Mindestangaben ask: make it anyway
@@ -302,5 +446,166 @@ describe('ReportPreflight · a signature after an edit', () => {
     await act(async () => { fireEvent.click(within(ask).getByRole('button', { name: P.pdfFull })) })
     const calls = vi.mocked(downloadDirectReportPdf).mock.calls
     expect(calls[calls.length - 1][0].signatures).toEqual([])
+  })
+})
+
+// Opening the Rapport is read-only (owner, UX journeys sign-off, 25.11.2026): the Kroki's
+// Einsatzleiter is shown, not stored, and the roster person it names is not filed onto the
+// Anwesenheit. Until then the first look wrote both, and the Verlauf said «Rapportangaben: …».
+// owner's mock pick kpf-01 A (13.12.2026): a phone held sideways scrolls the head away with the
+// form – at 844×390 the standing head and the tabs left the form no room at all
+describe('ReportPreflight · a phone held sideways', () => {
+  it('puts the head inside the scroller, and above it on every other screen', async () => {
+    const sheet = () => (
+      <ReportPreflight incident={incident} reportMeta={{}} events={[]}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}} />
+    )
+    const landscape = (on: boolean) => vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: on && query.includes('orientation: landscape'), media: query,
+      addEventListener: () => {}, removeEventListener: () => {},
+    }))
+    landscape(true)
+    render(sheet())
+    await act(async () => {})
+    expect(document.querySelector('.report-preflight-body > .rp-head')).toBeTruthy()
+    cleanup()
+    landscape(false)
+    render(sheet())
+    await act(async () => {})
+    expect(document.querySelector('.report-preflight-body > .rp-head')).toBeNull()
+    expect(document.querySelector('.report-preflight-surface > .rp-head')).toBeTruthy()
+  })
+})
+
+describe('ReportPreflight · opening the Rapport', () => {
+  it('writes nothing – the Kroki-named Einsatzleiter only shows', async () => {
+    const writes = { onSaveMeta: vi.fn(), onRolePicked: vi.fn(), onAddGuest: vi.fn(), onSign: vi.fn(), onResolveConflict: vi.fn() }
+    const el = { id: 'el', kind: 'symbol', layer: 'taktisch', coord: [7, 47], symbol: appConfig.symbols.einsatzleiterSymbols[0], fields: { Name: 'Hofer Simon' } }
+    const hofer = { id: 'p-hofer', displayName: 'Hofer Simon' } as Person
+    render(
+      <ReportPreflight
+        incident={incident} reportMeta={{}} events={[]} scene={{ entities: [el], drawings: [] } as never} mapContentCount={0}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1}
+        personnel={[hofer]} attendance={{}}
+        {...writes}
+      />,
+    )
+    await act(async () => {})
+    expect(document.querySelector('[data-step="einsatzleiter"]')?.textContent).toContain('Hofer Simon')
+    for (const spy of Object.values(writes)) expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('ReportPreflight · the framing of the printed Lage', () => {
+  it('is kept on a closed Rapport too, whose form writes nothing', async () => {
+    const view = { center: [7.55, 47.51] as [number, number], zoom: 17.5, bearing: 0 }
+    const done: ReportMeta = { summary: 'Brand gelöscht', einsatzleiter: 'Muster Anna', endedAt: '2026-09-14T09:00:00.000Z',
+      kontaktpersonNone: true, rueckmeldungNone: true }
+    let blob: ReportMeta = done
+    const save: SaveReportMeta = (write) => { blob = typeof write === 'function' ? write(blob) : write }
+    vi.mocked(getIncidentMeta).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
+    render(
+      <ReportPreflight
+        incident={{ ...incident, id: 'framing-1' }} reportMeta={{ ...done, krokiPrint: { view } }} events={[]} mapContentCount={1} closed
+        scene={{ entities: [], drawings: [], layers: [], byName: {}, center: view.center, view }}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={save}
+      />,
+    )
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    expect(downloadDirectReportPdf).toHaveBeenCalledTimes(1)
+    expect(blob).toEqual({ ...done, krokiPrint: expect.objectContaining({ view: expect.objectContaining({ zoom: 17.5 }) }), reportMadeAt: expect.any(String), reportEinsatz: expect.any(String) })
+  })
+})
+
+// 23.12.2026: «Rapport erstellt» stood over a paper with the old text
+describe('ReportPreflight · the mark of a PDF that answers late', () => {
+  const complete: ReportMeta = { summary: 'Brand gelöscht', einsatzleiter: 'Muster Anna', endedAt: '2026-09-14T09:00:00.000Z',
+    kontaktpersonNone: true, rueckmeldungNone: true }
+
+  it.each([['left alone', false, expect.any(String)], ['corrected meanwhile', true, undefined]])('Kurzbericht %s', async (_, typed, reportMadeAt) => {
+    let made: (leftOff: string[]) => void = () => {}
+    vi.mocked(downloadDirectReportPdf).mockImplementationOnce(() => new Promise((done) => { made = done }))
+    vi.mocked(getIncidentMeta).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
+    let blob: ReportMeta = {}
+    function Host() {
+      const [meta, setMeta] = useState(complete)
+      useEffect(() => { blob = meta })
+      return <ReportPreflight incident={{ ...incident, id: 'late-1' }} reportMeta={meta} events={[]} mapContentCount={0}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={setMeta} />
+    }
+    render(<Host />)
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    if (typed) fireEvent.change(screen.getByDisplayValue('Brand gelöscht'), { target: { value: 'Brand gelöscht, Keller gelüftet' } })
+    await act(async () => { made([]) })
+    expect(blob.summary).toBe(typed ? 'Brand gelöscht, Keller gelüftet' : 'Brand gelöscht')
+    expect(blob.reportMadeAt).toEqual(reportMadeAt)
+  })
+
+  // the caret holds the other device's text off the screen (useSyncedField), and the paper prints the screen
+  it('no mark for a paper that still says what the other device has corrected', async () => {
+    vi.mocked(getIncidentMeta).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
+    let blob = complete
+    const save = vi.fn((write: Parameters<SaveReportMeta>[0]) => { blob = typeof write === 'function' ? write(blob) : write })
+    const view = (m: ReportMeta) => <ReportPreflight incident={{ ...incident, id: 'late-2' }} reportMeta={m} events={[]} mapContentCount={0}
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={save} />
+    const { rerender } = render(view(blob))
+    await act(async () => {})
+    act(() => screen.getByDisplayValue('Brand gelöscht').focus())
+    const corrected = { ...complete, summary: 'Brand gelöscht, Keller gelüftet' }
+    blob = corrected
+    rerender(view(blob))
+    // a button on an iPad takes no focus: the caret stays in the field
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    expect(vi.mocked(downloadDirectReportPdf).mock.lastCall?.[0].draft.meta.summary).toBe('Brand gelöscht')
+    expect(blob).toEqual(corrected)
+  })
+})
+
+// Sweep 03.12.2026 block 31: the PDF ▾ menu's «Karte herunterladen (GeoJSON)» saves the Karte
+// this device shows as a .geojson file (lib/lageGeojson) – no server involved
+describe('ReportPreflight · the Karte as GeoJSON', () => {
+  it('downloads the Lage as a FeatureCollection named after the Einsatz', async () => {
+    const blobs: Blob[] = []
+    const mint = vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { if (b instanceof Blob) blobs.push(b); return 'blob:geojson' })
+    const saved: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download) })
+    const fire = { id: 'f1', kind: 'symbol' as const, layer: 'taktisch', coord: [7.55, 47.51] as [number, number], symbol: 'VKF Feuer' }
+    render(
+      <ReportPreflight
+        incident={{ ...incident, id: 'geojson-1' }} reportMeta={{}} events={[]} mapContentCount={1}
+        scene={{ entities: [fire], drawings: [], layers: [], byName: {}, center: [7.55, 47.51], view: { center: [7.55, 47.51], zoom: 17 } }}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={0} mittelCount={0} onSaveMeta={() => {}}
+      />,
+    )
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.printMenu })) })
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: P.geojsonExport })) })
+    click.mockRestore()
+    mint.mockRestore()
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatch(/^Karte_.*Brand_klein\.geojson$/)
+    expect(blobs[0].type).toBe('application/geo+json')
+    const fc = JSON.parse(await blobs[0].text())
+    expect(fc.type).toBe('FeatureCollection')
+    expect(fc.features).toMatchObject([{ id: 'f1', geometry: { type: 'Point', coordinates: [7.55, 47.51] } }])
+    expect(fc.metadata.einsatzId).toBe('geojson-1')
+  })
+
+  it('stays off during a Wiedergabe – the scene is the past, not this device\'s Stand', async () => {
+    const mint = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:geojson')
+    render(
+      <ReportPreflight
+        incident={{ ...incident, id: 'geojson-2' }} reportMeta={{}} events={[]} mapContentCount={0}
+        scene={{ entities: [], drawings: [], layers: [], byName: {}, center: [7.55, 47.51], view: { center: [7.55, 47.51], zoom: 17 }, replay: true }}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={0} mittelCount={0} onSaveMeta={() => {}}
+      />,
+    )
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.printMenu })) })
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: P.geojsonExport })) })
+    expect(mint).not.toHaveBeenCalled()
+    mint.mockRestore()
   })
 })

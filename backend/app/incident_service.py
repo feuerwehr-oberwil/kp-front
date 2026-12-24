@@ -17,6 +17,7 @@ from typing import NamedTuple
 from fastapi import HTTPException, status
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from . import audit, live_wait, push
 from .alarm_validation import ALARM_VALIDATED_KEYS, validate_alarm_workspace
@@ -32,13 +33,20 @@ from .workspace_kinds import keep_newer_board_kinds, refuse_older_build
 INCIDENT_NOT_FOUND = "Einsatz nicht gefunden"
 
 
-async def get_incident_or_404(db: AsyncSession, incident_id: uuid.UUID, *, lock: bool = False) -> Incident:
+async def get_incident_or_404(
+    db: AsyncSession, incident_id: uuid.UUID, *, lock: bool = False, metadata_only: bool = False
+) -> Incident:
     """The incident behind a path id, or 404 — the load every incident-scoped route opens with.
 
     `lock` takes the row FOR UPDATE — for a check-then-set like minting a link secret, where
     two editors reading NULL in the same window would otherwise both write, and the QR the
-    first one already showed encodes a secret the second one overwrote."""
+    first one already showed encodes a secret the second one overwrote. Repeated link checks
+    only need metadata, so they can skip loading the entire situation map."""
     stmt = select(Incident).where(Incident.id == incident_id)
+    if metadata_only:
+        stmt = stmt.options(
+            defer(Incident.map_workspace_json, raiseload=True), defer(Incident.details_json, raiseload=True)
+        )
     if lock:
         stmt = stmt.with_for_update()
     inc = (await db.execute(stmt)).scalar_one_or_none()
@@ -199,6 +207,24 @@ def workspace_revision_conflict(server_rev: int, base_rev: int) -> HTTPException
     )
 
 
+def _attendance_changes(before: dict, after: dict) -> list[str]:
+    """Keys touched by this save, for the poster's one-step undo. Never copy names or times."""
+    old = before.get("attendance")
+    new = after.get("attendance")
+    keys = []
+    if old != new:
+        old = old if isinstance(old, dict) else {}
+        new = new if isinstance(new, dict) else {}
+        keys = [f"person:{k}" for k in sorted(old.keys() | new.keys()) if old.get(k) != new.get(k)]
+    prev = before.get("reportMeta")
+    meta = after.get("reportMeta")
+    if prev != meta:
+        prev = prev if isinstance(prev, dict) else {}
+        meta = meta if isinstance(meta, dict) else {}
+        keys.extend(k for k in ("einsatzleiter", "rueckmeldungElz", "rueckmeldungNone") if prev.get(k) != meta.get(k))
+    return keys
+
+
 # **Alarm validation must preserve unchanged legacy data.** Full workspace saves validate at
 # `apply_workspace_put` against the stored incident, retaining exact existing malformed rows
 # while rejecting new, edited or duplicated invalid rows. Never silently drop operational
@@ -213,6 +239,7 @@ async def apply_workspace_put(
     inc: Incident | None = None,
     writer: str | None = None,
     version: int | None = None,
+    capture_op: str | None = None,
 ) -> WorkspaceOut:
     """Shared save path for the editor endpoint and the station capture endpoint.
 
@@ -284,13 +311,16 @@ async def apply_workspace_put(
     live_wait.record_write_after_commit(db, incident_id, new_rev, live_wait.writer_id(writer))
     live_wait.notify_after_commit(db, live_wait.workspace_topic(incident_id))
     await audit.snapshot_workspace(db, incident_id=incident_id, workspace=body.workspace)
-    # Record the save in the hash chain so workspace changes are replayable/attributable.
+    # A later check-in can look identical to the first. Record affected keys on every
+    # writer's save so the poster can distinguish them, even after a delete and re-add.
+    changes = _attendance_changes(stored, body.workspace)
     await audit.append_event(
         db,
         incident_id=incident_id,
         op_type="workspace.save",
         source=source,
         user_id=user_id,
-        payload={"rev": new_rev},
+        payload={"rev": new_rev, **({"attendanceChanges": changes} if changes else {})},
+        client_id=f"capture:{capture_op}" if capture_op and changes else None,
     )
     return WorkspaceOut(workspace=body.workspace, workspace_rev=new_rev)

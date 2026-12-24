@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NO_HISTORY_FILTER, applyHistoryFilter, filterIncidents, historyGroupKey, historyTypes, historyWhen, monthLabel } from './historyGroups'
+import { NO_HISTORY_FILTER, applyHistoryFilter, filterIncidents, historyGroupKey, historyGroups, historyTypes, historyWhen, monthLabel } from './historyGroups'
 
 const NOW = new Date('2026-07-12T18:00:00')
 const inc = (over: { is_archived?: boolean; started_at?: string; title?: string; address?: string | null }) => ({
@@ -15,6 +15,16 @@ describe('filterIncidents', () => {
   it('passes everything through on an empty/whitespace query', () => {
     expect(filterIncidents(items, '')).toHaveLength(3)
     expect(filterIncidents(items, '   ')).toHaveLength(3)
+  })
+  it('finds a hand-over by the sender\'s Einsatz number (Astra hunt kp-front-X5)', () => {
+    const handed = { ...inc({ title: 'Wasser im Keller', address: null }), source_number: 'Einsatz 14' }
+    expect(filterIncidents([...items, handed], 'Einsatz 14')).toEqual([handed])
+  })
+  it('finds every joined card even when Divera opened the Einsatz first', () => {
+    const held = { ...inc({}), source: 'divera', kp_rueck_numbers: ['142', 'E-143'] }
+    for (const query of ['142', 'Einsatz 142', 'E-143']) {
+      expect(filterIncidents([...items, held], query)).toEqual([held])
+    }
   })
   it('matches the title case-insensitively', () => {
     expect(filterIncidents(items, 'chemie')).toEqual([items[0]])
@@ -68,6 +78,13 @@ describe('historyWhen — when an Einsatz ran, for its row', () => {
     expect(w.day).toMatch(/12\.07/)
     expect(w.day).not.toMatch(/2026/) // this year's needs no year
   })
+  // UX pick B3·20 (25.11.2026): the Rapport's Einsatzende, not the re-close of the Nachtrag
+  it('a closed one with a Rapport end shows that end, not the last close', () => {
+    const w = historyWhen({ is_archived: true, started_at: '2026-07-12T12:58:00', closed_at: '2026-07-12T14:33:00', last_closed_at: '2026-07-13T08:10:00', report_ended_at: '2026-07-12T14:27:00' }, NOW, 'de-CH')!
+    expect(w.end).toBe('14:27')
+    expect(w.endDay).toBeNull()
+    expect(w.durationMs).toBe(89 * 60_000)
+  })
   it('a running one: no end, the duration runs to now', () => {
     const w = historyWhen({ is_archived: false, started_at: '2026-07-12T17:30:00', closed_at: null }, NOW, 'de-CH')!
     expect(w.end).toBeNull()
@@ -115,5 +132,32 @@ describe('applyHistoryFilter', () => {
   })
   it('lists each Einsatzart once, sorted, without the empty ones', () => {
     expect(historyTypes([...items, row('x', { type: null })])).toEqual(['Brand', 'Technische Hilfe'])
+  })
+  // Astra hunt kp-front-X4: a KP Rück hand-over spells the BMA category with a capital U
+  it('one Einsatzart however it is spelled: one chip in the station spelling, both rows', () => {
+    const bma = [row('ours', { type: 'BMA / unechte Alarme' }), row('rueck', { type: 'BMA / Unechte Alarme' })]
+    expect(historyTypes(bma, ['Brandbekämpfung', 'BMA / unechte Alarme'])).toEqual(['BMA / unechte Alarme'])
+    expect(applyHistoryFilter(bma, { ...NO_HISTORY_FILTER, type: 'BMA / unechte Alarme' }).map((i) => i.id)).toEqual(['ours', 'rueck'])
+  })
+})
+
+// UX pick B3·26 (25.11.2026): the Einsatz closed (or closed again) last stands on top, out of its
+// time group; the open ones stay above it, the rest by alarm time
+describe('historyGroups — «Zuletzt abgeschlossen» on top', () => {
+  const row = (id: string, started_at: string, over: Partial<{ is_archived: boolean; closed_at: string; last_closed_at: string }> = {}) =>
+    ({ id, started_at, is_archived: true, ...over })
+  it('lifts the newest close out of its group, below the open ones', () => {
+    const items = [
+      row('run', '2026-07-12T17:00:00', { is_archived: false }),
+      row('b', '2026-07-12T15:00:00', { closed_at: '2026-07-12T16:00:00' }),
+      row('a', '2026-07-12T12:00:00', { closed_at: '2026-07-12T13:00:00', last_closed_at: '2026-07-12T17:30:00' }),
+      row('c', '2026-07-01T10:00:00', { closed_at: '2026-07-01T11:00:00' }),
+    ]
+    expect(historyGroups(items, NOW).map((g) => [g.key, g.rows.map((r) => r.id)])).toEqual([
+      ['open', ['run']], ['last', ['a']], ['today', ['b']], ['m:2026-7', ['c']],
+    ])
+  })
+  it('without a closed one there is no such group', () => {
+    expect(historyGroups([row('run', '2026-07-12T17:00:00', { is_archived: false })], NOW).map((g) => g.key)).toEqual(['open'])
   })
 })

@@ -268,6 +268,7 @@ Refusals carry a `code` at the top of the body **and** a German `detail`:
 | `PUT /{id}` | body `{opId, baseRevision: int\|null, doc}` → `200 {revision, ready, missing, visit}` · `409 {code:"revision_conflict", revision, visit}` · `422` · same `opId` again ⇒ the stored first answer (idempotent replay, even if newer revisions exist) |
 | `PUT /{id}/attachments/{attId}` | raw bytes; headers `Content-Type`, `X-Content-SHA256` (hex). `201 {id, sha256, size}` new · `200` same id+hash already stored · `409 {code:"attachment_conflict"}` same id other hash · `422` hash/body mismatch, type not jpeg/png/webp (magic bytes), > 15 MB. The visit must exist (send the doc first). |
 | `GET /{id}/attachments/{attId}[?thumb=1]` | the bytes (thumb: 320 px JPEG, derived, regenerable) |
+| `GET /{id}/attachments/{attId}/view` | the Foto sheet's picture when the device holds no copy: upright JPEG ≤ 2200 px (the Tafel page rendition, stored once as `<key>.page.jpg`), never the original · `404` «Kein Vorschaubild» for a photo it cannot render · `503` while the render waits. Same readers as the original. The export (`Als Datei sichern`) and the organizer still read the original |
 | `GET /{id}/revisions` · `GET /{id}/revisions/{n}` | `[{revision, lifecycle, acceptedAt, acceptedBy, ready}]` · the full document of revision n |
 | `GET /{id}/report.pdf[?revision=n]` | the readable report (ReportLab), latest revision by default |
 
@@ -297,6 +298,10 @@ off? **No** — with a valid key, module off ⇒ 404 like the field API.
 ⚠️ `{externalId}` and `{ref}` are matched as PATHS (`{external_id:path}`, `{ref:path}`): a list
 ref like `fwo-admin:fu-2026/B4` contains «/», and the server decodes `%2F` before routing, so
 either form arrives as the same id.
+
+Every JSON answer below is typed in [`openapi.json`](openapi.json) (`VisitProgrammeOut`,
+`Organizer*Out`, and the field API's `ObjectVisitOut` for a visit): generate a client from it
+instead of copying the shapes from this table.
 
 | Route | Purpose |
 |---|---|

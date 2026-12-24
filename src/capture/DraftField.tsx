@@ -1,18 +1,21 @@
 // The capture page's debounced text field (Angaben · Kontaktperson, Telefon, Kurzbericht).
-// A one-liner's return key is «Fertig» and acts – it leaves the field, which saves; Esc keeps the
+// A one-liner is THE one-line field (components/ClearableInput): its ✕ empties it while it holds
+// text, as on the Rapport's twins of these fields (UX pattern sweep 29.11.2026); the textarea has
+// none. Its return key is «Fertig» and acts – it leaves the field, which saves; Esc keeps the
 // text and leaves, in the Kurzbericht too (lib/fieldKeys, ELEM.8 17.11.2026: the key said «Fertig»
 // and did nothing).
 
 import { useEffect, useRef, useState } from 'react'
 import { stripUnprintable } from '../lib/format'
-import { leaveOnEnter, leaveOnEscape } from '../lib/fieldKeys'
+import { leaveOnEscape } from '../lib/fieldKeys'
+import { ClearableInput } from '../components/ClearableInput'
 import { clearDraft, makeDebouncedFlush, restoreDraft, saveDraft } from '../lib/captureDraft'
 
 // Text fields save on blur AND ~1s after typing pauses, plus a sessionStorage draft per
 // incident+field — a phone lock mid-sentence must not lose the Kurzbericht. The draft clears
 // once the server accepted the text; a restored draft is unsaved by definition (drafts clear
 // on success), so it flushes right after mount.
-export function DraftField({ incidentId, field, saved, commit, textarea, number, tel, className, placeholder, ariaLabel, autoCapitalize, enterKeyHint }: {
+export function DraftField({ incidentId, field, saved, commit, textarea, number, tel, className, wrapClassName, placeholder, ariaLabel, autoCapitalize, enterKeyHint }: {
   incidentId: string
   field: string
   /** current server value ('' = unset) */
@@ -23,6 +26,8 @@ export function DraftField({ incidentId, field, saved, commit, textarea, number,
   number?: boolean
   tel?: boolean
   className: string
+  /** a one-liner's wrapper class (ClearableInput), for a row that sizes the field from outside */
+  wrapClassName?: string
   placeholder: string
   ariaLabel: string
   autoCapitalize?: string
@@ -48,18 +53,18 @@ export function DraftField({ incidentId, field, saved, commit, textarea, number,
     saveDraft(sessionStorage, incidentId, field, v)
     flusher.push(v)
   }
-  const shared = {
-    className, placeholder, value: text, 'aria-label': ariaLabel,
-    onBlur: () => { void flusher.flushNow() },
-  }
+  const flush = () => { void flusher.flushNow() }
+  const shared = { className, placeholder, value: text, 'aria-label': ariaLabel }
   if (textarea) {
-    return <textarea {...shared} rows={3} autoCapitalize={autoCapitalize} enterKeyHint={enterKeyHint}
+    return <textarea {...shared} onBlur={flush} rows={3} autoCapitalize={autoCapitalize} enterKeyHint={enterKeyHint}
       onChange={(e) => onChange(e.target.value)} onKeyDown={leaveOnEscape} />
   }
+  // the ✕ empties through onChange, so the draft and the debounced save follow; unfocused, it
+  // saves at once (ClearableInput · onCommit = the blur's flush)
   return (
-    <input {...shared} type={number ? 'number' : tel ? 'tel' : 'text'} min={number ? 0 : undefined}
+    <ClearableInput {...shared} wrapClassName={wrapClassName} type={number ? 'number' : tel ? 'tel' : 'text'} min={number ? 0 : undefined}
       inputMode={number ? 'numeric' : tel ? 'tel' : undefined}
       autoCapitalize={autoCapitalize} autoCorrect="off" autoComplete="off" spellCheck={false}
-      enterKeyHint={enterKeyHint ?? 'done'} onChange={(e) => onChange(e.target.value)} onKeyDown={leaveOnEnter} />
+      enterKeyHint={enterKeyHint ?? 'done'} onChange={onChange} onCommit={flush} />
   )
 }

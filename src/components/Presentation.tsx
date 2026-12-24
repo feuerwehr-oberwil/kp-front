@@ -23,6 +23,7 @@ import { appConfig } from '../config/appConfig'
 import { rowLift, type Box } from '../lib/floatRow'
 import { initials } from '../lib/format'
 import { Icon } from '../lib/icons'
+import { useEscapeMode } from '../lib/overlays/layer'
 import { anchorAt, anchorPoint } from '../lib/presentAnchor'
 import { edgeArrow, personTone, placeTags, type Rect, type Ring, type Stroke, type TagPlace } from '../lib/presentation'
 import { useIsPhone } from '../lib/useIsPhone'
@@ -114,6 +115,10 @@ function PillBody({ p }: { p: Presentation }) {
   const shown = p.available && !!p.state
   const phone = useIsPhone()
   const rowRef = usePillLift(shown && !phone)
+  // Esc switches «Zeigen» off as its chip does (UX pattern sweep 29.11.2026): a MODE on the surface
+  // (lib/overlays/layer · useEscapeMode) – after whatever opened over it, before the surface's own
+  // ladder; the native back leaves it alone
+  useEscapeMode(shown && p.zeigen, p.toggleZeigen)
 
   if (!shown || !p.state) return null
   const s = p.state
@@ -169,7 +174,7 @@ function PillBody({ p }: { p: Presentation }) {
     // screenshot 06.11.2026 – «Vorname Name» was cut in a 140px field)
     body = <form className="present-ask" onSubmit={(e) => { e.preventDefault(); setAsking(false); p.followNow(name) }}>
       <label className="present-who present-ask-field"><b>{C.askName}</b>
-        <input className="present-name" value={name} maxLength={40} autoFocus placeholder={C.namePlaceholder}
+        <input className="ip-input present-name" value={name} maxLength={40} autoFocus placeholder={C.namePlaceholder}
           onChange={(e) => setName(e.target.value)} /></label>
       <button type="submit" className="ip-btn primary present-follow"><Icon id="eye" />{C.follow}</button>
     </form>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { clampSymbolScale, loadPrefs, railLabelsFor, savePrefs, symbolScales, withDevicePrefsOf, withoutDevicePrefs, type Prefs, type RailLabels, type SymbolSurface } from './prefs'
+import { clampSymbolScale, loadPrefs, prefsWriteCount, railLabelsFor, savePrefs, symbolScales, withDevicePrefsOf, withoutDevicePrefs, type Prefs, type RailLabels, type SymbolSurface } from './prefs'
 import { appConfig } from '../config/appConfig'
 import type { CaptionMode } from '../types'
 
@@ -74,13 +74,37 @@ export function useDevicePrefs() {
 }
 
 const onRailLabels = (cb: () => void) => {
-  window.addEventListener(RAIL_LABELS_EVENT, cb)
-  return () => window.removeEventListener(RAIL_LABELS_EVENT, cb)
+  const changed = () => { railParsedAt = null; cb() }
+  window.addEventListener(RAIL_LABELS_EVENT, changed)
+  // …and another tab may have rewritten the cookie while this one was in the background
+  window.addEventListener('focus', changed)
+  document.addEventListener('visibilitychange', changed)
+  return () => {
+    window.removeEventListener(RAIL_LABELS_EVENT, changed)
+    window.removeEventListener('focus', changed)
+    document.removeEventListener('visibilitychange', changed)
+  }
+}
+
+/** the `prefsWriteCount` `railLabels` was parsed at; `null` = parse on the next read */
+let railParsedAt: number | null = null
+let railLabels: RailLabels = 'short'
+
+/** The `useRailLabels` snapshot. React reads it several times per render, so it reads neither
+ *  the cookie nor its parse again until something can have changed it: a write in this tab
+ *  (`savePrefs`, also one that does not announce itself), `RAIL_LABELS_EVENT`, or the tab coming
+ *  back to the front (a write in another tab).
+ *  ⚠️ Not `document.cookie` per call: it cost 5.2 ms over 10 keystrokes on the KP phone (CPU ÷4,
+ *  29.11.2026), read by every rail tile on every render. */
+function railLabelsSnapshot(): RailLabels {
+  const writes = prefsWriteCount()
+  if (writes !== railParsedAt) { railLabels = railLabelsFor(loadPrefs()); railParsedAt = writes }
+  return railLabels
 }
 
 /** «Beschriftung» as a surface that does not own the Einstellungen reads it – the Karte's rail
  *  (components/karte), under the home's own settings sheet (App · LandingSettings). Live: a change
  *  made there shows on the rail at once, without a remount. */
 export function useRailLabels(): RailLabels {
-  return useSyncExternalStore(onRailLabels, () => railLabelsFor(loadPrefs()))
+  return useSyncExternalStore(onRailLabels, railLabelsSnapshot)
 }

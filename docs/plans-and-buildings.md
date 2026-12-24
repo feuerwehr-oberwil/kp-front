@@ -6,10 +6,70 @@ module-level rules live in `lib/storeyClip`, `lib/footprintPick`, `components/Pl
 flow is in [`objektplaene-architecture.md`](objektplaene-architecture.md). Moved here from
 AGENTS.md on 2026-10-08, wording unchanged.
 
+⚠️ A Tafel photo page's sheet (`tafel:foto:<pageId>`, `PlanDocument.photo`) is in the plan
+catalog so it can be found by id, but it is not a plan: no rail tile (`railPlanTiles`), no
+«Pläne» in the Rapport, no Kartenverknüpfung, no station-wide Massstab. See
+[`board-templates.md`](board-templates.md) · «Foto-Seiten».
+
+## Marks stay on their building's sheet
+
+A module (`modul1`, `modul6`, …) is a slot that every building fills. When the address is corrected
+the slot shows another building's PDF, so a mark needs more than the slot (`lib/sheetHome`,
+23.12.2026):
+
+- **Stored:** `sheet.planId` = the slot, `sheet.objectId` = the building whose sheet it was drawn on.
+  Saved, merged and undone in this form. It does not depend on what a device shows.
+- **Read:** a mark of a building that is not shown carries `planId: 'object:<objectId>:plan:<slot>'`
+  (`seatObjects`). Every reader keyed by plan id works unchanged: the shown sheet does not draw it,
+  and no fit bakes it again, so it keeps its place on the Karte. When its building comes back, it is
+  on the slot again.
+- `shownBuilding`: `null` = no building at this address, `undefined` = not known yet. While it is not
+  known, nothing is told apart, and a mark keeps the building it already has.
+- **A sheet's write goes to the sheet it was made for** (`writeOpenSheet`): a half-drawn line, a typed
+  note or a «Speichern» that ends after the switch lands on the old building's sheet, and only what
+  changed is written. A surface hands in the sheet of the render that drew (`OpenSheet`).
+- The other building's sheet is not in the rail. It stays a document («Modul 1 · anderes Gebäude»)
+  for lists, jumps and the Rapport. Open, its chip names that building
+  (`useGeorefFits · otherName`) by `IncidentPlanBinding.buildingName`, stored when the sheet binds: a title is often only «Übersicht».
+  A Verlauf row leads to the sheet its mark stands on now (`lib/verlauf · liveTargets`).
+- It gives its marks a place on the Karte only with the page shape its binding froze. Without one
+  they stay where they are.
+- `Trupp.planId`, the Verlauf and a ↶ use the slot. A module's plan step cannot be undone while
+  another building is shown: its marks would land on the wrong sheet.
+- A mark from before 23.12.2026 has no building. It gets one on load if the Einsatz opened that slot
+  for one building only (`nameBuildings`). With two it stays on the slot, as before, until it is edited.
+- ⚠️ An older build drops `objectId` when it saves. A merge restores it (`shareBuildings`), a plain
+  save does not: with the new address open, that device also bakes the mark to the new building, as
+  every build did before 23.12.2026. There is no `WORKSPACE_SCHEMA_VERSION` bump for it: a bump would
+  make each Einsatz saved since then read-only after a rollback ([`sync-and-offline.md`](sync-and-offline.md)).
+
 ## Prepared Gebäude floors
 
 - **Prepared Gebäude floors belong to their frozen plan binding.** A Modul-6 stack stores
   `pack.bindingId`; changing the selected Einsatzobjekt must not retarget its backdrop or ink.
+  Neither does a corrected Einsatzort – as long as somebody drew on the stack or picked it by hand.
+  An untouched pack stack FOLLOWS the shown building (`useShownStack`, 23.12.2026). ⚠️ This is
+  computed on each device and **not saved**; the first mark saves the stack it was drawn on
+  (`keepStack`, `BuildingDoc.objectId`), and from then on it stays, also after its last mark is
+  removed: a ↶ and a Trupp's Spur still belong to it (an older Einsatz has the marks or the Spur, but not the name). An Einsatz has ONE Gebäude: an open drawing
+  whose Gebäude another device replaced meanwhile is dropped with a toast. ⚠️ Two devices that mark two
+  buildings' stacks before they sync: one stack wins the merge, and the marks of both stand on it,
+  on the Karte too. A saved swap met the
+  first mark or the open line of another device, and the drawing ended in the wrong house.
+  `building` in the workspace is the shown one, `storedBuilding`
+  the saved one. While the stack shows another object's storeys, this object's own sheet
+  stays in the rail in spite of `hideWhenGebaeude` (`useObjectPlans`).
+  While the new building's storeys are missing or still coming, «Gebäude» is the Umrisse, which take
+  no ink (`IncidentWorkspace · openPlanId`): the Plan showed its first module there and filed the ink
+  under «Gebäude».
+  A tap on the rail's tile opens the Gebäude itself (`openRailPlan`), so its storeys replace the
+  Umrisse the moment they are there. While they may still come – the building is not known, a sheet
+  is not bound, the pages are being measured – the view says «Geschosse werden geladen …» and offers
+  no outline (`lib/useStoreysComing`, at most 8 s): «Übernehmen» there would put a bare outline in the
+  place of the station's plan.
+  **Modul 1 is never the Gebäude** (owner, 23.12.2026): it is the overview map, the view after the
+  Karte. Its storeys are dropped even when its PDF carries `§` tags (`incidentPlanBindings · floorsOf`,
+  shared by the Einsatz and «Karte & Objekte»), and an untouched stack an older build took from it is not shown.
   Prepared floors cannot be added or deleted in the incident. A pack stack is BUILT in one place,
   `lib/floorPackBinding · packBuildingDoc` — the Einsatz's seed (`useGeorefFits`) and the read-only
   Gebäude of «Karte & Objekte» (`lib/karte/gebaeude`, [`karte-objekte.md`](karte-objekte.md)) both call it. Floor drawings may connect in
@@ -47,9 +107,7 @@ AGENTS.md on 2026-10-08, wording unchanged.
     brings them back too; the board keeps them on every sheet, so a binding that arrives after the
     load still finds them): a sheet without `#page=` shows every page stitched top-down. An explicit
     clip wins over a whole-page drawing on the same page. Such a symbol stays on its
-    sheet: the Gebäude stack does not show another sheet's ink, and its Karte body is placed through
-    the pack's ONE fit, which is measured on the reference drawing – a symbol in another drawing
-    lands where that drawing's paper position puts it. A symbol the Gebäude OWNS (lent to the sheet)
+    sheet: the Gebäude stack does not show another sheet's ink. A symbol the Gebäude OWNS (lent to the sheet)
     and dragged into another drawing stays the Gebäude's: the new storey is written as the stack's
     tile `floor`, Von/Bis cleared, and a shifted span as its new ends. A storey the stack has no
     tile for – for a span, either end – keeps the storey or span the drag STARTED with, like a
@@ -57,6 +115,23 @@ AGENTS.md on 2026-10-08, wording unchanged.
     (1 → 2 → 3 without a tile ends on 1, not on 2); it never hands the symbol to this sheet, because the selection bar writes every frame
     and a drag only passing over such a drawing would lose it (`tacticalObjects ·
     applyBoardToObjects`).
+  - *A symbol, note or Form in ANY drawing of a ONE-page floor pack stands on the building*
+    (22.12.2026; owner, 19.11.2026: a symbol in the 2. OG drawing of Modul 6 stood in the street).
+    The pack's ONE fit is measured on the reference drawing, so such a point first gets its
+    drawing's join shift, the same one the stack uses (`lib/floorPackDrawings`, filled by
+    `floorPackBinding · joinedDrawings` into `PlanFit.drawings`). Back from the Karte it lands in
+    the drawing of its storey (Von, else Bis, else the badge), else in the reference drawing or on
+    bare paper; where the paper shows only another drawing at that point, the sheet does not draw
+    it. A machine move of a symbol the sheet OWNS follows the same rule, and where the paper cannot
+    say the point the Karte takes the symbol.
+    «One page» is the binding's `pageCount`. It is frozen when the sheet binds with its floors and
+    never filled in later: a binding from before 22.12.2026, one whose floors came later and one
+    that keeps its legacy fit beneath ink go straight through the fit. So nothing that already
+    stands on the Karte moves by itself.
+    *Not done, both go straight through the fit as before:* Leitungen, Flächen, circles and a
+    Trupp with its breadcrumbs (each vertex and crumb would have to keep its own drawing, also when
+    a machine write adds or drops samples); and multi-page packs (the station's pairs speak ONE
+    page, the stitched board all of them).
   - *A storey's acts live in its LABEL* (29.09.2026). The label shows the word only («4. OG»,
     «EG», a custom name); the signed chip comes back only when a custom name hides the order. A
     tap opens a Menu «Ausblenden · Geschoss entfernen» — Ausblenden is a way of looking

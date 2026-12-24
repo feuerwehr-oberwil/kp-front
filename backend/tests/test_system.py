@@ -240,6 +240,78 @@ async def test_setup_rows_tick_on_the_station_s_own_data(client, editor, admin_l
     assert setup["complete"] is True
 
 
+async def test_one_failed_section_query_leaves_the_others_answering(client, editor, admin_login, monkeypatch):
+    """A section whose query fails is the ONE section marked failed; everything after it still
+    reads real values.
+
+    ⚠️ Only Postgres shows the failure this guards: a failed statement aborts the whole
+    transaction there, so without a savepoint per guarded read every later section on the
+    request's session failed too – and the unguarded login-lock read turned the page into a 500.
+    SQLite does not abort a transaction on a statement error, so it passes either way."""
+    from sqlalchemy import text
+
+    from app import connector_state
+    from app.api.system import SETUP_ROWS
+    from app.auth.pin_limiter import new_device_budget
+
+    async def broken_states(db):
+        await db.execute(text("SELECT * FROM no_such_table"))
+
+    monkeypatch.setattr(connector_state, "states", broken_states)
+    await _login(client, editor)
+    await admin_login(client)
+    # A live new-device lock on the editor, so the login-lock read has a query to run.
+    monkeypatch.setattr(new_device_budget, "locked", lambda: {str(editor.id): 120})
+
+    r = await client.get("/api/system")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["connectors"] is None  # the section whose query failed
+    assert body["counts"]["users"] >= 1
+    assert body["database"] == {"ok": True}
+    assert tuple(row["id"] for row in body["setup"]["rows"]) == SETUP_ROWS
+    assert body["loginLocks"] == [{"userId": str(editor.id), "displayName": editor.display_name, "minutesLeft": 2}]
+
+
+async def test_a_failed_login_lock_read_is_null_not_empty(client, admin_login, monkeypatch):
+    """An empty list says «nobody is locked»; a read that failed must not say it too."""
+    from app.auth.pin_limiter import new_device_budget
+
+    def broken_locked() -> dict[str, int]:
+        raise RuntimeError("limiter unreadable")
+
+    await admin_login(client)
+    monkeypatch.setattr(new_device_budget, "locked", broken_locked)
+
+    r = await client.get("/api/system")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["loginLocks"] is None
+    assert body["database"] == {"ok": True}
+
+
+async def test_storage_walk_runs_off_the_event_loop(client, editor, admin_login, monkeypatch):
+    """The media walk covers the tile cache too; on the loop it stalls every other request."""
+    import threading
+
+    from app.api import system
+
+    ran_on: list[int] = []
+    walk = system._storage
+
+    def recorded() -> dict:
+        ran_on.append(threading.get_ident())
+        return walk()
+
+    monkeypatch.setattr(system, "_storage", recorded)
+    await _login(client, editor)
+    await admin_login(client)
+    assert (await client.get("/api/system")).json()["storage"] is not None
+
+    assert len(ran_on) == 1
+    assert ran_on[0] != threading.get_ident()
+
+
 async def test_system_requires_admin(client, editor):
     # A logged-in editor WITHOUT an admin session is locked out.
     await _login(client, editor)
@@ -250,3 +322,37 @@ async def test_system_requires_admin(client, editor):
 async def test_system_requires_auth(client):
     r = await client.get("/api/system")
     assert r.status_code == 401
+
+
+async def test_each_webhook_receiver_gets_its_own_row_named_by_host(client, editor, admin_login, db_session):
+    """One row per receiver with its last result; the host only — a webhook URL may carry a token."""
+    from app import connector_state, webhooks
+    from app.models import DeploymentConfig
+
+    down = "https://printer.example.org/hook?token=s3cr3t"
+    up = "https://times.example.org/s3cr3t/in"
+    # `urlsplit` refuses this one: never delivered to, so it reads as failed, by position — and it
+    # must not take the other rows down with it.
+    broken = "http://[s3cr3t"
+    db_session.add(DeploymentConfig(id=1, config_json={"alarms": {"webhooks": [down, broken, up]}}))
+    await connector_state.record(db_session, webhooks.receiver_state_name(down), ok=False, error="HTTP 503")
+    await connector_state.record(db_session, webhooks.receiver_state_name(up), ok=True)
+    await db_session.commit()
+
+    await _login(client, editor)
+    await admin_login(client)
+    r = await client.get("/api/system")
+    rows = [c for c in r.json()["connectors"] if c["id"].startswith("outbound_webhook")]
+    assert [(c["id"], c["detail"], c["state"], c["lastError"], c.get("position")) for c in rows] == [
+        ("outbound_webhook", "printer.example.org", "offline", "HTTP 503", None),
+        ("outbound_webhook_unreadable", None, "offline", None, 2),
+        ("outbound_webhook", "times.example.org", "online", None, None),
+    ]
+    assert "s3cr3t" not in r.text
+
+
+async def test_no_webhooks_configured_means_no_webhook_row(client, editor, admin_login):
+    await _login(client, editor)
+    await admin_login(client)
+    connectors = (await client.get("/api/system")).json()["connectors"]
+    assert not [c for c in connectors if c["id"] == "outbound_webhook"]

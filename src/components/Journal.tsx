@@ -3,6 +3,7 @@ import type { PlanDocument, TimelineEvent } from '../types'
 import { linkParts, type JournalLink } from '../lib/journalLinks'
 import { Icon } from '../lib/icons'
 import { useIsPhone } from '../lib/useIsPhone'
+import { useSteadyFns } from '../lib/useSteadyFns'
 import { SearchField } from './SearchField'
 import { FilterStrip } from './FilterStrip'
 import c from './SurfaceControls.module.css'
@@ -15,7 +16,7 @@ import { openPhoto } from '../lib/ui'
 import { appConfig } from '../config/appConfig'
 import { dueClock, fillTemplate, fmtDuration, formatTime } from '../lib/format'
 import { thumbUrl } from '../lib/mediaUrl'
-import { ART_DISC, groupByDay, isHandWritten, otherDay, isNachtrag, pendenzenBelow, pendenzenCut, repeatRuns, rowPhotos, rowTarget, rowText, rowTime, STRIP_INSET, stripRuns, stripScale, type ArtTone, type LiveTargets } from '../lib/verlauf'
+import { ART_DISC, deviceRunStarts, groupByDay, isHandWritten, otherDay, isNachtrag, pendenzenBelow, pendenzenCut, repeatRuns, rowPhotos, rowTarget, rowText, rowTime, STRIP_INSET, stripRuns, stripScale, type ArtTone, type LiveTargets } from '../lib/verlauf'
 import { journalDisc, withoutAreaPrefix } from '../lib/report'
 import { journalQuery, matchesJournalQuery } from '../lib/journalSearch'
 import { journalCategories, journalFacets, matchesJournalCategories, showsPinnedPendenzen, type JournalCategoryKind } from '../lib/journalFilter'
@@ -23,6 +24,8 @@ import { openReRaises, type OpenReminder } from '../lib/reminders'
 import { pinnedWithTicked, type TickedHere } from '../lib/pinnedPendenzen'
 import { TickBox, TickRow } from './TickRow'
 import { cardinalIndex, fmtDistance, takenClock, type PhotoPlacement } from '../lib/photoGeo'
+import { WheelPopover, type WheelValue } from './WheelPicker'
+import { dayRange } from '../lib/zeitplanFormat'
 
 /** HH:MM of an ISO instant — the Pendenzen block's time column and its Meldung lines. */
 function rowClock(iso: string): string {
@@ -53,9 +56,9 @@ function useAudioPlayer() {
   return { playing, toggle }
 }
 
-
-/** Rows the log mounts at first, and how many more each scroll to the tail reveals. */
-const PAGE_ROWS = 150
+/** Rows the log mounts at first, and how many more each scroll to the tail reveals: about two
+ *  screenfuls of the tablet drawer (15–25 rows), so opening it mounts what can be read. */
+const PAGE_ROWS = 40
 
 /** The key at the end of the «Art» menu: what the Pendenz ring on a row says. The one thing the
  *  menu's own rows cannot tell – each Art and Bereich already wears its disc beside its word – so
@@ -115,6 +118,10 @@ export type JournalProps = {
   /** offline-queue status of a row's media (photo/audio not yet on the server), or undefined
    *  once uploaded — drives the "wird geladen"/"nicht geladen" chip on media rows. */
   mediaStatusOf?: (rowId: string) => 'pending' | 'failed' | undefined
+  /** rows that are only on this device while it is offline or the server refuses them
+   *  (journalStore · unsentRowIds): each says «nur auf diesem Gerät» (owner pick UX journeys
+   *  B2·37, 25.11.2026). Absent while everything is delivered or simply in flight. */
+  unsentIds?: ReadonlySet<string>
   /** open the Durchhören player sheet for a long recording (rows with audioMeta);
    *  seekSec jumps straight to a moment inside it (annotation rows link back) */
   onOpenPlayer?: (e: TimelineEvent, seekSec?: number) => void
@@ -123,6 +130,10 @@ export type JournalProps = {
    *  Nachdokumentation in the player) and on nothing the app wrote about an action; the
    *  corrected line is marked «Korrigiert HH:MM». See lib/verlauf · isHandWritten. */
   onEditText?: (id: string, text: string) => void
+  /** correct WHEN a hand-written row's event happened — an append-only `atEdit` patch, offered
+   *  beside «Text bearbeiten» on the same rows (owner pick UX journeys B2·6, 25.11.2026). The row
+   *  then sorts at that time and says «Zeit korrigiert HH:MM · erfasst HH:MM». */
+  onEditTime?: (id: string, atIso: string) => void
   /** where picture `i` of a row was taken, and what it can do on the Karte (lib/photoGeo ·
    *  photoPlacement). `null` for a picture without a position — the sheet then says nothing. */
   photoPlacement?: (e: TimelineEvent, i: number) => PhotoPlacement | null
@@ -155,7 +166,7 @@ export type JournalProps = {
 // happens on either surface. Rendered as a slide-over so it can open over the
 // map or the plan; a row jumps back to wherever its event happened. Each row is
 // a <JournalRow>; the row's detail sheet is rendered here, at the bottom.
-export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, onClose, onTranscript, onReplay, openReminders, onReminderTick, onReminderNote, onReminderAgain, mediaStatusOf, onOpenPlayer, onEditText, replayAtMs, onSeekTo, landOn, deliveryNotice, photoPlacement, onPhotoPlace, onPhotoShow, onOpenTafel, onShowTrupp }: JournalProps) {
+export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, onClose, onTranscript, onReplay, openReminders, onReminderTick, onReminderNote, onReminderAgain, mediaStatusOf, unsentIds, onOpenPlayer, onEditText, onEditTime, replayAtMs, onSeekTo, landOn, deliveryNotice, photoPlacement, onPhotoPlace, onPhotoShow, onOpenTafel, onShowTrupp }: JournalProps) {
   // read per-render (not module-load) so the resolved locale is applied — see config/copy
   const C = appConfig.copy.journal
   const audio = useAudioPlayer()
@@ -237,6 +248,38 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   // actions it is the one that happens mid-incident under time pressure, so it keeps (and
   // grows) its one-tap spot.
   const [detailId, setDetailId] = useState<string | null>(null)
+  /** the «Zeit korrigieren» wheels, anchored to their button in the detail sheet; null = closed */
+  const [timeEdit, setTimeEdit] = useState<{ id: string; at: string; anchor: DOMRect } | null>(null)
+  const timeEditBtn = useRef<HTMLButtonElement>(null)
+  // The sheet's «Text bearbeiten» / «Transkript» close it INTO a field under the row. The sheet's
+  // focus return (to the row that opened it) lands a microtask after that field's autoFocus and
+  // took the caret away from it – so such a close tells the sheet to leave focus where it is.
+  const intoEditor = useRef(false)
+  const openEditor = (open: () => void) => { intoEditor.current = true; setDetailId(null); open() }
+  /** What each open correction held when it opened. «Changed» is measured against it, never
+   *  against the row as it syncs meanwhile: a close must not write the opening text back over
+   *  another device's correction (Sol review 29.11.2026). */
+  const openedWith = useRef({ tx: '', row: '' })
+  /** the open correction when it was changed here, else null */
+  const txDirty = () => (editTx && editTx.value !== openedWith.current.tx ? editTx : null)
+  const rowDirty = () => (editRow && editRow.value.trim() !== openedWith.current.row.trim() ? editRow : null)
+  /** Open a transcript / text correction – one of each kind at a time: a changed one of the same
+   *  kind is saved first, as any close saves it, instead of being replaced; the same row's stays
+   *  open as it is. */
+  const openTranscript = (e: TimelineEvent) => openEditor(() => {
+    if (editTx?.id === e.id) return
+    const was = txDirty()
+    if (was) onTranscript?.(was.id, was.value)
+    openedWith.current.tx = e.transcript ?? ''
+    setEditTx({ id: e.id, value: e.transcript ?? '' })
+  })
+  const openRowText = (e: TimelineEvent) => openEditor(() => {
+    if (editRow?.id === e.id) return
+    const was = rowDirty()
+    if (was?.value.trim()) onEditText?.(was.id, was.value.trim())
+    openedWith.current.row = e.text
+    setEditRow({ id: e.id, value: e.text })
+  })
   // the sheet's title is the row's message, capped at five lines (10-journal · .jr-detail-title);
   // a capped one stands whole in the body too, so no word of the record is out of reach
   const [detailClamped, setDetailClamped] = useState(false)
@@ -252,7 +295,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
 
   // A state the app re-states («Trupp X überfällig» every few seconds, an undo tapped six times)
   // reads as one line that repeated, not as twenty lines. Display only — see lib/verlauf.
-  const repeats = useMemo(() => repeatRuns(events), [events])
+  const repeats = useMemo(() => repeatRuns(events, closedAt), [events, closedAt])
 
   // ── the log, grouped once and mounted in pages ──
   // Grouping and the repeat filter run once per timeline, not per render — the drawer re-renders
@@ -292,6 +335,8 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
     return m
   }, [groups])
   const totalRows = rowIndex.size
+  // «auf Tablet 2» only on the first row of a device's run, in the order the list shows (lib/verlauf)
+  const deviceShown = useMemo(() => deviceRunStarts(groups.flatMap((g) => g.events)), [groups])
   // what the head counts: the rows the list can show – a run of repeats folds into one row, so it
   // counts once (duck sweep LISTS.12; it counted `events.length`, and head and scroll disagreed)
   const shownTotal = events.length - repeats.hidden.size
@@ -305,17 +350,21 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
     }
     return out
   }, [groups, visibleCount])
+  /** each mounted row's clock, once – a row's stamp and its neighbour's «same minute» read it */
+  const shownTimes = useMemo(() => new Map(shown.flatMap((g) => g.events.map((e) => [e.id, rowTime(e)] as const))), [shown])
   const listRef = useRef<HTMLDivElement>(null)
-  const sentinelRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const el = sentinelRef.current
+  // ⚠️ A callback ref, not an effect: the drawer's content mounts inside the Overlay's portal a
+  // commit after this component's effects ran, so an effect found no sentinel and the list never
+  // grew past its first page. The sentinel is keyed by the count (below), so every page gets a
+  // fresh observer, and its first report says whether the tail is still in reach.
+  const watchTail = useCallback((el: HTMLDivElement | null) => {
     if (!el) return
     const io = new IntersectionObserver((entries) => {
       if (entries.some((x) => x.isIntersecting)) setVisibleCount((c) => c + PAGE_ROWS)
-    }, { root: listRef.current, rootMargin: '400px 0px' })
+    }, { root: el.closest('.history-list'), rootMargin: '400px 0px' })
     io.observe(el)
     return () => io.disconnect()
-  }, [visibleCount, totalRows])
+  }, [])
 
   // The strip's own state: the incident's time span, one tick per dated row, and the jump.
   // Rows WITHOUT an absolute time (legacy HH:MM-only entries) are simply not on it — a tick at a
@@ -392,7 +441,8 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   // subtitle lines mark the same vocabulary the composer marked while it was being typed
   // ⚠️ `subjectId`: a row ABOUT a Trupp links its «Trupp N» to that Trupp by id — after a
   // renumbering (docs/trupp-naming.md §7) its early rows say a number another crew holds now
-  const marked = (text: string, subjectId?: string) => linkParts(text, vocab, { subjectId }).map((p, pi) => {
+  const { showTrupp } = useSteadyFns({ showTrupp: onShowTrupp })
+  const marked = useCallback((text: string, subjectId?: string) => linkParts(text, vocab, { subjectId }).map((p, pi) => {
     if (!p.kind) return <span key={pi}>{p.text}</span>
     // ⚠️ An address is the one mark that DOES something, so it is the one that must not also do
     // what the row does. A row selects, seeks or opens a place under the finger; without the
@@ -406,11 +456,11 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
     // a Trupp's mark is the door to its card (ENT.2) – like the address, it must not ALSO do
     // what the row under it does
     const truppId = p.truppId
-    if (truppId && onShowTrupp) {
+    if (truppId && showTrupp) {
       return (
         <button type="button" key={pi} className={`jr-link jr-link-${p.kind} jr-link-go${p.role ? ' jr-link-unit' : ''}`}
           title={p.hint} data-trupp={truppId}
-          onClick={(e) => { e.stopPropagation(); onShowTrupp(truppId) }}>
+          onClick={(e) => { e.stopPropagation(); showTrupp(truppId) }}>
           {p.text}
           {p.role && <i className="jr-link-role"> ({p.role})</i>}
         </button>
@@ -424,7 +474,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
         {p.role && <i className="jr-link-role"> ({p.role})</i>}
       </b>
     )
-  })
+  }), [vocab, showTrupp])
 
   /** Make sure the row is mounted. True when that needed a reveal — the DOM has it only after
    *  the re-render, so the caller lands on it then (`pendingJump`, or the landing loop below).
@@ -582,7 +632,13 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
         : pendenzenBelow([...el.querySelectorAll('.jr-pinned-row')].map((r) => r.getBoundingClientRect().bottom), foot.getBoundingClientRect().top)
       setPinnedBelow(below)
     }
+    /** When a fit moves the cut, the box and (on a phone, where the drawer is content-sized) the
+     *  drawer resize because of it: their heights as the fit left them. A report of exactly that
+     *  height is the fit's own echo, not a change; any other height is. */
+    const echo = new Map<Element, number>()
     const fit = () => {
+      echo.clear()
+      const was = el.style.maxHeight
       el.style.maxHeight = ''
       const foot = el.querySelector<HTMLElement>('.jr-pinned-foot')
       if (foot && el.scrollHeight - el.clientHeight > 1) {
@@ -592,22 +648,44 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
         const cut = pendenzenCut(tops, el.offsetHeight, foot.offsetHeight + el.offsetHeight - el.clientHeight - el.clientTop)
         if (cut !== null) el.style.maxHeight = `${cut}px`
       }
+      // read after the write: the layout this forces is the one the frame needs anyway
+      if (el.style.maxHeight !== was) for (const node of [el, el.parentElement]) if (node) echo.set(node, node.offsetHeight)
       read()
     }
-    // a frame later, not inside the callback: the cut resizes an observed box, and a resize the
-    // observer has to deliver again in the same frame is its «loop completed» error
+    // ⚠️ ONE fit per frame, whatever asked for it, and none for a report that changed nothing: each
+    // fit drops the cut and reads the layout again, which re-lays the whole drawer. A frame later,
+    // not inside the observer's callback: the cut resizes an observed box, and a resize the
+    // observer has to deliver again in the same frame is its «loop completed» error.
     let frame = 0
-    const ro = typeof ResizeObserver === 'undefined' ? null
-      : new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit) })
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; fit() }) }
+    // the size each watched box last reported: a box's first report after `observe` (the mount,
+    // a re-watch) is what it already was
+    const sizes = new WeakMap<Element, string>()
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => {
+      let changed = false
+      for (const x of entries) {
+        const size = `${x.contentRect.width}×${x.contentRect.height}`
+        const before = sizes.get(x.target)
+        sizes.set(x.target, size)
+        const own = echo.get(x.target)
+        const block = x.borderBoxSize?.[0]?.blockSize
+        if (own !== undefined && block !== undefined && Math.abs(block - own) < 1) { echo.delete(x.target); continue }
+        if (before !== undefined && before !== size) changed = true
+      }
+      // the echo arrives in the delivery right after the fit, or not at all
+      echo.clear()
+      if (changed) schedule()
+    })
     const watch = () => {
       ro?.disconnect()
       for (const node of [el.parentElement, el, ...el.children]) if (node) ro?.observe(node)
-      fit()
     }
-    const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(watch)
+    // rows come and go: watch the new set, and fit once
+    const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => { watch(); schedule() })
     mo?.observe(el, { childList: true })
     el.addEventListener('scroll', read, { passive: true })
     watch()
+    schedule()
     return () => { el.removeEventListener('scroll', read); cancelAnimationFrame(frame); ro?.disconnect(); mo?.disconnect() }
   }, [])
 
@@ -675,11 +753,25 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
     // first Esc only leaves the correction's field (JournalRow), this one closes the correction –
     // SAVING it when it was changed, as any close saves a Speichern sheet. «Abbrechen» is the one
     // discard.
-    const was = (id: string) => events.find((x) => x.id === id)
-    if (editTx) { if (editTx.value !== (was(editTx.id)?.transcript ?? '')) saveTranscript(); else setEditTx(null); return true }
-    if (editRow) { if (editRow.value.trim() !== (was(editRow.id)?.text ?? '').trim()) saveRowText(); else setEditRow(null); return true }
+    if (editTx) { if (txDirty()) saveTranscript(); else setEditTx(null); return true }
+    if (editRow) { if (rowDirty()) saveRowText(); else setEditRow(null); return true }
     if (search) { setSearch(''); return true }
     return false
+  }
+  // The drawer's dismissals – ✕, the scrim, a swipe down, the native back, Esc past the editors –
+  // save every open correction that was changed, as Esc saves one (UX pattern sweep 29.11.2026:
+  // they dropped it), once. Only these: a teardown – «Wiedergabe» (read-only), another Einsatz
+  // opened, the app left – writes nothing, so a correction never lands in the wrong Einsatz or
+  // in a replay (lead's Sol check, #906).
+  const closed = useRef(false)
+  const closeDrawer = () => {
+    if (closed.current) return
+    closed.current = true
+    const tx = txDirty()
+    if (tx) onTranscript?.(tx.id, tx.value)
+    const row = rowDirty()
+    if (row?.value.trim()) onEditText?.(row.id, row.value.trim())
+    onClose()
   }
 
   /* WHEN the Einsatz has substance, as one strip. A long Verlauf is a wall of rows in
@@ -736,8 +828,15 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
     </div>
   )
 
+  // the rows' functions, steady across renders (lib/useSteadyFns): a parent's fresh closures, and
+  // this component's own, would otherwise render every mounted row on every change
+  const rowHandlers = useSteadyFns({
+    togglePlay: audio.toggle, saveTranscript, saveRowText, jumpToRow, onSelect, onSeekTo, onTranscript,
+    onEditText, onEditTime, onOpenPlayer, onReminderTick, onReminderNote, onReminderAgain,
+  })
+
   return (
-    <Overlay open onClose={onClose} className="journal-drawer" backdropClassName="journal-scrim" ariaLabel={C.title} onEscape={escapeInner} grab popupRef={setDrawerEl} style={heldStyle}>
+    <Overlay open onClose={closeDrawer} className="journal-drawer" backdropClassName="journal-scrim" ariaLabel={C.title} onEscape={escapeInner} grab popupRef={setDrawerEl} style={heldStyle}>
         {/* ── the head: the title with its count, ✕ – and nothing else, on every device (owner pick 25 B
             and 30, 17.11.2026: ▶ «Wiedergabe» stands at the ruler's left end everywhere) ──
             It carried ⓘ «Legende» · «Suchen» · «Art» · «Wiedergabe» + ✕ until then, and the title
@@ -747,7 +846,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
           {/* the title and its count as two pieces (hill climb r6): the count is a caption beside
               the name, not part of it — so «Verlauf» leads and «· 322» steps back (10-journal.css) */}
           <span className="journal-title"><Icon id="verlauf" /><span className="journal-title-txt">{C.title}</span>{' '}<span className="journal-count">· {shownTotal}</span></span>
-          <button className="journal-x" title={appConfig.copy.closeDialog} aria-label={appConfig.copy.closeDialog} onClick={onClose}><Icon id="close" /></button>
+          <button className="journal-x" title={appConfig.copy.closeDialog} aria-label={appConfig.copy.closeDialog} onClick={closeDrawer}><Icon id="close" /></button>
         </div>
         {deliveryNotice}
         {/* ── the list row every list has (SurfaceControls: Anwesenheit, Mittel) ──
@@ -755,14 +854,14 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
             filter tile, worded beside its glyph on a tablet, under it on a phone (`.word`). Only
             when there is a row to find: an empty Verlauf says how to fill it, not how to search it.
             The live count rides in the field's count slot once there is a query; Esc in the field
-            empties it, and only an empty field lets Esc through to close the drawer. */}
+            empties it, and only an empty field lets Esc through to close the drawer (SearchField's
+            two steps, every search's). */}
         {events.length > 0 && (
           <div className="journal-search-row">
             <SearchField
               className="journal-search" value={search} onChange={(v) => { holdHeight(); setSearch(v) }}
               inputMode="search" maxLength={80}
               placeholder={C.searchPlaceholder} aria-label={C.search}
-              onKeyDown={(ev) => { if (ev.key === 'Escape' && search) { ev.preventDefault(); ev.stopPropagation(); setSearch('') } }}
               count={query ? fillTemplate(C.searchCount, { n: totalRows, m: shownTotal }) : undefined}
             />
             {/* the funnel (feat 37 · B): an active filter is the blue CHOICE fill and nothing else
@@ -781,7 +880,6 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
               }
               align="end"
               popupClassName="jr-filter-menu"
-              itemClassName={() => 'jr-filter-item'}
               items={filterItems()}
             />
           </div>
@@ -933,25 +1031,38 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
           {shown.map((g, gi) => (
             <Fragment key={g.label ?? `today-${gi}`}>
               {g.label && <div className="jr-day-sep" role="separator">{g.label}</div>}
-              {g.events.map((e, i) => (
-                <JournalRow
-                  key={e.id} e={e} plans={plans} live={live} closedAt={closedAt} now={now} replayAtMs={replayAtMs}
-                  openMap={openMap} repeated={repeats.counts.get(e.id) ?? 1}
-                  sameMinute={i > 0 && rowTime(g.events[i - 1]) === rowTime(e)}
-                  pendenzTitles={pendenzTitles} pendenzRowIds={pendenzRowIds} reRaised={reRaised} audioWindows={audioWindows}
-                  playing={audio.playing === e.id} onTogglePlay={audio.toggle}
-                  editTx={editTx} editRow={editRow} setEditTx={setEditTx} setEditRow={setEditRow}
-                  saveTranscript={saveTranscript} saveRowText={saveRowText}
-                  marked={marked} jumpToRow={jumpToRow} onOpenDetail={setDetailId}
-                  onSelect={onSelect} onSeekTo={onSeekTo} onTranscript={onTranscript} onEditText={onEditText}
-                  onOpenPlayer={onOpenPlayer} onReminderTick={onReminderTick} onReminderNote={onReminderNote} onReminderAgain={onReminderAgain}
-                  mediaStatusOf={mediaStatusOf}
-                />
-              ))}
+              {g.events.map((e, i) => {
+                // ⚠️ only values of THIS row and steady functions (JournalRow is memo'd – see its header)
+                const item = e.reminder?.id
+                const rowMs = e.at ? Date.parse(e.at) : NaN
+                const time = shownTimes.get(e.id) ?? ''
+                const win = onOpenPlayer && !e.audioUrl && Number.isFinite(rowMs) ? audioWindows.find((w) => rowMs >= w.start && rowMs <= w.end) : undefined
+                return (
+                  <JournalRow
+                    key={e.id} e={e} plans={plans} live={live} closedAt={closedAt} now={now}
+                    future={replayAtMs != null && Number.isFinite(rowMs) && rowMs > replayAtMs}
+                    openRem={item && (e.reminder?.op === 'created' || e.reminder?.op === 'done') ? openMap.get(item) : undefined} repeated={repeats.counts.get(e.id) ?? 1}
+                    time={time} sameMinute={i > 0 && shownTimes.get(g.events[i - 1].id) === time}
+                    pendenzTitle={item ? pendenzTitles.get(item) : undefined} pendenzRowId={item ? pendenzRowIds.get(item) : undefined}
+                    reRaisedMins={item ? reRaised.get(item) : undefined}
+                    annotates={win?.row} annotatesSec={win ? (rowMs - win.start) / 1000 : 0}
+                    playing={audio.playing === e.id} onTogglePlay={rowHandlers.togglePlay}
+                    editTx={editTx?.id === e.id ? editTx : null} editRow={editRow?.id === e.id ? editRow : null}
+                    setEditTx={setEditTx} setEditRow={setEditRow}
+                    saveTranscript={rowHandlers.saveTranscript} saveRowText={rowHandlers.saveRowText}
+                    marked={marked} jumpToRow={rowHandlers.jumpToRow} onOpenDetail={setDetailId}
+                    onSelect={rowHandlers.onSelect} onSeekTo={rowHandlers.onSeekTo} onTranscript={rowHandlers.onTranscript}
+                    onEditText={rowHandlers.onEditText} onEditTime={rowHandlers.onEditTime} onOpenPlayer={rowHandlers.onOpenPlayer}
+                    onReminderTick={rowHandlers.onReminderTick} onReminderNote={rowHandlers.onReminderNote} onReminderAgain={rowHandlers.onReminderAgain}
+                    mediaState={rowPhotos(e).length > 0 || e.audioUrl ? mediaStatusOf?.(e.id) : undefined}
+                    unsent={!!unsentIds?.has(e.id)} showDevice={deviceShown.has(e.id)}
+                  />
+                )
+              })}
             </Fragment>
           ))}
           {/* the tail's sentinel: scrolling it into view mounts the next page (see `shown`) */}
-          {visibleCount < totalRows && <div ref={sentinelRef} style={{ height: 1 }} aria-hidden />}
+          {visibleCount < totalRows && <div key={visibleCount} ref={watchTail} style={{ height: 1 }} aria-hidden />}
         </div>
         {/* ── the row's detail sheet (variant 2, 29.08.) — see `detailId` above ──
             One modal Sheet per open row, over the drawer (--z-dialog > --z-drawer). Every action
@@ -988,10 +1099,15 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
           // is this line above that one» has no answer anywhere else (the Verlauf sorts on the full
           // stamp — lib/journalStore · chronological). …with the day in front when it is not today
           // (rowDay, S5): a sheet over a multi-day Verlauf otherwise answered «wann» with a clock.
+          const rowAt = e.at
+          const stamp = (iso: string) => [rowDay(iso, now), formatTime(new Date(iso), true)].filter(Boolean).join(' ')
           const meta = [
-            e.at ? [rowDay(e.at, now), formatTime(new Date(e.at), true)].filter(Boolean).join(' ') : null,
+            e.at ? stamp(e.at) : null,
             disc?.label,
             byHand ? C.detailSourceManual : C.detailSourceSystem,
+            // …and on which device (B3·47, lib/deviceName) – «auf Tablet 2»; rows from before, or
+            // from a device without a name, say nothing
+            e.device ? fillTemplate(C.detailDevice, { device: e.device }) : null,
           ].filter(Boolean).join(' · ')
           // THE FACTS: what the meta line does not say, in the order the questions get asked after
           // the fact — what came with it, and what happened to it afterwards
@@ -1019,6 +1135,10 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
                   ...(e.textOriginal ? { sub: fillTemplate(C.detailCorrectedFirst, { text: withoutAreaPrefix(e.textOriginal) || e.textOriginal }) } : {}),
                 }]
               : []),
+            // …and a row moved to when it happened (B2·6): when that was said, and the time it was written
+            ...(e.timeCorrectedAt && e.atOriginal
+              ? [{ k: C.detailTimeCorrected, v: stamp(e.timeCorrectedAt), sub: fillTemplate(C.detailTimeWritten, { t: stamp(e.atOriginal) }) }]
+              : []),
             ...(repeated > 1
               ? [{ k: C.detailRepeated, v: lastRepeat ? fillTemplate(C.detailRepeatedN, { n: repeated, t: formatTime(new Date(lastRepeat)) }) : fillTemplate(C.repeated, { n: repeated }) }]
               : []),
@@ -1026,6 +1146,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
           ]
           return (
             <Sheet open onClose={() => setDetailId(null)} fit sheetClassName="jr-detail"
+              finalFocus={() => { const back = !intoEditor.current; intoEditor.current = false; return back }}
               title={(
                 <span className="jr-detail-title ui-selectable" ref={(el) => { if (el) setDetailClamped(el.scrollHeight > el.clientHeight + 1) }}>
                   {marked(title, e.subjectId)}
@@ -1093,14 +1214,23 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
                 )}
                 {e.audioUrl && onTranscript && (
                   <Button block className={hasTx ? undefined : 'jr-da-miss'} icon={<Icon id={hasTx ? 'type' : 'warn'} />}
-                    onClick={() => { setDetailId(null); setEditTx({ id: e.id, value: e.transcript ?? '' }) }}>
+                    onClick={() => openTranscript(e)}>
                     {hasTx ? C.transcriptEdit : C.transcriptAdd}
                   </Button>
                 )}
                 {onEditText && isHandWritten(e) && !e.audioUrl && (
                   <Button block icon={<Icon id="pen" />}
-                    onClick={() => { setDetailId(null); setEditRow({ id: e.id, value: e.text }) }}>
+                    onClick={() => openRowText(e)}>
                     {C.editEntry}
+                  </Button>
+                )}
+                {/* …and its TIME, on the same rows (owner pick UX journeys B2·6, 25.11.2026): a late
+                    entry sorts at when it happened, not at when somebody found the minute to type it.
+                    The wheels open over the sheet; the sheet stays, and shows the correction. */}
+                {onEditTime && isHandWritten(e) && !e.audioUrl && rowAt && (
+                  <Button block icon={<Icon id="clock" />}
+                    onClick={(ev) => { timeEditBtn.current = ev.currentTarget; setTimeEdit({ id: e.id, at: rowAt, anchor: ev.currentTarget.getBoundingClientRect() }) }}>
+                    {C.editTime}
                   </Button>
                 )}
                 {/* the picture's own place — offered only for a picture that knows it */}
@@ -1125,6 +1255,26 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
             </Sheet>
           )
         })()}
+      {/* «Zeit korrigieren» (B2·6): THE time picker, the one every other clock in the app uses, with
+          the row's days around it. A moment still to come is no answer – the event has happened. */}
+      {timeEdit && onEditTime && (
+        <WheelPopover
+          anchor={timeEdit.anchor}
+          initial={new Date(timeEdit.at)}
+          days={dayRange(new Date(Date.parse(timeEdit.at) - 86_400_000), new Date())}
+          title={C.editTimeTitle}
+          noNow
+          note={(v: WheelValue) => (new Date(v.y, v.mo - 1, v.d, v.h, v.mi).getTime() > Date.now()
+            ? { text: C.editTimeFuture, blocks: true } : null)}
+          onClose={() => setTimeEdit(null)} returnFocus={timeEditBtn}
+          onCommit={(v: WheelValue) => {
+            setTimeEdit(null)
+            const at = new Date(v.y, v.mo - 1, v.d, v.h, v.mi).toISOString()
+            // the same minute is no correction (the wheels hold no seconds)
+            if (Math.floor(Date.parse(at) / 60_000) !== Math.floor(Date.parse(timeEdit.at) / 60_000)) onEditTime(timeEdit.id, at)
+          }}
+        />
+      )}
     </Overlay>
   )
 }

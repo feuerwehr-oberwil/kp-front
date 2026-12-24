@@ -7,7 +7,14 @@ import { AppMenuRows, type AppMenuAlarms } from './AppMenuRows'
 import { appConfig } from '../../config/appConfig'
 import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
 
-afterEach(cleanup)
+// the station's config as lib/lernen reads it – `{}` is a station that set nothing
+const station = vi.hoisted(() => ({ cfg: {} as { identity?: { clipsUrl?: string } } }))
+vi.mock('../../lib/deploymentConfig', async (orig) => ({
+  ...(await orig<typeof import('../../lib/deploymentConfig')>()),
+  getDeploymentConfig: () => station.cfg,
+}))
+
+afterEach(() => { cleanup(); station.cfg = {} })
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString()
 const incident = (id: string, title: string, extra: Partial<IncidentMeta> = {}) => ({
@@ -132,5 +139,31 @@ describe('AppMenuRows · a list that is not the server\'s', () => {
     renderHome({ listNote: cs.bootOffline, incidents: [incident('i1', 'Brand Werkhof')] })
     expect(screen.getByRole('status').textContent).toBe(cs.bootOffline)
     expect(screen.getByRole('button', { name: /Brand Werkhof/ })).toBeTruthy()
+  })
+})
+
+describe('AppMenuRows · «Videoanleitungen» (lib/lernen)', () => {
+  const videos = () => screen.queryByRole('link', { name: appConfig.copy.help.videos })
+
+  it('links to the Lern-Clips site in a new tab, right under «Funktionen & Hilfe»', () => {
+    renderHome()
+    const row = videos() as HTMLAnchorElement
+    expect(row.href).toBe('https://lernen.kp-front.ch/?app=front')
+    expect(row.target).toBe('_blank')
+    expect(row.rel).toBe('noopener')
+    expect(screen.getByRole('button', { name: appConfig.copy.help.menu }).nextElementSibling).toBe(row)
+  })
+
+  it('follows the station’s own site', () => {
+    station.cfg = { identity: { clipsUrl: 'https://clips.example.ch/fw/' } }
+    renderHome()
+    expect((videos() as HTMLAnchorElement).href).toBe('https://clips.example.ch/fw/?app=front')
+  })
+
+  it('is not drawn when the station switched the links off', () => {
+    station.cfg = { identity: { clipsUrl: 'off' } }
+    renderHome()
+    expect(videos()).toBeNull()
+    expect(document.querySelector('a')).toBeNull()
   })
 })

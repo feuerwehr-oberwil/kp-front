@@ -1,23 +1,19 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { ZeitplanView } from './ZeitplanView'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate, hhmm } from '../lib/format'
 import type { AttendanceState, Person, Shift } from '../types'
 
+// The axis labels LOCAL hours, every second one at this width. The fixtures are written for the
+// station's wall clock (Zurich, where NOW is 18:00): at UTC−7 NOW is 09:00, an hour the axis
+// never labels, and «its neighbours two hours out stay» has nothing to find.
+const tz = process.env.TZ
+process.env.TZ = 'Europe/Zurich'
+afterAll(() => { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz })
+
 afterEach(cleanup)
-
-// TimeField picks its input mode from the pointer type; jsdom has no matchMedia, so pin it to
-// the desktop (typing) variant — the wheel popover is TimeField's own concern, not this surface's
-beforeAll(() => {
-  window.matchMedia = ((q: string) => ({
-    matches: false, media: q, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
-})
-
 
 // jsdom implements no PointerEvent, and fireEvent.pointerDown silently drops clientX with it —
 // a gesture test that cannot say WHERE the finger landed tests nothing. MouseEvent carries the

@@ -3,6 +3,14 @@ import { de } from './de'
 import { en } from './en'
 import { fr } from './fr'
 import { it as itLoc } from './it'
+import { helpCopy as deHelp } from './de/help'
+import { helpCopy as enHelp } from './en/help'
+import { helpCopy as frHelp } from './fr/help'
+import { helpCopy as itHelp } from './it/help'
+import { adminCopy as deAdmin } from './de/admin'
+import { adminCopy as enAdmin } from './en/admin'
+import { adminCopy as frAdmin } from './fr/admin'
+import { adminCopy as itAdmin } from './it/admin'
 
 // The i18n contract has two halves. copy.test.ts pins the first — a missing key falls back to
 // German, so a half-translated locale is always COMPLETE. This file pins the second: no locale
@@ -41,12 +49,12 @@ const INTENTIONALLY_GERMAN = new Set([
  *  element – everywhere else an array is one leaf, because `deepMerge` replaces it wholesale.
  *
  *  ⚠️ That wholesale replacement is exactly why this list exists. A shorter overlay array does
- *  not fall back to German per entry; it DELETES the entries it does not repeat. `help.sections`
+ *  not fall back to German per entry; it DELETES the entries it does not repeat. `helpText.sections`
  *  carried 16 chapters in German and 13 in en/fr/it, so «Tastaturkürzel», «Rapport & Abschluss»
  *  and «Erfassung per QR» did not exist at all for a French or Italian station – and `locale` is
  *  a per-deployment setting, so nobody could reach them. Treating the array as a leaf made the
  *  gap invisible to the very test that promises it cannot happen. */
-const KEYED_ARRAYS: Record<string, string> = { 'help.sections': 'id' }
+const KEYED_ARRAYS: Record<string, string> = { 'helpText.sections': 'id' }
 
 type Any = Record<string, unknown>
 
@@ -95,8 +103,11 @@ function compare(base: Any, over: Any | undefined, path: string, out: Findings):
 }
 
 describe('every locale is fully in sync with the German base', () => {
-  for (const [name, overlay] of [['en', en], ['fr', fr], ['it', itLoc]] as const) {
-    const found = compare(de as unknown as Any, overlay as unknown as Any, '', { missing: [], tokens: [] })
+  // the parts (./admin.ts, ./help.ts) are held to the same contract as the field catalogue
+  for (const [name, overlay] of [
+    ['en', { ...en, ...enHelp, ...enAdmin }], ['fr', { ...fr, ...frHelp, ...frAdmin }], ['it', { ...itLoc, ...itHelp, ...itAdmin }],
+  ] as const) {
+    const found = compare({ ...de, ...deHelp, ...deAdmin } as unknown as Any, overlay as unknown as Any, '', { missing: [], tokens: [] })
     // the messages name the offenders — a bare «expected 12 to be 0» would send you hunting
     it(`${name} leaves nothing to fall back to German`, () => {
       expect(found.missing).toEqual([])

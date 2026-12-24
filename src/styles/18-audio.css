@@ -37,7 +37,7 @@
   font-variant-numeric: tabular-nums; color: var(--ink); }
 .ap-time span { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 .ap-offline { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-dim); font-size: var(--fs-2); font-weight: var(--fw-medium); }
-.ap-offline .i { color: var(--amber); }
+.ap-offline .i { color: var(--amber-strong); }
 .ap-add { flex: none; border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); background: var(--surface-2);
   padding: var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: 8px; }
 .ap-add-label { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-1); font-weight: var(--fw-heavy); color: var(--ink); }
@@ -60,7 +60,7 @@
 .ap-add-row input:focus { outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
 .ap-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px;
   border-top: 1px solid var(--border-soft); padding-top: var(--sp-3); }
-.ap-list-head { margin: 0 0 var(--sp-2); font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.ap-list-head { margin: 0 0 var(--sp-2); }
 .ap-empty { margin: 0; color: var(--ink-faint); font-size: var(--fs-2); }
 .ap-row { display: flex; align-items: center; gap: var(--sp-2); padding: 8px; border: none; border-radius: var(--r-sm); background: none;
   font: inherit; font-size: var(--fs-2); color: var(--ink); cursor: pointer; text-align: left; }
@@ -88,14 +88,14 @@
 .ap-stt-bar { display: flex; align-items: center; gap: var(--sp-2); border-radius: var(--r-ctl); padding: var(--sp-2) var(--sp-3);
   background: color-mix(in srgb, var(--amber) 9%, var(--surface)); border: 1px solid var(--amber-28);
   font-size: var(--fs-1); font-weight: var(--fw-medium); color: var(--ink); margin-bottom: var(--sp-2); }
-.ap-stt-bar > .i { width: 14px; height: 14px; color: var(--amber); flex: none; }
+.ap-stt-bar > .i { width: 14px; height: 14px; color: var(--amber-strong); flex: none; }
 .ap-stt-bar span { flex: 1; min-width: 0; }
 .ap-draft { display: flex; align-items: center; gap: 8px; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); }
 /* in-progress = blue, the same answer the Zeitplan already gives for a running state.
    It is not a warning: nothing is wrong while a transcript is still being written. */
 .ap-draft-t { font-family: var(--mono); font-size: var(--fs-micro); color: var(--blue); width: 38px; flex: none; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
 .ap-draft-play { width: 28px; height: 28px; border-radius: var(--r-sm); border: 1px dashed var(--blue-62);
-  background: none; color: var(--amber); display: grid; place-items: center; cursor: pointer; flex: none; }
+  background: none; color: var(--amber-strong); display: grid; place-items: center; cursor: pointer; flex: none; }
 .ap-draft-play .i { width: 11px; height: 11px; }
 /* 28px to the eye, 44 to the finger (29.09.2026 · «nothing under 44» on these rows) */
 .ap-draft-play { position: relative; }
@@ -133,9 +133,8 @@
 }
 .ap-row-edit .i { width: 16px; height: 16px; }
 .ap-row-editing { cursor: default; }
-.ap-row-input { flex: 1; min-width: 0; border: 1px solid var(--glass-edge); border-radius: var(--r-sm); background: var(--surface);
-  padding: var(--sp-2) var(--sp-3); font: inherit; font-size: var(--fs-2); color: var(--ink); }
-.ap-row-input:focus { outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
+/* a row's rename field is THE typed field (`.ip-input`, 13-incident); this only lets it take the row */
+.ap-row-input { flex: 1; min-width: 0; }
 /* Abbrechen · Speichern under the transcript field: THE button, secondary + primary (<Button>,
    08.10.2026 — they were two framed 12.5px words at ~30px). The two ways INTO the field are icon
    buttons up in the row itself (.jr-jump in 17-rapport.css). */
@@ -193,8 +192,10 @@
 /* ⚠️ `flex: none` + `nowrap` on the chip: without them the row's shrink squeezes each chip
    until its own text wraps, and the second line is then cut off by the band. */
 .jc-phrase { flex: none; white-space: nowrap; }
-/* nothing to suggest: no row, no gap. The phone reserves it instead — see 15-mobile.css */
-.jc-phrases.is-empty { display: none; }
+/* nothing to suggest: the row keeps its place. Matches come and go on nearly every keystroke, and a
+   row that left with them moved the field (the phone's sheet stands on its bottom edge) or the Art
+   tiles and «Erfassen» (the desktop) under the hand, 52px each time. */
+.jc-phrases.is-empty { min-height: 44px; }
 /* ⚠️ NO BORDER. These are words to drop into a sentence, not controls — and framed like
    controls they were indistinguishable from the ART chips one row below, which are a decision
    that stays. Two identical-looking chip rows doing opposite things is most of what made this
@@ -294,8 +295,8 @@
    Base UI publishes the variable on `.ui-menu-pos` and it inherits down to the popup — read here
    as `--menu-room`, which also leaves out the safe area on that side (13-incident.css); the
    fallback keeps this honest if a positioner ever stops setting it. */
-.jc-pendenz-menu { max-height: min(60vh, 460px, var(--menu-room, 60vh));
-  overflow-y: auto; overscroll-behavior: contain; }
+/* (the scroll inside it is every Menu's – 13-incident.css · `:where(.ui-menu-pos) > .ui-pop`) */
+.jc-pendenz-menu { max-height: min(60vh, 460px, var(--menu-room, 60vh)); }
 /* The ring sits on its text's FIRST line, on that line's x-height middle (owner 05.11.2026: the
    mark sits on its text's middle; hill climb r36 – centred on a 2–3-line Auftrag the ring floated
    beside the second line). ⚠️ And a one-line row stays centred in its --tap (20.09.2026: top-aligned
@@ -371,12 +372,10 @@
    picker now hangs off a LONG PRESS on the ○ switch (see JournalComposer), which is where «this
    entry belongs to something open» already lives. */
 
-/* the track cell the ring and the clock live in — each menu is anchored to its own button.
-   ⚠️ The clock shares the shell (`.useg-btn` in the ⏱ | □ track, 10-journal · .jc-when) but NOT
-   the class: `.jc-open` means «the ring», and one selector answering to two controls is how a
-   rule written for one of them silently reaches the other. */
+/* the track cell the ONE «Pendenz» button lives in (owner pick UX journeys B2·40, 25.11.2026 – the
+   ⏱ | □ pair of two unlabelled icons became the ring + its word; the menu is anchored to it) */
 .jc-openwrap { position: relative; display: flex; min-width: 0; }
-.jc-open, .jc-due-btn { -webkit-tap-highlight-color: transparent; }
+.jc-open { position: relative; -webkit-tap-highlight-color: transparent; }
 .jc-ring { width: 21px; height: 21px; border-radius: var(--r-xs); border: 2px solid currentColor;
   display: grid; place-items: center; box-sizing: border-box; }
 /* ⚠️ The Pendenz's tick box, not a ring (duck sweep ENT.5, 17.11.2026): the switch draws what the
@@ -401,19 +400,12 @@
 .jc-open[data-state="2"] { color: var(--red-strong);
   background: var(--red-12); }
 
-/* ── the clock beside the ring: when this entry has to come back ──
-   Same shell as the ring's button, so the two read as one pair of questions about this line
-   («bleibt offen» / «meldet sich») rather than as a control and a decoration – one track. */
-.jc-due-btn { position: relative; }
-.jc-due-btn .i { width: 17px; height: 17px; }
-.jc-due-btn[data-on] { color: var(--on-sel); background: var(--sel); box-shadow: var(--sel-shadow); }
-/* ⚠️ The time hangs OUT of the button, absolutely positioned. Inline it would widen the control
-   by ~40px, and the three Art chips are the only things in the row that can give that up — at
-   which point «Sofortmassnahme» wraps and the row grows anyway. A lit clock alone says «something
-   was chosen» without saying what, and «wann» is the half you can act on, so it has to be legible
-   rather than merely present. The ONE count badge (05-navrail · .nav-count, 28.09.2026): 16px,
-   11/800, --r-xs, and INK — it was blue, the chosen button's own fill, so on a lit clock the
-   badge melted into it. The --surface ring stays to lift it off that fill. */
+/* ⚠️ A reminder's time hangs OUT of the «Pendenz» button, absolutely positioned. Inline it would
+   widen the control by ~40px, and the three Art chips are the only things in the row that can give
+   that up — at which point «Sofortmassnahme» wraps and the row grows anyway. «wann» is the half you
+   can act on, so it has to be legible rather than merely present. The ONE count badge (05-navrail ·
+   .nav-count, 28.09.2026): 16px, 11/800, --r-xs, and INK; the --surface ring lifts it off the
+   button's amber. */
 .jc-due-badge { position: absolute; top: -7px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
   border-radius: var(--r-xs); background: var(--ink-fill); color: var(--on-accent-ink);
   font: var(--fw-heavy) var(--fs-micro)/16px var(--body); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: center;

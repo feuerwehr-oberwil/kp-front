@@ -133,13 +133,15 @@ export const findForms = (annos: readonly BoardAnno[]): FormAnno[] =>
  * same thing since there could be multiple concepts»): its title, and from the second instance
  * of a repeatable page on, a number — «Konzept», «Konzept 2», … — in the order they were added.
  * A number is a page's place among the pages of its kind that are there NOW (a removed one
- * leaves no hole).
+ * leaves no hole). Photo pages (lib/tafelPhoto) are a kind of their own: a station page may carry
+ * the same ids («kp-foto» / «foto»), never a `photo` section (the station schema has none).
  */
 export function pageTitles(annos: readonly BoardAnno[], locale?: string): Map<string, string> {
   const seen = new Map<string, number>()
   const out = new Map<string, string>()
   for (const a of findForms(annos)) {
-    const key = `${a.form.tpl.id}/${a.form.page.id}`
+    const types: readonly unknown[] = a.form.page.sections.map((s) => s.type)
+    const key = `${types.includes('photo') ? 'photo:' : ''}${a.form.tpl.id}/${a.form.page.id}`
     const n = (seen.get(key) ?? 0) + 1
     seen.set(key, n)
     const title = labelText(a.form.page.title, locale)
@@ -251,16 +253,6 @@ function moved<T extends Orderable>(list: readonly T[], id: string, to: number):
 export const boxLines = (d: BoardFormData, sec: string, box: string): FormLine[] => ordered(d.values[sec]?.lines?.[box] ?? [])
 
 // ── writing ───────────────────────────────────────────────────────────────────────────────────
-
-/** «1124» → «11:24», «9.05» → «09:05», «7» → «07:00»; anything that is not a clock stays as typed. */
-export function normalizeTime(raw: string): string {
-  const s = raw.trim()
-  const m = /^(\d{1,2})(?:[.:,h ]?(\d{2}))?$/.exec(s)
-  if (!m) return s
-  const h = Number(m[1]), min = Number(m[2] ?? '0')
-  if (h > 23 || min > 59) return s
-  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`
-}
 
 const sectionValue = (d: BoardFormData, sec: string): FormSectionValue => d.values[sec] ?? {}
 export const withSection = (d: BoardFormData, sec: string, v: FormSectionValue): BoardFormData => ({ ...d, values: { ...d.values, [sec]: v } })

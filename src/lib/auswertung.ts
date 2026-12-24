@@ -1,6 +1,6 @@
 /*
  * **The Auswertung is a Beilage of the PDF, not a screen** (F7, 09.10.2026 — owner: «maybe just
- * on the pdf export?»). Key figures + a swimlane timeline + the Lehren, printed on its own
+ * on the pdf export?»). Key figures + a swimlane timeline, printed on its own
  * landscape sheet at the END of the Rapport (backend · app/report · `_auswertung_story`), so the
  * Kader copy carries it and the signed part handed to a Gemeinde can be stapled without it.
  * Switched by `ReportOptions.auswertung` (on for the Rapport sheet, off for the QR-Erfassung's own
@@ -23,6 +23,7 @@ import type { ChecklistState, ChecklistTemplate } from './checklists'
 import { isAtemschutzTrupp } from './atemschutz'
 import { eventIso, spanAwareClock } from './report'
 import { appConfig } from '../config/appConfig'
+import { recordCopies } from '../config/copy'
 import { fillTemplate, fmtSpanShort } from './format'
 import { closedPauses } from './reopenClocks'
 
@@ -107,6 +108,34 @@ export interface AuswertungInput {
 
 // ----------------------------------------------------------------------------- Trupps
 
+/** Did the run opened by the Eintritt at `rows[i]` start under PA? See truppStretches for the order. */
+function runStartsWatched(t: Trupp, rows: readonly { r: TruppReading }[], i: number): boolean {
+  const entry = rows[i].r
+  if (typeof entry.pa === 'boolean') return entry.pa
+  // the Art set while the crew waited (a «ohne Atemschutz» before going in) – the latest switch
+  // since the previous run decides; the old Eintritt writer copied the cylinder pressure anyway
+  for (let j = i - 1; j >= 0 && rows[j].r.kind !== 'entry' && rows[j].r.kind !== 'exit'; j--) {
+    if (rows[j].r.kind === 'paOff') return false
+    if (rows[j].r.kind === 'paOn') return true
+  }
+  // a cylinder read at the Eintritt, during the run, or at its Austritt (a measured Restdruck)
+  let gauge = entry.bar > 0
+  for (let j = i + 1; j < rows.length && rows[j].r.kind !== 'entry' && rows[j].r.kind !== 'registered'; j++) {
+    const { kind, bar, measured } = rows[j].r
+    if (kind === 'exit') { if (measured && bar > 0) gauge = true; break }
+    if (kind === 'paOn') return false
+    if (kind === 'paOff') return true
+    if ((kind === 'pressure' || kind === 'alarm') && bar > 0) gauge = true
+  }
+  return gauge || isAtemschutzTrupp(t)
+}
+
+/** Did this Trupp ever work under PA? Today's kind, or a watched run in its log — what puts it
+ *  on the Atemschutz page of the Rapport (reportPdfDirect), with its whole log. */
+export function servedUnderPa(t: Trupp): boolean {
+  return isAtemschutzTrupp(t) || truppStretches(t, Date.now()).watched.length > 0
+}
+
 /** the reading kinds that RESTART the contact clock (lib/atemschutz · lastContactTime) */
 const RESETS = new Set<TruppReading['kind']>(['contact', 'pressure', 'alarm', 'rueckzug', 'resume'])
 
@@ -125,11 +154,12 @@ export interface TruppStretches {
 /**
  * Read one Trupp's deployments off its log.
  *
- * Under PA or not is decided PER RUN: the first `paOn`/`paOff` row inside a run says what the
- * run started as (a `paOn` means it started unwatched), and a run without either is what the
- * Trupp is now. A kind changed between two runs by «Wieder einrücken» leaves no row behind
- * (useTruppActions · reactivateTrupp), so that one case reads as the current kind — the same
- * simplification the Atemschutz page makes by printing only today's PA Trupps.
+ * Under PA or not is decided PER RUN, in this order: the Eintritt's own `pa` (written since
+ * 24.11.2026, types · TruppReading.pa); else the first `paOn`/`paOff` row inside the run (a `paOn`
+ * means it started unwatched); else a pressure read off a gauge during the run (an older log's
+ * evidence of a cylinder); else what the Trupp is now. ⚠️ The current kind used to decide every
+ * run without a switch row (hunt 24.11.2026, records-rapport F2): a PA run followed by a
+ * re-deployment without PA vanished from the watched stretches and from the Atemschutz page.
  */
 export function truppStretches(t: Trupp, openEnd: number): TruppStretches {
   const rows = [...(t.readings ?? [])]
@@ -152,15 +182,13 @@ export function truppStretches(t: Trupp, openEnd: number): TruppStretches {
   for (let i = 0; i < rows.length; i++) {
     const { r, at } = rows[i]
     if (r.kind === 'registered') {
-      if (!run && standbyFrom == null) standbyFrom = at
+      // a fresh Anmeldung ends a run whose Austritt was never written (report · truppRuns)
+      if (run) closeRun(at, false)
+      if (standbyFrom == null) standbyFrom = at
     } else if (r.kind === 'entry') {
       if (standbyFrom != null) { out.standby.push({ from: standbyFrom, to: at }); standbyFrom = null }
       if (run) closeRun(at, false) // an Eintritt without the Austritt before it: the old run ends here
-      let watched = isAtemschutzTrupp(t)
-      for (let j = i + 1; j < rows.length && rows[j].r.kind !== 'exit' && rows[j].r.kind !== 'entry'; j++) {
-        if (rows[j].r.kind === 'paOn') { watched = false; break }
-        if (rows[j].r.kind === 'paOff') { watched = true; break }
-      }
+      const watched = runStartsWatched(t, rows, i)
       run = { from: at, watched, watchFrom: watched ? at : null }
     } else if (r.kind === 'paOn') {
       if (run && run.watchFrom == null) run.watchFrom = at
@@ -235,7 +263,7 @@ function truppLabel(t: Trupp): string {
  *  «Meilenstein zurückgenommen: …» row took back (lib/useChecklistActions · milestoneRow). The
  *  latest tick wins when one was ticked twice. */
 export function verlaufMilestones(events: TimelineEvent[], fallbackDate?: string): Milestone[] {
-  const [pre, post = ''] = appConfig.copy.checklists.milestoneUndone.split('{text}')
+  const undone = recordCopies().map((c) => c.checklists.milestoneUndone.split('{text}'))
   const rows = events
     .map((e) => ({ e, at: ms(eventIso(e, fallbackDate)) }))
     .filter((x): x is { e: TimelineEvent; at: number } => x.at != null)
@@ -244,7 +272,10 @@ export function verlaufMilestones(events: TimelineEvent[], fallbackDate?: string
   for (const { e, at } of rows) {
     const text = e.text.trim()
     if (text.startsWith('☑')) standing.set(text.replace(/^☑\s*/, ''), at)
-    else if (pre && text.startsWith(pre) && text.endsWith(post)) standing.delete(text.slice(pre.length, text.length - post.length).trim())
+    else {
+      const [pre, post = ''] = undone.find(([a, z = '']) => a && text.startsWith(a) && text.endsWith(z)) ?? []
+      if (pre) standing.delete(text.slice(pre.length, text.length - post.length).trim())
+    }
   }
   return [...standing].map(([label, at]) => ({ label, at }))
 }
@@ -499,8 +530,8 @@ export function auswertungForPdf(a: Auswertung, input: Pick<AuswertungInput, 'co
       milestone: C.legendMilestone, phase: C.legendPhase,
     },
     footnotesHead: C.footnotesHead,
-    // ⚠️ A pointer, not the text (review of #303): the Lehren print on page 1 with the signed
-    // record, and a second copy here would be two places to read one answer from
-    lehrenNote: lehren?.trim() ? C.lehrenSeePage1 : undefined,
+    // ⚠️ A pointer, not the text (review of #303): the Lehren print below the signatures,
+    // and a second copy here would be two places to read one answer from
+    lehrenNote: lehren?.trim() ? C.lehrenSeeSignoff : undefined,
   }
 }

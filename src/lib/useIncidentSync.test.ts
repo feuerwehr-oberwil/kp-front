@@ -30,6 +30,7 @@ function makeSync() {
     flush: vi.fn().mockResolvedValue(undefined),
     flushKeepalive: vi.fn(),
     adoptServer: vi.fn(),
+    pushOwed: vi.fn(),
     drainAttendanceConflicts: vi.fn().mockReturnValue([]),
     drainTruppConflicts: vi.fn().mockReturnValue([]),
     drainFormConflicts: vi.fn().mockReturnValue([]),
@@ -48,18 +49,19 @@ function makeSync() {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mount(sync: any, opts?: { alarmUrgent?: boolean; appendJournal?: (row: unknown) => void; appendTeamRow?: (row: unknown) => void }) {
+function mount(sync: any, opts?: { alarmUrgent?: boolean; appendJournal?: (row: unknown) => void; appendTeamRow?: (row: unknown) => void; lockHeldAtOpen?: boolean }) {
   const blob = {} as unknown as Saved
   return renderHook(
     ({ bp }) => useIncidentSync({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       sync: sync as any, readOnly: false, incidentId: 'i1', buildPayload: bp,
-      applyWorkspace: vi.fn(), flushEvents: vi.fn(), flushEventsBeacon: vi.fn(),
+      applyWorkspace: vi.fn(), echoOfPull: () => false, flushEvents: vi.fn(), flushEventsBeacon: vi.fn(),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       appendJournal: opts?.appendJournal as any,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       appendTeamRow: opts?.appendTeamRow as any,
       alarmUrgent: opts?.alarmUrgent,
+      lockHeldAtOpen: opts?.lockHeldAtOpen,
     }),
     { initialProps: { bp: () => blob } },
   )
@@ -146,7 +148,7 @@ describe('useIncidentSync — mid-gesture saves', () => {
       ({ bp }) => useIncidentSync({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         sync: sync as any, readOnly: false, incidentId: 'i1', buildPayload: bp,
-        applyWorkspace: vi.fn(), flushEvents: vi.fn(), flushEventsBeacon: vi.fn(),
+        applyWorkspace: vi.fn(), echoOfPull: () => false, flushEvents: vi.fn(), flushEventsBeacon: vi.fn(),
         gestureOpen: () => open.current,
       }),
       { initialProps: { bp: () => blob(0) } },
@@ -393,7 +395,7 @@ describe('useIncidentSync — the answer «only your own saves»', () => {
     renderHook(() => useIncidentSync({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       sync: sync as any, readOnly: false, incidentId: 'i1', buildPayload: () => ({}) as unknown as Saved,
-      applyWorkspace, flushEvents: vi.fn(), flushEventsBeacon: vi.fn(),
+      applyWorkspace, echoOfPull: () => false, flushEvents: vi.fn(), flushEventsBeacon: vi.fn(),
     }))
 
     await vi.advanceTimersByTimeAsync(appConfig.sync.livePollMs)
@@ -461,12 +463,14 @@ describe('useIncidentSync – edit during a conflict merge', () => {
     const save = vi.spyOn(sync, 'save')
     const flushEvents = () => {}
     const flushEventsBeacon = () => {}
+    let merged: Saved | null = null
     const { result, unmount } = renderHook(() => {
       const [ws, setWs] = useState(initial)
       const buildPayload = useCallback(() => ws, [ws])
+      // the guard's contract in small: a build of exactly the merged blob is its echo
       const status = useIncidentSync({
         sync, incidentId: 'i1', readOnly: false, buildPayload,
-        applyWorkspace: (w) => setWs(w as Saved), flushEvents, flushEventsBeacon,
+        applyWorkspace: (w) => { merged = w as Saved; setWs(merged) }, echoOfPull: (p) => p === merged, flushEvents, flushEventsBeacon,
       })
       return { ws, setWs, status }
     })
@@ -481,7 +485,7 @@ describe('useIncidentSync – edit during a conflict merge', () => {
     await act(async () => { await sync.flush() })
     // The rehydrate must not re-save, clear the pending edit, or start a push/pull echo.
     expect(save).toHaveBeenCalledTimes(2)
-    expect(result.current.status.syncStatus).toBe('synced')
+    expect(result.current.status.saveStatus.get().workspace).toBe('synced')
     edit('Next ordinary edit')
     await act(async () => { await sync.flush() })
     expect(put.mock.calls[put.mock.calls.length - 1][1]).toMatchObject({
@@ -491,6 +495,71 @@ describe('useIncidentSync – edit during a conflict merge', () => {
     expect(save).toHaveBeenCalledTimes(3)
     unmount()
     sync.dispose()
+  })
+})
+
+// Perf sweep 2 (KP phone, 29.11.2026): a save walked the workspace through «pending» and «synced»
+// as two more renders of the whole surface (a checklist tick: 3 commits). The status goes into the
+// save-status store now – the host renders for neither, the store still walks pending → synced.
+describe('useIncidentSync — the sync status renders no host', () => {
+  it('pending → synced reaches the store with its time, and the host renders 0 times', () => {
+    const sync = makeSync()
+    let renders = 0
+    const { result } = renderHook(() => {
+      renders++
+      return useIncidentSync({
+        sync: sync as unknown as WorkspaceSync, readOnly: false, incidentId: 'i1', buildPayload: () => ({}) as unknown as Saved,
+        applyWorkspace: vi.fn(), echoOfPull: () => false, flushEvents: vi.fn(), flushEventsBeacon: vi.fn(),
+      })
+    })
+    const store = result.current.saveStatus
+    const walked: string[] = []
+    store.subscribe(() => walked.push(store.get().badge))
+    renders = 0
+    const onStatus = sync.onStatus as unknown as (s: string) => void
+    act(() => onStatus('pending'))
+    ;(sync as { lastSyncedAt: number | null }).lastSyncedAt = 1_795_963_927_889
+    act(() => onStatus('synced'))
+    expect(walked).toEqual(['pending', 'synced'])
+    expect(store.get().lastSyncedAt).toBe(1_795_963_927_889)
+    expect(renders).toBe(0)
+  })
+})
+
+// Polish sweep 22.12.2026: with nothing of its own to send, a device whose reads all fail kept
+// «✓ Synchronisiert» and said nothing about how old the picture is.
+describe('useIncidentSync — reads that fail reach the menu', () => {
+  const follow = async (round: () => Promise<unknown>) => {
+    pollWorkspaceSince.mockImplementation(round)
+    const sync = { ...makeSync(), lastSyncedAt: 1_795_963_927_889 }
+    const { result } = mount(sync)
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    return result.current.saveStatus.get()
+  }
+
+  it.each([[0], [502]])('status %i for minutes: the time of the last good read, and the save status stays', async (status) => {
+    const said = await follow(() => Promise.reject(new ApiError(status, 'x')))
+    expect(said).toMatchObject({ lageFrom: 1_795_963_927_889, badge: 'synced' })
+  })
+
+  it('own edits waiting: an answer now and then is no silent server', async () => {
+    pollWorkspaceSince.mockImplementation(() => (pollWorkspaceSince.mock.calls.length % 2 ? Promise.reject(new ApiError(502, 'x')) : Promise.resolve(null)))
+    const { result } = mount({ ...makeSync(), hasUnsynced: true, lastSyncedAt: 1_795_963_927_889 })
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(pollWorkspaceSince.mock.calls.length).toBeGreaterThan(5)
+    expect(result.current.saveStatus.get().lageFrom).toBeNull()
+  })
+
+  it('a login page in place of the Einsatz is no answer', async () => {
+    expect((await follow(() => Promise.reject(new SyntaxError('Unexpected token <')))).lageFrom).toBe(1_795_963_927_889)
+  })
+
+  it('a refusal is not a silent server, and neither is a held poll that answers', async () => {
+    let round = 0 // silent for a minute, then refused: the server is there
+    expect((await follow(() => Promise.reject(new ApiError(round++ < 8 ? 502 : 403, 'x')))).lageFrom).toBeNull()
+    expect(round).toBeGreaterThan(9)
+    cleanup()
+    expect((await follow(() => new Promise((r) => setTimeout(() => r(null), 20_000)))).lageFrom).toBeNull()
   })
 })
 
@@ -532,7 +601,7 @@ describe('useIncidentSync — a closed view never spins its poll', () => {
     return renderHook(() => useIncidentSync({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       sync: sync as any, readOnly: true, incidentId: 'i1', buildPayload: () => blob,
-      applyWorkspace: vi.fn(), flushEvents: vi.fn(), flushEventsBeacon: vi.fn(), incidentOpen: false,
+      applyWorkspace: vi.fn(), echoOfPull: () => false, flushEvents: vi.fn(), flushEventsBeacon: vi.fn(), incidentOpen: false,
     }))
   }
 
@@ -557,5 +626,15 @@ describe('useIncidentSync — a closed view never spins its poll', () => {
     mountClosed(makeSync())
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pollWorkspaceSince.mock.calls.length).toBeLessThanOrEqual(6)
+  })
+})
+
+// offline-sync F4 (hunt 24.11.2026): the owed push of a restored dirty entry goes only from the tab
+// that got the edit lock at once — a tab that opened behind another holds a copy of ITS draft
+describe('useIncidentSync · the owed push at open', () => {
+  it.each([[true, 1], [false, 0]] as const)('lock held at open: %s → %i push armed', (held, calls) => {
+    const sync = makeSync()
+    mount(sync, { lockHeldAtOpen: held })
+    expect(sync.pushOwed).toHaveBeenCalledTimes(calls)
   })
 })

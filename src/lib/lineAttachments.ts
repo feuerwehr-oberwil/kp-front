@@ -8,8 +8,9 @@
  * that by resolving across documents in an adapter; the fallback is the contract.
  */
 
-import type { BoardAnno, BoardPoint, Drawing, Entity, GpsFollowState, LineAttachment, LineEndpoint, LineRoutingMode, LngLat } from '../types'
+import type { BoardAnno, BoardPoint, Drawing, Entity, GpsFollowState, LayerPointTarget, LineAttachment, LineEndpoint, LineRoutingMode, LngLat } from '../types'
 import { rdpIndices } from './lineStyle'
+import { M_PER_DEG_EQUATOR, M_PER_DEG_LAT } from './metresPerDegree'
 
 export type Point = [number, number]
 export type TargetFootprint =
@@ -133,6 +134,11 @@ export const arrowEdgePadPx = (strokeWidth = 5) => arrowTipLeadPx(strokeWidth) +
 export const DEFAULT_OBJECT_ROUTING: LineRoutingMode = 'direct'
 /** A line end docked onto object `id`, routed the default way (`DEFAULT_OBJECT_ROUTING`). */
 export const objectAttachment = (id: string): LineAttachment => ({ target: { kind: 'object', id }, routing: DEFAULT_OBJECT_ROUTING })
+/** A line end docked onto the live GPS vehicle `id` standing at `at`, the follow guard armed there –
+ *  what the magnet makes of a live marker (`candidateAttachment`), for a coupling no finger made. */
+const vehicleAttachment = (id: string, at: LngLat): LineAttachment => ({
+  target: { kind: 'object', id, live: true }, routing: DEFAULT_OBJECT_ROUTING, gps: { state: 'guarded', confirmedAt: at, lastSafe: at },
+})
 
 export const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a[1])
 
@@ -433,7 +439,8 @@ export function relationshipNetwork<P extends Coordinate>(lines: AttachableLine<
   while (changed) {
     changed = false
     for (const line of lines) for (const ep of ['start', 'end'] as const) {
-      const a = attachmentAt(line, ep); if (!a) continue
+      // an Ebene's point (a Hydrant) is no object of the Einsatz: nothing to light up, no edge
+      const a = attachmentAt(line, ep); if (!a || a.target.kind === 'layer') continue
       const sourceKey = `line:${line.id}`, targetKey = `${a.target.kind}:${a.target.id}`
       const sd = depth.get(sourceKey), td = depth.get(targetKey)
       if (sd != null && td == null) { depth.set(targetKey, sd + 1); a.target.kind === 'line' ? lineIds.add(a.target.id) : objectIds.add(a.target.id); changed = true }
@@ -449,6 +456,9 @@ export interface ResolveContext<P extends Coordinate = Point> {
    *  tucks under the glyph (see attachInsetPx). */
   objectPoint: (id: string, toward: P, attachment: LineAttachment, source: AttachableLine<P>) => P | null
   linePoint?: (target: AttachableLine<P>, endpoint: LineEndpoint, attachment: LineAttachment, resolved: P, toward: P) => P
+  /** where an end on an Ebene's point lands (types · LayerPointTarget). A surface without one
+   *  (the Plan) keeps the stored point. */
+  layerPoint?: (target: LayerPointTarget, toward: P, source: AttachableLine<P>) => P | null
 }
 
 /** Resolve relationship intent without mutating stored fallback geometry. Dangling/cyclic data
@@ -464,6 +474,7 @@ export function resolveLinePoints<P extends Coordinate>(line: AttachableLine<P>,
     const neighbor = points[ep === 'start' ? 1 : points.length - 2]
     let resolved: P | null = null
     if (a.target.kind === 'object') resolved = ctx.objectPoint(a.target.id, neighbor, a, line)
+    else if (a.target.kind === 'layer') resolved = ctx.layerPoint?.(a.target, neighbor, line) ?? null
     else {
       const target = ctx.lines.find((l) => l.id === a.target.id)
       if (target && !nextStack.has(target.id)) {
@@ -516,6 +527,13 @@ export function flipLine<P extends Coordinate>(line: AttachableLine<P>, lines: A
     endAttachment: line.startAttachment,
     incoming,
   }
+}
+
+/** Where «Lösen» leaves an end: where its target stands – the object (`objectAt`), the other
+ *  line's end (`lineEnd`), the Ebene's point – else where the end is stored (`own`). */
+export function releasePoint(a: LineAttachment, own: LngLat, objectAt: (id: string) => LngLat | undefined, lineEnd: (id: string, endpoint: LineEndpoint) => LngLat | undefined): LngLat {
+  const t = a.target
+  return (t.kind === 'object' ? objectAt(t.id) : t.kind === 'layer' ? t.at : lineEnd(t.id, t.endpoint)) ?? own
 }
 
 /** The attachment keys a detach clears — spread onto the line, so only the freed ends' keys are
@@ -616,6 +634,21 @@ export function detachAnnos(annos: readonly BoardAnno[], release: Release<BoardA
   return new Map(detachLines(annos, (a) => a.pts, release).map(({ line, points, freed }) => [line.id, { pts: points, ...freed }]))
 }
 
+/**
+ * The Leitungen on the placed symbol `fromId`, docked onto the live GPS vehicle that takes its place
+ * at `at` (useMapActions · holdGpsInstead): one `draw.edit` patch per line, both ends in it.
+ * Only the coupling changes hands, never the stored points: a docked end is drawn at its target
+ * anyway, and a moved point would tear a Leitung drawn on a plan off its sheet (tacticalObjects ·
+ * movedOnMap).
+ */
+export function redockOntoVehicle(drawings: readonly Drawing[], fromId: string, vehicleId: string, at: LngLat): Map<string, Partial<Drawing>> {
+  const onSymbol = (a?: LineAttachment) => a?.target.kind === 'object' && a.target.id === fromId
+  return new Map(linesOnObjects(drawings, [fromId]).map((d) => [d.id, {
+    ...(onSymbol(d.startAttachment) ? { startAttachment: vehicleAttachment(vehicleId, at) } : {}),
+    ...(onSymbol(d.endAttachment) ? { endAttachment: vehicleAttachment(vehicleId, at) } : {}),
+  }]))
+}
+
 /** A line with its `detachDrawings` / `detachAnnos` patch applied — the same object when it has none. */
 export function withDetach<T extends { id: string }>(line: T, released: ReadonlyMap<string, Partial<T>>): T {
   const patch = released.get(line.id)
@@ -654,7 +687,7 @@ export function gpsGuard(state: GpsFollowState, confirmedAt: Point, lastSafe: Po
 /** Local metres for the guard, off the map export's own flat approximation (no projection here). */
 const flatMetres = (a: Point, b: Point) => {
   const lat = ((a[1] + b[1]) / 2) * Math.PI / 180
-  return Math.hypot((b[0] - a[0]) * 111320 * Math.cos(lat), (b[1] - a[1]) * 110540)
+  return Math.hypot((b[0] - a[0]) * M_PER_DEG_EQUATOR * Math.cos(lat), (b[1] - a[1]) * M_PER_DEG_LAT)
 }
 
 /**
@@ -688,22 +721,24 @@ export function resolveMapDrawings(drawings: Drawing[], entities: Entity[], radi
       center = gpsGuard(attachment.gps.state, attachment.gps.confirmedAt, attachment.gps.lastSafe, center, flatMetres).point as LngLat
     }
     const cos = Math.cos(center[1] * Math.PI / 180) || 1e-6
-    const localToward: Point = [(toward[0] - center[0]) * 111320 * cos, (center[1] - toward[1]) * 110540]
+    const localToward: Point = [(toward[0] - center[0]) * M_PER_DEG_EQUATOR * cos, (center[1] - toward[1]) * M_PER_DEG_LAT]
     // negative padding for the same reason as on screen: the glyph paints over the line, so an
     // endpoint slightly inside it reads as coupled, one slightly outside as "not quite joined"
     const p = boundaryPoint({ shape: 'rect', center: [0, 0], width: radiusM * 2.4, height: radiusM * 2, rotation: e.rotation }, localToward, -1)
-    return [center[0] + p[0] / (111320 * cos), center[1] - p[1] / 110540]
+    return [center[0] + p[0] / (M_PER_DEG_EQUATOR * cos), center[1] - p[1] / M_PER_DEG_LAT]
   }
   const linePoint = (target: AttachableLine<LngLat>, endpoint: LineEndpoint, attachment: LineAttachment, resolved: LngLat): LngLat => {
     if (!(endpoint === 'end' && target.teilstueck) || attachment.port == null || target.points.length < 2) return resolved
     const q = target.points[target.points.length - 2], cos = Math.cos(resolved[1] * Math.PI / 180) || 1e-6
-    const dx = (resolved[0] - q[0]) * 111320 * cos, dy = (resolved[1] - q[1]) * 110540, len = Math.hypot(dx, dy) || 1
+    const dx = (resolved[0] - q[0]) * M_PER_DEG_EQUATOR * cos, dy = (resolved[1] - q[1]) * M_PER_DEG_LAT, len = Math.hypot(dx, dy) || 1
     const fx = dx / len, fy = dy / len                              // forward unit (metres)
     const fwd = 1.5, perp = (attachment.port - 1) * 1.5             // fork-shaped fan onto the prong tips
     const ox = fx * fwd - fy * perp, oy = fy * fwd + fx * perp
-    return [resolved[0] + ox / (111320 * cos), resolved[1] + oy / 110540]
+    return [resolved[0] + ox / (M_PER_DEG_EQUATOR * cos), resolved[1] + oy / M_PER_DEG_LAT]
   }
-  const resolved = new globalThis.Map(lines.map((l) => [l.id, resolveLinePoints(l, { lines, objectPoint, linePoint })]))
+  // an Ebene's point has no glyph off screen: the end lands on the point itself
+  const layerPoint = (target: LayerPointTarget): LngLat => target.at
+  const resolved = new globalThis.Map(lines.map((l) => [l.id, resolveLinePoints(l, { lines, objectPoint, linePoint, layerPoint })]))
   return drawings.map((d) => resolved.has(d.id) ? { ...d, coords: resolved.get(d.id)! } : d)
 }
 

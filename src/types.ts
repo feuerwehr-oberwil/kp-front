@@ -220,6 +220,12 @@ export interface SymbolProps {
    *  does. Setting and clearing it are ordinary undoable prop edits. Offered on `kind: 'symbol'`
    *  only — a Fläche/Absperrkreis would need its own greyed ink on four renderers. */
   done?: ObjectDone
+  /** «Sind zwei» (owner sign-off note on UX journeys B3·33/34, 25.11.2026: «two TLFs can really
+   *  be there»): this placed Fahrzeug is a second vehicle, not a double of the GPS one of the same
+   *  name beside it, so its sheet no longer asks (lib/gpsTwin). A PROP, so it rides the `objects`
+   *  merge and crosses to a sheet like `done`; set and cleared as an ordinary undoable prop edit.
+   *  A rename clears it (lib/gpsTwin · relabel; owner pick, morning round 26.11.2026). */
+  gpsTwinOk?: boolean
 }
 
 /** Where a photo was taken — the privacy-reduced EXIF of one Verlauf picture (lib/photoGeo). */
@@ -289,6 +295,9 @@ export interface Entity extends SymbolProps {
   noteW?: number
   /** externally sourced (e.g. live GPS) — read-only: not draggable, editable or persisted */
   live?: boolean
+  /** live persons only: the fix time (ms epoch) – the selected dot's details count its age from
+   *  it (lib/usePersonPositions · personSubtitle). Never persisted, like the entity. */
+  fixAt?: number
   /** live vehicles only: the glyph shows a heading arrow (the vehicle has moved at some point).
    *  False for one that has never moved, whose body is drawn neutral. Carried on the entity so a
    *  renderer can REBUILD the glyph (e.g. to compensate the map bearing) without inventing a
@@ -366,7 +375,7 @@ export type GpsFollowState = 'guarded' | 'continuous' | 'paused'
 /** Persisted relationship intent for one magnetic line endpoint. The coordinate stored in
  *  `coords`/`pts` remains its fail-safe fallback and is materialised before detaching. */
 export interface LineAttachment {
-  target: { kind: 'object'; id: string; live?: boolean } | { kind: 'line'; id: string; endpoint: LineEndpoint }
+  target: { kind: 'object'; id: string; live?: boolean } | { kind: 'line'; id: string; endpoint: LineEndpoint } | LayerPointTarget
   routing: LineRoutingMode
   /** Assigned 0..2 when the target is the three-port end of an FKS Teilstück (-E). */
   port?: number
@@ -385,6 +394,15 @@ export interface LineAttachment {
     before?: GpsFollowSnapshot
   }
 }
+/** A line end on a point of a symbol point Ebene – a Hydrant of «Hydranten» (owner, Üben feedback
+ *  27.11.2026: the white plate reads like a placed symbol, so a line hangs on it like on one).
+ *  The point never moves, so the attachment carries it (`at`, WGS84): the end resolves from
+ *  `at` alone and needs neither the Ebene switched on nor the point still in the file after a
+ *  config pull. `id` is the point's key in its file at the moment of the snap, `label` names
+ *  it in the editor («Hydrant 1234»). An older build reads the kind as a line it cannot find
+ *  and keeps the stored coordinate, which is where the finger let go. Karte only: the Plan
+ *  draws no Ebenen. */
+export interface LayerPointTarget { kind: 'layer'; layer: LayerId; id: string; label: string; at: LngLat }
 /** `LineAttachment.gps.before` — the on-site line at the moment following began. */
 export interface GpsFollowSnapshot {
   /** the line's vertices, its GPS end on the point the screen showed on site */
@@ -659,6 +677,18 @@ export interface TimelineEvent {
    *  corrections. The printed rapport shows it beside the latest text («korrigiert HH:MM ·
    *  ursprünglich: …») — intermediate revisions stay in the record but are not printed. */
   textOriginal?: string
+  /** patch payload only: the time the target row's event really HAPPENED (ISO), when it was typed
+   *  late or wrong (owner pick UX journeys B2·6, 25.11.2026). The fold sets the row's `at` to it,
+   *  so the Verlauf, the Rapport, the Wiedergabe and the Tafel all sort and print the row at its
+   *  real time; the written `at` stays in the record and the hash chain, and on the row as
+   *  `atOriginal`. Offered only on rows a human typed, like `textEdit` (lib/verlauf · isHandWritten). */
+  atEdit?: string
+  /** DERIVED by the fold of an `atEdit` patch: when the time was corrected (the patch's own `at`).
+   *  The row says «Zeit korrigiert HH:MM · erfasst HH:MM» under it, on screen and on paper. */
+  timeCorrectedAt?: string
+  /** DERIVED, with `timeCorrectedAt`: the `at` the row was WRITTEN with – kept through any number
+   *  of time corrections. What «erfasst HH:MM» and the Nachtrag test (lib/verlauf · isNachtrag) read. */
+  atOriginal?: string
   /** retraction (append-only "delete"): a later patch sets this and the row folds out of
    *  display/report — both the original and the retraction stay in the record. Only
    *  player-created Nachdokumentation rows offer this; incident log lines never do. */
@@ -737,6 +767,12 @@ export interface TimelineEvent {
    *  keep the poster's corrections to its own rows). Absent on everything else, and never set
    *  by this client: the app cannot vouch for its own provenance. */
   via?: 'atemschutz-link' | 'atemschutz-fix' | 'capture'
+  /** «Tablet 2» – the name of the device that wrote the row (lib/deviceName, owner pick UX
+   *  journeys B3·47, 25.11.2026), stamped by the journal store at append. Shown on the row's detail
+   *  line and in the printed Einsatzjournal, so a handover can be traced. Self-declared – a label
+   *  the station gave its tablet, not a proof; absent on rows from before, from a device without a
+   *  name, and on the server's own rows. */
+  device?: string
 }
 
 /** `'info'` · `'auftrag'` (Befehlsgebung) · `'sofort'` (Sofortmassnahme). See TimelineEvent. */
@@ -746,7 +782,11 @@ export interface Incident {
   type: string
   title: string
   address: string
+  /** the incident's own coordinate, or a fallback (the station's default view) when it has none */
   center: LngLat
+  /** `center` is the incident's own coordinate – false while it has no pin (none yet, or
+   *  «Adresse nicht eindeutig» took the guess back): nothing may then mark it as the Einsatzort */
+  located: boolean
   startedAt: string
   durationSec: number
   offline: boolean
@@ -782,7 +822,16 @@ export interface PlanDocument {
    *  outranks any station calibration aspect: the binding may pin an older revision than the
    *  one the station later calibrated (lib/georefTwins · planAspect). */
   georefAspect?: number
+  /** a Tafel PHOTO page's sheet (lib/tafelPhoto · photoPlanDocs): the picture the page names,
+   *  drawn by components/PhotoViewport – never a PDF, never a plan of the object */
+  photo?: TafelPhotoRef
+  /** …and the Tafel page that sheet belongs to (its form anno id on `board['tafel']`) */
+  tafelPage?: string
 }
+
+/** The picture a Tafel photo page names (lib/tafelPhoto): its Verlauf row, and its media id when
+ *  known at the add. Never a URL – the snapshot is immutable and syncs to every device. */
+export interface TafelPhotoRef { row: string; media?: string }
 
 /** A selected building (or group of connected buildings) promoted into the
  *  floor-stack ("pseudo Modul 6"). `floors` are the storey indices present
@@ -831,6 +880,10 @@ export interface BuildingDoc {
      *  the whole page (one floor per page) */
     frame?: [number, number, number, number]
   }
+  /** the Einsatzobjekt this stack was picked for, or whose stack somebody drew on: it stays that
+   *  one's after a corrected address (lib/useShownStack). Absent on a pack that only came up by
+   *  itself, and on every stack from before 23.12.2026. */
+  objectId?: string
   rings?: [number, number][][]
   /** the footprint(s) in ISOTROPIC 0..1 board space (true proportions) — the source the
    *  Gebäudeview rotates. Present on buildings picked since auto-orientation shipped;
@@ -1183,6 +1236,23 @@ export interface TruppReading {
    * three times and the Rapport printed entries of 60, 170 and 180 bar. Absent everywhere else.
    */
   measured?: true
+  /**
+   * Was the Trupp under PA when it went in? Written by every `entry` row since 24.11.2026 (hunt,
+   * records-rapport F2): the Trupp's `kind` is only what it is NOW, and a crew that worked under
+   * PA and was later re-deployed without it (reactivateTrupp) lost its first run from the
+   * Atemschutz page. Absent on older rows – the reader then goes by the run's own evidence
+   * (lib/auswertung · truppStretches).
+   */
+  pa?: boolean
+  /**
+   * Where this row was logged: `link` = on the handed-over Atemschutz board (an `/l/a…` or standing
+   * `/l/s…` link, lib/linkMode · onAtemschutzLink). Written since 25.11.2026 by every row the clock
+   * family writes there that resets the contact clock (Kontakt, Druck, Eintritt, Rückzug,
+   * Fortsetzen); absent = the app, or an older row. Read by the card's Kontakt tile – «🔗 22:10 ·
+   * über Link» while the LAST Kontakt came from the link (lib/atemschutz · contactViaLink, owner
+   * pick UX journeys M·12): the tablet does not log a second one for a call the Eingang answered.
+   */
+  via?: 'link'
 }
 
 export interface Trupp {
@@ -1535,6 +1605,9 @@ export interface CameraView {
   zoom: number
   bearing: number
 }
+
+/** Where a Karte looks – the camera without a saved view's name (MapView · onView). */
+export type MapCamera = Pick<CameraView, 'center' | 'zoom' | 'bearing'>
 
 /** Outcome of «Wieder öffnen» on an archived Einsatz. `cancelled` is the operator backing out
  *  of the confirm — nothing failed, so nothing should be offered again. */

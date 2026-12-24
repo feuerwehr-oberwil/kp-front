@@ -9,6 +9,7 @@ import { buildLabel } from '../lib/buildInfo'
 import { Icon } from '../lib/icons'
 import type { DiveraAlarm, IncidentMeta } from '../lib/incidents'
 import type { TroubleEvent } from '../lib/trouble'
+import { loadHelpOverlay, prefetchOn } from '../workspace/lazySurfaces'
 import { ShellLoader } from './ShellLoader'
 import { AppMenuRows, FeedbackPrompt } from './panels'
 
@@ -38,10 +39,9 @@ export type HomeActions = {
   onHistory: () => void
   onCreate: () => void
   onObjectVisits?: () => void
+  onInventory: () => void
   onSettings: () => void
   onHelp: () => void
-  /** «Üben» – the drills on the practice Einsatz (lib/ueben); absent for a link session */
-  onUeben?: () => void
   onInstall?: () => void
   onLogout: () => void
 }
@@ -50,7 +50,7 @@ export type HomeActions = {
  *  (no «Kein offener Einsatz» dead-end), with manual create always on. */
 export function LauncherBody({
   trouble, onTrouble, onTroubleDismiss, linkScoped, isEditor, user, incidents, listNote, opening, alarms, taking, onTake,
-  onOpenIncident, onHistory, onCreate, onObjectVisits, onSettings, onHelp, onUeben, onInstall, onLogout,
+  onOpenIncident, onHistory, onCreate, onObjectVisits, onSettings, onHelp, onInstall, onLogout,
 }: HomeActions) {
   const openIncidents = incidents.filter((i) => !i.is_archived)
   // the Alarmquelle's own name, or null where this station has none (deploymentConfig)
@@ -95,8 +95,8 @@ export function LauncherBody({
           ))}
         </div>
       ) : (
-        // archived Einsätze deliberately do NOT surface here (they live in the
-        // Verlauf, one tap below) — with nothing open the intro sentence is enough.
+        // archived Einsätze deliberately do NOT surface here (they live in
+        // «Alle Einsätze», one tap below) — with nothing open the intro sentence is enough.
         // A link session only ever lands here when ITS incident couldn't be fetched
         // (signal lost between the link and the incident) — say that instead of an
         // "eröffne einen Einsatz" it can't act on.
@@ -125,11 +125,11 @@ export function LauncherBody({
             <Icon id="plus" />{appConfig.copy.intake.manualIncident}
           </button>
         )}
-        {/* Verlauf lists OTHER incidents — not on the link allowlist, and not this
+        {/* «Alle Einsätze» lists OTHER incidents — not on the link allowlist, and not this
             responder's business either */}
         {!linkScoped && (
           <div className="ip-emptyapp-secondary">
-            <button className="ip-btn" onClick={() => onHistory()}><Icon id="list" />{appConfig.copy.emptyApp.history}</button>
+            <button className="ip-btn" onClick={() => onHistory()}><Icon id="list" />{appConfig.copy.incidentSwitcher.allIncidents}</button>
             {/* Objektbesuche: only where the station switched the module on; every account
                 may read, the surface hides what a role may not capture */}
             {onObjectVisits && (
@@ -159,8 +159,7 @@ export function LauncherBody({
         </div>
         <div className="ip-emptyapp-utils">
           <button className="ip-foot-util" onClick={() => onSettings()}><Icon id="gear" />{appConfig.copy.settings.sheetTitle}</button>
-          <button className="ip-foot-util" onClick={() => onHelp()}><Icon id="info" />{appConfig.copy.help.menu}</button>
-          {onUeben && <button className="ip-foot-util" onClick={() => onUeben()}><Icon id="target" />{appConfig.copy.ueben.menu}</button>}
+          <button className="ip-foot-util" {...prefetchOn(loadHelpOverlay)} onClick={() => onHelp()}><Icon id="info" />{appConfig.copy.help.menu}</button>
           {onInstall && (
             <button className="ip-foot-util" onClick={() => onInstall()}><Icon id="share-ios" />{appConfig.copy.install.menu}</button>
           )}
@@ -178,7 +177,7 @@ export function LauncherBody({
  *  session (appScreen gives it no viewer), so every account door is drawn here. */
 export function HomeMenu({
   close, onDevice, trouble, onTrouble, onTroubleDismiss, linkScoped, isEditor, user, incidents, listNote, activeId, opening,
-  alarms, taking, onTake, onOpenIncident, onHistory, onCreate, onObjectVisits, onHelp, onUeben,
+  alarms, taking, onTake, onOpenIncident, onHistory, onCreate, onObjectVisits, onInventory, onHelp,
   onInstall, onLogout,
 }: HomeActions & { close: () => void; onDevice: () => void }) {
   return (
@@ -199,9 +198,9 @@ export function HomeMenu({
         onHistory={() => { close(); onHistory() }}
         onCreate={() => { close(); onCreate() }}
         onObjectVisits={onObjectVisits ? () => { close(); onObjectVisits() } : undefined}
+        onInventory={() => { close(); onInventory() }}
         onDevice={onDevice}
         onHelp={() => { close(); onHelp() }}
-        onUeben={onUeben ? () => { close(); onUeben() } : undefined}
         onInstall={onInstall ? () => { close(); onInstall() } : undefined}
         onLogout={() => { close(); onLogout() }}
       />

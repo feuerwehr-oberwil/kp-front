@@ -1,5 +1,5 @@
-import { apiGet, apiPost, ApiError } from './api'
-import { linkPageOwnsSession } from './linkMode'
+import { apiGet, apiPost, ApiError, timeoutSignal } from './api'
+import { linkPageOwnsSession, linkSessionHeaders } from './linkMode'
 import { patchReadinessStore, readReadinessStore } from './alarmReadiness'
 
 /**
@@ -7,12 +7,15 @@ import { patchReadinessStore, readReadinessStore } from './alarmReadiness'
  * PWA; the server push covers a swiped-away / OS-reclaimed one. Best-effort by design:
  * subscribe whenever (a) the deployment has VAPID keys, (b) the browser supports push,
  * and (c) notification permission is already granted — permission itself is only ever
- * requested from a user gesture (ensureNotifyPermission), never here. (d) and never after
- * «Keine Alarme auf diesem Gerät» (lib/alarmReadiness · optedOut) until it is switched back on.
+ * requested from a user gesture (requestNotifyPermission), never here. (d) and never after
+ * «Mitteilungen ausschalten» (lib/alarmReadiness · optedOut) until it is switched back on.
  *
  * Every successful registration is dated in the device's readiness record (`subscribedAt`): the
  * server drops a registration nobody renewed in 180 days, and the «Alarm-Abo» row turns red at
  * 150 so somebody sees it coming (3am sweep §1.3, 23.10.2026).
+ *
+ * «Abmelden» drops this browser's registration (`forgetPushRegistration`, lib/auth) without an
+ * opt-out: the next sign-in on the device registers again.
  */
 
 function b64ToUint8(base64: string): Uint8Array {
@@ -36,13 +39,27 @@ async function currentSubscription(): Promise<SubscriptionJson | null> {
   } catch { return null }
 }
 
+/** A public key alone cannot send. The server checks the pair. */
+async function pushKey(): Promise<string | null> {
+  const { key, enabled } = await apiGet<{ key: string | null; enabled: boolean }>('/api/push/vapid-key')
+  return enabled ? key : null
+}
+
 /** Does this deployment push at all (a VAPID pair is configured)? Cached per page life. */
-let available: Promise<boolean> | null = null
-export function pushAvailable(): Promise<boolean> {
-  available ??= apiGet<{ key: string | null; enabled: boolean }>('/api/push/vapid-key')
-    .then((r) => !!r.key)
-    .catch(() => { available = null; return false })
+let available: Promise<boolean | null> | null = null
+export function pushAvailable(): Promise<boolean | null> {
+  available ??= pushKey()
+    .then(Boolean)
+    .catch(() => { available = null; return null })
   return available
+}
+
+/** Date a registration that went through – unless «Mitteilungen ausschalten» was tapped while it was under way:
+ *  the subscription is dropped then, and a date would keep the «Alarm-Abo» row green. */
+function stampRegistered(): boolean {
+  if (readReadinessStore().optedOut) return false
+  patchReadinessStore({ subscribedAt: Date.now() })
+  return true
 }
 
 /** Idempotent per session; call after login and again after a permission grant. */
@@ -58,7 +75,7 @@ export async function ensurePushSubscription(force = false): Promise<boolean> {
   try {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return false
-    const { key } = await apiGet<{ key: string | null; enabled: boolean }>('/api/push/vapid-key')
+    const key = await pushKey()
     if (!key) return false // deployment has no VAPID keys — push disabled
     const reg = await navigator.serviceWorker.ready
     const sub =
@@ -67,13 +84,16 @@ export async function ensurePushSubscription(force = false): Promise<boolean> {
         userVisibleOnly: true,
         applicationServerKey: b64ToUint8(key).buffer as ArrayBuffer,
       }))
+    if (readReadinessStore().optedOut) return false // «Mitteilungen ausschalten» meanwhile: never even posted
     const json = sub.toJSON()
     if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return false
     await apiPost('/api/push/subscriptions', { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } })
-    patchReadinessStore({ subscribedAt: Date.now() })
-    return true
+    return stampRegistered()
   } catch {
     return false // never let push plumbing break the app
+  } finally {
+    // «Mitteilungen ausschalten» tapped while this ran found nothing to drop yet: what was registered since goes too
+    if (readReadinessStore().optedOut) await disablePush()
   }
 }
 
@@ -85,60 +105,107 @@ export async function renewPushSubscription(): Promise<boolean> {
   if (!sub) return false
   try {
     const r = await fetch('/api/push/subscriptions/renew', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sub) })
-    if (!r.ok) return false
-    patchReadinessStore({ subscribedAt: Date.now() })
-    return true
+    return r.ok && stampRegistered()
   } catch { return false }
 }
 
-/** «Keine Alarme auf diesem Gerät»: drop the browser's subscription and the server's row, and
- *  remember the choice so no boot re-subscribes. Reversible: `enablePush`. */
-export async function disablePush(): Promise<void> {
-  patchReadinessStore({ optedOut: true, laterUntil: null })
-  const sub = await currentSubscription()
-  if (!sub) return
-  // a DELETE with a body — api.ts's apiDelete carries none; same-origin cookies ride along
-  try { await fetch('/api/push/subscriptions', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sub) }) } catch { /* the row expires on its own */ }
+/** «Mitteilungen ausschalten»: drop the browser's subscription and the server's row, and
+ *  remember the choice so no boot re-subscribes. Reversible: `enablePush`. The registration's date
+ *  goes with it: kept, a later «einschalten» that the browser refuses left the «Alarm-Abo» row
+ *  green over a device that gets no alarm. */
+export function disablePush(): Promise<void> {
+  patchReadinessStore({ optedOut: true, laterUntil: null, subscribedAt: null })
+  optingOut = forgetPushRegistration(OPT_OUT_TIMEOUT_MS)
+  return optingOut
+}
+/** How long the opt-out's DELETE may take: an «einschalten» waits behind it. */
+const OPT_OUT_TIMEOUT_MS = 3_000
+
+/** The last opt-out, until its round trips are through: an «einschalten» right after it (its ↶)
+ *  registers behind it, or the opt-out would end the registration that was just dated. */
+let optingOut: Promise<void> = Promise.resolve()
+
+/** «Abmelden» (and the round trips of «Mitteilungen ausschalten»): drop THIS browser's registration – first the browser's subscription, then the
+ *  server's row of that endpoint (api/push · unsubscribe; the account's other devices keep
+ *  theirs). Best effort, never rejects; lib/auth starts it beside the logout POST, and the DELETE
+ *  gives up after `timeoutMs`. The browser goes first: a sign-in in this or another tab then
+ *  registers a NEW endpoint instead of re-posting the one being dropped, and a DELETE that is
+ *  refused (the logout landed first) or not reached (offline) leaves only a row whose endpoint is
+ *  dead – the sender prunes it at the next alarm (push · `_send_one` answers 404/410 as «gone»).
+ *  On its own no opt-out (`disablePush`): the next sign-in's App mount registers again – and until one
+ *  succeeds, the readiness record says this device is not registered. */
+export async function forgetPushRegistration(timeoutMs: number): Promise<void> {
+  attempted = false
   try {
-    const reg = await navigator.serviceWorker.ready
-    await (await reg.pushManager.getSubscription())?.unsubscribe()
-  } catch { /* best-effort */ }
+    // getRegistration, not `.ready`: no worker means no subscription, and `.ready` would wait forever
+    const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription()
+    const json = sub?.toJSON()
+    if (!sub || !json?.endpoint || !json.keys?.p256dh || !json.keys?.auth) return
+    const body = JSON.stringify({ endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } })
+    try { await sub.unsubscribe() } catch { /* the browser refused: the server's row goes all the same */ }
+    // The next sign-in's App mount has to SUBSCRIBE anew, without a user gesture, and a browser may
+    // refuse that. Undated, the «Alarm-Abo» row turns red with its fix (a tap) instead of
+    // staying green over a device that gets no alarm (alarmReadiness · readinessRows).
+    patchReadinessStore({ subscribedAt: null })
+    // ⚠️ A bare fetch, not the api client: its 401 → refresh would rotate the cookies behind the
+    // logout, and a fresh access cookie would outlive the sign-out.
+    await fetch('/api/push/subscriptions', {
+      method: 'DELETE',
+      headers: { ...linkSessionHeaders(), 'content-type': 'application/json' },
+      body,
+      signal: timeoutSignal(timeoutMs),
+    })
+  } catch { /* no worker or push here, or the DELETE did not get through */ }
 }
 
-/** «Alarme aus · einschalten»: forget the opt-out and register again (permission permitting). */
+/** «Mitteilungen aus · einschalten»: forget the opt-out and register again (permission permitting). */
 export async function enablePush(): Promise<boolean> {
   patchReadinessStore({ optedOut: false })
+  await optingOut
   return ensurePushSubscription(true)
 }
 
 export type TestPushOutcome = 'sent' | 'wait' | 'unavailable' | 'unregistered' | 'failed'
 
-/** «Testalarm senden»: one push to THIS browser's registration (api/push · test). Registers
- *  first when the browser holds no subscription yet, so the button works right after «Erlauben». */
-export async function sendTestPush(): Promise<TestPushOutcome> {
-  let sub = await currentSubscription()
-  if (!sub) {
-    await ensurePushSubscription(true)
-    sub = await currentSubscription()
-    if (!sub) return 'unregistered'
-  }
+/** Only a provider's «gone» invalidates the browser endpoint. A 404 here means the server
+ *  lost its row. Another tab may already have installed a different endpoint during the test. */
+async function retireRegistration(endpoint: string, gone: boolean): Promise<boolean> {
   try {
-    const r = await apiPost<{ ok: boolean; outcome: string }>('/api/push/test', { endpoint: sub.endpoint })
-    if (!r.ok) return 'failed'
-    patchReadinessStore({ lastTest: Date.now(), lastCheck: Date.now() })
-    return 'sent'
-  } catch (e) {
-    if (e instanceof ApiError) {
+    const reg = await navigator.serviceWorker.ready
+    const current = await reg.pushManager.getSubscription()
+    if (current && current.endpoint !== endpoint) return false
+    patchReadinessStore({ subscribedAt: null, lastTest: null, lastCheck: null })
+    if (gone && current) return await current.unsubscribe()
+    return true
+  } catch { return false }
+}
+
+/** Test this browser only. Repair a missing registration or a dead endpoint at most once. */
+export async function sendTestPush(): Promise<TestPushOutcome> {
+  if (linkPageOwnsSession() || readReadinessStore().optedOut) return 'unregistered'
+  let sub = await currentSubscription()
+  if (!sub && (await ensurePushSubscription(true))) sub = await currentSubscription()
+  for (let attempt = 0; sub && attempt < 2; attempt++) {
+    let gone = false
+    try {
+      const result = await apiPost<{ ok: boolean; outcome: string }>('/api/push/test', { endpoint: sub.endpoint })
+      if (result.ok) {
+        patchReadinessStore({ lastTest: Date.now(), lastCheck: Date.now() })
+        return 'sent'
+      }
+      if (result.outcome !== 'gone') return 'failed'
+      gone = true
+    } catch (e) {
+      if (!(e instanceof ApiError)) return 'failed'
       if (e.status === 429) return 'wait'
       if (e.status === 409) return 'unavailable'
-      if (e.status === 404) {
-        // the server no longer knows this registration (expired, pruned): register and retry once
-        if (await ensurePushSubscription(true)) return sendTestPush()
-        return 'unregistered'
-      }
+      if (e.status !== 404) return 'failed'
     }
-    return 'failed'
+    if (!(await retireRegistration(sub.endpoint, gone))) return 'failed'
+    if (attempt === 1 || !(await ensurePushSubscription(true))) break
+    sub = await currentSubscription()
   }
+  return 'unregistered'
 }
 
 /** The home-screen badge the service worker sets on a «Neuer Einsatz» push (sw-notify.js) —

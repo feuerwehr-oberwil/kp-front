@@ -28,6 +28,8 @@ export interface PinPadProps {
   /** The identity row above the dots: a back button on the login screen, the member whose
    *  PIN is being changed in the admin sheet. */
   header?: ReactNode
+  /** One quiet line under the keys that stays while the user types — the login's «PIN vergessen?». */
+  note?: string
 }
 
 /**
@@ -42,7 +44,7 @@ export interface PinPadProps {
  * count off a successful ✓ login anyway. Painted with `.pin-*` in src/styles/12-login.css.
  */
 export function PinPad({
-  value, onChange, onSubmit, disabled = false, message, tone = 'error', header,
+  value, onChange, onSubmit, disabled = false, message, tone = 'error', header, note,
 }: PinPadProps) {
   const press = (digit: string) => {
     if (disabled || value.length >= PIN_MAX_LENGTH) return
@@ -72,15 +74,15 @@ export function PinPad({
     <div className="pinpad">
       {header}
 
-      <div className={`pin-dots ${tone === 'error' && message ? 'err' : ''}`}>
-        {/* one dot per typed digit — NO empty slots: the pad must not say how long the PIN is */}
-        {Array.from({ length: value.length }).map((_, i) => (
-          <span key={i} className="pin-dot on" />
-        ))}
+      <div className="pin-status">
+        <div className={`pin-dots ${tone === 'error' && message ? 'err' : ''}`}>
+          {/* one dot per typed digit — NO empty slots: the pad must not say how long the PIN is */}
+          {Array.from({ length: value.length }).map((_, i) => (
+            <span key={i} className="pin-dot on" />
+          ))}
+        </div>
+        <div className={`pin-msg ${tone}`} role="status">{message}</div>
       </div>
-
-      {/* nbsp, not a plain space: an empty line still has to hold its row open */}
-      <div className={`pin-msg ${tone}`} role="status">{message ?? ' '}</div>
 
       <div className="pin-grid">
         {keys.map((k, i) => {
@@ -119,6 +121,8 @@ export function PinPad({
           )
         })}
       </div>
+
+      {note && <p className="pin-note">{note}</p>}
     </div>
   )
 }

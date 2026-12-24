@@ -212,6 +212,49 @@ describe('«Entfernen» on a never-deployed Trupp offers «nicht eingesetzt» fi
     expect(deleteTrupp).not.toHaveBeenCalled()
   })
 
+  /* State-machine survey, 22.12.2026: the question stands open while another tablet sends the crew
+     in. The old answer wrote a real «Austritt» over the entry – or took the crew off the board. */
+  it.each([['actNotDeployed'], ['remove']] as const)('answers nothing when the crew went in while the question stood open (%s)', async (answer) => {
+    render(<Overlays />)
+    const setTruppStatus = vi.fn(), deleteTrupp = vi.fn()
+    const props = propsFor({ trupps: [angemeldet()], setTruppStatus, deleteTrupp })
+    const view = render(<AtemschutzView {...props} />)
+    openRemove()
+    const dialog = await screen.findByRole('alertdialog')
+    view.rerender(<AtemschutzView {...props} trupps={[aktivTrupp()]} />)
+    fireEvent.click(within(dialog).getByRole('button', { name: az[answer] }))
+    expect(await screen.findByText(fillTemplate(az.wentInMeanwhile, { name: aktivTrupp().name }))).toBeTruthy()
+    expect(setTruppStatus).not.toHaveBeenCalled()
+    expect(deleteTrupp).not.toHaveBeenCalled()
+  })
+
+  it.each([['actExit'], ['remove']] as const)('…nor about a run that is over: out and back in while «Entfernen» asked (%s)', async (answer) => {
+    render(<Overlays />)
+    const deleteTrupp = vi.fn()
+    // a name of its own per case: the toast of the case before may still be on its way out
+    const crew = { ...aktivTrupp(), name: `Keller ${answer}` }
+    const props = propsFor({ trupps: [crew], deleteTrupp })
+    const view = render(<AtemschutzView {...props} />)
+    openRemove()
+    const dialog = await screen.findByRole('alertdialog')
+    view.rerender(<AtemschutzView {...props} trupps={[{ ...crew, entryTime: iso(1_000) }]} />)
+    fireEvent.click(within(dialog).getByRole('button', { name: az[answer] }))
+    expect(await screen.findByText(fillTemplate(az.wentInMeanwhile, { name: crew.name }))).toBeTruthy()
+    expect(deleteTrupp).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull() // no exit sheet for the new run
+  })
+
+  it('the «Raus melden» sheet is about the run it was opened in: out and back in elsewhere closes it', async () => {
+    const setTruppStatus = vi.fn()
+    const props = propsFor({ trupps: [aktivTrupp()], setTruppStatus })
+    const view = render(<AtemschutzView {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: az.actExit }))
+    expect(await screen.findByRole('button', { name: az.exitNoBar })).toBeTruthy()
+    view.rerender(<AtemschutzView {...props} trupps={[{ ...aktivTrupp(), entryTime: iso(1_000) }]} />)
+    await waitFor(() => expect(screen.queryByRole('button', { name: az.exitNoBar })).toBeNull())
+    expect(setTruppStatus).not.toHaveBeenCalled()
+  })
+
   it('removes a crew that is inside only when «Entfernen» is chosen in that question', async () => {
     render(<Overlays />)
     const deleteTrupp = vi.fn()
@@ -219,6 +262,106 @@ describe('«Entfernen» on a never-deployed Trupp offers «nicht eingesetzt» fi
     openRemove()
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: az.remove }))
     await waitFor(() => expect(deleteTrupp).toHaveBeenCalledWith('tr1'))
+  })
+})
+
+/* The Art is the one field that takes a watch away – so it is asked about the crew as it stands NOW. */
+describe('«ohne Atemschutz» in an open form', () => {
+  const angemeldet = (): Trupp => ({ ...aktivTrupp(), status: 'angemeldet', entryTime: '' })
+  const openEdit = async () => {
+    fireEvent.click(screen.getByRole('button', { name: az.cardMenu }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: az.edit }))
+    fireEvent.click(screen.getByRole('radio', { name: az.kindPlain }))
+  }
+  const save = () => fireEvent.click(screen.getByRole('button', { name: az.save }))
+
+  it('asks when another device sent the crew in while the form stood open', async () => {
+    render(<Overlays />)
+    const editTrupp = vi.fn()
+    const props = propsFor({ trupps: [angemeldet()], editTrupp })
+    const view = render(<AtemschutzView {...props} />)
+    await openEdit()
+    view.rerender(<AtemschutzView {...props} trupps={[aktivTrupp()]} />)
+    save()
+    const ask = await screen.findByRole('alertdialog')
+    expect(within(ask).getByRole('button', { name: az.kindOffConfirm })).toBeTruthy()
+    expect(editTrupp).not.toHaveBeenCalled()
+  })
+
+  it('is refused in a Notfall, and the form stays open – also when the Notfall comes during the question', async () => {
+    render(<Overlays />)
+    const editTrupp = vi.fn()
+    // ONE crew: a second aktivTrupp() can be a millisecond later, and that is another run
+    const crew = aktivTrupp()
+    const emergency = { ...crew, notfallAt: iso(60_000) }
+    const props = propsFor({ trupps: [crew], editTrupp })
+    const view = render(<AtemschutzView {...props} />)
+    await openEdit()
+    save()
+    const ask = await screen.findByRole('alertdialog')
+    view.rerender(<AtemschutzView {...props} trupps={[emergency]} />)
+    fireEvent.click(within(ask).getByRole('button', { name: az.kindOffConfirm }))
+    expect(await screen.findByText(az.notfall.removeBlocked)).toBeTruthy()
+    save()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(editTrupp).not.toHaveBeenCalled()
+    expect(screen.getByRole('radio', { name: az.kindPlain })).toBeTruthy()
+  })
+
+  it('the answer is about the run it was asked in: out and back in meanwhile, the watch stays', async () => {
+    render(<Overlays />)
+    const editTrupp = vi.fn()
+    const crew = { ...aktivTrupp(), name: 'Keller Kurt' }
+    const props = propsFor({ trupps: [crew], editTrupp })
+    const view = render(<AtemschutzView {...props} />)
+    await openEdit()
+    save()
+    const ask = await screen.findByRole('alertdialog')
+    view.rerender(<AtemschutzView {...props} trupps={[{ ...crew, entryTime: iso(1_000) }]} />)
+    fireEvent.click(within(ask).getByRole('button', { name: az.kindOffConfirm }))
+    expect(await screen.findByText(fillTemplate(az.wentInMeanwhile, { name: crew.name }))).toBeTruthy()
+    expect(editTrupp).not.toHaveBeenCalled()
+  })
+
+  it('…and takes no Leitung off another Trupp then', async () => {
+    render(<Overlays />)
+    const unlinkTruppLine = vi.fn(), editTrupp = vi.fn()
+    mount({ trupps: [{ ...aktivTrupp(), lineNo: 3, notfallAt: iso(60_000) }, { ...aktivTrupp(), id: 'tr2', name: 'Keller', lineNo: 3 }], unlinkTruppLine, editTrupp })
+    fireEvent.click(screen.getAllByRole('button', { name: az.cardMenu })[0])
+    fireEvent.click(await screen.findByRole('menuitem', { name: az.edit }))
+    fireEvent.click(screen.getByRole('radio', { name: az.kindPlain }))
+    save()
+    const ask = await screen.findByRole('alertdialog')
+    fireEvent.click(within(ask).getByRole('button', { name: fillTemplate(az.lineTakeConfirm, { n: '3', to: aktivTrupp().name }) }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(unlinkTruppLine).not.toHaveBeenCalled()
+    expect(editTrupp).not.toHaveBeenCalled()
+    expect(screen.getByRole('radio', { name: az.kindPlain })).toBeTruthy()
+  })
+
+  it('writes only what the form changed, onto the crew as it stands after the Leitung question', async () => {
+    render(<Overlays />)
+    const editTrupp = vi.fn()
+    const crew = aktivTrupp(), other = { ...aktivTrupp(), id: 'tr2', name: 'Keller', lineNo: 3 }
+    const props = propsFor({ trupps: [crew, other], editTrupp, leitungOptions: () => [{ no: 3, onPlan: false }] })
+    const view = render(<AtemschutzView {...props} />)
+    fireEvent.click(screen.getAllByRole('button', { name: az.cardMenu })[0])
+    fireEvent.click(await screen.findByRole('menuitem', { name: az.edit }))
+    fireEvent.click(screen.getByRole('button', { name: fillTemplate(az.lineChip, { n: 3 }) }))
+    save()
+    const ask = await screen.findByRole('alertdialog')
+    view.rerender(<AtemschutzView {...props} trupps={[{ ...crew, entryPressureBar: 40 }, other]} />) // another tablet's reading
+    fireEvent.click(within(ask).getByRole('button', { name: fillTemplate(az.lineTakeConfirm, { n: '3', to: crew.name }) }))
+    await waitFor(() => expect(editTrupp).toHaveBeenCalledWith('tr1', expect.objectContaining({ lineNo: 3, pressure: 40 })))
+  })
+
+  it('a Notfall on a crew the merge left «ohne Atemschutz» still has its banner – on the link board too', () => {
+    const t: Trupp = { ...aktivTrupp(), kind: 'einfach', notfallAt: iso(60_000) }
+    for (const lite of [undefined, { subtitle: 'Brand' }]) {
+      mount({ trupps: [t], lite, endNotfall: vi.fn() })
+      expect(document.querySelector(`.${s.nfStack}`)?.textContent).toContain(t.name)
+      cleanup()
+    }
   })
 })
 
@@ -370,7 +513,9 @@ describe('the phone board (full app)', () => {
     }
   })
 
-  it('holds the arrangement for 2 s after a Kontakt, then lets the due Trupp rise again', () => {
+  /* The KP phone, 29.11.2026: Kontakt on the top row, and 2 s later the next row slid under the
+   * thumb – three taps in a row hit both Trupps in turn. The hold now runs 4 s from the LAST tap. */
+  it('holds the order under the thumb while the Kontakt taps keep coming, then lets the due Trupp rise', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       vi.mocked(useIsPhone).mockReturnValue(true)
@@ -378,17 +523,36 @@ describe('the phone board (full app)', () => {
       const props = propsFor({ trupps })
       const view = render(<AtemschutzView {...props} />)
       expect(rowNames().slice(0, 2)).toEqual(['Due Beat', 'Fresh Anna'])
-      // Kontakt on «Due Beat» freezes the order; the parent then hands back its fresh clock
-      fireEvent.click(within(screen.getByText('Due Beat').closest(`.${s.trow}`) as HTMLElement).getByRole('button', { name: az.actContact }))
-      expect(props.recordContact).toHaveBeenCalledWith('b')
-      const fresh = [trupps[0], { ...trupps[1], lastContactTime: iso(0) }]
-      view.rerender(<AtemschutzView {...props} trupps={fresh} />)
+      const tapTop = () => fireEvent.click(document.querySelector(`.${s.rowListIn} .${s.trowKontakt}`)!)
+      // Kontakt on «Due Beat» holds the order; the parent then hands back its fresh clock
+      tapTop()
+      expect(props.recordContact).toHaveBeenLastCalledWith('b')
+      view.rerender(<AtemschutzView {...props} trupps={[trupps[0], { ...trupps[1], lastContactTime: iso(0) }]} />)
+      // the next tap, 2.5 s on (the owner's cadence), still lands on the Trupp it was meant for
+      act(() => { vi.advanceTimersByTime(2500) })
       expect(rowNames().slice(0, 2)).toEqual(['Due Beat', 'Fresh Anna'])
-      act(() => { vi.advanceTimersByTime(2100) })
+      tapTop()
+      expect(props.recordContact).toHaveBeenLastCalledWith('b')
+      // …and that tap restarted the hold: 3.5 s after it the order still stands, at 4 s it lets go
+      act(() => { vi.advanceTimersByTime(3500) })
+      expect(rowNames().slice(0, 2)).toEqual(['Due Beat', 'Fresh Anna'])
+      act(() => { vi.advanceTimersByTime(600) })
       expect(rowNames().slice(0, 2)).toEqual(['Fresh Anna', 'Due Beat'])
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  // a clock or another device can re-sort «Drin» at the very moment a thumb comes down on it
+  it('holds the order from the moment a finger touches the «Drin» list', () => {
+    vi.mocked(useIsPhone).mockReturnValue(true)
+    const trupps = [inField('a', 'Fresh Anna', 1), inField('b', 'Due Beat', 4.5)]
+    const props = propsFor({ trupps })
+    const view = render(<AtemschutzView {...props} />)
+    fireEvent.pointerDown(document.querySelector(`.${s.rowListIn}`)!)
+    // the iPad confirms «Due Beat» while the thumb is down: the rows stay where they are
+    view.rerender(<AtemschutzView {...props} trupps={[trupps[0], { ...trupps[1], lastContactTime: iso(0) }]} />)
+    expect(rowNames().slice(0, 2)).toEqual(['Due Beat', 'Fresh Anna'])
   })
 
   it('sends the standing Sicherungstrupp in with one tap', () => {
@@ -423,6 +587,22 @@ describe('re-entry right after an Austritt asks which cylinder', () => {
     fireEvent.click(screen.getByRole('button', { name: new RegExp(az.bottleSame) }))
     fireEvent.click(screen.getByRole('button', { name: az.reenterSubmit }))
     expect(reactivateTrupp).toHaveBeenCalledWith('tr1', expect.objectContaining({ pressure: 180 }), false)
+  })
+
+  it('writes nothing when another tablet sent the crew in while a question of the form stood open', async () => {
+    render(<Overlays />)
+    const reactivateTrupp = vi.fn(), unlinkTruppLine = vi.fn()
+    const crew = { ...justOut(25), name: 'Moser Max', lineNo: 3 }, other = { ...aktivTrupp(), id: 'tr2', name: 'Other Olga', lineNo: 3 }
+    const props = propsFor({ trupps: [crew, other], reactivateTrupp, unlinkTruppLine })
+    const view = render(<AtemschutzView {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: az.actReenter }))
+    fireEvent.click(screen.getByRole('button', { name: az.reenterSubmit }))
+    const ask = await screen.findByRole('alertdialog')
+    view.rerender(<AtemschutzView {...props} trupps={[{ ...aktivTrupp(), name: crew.name, lineNo: 3, entryTime: iso(1_000) }, other]} />)
+    fireEvent.click(within(ask).getByRole('button', { name: fillTemplate(az.lineTakeConfirm, { n: '3', to: crew.name }) }))
+    expect(await screen.findByText(fillTemplate(az.wentInMeanwhile, { name: crew.name }))).toBeTruthy()
+    expect(reactivateTrupp).not.toHaveBeenCalled()
+    expect(unlinkTruppLine).not.toHaveBeenCalled()
   })
 
   it('does not ask after a real break', () => {

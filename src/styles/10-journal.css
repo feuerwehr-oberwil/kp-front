@@ -104,10 +104,24 @@
   font: var(--fw-bold) var(--fs-micro)/1 var(--body); letter-spacing: -.02em; }
 .topbar:is(.fit-6, [data-tiles]) .tb-act .i { width: 18px; height: 18px; }
 .topbar:is(.fit-6, [data-tiles]) .tb-act-history .i { transform: none; }
-.topbar:is(.fit-6, [data-tiles]) .tb-key { display: none; }
+/* (a bare bar keeps its letters at fit-6: its tiles have no word to fold, below) */
+.topbar:is(.fit-6:not([data-bare]), [data-tiles]) .tb-key { display: none; }
+/* ── bare (Üben feedback, owner 27.11.2026) ── «Beschriftung der Werkzeugleisten: Aus» takes the
+   actions' words as it takes the rails' (TopBar · `data-bare`, the word is not rendered): each
+   action is its glyph in a tap-wide tile, the rails' tile size, the shortcut letter in the corner
+   where a rail tile wears it (04b-rail · .rail-key). The ladder's word step (fit-6) has nothing
+   left to fold. */
+.topbar[data-bare] .tb-act { min-width: var(--tap); padding: var(--sp-1); }
+.topbar[data-bare] .tb-act .i { width: 18px; height: 18px; }
+.topbar[data-bare] .tb-act-history .i { transform: none; }
+.topbar[data-bare] .tb-act .tb-key { position: absolute; top: 3px; left: 4px; }
 .topbar.fit-8 .tb-az-name { display: none; }
 .topbar.fit-9 .ip-switch-title { display: none; }
 .topbar.fit-9 .ip-switch-glyph { display: grid; }
+/* …and «Offline» under it goes without its cloud, in the middle: the pill is only as wide as the
+   bare word there («Hors ligne» fills it) */
+.topbar.fit-9 .ip-switch-btn:not(.ip-switch-two) .ip-sync-word { inset-inline: 0; justify-content: center; }
+.topbar.fit-9 .ip-switch-btn:not(.ip-switch-two) .ip-sync-word svg { display: none; }
 .topbar.fit-9:has(.ip-switch-btn > .ip-badge-exercise) .ip-switch-glyph { display: none; }
 /* ── Verlauf (J) and Eintrag (E) wear their shortcut letter (TopBar · keyHint, S6 06.11.2026):
    the rails' `.rail-key` – same face, size and colour (04b-rail.css), the same pref and the same
@@ -161,21 +175,12 @@
    THE popover shell: --r-bar over --bar-pad, the sentence a menu row's 12px further in (as
    .tb-weather-pop; it was --r-sm over 12/16), 8px clear of both screen edges */
 .tb-gps-pop { max-width: min(300px, calc(100vw - 2 * var(--float-gap))); padding: calc(var(--bar-pad) + var(--sp-3));
-  background: var(--glass); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid var(--glass-line);
+  background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line);
   border-radius: var(--r-bar); box-shadow: var(--e4); animation: popIn .15s var(--ease); }
-.tb-gps-hint { margin: 0; font: var(--fw-medium) var(--fs-2) / var(--lh-2) var(--body); color: var(--ink); }
+.tb-gps-hint { margin: 0; font: var(--msg-text); color: var(--ink); } /* THE message text (08-toasts · --msg-text) */
 @keyframes tb-az-pulse { 0%, 100% { background-color: var(--red-16); } 50% { background-color: color-mix(in srgb, var(--red) 34%, transparent); } }
 
-/* compact wind readout folded into the bar on a phone — downwind arrow + speed, no temp */
-.tb-wind { display: inline-flex; align-items: center; gap: 4px; border: none; cursor: pointer; background: transparent;
-  color: var(--ink-dim); border-radius: var(--r-sm); padding: var(--sp-1); min-height: 42px;
-  font-variant-numeric: tabular-nums; transition: background .14s var(--ease), color .14s var(--ease); }
-@media (hover: hover) {
-  .tb-wind:hover:not(:disabled) { color: var(--ink); background: var(--fill-soft); }
-}
-.tb-wind:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.tb-wind:disabled { cursor: default; }
-.tb-wind b { font-size: var(--fs-1); font-weight: var(--fw-bold); white-space: nowrap; }
+/* the downwind arrow inside the weather readout (.tb-weather, below); turned inline by TopBar */
 .tb-wind-arr { width: 16px; height: 16px; display: grid; place-items: center; flex: none; }
 .tb-wind-arr svg { width: 16px; height: 16px; display: block; }
 /* weather readout in the bar (condition · temp · downwind arrow · speed), sat next to Eintrag */
@@ -191,6 +196,12 @@
 .tb-weather-cond { display: grid; place-items: center; flex: none; color: var(--ink); }
 .tb-weather-cond svg { width: 18px; height: 18px; display: block; }
 .tb-weather-temp { padding-right: 8px; }   /* the wind wears its own arrow; no rule between the two readings (22.09.2026) */
+/* in a bar both readings keep the room of two digits, right-aligned: 9 → 10 km/h must not push the
+   chips after it (22.12.2026). Alone in the phone's corner there is nothing to push. */
+.topbar :is(.tb-weather-temp, .tb-weather-num) { display: inline-block; text-align: right; }
+.topbar .tb-weather-num { min-width: 2ch; }
+.topbar .tb-weather-temp { box-sizing: content-box; min-width: 2.6ch; }
+.tb-weather.waiting { visibility: hidden; }
 
 
 /* the weather answers after the first paint: the chip grows into the bar (260ms, width with
@@ -215,7 +226,7 @@
      too) — 30.09.2026, staging phone pass: «the toolbar, the weather details have
      different colors (at least in dark mode)». It was `--surface`, the raised BUTTON fill, a
      visibly lighter slate than the bar at night, with a heavier shadow of its own. */
-  background: var(--glass); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid var(--glass-line);
+  background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line);
   /* THE popover shell, the Atemschutz head's beside it (13-incident · .az-head-detail): --r-bar over the
      even --bar-pad (r35, 06.11.2026 – it was --r-ctl over 16px). What it holds is READ, not tapped
      row by row, so it stands one inset further in – a menu row's text inset (--sp-3), the one
@@ -228,11 +239,11 @@
 .wx-pop-cond svg { width: 34px; height: 34px; display: block; }
 .wx-pop-head-t { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .wx-pop-head-t b { font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink); }
-.wx-pop-head-t span { font: var(--fw-heavy) var(--fs-5) var(--body); color: var(--ink); letter-spacing: -.01em; }
+.wx-pop-head-t span { font: var(--fw-heavy) var(--fs-5) var(--body); font-variant-numeric: tabular-nums; color: var(--ink); letter-spacing: -.01em; }
 .wx-pop-rows { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; }
 .wx-pop-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
 .wx-pop-row dt { font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); flex: none; }
-.wx-pop-row dd { margin: 0; font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink); text-align: right; }
+.wx-pop-row dd { margin: 0; font: var(--fw-bold) var(--fs-1) var(--body); font-variant-numeric: tabular-nums; color: var(--ink); text-align: right; }
 .wx-pop-link { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); width: 100%; margin-top: var(--sp-3);
   min-height: var(--tap); padding: 0 var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--fill-soft);
   color: var(--ink); font: var(--fw-bold) var(--fs-1) var(--body); cursor: pointer; } /* ink, not blue: 28.09.2026 — blue means «chosen» */
@@ -424,6 +435,13 @@
 .jr-delivery strong { font-size: var(--fs-2); }
 .jr-delivery p { margin-block: 8px 12px; font-size: var(--fs-2); line-height: 1.5; }
 .jr-delivery-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* merely OFFLINE: one calm line – glyph, «Offline · 1 Eintrag nur auf diesem Gerät», «Herunterladen»
+   (JournalDeliveryNotice, owner pick UX journeys B2·37, 25.11.2026); no retry until the network is back */
+.jr-delivery-offline { display: flex; align-items: center; gap: var(--sp-3); padding-block: var(--sp-2); }
+.jr-delivery-offline > .i { flex: none; width: 18px; height: 18px; color: var(--amber-strong); }
+.jr-delivery-line { flex: 1; min-width: 0; }
+.jr-delivery-line p { margin: 0; font-size: var(--fs-1); color: var(--ink-dim); }
+.jr-delivery-offline > button { flex: none; }
 /* ⚠️ ONE size for every button of this head, and it is the app's --tap (30.10.2026, owner: «increase
    the size of the touch targets/buttons to match the size we have otherwise»). It was 36 to the eye
    over a 44 pad – the ✕'s house size (13-incident.css · «ONE size for the ✕») – so the Verlauf read
@@ -472,23 +490,16 @@
    fill (`--sel`, SurfaceControls · `.iconBtnOn`): it was the ink «where you are» pill plus a blue
    dot until 29.09.2026, then the fill plus a `--sel-shadow` no other filter had. Nothing of the
    pick is printed on it, so it measures the same filtered or not. */
-/* the menu: the rows' discs with ticks and counts, then the ring key (Menu `note` lines). The height cap is the one every
-   SurfaceControls menu has — a station with many plans makes this taller than a phone, and a
-   too-tall popup is repositioned, never trimmed. */
-.jr-filter-menu { min-width: 250px; max-width: min(340px, 92vw);
-  max-height: var(--menu-room, 70dvh); overflow-y: auto; overscroll-behavior: contain;
-  padding: var(--bar-pad); border-radius: var(--r-bar);   /* hugs its rows — 01-tokens · «ONE corner» */
-  background: var(--surface); box-shadow: var(--e4); border: 1px solid var(--glass-edge); }
-/* skin only — radius, hover and press ride on `.ui-menu-item` (13-incident.css · «ONE menu row») */
-.jr-filter-item { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--tap);
-  padding: 0 var(--sp-3); cursor: pointer; outline: none; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); }
-.jr-filter-item[data-disabled] { opacity: var(--disabled); cursor: default; }
+/* the menu: the rows' discs with ticks and counts, then the ring key (Menu `note` lines). Width
+   only – shell, row and the height cap every Menu has are 13-incident.css · «THE menu shell and
+   row» and `.ui-menu-pos`. */
+.jr-filter-menu { min-width: 250px; max-width: min(340px, 92vw); }
 .jr-filter-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); }
 /* the ring key at the menu's end (Menu `note`): its rings stand in the rows' disc column – past the
-   row's 12px inset, the 20px checkbox (`.ui-menu-check`) and the 12px gap, 44 in all – so the key
-   reads as the column it explains. ⚠️ `--tap` is that sum here, not a target size: change the
-   checkbox or the row's inset and this moves with them by hand. */
-.jr-filter-menu .ui-menu-note { padding-inline-start: var(--tap); }
+   Menu row's 12px inset, the 20px checkbox (`.ui-menu-check`) and the row's 8px gap, 40 in all – so
+   the key reads as the column it explains. ⚠️ The sum is spelt `--sp-6 + --sp-2` here: change the
+   checkbox or the Menu row and this moves with them by hand. */
+.jr-filter-menu .ui-menu-note { padding-inline-start: calc(var(--sp-6) + var(--sp-2)); }
 .jr-filter-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jr-filter-count { flex: none; font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 /* the one-line «Gefiltert: … · Alle zeigen» (components/FilterStrip) under the head, where the
@@ -542,7 +553,7 @@
    (lib/verlauf · rowGlyph, derived at render). The same discs in the row and the «Art» menu, so the
    two places cannot disagree. */
 :is(.hist-ev, .jr-filter-menu) .ic.jr-ic-auftrag { background: var(--blue-12);
-  border-color: var(--blue-22); color: var(--blue); }
+  border-color: var(--blue-22); color: var(--blue-strong); }
 :is(.hist-ev, .jr-filter-menu) .ic.jr-ic-sofort { background: var(--amber-16);
   border-color: var(--amber-28); color: var(--amber-strong); }
 /* ── …and on a Pendenz the disc is the Pendenz's tick box ──
@@ -571,13 +582,17 @@
 /* ⚠️ SENTENCE CASE in the secondary ink at regular weight (hill climb C13, 05.11.2026, owner): it
    was the eyebrow type – bold, tracked, uppercase – and «INSGESAMT 4×» inside a row read as a
    section head standing in the middle of the log. The copy carries the capital («Insgesamt {n}×»). */
-.jr-foot { flex: none; display: inline-flex; flex-wrap: wrap; align-items: baseline;
+.jr-foot { flex: none; display: inline-flex; flex-wrap: wrap; align-items: baseline; max-width: 100%;
   gap: var(--sp-1) var(--sp-2);
   font: var(--fw-regular) var(--fs-micro)/1.3 var(--body);
   color: var(--ink-dim); }
 .jr-foot > * { white-space: nowrap; }
 .jr-foot-nachtrag { color: var(--red-strong); font-weight: var(--fw-bold); }
 .jr-foot-rep { font-variant-numeric: tabular-nums; }
+/* the device that wrote the row (owner note on the B3·47 sign-off, 25.11.2026) – the one footnote that is a free
+   name, up to 32 characters: it breaks between its words rather than run under the chevron on a
+   320 phone («auf Führungsfahrzeug Oberwil Tab. 2»). */
+.jr-foot .jr-foot-device { white-space: normal; }
 /* ⚠️ WHICH item a Meldung answers. Without it three «PENDENZ» rows in a row are three unrelated
    sentences: the Verlauf is chronological, so each link has to carry its own anchor. Quiet and
    truncated — it is a reference, not the content of the row. */
@@ -638,10 +653,7 @@
    sentence's axis, wrapping as a group. */
 .jr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); max-width: 100%; }
 /* calendar-day separator: the Verlauf can span days (Hochwasser) or weeks (Nachträge) */
-.jr-day-sep {
-  display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 2px 4px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.jr-day-sep { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 2px 4px; }
 .jr-day-sep::before, .jr-day-sep::after { content: ''; flex: 1; height: 1px; background: var(--glass-edge); }
 
 /* quick-add composer — centred card over the modal backdrop */
@@ -665,14 +677,14 @@
      one line beside ⏱ □ and the clip – at 460 it hyphenated */
   width: min(560px, 92vw); overflow: hidden;
   max-height: min(calc(88dvh - 11vh), calc(100dvh - 11vh - 12px - var(--jc-kb, 0px)));
-  /* THE sheet material (13-incident · .ip-sheet, hill climb r35, 06.11.2026): --glass + its blur,
+  /* THE sheet material (13-incident · .ip-sheet, hill climb r35, 06.11.2026): --glass + --float-blur,
      no edge, --e4. It was opaque --surface (#fff / #232c3a) with a --glass-line edge and NO blur –
      at night a lighter slate than every sheet beside it. (The blur was dropped once as half of a
      desktop open-animation jank; the other half was the `transform` keyframe, fixed by `pop`'s
-     bare `scale` – 07-toolrail – and every .ip-sheet opens with this same blur.)
+     bare `scale` – 07-toolrail – and every .ip-sheet opens with this same material.)
      16px all round, not the sheets' 24: this card's rows are dense (the Art track, ⏱ □, the
      clip) and on a phone 24 a side squeezes them – so its ✕ stands 16 from the edge too. */
-  background: var(--glass); backdrop-filter: blur(16px);
+  background: var(--glass); backdrop-filter: var(--float-blur);
   border-radius: var(--r-hero); box-shadow: var(--e4); padding: 16px 16px 0;
   /* ⚠️ ONE gap on this whole sheet, sideways and downwards alike: 8px. It was 12 between the
      banks and 8 inside them, which is why «Anheften» sat closer to the media row than that row
@@ -711,7 +723,8 @@
 .jc-body > * { flex: none; }
 
 /* ── ONE row under the field (owner pick B «One row», 19.11.2026) ─────────────────────────────
-   The Art track · the ⏱ | □ track · ONE «Anhang» plate (mic · upload · camera behind its menu),
+   The Art track · the «Pendenz» track (one worded button since 25.11.2026, UX pick B2·40) · ONE
+   «Anhang» plate (mic · upload · camera behind its menu),
    and «Erfassen» alone below. It was two rows – Art, then Aufnehmen · Datei · Foto – with a
    measured «compact» rung that folded them into this one when the height got tight; this is that
    rung as the normal layout, so the ladder is down to ONE step: when the room runs out, `.jc-body`
@@ -720,7 +733,7 @@
    ⚠️ One look per ROLE (owner pick 6B, 18.11.2026 – «inconsistent color use»): words to insert
    are a borderless wash (.jc-phrase, 18-audio.css); a CHOICE is one track – the Segmented look,
    `.useg` (06-contextpanel); an ACT is a framed plate (.jc-rec); «Erfassen» is the one primary.
-   The Art track takes the slack; ⏱ □ and the clip keep their size. On a phone the Art shows
+   The Art track takes the slack; «Pendenz» and the clip keep their size. On a phone the Art shows
    «I · A · S» (15-mobile.css), the words stay the names. */
 .jc-controls { display: flex; flex-direction: column; gap: 8px; }
 /* the same «nothing shrinks» rule as the sheet's, one level down */
@@ -730,7 +743,7 @@
 .jc-track { flex-wrap: nowrap; }
 .jc-art { flex: 1 1 auto; min-width: 0; display: flex; }
 .jc-art > .jc-chip { flex: 1 1 auto; min-width: 0; padding: var(--sp-1) var(--sp-3); }
-.jc-when .useg-btn { width: var(--tap); padding: 0; }
+.jc-when .useg-btn { min-width: var(--tap); padding: 0 var(--sp-3); }
 /* the clip: a square plate, the row's height */
 .jc-row > .jc-rec { flex: none; width: var(--tap); height: auto; min-height: var(--tap); padding: 0; }
 .jc-row > .jc-rec .i { width: 19px; height: 19px; }
@@ -859,7 +872,7 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
 .jc-file-name em { font-style: normal; font-size: var(--fs-1); color: var(--ink-dim); font-family: var(--mono);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jc-import-start { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-.jc-import-hint { margin: 0; font-size: var(--fs-1); color: var(--ink-dim); }
+.jc-import-hint { margin: 0; }
 /* the send, on a row of its own. Not a flex row with it pushed right – at 44px that wastes the
    row it sits in. */
 .jc-foot { display: grid; grid-template-columns: 1fr; gap: 8px; }
@@ -871,18 +884,15 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
    as three rules that quietly style nothing. */
 
 /* ⚠️ The Erinnerung's own strip of due chips is GONE (17.08.). It belonged to a mode that no
-   longer exists — the clock beside the ring carries those answers in a menu now (see
-   .jc-due-btn), for the same reason the ring does: a row unfolding inside the sheet pushes the
+   longer exists — the «Pendenz» button carries those answers in a menu now (see
+   JournalComposer · B2·40), for the same reason the ring does: a row unfolding inside the sheet pushes the
    field it belongs to under the keyboard. What is left here serves the IMPORTED MEMO's start
    time, which is a different question on a different row. */
 /* ⚠️ «Aufnahme begann» — VISIBLE. It was `display: none`, left behind when the Erinnerung's chip
    row was deleted, which turned the one field the hard start-confirm gate forces the operator to
    confirm into an unlabelled stepper (23.08.). Its own line in the .jc-import-start row, so the
    words sit above the time field rather than fighting the confirm chip for the width. */
-.jc-due-label {
-  flex-basis: 100%;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.jc-due-label { flex-basis: 100%; }
 /* the «Aufnahme begann» confirm is THE choice chip (<Chip selected>, 08.10.2026; it was `.jc-due-chip`) */
 /* ── the Verlauf button while something is open ──
    The tint is the signal; the badge is the detail. ⚠️ The badge used to be the whole of it, and on
@@ -910,15 +920,23 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
    veil: the same ink pill, as strong as by day. */
 :root[data-theme="night"] .tb-act.on { background: color-mix(in srgb, var(--here-fill), var(--on-here) 24%); color: var(--on-here); }
 
-/* open-reminders count badge on the Verlauf button */
-.tb-rem-count { z-index: 2; }
-/* the ONE count badge (05-navrail · .nav-count, 28.09.2026): 16px, 11/800, --r-xs; amber = open.
-   ⚠️ Inside the bar's plate (05.11.2026, hill climb r13): at -5px it stood 2px under the bar's top
-   edge, where the bar's corner seemed to clip it; at -1px it sits 6px in, and a 2px ring in the
-   bar's own glass cuts it off the button's corner instead of the bar's edge (day and night). */
-.tb-rem-count { position: absolute; top: -1px; right: -1px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
-  border-radius: var(--r-xs); background: var(--amber); color: var(--on-amber); line-height: 16px; text-align: center;
-  font: var(--fw-heavy) var(--fs-micro) var(--body); box-shadow: 0 0 0 2px var(--glass); }
+/* open-Pendenzen count on the Verlauf button: «1 offen», a pill IN THE ROW after the word (owner
+   pick UX journeys B2·35, 25.11.2026 – the Pendenzen box's own words; a bare «1» in the corner read
+   as «not logged»). The ONE count badge's fill and face (05-navrail · .nav-count): amber = open,
+   11/800, --r-xs. */
+.tb-rem-count { z-index: 2; flex: none; min-width: 16px; height: 18px; padding: 0 var(--sp-2); box-sizing: border-box;
+  border-radius: var(--r-xs); background: var(--amber); color: var(--on-amber); line-height: 18px; text-align: center;
+  font: var(--fw-heavy) var(--fs-micro) var(--body); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tb-rem-n { display: none; }
+/* Folded to tiles (fit-6, a phone's `data-tiles`) or bare (`data-bare`) the tile has no row for a word: the bare number in
+   the corner, as before 25.11.2026. ⚠️ Inside the bar's plate (05.11.2026, hill climb r13): at -5px
+   it stood 2px under the bar's top edge, where the bar's corner seemed to clip it; at -1px it sits
+   6px in, and a 2px ring in the bar's own glass cuts it off the button's corner instead of the bar's
+   edge (day and night). */
+.topbar:is(.fit-6, [data-tiles], [data-bare]) .tb-rem-count { position: absolute; top: -1px; right: -1px; height: 16px; padding: 0 4px;
+  line-height: 16px; box-shadow: 0 0 0 2px var(--glass); }
+.topbar:is(.fit-6, [data-tiles], [data-bare]) .tb-rem-word { display: none; }
+.topbar:is(.fit-6, [data-tiles], [data-bare]) .tb-rem-n { display: inline; }
 
 /* ⚠️ TOMBSTONE, 23.08. — the whole banner layer that stood here is gone.
    Removed: `.reminder-banner` + 9 `rb-*` rules (the due Wiedervorlage, a 440px card at z-45 that
@@ -937,8 +955,8 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
 .ig-why { margin: 0 0 16px; font-size: var(--fs-2); line-height: 1.45; color: var(--ink-dim); }
 /* the one action is THE button, primary · lg · block (<Button>, 08.10.2026 — it was `.ig-install`, a 50px
    14/800 copy of the primary) */
-.ig-native-hint { margin: 8px 0 0; font-size: var(--fs-1); color: var(--ink-dim); text-align: center; }
-.ig-or { margin: var(--sp-4) 0 var(--sp-2); font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.ig-native-hint { margin: 8px 0 0; text-align: center; }
+.ig-or { margin: var(--sp-4) 0 var(--sp-2); }
 .ig-intro { margin: 0 0 var(--sp-2); font-size: var(--fs-2); font-weight: var(--fw-bold); color: var(--ink); }
 .ig-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); counter-reset: ig; }
 .ig-steps li { display: flex; align-items: center; gap: var(--sp-3); counter-increment: ig; }
@@ -950,10 +968,10 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
   font: var(--fw-bold) var(--fs-1) var(--body); font-variant-numeric: tabular-nums; }
 .ig-step-text { font-size: var(--fs-2); line-height: 1.4; color: var(--ink); }
 .ig-step-text .i { width: 16px; height: 16px; vertical-align: -3px; margin: 0 2px; color: var(--ink-dim); }
-.ig-note { margin: var(--sp-3) 0 0; font-size: var(--fs-1); color: var(--ink-dim); }
+.ig-note { margin: var(--sp-3) 0 0; }
 .ig-done { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-ctl);
   background: var(--green-12); color: var(--ink); font-size: var(--fs-2); font-weight: var(--fw-bold); }
-.ig-done .i { width: 18px; height: 18px; flex: none; color: var(--green); }
+.ig-done .i { width: 18px; height: 18px; flex: none; color: var(--green-strong); }
 
 /* composer photo preview + Verlauf row thumbnail */
 /* several attached pictures, side by side — the row grows, nothing is replaced */
@@ -994,6 +1012,9 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
 .jr-media-state .i { width: 12px; height: 12px; }
 .jr-media-state.failed { color: var(--red-strong, #d33); background: color-mix(in srgb, var(--red-strong, #d33) 14%, transparent); }
 /* `.jr-tx-miss` (missing transcript, on the row meta) rides the same amber chip — no own rule. */
+/* …and so does the row only on this device (`.jr-unsent-mark`, B2·37); the row itself wears the
+   notice's amber wash, so the one the notice counts is found at a glance */
+.hist-ev.jr-unsent { background: color-mix(in srgb, var(--amber) 12%, transparent); }
 
 /* ── the audio row's ONE inline control (29.08., Variante 2) ──
    Durchhören and Transkript moved into the row's detail sheet, so the play circle no longer

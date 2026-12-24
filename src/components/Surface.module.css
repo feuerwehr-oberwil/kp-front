@@ -20,7 +20,7 @@
  * pane, owner pick 20.10.2026). Inside a row, a control stays near its label (the
  * Rapport's Gerettete steppers sit in a 320px row).
  * ⚠️ Dev-server gotcha: a module that `composes` from `Surface.module.css` (Atemschutz,
- * Anwesenheit, Mittel, Checklists) gets its OWN inlined copy of that file. `pnpm dev` does not
+ * Anwesenheit, Mittel, Checklists, ObjectVisits) gets its OWN inlined copy of that file. `pnpm dev` does not
  * refresh that copy when `Surface.module.css` changes. The surfaces keep the old rules until the
  * composing module itself is edited. A screenshot taken after an edit there therefore needs a
  * restart with `pnpm dev --force` first. `pnpm build` is not affected.
@@ -51,8 +51,9 @@
    ⚠️ `--ml-push`: a page stands BELOW the Meldeleiste, never under it (staging r4, W1). At 820 an
    Atemschutz alarm row lay over the Anwesenheit's tabs, and a tap on «Zeitplan» landed on its
    «Zum Trupp»; the lifecycle row lay over the Rapport's «Einsatzrapport (PDF)». The strip
-   publishes its height (Meldeleiste · `--ml-h`) and 08-toasts turns it into this push while a
-   strip stands; with none it is 0 and every page sits where it always did.
+   publishes its height onto the shell (Meldeleiste · `--ml-h`, lib/laneVars: every shell wears
+   `readsStrip`) and 08-toasts turns it into this push while a strip stands; with none it is 0
+   and every page sits where it always did.
    ⚠️ `+ --vv-foot` at the bottom (30.09.2026): with a keyboard up the page ends ON it — the
    bottom of the band the screen still shows (lib/useViewportPan); 0 without one. */
 :where(.shell) {
@@ -84,7 +85,14 @@
    is what tells the ladder to take the next step (pageHeadCrowded), and the ellipsis is only the
    safety net under it. */
 :where(.headTitles) { flex: 1 1 auto; min-width: 0; }
-:where(.headTitles) > :where(h2, p) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:where(.headTitles) > :where(h1, h2, p) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* THE page-head type, for every titles block that composes `headTitles` (Atemschutz, Anwesenheit,
+   Mittel, Objektbesuche): the title in `--head-title`, the quiet line under it at `--head-sub` in
+   `--ink-dim`, regular weight. Descendants, not children: the Atemschutz board nests its <h2> (the
+   handed-over Tafel's kicker row, the focus board's title door) and restates only what differs, as
+   a phone restates its quiet line's size. */
+:where(.headTitles) :where(h1, h2) { margin: 0; font: var(--head-title); color: var(--ink); }
+:where(.headTitles) :where(p) { margin: var(--head-sub-gap) 0 0; font-size: var(--head-sub); font-variant-numeric: tabular-nums; color: var(--ink-dim); }
 /* the quiet line: 16px tall */
 :where(.headTitles) > :where(p, span) { line-height: 16px; }
 /* ROW 1 · ONE centre line for the title and the tiles (hill climb r23, Opus 2, 05.11.2026). The
@@ -195,17 +203,17 @@
      were: the scroller still ends one channel above the bars and starts under the top bar – and one
      floating row higher while «Zurück zum Rapport» stands (`--float-clear`, 15-mobile).
      The item cards ON the page stay cards in ONE quiet style – their fill, no outline, no shadow,
-     8px apart – so they never read as a card in a card: each item rule reads `--item-edge` (its
-     outline colour) and `--item-lift` (its drop shadow) with its own value as the fallback, and
-     only this phone shell sets them. Tablet and desktop keep the card and the outlined items by
-     construction (the variables are unset there). */
+     8px apart – so they never read as a card in a card: each item's edge is `--item-ring`
+     (01-tokens, the one outline of an item card) and the Trupp card's drop shadow `--item-lift`
+     (its own value as the fallback); this phone shell switches both off. Tablet and desktop keep
+     the card and the outlined items by construction (the token's own value, `--item-lift` unset). */
   :where(.shell) {
     inset: calc(var(--under-bar) + var(--ml-push, 0px)) env(safe-area-inset-right)
       max(calc(var(--rail-h) + 14px + var(--rp-tabs-safe, 0px) + var(--float-clear, 0px) + env(safe-area-inset-bottom) - var(--vv-pan, 0px)),
         calc(var(--vv-foot, 0px) + var(--float-gap)))
       env(safe-area-inset-left);
     border-radius: 0; box-shadow: none;
-    --item-edge: transparent; --item-lift: 0 0 #0000;
+    --item-ring: 0 0 #0000; --item-lift: 0 0 #0000;
   }
   /* the head is the page's first row, not a band: no fill, no hairline under it */
   :where(.head) { background: none; box-shadow: none; }

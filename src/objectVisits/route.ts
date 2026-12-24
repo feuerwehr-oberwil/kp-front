@@ -12,7 +12,8 @@
  * there is an entry to go back to, and no CSS or event handler can switch it off — so the Karte,
  * the Plans and the launcher never have one while NOTHING is open over them. The pushes are the
  * Objektbesuche routes, the Checkliste library's levels (lib/historyTrail – a device, its chapter:
- * the native back steps up one, owner 20.10.2026), and ONE entry while any layer is open – a sheet,
+ * the native back steps up one, owner 20.10.2026), the Karte's object sheet and the plan over it
+ * (the same trail, owner 22.12.2026), and ONE entry while any layer is open – a sheet,
  * a dialog, a menu, a popover, a card (lib/overlays/layer · useBackLayer, owner 17.11.2026: «Android
  * back = Esc», the Samsung tablet's back button left the screen instead of closing the sheet). Back
  * then closes the top layer, one per press; on iOS the edge swipe does the same, and with nothing
@@ -134,10 +135,12 @@ export function pushAppEntry(href: string, extra?: Record<string, unknown>): voi
   standing = appHistoryDepth()
 }
 
-/** Go to an address inside the app (or `/` to leave the surface). */
-export function navigateTo(href: string, { replace = false } = {}): void {
+/** Go to an address inside the app (or `/` to leave the surface). `sameEntry`: a replace that only
+ *  corrects the address – the entry keeps its marks, or an open layer (overlays/layer) would no
+ *  longer know its own and leave a dead step behind. */
+export function navigateTo(href: string, { replace = false, sameEntry = false } = {}): void {
   if (typeof window === 'undefined') return
-  if (replace) window.history.replaceState({ [DOC]: docId, [DEPTH]: appHistoryDepth() }, '', href)
+  if (replace) window.history.replaceState({ ...(sameEntry ? window.history.state : null), [DOC]: docId, [DEPTH]: appHistoryDepth() }, '', href)
   else pushAppEntry(href)
   window.dispatchEvent(new Event(EVENT))
 }
@@ -184,13 +187,20 @@ export function walkBack(n: number, landed?: () => void): void {
     walking--
     lastWalkPop = e
     landed?.()
-    if (!walking) onSettled.splice(0).forEach((f) => f())
+    // one at a time: a callback that walks leaves the rest waiting for its landing – they read
+    // the depth, and it still says the old one until then
+    while (!walking) {
+      const f = onSettled.shift()
+      if (!f) break
+      f()
+    }
   }
   window.addEventListener('popstate', onPop)
   window.history.go(-n)
 }
 
-/** Run `f` now when no walk is under way, else once the last one has landed. */
+/** Run `f` now when no walk is under way. During a walk it waits for the landing: who waits runs
+ *  then in the order asked for, and a walk that one of them starts holds the ones behind it. */
 export function whenSettled(f: () => void): void {
   if (walking) onSettled.push(f)
   else f()

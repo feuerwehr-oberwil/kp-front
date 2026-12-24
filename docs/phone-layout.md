@@ -27,7 +27,11 @@ unchanged.
   ON on every device (`railLabelsFor`); it stays a switch for those who want the map width back.
   It covers the nav bar (Karte · Pläne · Checkliste · Trupps · Einsatz) and the tool bar of the
   Karte and of every Plan, and the tool DOCK over them (a tool's options, round 15.11.2026 #2, owner
-  pick 2A: every item glyph over word, the bar's 46px tiles, the row scrolling with the ✕ sticky). A
+  pick 2A: every item glyph over word, the bar's 46px tiles, the row scrolling with the ✕ sticky).
+  Since 27.11.2026 (owner, Üben feedback) it also covers the top bar's actions (↶ ↷ Verlauf
+  Eintrag Standort) and the floating row (Gebäude-Info, Messungen, the Eintrag FAB): off, each is
+  its glyph; the hazard words on the Gebäude-Info stay, and a name (the Objekt's street) is data,
+  not a word, and stays. Sheets and modals keep their words. A
   hand choice is marked (`railLabelsChosen`) and always wins; a stored 'off' without the mark is
   the old default the app saved for everybody, not a choice. «Gerät auf Standard zurücksetzen»
   clears the mark, so it lands on the words.
@@ -50,7 +54,9 @@ unchanged.
   sets one bar lower, so the cap follows the foot. It never scrolls sideways, and a chart's
   read-out tag slides by its own width to stay inside the plot (round 18.11.2026 #3: a tag at the
   chart's right end ran past the phone's panel and the Wassertransport scrolled 80px left).
-- *While a tool is out the message lane is measured* (`lib/floatRow · stackLane` → `--stack-lane`):
+- *While a tool is out the message lane is measured* (`lib/floatRow · stackLane` → `--msg-lane-bottom`
+  written inline on each piece in the lane, `data-msg-lane` – never on `<html>`, where it restyled the
+  whole page on every tool armed or put away):
   one gap above the highest piece of the stack, so a tip or the Gebäude card stands 8px over the
   dock whether the floating row sits beside it or had to rise above it. And ONE thing in
   the lane at a time: while a map tool explains itself (DockInfo · MapHelpCard) the open Gebäude
@@ -60,6 +66,11 @@ unchanged.
   and the Eintrag FAB stand on the bars (`--float-floor`), each placed on its own by
   `lib/floatRow`, which lifts a piece only past a dock, the ✥ ⟳ bar or Messen's panel that overlaps
   it sideways. `--float-base` keeps the worst case (a dock as wide as the screen) until measured.
+  It places at mount, then at most once a frame, and only for DOM that can move a row: a piece,
+  an obstacle, the Meldeleiste, or a subject of a `:has()` rule that moves one (`floatRow ·
+  MOVED_BY` – a new such rule names its subject there), and when the Meldeleiste changes size
+  with no DOM change (its cap moves with the lane, Messen's panel hangs under it). Typing
+  elsewhere measures nothing.
 - *Every bottom row is ONE bar, and a short one shares its line* (B+, owner picks 13 + 14,
   17.11.2026): the armed tool's name is the dock's first tile, not a pill of its own, and the dock
   HUGS its tiles, centred, 4px apart. Where it leaves room – [Unfall · Mehrere · Abbrechen], Mehrfach's
@@ -161,6 +172,18 @@ unchanged.
   start. Never a literal «76px» again. The row at `--under-bar` – Standort · GPS caveat on the
   left, the wind on the right – is the floating family (`--float-h` tall, 14px a side, 16px
   glyphs, owner 13.11.2026); the GPS chip's words wrap before they reach the wind chip.
+  *No piece of that row ever lies on an alert* (owner, 26.11.2026: the Standort tile covered
+  «Atemschutz überfällig – …» and its «Zum Trupp»): while a Meldeleiste stands the whole row
+  steps one `--float-gap` below it, by its measured `--ml-h`, and the strip ends one row higher
+  so the row finds its line above the floating row (15-mobile, beside `.phone-wx`). Position, not
+  z-index – Standort and GPS ride the top bar over the strip, the wind lay under it. The tablet
+  keeps these in the bar, so nothing there shares the strip's band. The PANELS hung under the bar
+  yield the same way (owner, 26.11.2026): an open Messen panel ends, and the Plan's «in der Nähe»
+  banner starts, at `--under-alert` (15-mobile: one `--float-gap` under the strip, by `--ml-h`) –
+  the one place under the alert that every such piece reads. The floating row (Info · Eintrag)
+  that such a panel lifts never rises past the strip's foot: where its line would, it yields until
+  the panel folds (lib/floatRow · crossesCeiling) – a shorter panel would only put it on Standort
+  or the wind chip instead.
 
 - *A docked tab strip is RESERVED by a sum of tokens, never a number* (30.09.2026, owner: «the
   journal entry slightly overlaps with the selector below»): `--rp-tabs-safe` (15-mobile) is the
@@ -168,7 +191,8 @@ unchanged.
   plus its 6px channel. A literal 60px outlived a 4px shell padding and stood the FAB, the
   message lane, «Zurück zum Rapport» and the page's foot 10px low.
 - *«Zurück zum Rapport» ends the page above it* (11.11.2026, occlusion sweep O1): while the pill
-  stands (Anwesenheit / Material opened from the Rapport) `--float-clear` lifts the page shell's
+  stands (Material opened from the Rapport; the Anwesenheit carries «‹ Rapport» in its page head
+  instead – owner pick UX journeys M·8, 25.11.2026) `--float-clear` lifts the page shell's
   foot by one floating row, so neither the pill nor the FAB lies on the row resting at the list
   foot. The FAB alone does not lift it – the last row clears it (`--fab-safe`). With the keys up
   the Rapport head drops «Drucken · PDF ▾» (O5), and every `.ctx` detail sheet stands on the keys
@@ -194,10 +218,11 @@ unchanged.
   corner or shadow on the shared shell, and the head is the page's first row, not a band (no fill,
   no hairline). The ITEM cards stay cards, in ONE quiet style: their fill (a state fill such as
   «anwesend» green stays), no outline, no shadow, 8px apart. One place does it:
-  `Surface.module.css` · the phone block, which also sets `--item-edge` / `--item-lift` that every
-  item rule reads with its own value as the fallback – so tablet and desktop keep the page card
-  and the outlined items by construction. Rejected in the same round: 12B, items as hairline rows
-  with no card at all. A new page item reads the two variables; it never restates a phone border.
+  `Surface.module.css` · the phone block, which also switches off `--item-ring` (every item card's
+  edge, 01-tokens) and `--item-lift` (the Trupp card's shadow, read with its own value as the
+  fallback) – so tablet and desktop keep the page card and the outlined items by construction.
+  Rejected in the same round: 12B, items as hairline rows with no card at all. A new page item
+  wears `box-shadow: var(--item-ring)`; it never restates a phone border.
 - *No card inside the page card* (30.09.2026, owner: «in the rapport we have double stacked
   cards on mobile»; on a phone there is no page card at all since 30.10.2026, above). A surface's
   sections sit ON the page: no frame, no fill, the content

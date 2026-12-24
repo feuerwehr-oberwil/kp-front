@@ -11,8 +11,10 @@ import { fillTemplate } from './format'
 import { newId } from './ids'
 import { canDropVertex, insertAt, minPoints, removeVertex } from './vertexOps'
 import { askOpenDraft, draftActive as isDraftActive, finishKind, releaseDraft } from './draftMachine'
+import { useLatest } from './useLatest'
 import { onSiteCoords, revertCoords } from './gpsReturn'
 import { GRUNDRISS_STYLE, wallRolePatch, wallRoleWire } from './grundriss'
+import { clearLiveGeometry, patchDoc, showLiveGeometry } from './liveGeometry'
 
 /** The style every new line / Fläche is born with – never the last edited line's
  *  (3am sweep §2, 23.10.2026). The Plan's inks use the same rule (usePlanDraft · INK_DEFAULTS). */
@@ -51,6 +53,9 @@ interface MapDrawingDeps {
    *  drag-off. Handed up with the coupling it HAD, so the workspace can drop the Trupp link that
    *  coupling made (useTruppActions · unlinkLineFromDetachedTrupp). */
   onLineDetached?: (lineId: string, previous: LineAttachment) => void
+  /** open ONE ↶ step over several writes (lib/undoTimeline · group) — a new hose and the Trupp link
+   *  its end makes are one act; returns its end */
+  historyGroup?: () => () => void
   /** switch a layer this device has off back on – a drawing lands on «Skizzen & Notizen»
    *  (IncidentWorkspace · revealLayer, rare-user round 17.11.2026 F3) */
   revealLayer?: (id: string) => void
@@ -73,10 +78,12 @@ export function useMapDrawing(deps: MapDrawingDeps) {
   const {
     drawings, resolvedDrawings = drawings, selectedDrawingId, tacticalLocked, tool, setTool,
     commit, setDocRaw, beginDrag, endDrag, emit, log,
-    setSelectedDrawingId, setSelectedId, setSelectedDrawIds, setSelectedEntityIds, onLineAttached, onLineDetached, stepLabelRef, revealLayer,
+    setSelectedDrawingId, setSelectedId, setSelectedDrawIds, setSelectedEntityIds, onLineAttached, onLineDetached, historyGroup, stepLabelRef, revealLayer,
   } = deps
 
   const [draft, setDraftRaw] = useState<LngLat[]>([])
+  /** the lock as it is now: «Speichern · Verwerfen · Weiterzeichnen» is answered in a later render */
+  const lockedNow = useLatest(tacticalLocked)
   const [draftAttachments, setDraftAttachments] = useState<{ startAttachment?: LineAttachment; endAttachment?: LineAttachment }>({})
   const setDraft = (action: SetStateAction<LngLat[]>) => setDraftRaw((prev) => {
     const next = typeof action === 'function' ? action(prev) : action
@@ -135,20 +142,25 @@ export function useMapDrawing(deps: MapDrawingDeps) {
       ...(drawMarker ? { marker: drawMarker } : {}), ...(drawArrow ? { arrow: true } : {}), ...attachments,
       ...(opts?.props?.hose ? { hose: opts.props.hose } : {}), ...(opts?.props?.relay ? { relay: opts.props.relay } : {}),
     }
-    commit((d) => ({ ...d, drawings: [...d.drawings, drawing] }))
-    revealLayer?.(appConfig.defaults.drawingLayerId)
-    // named by drawingLogName, so «Rettungsachse gezeichnet» opens what «Rettungsachse gelöscht»
-    // closes — before 31.08. every line, whatever it was drawn with, opened on «Zeichnung erstellt»
-    log('pen', fillTemplate(appConfig.copy.log.shapeDrawn, { name: drawingLogName(drawing) }), 'symbol', undefined, undefined, { subjectId: id }); emit('draw.add', { id, kind: 'line', drawing })
-    // a Wassertransport adopted from Messen arrives with the pump warnings it already stands on –
-    // they appear NOW, so they are noted now (later edits note only the ones they bring)
-    const warnings = pumpWarningRows(null, drawing)
-    if (warnings.length) {
-      log('pen', fillTemplate(appConfig.copy.log.entityEdited, { name: drawingLogName(drawing), changes: warnings.join(', ') }), 'symbol', undefined, undefined, { subjectId: id })
-    }
-    // a stroke that ENDED on a Trupp's marker is that Trupp's Leitung — reported for both ends,
-    // because either of them may be the coupling (see MapDrawingDeps · onLineAttached)
-    for (const a of [attachments?.startAttachment, attachments?.endAttachment]) if (a) onLineAttached?.(id, a)
+    // ⚠️ the hose and the Trupp link its end makes are ONE ↶ step (hunt 24.11.2026,
+    // frontend-state F5): the link's own step joins this group
+    const endStep = historyGroup?.() ?? (() => {})
+    try {
+      commit((d) => ({ ...d, drawings: [...d.drawings, drawing] }))
+      revealLayer?.(appConfig.defaults.drawingLayerId)
+      // named by drawingLogName, so «Rettungsachse gezeichnet» opens what «Rettungsachse gelöscht»
+      // closes — before 31.08. every line, whatever it was drawn with, opened on «Zeichnung erstellt»
+      log('pen', fillTemplate(appConfig.copy.log.shapeDrawn, { name: drawingLogName(drawing) }), 'symbol', undefined, undefined, { subjectId: id }); emit('draw.add', { id, kind: 'line', drawing })
+      // a Wassertransport adopted from Messen arrives with the pump warnings it already stands on –
+      // they appear NOW, so they are noted now (later edits note only the ones they bring)
+      const warnings = pumpWarningRows(null, drawing)
+      if (warnings.length) {
+        log('pen', fillTemplate(appConfig.copy.log.entityEdited, { name: drawingLogName(drawing), changes: warnings.join(', ') }), 'symbol', undefined, undefined, { subjectId: id })
+      }
+      // a stroke that ENDED on a Trupp's marker is that Trupp's Leitung — reported for both ends,
+      // because either of them may be the coupling (see MapDrawingDeps · onLineAttached)
+      for (const a of [attachments?.startAttachment, attachments?.endAttachment]) if (a) onLineAttached?.(id, a)
+    } finally { endStep() }
     // `select: false` = «Speichern» on a drawing being left (settleDraft) — see the note on createArea
     if (opts?.select !== false) { setTool('select'); setSelectedDrawingId(id); setSelectedDrawIds([]); setSelectedEntityIds([]); setSelectedId(null) }
     return drawing
@@ -203,15 +215,14 @@ export function useMapDrawing(deps: MapDrawingDeps) {
     const wasTool = tool
     setDraft([])
     if (release.type === 'drop') return
-    if (release.type === 'discard') {
-      toast(appConfig.copy.toolDock.draftDiscarded, { icon: 'info' })
-      return
-    }
+    const sayDiscarded = () => toast(appConfig.copy.toolDock.draftDiscarded, { icon: 'info' })
+    if (release.type === 'discard') { sayDiscarded(); return }
     const kind = release.kind
     const save = () => { if (kind === 'line') createLine(coords, attachments, { select: false }); else createArea(coords, { select: false }) }
     if (release.type === 'commit') { save(); return } // (the Karte always asks – see releaseDraft)
-    void askOpenDraft(kind === 'line' ? appConfig.copy.drawingEditor.line : appConfig.copy.drawingEditor.area).then((answer) => {
+    void askOpenDraft(kind === 'line' ? appConfig.copy.drawingEditor.line : appConfig.copy.drawingEditor.area, lockedNow).then((answer) => {
       if (answer === 'save') save()
+      else if (answer === 'locked') sayDiscarded()
       else if (answer === 'continue') {
         setTool(wasTool)
         if (wasTool === 'line') setLineMode('nodes')
@@ -319,38 +330,46 @@ export function useMapDrawing(deps: MapDrawingDeps) {
 
   // --- direct manipulation of a selected drawing (move body / reshape vertices / delete) ---
   // The move handle and vertex handles both stream new coords continuously, so the whole
-  // gesture folds into ONE undo step: 'start' snapshots, 'move' updates silently, 'end' commits.
+  // gesture folds into ONE undo step: 'start' snapshots, 'move' is only SHOWN (lib/liveGeometry –
+  // a store write per move re-rendered the whole workspace, KP phone 29.11.2026), 'end' writes
+  // once, onto the document as it is at release.
   const editDrawingCoords = (id: string, coords: LngLat[], phase: 'start' | 'move' | 'end') => {
     if (tacticalLocked) return
-    if (phase === 'start') { beginDrag(); return }
-    setDocRaw((d) => ({ ...d, drawings: d.drawings.map((dr) => (dr.id === id ? { ...dr, coords } : dr)) }))
-    if (phase === 'end') {
-      endDrag()
-      emit('draw.edit', { id, patch: { coords } })
-    }
+    if (phase === 'start') { clearLiveGeometry(); beginDrag(); return }
+    const patch = { drawings: { [id]: { coords } } }
+    if (phase === 'move') { showLiveGeometry(patch); return }
+    setDocRaw((d) => patchDoc(d, patch))
+    clearLiveGeometry()
+    endDrag()
+    emit('draw.edit', { id, patch: { coords } })
   }
   // an Absperrkreis's radius, dragged on its ring grip (MapView) — the same phased shape as
-  // editDrawingCoords, so the whole drag is one undo step and one Verlauf row
+  // editDrawingCoords (moves only shown, one write on release), so the whole drag is one undo
+  // step and one Verlauf row
   const editDrawingRadius = (id: string, radiusM: number, phase: 'start' | 'move' | 'end') => {
     if (tacticalLocked) return
-    if (phase === 'start') { beginDrag(); return }
-    setDocRaw((d) => ({ ...d, drawings: d.drawings.map((dr) => (dr.id === id ? { ...dr, radiusM } : dr)) }))
-    if (phase === 'end') {
-      endDrag()
-      noteDrawingEdit(drawings.find((dr) => dr.id === id), { radiusM })
-      emit('draw.edit', { id, patch: { radiusM } })
-    }
+    if (phase === 'start') { clearLiveGeometry(); beginDrag(); return }
+    const patch = { drawings: { [id]: { radiusM } } }
+    if (phase === 'move') { showLiveGeometry(patch); return }
+    setDocRaw((d) => patchDoc(d, patch))
+    clearLiveGeometry()
+    endDrag()
+    noteDrawingEdit(drawings.find((dr) => dr.id === id), { radiusM })
+    emit('draw.edit', { id, patch: { radiusM } })
   }
   // drag a line's distance/text label to a georeferenced anchor (WGS84 [lng,lat]) — stays pinned
   // to the ground at any zoom/bearing; folds into one undo step like editDrawingCoords
-  // ('start' snapshots, 'move' streams, 'end' commits).
+  // ('start' snapshots, 'move' is only shown, 'end' writes once).
   const moveLabel = (id: string, at: LngLat | null, phase: 'start' | 'move' | 'end', which: 'label' | 'end' = 'label') => {
     if (tacticalLocked) return
-    if (phase === 'start') { beginDrag(); return }
+    if (phase === 'start') { clearLiveGeometry(); beginDrag(); return }
     if (!at) return
     const patch = which === 'end' ? { endLabelAt: at } : { labelAt: at }
-    setDocRaw((d) => ({ ...d, drawings: d.drawings.map((dr) => (dr.id === id ? { ...dr, ...patch } : dr)) }))
-    if (phase === 'end') { endDrag(); emit('draw.edit', { id, patch }) }
+    if (phase === 'move') { showLiveGeometry({ drawings: { [id]: patch } }); return }
+    setDocRaw((d) => patchDoc(d, { drawings: { [id]: patch } }))
+    clearLiveGeometry()
+    endDrag()
+    emit('draw.edit', { id, patch })
   }
   // insert/delete a vertex are discrete edits → one commit (one undo step) each
   const insertDrawingVertex = (id: string, index: number, c: LngLat) => {
@@ -421,13 +440,16 @@ export function useMapDrawing(deps: MapDrawingDeps) {
   const deleteDrawing = (id: string) => {
     if (tacticalLocked) return
     const target = drawings.find((d) => d.id === id)
+    // ⚠️ a drawing that is gone (↶ took it, another device removed it) is no removal: no row in
+    // the append-only Verlauf, no `draw.delete`, no empty ↶ step (lib/pruneSelection)
+    if (!target) return
     const resolvedTarget = resolvedDrawings.find((d) => d.id === id) ?? target
     // one patch per line, both ends in it — applied here and sent as ONE draw.edit (lib/lineAttachments · detachDrawings)
     const released = detachDrawings(drawings.filter((dr) => dr.id !== id), (_, ep, a, coords) => (a.target.kind !== 'line' || a.target.id !== id ? null
       : resolvedTarget?.coords[a.target.endpoint === 'start' ? 0 : resolvedTarget.coords.length - 1] ?? coords[ep === 'start' ? 0 : coords.length - 1]))
     // named like its creation row («Fläche gezeichnet» → «Fläche entfernt»), not the bare kind-blind
     // «Zeichnung entfernt» the record used to close on
-    const row = target ? fillTemplate(appConfig.copy.log.objectDeleted, { name: drawingLogName(target) }) : appConfig.copy.log.drawingDeleted
+    const row = fillTemplate(appConfig.copy.log.objectDeleted, { name: drawingLogName(target) })
     if (stepLabelRef) stepLabelRef.current = removedText(row, released.size)
     commit((d) => ({ ...d, drawings: d.drawings.filter((dr) => dr.id !== id).map((dr) => withDetach(dr, released)) }))
     emit('draw.delete', { id })
@@ -444,16 +466,20 @@ export function useMapDrawing(deps: MapDrawingDeps) {
     if (tacticalLocked) return
     const key = endpoint === 'start' ? 'startAttachment' : 'endAttachment'
     const previous = drawings.find((dr) => dr.id === id)?.[key]
-    commit((d) => ({ ...d, drawings: d.drawings.map((dr) => {
-      if (dr.id !== id || dr.kind !== 'line' || dr.coords.length < 2) return dr
-      const coords = dr.coords.map((p, i) => i === (endpoint === 'start' ? 0 : dr.coords.length - 1) ? fallback : p)
-      return { ...dr, coords, [key]: attachment }
-    }) }))
-    emit(attachment ? 'draw.attach' : 'draw.detach', { id, endpoint, attachment, fallback })
-    // …and an end dragged ONTO a Trupp's marker joins the two, exactly as a fresh stroke's does –
-    // and an end let go of that marker parts them again
-    if (attachment) onLineAttached?.(id, attachment)
-    else if (previous) onLineDetached?.(id, previous)
+    // the end's new coupling and the Trupp link it makes or parts are ONE ↶ step (review of #742)
+    const endStep = historyGroup?.() ?? (() => {})
+    try {
+      commit((d) => ({ ...d, drawings: d.drawings.map((dr) => {
+        if (dr.id !== id || dr.kind !== 'line' || dr.coords.length < 2) return dr
+        const coords = dr.coords.map((p, i) => i === (endpoint === 'start' ? 0 : dr.coords.length - 1) ? fallback : p)
+        return { ...dr, coords, [key]: attachment }
+      }) }))
+      emit(attachment ? 'draw.attach' : 'draw.detach', { id, endpoint, attachment, fallback })
+      // …and an end dragged ONTO a Trupp's marker joins the two, exactly as a fresh stroke's does –
+      // and an end let go of that marker parts them again
+      if (attachment) onLineAttached?.(id, attachment)
+      else if (previous) onLineDetached?.(id, previous)
+    } finally { endStep() }
   }
 
   /**

@@ -174,6 +174,30 @@ async def test_untouched_export_reimports_as_a_no_op(client, station):
         assert after.get(path) == before.get(path) or path not in before
 
 
+async def test_openpyxl_work_runs_off_the_event_loop(client, station, monkeypatch):
+    """Parse and build run on a worker thread: on the loop, a large file stalls every other
+    request (an incoming alarm included) for as long as openpyxl takes."""
+    import threading
+
+    from app.api import station_workbook as api
+
+    ran_on: dict[str, int] = {}
+
+    def recorded(name, fn):
+        def wrapper(*args, **kwargs):
+            ran_on[name] = threading.get_ident()
+            return fn(*args, **kwargs)
+
+        return wrapper
+
+    monkeypatch.setattr(api, "build_workbook", recorded("build", api.build_workbook))
+    monkeypatch.setattr(api, "parse_workbook", recorded("parse", api.parse_workbook))
+    await preview(client, await export(client))
+
+    assert set(ran_on) == {"build", "parse"}
+    assert threading.get_ident() not in ran_on.values()
+
+
 async def test_export_carries_every_sheet_and_its_rows(client, station):
     data = sheets_of(await export(client))
     assert set(data) == set(COLUMNS)
@@ -188,6 +212,16 @@ async def test_export_carries_every_sheet_and_its_rows(client, station):
     assert sorted(data[SHEET_PARTNER]) == [["Feuerwehr", "FW Nachbardorf"], ["Rapport", "Polizei BL"]]
     # Ranks are written as their LABEL — the operator edits words, not slugs
     assert sorted(r[1] for r in data[SHEET_PERSONAL]) == ["Feuerwehrmann", "Hauptmann", "Wachtmeister"]
+
+
+async def test_an_unreadable_stored_config_still_exports_the_people(client, station):
+    """The export is a reader: a broken document reads as the shipped defaults, not a 500."""
+    row = (await station.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one()
+    row.config_json = {**STATION_CONFIG, "roster": "not a section"}
+    await station.commit()
+    data = sheets_of(await export(client))
+    assert data[SHEET_FAHRZEUGE] == []
+    assert len(data[SHEET_PERSONAL]) == len(CREW)
 
 
 async def test_edited_workbook_changes_exactly_what_was_edited(client, station):
@@ -713,3 +747,38 @@ async def test_symbol_options_regroup_from_one_row_per_option(client, station):
         ("vkf-fahrzeug", "Typ"): ["TLF", "ADL", "HLF"],
         ("luefter", "Typ"): ["Exhauster"],
     }
+
+
+async def test_a_workbook_does_not_write_back_an_over_long_value_it_never_touched(client, station):
+    """A Formular title past its cap, padded: a read trims and keeps it, a write must not – the
+    vehicle import is refused and the row stays as it was."""
+    row = (await station.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one()
+    link = {"id": "form", "title": "Example" + " " * 120, "url": "https://forms.example.ch/f", "note": None}
+    row.config_json = {**STATION_CONFIG, "report": {**STATION_CONFIG["report"], "links": [link]}}
+    await station.commit()
+    before = await stored(station)
+    data = sheets_of(await export(client))
+    data[SHEET_FAHRZEUGE].append(["adl-41", "ADL 41"])
+
+    body = await preview(client, make_xlsx(data))
+    assert body["ok"] is False
+    assert any("report.links.0.title" in e and "120" in e for e in body["errors"])
+    r = await client.post("/api/station-workbook/import", files=upload(make_xlsx(data)))
+    assert r.status_code == 422  # the autosave's refusal, field and all
+    assert [(e["type"], e["loc"]) for e in r.json()["detail"]] == [
+        ("string_too_long", ["body", "report", "links", "0", "title"])
+    ]
+    assert await stored(station) == before
+
+
+@pytest.mark.parametrize("document", [[1], []], ids=["list", "empty-list"])
+async def test_a_stored_document_that_is_not_one_refuses_the_workbook(client, station, document):
+    """Only a missing row is «no document»: a list (empty or not) is refused, never a 500 and
+    never an empty config an import could fill."""
+    row = (await station.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one()
+    row.config_json = document
+    await station.commit()
+    r = await client.post(
+        "/api/station-workbook/preview", files=upload(make_xlsx({SHEET_FAHRZEUGE: [["adl-41", "ADL 41"]]}))
+    )
+    assert r.status_code == 400 and "lässt sich nicht lesen" in r.json()["detail"]

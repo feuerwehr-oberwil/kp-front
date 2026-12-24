@@ -1,7 +1,8 @@
 import { LoadingStatus, ShellLoader } from '../components/ShellLoader'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { caretToEnd } from '../lib/ui'
-import { apiGet, ApiError } from '../lib/api'
+import { apiGet } from '../lib/api'
+import { apiErrorText } from './apiErrors'
 import { downloadBlob } from '../lib/download'
 import { PersonnelSyncDialog } from '../components/PersonnelSyncDialog'
 import {
@@ -15,14 +16,17 @@ import {
   type RosterImportResult,
   type RosterRankDecision,
 } from './rosterApi'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { SearchField } from '../components/SearchField'
 import { searchQuery, matchesAnyQuery } from '../lib/search'
 import { fillTemplate } from '../lib/format'
-import { loadDeploymentConfig, providerLabel } from '../lib/deploymentConfig'
+import {
+  getDeploymentConfig, loadDeploymentConfig, providerLabel, type DeploymentConfig, type DeploymentIntegrations,
+} from '../lib/deploymentConfig'
 import { activeRanks, rankAbbr, rankDisplay, rankLabel } from '../lib/rank'
 import { Icon } from '../lib/icons'
 import { Sheet } from '../lib/overlays'
+import { clearDraft, keepDraft, readDraft } from '../lib/draftKeep'
 import type { TagFormat } from './tagPrint'
 import { tagsCsv } from '../lib/tagCode'
 import {
@@ -34,9 +38,10 @@ import { useConfig, getPath } from './ConfigContext'
 
 // ─── helpers ───────────────────────────────────────────────────────────────────
 
-function errText(e: unknown): string {
-  if (e instanceof ApiError) return e.detail
-  return appConfig.copy.admin.common2.unknownError
+/** A person's fields by the column that edits them, for a refused save (admin/apiErrors). */
+const personLabels = () => {
+  const C = appConfig.copy.admin.roster
+  return { display_name: C.colName, rank: C.colRank, is_active: C.colStatus }
 }
 
 /** The STATION's Dienstgrade as picker options, «kein Grad» first (`activeRanks` falls back to
@@ -101,7 +106,7 @@ function AddPersonForm({ onCreated, onClose }: { onCreated: () => void; onClose:
       if (status !== ACTIVE) await updatePerson(createdId.current, { is_active: false })
       onCreated()
     } catch (e2) {
-      setErr(errText(e2))
+      setErr(apiErrorText(e2, undefined, personLabels()))
     } finally {
       setBusy(false)
     }
@@ -174,7 +179,7 @@ function EditRow({ person, onSaved, onCancel }: {
       })
       onSaved()
     } catch (e) {
-      setErr(errText(e))
+      setErr(apiErrorText(e, undefined, personLabels()))
       setBusy(false)
     }
   }
@@ -250,17 +255,26 @@ function optionToDecision(value: string, option: string): RosterRankDecision {
   return { value, action: 'map', rank: option.slice('rank:'.length) }
 }
 
-/** The first thing offered for a value: the rank whose spelling the server found closest, or
- *  else adopting it as a new one. Never a silent drop — «weglassen» has to be chosen. */
-function initialDecisions(preview: RosterImportPreview): Decisions {
+/** The first thing offered for a value: the answer kept from an earlier look at the SAME file
+ *  (`kept`, while it still names a rank the station has), else the rank whose spelling the server
+ *  found closest, else adopting it as a new one. Never a silent drop — «weglassen» has to be chosen. */
+function initialDecisions(preview: RosterImportPreview, kept: Decisions | null = null): Decisions {
+  const known = new Set(preview.known_ranks.map((r) => r.key))
   const out: Decisions = {}
   for (const g of preview.unknown_ranks) {
-    out[g.value] = g.suggestion
-      ? { value: g.value, action: 'map', rank: g.suggestion }
-      : { value: g.value, action: 'adopt' }
+    const k = kept?.[g.value]
+    out[g.value] = k && (k.action !== 'map' || known.has(k.rank)) ? k
+      : g.suggestion
+        ? { value: g.value, action: 'map', rank: g.suggestion }
+        : { value: g.value, action: 'adopt' }
   }
   return out
 }
+
+/** The mapping picked for one file, kept until «Abbrechen» or the import (lib/draftKeep): the ✕,
+ *  a tap beside, Esc and back keep it, and picking the same file again gives it back (UX pattern
+ *  sweep 29.11.2026 – they threw it away). The file is known by its name, size and time. */
+const mappingKey = (f: File) => `admin:roster-mapping:${f.name}:${f.size}:${f.lastModified}`
 
 /**
  * The confirmation step — shown for EVERY file, before a single row is written.
@@ -288,14 +302,18 @@ function ImportConfirmSheet({ file, preview, onCancel, onDone }: {
 }) {
   const C = appConfig.copy.admin.roster
   const Cc = appConfig.copy.admin.common2
-  const [decisions, setDecisions] = useState<Decisions>(() => initialDecisions(preview))
+  const draftKey = mappingKey(file)
+  const [decisions, setDecisionsState] = useState<Decisions>(() => initialDecisions(preview, readDraft<Decisions | null>(draftKey, null)))
+  const setDecisions = (next: (d: Decisions) => Decisions) => setDecisionsState((d) => { const v = next(d); keepDraft(draftKey, v); return v })
+  /** «Abbrechen»: the one discard */
+  const cancel = () => { clearDraft(draftKey); onCancel() }
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const groups = preview.unknown_ranks
   const mapping = groups.length > 0
   const nothing = preview.creates + preview.updates === 0
   const adoptAll = () =>
-    setDecisions(Object.fromEntries(groups.map((g) => [g.value, { value: g.value, action: 'adopt' as const }])))
+    setDecisions(() => Object.fromEntries(groups.map((g) => [g.value, { value: g.value, action: 'adopt' as const }])))
   const allAdopted = mapping && groups.every((g) => decisions[g.value]?.action === 'adopt')
   const anyAdopted = groups.some((g) => decisions[g.value]?.action === 'adopt')
 
@@ -313,9 +331,11 @@ function ImportConfirmSheet({ file, preview, onCancel, onDone }: {
     setBusy(true)
     setErr(null)
     try {
-      onDone(await importRosterCsv(file, groups.map((g) => decisions[g.value])))
+      const result = await importRosterCsv(file, groups.map((g) => decisions[g.value]))
+      clearDraft(draftKey)
+      onDone(result)
     } catch (e) {
-      setErr(errText(e))
+      setErr(apiErrorText(e))
       setBusy(false)
     }
   }
@@ -328,7 +348,7 @@ function ImportConfirmSheet({ file, preview, onCancel, onDone }: {
       title={mapping ? C.mapTitle : C.confirmTitle}
       footer={
         <>
-          <button type="button" className="ip-btn" onClick={onCancel} disabled={busy}>{Cc.cancel}</button>
+          <button type="button" className="ip-btn" onClick={cancel} disabled={busy}>{Cc.cancel}</button>
           <button type="button" className="ip-btn primary" onClick={() => void apply()} disabled={busy || nothing}>
             {busy
               ? <LoadingStatus>{C.importing}</LoadingStatus>
@@ -478,7 +498,7 @@ function CsvImportCard({ onImported }: { onImported: () => void }) {
     try {
       setPending({ file, preview: await previewRosterCsv(file) })
     } catch (e2) {
-      setErr(errText(e2))
+      setErr(apiErrorText(e2))
     } finally {
       setBusy(false)
       if (fileRef.current) fileRef.current.value = ''
@@ -575,7 +595,7 @@ function NameOrderCard() {
   const C = appConfig.copy.admin.roster
   // 'last-first' is the shipped default AND what the Divera sync writes — an unset config and a
   // config set to last-first have to look the same in the picker.
-  const value = getPath<string>(draft, ['roster', 'nameOrder']) === 'first-last' ? 'first-last' : 'last-first'
+  const value = getPath(draft, ['roster', 'nameOrder']) === 'first-last' ? 'first-last' : 'last-first'
   // The Standard column speaks in the picker's own words, not in the stored key — «last-first»
   // is not a word anybody chose. It stays silent while the shipped order is in force.
   // ⚠️ The SHORT labels, not the picker's: the option carries an example («Nachname Vorname ·
@@ -617,7 +637,7 @@ function AutoSyncCard({ provider }: { provider: string | null | undefined }) {
   const C = appConfig.copy.admin.roster
   // «safe» is both the shipped default and what an unset field means (backend · personnel ·
   // DEFAULT_AUTO_SYNC), so the two have to look identical in the picker.
-  const stored = getPath<string>(draft, ['roster', 'autoSync'])
+  const stored = getPath(draft, ['roster', 'autoSync'])
   const value = stored === 'off' || stored === 'full' ? stored : 'safe'
   if (provider !== 'divera') return null
   const chosen = value === 'off' ? C.autoSyncShortOff : value === 'full' ? C.autoSyncShortFull : C.autoSyncShortSafe
@@ -717,6 +737,10 @@ function TagPrintSheet({ people, onClose }: { people: RosterPerson[]; onClose: (
   )
 }
 
+/** The personnel source of a config answer: its slug, null for none, undefined without an answer. */
+const configuredProvider = (integrations?: DeploymentIntegrations): string | null | undefined =>
+  integrations && (integrations.personnel?.configured ? integrations.personnel.provider ?? null : null)
+
 export function RosterView() {
   const tableRef = useCellLabels()
   const [state, setState] = useState<Async>({ kind: 'loading' })
@@ -724,8 +748,12 @@ export function RosterView() {
   const [editing, setEditing] = useState<string | null>(null)
   const [rowErr, setRowErr] = useState<{ id: string; detail: string } | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
-  // undefined while capability discovery is loading; null means no provider is configured.
-  const [personnelProvider, setPersonnelProvider] = useState<string | null | undefined>(undefined)
+  // null means no provider is configured, undefined that nobody knows yet. The device holds the
+  // station's answer already, so the line above the list stands from the first frame instead of
+  // pushing the list down; the read below only corrects it. What writes waits for that read:
+  // the CSV import is only offered once `providerRead`.
+  const [personnelProvider, setPersonnelProvider] = useState(() => configuredProvider(getDeploymentConfig().integrations))
+  const [providerRead, setProviderRead] = useState(false)
   const [syncOpen, setSyncOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [tagsOpen, setTagsOpen] = useState(false)
@@ -736,7 +764,7 @@ export function RosterView() {
       const data = await listRoster(showInactive)
       setState({ kind: 'ok', data })
     } catch (e) {
-      setState({ kind: 'error', detail: errText(e) })
+      setState({ kind: 'error', detail: apiErrorText(e) })
     }
   }, [showInactive])
 
@@ -748,12 +776,12 @@ export function RosterView() {
     let alive = true
     void (async () => {
       try {
-        const cfg = await apiGet<{ integrations?: { personnel?: { provider?: string | null; configured?: boolean } } }>('/api/config')
-        const provider = cfg.integrations?.personnel
-        if (alive) setPersonnelProvider(provider?.configured ? provider.provider ?? null : null)
+        const cfg = await apiGet<Pick<DeploymentConfig, 'integrations'>>('/api/config')
+        if (alive) setPersonnelProvider(configuredProvider(cfg.integrations) ?? null)
       } catch {
         if (alive) setPersonnelProvider(null)
       }
+      if (alive) setProviderRead(true)
     })()
     return () => { alive = false }
   }, [])
@@ -765,7 +793,7 @@ export function RosterView() {
       await fn()
       await load()
     } catch (e) {
-      setRowErr({ id, detail: errText(e) })
+      setRowErr({ id, detail: apiErrorText(e, undefined, personLabels()) })
     } finally {
       setBusyId(null)
     }
@@ -928,7 +956,7 @@ export function RosterView() {
         <summary>{C.settingsAndImport}</summary>
         <NameOrderCard />
         <AutoSyncCard provider={personnelProvider} />
-        {personnelProvider === null && <CsvImportCard onImported={() => void load()} />}
+        {providerRead && personnelProvider === null && <CsvImportCard onImported={() => void load()} />}
       </details>
 
       {syncOpen && (

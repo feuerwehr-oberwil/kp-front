@@ -11,6 +11,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import { useNightTheme } from '../../lib/useNightTheme'
+import { offlineBase, OFFLINE_RASTER_MAX_ZOOM } from '../../lib/offlineTiles'
+import { useNetworkLink } from '../../lib/useOnline'
 import type { LayerDef, LngLat } from '../../types'
 import { storedPlanAlignments } from '../../lib/incidents'
 import type { StationObject } from '../../lib/api/stationReference'
@@ -135,7 +137,7 @@ export function usePlansHeld(selObj: StationObject | null, openDoc: { plan: Stat
  *  while «Auf diesem Gerät» (`deviceOpen`) is open. And the «Keine Basiskarte» Meldung
  *  (MapView · onBasemapUnavailable): once per visit to the viewer, withdrawn the moment the link
  *  is back — the Einsatz's rule (IncidentWorkspace). */
-export function useBasemapOffline({ online, mapRef, view, layers }: {
+export function useBasemapOffline({ online: reachable, mapRef, view, layers }: {
   online: boolean
   mapRef: RefObject<MapRef | null>
   view: { center: LngLat; zoom: number }
@@ -143,14 +145,15 @@ export function useBasemapOffline({ online, mapRef, view, layers }: {
 }) {
   const night = useNightTheme()
   const [deviceOpen, setDeviceOpen] = useState(false)
-  const base = layers.find((l) => l.base && l.visible) ?? null
+  const online = useNetworkLink() && reachable
+  const base = offlineBase(layers)
   const baseTemplates = base ? (night && base.nightTiles?.length ? base.nightTiles : base.tiles ?? null) : null
   const coverage = useMapCoverage({
     enabled: !online || deviceOpen,
     mapRef,
     viewKey: `${view.center[0].toFixed(4)},${view.center[1].toFixed(4)}@${view.zoom.toFixed(1)}`,
     templates: baseTemplates,
-    maxzoom: base?.maxzoom,
+    maxzoom: Math.min(base?.maxzoom ?? OFFLINE_RASTER_MAX_ZOOM, OFFLINE_RASTER_MAX_ZOOM),
   })
   const uncached = useMemo(() => (!online && coverage && coverage !== 'far' ? coverage.missing : NO_TILES), [online, coverage])
   const [noBasemap, setNoBasemap] = useState(false)

@@ -12,6 +12,8 @@ import { useResumingPoll, WATCH_POLL_MS, WATCH_RESUME_GAP_MS } from './useResumi
 //   · a FLOOR under the foreground resume. A tablet is picked up and put down constantly; a
 //     resume within WATCH_RESUME_GAP_MS of the last round is skipped, because the interval is
 //     already keeping things fresh.
+//   · a resume during a round is QUEUED, not dropped: that round may predate the tab going
+//     away, so one more read follows it (several resumes coalesce into one).
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(1_700_000_000_000) })
 afterEach(() => { vi.useRealTimers(); vi.clearAllMocks() })
@@ -59,6 +61,23 @@ describe('useResumingPoll', () => {
     await act(async () => { vi.advanceTimersByTime(WATCH_RESUME_GAP_MS) })
     expect(refresh).toHaveBeenCalledTimes(1)
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(refresh).toHaveBeenCalledTimes(2)
+  })
+
+  it('queues a resume during a round and reads once more after it — several coalesce', async () => {
+    const first = gate()
+    const refresh = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined)
+    renderHook(() => useResumingPoll(true, refresh, OPTS))
+    expect(refresh).toHaveBeenCalledTimes(1)
+
+    // the tab comes back twice while the mount round is still in flight
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(refresh).toHaveBeenCalledTimes(1)
+
+    await act(async () => { first.land(); await first.promise })
     expect(refresh).toHaveBeenCalledTimes(2)
   })
 })

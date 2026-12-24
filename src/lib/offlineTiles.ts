@@ -4,6 +4,9 @@
 // padded heavily in iOS Cache Storage; supported raster hosts must therefore send CORS headers.
 
 import { eitherSignal, timeoutSignal } from './api'
+import type { LayerDef } from '../types'
+
+export const OFFLINE_RASTER_MAX_ZOOM = 17
 
 export interface LngLatBounds {
   west: number
@@ -34,23 +37,43 @@ export function tilesForBounds(b: LngLatBounds, minZ: number, maxZ: number): Arr
   return out
 }
 
-const WEB_MERCATOR_HALF_WORLD = 20037508.342789244
+// ⚠️ The service worker answers a tile by its EXACT request URL (public/sw-tile-store.js), so a
+// tile is only offline if it was stored under the URL MapLibre will ask for (hunt 24.11.2026,
+// karte F6 / performance F1: the downloader took the host by its place in the list and its own
+// bbox arithmetic, and 154 of 202 CARTO tiles – every WMS tile – were stored where nothing reads).
+// The two functions below are MapLibre's own (maplibre-gl src/tile/tile_id.ts · url / getTileBBox),
+// digit for digit; warming, readiness and coverage all go through `tileRequestUrl`.
+const EPSG3857_HALF_CIRCUMFERENCE = Math.PI * 6378137
 
-/** EPSG:3857 bounds for one XYZ tile, in the order WMS BBOX expects. */
-export function tileBbox3857(z: number, x: number, y: number): string {
-  const span = (WEB_MERCATOR_HALF_WORLD * 2) / 2 ** z
-  const west = -WEB_MERCATOR_HALF_WORLD + x * span
-  const north = WEB_MERCATOR_HALF_WORLD - y * span
-  return `${west},${north - span},${west + span},${north}`
+function epsg3857(px: number, py: number, z: number): [number, number] {
+  const resolution = (2 * EPSG3857_HALF_CIRCUMFERENCE / 256) / Math.pow(2, z)
+  return [px * resolution - EPSG3857_HALF_CIRCUMFERENCE, py * resolution - EPSG3857_HALF_CIRCUMFERENCE]
 }
 
-/** Fill both ordinary XYZ/WMTS templates and MapLibre's WMS bbox placeholder. */
-export function fillTileTemplate(tpl: string, z: number, x: number, y: number): string {
+/** EPSG:3857 bounds for one XYZ tile, in the order WMS BBOX expects – as MapLibre computes them. */
+export function tileBbox3857(z: number, x: number, y: number): string {
+  const yUp = Math.pow(2, z) - y - 1
+  const min = epsg3857(x * 256, yUp * 256, z)
+  const max = epsg3857((x + 1) * 256, (yUp + 1) * 256, z)
+  return `${min[0]},${min[1]},${max[0]},${max[1]}`
+}
+
+/** Fill one template the way MapLibre does: every placeholder, every occurrence. */
+export function fillTileTemplate(tpl: string, z: number, x: number, y: number, ratio = 1): string {
   return tpl
-    .replace('{z}', String(z))
-    .replace('{x}', String(x))
-    .replace('{y}', String(y))
-    .replace('{bbox-epsg-3857}', tileBbox3857(z, x, y))
+    .replace(/{prefix}/g, (x % 16).toString(16) + (y % 16).toString(16))
+    .replace(/{z}/g, String(z))
+    .replace(/{x}/g, String(x))
+    .replace(/{y}/g, String(y))
+    .replace(/{ratio}/g, ratio > 1 ? '@2x' : '')
+    .replace(/{bbox-epsg-3857}/g, tileBbox3857(z, x, y))
+}
+
+/** The URL MapLibre requests for tile z/x/y of a source with these templates: the host is
+ *  `(x + y) % templates.length`, as in MapLibre. */
+export function tileRequestUrl(templates: readonly string[], z: number, x: number, y: number,
+  ratio = typeof window !== 'undefined' ? window.devicePixelRatio : 1): string {
+  return fillTileTemplate(templates[(x + y) % templates.length], z, x, y, ratio)
 }
 
 /** The OSM Foundation's tile servers forbid bulk pre-fetching in their usage policy
@@ -62,6 +85,13 @@ export function bulkFetchAllowed(tpl: string): boolean {
   let host: string
   try { host = new URL(tpl).hostname } catch { return true }
   return !NO_BULK_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))
+}
+
+/** The map, download, availability probe and credits must agree on the same offline base.
+ *  Use the configured Carto layer so night tiles, device pixel ratio and labels match the map. */
+export function offlineBase(layers: readonly LayerDef[], selected = layers.find(l => l.base && l.visible)) {
+  if (selected?.tiles?.every(bulkFetchAllowed)) return selected
+  return layers.find(l => l.base && l.id === 'base-carto' && l.tiles?.every(bulkFetchAllowed))
 }
 
 /**
@@ -92,6 +122,10 @@ export interface PredownloadResult {
   /** requests (tiles + warm) that failed retryably — a network error or a 5xx. These are the
    *  only ones «Weiterladen» can still fetch. */
   failed: number
+  /** the warm URLs (not `edgeUrls`) that answered 404 – a plan PDF the server does not have.
+   *  Counted under `failed`; listed so the Offline-Bereitschaft can say «nicht auf dem Server»
+   *  instead of offering a retry that returns the same 404 (mock pick kpf-07 C, 13.12.2026). */
+  gone: string[]
   capped: boolean
 }
 
@@ -105,6 +139,8 @@ export interface PredownloadOpts {
   maxZoom?: number
   cap?: number // hard tile-count limit (avoid runaway downloads)
   warmUrls?: string[] // extra same-origin URLs (plans, symbols, geojson)
+  /** warm URLs that, like a tile, may not exist at a coverage edge (the label tiles): a 404 is final */
+  edgeUrls?: readonly string[]
   onProgress?: (done: number, total: number) => void
   concurrency?: number
   /** Abort: no further request is issued, the in-flight ones are cut, and the promise REJECTS
@@ -124,18 +160,19 @@ export async function predownloadArea(opts: PredownloadOpts): Promise<Predownloa
   // Default to z17 (building-level): z18 roughly QUADRUPLES the tile count of the whole stack,
   // and pushing that many through the SW into Cache Storage OOMs an iPad. z17 keeps the scene
   // legible at a fraction of the bytes.
-  const maxZ = opts.maxZoom ?? 17
+  const maxZ = opts.maxZoom ?? OFFLINE_RASTER_MAX_ZOOM
   const cap = opts.cap ?? 1500
   const tiles = tilesForBounds(opts.bounds, minZ, maxZ)
   const capped = tiles.length > cap
   const use = capped ? tiles.slice(0, cap) : tiles
 
-  const urlsFor = (templates: string[]) => use.map((t, i) => fillTileTemplate(templates[i % templates.length], t.z, t.x, t.y))
+  const urlsFor = (templates: string[]) => use.map((t) => tileRequestUrl(templates, t.z, t.x, t.y))
   const tileUrls = [
     ...urlsFor(opts.templates),
     ...(opts.overlayTemplates ?? []).flatMap((templates) => templates.length ? urlsFor(templates) : []),
   ]
   const warm = opts.warmUrls ?? []
+  const edge = new Set(opts.edgeUrls ?? [])
   // Weight each warm item so the bar reflects real time: tiles (many, fast) fill ~70% and the
   // slow SEQUENTIAL warm phase (few, large) fills the rest — instead of snapping to ~97% on the
   // tiles then crawling through the warm tail (which read as "stuck at 99%").
@@ -146,6 +183,7 @@ export async function predownloadArea(opts: PredownloadOpts): Promise<Predownloa
   let warmFetched = 0
   let notFound = 0
   let failed = 0
+  const gone: string[] = []
 
   const fetchOne = async (url: string, weight: number, isTile: boolean) => {
     try {
@@ -158,14 +196,19 @@ export async function predownloadArea(opts: PredownloadOpts): Promise<Predownloa
       // ⚠️ `fetch` resolving is not «the tile is cached». A 404 or a 502 resolves perfectly
       // happily, and counting it as a hit is how «1240 Kacheln» came to mean «1240 attempts».
       // Opaque responses (status 0) are never produced here — the request is cors-only.
-      // A 404 is its own bucket: the tile does not EXIST (out of coverage at a layer's edge),
-      // which is final — filing it under «failed» kept «Teilweise geladen» on screen for ever
-      // over an area that was as complete as it can get.
+      // A TILE's 404 is its own bucket: the tile does not EXIST (out of coverage at a layer's
+      // edge), which is final — filing it under «failed» kept «Teilweise geladen» on screen for
+      // ever over an area that was as complete as it can get. A plan PDF or an Ebene that answers
+      // 404 is MISSING (Astra hunt kp-front-9, 12.12.2026: one PDF of two came back 404 and the
+      // download still counted as complete); a label tile (`edgeUrls`) is a tile here.
       if (res.ok) {
         if (isTile) tilesFetched++
         else warmFetched++
-      } else if (res.status === 404) notFound++
-      else failed++
+      } else if (res.status === 404 && (isTile || edge.has(url))) notFound++
+      else {
+        failed++
+        if (res.status === 404) gone.push(url)
+      }
     } catch {
       /* offline / no CORS / blocked — skip; SW caches whatever succeeds. The MISS is reported
          through the result counts, so the caller can say what did and did not arrive. */
@@ -202,5 +245,5 @@ export async function predownloadArea(opts: PredownloadOpts): Promise<Predownloa
   await runPool(warm, 1, warmW, false, 150)
   if (opts.signal?.aborted) throw opts.signal.reason ?? new DOMException('Download abgebrochen', 'AbortError')
 
-  return { fetched: tilesFetched, total: tileUrls.length, warmFetched, warmTotal: warm.length, notFound, failed, capped }
+  return { fetched: tilesFetched, total: tileUrls.length, warmFetched, warmTotal: warm.length, notFound, failed, gone, capped }
 }

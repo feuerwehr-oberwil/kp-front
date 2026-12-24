@@ -5,9 +5,10 @@ name: Mutation testing (weekly)
 # Until 09.11.2026 this ran only when someone remembered `pnpm test:mutation`, and the weakest
 # module is the one that breaks silently (mergeWorkspace).
 #
-# Never gates a merge: it is not a required check and runs on no pull request. A run below the
-# floor (`thresholds.break`) is red here, and that is the signal – read the table, add the missing
-# assertions; never lower the floor to turn it green.
+# Never gates a merge: it is not a required check and runs on no pull request. A module under its
+# own floor (scripts/mutation-floor.json, checked by scripts/mutation-floor.mjs) is red here, and
+# that is the signal – read the table, add the missing assertions; never lower a floor to turn it
+# green. One floor over the whole scope stopped working when two weak modules joined it (30.11.2026).
 
 on:
   schedule:
@@ -28,22 +29,17 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6; pnpm from packageManager
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node-deps
 
       # A runner has no incremental file, so every run is cold; --force says so.
       - name: Mutation testing (stryker run)
         run: pnpm test:mutation --force
 
-      - name: Per-module table
+      - name: Per-module table and floors
         if: always()
         run: |
           [ -f reports/mutation/mutation.json ] || { echo "no mutation report – the run broke before it wrote one" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
-          node .github/scripts/mutation-summary.mjs >> "$GITHUB_STEP_SUMMARY"
+          node scripts/mutation-floor.mjs >> "$GITHUB_STEP_SUMMARY"
 
       # the HTML report names every survivor with its source line
       - name: Upload the report

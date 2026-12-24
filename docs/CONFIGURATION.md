@@ -60,6 +60,7 @@ config JSON: [§1](#1-deployment-config-the-json-the-deployment-owner-edits).
   - [9f. `admin_checklists` – checklist templates](#9f-admin_checklists--checklist-templates)
   - [9g. Maintenance tools (`reset_roster`, `demo_export`, `admin_visits`)](#9g-maintenance-tools-reset_roster-demo_export-admin_visits)
   - [9h. The station workbook – one `.xlsx` for the list-shaped data](#9h-the-station-workbook--one-xlsx-for-the-list-shaped-data)
+  - [9i. «Geräte» – the inventory Excel and the vehicle photos](#9i-geräte--the-inventory-excel-and-the-vehicle-photos)
 - [10. Out of scope for this doc](#10-out-of-scope-for-this-doc)
 
 > **Section numbers are stable.** §1–§8 keep the numbers other documents and code comments
@@ -169,6 +170,7 @@ for this?"; the German names are the pages in the left-hand `/admin` nav.
 |---------|---------|-------|
 | `identity.*` (`appName`, `shortName`, `locale`, `accentColor`, `helpIntro`, `kommandant`) | ✅ | Station › **Station & Karte** |
 | `identity.assets` | ✅ | the branding uploads – **not** part of this document (see the ⚠️ below and §3a) |
+| `identity.clipsUrl` | ❌ | config-as-code only (`admin_config`); the Lern-Clips site the help sections and the menu row «Videoanleitungen» link to – unset = `https://lernen.kp-front.ch`, `"off"` = no clip links at all (`src/lib/lernen.ts`) |
 | `map.defaultView`, `map.geocoder.*` | ✅ | Station › **Station & Karte** |
 | `map.offlineRadiusM` | ✅ | Station › **Station & Karte** › «Offline-Umkreis (m)» – the box (half-width) every device caches around an Einsatz and crops the Leitungskataster to; 500–3000, unset = 1200 m. A device slider until 13.11.2026 |
 | `map.buildingRegister` | ❌ | config-as-code only (`admin_config`); unset = on in CH ([`building-card.md`](building-card.md)) |
@@ -274,7 +276,9 @@ both now have browser pages – §9e and §9f.
                                                 //    Unset → a neutral menu symbol (or the logo alone)
     "locale": "de-CH",                          // "de-CH" | "en" | "fr" | "it" (the Sprache picker);
                                                 //    another tag resolves by its primary subtag,
-                                                //    an unknown one falls back to German
+                                                //    an unknown one falls back to German.
+                                                //    With demoMode a device may pick de-CH/fr
+                                                //    itself (login, Einstellungen; lib/demoLocale)
     "accentColor": "#c4161c",                   // HEX ONLY (#rgb/#rgba/#rrggbb/#rrggbbaa, `#`
                                                 //    optional on input, stored lowercase with it);
                                                 //    anything else is refused with 422. Flows
@@ -294,9 +298,15 @@ both now have browser pages – §9e and §9f.
     },
     "helpIntro": "… ist die digitale Lage- und Einsatzführung der Feuerwehr Musterdorf …",
     "kommandant": "Maj Hans Muster",            // pre-fills the Kommandant signature line on the Einsatzrapport
-    "demoNote": null                            // demo deployments only: a note on the login screen
+    "demoNote": null,                           // demo deployments only: a note on the login screen
                                                 //    (e.g. the shared PIN), shown only while
                                                 //    identity.demoMode is true
+    "clipsUrl": null                            // the Lern-Clips site (narrated videos, German):
+                                                //    a line under each help section with a clip
+                                                //    and the menu row «Videoanleitungen» link to
+                                                //    it. null/unset = https://lernen.kp-front.ch,
+                                                //    "off" (or "") = no clip links anywhere, else
+                                                //    an http(s) URL (anything else → 422)
   },
 
   "map": {
@@ -783,7 +793,8 @@ The rapport carries one summary line under the roster:
 6 Anwesende · Einsatzstunden 14:35 · gerundet 16:00
 ```
 
-**The first figure is raw** – every person's presence blocks summed to the minute, never rounded.
+**The first figure is raw** – every person's presence blocks summed, then cut to whole minutes:
+35 minutes and 30 seconds are 0:35. KP Rück counts the same.
 That is what actually happened, and it is what the second figure has to be checkable against.
 
 **The second is the Sold convention.** Each person's own time is rounded UP to the next `stepMin`
@@ -1017,7 +1028,12 @@ Two kinds, mirroring the existing `LayerDef`:
   "geojson": "/api/reference/geo:hydrant",  // same-origin reference-store URL; a browser
                                         //   upload appends `?v=<version>` (see below)
   "vectorKind": "point",                // "point" | "line"
-  "symbol": "SI Ueberflurhydrant",       // optional: render points as this FKS symbol
+  "symbol": "SI Ueberflurhydrant",       // optional: render points as this FKS symbol, in
+                                        //   `color`, on an outlined white plate (≈ 14 px
+                                        //   from z16, owner 30.11.2026); a
+                                        //   Linie end then snaps to a point like to a placed
+                                        //   symbol, named by the feature's `name`/`nr`/…
+                                        //   field (lib/layerPoints)
   "color": "#0f52b5",
   "nightColor": "#5b9bff",
   "attribution": "© Wasserversorgung Musterdorf",
@@ -1154,7 +1170,9 @@ manual flow and the admin page says so.
 that module's tile in an Einsatz whose object carries a floor pack (Objektpläne › Plan-Ausrichtung
 › Geschosse) – the Gebäude stack then shows the pack's pages. Default off, because the original
 sheet keeps what the stack drops (sections, legend, title block); Oberwil sets it on `modul6`.
-An object without a pack shows the module as before. Resolved like `viewer` (exact entry, numbered
+An object without a pack shows the module as before, and so does one whose storeys the stack does
+not show (it came up from another object before a switch or a corrected address, or somebody
+picked an outline by hand). Resolved like `viewer` (exact entry, numbered
 sibling, family).
 
 ### 4a. `"divera"` – auto-sync
@@ -1587,7 +1605,7 @@ and locks the field – see the rule above).
 | 🔐 `ALARM_WEBHOOK_SECRET` | generic alarm intake `POST /api/alarms` for non-Divera alerting systems – auto-opens an incident per alarm, idempotent on `source`+`source_id` (nothing set anywhere = endpoint disabled, fail-closed). Create it during the integration handoff and paste the same value into `/admin` → Anbindungen and the sender; it is write-only and deliberately not pre-generated at install – [`ALARM-INTEGRATIONS.md`](ALARM-INTEGRATIONS.md) §1 |
 | 🔐 `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push for killed-app alarms + new-alarm push. Generate the pair once – on a Docker-only host `docker compose exec app uv run python -m app.gen_vapid`, or `cd backend && uv run python -m app.gen_vapid` where the toolchain is installed – then paste both halves into `/admin` → Anbindungen, which takes effect without a restart. `./scripts/setup.sh` does exactly that on a fresh install, into the credential store rather than into `.env`. Nothing set anywhere = push disabled, fail-closed. ⚠️ Generate **once** and keep the pair stable: rotating it invalidates every stored subscription |
 | 🔐 `PRINT_AGENT_SECRET` | station print relay: «Ausdrucken» queues the Einsatzrapport-PDF for an on-site agent (any always-on box with a CUPS queue). The agent serves KP Front *and* KP Rück from one install – see [`tools/PRINT-AGENT.md`](../tools/PRINT-AGENT.md). Nothing set anywhere = agent endpoints 403 and the button never renders, fail-closed. It is deliberately not minted by the installer: this secret *is* the switch, so setting it renders «An Stationsdrucker» on the Rapport and on the capture poster for a station that owns no printer, and turns the System card's print-relay row from «nicht konfiguriert» into a permanently offline connector. Generate it on the agent's own machine with `openssl rand -hex 32` and paste the same value into `/admin` → Anbindungen |
-| 🔐 `HEALTHCHECK_PING_URL` | dead-man's switch: **the job GETs this URL every 60 s** (healthchecks.io or any cron monitor), so the monitor alerts when the pings *stop*. Catches the class an HTTP probe of `/ready` cannot: a container stopped with nothing replacing it, or a wedged event loop. Point it at a check with a **1 min period and ~3 min grace** – matching the 60 s cadence, so two missed pings raise it. Nothing set anywhere = the heartbeat job still runs but returns on its first line, so nothing is pinged; a failed ping is logged and swallowed, so a monitoring outage never disturbs the deployment. The «Einrichtung» card on the admin landing page links straight to this field |
+| 🔐 `HEALTHCHECK_PING_URL` | dead-man's switch: **the job GETs this URL every 60 s** (healthchecks.io or any cron monitor), so the monitor alerts when the pings *stop*; while the «Braucht Aufmerksamkeit» list has an item it POSTs to `<URL>/fail` with the list instead ([DEPLOYMENT.md §5.5](DEPLOYMENT.md)). Catches the class an HTTP probe of `/ready` cannot: a container stopped with nothing replacing it, or a wedged event loop. Point it at a check with a **1 min period and ~3 min grace** – matching the 60 s cadence, so two missed pings raise it. Nothing set anywhere = the heartbeat job still runs but returns on its first line, so nothing is pinged; a failed ping is logged and swallowed, so a monitoring outage never disturbs the deployment. The «Einrichtung» card on the admin landing page links straight to this field |
 | 🔐 `SHAREPOINT_TENANT_ID`, `SHAREPOINT_CLIENT_ID`, `SHAREPOINT_CLIENT_SECRET`, `SHAREPOINT_SECRET_EXPIRES` | the Azure app registration behind the SharePoint pull ([§6c](#6c-sharepoint-pull-the-stations-own-folders-imported-on-a-schedule)), read-only, client-credentials flow. ⚠️ These four – like every 🔐 credential from here down to `ENTRA_LOGIN_*`, sixteen in all – have **no `Settings` field**: they were introduced after the credential table existed, so the environment half is read straight off the process environment and the normal path is the browser. The two ids are readable (an operator compares them against the Azure portal); the secret is write-only. `SHAREPOINT_SECRET_EXPIRES` is not a credential but the ISO date (`JJJJ-MM-TT`) the secret lapses on – Azure caps it at 24 months and says nothing when it does, so this is what the System card counts down. Nothing set = no pull, fail-closed |
 | 🔐 `OBJECT_VISITS_INTEGRATION_KEY` | the Objektbesuche organizer's bearer key for `/api/integrations` ([`object-visits.md`](object-visits.md)); ≥ 24 characters, write-only, no `Settings` field (read off the environment, normally set in the browser). Unset = the organizer API answers 403 |
 | 🔐 `SHAREPOINT_EXPORT_TENANT_ID`, `SHAREPOINT_EXPORT_CLIENT_ID`, `SHAREPOINT_EXPORT_CLIENT_SECRET` | a SECOND Azure app registration, the only one KP Front writes with: the Objektbesuche delivery files visit reports into a destination folder ([`object-visits-sharepoint.md`](object-visits-sharepoint.md)) and the Einsatz-Ablage files closed Einsätze ([`incident-archive.md`](incident-archive.md)), `Sites.Selected` **write** on one site. Separate from the pull's read-only registration on purpose. No `Settings` fields; ids readable, secret write-only. Incomplete = no delivery, fail-closed |
@@ -1629,11 +1647,14 @@ and locks the field – see the rule above).
 > leaves lying in `.env`.
 >
 > If you add one yourself, note the second half of the trap: compose materialises a named
-> variable as an **empty string** when `.env` does not set it, and only some of these fields
-> tolerate that. `EXPOSE_API_DOCS`, `VISIT_STATS` and `TRACCAR_FAKE` have
-> an explicit blank-is-false coercion in `app/config.py`; `REQUIRE_PLAN_DIGEST`, `DEV_CREATE_ALL`
-> and every numeric setting do **not**, so a blank fallback for those crashes the boot with a
-> pydantic validation error. Give them a fallback that parses – which is what the file does.
+> variable as an **empty string** when `.env` does not set it (Railway and `docker run -e X=` do
+> the same). For the optional typed settings in this table an **empty value means the default**:
+> `TRUSTED_FORWARDED_HOPS`, `SEED_DATABASE`, `DEV_CREATE_ALL`, `MAX_UPLOAD_MB`,
+> `PLANS_PULL_INTERVAL_MINUTES`, `DEMO_RESET_SECONDS`, `REQUIRE_PLAN_DIGEST`, `TRACCAR_FAKE`,
+> `WEATHER_LAYER_ENABLED`, `VISIT_STATS` and `EXPOSE_API_DOCS` (`app/config.py` ·
+> `_blank_is_default`). A value that does not parse (`MAX_UPLOAD_MB=abc`) still stops the start
+> with a validation error that names the variable, and so does an empty value for any other
+> number or flag – add a new optional one to that list, or give it a fallback that parses.
 
 Weather (MeteoSwiss/Open-Meteo) and the swisstopo geocoder need **no** credentials – public
 endpoints, national, work everywhere *in Switzerland*. The same holds for the Karte's weather
@@ -2389,6 +2410,35 @@ happen.
   empty one (400) or one over `MAX_UPLOAD_MB` (413) is refused before anything is parsed.
 
 ---
+
+### 9i. «Geräte» – the inventory Excel and the vehicle photos
+
+The search on **Material**, and «Geräte» in the menu, say where a tool lies: the vehicle, the
+compartment, and a photo of the whole vehicle side with the compartment framed and an arrow at the
+tool. A station that has loaded nothing sees neither. It is set up on `/admin` › **Fahrzeugfotos**:
+
+1. **«Inventarliste einlesen»** – the station's own Excel, not the workbook of §9h. One sheet per
+   vehicle, with a header row that names the compartment (`Standort / Fach`, `Fach`, `Standort` …),
+   the count (`Anzahl`, `Menge`) and the tool (`Material`, `Gerät`, `Bezeichnung`). The header may
+   repeat on every printed page, a compartment is written once and holds until the next, and a row
+   without a count continues the one above (the contents of a box). A sheet whose title carries the
+   name of a fleet vehicle belongs to it; a trailer the fleet does not know gets its own list. The
+   page shows per vehicle what is new and what falls away, and saves only the ticked sheets. A
+   vehicle whose sheet is missing or empty stays as it is until it is deleted on the page.
+2. **One photo per vehicle side**, the whole vehicle in the picture with its shutters open. It is
+   stored with at most 2560 px on the long edge, under an id of its own: a new picture of the same
+   side never overwrites the old one, which stays stored until its vehicle is deleted.
+3. **A frame per compartment**, dragged on the photo. **A point per tool** where it helps: the
+   arrow points there, and without one at the edge of the compartment.
+
+⚠️ The Excel stays the master for WHAT lies where – the app has no editor for it. Frames and points
+are the app's own; the next import carries them over by the names of compartment and tool, so a
+renamed compartment has to be framed again (the preview says so).
+
+Stored as reference datasets, like the checklists: `inventory:<vehicle>` (a `vehicle-inventory/1`
+document, `backend/app/services/vehicle_inventory.py`) and `inventory:<vehicle>:<photo>` (a photo).
+Every device with a login keeps lists and photos for offline (`src/lib/inventory.ts`); an
+Einsatz-Link may read neither.
 
 ## 10. Out of scope for this doc
 - **Device preferences** and **per-incident settings** (`IncidentSettings`) – neither is part of

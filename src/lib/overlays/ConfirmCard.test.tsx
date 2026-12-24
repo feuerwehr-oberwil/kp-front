@@ -88,12 +88,49 @@ describe('ConfirmCard · safeAnswer on the alternative', () => {
     expect(lines.map((l) => l.textContent)).toEqual(['Trupp 4 – Weber Fabian / Moser Simon', 'Frei Nora'])
     expect(lines[0].querySelector('b')?.textContent).toBe('Trupp 4')
   })
+
+  // UI sweep 29.11.2026: on a phone the card is taller than the screen. Only `.confirm-body`
+  // scrolls (08-toasts), so the question and the focused safe answer must both stand outside it.
+  it('keeps the title and the answers out of the scrolling body', async () => {
+    render(<ConfirmCard open title="Trupps noch drin" message="2 Trupps sind noch drin:" confirmLabel="Trotzdem abschliessen"
+      cancelLabel="Abbrechen" altLabel="Zur Tafel" safeAnswer="alt" onResolve={vi.fn()} items={[{ text: 'Frei Nora' }]}
+      subject={{ head: 'Zimmerbrand', text: 'Zeit Alarmierung 23:58' }} />)
+    const body = document.querySelector('.confirm-body')!
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Zur Tafel' })))
+    expect(body.contains(screen.getByText('Frei Nora'))).toBe(true)
+    expect(body.contains(screen.getByRole('heading', { name: 'Trupps noch drin' }))).toBe(false)
+    expect(body.contains(document.activeElement)).toBe(false)
+    // …and WHICH Einsatz it closes stands beside the answers, never scrolled away from them
+    expect(body.contains(screen.getByText('Zimmerbrand'))).toBe(false)
+  })
+
+  // polish sweep 22.12.2026: the consequence was cut in the middle on a phone, and nothing showed
+  // that the text scrolls
+  it('keeps the consequence above the answers, and marks the end of the list that hides more', () => {
+    const height = (key: 'clientHeight' | 'scrollHeight', px: number) =>
+      vi.spyOn(Element.prototype, key, 'get').mockReturnValue(px)
+    height('clientHeight', 180); height('scrollHeight', 400)
+    render(<ConfirmCard open title="Trupps noch drin" message="2 Trupps sind noch drin:" confirmLabel="Trotzdem abschliessen"
+      cancelLabel="Abbrechen" onResolve={vi.fn()} items={[{ text: 'Frei Nora' }]} noteLead="Mit dem Abschluss endet …" note="Danach nur noch lesen." />)
+    const body = document.querySelector('.confirm-body')!
+    expect(body.contains(screen.getByText('2 Trupps sind noch drin:'))).toBe(false)
+    for (const said of ['Mit dem Abschluss endet …', 'Danach nur noch lesen.']) {
+      const line = screen.getByText(said)
+      expect(body.contains(line)).toBe(false)
+      expect(line.compareDocumentPosition(screen.getByRole('button', { name: 'Abbrechen' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+    expect(body.className).toBe('confirm-body more-bottom')
+    body.scrollTop = 220
+    fireEvent.scroll(body)
+    expect(body.className).toBe('confirm-body more-top')
+    vi.restoreAllMocks()
+  })
 })
 
 describe('ConfirmCard · open-point rows', () => {
   it('a done row shows its read-out and a check, no chevron', () => {
-    render(<ConfirmCard open {...ask} items={[{ label: 'Einsatzende', end: 'jetzt 23:41', done: true, onClick: vi.fn() }]} onResolve={vi.fn()} />)
-    expect(screen.getByText('jetzt 23:41')).toBeTruthy()
+    render(<ConfirmCard open {...ask} items={[{ label: 'Einsatzende', end: 'jetzt 23:41 Uhr', done: true, onClick: vi.fn() }]} onResolve={vi.fn()} />)
+    expect(screen.getByText('jetzt 23:41 Uhr')).toBeTruthy()
     expect(document.querySelector('.confirm-list-done')).toBeTruthy()
     expect(document.querySelector('.confirm-list-chev')).toBeNull()
   })

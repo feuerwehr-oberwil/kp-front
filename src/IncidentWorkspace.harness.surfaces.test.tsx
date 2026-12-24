@@ -1,11 +1,18 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
+import { stubMatchMedia } from './test/dom.test-utils'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
-import type { BoardAnno, MittelEntry } from './types'
-import { AUTH, SYM, rec, registerHarnessHooks, lastMap, lastBoard, meta, truck, workspaceTree, settle, mount, key, mode, openPlan, boardIds } from './IncidentWorkspace.harness.setup'
+import type { BoardAnno, Entity, MittelEntry } from './types'
+import { AUTH, SYM, rec, registerHarnessHooks, lastMap, lastBoard, meta, truck, workspaceTree, settle, mount, key, mode, openPlan, boardIds, type WsProps } from './IncidentWorkspace.harness.setup'
+import { beginZielPick, endZielPick } from './lib/zielPick'
+import { JournalStore } from './lib/journalStore'
+import * as layerPoints from './lib/layerPoints'
+import { readDraft } from './lib/draftKeep'
 import { georefDispatch } from './lib/georefMode'
 import { appConfig } from './config/appConfig'
+import { WorkspaceSync } from './lib/api/workspaceSync'
+import type { Saved } from './lib/workspace'
 
 /*
  * The workspace harness (shared setup: IncidentWorkspace.harness.setup.tsx) — the surfaces:
@@ -13,6 +20,7 @@ import { appConfig } from './config/appConfig'
  *   (a) the keyboard: one window listener routes K/C/A/R, digits, 0, ⌘Z and ⌘D by surface; an
  *       open modal leaves every key alone; an alignment session swallows navigation.
  *   (k) Koordinaten is a tool like any other: arming one ends the other.
+ *   (m) Messen keeps its path through every way out until «Leeren».
  *   (b) the ONE timeline: a Karte commit and a plan step, taken back in order by ⌘Z — across a
  *       surface switch that unmounts the plan (its stacks live here, not in the Whiteboard).
  *   (d) the render budget: how many commits mount + idle cost, against a recorded baseline — a
@@ -92,6 +100,19 @@ describe('(a) the keyboard routes by surface', () => {
     expect((lastMap() as unknown as { zoomCapAtBase?: boolean }).zoomCapAtBase).toBeFalsy()
   })
 
+  // r2-q16 (13.12.2026): with no coordinate of its own (no pin yet, or «Adresse nicht eindeutig»
+  // took the guess back) the map opens at the station's default centre – the Einsatzort ring
+  // there would claim an address that is not
+  it('no coordinate of its own, no Einsatzort ring – also when the pin goes while the map is open', async () => {
+    const m = meta()
+    const { rerender } = render(workspaceTree(m, {}).tree)
+    await settle()
+    expect(lastMap().showOrigin).toBe(true)
+    rerender(workspaceTree({ ...m, lat: null, lng: null }, {}).tree)
+    await settle()
+    expect(lastMap().showOrigin).toBe(false)
+  })
+
   it('K / C / A / R switch surfaces, each claiming the key', async () => {
     await mount()
     expect(mode()).toBe('map')
@@ -166,6 +187,42 @@ describe('(a) the keyboard routes by surface', () => {
 
 // UX sweep M1 (20.10.2026, owner: «any tool should end the coordinate mode, and vice versa»):
 // Koordinaten stayed on under every tool and silently took the taps the armed tool's dock asked for.
+it('returns a named map note to the Trupp form as its Ziel', async () => {
+  await mount()
+  const field = 'atemschutz:test:ziel'
+  act(() => beginZielPick({ kind: 'form', form: { mode: 'create' }, field }))
+  act(() => lastMap().onSelect({ ...truck, kind: 'note', symbol: undefined, label: 'Eingang West' }))
+  expect(readDraft(field, '')).toBe('Eingang West')
+  expect(mode()).toBe('atemschutz')
+  act(endZielPick)
+})
+
+it('fills Ziel with the hydrant tapped inside a drawn area', async () => {
+  const area = { id: 'zone', kind: 'area', label: 'Zone A', coords: [[7, 47], [8, 47], [8, 48], [7, 48]] }
+  await mount({ workspace: { entities: [], drawings: [area] } as unknown as WsProps['workspace'] })
+  const field = 'atemschutz:test:hydrant'
+  const layers = vi.spyOn(layerPoints, 'magnetLayerPoints').mockReturnValue([
+    [{ id: 'h1', layer: 'hydranten', label: 'Hydrant 17', at: [7.6, 47.5] }],
+  ])
+  try {
+    act(() => beginZielPick({ kind: 'form', form: { mode: 'create' }, field }))
+    const tap = { x: 100, y: 150 }
+    const { ref, onSelectDrawing } = lastMap() as ReturnType<typeof lastMap> & {
+      ref: { current: { project: () => typeof tap } | null }
+      onSelectDrawing: (id: string, at: typeof tap) => void
+    }
+    act(() => {
+      ref.current = { project: () => tap }
+      onSelectDrawing(area.id, tap)
+      ref.current = null
+    })
+    expect(readDraft(field, '')).toBe('Hydrant 17')
+  } finally {
+    layers.mockRestore()
+    act(endZielPick)
+  }
+})
+
 describe('(k) Koordinaten is a tool like any other', () => {
   const picking = () => (lastMap() as unknown as { picking: boolean }).picking
   const placing = () => (lastMap() as unknown as { placing: boolean }).placing
@@ -191,6 +248,35 @@ describe('(k) Koordinaten is a tool like any other', () => {
     expect(picking()).toBe(true)
     expect(placing()).toBe(false)
     expect(lastMap().drawings.filter((d) => d.kind === 'area')).toHaveLength(1)
+  })
+})
+
+// UX sweep 29.11.2026 #10 (owner pick B): every way out of Messen keeps the measurement until
+// «Leeren» – the Plan's and the station viewer's rule too (usePlanMeasure, useKarteTools). The dock's
+// ✕ used to wipe it while Esc and another tool kept it.
+describe('(m) Messen keeps its path until «Leeren»', () => {
+  const points = () => (lastMap() as unknown as { measurePoints: unknown[] }).measurePoints
+  const measureTwo = () => {
+    const onMapClick = (lastMap() as unknown as { onMapClick: (c: [number, number]) => void }).onMapClick
+    act(() => { onMapClick([7.6, 47.5]) })
+    act(() => { onMapClick([7.601, 47.5]) })
+  }
+
+  it('the dock\'s ✕, Esc and another tool put Messen down; armed again the path is back', async () => {
+    await mount()
+    key('d')
+    measureTwo()
+    expect(points()).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.cancel }))
+    expect(points()).toHaveLength(0) // not on the map while Messen is down
+    key('d')
+    expect(points()).toHaveLength(2)
+    key('Escape')
+    key('l')
+    key('d')
+    expect(points()).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.clear }))
+    expect(points()).toHaveLength(0)
   })
 })
 
@@ -240,6 +326,106 @@ describe('(b) one timeline across the Karte and a Plan', () => {
   })
 })
 
+/** what the server answers for the Einsatzobjekt at the address */
+const building = (id: string, modules: string[]) => [{
+  id, name: id, address: null, lat: 47.5, lng: 7.6, source_note: null, filing_folder: null, updated_at: '2026-12-23', distance_m: 0,
+  plans: modules.map((module) => ({
+    id: `plan:${id}:${module}`, object_id: id, module, kind: 'pdf', title: module, source_type: 'upload', source_note: null,
+    content_type: 'application/pdf', size_bytes: 1, feature_count: null, current_version: 1, fetch_url: null, updated_at: '2026-12-23',
+  })),
+}]
+
+// 23.12.2026: the Plan showed the new building's first sheet, but the old module stayed the active
+// one – so what was drawn on it was filed under a plan the new building does not have
+it('a corrected Einsatzort whose building lacks the open module opens the first plan it has', async () => {
+  let near: ReturnType<typeof building> | null = building('castle', ['modul1', 'modul2-3'])
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const lookup = String(input instanceof Request ? input.url : input).endsWith('/objects')
+    if (lookup && !near) throw new TypeError('Failed to fetch')
+    return new Response(JSON.stringify(lookup ? near : {}), { status: lookup ? 200 : 404, headers: { 'content-type': 'application/json' } })
+  }))
+  const m = meta(), sync = new WorkspaceSync(m.id)
+  const view = render(workspaceTree(m, { sync }).tree)
+  await settle()
+  // a mark on the castle's Modul 1 …
+  await openPlan('modul1')
+  act(() => rec.boardDoc!.commit([{ id: 'n1', kind: 'text', x: 0.5, y: 0.5, text: 'Hydrant' }]))
+  expect(boardIds()).toEqual(['n1'])
+  await openPlan('modul2-3')
+  // the server cannot be reached: the building is not known, so the module may still come
+  near = null
+  view.rerender(workspaceTree({ ...m, address: 'Schulweg 1' }, { sync }).tree)
+  await waitFor(() => expect((lastBoard()?.plans as { id: string }[]).some((p) => p.id === 'modul1')).toBe(false))
+  expect(lastBoard()?.activeId).toBe('modul2-3')
+  near = building('school', ['modul1', 'modul6'])
+  view.rerender(workspaceTree({ ...m, address: 'Schulweg 2' }, { sync }).tree)
+  await waitFor(() => expect(lastBoard()?.activeId).toBe('modul1'))
+  // … is not on the school's, and its sheet is still there for the lists and the Rapport
+  expect(boardIds()).toEqual([])
+  expect((lastBoard()?.plans as { id: string; code: string }[]).find((p) => p.id === 'object:castle:plan:modul1')?.code).toBe('Modul 1 · anderes Gebäude')
+})
+
+// …and the same with «Gebäude» open: the castle's untouched storeys go, the school has none
+it('«Gebäude» without storeys after a corrected Einsatzort is the Umrisse, never the first module', async () => {
+  let near = building('castle', ['modul1', 'modul6'])
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const lookup = String(input instanceof Request ? input.url : input).endsWith('/objects')
+    return new Response(JSON.stringify(lookup ? near : {}), { status: lookup ? 200 : 404, headers: { 'content-type': 'application/json' } })
+  }))
+  const id = 'object:castle:plan:modul6'
+  const workspace = {
+    entities: [truck], activePlanId: 'gebaeude',
+    building: { ring: [], ringAspect: 1, floors: [0], pack: { aspect: 1, bindingId: id } },
+    planBindings: [{ id, objectId: 'castle', planId: 'modul6', datasetId: 'plan:castle:modul6', planVersion: 1, page: 0, title: 'Modul 6', source: 'none', georef: { pairs: [] }, floors: [{ page: 0, index: 0, name: 'EG' }] }],
+  } as unknown as Saved
+  const m = meta(), sync = new WorkspaceSync(m.id)
+  const view = render(workspaceTree(m, { sync, workspace }).tree)
+  await settle()
+  await openPlan('gebaeude')
+  near = building('school', ['modul1'])
+  view.rerender(workspaceTree({ ...m, address: 'Schulweg 2' }, { sync, workspace }).tree)
+  await waitFor(() => expect(lastBoard()?.building).toBeNull())
+  expect(lastBoard()?.activeId).toBe('osm')
+  near = building('castle', ['modul1', 'modul6'])
+  view.rerender(workspaceTree(m, { sync, workspace }).tree)
+  await waitFor(() => expect(lastBoard()?.activeId).toBe('gebaeude'))
+})
+
+// 24.12.2026: the tile was tapped in the first seconds of an Einsatz, and the outlines stayed on
+// screen after the storeys had come
+it('«Gebäude» tapped before its storeys are there waits, and shows them when they come', async () => {
+  let publish = (_: Response) => {}
+  let near = building('castle', ['modul6'])
+  const floors = new Promise<Response>((done) => { publish = done })
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input instanceof Request ? input.url : input)
+    if (url.endsWith('/objects')) return json(near)
+    if (url.includes('/alignments')) return url.includes('school') ? new Promise<Response>(() => {}) : floors
+    return url.includes('plan-scales') ? json({}) : json({}, 404)
+  }))
+  const m = meta(), sync = new WorkspaceSync(m.id), save = vi.spyOn(sync, 'save')
+  const view = render(workspaceTree(m, { sync }).tree)
+  await settle()
+  fireEvent.click(screen.getByRole('button', { name: 'Gebäude' }))
+  await waitFor(() => expect(lastBoard()).toMatchObject({ activeId: 'osm', storeysComing: true }), { timeout: 10_000 })
+  // an older build shows the first module under a saved «gebaeude» without storeys
+  await waitFor(() => expect(save.mock.lastCall?.[0]).toMatchObject({ activePlanId: 'osm', building: null }))
+  await act(async () => publish(json({
+    dataset_id: 'plan:castle:modul6', plan_version: 1, revision_url: '', page_count: 1,
+    floors: [{ page: 0, index: 0, name: 'EG' }], alignments: [{ id: 1, page: 0, aspect: 1.4, approved_at: '2026-12-24', pairs: [] }],
+  })))
+  await waitFor(() => expect(lastBoard()).toMatchObject({ activeId: 'gebaeude', storeysComing: false }), { timeout: 10_000 })
+  await waitFor(() => expect(save.mock.lastCall?.[0]).toMatchObject({ activePlanId: 'gebaeude', building: { floors: [0] } }))
+  // …and the step back to the outlines, by hand, stays
+  act(() => (lastBoard()!.onBuildingFace as (face: 'pick' | 'stack') => void)('pick'))
+  expect(lastBoard()?.activeId).toBe('osm')
+  // also while the storeys of a corrected address are coming: the outlines are what was asked for
+  near = building('school', ['modul6'])
+  view.rerender(workspaceTree({ ...m, address: 'Schulweg 2' }, { sync }).tree)
+  await waitFor(() => expect(lastBoard()).toMatchObject({ activeId: 'osm', building: null, storeysComing: false }))
+})
+
 describe('(d) the render budget', () => {
   // Recorded 23.09.2026 on the code before the split: 4 on every one of repeated runs (mount, the
   // IndexedDB hydrate, the 404s settling). A hook extraction must not RAISE it: an added state, a changed effect
@@ -249,7 +435,13 @@ describe('(d) the render budget', () => {
   it('mount + idle stays within the recorded number of commits', async () => {
     let commits = 0
     const { tree } = workspaceTree(meta(), {}, () => { commits++ })
-    render(tree)
+    // Keep counting from mount, but let the journal finish reading IndexedDB in one act.
+    // A fixed wait can split the same work across two idle samples on a slow runner.
+    const init = vi.spyOn(JournalStore.prototype, 'init')
+    try {
+      render(tree)
+      await act(async () => { await init.mock.results[0].value })
+    } finally { init.mockRestore() }
     await settle(60); await settle(60); await settle(60)
     expect(commits).toBeLessThanOrEqual(MOUNT_IDLE_COMMITS)
   })
@@ -260,21 +452,24 @@ describe('(d) the render budget', () => {
    Atemschutz.module · `.body` – a layout fact jsdom cannot measure.) */
 describe('(h) the phone FAB stays on the Trupps page', () => {
   it('shows on the Karte and on the Trupps page', async () => {
-    const before = window.matchMedia
-    window.matchMedia = ((q: string) => ({
-      matches: q.includes('max-width: 600px'), media: q, onchange: null, addListener: () => {}, removeListener: () => {},
-      addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia
-    try {
-      await mount()
-      expect(document.querySelector('.fab-entry')).toBeTruthy()
-      key('a')
-      await settle()
-      expect(mode()).toBe('atemschutz')
-      expect(document.querySelector('.fab-entry')).toBeTruthy()
-    } finally {
-      window.matchMedia = before
-    }
+    // the harness's afterEach unstubs it
+    stubMatchMedia((q) => q.includes('max-width: 600px'))
+    await mount()
+    expect(document.querySelector('.fab-entry')).toBeTruthy()
+    key('a')
+    await settle()
+    expect(mode()).toBe('atemschutz')
+    expect(document.querySelector('.fab-entry')).toBeTruthy()
+  })
+
+  // owner's mock pick kpf-01 A (13.12.2026): held sideways the FAB gives its room to the map, and
+  // the top bar's «Eintrag» is the way in – opened the FAB's way, inside the tap
+  it('held sideways: no FAB, and the top bar\'s «Eintrag» opens the composer', async () => {
+    stubMatchMedia((q) => q.includes('orientation: landscape'))
+    await mount()
+    expect(document.querySelector('.fab-entry')).toBeNull()
+    fireEvent.click(screen.getAllByRole('button', { name: /^Eintrag/ })[0])
+    expect(document.querySelector('.journal-composer')).toBeTruthy()
   })
 })
 
@@ -309,5 +504,29 @@ describe('(l) «Unterirdische Bauten» on the Einsatz map', () => {
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.layerPanel.reset }))
     expect(visible(ov.layer)).toBe(true)
     expect(asked).toHaveLength(1)
+  })
+})
+
+/* Perf sweep 26.11.2026 #12: the ADR (587 KB) and ERG (76 KB) tables load when something on the
+   board needs them, not on every launch (lib/useHazardData). The workspace's own reader is the
+   ERG rings; the placard's plate (MapMarkers, mocked here with MapView) asks for the ADR table. */
+describe('(m) the hazard tables', () => {
+  it('a board without a UN number fetches neither; a placard already on it fetches the ERG table at open', async () => {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (u: RequestInfo | URL) => {
+      const url = String(u)
+      if (/(un-hazard|erg)\.json$/.test(url)) {
+        asked.push(url.split('/').pop()!)
+        return new Response(JSON.stringify(url.endsWith('erg.json') ? { version: '2024', un: {} } : []), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      return new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })
+    }))
+    const first = await mount()
+    await settle(60)
+    expect(asked).toEqual([])
+    first.unmount()
+    const placard = { id: 'g1', kind: 'symbol', layer: 'lage', symbol: appConfig.symbols.placardName, coord: [7.6, 47.5], fields: { [appConfig.copy.contextPanel.unField]: '1203' } } as Entity
+    await mount({ workspace: { entities: [truck, placard] } as unknown as WsProps['workspace'] })
+    await waitFor(() => expect(asked).toEqual(['erg.json']))
   })
 })

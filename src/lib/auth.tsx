@@ -4,9 +4,13 @@ import { onReachable } from './connectivity'
 import { idbGet, idbSet, idbDel } from './idb'
 import { ensureSessionConfig, hasStationConfig, isDemoMode, loadDeploymentConfig } from './deploymentConfig'
 import { notifyAccountKnown } from './accountKnown'
+import { USER_CACHE } from './userCache'
 import { syncMediaCacheAuth } from './authMediaCache'
-import { denyWorkspaceCache, setWorkspaceCacheOwner } from './api/workspaceSync'
+import { denyWorkspaceCache, setWorkspaceCacheOwner } from './api/workspaceCacheOwner'
+import { noteSessionUntil } from './offlineFacts'
 import { linkPageOwnsSession } from './linkMode'
+import { forgetPushRegistration } from './push'
+import { withAuthLock } from './authLock'
 import { appConfig } from '../config/appConfig'
 
 // The demo's public PIN (shown to every visitor) — used to auto-sign-in on demo instances so
@@ -73,6 +77,10 @@ interface AuthContextValue {
    *  clears it, and a refusal ends the session outright (see the listener below). Cleared by a
    *  fresh login or a logout. */
   sessionExpired: boolean
+  /** the server did not confirm the last «Abmelden» on this page: this device is locked, but the
+   *  session may still stand there, and then the next start with network opens the app without a PIN.
+   *  Said on the login screen, read by nothing else (owner pick, 22.12.2026). Cleared by a login. */
+  signOutOpen: boolean
   login: (userId: string, pin: string) => Promise<void>
   logout: () => Promise<void>
 }
@@ -92,13 +100,18 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 // a read-only Einsatz view long after that Einsatz ended, and no online probe would ever come
 // to correct it. It is also not the case the cache exists for: a personal phone opening a link
 // from an alert isn't the installed PWA that must survive a cellar with no signal.
-const USER_CACHE = 'kp-front-user'
 function readCachedUser(): Promise<AuthUser | null> {
   return idbGet<AuthUser>(USER_CACHE)
 }
 function writeCachedUser(u: AuthUser | null) {
   void (u && !u.link_scoped ? idbSet(USER_CACHE, u) : idbDel(USER_CACHE))
 }
+
+/** How long a sign-out's push DELETE may take (lib/push · forgetPushRegistration). It runs beside
+ *  the logout POST, never before it: a DELETE on a live link answers well under a second, and
+ *  three seconds cover a slow radio. One that does not get through costs nothing – the browser
+ *  has already unsubscribed, and the sender prunes the dead endpoint at the next alarm. */
+const PUSH_CLEANUP_TIMEOUT_MS = 3_000
 
 /** The /me bound when a cached user is waiting behind it. The default 20 s is right for a
  *  request nothing else can answer — but here the cached user IS the answer until the server
@@ -116,12 +129,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [probeUnreachable, setProbeUnreachable] = useState(false)
   const [sessionExpired, setSessionExpired] = useState(false)
+  const [signOutOpen, setSignOutOpen] = useState(false)
 
   /** Set the session AND tell the offline caches whose it is, in ONE step. Deliberately not an
    *  effect: App mounts INSIDE this provider, so its own effects (opening the boot Einsatz off
    *  the cache) run before ours would, and would read against a stale owner. */
   const adoptUser = useCallback((u: AuthUser | null) => {
     setWorkspaceCacheOwner(u?.id ?? null)
+    noteSessionUntil(u?.session_until)
     setUser(u)
   }, [])
 
@@ -156,7 +171,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** A reachable server refused this session. The device loses its cached VIEW at once — a null
    *  user IS the lock, since the kiosk login is what the gate renders then (main · Gate) — while
    *  everything unsynced stays on disk, gated to the same account's next sign-in
-   *  (api/workspaceSync · denyWorkspaceCache). Deleting the operator's unflushed work because
+   *  (api/workspaceCacheOwner · denyWorkspaceCache). Deleting the operator's unflushed work because
    *  their 8 h token ran out would be the worse failure of the two. Also tells the other tabs. */
   const denySession = useCallback(() => {
     denyLocally()
@@ -187,7 +202,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const roster = await apiGet<RosterEntry[]>('/api/auth/roster')
       const editor = roster.find((r) => r.role === 'editor') ?? roster[0]
       if (!editor) return null
-      const demoUser = await apiPost<AuthUser>('/api/auth/login', { user_id: editor.id, pin: DEMO_PIN })
+      const demoUser = await withAuthLock(() => apiPost<AuthUser>('/api/auth/login', { user_id: editor.id, pin: DEMO_PIN }))
       signInEpoch.current++
       // Boot fetched the config before this session existed, so it got the public parts only
       // (no fleet, no map layers, no CARTO key). Mount the app only after the read with the
@@ -380,7 +395,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Throws ApiError on a bad PIN (401) or cooldown (429) so LoginScreen can show
   // the backend's German `detail` (and disable the pad on a Retry-After).
   const login = async (userId: string, pin: string) => {
-    const u = await apiPost<AuthUser>('/api/auth/login', { user_id: userId, pin })
+    // under the cookie lock, like the sign-out below: a push's refresh answer cannot land after it (lib/authLock)
+    const u = await withAuthLock(() => apiPost<AuthUser>('/api/auth/login', { user_id: userId, pin }))
     signInEpoch.current++
     // ⚠️ Re-read the deployment config now that there IS a session, and BEFORE the user is
     // adopted: adopting mounts the app. A caller without a session gets the public parts only
@@ -400,19 +416,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // any edit that never reached the server — to the user who left it there.
     adoptUser(u)
     setSessionExpired(false)
+    setSignOutOpen(false)
     writeCachedUser(u)
   }
 
   const logout = async () => {
-    try { await apiPost('/api/auth/logout') } catch { /* best-effort — clear locally regardless */ }
+    // This browser stops receiving alarms for the account it leaves. Beside the logout, not
+    // awaited: the POST leaves at once with the cookies of the session being ended, as always.
+    void forgetPushRegistration(PUSH_CLEANUP_TIMEOUT_MS)
+    let open = false
+    try { await withAuthLock(() => apiPost('/api/auth/logout')) }
+    catch (e) { open = !(e instanceof ApiError && e.status === 401) } // clear locally regardless; a 401 says there is no session left to end
     // Signing out is a refusal the operator asked for: the caches close behind it exactly as
     // they do on a server-side revocation, and unsynced edits wait for the same user's return.
     denySession()
     setSessionExpired(false)
+    setSignOutOpen(open)
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, probeUnreachable, sessionExpired, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, probeUnreachable, sessionExpired, signOutOpen, login, logout }}>
       {children}
     </AuthContext.Provider>
   )

@@ -77,6 +77,13 @@ export type EscapeAction = 'closeLayer' | 'dropDraft' | 'disarmTool' | 'closePan
  * selection. Sheets, menus, cards and the ✥ ⟳ mode take their own Esc first and alone
  * (lib/overlays/layer), so they never reach this table; the caller handles the field and dialog
  * guards (lib/hotkeys · keyOwnedElsewhere) and carries the action out.
+ *
+ * The surface-wide MODES are the rung between those overlays and this table (UX pattern sweep
+ * 29.11.2026): a running Wiedergabe goes «Zurück zu Live» (ReplayBar), «Zeigen» goes off
+ * (Presentation), through lib/overlays/layer · useEscapeMode: a card opened over them, and a control
+ * with an Esc of its own, go first; the Lage's and the Plan's ladders below never see that press –
+ * one place for both surfaces, not a rung each surface would have to carry. The Passung's own Esc
+ * (lib/georefMode · useGeorefEscape) asks the same guard as these ladders.
  */
 export function routeEscape(s: EscapeState): EscapeAction {
   if (s.layerOpen) return 'closeLayer'
@@ -106,8 +113,11 @@ export function routeHotkey(cmd: HotkeyCommand | null, s: HotkeyState): HotkeyRo
     case 'fit': return claim(onPlan ? { type: 'fitPlan' } : onMap ? { type: 'centerMap' } : { type: 'none' })
     // ⚠️ The keyboard reaches the SAME one timeline the header pair does, and no longer routes
     // by surface: Cmd-Z means «take back the last thing that happened», wherever it happened.
-    case 'undo': return claim({ type: 'undo' })
-    case 'redo': return claim({ type: 'redo' })
+    // Only where the header pair stands: on a read-only screen (Wiedergabe, closed, lost tab lock)
+    // the stacks refuse the step, but the timeline has taken it off by then – and every older step
+    // of that surface was lost with it, for the time after the lock too.
+    case 'undo': return where(!s.readOnly, { type: 'undo' })
+    case 'redo': return where(!s.readOnly, { type: 'redo' })
     // both drawing surfaces duplicate their own single selection; every other surface has
     // nothing Cmd+D could mean (A22 — the key used to resolve and then do nothing on the Plan)
     case 'duplicate': return onMap ? claim({ type: 'duplicateMap' }) : onPlan ? claim({ type: 'duplicatePlan' }) : NONE

@@ -1,7 +1,8 @@
 // The workspace's Verlauf actions that the shells call: a row back to where it happened
 // (`focusEvent`), a row's pictures onto the Karte (F16), the composer's `addJournal` (Pendenz /
 // Meldung / Erinnerung lifecycle included), the Durchhören player's rows, the Wiedervorlagen
-// (useReminders) and «wieder in …», the voice memo and the quick photo. Split out of
+// (useReminders) and «wieder in …», the voice memo, the quick photo and the Tafel's photo page
+// (`takeTafelPhoto`, lib/tafelPhoto – the same one-photo row). Split out of
 // IncidentWorkspace (E1, 09.10.2026) verbatim; `pushEvent` / `log` themselves stay in the
 // workspace, because half of it writes through them.
 
@@ -11,7 +12,7 @@ import { appConfig } from '../config/appConfig'
 import { gebaeudeDoc } from '../data/demoIncident'
 import { ensureNotifyPermission } from '../lib/alarm'
 import { formatAudioDuration } from '../lib/audioImport'
-import { fillTemplate, formatTime } from '../lib/format'
+import { fillTemplate, formatTime, timeOfDay } from '../lib/format'
 import { newRowId, newId } from '../lib/ids'
 import type { IncidentMeta } from '../lib/incidents'
 import { composeJournalText } from '../lib/journalEntry'
@@ -22,8 +23,10 @@ import { serverNowIso } from '../lib/serverClock'
 import { toast, undoToast } from '../lib/ui'
 import type { UndoTimeline } from '../lib/undoTimeline'
 import type { useJournal } from '../lib/useJournal'
+import { useLatest } from '../lib/useLatest'
 import { useReminders } from '../lib/useReminders'
 import { useVoiceMemo } from '../lib/useVoiceMemo'
+import type { LiveTargets } from '../lib/verlauf'
 import type { Doc } from '../lib/workspace'
 import type { BuildingDoc, LngLat, Incident, TimelineEvent } from '../types'
 import type { WorkspaceMode, PhotoRow } from './types'
@@ -41,7 +44,7 @@ export interface UseJournalWritersInputs {
   setMode: Dispatch<SetStateAction<WorkspaceMode>>
   setPanel: Dispatch<SetStateAction<'layers' | null>>
   setActivePlanId: Dispatch<SetStateAction<string>>
-  setPlanFocus: Dispatch<SetStateAction<{ x: number; y: number; floor: number; annoId?: string; twinEntityId?: string; flash?: boolean; nonce: number } | null>>
+  setPlanFocus: Dispatch<SetStateAction<{ x: number; y: number; floor: number; annoId?: string; flash?: boolean; nonce: number } | null>>
   flyToMapVisible: (center: LngLat, zoom: number) => void
   focusEntity: (id: string) => void
   incidentMeta: IncidentMeta
@@ -59,8 +62,9 @@ export interface UseJournalWritersInputs {
   pushEvent: (ev: Omit<TimelineEvent, 'id' | 't' | 'at'> & { at?: string }, id?: string) => void
   composerOpenedAtRef: RefObject<string | null>
   activePlanId: string
-  uploadPhotoForRow: (rowId: string, localUrl: string) => Promise<void>
-  uploadMediaForRow: (rowId: string, localUrl: string, kind: 'photo' | 'audio') => Promise<void>
+  /** queue picture `slot` of a row's list for upload (useRowMediaUpload) */
+  uploadPhotoForRow: (rowId: string, localUrl: string, slot: number) => Promise<void>
+  uploadAudioForRow: (rowId: string, localUrl: string) => Promise<void>
   setComposerOpen: Dispatch<SetStateAction<boolean>>
   setNoteOn: Dispatch<SetStateAction<{ id: string; text: string } | null>>
   player: { row: TimelineEvent; seekSec?: number } | null
@@ -68,21 +72,23 @@ export interface UseJournalWritersInputs {
   running: boolean
   undoHist: UndoTimeline
   journal: ReturnType<typeof useJournal>
+  /** what still stands in the Einsatz, and on which sheet (lib/verlauf · liveTargets) */
+  live: LiveTargets
 }
 
 export function useJournalWriters({
   building, setJournalOpen, setMode, setPanel, setActivePlanId, setPlanFocus, flyToMapVisible,
   focusEntity, incidentMeta, incidentView, doc, tacticalLocked, replayActive, stepLabelRef, commit, emit,
   log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef, activePlanId,
-  uploadPhotoForRow, uploadMediaForRow, setComposerOpen, setNoteOn, player, timeline, running,
-  undoHist, journal,
+  uploadPhotoForRow, uploadAudioForRow, setComposerOpen, setNoteOn, player, timeline, running,
+  undoHist, journal, live,
 }: UseJournalWritersInputs) {
   // navigate from a Verlauf row back to wherever the event happened, then close
   // the drawer. Plan rows switch surface + document and (when located) recenter.
   const focusEvent = (e: TimelineEvent) => {
     if (e.surface === 'plan' && e.planId) {
       if (e.planId === gebaeudeDoc.id && !building) { setJournalOpen(false); return } // floor-stack gone
-      setMode('plans'); setPanel(null); setActivePlanId(e.planId)
+      setMode('plans'); setPanel(null); setActivePlanId((e.annoId && live.anno(e.planId, e.annoId)) || e.planId)
       if (e.px != null && e.py != null) setPlanFocus({ x: e.px, y: e.py, floor: e.floor ?? 0, annoId: e.annoId, nonce: Date.now() })
     } else if (e.coord) {
       setMode('map'); flyToMapVisible(e.coord, 18)
@@ -138,12 +144,16 @@ export function useJournalWriters({
   }
 
   // quick-add a journal entry (text and/or voice memo), optionally pinned to the
-  // current view so the row becomes a clickable, located marker.
-  const addJournal = (d: JournalDraft, geoSettled = false) => {
+  // current view so the row becomes a clickable, located marker. Hands back the row's id – the
+  // id it WILL have when the save waits for a picture's position (a Tafel photo page names it).
+  // `photoAt`: a picture's row stamped at its OWN pick (the quick photo, the Tafel's photo page),
+  // not a composer save – it neither reads the composer's open time nor closes the composer the
+  // user may have opened while the picture was being prepared.
+  const addJournal = (d: JournalDraft, geoSettled = false, { rowId = newRowId('j'), photoAt }: { rowId?: string; photoAt?: string } = {}): string => {
     // a save pressed the instant a picture was picked waits (a few ms, at most
     // PHOTO_GEO_WAIT_MS) for its position to be read — it used to go out without it
     const geoWait = geoSettled ? null : photoGeoSettled(d.photoUrls ?? [])
-    if (geoWait) { void geoWait.then(() => addJournal(d, true)); return }
+    if (geoWait) { void geoWait.then(() => addJournal(d, true, { rowId, photoAt })); return rowId }
     const onPlan = mode === 'plans'
     // ⚠️ No coordinate. «An aktueller Kartenmitte anheften» is gone (14.08.): it wrote the
     // centre of whatever happened to be on screen — neither where the author stood nor where
@@ -165,7 +175,6 @@ export function useJournalWriters({
         // words the row would be a blank line with a play button. (Rows already written with the
         // placeholder are cleaned at render — lib/verlauf · rowText.)
         : d.audioUrl ? `${appConfig.copy.log.audioNote}${d.secs ? ` (${d.secs} s)` : ''}` : photoUrls.length ? '' : appConfig.copy.log.journalNote)
-    const rowId = newRowId('j')
     // ── Pendenz / Meldung ────────────────────────────────────────────────────────────────────
     // ⚠️ The lifecycle event rides on THIS row — the entry IS the Pendenz. «Auftrag · Trupp 2
     // entraucht Treppenhaus» is both the record and the open item; there is no shadow row.
@@ -210,7 +219,7 @@ export function useJournalWriters({
       // nothing here has to be swapped later the way a photo's blob: URL is
       files: d.files,
       // an imported memo lands at its confirmed recording start; everything else at composer-open
-      at: (imported ? d.audioMeta?.startedAt : undefined) ?? composerOpenedAtRef.current ?? undefined,
+      at: (imported ? d.audioMeta?.startedAt : undefined) ?? photoAt ?? composerOpenedAtRef.current ?? undefined,
       surface: onPlan ? 'plan' : 'map', planId: onPlan ? activePlanId : undefined,
     }, rowId)
     // A picture without an EXIF position may still be getting the DEVICE's (lib/devicePosition
@@ -232,11 +241,12 @@ export function useJournalWriters({
         }
       })
     }
-    // one upload per picture; each swaps ITS OWN blob: URL for the server URL when it lands
-    for (const url of photoUrls) void uploadPhotoForRow(rowId, url)
+    // one queued upload per picture, with its place in the row; each swaps ITS OWN blob: URL for
+    // the server URL when it lands
+    photoUrls.forEach((url, slot) => { void uploadPhotoForRow(rowId, url, slot) })
     // an imported memo's audioUrl is already the server URL (uploaded during save) — only a
     // session blob: URL (in-app recording) still needs the upload/queue path
-    if (d.audioUrl?.startsWith('blob:')) void uploadMediaForRow(rowId, d.audioUrl, 'audio')
+    if (d.audioUrl?.startsWith('blob:')) void uploadAudioForRow(rowId, d.audioUrl)
     emit('journal.add', { id: rowId, kind })
     // the Pendenz lifecycle goes into the hash-chained audit too, like create/done/snooze already do
     if (pendenzId) emit('reminder.create', { id: pendenzId, ...(d.dueAt ? { dueAt: d.dueAt } : {}) })
@@ -248,8 +258,10 @@ export function useJournalWriters({
     // Verlauf's own «Eintrag» button — and there it is already open behind the composer, so it
     // is a no-op. From the phone's FAB or a checklist deep link it yanked the operator off the
     // map they were working on, for a save the composer closing has already confirmed.
-    setComposerOpen(false)
-    setNoteOn(null)
+    if (!photoAt) {
+      setComposerOpen(false)
+      setNoteOn(null)
+    }
     const C = appConfig.copy.journal
     // ⚠️ The composer closing IS the confirmation (toast diet call 1, 17.11.2026: «Eintrag
     // erfasst» after every Meldung was an echo; an offline Eintrag is queued and the head chip
@@ -263,6 +275,7 @@ export function useJournalWriters({
         ...(placeable ? { action: { label: appConfig.copy.photoGeo.place, onClick: () => placePhotos({ id: rowId, photoUrls, photoGeo }) } } : {}),
       })
     }
+    return rowId
   }
 
   const playerRow = player?.row ?? null
@@ -327,7 +340,7 @@ export function useJournalWriters({
       icon: 'bell', kind: 'reminder',
       // the record row carries the time in words (same template the legacy composer wrote, and
       // exactly what lib/reminders · bareText knows how to strip back off)
-      text: fillTemplate(appConfig.copy.journal.reminderCreated, { t: formatTime(new Date(dueAt)), text }),
+      text: fillTemplate(appConfig.copy.journal.reminderCreated, { t: timeOfDay(formatTime(new Date(dueAt))), text }),
       surface: mode === 'plans' ? 'plan' : 'map', planId: mode === 'plans' ? activePlanId : undefined,
       reminder: { op: 'created', id, dueAt, text, again: reminderId },
     })
@@ -358,7 +371,7 @@ export function useJournalWriters({
       audioMeta: { source: 'recorded', startedAt: new Date(Date.now() - secs * 1000).toISOString(), durationSec: secs },
       surface: onPlan ? 'plan' : 'map', planId: onPlan ? planId : undefined,
     }, rowId)
-    void uploadMediaForRow(rowId, url, 'audio')
+    void uploadAudioForRow(rowId, url)
     emit('journal.add', { id: rowId, kind: 'audio' })
   })
   const startVoiceMemo = () => { voiceStartCtx.current = { onPlan: mode === 'plans', planId: activePlanId }; void voice.start() }
@@ -367,22 +380,37 @@ export function useJournalWriters({
   // composer in between — the picture IS the entry. The row is stamped at the moment of the
   // GESTURE, not of the shot: framing and confirming a photo takes half a minute, and the
   // Verlauf should say when you reached for the camera. The composer's own timestamp works the
-  // same way (composerOpenedAt).
+  // same way (composerOpenedAt) – but this stamp is the photo's OWN, like the Tafel photo's: a
+  // Meldung being typed keeps its composer and its time.
   const photoInputRef = useRef<HTMLInputElement>(null)
-  const startQuickPhoto = () => { composerOpenedAtRef.current = new Date().toISOString(); photoInputRef.current?.click() }
-  const onQuickPhotoPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const quickPhotoAt = useRef<string | null>(null)
+  const startQuickPhoto = () => { quickPhotoAt.current = new Date().toISOString(); photoInputRef.current?.click() }
+  /** `files` as ONE photo row, the way a picked photo always goes: thumbnails FIRST, then the
+   *  row – its chips read the session thumbnail the moment they render (lib/mediaUrl · thumbUrl),
+   *  and a chip pointed at the camera file is the decode that killed the tab. …and where each was
+   *  taken, off the ORIGINAL file before the upload re-encodes it (lib/photoGeo) — the row is
+   *  written with it, so it waits for both. Resolves with the row's id. `photoAt`: see addJournal. */
+  const addPhotoRow = (files: readonly File[], photoAt: string): Promise<string> => {
+    const urls = files.map((f) => URL.createObjectURL(f))
+    return Promise.all(files.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
+      .then(() => addJournal({ text: '', photoUrls: urls }, false, { photoAt }))
+  }
+  const onQuickPhotoPicked = (e: Pick<React.ChangeEvent<HTMLInputElement>, 'target'>) => {
     const files = [...(e.target.files ?? [])]
     e.target.value = '' // the same file twice in a row must still fire
     if (!files.length) return
-    const urls = files.map((f) => URL.createObjectURL(f))
-    // Thumbnails FIRST, then the row: its chips read the session thumbnail the moment they render
-    // (lib/mediaUrl · thumbUrl), and a chip pointed at the camera file is the decode that killed
-    // the tab. The row is stamped at the gesture (composerOpenedAt), so the moment it appears
-    // does not move its time.
-    // …and where each was taken, off the ORIGINAL file before the upload re-encodes it
-    // (lib/photoGeo) — the row is written with it, so it waits for both.
-    void Promise.all(files.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
-      .then(() => addJournal({ text: '', photoUrls: urls }))
+    // The row is stamped at the gesture (quickPhotoAt), so the moment it appears does not move
+    // its time.
+    void addPhotoRow(files, quickPhotoAt.current ?? new Date().toISOString())
   }
-  return { reminders, voice, startVoiceMemo, startQuickPhoto, focusEvent, reRaisePendenz, photoOnMap, placePhotos, showPhotoOnMap, addPlayerEntry, addJournal, photoInputRef, onQuickPhotoPicked }
+  /** «+ Seite › Foto aufnehmen / aus der Mediathek» (lib/tafelPhoto): the picture is a Verlauf
+   *  photo first, exactly like the quick photo's – a ONE-photo row, uploaded by the media queue
+   *  (prepareUploadImage, offline-safe) – stamped at the pick, its own stamp: a Meldung opened
+   *  while the picture is prepared keeps its composer and its time. The Tafel page then names the
+   *  row – unless the board locked meanwhile (replay, the tab lock): then it resolves `null` and
+   *  no page is added. Read off the workspace, which stays mounted when the Plan does not. */
+  const lockedNow = useLatest(tacticalLocked || replayActive)
+  const takeTafelPhoto = (file: File): Promise<string | null> =>
+    addPhotoRow([file], new Date().toISOString()).then((row) => (lockedNow.current ? null : row))
+  return { reminders, voice, startVoiceMemo, startQuickPhoto, focusEvent, reRaisePendenz, photoOnMap, placePhotos, showPhotoOnMap, addPlayerEntry, addJournal, photoInputRef, onQuickPhotoPicked, takeTafelPhoto }
 }

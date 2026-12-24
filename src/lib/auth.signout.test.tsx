@@ -1,0 +1,105 @@
+// @vitest-environment jsdom
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// «Abmelden» drops this browser's push registration (lib/push · forgetPushRegistration) beside
+// the logout POST: the POST still leaves at once, as it always did, whatever the cleanup does.
+const { apiGet, apiPost } = vi.hoisted(() => ({ apiGet: vi.fn(), apiPost: vi.fn() }))
+vi.mock('./api', async () => {
+  const actual = await vi.importActual<typeof import('./api')>('./api')
+  return { ...actual, apiGet, apiPost }
+})
+vi.mock('./idb', () => ({ idbGet: vi.fn().mockResolvedValue(null), idbSet: vi.fn(), idbDel: vi.fn() }))
+vi.mock('./authMediaCache', () => ({ syncMediaCacheAuth: vi.fn() }))
+vi.mock('./api/workspaceCacheOwner', () => ({ denyWorkspaceCache: vi.fn(), setWorkspaceCacheOwner: vi.fn() }))
+const { forgetPushRegistration } = vi.hoisted(() => ({ forgetPushRegistration: vi.fn() }))
+vi.mock('./push', () => ({ forgetPushRegistration }))
+
+import * as deploymentConfig from './deploymentConfig'
+import { ApiError } from './api'
+import { AuthProvider, useAuth } from './auth'
+
+const EDITOR_USER = { id: 'ed-1', username: 'fu', display_name: 'FU', role: 'editor', color: null, last_login: null }
+const wrapper = ({ children }: { children: ReactNode }) => <AuthProvider>{children}</AuthProvider>
+/** every request in order */
+const sent: string[] = []
+
+async function signedIn() {
+  const { result } = renderHook(() => useAuth(), { wrapper })
+  await waitFor(() => expect(result.current.user).toEqual(EDITOR_USER))
+  sent.length = 0
+  return result
+}
+
+beforeEach(() => {
+  sent.length = 0
+  apiGet.mockReset().mockResolvedValue(EDITOR_USER)
+  apiPost.mockReset().mockImplementation(async (path: string) => { sent.push(`POST ${path}`); return { ok: true } })
+  forgetPushRegistration.mockReset()
+  vi.spyOn(deploymentConfig, 'isDemoMode').mockReturnValue(false)
+  vi.spyOn(deploymentConfig, 'ensureSessionConfig').mockResolvedValue()
+  vi.spyOn(deploymentConfig, 'hasStationConfig').mockReturnValue(true)
+})
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+describe('AuthProvider — «Abmelden» and this browser’s push registration', () => {
+  it('drops it beside the logout', async () => {
+    forgetPushRegistration.mockImplementation(async () => { sent.push('push cleanup') })
+    const app = await signedIn()
+
+    await act(() => app.current.logout())
+
+    expect(sent).toEqual(['push cleanup', 'POST /api/auth/logout'])
+    expect(forgetPushRegistration).toHaveBeenCalledWith(3_000)
+    expect(app.current.user).toBeNull()
+  })
+
+  it('a cleanup that hangs does not hold the logout back', async () => {
+    forgetPushRegistration.mockReturnValue(new Promise(() => { /* never answers */ }))
+    const app = await signedIn()
+
+    await act(() => app.current.logout())
+
+    expect(sent).toEqual(['POST /api/auth/logout'])
+    expect(app.current.user).toBeNull()
+  })
+})
+
+// owner pick 22.12.2026 (backlog): without network the session stays on the server, and the login
+// screen says so (LoginScreen · signOutOpen)
+describe('AuthProvider — an «Abmelden» the server never got', () => {
+  const answer = (status: number) => apiPost.mockImplementation(async (path: string) => {
+    if (path === '/api/auth/logout') throw new ApiError(status, 'x')
+    return EDITOR_USER
+  })
+
+  it('locks the device, stays open until the next login', async () => {
+    const app = await signedIn()
+    answer(0)
+
+    await act(() => app.current.logout())
+    expect(app.current.user).toBeNull()
+    expect(app.current.signOutOpen).toBe(true)
+
+    await act(() => app.current.login('ed-1', '123456'))
+    expect(app.current.signOutOpen).toBe(false)
+  })
+
+  it('is open too when something on the way refused it: the session was not ended', async () => {
+    const app = await signedIn()
+    answer(403)
+    await act(() => app.current.logout())
+    expect(app.current.signOutOpen).toBe(true)
+  })
+
+  it('is not open once the server ended the session, or says there is none', async () => {
+    const app = await signedIn()
+    await act(() => app.current.logout())
+    expect(app.current.signOutOpen).toBe(false)
+
+    answer(401)
+    await act(() => app.current.logout())
+    expect(app.current.signOutOpen).toBe(false)
+  })
+})

@@ -6,7 +6,6 @@ export const drawingCopy = {
   measure: {
     modeLine: 'Strecke',
     modeArea: 'Fläche',
-    clear: 'Zurücksetzen',
     // the + in the middle of every segment — the same label on Karte and Plan, because it is
     // the same gesture
     insertPoint: 'Punkt einfügen',
@@ -49,8 +48,6 @@ export const drawingCopy = {
     // Das Gegenstück für die Fläche: der gemessene Umriss wird zur gezeichneten Fläche,
     // statt ihn ein zweites Mal von Hand nachzuziehen.
     adoptArea: 'Als Fläche übernehmen',
-    // «Zurücksetzen» as the dock tile's word (ToolDock · short): the app's ✕-clear word, it fits a tile
-    clearShort: 'Leeren',
   },
   // Wassertransport (components/WaterRelay): Druck entlang einer Schlauchleitung und wo die
   // Pumpen hinkommen – in Messen › Strecke und in der Leitung. ⚠️ Kurz halten (Besitzer,
@@ -154,6 +151,8 @@ export const drawingCopy = {
     carrierTlf: 'TLF',
     moveHint: 'Korb ziehen – Richtung und Reichweite',
     names: { arrow: 'Pfeil', cloud: 'Rauch', square: 'Rechteck', rotation: 'Rotation' } as Record<string, string>,
+    // weit herausgezoomt: eine Form, zu klein zum Sehen und Antippen, als Punkt mit Name und Grösse
+    dotLabel: '{name} · {m} m',
     strokeThin: 'Dünn',
     strokeMedium: 'Mittel',
     strokeThick: 'Dick',
@@ -270,9 +269,9 @@ export const drawingCopy = {
     /** «Zurück auf Stand am Einsatzort» (24.09.2026, lib/gpsReturn): the Leitung had followed a
      *  vehicle off site, and was put back as it stood when following began. The row names the
      *  moment and the vehicle, because the Rapport's Kroki shows only the result. */
-    gpsReverted: '{name}: zurück auf Stand am Einsatzort ({time}), von {vehicle} gelöst',
+    gpsReverted: '{name}: zurück auf Stand am Einsatzort ({time} Uhr), von {vehicle} gelöst',
     /** …the vehicle out of the feed: no placeholder in its place */
-    gpsRevertedBare: '{name}: zurück auf Stand am Einsatzort ({time})',
+    gpsRevertedBare: '{name}: zurück auf Stand am Einsatzort ({time} Uhr)',
     /** «Am Einsatzort lösen» that took a DRIVE out of the line — a change of the record, so a row;
      *  a release that removes nothing stays silent like every other detach */
     gpsReleasedOnSite: '{name}: am Einsatzort von {vehicle} gelöst, Fahrt entfernt',
@@ -293,14 +292,6 @@ export const drawingCopy = {
       fire: { title: 'Gelöscht', inline: 'gelöscht' },
       other: { title: 'Erledigt', inline: 'erledigt' },
     },
-    /** die Kachel im Fuss des Symbol-Editors – EIN Wort für jede Familie (D8, 27.09.2026: das
-     *  Feuer ist gelöscht, das Symbol erledigt; der Doppelname «Gelöscht / erledigt» war die
-     *  Brücke vom alten «Löschen» und ist gefallen). `actionHint` ist ihr Halte-Satz (data-holdexplain, 17.11.2026). Seit 31.10.2026
-     *  ein Schalter: gesetzt bleibt dieselbe Kachel stehen, gedrückt, und `reopenHint` ist ihr
-     *  Name – ein Tippen setzt das Symbol wieder aktiv. */
-    action: 'Erledigt',
-    actionHint: 'Erledigt – bleibt grau auf Karte und Rapport',
-    reopenHint: 'Erledigt – wieder aktiv setzen',
     /** der gesetzte Zustand im Kopf des Editors und auf dem Rapport: «erledigt 20:40» */
     state: '{word} {time}',
     /** Der Knopf selbst heisst überall «Entfernen» (copy · remove); auf einem Symbol mit «Gelöscht /
@@ -310,6 +301,13 @@ export const drawingCopy = {
      *  derselbe Moment, den `done.at` hält; eine Uhrzeit in Klammern sagte es zweimal. */
     logDone: '{name} {word}',
     logReopened: '{name} wieder aktiv',
+    /** Die Zeile «Zustand [Brennt | Gelöscht]» im Symbol-Editor, wie «Beschriftung» (Owner-Pick
+     *  UX-Journeys M·6, 25.11.2026): ein Zustand, keine Aktion – die Kachel «Erledigt» im Fuss las
+     *  sich wie «Panel schliessen». Die zweite Hälfte ist `word.*.title`; `stateActive` die erste,
+     *  nach Familie. `stateDoneHint` ist der Halte-Satz der zweiten Hälfte. */
+    stateLabel: 'Zustand',
+    stateActive: { fire: 'Brennt', other: 'Aktiv' },
+    stateDoneHint: '{word} – bleibt grau auf Karte und Rapport',
   },
   /** Jede Messung eines Messpunkts als Verlaufszeile (Entscheid 2A, 10.11.2026, lib/readingLog):
    *  «Messung Keller Heizraum (UG): CO 180 ppm – A2 Hauptalarm erreicht · O₂ 20,4 Vol-%».
@@ -327,7 +325,9 @@ export const drawingCopy = {
   // unified, append-only journal (Verlauf) shared by Karte + Plan
   // PHONE: the «+» tile's word and the first section of its sheet (lib/toolFold · Palette) —
   // Linie · Fläche · Absperrkreis · Notiz · Trupp leave the bar for it
-  addSheet: { tile: 'Hinzufügen', tools: 'Zeichnen & Trupp' },
+  addSheet: { tile: 'Hinzufügen', tools: 'Zeichnen & Trupp',
+    /** die Treffer der Suche aus der Bezeichnungsliste der Wache (Owner-Pick UX-Journeys M·9, 25.11.2026) */
+    ownVehicles: 'Eigene Fahrzeuge' },
   toolDock: {
     // Tap-away while a node draft is in progress no longer discards silently (29.08.):
     // a committable draft auto-commits with this toast, whose «Rückgängig» hands the

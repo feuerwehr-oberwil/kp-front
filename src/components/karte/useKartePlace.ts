@@ -6,8 +6,9 @@ import { useEffect, useMemo, useState, type RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import { geocodeReverse, type GeoHit } from '../../lib/incidents'
 import { loadStationBuilding, type StationObject } from '../../lib/api/stationReference'
-import { nearbyPlaces, objectAtAddress, pinNear, pointsFromGeoJson, splitAddress, type NamedPoint } from '../../lib/karte/places'
+import { isHydrantLayer, nearbyPlaces, objectAtAddress, pinNear, pointsFromGeoJson, splitAddress, type NamedPoint, type NearRow } from '../../lib/karte/places'
 import type { Sel } from '../../lib/karte/selection'
+import { withTimeout } from '../../lib/withTimeout'
 import { listVisits } from '../../objectVisits/api'
 import type { LayerDef, LngLat } from '../../types'
 import type { HydrantCue, RegisterState, VisitsState } from './KartePanel'
@@ -101,29 +102,36 @@ export function useObjectVisits(objectId: string | null, enabled: boolean): Visi
     : visits && visits.id === visitObjectId ? visits.state : { state: 'loading', list: [] }
 }
 
+/** How long «In der Nähe» stands empty for the hydrants before it shows the objects alone. */
+const HYDRANTS_HOLD_MS = 5000
+
 /** The deployment's hydrant layer and its points, fetched once when first needed: for «In der
- *  Nähe» (`selected`), and for the mouse over the map's hydrants while their layer is on. */
+ *  Nähe» (`selected`), and for the mouse over the map's hydrants while their layer is on.
+ *  `pending`: wanted, not answered yet (a failed answer is one, and so is a stalled one). */
 export function useHydrants(layers: readonly LayerDef[], selected: boolean) {
-  const hydrantLayer = useMemo(() => layers.find((l) => l.geojson && l.vectorKind === 'point' && /hydrant/i.test(`${l.id} ${l.label} ${l.symbol ?? ''}`)), [layers])
+  const hydrantLayer = useMemo(() => layers.find(isHydrantLayer), [layers])
   const [hydrants, setHydrants] = useState<NamedPoint[]>([])
+  const [answered, setAnswered] = useState(false)
   const wantHydrants = !!hydrantLayer?.geojson && (selected || hydrantLayer.visible)
   useEffect(() => {
     if (!wantHydrants || !hydrantLayer?.geojson || hydrants.length) return
     let alive = true
-    fetch(hydrantLayer.geojson, { credentials: 'same-origin' })
+    const read = fetch(hydrantLayer.geojson, { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : null))
       .then((fc) => { if (alive) setHydrants(pointsFromGeoJson(fc, 'h')) })
-      .catch(() => {})
+    withTimeout(read, HYDRANTS_HOLD_MS).catch(() => {}).finally(() => { if (alive) setAnswered(true) })
     return () => { alive = false }
   }, [wantHydrants, hydrantLayer, hydrants.length])
-  return { hydrantLayer, hydrants }
+  return { hydrantLayer, hydrants, pending: wantHydrants && !answered && !hydrants.length }
 }
 
 /** «In der Nähe»: ONE list by distance, objects and hydrants (lib/karte/places · nearbyPlaces),
- *  from `at`; a house never lists its own object (`exceptId`). */
-export function useNearby(objects: readonly StationObject[], hydrants: readonly NamedPoint[], at: LngLat | null, exceptId: string | null) {
+ *  from `at`; a house never lists its own object (`exceptId`). Null while the hydrants are being
+ *  asked (`hydrants` null): the list is by distance, so they would land between its rows. */
+export function useNearby(objects: readonly StationObject[], hydrants: readonly NamedPoint[] | null, at: LngLat | null, exceptId: string | null): NearRow[] | null {
   const [px, py] = at ?? [null, null]
-  return useMemo(() => (px != null && py != null ? nearbyPlaces(objects, hydrants, [px, py], { exceptId }) : []), [objects, hydrants, px, py, exceptId])
+  return useMemo(() => !hydrants ? null
+    : px != null && py != null ? nearbyPlaces(objects, hydrants, [px, py], { exceptId }) : [], [objects, hydrants, px, py, exceptId])
 }
 
 /** A hydrant of «In der Nähe» on the map (owner, Karte Haus round 1). The mouse over its row shows

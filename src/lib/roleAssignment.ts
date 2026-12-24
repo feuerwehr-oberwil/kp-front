@@ -14,6 +14,7 @@ import { intervalsOf, isPresent } from './attendanceIntervals'
 import { ortOf } from './attendanceOrt'
 import { isAtemschutzTrupp } from './atemschutz'
 import type { AttendanceState, Trupp, TruppKind } from '../types'
+import { truppOut } from './truppPhase'
 
 /** The roles a conflict is checked for. `el` covers leading the Einsatz and reporting to the
  *  ELZ; `fahrer` covers driving / operating a vehicle. */
@@ -130,7 +131,7 @@ export function roleConflictHint(
   // what being in a Trupp or driving a vehicle already says
   if (role === 'presence') return undefined
   const A = appConfig.copy.anwesenheit
-  const inTrupp = trupps.find((t) => t.status !== 'raus'
+  const inTrupp = trupps.find((t) => !truppOut(t)
     && (t.leaderPersonId === personId || (t.memberPersonIds ?? []).includes(personId)))
   if (inTrupp) {
     // ⚠️ «unter AS» only when they actually are (03.09.): a Trupp without Atemschutz (types ·
@@ -166,7 +167,7 @@ export function personStatusHint(
 ): { label: string; tone?: 'warn' | 'muted' | 'info' } | undefined {
   if (!personId) return undefined
   const A = appConfig.copy.anwesenheit
-  const inTrupp = trupps.find((t) => t.status !== 'raus'
+  const inTrupp = trupps.find((t) => !truppOut(t)
     && (t.leaderPersonId === personId || (t.memberPersonIds ?? []).includes(personId)))
   // same rule as roleConflictHint: only a PA Trupp earns «unter AS»
   if (inTrupp) return { label: isAtemschutzTrupp(inTrupp) ? A.statusUnderPa : A.statusInTrupp, tone: 'warn' }
@@ -219,6 +220,9 @@ export function unrecordedCrewNames(
 }
 
 
+/** a role as it is compared: a saved note may carry the straight apostrophe («Chef d'intervention») */
+const roleWord = (s: string) => s.trim().toLowerCase().replaceAll('\'', '’')
+
 /**
  * The Bemerkung a person should carry after being given another job.
  *
@@ -250,15 +254,15 @@ const truppSlot = (): string[] => {
   const A = appConfig.copy.anwesenheit
   return [A.roleAtemschutz, A.roleTrupp]
     .flatMap((role) => [role, fillTemplate(A.roleLeader, { role })])
-    .map((s) => s.trim().toLowerCase())
+    .map(roleWord)
 }
 const sameSlot = (a: string, b: string): boolean => {
   const A = appConfig.copy.anwesenheit
   const slots = [
-    [A.roleEinsatzleiter.toLowerCase(), A.roleEinsatzleiterStv.toLowerCase()],
+    [roleWord(A.roleEinsatzleiter), roleWord(A.roleEinsatzleiterStv)],
     truppSlot(),
   ]
-  const [x, y] = [a.trim().toLowerCase(), b.trim().toLowerCase()]
+  const [x, y] = [roleWord(a), roleWord(b)]
   return slots.some((pair) => pair.includes(x) && pair.includes(y))
 }
 
@@ -268,7 +272,21 @@ export function mergeRoleNote(existing: string | undefined, add: string): string
   const parts = (existing ?? '').split(',').map((p) => p.trim()).filter(Boolean)
   const lead = (p: string) => p.split(/\s+/)[0].toLowerCase()
   // already said, in exactly these words — nothing to do
-  if (parts.some((p) => p.toLowerCase() === next.toLowerCase())) return parts.join(', ')
+  if (parts.some((p) => roleWord(p) === roleWord(next))) return parts.join(', ')
   const kept = parts.filter((p) => lead(p) !== lead(next) && !sameSlot(p, next))
   return [...kept, next].join(', ')
+}
+
+/**
+ * Who the close puts on the Anwesenheit for the Kroki's Einsatzleiter it stores (useAbschluss ·
+ * fileEinsatzleiterAtClose; owner, sign-off of PR #750, 26.11.2026): the roster person of that
+ * name, when they have no row yet. Their block then runs from the alarm, so it covers the whole
+ * Einsatz – what a Nachtrag on the Anwesenheit gives. A name the roster does not know files
+ * nobody (a Gast comes only from a typed name, `assignTypedName`), and a row already there stays.
+ */
+export function einsatzleiterToFile(
+  name: string, idForName: (name: string) => string | undefined, attendance: AttendanceState,
+): string | undefined {
+  const id = idForName(name)
+  return id && !attendance[id] ? id : undefined
 }

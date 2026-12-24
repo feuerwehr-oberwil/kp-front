@@ -4,7 +4,7 @@ const { readThrough } = vi.hoisted(() => ({ readThrough: vi.fn() }))
 vi.mock('./idb', () => ({ readThrough }))
 vi.mock('./api', () => ({ apiGet: vi.fn() }))
 
-import { TEMPLATES_FRESH_MS, resetWarmTemplates, warmTemplates } from './checklists'
+import { TEMPLATES_FRESH_MS, resetWarmTemplates, warmTemplates, warmTemplatesNow } from './checklists'
 
 const list = (title: string) => ({ value: [{ id: title, kind: 'action', title }], source: 'network' })
 
@@ -32,5 +32,14 @@ describe('warmTemplates', () => {
     // …and the reload is what the next caller gets, without a third request
     expect(warmTemplates(1_002 + TEMPLATES_FRESH_MS).list).toBe(later.newer)
     expect(readThrough).toHaveBeenCalledTimes(2)
+  })
+
+  // 29.11.2026: a surface seeded from the promise alone rendered twice before its first frame
+  it('hands the landed list out synchronously – the same array the promise gives', async () => {
+    readThrough.mockResolvedValue(list('a'))
+    const { list: pending } = warmTemplates(1_000)
+    expect(warmTemplatesNow()).toBeUndefined()
+    const landed = await pending
+    expect(warmTemplatesNow()).toBe(landed)
   })
 })

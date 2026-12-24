@@ -25,3 +25,14 @@ function subscribe(cb: () => void) {
 export function useMinuteClock(): number {
   return useSyncExternalStore(subscribe, () => now)
 }
+
+const noSubscribe = () => () => {}
+
+/** `useMinuteClock` that renders its caller only when the minute turns, and not at all while
+ *  `running` is false – for an age in whole minutes that is shown only sometimes (a shared
+ *  position's «vor 3 min»: the Anwesenheit chip, the selected dot's details). */
+export function useMinuteTick(running: boolean): number {
+  useSyncExternalStore(running ? subscribe : noSubscribe, () => (running ? Math.floor(now / 60_000) : 0))
+  // before the ticker runs (the first render, or nobody listening) `now` may be hours old
+  return timer ? now : serverNow()
+}

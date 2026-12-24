@@ -32,7 +32,7 @@
 /* the glass shell. Each rail keeps its own `width` (it reads a different custom property)
    and its own placement — .navrail positions itself, .vrail is placed by its wrapper class. */
 .rail { display: flex; flex-direction: column; gap: 4px;
-  background: var(--glass); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid var(--glass-line);
+  background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line);
   box-shadow: var(--e4); border-radius: var(--r-bar); padding: var(--bar-pad); transition: width .18s var(--ease); }
 /* a bar that hugs its tiles: one even gap, and the corner is the tiles' plus that gap (01-tokens · «ONE corner») */
 .rail.dragging { transition: none; }   /* live-resize follows the pointer without easing lag */
@@ -42,6 +42,14 @@
 .rail-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 4px;
   scrollbar-width: none; }
 .rail-scroll::-webkit-scrollbar { display: none; }
+/* a tile's focus ring stands inside the tile: the scroller cuts off what is outside it. On the
+   «where you are» pill it takes the pill's own ink – blue on that fill is ~2:1 at night – and keeps
+   2px of the fill around it, or the white ring melts into the white rail */
+.rail-scroll :focus-visible { outline-offset: -2px; }
+.rail-scroll .on:focus-visible { outline-color: var(--on-here); outline-offset: -4px; }
+/* …and clear of the «more» chevron when the focus scrolls it into view: up to a full tap target on
+   touch (20-touch-floors), and its nudge */
+.rail-scroll:has(:focus-visible) { scroll-padding: calc(var(--tap) + 2px); }
 
 /* explicit "scroll for more" chevron at the overflowing edge — a clear affordance on top of the
    fade (the fade alone read as "the list just ends"). Unmasked: sits in the wrap, not the

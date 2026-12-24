@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { stubMatchMedia } from '../test/dom.test-utils'
 import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { JournalComposer, type JournalDraft } from './JournalComposer'
 import { clearAllDrafts } from '../lib/draftKeep'
 import { appConfig } from '../config/appConfig'
 import { resetPopoverGuard } from '../lib/overlays/popoverGuard'
+import { confirmDialog } from '../lib/ui'
 
-afterEach(() => { cleanup(); clearAllDrafts(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); clearAllDrafts(); vi.unstubAllGlobals(); vi.mocked(confirmDialog).mockClear() })
+
+// «Verwerfen?» is answered by the test; unless one says otherwise, with yes
+vi.mock('../lib/ui', async (orig) => ({ ...(await orig<typeof import('../lib/ui')>()), confirmDialog: vi.fn(async () => true) }))
 
 vi.mock('../lib/audioImport', async (orig) => ({
   ...(await orig<typeof import('../lib/audioImport')>()),
@@ -25,11 +31,7 @@ vi.mock('../lib/photoGeo', async (orig) => ({
 /** the time picker draws wheels on a coarse pointer (a phone) and a typed field on a fine one */
 function pointer(kind: 'coarse' | 'fine') {
   Element.prototype.scrollTo = Element.prototype.scrollTo ?? (() => {})
-  vi.stubGlobal('matchMedia', (q: string) => ({
-    matches: q.includes(kind), media: q, onchange: null,
-    addListener: () => {}, removeListener: () => {},
-    addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
-  }))
+  stubMatchMedia((q) => q.includes(kind))
 }
 
 const OPEN = [
@@ -54,10 +56,24 @@ const menuRow = async (name: RegExp) => {
 }
 
 describe('JournalComposer · the ○ switch', () => {
+  // owner pick UX journeys B2·40 (grilling 25.11.2026): clock and ring are ONE worded button, its
+  // menu in this order – the reminders first, then the state, then «Meldung zu»
+  it('is one worded «Pendenz» button whose menu reads in the owner\'s order', async () => {
+    setup()
+    expect(ring().textContent).toContain('Pendenz')
+    fireEvent.click(ring())
+    await screen.findAllByRole('menuitem')
+    expect(screen.getAllByRole('menuitem').map((r) => r.textContent)).toEqual([
+      '10 min', '30 min', '60 min', 'Uhrzeit …', 'Ohne Erinnern', 'Dringend', 'Keine Pendenz',
+      OPEN[0].text, OPEN[1].text,
+    ])
+    expect(screen.getByText('Meldung zu')).toBeTruthy()
+  })
+
   it('marks the entry as an open Pendenz', async () => {
     const { onSubmit } = setup()
     type('Werkhof stellt Absperrmaterial')
-    fireEvent.click(await menuRow(/^Neue Pendenz$/))
+    fireEvent.click(await menuRow(/^Ohne Erinnern$/))
     await waitFor(() => expect(ring().dataset.state).toBe('1'))
     send()
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ pendenz: { urgent: false } })
@@ -66,7 +82,7 @@ describe('JournalComposer · the ○ switch', () => {
   it('…or as a dringende one', async () => {
     const { onSubmit } = setup()
     type('Absperrung sofort')
-    fireEvent.click(await menuRow(/Dringende Pendenz/))
+    fireEvent.click(await menuRow(/^Dringend$/))
     await waitFor(() => expect(ring().dataset.state).toBe('2'))
     send()
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ pendenz: { urgent: true } })
@@ -259,10 +275,7 @@ describe('JournalComposer · the Art', () => {
 // ring the way a reminder time does – and only takes back a ring it opened itself
 describe('JournalComposer · «Auftrag» opens the ring', () => {
   const chip = (name: string) => screen.getByRole('button', { name })
-  const dueRow = async (name: RegExp) => {
-    fireEvent.click(document.querySelector('.jc-due-btn') as HTMLButtonElement)
-    return await screen.findByRole('menuitem', { name })
-  }
+  const dueRow = menuRow
 
   it('files an Auftrag as an open Pendenz without touching the ring', () => {
     const { onSubmit } = setup()
@@ -288,7 +301,7 @@ describe('JournalComposer · «Auftrag» opens the ring', () => {
 
   it('never closes a ring the operator opened, or one a reminder needs', async () => {
     setup()
-    fireEvent.click(await menuRow(/Dringende Pendenz/))
+    fireEvent.click(await menuRow(/^Dringend$/))
     fireEvent.click(chip('Auftrag'))
     fireEvent.click(chip('Info'))
     expect(ring().dataset.state).toBe('2')
@@ -296,7 +309,7 @@ describe('JournalComposer · «Auftrag» opens the ring', () => {
 
     setup()
     fireEvent.click(chip('Auftrag'))
-    fireEvent.click(await dueRow(/in 10 min/))
+    fireEvent.click(await dueRow(/^10 min$/))
     fireEvent.click(chip('Info'))
     expect(ring().dataset.state).toBe('1')
   })
@@ -315,17 +328,15 @@ describe('JournalComposer · «Auftrag» opens the ring', () => {
 // ⚠️ There is no «Eintrag · Erinnerung» mode any more: a due time is a property of ANY entry, so
 // «Auftrag erteilt» and «um 22:10 nachfassen» are one row rather than two rows about one thing.
 describe('JournalComposer · the clock', () => {
-  const clock = () => document.querySelector('.jc-due-btn') as HTMLButtonElement
-  const dueRow = async (name: RegExp) => {
-    fireEvent.click(clock())
-    return await screen.findByRole('menuitem', { name })
-  }
+  const dueRow = menuRow
 
   it('gives an ordinary entry a due time — with its Art and its media intact', async () => {
     const { onSubmit } = setup()
     type('Lüfter im Treppenhaus prüfen')
     fireEvent.click(screen.getByRole('button', { name: 'Auftrag' }))
-    fireEvent.click(await dueRow(/in 10 min/))
+    fireEvent.click(await dueRow(/^10 min$/))
+    // the Pendenz button names the due time as a time of day (B2·43)
+    expect(screen.getByRole('button', { name: /^Pendenz – Erinnert um \d{2}:\d{2} Uhr$/ })).toBeTruthy()
     send()
     const d = onSubmit.mock.calls[0][0]
     expect(d.entryType).toBe('auftrag')
@@ -337,7 +348,7 @@ describe('JournalComposer · the clock', () => {
   it('opens the ring with it, and drops the time when the ring is closed again', async () => {
     const { onSubmit } = setup()
     type('Lüfter prüfen')
-    fireEvent.click(await dueRow(/in 30 min/))
+    fireEvent.click(await dueRow(/^30 min$/))
     await waitFor(() => expect(ring().dataset.state).toBe('1'))
 
     fireEvent.click(ring())
@@ -370,6 +381,10 @@ describe('JournalComposer · the clock', () => {
     expect(days.options.length).toBe(7)
     // «Jetzt» is never a Wiedervorlage: it would fire the moment it is saved
     expect(within(pop).queryByRole('button', { name: 'Jetzt' })).toBeNull()
+    // Esc closes it alone and gives the focus back to the «Pendenz» button, not to the page
+    fireEvent.keyDown(within(pop).getByRole('textbox'), { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Erinnern um' })).toBeNull()
+    expect(document.activeElement?.className).toContain('jc-open')
   })
 
   // ⚠️ The day is picked, not inferred. «HH:MM, and if that is already past, tomorrow» was right
@@ -484,28 +499,28 @@ describe('JournalComposer · writing a Meldung', () => {
     expect(d.pendenz).toBeUndefined()
   })
 
-  // ⚠️ The ring stays, and is the ONE place «what is this line?» is asked — with the SAME rows it
-  // offers anywhere else. Realising halfway through a sentence that it is its own thing after all
-  // is normal, and it used to take two steps.
-  it('keeps the ○ switch, and asks the same question it asks everywhere', async () => {
+  // ⚠️ The «Pendenz» button stays, and is the ONE place «what is this line?» is asked — with the
+  // SAME rows it offers anywhere else. Realising halfway through a sentence that it is its own thing
+  // after all is normal, and it used to take two steps.
+  it('keeps the «Pendenz» button, and asks the same question it asks everywhere', async () => {
     const onClearNote = vi.fn()
     const { onLinkPendenz } = setup({ noteOn, onClearNote })
     fireEvent.click(ring())
-    expect(await screen.findByRole('menuitem', { name: /Verknüpfung lösen/ })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: /^Neue Pendenz$/ })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: /Dringende Pendenz/ })).toBeTruthy()
+    expect(await screen.findByRole('menuitem', { name: /Keine Pendenz/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /^Ohne Erinnern$/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /^Dringend$/ })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('menuitem', { name: /Patient an Sanität/ }))
     expect(onLinkPendenz).toHaveBeenCalledWith(expect.objectContaining({ id: 'p2' }))
   })
 
-  // ⚠️ …and «Neue Pendenz» UNLINKS on the way. `submit` reads `noteFor` before `pendenz`, so a
+  // ⚠️ …and «Ohne Erinnern» UNLINKS on the way. `submit` reads `noteFor` before `pendenz`, so a
   // draft still carrying the link would file the line as a Meldung and drop the choice silently.
   it('turning a Meldung into its own item lets the link go first', async () => {
     const onClearNote = vi.fn()
     setup({ noteOn, onClearNote })
     fireEvent.click(ring())
-    fireEvent.click(await screen.findByRole('menuitem', { name: /^Neue Pendenz$/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^Ohne Erinnern$/ }))
     expect(onClearNote).toHaveBeenCalled()
   })
 
@@ -513,7 +528,7 @@ describe('JournalComposer · writing a Meldung', () => {
     const onClearNote = vi.fn()
     setup({ noteOn, onClearNote })
     fireEvent.click(ring())
-    fireEvent.click(await screen.findByRole('menuitem', { name: /Verknüpfung lösen/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Keine Pendenz/ }))
     expect(onClearNote).toHaveBeenCalled()
   })
 })
@@ -529,7 +544,7 @@ describe('JournalComposer · the half-written draft', () => {
     setup()
     type('Halb geschriebener Satz')
     fireEvent.click(screen.getByRole('button', { name: 'Auftrag' }))
-    fireEvent.click(await menuRow(/Dringende Pendenz/))
+    fireEvent.click(await menuRow(/^Dringend$/))
     await waitFor(() => expect(ring().dataset.state).toBe('2'))
     cleanup()
 
@@ -589,8 +604,9 @@ describe('JournalComposer · the one row under the field', () => {
     expect(screen.getByRole('button', { name: 'Sofortmassnahme' })).toBeTruthy()
   })
 
-  /** a microphone that records at once and stops on `stop()`; returns the track's stop spy */
-  const fakeMic = () => {
+  /** a microphone that records at once and stops on `stop()` (`silent`: no sound came in); returns
+   *  the track's stop spy */
+  const fakeMic = (silent = false) => {
     const stopTrack = vi.fn()
     vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: stopTrack }] })) } })
     class FakeRecorder {
@@ -598,7 +614,7 @@ describe('JournalComposer · the one row under the field', () => {
       ondataavailable: ((e: { data: Blob }) => void) | null = null
       onstop: (() => void) | null = null
       start() {}
-      stop() { this.onstop?.() }
+      stop() { this.ondataavailable?.({ data: new Blob(silent ? [] : ['x']) }); this.onstop?.() }
     }
     vi.stubGlobal('MediaRecorder', FakeRecorder)
     return stopTrack
@@ -624,6 +640,372 @@ describe('JournalComposer · the one row under the field', () => {
     } finally {
       URL.createObjectURL = createObjectURL
     }
+  })
+
+  // State audit 22.12.2026, D5: a recording that ran while the sheet was filed or closed was lost
+  // without a word, and a permission prompt answered after the close left the microphone on.
+  describe('a recording that still runs', () => {
+    /** a microphone whose recorder hands its clip over only when the test says so, as a real one
+     *  does a moment after `stop()` */
+    const slowMic = () => {
+      const tracks: { stop: ReturnType<typeof vi.fn> }[] = []
+      let grants: (() => void)[] = []
+      let ends: (() => void)[] = []
+      vi.stubGlobal('navigator', { ...navigator, onLine: true, mediaDevices: { getUserMedia: () => new Promise((resolve) => {
+        const track = { stop: vi.fn() }
+        tracks.push(track)
+        grants.push(() => resolve({ getTracks: () => [track] }))
+      }) } })
+      vi.stubGlobal('MediaRecorder', class {
+        mimeType = 'audio/webm'
+        ondataavailable: ((e: { data: Blob }) => void) | null = null
+        onstop: (() => void) | null = null
+        start() {}
+        stop() { ends.push(() => { this.ondataavailable?.({ data: new Blob(['x']) }); this.onstop?.() }) }
+      })
+      let n = 0
+      URL.createObjectURL = vi.fn(() => `blob:clip-${++n}`)
+      URL.revokeObjectURL = vi.fn()
+      return {
+        tracks,
+        /** answer the permission prompt */
+        grant: () => act(async () => { grants.forEach((g) => g()); grants = [] }),
+        /** the stopped recorder's data is there */
+        handOver: () => act(async () => { ends.forEach((e) => e()); ends = [] }),
+      }
+    }
+    const { createObjectURL, revokeObjectURL } = URL
+    afterEach(() => { URL.createObjectURL = createObjectURL; URL.revokeObjectURL = revokeObjectURL })
+    const tapRecord = async () => {
+      fireEvent.click(screen.getByRole('button', { name: C.attachMenu }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: C.record }))
+    }
+    const clipShown = () => screen.queryByRole('button', { name: C.discardAudio }) != null
+
+    it('is ended by «Erfassen», and the row takes the clip along – once', async () => {
+      const mic = slowMic()
+      const { onSubmit } = setup()
+      type('Rauch im Treppenhaus')
+      await tapRecord(); await mic.grant()
+      send()
+      expect(onSubmit).not.toHaveBeenCalled() // the recorder has not handed its data over yet
+      send() // a second tap meanwhile files nothing twice
+      await mic.handOver()
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({
+        text: 'Rauch im Treppenhaus', audioUrl: 'blob:clip-1', audioMeta: { source: 'recorded' },
+      })
+      expect(mic.tracks[0].stop).toHaveBeenCalled()
+      cleanup(); setup() // filed: the next sheet starts empty
+      expect(clipShown()).toBe(false)
+    })
+
+    it('is an entry on its own: «Erfassen» without a sentence files the clip', async () => {
+      const mic = slowMic()
+      const { onSubmit } = setup()
+      await tapRecord(); await mic.grant()
+      send(); await mic.handOver()
+      expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ audioUrl: 'blob:clip-1' })
+    })
+
+    it('goes along with a Beilage too', async () => {
+      const mic = slowMic()
+      const { onSubmit } = setup({ uploadFile: async () => ({ url: '/media/plan.pdf' }) })
+      type('Plan vom Eigentümer')
+      fireEvent.change(document.querySelectorAll('input[type=file]')[1], { target: { files: [new File(['x'], 'plan.pdf', { type: 'application/pdf' })] } })
+      await tapRecord(); await mic.grant()
+      send(); await mic.handOver()
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioUrl: 'blob:clip-1', files: [{ url: '/media/plan.pdf' }] })
+    })
+
+    it('stays with the draft when the sheet is closed', async () => {
+      const mic = slowMic()
+      setup()
+      type('Rauch')
+      await tapRecord(); await mic.grant()
+      cleanup()
+      await mic.handOver()
+      expect(mic.tracks[0].stop).toHaveBeenCalled()
+      setup()
+      expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Rauch')
+      expect(clipShown()).toBe(true)
+    })
+
+    it('lands before the one that replaces it starts, so a failed replacement costs nothing', async () => {
+      const mic = slowMic()
+      setup(); await tapRecord(); await mic.grant()
+      cleanup(); const { onSubmit } = setup()
+      type('Rauch im Treppenhaus')
+      await tapRecord() // the question: «Neu aufnehmen»
+      await act(async () => {})
+      expect(mic.tracks).toHaveLength(1)
+      send() // …and «Erfassen» waits too: the microphone never starts under a sheet being filed
+      await mic.handOver()
+      expect(onSubmit).not.toHaveBeenCalled()
+      expect(clipShown()).toBe(true)
+      expect(mic.tracks).toHaveLength(2)
+      send() // …nor when its prompt is still open then: that microphone is given straight back
+      await mic.grant()
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioUrl: 'blob:clip-1' })
+      expect(mic.tracks[1].stop).toHaveBeenCalled()
+    })
+
+    it('starts no replacement once a memo was pasted while the earlier take still ends', async () => {
+      const mic = slowMic()
+      setup(); await tapRecord(); await mic.grant()
+      cleanup(); setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      await tapRecord()
+      await act(async () => {})
+      await act(async () => { fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [new File(['x'], 'memo.m4a', { type: 'audio/mp4' })] } }) })
+      await mic.handOver()
+      expect(mic.tracks).toHaveLength(1)
+      expect(screen.getByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+    })
+
+    it('comes to the sheet that is open again before the recorder is done, and stays with its draft', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord(); await mic.grant()
+      cleanup(); setup()
+      expect(clipShown()).toBe(false)
+      await mic.handOver()
+      expect(clipShown()).toBe(true)
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+      cleanup(); setup()
+      expect(clipShown()).toBe(true)
+    })
+
+    it.each([[false], [true]])('goes into the row of the sheet opened again, also when that is filed first (Beilage: %s)', async (beilage) => {
+      const mic = slowMic()
+      setup()
+      type('Rauch')
+      await tapRecord(); await mic.grant()
+      cleanup()
+      const { onSubmit } = setup({ uploadFile: async () => ({ url: '/media/plan.pdf' }) })
+      if (beilage) fireEvent.change(document.querySelectorAll('input[type=file]')[1], { target: { files: [new File(['x'], 'plan.pdf', { type: 'application/pdf' })] } })
+      send()
+      expect(onSubmit).not.toHaveBeenCalled()
+      await mic.handOver()
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'Rauch', audioUrl: 'blob:clip-1' })
+      cleanup(); setup() // filed: the next sheet starts empty
+      expect(clipShown()).toBe(false)
+    })
+
+    it('gives way to a memo picked on the sheet opened again', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord(); await mic.grant()
+      cleanup(); setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      vi.mocked(confirmDialog).mockClear()
+      await act(async () => { fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [new File(['x'], 'memo.m4a', { type: 'audio/mp4' })] } }) })
+      expect(confirmDialog).toHaveBeenCalledTimes(1) // it is still arriving, and asked for all the same
+      await mic.handOver()
+      expect(await screen.findByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+      expect(clipShown()).toBe(false)
+    })
+
+    it('a take that lands while that question stands stays on «Abbrechen» and goes on «Verwerfen»', async () => {
+      for (const answer of [false, true]) {
+        const mic = slowMic()
+        setup()
+        await tapRecord(); await mic.grant()
+        cleanup(); setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+        let decide = (_: boolean) => {}
+        vi.mocked(confirmDialog).mockReturnValueOnce(new Promise<boolean>((r) => { decide = r }))
+        fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [new File(['x'], 'memo.m4a', { type: 'audio/mp4' })] } })
+        await mic.handOver()
+        await waitFor(() => expect(clipShown()).toBe(true))
+        await act(async () => { decide(answer) })
+        await waitFor(() => expect(clipShown()).toBe(!answer))
+        cleanup(); clearAllDrafts()
+      }
+    })
+
+    it('is in the draft before the sheet shows it, so closing in that moment loses nothing', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord(); await mic.grant()
+      fireEvent.click(screen.getByRole('button', { name: C.recordStop }))
+      // one `act`: React has not rendered the clip yet when the sheet goes
+      await act(async () => { void mic.handOver(); for (let i = 0; i < 5; i++) await Promise.resolve(); cleanup() })
+      setup()
+      expect(clipShown()).toBe(true)
+    })
+
+    it('never lands in the draft of the Einsatz switched to', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord(); await mic.grant()
+      cleanup()
+      clearAllDrafts('other') // IncidentWorkspace, on the switch – before the recorder is done
+      setup()
+      await mic.handOver()
+      cleanup(); setup()
+      expect(clipShown()).toBe(false)
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:clip-1')
+    })
+
+    it('gives the microphone back when the sheet closed before the prompt was answered', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord()
+      cleanup()
+      await mic.grant()
+      expect(mic.tracks[0].stop).toHaveBeenCalledTimes(1)
+    })
+
+    it('starts once, however often it is asked while the prompt is open', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord(); await tapRecord()
+      await mic.grant()
+      expect(mic.tracks).toHaveLength(1)
+    })
+
+    it('goes when a memo is pasted in its place – one recording per entry', async () => {
+      const mic = slowMic()
+      setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      await tapRecord(); await mic.grant()
+      const memo = new File(['x'], 'memo.m4a', { type: 'audio/mp4' })
+      // the answer to «Aufnahme verwerfen?» first (yes), then the recorder ends
+      await act(async () => { fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [memo] } }) })
+      await mic.handOver()
+      expect(await screen.findByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+      expect(clipShown()).toBe(false)
+      expect(screen.queryByRole('button', { name: C.recordStop })).toBeNull()
+    })
+  })
+
+  // Polish sweep 22.12.2026: one tap on ✕ threw a spoken report away, and a refused microphone had
+  // already taken the attached memo with it.
+  describe('what nobody can record or photograph again', () => {
+    const { createObjectURL, revokeObjectURL } = URL
+    beforeEach(() => { let n = 0; URL.createObjectURL = vi.fn(() => `blob:kept-${++n}`); URL.revokeObjectURL = vi.fn() })
+    afterEach(() => { URL.createObjectURL = createObjectURL; URL.revokeObjectURL = revokeObjectURL })
+    const tapRecord = async () => {
+      fireEvent.click(screen.getByRole('button', { name: C.attachMenu }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: C.record }))
+    }
+    const recorded = async () => {
+      fakeMic()
+      setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      await tapRecord()
+      fireEvent.click(await screen.findByRole('button', { name: C.recordStop }))
+      return screen.findByRole('button', { name: C.discardAudio })
+    }
+    const memo = () => new File(['x'], 'memo.m4a', { type: 'audio/mp4' })
+    const paste = (file: File) => fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [file] } })
+    const said = (title: string) => expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ title, confirmLabel: C.discardYes, danger: true, bin: true }))
+
+    it('✕ on a recording asks, and «Abbrechen» keeps it', async () => {
+      const x = await recorded()
+      vi.mocked(confirmDialog).mockResolvedValueOnce(false)
+      await act(async () => { fireEvent.click(x) })
+      said(C.discardAudioAsk)
+      expect(screen.getByRole('button', { name: C.discardAudio })).toBeTruthy()
+      await act(async () => { fireEvent.click(x) })
+      expect(screen.queryByRole('button', { name: C.discardAudio })).toBeNull()
+    })
+
+    it('a memo pasted over a recording asks first too', async () => {
+      await recorded()
+      vi.mocked(confirmDialog).mockResolvedValueOnce(false)
+      await act(async () => { paste(memo()) })
+      said(C.discardAudioAsk)
+      expect(screen.getByRole('button', { name: C.discardAudio })).toBeTruthy()
+      expect(screen.queryByRole('button', { name: C.audioDiscardImport })).toBeNull()
+    })
+
+    it('a second «Aufnehmen» asks before it replaces the finished recording', async () => {
+      await recorded()
+      vi.mocked(confirmDialog).mockResolvedValueOnce(false)
+      await tapRecord()
+      await act(async () => {})
+      expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ title: C.replaceAudioAsk, confirmLabel: C.replaceAudioYes }))
+      expect(screen.queryByRole('button', { name: C.recordStop })).toBeNull()
+      expect(screen.getByRole('button', { name: C.discardAudio })).toBeTruthy()
+      await tapRecord() // …and on «Neu aufnehmen» it runs
+      expect(await screen.findByRole('button', { name: C.recordStop })).toBeTruthy()
+    })
+
+    it('«Aufnehmen» without a microphone keeps the attached memo', async () => {
+      vi.stubGlobal('navigator', { ...navigator, onLine: true, mediaDevices: { getUserMedia: () => Promise.reject(new DOMException('x', 'NotAllowedError')) } })
+      vi.stubGlobal('MediaRecorder', class {})
+      setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      paste(memo())
+      await screen.findByRole('button', { name: C.audioDiscardImport })
+      await tapRecord()
+      await act(async () => {})
+      expect(screen.getByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+    })
+
+    it('an attached memo stays while a recording runs, and goes when it lands', async () => {
+      fakeMic()
+      setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      paste(memo())
+      await screen.findByRole('button', { name: C.audioDiscardImport })
+      await tapRecord()
+      const stop = await screen.findByRole('button', { name: C.recordStop })
+      expect(screen.getByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+      fireEvent.click(stop)
+      expect(await screen.findByRole('button', { name: C.discardAudio })).toBeTruthy()
+      expect(screen.queryByRole('button', { name: C.audioDiscardImport })).toBeNull()
+    })
+
+    it('«Erfassen» while it runs files the recording, not the memo it replaces', async () => {
+      fakeMic()
+      const { onSubmit } = setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      paste(memo())
+      await screen.findByRole('button', { name: C.audioDiscardImport })
+      await tapRecord()
+      await screen.findByRole('button', { name: C.recordStop })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: C.send })) })
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioMeta: { source: 'recorded' } })
+    })
+
+    it('a take without a sound replaces no memo, and is no entry of its own', async () => {
+      fakeMic(true)
+      const { onSubmit } = setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      await tapRecord()
+      await screen.findByRole('button', { name: C.recordStop })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: C.send })) })
+      expect(onSubmit).not.toHaveBeenCalled()
+      paste(memo())
+      await screen.findByRole('button', { name: C.audioDiscardImport })
+      expect(confirmDialog).not.toHaveBeenCalled() // there is no recording to ask about
+      await tapRecord()
+      const stop = await screen.findByRole('button', { name: C.recordStop })
+      await act(async () => { fireEvent.click(stop) })
+      expect(screen.getByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+    })
+
+    it('nothing is added while the entry is being filed – it would not be in it', async () => {
+      setup({ incidentStartAt: new Date(Date.now() - 3600_000).toISOString(), uploadAudio: () => new Promise(() => {}) })
+      paste(memo())
+      fireEvent.click(await screen.findByRole('button', { name: C.audioStartConfirm }))
+      expect(screen.getByRole('button', { name: C.attachMenu })).toHaveProperty('disabled', false)
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: C.send })) })
+      expect(screen.getByRole('button', { name: C.attachMenu })).toHaveProperty('disabled', true)
+    })
+
+    it('✕ on a photo just taken asks; one picked from the device goes at once', async () => {
+      setup()
+      const [camera, picker] = [...document.querySelectorAll<HTMLInputElement>('input[type="file"]')]
+      const photo = () => new File(['x'], 'bild.jpg', { type: 'image/jpeg' })
+      const x = () => screen.queryByRole('button', { name: C.discardPhoto })
+      fireEvent.change(picker, { target: { files: [photo()] } })
+      await act(async () => { fireEvent.click(x()!) })
+      expect(confirmDialog).not.toHaveBeenCalled()
+      expect(x()).toBeNull()
+      fireEvent.change(camera, { target: { files: [photo()] } })
+      vi.mocked(confirmDialog).mockResolvedValueOnce(false)
+      await act(async () => { fireEvent.click(x()!) })
+      said(C.discardPhotoAsk)
+      expect(x()).toBeTruthy()
+    })
   })
 
   // Sol review, PR #704: «Anhang» and the stop control replace each other, and the focus went with
@@ -898,21 +1280,34 @@ describe('JournalComposer · swiping the suggestion band', () => {
 
 describe('the mobile composer caret', () => {
   afterEach(() => vi.unstubAllGlobals())
-  it('keeps the sentence focused through Pendenz and relative-time picks', async () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+  it('keeps the sentence focused through a Pendenz pick', async () => {
+    stubMatchMedia(() => true)
     setup()
     const field = screen.getByRole('textbox')
     fireEvent.change(field, { target: { value: 'EL meldet' } })
     field.focus()
     fireEvent.mouseDown(ring())
+    // the press ends: React holds back every `select` while a mouse button is down (react-dom,
+    // module state), also in the tests that run after this one
+    fireEvent.mouseUp(ring())
     fireEvent.click(ring())
-    fireEvent.click(await screen.findByRole('menuitem', { name: /^Neue Pendenz$/ }))
+    // ONE button since B2·40: a relative time is a Pendenz pick
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^10 min$/ }))
     await waitFor(() => expect(document.activeElement).toBe(field))
-    const due = document.querySelector('.jc-due-btn')!
-    fireEvent.mouseDown(due)
-    fireEvent.click(due)
-    fireEvent.click(await screen.findByRole('menuitem', { name: /in 5 min/i }))
-    await waitFor(() => expect(document.activeElement).toBe(field))
+    expect(ring().dataset.state).toBe('1')
+  })
+})
+
+// `pnpm dev` renders under StrictMode: mount → unmount → mount. The unmount cleanup set `alive`
+// to false and nothing set it back, so a picked memo was dropped after its probe (Üben, 27.11.2026).
+describe('JournalComposer · under StrictMode', () => {
+  it('keeps a picked audio file', async () => {
+    URL.createObjectURL = URL.createObjectURL ?? (() => 'blob:memo')
+    URL.revokeObjectURL = URL.revokeObjectURL ?? (() => {})
+    render(<StrictMode><JournalComposer onSubmit={vi.fn()} onClose={vi.fn()} uploadAudio={vi.fn(async () => ({ url: '/media/memo.m4a' }))} /></StrictMode>)
+    const input = document.querySelectorAll('input[type=file]')[1] as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['x'], 'Memo.m4a', { type: 'audio/mp4' })] } })
+    expect(await screen.findByRole('button', { name: 'Aufnahme begann' })).toBeTruthy()
   })
 })
 
@@ -927,6 +1322,13 @@ describe('JournalComposer · what did not attach is said at the attach row', () 
   const warn = () => document.querySelector('.jc-attach-warn')
   // the toast store is module-wide: earlier tests' closes leave their own pills standing
   const toastsSaying = (t: string) => [...document.querySelectorAll('.toast')].filter((el) => el.textContent?.includes(t))
+  /** the picked file stands in the composer's list, one time – for the same reason not «anywhere
+   *  on the page»: a pill that an earlier test's close left standing can name a file of the same name */
+  const staged = (name: RegExp) => waitFor(() => {
+    const files = document.querySelector<HTMLElement>('.jc-files')
+    if (!files) throw new Error('no file is staged yet')
+    within(files).getByText(name)
+  })
 
   it('offline: offers «Ohne Beilage erfassen» beside the line, which files what was written', async () => {
     vi.stubGlobal('navigator', { ...navigator, onLine: false })
@@ -935,7 +1337,7 @@ describe('JournalComposer · what did not attach is said at the attach row', () 
     const { onSubmit } = setup({ uploadFile })
     render(<Overlays />)
     pick(new File(['x'], 'Plan.pdf', { type: 'application/pdf' }))
-    await screen.findByText(/Plan\.pdf/)
+    await staged(/Plan\.pdf/)
     type('Lüfter gestellt')
     send()
     expect(onSubmit).not.toHaveBeenCalled()
@@ -956,7 +1358,7 @@ describe('JournalComposer · what did not attach is said at the attach row', () 
     expect(warn()?.textContent).toContain(appConfig.copy.journal.attachUnsupported)
     expect(toastsSaying(appConfig.copy.journal.attachUnsupported)).toHaveLength(0)
     pick(new File(['x'], 'Plan.pdf', { type: 'application/pdf' }))
-    await screen.findByText(/Plan\.pdf/)
+    await staged(/Plan\.pdf/)
     expect(warn()).toBeNull()
   })
 
@@ -965,7 +1367,7 @@ describe('JournalComposer · what did not attach is said at the attach row', () 
     render(<Overlays />)
     const { unmount } = render(<JournalComposer onSubmit={vi.fn()} onClose={vi.fn()} uploadFile={vi.fn()} />)
     pick(new File(['x'], 'A.pdf', { type: 'application/pdf' }), new File(['y'], 'B.pdf', { type: 'application/pdf' }))
-    await screen.findByText(/B\.pdf/)
+    await staged(/B\.pdf/)
     unmount()
     const pills = toastsSaying('A.pdf')
     expect(pills).toHaveLength(1)

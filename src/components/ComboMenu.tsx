@@ -28,9 +28,9 @@ import c from './ComboMenu.module.css'
  * What lives here: open/search state, the portalled menu and where it is put, dismissal,
  * the search row, the «nur Offiziere» row, the free-type escape and the empty row.
  * What does NOT: the trigger, and what an entry means. `Combo` (plain strings) and
- * `PersonField` (a person + their id) are thin policy layers on top — they own their own field
- * markup, because a 13px control on --fill-soft in a detail panel and a 15px control on
- * --surface in a modal are two skins, not one control pretending to be two.
+ * `PersonField` (a person + their id) are thin policy layers on top — each writes its own field
+ * markup, in THE pick field's classes (global `.combo-pick` and its end slot, 06-contextpanel.css).
+ * The LIST keeps two skins (`classes` below); the field is one look.
  */
 
 /** The bottom a DOWN menu may not pass, or null: the screen alone decides (lib/comboPlacement).
@@ -183,7 +183,7 @@ export function useComboMenu(openTick?: number): [ComboMenuState, ComboMenuRefs]
   // a tap beside the list only CLOSES it – counting BOTH the trigger and the portalled menu as
   // «inside» (lib/overlays/layer, owner call 2, 17.11.2026): in a sheet the next field does not
   // also take the tap, over the map nothing is placed or selected. The native back closes it too.
-  // Escape stays this hook's own (below): Esc in the search row closes the list, not just the field.
+  // Escape stays this hook's own (below): Esc in the search row empties a query first (SearchField), then closes the list.
   const closeList = useCallback(() => { setOpen(false); setSearch('') }, [])
   useLayer({ open, onClose: closeList, inside: [root, menu], escape: false })
 
@@ -196,6 +196,9 @@ export function useComboMenu(openTick?: number): [ComboMenuState, ComboMenuRefs]
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      // a query in the search row: SearchField's first Esc empties it and keeps the list (the
+      // key stops there, so the sheet under it never sees it); the next Esc closes the list
+      if (e.target instanceof HTMLInputElement && e.target.value !== '' && menu.current?.contains(e.target)) return
       e.stopPropagation()
       e.preventDefault()
       setOpen(false)

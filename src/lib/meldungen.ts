@@ -10,6 +10,8 @@
 // away by itself, whatever arrived last. That is what makes «Update bereit» structurally
 // incapable of standing above an overdue Wiedervorlage — by construction, not by luck.
 
+import type { MenuActionItem, MenuHeading, MenuSeparator } from './overlays/Menu'
+
 /** Colour class of a message. Drives the row's left edge and its glyph; never the order (a
  *  `warn`-toned Prüfen row does not overtake a due Wiedervorlage). */
 export type MeldungTone = 'alarm' | 'warn' | 'info' | 'calm'
@@ -46,41 +48,49 @@ export const MELDUNG_RANK = {
    *  a refusal is never a silent tap. Right under what blocks work; it answers the hand that is
    *  still on the screen. */
   refused: 5,
+  /** «Übernimmst du die Tafel?» on the phone that opened the Trupps QR (components/LinkHandover,
+   *  owner pick 23.12.2026 «one question at a time»). Right above the missing Sicherungstrupp, which
+   *  then stands under it as one line (Meldeleiste · `asLine`): the strip has one main button. */
+  handover: 6,
   /** an Atemschutz-Trupp is inside and no Sicherungstrupp stands ready (FEEDBACK.1, 17.11.2026 –
    *  components/SafetyMissingMeldung): a standing fact about the people inside, so above every
    *  row about the Einsatz's content; below the alarms, a dispatch and what loses work. */
-  safety: 6,
+  safety: 7,
   /** a Wiedervorlage that has come due — persists until erledigt, never expires silently */
-  reminder: 7,
+  reminder: 8,
   /** the wind has turned (≥ 45° at ≥ 10 km/h, held over two readings) — the server observed it
    *  and wrote the Verlauf row; this is that row, once per device (24.09.2026, D2). Above the
    *  GPS-follow row: a Lüfter blowing the wrong way is about the crew inside. */
-  wind: 8,
+  wind: 9,
   /** a vehicle a drawn Leitung is attached to has driven off; its anchor is off-screen */
-  gps: 9,
+  gps: 10,
   /** the alarm source's guesses have not been checked yet */
-  review: 10,
+  review: 11,
   /** the Einsatz's saved data came from a NEWER build, or had entries the load gate skipped
    *  (useWorkspaceBlob, S3 20.10.2026) — true for as long as this build reads that blob */
-  workspace: 11,
+  workspace: 12,
   /** a closed Einsatz's Fotos / Sprachnotizen are still only on this device (useIncidentLifecycle · completeRapport,
    *  S3 20.10.2026) — stands while the queue holds them */
-  media: 12,
+  media: 13,
+  /** THIS device just closed an Einsatz — the receipt: «Einsatz abgeschlossen», its Einsatzende,
+   *  its Rapport, «Rapport öffnen» (owner pick UX journeys B2·13, 25.11.2026; components/
+   *  ClosedReceiptMeldung). Stands until «Ausblenden», under what still waits on this device. */
+  closed: 14,
   /** another tab of this browser holds the edit lock */
-  tabLock: 13,
+  tabLock: 15,
   /** the tactical symbol pack failed to load — Karte and Kroki run without glyphs */
-  symbols: 14,
+  symbols: 16,
   /** offline with no cached basemap for this view — the map is a flat colour */
-  basemap: 15,
+  basemap: 17,
   /** the session cookie expired — the sync is standing still until the operator signs in again.
    *  Also the row about ANOTHER account's unsent edits parked on this device
    *  (ForeignUnsentMeldung, sweep 09.11.2026 UX.2): the same subject — work that waits for a
    *  sign-in — and the same standing, below everything about the Einsatz itself. */
-  session: 16,
+  session: 18,
   /** a new build is waiting for the next app start */
-  update: 17,
+  update: 19,
   /** «KP Front als App installieren» */
-  install: 18,
+  install: 20,
 } as const
 
 export type MeldungKind = keyof typeof MELDUNG_RANK
@@ -90,18 +100,25 @@ export type MeldungKind = keyof typeof MELDUNG_RANK
  *  `Meldeleiste`). WORD ONLY (button sweep SHEETS.4, 17.11.2026): the row's leading glyph already
  *  carries its tone, and a row where two buttons had a glyph and the third none read the bare one
  *  as lesser – so there is no `icon` to set. Only a busy loader takes the glyph slot. */
-export interface MeldungAction {
+export type MeldungAction = {
   label: string
   /** a loader leads the word — the action is running (taking an alarm reaches the server) */
   busy?: boolean
-  onClick: () => void
   /** the row's one filled action (docs/ui-conventions.md · Buttons) */
   primary?: boolean
   /** a primary whose move KEEPS things safely as they are, filled green like the Atemschutz
    *  «Eintritt» (`--green`) — «Am Einsatzort lassen» (GpsFollowMeldung, D3-a). Only with `primary`. */
   go?: boolean
+  /** a word on the row, not a button: the way BACK from what the row reports («Rückgängig» on a
+   *  fresh take, Banners · ReviewBanner) – it must not weigh as much as the next step. Never with `primary`. */
+  quiet?: boolean
   disabled?: boolean
-}
+} & (
+  | { onClick: () => void; menu?: never }
+  /** …or the button OPENS a menu of these rows instead of acting itself – a choice that belongs to
+   *  the row (the missing Sicherungstrupp's «Bestimmen», lib/safetyPick) */
+  | { menu: (MenuActionItem | MenuHeading | MenuSeparator)[]; onClick?: never }
+)
 
 /** A piece of a sub-line: plain text, or a word the row emphasises – `ins` what is new, `del`
  *  what it replaces, `b` a value to read (the «Alarm aktualisiert» diff, Banners · AlarmUpdateBanner).
@@ -117,13 +134,17 @@ export interface Meldung {
   id: string
   kind: MeldungKind
   tone: MeldungTone
-  /** sprite id from lib/icons */
-  icon: string
+  /** sprite id from lib/icons. Absent on a plain question («Übernimmst du die Tafel?»), which has
+   *  no tone to carry – every message that reports something has one. */
+  icon?: string
   title: string
   sub?: MeldungText
   /** a second sub-line, under `sub` – for a row that has two things to say (old → new, and the
    *  new Meldung). Two at most: a third is a sheet, not a row. */
   sub2?: MeldungText
+  /** the short count this row ends with while it stands as ONE line under the open handover
+   *  question (Meldeleiste · `asLine`) – «3 drin» for «3 Trupps drin» */
+  lineEnd?: string
   actions?: MeldungAction[]
   /** Where this message LEADS — and, if it is set, the row's title becomes the way there.
    *  The title only: the sub-line, the glyph and the space beside them stay dead, because a row
@@ -144,6 +165,12 @@ export interface Meldung {
    *  keeps one (20.10.2026, UX sweep S2: «Rückmeldung Strom an EBL: Hauptschalter …» lost the
    *  part that says what to do). The title still opens the whole text in the Verlauf. */
   subLines?: 2
+  /** A text from outside to READ in full, under the title and sub-line: `head` bold, `text` as
+   *  sent – both at the read-out step (08-toasts · .ml-quote), wrapped, never clamped, never
+   *  highlighted. The «Einsatzdaten prüfen» row
+   *  carries the Stichwort and the Alarmmeldung (owner pick UX journeys B3·4, 25.11.2026): «Passt»
+   *  confirms what the crew has just read. The row grows by it; on a phone that is 4–5 lines. */
+  quote?: { head: string; text: string }
 }
 
 /**
@@ -170,10 +197,12 @@ export const NEWER_BUILD_MELDUNG_ID = 'workspace:newer'
  *  kinds, which step aside on the board anyway (`onBoard`) but must never be filtered by accident.
  *  Plus what the board would otherwise only have said in a toast the link does not show
  *  (FEEDBACK.1, 17.11.2026): a refused act, and «Kein Sicherungstrupp bereit» – a sentence that
- *  refuses or warns about safety never rides on a toast alone. */
-const LINK_KINDS: ReadonlySet<MeldungKind> = new Set(['notfall', 'atemschutz', 'lifecycle', 'tabLock', 'session', 'refused', 'safety'])
+ *  refuses or warns about safety never rides on a toast alone. And the link's own question, the
+ *  handover. */
+const LINK_KINDS: ReadonlySet<MeldungKind> = new Set(['notfall', 'atemschutz', 'lifecycle', 'tabLock', 'session', 'refused', 'handover', 'safety'])
 
 /** What the Atemschutz-Link's Meldeleiste shows (sweep 30.10.2026 #23 — owner: «drop the
  *  notifications entirely since they just hide things», picked «No toasts, keep blockers»): a row
- *  that stops the board from working, a refusal, the missing Sicherungstrupp – nothing else. Its toasts are off at the host (App · Overlays). */
+ *  that stops the board from working, a refusal, the handover question, the missing
+ *  Sicherungstrupp – nothing else. Its toasts are off at the host (App · Overlays). */
 export const linkShowsMeldung = (m: Meldung): boolean => LINK_KINDS.has(m.kind) || m.id === NEWER_BUILD_MELDUNG_ID

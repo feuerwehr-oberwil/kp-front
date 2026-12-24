@@ -40,15 +40,19 @@ import { appConfig } from '../../config/appConfig'
 import { getLocaleId } from '../../config/copy'
 import { Icon, IconSprite } from '../../lib/icons'
 import { MapPin } from '../MapPin'
+import { SpokenWarning } from '../SpokenWarning'
 import { cx } from '../../lib/cx'
 import { fillTemplate } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
+import { useInventoryWarmUp } from '../../lib/inventory'
 import { useIsPhone } from '../../lib/useIsPhone'
 import { useRailLabels } from '../../lib/useDevicePrefs'
 import { KEY_ZOOM_MS, PANEL_KEY } from '../../lib/hotkeys'
 import { karteToolKey } from '../../lib/karte/hotkeys'
 import { moduleNumbers } from '../../lib/navRail'
 import { useOnline } from '../../lib/useOnline'
+import { useReaderRef } from '../../lib/laneVars'
+import { registerMeldeleisteHost } from '../../lib/meldeleisteHost'
 import { useViewportPan } from '../../lib/useViewportPan'
 import { noPanTouchEnd, useTypingLock } from '../../lib/iosKeyboard'
 import { primeKeyboard } from '../../lib/keyboardPrime'
@@ -74,10 +78,11 @@ import { karteRadarStore } from '../../lib/karte/session'
 import { inkOn } from '../../lib/karte/categories'
 import { toolTakesTaps } from '../../lib/karte/camera'
 import { objectAt, selPoint, type Hover, type Sel } from '../../lib/karte/selection'
-import type { Entity, LngLat } from '../../types'
+import type { Entity, LngLat, MapCamera } from '../../types'
+import { liveValue } from '../../lib/liveValue'
 import { MapView } from '../MapView'
 import { LayerPanel } from '../LayerPanel'
-import { MapHint, MeasurePanel } from '../MeasurePanel'
+import { MeasurePanel } from '../MeasurePanel'
 import { ToolDock } from '../ToolDock'
 import { RailKey, ToolRail } from '../ToolRail'
 import { MapViewsButton } from '../MapViewsMenu'
@@ -93,7 +98,7 @@ import { KarteNavRail, KarteSurface, type ReaderHandles } from './KartePlans'
 import { KarteDeviceRows } from './KarteDevice'
 import { HomeDeviceSheet } from '../panels/SettingsSheet'
 import { appMenuSlide } from '../../lib/overlays/menuSlide'
-import { AlarmNudgeCard } from './AlarmReadiness'
+import { AlarmNudgeCard, AlarmReadyPill } from './AlarmReadiness'
 import { useBasemapOffline, usePlansHeld } from './useKarteOffline'
 import { karteStart, useKarteCatalogue } from './useKarteCatalogue'
 import { useArrival } from './useKarteArrival'
@@ -101,7 +106,7 @@ import { useGeorefPlan, useKarteEbenen, useObjectCategories, useViewerLayers } f
 import { useObjectOutlines } from './useKarteOutlines'
 import { useKarteTools, type Tool } from './useKarteTools'
 import { useOnResume } from '../../lib/useOnResume'
-import { useKarteAddress, useKeepKarteView, useReturnToasts } from './useKarteSession'
+import { useKarteAddress, useKarteBack, useKeepKarteView, useReturnToasts } from './useKarteSession'
 import { useKarteMenu } from './useKarteMenu'
 import { routeEscape } from '../../lib/hotkeyRoute'
 import { useKarteSearch } from './useKarteSearch'
@@ -114,6 +119,7 @@ import { tagText, useTagPlacement } from './useKarteTags'
 import { NoBasemapMeldung } from '../NoBasemapMeldung'
 import { UpdateBanner } from '../UpdateBanner'
 import s from './Karte.module.css'
+import { readsStrip } from '../../lib/laneVars'
 
 const NO_HYDRANTS: NamedPoint[] = []
 /** `surface` while the Checkliste is shown (a document id never looks like this) */
@@ -144,12 +150,14 @@ export interface KarteAppProps {
 export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisits, running, onOpenIncident, onOpenAlarm, onHelp, onFeedback, keysOff = false }: KarteAppProps) {
   const C = appConfig.copy.karte
   const { user } = useAuth()
+  useInventoryWarmUp(!!user) // the search for a tool works offline from here too («Geräte» in the menu)
   const phone = useIsPhone()
   const online = useOnline()
   const sym = useSymbols()
   const mapRef = useRef<MapRef | null>(null)
-  // the surface's frame (the tag placement's chrome, the hover label's box)
-  const rootRef = useRef<HTMLDivElement>(null)
+  // the surface's frame (the tag placement's chrome, the hover label's box) – and the Meldeleiste
+  // paints inside it, under the bar's menu and the search results (lib/meldeleisteHost)
+  const [rootRef, attachRoot] = useReaderRef<HTMLDivElement>(registerMeldeleisteHost)
   const ov = objectVisitsConfig()
   const canCapture = ov.enabled && !!user && ov.captureRoles.includes(user.role)
   const lang = getLocaleId().slice(0, 2).toLowerCase()
@@ -164,7 +172,9 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
 
   // ── where to start: the last view of this session, else the station ───────────────────────
   const [start] = useState(karteStart)
-  const [view, setView] = useState<{ center: LngLat; zoom: number; bearing: number }>({ center: start.center, zoom: start.zoom, bearing: start.view?.bearing ?? 0 })
+  const [view, setView] = useState<MapCamera>({ center: start.center, zoom: start.zoom, bearing: start.view?.bearing ?? 0 })
+  // …the same view as a store, for the open compass menu (MapViewsMenu · ViewsApi.camera)
+  const [camera] = useState(() => liveValue(view))
 
   // ── the catalogue, and what is selected and shown ─────────────────────────────────────────
   const [sel, setSel] = useState<Sel | null>(null)
@@ -286,7 +296,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const closePanel = () => { giveCameraBack(); if (phone && sel?.kind !== 'pin') setSheetShut(true); else deselect() }
 
   const pickAddress = (hit: GeoHit) => {
-    setSearchOpen(false); setQuery(splitAddress(hit.label)[0])
+    setQuery(splitAddress(hit.label)[0]); setSearchOpen(false)
     const at: LngLat = [hit.lng, hit.lat]
     const o = objectAtAddress(objects, hit.label)
     if (o) { selectObject(o.id, true, 'search'); return }
@@ -303,13 +313,13 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const hitStreet = useHitStreet(hitAt, lang)
   const { pinHit, pinNearHit } = usePinAddress(sel, online)
   const visitsState = useObjectVisits(selObj?.id ?? null, ov.enabled)
-  const { hydrantLayer, hydrants } = useHydrants(layers, !!sel)
+  const { hydrantLayer, hydrants, pending: hydrantsPending } = useHydrants(layers, !!sel)
   // a house never lists its own object
   const exceptId = selObj?.id ?? (sel?.kind === 'building' ? sel.of ?? null : null)
   // measured from the house that was tapped when there is one (owner, Karte Haus round 1: a row of 21
   // houses is not stood at its catalogue point), else from the selection's point
   const nearAt = hitAt ?? point
-  const nearby = useNearby(objects, hydrants, nearAt, exceptId)
+  const nearby = useNearby(objects, hydrantsPending ? null : hydrants, nearAt, exceptId)
   const { shownHyd, onHydrant, hydPoint } = useHydrantShown(sel, hydrants, () => {
     const layerId = hydrantLayer && !hydrantLayer.visible ? hydrantLayer.id : null
     if (layerId) updateLayers((ls) => ls.map((l) => (l.id === layerId ? { ...l, visible: true } : l)))
@@ -420,7 +430,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const coordsCopied = coordsCopy.done && copiedText === pinCoordsText
 
   const ebenen = useKarteEbenen({ viewer, categories, georef, selObj, weather })
-  const viewsApi = useCompassViews(mapRef, objects, view, C.compassHoldHint)
+  const viewsApi = useCompassViews(mapRef, objects, view, camera, C.compassHoldHint)
 
   // ── chrome ────────────────────────────────────────────────────────────────────────────────
   // the running chip (owner's pick 6A, sweep F.2): it names the first REAL Einsatz — an Übung only
@@ -481,9 +491,9 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   // lane meanwhile (lib/toastLane · usePlacementLane; owner, Karte Haus round 3: «the toasts
   // sometimes block … the point placement thing»)
   usePlacementLane(onMapSurface && (tool === 'pin' || tool === 'measure' || tool === 'erg'))
-  // Punkt setzen's instruction stands at the foot of the map, where Messen's does (MeasurePanel ·
-  // MapHint; owner 20.10.2026: at the top of the screen it was «a bit unnatural») — and since
-  // review round 7 in the very card the Messen dock's ⓘ opens, not a quieter look-alike beside it.
+  // Punkt setzen's instruction stands at the foot of the map, where Messen's does (owner
+  // 20.10.2026: at the top of the screen it was «a bit unnatural») — and since review round 7 in
+  // the very card the Messen dock's ⓘ opens, not a quieter look-alike beside it.
   const pinHint = onMapSurface && tool === 'pin'
   // The missing catalogue is a STANDING state, not news (toast diet, 17.11.2026): it is said where
   // the objects would be – the search's «Objekte» group – not as a sticky toast on the map.
@@ -492,6 +502,10 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
    *  card nor pushed away */
   const panelShown = onMapSurface && !!panelSel && tool !== 'measure' && !(phone && (tool === 'erg' || tool === 'layers' || sheetShut || searchOpen))
   useFrameOnReturn(mapRef, { openDoc, sel, at: point, panelShown, phone })
+  useKarteBack({
+    sheet: openDoc ? !!panelSel && !(phone && sheetShut) : panelShown, plan: !!openDoc,
+    closeSheet: closePanel, closePlan: () => setSurface(null),
+  })
   // the tablet's left rail is always there (owner, 19.10.2026): Karte · Checkliste, then the plans
   const railShown = !phone
   const tabletTools = [
@@ -524,7 +538,9 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
         case 'closeLayer': setSearchOpen(false); setViewsOpen(false); break
         case 'disarmTool': if (tool) setTool(tool); break
         case 'closePanel': setSurface(null); break
-        case 'clearSelection': closePanel(); break
+        // the sheet first (a phone's ✕ keeps the place); with it shut, the next Esc deselects – it
+        // used to shut the shut sheet again, for ever (UX pattern sweep 29.11.2026)
+        case 'clearSelection': if (panelShown) closePanel(); else { giveCameraBack(); deselect() } break
       }
     },
     on: {
@@ -556,13 +572,26 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
 
   // ── which objects carry their name tag (lib/karte/labels) ─────────────────────────────────
   const selId = selObj?.id ?? null
-  const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}`
+  // a phone's weather chip, top right under the bar (below): on the bare map only
+  // – offline «Offline» stands there, as on a wide bar
+  const phoneWx = phone && onMapSurface && !sheetOpen && !searchOpen && !tool && !panelShown && (!online || liveWeather.data?.wind_dir_deg != null)
+  // the chip arrives with its fetch, after the first pass: it is chrome the tags keep clear of
+  const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}|${phoneWx}|${online}`
   const { measureRef, fits, tagged } = useTagPlacement({ mapRef, rootRef, view, objects, selId, objectsOn, covered, phone, catOff })
+
+  // offline: opens «Dieses Gerät» at its Offline part. It stands where the weather was, so nothing in
+  // the bar moves; the bar itself turns amber (04-topbar · [data-offline])
+  const offlineChip = !online && (
+    <button type="button" className={cx('ip-offline-chip', s.offChip)} onClick={() => openDevice('offline')} title={C.offlineChipTitle} aria-label={C.offlineChipTitle}>
+      <Icon id="cloud-off" className={s.offCloud} />{C.offlineChip}
+    </button>
+  )
 
   return (
     <>
-      <div data-karte="" ref={rootRef} className={cx('app mode-map', s.root, phone && s.phone, phone && 'phone-tools', onLibrary && s.onLibrary)}>
+      <div data-karte="" ref={attachRoot} className={cx('app mode-map', s.root, phone && s.phone, phone && 'phone-tools', onLibrary && s.onLibrary)}>
         <IconSprite />
+        <SpokenWarning word={online ? '' : C.offlineChip} />
         {/* the name tag's off-screen twin: what a tag measures before it is placed */}
         <span ref={measureRef} className={cx(s.tagMk, s.measure)} aria-hidden />
         {tip && <div ref={tipRef} className={s.hoverTip} role="tooltip" data-karte-hover="">{tip}</div>}
@@ -587,7 +616,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           // one finger still zooms with a sheet like Ebenen up; Punkt setzen and Gefahrgut's centre
           // place on a tap, so there only the pinch does (lib/tapDragZoom · oneFingerZoom)
           tapsPlace={takesTaps}
-          onView={(v) => { setView(v); loadOutlines() }}
+          onView={(v) => { setView(v); camera.set(v); loadOutlines() }}
           onSettled={() => { setMapUp(true); flyPending(); loadOutlines(); watchUserMoves(); watchHover(); watchPress() }}
           measurePoints={tool === 'measure' ? measure.path : []}
           measureKind={tool === 'measure' ? measure.mode : null}
@@ -672,13 +701,13 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             beside the rail, above the phone's bar, below the Meldeleiste and the keyboard); the
             library fills it. The map stays mounted behind, for the way back. */}
         {onLibrary && (
-          <div className={cx(s.library, phone && live && s.belowStrip)} data-karte-library-surface="">
+          <div className={cx(s.library, phone && live && s.belowStrip)} ref={readsStrip} data-karte-library-surface="">
             <ChecklistLibrary query={libQuery} />
           </div>
         )}
 
-        {/* the bar: NO title (owner, 16.10.2026) — the menu · search · weather · the running Einsatz */}
-        <div className="topbar" ref={barRef}>
+        {/* the bar: NO title (owner, 16.10.2026) — the menu · search · weather · «Alarmabruf aktiv» · the running Einsatz */}
+        <div className="topbar" ref={barRef} data-offline={online ? undefined : ''}>
           {/* the menu button (owner, review round 5: «not "Einsätze" as the main top button» → the
               station's short name and/or mark, ▾; neither configured → the menu symbol). The red dot
               is the old count: an Einsatz running or an alarm waiting; the number is in its name. */}
@@ -720,17 +749,29 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               value={query}
               onChange={(v) => { setQuery(v); setSearchOpen(true) }}
               onFocus={() => setSearchOpen(true)}
-              onKeyDown={(e) => { if (e.key === 'Escape') setSearchOpen(false) }}
+              // Esc is two steps, as in every search (SearchField): with text it empties the field
+              // and the list stays; on an empty field it closes the list
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+                if (query) { e.preventDefault(); setQuery('') } else setSearchOpen(false)
+              }}
               placeholder={defuseAutofill(C.searchPlaceholder)}
               aria-label={defuseAutofill(C.searchPlaceholder)}
             />
           )}
-          {/* offline: the chip stands where the weather was and opens «Dieses Gerät» at its Offline part */}
-          {!online ? (
-            <button type="button" className={cx('ip-offline-chip', s.offChip)} onClick={() => openDevice('offline')} title={C.offlineChipTitle} aria-label={C.offlineChipTitle}>
-              <Icon id="cloud-off" className={s.offCloud} />{!phone && C.offlineChip}
-            </button>
-          ) : !phone && liveWeather.data?.wind_dir_deg != null && <WeatherBadge weather={liveWeather.data} bearing={view.bearing} />}
+          {/* the weather, its room held empty until it answers and after a read that failed (the next
+              one follows by itself): «Alarmabruf aktiv» and the running Einsatz stand after it.
+              Offline the chip lies OVER it, so they stay where they are. ⚠️ The weather stays mounted:
+              it grows into the bar when it mounts (10-journal · tb-chip-in) and would push them */}
+          {!phone && (
+            <span className={s.offSlot}>
+              <span className={s.offRoom} inert={!online}><WeatherBadge weather={liveWeather.data} camera={camera} covered={!online} /></span>
+              {offlineChip}
+            </span>
+          )}
+          {/* «Alarmabruf aktiv» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
+              while the alarm polls answer, red when they fail; a phone shows the lamp alone */}
+          {(!phone || !onLibrary) && <AlarmReadyPill phone={phone} />}
           {(!phone || !onLibrary) && runningChip}
           {phone && !onLibrary && (
             <button type="button" className={cx('ip-switch-btn', s.searchBtn)} onClick={() => (searchOpen ? setSearchOpen(false) : openPhoneSearch())}
@@ -746,6 +787,12 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             </div>
           )}
         </div>
+        {/* a phone: the weather floats top-right under the bar, as on an Einsatz's map (workspace/
+            MapControls · .phone-wx; owner, 01.12.2026: «add the weather in the top right corner») —
+            on the map only, and never under the menu, the search or an open sheet */}
+        {phoneWx && (
+          <div className="phone-wx" ref={readsStrip}>{offlineChip || <WeatherBadge weather={liveWeather.data} camera={camera} floating />}</div>
+        )}
         {/* a phone's Checkliste: the bar holds the library's field, so the chip is a strip under it,
             where the «Einsätze» sheet hangs — and the sheet lists the same Einsatz */}
         {phone && onLibrary && live && !sheetOpen && <div className={s.runningStrip} data-karte-running="">{runningChip}</div>}
@@ -831,7 +878,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
                 <button className={cx('vrail-nbtn vrail-layers', tool === 'layers' && 'on')} title={C.tools.layers} aria-label={ebenen.layersHidden ? `${C.tools.layers} · ${appConfig.copy.whiteboard.floorHidden}` : C.tools.layers} aria-expanded={tool === 'layers'} onClick={() => setTool('layers')}>
                   <span className="vrail-glyph"><Icon id="layers" />{ebenen.layersHidden && <span className="layers-off-dot" aria-hidden />}</span><span className="vrail-label">{C.tools.layers}</span><RailKey k={PANEL_KEY.layers} />
                 </button>
-                <MapViewsButton api={viewsApi} bearing={view.bearing} readOnly variant="rail" btnClassName="vrail-nbtn vrail-views" activeClassName="on" glyphClassName="vrail-compass"
+                <MapViewsButton api={viewsApi} readOnly variant="rail" btnClassName="vrail-nbtn vrail-views" activeClassName="on" glyphClassName="vrail-compass"
                   label={appConfig.copy.mapViews.title} open={viewsOpen} onOpenChange={(o) => { setViewsOpen(o); if (o && tool === 'layers') setToolState(null) }} />
               </>
             )}
@@ -871,11 +918,12 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             {onMapSurface && !tool && !panelShown && !searchOpen && (
               <div className={s.phoneUtil}>
                 {/* tiles of the floating row, worded like the Eintrag FAB (CHROME.10, button round
-                    17.11.2026): the glyph over its word */}
-                <button type="button" className={s.utilBtn} aria-label={C.tools.pin} onClick={() => setTool('pin')}><Icon id="pin" /><span>{C.tools.pinShort}</span></button>
+                    17.11.2026): the glyph over its word — only with «Beschriftung» on, as the FAB
+                    (owner, 01.12.2026: the words showed with it off) */}
+                <button type="button" className={s.utilBtn} aria-label={C.tools.pin} onClick={() => setTool('pin')}><Icon id="pin" />{railLabels === 'short' && <span>{C.tools.pinShort}</span>}</button>
                 {/* lit while its menu stands open, like the Einsatz phone's compass (ELEM.6) */}
-                <MapViewsButton api={viewsApi} bearing={view.bearing} readOnly variant="util" btnClassName={s.utilBtn} activeClassName={s.utilOpen} glyphClassName={s.utilGlyph}
-                  label={appConfig.copy.mapViews.title} open={viewsOpen} onOpenChange={setViewsOpen} />
+                <MapViewsButton api={viewsApi} readOnly variant="util" btnClassName={s.utilBtn} activeClassName={s.utilOpen} glyphClassName={s.utilGlyph}
+                  label={railLabels === 'short' ? appConfig.copy.mapViews.title : undefined} open={viewsOpen} onOpenChange={setViewsOpen} />
               </div>
             )}
           </>
@@ -891,7 +939,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
                 { type: 'toggle', icon: 'measure', label: appConfig.copy.measure.modeLine, on: measure.mode === 'line', onClick: () => measure.setMode('line') },
                 { type: 'toggle', icon: 'area', label: appConfig.copy.measure.modeArea, on: measure.mode === 'area', onClick: () => measure.setMode('area') },
               ],
-              [{ type: 'action', icon: 'trash', label: appConfig.copy.measure.clear, short: appConfig.copy.measure.clearShort, disabled: !measure.path.length, onClick: () => measure.setPath(() => []) }],
+              [{ type: 'action', icon: 'trash', label: appConfig.copy.clear, disabled: !measure.path.length, onClick: () => measure.setPath(() => []) }],
               [{ type: 'info', text: appConfig.copy.dockHints.measure }],
             ]} />
             {/* temporary by construction: no «Als Linie/Fläche übernehmen» (no onAdopt) — and no
@@ -899,15 +947,20 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             <MeasurePanel mode={measure.mode} coords={measure.path} profile={measure.profile} profileLoading={measure.loading} relay={measure.relay} className={s.measurePanel} />
           </>
         )}
-        {/* «Punkt setzen» wears the ✕ every armed tool has (GESTURES.14): on a phone its button
-            leaves the bar while a tool is armed, so the hint alone left no visible way out */}
-        {pinHint && <><MapHint>{C.pinHint}</MapHint><ToolDock groups={[[{ type: 'close', onClick: () => setTool('pin') }]]} /></>}
+        {/* «Punkt setzen»'s dock is every armed tool's (UX sweep 29.11.2026 #24): its name tile leads
+            (ToolDock · armed), the ✕ ends it (GESTURES.14: on a phone its button leaves the bar while
+            a tool is armed, so the hint alone left no visible way out). Its instruction is the dock's
+            ⓘ card, standing (DockInfo · open) – the one MapHelpCard at the foot of the map. */}
+        {pinHint && <ToolDock armed={{ glyph: <Icon id="pin" />, name: C.tools.pin }} groups={[
+          [{ type: 'close', onClick: () => setTool('pin') }],
+          [{ type: 'info', text: C.pinHint, open: true }],
+        ]} />}
 
         {tool === 'erg' && (
           <KarteGefahrgut
             un={erg.un} onUn={(un) => setErg((e) => ({ ...e, un, center: e.center ?? selPoint(sel, byId) ?? view.center, at: new Date() }))}
             mode={erg.mode} onMode={(mode) => setErg((e) => ({ ...e, mode, at: new Date() }))}
-            center={erg.center} onClose={() => setTool('erg')} phone={phone} focusOnOpen={phone && ergKeys}
+            center={erg.center} at={erg.at} onClose={() => setTool('erg')} phone={phone} focusOnOpen={phone && ergKeys}
           />
         )}
 
@@ -932,7 +985,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
         {weather.on && weather.layer && weather.radarOn && onMapSurface && !panelShown && (
           <div className="wb-botleft wx-row">
             <Suspense fallback={null}>
-              <WeatherRadarControls radar={weather.radar} frameIndex={weather.playback.frameIndex}
+              <WeatherRadarControls radar={weather.radar} picked={weather.playback.picked}
                 playing={weather.playback.playing} onPick={weather.playback.pick}
                 onTogglePlaying={weather.playback.togglePlaying} stale={weather.radarStale} now={weather.now} />
             </Suspense>

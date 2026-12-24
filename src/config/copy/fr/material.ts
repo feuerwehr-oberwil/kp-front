@@ -3,7 +3,21 @@
 
 import type { Copy, Localizable } from '../index'
 
-export const materialCopy: Localizable<Pick<Copy, 'mittel' | 'checklists'>> = {
+export const materialCopy: Localizable<Pick<Copy, 'inventory' | 'mittel' | 'checklists'>> = {
+  inventory: {
+    title: 'Engins',
+    launcher: 'Engins',
+    search: 'Chercher un engin …',
+    onVehicles: 'Sur les véhicules',
+    inBox: 'dans : {box}',
+    samePlace: 'Dans le même casier :',
+    more: 'et {n} autres',
+    moreHits: '{n} autres résultats – préciser la recherche',
+    record: 'Saisir comme matériel',
+    noPhoto: 'Pas encore de photo de ce casier',
+    noPlace: 'Sans casier',
+    photoAlt: '{vehicle}, {side}',
+  },
   checklists: {
     railLabel: 'Checklists',
     showList: 'Afficher la liste',
@@ -68,7 +82,6 @@ export const materialCopy: Localizable<Pick<Copy, 'mittel' | 'checklists'>> = {
     categoryOther: 'Divers',
     customGroup: 'Autres',
     noch: 'reste {n}',
-    stockAria: '{label} : reste {remaining} sur {total}',
     emptyTitle: 'Aucun matériel saisi.',
     emptyHint: 'Saisir avec «+ Matériel» ce qui a été consommé.',
     emptyReadonly: 'Aucun matériel saisi.',
@@ -84,7 +97,6 @@ export const materialCopy: Localizable<Pick<Copy, 'mittel' | 'checklists'>> = {
     qtyLabel: 'Quantité',
     save: 'Enregistrer',
     cancel: 'Annuler',
-    removeRow: 'Mettre à 0',
     logSet: '{label} : {menge} {unit}',
     logRemoved: '{label} mis à 0',
     logDeleted: '{label} supprimé',
@@ -94,9 +106,9 @@ export const materialCopy: Localizable<Pick<Copy, 'mittel' | 'checklists'>> = {
     logBefore: '(avant {n})',
     noteLabel: 'Remarque',
     notePlaceholder: 'p. ex. remis au service de voirie',
-    editLabel: 'Modifier l\'entrée',
+    editLabel: 'Modifier l’entrée',
     stockLabel: 'Stock',
-    deleteLine: 'Supprimer l\'entrée',
+    deleteLine: 'Supprimer l’entrée',
     lageStrip: 'Posé, mais pas saisi : {list}',
     lageStripTake: 'Reprendre',
     lageStripHide: 'Masquer les suggestions',
@@ -114,5 +126,7 @@ export const materialCopy: Localizable<Pick<Copy, 'mittel' | 'checklists'>> = {
     lagePickConfirmOne: 'Saisir 1 position',
     viewBySourceWord: 'Utilisé',
     customMaterialWord: 'Autre',
+    stockLeft: 'reste {n} sur {total}',
+    stockOver: '{n} de plus qu’en stock',
   },
 }

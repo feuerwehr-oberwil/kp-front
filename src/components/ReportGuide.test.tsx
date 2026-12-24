@@ -4,29 +4,28 @@
 // 15B, 28.10.2026): after a jump from «n offen» it names the next open point down the page, and as
 // soon as everything is recorded the Abschluss band names the next step – the PDF, then the close.
 import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./KrokiFramingPanel', () => ({ KrokiFramingPanel: () => null }))
 vi.mock('../lib/reportPdfDirect', async (orig) => ({
   ...(await orig<typeof import('../lib/reportPdfDirect')>()),
-  downloadDirectReportPdf: vi.fn(async () => {}),
+  downloadDirectReportPdf: vi.fn(async () => []),
 }))
 vi.mock('../lib/ui', async (orig) => ({ ...(await orig<typeof import('../lib/ui')>()), toast: vi.fn() }))
+// the Alarmmeldung read answers (empty): a failed read is an open point of its own (ReportPreflight · alarmOpen)
+vi.mock('../lib/incidents', async (orig) => ({
+  ...(await orig<typeof import('../lib/incidents')>()),
+  getIncidentMeta: vi.fn(async () => ({ text: '' })),
+}))
 
 import { ReportPreflight } from './ReportPreflight'
 import { downloadDirectReportPdf } from '../lib/reportPdfDirect'
 import { toast } from '../lib/ui'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
+import { einsatzKey } from '../lib/reportPaper'
 import type { ReportMeta } from '../lib/workspace'
 
-beforeAll(() => {
-  window.matchMedia = ((q: string) => ({
-    matches: false, media: q, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
-})
 afterEach(cleanup)
 
 const P = appConfig.copy.preflight
@@ -88,6 +87,11 @@ describe('the Abschluss band, one step earlier (#15)', () => {
     expect(close()?.closest('.rp-head')).toBeTruthy()
     expect(strip()).toBeNull()
     expect(toast).not.toHaveBeenCalled()
+    // a paper with another address than the Einsatz has now (owner pick, 23.12.2026): the PDF again
+    cleanup()
+    mount({ ...done, reportMadeAt: new Date().toISOString(), reportEinsatz: einsatzKey({ ...INCIDENT, address: 'Schlossgasse 19' }) }, { attendanceCount: 1, mittelCount: 0 })
+    expect(close()).toBeNull()
+    expect(document.body.textContent).toContain(P.bandReady)
     // something open again (the Kurzbericht emptied): no close in the head
     cleanup()
     mount({ ...done, summary: undefined, reportMadeAt: new Date().toISOString() }, { attendanceCount: 1, mittelCount: 0 })

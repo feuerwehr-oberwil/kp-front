@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
@@ -32,22 +33,27 @@ from .labels import _LINE_STUB, _WRITE_DASH, L
 from .messungen import _messungen_story
 from .schema import (
     _PAD_ROW,
+    MAX_PHOTO_PAGES,
     AttachmentIn,
     MittelFormRowIn,
     PartnerContact,
     PersonalRowIn,
     PersonalTimeIn,
+    PlanPageIn,
     ReportPayload,
+    SignatureIn,
     _alarm_ref_text,
     _clip_print,
     _trupp_heading,
 )
 from .styles import (
+    _ALARM_MAX_LINES,
     _DERIVED,
     _DIM_INK,
     _LABEL,
     _URGENT,
     _WRITE,
+    _caption_extra,
     _collapse_breaks,
     _esc,
     _fit_image,
@@ -67,15 +73,44 @@ from .tafel import _tafel_story
 logger = logging.getLogger(__name__)
 
 
+#: heading, caption, picture, landscape, legend – one figure page of the Anhang (see `figure_pages`)
+_FigurePage = tuple[str, str | None, bytes | None, bool, list[str]]
+
+
+def _photo_figure_page(pp: PlanPageIn, rendition: bytes | None) -> _FigurePage:
+    """One Tafel photo page as a figure page (heading, caption, JPEG, landscape, legend); the
+    «Seite fehlt» line in place of the picture when there is none or it cannot be rendered."""
+    from .. import kroki as kk
+
+    missing: _FigurePage = (pp.label, L["pageFailed"].format(t=pp.label), None, False, [])
+    if rendition is None:
+        return missing
+    legend: list[str] = []
+    try:
+        rendered = kk.render_photo_page(rendition, [a.model_dump() for a in pp.annos], kk.get_pack(), legend_out=legend)
+    except Exception:  # one broken picture must not sink the rapport – and says so on the page
+        logger.error("Photo page %r could not be rendered; placeholder printed", pp.label, exc_info=True)
+        return missing
+    b = io.BytesIO()
+    # JPEG, not the plan pages' PNG: a photo of ~3.6 MP is ~0.3–0.6 MB this way, several MB as PNG
+    rendered.save(b, "JPEG", quality=85)
+    return (pp.label, pp.caption, b.getvalue(), rendered.width > rendered.height, legend)
+
+
 def compose_report_pdf(
-    payload: ReportPayload, figures: dict[str, bytes], plan_pdfs: dict[str, bytes] | None = None
+    payload: ReportPayload,
+    figures: dict[str, bytes],
+    plan_pdfs: dict[str, bytes] | None = None,
+    photo_pages: dict[str, bytes] | None = None,
 ) -> bytes:
     """Compose the full rapport. `figures` carries the uploaded journal photos and the
     server-resolved ones (key `photo:<url>`) plus the logo; `plan_pdfs` maps a planPage url
-    to the plan-PDF bytes the API layer loaded from the reference store."""
+    to the plan-PDF bytes the API layer loaded from the reference store; `photo_pages` maps a
+    Tafel photo page's `photo.media` to its page rendition (api/report · resolve_photo_pages)."""
     st = _styles()
     buf = io.BytesIO()
     plan_pdfs = plan_pdfs or {}
+    photo_pages = photo_pages or {}
 
     pw, ph = A4
     lw, lh = landscape(A4)
@@ -213,26 +248,32 @@ def compose_report_pdf(
     # automatic facts and any recorded human facts printed ON the lines. Missing values stay
     # writable by hand; nothing blocks the print.
     #
-    # ⚠️ The two fields that can be answered «Entfällt» print that word instead of an empty
+    # ⚠️ The fields that can be answered «Entfällt» print that word instead of an empty
     # write-in rule. «Es gibt keine Kontaktperson» and «das hat niemand ausgefüllt» are two
     # different statements on a sheet that gets signed, and a blank line only ever said the
     # second one — which is exactly what the app's «Entfällt» exists to say (lib/workspace.ts).
-    kontaktperson = m.kontaktperson or (L["entfaellt"] if m.kontaktpersonNone else None)
     rueckmeldung = m.rueckmeldungElz or (L["entfaellt"] if m.rueckmeldungNone else None)
-    # Name and Telefon share the row (one person, one line) — except under «Entfällt», where a
-    # separate empty Telefon rule would read as a second field somebody forgot to fill in.
-    kontakt_row = (
-        [{"label": L["kontaktperson"], "w": 1.0, "value": kontaktperson}]
-        if m.kontaktpersonNone
-        else [
+
+    def person_row(label: str, name: str | None, tel: str | None, none: bool) -> list[dict]:
+        """Kontaktperson / Verursacher: name and Telefon share the row (one person, one line) —
+        except under «Entfällt», where a separate empty Telefon rule would read as a second
+        field somebody forgot to fill in."""
+        if none:
+            return [{"label": label, "w": 1.0, "value": name or L["entfaellt"]}]
+        return [
             # half/half like every other two-field row, so «Telefon» aligns with the right
             # column («Gerettet», «Einsatzende») instead of floating 10% off it
-            {"label": L["kontaktperson"], "w": 0.5, "value": kontaktperson},
+            {"label": label, "w": 0.5, "value": name},
             # …and the number is dialable from the PDF: this rapport is read on a phone the
             # morning after, by whoever has to call the owner back
-            {"label": L["kontaktpersonTelefon"], "w": 0.5, "value": m.kontaktpersonTelefon, "tel": True},
+            {"label": L["kontaktpersonTelefon"], "w": 0.5, "value": tel, "tel": True},
         ]
-    )
+
+    kontakt_row = person_row(L["kontaktperson"], m.kontaktperson, m.kontaktpersonTelefon, m.kontaktpersonNone)
+    verursacher_row = person_row(L["verursacher"], m.verursacher, m.verursacherTelefon, m.verursacherNone)
+    # one text line per written line (LF, CRLF or CR, as src/lib/alarmText reads them), blank ones dropped
+    written = re.split(r"\r\n|\r|\n", m.alarmMessage or "")
+    alarm = "\n".join(" ".join(ln.split()) for ln in written if ln.strip())
     half = 0.5
     story.append(
         _FormRows(
@@ -252,7 +293,14 @@ def compose_report_pdf(
                     {"label": L["gerettete"], "w": half, "value": m.gerettete},
                 ],
                 kontakt_row,
+                verursacher_row,
                 [{"label": L["rueckmeldungElz"], "w": 1.0, "value": rueckmeldung}],
+                # the ELZ's own words, so no write-in rule: without a message there is no row
+                *(
+                    [[{"label": L["alarmMessage"], "w": 1.0, "value": alarm, "lines": _ALARM_MAX_LINES}]]
+                    if alarm
+                    else []
+                ),
             ],
             boxed=True,
         )
@@ -334,9 +382,6 @@ def compose_report_pdf(
     if m.remarks:
         story.extend(head(L["remarks"]))
         story.append(Paragraph(_esc(m.remarks), st["body"]))
-    if m.lehren:
-        story.extend(head(L["lehren"]))
-        story.append(Paragraph(_esc(m.lehren), st["body"]))
 
     # --- Anwesenheit · Material · Partnerorganisationen, in THAT order -------------------
     # The same order the Rapport dialog asks for them on screen, so filling in and checking the
@@ -408,16 +453,20 @@ def compose_report_pdf(
     # A DRAWN signature (15.10.2026) changes none of that: it is put on the same line a pen would
     # use, «Ort, Datum» is filled in for it, and the paper that comes out is still what gets filed.
     # Only signatures that still hold arrive here; a line without one prints empty, as always.
-    signed = {g.role: g for g in payload.signatures}
+    signed: dict[str, SignatureIn] = {g.role: g for g in payload.signatures}
 
-    def visum(role: str, label: str, default_name: str | None) -> list[dict]:
+    def visum(
+        role: str, label: str, default_name: str | None, place_date: str = "", date_open: bool = False
+    ) -> list[dict]:
         g = signed.get(role)
         if g is None:
             return [
                 # «Ort, Datum: ______» is written ON its line like every other field on the sheet —
                 # it is a value somebody fills in, not a signature. Only the NAME field signs
                 # underneath, because that is the one that needs empty paper beneath it.
-                {"label": L["sigOrtDatum"], "w": 0.4},
+                # `place_date` prefills what is known at printing; `date_open` keeps the rule after
+                # it, for a date that is only known when the pen comes out (the Kdt's).
+                {"label": L["sigOrtDatum"], "w": 0.4, "value": place_date or None, "line": date_open},
                 {"label": label, "w": 0.6, "value": default_name, "sign": True},
             ]
         return [
@@ -435,14 +484,23 @@ def compose_report_pdf(
     sig = _FormRows(
         inner_w,
         [
-            visum("el", L["einsatzleiter"], m.einsatzleiter),
-            visum("kdt", L["sigKommandant"], m.kommandant),
+            # both sign at the station (owner, 25.11.2026): the EL the day it prints, so place AND
+            # date; the Kdt maybe days later, so the place and a rule for the date
+            visum("el", L["einsatzleiter"], m.einsatzleiter, payload.elPlaceDate),
+            visum("kdt", L["sigKommandant"], m.kommandant, f"{payload.signPlace}," if payload.signPlace else "", True),
         ],
         # Room to sign BESIDE the name, not under it — the rule is on the row's own line now,
         # so the pitch only has to keep the two Visum rows from crowding each other.
         pitch=11.5 * mm,
     )
     story.append(KeepTogether([*head(L["signoff"]), sig]))
+
+    # Below the signatures, because they do not cover it (report_signed_part.json · metaNotSigned):
+    # the Lehren can still change after the signing (owner, 23.12.2026).
+    if m.lehren:
+        story.append(Spacer(1, 4 * mm))  # the pen signs on the line above
+        story.extend(head(L["lehren"]))
+        story.append(Paragraph(_esc(m.lehren), st["body"]))
 
     # --- Einsatzjournal (Beilage) — only when there are entries; an empty journal table
     # would just cost paper on the blank form -----------------------------------------------
@@ -466,7 +524,11 @@ def compose_report_pdf(
             return min(hi, max(lo, widest + 10))
 
         # …and the «Nachtrag» mark under a row's time is a label of that column too
-        time_labels = [r.timeLabel for r in payload.journal] + [L["nachtrag"] for r in payload.journal if r.nachtrag]
+        time_labels = (
+            [r.timeLabel for r in payload.journal]
+            + [L["nachtrag"] for r in payload.journal if r.nachtrag]
+            + [r.device for r in payload.journal if r.device]
+        )
         time_w = col_w(time_labels, L["colTime"], 14 * mm, 29 * mm)
         area_w = col_w([r.area for r in payload.journal], L["colArea"], 18 * mm, 38 * mm)
         # the Eintrag column's content width — mirrors the colWidths below, minus the paddings
@@ -479,6 +541,9 @@ def compose_report_pdf(
             if r.correctedAt and r.textOriginal:
                 corrected = L["correctedLine"].format(t=_esc(r.correctedAt), text=_esc(r.textOriginal))
                 entry_cells.append(Paragraph(corrected, st["muted"]))
+            if r.timeCorrectedAt and r.timeWritten:
+                moved = L["timeCorrectedLine"].format(t=_esc(r.timeCorrectedAt), w=_esc(r.timeWritten))
+                entry_cells.append(Paragraph(moved, st["muted"]))
             if r.transcriptLines:
                 for i, line in enumerate(r.transcriptLines):
                     lead = f"<b>{_esc(L['transcript'])}:</b> " if i == 0 else ""
@@ -529,6 +594,10 @@ def compose_report_pdf(
             time_cell: list = [Paragraph(_esc(r.timeLabel), st["cell"])]
             if r.nachtrag:
                 time_cell.append(Paragraph(_esc(L["nachtrag"]), st["muted"]))
+            # …and the device that wrote it, where that changes (UX pick B3·47): a handover
+            # between tablets stands out under the time, the run below it says nothing again
+            if r.device:
+                time_cell.append(Paragraph(_esc(r.device), st["muted"]))
             body.append([time_cell, Paragraph(_esc(r.area), st["cell"]), entry_cells])
         # splitInRow: an entry longer than a page (a pasted Lagebericht) splits across pages
         # instead of failing the whole Rapport with a LayoutError (review of #338)
@@ -652,10 +721,25 @@ def compose_report_pdf(
     #: heading, caption, PNG, landscape, legend — every page numbers its symbol captions the same
     #: way, so the words travel back out of the renderer the same way (legend_out). No PNG = the
     #: renderer threw on that sheet: it keeps its place, with a line saying so instead of a picture.
-    figure_pages: list[tuple[str, str | None, bytes | None, bool, list[str]]] = []
+    figure_pages: list[_FigurePage] = []
     if kroki_png:
         figure_pages.append((L["kroki"], payload.krokiCaption, kroki_png, opt.krokiLandscape, kroki_legend))
+    photo_no = 0
     for pp in payload.planPages:
+        # A Tafel photo page (docs/board-templates.md › Foto-Seiten): its rendition + the ink, as a
+        # JPEG – never skipped in silence (a pending or missing picture prints «Seite fehlt»), and
+        # at most MAX_PHOTO_PAGES of them, rendered one at a time; the rest print one line.
+        if pp.photo is not None:
+            photo_no += 1
+            if photo_no == MAX_PHOTO_PAGES + 1:
+                omitted = sum(1 for p in payload.planPages if p.photo is not None) - MAX_PHOTO_PAGES
+                figure_pages.append(
+                    (L["photoPagesOmitted"].format(n=omitted, max=MAX_PHOTO_PAGES), None, None, False, [])
+                )
+            if photo_no > MAX_PHOTO_PAGES:
+                continue
+            figure_pages.append(_photo_figure_page(pp, photo_pages.get(pp.photo.media or "")))
+            continue
         pdf_bytes = plan_pdfs.get(pp.url or "")
         if not pdf_bytes and not pp.blankAspect:
             continue
@@ -696,10 +780,14 @@ def compose_report_pdf(
             story.append(Paragraph(_esc(caption), st["muted"]))
         mw = land_inner_w if is_landscape else inner_w
         mh = (land_inner_h if is_landscape else (ph - 2 * margin)) - 22 * mm
+        # the 22 mm hold ONE caption line: a caption that wraps (a photo page's «Erstellt …» stamp,
+        # a long Einsatz title) takes its further lines off the picture, not off the legend
+        if caption:
+            mh -= _caption_extra(caption, mw, st)
         # the legend claims its room first, so the picture is sized to what is left and the words
         # stay on the SAME sheet as the discs they explain — never squeezed under a block that
         # then overflows onto a second sheet
-        img = _fit_image(data, mw, mh - _legend_height(legend))
+        img = _fit_image(data, mw, mh - _legend_height(legend, mw, mh, st))
         if img:
             story.append(Spacer(1, 4))
             story.append(img)

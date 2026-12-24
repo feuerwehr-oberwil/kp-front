@@ -1,7 +1,7 @@
 import { globSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CUSTOM_MEDIA, NOT_PHONE_QUERY, PHONE_LANDSCAPE_QUERY, PHONE_QUERY, TABLET_QUERY, resolveCustomMedia } from './breakpoints'
+import { CUSTOM_MEDIA, NARROW_PHONE_QUERY, NOT_PHONE_QUERY, PHONE_LANDSCAPE_QUERY, PHONE_QUERY, TABLET_QUERY, resolveCustomMedia } from './breakpoints'
 import { PHONE_QUERY as HOOK_PHONE_QUERY } from './useIsPhone'
 
 const cssFiles = globSync('src/**/*.css', { cwd: process.cwd() })
@@ -13,7 +13,9 @@ const composed = new Set(cssFiles.flatMap(f =>
     .map(m => join(dirname(f), m[1]))))
 const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 /** every `@media` prelude in a file, comments removed */
-const preludes = (css: string) => [...stripComments(css).matchAll(/@media\s+([^{;]+)\{/g)].map(m => m[1].trim())
+const preludes = (css: string) => [...stripComments(css).matchAll(/@media\s*([^{;]+)\{/gi)].map(m => m[1].trim())
+/** a bare phone width – half of PHONE_QUERY, it misses the phone turned sideways */
+const BARE_PHONE_WIDTH = /\(\s*max-width\s*:\s*600px\s*\)/i
 
 describe('custom media (lib/breakpoints)', () => {
   it('is the query useIsPhone asks', () => {
@@ -47,11 +49,11 @@ describe('custom media (lib/breakpoints)', () => {
     for (const f of cssFiles) {
       if (composed.has(f)) continue
       for (const p of preludes(read(f))) {
-        if (p.includes('(max-height: 520px)') || p.includes(NOT_PHONE_QUERY)
-          || p.includes(TABLET_QUERY)) copies.push(`${f}: @media ${p}`)
+        if (p.includes('(max-height: 520px)') || BARE_PHONE_WIDTH.test(p) || p.includes(NOT_PHONE_QUERY)
+          || p.includes(TABLET_QUERY) || p.includes(NARROW_PHONE_QUERY)) copies.push(`${f}: @media ${p}`)
       }
     }
-    expect(copies, 'write @media (--phone) / (--phone-landscape) / (--not-phone) / (--tablet) — lib/breakpoints').toEqual([])
+    expect(copies, 'write @media (--phone) / (--phone-landscape) / (--not-phone) / (--tablet) / (--narrow-phone) — lib/breakpoints').toEqual([])
   })
 
   // …except a composed file: it keeps the literal query, and it has to be the phone's verbatim
@@ -60,7 +62,7 @@ describe('custom media (lib/breakpoints)', () => {
     for (const f of composed) {
       for (const p of preludes(read(f))) {
         expect(p, `${f}: custom media is not resolved in a composed file`).not.toContain('(--')
-        if (p.includes('(max-height: 520px)')) expect(p, f).toBe(PHONE_QUERY)
+        if (p.includes('(max-height: 520px)') || BARE_PHONE_WIDTH.test(p)) expect(p, f).toBe(PHONE_QUERY)
       }
     }
   })

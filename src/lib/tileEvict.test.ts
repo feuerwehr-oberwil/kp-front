@@ -67,7 +67,10 @@ describe('evictOldTiles', () => {
     expect(await evictOldTiles(3)).toBe(3)
     expect(await evictOldTiles(3)).toBe(0) // inside the window: nothing more is sacrificed
     expect(await held()).toHaveLength(7)
-    vi.setSystemTime(clock + EVICT_MIN_GAP_MS)
+    // the test's own step forward counts for the shared clock too: the next test must start a
+    // full window after THIS eviction, whichever test comes next
+    clock += EVICT_MIN_GAP_MS
+    vi.setSystemTime(clock)
     expect(await evictOldTiles(3)).toBe(3)
     expect(await held()).toHaveLength(4)
   })

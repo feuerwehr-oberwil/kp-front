@@ -21,9 +21,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 // browser.
 
 import { ConfirmButton, RecordRows, RecordTable, SettingRow, SettingsNote } from './ui'
-import { appConfig } from '../config/appConfig'
 
-const C = appConfig.copy.admin.common
 
 afterEach(cleanup)
 
@@ -42,7 +40,7 @@ function Layer({ name, warn, onRemove }: { name: string; warn?: string; onRemove
       swatch="#0f52b5"
       meta="Version 2 · 1264 Features"
       action={onRemove && (
-        <ConfirmButton className="adm-formlink-x" ariaLabel={`${name} löschen`} label="🗑"
+        <ConfirmButton className="adm-formlink-x" ariaLabel={`${name} löschen`} label={<i />}
           question="Ebene löschen?" danger onConfirm={onRemove} />
       )}
     >
@@ -121,7 +119,7 @@ describe('a record\'s bin deletes that record', () => {
     ))
     const bin = within(head('Reserven')).getByLabelText('Reserven löschen')
     await act(async () => { fireEvent.click(bin) })
-    await act(async () => { fireEvent.click(screen.getByText(C.confirmYes)) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reserven löschen' })) })
     expect(second).toHaveBeenCalledTimes(1)
     expect(first).not.toHaveBeenCalled()
   })

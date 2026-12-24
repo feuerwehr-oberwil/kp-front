@@ -82,6 +82,19 @@ export default tseslint.config(
     ignores: TESTS,
     rules: { 'kp/no-literal-copy': 'error' },
   },
+  // A field that writes on blur writes its draft when it goes without one, too (lib/useFieldDraft;
+  // UX pattern sweep 29.11.2026) – a ratcheted warning while older fields remain.
+  {
+    files: ['src/**/*.tsx'],
+    ignores: TESTS,
+    rules: { 'kp/blur-commit-draft': 'warn' },
+  },
+  // Where a Trupp stands is asked in one place. The merge weighs two versions of the raw fields.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/lib/truppPhase.ts', 'src/lib/mergeWorkspace.ts', ...TESTS],
+    rules: { 'kp/trupp-phase': 'error' },
+  },
   // test files run under node + vitest globals
   {
     files: ['**/*.test.{ts,tsx}'],
@@ -105,6 +118,14 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/lib/**', ...TESTS],
     rules: { 'no-restricted-imports': ['error', { patterns: [API_DOOR, OVERLAY_DOOR] }] },
+  },
+  // The Node scripts (CI gates, the house plugin, the ratchets): plain JS, so the recommended rules
+  // only; the root build configs are .ts and go through the first block.
+  {
+    files: ['scripts/**/*.mjs'],
+    extends: [js.configs.recommended],
+    languageOptions: { ecmaVersion: 2024, globals: { ...globals.node } },
+    rules: { 'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }] },
   },
   // Playwright e2e: node, and a fixture's `use` callback is Playwright's, not React's hook
   {

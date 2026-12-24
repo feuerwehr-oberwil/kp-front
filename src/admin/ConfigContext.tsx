@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { apiGet, apiPut, ApiError } from '../lib/api'
-import { appConfig } from '../config/appConfig'
-import { fillTemplate } from '../lib/format'
+import { appConfig } from './adminAppConfig'
 import { Sheet } from '../lib/overlays'
 import { EmptyState } from './ui'
+import { apiErrorText, describeApiError, rejectedFieldLabel } from './apiErrors'
 import {
   adoptSessionConfig,
   loadDeploymentConfig,
@@ -19,6 +19,31 @@ import {
 
 // ─── nested path helpers ──────────────────────────────────────────────────────
 
+/** Every key path into `T` as a tuple – object keys by name, array elements by index. A value of
+ *  unknown shape ends the path. `ConfigPath` below is the one in use: a path the document does
+ *  not have is a compile error at the `set`/`getPath` call. */
+type Path<T> = PathOf<NonNullable<T>>
+type PathOf<T> = unknown extends T ? never
+  : T extends readonly (infer E)[] ? readonly [number] | readonly [number, ...Path<E>]
+  : T extends object ? { [K in keyof T & string]-?: readonly [K] | readonly [K, ...Path<T[K]>] }[keyof T & string]
+  : never
+
+/** The value at path `P` in `T`, as the type declares it there (absent and `null` included where
+ *  the field allows them). */
+type PathValue<T, P extends readonly unknown[]> = P extends readonly [infer K, ...infer R]
+  ? PathValue<Child<NonNullable<T>, K>, R>
+  : T
+type Child<T, K> = T extends readonly (infer E)[] ? (K extends number ? E : never)
+  : K extends keyof T ? T[K] : never
+
+/** A path into the config document, and the value it holds. */
+export type ConfigPath = Path<DeploymentConfig>
+type ConfigValue<P extends ConfigPath> = PathValue<DeploymentConfig, P>
+/** The paths whose value is a `V` (when set): `ConfigPathTo<number>` for a number box. */
+export type ConfigPathTo<V> = ConfigPath extends infer P
+  ? P extends ConfigPath ? (NonNullable<ConfigValue<P>> extends V ? P : never) : never
+  : never
+
 // Immutably set a nested path on the draft, creating intermediate containers as needed.
 // Unedited siblings/branches are preserved verbatim (the PUT is a full-document replace).
 //
@@ -27,9 +52,9 @@ import {
 // `0` produced an object keyed by index — `map.defaultView.center` left this file as
 // `{"0": 8.1148}`, where the API requires a list (schemas.py · MapDefaultView), and because the
 // PUT replaces the WHOLE document that one 422 also refused every other section's edits.
-function setPath(obj: DeploymentConfig, path: (string | number)[], val: unknown): DeploymentConfig {
+function setPath<P extends ConfigPath>(obj: DeploymentConfig, path: P, val: ConfigValue<P>): DeploymentConfig {
   type Node = Record<string | number, unknown>
-  const next = (Array.isArray(obj) ? [...obj] : { ...obj }) as Node
+  const next: Node = { ...obj }
   let cur = next
   for (let i = 0; i < path.length - 1; i++) {
     const k = path[i]
@@ -43,144 +68,18 @@ function setPath(obj: DeploymentConfig, path: (string | number)[], val: unknown)
   return next as DeploymentConfig
 }
 
-/** Read a nested path (undefined-safe). */
-export function getPath<T = unknown>(obj: unknown, path: (string | number)[]): T | undefined {
+/** Read a nested path of the config document (undefined-safe). */
+export function getPath<const P extends ConfigPath>(
+  obj: DeploymentConfig | null | undefined,
+  path: P,
+): ConfigValue<P> | undefined {
   let cur: unknown = obj
   for (const k of path) {
     if (cur == null) return undefined
     cur = (cur as Record<string | number, unknown>)[k]
   }
-  return cur as T | undefined
-}
-
-// ─── what the server refused, in the operator's language ──────────────────────
-
-/** Config-document path → the field's own name and the Station page that edits it. Resolved
- *  at call time (never at module level), so a locale switch applies. Only the paths Verwaltung
- *  can actually write are listed; anything else falls back to the dotted path, which still
- *  answers «which field» — unlike an English Pydantic sentence. */
-export function rejectedFieldLabel(path: string): string {
-  const A = appConfig.copy.admin
-  const P = A.nav
-  const known: Record<string, { field: string; page: string }> = {
-    'identity.appName': { field: A.identity.appName, page: P.identitaet.title },
-    'identity.shortName': { field: A.identity.shortName, page: P.identitaet.title },
-    'identity.accentColor': { field: A.identity.accentColor, page: P.identitaet.title },
-    'identity.locale': { field: A.identity.language, page: P.identitaet.title },
-    'identity.kommandant': { field: A.identity.kommandant, page: P.identitaet.title },
-    'map.defaultView.zoom': { field: A.map.zoom, page: P.karte.title },
-    // the pair AND the block: a bad coordinate reports on `…center`, the "one CRS only" rule
-    // on `…defaultView` itself
-    'map.defaultView.center': { field: A.map.centerField, page: P.karte.title },
-    'map.defaultView': { field: A.map.centerField, page: P.karte.title },
-    'journal.quickPhrases': { field: A.journal.quickPhrases, page: P.journal.title },
-    'report.hoursRounding': { field: A.report.groupRounding, page: P.rapport.title },
-    'report.attendanceMergeGapMin': { field: A.report.mergeGapMin, page: P.rapport.title },
-    'report.partnerOrgs': { field: A.report.groupPartners, page: P.rapport.title },
-    'report.links': { field: A.report.groupLinks, page: P.rapport.title },
-    'fleet.vehicles': { field: A.fleet.groupVehicles, page: P.fahrzeuge.title },
-    'alarms.groups': { field: A.alarms.groupGroups, page: P.alarme.title },
-    'alarms.webhooks': { field: A.alarms.groupWebhooks, page: P.alarme.title },
-    'doctrine': { field: P.doktrin.title, page: P.doktrin.title },
-    // No Station page edits these — the Mittel-Katalog is exactly what Sicherung → Import
-    // exists for, which makes them the paths MOST likely to be refused and the ones that had
-    // no German name at all. Listed with no page, so they read as a plain name.
-    'mittel.catalogue': { field: A.backup.fieldMittelCatalogue, page: A.backup.fieldMittelCatalogue },
-    'mittel.sources': { field: A.backup.fieldMittelSources, page: A.backup.fieldMittelSources },
-    'mittel.units': { field: A.backup.fieldMittelUnits, page: A.backup.fieldMittelUnits },
-    // …and the whole SECTIONS, as the last resort before a raw path. A config import is refused
-    // (and a config import EMPTIES things) one whole section at a time far more often than one
-    // field, and «fleet» is not a word anybody at this station chose.
-    'identity': { field: P.identitaet.title, page: P.identitaet.title },
-    'map': { field: P.karte.title, page: P.karte.title },
-    'fleet': { field: P.fahrzeuge.title, page: P.fahrzeuge.title },
-    'roster': { field: P.mannschaft.title, page: P.mannschaft.title },
-    'report': { field: P.rapport.title, page: P.rapport.title },
-    'journal': { field: P.journal.title, page: P.journal.title },
-    // ⚠️ «Alarme & Einsätze», NOT «Alarmierung»: the `alarms` SECTION of the config document is
-    // edited on the Station page of that name (Alarmgruppen, the archive clocks, the capture
-    // window, the webhooks). `nav.divera` is the Divera intake status page and edits none of it —
-    // naming it here sent a reader with a refused import to a page with nothing to fix on it.
-    'alarms': { field: P.alarme.title, page: P.alarme.title },
-    'referenceLayers': { field: P.ebenen.title, page: P.ebenen.title },
-    'modules': { field: P.objektplaene.title, page: P.objektplaene.title },
-    'mittel': { field: appConfig.copy.mittel.title, page: appConfig.copy.mittel.title },
-  }
-  // Longest matching prefix wins, so a row path (`report.links.0.title`) resolves to the
-  // editor that owns the row instead of falling through to the raw path.
-  const segs = path.split('.')
-  for (let n = segs.length; n > 0; n--) {
-    const hit = known[segs.slice(0, n).join('.')]
-    if (hit) return hit.field === hit.page ? hit.field : `${hit.field} (${hit.page})`
-  }
-  return path
-}
-
-/** Pydantic's error `type` as the one thing a hand-edited file needs to know: what shape was
- *  expected there. Anything unlisted contributes nothing rather than a guess — the field name,
- *  the position and the value that WAS found already carry the answer on their own. */
-function expectedShape(kind: string | undefined): string | null {
-  const C = appConfig.copy.admin.backup
-  if (!kind) return null
-  if (kind === 'missing') return C.expectMissing
-  if (kind === 'extra_forbidden') return C.expectUnknown
-  if (kind.startsWith('string')) return C.expectText
-  if (kind.startsWith('list') || kind.startsWith('tuple') || kind.startsWith('set')) return C.expectList
-  if (kind.startsWith('dict') || kind.startsWith('model')) return C.expectObject
-  if (kind.startsWith('int')) return C.expectInteger
-  if (kind.startsWith('float') || kind.startsWith('decimal')) return C.expectNumber
-  if (kind.startsWith('bool')) return C.expectBool
-  return null
-}
-
-/** The value the server actually found there, short enough to read in one line. */
-function foundValue(input: unknown): string | null {
-  if (input === undefined) return null
-  let text: string
-  try { text = typeof input === 'string' ? `«${input}»` : JSON.stringify(input) ?? String(input) }
-  catch { return null }
-  return text.length > 60 ? `${text.slice(0, 57)}…` : text
-}
-
-/**
- * A 422 from the config endpoint, one readable German line per refused field.
- *
- * ⚠️ The server already says exactly what is wrong — `loc: ["body","mittel","sources",0]`,
- * `input: "TLF 31"` — and «Konfiguration ungültig (422) – Datei passt nicht zum Schema» threw
- * all of it away. A volunteer importing a Mittel-Katalog (the documented route to the one thing
- * the UI cannot edit) then has nothing to go on but guessing, and guessed three times before
- * finding that `units` are strings and `sources` are objects.
- *
- * So each line names WHICH field, WHICH entry of it, what was expected and what was found —
- * and never the raw Pydantic sentence, which is English.
- */
-export function describeRejectedFields(e: ApiError): string[] {
-  const C = appConfig.copy.admin.backup
-  const lines = (e.fields ?? []).map(({ path, kind, input }) => {
-    const segs = path.split('.')
-    const isIndex = (s: string) => /^\d+$/.test(s)
-    // The LAST index in the path — `report.links.2.title` is «entry 3 of Formulare», and a
-    // deeper nesting still points at the row the operator has to find. 1-based, because the
-    // file is read by a person: `sources.0` is the FIRST entry.
-    const indexes = segs.filter(isIndex)
-    const index: string | undefined = indexes[indexes.length - 1]
-    const name = rejectedFieldLabel(segs.filter((s) => !isIndex(s)).join('.'))
-    const where = index != null ? `${name}, ${fillTemplate(C.invalidEntry, { n: Number(index) + 1 })}` : name
-    const what = [expectedShape(kind), foundValue(input) && fillTemplate(C.invalidFound, { value: foundValue(input)! })]
-      .filter(Boolean).join(' · ')
-    return what ? `${where}: ${what}` : where
-  })
-  return [...new Set(lines)]
-}
-
-/** The 422 the config endpoint answers an invalid document with, as a sentence naming the
- *  field(s). Null for every other failure, which keeps the server's own (German) message —
- *  `ApiError.detail` is only English where FastAPI's validator wrote it (lib/api · fields). */
-function describeRejection(e: ApiError): { message: string; hint: string } | null {
-  if (!e.fields?.length) return null
-  const C = appConfig.copy.admin.autosave
-  const names = [...new Set(e.fields.map((f) => rejectedFieldLabel(f.path)))]
-  return { message: fillTemplate(C.rejected, { fields: names.join(' · ') }), hint: C.rejectedHint }
+  // the walk follows `path`, which `ConfigPath` ties to the document's type
+  return cur as ConfigValue<P> | undefined
 }
 
 // ─── context ───────────────────────────────────────────────────────────────────
@@ -217,13 +116,13 @@ type SaveState =
    *  not the fields on the other pages — without finding the «Erneut versuchen» link first. */
   | { kind: 'error'; message: string; reauth?: boolean; halted?: boolean; hint?: string }
 
-interface ConfigCtx {
+export interface ConfigCtx {
   draft: DeploymentConfig | null
   loadError: string | null
   dirty: boolean
   save: SaveState
   /** Set a nested path on the draft (autosaves shortly after). */
-  set: (path: (string | number)[], val: unknown) => void
+  set: <const P extends ConfigPath>(path: P, val: ConfigValue<P>) => void
   /** Re-try the last failed autosave now. */
   retry: () => void
   /** REPLACE the draft with a fresh server projection — config import / history restore only.
@@ -281,7 +180,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       })
       .catch((e: unknown) => {
         if (!alive) return
-        setLoadError(e instanceof ApiError ? e.detail : appConfig.copy.admin.autosave.loadFailed)
+        setLoadError(apiErrorText(e, appConfig.copy.admin.autosave.loadFailed))
       })
     return () => { alive = false }
   }, [])
@@ -354,19 +253,18 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
         const refused = e.status >= 400 && e.status < 500 && e.status !== 429
         // German for the field the server named, where it named one — `detail` is FastAPI's
         // own English prose («Input should be a valid list»), which is what a volunteer setting
-        // up a station was shown.
-        const rejection = describeRejection(e)
+        // up a station was shown (apiErrors · describeApiError).
+        const said = describeApiError(e, appConfig.copy.admin.autosave.saveFailed)
         failuresRef.current += 1
         setSave({
           kind: 'error',
-          message: reauth
-            ? appConfig.copy.admin.autosave.sessionExpired
-            : rejection?.message ?? e.detail,
+          message: reauth ? appConfig.copy.admin.autosave.sessionExpired : said.message,
           reauth,
           // a dead session cannot be retried into life, so that one gives up at once
           halted: reauth || refused || failuresRef.current >= MAX_AUTOSAVE_FAILURES,
-          // the instruction, not just the diagnosis — at 3am the instruction is the point
-          hint: rejection?.hint ?? e.hint,
+          // the instruction, not just the diagnosis — at 3am the instruction is the point. A
+          // refused field is the whole document's problem, so the hint says the rest is unsaved.
+          hint: said.fields ? appConfig.copy.admin.autosave.rejectedHint : said.hint,
         })
       } else {
         failuresRef.current += 1
@@ -423,7 +321,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(t)
   }, [draft, saved, loadError, persist, save])
 
-  const set = (path: (string | number)[], val: unknown) => {
+  const set = <const P extends ConfigPath>(path: P, val: ConfigValue<P>) => {
     setDraft((d) => setPath(d ?? {}, path, val))
   }
 
@@ -566,7 +464,17 @@ export function ConfigGate({ children }: { children: ReactNode }) {
 export function ConfigAutosaveStatus({ scope = 'all' }: { scope?: 'all' | 'attention' | 'calm' }) {
   const { save, dirty, draft, retry } = useConfig()
   const C = appConfig.copy.admin.autosave
-  if (!draft) return null
+  // ⚠️ TWO words, not three: an edit that waits for its write and one that is being written are the
+  // same news, and the pill holds the room of the longer word – every autosave changed its width
+  // and re-wrapped the page's sentence beside it.
+  const calm = (state: 'waiting' | 'busy' | 'ok') => (
+    <span className={`adm-autosave ${state}`}>
+      <span className="adm-autosave-dot" aria-hidden />
+      <span data-holds={C.saving}>{state === 'busy' ? C.saving : C.saved}</span>
+    </span>
+  )
+  // Beside a page title the pill's room is there from the start, for the same reason.
+  if (!draft) return scope === 'calm' ? calm('waiting') : null
   const attention = save.kind === 'conflict' || save.kind === 'empty-guard' || (save.kind === 'error' && dirty)
   if (scope === 'attention' && !attention || scope === 'calm' && attention) return null
   // ⚠️ Its own state, ahead of `error`: nothing failed, and this page's edits are still here.
@@ -590,7 +498,7 @@ export function ConfigAutosaveStatus({ scope = 'all' }: { scope?: 'all' | 'atten
     )
   }
   // The question itself is the Sheet the provider renders; the chip only stops claiming this
-  // page is saving, so a glance at it does not read «Änderungen werden gespeichert …» over a
+  // page is saving, so a glance at it does not read «Wird gespeichert …» over a
   // write that is waiting for an answer.
   if (save.kind === 'empty-guard') {
     return (
@@ -624,11 +532,5 @@ export function ConfigAutosaveStatus({ scope = 'all' }: { scope?: 'all' | 'atten
       </span>
     )
   }
-  if (save.kind === 'saving') {
-    return <span className="adm-autosave busy"><span className="adm-autosave-dot" aria-hidden />{C.saving}</span>
-  }
-  if (dirty) {
-    return <span className="adm-autosave busy"><span className="adm-autosave-dot" aria-hidden />{C.pending}</span>
-  }
-  return <span className="adm-autosave ok"><span className="adm-autosave-dot" aria-hidden />{C.saved}</span>
+  return calm(save.kind === 'saving' || dirty ? 'busy' : 'ok')
 }

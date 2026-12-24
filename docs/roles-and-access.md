@@ -66,10 +66,12 @@ wording unchanged.
   **fail-closed** – unset `ADMIN_SECRET` → admin endpoints 403, never the editor PIN. Incident
   endpoints stay on `CurrentEditor`, with ONE exception: the Atemschutz-Link (a QR minted from a
   running Einsatz that lets a non-FU operate only the Atemschutzüberwachung) writes through
-  `CurrentAtemschutzWriter` on exactly three routes – `PUT …/workspace/trupps`, `POST …/journal`
+  `CurrentAtemschutzWriter` on three board routes – `PUT …/workspace/trupps`, `POST …/journal`
   (`kind: 'team'` rows only, a `patchOf` only onto its own rows) and `POST …/events`
-  (`atemschutz.*` only); the allowlist and the
-  liveness rules live in `backend/app/auth/incident_link.py`. ⚠️ Every link kind may also
+  (`atemschutz.*` only). Only the per-incident QR can read or confirm its handover at
+  `GET` or `POST …/atemschutz-link/confirmation`. The server records one `link.handover` audit event
+  without a name or token. The editor sees its time through `GET …/atemschutz-link`.
+  See `backend/app/auth/incident_link.py` for the allowlist and liveness checks. ⚠️ Every link kind may also
   `POST /api/diag/client-error` (24.09.2026), even with a dead session (liveness-exempt). The
   route needs no session and is throttled per source in its own handler. Without it, a crash on
   a responder's phone got a 403 and never reached the log. Its read half, `GET /api/diag/export`,
@@ -101,7 +103,9 @@ wording unchanged.
   and the device's own «Abmelden» **does** clear the link cookie — headerless requests (typed
   address, `<img>`, service worker) answer as the link guest otherwise. That «Abmelden» **always
   confirms** (23.09.2026, `lib/logoutConfirm`), in one card that adds the offline and the
-  unsent-entries cost when there is one.
+  unsent-entries cost when there is one. It also drops this browser's push registration
+  (`lib/push` · `forgetPushRegistration`, beside the logout POST) without an opt-out, so the next
+  sign-in registers again; a first registration still running at the sign-out can survive it.
 - **Alerts and requests per session** (RBAC audit, 22.10.2026). A due Wiedervorlage rings – tone
   and OS notification – only for the sessions that can tick it off, `editor` and `el`
   (`RemindersHost · alert`); a viewer or a link shows the due row silently and its Pendenzen ring
@@ -180,7 +184,10 @@ their offline copy already lives in IndexedDB (`lib/api/stationReference`).
 - **A viewer's Rapport-PDF embeds its own Einsatz's media only** – the window applies to what
   the composer opens, not just to `GET /api/media`.
 - **The el reads «Anrückend»** (`GET /divera/responses`, `CurrentRecordWriter`): it marks
-  attendance like an editor. The rest of `/api/divera` stays editor-only.
+  attendance like an editor. The rest of `/api/divera` stays editor-only, with two exceptions:
+  `POST /divera/pool/refresh` also takes the deployment admin (`EditorOrAdmin` – the
+  «Aktualisieren» in /admin → Alarmierung), and `POST /divera/webhook` takes no session at all
+  but its own webhook secret.
 - **Who a push wakes** (owner's pick): the Atemschutz alarms go to every subscribed browser;
   «Neuer Einsatz» only to `editor` accounts, «Erinnerung fällig» to `editor` and `el`
   (`push.py · role_recipients`, read when the push leaves). A viewer tablet, and a kiosk
@@ -198,7 +205,7 @@ their offline copy already lives in IndexedDB (`lib/api/stationReference`).
   ([`microsoft-login.md`](microsoft-login.md)).
 - **Every link kind is narrowed like the view link**: `/api/objects/{id}` and Objektpläne only
   for the objects this Einsatz surfaced, other reference datasets only as furniture (geodata,
-  symbols, Checklisten, Tafel templates), no `/api/objects` register list, no inactive personnel.
+  symbols, Checklisten, Tafel templates – not the vehicles' tool lists and photos), no `/api/objects` register list, no inactive personnel.
 
 ## The record surfaces for a session that cannot write them (22.10.2026)
 

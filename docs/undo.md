@@ -36,23 +36,49 @@ a toast beside it only doubled the ↶ (docs/ui-conventions.md › «The toast r
 - The ↶ caption is the removal's own Verlauf words, the object's name in it, and the Leitungen it
   set loose are counted («TLF entfernt, 2 Leitungen gelöst», `removedText`); a Notiz is «Notiz
   entfernt» (`stepLabelRef` / `onStepLabel`).
+- A Karte step whose writer set no words names itself when it changed ONE object («TLF
+  verschoben», `lib/undoStepWords`, owner pick UX journeys M·11, 25.11.2026); wider steps keep
+  «Änderung auf der Karte». On the press the caption rings that object on the Karte and stays
+  until the records' sync status says the step is on the server, then shows «✓ gespeichert»
+  (`lib/undoFlash`). The head stays silent while all is well (round 2b, 13.11.2026).
 - Under the rule (no ConfirmCard since 13.11.): a symbol, Form, Notiz (written or not), line,
   Fläche, Absperrkreis, a Mehrfach group — Lage and Plan alike (Leitungen attached: the one
   exception below);
   «Marker und Spur entfernen», «Spur entfernen» (marker, chip, Geister-Spur); a Teilstück's «E»
   letting its lines go; a saved Ansicht; a Tafel page or row; a Geschoss; a Gebäude replaced; the
-  Passung's points and «Referenz zurücksetzen» on an Einsatz's own binding; a Leitung end's ✕
-  «Verbindung lösen» (Lage and Plan), a symbol's free field ✕, a Rapport Partnerorganisation's
+  Passung's points and «Referenz zurücksetzen» on an Einsatz's own binding; a Leitung end's unlink
+  chip «Verbindung lösen» (Lage and Plan), a symbol's free field (its row-end bin), a Rapport Partnerorganisation's
   bin, a Beilage, a Mittel line, a Trupp, a Zeitplan shift or band, an Anwesenheits-Block. Outside
   the timeline a removal keeps its confirm-with-undo toast with its own inverse, because it is the
   only way back: a cleared transcript section and a retracted Verlauf row (append-only patches),
-  the Rapport poster's Beilage, Partnerorganisation and a count taken to 0 (the poster has no ↶),
-  an Objektbesuch's photo and proposal.
+  the Rapport poster's Beilage, Partnerorganisation and a count taken to 0, an Objektbesuch's
+  photo and proposal.
+- The poster keeps **one attendance undo per open incident**. Removing a person first asks for
+  confirmation because it removes every block and remark. The inverse restores the previous
+  entry, including its source. If a role pick added attendance or a remark, undo restores the
+  role and that person's previous entry together. Other report fields stay untouched.
+  Every direct change and undo checks the entry the operator saw against the latest server
+  copy, including on a 409 retry. Undo also checks the operation id. Each workspace save
+  records the changed person ids and role keys in its existing audit event. A later edit
+  to those keys invalidates the inverse, even if a replacement has identical values.
+  The receipt describes the revision returned to the poster. If a reply is lost, the open
+  page keeps the attempted attendance or role change through unrelated saves. Retry recovers
+  the inverse of a confirmed change without repeating the write. A subsequent edit to those
+  keys refreshes the page's data and warns the operator without restoring old attendance.
+  If the role write never landed, a retry also stops when it would check a removed person
+  back in. If an older server omits a requested receipt, the open page keeps the pending
+  change and its inverse for another attempt.
 - The ConfirmCard stays where nothing brings it back: Einsatz löschen, Link widerrufen, Besuch
-  verwerfen, the Atemschutz Notfall, the Abschluss checks, admin (peacetime) — and the Passung
-  of a STATION sheet, which saves to the station (`GeorefQuality · undoable`). The Atemschutz
+  verwerfen, a Sprachnotiz recorded or a photo taken in the open «Neuer Eintrag» sheet, the Atemschutz Notfall, the Abschluss checks, admin (peacetime) — and the Passung
+  of a STATION sheet, which saves to the station (`GeorefQuality · undoable`) – its reset and one
+  pair's «Punkt entfernen» alike (`GeorefMode · removeGeorefPoint`). The Atemschutz
   «Überwachung aus» on a Trupp inside is a safety call, not a delete, and keeps its card. The
   press-and-hold on a line / Messen node (`lib/nodeHold`) is a gesture, not a confirm, and stays.
+- Not a removal, the same rule: an **Einsatzobjekt switch** (a pick in «Anderes Objekt»,
+  «Automatisch: nächstes Objekt») swaps the plans of every module, acts at once and is one ↶ step
+  «Objekt gewechselt», like a Gebäude replaced (`lib/useObjectPlans · switchObject`, UX sweep
+  29.11.2026). Its ↶ / ↷ refuses once another device's pick has reached this one. Known edge: a ↶
+  pressed before that pick arrives wins the merge – last writer wins, as for every workspace field.
 - ⚠️ **The one exception: Leitungen hang on it** (owner, 14.11.2026 – «when deleting a symbol that
   is joined with a line … ask … if the connected part should also be deleted or not»). A symbol,
   Form, Notiz or Trupp – or a Mehrfach group – with Leitungen on it that are not themselves going
@@ -83,7 +109,19 @@ recorded group from either stack, including a group reduced to one part before i
 - *Grouped* – one act over the Tafel and the Checklisten (05.11.2026, `lib/problemLink`): a
   problem's Tendenz set on a page writes the checklist's, a checklist problem deleted on a page un-ticks
   it – the board write and the slice write are ONE step (`UndoTimeline.group('plan')`,
-  `usePlanTafelPages · editPage`); its ↶ caption says when a tick went with a deleted row.
+  `usePlanTafelPages · editPage`); its ↶ caption says when a tick went with a deleted row. The
+  same plain group holds a symbol card's commit and the Anwesenheit filing it causes (26.11.2026,
+  sweep #27 B): a rename re-files its Fahrer, a named roster field files its person, and ONE ↶
+  gives back the name and the Bemerkung together (`MapDetailPanels · patchSelected`, `Whiteboard ·
+  patchSymbol`, through `undoGroup`). Not the compound below on the Plan: inside one, the store
+  takes the sheet's step and its ↶ would name the Karte.
+- *Compound* – one act over the picture and its bookkeeping (24.11.2026, `workspace/compoundStep`):
+  a hose drawn or an end snapped onto a crew marker together with the Trupp link it makes, a
+  Gebäude-Drehung with its re-glued marks. One group, and in it ONE store step — the first one
+  laid; a plan step inside is taken by it (`usePlanStacks · takeIntoStore`), and the link's own
+  picture step is skipped, or silent outside an act (its Trupp half writes the counter-row). The
+  store step restores from the live state, sheets included; a plan step beside it replayed a
+  stale sheet view on ↷ and cleared the store's redo mid-group.
 - *No confirm-with-undo toast beside the timeline* (owner pick 28, 17.11.2026). Until then a
   one-shot that destroyed something (a Geschoss, a Beilage, an Anwesenheits-Block, a Pendenz's
   «Erledigt», the Abschluss with «Wieder öffnen») also raised a toast that did the inverse and
@@ -99,7 +137,7 @@ Two rules that fall out of it: a surface that persists on every **keystroke** cl
 writes so a burst of typing is ONE step and a value/row appearing or disappearing is its own
 (`lib/reportUndo`, `UndoableSlice.set`'s `coalesce`); and a remote hydrate closes the open
 fold windows — the Rapport's typing burst (`lastReportStep`), the Bildlegende
-(`lastCaptionStep`), the Gebäude-Drehung (`lastReorient`) — and re-opens a plan gesture whose
+(`lastCaptionStep`) — and re-opens a plan gesture whose
 step the merge took: the store's sheet-step token (`useObjectStore · rebaseObjects`) and the
 Whiteboard's first-movement checkpoint (`useBoardDoc · set`) each lay a fresh step at the
 gesture's next sample.

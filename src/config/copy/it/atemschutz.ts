@@ -24,6 +24,15 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     shareLink: 'Condividi squadre',
     shareLinkShort: 'Condividi',
     shareLinkOn: 'Condividi squadre – un link è attivo',
+    handoverAsk: 'Prendi in consegna il tabellone?',
+    handoverHint: 'Il posto di comando vedrà la tua conferma e l’ora.',
+    handoverConfirm: 'Conferma la presa in consegna',
+    handoverAt: 'Presa in consegna confermata · {time}',
+    handoverStatus: 'Conferma tramite il link delle squadre. Lo stato dello schermo del telefono è sconosciuto.',
+    handoverWaiting: 'In attesa di conferma',
+    handoverFailed: 'Conferma incerta – riprova',
+    screenMaySleep: 'Tieni lo schermo acceso – se il telefono è bloccato, l’allarme potrebbe non suonare.',
+    handoverUnavailable: 'Conferma non disponibile – nuovo controllo alla prossima sincronizzazione',
     linkReentryHint: 'Il link riporta qui – se la pagina viene chiusa per errore, basta aprire di nuovo il codice QR.',
     /** the «+ Trupp» tab on the handed-over phone board (AtemschutzView · focusMode) */
     /** the three-section stack on ANY phone (TruppForm · stack, 04.09.) – replaces the two-step
@@ -149,10 +158,8 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     elapsed: 'Tempo d’intervento',
     outFor: 'Fuori da',
     outForPlain: 'Senza compito da', // ⚠️ app only — see de/atemschutz.ts · outForPlain
-    // the foot words of an OUT card (de/atemschutz.ts · footInside)
+    // the Trupp card foot's one word (de/atemschutz.ts · footInside)
     footInside: 'dentro',
-    footOutAt: 'uscito con',
-    currentPressure: 'Pressione',
     lowestPressure: 'Più bassa',
     edit: 'Modifica',
     verlauf: 'Diario',
@@ -333,11 +340,16 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       abschlussClose: 'Chiudere comunque',
       // «Entfernen» on a Trupp in a Notfall is refused until it is ended (review of #300)
       removeBlocked: 'Tenere prima «Emergenza conclusa» – una squadra in emergenza resta sorvegliata',
-      noSafetySub: 'Dentro: {names} – annunciare una squadra con compito «Mettere in sicurezza»',
+      noSafetySub: '{n} squadre dentro',
       noSafetyGo: 'Alle squadre',
+      noSafetySubOne: '1 squadra dentro',
+      noSafetyShort: '{n} dentro',
+      logAlarm: 'Allarme autoprotezione (emergenza): squadra {name} – {status}',
+      logAlarmCleared: 'Allarme autoprotezione (emergenza) terminato: squadra {name} – {reason}',
     },
     removeInsideTitle: 'La squadra {name} è dentro – annunciarla fuori prima?',
     removeInsideMsg: 'Rimuovere toglie la squadra dalla sorveglianza e da ogni allarme. Di solito si intende: la squadra è uscita.',
+    wentInMeanwhile: '{name} è entrato in servizio nel frattempo – nessuna modifica',
     actEnterFirst: 'Impiegare',
     contactDone: 'Confermato',
     pressureLockedLabelPlain: 'Pressione d’entrata',
@@ -460,6 +472,8 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     logRestored: 'Squadra {name} ripristinata',
     logInsideAtClose: 'Squadra {name} ancora dentro alla chiusura',
     cycleEndAtClose: '{t} (ancora dentro alla chiusura)',
+    // un impiego chiuso da un nuovo annuncio o ingresso senza uscita registrata
+    cycleNoExit: 'uscita non registrata',
     logClockRestart: 'Squadra {name}: tempo dall’ultimo contatto riavviato – intervento riaperto',
     cardMenuWord: 'Altro',
     // the Trupps head's «⋯ Mehr», where its rare tiles go on a crowded head (lib/pageHeadFit)
@@ -471,6 +485,16 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     zielPickPlanTitle: 'Scegliere l’obiettivo sul piano',
     zielPickBarTitle: 'Obiettivo della squadra',
     zielPickBarHint: 'Toccare un simbolo',
+    earlyLowTitle: 'Pressione d’entrata {bar} bar?',
+    earlyLowMsg: 'Di solito da {min} bar – annunciata con {entry} bar.',
+    earlyLowAsReading: 'Come lettura di pressione',
+    earlyLowAsEntry: 'Pressione d’entrata {bar} bar',
+    earlyLowTooLate: 'La pressione d’entrata non può più essere sostituita – {bar} bar registrati come lettura di pressione. Modificare in «{edit}».',
+    contactViaLink: '{time} · via link',
+    contactViaLinkLong: 'ultimo contatto {time} via link',
+    alarmRowNow: 'Adesso',
+    alarmClearedBySetting: 'impostazione modificata',
+    alarmClearedLate: '{reason} alle {time}, segnalazione trasmessa in ritardo',
   },
   lineDecor: {
     W: 'Acqua',

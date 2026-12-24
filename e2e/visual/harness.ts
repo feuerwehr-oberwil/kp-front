@@ -1,6 +1,7 @@
 import { request as apiRequest, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import type { StationObjects } from '../../src/lib/api/stationReference'
 import type { KarteView } from '../../src/lib/karte/session'
+import type { Prefs } from '../../src/lib/prefs'
 import { buildingAlreadyRead, isolateFromOutside, retire, seedIncident, signIn, waitForWorkspace, POLL_MS, type Seeded } from '../perf/harness'
 
 // The freezing half of the screenshot regression tests (e2e/screens.visual.ts,
@@ -18,7 +19,8 @@ import { buildingAlreadyRead, isolateFromOutside, retire, seedIncident, signIn, 
 //     building outlines canned (perf/harness · isolateFromOutside) — nothing on screen comes from
 //     the internet;
 //   - the DEVICE: fixed viewport, DPR 1, de-CH / Europe/Zurich, reduced motion, an explicit
-//     day/night theme (the default «auto» follows daylight), no service worker.
+//     day/night theme (the default «auto» follows daylight), no service worker;
+//   - the BUILD STAMP the menu prints: `dev@SHOT`, whatever day the image was built.
 
 /** The instant every screenshot shows: Sunday 20.09.2026, 19:05 in Oberwil — the end of the fat
  *  incident's five hours. Dusk, so a theme left on «auto» would flip; every state sets one. */
@@ -28,10 +30,14 @@ export const TABLET = { viewport: { width: 1180, height: 820 }, isMobile: false,
 export const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } as const
 type Device = typeof TABLET | typeof PHONE
 
+/** The build every shot shows (`<sha>@<time>`, lib/buildInfo): no commit, built at SHOT – the
+ *  menu's version line reads «v<version> · dev · 20.09.2026». */
+const BUILD_STAMP = `dev@${new Date(SHOT).toISOString()}`
+
 /** The app's two faces (src/fonts.css), as `document.fonts.load` wants them. */
 const FACES = ['400 16px Sora', '400 16px "Spline Sans Mono"']
 
-export type Surface = 'map' | 'plans' | 'atemschutz' | 'rapport'
+export type Surface = 'map' | 'plans' | 'atemschutz' | 'rapport' | 'mittel'
 
 /** A browser context that renders the same pixels every time. */
 export async function frozenContext(browser: Browser, baseURL: string, device: Device): Promise<BrowserContext> {
@@ -64,6 +70,18 @@ export async function frozenContext(browser: Browser, baseURL: string, device: D
   await context.addInitScript((faces) => {
     document.addEventListener('DOMContentLoaded', () => { for (const face of faces) void document.fonts.load(face) })
   }, FACES)
+  // The build stamp is fixed too: lib/buildInfo reads the build's commit and day from index.html's
+  // `<meta name="kp-build">` (vite.config.ts · buildStampMeta), and the menu's version line prints
+  // them, so the same state differed on every build made on another day. Set as the parser inserts
+  // the tag – the module scripts that read it run after the document is parsed.
+  await context.addInitScript((stamp) => {
+    new MutationObserver((_, observer) => {
+      const meta = document.querySelector<HTMLMetaElement>('meta[name="kp-build"]')
+      if (!meta) return
+      meta.content = stamp
+      observer.disconnect()
+    }).observe(document, { childList: true, subtree: true })
+  }, BUILD_STAMP)
   await isolateFromOutside(context, baseURL, [], () => SHOT)
   return context
 }
@@ -156,16 +174,18 @@ const CATALOGUE: StationObjects = {
 
 /** Sign the context in and open «Karte & Objekte» in `theme`, on the canned catalogue. The stack
  *  must have no open Einsatz (every state retires its own) or the bar would show it running. */
-export async function openKarte(page: Page, theme: 'day' | 'night' = 'day') {
+export async function openKarte(page: Page, theme: 'day' | 'night' = 'day', more: Partial<Prefs> = {}) {
   const context = page.context()
   await context.route('**/api/reference/objects', (route) => route.fulfill({ json: CATALOGUE }))
   for (const set of ['houses', 'underground']) await context.route(`**/api/reference/${set}*`, (route) => route.fulfill({ json: { enabled: false } }))
-  // what the device remembers, written before any app code runs: its theme (lib/prefs, the prefs
-  // cookie) and where the Karte was looking (lib/karte/session)
+  // what the device remembers, written before any app code runs: its theme and its name (lib/prefs,
+  // the prefs cookie – a device without a name gets «Name dieses Geräts» over the home,
+  // lib/deviceName) and where the Karte was looking (lib/karte/session)
+  const prefs: Partial<Prefs> = { theme, deviceName: 'Tablet 1', deviceNameAsked: true, ...more }
   await context.addInitScript(([prefs, view]) => {
     document.cookie = `kp-front-prefs=${encodeURIComponent(prefs)}; path=/`
     sessionStorage.setItem('kp.karte.view', view)
-  }, [JSON.stringify({ theme }), JSON.stringify(KARTE_VIEW)] as const)
+  }, [JSON.stringify(prefs), JSON.stringify(KARTE_VIEW)] as const)
   await signIn(context.request)
   await startClock(page)
   await page.goto('/karte')
@@ -183,17 +203,40 @@ export async function retireIncident(baseURL: string, id: string) {
 }
 
 /** Nothing left to arrive: fonts in, no shell-trail loader (components/ShellLoader — its viewBox
- *  is its only stable mark), no opening cover, no image still decoding, and — inside an Einsatz —
- *  every outbox acknowledged: the head's pill says `data-sync="synced"` (panels/IncidentSwitcher –
- *  it draws no ✓ since round 2b). The opening saves once; a shot taken while that save was in
- *  flight showed the «pending» mark instead of the ✓ (09.10.2026). */
+ *  is its only stable mark), no opening cover, no image still decoding, no toast, and — inside an
+ *  Einsatz — every outbox acknowledged: the head's pill says `data-sync="synced"`
+ *  (panels/IncidentSwitcher – it draws no ✓ since round 2b). The opening saves once; a shot taken
+ *  while that save was in flight showed the «pending» mark instead of the ✓ (09.10.2026). A toast
+ *  lives a few seconds of REAL time (lib/ui · toast), so a shot with one in it is a race: the first
+ *  tap of a state arms the alarm tone, and «Alarmton an» stood beside the symbol editor. */
 export async function settled(page: Page) {
   await page.evaluate(() => document.fonts.ready)
   await page.waitForFunction((faces) => faces.every((face) => document.fonts.check(face)), FACES, { polling: POLL_MS, timeout: 10_000 })
   await page.waitForFunction(() => {
-    if (document.querySelector('svg[viewBox="480 245 270 315"], .login.splash')) return false
+    if (document.querySelector('svg[viewBox="480 245 270 315"], .login.splash, .toaster .toast')) return false
     const sync = document.querySelector('[data-sync]')
     if (sync && sync.getAttribute('data-sync') !== 'synced') return false
     return [...document.images].every((img) => img.complete)
   }, undefined, { polling: POLL_MS, timeout: 30_000 })
+  await dropWillChange(page)
+}
+
+/** Takes `will-change: transform` off every element for the shot, so Chromium draws each layer
+ *  for where it stands now. With the hint, Chromium keeps the FIRST drawing of such a layer, and
+ *  that first drawing differs from run to run although the DOM is the same to 1/1000 px: the Plan
+ *  board (09-whiteboard · .wb-board) came out in one of two pictures, its caption «erledigt
+ *  Sanität eingetroffen» 1 px apart (9 of 264 local runs, CI run 45962484082).
+ *  The hint stays off: putting it back after two frames (until 13.12.2026) was a race for the
+ *  Karte's markers. MapLibre's `rotateX(0deg)` keeps each one a layer without the hint, so it
+ *  was never dropped, only drawn again – sharp at its half-pixel spot if that drawing landed
+ *  before the hint came back, else resampled: `symbol-editor-tablet`'s time chips, 157 px apart
+ *  between two CI runs of #1013. A state with no such layer is untouched. */
+async function dropWillChange(page: Page) {
+  await page.evaluate(async () => {
+    const layers = [...document.querySelectorAll<HTMLElement>('*')].filter((el) => getComputedStyle(el).willChange.includes('transform'))
+    if (!layers.length) return
+    const twoFrames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    for (const el of layers) el.style.willChange = 'auto'
+    await twoFrames()
+  })
 }

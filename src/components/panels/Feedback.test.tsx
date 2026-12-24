@@ -239,8 +239,16 @@ describe('FeedbackSheet — the draft', () => {
   it('keeps what was typed when the sheet is closed without reporting', () => {
     render(<FeedbackSheet trouble={trouble} onClose={() => {}} />)
     fireEvent.change(document.querySelector('.fb-input')!, { target: { value: 'halber Satz' } })
-    fireEvent.click(screen.getByText(cp.cancel))
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
     expect(readDraft()).toBe('halber Satz')
+  })
+
+  // UX pattern sweep 29.11.2026, block 27: «Abbrechen» discards, as everywhere else
+  it('drops it on «Abbrechen»', () => {
+    render(<FeedbackSheet trouble={trouble} onClose={() => {}} />)
+    fireEvent.change(document.querySelector('.fb-input')!, { target: { value: 'halber Satz' } })
+    fireEvent.click(screen.getByText(cp.cancel))
+    expect(readDraft()).toBe('')
   })
 
   it('restores it the next time the sheet opens', () => {

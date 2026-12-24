@@ -120,4 +120,20 @@ describe('useNodeHold', () => {
       expect(document.querySelector('.hold-tip')).toBeNull()
     } finally { uninstall() }
   })
+
+  // UX sweep 29.11.2026 #10: Messen keeps its path after Esc, so a hold still running when its
+  // handle goes must not delete a point of the kept path on its timer
+  it('ends a live hold when its scope changes – the callback never fires', () => {
+    const fire = vi.fn()
+    function Scoped({ scope }: { scope: string }) {
+      const hold = useNodeHold(scope)
+      return <div data-testid="node" {...hold.press('n0', fire)} />
+    }
+    const { getByTestId, rerender } = render(<Scoped scope="line" />)
+    act(() => { down(getByTestId('node')) })
+    act(() => { vi.advanceTimersByTime(NODE_HOLD_ARM_MS + 50) })
+    rerender(<Scoped scope="null" />)
+    act(() => { vi.advanceTimersByTime(NODE_HOLD_FIRE_MS) })
+    expect(fire).not.toHaveBeenCalled()
+  })
 })

@@ -18,6 +18,7 @@ from sqlalchemy import select
 
 from app.config import settings
 from app.models import Incident, JournalEntry
+from tests.ov_support import login
 
 SECRET = "alarm-secret-123"
 
@@ -161,6 +162,20 @@ async def test_firehub_end_stamps_einsatzende_without_closing_the_card(client, a
     assert any("Einsatzende von FireHub gemeldet" in t for t in texts)
 
 
+async def test_the_first_close_after_a_reported_end_is_not_a_second_one(client, alarm_secret, db_session, editor):
+    """FireHub stamps `closed_at` on a RUNNING Einsatz; the first Abschluss read «erneut» (22.12.2026)."""
+    incident_id = (await _post(client, firehub_payload())).json()["incident_id"]
+    end = await _post(client, firehub_payload(action="end"))
+    await login(client, editor)
+    r = await client.patch(
+        f"/api/incidents/{incident_id}", json={"is_archived": True, "report_done_at": "2026-09-25T12:45:00Z"}
+    )
+    assert r.status_code == 200, r.text
+    assert datetime.fromisoformat(r.json()["closed_at"]) == datetime.fromisoformat(end.json()["ended_at"])
+    rows = [e["row"]["text"] for e in (await client.get(f"/api/incidents/{incident_id}/journal")).json()["entries"]]
+    assert [t for t in rows if t.startswith("Rapport ")] == ["Rapport abgeschlossen"]
+
+
 async def test_firehub_end_is_idempotent(client, alarm_secret, db_session):
     start = await _post(client, firehub_payload())
     incident_id = start.json()["incident_id"]
@@ -208,3 +223,26 @@ async def test_firehub_end_for_unknown_operation_is_noop(client, alarm_secret, d
 
     # nothing was created for an operation we never opened
     assert (await db_session.execute(select(Incident))).scalars().all() == []
+
+
+async def test_an_end_decided_on_a_stale_read_does_not_stamp_twice(client, alarm_secret, db_session, session_factory):
+    """Hunt 24.11.2026, access-control F2: two concurrent end deliveries both read `closed_at`
+    empty; the second overwrote the first stamp and wrote a second end row. The handler now
+    re-reads the incident under its lock – a stale copy in hand decides nothing."""
+    from app.api.firehub import _handle_end
+
+    start = await _post(client, firehub_payload())
+    incident_id = uuid.UUID(start.json()["incident_id"])
+    stale = await db_session.get(Incident, incident_id)  # in hand, closed_at still empty
+    assert stale.closed_at is None
+    first = datetime.now(UTC) - timedelta(minutes=1)
+    async with session_factory() as other:  # the other delivery commits its stamp meanwhile
+        (await other.get(Incident, incident_id)).closed_at = first
+        await other.commit()
+
+    out = await _handle_end(db_session, "42")  # opsID of firehub_payload()
+    await db_session.commit()
+    assert out["stamped"] is False
+    db_session.expire_all()
+    inc = await db_session.get(Incident, incident_id)
+    assert inc.closed_at.replace(tzinfo=None) == first.replace(tzinfo=None)

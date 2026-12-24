@@ -10,7 +10,7 @@
     "description": "Digital incident command and situation map for fire brigades – with swisstopo maps, tactical symbols to FKS conventions, SCBA monitoring and a running incident log.",
     "featureList": [
       "Situation map on swisstopo maps with tactical symbols to FKS conventions",
-      "SCBA monitoring with pressure, turnaround time, contact clock and alarms",
+      "SCBA monitoring with pressure, estimated pressure, contact clock and alarms",
       "Building and object plans as a whiteboard for drawing and measuring",
       "Water relay: pressure along the hose line with automatic pump placement",
       "Incident log that is only added to and never rewritten",
@@ -43,6 +43,23 @@
     "body": "Maybe a typo in the address, maybe an old link.",
     "home": "To the home page",
     "demo": "Open the demo"
+  },
+  "wake": {
+    "pageTitle": "Starting the demo – KP Front",
+    "title": "Starting the demo…",
+    "ready": "Ready – opening the demo…",
+    "steps": [
+      "Server starting",
+      "Waking the database",
+      "Loading the Musterdorf exercise"
+    ],
+    "note": "The demo sleeps when nobody uses it. Starting it usually takes 10–30 seconds.",
+    "failTitle": "The demo is not starting right now",
+    "failText": "It has not answered after 90 seconds. A second try usually works.",
+    "retry": "Try again",
+    "query": "",
+    "direct": "Go straight to the demo",
+    "noscript": "The demo sleeps when nobody uses it. The first visit can take up to 30 seconds."
   },
   "hero": {
     "eyebrow": "Open source&nbsp;· free&nbsp;· Switzerland",
@@ -77,18 +94,20 @@
         "li": [
           "Tactical symbols to FKS conventions – with floor, spread and notes",
           "Water relay: pressure along the hose line and where the pumps go",
-          "Building info and immediate measures for the property"
+          "Building info and immediate measures for the property",
+          "Set a hazard placard with its UN number – if the substance has an ERG protective distance, it shows as a radius on the map, as a planning aid, day or night by the sun at the spot"
         ],
         "alt": "Situation map with the fire symbol selected: floor, spread and notes in the detail panel"
       },
       {
         "was": "SCBA board and stopwatch",
-        "h2": "Monitoring that speaks up by itself.",
-        "p": "Cylinder pressure, turnaround time and contact clock run per team. The app speaks up before it gets tight – even when nobody happens to be watching the clock. On the phone as on the tablet.",
+        "h2": "Monitoring that alerts automatically.",
+        "p": "Cylinder pressure, estimated pressure and contact clock run per team. The app speaks up before it gets tight – even when nobody happens to be watching the clock. On the phone as on the tablet.",
         "li": [
-          "Contact clock and turnaround time per team",
+          "Contact clock and estimated pressure per team",
           "SCBA emergency on top at once, on every device",
-          "Teams with or without breathing apparatus, with their task"
+          "Teams with or without breathing apparatus, with their task",
+          "SCBA link: whoever monitors scans a QR code and runs the SCBA monitoring on their own phone – no account"
         ],
         "alt": "Teams on a phone: cylinder pressure and running contact clock per team"
       },
@@ -120,8 +139,9 @@
         "p": "Situation, crew, material and log flow straight into the report: check it, complete it, print it as a PDF. For the debrief, the replay runs the whole night once more.",
         "li": [
           "Incident report as a finished PDF",
-          "The final check shows what is still missing",
-          "Replay: the incident minute by minute"
+          "Checks – the final check: shows what is still open",
+          "Replay: the incident minute by minute",
+          "Statistics feed: without exercises and without alarms nobody from command support ever opened – for the yearly statistics and matching with WinFAP"
         ],
         "alt": "Incident report: incident data already filled in, summary and incident commander to complete"
       }
@@ -129,7 +149,7 @@
   },
   "betrieb": {
     "eyebrow": "Running it",
-    "p": "KP Front is open source. Every fire brigade runs its own installation – there is no central server, and nothing is sent to us automatically.",
+    "p": "KP Front is open source. Every fire brigade runs its own installation – there is no central server, and nothing is sent to us automatically. The app speaks German, French, Italian and English.",
     "cards": [
       {
         "h3": "Free",
@@ -152,7 +172,7 @@
   },
   "features": {
     "eyebrow": "Scope",
-    "h2": "What is in it.",
+    "h2": "What’s included.",
     "lede": "Grown at real incidents and exercises, not from a feature list. Everything that comes\n        from outside – paging, GPS, Microsoft sign-in – is <strong>optional</strong>: KP Front runs\n        perfectly well without any of those connections.",
     "groups": [
       {
@@ -167,7 +187,7 @@
           "Layers: hydrants, utility cadastre, cantonal map services",
           "<strong>Hazardous materials reference</strong>: UN numbers, substance information and guidance on isolation and protective distances, available directly during the incident",
           "Weather and wind information to support the situation assessment, plus the MeteoSwiss precipitation radar as a layer",
-          "Building plans as a whiteboard and a stack of floors",
+          "Building plans as a whiteboard and a floor stack",
           "<strong>Map &amp; objects</strong>: outside an incident, your brigade’s own map – look up objects, hazards, hydrants and building plans",
           "<strong>Board with FKS pages</strong>: free sketch, First command and handbook sheets – printed in the report like the original",
           "<strong>Building info</strong>: facts from the building register – gas, heating oil, solar PV – and the immediate measures for the object",
@@ -180,9 +200,9 @@
         "h3": "Crew &amp; resources",
         "peek": "SCBA monitoring · attendance · shift plan · location sharing · material",
         "items": [
-          "<strong>SCBA monitoring</strong>: pressure, turnaround time, contact clock, alarms",
-          "<strong>SCBA emergency</strong>: a team in trouble turns red at the top of every device at once – with an emergency clock and the safety team",
-          "<strong>Teams with or without breathing apparatus</strong>: crew, assignment and team leader – on the map, on the plan and in the stack of floors, each with its own team colour, the same everywhere",
+          "<strong>SCBA monitoring</strong>: pressure, estimated pressure, contact clock, alarms",
+          "<strong>SCBA emergency</strong>: a team in trouble turns red at the top of every device at once – with an emergency clock «since emergency» and the safety team",
+          "<strong>Teams with or without breathing apparatus</strong>: crew, assignment and team leader – on the map, on the plan and in the floor stack, each with its own team colour, the same everywhere",
           "Attendance with arrival times and ranks",
           "On the way: who has confirmed the Divera alert, right above attendance",
           "<strong>Shift plan</strong>: plan availability and shifts per person, see coverage\n            across the incident and print command forms",
@@ -205,7 +225,7 @@
           "Print the report and the shift plan straight to the <strong>station printer</strong> <span class=\"opt\">optional</span>",
           "<strong>Debrief sheet</strong> for the after-action review: key figures and a timeline on a page of its own at the end of the report",
           "Photos as attachments to the report",
-          "<strong>Completion check</strong>: before closing, KP Front shows which information or clarifications are still missing from the report",
+          "<strong>Checks</strong> – the completion check: before closing, KP Front shows which information or clarifications are still missing from the report",
           "Partner organisations with their remarks in the report",
           "A capture sheet by QR code for everyone who has something to contribute",
           "Alert and incident times from what actually happened, not from memory"
@@ -215,7 +235,7 @@
         "h3": "Running it",
         "peek": "Works offline · several devices · roles · alerting · Microsoft sign-in",
         "items": [
-          "<strong>Offline-capable</strong> as an installable app – the readiness check shows before an incident whether the required data is on the device",
+          "<strong>Offline-capable</strong> as an installable app – «Settings › This device», the readiness check, shows before an incident whether the required data is on the device",
           "Several connected devices work on the same state – after a connection interruption, changes are synchronised again",
           "Three roles: command support edits everything, the incident commander keeps the record and reads the situation, viewers read along only",
           "Day/night mode, symbol size, large touch targets for the tablet",
@@ -267,7 +287,7 @@
       },
       {
         "q": "Does KP Front work without an internet connection?",
-        "a": "Yes. KP Front can generally be used offline. Maps and other required data are stored locally. The app\n          loads the maps and plans around an incident by itself, shortly after it is opened – and the\n          <strong>readiness check</strong> shows before an incident whether the required data is on the device.\n          Offline, weather and other time-dependent external data reflect the state of the last update. Several\n          devices can be synchronised over an existing network connection, if needed also within your own local\n          network without internet access. After an interruption, changes are synchronised again as soon as a\n          connection is available; whatever was recorded in the meantime is kept."
+        "a": "Yes. KP Front can generally be used offline. Maps and other required data are stored locally. The app\n          loads the maps and plans around an incident by itself, shortly after it is opened – and\n          <strong>Settings › This device</strong>, the readiness check, shows before an incident whether the required data is on the device.\n          Offline, weather and other time-dependent external data reflect the state of the last update. Several\n          devices can be synchronised over an existing network connection, if needed also within your own local\n          network without internet access. After an interruption, changes are synchronised again as soon as a\n          connection is available; whatever was recorded in the meantime is kept."
       },
       {
         "q": "Can we adapt it to how we work?",
@@ -283,7 +303,7 @@
       },
       {
         "q": "How do we start?",
-        "a": "With the <a href=\"https://demo.kp-front.ch\" target=\"_blank\" rel=\"noopener\">demo</a>,\n          no sign-up – Musterdorf is already on fire, and all visitors share the same incident\n          (it resets twice a day, at 00:00 and 12:00 in the Europe/Zurich time zone). Then try it at an exercise. If it fits, the\n          <a href=\"https://github.com/feuerwehr-oberwil/kp-front/blob/main/docs/SETUP.md\" target=\"_blank\" rel=\"noopener\">setup guide</a> leads to your own installation."
+        "a": "With the <a href=\"https://kp-front.ch/en/demo/\" target=\"_blank\" rel=\"noopener\">demo</a>,\n          no sign-up – Musterdorf is already on fire, and all visitors share the same incident\n          (it resets after every pause, otherwise at 00:00 and 12:00 in the Europe/Zurich time zone). Then try it at an exercise. If it fits, the\n          <a href=\"https://github.com/feuerwehr-oberwil/kp-front/blob/main/docs/SETUP.md\" target=\"_blank\" rel=\"noopener\">setup guide</a> leads to your own installation."
       }
     ]
   },
@@ -328,6 +348,10 @@
     "zoom": "Enlarge",
     "hint": "Swipe to move the image"
   },
+  "loops": {
+    "pause": "Pause videos",
+    "play": "Play videos"
+  },
   "footer": {
     "origin": "Born out of the operational work of <a href=\"https://www.feuerwehr-oberwil.ch\" target=\"_blank\" rel=\"noopener\">Feuerwehr Oberwil BL</a> –\n      because at incident after incident we kept seeing the same sources of error: double bookings, information\n      scattered across places, and transcription mistakes made by hand.\n      Every fire brigade runs its own KP Front, with its own maps, plans and data.",
     "demo": "Demo",
@@ -340,5 +364,14 @@
     },
     "security": "Security",
     "privacy": "Privacy"
+  },
+  "clips": {
+    "eyebrow": "Learn",
+    "h2": "The app in clips.",
+    "p": "65 short clips, 108 minutes in all, narrated in German: every move shown once – for a drill, or to look something up after six months.",
+    "link": "All clips on lernen.kp-front.ch",
+    "intro": "Before you start",
+    "ueberblick": "The overview",
+    "gefahrgut": "Hazardous goods"
   }
 }

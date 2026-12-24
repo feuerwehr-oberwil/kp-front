@@ -71,7 +71,8 @@ Rules that span modules live here; each module's header says what it owns.
   once the finger is up. ⚠️ A mark STANDS (owner pick 09.11.2026, mock `nov09-zeigen-banner` A –
   they faded after four seconds before): until anybody joined taps the × on its name (`unmark`,
   off every screen), or the presenter switches «Zeigen» off, which takes every mark away
-  (`clear`). `lib/presentation · applyMarks` is the one place a room message changes them; at most
+  (`clear`). Esc switches it off as the chip does (UX pattern sweep 29.11.2026 – a mode in the Esc
+  stack, after whatever opened over it, before the surface's ladder). `lib/presentation · applyMarks` is the one place a room message changes them; at most
   twelve rings and twelve lines per person stand at once (a flood guard – the oldest goes), and a
   line whose finger never came up goes after 15 s. Nothing under either is selected, placed or
   drawn into the Einsatz; two fingers still pan

@@ -1,20 +1,24 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { memo, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { BAR_POP_OFFSET, OVERLAY_GAP, Popover, PopoverClose } from '../lib/overlays'
 import { fmtMMSS } from '../lib/format'
-import { formatTime, fillTemplate } from '../lib/format'
+import { formatTime, fillTemplate, timeOfDay } from '../lib/format'
 import { EntryGlyph, Icon } from '../lib/icons'
 import { fmtClock, type AtemschutzAlarmState } from '../lib/atemschutz'
 import { serverNow } from '../lib/serverClock'
-import type { Incident, WeatherData } from '../types'
+import type { Incident, MapCamera, WeatherData } from '../types'
 import { appConfig } from '../config/appConfig'
 import { useEinsatzuhr } from '../lib/einsatzuhr'
 import { useIsPhone } from '../lib/useIsPhone'
 import { PANEL_KEY } from '../lib/hotkeys'
 import { useHoldEntry } from '../lib/useHoldEntry'
-import { useLiveBearing } from '../lib/liveBearing'
+import { useRailLabels } from '../lib/useDevicePrefs'
+import { useMapBearing } from '../lib/liveBearing'
+import type { LiveValue } from '../lib/liveValue'
+import { useLateText } from '../lib/useLateText'
 import { HoldChargeRing, HoldTargets } from './HoldTargets'
 import { useHeadFit } from '../lib/useHeadFit'
 import { parseWeatherTime } from '../lib/weatherTime'
+import { readsStrip, useReaderRef } from '../lib/laneVars'
 
 /* ── Weather helpers ───────────────────────────────────────────────────────────────────────────
  * The wind/condition maths, kept beside its only reader. It used to live in a `WindBadge`
@@ -109,8 +113,9 @@ interface Props {
   weather?: WeatherData | null
   /** open the MeteoSwiss details for the incident location */
   onOpenWeather?: () => void
-  /** live map bearing (deg) — the wind arrow follows the map rotation like the compass */
-  bearing?: number
+  /** where the Karte looks (IncidentWorkspace · camera) — the wind arrow follows the map rotation
+   *  like the compass, and keeps the last bearing while no Karte is mounted */
+  camera: LiveValue<MapCamera>
   /** app-wide Atemschutz alarm state — drives the conditional chip (only shown when a Trupp is
    *  fällig/überfällig, so it never crowds the bar in the normal case) */
   azAlarm?: AtemschutzAlarmState
@@ -131,20 +136,26 @@ interface Props {
   shareSlot?: React.ReactNode
 }
 
-// Single-line top bar: incident identity + clock on the left, global journal +
-// undo/redo on the right (the surface switch moved to the left NavRail). The clock
-// interval lives here so the per-second tick re-renders only the bar, not the map below.
-export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, journalOpen, onToggleJournal, reminderCount = 0, onAddEntry, onHoldStart, onHoldEnd, onHoldPhoto, titleSlot, onUndo, onRedo, canUndo, canRedo, undoLabel, redoLabel, showHistory, mapNav, weather, onOpenWeather, bearing = 0, azAlarm, azChipHidden = false, onOpenAtemschutz, gpsStale, gpsAgeMs, shareSlot }: Props) {
-  // The deployment's clock (lib/serverClock), not the device's: the Einsatzdauer counts from a
-  // timestamp another device wrote, and the Atemschutz chip below ticks off `contactAt`, which
-  // the alarm fold expresses in server time. Reading those with a device clock a few seconds off
-  // is how the same Trupp showed two different ages on a phone and a PC. Offline it IS Date.now().
+/** Whole seconds since `since` (server ms), as `format` prints them – a leaf that ticks once a
+ *  second while it is mounted, so the bar around it does not (perf sweep 26.11.2026). The
+ *  deployment's clock (lib/serverClock), not the device's: the Atemschutz chip ticks off
+ *  `contactAt`, which the alarm fold expresses in server time, and has to show the board's second. */
+function SecondsSince({ since, format }: { since: number; format: (sec: number) => string }) {
   const [now, setNow] = useState(() => serverNow())
   useEffect(() => {
     const t = setInterval(() => setNow(serverNow()), 1000)
     return () => clearInterval(t)
   }, [])
-  const recSec = recording && recStartedAt ? Math.max(0, Math.round((now - recStartedAt) / 1000)) : 0
+  return <>{format(Math.round((now - since) / 1000))}</>
+}
+
+// Single-line top bar: incident identity + clock on the left, global journal +
+// undo/redo on the right (the surface switch moved to the left NavRail). It holds no ticking
+// state: the Einsatzuhr renders it once a minute, and the two second-clocks (the voice memo, the
+// Atemschutz chip) are `SecondsSince` leaves. `memo`: it renders when a prop changes – its parent
+// hands it steady handlers and slots (workspace/WorkspaceTopBar).
+export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, journalOpen, onToggleJournal, reminderCount = 0, onAddEntry, onHoldStart, onHoldEnd, onHoldPhoto, titleSlot, onUndo, onRedo, canUndo, canRedo, undoLabel, redoLabel, showHistory, mapNav, weather, onOpenWeather, camera, azAlarm, azChipHidden = false, onOpenAtemschutz, gpsStale, gpsAgeMs, shareSlot }: Props) {
+  useLateText()
   const hasWind = weather?.wind_dir_deg != null
   // ⚠️ The pair's word IS its promise. Both buttons are icon-only, so the app-wide hold-tooltip
   // reads exactly this off `aria-label` (lib/holdTooltip · labelOf) — and since ↶ now reaches
@@ -161,12 +172,19 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
   // second line, under the Stichwort (panels/IncidentSwitcher).
   const isPhone = useIsPhone()
   const E = appConfig.copy.einsatzuhr
-  const clockText = useEinsatzuhr(startedAt, endedAt, now)
+  const clockText = useEinsatzuhr(startedAt, endedAt, isPhone)
+  // «Beschriftung der Werkzeugleisten: Aus» takes the actions' WORDS too, not only the rails'
+  // (Üben feedback, owner 27.11.2026): ↶ ↷ «Verlauf» «Eintrag» «Standort» stand as their glyphs
+  // (`data-bare`, 10-journal · «bare»). The word is not rendered at all – the hold-tooltip names a
+  // button only when it shows no text (lib/holdTooltip · labelOf) – and every button keeps it as
+  // `aria-label` / `title`.
+  const worded = useRailLabels() === 'short'
 
   // Verlauf (J) and Eintrag (E) wear their letter like the rails' tiles do (staging review
   // 06.11.2026, S6): the same `.rail-key` badge, in CSS only with a mouse and keyboard
-  // (10-journal.css · .tb-key). Not on a phone, whose bar is icons only. The tooltip names the key
-  // either way.
+  // (10-journal.css · .tb-key) – in the row after the word, or in the tile's corner when the bar
+  // is bare, as a rail tile wears it. Not on a phone, whose bar is icons only. The tooltip names
+  // the key either way.
   const keyHint = (k: string) => (!isPhone ? <span className="rail-key tb-key" aria-hidden>{k}</span> : null)
   const keyTitle = (label: string, key: string) => fillTemplate(appConfig.copy.journal.keyTitle, { label, key })
 
@@ -186,14 +204,16 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
   const barRef = useRef<HTMLDivElement>(null)
   // the GPS caveat chip is shorter than the bar's 44px controls, so BAR_POP_OFFSET (which assumes
   // a control filling the bar) left its popover on the bar's edge: measure the bar instead
-  const gpsRef = useRef<HTMLButtonElement>(null)
+  // the chip stands under the Meldeleiste on a phone (15-mobile · --under-alert): it reads its height
+  const [gpsRef, attachGps] = useReaderRef<HTMLButtonElement>(readsStrip)
   const underBar = () => {
     const bar = barRef.current?.getBoundingClientRect(), chip = gpsRef.current?.getBoundingClientRect()
     return bar && chip ? bar.bottom - chip.bottom + OVERLAY_GAP : BAR_POP_OFFSET
   }
   useHeadFit(barRef, [
     incident.title, incident.address, clockText.length, hasWind, gpsStale ? 1 : 0,
-    azAlarm?.urgent && !azChipHidden ? `${azAlarm.peak}:${azAlarm.urgent.reason}` : '', recording ? 1 : 0, reminderCount > 0 ? 1 : 0,
+    azAlarm?.urgent && !azChipHidden ? `${azAlarm.peak}:${azAlarm.urgent.reason}` : '', recording ? 1 : 0, reminderCount,
+    worded ? 1 : 0,
   ].join('|'))
 
   // the Verlauf button's name: the word, plus what its number counts while Pendenzen are open
@@ -205,7 +225,7 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
     // `data-tiles`: a phone's actions are always tiles, glyph OVER word – the tablet's fold
     // (`fit-6`, lib/useHeadFit · 'action-words') worn from the start (10-journal · «the fold»).
     // An attribute, not a class: the ladder owns the bar's `fit-N` classes on the DOM.
-    <div className="topbar" data-tiles={isPhone || undefined} ref={barRef}>
+    <div className="topbar" data-tiles={isPhone || undefined} data-bare={!worded || undefined} ref={barRef}>
       {titleSlot ?? (
         <>
           <div className="ename">{incident.title}</div>
@@ -215,7 +235,8 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
       {/* No fixed wall clock in the bar — the OS status bar (iPad navbar) already shows the time. */}
       {/* Einsatzuhr: the long-incident awareness anchor — the Einsatzdauer. Hourglass + digits, no
           label (round 2b, owner 13.11.2026: «the hourglass is understandable enough … less
-          text»); a TAP says what it is, «Einsatzdauer · seit 14:02», in the house popover. */}
+          text»); a TAP says what it is, «Einsatzdauer · seit 14:02 Uhr», in the house popover
+          (a time of day says «Uhr»: lib/format · timeOfDay, B2·43). */}
       {startedAt && !isPhone && (
         <Popover side="bottom" align="start" popupClassName="tb-gps-pop tb-uhr-pop" ariaLabel={E.label} zIndex={201} sideOffset={BAR_POP_OFFSET}
           trigger={
@@ -224,7 +245,7 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
             </button>
           }
         >
-          <p className="tb-gps-hint">{fillTemplate(E.tap, { t: formatTime(new Date(startedAt)) })}</p>
+          <p className="tb-gps-hint">{fillTemplate(E.tap, { t: timeOfDay(formatTime(new Date(startedAt))) })}</p>
         </Popover>
       )}
 
@@ -233,7 +254,7 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
           every word in it as an unused variable. */}
       <div className="tb-actions">
         {mapNav && (
-          <button className="tb-act quiet" title={mapNav.action.label} aria-label={mapNav.action.label} onClick={mapNav.action.onClick}><Icon id={mapNav.action.icon} /><span>{mapNav.action.label}</span></button>
+          <button className="tb-act quiet" title={mapNav.action.label} aria-label={mapNav.action.label} onClick={mapNav.action.onClick}><Icon id={mapNav.action.icon} />{worded && <span>{mapNav.action.label}</span>}</button>
         )}
         {showHistory && (
           // ONE pair (hill climb r20, Opus 8): ↶ ↷ stand 4px apart inside the bar's 8px, so the bar
@@ -246,8 +267,8 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
                 them is a quiet .tb-act too and comes and goes with the surface.
                 …each with its word (button sweep audit, owner pick 24a, 17.11.2026): a bare ↶ ↷
                 beside «Verlauf» and «Eintrag» was the one wordless pair in a worded row. */}
-            <button className="tb-act quiet tb-act-history" title={undoWord} aria-label={undoWord} disabled={!canUndo} onClick={onUndo}><Icon id="undo" /><span>{appConfig.copy.undo}</span></button>
-            <button className="tb-act quiet tb-act-history tb-act-redo" title={redoWord} aria-label={redoWord} disabled={!canRedo} onClick={onRedo}><Icon id="redo" /><span>{appConfig.copy.redo}</span></button>
+            <button className="tb-act quiet tb-act-history" title={undoWord} aria-label={undoWord} disabled={!canUndo} onClick={onUndo}><Icon id="undo" />{worded && <span>{appConfig.copy.undo}</span>}</button>
+            <button className="tb-act quiet tb-act-history tb-act-redo" title={redoWord} aria-label={redoWord} disabled={!canRedo} onClick={onRedo}><Icon id="redo" />{worded && <span>{appConfig.copy.redo}</span>}</button>
           </span>
         )}
         {/* ⚠️ `has-rem` tints the BUTTON, not just its corner. The count badge alone is 17px of amber
@@ -255,16 +276,29 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
             chip, which is painted after it and simply covered it up. What «12 offen» has to do is
             be noticed from across a Schadenplatz, so the control it belongs to carries the colour
             and the number rides along (see .tb-act.has-rem). */}
+        {/* bare, a hold names it and opens nothing (`data-holdname`, lib/holdTooltip) – its glyph
+            alone does not say «Verlauf» to a touch user (owner, Üben feedback 27.11.2026) */}
         <button className={`tb-act ${journalOpen ? 'on' : ''} ${reminderCount > 0 ? 'has-rem' : ''}`} aria-expanded={journalOpen} onClick={onToggleJournal}
-          aria-label={journalDoor} title={keyTitle(journalDoor, PANEL_KEY.journal)}>
-          <Icon id="verlauf" /><span>{appConfig.copy.journal.open}</span>{keyHint(PANEL_KEY.journal)}
-          {reminderCount > 0 && <span className="tb-rem-count" aria-label={appConfig.copy.journal.openCount.replace('{n}', String(reminderCount))}>{reminderCount}</span>}
+          aria-label={journalDoor} title={keyTitle(journalDoor, PANEL_KEY.journal)} data-holdname={!worded || undefined}>
+          <Icon id="verlauf" />{worded && <span>{appConfig.copy.journal.open}</span>}{keyHint(PANEL_KEY.journal)}
+          {/* «1 offen», the Pendenzen box's own words, in the row after «Verlauf» (owner pick UX
+              journeys B2·35, 25.11.2026 – a bare «1» in the corner read as «not logged» on 7 walks).
+              Folded to tiles (fit-6, a phone) or bare (words off) it is the bare number in the corner
+              again: a tile has no row for a word (10-journal · .tb-rem-count). */}
+          {reminderCount > 0 && (
+            <span className="tb-rem-count">
+              <span className="tb-rem-word">{fillTemplate(J.openCount, { n: reminderCount })}</span>
+              <span className="tb-rem-n" aria-hidden="true">{reminderCount}</span>
+            </span>
+          )}
         </button>
         {onAddEntry && (
           <button
             className={`tb-act tb-act-add ${recording ? 'rec' : ''} ${latched ? 'cancelling' : ''}`}
             // held at its measured width while it is an ✕, so dropping the label cannot resize it
             style={latched && anchor ? { width: anchor.width } : undefined}
+            // named like the FAB: the word may not be on it (`worded`), and the title is a hint
+            aria-label={recording ? appConfig.copy.journal.recordStop : appConfig.copy.journal.add}
             title={recording ? appConfig.copy.journal.recordStop : keyTitle(appConfig.copy.journal.addHint, PANEL_KEY.composer)}
             data-hold-target="cancel"
             {...handlers}
@@ -272,7 +306,7 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
             {/* below: this button lives in the TOP bar, so the targets open downward */}
             {latched && <HoldTargets placement="below" anchor={anchor} onPick={pick} />}
             {recording
-              ? <><span className="tb-stop" /><span className="tb-act-label">{fmtMMSS(recSec)}</span></>
+              ? <><span className="tb-stop" /><span className="tb-act-label">{recStartedAt ? <SecondsSince since={recStartedAt} format={(sec) => fmtMMSS(Math.max(0, sec))} /> : fmtMMSS(0)}</span></>
               : <>
                 {/* the charge ring rings the glyph — anchored at the right edge it sat ON the
                     label's last letters and read as clutter over the word it was charging */}
@@ -284,15 +318,15 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
                   <EntryGlyph />
                   {pressing && pressedSince != null && <HoldChargeRing since={pressedSince} />}
                 </span>
-                <span className="tb-act-label">{appConfig.copy.journal.add}</span>
+                {worded && <span className="tb-act-label">{appConfig.copy.journal.add}</span>}
                 {keyHint(PANEL_KEY.composer)}
               </>}
           </button>
         )}
         {/* wrapped in a stable class so the phone rule can lift it out of the bar — see
             .tb-share in app.css. The bar's four 44px actions do not fit a 390px screen. */}
-        {shareSlot && <span className="tb-share">{shareSlot}</span>}
-        {hasWind && <WeatherBadge weather={weather!} onOpenMeteo={onOpenWeather} bearing={bearing} />}
+        {shareSlot && <span className="tb-share" ref={readsStrip}>{shareSlot}</span>}
+        {hasWind && <WeatherBadge weather={weather!} onOpenMeteo={onOpenWeather} camera={camera} />}
         {/* GPS feed chip. The Fahrzeuge deliberately stay on the map when the feed dies —
             letting them disappear would read as «abgerückt» rather than as «Feed weg». That
             is exactly why the freeze needs a visible caveat: without one, hours-old positions
@@ -307,7 +341,7 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
           <Popover side="bottom" align="start" popupClassName="tb-gps-pop" ariaLabel={appConfig.copy.topBar.gpsFrozen} zIndex={201}
             sideOffset={isPhone ? undefined : underBar}
             trigger={
-              <button type="button" className="tb-gps" ref={gpsRef}>
+              <button type="button" className="tb-gps" ref={attachGps}>
                 {/* the app's own position glyph — a speedometer (`gauge`) named nothing about a
                     silent position feed. The amber pill carries the caveat; the icon says WHAT. */}
                 <Icon id="locate" />
@@ -321,7 +355,8 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
             <p className="tb-gps-hint">{appConfig.copy.topBar.gpsFrozenHint}</p>
           </Popover>
         )}
-        {/* Atemschutz chip — pinned at the far right so it never shifts the other controls.
+        {/* Atemschutz chip — last on a tablet, whose bar grows to the right, and first of the actions on
+            a phone, whose bar ends there (15-mobile · .tb-az): either way it shifts no other control.
             AMBER from «Kontakt fällig» on (the quiet lead used to stay board-only, so the first
             the top bar said anything was the red alarm), RED once a Trupp is überfällig or at
             its Alarmdruck. Taps through to the Atemschutz surface. */}
@@ -352,11 +387,11 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
               {/* the Manometer for the Alarmdruck (26.09.2026): the droplet it wore said water */}
               <Icon id={notfall ? 'warn' : lowPressure ? 'manometer' : 'gauge'} />
               <span className="tb-az-name">{notfall ? `${appConfig.copy.atemschutz.notfall.title} · ${u.name}` : u.name}</span>
-              {/* the clock ticks off the bar's own 1 Hz tick — the alarm state object stays
-                  reference-stable between tier/Trupp transitions (App must not re-render per
-                  second). A pressure alarm has no clock to tick: it shows the number. */}
+              {/* the clock ticks in its own leaf — the alarm state object stays reference-stable
+                  between tier/Trupp transitions (App must not re-render per second), and the bar
+                  does not either. A pressure alarm has no clock to tick: it shows the number. */}
               <span className="tb-az-clock">
-                {lowPressure ? `${u.bar} bar` : fmtClock(Math.round((now - u.contactAt) / 1000))}
+                {lowPressure ? `${u.bar} bar` : <SecondsSince since={u.contactAt} format={fmtClock} />}
               </span>
             </button>
           )
@@ -364,24 +399,42 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
       </div>
     </div>
   )
-}
+})
 
 /** The tappable wind/weather readout + its detail popover. Lives in the TopBar on
  *  desktop/tablet; on phones App floats it in the top-right .phone-wx read-out
- *  instead (the bar is too narrow — it clipped at the screen edge). */
-export function WeatherBadge({ weather, onOpenMeteo, bearing = 0, floating = false }: { weather: WeatherData; onOpenMeteo?: () => void; bearing?: number
+ *  instead (the bar is too narrow — it clipped at the screen edge).
+ *  `weather` null = the reading is still on its way: the chip's room is held, empty, for a bar with
+ *  something standing after it (the Karte home's «Alarmabruf aktiv» and running-Einsatz chip). */
+export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false, covered = false }: { weather: WeatherData | null; onOpenMeteo?: () => void
+  /** the host's Karte camera (lib/liveBearing · useMapBearing) – the arrow turns with the map */
+  camera: LiveValue<MapCamera>
   /** the phone's .phone-wx: the chip IS the visible control (no cluster around it since hill
    *  climb r6), so the popover hangs Popover's own 8px under the chip. In the bar (default) it
    *  hangs BAR_POP_OFFSET under the chip, 8px under the bar's edge. */
-  floating?: boolean }) {
-  const cond = condition(weather.weather_code)
+  floating?: boolean
+  /** something lies over the chip (the Karte's «Offline»): its room stays, its open details close */
+  covered?: boolean }) {
+  const [open, setOpen] = useState(false)
+  if (covered && open) setOpen(false)
+  const cond = condition(weather?.weather_code ?? null)
   // turns with the finger while the Karte is being rotated, not only once it is let go
-  const liveBearing = useLiveBearing(bearing)
-  if (weather.wind_dir_deg == null) return null
+  const liveBearing = useMapBearing(camera)
+  // no reading, or one without a wind direction: the chip shows nothing and keeps its room
+  if (weather?.wind_dir_deg == null) {
+    return (
+      <div className="tb-weather-wrap" aria-hidden>
+        <span className="tb-weather waiting"><span className="tb-weather-cond"><Icon id="wx-cloud" /></span>
+          <b className="tb-weather-temp">0°</b><span className="tb-wind-arr" /><b><span className="tb-weather-num">0</span> km/h</b></span>
+      </div>
+    )
+  }
   return (
     <div className="tb-weather-wrap">
       <Popover
         popupClassName="tb-weather-pop"
+        open={open}
+        onOpenChange={setOpen}
         ariaLabel={appConfig.copy.weather.details}
         side="bottom"
         align="end"
@@ -397,7 +450,7 @@ export function WeatherBadge({ weather, onOpenMeteo, bearing = 0, floating = fal
             <span className="tb-wind-arr" style={{ transform: `rotate(${windArrowRotation(weather.wind_dir_deg, liveBearing)}deg)` }} aria-hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 L12 21" /><path d="M6 15 L12 21 L18 15" /></svg>
             </span>
-            {weather.wind_speed_kmh != null && <b>{Math.round(weather.wind_speed_kmh)} km/h</b>}
+            {weather.wind_speed_kmh != null && <b><span className="tb-weather-num">{Math.round(weather.wind_speed_kmh)}</span> km/h</b>}
           </button>
         }
       >

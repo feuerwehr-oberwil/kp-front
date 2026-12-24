@@ -209,7 +209,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
       // the download is its own answer; only what it LEFT OUT is said
       if (missingPhotos) toast(fillTemplate(C.fileSavedMissing, { n: missingPhotos }), { icon: 'download' })
     } catch {
-      toast(C.fileFailed, { icon: 'warn', tone: 'warn' })
+      toast(C.fileFailed, { icon: 'warn', tone: 'fail' })
     } finally { setBusy(null) }
   }
 
@@ -241,7 +241,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
       setPhotoSheet({ attId: null, preparing: true, stored: null })
       const item = itemId ? checklistItems(doc?.checklist).find((i) => i.id === itemId) : undefined
       const got = await storePhoto(files[0], itemId, item?.text ?? '')
-      if (!got) { setPhotoSheet(null); toast(C.photoFailed, { icon: 'warn', tone: 'warn' }); return }
+      if (!got) { setPhotoSheet(null); toast(C.photoFailed, { icon: 'warn', tone: 'fail' }); return }
       await edit((d) => ({ ...d, photos: [...d.photos, got.photo] }))
       setPhotoSheet({ attId: got.photo.id, preparing: false, stored: got.stored })
     } else {
@@ -253,7 +253,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
         if (got) added.push(got.photo); else failed++
       }
       if (added.length) await edit((d) => ({ ...d, photos: [...d.photos, ...added] }))
-      if (failed) toast(C.photoFailed, { icon: 'warn', tone: 'warn' })
+      if (failed) toast(C.photoFailed, { icon: 'warn', tone: 'fail' })
     }
     // photos go up as soon as the visit exists on the server (not a revision)
     if (rec?.base) void flushVisit(id) // (its pending send stays with its account — outbox · responsible)
@@ -377,6 +377,8 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
   const title = visitTitle(doc)
   const filing = place ? placeFilingFolder() : null
   const pending = new Set(rec ? (rec.base ? pendingUploads(rec) : doc.photos.map((p) => p.id)) : [])
+  // …and those the server confirmed it holds (not merely not pending: a refused photo is neither)
+  const uploaded = new Set(rec?.uploaded)
   const revision = rec?.base?.revision ?? remote?.revision ?? null
   const byName = personName(rec?.server?.createdBy ?? remote?.createdBy ?? null) || null
   const photo = photoSheet?.attId ? doc.photos.find((p) => p.id === photoSheet.attId) ?? null : null
@@ -410,7 +412,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
   const reportKey = (d: VisitDoc, n?: number) => `report:${d.id}${n != null ? `:${n}` : ''}`
   const report = (d: VisitDoc, n?: number) => {
     setBusy(reportKey(d, n))
-    void downloadReport(d, n).catch(() => toast(C.reportFailed, { icon: 'warn', tone: 'warn' })).finally(() => setBusy(null))
+    void downloadReport(d, n).catch(() => toast(C.reportFailed, { icon: 'warn', tone: 'fail' })).finally(() => setBusy(null))
   }
   /** the revision of `d` whose Bericht is downloading, for its history row */
   const busyRevision = (d: VisitDoc) => (busy?.startsWith(`report:${d.id}:`) ? Number(busy.slice(`report:${d.id}:`.length)) : undefined)
@@ -425,8 +427,6 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
         actions={canEdit && lifecycle === 'draft' ? (
           <Menu
             trigger={<IconButton label={C.menu}><Icon id="more" /></IconButton>}
-            popupClassName={s.menuPop}
-            itemClassName={() => s.menuItem}
             // sending is automatic and «Als Datei sichern» lives in the cards that need it: the
             // menu holds the one thing that is not a save (owner, staging 03.10.2026)
             items={[
@@ -496,6 +496,9 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
                     : { kind: 'new', object: doc.object?.id ?? '', ref: doc.workRef ?? null, ...(from ? { from } : {}) })} />
                 </ListCard>
               )}
+              {/* this object's plans first, the next stop last – where you go after this page
+                  (owner pick, 25.11.2026) */}
+              <PlansCard rows={plans} onOpen={reader.open} />
               {next === 'done' && <p className={s.secNote}>{C.listDone}</p>}
               {next && next !== 'done' && (
                 <>
@@ -507,7 +510,6 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
                   </ListCard>
                 </>
               )}
-              <PlansCard rows={plans} onOpen={reader.open} />
               {from === 'karte' && (
                 <Button variant="primary" size="lg" icon={<Icon id="map" />} onClick={toMap}>{C.backToMap}</Button>
               )}
@@ -522,11 +524,11 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
           {!showStop && <PlansCard rows={plans} onOpen={reader.open} />}
           {!showStop && (
             <>
-              <ChecklistSection doc={doc} readOnly={readView} pending={pending}
+              <ChecklistSection doc={doc} readOnly={readView} pending={pending} uploaded={uploaded}
                 onEdit={(fn) => { void edit(fn) }} onTakePhoto={takePhoto}
                 onOpenPhoto={(attId) => setPhotoSheet({ attId, preparing: false, stored: null })} />
               <NotesSection doc={doc} readOnly={readView} onEdit={(fn) => { void edit(fn) }} />
-              <PhotosSection doc={doc} readOnly={readView} pending={pending} onTakePhoto={takePhoto}
+              <PhotosSection doc={doc} readOnly={readView} pending={pending} uploaded={uploaded} onTakePhoto={takePhoto}
                 onOpenPhoto={(attId) => setPhotoSheet({ attId, preparing: false, stored: null })} />
               <ProposalsSection doc={doc} readOnly={readView}
                 onOpen={(p) => setProposalSheet({ p })} onAdd={() => setProposalSheet({ p: null })} />
@@ -547,8 +549,13 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
 
       <input
         // no `capture`: the phone offers camera AND library (iOS: Kamera · Fotomediathek ·
-        // Dateien); several picked at once become several photos
-        ref={fileRef} className={s.hiddenInput} type="file" accept="image/*" multiple
+        // Dateien); several picked at once become several photos.
+        // ⚠️ `.file-picker` (02-base), never `display: none`: Safari opens a file chooser only for
+        // an input it renders, so `takePhoto`'s `.click()` on a hidden one does nothing on iOS.
+        // Out of the accessibility tree: the visible «Foto» buttons are the control (they set the
+        // item the photo belongs to); nothing to add while the visit is read-only.
+        ref={fileRef} className="file-picker" tabIndex={-1} aria-hidden="true" disabled={!editable}
+        type="file" accept="image/*" multiple
         data-testid="ov-photo-input"
         onChange={(e) => {
           const files = Array.from(e.target.files ?? [])
@@ -561,6 +568,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
         <PhotoSheet
           visitId={id}
           photo={photo}
+          uploaded={!!photo && uploaded.has(photo.id)}
           preparing={photoSheet.preparing}
           stored={photoSheet.stored}
           items={sheetItems}

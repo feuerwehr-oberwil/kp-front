@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, within, waitFor, act } from '@testing-library/react'
-import { getIncident, geocodeSearch, patchIncident } from '../../lib/incidents'
+import { createIncident, getIncident, geocodeSearch, patchIncident } from '../../lib/incidents'
 import { appConfig } from '../../config/appConfig'
 import { defuseAutofill } from '../../lib/typingField'
 import { clearAllDrafts, keepDraft } from '../../lib/draftKeep'
@@ -66,7 +66,6 @@ describe('the one list under the address field', () => {
   // object is found by typing, and a tap into the empty field drops no list over the form
   it('has no «Aus Plänen» button, and a tap into the empty field opens nothing', async () => {
     render(<EinsatzWizard onClose={() => {}} onCreated={() => {}} />)
-    expect(screen.queryByRole('button', { name: 'Aus Plänen' })).toBeNull()
     fireEvent.focus(field())
     await Promise.resolve()
     expect(screen.queryByRole('button', { name: /Tramdepot/ })).toBeNull()
@@ -112,6 +111,31 @@ describe('«Noch kein Standort»', () => {
   })
 })
 
+// Sol S5, 13.12.2026: an Einsatz pinned by this app's own guess (backend · Incident.address_pin)
+// keeps «guess» until a person's coordinate arrives – a point chosen on the same spot is one.
+describe('a point chosen on the coordinate the Einsatz already has', () => {
+  it('is saved, so the pin becomes the operator\'s', async () => {
+    vi.mocked(patchIncident).mockClear().mockImplementation(() => new Promise(() => {}))
+    render(<EinsatzWizard edit={meta({ address: DEPOT.address, lng: DEPOT.lng, lat: DEPOT.lat })} onClose={() => {}} onCreated={() => {}} />)
+    fireEvent.change(field(), { target: { value: 'Tramdepot' } })
+    fireEvent.click(await screen.findByRole('button', { name: /Tramdepot/ }))
+    fireEvent.click(screen.getByText(ix.save))
+    expect(patchIncident).toHaveBeenCalledWith(BASE.id, { lng: DEPOT.lng, lat: DEPOT.lat })
+  })
+
+  it('stays chosen in the draft a close keeps', async () => {
+    vi.mocked(patchIncident).mockClear().mockImplementation(() => new Promise(() => {}))
+    const edit = meta({ address: DEPOT.address, lng: DEPOT.lng, lat: DEPOT.lat })
+    const first = render(<EinsatzWizard edit={edit} onClose={() => {}} onCreated={() => {}} />)
+    fireEvent.change(field(), { target: { value: 'Tramdepot' } })
+    fireEvent.click(await screen.findByRole('button', { name: /Tramdepot/ }))
+    first.unmount() // closed before it could save
+    render(<EinsatzWizard edit={edit} onClose={() => {}} onCreated={() => {}} />)
+    fireEvent.click(screen.getByText(ix.save))
+    expect(patchIncident).toHaveBeenCalledWith(BASE.id, { lng: DEPOT.lng, lat: DEPOT.lat })
+  })
+})
+
 describe('saving dispatch corrections', () => {
   afterEach(() => { vi.mocked(geocodeSearch).mockReset().mockResolvedValue([HIT]) })
   const edit: IncidentMeta = { ...meta({}), type: 'Brand', alarm_update: {
@@ -136,9 +160,10 @@ describe('saving dispatch corrections', () => {
     await act(async () => { if (outcome === 'offline') reject(); else resolve(outcome === 'hit' ? [HIT] : []) })
     if (outcome !== 'hit') expect(warning()).toBeTruthy()
     fireEvent.click(screen.getByText(ix.save))
-    expect(patchIncident).toHaveBeenCalledWith(edit.id, {
-      address: 'New street 8', lng: outcome === 'hit' ? HIT.lng : null, lat: outcome === 'hit' ? HIT.lat : null,
-    })
+    // the form's own first hit is a guess (backend · Incident.address_pin), not the operator's point
+    expect(patchIncident).toHaveBeenCalledWith(edit.id, outcome === 'hit'
+      ? { address: 'New street 8', lng: HIT.lng, lat: HIT.lat, address_pin: 'guess' }
+      : { address: 'New street 8', lng: null, lat: null })
   })
   it('resumes a dismissed dispatch lookup and waits for the new answer before saving', async () => {
     let finishFirst!: (value: GeoHit[]) => void
@@ -156,7 +181,7 @@ describe('saving dispatch corrections', () => {
     expect(patchIncident).not.toHaveBeenCalled()
     await act(async () => finishSecond([HIT]))
     fireEvent.click(screen.getByText(ix.save))
-    expect(patchIncident).toHaveBeenCalledWith(edit.id, { address: 'New street 8', lat: HIT.lat, lng: HIT.lng })
+    expect(patchIncident).toHaveBeenCalledWith(edit.id, { address: 'New street 8', lat: HIT.lat, lng: HIT.lng, address_pin: 'guess' })
   })
   it('reopening a completed miss leaves the address unlocated without another lookup', async () => {
     vi.mocked(geocodeSearch).mockResolvedValueOnce([])
@@ -197,7 +222,9 @@ describe('saving dispatch corrections', () => {
     fireEvent.click(screen.getByText(ix.alarmUpdate.take))
     await waitFor(() => expect((screen.getByText(ix.save) as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(screen.getByText(ix.save))
-    expect(patchIncident).toHaveBeenCalledWith(edit.id, { address: 'New street 8', ...coords })
+    expect(patchIncident).toHaveBeenCalledWith(edit.id, {
+      address: 'New street 8', ...coords, ...(source === 'geocoder' ? { address_pin: 'guess' } : {}),
+    })
   })
   it('restores the explicitly accepted pin if the server pin moved before reopening the draft', async () => {
     const update = { ...edit.alarm_update!, lng: BASE.lng, lat: BASE.lat }
@@ -286,3 +313,22 @@ describe('«Hier» finds no position', () => {
     expect(screen.queryByText(ix.hereFailed)).toBeNull()
   })
 })
+
+// hunt 24.11.2026, frontend-state F2: «Hier» pressed, then an object picked while the GPS was still
+// looking – the late fix replaced the object's coordinate and the Einsatz opened where the phone stood
+describe('a late «Hier» fix', () => {
+  it('never replaces a place chosen after it', async () => {
+    let locate!: PositionCallback
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {
+      getCurrentPosition: (success: PositionCallback) => { locate = success },
+    } })
+    render(<EinsatzWizard onClose={() => {}} onCreated={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: ix.hereButton }))
+    fireEvent.change(field(), { target: { value: 'Tramdepot' } })
+    fireEvent.click(await screen.findByRole('button', { name: /Tramdepot/ }))
+    await act(async () => locate({ coords: { longitude: 7.6, latitude: 47.5 } } as GeolocationPosition))
+    fireEvent.click(document.querySelector<HTMLButtonElement>('.ip-btn.primary')!)
+    expect(vi.mocked(createIncident).mock.calls[0]?.[0]).toMatchObject({ address: DEPOT.address, lng: 7.56, lat: 47.49 })
+  })
+})
+

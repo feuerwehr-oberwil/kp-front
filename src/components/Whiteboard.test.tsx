@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock }
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useEffect, useRef, useState } from 'react'
 import type { BoardAnno, BuildingDoc, PlanDocument, Trupp } from '../types'
+import { saveHiddenFloors } from '../lib/floorPrefs'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import type { SymbolsApi } from '../lib/useSymbols'
@@ -73,6 +74,7 @@ import { replayEmits } from '../lib/replay.test-utils'
 import { endingOf } from '../lib/drawingEdit'
 import { beginZielPick, endZielPick } from '../lib/zielPick'
 import { clearDraft, readDraft } from '../lib/draftKeep'
+import { resetGeorefMode, startGeorefMode } from '../lib/georefMode'
 
 class RO { observe() {} unobserve() {} disconnect() {} }
 
@@ -117,7 +119,7 @@ const aBuilding: BuildingDoc = {
   ring: [[0, 0], [1, 0], [1, 1], [0, 1]], ringAspect: 1, floors: [0],
 }
 
-const renderBoard = (activeId: string, annos: BoardAnno[] = [], readOnly = false, building: BuildingDoc | null = null, objectAddress?: string) => {
+const renderBoard = (activeId: string, annos: BoardAnno[] = [], readOnly = false, building: BuildingDoc | null = null, objectAddress?: string, storeysComing = false) => {
   const onSelectBuilding = vi.fn()
   const onBuildingFace = vi.fn()
   // what the board would SAVE — the only way to read an edit that the DOM does not show
@@ -128,6 +130,7 @@ const renderBoard = (activeId: string, annos: BoardAnno[] = [], readOnly = false
     annos={annos}
     onChange={onChange}
     building={building}
+    storeysComing={storeysComing}
     onSelectBuilding={onSelectBuilding}
     onBuildingFace={onBuildingFace}
     onAddFloor={() => {}}
@@ -179,6 +182,13 @@ describe('the Umrisse surface', () => {
   it('does not pick for a locked/viewer session — that pick would rewrite the Gebäude', () => {
     renderBoard('osm', [], true)
     expect(lastArmed()).toBe(false)
+  })
+
+  // 24.12.2026: «Übernehmen» in the first seconds put a bare outline in the place of the station's plan
+  it('offers no outline while the storeys may still come up by themselves', () => {
+    renderBoard('osm', [], false, null, undefined, true)
+    expect(screen.queryByRole('button', { name: 'Umriss' })).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('Geschosse werden geladen …')
   })
 
   it('still renders what was drawn here before the rule — the board is a synced document', () => {
@@ -279,7 +289,10 @@ const renderPlan = (annos: BoardAnno[], extra: Partial<React.ComponentProps<type
   return { ...utils, onChange, remoteWrite }
 }
 
-const chip: BoardAnno = { id: 'c1', kind: 'resource', x: 0.5, y: 0.5, floor: 0, text: 'Trupp 1', t: '03:12' }
+/** A stamp no clock can show: a test that expects a move to re-stamp the chip compares against it,
+ *  and a real time of day would equal the app's fresh stamp for one minute every day. */
+const STAMP = '99:99'
+const chip: BoardAnno = { id: 'c1', kind: 'resource', x: 0.5, y: 0.5, floor: 0, text: 'Trupp 1', t: STAMP }
 const line: BoardAnno = { id: 'l1', kind: 'draw', pts: [[0.2, 0.2, 0], [0.8, 0.8, 0]], floor: 0 }
 // the fat transparent hit surface WbInkLayer lays over each stroke — the only way to tap ink
 const hitShape = (c: HTMLElement) => c.querySelector('.wb-ink-svg polyline[style], .wb-ink-svg polygon[style]')!
@@ -391,11 +404,6 @@ describe('a locked line on the plan (BoardAnno.locked — the twin of Drawing.lo
 
   // (the «beside Ebenen» case is gone with the Plan's Ebenen button, 15.09.2026 — the detail
   //  slot is the plan's alone now; see Whiteboard · editorSlotFree)
-  it('has no Ebenen button in its view controls – the panel it opened listed nothing', () => {
-    renderPlan([line])
-    expect(screen.queryAllByRole('button', { name: appConfig.copy.panels.layers })).toHaveLength(0)
-  })
-
   it('is tap-through once locked — no selection, no editor, no drag', () => {
     const { container, onChange } = renderPlan([{ ...line, locked: true }])
     mouseDown(hitShape(container))
@@ -586,6 +594,68 @@ describe('the Plan rail and its drafts', () => {
     expect(committed.map((a) => a.kind).sort()).toEqual(['area', 'draw'])
   })
 
+  it.each([[true, 'Speichern'], [false, 'Weiterzeichnen']] as const)('answered after another building came up in the slot, it goes to the sheet it was drawn on (%s: %s)', async (picked, _label) => {
+    ui.hold = true
+    const castle = { ...tafel, georefKey: 'object:castle:plan:modul2' }, school = { ...tafel, georefKey: 'object:school:plan:modul2' }
+    const onSchool = vi.fn()
+    const { container, onChange, rerender } = renderPlan([line], { plans: [castle], activeId: castle.id })
+    drawAreaDraft(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Auswahl' }))
+    rerender(<Whiteboard
+      plans={[school]} activeId={school.id} annos={[]} onChange={onSchool}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+    />)
+    await act(async () => { ui.release!(picked); await Promise.resolve() })
+    expect(onSchool).not.toHaveBeenCalled()
+    expect((onChange.mock.calls[onChange.mock.calls.length - 1][0] as BoardAnno[]).map((a) => a.kind)).toEqual(['draw', 'area'])
+    expect(ui.toasts).toHaveLength(1)
+  })
+
+  it('a Gebäude that shows another building’s stack is another sheet: the open drawing stays with the old one', () => {
+    const stackOf = (objectId: string) => ({ ring: [], ringAspect: 1, floors: [0], pack: { aspect: 1, bindingId: `object:${objectId}:plan:modul6` } })
+    const onSchool = vi.fn()
+    const { container, onChange, rerender } = renderPlan([], { plans: [gebaeudeDoc], activeId: 'gebaeude', building: stackOf('castle') })
+    drawAreaDraft(container)
+    rerender(<Whiteboard
+      plans={[gebaeudeDoc]} activeId="gebaeude" annos={[]} onChange={onSchool}
+      building={stackOf('school')} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+    />)
+    expect(onSchool).not.toHaveBeenCalled()
+    expect((onChange.mock.calls[0][0] as BoardAnno[]).map((a) => a.kind)).toEqual(['area'])
+  })
+
+  it('another footprint picked on another device ends the open drawing – also of the same outline, one house further', () => {
+    const house = (lng: number): BuildingDoc => ({ ...aBuilding, src: [aBuilding.ring], geo: { origin: [lng, 47.5], spanM: 20 } })
+    const onNext = vi.fn()
+    const { container, onChange, rerender } = renderPlan([], { plans: [gebaeudeDoc], activeId: 'gebaeude', building: house(7.5), sheetOpen: () => false })
+    drawAreaDraft(container)
+    rerender(<Whiteboard
+      plans={[gebaeudeDoc]} activeId="gebaeude" annos={[]} onChange={onNext}
+      building={house(7.6)} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+    />)
+    expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onNext).not.toHaveBeenCalled()
+  })
+
+  it('«Speichern» on a Gebäude another device replaced meanwhile writes nothing and says so', async () => {
+    ui.hold = true
+    let open = true
+    const log = vi.fn()
+    const { container, onChange } = renderPlan([], { sheetOpen: () => open, log })
+    drawAreaDraft(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Auswahl' }))
+    open = false
+    await act(async () => { ui.release!(true); await Promise.resolve() })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(log).not.toHaveBeenCalled()
+    expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+  })
+
   it('«Weiterzeichnen» hands the drawing back under its re-armed tool; «Verwerfen» drops it', async () => {
     const { container, onChange } = renderPlan([])
     drawAreaDraft(container)
@@ -623,6 +693,163 @@ describe('the Plan rail and its drafts', () => {
     expect(onOld.mock.calls[onOld.mock.calls.length - 1]?.[0].map((a: BoardAnno) => a.kind)).toEqual(['area'])
   })
 
+  // Sol review r2 (base had it too): on the selection-only Umrisse the tool reads `pan` in the very
+  // render of the switch, so the tool-change release ran on the draft the document cleanup had just
+  // saved – and asked, offering to save it a second time, onto Umrisse
+  it('a switch to the Umrisse saves the open drawing once, on its own sheet, and asks nothing', async () => {
+    const onOld = vi.fn(), onNew = vi.fn()
+    const board = (activeId: string, onChange: typeof onOld) => <Whiteboard
+      plans={[tafel, umrisse]} activeId={activeId} annos={[]} onChange={onChange}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    const { container, rerender } = render(board('tafel', onOld))
+    drawAreaDraft(container)
+    rerender(board('osm', onNew))
+    await act(async () => {})
+    expect(ui.confirms).toHaveLength(0)
+    expect(onNew).not.toHaveBeenCalled()
+    expect(onOld.mock.calls[onOld.mock.calls.length - 1]?.[0].map((a: BoardAnno) => a.kind)).toEqual(['area'])
+  })
+
+  // UX sweep 29.11.2026 #14: Modul 1 → Modul 2 kept a Notiz / Linie / Trupp armed, so the next tap
+  // to look placed one on the other sheet; a sheet switch now puts every tool down, as a surface
+  // switch always did – after the open drawing settled on its own sheet (the case above)
+  it('a sheet switch puts the armed tool down', () => {
+    const other: PlanDocument = { ...tafel, id: 'tafel2', title: 'Zweites Blatt' }
+    const board = (activeId: string) => <Whiteboard
+      plans={[tafel, other]} activeId={activeId} annos={[]} onChange={() => {}}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    for (const tool of ['Notiz', 'Linie', 'Trupp']) {
+      const { container, rerender, unmount } = render(board('tafel'))
+      fireEvent.click(screen.getByRole('button', { name: tool }))
+      expect(container.querySelector('.wb-ink'), `${tool} armed`).not.toBeNull()
+      rerender(board('tafel2'))
+      expect(container.querySelector('.wb-ink'), `${tool} put down`).toBeNull()
+      unmount()
+    }
+  })
+
+  // lead's Sol check of #891: another Einsatzobjekt's Modul 1 keeps the slot id – the tool stayed
+  // armed over the new drawing
+  it('a switch to another object\'s sheet in the same slot puts the armed tool down too', () => {
+    const board = (georefKey: string, imageUrl = tafel.imageUrl) => <Whiteboard
+      plans={[{ ...tafel, georefKey, imageUrl }]} activeId="tafel" annos={[]} onChange={() => {}}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    const { container, rerender } = render(board('object:A:plan:tafel'))
+    fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+    // …but the incident's binding arriving for the SAME sheet is no switch (Sol re-check)
+    rerender(board('incident:e1:object:A:plan:tafel'))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+    rerender(board('object:B:plan:tafel'))
+    expect(container.querySelector('.wb-ink')).toBeNull()
+  })
+
+  // lead's check of #891: the binding arriving can pin ANOTHER PDF revision than the one on
+  // screen – same sheet key, another drawing: the armed tool must not carry over
+  it('a binding that pins another PDF revision of the same sheet puts the armed tool down', () => {
+    const board = (georefKey: string, imageUrl: string) => <Whiteboard
+      plans={[{ ...tafel, georefKey, imageUrl }]} activeId="tafel" annos={[]} onChange={() => {}}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    const { container, rerender } = render(board('object:A:plan:tafel', '/plans/a-v1.pdf'))
+    fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+    rerender(board('incident:e1:object:A:plan:tafel', '/plans/a-v2.pdf'))
+    expect(container.querySelector('.wb-ink')).toBeNull()
+  })
+
+  // State audit 22.12.2026: a Notiz armed on the Plan stayed armed under the Wiedergabe. Its dock
+  // was gone, the capture layer was not: a tap wrote a Verlauf row for an object that does not
+  // exist and laid an undo step holding the RECORDED sheet – the next ↶ put that over the live one.
+  describe('a lock while something is in the hand', () => {
+    /** the board, re-rendered with the lock (`locked`) or only parked (`readOnly` alone) */
+    const lockable = () => {
+      const spies = { onChange: vi.fn(), log: vi.fn(), emit: vi.fn(), setHist: vi.fn(), onCheckpoint: vi.fn() }
+      const other: PlanDocument = { ...tafel, id: 'tafel2', title: 'Zweites Blatt' }
+      const board = (p: { locked?: boolean; readOnly?: boolean; annos?: BoardAnno[]; activeId?: string } = {}) => <Whiteboard
+        plans={[tafel, other]} activeId={p.activeId ?? 'tafel'} annos={p.annos ?? []} readOnly={p.locked || p.readOnly} locked={p.locked} slimTools={!p.locked}
+        building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+        sym={sym} onRecent={() => {}} hist={{}} focus={null} planScale={{ tafel: { mPerU: 100, refM: 10, ar: 1.414 } }} {...spies} />
+      const { container, rerender } = render(board())
+      return { container, ...spies, show: (p?: Parameters<typeof board>[0]) => rerender(board(p)) }
+    }
+
+    it.each(['Notiz', 'Linie', 'Fläche', 'Trupp'])('puts «%s» down, and it is not back after the lock', (tool) => {
+      const b = lockable()
+      fireEvent.click(screen.getByRole('button', { name: tool }))
+      expect(ink(b.container)).not.toBeNull()
+      b.show({ locked: true, annos: [line] }) // the Wiedergabe: another sheet than the live one
+      expect(ink(b.container)).toBeNull()
+      tapAt(b.container.querySelector('.wb-canvas')!, 200, 200)
+      for (const wrote of [b.onChange, b.log, b.emit, b.setHist, b.onCheckpoint]) expect(wrote).not.toHaveBeenCalled()
+      b.show()
+      expect(ink(b.container)).toBeNull()
+    })
+
+    it('drops an open drawing and says so – nobody is asked what could not be saved', () => {
+      const b = lockable()
+      drawAreaDraft(b.container)
+      b.show({ locked: true })
+      expect(ui.confirms).toHaveLength(0)
+      expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+      expect(b.onChange).not.toHaveBeenCalled()
+      expect(screen.queryByRole('button', { name: W.dragVertex })).toBeNull()
+    })
+
+    it('drops it too when the lock takes the sheet away in the same step', () => {
+      const b = lockable()
+      drawAreaDraft(b.container)
+      b.show({ locked: true, activeId: 'tafel2' }) // the Wiedergabe has no page for this photo yet
+      expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+      for (const wrote of [b.onChange, b.log, b.emit, b.setHist, b.onCheckpoint]) expect(wrote).not.toHaveBeenCalled()
+    })
+
+    it.each([[true, 'Speichern'], [false, 'Weiterzeichnen']] as const)('…and when it came while «noch offen» was asked (%s: %s)', async (picked, _label) => {
+      ui.hold = true
+      const b = lockable()
+      drawAreaDraft(b.container)
+      fireEvent.click(screen.getByRole('button', { name: 'Auswahl' }))
+      b.show({ locked: true })
+      await act(async () => { ui.release!(picked); await Promise.resolve() })
+      expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+      for (const wrote of [b.onChange, b.log, b.emit, b.setHist, b.onCheckpoint]) expect(wrote).not.toHaveBeenCalled()
+      expect(ink(b.container)).toBeNull()
+    })
+
+    it('a plan that is only parked takes no taps, and gives the drawing back', () => {
+      const b = lockable()
+      drawAreaDraft(b.container)
+      b.show({ readOnly: true }) // the phone's Verlauf sheet over the plan
+      expect(ink(b.container)).toBeNull()
+      b.show()
+      expect(ink(b.container)).not.toBeNull()
+      expect(screen.getAllByRole('button', { name: W.dragVertex })).toHaveLength(3)
+      expect(ui.confirms).toHaveLength(0)
+    })
+
+    it('forgets the finger that was on the sheet: the next one places again, it is not a pinch', () => {
+      const b = lockable()
+      fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+      fireEvent.pointerDown(ink(b.container)!, { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 200 })
+      b.show({ locked: true }) // its release lands on the sheet, not on the layer
+      b.show()
+      fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+      for (const type of ['pointerDown', 'pointerUp'] as const)
+        fireEvent[type](ink(b.container)!, { pointerId: 2, pointerType: 'touch', clientX: 300, clientY: 200 })
+      expect(b.onChange).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves Messen in the hand: it writes nothing', () => {
+      const b = lockable()
+      fireEvent.click(screen.getByRole('button', { name: 'Messen' }))
+      b.show({ locked: true })
+      expect(ink(b.container)).not.toBeNull()
+    })
+  })
+
   it('Escape is a leave like any other — it asks too', async () => {
     const { container, onChange } = renderPlan([])
     drawAreaDraft(container)
@@ -630,6 +857,17 @@ describe('the Plan rail and its drafts', () => {
     expect(ui.confirms).toHaveLength(1)
     expect(onChange).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: W.dragVertex })).toBeNull()
+  })
+
+  // 23.12.2026: `Trupp.planId` names the module, which every building fills – on the school's Modul 1
+  // a Trupp whose chip stands on the castle's was greyed out as «already here»
+  it('the Trupp tool greys out a Trupp only where its chip stands, not on another building’s sheet of that module', () => {
+    const at = TRUPPS.map((t) => ({ ...t, planId: 'modul1', annoId: t.id === 't1' ? 'c1' : 'elsewhere' }) as Trupp)
+    const { container } = renderPlan([chip], { plans: [{ ...tafel, id: 'modul1' }], activeId: 'modul1', trupps: at })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Trupp' })[0])
+    tapAt(ink(container), 100, 100)
+    const option = (name: string) => screen.getByText(name, { selector: '.wb-trupp-opt b' }).closest('button')!
+    expect([option('Trupp 1').disabled, option('Trupp 2').disabled]).toEqual([true, false])
   })
 
   it('shows no floating ✕ on a selected symbol — Löschen lives in its panel', () => {
@@ -651,6 +889,32 @@ describe('the Plan rail and its drafts', () => {
       expect(readDraft(key, '')).toBe('Vollbrand 2. OG')
       expect(screen.queryByRole('button', { name: appConfig.copy.remove })).toBeNull()
     } finally { endZielPick(); clearDraft(key) }
+  })
+
+  // UX sweep 29.11.2026 (add.34): a fresh Notiz typed in its side panel follows its text, as one
+  // typed on the sheet does – it kept the empty box's width and wrapped a letter per line
+  it('a fresh note typed in its panel widens with its text', () => {
+    // a measured viewport, or the sheet has no width to measure the note against
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(800)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null) // lib/notes measures by estimate
+    const emit = vi.fn()
+    const { container, onChange, remoteWrite } = renderPlan([], { emit })
+    fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+    tapAt(ink(container), 200, 200)
+    const placed = (onChange.mock.lastCall![0] as BoardAnno[])[0]
+    expect(placed.noteAutoW).toBe(true)
+    remoteWrite([placed]) // the saved board comes back as its props
+    // the panel's own text field (PlanAnno's inline editor is the desktop double-tap)
+    const field = document.querySelector('.ctx-note-input')!
+    fireEvent.change(field, { target: { value: 'Sammelplatz Atemschutz beim Haupteingang' } })
+    const typed = (onChange.mock.lastCall![0] as BoardAnno[]).find((a) => a.id === placed.id)!
+    expect(typed.text).toBe('Sammelplatz Atemschutz beim Haupteingang')
+    expect(typed.wN).toBeGreaterThan(placed.wN!)
+    // …and the record (the Wiedergabe) gets the width with the text
+    remoteWrite([typed])
+    fireEvent.blur(document.querySelector('.ctx-note-input')!)
+    expect(emit).toHaveBeenCalledWith('board.edit', expect.objectContaining({ id: placed.id, patch: { text: typed.text, wN: typed.wN } }))
   })
 
   it('opens a note’s panel on a plain TAP — the symbol grammar, no grips row', () => {
@@ -859,6 +1123,7 @@ describe('the Absperrkreis on a plan', () => {
     const { container, onChange } = renderPlan([cordon])
     mouseDown(ring(container), { clientX: 280, clientY: 200, pointerId: 1 })
     fireEvent.pointerMove(ring(container), { clientX: 320, clientY: 200, pointerId: 1 })
+    fireEvent.pointerUp(ring(container), { clientX: 320, clientY: 200, pointerId: 1 })
     const [a] = placed(onChange)
     expect(a.x).toBeCloseTo(0.6, 6) // 0.5 + 40/400
     expect(a.y).toBeCloseTo(0.5, 6)
@@ -1316,6 +1581,45 @@ describe('the plan’s selection bar', () => {
   }
   const out = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as BoardAnno[]
 
+  // a letter under «Ziel» armed the Notiz unseen, and it stood there once the Ziel was answered (22.12.2026)
+  it('a key arms on a parked plan only what its rail offers', () => {
+    const keysRef: Keys = { current: null }
+    const props = { keysRef, readOnly: true, slimTools: false }
+    const { container, remoteWrite } = renderPlan([], props)
+    const inked = (cmd: 'note' | 'measure') => { act(() => { keysRef.current!.pickTool(cmd) }); return !!container.querySelector('.wb-ink') }
+    // behind the phone's Verlauf: no rail, no tool
+    expect(inked('note')).toBe(false)
+    expect(inked('measure')).toBe(false)
+    // the slim rail of the Führungsansicht: Messen, which writes nothing
+    props.slimTools = true; remoteWrite([])
+    expect(inked('note')).toBe(false)
+    expect(inked('measure')).toBe(true)
+    act(() => { keysRef.current!.pickTool('select') })
+    // free again: nothing pressed meanwhile stands armed, and a key works
+    props.readOnly = false; remoteWrite([])
+    expect(container.querySelector('.wb-ink')).toBeNull()
+    expect(inked('note')).toBe(true)
+  })
+
+  it('no key arms a tool while the plan is being georeferenced', () => {
+    const { container, keysRef } = withKeys([])
+    act(() => { startGeorefMode('tafel', 1.4) })
+    act(() => { keysRef.current!.pickTool('line') })
+    expect(container.querySelector('.wb-ink')).toBeNull()
+    act(() => { resetGeorefMode() })
+    act(() => { keysRef.current!.pickTool('line') })
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+  })
+
+  it('the tool picked by key after «Symbol» closes the palette', () => {
+    const { keysRef } = withKeys([], { sym: { ...sym, ready: true } })
+    const palette = () => screen.queryByRole('textbox', { name: appConfig.copy.symbolSearchPlaceholder })
+    act(() => { keysRef.current!.pickTool('symbol') })
+    expect(palette()).not.toBeNull()
+    act(() => { keysRef.current!.pickTool('line') })
+    expect(palette()).toBeNull()
+  })
+
   it('duplicates the one selected object a visible nudge away, and selects the copy', () => {
     const { container, onChange, keysRef, log } = withKeys([line])
     mouseDown(hitShape(container))
@@ -1543,8 +1847,10 @@ describe('the Gebäude north dial answers one tap, every time', () => {
     expect(within(canvas as HTMLElement).queryByRole('img', { name: appConfig.copy.whiteboard.northTitle })).toBeNull()
   })
 
-  // …and a plan with no rail at all (a replay) has nowhere else to show north
-  it('without a rail (a replay) it stays a read-out in the viewport corner', () => {
+  // …and a plan with no rail at all (a replay) keeps the SAME view bar in the same corner, the dial
+  // a read-out in it beside «Einpassen» (owner, Üben feedback 27.11.2026: «every UI has the core
+  // elements at the same place» – they floated top right, the dial a chip under them)
+  it('without a rail (a replay) it stays a read-out, in the same view bar', () => {
     const { container } = render(<Whiteboard
       plans={[umrisse, gebaeudeDoc, tafel]} activeId="gebaeude" annos={[]} onChange={() => {}}
       building={footprint} onSelectBuilding={() => {}} onBuildingFace={() => {}} onReorient={() => {}}
@@ -1552,7 +1858,17 @@ describe('the Gebäude north dial answers one tap, every time', () => {
       hist={{}} setHist={() => {}} focus={null}
     />)
     expect(container.querySelector('.wb-tools')).toBeNull()
-    expect(screen.getByRole('img', { name: appConfig.copy.whiteboard.northTitle })).toBeTruthy()
+    const bar = within(container.querySelector('.view-bar') as HTMLElement)
+    expect(bar.getByRole('img', { name: appConfig.copy.whiteboard.northTitle })).toBeTruthy()
+    expect(bar.getByRole('button', { name: appConfig.copy.nav.fit })).toBeTruthy()
+    // + − stay on touch here (no .vrail-zoom, which hides them on a coarse pointer): the Karte &
+    // Objekte plan reader keeps «Einpassen + −» (owner pick 25.11.2026)
+    for (const name of [appConfig.copy.nav.zoomIn, appConfig.copy.nav.zoomOut]) {
+      expect(bar.getByRole('button', { name }).classList.contains('vrail-zoom')).toBe(false)
+    }
+    // …beside the rail's, never in the canvas: a press there bubbles into the board's pan, which
+    // captures the pointer and takes the click from «Einpassen»
+    expect(container.querySelector('.wb-canvas .view-bar')).toBeNull()
     expect(screen.queryByRole('button', { name: TURN })).toBeNull()
   })
 
@@ -1614,6 +1930,24 @@ describe('the Gebäude north dial answers one tap, every time', () => {
     press(screen.getByRole('button', { name: 'Norden oben' }), how)
     expect(onReorient).toHaveBeenCalledOnce()
     expect(onReorient.mock.calls[0][0]).toMatchObject({ viewDeg: 0, northUp: true })
+  })
+
+  // hunt 24.11.2026, frontend-state F3: the re-glued marks and the turned footprint were two ↶
+  // steps, so one ↶ put the footprint back under marks still turned for the new view
+  it('a turn writes its re-glued marks and the footprint inside ONE history group', () => {
+    const order: string[] = []
+    const mark: BoardAnno = { id: 'n1', kind: 'text', x: 0.2, y: 0.1, floor: 0, text: 'Hier' }
+    render(<Whiteboard
+      plans={[umrisse, gebaeudeDoc, tafel]} activeId="gebaeude" annos={[mark]} onChange={() => { order.push('marks') }}
+      building={footprint} onSelectBuilding={() => {}} onBuildingFace={() => {}} onReorient={() => { order.push('footprint') }}
+      historyGroup={() => { order.push('open'); return () => { order.push('close') } }}
+      onAddFloor={() => {}} onRemoveFloor={() => {}} slimTools sym={sym} onRecent={() => {}} log={() => {}}
+      hist={{}} setHist={() => {}} focus={null}
+    />)
+    const dial = within(document.querySelector('.view-bar') as HTMLElement).getByRole('button', { name: TURN })
+    press(glyph(dial), 'mouse')
+    press(screen.getByRole('button', { name: 'Norden oben' }), 'mouse')
+    expect(order).toEqual(['open', 'marks', 'footprint', 'close'])
   })
 
   it('a drag that starts on the dial is no tap: it neither opens nor closes the popover', () => {
@@ -1718,6 +2052,20 @@ describe('ein Geschoss ausblenden', () => {
     fireEvent.click(strip)
     expect(tiles()).toHaveLength(3)
     expect(document.querySelector('.wb-floor-folded')).toBeNull()
+  })
+
+  // no height to spare for them above and below (lib/whiteboard · besideInsets)
+  it('stands «+ OG» and «+ UG» beside the stack on a phone held sideways, not in the Wiedergabe', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false }))
+    const adds = (extra: Partial<React.ComponentProps<typeof Whiteboard>>) => {
+      const { container, unmount } = renderPlan([], { plans: [gebaeudeDoc], activeId: 'gebaeude', building: { ...aBuilding, floors: [0, 1] }, ...extra })
+      const seen = [...container.querySelectorAll('.wb-floor-add')].map((b) => b.classList.contains('wb-floor-beside'))
+      unmount()
+      return seen
+    }
+    const seen = { sideways: adds({ planHead: true }), replay: adds({ planHead: true, replay: true }) }
+    vi.unstubAllGlobals()
+    expect(seen).toEqual({ sideways: [true, true], replay: [false, false] })
   })
 
   // ⚠️ the guard: a stack with no tile has nothing left to tap, and the way back would be gone
@@ -1921,6 +2269,24 @@ describe('gesture contracts of the plan surface', () => {
       expect(find('d1')).toEqual(tuer)
     })
 
+    // third review of #904 (29.11.2026): the moves add up (Whiteboard · showDrag), and each one
+    // compared its storey with the last RENDER – a Wand dragged upstairs and back before React drew
+    // the crossing kept the 1. OG: its points back on the EG, its floor and its board.move upstairs
+    it('a Wand dragged onto the storey above and back before a render lands on its own storey', () => {
+      const { container, emit } = mount([wand], twoStoreys)
+      const hit = container.querySelector('polyline[stroke="transparent"]')!
+      mouseDown(hit, { clientX: 200, clientY: 300, pointerId: 1 })
+      fireEvent.pointerMove(hit, { clientX: 200, clientY: 250, pointerId: 1 })
+      act(() => {
+        fireEvent.pointerMove(hit, { clientX: 280, clientY: 100, pointerId: 1 }) // the 1. OG's tile
+        fireEvent.pointerMove(hit, { clientX: 280, clientY: 300, pointerId: 1 }) // back on the EG's
+        fireEvent.pointerUp(hit, { clientX: 280, clientY: 300, pointerId: 1 })
+      })
+      expect(find('w1').floor).toBe(0)
+      expect(find('w1').pts![0][1]).toBeCloseTo(0.5, 6)
+      expect(emit.mock.calls.find(([op]) => op === 'board.move')?.[1]).toMatchObject({ id: 'w1', floor: 0 })
+    })
+
     it('reshaping a Wand re-seats its Durchgang and logs the seat for the replay', () => {
       const { container, onCheckpoint, emit } = mount([wand, tuer], { ...twoStoreys, focus: focused('w1') })
       drag(container.querySelectorAll('.wb-vertex')[0], [[80, 300], [80, 320], [80, 340]])
@@ -2120,6 +2486,139 @@ describe('gesture contracts of the plan surface', () => {
     })
   })
 
+  // perf sweep 26.11.2026: an Absperrkreis and a label move their own nodes while the finger is
+  // down; the board (and with it the whole workspace) is written once, on release
+  describe('a body drag writes the board once', () => {
+    const cordon: BoardAnno = { id: 'k1', kind: 'circle', x: 0.5, y: 0.5, floor: 0, radiusN: 0.2 }
+    const ring = (c: HTMLElement) => c.querySelector('.wb-ink-svg circle[style]')!
+    const board = () => document.querySelector('.wb-canvas')!
+    /** 40 pointer moves from (200, 200) to (280, 240) on the 400 px board */
+    const forty = (el: Element, target: Element) => {
+      mouseDown(el, { clientX: 200, clientY: 200, pointerId: 1 })
+      for (let i = 1; i <= 40; i++) fireEvent.pointerMove(target, { pointerType: 'mouse', clientX: 200 + 2 * i, clientY: 200 + i, pointerId: 1 })
+    }
+
+    it('drags an Absperrkreis through 40 moves with ONE store write and ONE step, on release', () => {
+      const { container, onChange, onCheckpoint, emit } = mount([cordon])
+      forty(ring(container), board())
+      expect(onChange).toHaveBeenCalledTimes(0)
+      const node = container.querySelector('[data-circle-id="k1"]')!
+      expect(node.getAttribute('transform')).toMatch(/^translate\(/)
+      // the radius grip the press's selection mounted rides along
+      const grip = screen.getByRole('button', { name: appConfig.copy.whiteboard.dragRadius })
+      expect(grip.style.translate).toMatch(/px/)
+      fireEvent.pointerUp(board(), { pointerType: 'mouse', clientX: 280, clientY: 240, pointerId: 1 })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onCheckpoint).toHaveBeenCalledTimes(1)
+      expect(find('k1').x).toBeCloseTo(0.7, 6)
+      expect(find('k1').y).toBeCloseTo(0.6, 6)
+      expect(node.getAttribute('transform')).toBeNull()
+      expect(grip.style.translate).toBe('')
+      // the audit row names the point the drag ended on
+      expect(emit.mock.calls.filter((c) => c[0] === 'board.move')).toEqual([['board.move', { id: 'k1', x: find('k1').x, y: find('k1').y, floor: 0, planId: 'tafel' }]])
+      act(() => { history.current!.undo() })
+      expect(find('k1')).toMatchObject({ x: 0.5, y: 0.5 })
+    })
+
+    it('a press that stays inside the dead zone writes nothing and lays no step', () => {
+      const { container, onChange, onCheckpoint, emit } = mount([cordon])
+      mouseDown(ring(container), { clientX: 200, clientY: 200, pointerId: 1 })
+      fireEvent.pointerMove(board(), { pointerType: 'mouse', clientX: 202, clientY: 201, pointerId: 1 })
+      fireEvent.pointerUp(board(), { pointerType: 'mouse', clientX: 202, clientY: 201, pointerId: 1 })
+      expect(onChange).not.toHaveBeenCalled()
+      expect(onCheckpoint).not.toHaveBeenCalled()
+      expect(emit.mock.calls.filter((c) => c[0] === 'board.move')).toEqual([])
+    })
+
+    it('a cancelled drag ends where the circle lies, as a release does', () => {
+      const { container, onChange } = mount([cordon])
+      forty(ring(container), board())
+      fireEvent.pointerCancel(board(), { pointerType: 'mouse', pointerId: 1 })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(find('k1').x).toBeCloseTo(0.7, 6)
+      expect(container.querySelector('[data-circle-id="k1"]')!.getAttribute('transform')).toBeNull()
+    })
+
+    it('names the floor as stored: a cordon on a flat sheet without one stays without one', () => {
+      const { id, kind, x, y, radiusN } = cordon
+      const { container, emit } = mount([{ id, kind, x, y, radiusN }])
+      forty(ring(container), board())
+      fireEvent.pointerUp(board(), { pointerType: 'mouse', clientX: 280, clientY: 240, pointerId: 1 })
+      expect(find('k1').floor).toBeUndefined()
+      expect(emit.mock.calls.find((c) => c[0] === 'board.move')?.[1]).toMatchObject({ id: 'k1', floor: undefined })
+    })
+
+    // on the Gebäude stack the ring is clipped to its storey, so it cannot be translated: the board
+    // DRAWS it per move from its live layer (Whiteboard · showDrag, KP phone 29.11.2026) and still
+    // writes once – and a drag across the tiles leaves it on the sheet it was drawn on
+    it('on the Gebäude stack: drawn per move, written once, and the cordon stays on its storey', () => {
+      const building: BuildingDoc = { ...aBuilding, floors: [0, 1], pack: { aspect: 1 } }
+      const upstairs: BoardAnno = { ...cordon, floor: 1 }
+      const { container, onChange, onCheckpoint, emit } = mount([upstairs], { activeId: 'gebaeude', building })
+      mouseDown(ring(container), { clientX: 100, clientY: 100, pointerId: 1 })
+      const before = ring(container).getAttribute('cy')
+      for (let i = 1; i <= 10; i++) fireEvent.pointerMove(board(), { pointerType: 'mouse', clientX: 100, clientY: 100 + 25 * i, pointerId: 1 })
+      expect(onChange).not.toHaveBeenCalled()
+      expect(ring(container).getAttribute('cy')).not.toBe(before)
+      fireEvent.pointerUp(board(), { pointerType: 'mouse', clientX: 100, clientY: 350, pointerId: 1 })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(find('k1').floor).toBe(1)
+      expect(onCheckpoint).toHaveBeenCalledTimes(1)
+      expect(emit.mock.calls.filter((c) => c[0] === 'board.move')).toEqual([['board.move', { id: 'k1', x: find('k1').x, y: find('k1').y, floor: 1, planId: 'gebaeude' }]])
+    })
+
+    // third review of #904 (29.11.2026): the stacked release logged its board.move whatever
+    // `land` wrote – here nothing, the cordon was removed by another device before that rendered
+    it('on the Gebäude stack: a cordon another device removed before the release rendered is logged nowhere', () => {
+      const building: BuildingDoc = { ...aBuilding, floors: [0, 1], pack: { aspect: 1 } }
+      const upstairs: BoardAnno = { ...cordon, floor: 1 }
+      let now = [upstairs]
+      const { container, onChange, emit } = mount([upstairs], { activeId: 'gebaeude', building, sheetNow: () => now })
+      mouseDown(ring(container), { clientX: 100, clientY: 100, pointerId: 1 })
+      for (let i = 1; i <= 10; i++) fireEvent.pointerMove(board(), { pointerType: 'mouse', clientX: 100, clientY: 100 + 5 * i, pointerId: 1 })
+      now = [] // the store has the removal; this render does not
+      fireEvent.pointerUp(board(), { pointerType: 'mouse', clientX: 100, clientY: 150, pointerId: 1 })
+      expect(onChange.mock.calls.flatMap(([n]) => n as BoardAnno[]).filter((a) => a.id === 'k1')).toEqual([])
+      expect(emit.mock.calls.filter((c) => c[0] === 'board.move')).toEqual([])
+    })
+
+    it('drags a Fläche’s label through 40 moves with ONE store write, carrying its offset', () => {
+      const area: BoardAnno = { id: 'a1', kind: 'area', pts: [[0.3, 0.3, 0], [0.7, 0.3, 0], [0.7, 0.7, 0], [0.3, 0.7, 0]], floor: 0, label: 'Sektor' }
+      const { onChange, onCheckpoint, emit } = mount([area])
+      const label = screen.getByText('Sektor').closest('.wb-line-label')! as HTMLElement
+      forty(label, label)
+      expect(onChange).toHaveBeenCalledTimes(0)
+      expect(label.style.translate).toMatch(/px/)
+      fireEvent.pointerUp(label, { pointerType: 'mouse', clientX: 280, clientY: 240, pointerId: 1 })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onCheckpoint).toHaveBeenCalledTimes(1)
+      expect(find('a1').labelDx).toBeCloseTo(0.2, 6)
+      expect(find('a1').labelDy).toBeCloseTo(0.1, 6)
+      expect(label.style.translate).toBe('')
+      expect(edits(emit)).toEqual([['board.edit', { id: 'a1', planId: 'tafel', patch: { labelDx: find('a1').labelDx, labelDy: find('a1').labelDy } }]])
+    })
+
+    it('a second finger on the label ends its drag where it lies – it is the pinch’s, not a new drag', () => {
+      vi.useFakeTimers()
+      const area: BoardAnno = { id: 'a1', kind: 'area', pts: [[0.3, 0.3, 0], [0.7, 0.3, 0], [0.7, 0.7, 0], [0.3, 0.7, 0]], floor: 0, label: 'Sektor' }
+      const { onChange, onCheckpoint } = mount([area])
+      const label = screen.getByText('Sektor').closest('.wb-line-label')! as HTMLElement
+      const touch = { pointerType: 'touch', pointerId: 1, isPrimary: true }
+      fireEvent.pointerDown(label, { ...touch, clientX: 200, clientY: 200 })
+      act(() => { vi.advanceTimersByTime(HOLD_DRAG_MS + 20) })
+      fireEvent.pointerMove(label, { ...touch, clientX: 240, clientY: 220 })
+      fireEvent.pointerDown(label, { pointerType: 'touch', pointerId: 2, isPrimary: false, clientX: 300, clientY: 300 })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onCheckpoint).toHaveBeenCalledTimes(1)
+      expect(find('a1').labelDx).toBeCloseTo(0.1, 6)
+      expect(label.style.translate).toBe('')
+      // …and the second finger's moves drag nothing
+      fireEvent.pointerMove(label, { pointerType: 'touch', pointerId: 2, isPrimary: false, clientX: 340, clientY: 300 })
+      expect(label.style.translate).toBe('')
+      expect(onChange).toHaveBeenCalledTimes(1)
+    })
+  })
+
   // GESTURES.1 (owner, 17.11.2026): the Lage's rule on the Plan – a finger on an object that is
   // not selected pans; a tap selects on release; only a still hold (HOLD_DRAG_MS) or a selection
   // lets it move. The FU who pans the Gebäude with the finger on a Trupp no longer moves the Trupp
@@ -2143,7 +2642,7 @@ describe('gesture contracts of the plan surface', () => {
       vi.useFakeTimers()
       const { emit } = mount([chip])
       finger(screen.getByText('Trupp 1'), [[200, 200], [240, 230], [300, 280]])
-      expect(find('c1')).toMatchObject({ x: 0.5, y: 0.5, t: '03:12' })
+      expect(find('c1')).toMatchObject({ x: 0.5, y: 0.5, t: STAMP })
       expect(moves(emit)).toEqual([])
       expect(screen.queryByRole('button', { name: appConfig.copy.whiteboard.markPosition })).toBeNull()
     })
@@ -2173,10 +2672,10 @@ describe('gesture contracts of the plan surface', () => {
       expect(onChange).toHaveBeenCalledTimes(1)
       expect(onCheckpoint).toHaveBeenCalledTimes(1)
       expect(find('c1')).toMatchObject({ x: 0.75, y: 0.7 })
-      expect(find('c1').t).not.toBe('03:12')
+      expect(find('c1').t).not.toBe(STAMP)
       expect(node.style.translate).toBe('')
       act(() => history.current!.undo())
-      expect(find('c1')).toMatchObject({ x: 0.5, y: 0.5, t: '03:12' })
+      expect(find('c1')).toMatchObject({ x: 0.5, y: 0.5, t: STAMP })
     })
 
     // GESTURES.13: a right press on an object is never a left one – no select, no drag
@@ -2318,7 +2817,7 @@ describe('«Gelöscht / erledigt» on the plan', () => {
 
   it('offers the row at the top of the symbol’s panel and keeps the symbol — greyed, with the time', () => {
     const { onChange, log, emit } = open([feuer])
-    fireEvent.click(screen.getAllByRole('button', { name: new RegExp(O.action) })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: fillTemplate(O.stateDoneHint, { word: O.word.fire.title }) })[0])
     const saved = lastSaved(onChange)
     expect(saved).toHaveLength(1) // still there
     expect(saved[0].done?.at).toBeTruthy()
@@ -2332,13 +2831,13 @@ describe('«Gelöscht / erledigt» on the plan', () => {
     expect(emit).toHaveBeenCalledWith('entity.edit', { id: 'f1', patch: { done: saved[0].done } })
   })
 
-  it('states a set one and the pressed «Erledigt» takes it back – a row, and `done: null` for the replay', () => {
+  it('states a set one and «Brennt» in its Zustand row takes it back – a row, and `done: null` for the replay', () => {
     const done = { at: '2026-09-23T18:40:00.000Z' }
     const { onChange, log, emit, container } = open([{ ...feuer, done }])
     // greyed on the board, the time in its corner
     expect(container.querySelector('.ts.ts-done .sym-done')?.textContent).toMatch(/^\d\d:\d\d$/)
     expect(screen.getAllByText(new RegExp(`^${O.word.fire.inline} \\d\\d:\\d\\d$`)).length).toBeGreaterThan(0)
-    fireEvent.click(screen.getAllByRole('button', { name: O.reopenHint, pressed: true })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: O.stateActive.fire, pressed: false })[0])
     expect(lastSaved(onChange)[0].done).toBeUndefined()
     expect(log.mock.calls[0][1]).toBe('Feuer EG wieder aktiv')
     expect(emit).toHaveBeenCalledWith('board.edit', expect.objectContaining({ id: 'f1', patch: { done: null } }))
@@ -2369,20 +2868,20 @@ describe('«Gelöscht / erledigt» on the plan', () => {
   it('offers no row on a Fahrzeug — its editor has only «Entfernen»', () => {
     const car: BoardAnno = { id: 'v1', kind: 'symbol', x: 0.5, y: 0.5, floor: 0, symbol: 'VKF Fahrzeug', label: 'TLF' }
     open([car])
-    expect(screen.queryByRole('button', { name: new RegExp(O.action) })).toBeNull()
+    expect(screen.queryByRole('group', { name: O.stateLabel })).toBeNull()
     expect(screen.getAllByRole('button', { name: appConfig.copy.remove }).length).toBeGreaterThan(0)
   })
 
   it('…but a Fahrzeug that already carries `done` (an older record) can still be reopened', () => {
     const car: BoardAnno = { id: 'v1', kind: 'symbol', x: 0.5, y: 0.5, floor: 0, symbol: 'VKF Fahrzeug', label: 'TLF', done: { at: '2026-09-23T18:40:00.000Z' } }
     const { onChange } = open([car])
-    fireEvent.click(screen.getAllByRole('button', { name: O.reopenHint, pressed: true })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: O.stateActive.other, pressed: false })[0])
     expect(lastSaved(onChange)[0].done).toBeUndefined()
   })
 
   it('offers nothing on a read-only board — but still states that it is done', () => {
     open([{ ...feuer, done: { at: '2026-09-23T18:40:00.000Z' } }], { readOnly: true })
-    expect(screen.queryByRole('button', { name: new RegExp(O.action) })).toBeNull()
+    expect(screen.queryByRole('group', { name: O.stateLabel })).toBeNull()
     expect(screen.getAllByText(new RegExp(`^${O.word.fire.inline} \\d\\d:\\d\\d$`)).length).toBeGreaterThan(0)
   })
 })
@@ -2492,6 +2991,19 @@ describe('Plan line ends in replay', () => {
     expect(board.tafel[0]).not.toHaveProperty('endAttachment')
   })
 
+  // hunt 24.11.2026, frontend-state F8: the detach went out as the live `undefined` patch, which
+  // JSON drops — replay kept the old coupling (the Lage's `draw.detach` always cleared it)
+  it('«Verbindung lösen»: a detached end is free in replay', async () => {
+    const coupled: BoardAnno = { ...line, endAttachment: onChip }
+    const emit = vi.fn()
+    const { container } = renderPlan([chip, coupled], { emit })
+    mouseDown(hitShape(container))
+    fireEvent.click(screen.getAllByRole('button', { name: appConfig.copy.drawingEditor.detachConnection })[0])
+    const wire = JSON.parse(JSON.stringify(emit.mock.calls)) as typeof emit.mock.calls
+    const { board } = await replayEmits({ board: { tafel: [chip, coupled] } }, wire)
+    expect(board.tafel.find((a) => a.id === 'l1')).not.toHaveProperty('endAttachment')
+  })
+
   it('deleting what a line hangs on leaves the line free in replay', async () => {
     const target: BoardAnno = { id: 't1', kind: 'draw', pts: [[0.6, 0.1, 0], [0.9, 0.1, 0]], floor: 0 }
     const hanging: BoardAnno = { ...line, endAttachment: { target: { kind: 'line', id: 't1', endpoint: 'start' }, routing: 'direct' } }
@@ -2538,5 +3050,494 @@ describe('a single Objekt plan on a phone', () => {
       hist={{}} setHist={() => {}} focus={null} objectAddress="Schlossgasse 9" buildingInfo={info} />)
     const row = container.querySelector('.wb-botleft')!
     expect(within(row as HTMLElement).getByRole('button', { name: /^Gebäude/ })).toBeTruthy()
+  })
+})
+
+// the scrubber stands on the plan's bottom row (Backlog L261): the chips give way, as on the Karte
+describe('the bottom row in the Wiedergabe', () => {
+  const eg: PlanDocument = { id: 'eg', code: 'EG', title: 'Erdgeschoss', subtitle: '', imageUrl: '/eg.png', orientation: 'landscape' }
+  const rowOf = (extra: Partial<React.ComponentProps<typeof Whiteboard>>) => {
+    const { container, unmount } = renderPlan([], { objectAddress: 'Schlossgasse 9', readOnly: true, ...extra })
+    const row = container.querySelector('.wb-botleft')
+    const seen = { row: !!row, object: !!row?.querySelector('.wb-object'), pages: !!row?.querySelector('[data-testid="tafel-strip"]') }
+    unmount()
+    return seen
+  }
+
+  it('drops the object chips and the row with them, and keeps the Tafel pages', () => {
+    const plan = { plans: [eg], activeId: 'eg' }
+    expect(rowOf(plan)).toEqual({ row: true, object: true, pages: false })
+    expect(rowOf({ ...plan, replay: true })).toEqual({ row: false, object: false, pages: false })
+    expect(rowOf({ tafel: { seed: () => ({}) }, incidentId: 'inc', replay: true })).toEqual({ row: true, object: false, pages: true })
+  })
+
+  // a phone held sideways: the bar stands left of the plan (ReplayBar.module.css), so the canvas
+  // ends at the nav bar – 312px down on 844×390, under a head of 62px
+  it('gives the sheet the whole height beside the bar, and keeps the row of a Tafel free', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false }))
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(460)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(312)
+    saveHiddenFloors('folded', [0])
+    const heightOf = (extra: Partial<React.ComponentProps<typeof Whiteboard>>) => {
+      const { container, unmount } = renderPlan([], { planHead: true, readOnly: true, replay: true, ...extra })
+      const h = container.querySelector<HTMLElement>('.wb-board')?.style.height
+      unmount()
+      return h
+    }
+    const seen = {
+      plan: heightOf({ plans: [eg], activeId: 'eg' }),
+      stack: heightOf({ plans: [gebaeudeDoc], activeId: 'gebaeude', building: { ...aBuilding, floors: [0, 1, 2] } }),
+      folded: heightOf({ plans: [gebaeudeDoc], activeId: 'gebaeude', building: { ...aBuilding, floors: [0, 1, 2] }, incidentId: 'folded' }),
+      tafel: heightOf({ tafel: { seed: () => ({}) }, incidentId: 'inc' }),
+    }
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    expect(seen).toEqual({ plan: '250px', stack: '238px', folded: '202px', tafel: '184px' })
+  })
+
+  it('keeps the way from the picker back to the stack', () => {
+    renderPlan([], { plans: [umrisse], activeId: 'osm', building: aBuilding, onBuildingFace: () => {}, objectAddress: 'Schlossgasse 9', readOnly: true, replay: true })
+    expect(screen.getByRole('button', { name: appConfig.copy.whiteboard.backToBuilding })).toBeTruthy()
+    expect(document.querySelector('.wb-object')).toBeNull()
+  })
+})
+
+// sweep 25.11.2026 #12: the Lage's seed rule (MapView · relationship, 15.09.) – a selected Trupp
+// chip lit the water source at the far end of its hose, which read as «that is selected too»
+describe('the relationship halo on the Plan', () => {
+  const hyd: BoardAnno = { id: 's2', kind: 'symbol', symbol: 'FW Hydrant', label: 'H-142', x: 0.8, y: 0.8, floor: 0 }
+  const hose = { id: 'l9', kind: 'draw', pts: [[0.5, 0.5, 0], [0.8, 0.8, 0]], floor: 0,
+    startAttachment: { target: { kind: 'object', id: 'c1' } }, endAttachment: { target: { kind: 'object', id: 's2' } } } as BoardAnno
+
+  it('is not seeded from a selected Trupp chip', () => {
+    const { container } = renderPlan([chip, hyd, hose])
+    mouseDown(screen.getByText('Trupp 1'))
+    expect(container.querySelectorAll('.network-halo')).toHaveLength(0)
+    expect(container.querySelectorAll('.wb-anno.network')).toHaveLength(0)
+  })
+
+  it('…while a selected symbol still lights its hose and what hangs on it', () => {
+    const { container } = renderPlan([chip, hyd, hose])
+    mouseDown(container.querySelector('.wb-symbol')!)
+    // the halo sits on a networked object that is NOT the selected one: the chip at the far end
+    expect(container.querySelectorAll('.wb-resource.network .network-halo')).toHaveLength(1)
+  })
+})
+
+// A drag on the sheet writes it ONCE, on release (Whiteboard · showDrag / landDrag, KP phone
+// 29.11.2026): a write per move rendered the whole workspace and fed the sync a sample per frame.
+// The moves are drawn from the board's own live layer, so the ink still follows the finger.
+describe('a drag on the plan writes the sheet once', () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400, x: 0, y: 0, toJSON: () => ({}),
+    } as DOMRect)
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400)
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+  const MOVES = 40
+  const lastWrite = (onChange: ReturnType<typeof vi.fn>, id: string) =>
+    (onChange.mock.calls[onChange.mock.calls.length - 1][0] as BoardAnno[]).find((a) => a.id === id)
+  /** `MOVES` pointer moves on `el`, +1px each from (x, y), then the release one px further */
+  const drag = (el: Element, x: number, y: number) => {
+    mouseDown(el, { clientX: x, clientY: y, pointerId: 1 })
+    for (let k = 1; k <= MOVES; k++) fireEvent.pointerMove(el, { clientX: x + k, clientY: y, pointerId: 1 })
+  }
+  const release = (el: Element, x: number, y: number) => fireEvent.pointerUp(el, { clientX: x + MOVES + 1, clientY: y, pointerId: 1 })
+
+  it('a Linie vertex: 40 moves are drawn, ONE write and ONE board.edit on release', () => {
+    const bent: BoardAnno = { id: 'l1', kind: 'draw', pts: [[0.2, 0.2, 0], [0.5, 0.5, 0], [0.8, 0.8, 0]], floor: 0 }
+    const emit = vi.fn()
+    const { container, onChange } = renderPlan([bent], { emit, focus: { x: 0.5, y: 0.5, floor: 0, annoId: 'l1', nonce: 1 } })
+    const grip = container.querySelectorAll('.wb-vertex')[1]
+    const drawn = () => container.querySelector('.wb-ink-svg polyline')?.getAttribute('points')
+    const before = drawn()
+    onChange.mockClear()
+    drag(grip, 200, 200)
+    expect(onChange).not.toHaveBeenCalled()
+    // …and the node is drawn where the finger is
+    expect(drawn()).not.toBe(before)
+    release(grip, 200, 200)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const pts = lastWrite(onChange, 'l1')?.pts
+    expect(pts?.[1][0]).toBeCloseTo(0.5 + (MOVES + 1) / 400)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.edit')).toEqual([['board.edit', { id: 'l1', planId: 'tafel', patch: { pts } }]])
+  })
+
+  it('an Absperrkreis radius grip: 40 moves are drawn, ONE write and ONE board.edit on release', () => {
+    const cordon: BoardAnno = { id: 'k1', kind: 'circle', x: 0.5, y: 0.5, floor: 0, radiusN: 0.2 }
+    const emit = vi.fn()
+    const { container, onChange } = renderPlan([cordon], { emit })
+    mouseDown(container.querySelector('.wb-ink-svg circle[style]')!, { clientX: 200, clientY: 200, pointerId: 1 })
+    fireEvent.pointerUp(container.querySelector('.wb-ink-svg circle[style]')!, { clientX: 200, clientY: 200, pointerId: 1 })
+    const grip = screen.getByRole('button', { name: appConfig.copy.whiteboard.dragRadius })
+    const ringR = () => container.querySelector('.wb-ink-svg circle')?.getAttribute('r')
+    const before = ringR()
+    onChange.mockClear()
+    drag(grip, 300, 200)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(ringR()).not.toBe(before)
+    release(grip, 300, 200)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    // the radius is the pointer’s distance from the centre at x 200: 141 px of a 400 px sheet
+    const radiusN = lastWrite(onChange, 'k1')?.radiusN
+    expect(radiusN).toBeCloseTo((100 + MOVES + 1) / 400)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.edit')).toEqual([['board.edit', { id: 'k1', planId: 'tafel', patch: { radiusN } }]])
+  })
+
+  it('a stroke body drag: 40 moves are drawn, ONE write and ONE board.move on release', () => {
+    const emit = vi.fn()
+    const { container, onChange } = renderPlan([line], { emit })
+    const hit = hitShape(container)
+    const drawn = () => container.querySelector('.wb-ink-svg polyline')?.getAttribute('points')
+    const before = drawn()
+    onChange.mockClear()
+    drag(hit, 100, 100)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(drawn()).not.toBe(before)
+    release(hit, 100, 100)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const pts = lastWrite(onChange, 'l1')?.pts
+    expect(pts?.[0][0]).toBeCloseTo(0.2 + (MOVES + 1) / 400)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.move')).toEqual([['board.move', { id: 'l1', pts, planId: 'tafel' }]])
+  })
+
+  it('the selection bar ✥: 40 moves are drawn, ONE write and ONE board.move per member on release', () => {
+    const box: BoardAnno = { id: 'f1', kind: 'shape', shape: 'square', x: 0.3, y: 0.3, sizeN: 0.1, floor: 0 }
+    const emit = vi.fn()
+    const { container, onChange } = renderPlan([line, box], { emit })
+    mouseDown(hitShape(container))
+    fireEvent.pointerUp(hitShape(container), { pointerType: 'mouse' })
+    const grip = within(screen.getByRole('toolbar', { name: appConfig.copy.drawingEditor.selectionBar })).getByRole('button', { name: appConfig.copy.drawingEditor.move })
+    const drawn = () => container.querySelector('.wb-ink-svg polyline')?.getAttribute('points')
+    const before = drawn()
+    onChange.mockClear()
+    drag(grip, 100, 100)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(drawn()).not.toBe(before)
+    release(grip, 100, 100)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const pts = lastWrite(onChange, 'l1')?.pts
+    expect(pts?.[0][0]).toBeCloseTo(0.2 + (MOVES + 1) / 400)
+    // the Form beside it was not in the selection
+    expect(lastWrite(onChange, 'f1')).toBe(box)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.move')).toEqual([['board.move', { id: 'l1', pts, planId: 'tafel' }]])
+  })
+
+  /** select `id` by a tap on its ink and hand back the selection bar's ✥ */
+  const barMoveOf = (container: HTMLElement) => {
+    mouseDown(hitShape(container))
+    fireEvent.pointerUp(hitShape(container), { pointerType: 'mouse' })
+    return within(screen.getByRole('toolbar', { name: appConfig.copy.drawingEditor.selectionBar })).getByRole('button', { name: appConfig.copy.drawingEditor.move })
+  }
+
+  // review of #904 (29.11.2026): the drag held a whole copy of each member, so the release put the
+  // old name back over the one another device had given it meanwhile
+  it('the selection bar ✥: a field another device changed during the drag survives the release', () => {
+    const named: BoardAnno = { ...line, label: 'Leitung 1' }
+    const { container, onChange, remoteWrite } = renderPlan([named])
+    const grip = barMoveOf(container)
+    onChange.mockClear()
+    drag(grip, 100, 100)
+    remoteWrite([{ ...named, label: 'Leitung 2' }])
+    for (let k = 1; k <= 5; k++) fireEvent.pointerMove(grip, { clientX: 100 + MOVES + k, clientY: 100, pointerId: 1 })
+    release(grip, 100 + 5, 100)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const written = lastWrite(onChange, 'l1')
+    expect(written?.label).toBe('Leitung 2')
+    expect(written?.pts?.[0][0]).toBeCloseTo(0.2 + (MOVES + 6) / 400)
+  })
+
+  // third review of #904 (29.11.2026): the release laid the drag on this RENDER's sheet, so a
+  // member another device removed – in the store, not yet rendered – was written back, with a row
+  it('the selection bar ✥ on a group: a member another device removed before the release rendered stays removed, no row', () => {
+    const box: BoardAnno = { id: 'f1', kind: 'shape', shape: 'square', x: 0.3, y: 0.3, sizeN: 0.1, floor: 0 }
+    const emit = vi.fn()
+    let now = [line, box]
+    const { container, onChange } = renderPlan([line, box], { emit, sheetNow: () => now })
+    armMehrfach()
+    const stage = container.querySelector('.wb-stage > div')!
+    mouseDown(stage, { clientX: 0, clientY: 0, pointerId: 9 })
+    fireEvent.pointerMove(stage, { clientX: 400, clientY: 400, pointerId: 9 })
+    fireEvent.pointerUp(stage, { clientX: 400, clientY: 400, pointerId: 9 })
+    const grip = within(screen.getByRole('toolbar', { name: appConfig.copy.drawingEditor.selectionBar })).getByRole('button', { name: appConfig.copy.drawingEditor.move })
+    onChange.mockClear()
+    drag(grip, 100, 100)
+    now = [line] // the store has the removal; this render does not
+    release(grip, 100, 100)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(lastWrite(onChange, 'f1')).toBeUndefined()
+    expect(lastWrite(onChange, 'l1')?.pts?.[0][0]).toBeCloseTo(0.2 + (MOVES + 1) / 400)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.move').map(([, p]) => (p as { id: string }).id)).toEqual(['l1'])
+  })
+
+  it('a stroke body drag: a stroke another device removed before the release rendered stays removed, no row', () => {
+    const emit = vi.fn()
+    let now = [line]
+    const { container, onChange } = renderPlan([line], { emit, sheetNow: () => now })
+    onChange.mockClear()
+    drag(hitShape(container), 100, 100)
+    now = []
+    release(hitShape(container), 100, 100)
+    expect(onChange.mock.calls.flatMap(([n]) => n as BoardAnno[]).filter((a) => a.id === 'l1')).toEqual([])
+    expect(emit.mock.calls.filter(([op]) => op === 'board.move')).toEqual([])
+  })
+
+  // …and the Durchgang on a moved Wand is logged where the release seated it: the release frame is
+  // shown and landed in one go, before any render, so the last rendered frame is one move behind
+  it('the selection bar ✥ on a Wand: the Durchgang’s board.edit names the seat the sheet stores', () => {
+    const wand: BoardAnno = { id: 'l1', kind: 'draw', role: 'wand', floor: 0, pts: [[0.2, 0.5, 0], [0.8, 0.5, 0]] }
+    const tuer: BoardAnno = { id: 'd1', kind: 'symbol', symbol: 'GB Ture Durchgang', x: 0.4, y: 0.5, floor: 0, rotation: 0, onWall: 'l1' }
+    const emit = vi.fn()
+    const { container, onChange } = renderPlan([wand, tuer], { emit })
+    const grip = barMoveOf(container)
+    onChange.mockClear()
+    drag(grip, 100, 100)
+    release(grip, 100 + 20, 100)
+    const seated = lastWrite(onChange, 'd1')
+    expect(seated?.x).toBeCloseTo(0.4 + (MOVES + 21) / 400)
+    expect(emit.mock.calls.filter(([op, p]) => op === 'board.edit' && (p as { id: string }).id === 'd1'))
+      .toEqual([['board.edit', { id: 'd1', patch: { x: seated?.x, y: seated?.y, floor: seated?.floor, rotation: seated?.rotation }, planId: 'tafel' }]])
+  })
+
+  // review of #904: an Absperrkreis or Form resize closed the plan step BEFORE it wrote, so a Karte
+  // twin's write – taken by the store's own stack – left the plan's step behind (two ↶)
+  it('a turn / size grip writes before its step closes', () => {
+    const cordon: BoardAnno = { id: 'k1', kind: 'circle', x: 0.5, y: 0.5, floor: 0, radiusN: 0.2 }
+    const onStepEnd = vi.fn()
+    const { container, onChange } = renderPlan([cordon], { onStepEnd })
+    mouseDown(container.querySelector('.wb-ink-svg circle[style]')!, { clientX: 200, clientY: 200, pointerId: 1 })
+    fireEvent.pointerUp(container.querySelector('.wb-ink-svg circle[style]')!, { clientX: 200, clientY: 200, pointerId: 1 })
+    const grip = screen.getByRole('button', { name: appConfig.copy.whiteboard.dragRadius })
+    onChange.mockClear()
+    onStepEnd.mockClear()
+    drag(grip, 300, 200)
+    release(grip, 300, 200)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onStepEnd).toHaveBeenCalled()
+    expect(onChange.mock.invocationCallOrder[0]).toBeLessThan(onStepEnd.mock.invocationCallOrder[0])
+  })
+
+  // review of #904: the sheet unmounting mid-drag (the Karte/Plan switch) dropped the move the user
+  // saw and left its undo step empty – it is written as shown
+  it('a drag the sheet unmounts under is written as it was shown', () => {
+    const { container, onChange, unmount } = renderPlan([line])
+    onChange.mockClear()
+    drag(hitShape(container), 100, 100)
+    expect(onChange).not.toHaveBeenCalled()
+    unmount()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(lastWrite(onChange, 'l1')?.pts?.[0][0]).toBeCloseTo(0.2 + MOVES / 400)
+  })
+
+  // second review of #904 (29.11.2026): the armed ⟳'s gesture closes in a PASSIVE cleanup, after
+  // the sheet's layout cleanup wrote the drag – it wrote it again, with its audit rows
+  it('an armed turn the sheet unmounts under is written once, and logs nothing', () => {
+    const emit = vi.fn()
+    const onStepEnd = vi.fn()
+    const { container, onChange, unmount } = renderPlan([line], { emit, onStepEnd })
+    tapOn(hitShape(container))
+    tapOn(within(screen.getByRole('toolbar', { name: appConfig.copy.drawingEditor.selectionBar })).getByRole('button', { name: appConfig.copy.shapes.rotate }))
+    const canvas = container.querySelector('.wb-canvas')!
+    onChange.mockClear()
+    emit.mockClear()
+    onStepEnd.mockClear()
+    mouseDown(canvas, { clientX: 300, clientY: 100, pointerId: 3 })
+    for (let k = 1; k <= MOVES; k++) fireEvent.pointerMove(window, { clientX: 300, clientY: 100 + k * 3, pointerId: 3 })
+    expect(onChange).not.toHaveBeenCalled()
+    unmount()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.move')).toEqual([])
+    expect(onStepEnd).not.toHaveBeenCalled()
+  })
+
+  describe('a group moved on a sheet with storey drawings (Modul 6)', () => {
+    const modul6: PlanDocument = { id: 'modul6', code: 'M6', title: 'Modul 6', subtitle: '', imageUrl: '/plans/modul6.pdf', orientation: 'landscape' }
+    const sheetFloors = [
+      { page: 0, index: 0, name: 'EG', clip: [0, 0, 0.5, 1] as [number, number, number, number] },
+      { page: 0, index: 1, name: '1OG', clip: [0.5, 0, 1, 1] as [number, number, number, number] },
+    ]
+    /** a Treppe on the EG drawing over EG–1. OG, and a Linie beside it, both selected (Mehrfach) */
+    const treppe: BoardAnno = { id: 's1', kind: 'symbol', symbol: 'VKF Feuer', label: 'Treppe', x: 0.3, y: 0.5, floorFrom: 0, floorTo: 1 }
+    const groupGrip = (annos: BoardAnno[]) => {
+      const emit = vi.fn()
+      const r = renderPlan(annos, { emit, plans: [modul6], activeId: 'modul6', sheetFloors })
+      armMehrfach()
+      const stage = r.container.querySelector('.wb-stage > div')!
+      mouseDown(stage, { clientX: 0, clientY: 0, pointerId: 9 })
+      fireEvent.pointerMove(stage, { clientX: 400, clientY: 400, pointerId: 9 })
+      fireEvent.pointerUp(stage, { clientX: 400, clientY: 400, pointerId: 9 })
+      const grip = within(screen.getByRole('toolbar', { name: appConfig.copy.drawingEditor.selectionBar })).getByRole('button', { name: appConfig.copy.drawingEditor.move })
+      r.onChange.mockClear()
+      return { ...r, emit, grip }
+    }
+
+    // the move compared each frame with the last render, so it put the press's Von/Bis back over
+    // the ones another device set during the drag
+    it('a move inside its own drawing keeps the Von/Bis another device set during the drag', () => {
+      const { grip, onChange, remoteWrite, emit } = groupGrip([treppe, line])
+      mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
+      fireEvent.pointerMove(grip, { clientX: 110, clientY: 100, pointerId: 1 })
+      remoteWrite([{ ...treppe, floorTo: 2 }, line])
+      fireEvent.pointerMove(grip, { clientX: 120, clientY: 100, pointerId: 1 })
+      fireEvent.pointerUp(grip, { clientX: 120, clientY: 100, pointerId: 1 })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      const written = lastWrite(onChange, 's1')
+      expect(written).toMatchObject({ x: 0.35, floorFrom: 0, floorTo: 2 })
+      expect(written?.storey).toBeUndefined()
+      // …and the Verlauf replays what the sheet stores
+      expect(emit.mock.calls.find(([op, q]) => op === 'board.move' && (q as { id: string }).id === 's1')?.[1])
+        .toMatchObject({ floorFrom: 0, floorTo: 2, storey: null })
+    })
+
+    // dragged into the 1. OG's drawing and released back in its own before React rendered the
+    // crossing: the release frame was compared with the OLD render, so the crossing's storey (and
+    // its removal of Von/Bis) rode along to the write
+    it('a symbol dragged into the next drawing and back before a render lands on its own storey, Von/Bis kept', () => {
+      const { grip, onChange } = groupGrip([treppe, line])
+      mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
+      fireEvent.pointerMove(grip, { clientX: 110, clientY: 100, pointerId: 1 })
+      act(() => {
+        fireEvent.pointerMove(grip, { clientX: 200, clientY: 100, pointerId: 1 }) // x 0.55: the 1. OG drawing
+        fireEvent.pointerUp(grip, { clientX: 120, clientY: 100, pointerId: 1 }) // x 0.35: back in the EG's
+      })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      const written = lastWrite(onChange, 's1')
+      expect(written).toMatchObject({ x: 0.35, floorFrom: 0, floorTo: 1 })
+      expect(written?.storey).toBeUndefined()
+    })
+
+    // …and a release in the next drawing still takes its storey: the span steps with it
+    it('a release in the next drawing steps the span to its storey', () => {
+      const { grip, onChange } = groupGrip([treppe, line])
+      mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
+      fireEvent.pointerMove(grip, { clientX: 110, clientY: 100, pointerId: 1 })
+      fireEvent.pointerMove(grip, { clientX: 200, clientY: 100, pointerId: 1 })
+      fireEvent.pointerUp(grip, { clientX: 200, clientY: 100, pointerId: 1 })
+      expect(lastWrite(onChange, 's1')).toMatchObject({ x: 0.55, floorFrom: 1, floorTo: 2 })
+    })
+  })
+})
+
+// UX sweep 29.11.2026 – one selection rule with the Lage (blocks 2, 11, 17): a doc change keeps
+// the selection while its object exists (lib/pruneSelection), arming a tool ends it, and
+// «Leitung zeigen»'s flash ends an earlier one
+describe('the Plan selection, by the Lage rule', () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400, x: 0, y: 0, toJSON: () => ({}),
+    } as DOMRect)
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400)
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  const brand: BoardAnno = { id: 's1', kind: 'symbol', x: 0.5, y: 0.5, floor: 0, symbol: 'brand', label: 'Brand' }
+  const selected = () => screen.queryAllByRole('button', { name: appConfig.copy.remove }).length > 0
+  const pickBrand = (c: HTMLElement) => mouseDown(c.querySelector('.wb-symbol')!)
+  type Focus = React.ComponentProps<typeof Whiteboard>['focus']
+  const history = { current: null as { undo: (expect?: string) => boolean; redo: (expect?: string) => boolean } | null }
+  function Controlled({ initial, focus }: { initial: BoardAnno[]; focus: Focus }) {
+    const [annos, setAnnos] = useState(initial)
+    const [hist, setHist] = useState({})
+    return <Whiteboard
+      plans={[tafel]} activeId="tafel" annos={annos} onChange={setAnnos}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={hist} setHist={setHist} focus={focus} historyRef={history}
+    />
+  }
+
+  it('↶ and ↷ keep the selection while its object stays on the sheet', () => {
+    const { container } = render(<Controlled initial={[brand]} focus={null} />)
+    const el = container.querySelector('.wb-symbol')!
+    mouseDown(el, { clientX: 200, clientY: 200, pointerId: 1 })
+    fireEvent.pointerMove(el, { clientX: 260, clientY: 240, pointerId: 1 })
+    fireEvent.pointerUp(el, { clientX: 260, clientY: 240, pointerId: 1 })
+    expect(selected()).toBe(true)
+    act(() => { history.current!.undo() })
+    expect(selected()).toBe(true)
+    act(() => { history.current!.redo() })
+    expect(selected()).toBe(true)
+  })
+
+  it('a merge that takes the object drops the selection – it does not come back with the object', () => {
+    const { container, remoteWrite } = renderPlan([brand])
+    pickBrand(container)
+    remoteWrite([])
+    remoteWrite([brand])
+    expect(selected()).toBe(false)
+  })
+
+  it('a Mehrfach group a merge leaves with one member becomes that member\'s selection', () => {
+    const { container, remoteWrite } = renderPlan([brand, { ...brand, id: 's2', x: 0.6, y: 0.6, label: 'Rauch' }])
+    armMehrfach()
+    const stage = container.querySelector('.wb-stage > div')!
+    mouseDown(stage, { clientX: 0, clientY: 0, pointerId: 1 })
+    fireEvent.pointerMove(stage, { clientX: 400, clientY: 400, pointerId: 1 })
+    fireEvent.pointerUp(stage, { clientX: 400, clientY: 400, pointerId: 1 })
+    expect(selected()).toBe(false) // a group has the bar, not a panel
+    remoteWrite([brand])
+    expect(selected()).toBe(true)
+  })
+
+  it('arming a tool ends the selection: no panel after ✕, and Delete removes nothing', () => {
+    const { container, onChange } = renderPlan([brand])
+    pickBrand(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Fläche' }))
+    fireEvent.keyDown(window, { key: 'Delete' })
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Fläche' }))
+    expect(selected()).toBe(false)
+  })
+
+  // lead's Sol check of #888: a finger resting on a chip while a tool is armed (by a key) – its
+  // release must not select under the tool, and Delete must not reach what it would have selected
+  it('a tool armed under a resting finger drops the press: nothing selected, Delete removes nothing', () => {
+    const { container, onChange } = renderPlan([brand])
+    fireEvent.pointerDown(container.querySelector('.wb-symbol')!, { pointerType: 'touch', isPrimary: true, pointerId: 5, clientX: 200, clientY: 200 })
+    fireEvent.click(screen.getByRole('button', { name: 'Fläche' }))
+    act(() => { window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 5, clientX: 200, clientY: 200 })) })
+    fireEvent.keyDown(window, { key: 'Delete' })
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Fläche' }))
+    expect(selected()).toBe(false)
+  })
+
+  it('the Mehrfach toggle ends it too', () => {
+    const { container } = renderPlan([brand])
+    pickBrand(container)
+    armMehrfach()
+    fireEvent.click(screen.getByRole('button', { name: 'Mehrfach' }))
+    expect(selected()).toBe(false)
+  })
+
+  it('«Leitung zeigen» flashes the line and ends an earlier selection', () => {
+    const { container, rerender } = render(<Controlled initial={[brand, line]} focus={null} />)
+    pickBrand(container)
+    expect(selected()).toBe(true)
+    rerender(<Controlled initial={[brand, line]} focus={{ x: 0.5, y: 0.5, floor: 0, annoId: 'l1', flash: true, nonce: 2 }} />)
+    expect(selected()).toBe(false)
+    // shown, not opened: the line wears the flash outline (WbInkLayer · flashId) and no grips
+    expect(container.querySelector('.wb-ink-svg polyline[stroke-opacity="0.3"]')).not.toBeNull()
+    expect(container.querySelectorAll('.wb-vertex')).toHaveLength(0)
+  })
+})
+
+// lead's Sol check of #888: a Messpunkt picked from the Gebäude's readings list selects it and
+// leaves an armed tool (and its draft) as it is – main's behaviour; the Delete gate keeps the
+// hidden selection harmless
+describe('the Gebäude readings list', () => {
+  it('a pick keeps the armed tool', () => {
+    const mp: BoardAnno = { id: 'm1', kind: 'symbol', symbol: 'FW Messpunkt', x: 0.5, y: 0.5, floor: 0, fields: { Raum: 'Gang', CO: '40' } }
+    const { container } = render(<Whiteboard
+      plans={[gebaeudeDoc]} activeId="gebaeude" annos={[mp]} onChange={() => {}}
+      building={aBuilding} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+    />)
+    fireEvent.click(screen.getByRole('button', { name: 'Linie' }))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+    fireEvent.click(within(container.querySelector('.wb-readings')!).getByText('Gang'))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
   })
 })

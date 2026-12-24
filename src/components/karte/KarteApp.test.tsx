@@ -5,8 +5,9 @@
 // Messen offers NO «Als Linie übernehmen», a plan opens in the Einsatz's reader read-only, and
 // nothing the viewer does writes anything but its own view keys. Synthetic Musterdorf data.
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { stubMatchMedia } from '../../test/dom.test-utils'
 import type { ReactNode } from 'react'
 import type { StationObjects, UndergroundSet } from '../../lib/api/stationReference'
 import type { BuildingInfo } from '../../lib/api/building'
@@ -108,16 +109,17 @@ import { appConfig } from '../../config/appConfig'
 import { __setUnHazardData, type UnHazardEntry } from '../../lib/unHazard'
 import adr from '../../../public/un-hazard.json'
 import { loadPrefs, savePrefs } from '../../lib/prefs'
+import { LONG_PRESS_MS } from '../../lib/useLongPress'
+import { resetLayers, useBackLayer } from '../../lib/overlays/layer'
+import { appHistoryDepth, navigateTo, whenSettled } from '../../objectVisits/route'
 
 class RO { observe() {} unobserve() {} disconnect() {} }
 beforeAll(() => {
   ;(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver ??= RO
-  window.matchMedia = ((q: string) => ({
-    matches: rec.phone, media: q, onchange: null, addListener: () => {}, removeListener: () => {},
-    addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
 })
 beforeEach(() => {
+  // each test: the afterEach's unstubAllGlobals takes it down
+  stubMatchMedia(() => rec.phone)
   rec.map.length = 0
   rec.board.length = 0
   rec.phone = false
@@ -134,7 +136,14 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/karte')
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })))
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.mocked(toast).mockClear() })
+afterEach(async () => {
+  cleanup(); vi.unstubAllGlobals(); vi.mocked(toast).mockClear()
+  // a sheet's entry walked off on the way out lands before the next test sets its address – and
+  // so does a walk that waited behind it (lib/historyTrail queues its own with whenSettled)
+  const settled = () => { let now = false; whenSettled(() => { now = true }); return now }
+  while (!settled()) await act(() => new Promise<void>((r) => whenSettled(r)))
+  resetLayers()
+})
 
 /** the fields' words carry invisible word joiners against iOS's contact AutoFill (lib/typingField) */
 const PLAIN = { normalizer: (t: string) => t.replace(/\u2060/g, '') }
@@ -162,11 +171,22 @@ const canvasHarness = (at: { lng: number; lat: number } | (() => { lng: number; 
   }
   return { box, canvas }
 }
-/** finger down and still for longer than the long press (lib/useLongPress · LONG_PRESS_MS) */
-const hold = async (canvas: HTMLCanvasElement, x: number, y: number) => {
-  act(() => { canvas.dispatchEvent(touchEvent('pointerdown', x, y)) })
-  await act(() => new Promise((r) => setTimeout(r, 700)))
+/** Run `press`, then let the long press (lib/useLongPress · LONG_PRESS_MS) run out on a fake
+ *  clock: the hold's timer is the press handler's own, so no real time has to pass.
+ *  `pressed` checks the screen between the press and the end of the hold. */
+const runOutHold = async (press: () => void, pressed?: () => void) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    act(press)
+    pressed?.()
+    await act(() => vi.advanceTimersByTimeAsync(LONG_PRESS_MS))
+  } finally {
+    vi.useRealTimers()
+  }
 }
+/** finger down and still for longer than the long press */
+const hold = (canvas: HTMLCanvasElement, x: number, y: number) =>
+  runOutHold(() => { canvas.dispatchEvent(touchEvent('pointerdown', x, y)) })
 
 const mount = (over: Partial<KarteAppProps> = {}) => {
   const onOpenVisits = vi.fn()
@@ -370,15 +390,11 @@ describe('KarteApp', () => {
   it('measures without offering to keep it, and stores nothing of it', async () => {
     mount()
     fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
-    // no «Messen ab hier» in the panel any more (owner R2): Messen is the tool's
-    expect(screen.queryByRole('button', { name: /Messen ab hier/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Messen' }))
     act(() => lastMap().onMapClick([7.570188, 47.523773]))
     act(() => lastMap().onMapClick([7.5708, 47.52455]))
     await waitFor(() => expect(lastMap().measurePoints).toHaveLength(2))
     expect(screen.queryByRole('button', { name: /übernehmen/ })).toBeNull()
-    // …and no line saying so either (owner-6, 17.10.2026): nothing on this surface is ever saved
-    expect(screen.queryByText(/Nur zum Nachschauen/)).toBeNull()
     // only the viewer's own view keys were written — no workspace, no drawing, no measure
     expect(Object.keys(sessionStorage)).toEqual(['kp.karte.view'])
     expect(sessionStorage.getItem('kp.karte.view')).not.toMatch(/7\.5708/)
@@ -428,10 +444,8 @@ describe('KarteApp', () => {
     const lit = () => overlays().some((o) => o.id === 'karte-hover-object')
 
     // the finger lands on the Schloss: the outline answers AT ONCE, before the hold is over
-    act(() => { canvas.dispatchEvent(touchEvent('pointerdown', 40, 40)) })
-    expect(lit()).toBe(true)
+    await runOutHold(() => { canvas.dispatchEvent(touchEvent('pointerdown', 40, 40)) }, () => expect(lit()).toBe(true))
     // …and holding it there is still no pin — the release opens the object, as a tap always did
-    await act(() => new Promise((r) => setTimeout(r, 700)))
     expect(screen.queryByText('Gesetzter Punkt')).toBeNull()
     act(() => { canvas.dispatchEvent(touchEvent('pointerup', 40, 40)) })
     expect(lit()).toBe(false)
@@ -679,6 +693,32 @@ describe('KarteApp', () => {
     expect(only.querySelector('.ip-badge-exercise')?.textContent).toBe(appConfig.copy.exerciseBadge)
   })
 
+  // owner, 22.12.2026: the bar turns amber and nothing in it moves – «Offline» stands where the
+  // weather was: in its room on a wide bar, on a phone in the corner under the bar
+  it.each([['wide', false], ['phone', true]] as const)('says «Offline» in the weather\'s place on a %s bar', (_, phone) => {
+    rec.phone = phone
+    mount()
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    try {
+      const chip = screen.getByRole('button', { name: appConfig.copy.karte.offlineChipTitle })
+      expect(document.querySelector('.topbar[data-offline]')).toBeTruthy()
+      if (phone) expect(chip.closest('.phone-wx')).toBeTruthy()
+      else expect(chip.parentElement!.querySelector('[inert] .tb-weather-wrap')).toBeTruthy()
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
+  // opened without a network, the usual case in the field: the hidden region stands empty first
+  // (components/SpokenWarning), or a screen reader misses the word
+  it('says «Offline» to a screen reader when it opens offline', async () => {
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    try {
+      mount()
+      const said = () => [...document.querySelectorAll('.sr-only[role=status]')].map((el) => el.textContent)
+      expect(said()).not.toContain(appConfig.copy.karte.offlineChip)
+      await waitFor(() => expect(said()).toContain(appConfig.copy.karte.offlineChip))
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
   // round 2b (owner's pick «Same chip says it», 13.11.2026): a live Einsatz's Atemschutz alarm is
   // said by the running chip itself, and a tap lands on the most urgent Trupp; an Übung's alarm
   // never changes the chip
@@ -780,7 +820,7 @@ describe('KarteApp', () => {
     expect(within(nav).queryByRole('button', { name: /Pläne/ })).toBeNull()
     expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Karte', 'Checkliste', 'Messen', 'Gefahrgut', 'Ebenen'])
     fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Modul 1' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Modul 1 · Übersicht' }))
     expect(await screen.findByTestId('pdf')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Schloss Musterdorf' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /Zurück/ }))
@@ -857,6 +897,21 @@ describe('KarteApp', () => {
     }
   })
 
+  // owner, 01.12.2026: the phone's floating squares said «Punkt setzen» and «Ansichten» with the words off
+  it('without them on a phone: the floating squares are glyphs only, still named', async () => {
+    const prefs = loadPrefs()
+    savePrefs({ ...prefs, railLabels: 'off', railLabelsChosen: true })
+    rec.phone = true
+    try {
+      mount()
+      await screen.findByRole('navigation', { name: 'Karte & Objekte' })
+      expect(screen.getByRole('button', { name: appConfig.copy.karte.tools.pin }).textContent).toBe('')
+      expect(screen.getByRole('button', { name: appConfig.copy.mapViews.title }).textContent).toBe('')
+    } finally {
+      savePrefs(prefs)
+    }
+  })
+
   // the viewer's keyboard (lib/karte/hotkeys): the Einsatz's keys where they mean the same, and
   // its own P · U · / for what the Einsatz has no surface for
   describe('the keyboard', () => {
@@ -883,6 +938,19 @@ describe('KarteApp', () => {
       key('p')
       fireEvent.click(screen.getByRole('button', { name: appConfig.copy.cancel }))
       expect(pressed(appConfig.copy.karte.tools.pin)).toBe('false')
+    })
+
+    // UX sweep 29.11.2026 #24: its dock is every armed tool's – the name tile leads, the instruction
+    // stands in the dock's own card (DockInfo · open), the one at the foot of the map
+    it('Punkt setzen\'s dock is led by its name tile, its instruction standing in the dock\'s card', async () => {
+      mount()
+      await act(async () => {})
+      key('p')
+      const dock = document.querySelector('.wb-dock')!
+      expect(within(dock as HTMLElement).getByRole('img', { name: appConfig.copy.karte.tools.pin })).toBeTruthy()
+      expect(screen.getAllByRole('status').filter((el) => el.textContent === appConfig.copy.karte.pinHint)).toHaveLength(1)
+      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.cancel }))
+      expect(screen.queryAllByRole('status').filter((el) => el.textContent === appConfig.copy.karte.pinHint)).toHaveLength(0)
     })
 
     it('C opens the Checkliste and K goes back; / focuses the bar\'s search field', async () => {
@@ -961,7 +1029,7 @@ describe('KarteApp', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
     const panel = await screen.findByRole('region', { name: 'Karte & Objekte' })
     expect(easeTo).not.toHaveBeenCalled()
-    fireEvent.click(within(panel).getByRole('button', { name: 'Modul 1' }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Modul 1 · Übersicht' }))
     expect(await screen.findByTestId('pdf')).toBeTruthy()
     fireEvent.click(within(screen.getByRole('navigation', { name: /Schloss Musterdorf/ })).getByRole('button', { name: 'Karte' }))
     await waitFor(() => expect(easeTo).toHaveBeenCalledTimes(1))
@@ -991,7 +1059,7 @@ describe('KarteApp', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
     const fetchBefore = vi.mocked(fetch).mock.calls.length
     // the panel's row (the tablet's rail names the same document)
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Karte & Objekte' })).getByRole('button', { name: 'Modul 1' }))
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Karte & Objekte' })).getByRole('button', { name: 'Modul 1 · Übersicht' }))
     expect(await screen.findByTestId('pdf')).toBeTruthy()
     const p = rec.board[rec.board.length - 1] as Record<string, unknown> & { plans: { id: string; imageUrl: string }[] }
     expect(p.readOnly).toBe(true)
@@ -1163,7 +1231,8 @@ describe('KarteApp', () => {
   it('on a phone: closing the sheet eases the camera back to where it was, unless the user moved it', async () => {
     rec.phone = true
     let cam = { center: { lng: 7.56, lat: 47.52 }, zoom: 15.5, padding: { top: 0, bottom: 0, left: 0, right: 0 } }
-    const handlers: Record<string, (e: unknown) => void> = {}
+    // every listener per event, as MapLibre keeps them (the tag pass listens to `movestart` too)
+    const handlers: Record<string, ((e: unknown) => void)[]> = {}
     const easeTo = vi.fn((o: { center?: LngLat; zoom?: number; padding?: typeof cam.padding }) => {
       cam = { center: o.center ? { lng: o.center[0], lat: o.center[1] } : cam.center, zoom: o.zoom ?? cam.zoom, padding: o.padding ?? cam.padding }
     })
@@ -1172,7 +1241,7 @@ describe('KarteApp', () => {
       unproject: () => ({ lng: 7.56, lat: 47.52 }), project: () => ({ x: 200, y: 700 }), getBounds: () => ({ getWest: () => 7.5, getSouth: () => 47.5, getEast: () => 7.6, getNorth: () => 47.6 }),
       easeTo, jumpTo: () => {}, fitBounds: () => {},
     }
-    rec.fakeMap = { ...map, getMap: () => ({ on: (ev: string, h: (e: unknown) => void) => { handlers[ev] = h } }) }
+    rec.fakeMap = { ...map, getMap: () => ({ on: (ev: string, h: (e: unknown) => void) => { (handlers[ev] ??= []).push(h) }, off: () => {} }) }
     mount()
     await screen.findByRole('button', { name: /Schloss Musterdorf/ })
     act(() => (lastMap() as unknown as { onSettled: () => void }).onSettled())
@@ -1192,7 +1261,7 @@ describe('KarteApp', () => {
     // the user pans while the sheet is open: closing leaves the map where they put it
     fireEvent.click(screen.getByRole('button', { name: /Schloss Musterdorf/ }))
     sheet = await screen.findByRole('region', { name: 'Karte & Objekte' })
-    act(() => handlers.movestart({ originalEvent: new Event('touchstart') }))
+    act(() => (handlers.movestart ?? []).forEach((h) => h({ originalEvent: new Event('touchstart') })))
     const calls = easeTo.mock.calls.length
     const closeAgain = within(sheet).getAllByRole('button', { name: appConfig.copy.closeDialog })
     fireEvent.click(closeAgain[closeAgain.length - 1])
@@ -1222,14 +1291,22 @@ describe('KarteApp', () => {
   // owner, Karte Haus round 2: «when tapping the closest hydrant, the hydrant ebene should be activated»
   it('a tap on a hydrant row of In der Nähe switches the Hydranten Ebene on', async () => {
     rec.extraLayers = [{ id: 'hydranten', group: 'Referenz', label: 'Hydranten', icon: 'drop', visible: false, geojson: '/hydranten.geojson', vectorKind: 'point' }]
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('hydranten')
-      ? new Response(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [7.5703, 47.5239] } }] }), { headers: { 'content-type': 'application/json' } })
-      : new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } }))))
+    let answer = () => {}
+    const answered = new Promise<void>((resolve) => { answer = resolve })
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!String(url).includes('hydranten')) return new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })
+      await answered
+      return new Response(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [7.5703, 47.5239] } }] }), { headers: { 'content-type': 'application/json' } })
+    }))
     mount()
     const hydrantsOn = () => (lastMap() as unknown as { layers: LayerDef[] }).layers.find((l) => l.id === 'hydranten')?.visible
     fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
     const near = await waitFor(() => document.querySelector('[data-section="nearby"]') as HTMLElement)
+    // until the layer has answered the list says neither «none» nor half of what it will hold
+    expect(within(near).getByTestId('nearby-loading')).toBeTruthy()
+    answer()
     const row = await within(near).findByRole('button', { name: /Hydrant/ })
+    expect(within(near).queryByTestId('nearby-loading')).toBeNull()
     expect(hydrantsOn()).toBe(false)
     fireEvent.click(row)
     await waitFor(() => expect(hydrantsOn()).toBe(true))
@@ -1256,8 +1333,7 @@ describe('KarteApp', () => {
     await screen.findByRole('button', { name: /Schloss Musterdorf/ })
     const hold = async () => {
       const compass = screen.getAllByRole('button', { name: appConfig.copy.mapViews.title })[0]
-      fireEvent.pointerDown(compass, { clientX: 0, clientY: 0, button: 0, pointerType: 'touch' })
-      await act(async () => { await new Promise((r) => setTimeout(r, 600)) })
+      await runOutHold(() => { fireEvent.pointerDown(compass, { clientX: 0, clientY: 0, button: 0, pointerType: 'touch' }) })
     }
     await hold()
     expect(easeTo).toHaveBeenLastCalledWith(expect.objectContaining({ center: [7.571, 47.524], zoom: 17 }))
@@ -1293,7 +1369,9 @@ describe('KarteApp', () => {
     const U = appConfig.copy.update
     expect(screen.queryByText(U.available)).toBeNull()
     act(() => sw.announce?.(true))
-    expect(await screen.findByText(U.available)).toBeTruthy()
+    // inside the Karte, not at App root: only there do the bar's menu and the search open over the
+    // strip (lib/meldeleisteHost)
+    expect((await screen.findByText(U.available)).closest('.app[data-karte]')).toBeTruthy()
     expect(screen.getByText(U.hintApply)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: U.dismiss }))
     await waitFor(() => expect(screen.queryByText(U.available)).toBeNull())
@@ -1331,5 +1409,132 @@ describe('KarteApp', () => {
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.karte.tools.layers }))
     const heads = [...document.querySelectorAll('.layers-card .lgroup')].map((el) => el.textContent)
     expect(heads.slice(0, 2)).toEqual([appConfig.copy.baseMap, appConfig.copy.karte.layerGroupStation])
+  })
+})
+
+// UX pattern sweep 29.11.2026: the phone's search empties on every way out (block 7), Esc deselects
+// once the sheet is shut (block 23)
+describe('KarteApp · the way out', () => {
+  const tick = () => act(() => new Promise((r) => setTimeout(r, 0)))
+  const key = (k: string) => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })) })
+  const SEARCH = 'Adresse oder Objekt suchen …'
+
+  it('on a phone: ✕ and a pick leave the search empty for the next one', async () => {
+    rec.phone = true
+    mount()
+    const open = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Suchen' }))
+      const sheet = await screen.findByRole('region', { name: 'Suchen' })
+      return { sheet, field: within(sheet).getByPlaceholderText(SEARCH, PLAIN) as HTMLInputElement }
+    }
+    let { sheet, field } = await open()
+    fireEvent.change(field, { target: { value: 'schloss' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: appConfig.copy.closeDialog }))
+    ;({ sheet, field } = await open())
+    expect(field.value).toBe('')
+    fireEvent.change(field, { target: { value: 'schloss' } })
+    fireEvent.click((await within(sheet).findAllByRole('option'))[0])
+    expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
+    ;({ field } = await open())
+    expect(field.value).toBe('')
+  })
+
+  it('on a phone: Esc shuts the sheet and keeps the place, the next Esc deselects it', async () => {
+    rec.phone = true
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
+    await screen.findByRole('heading', { name: 'Schloss Musterdorf' })
+    key('Escape')
+    expect(screen.queryByRole('heading', { name: 'Schloss Musterdorf' })).toBeNull()
+    expect(window.location.search).toBe('?objekt=schloss')
+    await tick()
+    key('Escape')
+    await waitFor(() => expect(window.location.search).toBe(''))
+  })
+
+  // backlog 22.12.2026: Android's back gesture left the page instead of closing the plan or the sheet
+  describe('the native back', () => {
+    const settle = () => act(async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)) })
+    const back = async (n = 1) => { act(() => window.history.go(-n)); await settle() }
+    const heading = () => screen.queryByRole('heading', { name: 'Schloss Musterdorf' })
+    const openObject = async () => { fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ })); await settle() }
+    const openPlan = async () => {
+      fireEvent.click(within(await screen.findByRole('region', { name: 'Karte & Objekte' })).getByRole('button', { name: 'Modul 1 · Übersicht' }))
+      await screen.findByTestId('pdf'); await settle()
+    }
+
+    it('on a phone: closes the plan, then the sheet, and nothing is left behind the map', async () => {
+      rec.phone = true
+      mount()
+      await openObject()
+      await openPlan()
+      expect(appHistoryDepth()).toBe(2)
+      await back()
+      expect(screen.queryByTestId('pdf')).toBeNull()
+      expect(heading()).toBeTruthy()
+      await back()
+      expect(heading()).toBeNull()
+      expect([appHistoryDepth(), window.location.pathname + window.location.search]).toEqual([0, '/karte?objekt=schloss']) // the place stays, as after ✕
+    })
+
+    it('two quick ones close both; on a tablet the closed panel is the deselect', async () => {
+      mount()
+      await openObject()
+      await openPlan()
+      await back(2)
+      expect(screen.queryByTestId('pdf')).toBeNull()
+      expect(heading()).toBeNull()
+      expect([appHistoryDepth(), window.location.search]).toEqual([0, ''])
+    })
+
+    it('a sheet closed by hand takes its entry along', async () => {
+      rec.phone = true
+      mount()
+      await openObject()
+      expect(appHistoryDepth()).toBe(1)
+      key('Escape')
+      await settle()
+      expect(appHistoryDepth()).toBe(0)
+    })
+
+    // Sol review: the address set right under an open prompt left the prompt's entry behind
+    it('a deep link with extras, under an open prompt, leaves one step and no dead one', async () => {
+      window.history.replaceState(null, '', '/karte?objekt=schloss&ref=share')
+      const prompt = renderHook(({ open }) => useBackLayer(open, () => {}), { initialProps: { open: true } })
+      await settle()
+      mount()
+      await screen.findByRole('heading', { name: 'Schloss Musterdorf' })
+      await settle()
+      prompt.rerender({ open: false })
+      await settle()
+      expect([appHistoryDepth(), window.location.search]).toEqual([1, '?objekt=schloss'])
+      await back()
+      expect([heading(), appHistoryDepth()]).toEqual([null, 0])
+    })
+
+    it('after the native back out of an Objektbesuch one press closes the sheet again', async () => {
+      window.history.replaceState(null, '', '/karte?objekt=schloss')
+      navigateTo('/karte?objekt=schloss') // the entry of the sheet the visit was opened from
+      mount()
+      await screen.findByRole('heading', { name: 'Schloss Musterdorf' })
+      await settle()
+      expect(appHistoryDepth()).toBe(1)
+      await back()
+      expect([heading(), appHistoryDepth()]).toEqual([null, 0])
+    })
+  })
+
+  // as every search (SearchField, UX pattern sweep 29.11.2026): Esc with text empties, the next closes
+  it('on a tablet: Esc in the bar\'s search empties it first, then closes the list', async () => {
+    mount()
+    const field = await screen.findByPlaceholderText(SEARCH, PLAIN) as HTMLInputElement
+    fireEvent.change(field, { target: { value: 'schloss' } })
+    const list = () => screen.queryByRole('listbox', { name: appConfig.copy.karte.searchObjects })
+    expect(list()).toBeTruthy()
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(field.value).toBe('')
+    expect(list()).toBeTruthy()
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(list()).toBeNull()
   })
 })

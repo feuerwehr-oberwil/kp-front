@@ -16,7 +16,7 @@ vi.mock('../lib/api', async () => {
 })
 
 import { RosterSnapshotDetail, type RosterSnapshotCounts } from './RosterSnapshotDetail'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 
 const C = appConfig.copy.admin.system
@@ -41,7 +41,7 @@ describe('RosterSnapshotDetail', () => {
     expect(screen.getByText(fillTemplate(C.snapHeldWho, { names: 'Meier Anna' }))).toBeTruthy() // who would go
     fireEvent.click(screen.getByRole('button', { name: C.snapRelease }))
     expect(apiPost).not.toHaveBeenCalled() // armed, not sent
-    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common.confirmYes }))
+    fireEvent.click(screen.getByRole('button', { name: C.snapRelease }))
     await waitFor(() => expect(apiPost).toHaveBeenCalled())
     expect(apiPost.mock.calls[0][0]).toBe('/api/personnel/snapshot/sync')
     expect(apiPost.mock.calls[0][1]).toEqual({ force: true })

@@ -202,10 +202,11 @@ export function TagScan({ personnel, assignedIds, chosenIds, groupTransferState,
 
   return (
     // no swipe-to-close: the picture is aimed, not dragged, and a pull would end the scan mid-aim
-    <Overlay open onClose={onClose} className={cx(s.frame, 'ui-dialog')} backdropClassName="mp-backdrop" ariaLabel={az.scanTitle} swipeToClose={false}>
-      <div className={s.head}>
+    // MapPicker's full-screen frame, head and foot (14-intake · .mp-sheet), one definition for both
+    <Overlay open onClose={onClose} className="mp-sheet ui-dialog" backdropClassName="mp-backdrop" ariaLabel={az.scanTitle} swipeToClose={false}>
+      <div className="mp-head">
         <IconButton label={az.scanBack} variant="secondary" onClick={onClose}><Icon id="chevron-left" /></IconButton>
-        <span className={s.title}>{az.scanTitle}</span>
+        <span className={cx('mp-title', s.title)}>{az.scanTitle}</span>
         {torch && (
           <Button aria-pressed={torch.on} className={cx(s.torch, torch.on && s.torchOn)} icon={<Icon id="torch" />} onClick={() => void toggleTorch()}>
             {az.scanTorch}
@@ -240,8 +241,8 @@ export function TagScan({ personnel, assignedIds, chosenIds, groupTransferState,
           </li>
         ))}
       </ul>
-      <SheetFoot className={s.foot}>
-        <Button variant="primary" size="lg" block className={s.take} disabled={!adds.length} onClick={() => void take()}>
+      <SheetFoot className="mp-act">
+        <Button variant="primary" size="lg" block disabled={!adds.length} onClick={() => void take()}>
           {adds.length ? fillTemplate(az.scanTake, { n: adds.length }) : hits.length || dropped.size ? az.scanTakeNobody : az.scanTakeNone}
         </Button>
       </SheetFoot>

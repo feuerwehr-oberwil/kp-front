@@ -27,6 +27,25 @@ describe('idb key-value store (IndexedDB backend)', () => {
     expect(await idbGet('k')).toBe(2)
   })
 
+  it('keeps the latest offline entry when the page leaves before the put callback', async () => {
+    await idbSet('journal', ['first'])
+    const put = IDBObjectStore.prototype.put
+    const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(function (this: IDBObjectStore, value, key) {
+      const request = put.call(this, value, key)
+      // Model teardown after this task. Only a transaction already committing survives the abort.
+      queueMicrotask(() => {
+        try { this.transaction.abort() } catch (error) {
+          if (!(error instanceof DOMException && error.name === 'InvalidStateError')) throw error
+        }
+      })
+      return request
+    })
+    try {
+      await idbSet('journal', ['first', 'last'])
+      expect(await idbGet('journal')).toEqual(['first', 'last'])
+    } finally { spy.mockRestore() }
+  })
+
   it('serializes concurrent recovery updates and only removes the acknowledged value', async () => {
     const add = (id: string) => idbUpdate<string[]>('rescued', (rows) => [...(rows ?? []), id])
     expect(await Promise.all([add('one'), add('two')])).toEqual([true, true])
@@ -170,6 +189,91 @@ describe('idb · a failed reopen mid-session', () => {
     expect(await idbRead('k')).toMatchObject({ ok: false })
     refuse = false
     expect(await idbRead('k')).toEqual({ ok: true, value: { x: 1 } })
+  })
+})
+
+// State audit 22.12.2026, S4: the same loss through the FIRST open of a page load. The 5 s bound
+// latched the fallback for the whole page life, although the last visit left unsent work in
+// IndexedDB: read as «nothing stored», and what was written instead outranked it on the next load.
+describe('idb · the first open of a later page load stays silent', () => {
+  let opens = 0
+  let mode: 'ok' | 'silent' = 'ok'
+  beforeEach(() => {
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, String(v)),
+      removeItem: (k: string) => void store.delete(k),
+      key: (i: number) => [...store.keys()][i] ?? null,
+      get length() { return store.size },
+    })
+    opens = 0; mode = 'ok'
+    const real = globalThis.indexedDB
+    const realOpen = real.open.bind(real)
+    vi.spyOn(real, 'open').mockImplementation((...args: Parameters<IDBFactory['open']>) => {
+      opens++
+      if (mode === 'ok') return realOpen(...args)
+      return {} as IDBOpenDBRequest // never answers
+    })
+  })
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+  /** leave unsent work behind, then load the page again with a silent database */
+  const reloaded = async () => {
+    expect(await idbSet('ws', { dirty: true })).toBe(true)
+    __resetIdbForTests()
+    mode = 'silent'
+    opens = 0
+    vi.useFakeTimers()
+    const read = idbRead('ws')
+    await vi.advanceTimersByTimeAsync(5_000)
+    return read
+  }
+
+  it('reports a failed read, never «nothing stored», and leaves the stored work alone', async () => {
+    expect(await reloaded()).toMatchObject({ ok: false })
+    expect(await idbKeys('ws')).toMatchObject({ ok: false })
+    const change = vi.fn(() => ({ dirty: false }))
+    expect(await idbUpdate('ws', change)).toBe(false)
+    expect(change).not.toHaveBeenCalled()
+    expect(localStorage.getItem('kp-idb-fb:ws')).toBeNull()
+
+    // the next page load finds the database well, and the work in it
+    vi.useRealTimers()
+    __resetIdbForTests()
+    mode = 'ok'
+    expect(await idbRead('ws')).toEqual({ ok: true, value: { dirty: true } })
+  })
+
+  it('…also on a device last used with a build that did not note that it opened', async () => {
+    expect(await idbSet('ws', { dirty: true })).toBe(true)
+    localStorage.removeItem('kp-idb-opened')
+    __resetIdbForTests()
+    mode = 'silent'
+    vi.useFakeTimers()
+    const read = idbRead('ws')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(await read).toMatchObject({ ok: false })
+  })
+
+  it('fails the next calls at once, then opens again after the pause', async () => {
+    await reloaded()
+    expect(await idbRead('ws')).toMatchObject({ ok: false }) // no second 5 s behind the splash
+    expect(opens).toBe(1)
+    mode = 'ok'
+    await vi.advanceTimersByTimeAsync(10_000)
+    vi.useRealTimers()
+    expect(await idbRead('ws')).toEqual({ ok: true, value: { dirty: true } })
+    expect(opens).toBe(2)
+  })
+
+  it('keeps what is written meanwhile, and it is the newest copy on the next page load', async () => {
+    await reloaded()
+    expect(await idbSet('ws', { dirty: true, edit: 2 })).toBe(true)
+    vi.useRealTimers()
+    __resetIdbForTests()
+    mode = 'ok'
+    expect(await idbRead('ws')).toEqual({ ok: true, value: { dirty: true, edit: 2 } })
   })
 })
 

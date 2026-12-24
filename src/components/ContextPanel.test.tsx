@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
-import { ContextPanel, type SymbolView } from './ContextPanel'
+import { describe, it, expect, vi, afterEach, type Mock } from 'vitest'
+import { render, screen, cleanup, createEvent, fireEvent, within } from '@testing-library/react'
+import { ContextPanel, type PatchPhase, type SymbolPatch, type SymbolView } from './ContextPanel'
 import type { SymbolControl } from '../types'
 import { appConfig } from '../config/appConfig'
-import { fillTemplate } from '../lib/format'
+import { fillTemplate, stripUnprintable } from '../lib/format'
 // The ADR/ERG datasets are fetched static assets now (lib/staticData) — inject them the
 // way the boot prefetch would, so the autofill/readout under test sees the real tables.
 import unData from '../../public/un-hazard.json'
@@ -19,24 +19,39 @@ afterEach(cleanup)
 // Steppers are keyed by their German labels (appConfig.copy.contextPanel).
 const L = { floor: 'Geschoss', floorFrom: 'Von Geschoss', floorTo: 'Bis Geschoss', count: 'Anzahl', rotation: 'Drehung' }
 
-function setup(over: Partial<React.ComponentProps<typeof ContextPanel>> = {}) {
+type Writes = Record<'onTitle' | 'onTitleLive' | 'onFields' | 'onNotes', Mock>
+
+/** The panel's one write door (`onPatch`), with a spy per field it writes, so a test asserts the
+ *  write it is about: `onTitle` a committed name, `onTitleLive` a keystroke in it, `onFields` the
+ *  detail record, `onNotes` the Notizen. Every other write is read off `onPatch` itself. */
+function writes(given: Partial<Writes> = {}) {
+  const w: Writes = {
+    onTitle: given.onTitle ?? vi.fn(), onTitleLive: given.onTitleLive ?? vi.fn(),
+    onFields: given.onFields ?? vi.fn(), onNotes: given.onNotes ?? vi.fn(),
+  }
+  const onPatch = vi.fn((patch: SymbolPatch, phase: PatchPhase) => {
+    if ('label' in patch) (phase === 'typing' ? w.onTitleLive : w.onTitle)(patch.label)
+    if ('fields' in patch) w.onFields(patch.fields)
+    if ('notes' in patch) w.onNotes(patch.notes)
+  })
+  return { ...w, onPatch }
+}
+
+/** A symbol's panel – the storey control is Von/Bis (15.09.2026); a `floor` preset shows it just
+ *  like `floorRange` – so stepper visibility is driven purely by `controls`. */
+function setup({ onTitle, onTitleLive, onFields, onNotes, ...over }: Partial<React.ComponentProps<typeof ContextPanel>> & Partial<Writes> = {}) {
   const entity: SymbolView = { id: 's1', symbol: 'VKF Feuer', label: 'Brand', ...(over.entity ?? {}) }
+  const w = writes({ onTitle, onTitleLive, onFields, onNotes })
   const props: React.ComponentProps<typeof ContextPanel> = {
     entity,
+    subject: 'symbol',
+    onPatch: w.onPatch,
     onClose: vi.fn(),
-    onTitle: vi.fn(),
-    onFields: vi.fn(),
     onDelete: vi.fn(),
-    // wire every glyph-stepper callback so visibility is driven purely by `controls` – the storey
-    // control is Von/Bis (15.09.2026); a `floor` preset shows it just like `floorRange`
-    onFloorFrom: vi.fn(),
-    onFloorTo: vi.fn(),
-    onCount: vi.fn(),
-    onRotate: vi.fn(),
     ...over,
   }
   render(<ContextPanel {...props} />)
-  return props
+  return { ...props, ...w }
 }
 
 // a stepper is present iff its label text is rendered
@@ -64,11 +79,12 @@ describe('ContextPanel — stepper gating by the `controls` prop', () => {
     expect(hasStepper(L.rotation)).toBe(false)
   })
 
-  it('with no controls prop, shows every WIRED stepper (back-compat for non-symbols)', () => {
+  it('with no controls prop, shows every stepper', () => {
     setup({ controls: undefined })
     expect(hasStepper(L.floorFrom)).toBe(true)
     expect(hasStepper(L.count)).toBe(true)
-    expect(hasStepper(L.rotation)).toBe(true)
+    // …the second rotation among them, which names the first one «Fahrzeug»
+    expect(hasStepper(appConfig.copy.contextPanel.rotationVehicle)).toBe(true)
   })
 
   it('shows the von/bis storeys for a symbol that declares ONLY floorRange (the Lift)', () => {
@@ -81,11 +97,10 @@ describe('ContextPanel — stepper gating by the `controls` prop', () => {
     expect(hasStepper(L.floor)).toBe(false) // the single «Geschoss» stepper is gone (15.09.): Von/Bis IS the storey control
   })
 
-  it('a declared control whose callback is NOT wired stays hidden', () => {
-    // controls allows floor, but onFloor is not provided ⇒ the surface can't do it ⇒ hidden
-    setup({ controls: new Set<SymbolControl>(['floor', 'rotation']), onFloor: undefined })
-    expect(hasStepper(L.floor)).toBe(false)
-    expect(hasStepper(L.rotation)).toBe(true)
+  it('an object that is no symbol offers no glyph control, whatever its preset says', () => {
+    setup({ subject: 'object', controls: new Set<SymbolControl>(['floor', 'rotation']) })
+    expect(hasStepper(L.floorFrom)).toBe(false)
+    expect(hasStepper(L.rotation)).toBe(false)
   })
 })
 
@@ -105,6 +120,17 @@ describe('ContextPanel — basic wiring', () => {
     // station having configured a title list for it
     setup({ entity: { id: 'v1', symbol: 'VKF Fahrzeug', label: 'TLF' }, titleOptions: ['TLF', 'MTF'] })
     expect(screen.getByText('Bezeichnung')).toBeTruthy()
+  })
+
+  // Sol review 26.11.2026: a name picked or typed in the list commits what the field shows – the
+  // Kroki's Helvetica draws a black box for an emoji (lib/format · stripUnprintable)
+  it('commits a typed Bezeichnung without its emoji', () => {
+    const p = setup({ entity: { id: 'v1', symbol: 'VKF Fahrzeug', label: 'TLF' }, titleOptions: ['TLF', 'MTF'] })
+    fireEvent.click(screen.getByText('TLF').closest('button')!)
+    fireEvent.change(screen.getByPlaceholderText(appConfig.copy.combo.searchOrType), { target: { value: 'TLF 🔥' } })
+    fireEvent.click(screen.getByRole('button', { name: /«TLF 🔥»/ }))
+    expect(p.onTitle).toHaveBeenCalledExactlyOnceWith(stripUnprintable('TLF 🔥'))
+    expect(stripUnprintable('TLF 🔥')).not.toContain('🔥')
   })
 
   // sweep K12 (29.09.2026): the head showed «TLF» as an underlined button AND the field said «TLF»
@@ -177,15 +203,28 @@ describe('ContextPanel — basic wiring', () => {
     expect(screen.queryByRole('combobox')).toBeNull()
   })
 
+  // mono means a figure (UI sweep 29.11.2026, F15): the editor and the read-out decide alike, from the
+  // value – a preset's «Melder-Nr.» and «Kapazität», a live vehicle's GPS read-outs, never the words
+  it('a figure keeps the mono class in the editor and the read-out, words do not', () => {
+    const fields = { 'Melder-Nr.': '12/3', 'Kapazität': '80 m³', Geschwindigkeit: '42 km/h', Kurs: '90°', 'Letzte Position': '10:00:15', Lage: 'Keller Nord', Tiere: '2 Katzen' }
+    const figures = ['12/3', '80 m³', '42 km/h', '90°', '10:00:15']
+    const isFig = (el: Element) => el.classList.contains('kv-figure')
+    setup({ entity: { id: 'b1', symbol: 'GB BMA Melder', fields } })
+    for (const v of figures) expect(isFig(screen.getByDisplayValue(v)), v).toBe(true)
+    for (const v of ['Keller Nord', '2 Katzen']) expect(isFig(screen.getByDisplayValue(v)), v).toBe(false)
+    cleanup()
+    setup({ entity: { id: 'b1', symbol: 'GB BMA Melder', fields }, readOnly: true })
+    for (const v of figures) expect(isFig(screen.getByText(v)), v).toBe(true)
+    for (const v of ['Keller Nord', '2 Katzen']) expect(isFig(screen.getByText(v)), v).toBe(false)
+  })
+
   // …and the Beschriftung / the Schutzabstand: the answer in words, not three faded buttons
   it('a locked panel states the Beschriftung and the Schutzabstand, and offers no switch', () => {
     const C = appConfig.copy.contextPanel
-    const onCaption = vi.fn()
-    const onErgRings = vi.fn()
     setup({
       entity: { id: 'g1', symbol: 'FW Gefahr Tafel', fields: { 'UN-Nr.': '1005' }, ergRings: 'large' },
       protectedKeys: new Set(['UN-Nr.', 'Stoff']),
-      readOnly: true, onCaption, captionDefault: 'auto', onErgRings,
+      readOnly: true, captionDefault: 'auto', erg: {},
     })
     expect(screen.queryAllByRole('group', { name: C.caption })).toEqual([])
     expect(screen.getAllByText(C.captionAuto)[0].className).toContain('kv-val-ro')
@@ -193,10 +232,10 @@ describe('ContextPanel — basic wiring', () => {
     expect(screen.getByText(C.ergRingsLarge).className).toContain('kv-val-ro')
   })
 
-  it('stepping rotation up commits via onRotate', () => {
+  it('stepping rotation up commits the new rotation', () => {
     const p = setup({ controls: new Set<SymbolControl>(['rotation']), entity: { id: 's1', rotation: 0 } })
     fireEvent.pointerDown(screen.getByLabelText('mehr')) // hold-to-repeat: first step fires on pointer-down
-    expect(p.onRotate).toHaveBeenCalledWith(15) // ROT_STEP
+    expect(p.onPatch).toHaveBeenCalledWith({ rotation: 15 }, 'commit') // ROT_STEP
   })
 
   // 30.09.2026 (owner's screenshot: «−46.50917745051447°»): a hand-turned symbol shows whole
@@ -206,24 +245,11 @@ describe('ContextPanel — basic wiring', () => {
     expect(screen.getByText('-47°')).toBeTruthy()
     expect(screen.queryByText(/46\.5/)).toBeNull()
     fireEvent.pointerDown(screen.getByLabelText('mehr'))
-    expect(p.onRotate).toHaveBeenLastCalledWith(360 - 45)
+    expect(p.onPatch).toHaveBeenLastCalledWith({ rotation: 360 - 45 }, 'commit')
     fireEvent.pointerUp(screen.getByLabelText('mehr'))
     fireEvent.pointerDown(screen.getByLabelText('weniger'))
-    expect(p.onRotate).toHaveBeenLastCalledWith(360 - 60)
-    expect(p.onRotate).toHaveBeenCalledTimes(2)
-  })
-})
-
-// 30.09.2026 (owner: «fix this» – a door's label ran out of its frame into «Zentrieren»): the
-// door to the original is cut at its end, never spilled, and the whole label is its name.
-describe('ContextPanel – the door to the original', () => {
-  it('cuts its label at the end, still one name', () => {
-    const onOriginal = vi.fn()
-    setup({ onOriginal, originalLabel: 'Zum Original' })
-    const btn = screen.getAllByRole('button', { name: 'Zum Original' })[0]
-    expect(btn.querySelector('.btn-t-cut')?.textContent).toBe('Zum Original')
-    fireEvent.click(btn)
-    expect(onOriginal).toHaveBeenCalled()
+    expect(p.onPatch).toHaveBeenLastCalledWith({ rotation: 360 - 60 }, 'commit')
+    expect(p.onPatch).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -237,34 +263,34 @@ describe('ContextPanel — Geschoss (Untergeschosse are as reachable as Obergesc
     // stepping UP to 0 first and back down again.
     const p = setup({ controls: floorOnly, entity: { id: 's1' } })
     tapLess()
-    expect(p.onFloorFrom).toHaveBeenCalledWith(0)
+    expect(p.onPatch).toHaveBeenCalledWith({ floorFrom: 0 }, 'commit')
   })
 
   it('the first tap on + sets EG (0) too', () => {
     const p = setup({ controls: floorOnly, entity: { id: 's1' } })
     fireEvent.pointerDown(screen.getAllByLabelText('mehr')[0])
-    expect(p.onFloorFrom).toHaveBeenCalledWith(0)
+    expect(p.onPatch).toHaveBeenCalledWith({ floorFrom: 0 }, 'commit')
   })
 
   it('steps on down into the Untergeschosse', () => {
     const p = setup({ controls: floorOnly, entity: { id: 's1', floorFrom: 0 } })
     tapLess()
-    expect(p.onFloorFrom).toHaveBeenCalledWith(-1)
+    expect(p.onPatch).toHaveBeenCalledWith({ floorFrom: -1 }, 'commit')
   })
 
   it('takes a typed Untergeschoss', () => {
     const p = setup({ controls: floorOnly, entity: { id: 's1' } })
     fireEvent.click(screen.getAllByTitle('Tippen zum Eingeben')[0])
-    const input = screen.getByRole('textbox') as HTMLInputElement
+    const input = screen.getByRole('textbox', { name: L.floorFrom }) as HTMLInputElement
     fireEvent.change(input, { target: { value: '-2' } })
     fireEvent.blur(input)
-    expect(p.onFloorFrom).toHaveBeenCalledWith(-2)
+    expect(p.onPatch).toHaveBeenCalledWith({ floorFrom: -2 }, 'commit')
   })
 
   it('clears back to unset', () => {
     const p = setup({ controls: floorOnly, entity: { id: 's1', floorFrom: -2 } })
     fireEvent.click(screen.getAllByLabelText('zurücksetzen')[0])
-    expect(p.onFloorFrom).toHaveBeenCalledWith(null)
+    expect(p.onPatch).toHaveBeenCalledWith({ floorFrom: undefined }, 'commit')
   })
 
   it('has nothing to clear while unset', () => {
@@ -279,10 +305,9 @@ describe('ContextPanel — Geschoss (Untergeschosse are as reachable as Obergesc
     })
     const less = screen.getAllByLabelText('weniger')  // [Von, Bis]
     fireEvent.pointerDown(less[less.length - 2])
-    expect(p.onFloorFrom).toHaveBeenCalledWith(-1)
-    expect(p.onFloorTo).not.toHaveBeenCalled()
+    expect(p.onPatch).toHaveBeenLastCalledWith({ floorFrom: -1, floorTo: 2 }, 'commit')
     fireEvent.pointerDown(less[less.length - 1])
-    expect(p.onFloorTo).toHaveBeenCalledWith(1)
+    expect(p.onPatch).toHaveBeenLastCalledWith({ floorFrom: 0, floorTo: 1 }, 'commit')
   })
 
   it('seeds each end of an empty von/bis span on the first − tap', () => {
@@ -291,8 +316,8 @@ describe('ContextPanel — Geschoss (Untergeschosse are as reachable as Obergesc
       entity: { id: 's1' },
     })
     screen.getAllByLabelText('weniger').forEach((b) => fireEvent.pointerDown(b))
-    expect(p.onFloorFrom).toHaveBeenCalledWith(0)
-    expect(p.onFloorTo).toHaveBeenCalledWith(0)
+    expect(p.onPatch).toHaveBeenCalledWith({ floorFrom: 0 }, 'commit')
+    expect(p.onPatch).toHaveBeenCalledWith({ floorTo: 0 }, 'commit')
   })
 })
 
@@ -467,6 +492,129 @@ describe('ContextPanel — Gefahrentafel UN-Nr. autofill', () => {
     expect(onFields).toHaveBeenCalledWith({ 'UN-Nr.': '1203', Stoff: 'BENZIN oder OTTOKRAFTSTOFF' })
   })
 
+  // owner, UX sweep #894 (29.11.2026): the other half filled a ✕'d one straight back, so the pair
+  // only emptied together by hand
+  it.each(['UN-Nr.', 'Stoff'])('a ✕ on %s empties both halves', (half) => {
+    const onFields = vi.fn()
+    setup({ ...tafel({ 'UN-Nr.': '1203', Stoff: 'BENZIN oder OTTOKRAFTSTOFF' }), onFields })
+    const field = screen.getByText(half, { selector: '.kv-key-ro' }).closest<HTMLElement>('.field')!
+    fireEvent.click(within(field).getByRole('button', { name: appConfig.copy.clear }))
+    expect(onFields).toHaveBeenLastCalledWith({ 'UN-Nr.': '', Stoff: '' })
+  })
+
+  // Sol R2: a UN-Nr. another device filled while the blank field here held the caret was never
+  // shown in this panel – a blur on the untouched blank does not empty the Stoff with it
+  it('a blur on an untouched blank UN-Nr. after a sync keeps the Stoff', () => {
+    const onFields = vi.fn()
+    const w = writes({ onFields })
+    const props = { subject: 'symbol' as const, onPatch: w.onPatch, onClose: vi.fn(), onDelete: vi.fn(), protectedKeys: new Set(['UN-Nr.', 'Stoff']) }
+    const tafelWith = (un: string): SymbolView => ({ id: 'g1', symbol: 'FW Gefahr Tafel', fields: { 'UN-Nr.': un, Stoff: 'Altöl' } })
+    const { rerender } = render(<ContextPanel {...props} entity={tafelWith('')} />)
+    const un = within(screen.getByText('UN-Nr.', { selector: '.kv-key-ro' }).closest<HTMLElement>('.field')!).getByRole('textbox')
+    un.focus()
+    rerender(<ContextPanel {...props} entity={tafelWith('1203')} />)
+    fireEvent.blur(un)
+    expect(onFields).toHaveBeenLastCalledWith(expect.objectContaining({ Stoff: 'Altöl' }))
+  })
+
+  // The panel does not follow the entity while somebody types in it: a commit wrote its old copy of
+  // every other field over what another tablet had set meanwhile (backlog 23.12.2026)
+  describe('two tablets edit different fields of one symbol', () => {
+    const at = (fields: Record<string, string>): SymbolView => ({ id: 'g1', symbol: 'FW Einsatzleiter', fields })
+    const panel = (before: Record<string, string>, meanwhile: Record<string, string>, keys = ['Von', 'Bis', 'Funktion']) => {
+      const onFields = vi.fn()
+      const props = { subject: 'symbol' as const, onPatch: writes({ onFields }).onPatch, onClose: vi.fn(), onDelete: vi.fn(), protectedKeys: new Set(keys) }
+      const { rerender, unmount } = render(<ContextPanel {...props} entity={at(before)} />)
+      const field = (value: string) => screen.getByDisplayValue(value)
+      const store = () => rerender(<ContextPanel {...props} entity={at(onFields.mock.lastCall![0] as Record<string, string>)} />)
+      return { onFields, unmount, store, type: (value: string, to: string, synced = meanwhile) => {
+        const input = field(value)
+        input.focus()
+        fireEvent.change(input, { target: { value: to } })
+        rerender(<ContextPanel {...props} entity={at(synced)} />)
+        return input
+      } }
+    }
+
+    it('keeps both values: the typed one, and what the other tablet set, added or removed', () => {
+      const { onFields, type } = panel({ Von: 'a', Bis: 'b', Funktion: 'c', Alt: 'x' }, { Von: 'a', Bis: 'b2', Funktion: '', Neu: 'n' })
+      fireEvent.blur(type('a', 'a2'))
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Bis: 'b2', Funktion: '', Neu: 'n' })
+      expect(screen.getByDisplayValue('b2')).toBeTruthy() // …and the panel shows it from then on
+    })
+
+    it('does so too when the panel goes without a blur', () => {
+      const { onFields, type, unmount } = panel({ Von: 'a', Bis: 'b', Funktion: 'c' }, { Von: 'a', Bis: 'b2', Funktion: 'c' })
+      type('a', 'a2')
+      unmount()
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Bis: 'b2', Funktion: 'c' })
+    })
+
+    // the bin under the finger must stay the bin of its row: the tap comes after the blur's commit
+    it('a row the other tablet removed does not move another one under a tap', () => {
+      const { onFields, type, store } = panel({ Von: 'a', Alt: 'x', Neu: 'n', Rest: 'r' }, { Von: 'a', Neu: 'n', Rest: 'r' }, ['Von'])
+      const bin = screen.getAllByRole('button', { name: appConfig.copy.contextPanel.removeField })[1] // «Neu»
+      fireEvent.blur(type('a', 'a2'))
+      store()
+      fireEvent.click(bin)
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Rest: 'r' })
+    })
+
+    // two rows on one React key: one of them would not be drawn as itself
+    it.each([
+      ['a field of this panel', { Von: 'a', Alt: 'x' }],
+      ['a field another tablet added', { Von: 'a' }],
+    ])('%s, renamed here and its old name added there, are two rows', (_, before) => {
+      const { onFields, type, store } = panel(before, { Von: 'a', Alt: 'x' }, ['Von'])
+      fireEvent.blur(type('a', 'a2'))
+      store()
+      const name = screen.getByDisplayValue('Alt')
+      name.focus()
+      fireEvent.change(name, { target: { value: 'Neu' } })
+      fireEvent.blur(name)
+      store()
+      const twice = vi.spyOn(console, 'error').mockImplementation(() => {})
+      fireEvent.blur(type('x', 'x2', { Von: 'a2', Neu: 'x', Alt: 'other' }))
+      const said = twice.mock.calls.map((c) => String(c[0]))
+      twice.mockRestore()
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Neu: 'x2', Alt: 'other' })
+      expect(said).toEqual([])
+    })
+
+    it('the same field: the later write stands', () => {
+      const { onFields, type } = panel({ Von: 'a', Bis: 'b', Funktion: 'c' }, { Von: 'other', Bis: 'b', Funktion: 'c' })
+      fireEvent.blur(type('a', 'a2'))
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Bis: 'b', Funktion: 'c' })
+    })
+  })
+
+  // …nor fill it again, when the other tablet emptied that half (its ↶, say) and nobody touched the pair here
+  it('a blur on an untouched UN-Nr. does not fill a Stoff the other tablet emptied', () => {
+    const onFields = vi.fn()
+    const props = { subject: 'symbol' as const, onPatch: writes({ onFields }).onPatch, onClose: vi.fn(), onDelete: vi.fn(), protectedKeys: new Set(['UN-Nr.', 'Stoff']) }
+    const tafelWith = (stoff: string): SymbolView => ({ id: 'g1', symbol: 'FW Gefahr Tafel', fields: { 'UN-Nr.': '1203', Stoff: stoff } })
+    const { rerender } = render(<ContextPanel {...props} entity={tafelWith('BENZIN oder OTTOKRAFTSTOFF')} />)
+    const un = screen.getByDisplayValue('1203')
+    un.focus()
+    rerender(<ContextPanel {...props} entity={tafelWith('')} />)
+    fireEvent.blur(un)
+    expect(onFields).toHaveBeenLastCalledWith({ 'UN-Nr.': '1203', Stoff: '' })
+  })
+
+  // …and a pair the other tablet emptied does not take the UN-Nr. typed here with it
+  it('a UN-Nr. typed while another tablet empties the pair stays, with its own Stoff', () => {
+    const onFields = vi.fn()
+    const props = { subject: 'symbol' as const, onPatch: writes({ onFields }).onPatch, onClose: vi.fn(), onDelete: vi.fn(), protectedKeys: new Set(['UN-Nr.', 'Stoff']) }
+    const tafelWith = (un: string, stoff: string): SymbolView => ({ id: 'g1', symbol: 'FW Gefahr Tafel', fields: { 'UN-Nr.': un, Stoff: stoff } })
+    const { rerender } = render(<ContextPanel {...props} entity={tafelWith('1203', 'BENZIN oder OTTOKRAFTSTOFF')} />)
+    const un = screen.getByDisplayValue('1203')
+    un.focus()
+    fireEvent.change(un, { target: { value: '1233' } })
+    rerender(<ContextPanel {...props} entity={tafelWith('', '')} />)
+    fireEvent.blur(un)
+    expect(onFields).toHaveBeenLastCalledWith({ 'UN-Nr.': '1233', Stoff: 'METHYLAMYLACETAT' })
+  })
+
   // a symbol saved before the key gained its dot stores 'UN-Nr' — the panel absorbs it into
   // the canonical preset row (no duplicate) and the next commit writes it back renamed
   it('absorbs the legacy dotless UN-Nr key into the preset row', () => {
@@ -515,10 +663,10 @@ describe('ContextPanel — ADR meanings and ERG «Absperrkreis übernehmen»', (
     expect(screen.getByText('33')).toBeTruthy()
   })
 
-  it('«Absperrkreis übernehmen» hands the parsed distance to onAdoptRadius', () => {
+  it('«Absperrkreis übernehmen» hands the parsed distance to the surface', () => {
     const onAdoptRadius = vi.fn()
     // UN 1005 (Ammoniak): si 30 m / pd 0.1 km / pn 0.2 km
-    setup({ ...tafel({ 'UN-Nr.': '1005', Stoff: '' }), onAdoptRadius })
+    setup({ ...tafel({ 'UN-Nr.': '1005', Stoff: '' }), erg: { onAdopt: onAdoptRadius } })
     const buttons = screen.getAllByRole('button', { name: appConfig.copy.contextPanel.ergAdopt })
     expect(buttons.length).toBe(3)
     // worded (button sweep SHEETS.6, 17.11.2026): it was an icon-only square
@@ -529,7 +677,7 @@ describe('ContextPanel — ADR meanings and ERG «Absperrkreis übernehmen»', (
     expect(onAdoptRadius).toHaveBeenCalledWith(200)
   })
 
-  it('without onAdoptRadius the rows stay plain (Plan side)', () => {
+  it('without the Karte\'s ERG door the rows stay plain (Plan side)', () => {
     setup(tafel({ 'UN-Nr.': '1005', Stoff: '' }))
     expect(screen.queryByRole('button', { name: appConfig.copy.contextPanel.ergAdopt })).toBeNull()
   })
@@ -612,9 +760,9 @@ describe('ContextPanel — Stoff → UN-Nr. (Gas/Chemie substance search)', () =
 // A NOTE is the surface that still types into `label` — its text IS its content. Every other
 // symbol's header became read-only on 11.08., so this is where the live-edit path lives now.
 describe('ContextPanel — live text editing on a note', () => {
-  it('with onTitleLive, streams every keystroke live and finalises once on blur', () => {
+  it('streams every keystroke live and finalises once on blur', () => {
     const onTitleLive = vi.fn(); const onTitle = vi.fn()
-    setup({ entity: { id: 'n1', label: '' }, onTitleLive, onTitle, onNotePlain: vi.fn() })
+    setup({ entity: { id: 'n1', label: '' }, subject: 'note', onTitleLive, onTitle })
     const input = screen.getByDisplayValue('') as HTMLInputElement
     fireEvent.change(input, { target: { value: 'A' } })
     fireEvent.change(input, { target: { value: 'An' } })
@@ -625,16 +773,61 @@ describe('ContextPanel — live text editing on a note', () => {
     expect(onTitle).toHaveBeenCalledTimes(1)
     expect(onTitle).toHaveBeenCalledWith('An')
   })
+})
 
-  it('without onTitleLive, falls back to commit-only-on-blur', () => {
-    const onTitle = vi.fn()
-    setup({ entity: { id: 'n2', label: '' }, onTitle, onNotePlain: vi.fn() })
-    const input = screen.getByDisplayValue('') as HTMLInputElement
-    fireEvent.change(input, { target: { value: 'Hi' } })
+// The note's typing session ends with its FIELD, and only a local edit writes (Notiz Verlauf
+// round, sweep 25.11.2026). `onDelete` gets an open typing to end itself (the surfaces end it
+// without its Verlauf row, then remove).
+describe('ContextPanel — the end of a note’s typing', () => {
+  const note = (label: string) => ({ id: 'n1', label })
+  const field = () => document.querySelector<HTMLTextAreaElement>('.ctx-note-input')!
+  /** «Entfernen» – the panel draws its actions twice (inline and as the footer, by layout) */
+  const removeButton = () => screen.getAllByRole('button', { name: appConfig.copy.remove })[0]
+  const props = (label: string, over: Partial<React.ComponentProps<typeof ContextPanel>> = {}) => {
+    const w = writes()
+    return { ...w, panel: { entity: note(label), subject: 'note' as const, onPatch: w.onPatch, onClose: vi.fn(), onDelete: vi.fn(), ...over } }
+  }
+
+  // another device wrote the text while this field only had the focus: the blur writes nothing,
+  // and the field shows that text from then on
+  it('a focus and a blur with no keystroke write nothing, also after another device’s text', () => {
+    const { panel, onTitle } = props('Alt')
+    const { rerender } = render(<ContextPanel {...panel} />)
+    field().focus()
+    rerender(<ContextPanel {...panel} entity={note('Neu von Tablet 2')} />)
+    fireEvent.blur(field())
     expect(onTitle).not.toHaveBeenCalled()
-    fireEvent.blur(input)
-    expect(onTitle).toHaveBeenCalledTimes(1)
-    expect(onTitle).toHaveBeenCalledWith('Hi')
+    expect(field().value).toBe('Neu von Tablet 2')
+  })
+
+  // the tactical lock swaps the field for its read-only text while the panel stays
+  it('typed, then the field goes (read-only): the typing ends once, with its text', () => {
+    const { panel, onTitle } = props('Alt')
+    const { rerender } = render(<ContextPanel {...panel} />)
+    fireEvent.change(field(), { target: { value: 'Wasser ab 14:20' } })
+    rerender(<ContextPanel {...panel} readOnly />)
+    expect(field()).toBeNull()
+    expect(onTitle.mock.calls).toEqual([['Wasser ab 14:20']])
+  })
+
+  it('«Entfernen» hands an open typing to onDelete: no commit before it, none after', () => {
+    const { panel, onTitle } = props('Alt')
+    const { unmount } = render(<ContextPanel {...panel} />)
+    fireEvent.change(field(), { target: { value: 'Wasser ab 14:20' } })
+    fireEvent.click(removeButton())
+    unmount()
+    expect(panel.onDelete).toHaveBeenCalledTimes(1)
+    expect(onTitle).not.toHaveBeenCalled()
+  })
+
+  // a mouse press moves the focus unless its default is prevented – and the blur would end the
+  // typing as an act of its own before the removal; a tap keeps the caret anyway
+  it('a mouse press on «Entfernen» keeps the focus in the text field', () => {
+    const { panel } = props('Alt')
+    render(<ContextPanel {...panel} />)
+    const press = createEvent.mouseDown(removeButton())
+    fireEvent(removeButton(), press)
+    expect(press.defaultPrevented).toBe(true)
   })
 })
 
@@ -751,13 +944,12 @@ describe('ContextPanel — Löschen on an otherwise read-only panel', () => {
 // A just-placed Notiz opens with the caret in its text field — and on a phone the sheet has to be
 // FULL for that field to be above the iOS keyboard (05.09.). `.sheet-full` rides on the panel's
 // own `.ctx` root (SheetGrip · CtxShell), which is the element the sheet height hangs off and the
-// one the grip's tap toggles. `onNoteSize` is what makes this panel a note editor.
+// one the grip's tap toggles. `subject="note"` is what makes this panel a note editor.
 describe('ContextPanel — a placed Notiz opens the sheet full', () => {
   const note = (autoFocusNote: boolean) => {
     render(
-      <ContextPanel entity={{ id: 'n1', label: '' }} onClose={vi.fn()} onTitle={vi.fn()}
-        onFields={vi.fn()} onDelete={vi.fn()}
-        onTitleLive={vi.fn()} onNoteSize={vi.fn()} autoFocusNote={autoFocusNote} />,
+      <ContextPanel entity={{ id: 'n1', label: '' }} subject="note" onPatch={vi.fn()} onClose={vi.fn()}
+        onDelete={vi.fn()} autoFocusNote={autoFocusNote} />,
     )
     return document.querySelector('.ctx')!
   }
@@ -784,7 +976,7 @@ describe('ContextPanel — Notizen survive every way the sheet can close', () =>
     const onNotes = vi.fn()
     const { unmount } = render(
       <ContextPanel entity={{ id: 's1', symbol: 'VKF Feuer', label: 'Brand' }} onClose={vi.fn()}
-        onTitle={vi.fn()} onFields={vi.fn()} onDelete={vi.fn()} onNotes={onNotes} />,
+        subject="symbol" onPatch={writes({ onNotes }).onPatch} onDelete={vi.fn()} />,
     )
     fireEvent.change(notesBox(), { target: { value: 'EG stark verraucht' } })
     unmount()
@@ -795,7 +987,7 @@ describe('ContextPanel — Notizen survive every way the sheet can close', () =>
     const onNotes = vi.fn()
     const { unmount } = render(
       <ContextPanel entity={{ id: 's1', symbol: 'VKF Feuer', label: 'Brand' }} onClose={vi.fn()}
-        onTitle={vi.fn()} onFields={vi.fn()} onDelete={vi.fn()} onNotes={onNotes} />,
+        subject="symbol" onPatch={writes({ onNotes }).onPatch} onDelete={vi.fn()} />,
     )
     fireEvent.change(notesBox(), { target: { value: 'EG stark verraucht' } })
     fireEvent.blur(notesBox())
@@ -807,7 +999,7 @@ describe('ContextPanel — Notizen survive every way the sheet can close', () =>
     const onNotes = vi.fn()
     const { unmount } = render(
       <ContextPanel entity={{ id: 's1', symbol: 'VKF Feuer', label: 'Brand', notes: 'alt' }} onClose={vi.fn()}
-        onTitle={vi.fn()} onFields={vi.fn()} onDelete={vi.fn()} onNotes={onNotes} />,
+        subject="symbol" onPatch={writes({ onNotes }).onPatch} onDelete={vi.fn()} />,
     )
     unmount()
     expect(onNotes).not.toHaveBeenCalled()
@@ -822,7 +1014,7 @@ describe('ContextPanel — a typed field survives the panel closing', () => {
     onFields,
     ...render(
       <ContextPanel entity={{ id: 'm1', symbol: 'FW Messpunkt', label: '' }} onClose={vi.fn()}
-        onTitle={vi.fn()} onFields={onFields} onDelete={vi.fn()}
+        subject="symbol" onPatch={writes({ onFields }).onPatch} onDelete={vi.fn()}
         protectedKeys={new Set(['Raum', 'CO', 'Ex', 'O₂', 'H₂S'])} />,
     ),
   })
@@ -861,7 +1053,7 @@ describe('ContextPanel — a Messpunkt\'s measured fields', () => {
     const onFields = vi.fn()
     render(
       <ContextPanel entity={{ id: 'm1', symbol: 'FW Messpunkt', label: '', fields }} onClose={vi.fn()}
-        onTitle={vi.fn()} onFields={onFields} onDelete={vi.fn()} {...extra}
+        subject="symbol" onPatch={writes({ onFields }).onPatch} onDelete={vi.fn()} {...extra}
         protectedKeys={new Set(['Raum', 'CO', 'Ex', 'O₂', 'H₂S'])} />,
     )
     return onFields
@@ -970,56 +1162,49 @@ describe('ContextPanel — «Gelöscht / erledigt»', () => {
   const O = appConfig.copy.objectDone
   const AT = '2026-09-23T18:40:00.000Z'
 
-  // slim sweep 27.09.2026 (D8): the press is the foot's middle tile, «Erledigt», wherever it is offered
-  // (a damage or hazard symbol, #226) — it was a full-width row in the body. The 3am
-  // walk-through of 25.09.2026 (a reflex tap on the first row greyed a fresh KP Front) holds: the
-  // foot is never the first thing under the finger.
-  it('offers «Erledigt» as a tile in the foot — between «Zentrieren» and the delete, which is bin + «Entfernen» (SHEETS.1)', () => {
-    const p = setup({ onDone: vi.fn(), onCenter: vi.fn() })
-    const tile = screen.getAllByRole('button', { name: O.actionHint })[0]
-    expect(tile.closest('.ctx-actions')).toBeTruthy()
-    expect(tile.getAttribute('aria-pressed')).toBe('false')
-    // the meaning is the HOLD's, word first, never a `title` a tablet cannot show (audit A1)
-    expect(tile.hasAttribute('data-holdexplain')).toBe(true)
-    expect(tile.title).toBe('')
-    expect(tile.textContent).toBe(O.action)
-    expect(tile.closest('.ctx-body')?.firstElementChild?.contains(tile)).toBe(false)
-    const foot = tile.closest('.ctx-actions')!
-    expect([...foot.querySelectorAll('button')].map((b) => b.textContent || b.getAttribute('aria-label')))
-      .toEqual([appConfig.copy.contextPanel.center, O.action, appConfig.copy.remove])
-    fireEvent.click(tile)
+  // owner pick UX journeys M·6 (25.11.2026): a «Zustand» row like «Beschriftung», not a foot tile —
+  // the tile «Erledigt» read like «close the panel». The foot is [Zentrieren · Entfernen].
+  it('offers «Zustand [Brennt | Gelöscht]» on a Feuer — a row, not a foot tile; the foot is [Zentrieren · Entfernen]', () => {
+    const p = setup({ onDone: vi.fn(), onCenter: vi.fn(), entity: { id: 's1', symbol: 'VKF Feuer', label: 'Brand' } })
+    const row = screen.getAllByRole('group', { name: O.stateLabel })[0]
+    expect(row.closest('.ctx-actions')).toBeNull()
+    expect(within(row).getByRole('button', { name: O.stateActive.fire, pressed: true })).toBeTruthy()
+    // the second half carries its hold sentence (audit A1), never a `title` a tablet cannot show
+    const out = within(row).getByRole('button', { name: fillTemplate(O.stateDoneHint, { word: O.word.fire.title }) })
+    expect(out.textContent).toBe(O.word.fire.title)
+    expect(out.hasAttribute('data-holdexplain')).toBe(true)
+    const foot = document.querySelector('.ctx > .ctx-actions')!
+    expect([...foot.querySelectorAll('button')].map((b) => b.textContent))
+      .toEqual([appConfig.copy.contextPanel.center, appConfig.copy.remove])
+    // the pressed half again is no act
+    fireEvent.click(within(row).getByRole('button', { name: O.stateActive.fire }))
+    expect(p.onDone).not.toHaveBeenCalled()
+    fireEvent.click(out)
     expect(p.onDone).toHaveBeenCalledWith(true)
     const bin = screen.getAllByRole('button', { name: `${appConfig.copy.remove} – ${O.removeHint}` })[0]
-    expect(bin.textContent).toBe(appConfig.copy.remove)
     expect(bin.classList.contains('danger')).toBe(true)
-    expect(bin.hasAttribute('data-holdexplain')).toBe(true)
-    // the ✓ stands at rest too (SHEETS.8): only the fill says set
-    expect(tile.querySelector('svg')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: appConfig.copy.delete })).toBeNull()
   })
 
-  // ONE toggle (31.10.2026): set, the SAME tile stays in the same spot, pressed, and a tap
-  // reopens – the time it was set moved into the header, beside the type.
-  it('set, the same foot tile (same word) stands pressed, its name says it reopens, and a tap takes it back; the header says when', () => {
+  it('set, the row stands on «Gelöscht» and its first half takes it back; the header says when; any other symbol is «Aktiv | Erledigt»', () => {
     const p = setup({ onDone: vi.fn(), onCenter: vi.fn(), entity: { id: 's1', symbol: 'VKF Feuer', label: 'Brand', subtitle: 'Schadenlage', done: { at: AT } } })
-    const tile = screen.getAllByRole('button', { name: O.reopenHint, pressed: true })[0]
-    expect(tile.getAttribute('aria-pressed')).toBe('true')
-    expect(tile.textContent).toBe(O.action)
-    const foot = tile.closest('.ctx-actions')!
-    expect([...foot.querySelectorAll('button')].map((b) => b.textContent || b.getAttribute('aria-label')))
-      .toEqual([appConfig.copy.contextPanel.center, O.action, appConfig.copy.remove])
+    const row = screen.getAllByRole('group', { name: O.stateLabel })[0]
+    expect(within(row).getByRole('button', { pressed: true }).textContent).toBe(O.word.fire.title)
     expect(document.querySelector('.ctx-head p')?.textContent).toMatch(new RegExp(`^Schadenlage · ${O.word.fire.inline} \\d\\d:\\d\\d$`))
-    fireEvent.click(tile)
+    fireEvent.click(within(row).getByRole('button', { name: O.stateActive.fire }))
     expect(p.onDone).toHaveBeenCalledWith(false)
+    cleanup()
+    setup({ onDone: vi.fn(), entity: { id: 's2', symbol: 'VKF Rettungen' } })
+    const other = screen.getAllByRole('group', { name: O.stateLabel })[0]
+    expect([...other.querySelectorAll('button')].map((b) => b.textContent)).toEqual([O.stateActive.other, O.word.other.title])
   })
 
   it('a read-only panel states it and offers nothing; a surface that does not wire it has no row, and its delete is «Entfernen» too', () => {
     setup({ readOnly: true, onDone: vi.fn(), entity: { id: 's1', symbol: 'VKF Rettungen', done: { at: AT } } })
     expect(screen.getByText(new RegExp(`^${O.word.other.inline} \\d\\d:\\d\\d$`))).toBeTruthy()
-    expect(screen.queryByRole('button', { name: new RegExp(O.action) })).toBeNull()
+    expect(screen.queryByRole('group', { name: O.stateLabel })).toBeNull()
     cleanup()
     setup()
-    expect(screen.queryByRole('button', { name: new RegExp(O.action) })).toBeNull()
+    expect(screen.queryByRole('group', { name: O.stateLabel })).toBeNull()
     expect(screen.getAllByRole('button', { name: appConfig.copy.remove }).length).toBeGreaterThan(0)
   })
 })
@@ -1034,5 +1219,30 @@ describe('ContextPanel – removing a free field', () => {
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.contextPanel.removeField }))
     expect(onFields).toHaveBeenCalledTimes(1)
     expect(document.querySelector('.toast')).toBeNull()
+  })
+})
+
+// UX pattern sweep 29.11.2026: a ✕ only ever empties – the row goes by the quiet row-end bin, and a
+// typed value has THE field ✕ that empties it (one commit, like leaving the field)
+describe('ContextPanel – a typed row', () => {
+  it('empties its value with the field ✕ and removes the row with the bin', () => {
+    const onFields = vi.fn()
+    setup({ entity: { id: 's1', symbol: 'VKF Feuer', label: 'Brand', fields: { Funk: 'K2' } }, onFields })
+    const row = screen.getByDisplayValue('K2').closest('.kv-row') as HTMLElement
+    expect(within(row).getByRole('button', { name: appConfig.copy.contextPanel.removeField }).querySelector('use')?.getAttribute('href')).toBe('#trash')
+    fireEvent.click(within(row).getByRole('button', { name: appConfig.copy.clear }))
+    expect(onFields).toHaveBeenCalledExactlyOnceWith({ Funk: '' })
+  })
+
+  it('a count still holding free text («2 Katzen») commits once when emptied, focused or not – the stepper takes the row', () => {
+    for (const focus of [false, true]) {
+      const onFields = vi.fn()
+      setup({ entity: { id: 's1', symbol: 'VKF Rettungen', fields: { 'Anzahl Tiere': '2 Katzen' } }, onFields })
+      const input = screen.getByDisplayValue('2 Katzen')
+      if (focus) input.focus()
+      fireEvent.click(within(input.closest('.ci') as HTMLElement).getByRole('button', { name: appConfig.copy.clear }))
+      expect(onFields).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ 'Anzahl Tiere': '' }))
+      cleanup()
+    }
   })
 })

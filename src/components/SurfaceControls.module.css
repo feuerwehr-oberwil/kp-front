@@ -34,24 +34,22 @@
   border: 1px solid var(--glass-edge); border-radius: var(--r-sm); background: var(--surface);
   color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-/* :not(.iconBtnOn) — hover must NEVER override the ON state. `.iconBtn:hover` outweighs
+/* THE head-tile hover (13-incident · .head-tile, owner pick A, 29.11.2026): THE button's grey wash,
+   the edge stays; `background-color`, so the press wash below survives it.
+   :not(.iconBtnOn) — hover must NEVER override the ON state. `.iconBtn:hover` outweighs
    `.iconBtnOn` on specificity, and after a tap the pointer (or, on touch, the sticky hover a
    tap leaves behind) is still on the button: a filter you had just switched on rendered in
-   plain ink and only turned blue after a reload. Same rule as the tool rail's .vrail-tool. */
-@media (hover: hover) { .iconBtn:hover:not(.iconBtnOn):not(:disabled) { border-color: var(--ink-faint); } }
+   plain ink and only turned blue after a reload. Same rule as the tool rail's .vrail-tool. An
+   open trigger keeps THE open look (below) under the pointer too. */
+@media (hover: hover) { .iconBtn:hover:not(.iconBtnOn, :disabled, [data-popup-open], [aria-expanded='true']) { background-color: var(--hover-strong); } }
 /* press wash — .iconBtnOn always rides on .iconBtn, so one rule covers both states */
 .iconBtn:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .iconBtn:disabled { opacity: var(--disabled); cursor: default; }
 .iconBtn svg { width: 16px; height: 16px; }
 /* a filter that is ON must never look like a filter that is off: the list underneath is a SUBSET
-   of the whole, and mistaking it for the whole thing is the one costly error here */
+   of the whole, and mistaking it for the whole thing is the one costly error here. So it has no
+   hover look either: a paler fill under the mouse left the white glyph on almost nothing. */
 .iconBtnOn { border-color: var(--sel); background: var(--sel); color: var(--on-sel); }
-@media (hover: hover) {
-  .iconBtnOn:hover {
-    border-color: var(--blue-62);
-    background: var(--blue-22);
-  }
-}
 /* ONE channel for «filter is on» ON THE BUTTON (29.09.2026, owner pick A): the choice fill above. A
    blue dot rode on it until then — designed for the old tinted ON state, it had become blue-on-blue
    and said the same bit twice. WHAT is filtered is never printed on the button (its width stays):
@@ -77,27 +75,7 @@
   .word { font: var(--fw-bold) var(--fs-micro)/1 var(--body); letter-spacing: -.02em; }
 }
 
-/* the dropdown each filter button opens */
-.menuPop {
-  /* max-width beside the min: collision handling shifts a popup back onto the screen, it cannot
-     shrink one that is wider than the screen to begin with. Same for the HEIGHT — a station with
-     many ranks or categories makes a menu taller than the screen, and a too-tall popup is
-     repositioned, never trimmed: its last rows simply ran off the bottom edge.
-     `--menu-room` is what Base UI's positioner measured for this side, less the safe area there
-     (13-incident.css · .ui-menu-pos); the dvh is the fallback for when it has not. */
-  min-width: 190px; max-width: min(320px, 92vw);
-  max-height: var(--menu-room, 70dvh); overflow-y: auto; overscroll-behavior: contain;
-  padding: var(--bar-pad); border-radius: var(--r-bar);   /* hugs its rows — 01-tokens · «ONE corner» */
-  background: var(--surface); box-shadow: var(--e4); border: 1px solid var(--glass-edge);
-  z-index: var(--z-popover);
-}
-/* skin only — the radius and the hover/press wash ride on the `ui-menu-item` class every row of
-   a lib/overlays Menu also wears (13-incident.css · «ONE menu row»). */
-.menuItem {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap);
-  padding: 0 12px; cursor: pointer;
-  font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); outline: none;
-}
+/* (the dropdown each filter button opens is the plain Menu – 13-incident.css · «THE menu shell and row») */
 
 /* phones: tighter gutters, and the search yields so the buttons share its line rather than
    claiming rows of their own — vertical space is what the list underneath is short of */

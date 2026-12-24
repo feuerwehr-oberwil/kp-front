@@ -4,6 +4,7 @@ import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { initServiceWorker } from './lib/swUpdate'
 import { initInstallPrompt } from './lib/installPrompt'
+import { installStylesheetRetry } from './lib/lazyStyles'
 import { installGlobalErrorReporting } from './lib/reportError'
 // maplibre's stylesheet BEFORE app.css, as it was when App was a static import: app.css overrides
 // `.maplibregl-*` at equal specificity, and a lazy chunk's CSS would otherwise land after it.
@@ -11,6 +12,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './fonts.css'
 import './app.css'
 import { onAccountKnown } from './lib/accountKnown'
+import { hasCachedUser } from './lib/userCache'
 import { AuthProvider, useAuth } from './lib/auth'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { LoginScreen } from './components/LoginScreen'
@@ -23,22 +25,12 @@ import { bootDeploymentConfig, applyDeploymentBranding, deploymentName } from '.
 import { loadStationPlanScales, refreshStationPlanScales } from './lib/stationPlanScale'
 import { migrateLocalStorageToIdb } from './lib/storageMigration'
 import { requestPersistentStorage } from './lib/idb'
-import { applyLocale } from './config/copy'
-import { ensureErg } from './lib/erg'
-import { ensureUnHazard } from './lib/unHazard'
+import { applyBootLocale } from './lib/demoLocale'
 import { whenIdle } from './lib/idle'
 import { purgeStaleTiles } from './lib/tilePurge'
 import { liftBootCover } from './lib/snailLaunch'
 import { apiBeacon } from './lib/api'
 import { GIT_SHA } from './lib/buildInfo'
-import { installPracticeFetch } from './lib/practice/installFetch'
-import { purgeRetired, readPracticeParam } from './lib/practice/practiceMode'
-
-// «Üben»: the practice Einsatz's requests are answered on this device (lib/practice). FIRST,
-// before any module can send one; `?ueben=1` / `?ueben=0` is the dev entry.
-readPracticeParam()
-installPracticeFetch()
-void purgeRetired()
 
 // zoom applies only to the map/plan, not the UI chrome (app feel, not a web page)
 lockChromeZoom()
@@ -48,6 +40,9 @@ installPressRelease()
 // Report uncaught errors (outside the render tree) to the server log so a field crash on a
 // solo operator's tablet isn't invisible. The ErrorBoundary reports render throws separately.
 installGlobalErrorReporting()
+
+// before the first lazy import: a view's stylesheet that did not load asks again by itself
+installStylesheetRetry()
 
 // Night ergonomics: resolve the colour scheme before first paint so the app never
 // flashes the wrong chrome. Default 'auto' tracks daylight (brigade region at boot,
@@ -72,6 +67,10 @@ initServiceWorker()
 // fire early and is lost if nothing listens) — the InstallGuide then offers one-tap install.
 initInstallPrompt()
 
+const bootPath = window.location.pathname
+/** the main route: everything but the capture poster, /admin and the link door */
+const fieldRoute = !bootPath.startsWith('/e/') && !bootPath.startsWith('/admin') && !bootPath.startsWith('/l/') && bootPath !== '/terminal'
+
 // The home-screen badge a «Neuer Einsatz» push sets (public/sw-notify.js) goes whenever the app
 // is in front – opened from its icon, switched back to, on the login screen too – not only on a
 // tap on the notification: open, the app shows the alarm itself (landing card / banner). It
@@ -80,24 +79,33 @@ initInstallPrompt()
 const clearBadgeInFront = () => {
   if (document.visibilityState === 'visible') navigator.clearAppBadge?.().catch(() => { /* not supported */ })
 }
-clearBadgeInFront()
-document.addEventListener('visibilitychange', clearBadgeInFront)
+if (fieldRoute) {
+  clearBadgeInFront()
+  document.addEventListener('visibilitychange', clearBadgeInFront)
+}
 
 // The field app itself (App → IncidentWorkspace → MapView → maplibre, ~2 MB of script) is a
 // lazy chunk too, so the capture poster (/e/) and /admin no longer download and parse it — the
 // entry used to import it statically, which also made index.html modulepreload maplibre on
-// EVERY route (perf sweep 23.09.2026). ⚠️ No extra round trip for the field app: the import is
-// kicked off HERE, at module evaluation, for every route that will mount it (the main route and
-// the link door, whose LinkApp imports App statically), so the chunk downloads in parallel with
-// the boot awaits below (IDB migration, /api/config, locale) instead of after them. `lazy()`
-// then resolves from the same, already-settled module promise.
+// EVERY route (perf sweep 23.09.2026). The import is kicked off as soon as an account is known
+// (below), so on a signed-in device the chunk downloads in parallel with the boot awaits (IDB
+// migration, /api/config, locale) instead of after them. `lazy()` then resolves from the same,
+// already-settled module promise.
 const loadApp = () => import('./App')
 // eslint-disable-next-line react-refresh/only-export-components -- the entry is never hot-swapped
 const App = lazy(loadApp)
-const bootPath = window.location.pathname
-/** the routes that mount the field app: everything but the capture poster and /admin */
-const fieldRoute = !bootPath.startsWith('/e/') && !bootPath.startsWith('/admin')
-if (fieldRoute) void loadApp()
+// ⚠️ …and only once an account is known (hunt 24.11.2026, performance F3). A signed-in device
+// knows it from its cached user, read here at once (lib/userCache), so the chunk still loads beside
+// the awaits below; a kiosk with nobody signed in renders its PIN pad first instead of sharing
+// the line with ~2 MB of field app, and loads it in the first idle moment after (below). The link door loads the app itself, after its exchange
+// (link/LinkApp). Offline launch is unaffected: the service worker holds the chunks.
+// The warm-up's own failure (a navigation cutting its CSS preload short, offline without the chunk)
+// is nobody's error: `lazy()` asks again when the app actually mounts.
+const warmApp = () => { loadApp().catch(() => { /* lazy() retries on mount */ }) }
+if (fieldRoute) {
+  void hasCachedUser().then((known) => { if (known) warmApp() })
+  onAccountKnown(warmApp)
+}
 
 // Admin surface: an unlinked /admin route loaded as its OWN lazy chunk so field
 // users (the overwhelming majority of loads) never download any admin code. The
@@ -118,12 +126,19 @@ const LinkApp = lazy(() => import('./link/LinkApp'))
 // kiosk login until someone is authenticated, then the app. The brand pulse +
 // wordmark instead of a blank colour flash, so the launch feels continuous with
 // the login screen that follows.
+// The field app itself, on a device nobody is signed in to (a kiosk): the accounts are on screen
+// first, and the chunk loads while the PIN is typed (performance F3 – loading it only after the PIN
+// cost the cold start half a second; a signed-in device has warmed it already). ⚠️ Not on the first
+// idle moment of the boot: the request for the accounts then waited ~0.5 s behind the chunk
+// (measured 22.12.2026).
+const warmBehindLogin = () => { whenIdle(warmApp) }
+
 function Gate() {
   const { user, loading } = useAuth()
   return (
     <>
       <DemoRibbon />
-      {loading ? <Splash /> : !user ? <LoginScreen /> : <Suspense fallback={<Splash />}><App /></Suspense>}
+      {loading ? <Splash /> : !user ? <LoginScreen onRosterAnswered={warmBehindLogin} /> : <Suspense fallback={<Splash />}><App /></Suspense>}
     </>
   )
 }
@@ -183,21 +198,12 @@ void (async () => {
     })
     window.addEventListener('focus', () => { void refreshStationPlanScales() })
     // Resolve the UI language now that the deployment config is in: deployment locale →
-    // de-CH. Awaited before first render, so appConfig.copy.* (a getter delegating to
+    // de-CH (the public demo alone lets a device pick its own – lib/demoLocale). Awaited before first render, so appConfig.copy.* (a getter delegating to
     // config/copy · getCopy) is already in the right language from the first paint. A
     // non-German locale loads its overlay as its own chunk (precached, so offline too) —
     // budgeted like everything on the boot path: past the budget the app renders German
     // and the overlay applies when it lands (a reload picks it up fully).
-    await withBudget(applyLocale(cfg.identity?.locale), BOOT_BUDGET_MS, undefined)
-    // Prefetch the hazard reference datasets (ADR table + ERG — static assets since they
-    // left the entry bundle, see lib/staticData). Deliberately NOT awaited: nothing on the
-    // boot path may block first paint, and the surfaces re-render when they land
-    // (lib/useHazardData). ⚠️ On IDLE, and only where the field app mounts (perf sweep
-    // 23.09.2026): fetching and parsing ~660 KB of JSON right before createRoot competed with
-    // the first render, and the capture poster and /admin never read a UN number at all. The
-    // idle callback fires in the first quiet moment after first paint (2 s at the latest), and
-    // both files are precached, so offline they land exactly as before.
-    if (fieldRoute) whenIdle(() => { void ensureUnHazard(); void ensureErg() })
+    await withBudget(applyBootLocale(cfg.identity), BOOT_BUDGET_MS, undefined)
     // Tiles cached by releases before 08.11.2026 move from Cache Storage into the worker's tile
     // store (public/sw-tile-store.js), asked on every launch until it is done – well after the boot.
     setTimeout(() => navigator.serviceWorker?.controller?.postMessage({ type: 'kp-tile-migrate' }), 10_000)

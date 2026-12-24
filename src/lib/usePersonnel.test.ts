@@ -12,8 +12,11 @@ import type { Person } from '../types'
 const person = (id: string, updatedAt = 't0'): Person =>
   ({ id, displayName: id, active: true, updatedAt })
 
+// The warm-up answer is module state (usePersonnel · warmUp) and stays fresh for 30 s. Every test
+// starts an hour after the one before it, so no test meets another test's warm-up, in any order.
+let clock = Date.now()
 // shouldAdvanceTime: waitFor schedules its own timers, so a fully frozen clock deadlocks it
-beforeEach(() => { listPersonnel.mockReset(); vi.useFakeTimers({ shouldAdvanceTime: true }) })
+beforeEach(() => { listPersonnel.mockReset(); clock += 3_600_000; vi.useFakeTimers({ shouldAdvanceTime: true, now: clock }) })
 // this project does not auto-clean: without it every earlier test's hook stays mounted, its
 // «online» listener still attached, and one dispatched event fires all of them
 afterEach(() => { cleanup(); vi.useRealTimers() })

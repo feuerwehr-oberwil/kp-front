@@ -1,23 +1,23 @@
 {
-  "notice": "Cette traduction n’a pas encore été vérifiée par une personne francophone des sapeurs-pompiers – les <a href=\"#kontakt\">suggestions et corrections</a> sont bienvenues. La démo est en allemand.",
+  "notice": "Cette traduction n’a pas encore été relue par un sapeur-pompier francophone. Les <a href=\"#kontakt\">suggestions et corrections</a> sont les bienvenues. La démo existe aussi en français : elle s’ouvre dans cette langue depuis cette page.",
   "meta": {
     "title": "KP Front – Conduite d’intervention numérique pour les sapeurs-pompiers",
-    "description": "KP Front est le poste de commandement numérique sur les lieux : carte, plans, binômes, journal et rapport – hors ligne et open source.",
+    "description": "KP Front est le poste de commandement numérique sur les lieux : carte, plans, équipes, journal et rapport – hors ligne et open source.",
     "ogTitle": "KP Front – Conduite d’intervention numérique pour les sapeurs-pompiers",
-    "ogDescription": "Le poste de commandement numérique sur les lieux : carte, plans, binômes, journal et rapport – hors ligne et open source.",
+    "ogDescription": "Le poste de commandement numérique sur les lieux : carte, plans, équipes, journal et rapport – hors ligne et open source.",
     "imageAlt": "KP Front avec carte de situation numérique et signes conventionnels pour la conduite d’intervention."
   },
   "schema": {
     "description": "Conduite d’intervention numérique et carte de situation pour les sapeurs-pompiers – avec cartes swisstopo, signes conventionnels selon la CSSP, surveillance PR et journal d’intervention continu.",
     "featureList": [
       "Carte de situation sur fonds swisstopo avec signes conventionnels selon la CSSP",
-      "Surveillance PR avec pression, moment du repli, temps depuis le dernier contact et alarmes",
+      "Surveillance PR avec pression, pression estimée, temps depuis le dernier contact et alarmes",
       "Plans d’objet et de bâtiment comme tableau blanc pour dessiner et mesurer",
       "Transport d’eau : pression le long de la conduite avec placement automatique des pompes",
       "Journal d’intervention qui ne fait que s’allonger et ne se réécrit jamais",
       "Plan de relève pour les longues interventions, avec vue de la couverture",
       "Rapport d’intervention en PDF, prérempli à partir des données de l’intervention",
-      "Rejouer : repasser l’intervention pour le débriefing"
+      "Relecture : repasser l’intervention pour le débriefing"
     ],
     "audience": [
       "Corps de sapeurs-pompiers"
@@ -45,15 +45,32 @@
     "home": "Vers l’accueil",
     "demo": "Ouvrir la démo"
   },
+  "wake": {
+    "pageTitle": "Démarrage de la démo – KP Front",
+    "title": "La démo démarre…",
+    "ready": "Prête – la démo s’ouvre…",
+    "steps": [
+      "Le serveur démarre",
+      "La base de données se réveille",
+      "Chargement de l’exercice Musterdorf"
+    ],
+    "note": "La démo se met en veille quand personne ne l’utilise. Le démarrage prend en général 10 à 30 secondes.",
+    "failTitle": "La démo ne démarre pas pour l’instant",
+    "failText": "Elle n’a pas répondu après 90 secondes. Un deuxième essai suffit en général.",
+    "retry": "Réessayer",
+    "query": "?lang=fr",
+    "direct": "Ouvrir directement la démo",
+    "noscript": "La démo se met en veille quand personne ne l’utilise. Le premier accès peut prendre jusqu’à 30 secondes."
+  },
   "hero": {
     "eyebrow": "Open source&nbsp;· gratuit&nbsp;· Suisse",
     "h1": "La conduite d’intervention numérique pour les sapeurs-pompiers.",
-    "lede": "KP Front est le poste de commandement numérique sur les lieux :\n      <strong>carte, plans, binômes, journal et rapport</strong> dans une seule application – sur tablette, ordinateur portable et téléphone.",
+    "lede": "KP Front est le poste de commandement numérique sur les lieux :\n      <strong>carte, plans, équipes, journal et rapport</strong> dans une seule application – sur tablette, ordinateur portable et téléphone.",
     "cta": "Ouvrir la démo",
     "ctaSelf": "L’exploiter soi-même",
-    "ctaNote": "Sans inscription – dans la démo, il y a le feu à Musterdorf (interface en allemand)",
+    "ctaNote": "Sans inscription – dans la démo, il y a le feu à Musterdorf (interface aussi en français)",
     "alt": {
-      "tablet": "KP Front sur tablette : carte de situation avec signes tactiques, conduite et barres d’outils",
+      "tablet": "KP Front sur tablette : carte de situation avec signes conventionnels, conduite et barres d’outils",
       "phone": "KP Front sur téléphone : la même carte de situation avec barres d’outils et de navigation"
     }
   },
@@ -64,32 +81,34 @@
     }
   },
   "tenet": {
-    "eyebrow": "Notre mesure",
+    "eyebrow": "Le critère décisif",
     "quote": "«&nbsp;Utilisable à <em>3 heures du matin</em> – après six mois sans exercice&nbsp;»",
     "expl": "Dans un corps de milice, personne n’est devant l’écran tous les jours. L’application\n        doit donc pouvoir être utilisée correctement à moitié endormi :\n        <strong>l’essentiel visible d’emblée, de bons réglages par défaut plutôt que des options,\n        et rien qui ne puisse être annulé.</strong>"
   },
   "chapters": {
-    "note": "Les captures d’écran sont en allemand : la démo publique l’est, et elles en viennent – des images reconstituées seraient une affirmation plutôt qu’une preuve.",
+    "note": "Les captures d’écran sont en allemand, la langue de base de la démo publique dont elles viennent – des images reconstituées seraient une affirmation plutôt qu’une preuve. Dans la démo, l’interface passe aussi en français ; les données d’exemple restent en allemand.",
     "items": [
       {
         "was": "Carte de situation sur papier",
         "h2": "Une image de situation sur chaque appareil.",
         "p": "Signes conventionnels CSSP, secteurs, conduites et notes sur les cartes swisstopo. Bornes hydrantes, conduites et positions des véhicules se trouvent en dessous, sous forme de couches. L’alarme de Divera ou FireHub se reprend en un geste.",
         "li": [
-          "Signes tactiques selon la CSSP – avec étage, propagation et notes",
+          "Signes conventionnels selon la CSSP – avec étage, propagation et notes",
           "Transport d’eau : pression le long de la conduite et emplacement des pompes",
-          "Infos sur le bâtiment et mesures immédiates pour l’objet"
+          "Infos sur le bâtiment et mesures immédiates pour l’objet",
+          "Poser une plaque de danger avec son numéro ONU – si la matière a une distance de protection ERG, elle apparaît en rayon sur la carte, comme aide à la planification, jour ou nuit selon le soleil sur place"
         ],
         "alt": "Carte de situation avec le signe feu sélectionné : étage, propagation et notes dans le panneau de détail"
       },
       {
         "was": "Tableau de surveillance et chronomètre",
         "h2": "Une surveillance qui alerte automatiquement.",
-        "p": "Pression, moment du repli et temps depuis le dernier contact sont décomptés pour chaque équipe. L’application alerte avant que la marge ne devienne trop courte – même si personne ne regarde l’heure. Sur le téléphone comme sur la tablette.",
+        "p": "Pression, pression estimée et temps depuis le dernier contact sont suivis pour chaque équipe. L’application alerte avant que la marge ne devienne trop courte – même si personne ne regarde l’heure. Sur le téléphone comme sur la tablette.",
         "li": [
-          "Temps depuis le contact et moment du repli pour chaque équipe",
-          "Urgence ARI tout en haut, immédiatement, sur tous les appareils",
-          "Équipes avec ou sans appareil respiratoire, avec leur mission"
+          "Temps depuis le contact et pression estimée pour chaque équipe",
+          "Urgence PR tout en haut, immédiatement, sur tous les appareils",
+          "Équipes avec ou sans appareil respiratoire, avec leur mission",
+          "Lien PR : qui surveille scanne un code QR et tient la surveillance PR sur son propre téléphone – sans compte"
         ],
         "alt": "Équipes sur téléphone : pression et temps depuis le dernier contact pour chaque équipe"
       },
@@ -118,11 +137,12 @@
       {
         "was": "Rapport le lendemain",
         "h2": "Le rapport au retour à la caserne.",
-        "p": "Situation, effectif, matériel et journal alimentent directement le rapport : vérifier, compléter, imprimer en PDF. Pour le débriefing, la fonction Rejouer repasse toute la nuit.",
+        "p": "Situation, effectif, matériel et journal alimentent directement le rapport : vérifier, compléter, imprimer en PDF. Pour le débriefing, la relecture – le voyage dans le temps à travers l’intervention – repasse toute la nuit.",
         "li": [
           "Rapport d’intervention en PDF prêt à l’emploi",
-          "Le contrôle final montre ce qui manque encore",
-          "Rejouer : l’intervention minute par minute"
+          "Contrôle – la vérification avant la clôture : montre ce qui reste ouvert",
+          "Relecture : l’intervention minute par minute",
+          "Interface statistique : sans exercices ni alarmes que personne de l’aide à la conduite n’a jamais ouvertes – pour la statistique annuelle et la comparaison avec WinFAP"
         ],
         "alt": "Rapport d’intervention : données déjà reprises, résumé et chef d’intervention à compléter"
       }
@@ -130,7 +150,7 @@
   },
   "betrieb": {
     "eyebrow": "Exploitation",
-    "p": "KP Front est open source. Chaque corps exploite sa propre installation – il n’y a pas de serveur central, et rien ne nous est envoyé automatiquement.",
+    "p": "KP Front est open source. Chaque corps exploite sa propre installation – il n’y a pas de serveur central, et rien ne nous est envoyé automatiquement. L’application parle allemand, français, italien et anglais.",
     "cards": [
       {
         "h3": "Gratuit",
@@ -146,7 +166,7 @@
       },
       {
         "h3": "Adapté à vous",
-        "p": "Votre effectif, vos véhicules, plans, check-lists et couches de carte se configurent dans votre propre espace d’administration – sans programmer."
+        "p": "Votre effectif, vos véhicules, plans, listes de contrôle et couches de carte se configurent dans votre propre espace d’administration – sans programmer."
       }
     ],
     "link": "Guide pour l’exploiter vous-mêmes"
@@ -158,7 +178,7 @@
     "groups": [
       {
         "h3": "Carte &amp; plan",
-        "peek": "Signes tactiques · transport d’eau · matières dangereuses · infos bâtiment · mesures de gaz",
+        "peek": "Signes conventionnels · transport d’eau · matières dangereuses · infos bâtiment · mesures de gaz",
         "items": [
           "<strong>Signes conventionnels</strong> selon la CSSP, avec attributs et libellés",
           "Secteurs, zones de barrage, surfaces et dessin à main levée",
@@ -168,7 +188,7 @@
           "Couches : bornes hydrantes, cadastre des conduites, services cartographiques cantonaux",
           "<strong>Répertoire des matières dangereuses</strong>&nbsp;: numéros ONU, informations sur les substances et indications concernant les distances d’isolation et de protection, disponibles directement pendant l’intervention",
           "Informations météorologiques et données sur le vent pour soutenir l’appréciation de la situation, ainsi que le radar de précipitations de MétéoSuisse comme couche",
-          "Plans d’objet comme tableau blanc et étages superposés",
+          "Plans d’objet comme tableau blanc et pile d’étages",
           "<strong>Carte &amp; objets</strong> : hors intervention, la carte de votre propre corps – consulter objets, dangers, hydrantes et plans d’objet",
           "<strong>Tableau avec pages CSSP</strong>&nbsp;: croquis libre, Première Conduite et feuilles du manuel – imprimés dans le rapport comme l’original",
           "<strong>Info bâtiment</strong>&nbsp;: données du registre des bâtiments – gaz, mazout, photovoltaïque – et mesures immédiates pour l’objet",
@@ -179,11 +199,11 @@
       },
       {
         "h3": "Effectif &amp; moyens",
-        "peek": "Surveillance ARI · présences · plan de relève · partage de position · matériel",
+        "peek": "Surveillance PR · présences · plan de relève · partage de position · matériel",
         "items": [
-          "<strong>Surveillance PR</strong> : pression, moment du repli, temps depuis le dernier contact, alarmes",
-          "<strong>Urgence PR</strong>&nbsp;: une équipe en détresse apparaît aussitôt en rouge, tout en haut, sur tous les appareils – avec chrono d’urgence et équipe de sécurité",
-          "<strong>Équipes avec ou sans protection respiratoire</strong>&nbsp;: effectif, mission et chef d’équipe – sur la carte, sur le plan et dans les étages, avec leur propre couleur, la même partout",
+          "<strong>Surveillance PR</strong> : pression, pression estimée, temps depuis le dernier contact, alarmes",
+          "<strong>Urgence PR</strong>&nbsp;: une équipe en détresse apparaît aussitôt en rouge, tout en haut, sur tous les appareils – avec chrono d’urgence «&nbsp;depuis l’urgence&nbsp;» et équipe de sécurité",
+          "<strong>Équipes avec ou sans protection respiratoire</strong>&nbsp;: effectif, mission et chef d’équipe – sur la carte, sur le plan et dans la pile d’étages, avec leur propre couleur, la même partout",
           "Présences avec heures d’arrivée et grades",
           "En route&nbsp;: qui a confirmé l’alarme Divera, directement au-dessus des présences",
           "<strong>Plan de relève</strong> : planifier les disponibilités et les tours par\n            personne, visualiser la couverture sur toute l’intervention et imprimer les\n            formulaires de conduite",
@@ -191,22 +211,22 @@
           "Partager l’intervention par lien ; l’accès est clairement signalé et peut être révoqué\n            à tout moment",
           "<strong>Mode présentation</strong> : toute personne qui a l’intervention ouverte suit l’écran de celle qui présente – tous peuvent pointer, rien n’est enregistré",
           "Matériel avec stock et consommation",
-          "Checklists pour l’aide à la conduite et le chef d’intervention",
-          "Rôle chef d’intervention : tenir la présence, les moyens, les check-lists et le rapport – lire la carte et les équipes sans rien déplacer"
+          "Listes de contrôle pour l’aide à la conduite et le chef d’intervention",
+          "Rôle chef d’intervention : tenir la présence, les moyens, les listes de contrôle et le rapport – lire la carte et les équipes sans rien déplacer"
         ]
       },
       {
         "h3": "Documentation",
-        "peek": "Journal · Rejouer · rapport en PDF · imprimante de la caserne",
+        "peek": "Journal · Relecture · rapport en PDF · imprimante de la caserne",
         "items": [
           "<strong>Un journal</strong> qui ne fait que s’allonger et ne se réécrit jamais",
           "Notes vocales avec transcription, photos, rappels",
-          "<strong>Rejouer</strong> : repasser l’intervention minute par minute, attentes sautées –\n            pour le débriefing",
+          "<strong>Relecture</strong> – le voyage dans le temps à travers l’intervention : repasser l’intervention minute par minute, attentes sautées –\n            pour le débriefing",
           "Rapport d’intervention prêt au format PDF, avec effectif, matériel, horaires, journal,\n            croquis, photos et surveillance PR",
           "Imprimer le rapport et le plan horaire directement sur l’<strong>imprimante de la caserne</strong> <span class=\"opt\">facultatif</span>",
           "<strong>Analyse</strong> pour le débriefing&nbsp;: chiffres clés et ligne du temps sur une feuille à part, à la fin du rapport",
           "Photos en annexe au rapport",
-          "<strong>Contrôle final</strong>&nbsp;: avant la clôture, KP Front indique quelles informations ou clarifications manquent encore dans le rapport",
+          "<strong>Contrôle</strong> – le contrôle final&nbsp;: avant la clôture, KP Front indique quelles informations ou clarifications manquent encore dans le rapport",
           "Organisations partenaires avec leur remarque dans le rapport",
           "Feuille de saisie par code QR, pour tous ceux qui ont quelque chose à apporter",
           "Heures d’alarme et d’intervention tirées du déroulement, pas de la mémoire"
@@ -216,15 +236,15 @@
         "h3": "Exploitation",
         "peek": "Hors ligne · plusieurs appareils · rôles · alarme · connexion Microsoft",
         "items": [
-          "<strong>Fonctionne hors ligne</strong> comme application installable – le contrôle de disponibilité indique avant l’intervention si les données nécessaires sont sur l’appareil",
+          "<strong>Fonctionne hors ligne</strong> comme application installable – «&nbsp;Réglages › Cet appareil&nbsp;», le contrôle de disponibilité, indique avant l’intervention si les données nécessaires sont sur l’appareil",
           "Plusieurs appareils connectés travaillent sur le même état – après une interruption de connexion, les modifications sont à nouveau synchronisées",
           "Trois rôles : l’aide à la conduite modifie tout, le chef d’intervention tient la documentation et suit la situation, les observateurs lisent seulement",
           "Mode jour/nuit, taille des symboles, grandes zones tactiles pour la tablette",
           "Peut reprendre les alarmes de Divera ou FireHub ; d’autres systèmes d’alerte peuvent être raccordés par l’interface ouverte <span class=\"opt\">facultatif</span>",
           "Positions des véhicules par GPS <span class=\"opt\">facultatif</span>",
           "Connexion avec Microsoft au compte existant, en plus du PIN <span class=\"opt\">facultatif</span>",
-          "<strong>Visites d’objets</strong> sans intervention, hors ligne – check-list, photos et rapport <span class=\"opt\">facultatif</span>",
-          "<strong>Espace d’administration propre</strong> à chaque corps : effectif, véhicules, checklists, couches cartographiques et modèles"
+          "<strong>Visites d’objets</strong> sans intervention, hors ligne – liste de contrôle, photos et rapport <span class=\"opt\">facultatif</span>",
+          "<strong>Espace d’administration propre</strong> à chaque corps : effectif, véhicules, listes de contrôle, couches cartographiques et modèles"
         ]
       }
     ]
@@ -244,7 +264,7 @@
       },
       {
         "q": "Pour quels corps et quelles interventions KP Front est-il conçu ?",
-        "a": "Pour les sapeurs-pompiers de milice, les corps locaux, les centres de renfort, les sapeurs-pompiers professionnels et d’entreprise – lors d’incendies, d’accidents de la circulation, d’assistance technique, de défense chimique et de lutte contre les hydrocarbures et d’événements majeurs. KP Front est né dans l’engagement d’un corps de sapeurs-pompiers de milice ; il est donc conçu pour des personnes qui ne l’utilisent pas tous les jours."
+        "a": "Pour les corps de sapeurs-pompiers de milice et locaux, les centres de renfort ainsi que les sapeurs-pompiers professionnels et d’entreprise – lors d’incendies, d’accidents de la circulation, d’interventions d’assistance technique, de défense chimique, de lutte contre les hydrocarbures et d’événements majeurs. KP Front est né dans l’engagement d’un corps de sapeurs-pompiers de milice ; il est donc conçu pour des personnes qui ne l’utilisent pas tous les jours."
       },
       {
         "q": "Où sont stockées les données d’intervention sensibles ?",
@@ -268,11 +288,11 @@
       },
       {
         "q": "KP Front fonctionne-t-il sans connexion Internet ?",
-        "a": "Oui. KP Front est en principe utilisable hors ligne. Les cartes et les autres données nécessaires sont\n          enregistrées localement. L’application charge d’elle-même les cartes et les plans autour d’une intervention,\n          peu après son ouverture – et le <strong>contrôle de disponibilité</strong> indique avant l’intervention si\n          les données nécessaires sont sur l’appareil. Hors ligne, les données météo et les autres données externes\n          dépendant du temps correspondent à l’état de la dernière mise à jour. Plusieurs appareils peuvent être\n          synchronisés via une connexion réseau existante, au besoin aussi au sein d’un réseau local propre, sans accès\n          à Internet. Après une coupure, les modifications sont synchronisées dès qu’une connexion est de nouveau\n          disponible ; ce qui a été saisi entre-temps est conservé."
+        "a": "Oui. KP Front est en principe utilisable hors ligne. Les cartes et les autres données nécessaires sont\n          enregistrées localement. L’application charge d’elle-même les cartes et les plans autour d’une intervention,\n          peu après son ouverture – et <strong>Réglages › Cet appareil</strong>, le contrôle de disponibilité, indique avant l’intervention si\n          les données nécessaires sont sur l’appareil. Hors ligne, les données météo et les autres données externes\n          dépendant du temps correspondent à l’état de la dernière mise à jour. Plusieurs appareils peuvent être\n          synchronisés via une connexion réseau existante, au besoin aussi au sein d’un réseau local propre, sans accès\n          à Internet. Après une coupure, les modifications sont synchronisées dès qu’une connexion est de nouveau\n          disponible ; ce qui a été saisi entre-temps est conservé."
       },
       {
         "q": "Peut-on l’adapter à nos procédures ?",
-        "a": "Oui. Chaque corps a son propre espace d’administration : effectif, véhicules, doctrine\n          et modèles y sont librement réglables. Checklists, plans d’objet et couches cartographiques proviennent de vos propres données de corps : un par un, vous les téléversez dans l’espace d’administration ; en nombre, avec les outils en ligne de commande livrés. Et comme tout le code est sur\n          <a href=\"https://github.com/feuerwehr-oberwil/kp-front\" target=\"_blank\" rel=\"noopener\">GitHub <svg class=\"ico\" style=\"width:13px;height:13px;vertical-align:-2px\"><use href=\"#i-gh\"/></svg></a>,\n          tout le reste peut être construit – par vous-mêmes ou sur mandat."
+        "a": "Oui. Chaque corps a son propre espace d’administration : effectif, véhicules, doctrine\n          et modèles y sont librement réglables. Listes de contrôle, plans d’objet et couches cartographiques proviennent de vos propres données de corps : un par un, vous les téléversez dans l’espace d’administration ; en nombre, avec les outils en ligne de commande livrés. Et comme tout le code est sur\n          <a href=\"https://github.com/feuerwehr-oberwil/kp-front\" target=\"_blank\" rel=\"noopener\">GitHub <svg class=\"ico\" style=\"width:13px;height:13px;vertical-align:-2px\"><use href=\"#i-gh\"/></svg></a>,\n          tout le reste peut être construit – par vous-mêmes ou sur mandat."
       },
       {
         "q": "KP Front ne fonctionne-t-il qu’en Suisse ?",
@@ -284,7 +304,7 @@
       },
       {
         "q": "Comment commencer ?",
-        "a": "Par la <a href=\"https://demo.kp-front.ch\" target=\"_blank\" rel=\"noopener\">démo</a>,\n          sans inscription – à Musterdorf, le feu est déjà déclaré, et tous les visiteurs partagent\n          la même intervention (elle redémarre deux fois par jour, à 00 h 00 et à 12 h 00, fuseau horaire Europe/Zurich). Ensuite, l’essayer à un\n          exercice. Si cela convient, le <a href=\"https://github.com/feuerwehr-oberwil/kp-front/blob/main/docs/SETUP.md\" target=\"_blank\" rel=\"noopener\">guide d’installation</a> mène à votre propre instance."
+        "a": "Par la <a href=\"https://kp-front.ch/fr/demo/\" target=\"_blank\" rel=\"noopener\">démo</a>,\n          sans inscription – à Musterdorf, le feu est déjà déclaré, et tous les visiteurs partagent\n          la même intervention (elle redémarre après chaque pause, sinon à 00 h 00 et à 12 h 00, fuseau horaire Europe/Zurich). Ensuite, l’essayer à un\n          exercice. Si cela convient, le <a href=\"https://github.com/feuerwehr-oberwil/kp-front/blob/main/docs/SETUP.md\" target=\"_blank\" rel=\"noopener\">guide d’installation</a> mène à votre propre instance."
       }
     ]
   },
@@ -329,6 +349,10 @@
     "zoom": "Agrandir",
     "hint": "Glisser pour déplacer l’image"
   },
+  "loops": {
+    "pause": "Mettre les vidéos en pause",
+    "play": "Lire les vidéos"
+  },
   "footer": {
     "origin": "Né du service opérationnel des <a href=\"https://www.feuerwehr-oberwil.ch\" target=\"_blank\" rel=\"noopener\">sapeurs-pompiers d’Oberwil BL</a> –\n      parce qu’en intervention nous avons vu revenir les mêmes sources d’erreur : doubles\n      affectations, informations éparpillées et erreurs de recopie à la main.\n      Chaque corps exploite son propre KP Front, avec ses cartes, ses plans et ses données.",
     "demo": "Démo",
@@ -341,5 +365,14 @@
     },
     "security": "Sécurité",
     "privacy": "Protection des données"
+  },
+  "clips": {
+    "eyebrow": "Apprendre",
+    "h2": "L’application en clips.",
+    "p": "65 clips courts, 108 minutes en tout, commentés en allemand : chaque geste montré une fois – pour l’exercice, ou pour revoir après six mois.",
+    "link": "Tous les clips sur lernen.kp-front.ch",
+    "intro": "Avant de commencer",
+    "ueberblick": "Vue d’ensemble",
+    "gefahrgut": "Matières dangereuses"
   }
 }

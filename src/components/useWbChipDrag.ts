@@ -95,7 +95,8 @@ export function useWbChipDrag({
     /** the chip as the press found it – a storey drawing's storey is worked out from it */
     orig: BoardAnno | null
   } | null>(null)
-  const hold = useHoldToDrag()
+  // a tool armed mid-press drops the press: no selection under a tool (lib/pruneSelection)
+  const hold = useHoldToDrag({ enabled: tool === 'pan' })
 
   // ── the fanned pile: screen-px offsets per instance key (`id:floor`), computed ONCE at the tap.
   // They ride along with a pan (the pile moves as one) and expire by DERIVATION on a zoom or when

@@ -180,7 +180,9 @@ flowchart LR
 
 On incident load the frontend calls `GET /api/incidents/{id}/objects`, which matches first by
 address then by proximity (≤400 m, distance-sorted), and `useObjectPlans()` swaps the nearest
-object's Modul-PDFs into the Plan tabs. If no object is near or configured, there is **no**
+object's Modul-PDFs into the Plan tabs. It asks again when the Einsatzort changes (address or
+point), so a corrected address brings the new building's sheets on every open device; an object
+picked by hand stays. If no object is near or configured, there is **no**
 public-repo plan fallback: the app offers only generic `osm` building outlines and `tafel` blank
 sketch sheets. The combined `Modul 2-3` sheet collapses to a single tile. The fixed catalog
 (`planDocuments`) defines tiles for `modul1/2/2-3/3/6`; **`modul4` and the `modul5-*` sub-slots
@@ -411,6 +413,9 @@ the same gate as «Freigeben» (`app/plan_approval.py`, actor «markers», audit
 zurücknehmen» returns it to the wall. An export that is wrong says so: coded warnings
 (`corner_missing`, `no_level_zero`, `geo_single`, …) are stored on the alignment row, the object
 reads «Marker unvollständig», and the editor names each problem in one sentence.
+
+Tags on a Modul 1 give it a map fit, but never a Gebäude: Modul 1 is the overview map
+([`plans-and-buildings.md`](plans-and-buildings.md) › Prepared Gebäude floors).
 
 The tag grammar, the icon set and two sample sheets are in
 [`plan-markers/README.md`](plan-markers/README.md) – written in German, for the person drawing

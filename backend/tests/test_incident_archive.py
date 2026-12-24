@@ -15,6 +15,7 @@ import uuid
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 import pytest_asyncio
@@ -24,6 +25,7 @@ from sqlalchemy import select
 from app import credentials as creds
 from app import incident_archive as archive
 from app import storage as storage_mod
+from app.alarms import auto_archive_sweep
 from app.models import DeploymentConfig, Incident, IncidentArchiveDelivery, IncidentArchiveReport
 from app.schemas import AlarmIn, IncidentArchiveConfig, IncidentArchiveDestination, IncidentCreate, IncidentPatch
 from tests.ov_support import jpeg, login
@@ -207,6 +209,12 @@ async def test_a_close_files_photos_audio_and_the_rapport(client, editor, drive,
     assert row.state == "delivered" and row.last_error is None and row.delivered_at is not None
 
 
+async def test_a_close_by_status_queues_the_copy_too(client, editor, drive, db_session):
+    inc = await _incident(client, editor)
+    assert (await client.patch(f"/api/incidents/{inc}", json={"status": "abgeschlossen"})).status_code == 200
+    assert await _row(db_session, inc) is not None
+
+
 async def test_an_uebung_is_never_filed(client, editor, drive, session_factory, db_session):
     inc = await _incident(client, editor, is_exercise=True)
     await _upload(client, inc)
@@ -297,6 +305,47 @@ async def test_a_late_upload_after_the_close_is_filed(client, editor, drive, ses
     assert (await _row(db_session, inc)).state == "pending"
     assert await archive.run_once(session_factory, transport=drive.transport) == "delivered"
     assert len(drive.files(f"{PHOTOS}/2026.07.15 Ölspur")) == 1
+
+
+@pytest.mark.parametrize("off", [{"enabled": False, "destinations": [DEST]}, None], ids=["off", "gone"])
+async def test_a_late_upload_while_the_ablage_is_off_is_filed_once_it_is_on_again(
+    client, editor, drive, session_factory, db_session, off
+):
+    inc = await _incident(client, editor)
+    unseen = await _incident(client, editor)
+    await _upload(client, inc)
+    await _close(client, inc)
+    assert await archive.run_once(session_factory, transport=drive.transport) == "delivered"
+    await _config(db_session, off)
+    await _upload(client, inc)
+    assert (await _row(db_session, inc)).state == "paused"
+    # …and an Einsatz the Ablage never saw gets no row while it is off
+    await _close(client, unseen)
+    assert await _row(db_session, unseen) is None
+    await _config(db_session, {"enabled": True, "destinations": [DEST]})
+    assert await archive.run_once(session_factory, transport=drive.transport) == "delivered"
+    assert len(drive.files(f"{PHOTOS}/2026.07.15 Ölspur")) == 2
+
+
+async def test_an_einsatz_the_stale_clock_closes_is_filed_with_its_late_photo(
+    client, editor, drive, session_factory, db_session
+):
+    """Closed and filed, reopened, one more photo, never closed again: the sweep closes it after
+    30 days, and that photo is owed like after a close by hand."""
+    inc = await _incident(client, editor)
+    await _upload(client, inc)
+    await _close(client, inc)
+    assert await archive.run_once(session_factory, transport=drive.transport) == "delivered"
+    assert (await client.patch(f"/api/incidents/{inc}", json={"is_archived": False})).status_code == 200
+    await _upload(client, inc)
+    assert (await _row(db_session, inc)).state == "delivered"  # filed at its next close
+    in_a_month = datetime.now(UTC) + timedelta(days=31)
+    with patch("app.alarms.datetime", wraps=datetime) as clock:
+        clock.now.return_value = in_a_month
+        assert await auto_archive_sweep(db_session) == 1
+    await db_session.commit()
+    assert await archive.run_once(session_factory, transport=drive.transport, now=lambda: in_a_month) == "delivered"
+    assert len(drive.files(f"{PHOTOS}/2026.07.15 Ölspur")) == 2
 
 
 async def test_two_einsaetze_never_share_a_folder(client, editor, drive, session_factory, db_session):
@@ -589,6 +638,21 @@ async def test_a_missing_base_folder_fails_and_retry_takes_it_back(
     assert await archive.run_once(session_factory, transport=drive.transport) == "delivered"
 
 
+async def test_a_photo_that_arrives_during_a_failing_pass_gets_its_own_try(client, editor, drive, db_session):
+    inc = await _incident(client, editor)
+    await _close(client, inc)
+    dest = IncidentArchiveDestination.model_validate(DEST)
+    for late, state in ((True, "pending"), (False, "failed")):
+        c = await archive.claim(db_session, {"sp"}, datetime.now(UTC))
+        await db_session.commit()
+        assert c is not None
+        if late:
+            await _upload(client, inc)
+        await archive.finish_error(db_session, c, archive.MissingFileError("weg"), dest, datetime.now(UTC))
+        await db_session.commit()
+        assert (await _row(db_session, inc)).state == state
+
+
 async def test_ablegen_files_an_einsatz_closed_before_the_switch(
     client, editor, drive, session_factory, db_session, admin_login
 ):
@@ -648,6 +712,139 @@ async def test_a_lost_rapport_upload_never_hands_its_name_to_a_newer_rapport(
         "Einsatzrapport v2.pdf",
         "Einsatzrapport.pdf",
     ]
+
+
+# Astra hunt kp-front-14: a corrected Rapport that failed to save left the old one filed, silently
+async def test_a_rapport_the_ablage_could_not_keep_is_listed_until_a_later_keep_works(
+    client, editor, drive, db_session, monkeypatch
+):
+    from app import attention
+
+    async def listed() -> list[tuple[str, int, str | None]]:
+        db_session.expire_all()
+        return [(i.area, i.count, i.error) for i in await attention.attention_items(db_session, connectors=[])]
+
+    inc = await _incident(client, editor)
+    await _report(client, inc)  # the first Rapport is kept
+    put = storage_mod.aput_bytes
+
+    async def full_disk(key, data):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(storage_mod, "aput_bytes", full_disk)
+    await _report(client, inc, summary="Ölspur gebunden, Strasse gereinigt.")  # the download still answers 200
+    assert await listed() == [("report_keep", 1, "Ölspur Hauptstrasse 4: OSError")]
+    monkeypatch.setattr(storage_mod, "aput_bytes", put)
+    with monkeypatch.context() as off:  # the Ablage switched off keeps nothing, so it clears nothing
+        off.setattr(archive, "active", lambda config: [])
+        await _report(client, inc, summary="Ölspur gebunden, Strasse gereinigt.")
+    assert await listed() == [("report_keep", 1, "Ölspur Hauptstrasse 4: OSError")]
+    await _report(client, inc, summary="Ölspur gebunden, Strasse gereinigt.")  # kept this time
+    assert await listed() == []
+
+
+# Sol r1 S2 on kp-front-14: a keep that failed after writing the new PDF deleted the older one at
+# commit, while the rolled-back row still pointed at it
+async def test_a_keep_that_fails_after_the_write_leaves_the_older_pdf_in_place(
+    client, editor, drive, db_session, monkeypatch
+):
+    inc = await _incident(client, editor)
+    await _report(client, inc)
+    await _close(client, inc)
+    db_session.expire_all()
+    kept = await db_session.get(IncidentArchiveReport, uuid.UUID(inc))
+    old_key = kept.storage_key
+
+    async def enqueue_fails(*args, **kwargs):
+        raise RuntimeError("enqueue")
+
+    monkeypatch.setattr(archive, "enqueue", enqueue_fails)
+    await _report(client, inc, summary="Ölspur gebunden, Strasse gereinigt.")
+    db_session.expire_all()
+    assert (await db_session.get(IncidentArchiveReport, uuid.UUID(inc))).storage_key == old_key
+    assert await storage_mod.aget_bytes(old_key)
+
+
+# hunt 24.11.2026, records-rapport F1: v2 filed after the lost try was forgotten, so the third
+# Rapport counted two filed reports and replaced v2 – the station lost that copy
+async def test_a_third_rapport_after_a_lost_upload_keeps_the_second(client, editor, drive, session_factory, db_session):
+    inc = await _incident(client, editor, address="")
+    await _report(client, inc, summary="A")
+    await _close(client, inc)
+    drive.lose("PUT", "Einsatzrapport.pdf")
+    assert await archive.run_once(session_factory, transport=drive.transport) == "retry"
+    filed: dict[str, bytes] = {}
+    for minutes, summary in enumerate(("B", "C"), start=1):
+        await _report(client, inc, summary=summary)
+        later = datetime.now(UTC) + timedelta(minutes=minutes * 2)
+        assert await archive.run_once(session_factory, transport=drive.transport, now=lambda t=later: t) == "delivered"
+        filed.update({p: b for p, b in drive.files().items() if p not in filed})
+    row = await _row(db_session, inc)
+    assert [r["version"] for r in row.remote_items["reports"]] == [2, 3]
+    [v2] = [p for p in filed if p.endswith(" v2.pdf")]
+    assert drive.files()[v2] == filed[v2]
+
+
+def test_a_lost_try_of_the_same_rapport_keeps_its_version():
+    items = {"reports": [{"sha": "a", "version": 1}], "reportTry": {"sha": "b", "version": 2}, "reportHigh": 2}
+    assert archive.next_report_version(items, "b") == 2  # the same bytes again under the same name
+    assert archive.next_report_version(items, "c") == 3
+    # an older build's try at a version already filed with other content is never reused
+    legacy = {
+        "reports": [{"sha": "a", "version": 1}, {"sha": "c", "version": 3}],
+        "reportTry": {"sha": "b", "version": 3},
+    }
+    assert archive.next_report_version(legacy, "b") == 4
+
+
+@pytest.mark.parametrize("lost", ["taken", "expired"])
+async def test_a_pass_that_lost_its_lease_sends_no_rapport(
+    client, editor, drive, session_factory, db_session, monkeypatch, lost
+):
+    inc = await _incident(client, editor, address="")
+    await _report(client, inc)
+    await _close(client, inc)
+    upload_into = archive.GraphWriter.upload_into
+
+    async def taken_over_first(self, drive_id, folder, name, data, content_type):
+        if name.startswith(archive.REPORT_STEM):
+            raise AssertionError("PUT after the lease was lost")
+        return await upload_into(self, drive_id, folder, name, data, content_type)
+
+    real_write = archive.write_remote
+
+    async def steal_lease(writer, dest, c, p, reserve=None):
+        async with session_factory() as db:
+            gone = (
+                {"lease_owner": "another-pass"}
+                if lost == "taken"
+                else {"lease_until": datetime.now(UTC) - timedelta(seconds=1)}
+            )
+            await db.execute(archive.update(archive.T).where(archive.T.id == c.id).values(**gone))
+            await db.commit()
+        return await real_write(writer, dest, c, p, reserve)
+
+    monkeypatch.setattr(archive.GraphWriter, "upload_into", taken_over_first)
+    monkeypatch.setattr(archive, "write_remote", steal_lease)
+    assert await archive.run_once(session_factory, transport=drive.transport) == "lost_lease"
+
+
+# hunt 24.11.2026, data-consistency F1: the upload read «open» before its bytes arrived; the close
+# and a finished Ablage pass in between left the photo out of the off-site copy, marked delivered
+async def test_an_upload_spanning_the_close_is_still_filed(
+    client, editor, drive, session_factory, db_session, monkeypatch
+):
+    inc = await _incident(client, editor, address="")
+    put_bytes = storage_mod.put_astream
+
+    async def close_during_upload(*args, **kwargs):
+        await _close(client, inc)
+        assert await archive.run_once(session_factory, transport=drive.transport) == "delivered"
+        return await put_bytes(*args, **kwargs)
+
+    monkeypatch.setattr(storage_mod, "put_astream", close_during_upload)
+    await _upload(client, inc)
+    assert (await _row(db_session, inc)).state == "pending"
 
 
 # --- a Rapport printed before the Ablage existed --------------------------------------------

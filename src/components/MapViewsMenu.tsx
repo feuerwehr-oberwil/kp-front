@@ -1,23 +1,27 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import type { CameraView, LngLat } from '../types'
+import type { CameraView, MapCamera } from '../types'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { cx } from '../lib/cx'
-import { DockInfo } from './DockInfo'
+import { InfoToggle } from './InfoToggle'
 import { LONG_PRESS_MS, useLongPress } from '../lib/useLongPress'
 import { HoldChargeRing } from './HoldTargets'
 import { useIsPhone } from '../lib/useIsPhone'
 import { useLayer } from '../lib/overlays/layer'
 import { attachMenuSlide } from '../lib/overlays/menuSlide'
 import { keyboardMargin, useKeyboardInset } from '../lib/useKeyboardInset'
-import { useLiveBearing } from '../lib/liveBearing'
+import { useMapBearing } from '../lib/liveBearing'
+import { useLiveValue, type LiveValue } from '../lib/liveValue'
+import { useFieldDraft } from '../lib/useFieldDraft'
 import s from './MapViewsMenu.module.css'
 
 /** Everything the saved-views control needs from App — the synced list plus the camera ops. */
 export interface ViewsApi {
   list: CameraView[]
-  current: { bearing: number; center: LngLat; zoom: number }
+  /** where the map looks, as of its last settled move – the open menu follows it (the north row,
+   *  the saved view it sits on) without its host rendering for every pan */
+  camera: LiveValue<MapCamera>
   onGo: (v: CameraView) => void
   onSave: () => void
   onRename: (id: string, name: string) => void
@@ -59,17 +63,47 @@ export interface ViewsApi {
 // Is the live camera (roughly) sitting on a saved view? Lets us highlight the one we're on so
 // the operator recognises where they are. Loose tolerances — flyTo lands close, not exact, and
 // a hand-nudge of a few metres shouldn't drop the highlight.
-function isOnView(v: CameraView, c: { bearing: number; center: LngLat; zoom: number }): boolean {
+function isOnView(v: CameraView, c: MapCamera): boolean {
   const dLng = Math.abs(v.center[0] - c.center[0])
   const dLat = Math.abs(v.center[1] - c.center[1])
   const dBear = Math.abs(((v.bearing - c.bearing + 540) % 360) - 180) // shortest angular gap
   return dLng < 1e-4 && dLat < 1e-4 && Math.abs(v.zoom - c.zoom) < 0.15 && dBear < 2
 }
 
+/** A saved view the menu can list and fly to: a centre as the app stores one (`LngLat`, a pair;
+ *  the map throws on a latitude outside ±90) and a zoom. The load gate keeps a stored view whose
+ *  camera is missing or broken (lib/workspace · isCameraViewRow – the next save would delete a
+ *  dropped row), so the menu leaves it out here. */
+const hasCamera = (v: CameraView) =>
+  Array.isArray(v.center) && v.center.length === 2 && Number.isFinite(v.center[0])
+  && Number.isFinite(v.center[1]) && Math.abs(v.center[1]) <= 90 && Number.isFinite(v.zoom)
+
 /** Is the map turned away from north? «Nach Norden» only stands in the menu then (owner's
  *  iPhone, 24.11.2026: on a north-up map the row does nothing). Half a degree, not zero: a
  *  keyboard turn back or a flyTo lands near 0, not exactly on it. */
 const isTurned = (bearing: number) => Math.abs(((bearing + 540) % 360) - 180) >= 0.5
+
+/** A saved view's name, being renamed. Return commits and puts the keys down, Esc KEEPS what was
+ *  typed and leaves the field (owner, 17.11.2026 – like tapping away; a typo is fixed with ↶). The
+ *  name writes when the field is left – also when the menu closes around it without a blur, a tap
+ *  on the map (lib/useFieldDraft, UX pattern sweep 29.11.2026). */
+function RenameField({ name, label, onRename, onDone }: {
+  name: string
+  label: string
+  onRename: (name: string) => void
+  /** the field was left: the row goes back to the view */
+  onDone: () => void
+}) {
+  const draft = useFieldDraft(name, onRename)
+  return (
+    <input
+      className={cx('ip-input', s.input)} autoFocus value={draft.value} aria-label={label} enterKeyHint="done"
+      onChange={(e) => draft.change(e.target.value)}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() } }}
+      onBlur={() => { draft.commit(); onDone() }}
+    />
+  )
+}
 
 function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRef }: {
   dockRef: RefObject<HTMLDivElement | null>
@@ -81,14 +115,15 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
 }) {
   const cp = appConfig.copy.mapViews
   const hint = api.hold?.hint ?? cp.hint
+  const current = useLiveValue(api.camera)
   const [editingId, setEditingId] = useState<string | null>(null)
   const isPhone = useIsPhone()
-  const commitRename = (id: string, name: string) => { api.onRename(id, name.trim()); setEditingId(null) }
+  const views = api.list.filter(hasCamera)
   // the rename field joins the Einsatz sheets' keyboard model (lib/useKeyboardInset, CONT.9): on a
   // phone the dock stands on the bars, where the keys would cover the field – it rides up onto them
   const kb = useKeyboardInset(editingId != null && isPhone)
-  // the ⓘ at the end of the last row opens its sentence under that row (DockInfo's inline rule:
-  // the menu has the room, a floating tip would land on the map) — and keeps it in view
+  // the ⓘ at the end of the last row (or a locked device's foot) opens its sentence under it – the
+  // menu has the room, a floating tip would land on the map – and keeps it in view
   const [help, setHelp] = useState(false)
   const helpRef = useRef<HTMLParagraphElement>(null)
   useLayoutEffect(() => { if (help) helpRef.current?.scrollIntoView?.({ block: 'nearest' }) }, [help])
@@ -98,10 +133,8 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
     const el = dockRef.current
     return el ? attachMenuSlide(el, `.${s.north},.${s.go},.${s.save}`) : undefined
   }, [dockRef])
-  const helpBtn = (
-    <button type="button" className={cx(s.mini, help && s.miniOn)} aria-label={hint} title={hint}
-      aria-expanded={help} onClick={() => setHelp((v) => !v)}><Icon id="info" /></button>
-  )
+  // THE ⓘ (InfoToggle): 36px to the eye, 44px to the finger, the blue wash while open
+  const helpBtn = <InfoToggle open={help} onToggle={() => setHelp((v) => !v)} label={hint} className={s.info} />
 
   // No visible scrim — the dock sits over the map like the measure/draw ToolDock. A tap or a drag
   // beside it only CLOSES it (lib/overlays/layer, owner call 2, 17.11.2026 – on every width; the
@@ -115,7 +148,7 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
           the right tool rail (see .wb-dock / .wb-dock-map); the ⓘ ends the last row. */}
       <div ref={dockRef} className={cx(s.pop, s.dock, "mv-dock")} role="dialog" aria-label={cp.title}
         style={kb > 0 ? { bottom: `calc(${keyboardMargin(kb)} + var(--float-gap))` } : undefined}>
-        {isTurned(api.current.bearing) && (
+        {isTurned(current.bearing) && (
           <button className={cx(s.row, s.north)} onClick={() => { api.onResetNorth(); onClose() }}>
             <span className={s.ico}><Icon id="compass" /></span>
             <span className={s.name}>{cp.north}</span>
@@ -172,20 +205,15 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
         {/* No empty state: an operator who has saved no view is told nothing by a paragraph
             saying so — the «Ansicht speichern» row below IS the instruction, and the ⓘ carries
             the explanation. (18.09.2026) */}
-        {api.list.length > 0 && <div className={s.sep} />}
-        {api.list.map((v) => editingId === v.id ? (
+        {views.length > 0 && <div className={s.sep} />}
+        {views.map((v) => editingId === v.id ? (
           <div key={v.id} className={cx(s.row, s.editing)}>
             <span className={s.ico} style={{ transform: `rotate(${-v.bearing}deg)` }}><Icon id="compass" /></span>
-            {/* Return commits and puts the keys down, Esc KEEPS what was typed and leaves the field
-                (owner, 17.11.2026 – like tapping away; a typo is fixed with ↶) */}
-            <input
-              className={s.input} autoFocus defaultValue={v.name} aria-label={cp.rename} enterKeyHint="done"
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() } }}
-              onBlur={(e) => commitRename(v.id, e.currentTarget.value)}
-            />
+            <RenameField name={v.name} label={cp.rename} onRename={(name) => api.onRename(v.id, name.trim())}
+              onDone={() => setEditingId(null)} />
           </div>
         ) : (
-          <div key={v.id} className={cx(s.row, isOnView(v, api.current) && s.on)}>
+          <div key={v.id} className={cx(s.row, isOnView(v, current) && s.on)}>
             <button className={s.go} onClick={() => { api.onGo(v); onClose() }}>
               <span className={s.ico} style={{ transform: `rotate(${-v.bearing}deg)` }}><Icon id="compass" /></span>
               <span className={s.name}>{v.name}</span>
@@ -210,13 +238,14 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
               </button>
               {helpBtn}
             </div>
-            {help && <p ref={helpRef} className={s.help}>{hint}</p>}
           </>
         )}
         {/* a locked device has no «Ansicht speichern» row to end with, and the views hint teaches
             saving, which it cannot do (RBAC audit 22.10.2026) — so no ⓘ, unless the surface states
             its own hold (Karte home: `hold.hint`), which is not about saving */}
-        {readOnly && api.hold && <div className={s.foot}><DockInfo text={api.hold.hint} inline /></div>}
+        {readOnly && api.hold && <div className={s.foot}>{helpBtn}</div>}
+        {/* the ⓘ's sentence, under whichever row carries it */}
+        {help && (!readOnly || api.hold) && <p ref={helpRef} className={s.help}>{hint}</p>}
       </div>
     </>,
     document.body,
@@ -226,12 +255,12 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
 /** The compass needle. It turns WITH the finger while the Karte is being rotated (03.10.2026,
  *  owner: «live-update the compass while rotating similar to the wind direction») — the same
  *  per-frame store the wind arrow reads (lib/liveBearing), so only this span re-renders per
- *  frame, never the button, its menu or IncidentWorkspace. `bearing` is the settled one, used
- *  while no Karte is mounted. NO transition on it (MapUtility.module.css · .compass,
- *  07-toolrail · .vrail-compass): per frame it would only trail the finger, and at the ±180°
+ *  frame, never the button, its menu or IncidentWorkspace. While no Karte is mounted it shows the
+ *  settled bearing (`camera`, the host's last move end). NO transition on it (07-toolrail · .vrail-compass,
+ *  KarteApp · utilGlyph): per frame it would only trail the finger, and at the ±180°
  *  seam MapLibre's bearing flips sign, which a transition spins the long way round. */
-function CompassGlyph({ bearing, className }: { bearing: number; className: string }) {
-  const live = useLiveBearing(bearing)
+function CompassGlyph({ camera, className }: { camera: LiveValue<MapCamera>; className: string }) {
+  const live = useMapBearing(camera)
   return <span className={className} style={{ transform: `rotate(${-live}deg)` }}><Icon id="compass" /></span>
 }
 
@@ -241,9 +270,8 @@ function CompassGlyph({ bearing, className }: { bearing: number; className: stri
  * `Aktuelle Ansicht speichern`. The trigger styling is supplied by the caller so it sits
  * natively in either the tool rail's view bar (`rail`) or the top-right map HUD (`util`).
  */
-export function MapViewsButton({ api, bearing, readOnly, variant, btnClassName, activeClassName, glyphClassName, label, open, onOpenChange, coordsOn, onToggleCoords }: {
+export function MapViewsButton({ api, readOnly, variant, btnClassName, activeClassName, glyphClassName, label, open, onOpenChange, coordsOn, onToggleCoords }: {
   api: ViewsApi
-  bearing: number
   readOnly: boolean
   variant: 'rail' | 'util'
   btnClassName: string
@@ -261,7 +289,7 @@ export function MapViewsButton({ api, bearing, readOnly, variant, btnClassName, 
   onToggleCoords?: () => void
 }) {
   const cp = appConfig.copy.mapViews
-  const glyph = <CompassGlyph bearing={bearing} className={glyphClassName} />
+  const glyph = <CompassGlyph camera={api.camera} className={glyphClassName} />
 
   // Hold the compass to fit the incident into view (or what `api.hold` says), without going through the menu. A quiet
   // shortcut for the one row that gets used over and over — deliberately undiscoverable by

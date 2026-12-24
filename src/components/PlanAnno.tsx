@@ -3,6 +3,7 @@
 // the Whiteboard renders one per anno (and per storey it covers on the Gebäude stack) and owns
 // every state this reads. Lage ↔ Plan parity: the Karte's twin is MapMarkers (docs/tactical-objects.md).
 
+import { memo } from 'react'
 import type React from 'react'
 import type { BoardAnno, BoardTool, CaptionMode, Trupp } from '../types'
 import type { SymbolsApi } from '../lib/useSymbols'
@@ -17,6 +18,7 @@ import { fillTemplate } from '../lib/format'
 import { toast } from '../lib/ui'
 import { TacticalSymbol, compositeSpec, compositePartGlyph, luefterVariant, isHubretter, HubretterBoom, floorBadge } from '../lib/symbolRender'
 import { doneBadge } from '../lib/objectDone'
+import { NoteField } from './NoteField'
 import { vehicleSymbolSvg } from '../lib/useVehiclePositions'
 import { placardSvgForSymbol } from '../lib/placard'
 import { symbolCaptionText, symbolOriginText, isMeasuredSymbol, isRotatableSym, isVehicleSym } from '../lib/symbols'
@@ -29,6 +31,7 @@ import { floorLabel } from '../lib/whiteboard'
 import type { useBoardDoc } from './useBoardDoc'
 import type { useWbChipDrag } from './useWbChipDrag'
 import type { useWbRotor } from './useWbRotor'
+import { truppOut } from '../lib/truppPhase'
 
 // a composite symbol (Grosslüfter vehicle+fan, Drehleiter/Hubretter body+ladder/boom): a two-handle
 // rotor + two-layer render, like the map. Returns the spec (base/part/scale/label) or undefined.
@@ -90,20 +93,22 @@ export interface PlanAnnoBoard {
   trupps: Trupp[]
   /** per-Trupp alarm tier – a chip wears its Trupp's (lib/truppLines · truppMarkerTone) */
   truppSeverities?: Record<string, 1 | 2>
-  activeId: string
-  /** which note is mid-edit on the canvas — one checkpoint per editing session, board-wide */
-  textEditId: React.MutableRefObject<string | null>
+  /** the hazard tables' version (lib/useHazardData): a Gefahrentafel resolves its Kemler number in
+   *  render, so the memo'd anno must render again when the ADR table lands */
+  hazardVersion: number
   /** a Trupp chip reports its rendered size (components/useWbChipSizes) */
   chipRef: (el: HTMLElement | null) => void
   chipDown: ReturnType<typeof useWbChipDrag>['chipDown']
   setEditId: (id: string | null) => void
   setSelId: (id: string | null) => void
   setNotePanelId: (id: string | null) => void
-  pushPast: BoardDoc['pushPast']
-  patch: BoardDoc['patch']
   patchCommit: BoardDoc['patchCommit']
-  emit: (op: string, payload?: Record<string, unknown>) => void
-  log: (icon: string, text: string) => void
+  /** a keystroke in a Notiz's field: one ↶ step per editing session (Whiteboard · typeText) */
+  typeText: (id: string, p: Partial<BoardAnno> & { text: string }) => void
+  /** the session ends on the field's blur, with what it holds (Whiteboard · endTextEdit) … */
+  endTextEdit: (a: BoardAnno, value: string) => void
+  /** …or when the field goes without one (NoteField · onEnd; Whiteboard · textFieldEnded) */
+  textFieldEnded: (id: string) => void
   teamNameTaken?: (id: string, label: string) => boolean
   onTeamTrupp?: (annoId: string, truppId: string | undefined) => void
   onTeamNewTrupp?: (annoId: string) => void
@@ -136,11 +141,13 @@ interface Props {
   spoke?: { dx: number; dy: number }
 }
 
-/** One non-ink anno on the Plan, positioned in board px; see the file header. */
-export function PlanAnno({ a, selected, grouped, networked, editing, trailShown, board, spoke }: Props) {
+/** One non-ink anno on the Plan, positioned in board px; see the file header. Memo'd: the board
+ *  hands each the same `board` object while nothing in it changes (Whiteboard · annoBoard), so a
+ *  board render that touches none of an anno's props renders no anno. */
+export const PlanAnno = memo(function PlanAnno({ a, selected, grouped, networked, editing, trailShown, board, spoke }: Props) {
   const {
-    sW, sH, scale, mapY, stack, symBase, txtBase, tool, readOnly, captionMode, sym, annos, trupps, truppSeverities, activeId, textEditId,
-    chipRef, chipDown, setEditId, setSelId, setNotePanelId, pushPast, patch, patchCommit, emit, log,
+    sW, sH, scale, mapY, stack, symBase, txtBase, tool, readOnly, captionMode, sym, annos, trupps, truppSeverities,
+    chipRef, chipDown, setEditId, setSelId, setNotePanelId, patchCommit, typeText, endTextEdit, textFieldEnded,
     teamNameTaken, onTeamTrupp, onTeamNewTrupp, onShowTrupp, markPosition, clearTrail, removeWithConnections, removeWithTrail,
     toggleTrail, rotDown, rotMove, rotUp,
   } = board
@@ -271,34 +278,17 @@ export function PlanAnno({ a, selected, grouped, networked, editing, trailShown,
           ...(a.color ? (a.notePlain ? { color: a.color } : { '--note-tint': a.color }) : null),
         } as React.CSSProperties
         return editing
-          ? <textarea className={cls('wb-text-input')} ref={focusOnce} value={a.text} placeholder={appConfig.copy.whiteboard.textPlaceholder} rows={1} style={style}
+          ? <NoteField className={cls('wb-text-input')} ref={focusOnce} value={a.text} placeholder={appConfig.copy.whiteboard.textPlaceholder} rows={1} style={style}
+              onEnd={() => textFieldEnded(a.id)}
               onPointerDown={(e) => e.stopPropagation()}
               // stream each keystroke live into the note (silent — checkpoint once on the
               // first edit), so the text shows as you type and the note never vanishes
               onChange={(e) => {
-                if (textEditId.current !== a.id) { textEditId.current = a.id; pushPast() }
                 const v = e.target.value
-                patch(a.id, { text: v, ...(a.noteAutoW ? { wN: autoNoteWN(v, noteFontPx, sW) } : null) })
+                typeText(a.id, { text: v, ...(a.noteAutoW ? { wN: autoNoteWN(v, noteFontPx, sW) } : null) })
                 autoGrow(e.currentTarget)
               }}
-              // finalise on blur: keep the note even if empty (a placed note must persist,
-              // mirroring the Lage map) and record one audit edit for the whole session
-              onBlur={(e) => {
-                setEditId(null)
-                if (textEditId.current !== a.id) return
-                textEditId.current = null
-                emit('board.edit', { id: a.id, patch: { text: e.target.value }, planId: activeId })
-                // …and the Verlauf gets what it SAYS, not that a note exists (parity with
-                // the Lage's map notes, lib/entityEdit). Once per editing session, on the
-                // way out — a row per keystroke would be a wall.
-                const v = e.target.value.replace(/\s+/g, ' ').trim()
-                const was = (a.text ?? '').replace(/\s+/g, ' ').trim()
-                if (v !== was) {
-                  log('type', v
-                    ? fillTemplate(appConfig.copy.log.noteWritten, { value: v })
-                    : appConfig.copy.log.notesCleared)
-                }
-              }}
+              onBlur={(e) => { setEditId(null); endTextEdit(a, e.target.value) }}
               // Enter makes a new line — the ✓, Esc and tapping away are the way out
               onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); (e.target as HTMLTextAreaElement).blur() } }} />
           : <span className={cls('wb-text-label')} style={style}>{a.text || appConfig.copy.whiteboard.text}</span>
@@ -313,7 +303,7 @@ export function PlanAnno({ a, selected, grouped, networked, editing, trailShown,
       {a.kind === 'resource' && (() => {
         // a chip linked to a Trupp that's been marked «raus» (Atemschutz board)
         // dims + strikes through, so the plan reflects that the team is out.
-        const isRaus = !!a.truppId && trupps.some((t) => t.id === a.truppId && t.status === 'raus')
+        const isRaus = !!a.truppId && trupps.some((t) => t.id === a.truppId && truppOut(t))
         const teamCol = shownTeamColor(a.color)
         // the Trupp's alarm tier on its own chip, as on the Karte's marker (ENT.1)
         const tone = truppMarkerTone(a.truppId, trupps, truppSeverities)
@@ -513,4 +503,4 @@ export function PlanAnno({ a, selected, grouped, networked, editing, trailShown,
       })()}
     </div>
   )
-}
+})

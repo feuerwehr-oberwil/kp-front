@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { ConfirmButton } from './ui'
@@ -44,7 +44,7 @@ export function StringList({ value, onChange, ariaLabel, placeholder }: {
           {item}
           <ConfirmButton
             className="adm-slist-x" ariaLabel={fillTemplate(C.removeItem, { item })} label={<Icon id="trash" />}
-            question={fillTemplate(C.removeItemConfirm, { item })} danger
+            question={fillTemplate(C.removeItemConfirm, { item })} confirmLabel={appConfig.copy.admin.common2.remove} danger
             onConfirm={() => onChange(value.filter((_, j) => j !== i))}
           />
         </span>

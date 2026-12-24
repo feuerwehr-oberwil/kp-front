@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { stubMatchMedia } from './test/dom.test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
@@ -88,7 +89,7 @@ registerHarnessHooks()
 describe('(c) the Abschluss', () => {
   const pressAbschluss = async () => {
     // the Einsatz menu (the title pill), then its «Einsatz abschliessen» row
-    fireEvent.click(screen.getByRole('button', { name: 'Teststrasse 1, Harness, Übung' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Teststrasse 1, Harness, Übung/ }))
     await settle()
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.incidentSwitcher.archive }))
     await settle()
@@ -109,7 +110,7 @@ describe('(c) the Abschluss', () => {
     const abschlussRef: WsProps['abschlussRef'] = { current: null }
     await mount({ abschlussRef })
     rec.answer = false
-    fireEvent.click(screen.getByRole('button', { name: 'Teststrasse 1, Harness, Übung' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Teststrasse 1, Harness, Übung/ }))
     await settle()
     const menuRow = () => screen.queryByRole('button', { name: appConfig.copy.incidentSwitcher.archive })
     expect(menuRow()).toBeTruthy()
@@ -187,7 +188,7 @@ describe('(i) closed on ANOTHER device while open here', () => {
     expect(lastMap().readOnly).toBe(true)
     expect(rows().some((t) => t.includes('Tst Karl'))).toBe(false) // the alarm stopped with the Einsatz
     const title = document.querySelector('.ml-title')?.textContent ?? ''
-    expect(title).toBe(`Einsatz wurde auf einem anderen Gerät abgeschlossen (${String(closedAt.getHours()).padStart(2, '0')}:${String(closedAt.getMinutes()).padStart(2, '0')})`)
+    expect(title).toBe(`Einsatz wurde auf einem anderen Gerät abgeschlossen (${String(closedAt.getHours()).padStart(2, '0')}:${String(closedAt.getMinutes()).padStart(2, '0')} Uhr)`)
     expect(document.querySelector('.app')).toBeTruthy() // the same workspace, not a jump elsewhere
     // …and never over the Rapport, whose head carries the page's own actions (V3)
     key('r'); await settle()
@@ -202,7 +203,7 @@ describe('(i) closed on ANOTHER device while open here', () => {
     expect(rows().some((t) => t.includes('Tst Karl'))).toBe(true) // the Tafel is watched again
     const hhmm = `${String(reopenedAt.getHours()).padStart(2, '0')}:${String(reopenedAt.getMinutes()).padStart(2, '0')}`
     const titles = [...document.querySelectorAll('.ml-title')].map((t) => t.textContent)
-    expect(titles).toContain(`Einsatz wurde auf einem anderen Gerät wieder geöffnet (${hhmm})`)
+    expect(titles).toContain(`Einsatz wurde auf einem anderen Gerät wieder geöffnet (${hhmm} Uhr)`)
     expect(titles.some((t) => t?.includes('abgeschlossen'))).toBe(false) // the close's row is gone
   })
 
@@ -248,7 +249,9 @@ describe('(j) «Wieder öffnen» with a crew still inside', () => {
     await settle(60)
     rerender(tree({ ...m, is_archived: false, closed_at: closedAt }, { event: 'reopened', at: heardAt }))
     await settle(60); await settle(1_100)
+    // the Atemschutz ALARM rows – not the calm «Kein Sicherungstrupp bereit», which names the crew too
     const rows = () => [...document.querySelectorAll('.ml-row')].map((r) => r.textContent ?? '')
+      .filter((t) => !t.includes(appConfig.copy.atemschutz.notfall.noSafetyHint))
     // …before the Verlauf has the reopen row: the alarm HOLDS rather than ring across the closed hour
     expect(rows().some((t) => t.includes('Tst Karl'))).toBe(false)
 
@@ -262,7 +265,7 @@ describe('(j) «Wieder öffnen» with a crew still inside', () => {
     // …and the notice names the REOPEN's time (the server row), not when this device heard it (N6)
     const hhmm = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`
     const titles = [...document.querySelectorAll('.ml-title')].map((t) => t.textContent)
-    expect(titles).toContain(`Einsatz wurde auf einem anderen Gerät wieder geöffnet (${hhmm(Date.parse(reopenAt))})`)
+    expect(titles).toContain(`Einsatz wurde auf einem anderen Gerät wieder geöffnet (${hhmm(Date.parse(reopenAt))} Uhr)`)
   }, 20_000)
 })
 
@@ -298,6 +301,30 @@ describe('(k) covered by «Karte & Objekte» / the Objektbesuche', () => {
     await settle(60)
     expect(mode()).toBe('atemschutz')
     tone.mockRestore()
+  })
+
+  // «Kein Sicherungstrupp bereit» is a safety warning like the alarm: it stands over the cover too,
+  // and its pick brings the Einsatz back on the board that answers it
+  it('shows the safety warning over the cover and hands it to the live phone board after a pick', async () => {
+    stubMatchMedia((q) => q.includes('max-width: 600px'))
+    const m = meta()
+    const now = new Date().toISOString()
+    const inside = { id: 'tr-i', name: 'Tst Ida', status: 'aktiv', entryPressureBar: 300, entryTime: now, lastContactTime: now }
+    const sync = new WorkspaceSync(m.id)
+    const ws = { entities: [truck], trupps: [inside] } as unknown as Saved
+    const onUncover = vi.fn()
+    const tree = (covered: boolean) => <><Meldeleiste />{workspaceTree(m, { sync, workspace: ws, covered, onUncover }).tree}</>
+    const { rerender } = render(tree(true))
+    await settle(60)
+    const nf = appConfig.copy.atemschutz.notfall
+    expect([...document.querySelectorAll('.ml-title')].map((t) => t.textContent)).toContain(nf.noSafetyHint)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.atemschutz.safetyPick }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: appConfig.copy.atemschutz.safetyPickNew }))
+    expect(onUncover).toHaveBeenCalledTimes(1)
+    rerender(tree(false))
+    await settle(60)
+    expect(mode()).toBe('atemschutz')
+    expect([...document.querySelectorAll('.ml-title')].map((t) => t.textContent)).not.toContain(nf.noSafetyHint)
   })
 
   it('a covered Einsatz with nobody under air stays silent, and its keys are not live', async () => {

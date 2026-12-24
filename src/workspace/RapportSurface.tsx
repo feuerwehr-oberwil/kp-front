@@ -2,12 +2,11 @@
 // Abschluss). Split out of IncidentWorkspace (E1, 09.10.2026) verbatim; the Rapport's one write
 // path (`saveReportMeta`) and the Abschluss (`confirmAndComplete`) stay in the workspace.
 
-import { isPracticeIncident } from '../lib/practice/practiceMode'
 import { type ReactNode, type Dispatch, type SetStateAction, Suspense } from 'react'
 import type { JSX } from 'react/jsx-runtime'
 import { LoadingStatus } from '../components/ShellLoader'
 import { appConfig } from '../config/appConfig'
-import { isAtemschutzTrupp } from '../lib/atemschutz'
+import { servedUnderPa } from '../lib/auswertung'
 import type { OpenConflict } from '../lib/attendanceConflict'
 import type { ChecklistState } from '../lib/checklists'
 import type { IncidentMeta } from '../lib/incidents'
@@ -15,9 +14,10 @@ import { mittelLineCount } from '../lib/mittel'
 import type { AssignableRole } from '../lib/roleAssignment'
 import type { useMediaQueue } from '../lib/useMediaQueue'
 import type { useSymbols } from '../lib/useSymbols'
-import type { ReportMeta } from '../lib/workspace'
+import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
 import type { ReportSignature } from '../lib/reportSignature'
-import type { Person, TimelineEvent, Trupp, AttendanceState, MittelEntry, Entity, Drawing, PlanDocument, LayerDef, Incident, LngLat, BoardDoc, BuildingDoc, ReportAttachment, CaptionMode, ReactivateResult } from '../types'
+import type { Person, TimelineEvent, Trupp, AttendanceState, MittelEntry, Entity, Drawing, PlanDocument, LayerDef, Incident, MapCamera, BoardDoc, BuildingDoc, ReportAttachment, CaptionMode, ReactivateResult } from '../types'
+import { useLiveValue, type LiveValue } from '../lib/liveValue'
 import { ReportPreflight } from './lazySurfaces'
 import type { WorkspaceMode } from './types'
 
@@ -43,7 +43,8 @@ export interface RapportSurfaceProps {
   mapLayers: LayerDef[]
   sym: ReturnType<typeof useSymbols>
   incidentView: Incident
-  view: { bearing: number; center: LngLat; zoom: number }
+  /** where the Karte looks (IncidentWorkspace · camera): the Kroki's crop */
+  camera: LiveValue<MapCamera>
   symbolCaptions: CaptionMode
   board: BoardDoc
   effBuilding: BuildingDoc | null
@@ -61,7 +62,7 @@ export interface RapportSurfaceProps {
   running: boolean
   assignRole: (personId: string | undefined, role: AssignableRole, note?: string) => void
   assignTypedName: (name: string, role: AssignableRole, note?: string) => string | undefined
-  saveReportMeta: (next: ReportMeta) => void
+  saveReportMeta: SaveReportMeta
   canEditMeta: boolean
   onEditMeta: () => void
   setMode: Dispatch<SetStateAction<WorkspaceMode>>
@@ -71,22 +72,29 @@ export interface RapportSurfaceProps {
   /** may close the Einsatz: the Rapport's green bands and its close (access · canCloseIncident) */
   canCloseIncident: boolean
   readOnly: boolean
+  /** a Wiedergabe runs: `entities` / `drawings` are the replayed past (the scene says so) */
+  replayActive: boolean
   confirmAndComplete: () => Promise<boolean>
   setJournalOpen: Dispatch<SetStateAction<boolean>>
   setJournalFromRapport: Dispatch<SetStateAction<boolean>>
+  /** open the Verlauf on that row (a Verlauf photo in «Beilagen › Fotos») */
+  showVerlaufRow: (rowId: string) => void
   reportSignatures: ReportSignature[]
   signRapport?: (sig: ReportSignature) => void
+  /** send what this device has not saved yet (useIncidentSync · syncNow) */
+  saveNow: () => Promise<void>
 }
 
 export function RapportSurface({
   mode, guarded, incidentMeta, reportMeta, pickablePersonnel, presentIds, timeline, annotatedPlanCount,
   allTrupps, attendance, mittel, entities, drawings, media, azIntervalMin, azGraceSec, checklists,
-  planDocs, mapLayers, sym, incidentView, view, symbolCaptions, board, effBuilding, captureUsage,
+  planDocs, mapLayers, sym, incidentView, camera, symbolCaptions, board, effBuilding, captureUsage,
   attachments, canEditRapport, canSignRapport, onReactivateActive, addAttachments, captionAttachment, removeAttachment, canShareLink,
   running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
-  setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly,
-  confirmAndComplete, setJournalOpen, setJournalFromRapport, reportSignatures, signRapport,
+  setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly, replayActive,
+  confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, signRapport, saveNow,
 }: RapportSurfaceProps) {
+  const view = useLiveValue(camera)
   return (
     <>
       {mode === 'rapport' && guarded('rapport', (
@@ -106,8 +114,9 @@ export function RapportSurface({
           // ⚠️ …and PA only: this number decides whether the Atemschutz page is offered at all and
           // is printed in its own toggle («Atemschutz (3)»). A plain work squad never appears on
           // that page (lib/reportPdfDirect), so counting it would offer an empty page on an
-          // Einsatz where nobody went under PA.
-          truppCount={allTrupps.filter(isAtemschutzTrupp).length}
+          // Einsatz where nobody went under PA. «Under PA» is EVER, not now (auswertung ·
+          // servedUnderPa, hunt 24.11.2026): a crew re-deployed without PA keeps the page.
+          truppCount={allTrupps.filter(servedUnderPa).length}
           attendanceCount={Object.keys(attendance).length}
           mittelCount={mittelLineCount(mittel)}
           mittel={mittel}
@@ -124,7 +133,7 @@ export function RapportSurface({
           contactGraceSec={azGraceSec}
           checklists={checklists}
           plans={planDocs}
-          scene={{ entities, drawings, layers: mapLayers, byName: sym.byName, center: incidentView.center, view: { center: view.center, zoom: view.zoom }, captionMode: symbolCaptions ?? 'auto' }}
+          scene={{ entities, drawings, layers: mapLayers, byName: sym.byName, center: incidentView.center, view: { center: view.center, zoom: view.zoom }, captionMode: symbolCaptions ?? 'auto', replay: replayActive }}
           board={board}
           building={effBuilding}
           captureUsage={captureUsage}
@@ -136,14 +145,13 @@ export function RapportSurface({
           // open or closed (`closed` locks the form, owner 12.11.2026)
           canEdit={canEditRapport || canSignRapport}
           canShare={canShareLink}
-          // «Üben»: the practice Einsatz prints nothing – PDF and print need the server (lib/practice)
-          noOutput={isPracticeIncident(incidentMeta.id)}
           // a closed Einsatz's form is read-only; the Unterschriften card does not care
           closed={!running}
           // …whose strip offers the way back to editing
           onReopen={onReactivateActive}
           reportSignatures={reportSignatures}
           onSign={signRapport}
+          saveNow={saveNow}
           onRolePicked={assignRole}
           // the Einsatzleiter / Rückmeldung pickers: a typed name is a Gast, so the EL named on
           // the front page of the rapport is on the Anwesenheit behind it even for a Nachbarwehr
@@ -165,6 +173,9 @@ export function RapportSurface({
           onComplete={canCloseIncident && !readOnly ? confirmAndComplete : undefined}
           // «Im Verlauf ergänzen» is a write – only for a session that writes the record
           onFixTranscripts={canWriteRecord ? () => { setJournalOpen(true); setJournalFromRapport(true) } : undefined}
+          // a Verlauf photo opens its row – reading, so for every session; closing the Verlauf
+          // comes back here (JournalLayer · journalFromRapport)
+          onShowEntry={(rowId) => { showVerlaufRow(rowId); setJournalFromRapport(true) }}
         /></Suspense>
       ))}
     </>

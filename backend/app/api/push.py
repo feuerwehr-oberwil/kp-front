@@ -165,6 +165,10 @@ async def renew(body: SubscriptionIn, db: AsyncSession = Depends(get_db)) -> dic
     registration — a caller who presents all three IS that browser. Nothing is created and no
     owner changes: an unknown endpoint or a key mismatch answers the same 404, so this cannot be
     used to probe which endpoints exist. The row keeps its user (and so its alarm audience).
+
+    Callers: the readiness card's button, and the service worker on every delivered push
+    (public/sw-notify.js · renewOnPush, hunt 11.12.2026) – a phone that still receives alarms
+    stays in the audience without being opened.
     """
     endpoint = body.endpoint.strip()
     row = (await db.execute(select(PushSubscription).where(PushSubscription.endpoint == endpoint))).scalar_one_or_none()
@@ -195,7 +199,7 @@ async def test_push(body: TestPushIn, user: CurrentUser, db: AsyncSession = Depe
     message; a ``gone`` row is pruned here like in a sweep.
     """
     if not push_enabled():
-        raise HTTPException(status_code=409, detail="Push ist auf dieser Installation nicht eingerichtet.")
+        raise HTTPException(status_code=409, detail="Alarm-Benachrichtigungen sind hier nicht verfügbar.")
     endpoint = body.endpoint.strip()
     row = (
         await db.execute(
@@ -203,7 +207,7 @@ async def test_push(body: TestPushIn, user: CurrentUser, db: AsyncSession = Depe
         )
     ).scalar_one_or_none()
     if row is None:
-        raise HTTPException(status_code=404, detail="Dieses Gerät ist nicht für Push registriert.")
+        raise HTTPException(status_code=404, detail="Dieses Gerät ist nicht für Alarme registriert.")
     now = asyncio.get_running_loop().time()
     last = _last_test.get(endpoint)
     if last is not None and now - last < TEST_PUSH_INTERVAL_SECONDS:

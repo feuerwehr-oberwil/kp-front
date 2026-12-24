@@ -36,7 +36,8 @@ vi.mock('../lib/api', async () => {
 })
 
 import { CredentialsView } from './CredentialsView'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
+import { ApiError } from '../lib/api'
 
 const C = appConfig.copy.admin.zugaenge
 
@@ -135,7 +136,7 @@ describe('saving', () => {
 
   it('shows the server refusal verbatim — it is the useful sentence', async () => {
     serve([cred({ name: 'traccar_url', group: 'traccar', label: 'Traccar-Server', secret: false, env: 'TRACCAR_URL' })])
-    apiPut.mockRejectedValue(new Error('Die Traccar-Adresse muss mit https:// beginnen – sonst bleibt die Ortung aus.'))
+    apiPut.mockRejectedValue(new ApiError(422, 'Die Traccar-Adresse muss mit https:// beginnen – sonst bleibt die Ortung aus.'))
     render(<CredentialsView />)
 
     fireEvent.change(await screen.findByLabelText('Traccar-Server'), { target: { value: 'http://gps.example.org' } })
@@ -238,5 +239,42 @@ describe('the page says what a browser deliberately cannot set', () => {
 
     expect(await screen.findByText('SECRET_KEY')).toBeTruthy()
     expect(screen.getByText('ADMIN_SECRET')).toBeTruthy()
+  })
+})
+
+// One failed read used to replace the whole page, and a failed key read claimed «off» and offered
+// to mint a new key over the one the alerting system signs with (22.12.2026).
+describe('a read that failed', () => {
+  const I = appConfig.copy.admin.einsatzlink
+  const COMMON = appConfig.copy.admin.common
+  /** everything answers except `down`, until it is emptied */
+  const serveWithout = (down: Set<string>) => apiGet.mockImplementation((p: string) => {
+    if ([...down].some((d) => p.startsWith(d))) return Promise.reject(new Error('offline'))
+    if (p === '/api/incident-link/secret') return Promise.resolve({ configured: true, token: 'key-1' })
+    return Promise.resolve(p.startsWith('/api/integrations/credentials-audit') ? [] : [cred({})])
+  })
+
+  it('takes only its own card away, and «Erneut versuchen» brings it back', async () => {
+    const down = new Set(['/api/integrations/credentials-audit'])
+    serveWithout(down)
+    render(<CredentialsView />)
+
+    expect(await screen.findByText(COMMON.loadFailed)).toBeTruthy()
+    expect(screen.getByLabelText('STT-API-Key')).toBeTruthy()
+    expect(screen.getByText(I.stateOn)).toBeTruthy()
+
+    down.clear()
+    fireEvent.click(screen.getByRole('button', { name: COMMON.retry }))
+    expect(await screen.findByText(C.audit.empty)).toBeTruthy()
+    expect(screen.queryByText(COMMON.loadFailed)).toBeNull()
+  })
+
+  it('never calls an unread key «off», nor offers to mint one', async () => {
+    serveWithout(new Set(['/api/incident-link/secret']))
+    render(<CredentialsView />)
+
+    expect(await screen.findByText(COMMON.loadFailed)).toBeTruthy()
+    expect(screen.queryByText(I.stateOff)).toBeNull()
+    expect(screen.queryByRole('button', { name: I.enableBtn })).toBeNull()
   })
 })

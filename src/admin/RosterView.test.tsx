@@ -38,7 +38,7 @@ const STATION_RANKS = [
 ]
 vi.mock('../lib/deploymentConfig', async () => {
   const actual = await vi.importActual<typeof import('../lib/deploymentConfig')>('../lib/deploymentConfig')
-  return { ...actual, getDeploymentConfig: () => ({ roster: { ranks: STATION_RANKS } }) }
+  return { ...actual, getDeploymentConfig: () => ({ roster: { ranks: STATION_RANKS }, integrations: {} }) }
 })
 
 const apiGet = vi.fn()
@@ -49,8 +49,10 @@ vi.mock('../lib/api', async () => {
 
 import { RosterView } from './RosterView'
 import { ConfigProvider } from './ConfigContext'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
+import { ApiError } from '../lib/api'
+import { clearAllDrafts } from '../lib/draftKeep'
 
 const C = appConfig.copy.admin.roster
 
@@ -82,7 +84,7 @@ beforeEach(() => {
   importRosterCsv.mockResolvedValue(RESULT)
   apiGet.mockResolvedValue({ integrations: {} })
 })
-afterEach(cleanup)
+afterEach(() => { cleanup(); clearAllDrafts() })
 
 /** Mount the page and hand it a file, as the operator does. */
 async function pickFile(preview: unknown = PREVIEW) {
@@ -106,6 +108,54 @@ function choose(rowValue: string, optionLabel: string) {
   fireEvent.click(screen.getByRole('button', { name: fillTemplate(C.mapTargetFor, { value: rowValue }) }))
   fireEvent.click(screen.getByRole('option', { name: optionLabel }))
 }
+
+describe('CSV-Import · only where no provider writes the roster', () => {
+  // The device remembers «no provider»; the station may have set one up since.
+  it('is offered by the station’s answer, not by the remembered one', async () => {
+    let answer = (_: unknown) => {}
+    apiGet.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    const { container } = await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    expect(screen.getByText(C.providerNotConfigured)).toBeTruthy()
+    expect(container.querySelector('input[type="file"]')).toBeNull()
+    await act(async () => answer({ integrations: { personnel: { configured: true, provider: 'divera' } } }))
+    expect(screen.queryByText(C.providerNotConfigured)).toBeNull()
+    expect(container.querySelector('input[type="file"]')).toBeNull()
+  })
+})
+
+// UX pattern sweep 29.11.2026, block 28: the ✕, a tap beside, Esc and back threw the picked
+// mapping away; picking the same file again gives it back, until «Abbrechen»
+describe('CSV-Import · the mapping is kept', () => {
+  const file = new File(['name,rank\n'], 'mannschaft-2026.csv', { type: 'text/csv', lastModified: 1_800_000_000_000 })
+  const target = (v: string) => screen.getByRole('button', { name: fillTemplate(C.mapTargetFor, { value: v }) })
+  async function mountAndPick() {
+    previewRosterCsv.mockResolvedValue(PREVIEW)
+    const { container } = await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    fireEvent.click(screen.getByText(C.settingsAndImport))
+    const input = await waitFor(() => container.querySelector('input[type="file"]') as HTMLInputElement)
+    const pick = async () => { fireEvent.change(input, { target: { files: [file] } }); await screen.findByText(C.mapTitle) }
+    await pick()
+    return pick
+  }
+
+  it('through the ✕, for the same file', async () => {
+    const pickAgain = await mountAndPick()
+    choose('Sdt', C.mapDropOption)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    await waitFor(() => expect(screen.queryByText(C.mapTitle)).toBeNull())
+    await pickAgain()
+    expect(target('Sdt').textContent).toContain(C.mapDropOption)
+  })
+
+  it('not after «Abbrechen»', async () => {
+    const pickAgain = await mountAndPick()
+    choose('Sdt', C.mapDropOption)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common2.cancel }))
+    await waitFor(() => expect(screen.queryByText(C.mapTitle)).toBeNull())
+    await pickAgain()
+    expect(target('Sdt').textContent).not.toContain(C.mapDropOption)
+  })
+})
 
 describe('CSV-Import · Grade zuordnen', () => {
   it('imports nobody until the unknown ranks are decided', async () => {
@@ -341,6 +391,37 @@ describe('Grad und Status — erfassen und bearbeiten', () => {
     fireEvent.click(screen.getByRole('button', { name: `${C.colActions} — Berger Luca` }))
     fireEvent.click(await screen.findByText(C.deactivate))
     await waitFor(() => expect(updatePerson).toHaveBeenCalledWith('p1', { is_active: false }))
+  })
+
+  // A refused save reads through admin/apiErrors: the field in German instead of FastAPI's
+  // English sentence, and the instruction that came with an answer instead of dropping it.
+  describe('a refused save', () => {
+    const saveRefused = async (e: ApiError) => {
+      listRoster.mockResolvedValue([PERSON])
+      updatePerson.mockRejectedValue(e)
+      await mount()
+      fireEvent.click(screen.getByRole('button', { name: `${C.colActions} — Berger Luca` }))
+      fireEvent.click(await screen.findByText(appConfig.copy.admin.common2.edit))
+      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common2.save }))
+      await waitFor(() => expect(updatePerson).toHaveBeenCalled())
+    }
+
+    it('names the refused field, never the Pydantic sentence', async () => {
+      // schemas · PersonnelUpdate: display_name has min_length=1
+      const e = new ApiError(422, 'display_name: String should have at least 1 character')
+      e.fields = [{ path: 'display_name', msg: 'String should have at least 1 character', kind: 'string_too_short', input: '' }]
+      await saveRefused(e)
+      expect(await screen.findByText(fillTemplate(appConfig.copy.admin.autosave.rejected, { fields: C.colName }))).toBeTruthy()
+      expect(screen.queryByText(/String should/)).toBeNull()
+    })
+
+    it('shows the server\'s message with its hint', async () => {
+      const E = appConfig.copy.errors
+      const e = new ApiError(413, E.httpTooLarge)
+      e.hint = E.httpTooLargeHint
+      await saveRefused(e)
+      expect(await screen.findByText(`${E.httpTooLarge} ${E.httpTooLargeHint}`)).toBeTruthy()
+    })
   })
 })
 

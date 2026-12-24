@@ -21,7 +21,6 @@
 
 import type { Copy, Localizable } from './index'
 import { shellCopy } from './en/shell'
-import { helpCopy } from './en/help'
 import { symbolsCopy } from './en/symbols'
 import { commonCopy } from './en/common'
 import { mapCopy } from './en/map'
@@ -42,12 +41,9 @@ import { anwesenheitCopy } from './en/anwesenheit'
 import { materialCopy } from './en/material'
 import { objectVisitsCopy } from './en/objectVisits'
 import { karteCopy } from './en/karte'
-import { adminCopy } from './en/admin'
-import { uebenCopy } from './en/ueben'
 
 export const en: Localizable<Copy> = {
   ...shellCopy,
-  ...helpCopy,
   ...symbolsCopy,
   ...commonCopy,
   ...mapCopy,
@@ -68,6 +64,4 @@ export const en: Localizable<Copy> = {
   ...materialCopy,
   ...objectVisitsCopy,
   ...karteCopy,
-  ...adminCopy,
-  ...uebenCopy,
 }

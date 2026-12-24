@@ -1,9 +1,8 @@
 import { ShellLoader } from '../components/ShellLoader'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError } from '../lib/api'
 import { Menu, Sheet } from '../lib/overlays'
 import { Icon } from '../lib/icons'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 import { downloadBlob } from '../lib/download'
 import genericAction from '../data/checklists/generic-action.json'
@@ -24,6 +23,7 @@ import {
   type ParsedChecklist,
 } from './stationDataApi'
 import './stationData.css'
+import { apiErrorText, describeApiError } from './apiErrors'
 
 // «Checklisten» — the station's FU/EL checklist templates, in a browser.
 //
@@ -96,6 +96,7 @@ export function ChecklistsView() {
   const [assetFor, setAssetFor] = useState<ChecklistRow | null>(null)
   const [deleting, setDeleting] = useState<ChecklistRow | null>(null)
   const [cleaning, setCleaning] = useState(false)
+  const [cleanError, setCleanError] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
 
   /**
@@ -120,14 +121,25 @@ export function ChecklistsView() {
   const datasets = state.kind === 'ok' ? state.data : []
   const { rows, orphanAssets } = groupChecklists(datasets)
 
+  /** «Reste löschen»: one prune for every orphan, then the list is read again, so what was
+   *  deleted is gone and the rest stays. A failure stays on the card under the button, as one
+   *  sentence of this card's own: the reason (the server's, or the transport's) goes in brackets,
+   *  and the hint the Verwaltung keeps (apiErrors · describeApiError) follows it. When the re-read
+   *  fails too (offline, both fail), the last list stands: the sentence says it is still there. */
   const cleanOrphans = async () => {
     setCleaning(true)
+    setCleanError(null)
     try {
-      const gone = new Set(orphanAssets.map((a) => a.id))
-      const res = await deleteChecklistDatasets([...gone])
+      const res = await deleteChecklistDatasets(orphanAssets.map((a) => a.id))
       setFlash(fillTemplate(C.deleted, { n: res.pruned.length }))
       await reload()
-    } catch { /* the list reload below tells the truth either way */ }
+    } catch (e) {
+      const { message, hint } = describeApiError(e)
+      setCleanError([fillTemplate(C.cleanFailed, { reason: message }), hint].filter(Boolean).join(' '))
+      try {
+        setState({ kind: 'ok', data: await listReferenceDatasets() })
+      } catch { /* the last list stands */ }
+    }
     setCleaning(false)
   }
 
@@ -155,7 +167,7 @@ export function ChecklistsView() {
                 { label: C.kindReference, onClick: () => downloadExample('reference') },
                 { label: C.kindManual, onClick: () => downloadExample('manual') },
               ]}
-              popupClassName="adm-menu-list adm-menu-portal"
+              popupClassName="adm-menu-list"
               itemClassName={() => 'adm-menu-item'}
             />
             <button type="button" className="btn adm-save-btn" onClick={() => setUploading(true)}>
@@ -217,9 +229,7 @@ export function ChecklistsView() {
         )}
         {orphanAssets.length > 0 && (
           <div className="adm-ck-orphans">
-            <p className="adm-state adm-state-err">
-              {fillTemplate(C.orphans, { n: orphanAssets.length })}
-            </p>
+            <p className="adm-state-err">{fillTemplate(C.orphans, { n: orphanAssets.length })}</p>
             {/* Labelled, not a bare id dump: which template each ghost was filed under, which
                 page it is and what kind of file — the three facts that make «Reste löschen» a
                 decision rather than a leap. */}
@@ -236,6 +246,7 @@ export function ChecklistsView() {
             <button type="button" className="btn adm-int-btn" disabled={cleaning} onClick={() => void cleanOrphans()}>
               {cleaning ? C.deleting : C.cleanOrphans}
             </button>
+            {cleanError && <p className="adm-save-err">{cleanError}</p>}
           </div>
         )}
       </Card>
@@ -323,7 +334,7 @@ function UploadSheet({ existing, onClose, onDone }: {
       })
       onDone(fillTemplate(replaces ? C.replaced : C.added, { title: parsed.title }), `checklists:${parsed.id}`)
     } catch (e) {
-      setError(e instanceof ApiError ? e.detail : C.uploadFailed)
+      setError(apiErrorText(e, C.uploadFailed))
       setBusy(false)
     }
   }
@@ -354,7 +365,7 @@ function UploadSheet({ existing, onClose, onDone }: {
           ref={fileRef}
           type="file"
           accept="application/json,.json"
-          style={{ display: 'none' }}
+          className="file-picker" tabIndex={-1} aria-hidden
           onChange={(e) => {
             const f = e.target.files?.[0]
             e.target.value = ''
@@ -430,7 +441,7 @@ function AssetSheet({ row, onClose, onDone }: {
       await uploadChecklistFile(datasetId, file, file.name, { sourceNote: file.name })
       onDone(fillTemplate(C.assetAdded, { page: pageNum }), datasetId)
     } catch (e) {
-      setError(e instanceof ApiError ? e.detail : C.uploadFailed)
+      setError(apiErrorText(e, C.uploadFailed))
       setBusy(false)
     }
   }
@@ -441,7 +452,7 @@ function AssetSheet({ row, onClose, onDone }: {
       const res = await deleteChecklistDatasets([id])
       onDone(fillTemplate(C.deleted, { n: res.pruned.length }), id, true)
     } catch (e) {
-      setError(e instanceof ApiError ? e.detail : C.deleteFailed)
+      setError(apiErrorText(e, C.deleteFailed))
       setRemoving(null)
     }
   }
@@ -501,7 +512,7 @@ function AssetSheet({ row, onClose, onDone }: {
               ref={fileRef}
               type="file"
               accept="image/*"
-              style={{ display: 'none' }}
+              className="file-picker" tabIndex={-1} aria-hidden
               onChange={(e) => {
                 const f = e.target.files?.[0]
                 e.target.value = ''
@@ -539,7 +550,7 @@ function DeleteSheet({ row, onClose, onDone }: {
       const res = await deleteChecklistDatasets([row.dataset.id, ...row.assets.map((a) => a.id)])
       onDone(fillTemplate(C.deleted, { n: res.pruned.length }), row.dataset.id)
     } catch (e) {
-      setError(e instanceof ApiError ? e.detail : C.deleteFailed)
+      setError(apiErrorText(e, C.deleteFailed))
       setBusy(false)
     }
   }

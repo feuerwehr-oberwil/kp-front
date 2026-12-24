@@ -35,6 +35,14 @@ export const shellCopy = {
     // the dock tile's word (ToolDock · short) – the title, which fits; fr/it need a shorter one
     titleShort: 'Trupp finden',
   },
+  // What is on screen before anybody opens the «Funktionen & Hilfe» overlay; its own text is a part of
+  // its own (../help.ts). `videos` is the menu row that opens the Lern-Clips site (lib/lernen).
+  // `introFallback`: the first paragraph while the station has not written a helpIntro (/admin shows it).
+  help: {
+    menu: 'Funktionen & Hilfe',
+    videos: 'Videoanleitungen',
+    introFallback: 'KP Front ist die digitale Lage- und Einsatzführung deiner Feuerwehr: taktische Karte, Objektpläne, Atemschutzüberwachung und ein gemeinsames Verlaufsprotokoll – alles live auf mehreren Geräten gleichzeitig.',
+  },
   panels: { layers: 'Ebenen', history: 'Verlauf' },
   // LayerPanel: the toggle aria-label appends one of these state words after the layer name
   layerPanel: {
@@ -60,5 +68,11 @@ export const shellCopy = {
     // Die leise Zeile unter einer Ebene, die «Standard» wegen der Einsatzkategorie einschaltet
     // (Runde 14.11.2026 #11: «Standard» liess die Abwasser-Leitungen an – ohne zu sagen, warum)
     standardFor: 'Standard bei {kategorie}',
+    // Die mitgelieferten Ebenen (data/demoIncident · builtinLayers) und der Titel ihrer Gruppe;
+    // die Ebenen einer Station heissen, wie ihre Konfiguration sie nennt
+    builtin: {
+      group: 'Inhalte', taktisch: 'Taktische Zeichen', fahrzeuge: 'Fahrzeuge', fahrzeugspuren: 'Fahrzeugspuren',
+      personen: 'Personen (live)', markup: 'Skizzen & Notizen', satellit: 'Satellit',
+    },
   },
 } as const

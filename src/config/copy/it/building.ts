@@ -66,11 +66,12 @@ export const buildingCopy: Localizable<Pick<Copy, 'building'>> = {
     storeyMaisonettes: '{p} ({m} duplex)',
     rooms: '{n} loc.',
     roomsRange: '{a}–{b} loc.',
+    // follows «Riscaldamento {e}» / «Acqua calda {e}» – a word here never repeats the label
     energy: {
       gas: 'gas',
       oil: 'olio combustibile',
       wood: 'legna',
-      district: 'teleriscaldamento',
+      district: 'da rete termica',
       air: 'pompa di calore (aria)',
       geothermal: 'pompa di calore (suolo)',
       water: 'pompa di calore (acqua)',

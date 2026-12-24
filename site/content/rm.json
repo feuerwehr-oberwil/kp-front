@@ -11,7 +11,7 @@
     "description": "Direcziun digitala d’acziun e charta da situaziun per ils pumpiers – cun chartas da swisstopo, segns tactics tenor las convenziuns FKS, surveglianza da la protecziun respiratorica e decurs d’acziun continuant.",
     "featureList": [
       "Charta da situaziun sin chartas da swisstopo cun segns tactics tenor las convenziuns FKS",
-      "Surveglianza da la protecziun respiratorica cun pressiun, temp da retratga, ura da contact ed alarms",
+      "Surveglianza da la protecziun respiratorica cun pressiun, pressiun stimada, ura da contact ed alarms",
       "Plans d’object e d’edifizis sco tavla da lavur per dissegnar e mesirar",
       "Transport d’aua: squitsch lung la conducziun cun plazzament automatic da las pumpas",
       "Decurs d’acziun che vegn mo cumplettà e mai surscrit",
@@ -44,6 +44,23 @@
     "body": "Forsa ina errur da tippar en l’adressa, forsa in link vegl.",
     "home": "A la pagina da partenza",
     "demo": "Avrir la demo"
+  },
+  "wake": {
+    "pageTitle": "La demo vegn startada – KP Front",
+    "title": "La demo vegn startada …",
+    "ready": "Pront – la demo vegn averta …",
+    "steps": [
+      "Il server vegn startà",
+      "La banca da datas vegn dasdada",
+      "L’exercizi Musterdorf vegn chargà"
+    ],
+    "note": "La demo dorma, sche nagin na la dovra. La partenza dura per ordinari 10–30 secundas.",
+    "failTitle": "La demo na starta momentan betg",
+    "failText": "Suenter 90 secundas n’ha ella anc betg respundì. Per ordinari gida ina segunda emprova.",
+    "retry": "Empruvar anc ina giada",
+    "query": "",
+    "direct": "Directamain a la demo",
+    "noscript": "La demo dorma, sche nagin na la dovra. L’emprim access po durar fin a 30 secundas."
   },
   "hero": {
     "eyebrow": "Open source&nbsp;· gratuit&nbsp;· Svizra",
@@ -85,9 +102,9 @@
       {
         "was": "Tavla da protecziun respiratorica e cronometra",
         "h2": "Surveglianza che avertescha automaticamain.",
-        "p": "Pressiun, temp da retratga e temp dapi l’ultim contact vegnan registrads per mintga gruppa. L’applicaziun avertescha avant che la situaziun daventia critica – er sch’i na guarda nagin gist sin l’ura. Sin il telefonin sco sin il tablet.",
+        "p": "Pressiun, pressiun stimada e temp dapi l’ultim contact vegnan registrads per mintga gruppa. L’applicaziun avertescha avant che la situaziun daventia critica – er sch’i na guarda nagin gist sin l’ura. Sin il telefonin sco sin il tablet.",
         "li": [
-          "Temp dapi il contact e temp da retratga per mintga gruppa",
+          "Temp dapi il contact e pressiun stimada per mintga gruppa",
           "Urgenza da protecziun respiratorica immediatamain survart, sin tut ils apparats",
           "Gruppas cun u senza protecziun respiratorica, cun lur incumbensa"
         ],
@@ -107,7 +124,7 @@
       {
         "was": "Fegls da notizias e memoria",
         "h2": "Decurs che vegn manà cuntinuadamain.",
-        "p": "Scriver u discurrer. Il decurs vegn mo cumplettà e mai surscrit – correcturas vegnan fatgas cun novas endataziuns. Pendenzas avertas As fan endament sezzas.",
+        "p": "Scriver u discurrer. Il decurs vegn mo cumplettà e mai surscrit – correcturas vegnan fatgas cun novas endataziuns. Pendenzas avertas sa fan endament sezzas.",
         "li": [
           "Notizias vocalas – cun in servetsch da transcripziun er sco text",
           "Pendenzas cun promemoria",
@@ -181,7 +198,7 @@
         "h3": "Persunal &amp; meds",
         "peek": "Surveglianza da protecziun respiratorica · preschientscha · plan da temp · cundivider la posiziun · material",
         "items": [
-          "<strong>Surveglianza da la protecziun respiratorica</strong>: pressiun, temp da retratga, ura da contact, alarms",
+          "<strong>Surveglianza da la protecziun respiratorica</strong>: pressiun, pressiun stimada, ura da contact, alarms",
           "<strong>Urgenza da protecziun respiratorica</strong>: ina gruppa en privel cumpara immediatamain cotschna sisum sin tut ils apparats – cun ura d’urgenza e gruppa da segirezza",
           "<strong>Gruppas cun u senza protecziun respiratorica</strong>: persunal, incumbensa e persuna da direcziun – sin charta, plan e plauns cun l’atgna colur da la gruppa, dapertut la medema",
           "Preschientscha cun uras d’arriv e grads",
@@ -191,7 +208,7 @@
           "Dar vinavant l’access ad in’acziun cun in link; l’access è visibel e po vegnir\n            revocà",
           "<strong>Modus da preschentaziun</strong>: tgi che ha averta l’acziun suonda il visur da la persuna che preschenta – tuts pon mussar, nagut vegn memorisà",
           "Material cun inventari e consum",
-          "Glistas da controlla adattablas cun access direct als instruments correspundents",
+          "Glistas da controlla per il sustegn da direcziun e la direcziun d’acziun",
           "Rolla da direcziun d’acziun: administrar preschientscha, meds, glistas da controlla e rapport – leger charta e gruppas senza dretg da modifitgar"
         ]
       },
@@ -240,7 +257,7 @@
     "items": [
       {
         "q": "Pertge midar?",
-        "a": "Tuts vesan il medem maletg a medem temp. Nagina annunzia va a perder. La surveglianza\n          avertescha automaticamain, il traffic da radio diminuescha ed il rapport è quasi terminà al return."
+        "a": "Tuts vesan il medem maletg da la situaziun a medem temp – en il vehichel da commando, sin il tablet e tar il manader d’acziun. Nagina annunzia va a perder sin in fegl da notizias. La surveglianza da la protecziun respiratorica avertescha automaticamain avant che la situaziun daventia critica. Quai reducescha il traffic da radio per dumondas che vegnan gia respundidas dal maletg da la situaziun – ed il rapport è quasi terminà al return, empè pir la fin d’emna suenter. KP Front sustegna la direcziun d’acziun da tegnair la situaziun senza cuntradicziuns e da render visiblas divergenzas: ina gruppa senza contact da radio, in vehichel senza posiziun attribuida u ina annunzia che n’è mai arrivada."
       },
       {
         "q": "Per tge corps da pumpiers e tge intervenziuns è KP Front fatg?",
@@ -276,7 +293,7 @@
       },
       {
         "q": "Funcziuna KP Front mo en Svizra?",
-        "a": "Na. Sco software open source è KP Front liberamain accessibla e po vegnir adattada a las circumstanzas localas en l’entir mund. Da fabrica è l’applicaziun preconfigurada per la Svizra – cun chartas da swisstopo, segns tactics tenor las convenziuns FKS ed ils models FKS per la direcziun da l’acziun. Ordaifer la Svizra pon vegnir configuradas autras basas da chartas; la tschertga d’adressas sustegna oz mo l’interfatscha da swisstopo e sto vegnir adattada là."
+        "a": "Na. Sco software open source è KP Front accessibel libramain e po vegnir adattà a las circumstanzas localas en l’entir mund. Da fabrica è l’applicaziun preconfigurada per la Svizra – cun chartas da swisstopo, segns tactics tenor las convenziuns FKS ed ils models FKS per la direcziun da l’acziun. Ordaifer la Svizra pon vegnir configuradas autras basas da chartas; la tschertga d’adressas sustegna oz mo l’interfatscha da swisstopo e sto vegnir adattada là."
       },
       {
         "q": "En tge linguas è KP Front disponibel?",
@@ -284,7 +301,7 @@
       },
       {
         "q": "Co cumenzar?",
-        "a": "Cun la <a href=\"https://demo.kp-front.ch\" target=\"_blank\" rel=\"noopener\">demo</a>,\n          senza registraziun – a Musterdorf arda gia, e tut ils visitaders partan la medema\n          intervenziun (ella cumenza duas giadas per di da nov, a las 00:00 ed a las 12:00, zona d’urari Europe/Zurich). Suenter testar durant in exercizi. Sche l’applicaziun cunvegna, maina\n          l’<a href=\"https://github.com/feuerwehr-oberwil/kp-front/blob/main/docs/SETUP.md\" target=\"_blank\" rel=\"noopener\">instrucziun d’installaziun</a> a l’atgna instanza."
+        "a": "Cun la <a href=\"https://kp-front.ch/rm/demo/\" target=\"_blank\" rel=\"noopener\">demo</a>,\n          senza registraziun – a Musterdorf arda gia, e tut ils visitaders partan la medema\n          intervenziun (ella cumenza da nov suenter mintga pausa, uschiglio a las 00:00 ed a las 12:00, zona d’urari Europe/Zurich). Suenter testar durant in exercizi. Sche l’applicaziun cunvegna, maina\n          l’<a href=\"https://github.com/feuerwehr-oberwil/kp-front/blob/main/docs/SETUP.md\" target=\"_blank\" rel=\"noopener\">instrucziun d’installaziun</a> a l’atgna instanza."
       }
     ]
   },

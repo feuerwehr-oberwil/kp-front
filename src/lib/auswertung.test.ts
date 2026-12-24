@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { applyLocale } from '../config/copy'
 import type { TimelineEvent, Trupp, TruppReading } from '../types'
 import type { ChecklistTemplate } from './checklists'
 import {
@@ -31,7 +32,8 @@ describe('truppStretches · what counts as a deployment under PA', () => {
   it('stays off for no crew, standby only, or a deployment without PA', () => {
     expect(wentInUnderPa([])).toBe(false)
     expect(wentInUnderPa([trupp({ readings: [r('10:00', 'registered')] })])).toBe(false)
-    expect(wentInUnderPa([trupp({ kind: 'einfach', readings: [r('10:00', 'entry'), r('10:20', 'exit')] })])).toBe(false)
+    // a plain crew's form writes no cylinder: its Eintritt carries 0 bar (TruppForm)
+    expect(wentInUnderPa([trupp({ kind: 'einfach', readings: [r('10:00', 'entry', 0), r('10:20', 'exit', 0)] })])).toBe(false)
   })
 
   it('includes open, completed and later removed PA crews', () => {
@@ -143,6 +145,15 @@ describe('milestones and phases', () => {
     expect(m).toEqual([{ label: 'Feuer unter Kontrolle', at: ms('10:20') }, { label: 'Feuer aus', at: ms('10:40') }])
   })
 
+  it('reads a correction in the screen\'s language and in German', async () => {
+    const rows = [
+      ev('10:20', '☑ Bereitstellung'), ev('10:21', 'Jalon annulé : Bereitstellung'),
+      ev('10:30', '☑ Feuer aus'), ev('10:31', 'Meilenstein zurückgenommen: Feuer aus'),
+    ]
+    await applyLocale('fr')
+    try { expect(verlaufMilestones(rows)).toEqual([]) } finally { await applyLocale('de-CH') }
+  })
+
   it('bands each checklist phase from its first to its last tick', () => {
     const tpl: ChecklistTemplate = {
       id: 'fu', kind: 'action', title: 'FU', version: 1, source: 'test',
@@ -202,8 +213,8 @@ describe('computeAuswertung', () => {
     expect(auswertungForPdf(a, { contactIntervalMin: 5, contactGraceSec: 20 }).figures[2].footnote).toContain('(5 min + 20 s)')
     expect(auswertungForPdf(a, { contactIntervalMin: 5, contactGraceSec: 90 }).figures[2].footnote).toContain('(5 min + 1 min 30 s)')
     expect(auswertungForPdf(a, { contactIntervalMin: 5, contactGraceSec: 0 }).figures[2].footnote).toContain('(5 min)')
-    // the Lehren print on page 1 only — the sheet points there (review of #303)
-    expect(pdf.lehrenNote).toBe('Lehren / Sicherheit: siehe Seite 1')
+    // the Lehren print below the signatures only — the sheet points there (review of #303)
+    expect(pdf.lehrenNote).toBe('Lehren / Sicherheit: siehe unter den Unterschriften')
     expect(JSON.stringify(pdf)).not.toContain('Zufahrt zu eng')
     expect(auswertungForPdf(a, { contactIntervalMin: 5, contactGraceSec: 60 }, '  ').lehrenNote).toBeUndefined()
     expect(pdf.timeline!.groups.map((g) => g.label)).toEqual(['Fahrzeuge', 'Trupps'])

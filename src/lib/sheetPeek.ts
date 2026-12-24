@@ -16,7 +16,7 @@
  * in-progress field edit and its body scroll position — all we change is the height the
  * .ctx is painted at (see 15-mobile.css · body.sheet-peek .ctx). This is also why the flag
  * lives on <body> rather than in React state: the sheet's own height state is already a DOM
- * class (.sheet-full / --sheet-h, see SheetGrip · useSheetDrag), and the drags that trigger
+ * class (.sheet-full, and an inline height while dragged – see SheetGrip · useSheetDrag), and the drags that trigger
  * the peek sit in a handful of components on two surfaces (MapView, MapMarkers, EntityMarker,
  * Whiteboard and its hooks, PlanLiveLayer) with no shared owner between them.
  *
