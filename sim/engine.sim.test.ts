@@ -6,15 +6,14 @@
 //
 // Environment:
 //   SIM_SEED      first seed (default 1)
-//   SIM_RUNS      runs per seed (default 100)
+//   SIM_RUNS      runs per seed (default 200: fewer runs can miss a dropped answer, which check f needs)
 //   SIM_MINUTES   length of the campaign; unset = the campaign test is skipped
 //   SIM_CLIENTS   number of engines (default 3)
 //   SIM_LINKS     how many of them are link sessions that write only Trupps (default 1)
 //   SIM_STOP_STEPS  stop rule of the campaign: command steps without a new failure class (default 2,000,000)
 //   SIM_COMMANDS  most commands in one run (default 40)
-//   SIM_KNOWN     filters: kinds of failure the generator keeps away from (sim/README.md):
+//   SIM_KNOWN     the filter for the known limit (sim/README.md); unset = everything is tested:
 //                 `unanswered-create` = no delete of a record whose creation is not answered
-//                 `unlanded-cache-write` = a crash loses no storage write already handed over
 //   SIM_OUT       folder for `seeds.tsv`, `counters.json` and one file per failure
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -45,7 +44,7 @@ vi.mock('../src/lib/api/workspace', async (importOriginal) => ({
 
 const env = (name: string, fallback: number): number => (process.env[name] ? Number(process.env[name]) : fallback)
 const SEED = env('SIM_SEED', 1)
-const RUNS = env('SIM_RUNS', 100)
+const RUNS = env('SIM_RUNS', 200)
 const CLIENTS = env('SIM_CLIENTS', 3)
 const COMMANDS = env('SIM_COMMANDS', 40)
 const MINUTES = env('SIM_MINUTES', 0)

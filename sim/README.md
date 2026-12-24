@@ -31,8 +31,9 @@ pnpm exec vitest run --config sim/vitest.config.ts sim/engine.sim.test.ts
 SIM_SEED=1136 SIM_RUNS=200 pnpm exec vitest run --config sim/vitest.config.ts sim/engine.sim.test.ts -t B2
 
 # Level B: the campaign. A chain of one-minute processes, inside a network namespace without a
-# route, until 2,000,000 command steps brought no new kind of failure or the stop time is reached
-sim/campaign.sh tmp/sim/night 1000 "2027-01-31 06:00"
+# route, until 2,000,000 command steps brought no new kind of failure or the stop time is reached.
+# With the filter for the known limit (below), no failure is expected
+SIM_KNOWN=unanswered-create sim/campaign.sh tmp/sim/night 1000 "2027-01-31 06:00"
 ```
 
 One test process meets node's heap limit after about 80,000 simulator runs (about four minutes),
@@ -55,7 +56,7 @@ run the command inside a network namespace without a route: `unshare -rn pnpm ex
 | `engine.sim.test.ts` | Level B: the commands, self-tests B0–B2, the campaign B3. |
 | `netblock.ts`, `netblock.test.ts` | No outbound network for the test process. |
 | `campaign.sh` | One campaign as a chain of short processes, with the stop rule counted over the whole chain. |
-| `repro/*.test.ts` | The plain tests: the key order of the server's copy (`key-order*`), a save whose answer was lost (`lost-answer`), a page that is killed between its cache write and its save (`stale-cache`). Each file has controls. |
+| `repro/*.test.ts` | The plain tests: the key order of the server's copy (`key-order*`), a save whose answer was lost (`lost-answer`), a page that is killed between its cache write and its save (`stale-cache`). Each file has controls. `lost-answer` holds three forms of the known limit as expected failures (`it.fails`). |
 
 ## Level A
 
@@ -93,11 +94,11 @@ no property. `A1b` also feeds JSON that no type allows.
 
 ## Level B
 
-Environment: `SIM_SEED` (first seed), `SIM_RUNS` (runs per seed, default 100), `SIM_MINUTES`
+Environment: `SIM_SEED` (first seed), `SIM_RUNS` (runs per seed, default 200), `SIM_MINUTES`
 (campaign length; unset = B3 is skipped), `SIM_CLIENTS` (default 3), `SIM_LINKS` (how many of the
 clients are link sessions that write only Trupps, default 1), `SIM_COMMANDS` (most commands in a
-run, default 40), `SIM_KNOWN` (filters, see below), `SIM_OUT` (folder for `seeds.tsv`,
-`counters.json`, `failure-seed-<n>.json`).
+run, default 40), `SIM_KNOWN` (the filter for the known limit, see below), `SIM_OUT` (folder for
+`seeds.tsv`, `counters.json`, `failure-seed-<n>.json`).
 
 One run: the server holds two records in each collection; every client opens; up to 40 commands;
 then the quiet period (no more faults, all online, deliver everything, let the timers run, follow
@@ -111,6 +112,12 @@ scheduler's choice, so messages are delayed and reordered), `dropNextMessage`,
 `duplicateNextRequest`, `tick(ms)`, `follow` (one round of the live follow), `reload` (teardown
 runs, storage kept), `crash` (nothing runs; storage writes that did not land are lost),
 `serverDown`, `serverUp`, `shiftClock`.
+
+The simulator is harder on storage than a browser is: a storage write lands only when `deliver`
+picks its step, `tick` never lands one, and a `crash` drops each one that has not landed, however
+long ago it was handed over. A request that is on its way still reaches the server. The engine
+holds a save back until its cache write is done, so no run may see the server hold a state of a
+device that its cache does not name (check c).
 
 ### Checks
 
@@ -132,21 +139,33 @@ The accept-order model (`ServerOrderModel`: writes in the order the server accep
 compared at the end of each run and counted, not failed: it differs where a save landed without
 its answer (MODEL.md, D10).
 
-### Filters (`SIM_KNOWN`)
+### The known limit and its filter (`SIM_KNOWN`)
 
-A campaign stops a seed at its first failure, so a frequent kind of failure hides the others. A
-filter keeps the generator away from one kind – as a filter on the commands, never as a weaker
-check. With no filter set, a campaign tests everything:
+With no filter, a campaign tests everything, and one kind of failure is expected: «check b: a
+deleted record is back (R13)». It is the limit of the rule for a save that got no answer
+(`docs/sync-and-offline.md`, case 10; MODEL.md, D11). Where another device deleted a record or
+changed a value of that save before the device merged again, the device cannot tell that its
+save landed, and its retry puts the deleted record back. `repro/lost-answer.test.ts` has the two
+forms as expected failures. The campaign of 24.12.2026 with no filter (nine settings, 5,636
+seeds, 24,463,120 command steps) had 31 failing seeds, each of this kind, and none in the setting
+with one device.
+
+The limit has a third form, which a campaign cannot make: a save that did not land reads as landed
+when another device made the same change. Every value of a run is new, so two devices never make
+the same change. `repro/lost-answer.test.ts` has it as the third expected failure.
+
+A campaign stops a seed at its first failure, so a kind of failure that is known hides what comes
+after it. The filter keeps the generator away from it – as a filter on the commands, never as a
+weaker check:
 
 - `unanswered-create` – no `delete` of a record that some client holds while its merge ancestor
-  does not (the answer to the save that created it did not arrive).
-- `unlanded-cache-write` – a `crash` loses no storage write the page had already handed over.
-  ⚠️ Without this filter the simulator is harder on storage than a browser is: a storage write
-  lands only when `deliver` picks its step, `tick` never lands one, and a `crash` drops each one
-  that has not landed, however long ago it was handed over – while a request that is on its way
-  still reaches the server. A failure of this kind says «the engine cannot cope with a cache
-  that is older than its own save»; it does not say how long that window is on a real device.
-  The plain test `repro/stale-cache.test.ts` shows the real window.
+  does not (the answer to the save that created it did not arrive). The filter is wider than the
+  limit: it also skips the take-back that works (a device deletes its own new record again, and
+  no other device changed that save). The plain tests have that case.
+
+With the filter, a campaign is expected to end with no failure (24.12.2026: the six settings that
+failed without it, 3,008 seeds, 13,588,782 command steps). A failure there, or another kind of
+failure without the filter, is a finding.
 
 ### Data of a run
 

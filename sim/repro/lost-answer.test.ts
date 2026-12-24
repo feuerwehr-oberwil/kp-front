@@ -222,6 +222,67 @@ describe('which of its saves the server holds', () => {
   })
 })
 
+// The limit of the rule (docs/sync-and-offline.md, case 10): the device reads the server's copy,
+// and the copy does not say whose save wrote a value.
+// - Once another device has deleted a record or changed a value that the save had written, the
+//   device cannot tell that the save landed. It takes the safe side for its own unsent work («the
+//   save did not land»), so the old rules apply to all of that save.
+// - When another device made each change of a save that did not land (and of which the device
+//   has no answer), the device reads that save as landed. What it changed after that save is
+//   then its own change: a take-back wins over the record of the other device.
+// Open: the server would have to tell a device which of its saves landed.
+describe('the limit: the server does not say which save landed', () => {
+  it.fails('a new symbol whose save landed without an answer, deleted by another device, stays deleted', async () => {
+    const device = await open()
+    try {
+      device.edit(add('s2'))
+      server.lose = ['answer']
+      await device.sync.flush() // the server has the symbol; the device heard «no network»
+      otherDeviceSaves(remove('s2'))
+
+      await device.sync.flush() // the retry: 409, merge, save
+      expect({ server: ids(server.ws), device: ids(device.view()) }, 'the delete of the other device stands')
+        .toEqual({ server: ['s1'], device: ['s1'] })
+    } finally {
+      device.sync.dispose()
+    }
+  })
+
+  it.fails('a new symbol deleted again on its own device stays deleted when another device renamed another symbol of that save', async () => {
+    const device = await open()
+    try {
+      device.edit((ws) => ({ ...ws, objects: [symbol('s1', 'TLF 2'), symbol('s2', 'falsch gesetzt')] }))
+      server.lose = ['answer']
+      await device.sync.flush() // landed: the new label of s1, and s2
+      otherDeviceSaves((ws) => ({ ...ws, objects: [symbol('s1', 'TLF 3'), symbol('s2', 'falsch gesetzt')] }))
+
+      device.edit(remove('s2'))
+      await device.sync.flush()
+      expect({ server: ids(server.ws), device: ids(device.view()) }, 'the take-back stands').toEqual({ server: ['s1'], device: ['s1'] })
+    } finally {
+      device.sync.dispose()
+    }
+  })
+
+  it.fails('a save that never arrived, and another device made the same change: its record stands when this device takes the change back', async () => {
+    server.ws = { bands: [column('Früh', 12)] }
+    const device = await open()
+    try {
+      device.edit(() => ({ bands: [column('Tag', 12)] }))
+      server.lose = ['request']
+      await device.sync.flush() // never arrives
+      otherDeviceSaves(() => ({ bands: [column('Tag', 14)] })) // the same new name, and a later end
+
+      device.edit(() => ({ bands: [column('Früh', 12)] })) // the user takes the name back
+      await device.sync.flush()
+      expect({ server: server.ws.bands, device: device.view().bands }, 'the column of the other device stands, with its end')
+        .toEqual({ server: [column('Tag', 14)], device: [column('Tag', 14)] })
+    } finally {
+      device.sync.dispose()
+    }
+  })
+})
+
 describe('a save that gets no answer by design', () => {
   it('the page reloads after the take-back: the cache still names the save, the symbol stays deleted', async () => {
     const device = await open()

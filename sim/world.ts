@@ -183,13 +183,27 @@ function noteSent(sent: readonly Doc[], state: Doc): readonly Doc[] {
   if (sent.length && same(sent[sent.length - 1] as unknown as Json, state as unknown as Json)) return sent
   return [...(sent.length < SENT_KEPT ? sent : [sent[0], ...sent.slice(2)]), state]
 }
+/** Does the server's copy hold each change that leads from `base` to `state`? Read on the values
+ *  (MODEL.md, D11): each fact that the state wrote is in the copy, and each record that it deleted
+ *  is gone from it. Not read through `modelMerge`: that lets a delete of the server stand against
+ *  an edit (R13), so it would call a record held that the copy lacks. */
+function holds(base: Doc, state: Doc, server: Doc): boolean {
+  const fact = (was: Json | undefined, now: Json | undefined, held: Json | undefined): boolean => same(was, now) || same(now, held)
+  if (!FACTS.every((k) => fact(base.facts[k], state.facts[k], server.facts[k]))) return false
+  return (Object.keys(COLLS) as Coll[]).every((coll) => {
+    const [b, c, h] = [base, state, server].map((doc) => new Map(doc.colls[coll].map((r) => [r.id, r.fields])))
+    return [...new Set([...b.keys(), ...c.keys()])].every((id) => {
+      const [was, now, held] = [b.get(id), c.get(id), h.get(id)]
+      if (same(was, now) || same(now, held)) return true
+      return !!now && !!held && COLLS[coll].every((f) => fact(was?.[f], now[f], held[f]))
+    })
+  })
+}
 /** The ancestor of a merge with the server's copy: the newest sent state of which the copy holds
- *  each change (merging that state in again changes nothing), else the last acknowledged state. */
+ *  each change, else the last acknowledged state. */
 function ancestor(r: Ref, server: Doc): Doc {
   let base = r.base
-  for (const state of r.sent) {
-    if (same(modelMerge(base, state, server) as unknown as Json, server as unknown as Json)) base = state
-  }
+  for (const state of r.sent) if (holds(base, state, server)) base = state
   return base
 }
 
@@ -575,9 +589,6 @@ export class World {
       if (engine) this.in(c, () => { engine.flushKeepalive(); engine.dispose() })
       c.graceful.add(c.gen)
     }
-    // filter `unlanded-cache-write` (a cache that is older than the save, repro/stale-cache.test.ts):
-    // a crash loses no storage write that the page had already handed to the browser
-    if (how === 'crash' && this.known.has('unlanded-cache-write')) c.graceful.add(c.gen)
     count(how === 'reload' ? 'reloads' : 'crashes')
     c.gen++
     c.engine = null
@@ -638,8 +649,10 @@ export class World {
 
   /** Does some client hold the record while its merge ancestor (in memory or in the cache) does
    *  not? Then the server's answer to the save that created it did not reach that client (yet).
-   *  The filter `unanswered-create` (a save whose answer was lost, repro/lost-answer.test.ts)
-   *  keeps a delete away from such a record. */
+   *  The filter `unanswered-create` keeps a delete away from such a record. Where another device
+   *  changed a record of that save in between, the engine cannot tell that the save landed, and
+   *  the deleted record comes back: the limit that repro/lost-answer.test.ts has as expected
+   *  failures (sim/README.md, «The known limit and its filter»). */
   private heldWithoutAncestor(coll: Coll, id: string): boolean {
     const lacks = (r: Ref | null): boolean => !!r && r.mine.colls[coll].some((x) => x.id === id) && !r.base.colls[coll].some((x) => x.id === id)
     return this.clients.some((c) => lacks(c.ref) || lacks(c.refDisk))
