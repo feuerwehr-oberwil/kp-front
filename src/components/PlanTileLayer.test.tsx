@@ -52,6 +52,22 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
+// 23.12.2026: a sheet's key changes when its binding lands, and the wide plan stayed squeezed
+// into the A4 seed because the shape was only ever told once
+it('tells the shape again to a new listener, and only then', () => {
+  const src = source()
+  const layer = (onAspect: (a: number) => void) => (
+    <PlanTileLayer source={src} manifest={MANIFEST} fitW={FIT_W} fitH={FIT_H} scale={1} pos={{ x: 0, y: 0 }} vw={400} vh={300}
+      onAspect={onAspect} onReady={() => {}} onFail={() => {}} />
+  )
+  const first = vi.fn(), bound = vi.fn()
+  const view = render(layer(first))
+  view.rerender(layer(first))
+  expect(first).toHaveBeenCalledTimes(1)
+  view.rerender(layer(bound))
+  expect(bound).toHaveBeenCalledExactlyOnceWith(595 / 842)
+})
+
 describe('PlanTileLayer · sharpness', () => {
   it('says nothing while the underlay is cold, «loading» while the zoomed-in tiles are on their way, «sharp» once they land', () => {
     const t = mount(8)

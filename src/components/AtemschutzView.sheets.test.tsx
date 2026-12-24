@@ -456,6 +456,28 @@ describe('the handed-over board on a phone (focus mode)', () => {
     } finally { vi.restoreAllMocks(); act(() => { window.dispatchEvent(new Event('online')) }) }
   })
 
+  // the link board has no toasts and no top bar: a hidden live region says the warning, once, and
+  // is there before the warning is (a region that arrives with its text is not read out)
+  it('says the link board\'s sync warning to a screen reader', () => {
+    vi.useFakeTimers()
+    try {
+      const cp = appConfig.copy.incidentSwitcher
+      const props = propsFor({ lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()], syncStatus: 'synced', clockSkewMs: 0 })
+      const { rerender } = render(<AtemschutzView {...props} />)
+      const regions = [...document.querySelectorAll('.sr-only[role=status]')].filter((el) => !el.closest('article, li'))
+      const said = (more: Partial<typeof props>) => {
+        rerender(<AtemschutzView {...props} {...more} />)
+        act(() => { vi.advanceTimersByTime(100) })
+        return regions.map((el) => el.textContent).filter(Boolean)
+      }
+      expect(said({})).toEqual([])
+      expect(said({ lageFrom: Date.parse('2026-09-09T18:12:00') })).toEqual([cp.staleShort])
+      expect(said({ syncStatus: 'error', clockSkewMs: 7 * 60_000 })).toEqual([cp.errorShort, fillTemplate(cp.clockSkewToast, { n: 7 })])
+      expect(said({ syncStatus: 'storage' })).toEqual([cp.storageShort])
+      expect(said({})).toEqual([])
+    } finally { vi.useRealTimers() }
+  })
+
   // sweep 03.12.2026 (block 14): the engine says `offline` only when a save fails, so a link
   // device that lost the network with all saved said «✓ Synchronisiert» – the Einsatz card's rule
   // (IncidentSwitcher · `shown`) makes it «Offline · 18:05», and the `online` event undoes it

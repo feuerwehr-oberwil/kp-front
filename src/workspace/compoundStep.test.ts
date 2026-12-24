@@ -55,7 +55,7 @@ describe('usePlanStacks · a plan step inside a compound act', () => {
     const { result } = renderHook(() => usePlanStacks({
       undoHist, histStep: (moved) => moved, beginSheetStep: vi.fn(), endSheetStep: vi.fn(), setBoard: vi.fn(),
       boardRef: ref({}), activePlanIdRef: ref('modul6'), planLabelRef: ref(() => 'Modul 6'),
-      planStepLabelRef: ref(null), stepLabelRef: ref(null), planStepLinkRef: ref(null), takeIntoStore,
+      planStepLabelRef: ref(null), stepLabelRef: ref(null), planStepLinkRef: ref(null), takeIntoStore, shownBuilding: null,
     }))
     // what useBoardDoc · pushPast does first: the snapshot, then the report
     act(() => { result.current.setPlanHistory((m) => pushBoardPast(m, 'modul6', [], 'pl1')) })

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createSaveStatus } from './saveStatus'
+import { createSaveStatus, headWarning } from './saveStatus'
 
 // The chip folds every outbox (docs/sync-and-offline.md · «saved» means every queue acknowledged).
 describe('saveStatus', () => {
@@ -24,6 +24,18 @@ describe('saveStatus', () => {
     expect(save.get().deliveryFailed).toBe(false)
     save.set({ audit: 'error' })
     expect(save.get().deliveryFailed).toBe(true)
+  })
+
+  it('leaves a refused workspace save to its toast, and says every other warning (headWarning)', () => {
+    const word = (parts: Parameters<typeof createSaveStatus>[0], online = true) => headWarning(createSaveStatus(parts).get(), online)
+    expect(word({})).toBe('')
+    expect(word({}, false)).toBe('offline')
+    expect(word({ workspace: 'offline' })).toBe('offline')
+    expect(word({ workspace: 'pending' }, false)).toBeNull()
+    expect(word({ workspace: 'error' })).toBe('') // the toast
+    expect(word({ journal: 'error' })).toBe('error')
+    expect(word({ workspace: 'error', journal: 'error' })).toBe('error') // «Einträge …», which the toast does not say
+    expect(word({ workspace: 'storage' })).toBe('storage')
   })
 
   it('tells a listener only when a part changed; `watch` only when its value did', () => {

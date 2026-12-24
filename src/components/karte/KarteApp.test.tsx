@@ -705,6 +705,18 @@ describe('KarteApp', () => {
     } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
   })
 
+  // opened without a network, the usual case in the field: the hidden region stands empty first
+  // (components/SpokenWarning), or a screen reader misses the word
+  it('says «Offline» to a screen reader when it opens offline', async () => {
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    try {
+      mount()
+      const said = () => [...document.querySelectorAll('.sr-only[role=status]')].map((el) => el.textContent)
+      expect(said()).not.toContain(appConfig.copy.karte.offlineChip)
+      await waitFor(() => expect(said()).toContain(appConfig.copy.karte.offlineChip))
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
   // round 2b (owner's pick «Same chip says it», 13.11.2026): a live Einsatz's Atemschutz alarm is
   // said by the running chip itself, and a tap lands on the most urgent Trupp; an Übung's alarm
   // never changes the chip

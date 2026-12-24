@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { appConfig } from '../config/appConfig'
 
 // the bake is the renderer's one load: the first one fails, «Erneut laden» runs the second
@@ -27,5 +27,21 @@ describe('PdfViewport · onPages', () => {
     expect(onPages).not.toHaveBeenCalled()
     await act(async () => { fireEvent.click(retry) })
     expect(onPages).toHaveBeenCalledWith([{ page: 0, widthPt: 595, heightPt: 842 }, { page: 1, widthPt: 595, heightPt: 842 }])
+  })
+})
+
+describe('PdfViewport · onAspect', () => {
+  // 23.12.2026: the same sheet under a new key (its binding landed) must hear its shape again
+  it('tells the shape again to a new listener', async () => {
+    raster.calls = 1 // past the failing first bake
+    const sheet = (onAspect: (a: number) => void) => (
+      <PdfViewport url="/plans/modul1.pdf" fitW={100} fitH={200} scale={1} pos={{ x: 0, y: 0 }} vw={100} vh={200} onAspect={onAspect} />
+    )
+    const first = vi.fn(), bound = vi.fn()
+    const view = render(sheet(first))
+    await waitFor(() => expect(first).toHaveBeenCalledWith(2))
+    await act(async () => { view.rerender(sheet(bound)) })
+    expect(bound).toHaveBeenCalledWith(2)
+    view.unmount()
   })
 })

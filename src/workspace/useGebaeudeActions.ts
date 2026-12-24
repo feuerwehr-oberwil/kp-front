@@ -8,9 +8,11 @@ import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { appConfig } from '../config/appConfig'
 import { amendBuilding, buildingPickStep } from '../lib/buildingTransfer'
 import { type FloorPackView, floorPackOf, packStoreys, packFloorNames } from '../lib/floorPackBinding'
+import { stackPackBinding } from '../lib/buildingPackBinding'
 import { buildView } from '../lib/footprint'
 import { fillTemplate } from '../lib/format'
 import type { IncidentPlanBinding } from '../lib/incidentPlanBindings'
+import type { ShownBuilding } from '../lib/sheetHome'
 import { withoutOwnOnStorey, removeStorey } from '../lib/stackFloors'
 import { storeySubject, storeyAddedRow, storeyRemovedRow, storeyRestoredRow } from '../lib/storeyRemoval'
 import { type TacticalObject, sheetAnchoredIds, withOwnAnnos } from '../lib/tacticalObjects'
@@ -34,6 +36,7 @@ export interface GebaeudeActionDeps {
   floorPack: FloorPackView | null
   planBindings: IncidentPlanBinding[]
   activeObjectId: string | undefined
+  shownBuilding: ShownBuilding
   setActivePlanId: Dispatch<SetStateAction<string>>
   rememberGebaeudeStep: (label: string, restore: () => void, reapply: () => void, touches: () => readonly RecordKey[] | null, rows?: OneShotRows | 'silent') => Dropper
   logPlan: (icon: string, text: string, extra?: { kind?: TimelineEvent['kind']; annoId?: string; x?: number; y?: number; floor?: number; subjectId?: string }) => void
@@ -41,7 +44,7 @@ export interface GebaeudeActionDeps {
 
 export function useGebaeudeActions({
   tacticalLocked, building, setBuilding, board, setBoard, objects, objectsRef, boardRef, floorPack,
-  planBindings, activeObjectId, setActivePlanId, rememberGebaeudeStep, logPlan,
+  planBindings, activeObjectId, shownBuilding, setActivePlanId, rememberGebaeudeStep, logPlan,
 }: GebaeudeActionDeps) {
   /** «Übernehmen» on the Umrisse: the picked footprint(s) become the building under the stack. */
   const selectBuilding = (src: [number, number][][], orientDeg: number, geo: SrcGeoref) => {
@@ -82,10 +85,11 @@ export function useGebaeudeActions({
     const view = buildView(src, orientDeg)
     // a FRESH stack takes its storeys and names from the object's floor pack (decided
     // 14.09.2026); an amendment keeps what the operator already has
-    const pack = prevBuilding ? null : floorPackOf(planBindings, activeObjectId)
+    const source = prevBuilding ? null : stackPackBinding(null, planBindings, activeObjectId)
+    const pack = source && floorPackOf([source], source.objectId)
     const floors = pack?.floors.length ? packStoreys(pack.floors) : amend.floors
     const floorNames = pack ? packFloorNames(pack.floors) : prevBuilding?.floorNames
-    const nextBuilding: BuildingDoc = { src, orientDeg, geo, northUp: false, rings: view.rings, ring: view.rings[0], ringAspect: view.aspect, floors, ...(floorNames && Object.keys(floorNames).length ? { floorNames } : {}) }
+    const nextBuilding: BuildingDoc = { src, orientDeg, geo, northUp: false, rings: view.rings, ring: view.rings[0], ringAspect: view.aspect, floors, ...(shownBuilding ? { objectId: shownBuilding } : {}), ...(floorNames && Object.keys(floorNames).length ? { floorNames } : {}) }
     setBuilding(nextBuilding)
     // a machine write (`gesture: false`): the amend re-anchors ink, nobody placed it
     setBoard((b) => ({ ...b, gebaeude: withOwnAnnos(b.gebaeude, owned, amend.annos) }), { gesture: false })
