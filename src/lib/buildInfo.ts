@@ -5,10 +5,15 @@
 const stamp = typeof document === 'undefined'
   ? ''
   : document.querySelector<HTMLMetaElement>('meta[name="kp-build"]')?.content ?? ''
-const [sha = '', time = ''] = stamp.split('@')
+const [sha = '', time = '', store = ''] = stamp.split('@')
 export const APP_VERSION = __APP_VERSION__
 export const GIT_SHA = sha || 'dev'
 export const BUILD_TIME = time
+/** A phone app's version as its store counts it, `ios-1.0.0+1`; empty in the browser. */
+export const STORE_VERSION = store
+/** The build in the server's log (start line, error reports): with it an operator sees which app
+ *  versions the phones of the station run (docs/native-release.md). */
+export const LOGGED_BUILD = [store || `v${APP_VERSION}`, GIT_SHA].join('+')
 
 /** Compact, human-readable build label, e.g. "v0.1.0 · 922dba9 · 22.06.2026". */
 export function buildLabel(): string {
@@ -21,5 +26,6 @@ export function buildLabel(): string {
   const d = isNaN(date.getTime())
     ? ''
     : `${p2(date.getDate())}.${p2(date.getMonth() + 1)}.${date.getFullYear()}`
-  return [`v${APP_VERSION}`, GIT_SHA, d].filter(Boolean).join(' · ')
+  // in an app the store's number: it is what a person compares with the store page
+  return [store ? store.replace(/^\w+-(.+)\+(.+)$/, '$1 ($2)') : `v${APP_VERSION}`, GIT_SHA, d].filter(Boolean).join(' · ')
 }

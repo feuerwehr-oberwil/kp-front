@@ -28,10 +28,13 @@
 //     the workspace read-only and calls `requireNewerBuild` — this module looks for that build
 //     and reloads into it by itself, at any time (the automatic budget still caps it). Only if
 //     none arrives does `onNewerBuildMissing` raise the one «Neuere App-Version nötig» row.
+//   · Phone app: its next version comes from the store. Both buttons open the store page, and the
+//     server can name the oldest version that is still good (`noteOldestApp`).
 import { registerSW } from 'virtual:pwa-register'
 import { autoApplyBudgetLeft, NEWER_BUILD_GRACE_MS, recordAutoApply, RELOAD_WATCHDOG_MS, RESUME_CHECK_MIN_GAP_MS, shouldAutoApply, type AutoApplyRecord } from './updatePolicy'
 import { isNativeApp } from './nativePlatform'
-import { BUILD_TIME, GIT_SHA } from './buildInfo'
+import { BUILD_TIME, GIT_SHA, STORE_VERSION } from './buildInfo'
+import { STORE_PAGE } from './storePage'
 import { forgetSnailLaunch, rememberSnailLaunch } from './snailLaunch'
 
 // Build identity for the landed-vs-stalled comparison. The git sha ALONE is not enough:
@@ -250,9 +253,34 @@ export function onNewerBuildMissing(cb: (missing: boolean) => void): () => void 
   return () => { missingListeners.delete(cb) }
 }
 
-/** «Aktualisieren» on the newer-data row: the waiting build if there is one, otherwise a fresh
- *  start — whose boot looks for the build again (and lands on the same row when still offline). */
+// ── a phone app's next version is in its store ──────────────────────────────────────────────
+let storeVersionWanted = false
+/** The next version is in the store, and none waits on this device (Android's own worker file
+ *  changes with a store update, and that build waits here like in a browser). */
+export const updateIsInStore = (): boolean => !!STORE_PAGE && !updateWaiting
+const openStore = (): boolean => {
+  if (!STORE_PAGE || updateWaiting) return false
+  window.open(STORE_PAGE, '_blank')
+  return true
+}
+const versionParts = (v: string) => (/\d+(?:\.\d+)*/.exec(v)?.[0] ?? '0').split('.').map(Number)
+
+/** The oldest phone app that is still good, as the server says it (`GET /api/config` · `appsMin`).
+ *  An older one shows the update row with the way to the store: the only word that reaches a phone
+ *  which already has a bad version. Nothing is locked. */
+export function noteOldestApp(min: string | null | undefined): void {
+  if (!STORE_VERSION || !min || storeVersionWanted) return
+  const have = versionParts(STORE_VERSION)
+  const gap = versionParts(min).map((n, i) => n - (have[i] ?? 0)).find((d) => d !== 0) ?? 0
+  if (gap <= 0) return
+  storeVersionWanted = true
+  notify(true)
+}
+
+/** «Aktualisieren» on the newer-data row: a phone app's store page, the waiting build if there is
+ *  one, otherwise a fresh start — whose boot looks for the build again (and lands on the same row when still offline). */
 export function updateForNewerData(): void {
+  if (openStore()) return
   if (updateWaiting && !applying) { void applyWaitingBuild(); return }
   reloadOnce()
 }
@@ -263,7 +291,7 @@ export function updateForNewerData(): void {
  *  subscribers (the banner and the menu both listen — see `listeners`). */
 export function onUpdateAvailable(cb: (available: boolean) => void): () => void {
   listeners.add(cb)
-  if (updateWaiting) cb(true)
+  if (updateWaiting || storeVersionWanted) cb(true)
   return () => { listeners.delete(cb) }
 }
 
@@ -279,6 +307,8 @@ export function onUpdateAvailable(cb: (available: boolean) => void): () => void 
  * keeps the restart wording), and a no-op when nothing is waiting or an apply is already running.
  */
 export function applyUpdateNow(): Promise<void> {
+  // told again, so the row can be tapped again by somebody who comes back without the update
+  if (openStore()) { notify(true); return Promise.resolve() }
   return applyWaitingBuild()
 }
 

@@ -18927,6 +18927,17 @@
             ],
             "title": "Version"
           },
+          "appsMin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appsmin"
+          },
           "warnings": {
             "items": {
               "type": "string"

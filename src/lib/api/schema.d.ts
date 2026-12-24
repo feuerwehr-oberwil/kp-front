@@ -5648,6 +5648,8 @@ export interface components {
             };
             /** Version */
             version?: string | null;
+            /** Appsmin */
+            appsMin?: string | null;
             /** Warnings */
             warnings?: string[];
         };

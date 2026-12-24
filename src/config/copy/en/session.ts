@@ -99,6 +99,7 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     available: 'New version ready',
     hint: 'Becomes active on the next start – fully close and reopen the app.',
     hintApply: 'One tap – the app reloads briefly.',
+    hintStore: 'Get it in the store.',
     apply: 'Update now',
     applying: 'Updating …',
     dismiss: 'Hide',
