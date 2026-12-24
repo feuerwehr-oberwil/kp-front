@@ -95,13 +95,14 @@ describe('parseCoordinate', () => {
     }
   })
 
-  it('takes WGS84 outside Switzerland only with hemisphere letters or degree marks', () => {
+  it('takes WGS84 outside Switzerland when the text says it is a pair: decimal points, letters or degree marks', () => {
+    near('52.52000, 13.40500', [13.405, 52.52]) // latitude first, as fmtWGS prints it
+    near('40.71, -74.01', [-74.01, 40.71])
     near('13.405 E 52.52 N', [13.405, 52.52])
     near('33.92 S 18.42 E', [18.42, -33.92])
-    near('52.52° 13.405°', [13.405, 52.52]) // latitude first, as fmtWGS prints it
-    near('40.71°, -74.01°', [-74.01, 40.71])
-    for (const text of ['52.52, 13.405', '40.71, -74.01', '12 34', '91, 10', '91 N 10 E']) expect(parseCoordinate(text), text).toBeNull()
-    expect(parseCoordinate('52,5,13')).toBeNull()
+    near('52° 13°', [13, 52])
+    for (const text of ['12 34', '52, 13', '52.5 13', '91.5, 10.5', '91 N 10 E', '-33.92 S 18.42 E']) expect(parseCoordinate(text), text).toBeNull()
+    expect(parseCoordinate('52,5,13')).toBeNull() // 52 / 5.13 or 52.5 / 13: nobody can say
     near('47,5,7', [7, 47.5]) // 47 / 5.7 or 47.5 / 7: inside Switzerland one of the two readings is left
   })
 

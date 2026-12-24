@@ -6,10 +6,11 @@
 // Taken: what the app prints (`fmtLV95`, `fmtWGS`, the copied line «LV95 … · WGS84 …»), the same
 // digits with other marks or none, LV03, WGS84 in decimal degrees and in degrees with minutes and
 // seconds. There is no rule for order or system: inside Switzerland the ranges do not overlap, so
-// each text has one reading. LV95 and LV03 count only inside their Swiss range. Bare WGS84 numbers
-// count only inside Switzerland too («12 34» is no point); with degree marks or hemisphere letters
-// a pair counts anywhere (the distance in the row is the guard against a typing error). Half a
-// pair, one number or any other word gives null: the text stays an address search.
+// each text has one reading. LV95 and LV03 count only inside their Swiss range. WGS84 counts
+// anywhere when the text says that it is a pair of angles: two numbers with a decimal point (as
+// `fmtWGS` prints them), degree marks or hemisphere letters. Other bare numbers count only inside
+// Switzerland («12 34» is no point). The distance in the row is the guard against a typing error.
+// Half a pair, one number or any other word gives null: the text stays an address search.
 
 import type { LngLat } from '../types'
 import { lv95ToWgs84, wgs84ToLV95 } from './geo'
@@ -76,7 +77,8 @@ function parsePart(part: string): LngLat | null {
       return ' '
     })
     .trim()
-  if (word || (hemi && !/^(?:[NS][EW]|[EW][NS])$/.test(hemi))) return null
+  // the letters or a sign say the hemisphere, not both
+  if (word || (hemi && (s.includes('-') || !/^(?:[NS][EW]|[EW][NS])$/.test(hemi)))) return null
 
   if (s.includes('°')) {
     // 60 minutes or seconds and more are a typing error, not a point further on
@@ -101,12 +103,12 @@ function parsePart(part: string): LngLat | null {
     if (flat) return flat
     const oneNumber = gap === ',' && /^\d+$/.test(a) && /^\d+$/.test(b)
     const at = !oneNumber && DEGREES.test(a) && DEGREES.test(b) && fromDegrees(num(a), num(b), hemi)
-    if (at) angles.push(at)
+    // outside Switzerland a pair needs hemisphere letters or two decimal points: «12 34» is no point
+    if (at && (inSwitzerland(at[1], at[0]) || hemi || (a.includes('.') && b.includes('.')))) angles.push(at)
   }
-  // «47,5,7» has two readings in degrees: the one inside Switzerland counts. Outside Switzerland
-  // only a pair with hemisphere letters counts: bare numbers there are no coordinates
+  // «47,5,7» has two readings in degrees: the one inside Switzerland counts, else none does
   const swiss = angles.filter(([lng, lat]) => inSwitzerland(lat, lng))
-  const one = swiss.length || !hemi ? swiss : angles
+  const one = swiss.length ? swiss : angles
   return one.length === 1 ? one[0] : null
 }
 
