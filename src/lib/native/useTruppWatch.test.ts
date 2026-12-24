@@ -10,7 +10,7 @@ const phone = vi.hoisted(() => ({ set: vi.fn(async () => undefined), allow: vi.f
 vi.mock('./features', () => ({
   has: () => true,
   PhoneSettings: { open: vi.fn() },
-  refusal: () => 'failed',
+  refusal: (e: { code?: string }) => e.code ?? 'failed',
   TruppWatch: { set: phone.set, allow: phone.allow, addListener: async (_: 'open', tap: typeof phone.tap) => { phone.tap = tap; return { remove: async () => { phone.tap = undefined } } } },
 }))
 vi.mock('../ui', async () => ({ ...await vi.importActual<object>('../ui'), toast: vi.fn() }))
@@ -68,24 +68,41 @@ describe('useTruppWatch', () => {
     expect(none.result.current!.on).toBe(false)
   })
 
-  it('asks once per Einsatz whoever sends a Trupp in, and never where it rings already', async () => {
+  it('runs the clock of a Trupp that is inside already without any tap, and asks who rings', async () => {
     phone.allow.mockResolvedValue({ alarm: 'ok', status: 'ok' })
     const { result } = watch()
-    act(() => { result.current!.offer(); result.current!.offer() })
-    expect(toast).toHaveBeenCalledOnce()
-    await act(async () => vi.mocked(toast).mock.calls[0][1]!.action!.onClick())
-    expect(result.current!.on).toBe(true)
-    localStorage.removeItem('kp.atemschutz.watch.offered')
-    act(() => result.current!.offer())
-    expect(toast).toHaveBeenCalledOnce()
+    await act(async () => undefined)
+    expect(phone.set).toHaveBeenLastCalledWith({ alarms: [], status: expect.objectContaining({ trupp: 't1' }) })
+    expect(phone.allow).not.toHaveBeenCalled()
+    expect(result.current!.ask).toBe('ring')
+    await act(async () => result.current!.turn(true))
+    expect(result.current!.ask).toBeNull()
+    expect(phone.set).toHaveBeenLastCalledWith({ alarms: [expect.objectContaining({ trupp: 't1' })], status: expect.objectContaining({ trupp: 't1' }) })
+  })
+
+  it('stops asking on this device for this Einsatz, and keeps the clock', async () => {
+    const { result } = watch()
+    await act(async () => result.current!.notNow())
+    expect(result.current!.ask).toBeNull()
+    expect(watch().result.current!.ask).toBeNull()
+    expect(phone.set).toHaveBeenLastCalledWith({ alarms: [], status: expect.objectContaining({ trupp: 't1' }) })
+  })
+
+  it('says that the phone keeps the clock off, until it is allowed and the app comes back', async () => {
+    phone.set.mockRejectedValueOnce({ code: 'clock' })
+    const { result } = watch()
+    await act(async () => undefined)
+    expect(result.current!.ask).toBe('clock')
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    expect(result.current!.ask).toBe('ring')
   })
 })
 
 describe('useTruppWatchOpened', () => {
   afterEach(() => localStorage.clear())
 
-  it('waits until the app is ready, then opens the Trupp in the Einsatz this device rings for', async () => {
-    localStorage.setItem('kp.atemschutz.watch', 'einsatz-1')
+  it('waits until the app is ready, then opens the Trupp in the Einsatz whose clock it shows', async () => {
+    localStorage.setItem('kp.atemschutz.watch.shown', 'einsatz-1')
     const open = vi.fn()
     const { rerender } = renderHook(({ ready }) => useTruppWatchOpened(ready, open), { initialProps: { ready: false } })
     expect(phone.tap).toBeUndefined()

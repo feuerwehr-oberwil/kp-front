@@ -4,8 +4,9 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 
 /** Why a call was refused (`error.code`): `cancelled` = the person closed it, `denied` = not
- *  allowed in the phone's settings, `old` = this system version has no such thing. */
-export type Refusal = 'cancelled' | 'denied' | 'old' | 'failed'
+ *  allowed in the phone's settings, `clock` = only the Trupp clock is not, `old` = this system
+ *  version has no such thing. */
+export type Refusal = 'cancelled' | 'denied' | 'clock' | 'old' | 'failed'
 /** A file the phone made or got, in the app's own folder. Read it with `nativeFile`. */
 export interface PhoneFile { path: string; name: string; mime: string }
 
@@ -32,7 +33,8 @@ export interface TruppWatchPlugin {
   /** Asks for the permission if it was never asked. */
   allow(): Promise<{ alarm: 'ok' | Refusal; status: 'ok' | Refusal }>
   /** The whole picture, every time it changes: exactly these alarms are set, this clock is shown.
-   *  Refused with `denied` when alarms are set without the permission; the clock still runs. */
+   *  Refused with `denied` when alarms are set without the permission; the clock still runs. Refused
+   *  with `clock` when the phone's settings keep the clock off. */
   set(now: {
     alarms: TruppAlarm[]; status: TruppStatus | null
     /** Why the alarms end without anybody asking for it. The phone says it once, at the alarm volume,
@@ -118,5 +120,5 @@ export async function nativeFile({ path, name, mime }: PhoneFile): Promise<File>
 }
 export const refusal = (error: unknown): Refusal => {
   const code = (error as { code?: string } | null)?.code
-  return code === 'cancelled' || code === 'denied' || code === 'old' ? code : 'failed'
+  return code === 'cancelled' || code === 'denied' || code === 'clock' || code === 'old' ? code : 'failed'
 }

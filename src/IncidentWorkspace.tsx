@@ -192,6 +192,7 @@ import { JournalLayer } from './workspace/JournalLayer'
 import { MapToolDocks } from './workspace/MapToolDocks'
 import { MapDetailPanels } from './workspace/MapDetailPanels'
 import { SafetyMissingMeldung } from './components/SafetyMissingMeldung'
+import { TruppWatchMeldung } from './components/TruppWatchMeldung'
 import { RapportSurface } from './workspace/RapportSurface'
 import { PlansSurface } from './workspace/PlansSurface'
 import { MapControls } from './workspace/MapControls'
@@ -1862,7 +1863,7 @@ function IncidentWorkspaceView({
   // moment this device saw the Einsatz run (useReopenBoundary).
   const reopened = useReopenBoundary(running, lifecycleBoundary)
   const alarmTrupps = useMemo(() => clocksAfterReopen(trupps, reopened), [trupps, reopened])
-  // the phone apps: this device rings for them, also locked (the board's bell)
+  // the phone apps: the clock on the lock screen, and the alarm of the phone that monitors
   const truppWatch = useTruppWatch({
     incidentId: incidentMeta.id, incident: incidentMeta.title, startedAt: incidentMeta.started_at,
     trupps: alarmTrupps, active: azMonitoring, intervalMin: azIntervalMin, graceSec: azGraceSec,
@@ -3214,10 +3215,7 @@ function IncidentWorkspaceView({
       focusTruppOnPlan={focusTruppOnPlan}
       recordContact={recordContact}
       recordPressure={recordPressure}
-      setTruppStatus={(id, status, exitBar) => {
-        setTruppStatus(id, status, exitBar)
-        if (status === 'aktiv') truppWatch?.offer()
-      }}
+      setTruppStatus={setTruppStatus}
       // the Atemschutznotfall (F1, 08.10.2026) — the same slice an Atemschutz-Link writes
       triggerNotfall={triggerNotfall}
       endNotfall={endNotfall}
@@ -3359,6 +3357,7 @@ function IncidentWorkspaceView({
           />
         )}
         {azMonitoring && <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps} onGoToBoard={toBoard} />}
+        <TruppWatchMeldung watch={truppWatch} canEdit={canEditTrupps} />
       </>
     )
   }
@@ -3562,6 +3561,7 @@ function IncidentWorkspaceView({
           09.11.2026, UX.2): one dismissible row; a link page has no account of its own to tell */}
       {!linkScoped && <ForeignUnsentMeldungen sync={sync} incidentId={incidentMeta.id} viewerId={user?.id ?? null} />}
 
+      <TruppWatchMeldung watch={truppWatch} canEdit={canEditTrupps} />
       <WorkspaceMeldungen {...{
         reminders, setJournalOpen, setJournalLandOn, sym, symbolsRowHidden, setSymbolsRowHidden, noBasemap,
         setNoBasemap, setOfflineReadyOpen, trupps, azAlarm, canEditTrupps, azIntervalMin, azGraceSec, mode,

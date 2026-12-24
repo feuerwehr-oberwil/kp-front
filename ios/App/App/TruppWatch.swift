@@ -49,7 +49,12 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
             var clock: Error?
             if #available(iOS 16.2, *) { do { try await Self.show(status) } catch { clock = error } }
             if #available(iOS 26.1, *), !alarms.isEmpty, AlarmManager.shared.authorizationState != .authorized { return call.reject("Alarm not allowed", "denied") }
-            if let clock { return call.reject("No clock: \(clock)", "failed") }
+            if let clock {
+                NSLog("KP clock: %@", String(describing: clock))
+                var off = false
+                if #available(iOS 16.2, *) { off = !ActivityAuthorizationInfo().areActivitiesEnabled }
+                return call.reject("No clock: \(clock)", off ? "clock" : "failed")
+            }
             call.resolve()
         }
     }

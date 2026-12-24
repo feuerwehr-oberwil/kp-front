@@ -1,7 +1,10 @@
-// «Klingelt hier» (owner picks, 22.12.2026): the one phone that does the Atemschutz-Überwachung
-// rings when a Trupp is überfällig – locked, silent or with the app closed – and shows the running
-// clock on its lock screen. Chosen on the Trupps bell, per device and Einsatz. The app sends the
-// whole picture on every change; the phone rings from it on its own.
+// The Atemschutz-Überwachung outside the app. The clock of the most urgent Trupp runs on the lock
+// screen of every phone that has the Einsatz open, without a tap (owner, 24.12.2026: a Trupp was
+// inside and the phone showed nothing). «Klingelt hier» (owner picks, 22.12.2026) is the choice of
+// the one phone that does the Überwachung: it rings when a Trupp is überfällig – locked, silent or
+// with the app closed. Chosen on the Trupps bell or on the row that asks for it
+// (components/TruppWatchMeldung), per device and Einsatz. The app sends the whole picture on every
+// change; the phone rings from it on its own.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { truppHeadName, truppInField, truppInNotfall } from '../atemschutz'
@@ -16,8 +19,14 @@ import type { Trupp } from '../../types'
 type Picture = Parameters<TruppWatchPlugin['set']>[0]
 const NOTHING: Picture = { alarms: [], status: null }
 const KEY = 'kp.atemschutz.watch'
-const OFFERED_KEY = 'kp.atemschutz.watch.offered'
-const readKey = () => { try { return localStorage.getItem(KEY) } catch { return null } }
+/** the Einsatz whose clock this phone shows: a tap on the clock opens it */
+const SHOWN_KEY = 'kp.atemschutz.watch.shown'
+/** the Einsatz whose question (row · TruppWatchMeldung) was waved away on this device */
+const LATER_KEY = 'kp.atemschutz.watch.later'
+const readKey = (key: string) => { try { return localStorage.getItem(key) } catch { return null } }
+const keep = (key: string, value: string | null) => {
+  try { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key) } catch { /* this session only */ }
+}
 
 /** The alarms and the clock for these Trupps. `ahead`: this device's clock minus the station's, ms. */
 export function truppPicture(trupps: readonly Trupp[], o: { incident: string; startedAt: string; intervalMin: number; graceSec: number; ahead: number }): Picture {
@@ -46,15 +55,16 @@ const limitOf = (alarm: 'ok' | Refusal) => alarm === 'ok' ? null : alarm === 'de
 let ending: ReturnType<typeof setTimeout> | undefined
 /** the last picture had alarms */
 let ringing = false
-const send = (picture: Picture) => {
+/** Answers why the phone could not show it, if it could not. */
+const send = (picture: Picture): Promise<Refusal | null> => {
   clearTimeout(ending)
   ringing = picture.alarms.length > 0
-  void TruppWatch.set(picture).catch(() => undefined)
+  return TruppWatch.set(picture).then(() => null, refusal)
 }
 /** This phone rings for a Trupp: a sign-out ends that, and its question says so (lib/logoutConfirm). */
 export const truppAlarmsSet = () => ringing
 /** A moment later: a workspace that mounts again at once (a merge from the server) keeps its alarms. */
-const end = () => { clearTimeout(ending); ending = setTimeout(() => send(NOTHING), 1500) }
+const end = () => { clearTimeout(ending); ending = setTimeout(() => void send(NOTHING), 1500) }
 
 /** The switch and what it does. `watch` is undefined where the platform has none. */
 export function useTruppWatch({ incidentId, incident, startedAt, trupps, active, intervalMin, graceSec }: {
@@ -64,11 +74,14 @@ export function useTruppWatch({ incidentId, incident, startedAt, trupps, active,
   intervalMin: number; graceSec: number
 }) {
   const offered = has('TruppWatch')
-  const [chosen, setChosen] = useState(readKey)
+  const [chosen, setChosen] = useState(() => readKey(KEY))
+  const [later, setLater] = useState(() => readKey(LATER_KEY))
   const on = offered && chosen === incidentId
   /** why this phone cannot ring although it is chosen: refused (now or later in the settings), or an
    *  older system that has the clock only */
   const [limit, setLimit] = useState<'denied' | 'clock' | null>(null)
+  /** Live Activities are off for this app in the phone's settings: no clock */
+  const [noClock, setNoClock] = useState(false)
 
   const turn = useCallback(async (next: boolean) => {
     const say = appConfig.copy.atemschutz
@@ -86,20 +99,10 @@ export function useTruppWatch({ incidentId, incident, startedAt, trupps, active,
       }
       setLimit(limitOf(got.alarm))
     }
-    try { if (next) localStorage.setItem(KEY, incidentId); else localStorage.removeItem(KEY) } catch { /* this session only */ }
+    keep(KEY, next ? incidentId : null)
     setChosen(next ? incidentId : null)
   }, [incidentId])
-
-  /** A Trupp was sent in on this device: whoever does that often does the Überwachung too. Asked once
-   *  per Einsatz, because nobody finds the bell's switch in time (owner, 24.12.2026). */
-  const offer = useCallback(() => {
-    try {
-      if (on || localStorage.getItem(OFFERED_KEY) === incidentId) return
-      localStorage.setItem(OFFERED_KEY, incidentId)
-    } catch { return }
-    const say = appConfig.copy.atemschutz
-    toast(say.watchOffer, { icon: 'bell', duration: 12_000, action: { label: say.watchWord, onClick: () => void turn(true) } })
-  }, [on, incidentId, turn])
+  const notNow = useCallback(() => { keep(LATER_KEY, incidentId); setLater(incidentId) }, [incidentId])
 
   // the phone's settings can change while the app sleeps: the bell says what is true
   useEffect(() => {
@@ -113,23 +116,38 @@ export function useTruppWatch({ incidentId, incident, startedAt, trupps, active,
   const picture = useMemo(() => {
     // whole steps: the measured difference moves a little with every answer of the station
     const ahead = Math.round((serverClockOffsetMs() ?? 0) / 5000) * 5000
-    return JSON.stringify(on && active ? truppPicture(trupps, { incident, startedAt, intervalMin, graceSec, ahead }) : NOTHING)
+    return JSON.stringify(active ? { ...truppPicture(trupps, { incident, startedAt, intervalMin, graceSec, ahead }), ...(!on && { alarms: [] }) } : NOTHING)
   }, [on, active, trupps, incident, startedAt, intervalMin, graceSec])
-  useEffect(() => { if (offered) send(JSON.parse(picture) as Picture) }, [offered, picture])
+  useEffect(() => {
+    if (!offered) return
+    const now = JSON.parse(picture) as Picture
+    if (now.status) keep(SHOWN_KEY, incidentId)
+    // again when the app comes back: iOS starts no clock from the background, and a setting can have changed there
+    const tell = () => void send(now).then((why) => setNoClock(why === 'clock'))
+    const back = () => { if (!document.hidden) tell() }
+    tell()
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [offered, picture, incidentId])
   useEffect(() => offered ? end : undefined, [offered])
 
-  return useMemo(() => offered ? { on, limit: on ? limit : null, turn, offer } : undefined, [offered, on, limit, turn, offer])
+  const inside = active && trupps.some(truppInField)
+  return useMemo(() => offered ? {
+    on, limit: on ? limit : null, turn,
+    /** what the row says while a Trupp is inside (components/TruppWatchMeldung) */
+    ask: !inside || later === incidentId ? null : noClock ? 'clock' as const : on ? null : 'ring' as const,
+    notNow,
+  } : undefined, [offered, on, limit, turn, inside, later, incidentId, noClock, notNow])
 }
 export type TruppWatchSwitch = NonNullable<ReturnType<typeof useTruppWatch>>
 
-/** The alarm's «Öffnen» or a tap on the clock. The phone knows the Trupp, this device's choice names
- *  its Einsatz. The phone keeps a tap that started the app until `ready`. */
+/** The alarm's «Öffnen» or a tap on the clock. The phone knows the Trupp, this device the Einsatz. The phone keeps a tap that started the app until `ready`. */
 export function useTruppWatchOpened(ready: boolean, onOpen: (incidentId: string, truppId: string) => void) {
   const { open } = useSteadyFns({ open: onOpen })
   useEffect(() => {
     if (!ready || !has('TruppWatch')) return
     const listener = TruppWatch.addListener('open', ({ trupp }) => {
-      const incident = readKey()
+      const incident = readKey(SHOWN_KEY)
       if (incident) open(incident, trupp)
     })
     return () => { void listener.then((l) => l.remove()) }
@@ -148,7 +166,7 @@ export function useTruppWatchLost() {
     if (!has('TruppWatch')) return
     const lost = () => {
       const say = appConfig.copy.atemschutz
-      send({ ...NOTHING, lost: { title: say.watchLostTitle, text: say.watchLostText } })
+      void send({ ...NOTHING, lost: { title: say.watchLostTitle, text: say.watchLostText } })
     }
     window.addEventListener(SESSION_REFUSED_EVENT, lost)
     return () => window.removeEventListener(SESSION_REFUSED_EVENT, lost)
