@@ -252,7 +252,9 @@ def _reviewed_ids(header: str | None) -> set[uuid.UUID]:
         raise HTTPException(status_code=422, detail="X-Create-Reviewed muss eine Liste von Einsatz-IDs sein") from exc
 
 
-async def _hold_possible_duplicate(db: AsyncSession, body: IncidentCreate, reviewed: set[uuid.UUID]) -> list[str]:
+async def _hold_possible_duplicate(
+    db: AsyncSession, body: IncidentCreate, started_at: datetime, reviewed: set[uuid.UUID]
+) -> list[str]:
     """Refuse an offline Einsatz while a running one may be the same event (app/incident_duplicates).
 
     Returns the matches the operator reviewed, for the create event. The 409 names EVERY current
@@ -264,7 +266,7 @@ async def _hold_possible_duplicate(db: AsyncSession, body: IncidentCreate, revie
         db,
         own_id=body.id,
         is_exercise=body.is_exercise,
-        started_at=body.started_at or datetime.now(UTC),
+        started_at=started_at,
         address=body.address,
         lat=body.lat,
         lng=body.lng,
@@ -299,10 +301,12 @@ async def create_incident(
     # Other tabs share the session cookie. A queued create belongs to the original editor.
     if x_create_owner is not None and x_create_owner != user.id:
         raise HTTPException(status_code=403, detail="Eine andere Person ist angemeldet.")
-    # …and its own id is what makes a retry safe: an offline create without either is refused, not guessed.
-    if x_create_offline and (x_create_owner is None or body.id is None):
+    # …its own id is what makes a retry safe, and its alarm time what the match below compares (the upload
+    # may come hours later): an offline create without any of them is refused, not guessed.
+    if x_create_offline and (x_create_owner is None or body.id is None or body.started_at is None):
         raise HTTPException(
-            status_code=422, detail="Ein offline eröffneter Einsatz braucht seine ID und X-Create-Owner"
+            status_code=422,
+            detail="Ein offline eröffneter Einsatz braucht seine ID, die Alarmierungszeit und X-Create-Owner",
         )
     reviewed = _reviewed_ids(x_create_reviewed)
     # The public demo is a single living incident everyone edits — block spawning new ones
@@ -340,8 +344,8 @@ async def create_incident(
     # An Einsatz opened offline never saw the server's list. After the retry answer above (a
     # receipt the server already holds is never asked again) and after the geocoder (no network
     # call under the lock). The online create is not asked: its operator saw the list.
-    if x_create_offline:
-        acknowledged = await _hold_possible_duplicate(db, body, reviewed)
+    if x_create_offline and body.started_at:
+        acknowledged = await _hold_possible_duplicate(db, body, body.started_at, reviewed)
         if acknowledged:
             receipt["reviewed_duplicates"] = acknowledged
     inc = Incident(

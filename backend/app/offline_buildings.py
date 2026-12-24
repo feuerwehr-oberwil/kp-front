@@ -8,7 +8,7 @@ import logging
 import tempfile
 import zipfile
 from collections.abc import Iterator
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
@@ -180,10 +180,12 @@ async def _refresh(folder: Path | None, force: bool) -> None:
             return
         row = await db.get(ReferenceDataset, "gwr")  # publish() locks, after the downloads
         now = datetime.now(UTC)
-        if row and not force and now - row.updated_at.replace(tzinfo=UTC) < timedelta(days=7):
-            return
         municipalities, box = await addresses.area(db)
-        if not addr.source_note or (not municipalities and not box):
+        if not force and addresses.is_current(row, now, municipalities, box):
+            return
+        note = addresses.area_note(municipalities, box)
+        cantons = (addr.source_note or "").partition("#")[0]
+        if not cantons or (not municipalities and not box):
             await addresses.publish(
                 db,
                 "gwr",
@@ -191,13 +193,12 @@ async def _refresh(folder: Path | None, force: bool) -> None:
                 {"generatedAt": now.date(), "plantsAt": None, "maxDistance": MAX_DISTANCE_M, "rows": {}},
                 0,
                 now,
+                note,
             )
             return
         with tempfile.TemporaryDirectory() as tmp:
-            payload = await asyncio.to_thread(
-                build, folder or Path(tmp), set(addr.source_note.split(",")), municipalities, box
-            )
-        await addresses.publish(db, "gwr", row, payload, len(payload["rows"]), now)
+            payload = await asyncio.to_thread(build, folder or Path(tmp), set(cantons.split(",")), municipalities, box)
+        await addresses.publish(db, "gwr", row, payload, len(payload["rows"]), now, note)
 
 
 if __name__ == "__main__":
