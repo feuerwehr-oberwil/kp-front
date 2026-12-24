@@ -24,6 +24,12 @@ const RESCUED = 'gerettet'
 /** The collection points that count persons (copy · countBySymbol), in the order of their rows. */
 const POINT_SYMBOLS = ['VKF Patientensammelstelle', 'VKF Sanitaetshilfsstelle', 'FW Verwundetennest', 'VKF Sammelstelle', 'VKF Totensammelstelle']
 
+/** Is this a symbol the overview lists – a «Rettung» or a counted collection point? Its card
+ *  offers the «Bezeichnung» field (components/ContextPanel), the name of its row here. */
+export function countsPersons(symbol: string | undefined): boolean {
+  return symbol === appConfig.symbols.rescueName || (!!symbol && POINT_SYMBOLS.includes(symbol))
+}
+
 /** One symbol of the overview: a «Rettung» or a counted collection point. */
 export interface PersonsRow {
   id: string
@@ -79,8 +85,8 @@ export function personsOverview(
     const sheet = o.sheet
     const props: (SymbolProps & { kind?: string }) | undefined = sheet ? sheet.anno : o.entity
     if (!props || props.kind !== 'symbol' || !props.symbol) continue
+    if (!countsPersons(props.symbol)) continue
     const isRescue = props.symbol === rescue
-    if (!isRescue && !POINT_SYMBOLS.includes(props.symbol)) continue
     // The storey. On the Gebäude it is the tile. Elsewhere it is what the symbol's card sets:
     // «Von / Bis Geschoss» (one end or both), or the single badge of an older symbol.
     const tile = sheet?.planId === GEBAEUDE_PLAN_ID ? sheet.anno.floor ?? 0 : undefined
