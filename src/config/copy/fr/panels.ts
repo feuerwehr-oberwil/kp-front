@@ -107,7 +107,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     keepScreenOn: 'Garder l’écran allumé',
     keepScreenOnSub: 'Ne pas assombrir l’écran pendant l’intervention',
     appLock: 'Ouvrir avec {id}',
-    appLockWith: { face: 'Face ID', touch: 'Touch ID', code: 'le code de l’appareil' },
+    appLockWith: { face: 'Face ID', touch: 'Touch ID', code: 'le code de l’appareil', phone: 'l’empreinte ou le code' },
     appLockSub: 'Après une minute en arrière-plan. La connexion avec le NIP reste la même.',
     appLockReason: 'Ouvrir KP Front',
     appLockButton: 'Déverrouiller',

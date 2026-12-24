@@ -95,9 +95,9 @@ export interface NoticesPlugin {
   set(o: { items: { id: string; at: number; title: string; text: string }[] }): Promise<void>
 }
 
-/** `can`: the phone has a code at all; `kind`: what opens it. */
-export interface AppLockState { can: boolean; on: boolean; kind: 'face' | 'touch' | 'code' }
-/** A cover over the app until its person is there (iOS). It is no sign-in. */
+/** `can`: the phone has a code at all; `kind`: what opens it. `phone` is Android's: it does not say which. */
+export interface AppLockState { can: boolean; on: boolean; kind: 'face' | 'touch' | 'code' | 'phone' }
+/** A cover over the app until its person is there. It is no sign-in. */
 export interface AppLockPlugin {
   state(): Promise<AppLockState>
   /** `reason` and `button` are what the phone shows; turning it on asks once */
