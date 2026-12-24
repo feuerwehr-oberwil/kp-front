@@ -162,6 +162,9 @@ describe('ContextPanel — basic wiring', () => {
     // name has spaces around it (an older record), which the ✕ must not write back trimmed
     cleanup()
     const named = setup({ entity: { ...entity, label: ' Klasse 3a ' } })
+    // untouched, a focus and a blur write nothing
+    fireEvent.blur(screen.getByPlaceholderText(appConfig.copy.contextPanel.titlePlaceholder))
+    expect(named.onTitle).not.toHaveBeenCalled()
     fireEvent.click(screen.getByLabelText(appConfig.copy.clear))
     expect(named.onTitle).toHaveBeenCalledExactlyOnceWith(own)
     expect(rowName(own)).toBe('')

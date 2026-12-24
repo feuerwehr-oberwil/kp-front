@@ -1104,9 +1104,10 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                   onCommit={(typed) => {
                     // the field shows what gets stored: spaces alone or the symbol's own name are
                     // no Bezeichnung, and a name loses the spaces around it. `typed` and not the
-                    // draft: the ✕ of a field without focus hands its '' in the same tick
+                    // draft: the ✕ of a field without focus hands its '' in the same tick. An
+                    // edit only – a focus and a blur of an untouched field write nothing
                     const shown = shownLabel(stripUnprintable(typed).trim())
-                    if (shown !== typed) labelDraft.change(shown)
+                    if (typed !== shownLabel(entity.label ?? '') && shown !== typed) labelDraft.change(shown)
                     labelDraft.commit()
                   }} />
               )}
