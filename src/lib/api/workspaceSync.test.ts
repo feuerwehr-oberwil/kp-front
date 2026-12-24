@@ -456,6 +456,66 @@ describe('WorkspaceSync · the cache write is debounced', () => {
   })
 })
 
+// ⚠️ A save leaves after its cache write (cacheLanded), and what it carries is fixed BEFORE that
+// wait: its content, its revision and the time of its newest edit. The server reads that time to
+// refuse a write made after the Einsatz closed, so a save must not leave with the time of an
+// edit that was made during the wait and is not in it.
+describe('WorkspaceSync · while a save waits for its cache write', () => {
+  it('an edit goes with the next save: the save that waits keeps its content and the time of its own edit', async () => {
+    vi.useFakeTimers()
+    const sync = new WorkspaceSync('i1', { debounceMs: 60_000 })
+    await sync.init()
+    vi.setSystemTime(new Date('2026-12-24T10:00:00.000Z'))
+    sync.save({ n: 1 })
+    let landCacheWrite!: (ok: boolean) => void
+    idbSet.mockImplementationOnce(() => new Promise<boolean>((resolve) => { landCacheWrite = resolve }))
+    const flushed = sync.flush() // the save of { n: 1 } waits for its cache write
+    await vi.advanceTimersByTimeAsync(0)
+    vi.setSystemTime(new Date('2026-12-24T10:00:05.000Z'))
+    sync.save({ n: 2 })
+    landCacheWrite(true)
+    await flushed
+    expect(putWorkspace.mock.calls.map(([, ws, , editedAt]) => [ws, editedAt])).toEqual([
+      [{ n: 1 }, '2026-12-24T10:00:00.000Z'],
+      [{ n: 2 }, '2026-12-24T10:00:05.000Z'],
+    ])
+    sync.dispose()
+  })
+
+  // The beacon cannot wait, so a page that is hidden in this wait sends it before the save. Here
+  // no edit comes in between: both carry the same content at the same revision. The server can
+  // accept at most one of the two at that revision. When that is the beacon, the save meets this
+  // device's own state: one merge round, no clash, nothing lost. (A page that is hidden while a
+  // save is under way sent both before this wait existed too.)
+  it('the page is hidden: the beacon leaves at once, the save after it, and the conflict with its own beacon loses nothing', async () => {
+    const sync = new WorkspaceSync('i1', { slice: 'trupps', debounceMs: 60_000 })
+    const clashes = vi.fn()
+    sync.onTruppConflicts = clashes
+    await sync.init()
+    sync.save({ trupps: [trupp] })
+    let landCacheWrite!: (ok: boolean) => void
+    idbSet.mockImplementationOnce(() => new Promise<boolean>((resolve) => { landCacheWrite = resolve }))
+    const flushed = sync.flush() // the save waits for its cache write
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    sync.flushKeepalive()
+    expect(putWorkspaceTruppsBeacon.mock.calls.map(([, trupps, rev]) => [trupps, rev])).toEqual([[[trupp], 7]])
+    expect(putWorkspaceTrupps).not.toHaveBeenCalled()
+    // the beacon landed first: revision 8 is this device's own state
+    putWorkspaceTrupps.mockRejectedValueOnce(new ApiError(409, 'stale')).mockResolvedValue({ workspace: null, workspace_rev: 9 })
+    getWorkspace.mockResolvedValueOnce({ workspace: { trupps: [trupp] }, workspace_rev: 8 })
+    landCacheWrite(true)
+    await flushed
+    expect(putWorkspaceTrupps.mock.calls.map(([, trupps, rev]) => [trupps, rev])).toEqual([[[trupp], 7], [[trupp], 8]])
+    expect(sync.syncStatus).toBe('synced')
+    expect(clashes).not.toHaveBeenCalled()
+    // an edit after that goes with the next save, on the revision of the merge
+    const second = { id: 'tr2', name: 'Trupp 2', status: 'aktiv' }
+    sync.save({ trupps: [trupp, second] })
+    await sync.flush()
+    expect(putWorkspaceTrupps.mock.calls[2].slice(1, 3)).toEqual([[trupp, second], 9])
+    sync.dispose()
+  })
+})
 
 // ⚠️ A save made without a compare (useIncidentSync's mid-gesture skip, which a caret left in a
 // field also triggers) used to restart the 3 s debounce like any other: churn faster than that
@@ -557,11 +617,14 @@ describe('WorkspaceSync · a flush asked for while a failing attempt is in fligh
   // it, and the edits then sat out the backoff (5–60 s) although the link was back.
   it('gets its own attempt once the in-flight one fails, and delivers', async () => {
     let failInFlight!: () => void
-    putWorkspace.mockImplementationOnce(() => new Promise((_, reject) => { failInFlight = () => reject(new ApiError(0, 'offline')) }))
+    let started!: () => void
+    const onTheWire = new Promise<void>((resolve) => { started = resolve })
+    putWorkspace.mockImplementationOnce(() => new Promise((_, reject) => { failInFlight = () => reject(new ApiError(0, 'offline')); started() }))
     const sync = new WorkspaceSync('i1', { debounceMs: 60_000 })
     await sync.init()
     sync.save({ n: 1 })
     const doomed = sync.flush() // the PUT that is about to fail
+    await onTheWire // a save leaves once its cache write is done
     const reconnect = sync.flush() // …and the link is back: somebody asks again meanwhile
     failInFlight()
     await Promise.all([doomed, reconnect])

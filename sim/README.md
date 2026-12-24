@@ -55,7 +55,7 @@ run the command inside a network namespace without a route: `unshare -rn pnpm ex
 | `engine.sim.test.ts` | Level B: the commands, self-tests B0–B2, the campaign B3. |
 | `netblock.ts`, `netblock.test.ts` | No outbound network for the test process. |
 | `campaign.sh` | One campaign as a chain of short processes, with the stop rule counted over the whole chain. |
-| `repro/*.test.ts` | The plain tests: the key order of the server's copy (`key-order*`), a save whose answer was lost (`lost-answer`), a cache that is older than the save (`stale-cache`). Each file has controls. A case that a known defect still fails is marked `it.fails`. |
+| `repro/*.test.ts` | The plain tests: the key order of the server's copy (`key-order*`), a save whose answer was lost (`lost-answer`), a page that is killed between its cache write and its save (`stale-cache`). Each file has controls. |
 
 ## Level A
 
@@ -121,7 +121,8 @@ runs, storage kept), `crash` (nothing runs; storage writes that did not land are
   A write that the server stored and whose answer never reached the device counts too. The
   failure text says which one it is (`"acknowledged": true | false`).
 - **c** the engine's state equals the model – at every cache write, at every save it sends, and
-  at the end. The model is in step with the events the fakes see (header of `world.ts`).
+  at the end. A save carries the state of the cache write it waited for. The model is in step
+  with the events the fakes see (header of `world.ts`).
 - **d** no client holds unsent writes, no step is scheduled, no timer is armed.
 - **e** the same seed gives the same end states twice (test B2).
 - **f** counters: conflicts, merges, offline periods, retries, reloads, crashes, dropped and
@@ -162,6 +163,10 @@ has the other forms).
   adopted while the engine holds unsent writes).
 - Two tabs of one device (the tab lock).
 - A storage write that fails: a full device, the quota draft, parked work.
+- A storage write that does not end: the engines of a run wait for their cache write without a
+  limit (`cacheWaitMs` of a day on the virtual clock). The plain test `repro/stale-cache.test.ts`
+  has the limit.
+- A page that is killed during its teardown: the storage writes of a `reload` land.
 - The session that pushes the `record` slice. The `trupps` link session is covered (`SIM_LINKS`).
 - Refusals: a closed Einsatz, an older build, 401, 403, 422. The fake server answers 2xx, 409
   (stale revision), 503 and «no network» only.

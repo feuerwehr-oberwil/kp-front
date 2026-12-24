@@ -17,14 +17,17 @@
 //
 // The expectation is a model in step with the events the fakes see (`Ref`, one per client):
 //   edit              mine ← mine + the write
-//   save leaves       sent ← sent + what the client sends (an answer may never come)
+//   cache write       sent ← what the entry names: `sent`, or `sent` + mine. The engine notes a
+//                     save there, before it leaves (an answer may never come).
+//                     When it lands: disk ← a copy of the model; a reload starts from that copy
+//   save leaves       it carries the state of the newest cache write of its page that landed:
+//                     the engine sends after that write. The teardown beacon does not wait.
 //   save accepted     server ← what the client sent
 //   answer delivered  base ← what the client sent, sent ← nothing
 //   save refused      sent ← `sent` without that state, when no other save of it left (D11)
 //   GET delivered     unsent writes: mine ← modelMerge(ancestor, mine, server), base ← server
 //                     nothing unsent: mine, base ← server
 //                     ancestor: the newest state of `sent` that the server holds, else base (D11)
-//   cache write       disk ← a copy of the model; a reload starts from that copy
 // `modelMerge` is the reference merge of sim/model.ts. The model never reads engine state.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
@@ -49,7 +52,10 @@ export interface Engine {
   readonly workspace: Blob
   readonly syncStatus: string
 }
-export type EngineClass = new (incidentId: string, opts?: { debounceMs?: number; slice?: 'trupps' }) => Engine
+export type EngineClass = new (incidentId: string, opts?: { debounceMs?: number; cacheWaitMs?: number; slice?: 'trupps' }) => Engine
+/** A save waits for its cache write, at most this long (the engine's `cacheWaitMs`). The storage
+ *  of a run has no clock of its own, so the limit must never cut in: a day of the virtual clock. */
+const CACHE_WAIT_MS = 86_400_000
 
 // ── the data of a run ────────────────────────────────────────────────────────────────────────
 // Three collections and two single facts. Each record has only facts that the merge handles on
@@ -166,13 +172,13 @@ const als = new AsyncLocalStorage<Ctx>()
 export interface OpRec { n: number; client: number; op: Op; committedRev: number | null; acked: boolean }
 
 /** The model of one client. Every field is replaced, never changed in place. `sent`: the states
- *  of the saves that left at `baseRev` and have no answer yet, oldest first (MODEL.md, D11). */
+ *  the device noted for a save at `baseRev` that has no answer yet, oldest first (MODEL.md, D11). */
 interface Ref { base: Doc; mine: Doc; baseRev: number; dirty: boolean; opCount: number; pending: readonly OpRec[]; sent: readonly Doc[] }
 const freshRef = (): Ref => ({ base: emptyDoc(), mine: emptyDoc(), baseRev: 0, dirty: false, opCount: 0, pending: [], sent: [] })
 
 /** How many states without an answer a device keeps: the first one, then the newest (D11). */
 const SENT_KEPT = 4
-/** A save leaves: its state is kept until an answer comes. The same state twice in a row is one. */
+/** A save is noted: its state is kept until an answer comes. The same state twice in a row is one. */
 function noteSent(sent: readonly Doc[], state: Doc): readonly Doc[] {
   if (sent.length && same(sent[sent.length - 1] as unknown as Json, state as unknown as Json)) return sent
   return [...(sent.length < SENT_KEPT ? sent : [sent[0], ...sent.slice(2)]), state]
@@ -203,12 +209,17 @@ export interface Client {
   diskTail: Promise<void>
   ref: Ref
   refDisk: Ref | null
+  /** the model as the newest cache write of the page that lives held it, once that write landed:
+   *  the state a save of this page carries. `null` until this page has such a write. */
+  refLanded: Ref | null
   drop: number
   duplicate: number
   /** the last save of this client got no good answer (for the retry counter) */
   failedSave: boolean
+  /** the states of `ref.sent` that this page noted and that no save has left for yet */
+  noted: Doc[]
   /** the state of `ref.sent` that only the save on its way stands for: the server's «no» to that
-   *  save takes it off the list. Not a state that an earlier save carried, and not one that a
+   *  save takes it off the list. Not a state that the page found in its cache, and not one that a
    *  beacon carried too: nobody hears the answer to those saves (MODEL.md, D11). */
   sole: Doc | null
   /** a link session: it may write the Trupps and nothing else (the engine's `slice` option) */
@@ -269,7 +280,7 @@ export class World {
     const run = ++runSeq
     this.clients = Array.from({ length: clients }, (_, i): Client => ({
       i, incident: `sim-run${run}-c${i}`, gen: 0, graceful: new Set(), online: true, clockShift: 0, engine: null, ready: false,
-      booting: false, view: {}, disk: new Map(), diskTail: Promise.resolve(), ref: freshRef(), refDisk: null, drop: 0, duplicate: 0, failedSave: false, sole: null, link: i >= clients - links,
+      booting: false, view: {}, disk: new Map(), diskTail: Promise.resolve(), ref: freshRef(), refDisk: null, refLanded: null, drop: 0, duplicate: 0, failedSave: false, noted: [], sole: null, link: i >= clients - links,
     }))
   }
 
@@ -528,8 +539,11 @@ export class World {
     const gen = c.gen
     c.booting = true
     c.ready = false
+    c.refLanded = null
+    c.noted = []
     c.sole = null
-    const engine = this.in(c, () => new this.Engine(c.incident, c.link ? { debounceMs: 3000, slice: 'trupps' } : { debounceMs: 3000 }))
+    const opts = { debounceMs: 3000, cacheWaitMs: CACHE_WAIT_MS }
+    const engine = this.in(c, () => new this.Engine(c.incident, c.link ? { ...opts, slice: 'trupps' } : opts))
     engine.onApplyMerged = (ws) => {
       if (c.gen !== gen) return
       c.view = ws
@@ -789,16 +803,16 @@ export class World {
 // ── the fakes the module mocks call ──────────────────────────────────────────────────────────
 
 /** Check c at every cache write: the entry the engine stores is the entry the model holds.
- *  Returns the sent states the entry names. The engine writes the cache before a save leaves,
- *  so the entry may name one state more than the model: the save that is about to leave. */
+ *  Returns the states the entry names for saves without an answer. The engine notes a save in
+ *  the cache before it leaves, so the entry may name one state more than the model: the state
+ *  the device holds now. */
 function checkEntry(w: World, c: Client, entry: { workspace?: Blob; base?: Blob; baseRev?: number; dirty?: boolean; unanswered?: { rev: number; sent: Blob[] } }): readonly Doc[] {
   const r = c.ref
   const got = { mine: toDoc(entry.workspace), base: toDoc(entry.base), baseRev: entry.baseRev, dirty: entry.dirty }
   const want = { mine: r.mine, base: r.base, baseRev: r.baseRev, dirty: r.dirty }
   if (!same(got as unknown as Json, want as unknown as Json)) w.fail(`check c: c${c.i} stores a cache entry the model does not hold`, { engine: got, model: want })
   const stored = entry.unanswered && entry.unanswered.rev === entry.baseRev ? entry.unanswered.sent.map(toDoc) : []
-  const allowed = [r.sent, ...(stored.length ? [noteSent(r.sent, stored[stored.length - 1])] : [])]
-  if (!allowed.some((list) => same(stored as unknown as Json, list as unknown as Json))) {
+  if (![r.sent, noteSent(r.sent, r.mine)].some((list) => same(stored as unknown as Json, list as unknown as Json))) {
     w.fail(`check c: c${c.i} stores a list of saves without an answer that the model does not hold`, { engine: stored, model: r.sent })
   }
   return stored
@@ -843,13 +857,23 @@ export const storage = {
   },
   idbSet(key: string, value: unknown): Promise<boolean> {
     const w = theWorld()
-    const { c, live } = w.here()
+    const { c, ctx, live } = w.here()
     const copy = structuredClone(value)
     const main = live && key === mainKey(c)
-    const ref = main ? { ...c.ref, sent: checkEntry(w, c, copy as Blob) } : null
+    if (main) {
+      const sent = checkEntry(w, c, copy as Blob)
+      // one state more than before: the page noted a save that has yet to leave. A state that the
+      // list named before is not new: an earlier save stands for it too
+      const added = sent[sent.length - 1]
+      const grew = sent.length > 0 && !same(sent as unknown as Json, c.ref.sent as unknown as Json)
+      if (grew && !c.ref.sent.some((state) => same(state as unknown as Json, added as unknown as Json))) c.noted.push(added)
+      c.ref = { ...c.ref, sent }
+    }
+    const ref = main ? c.ref : null
     return disk('write', (c) => {
       c.disk.set(key, copy)
       if (ref) c.refDisk = ref
+      if (ref && ctx.gen === c.gen) c.refLanded = ref
       count('storage writes')
       return true
     }, true)
@@ -871,16 +895,14 @@ export const storage = {
   },
 }
 
-/** A save of client `c` as the model sees it: what is sent must be what the model holds.
- *  `first`: no save without an answer carried this state before. */
-function sending(w: World, c: Client, kind: 'full' | 'trupps', body: Blob | unknown[], baseRev: number): { sent: Doc; carried: readonly OpRec[]; opCount: number; first: boolean } {
-  const r = c.ref
-  const sentDoc = kind === 'full' ? toDoc(body as Blob) : { ...r.base, colls: { ...r.base.colls, trupps: toDoc({ trupps: body }).colls.trupps } }
-  if (!same(sentDoc as unknown as Json, r.mine as unknown as Json)) w.fail(`check c: c${c.i} sends a state the model does not hold (${kind})`, { engine: sentDoc, model: r.mine })
-  if (baseRev !== r.baseRev) w.fail(`check c: c${c.i} sends base_rev ${baseRev}, the model holds ${r.baseRev}`)
-  const first = !r.sent.some((state) => same(state as unknown as Json, r.mine as unknown as Json))
-  c.ref = { ...r, sent: noteSent(r.sent, r.mine) }
-  return { sent: r.mine, carried: r.pending, opCount: r.opCount, first }
+/** A save of client `c` as the model sees it: what is sent must be the state `from` holds – the
+ *  model of the cache write the save waited for, or the model as it is (the teardown beacon). */
+function sending(w: World, c: Client, kind: 'full' | 'trupps', body: Blob | unknown[], baseRev: number, from: Ref): { sent: Doc; carried: readonly OpRec[]; opCount: number } {
+  const sentDoc = kind === 'full' ? toDoc(body as Blob) : { ...from.base, colls: { ...from.base.colls, trupps: toDoc({ trupps: body }).colls.trupps } }
+  if (!same(sentDoc as unknown as Json, from.mine as unknown as Json)) w.fail(`check c: c${c.i} sends a state the model does not hold (${kind})`, { engine: sentDoc, model: from.mine })
+  if (baseRev !== from.baseRev) w.fail(`check c: c${c.i} sends base_rev ${baseRev}, the model holds ${from.baseRev}`)
+  if (!c.ref.sent.some((state) => same(state as unknown as Json, from.mine as unknown as Json))) w.fail(`check c: c${c.i} sends a state its cache does not name (${kind})`, { sent: from.mine, named: c.ref.sent })
+  return { sent: from.mine, carried: from.pending, opCount: from.opCount }
 }
 
 async function put(kind: 'full' | 'trupps', body: Blob | unknown[], baseRev: number): Promise<{ workspace: null; workspace_rev: number }> {
@@ -888,11 +910,14 @@ async function put(kind: 'full' | 'trupps', body: Blob | unknown[], baseRev: num
   const { c, live } = w.here()
   if (!live) return never()
   const stored = structuredClone(body)
-  const { sent, carried, opCount, first } = sending(w, c, kind, stored, baseRev)
+  // the engine sends a save after the cache write that names it landed: it carries that state
+  const { sent, carried, opCount } = sending(w, c, kind, stored, baseRev, c.refLanded ?? c.ref)
   if (c.failedSave) count('retries: a save sent again after one that failed')
   c.failedSave = false
-  // the first save of this state: for now it alone stands for that state
-  c.sole = first ? sent : null
+  // the first save of a state that this page noted: for now it alone stands for that state
+  const first = c.noted.findIndex((state) => same(state as unknown as Json, sent as unknown as Json))
+  if (first >= 0) c.noted.splice(first, 1)
+  c.sole = first >= 0 ? sent : null
   const res = await w.net(c, `PUT ${kind}`, () => w.serverPut(c, kind, stored, baseRev, sent, carried)).catch((e: unknown) => {
     c.failedSave = true
     // the server said «no» (409): that save did not land. No answer at all keeps the state.
@@ -917,9 +942,10 @@ function beacon(kind: 'trupps', body: unknown[], baseRev: number): void {
   const { c, live } = w.here()
   if (!live) return
   const stored = structuredClone(body)
-  const { sent, carried } = sending(w, c, kind, stored, baseRev)
+  const { sent, carried } = sending(w, c, kind, stored, baseRev, c.ref)
   // nobody hears the answer to a beacon: its state stays noted, whatever the server says to
   // another save of the same state
+  c.noted = c.noted.filter((state) => !same(state as unknown as Json, sent as unknown as Json))
   if (c.sole && same(c.sole as unknown as Json, sent as unknown as Json)) c.sole = null
   count('teardown beacons')
   w.net(c, 'BEACON trupps', () => w.serverPut(c, kind, stored, baseRev, sent, carried), { answer: false }).catch(() => count('teardown beacons lost'))

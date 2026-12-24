@@ -137,18 +137,29 @@ For each case: what the doc says at commit 666b6fa5d, and what the model accepts
   landed, its answer was lost) the server's B then counted as another device's change and won: the
   undo or the delete was gone. The doc at that commit does not say which side wins. The engine
   decides it (`workspaceSync.ts` · `ancestorOf`; in the model: `ancestor`, `sim/world.ts`). A device
-  keeps each state it sent that got no answer: at most four for one revision, the first one and the
-  newest. The server's «no» is an answer: a refused save did not land, so its state leaves the list,
-  unless another save of the same state has no answer (an earlier one, or the teardown beacon; in
-  the model: `sole`). At the next merge with the server's copy, the newest of these states of which
-  the copy holds each change is the common ancestor. What the device changed after that save, a
-  take-back too, is then its own change and stands. A sent state of which the copy lacks a change is
-  never the ancestor: that save may not have arrived, and its records are still unsent. So the rule
-  does not reach a record that another device changed or deleted in between. Checks b and c of Level
-  B test the rule; `sim/repro/lost-answer.test.ts` has the plain cases.
-- **D12 – a device's older write against its own newer one.** After a crash the cache
-  can hold an older state than the server got from the same device (the cache write did not land,
-  the save did). On reopen the older state is «mine» and wins: by R15 for a map or Plan object,
-  and for every other record because the merging device keeps its own copy (D2, D3). The doc does
-  not say that a device's own newer write on the server must win. Level B reports it as a failure
-  of check b (a write lost to an older write of its own device).
+  notes the state of each save before the save leaves, and keeps it until an answer comes: at most
+  four for one revision, the first one and the newest. The server's «no» is an answer: a refused
+  save did not land, so its state leaves the list, unless another save of the same state has no
+  answer (an earlier one, or the teardown beacon; in the model: `noted`, `sole`). At the next merge
+  with the server's copy, the newest of these states of which the copy holds each change is the
+  common ancestor. What the device changed after that save, a take-back too, is then its own change
+  and stands. A noted state of which the copy lacks a change is never the ancestor: that save may
+  not have arrived, and its records are still unsent. So the rule does not reach a record that
+  another device changed or deleted in between. Checks b and c of Level B test the rule;
+  `sim/repro/lost-answer.test.ts` has the plain cases.
+- **D12 – a device's older write against its own newer one.** A cache that holds an older
+  state than the server got from the same device is «mine» on reopen and wins: by R15 for a map
+  or Plan object, and for every other record because the merging device keeps its own copy (D2,
+  D3). The save used to leave beside its cache write, so a page that the browser killed between
+  the two had such a cache. The doc at that commit does not say that a device's own newer write
+  on the server must win.
+  The engine decides it (`workspaceSync.ts` · `cacheLanded`): a save leaves after its cache
+  write is done, so the server never holds a state of this device that the cache does not name.
+  A page that is killed in between has sent nothing: the write is lost with the page, as a write
+  made a moment before the kill is, and the reopened page agrees with the server. Two limits. A
+  cache write that fails holds no save back, and one that does not end holds it back for two
+  seconds (`CACHE_WAIT_MS`): after that the save leaves, and a kill can make such a cache again.
+  The teardown beacon cannot wait for its cache write, because the page is going away. Check b
+  of Level B tests the rule (a write lost to an older write of its own device fails), check c
+  that a save carries the state its cache names; `sim/repro/stale-cache.test.ts` has the plain
+  cases and the two limits.
