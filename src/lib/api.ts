@@ -19,6 +19,18 @@ export function setCreateQueue(queue: typeof createQueue) {
   createQueue = queue
 }
 
+/** The create a request to `path` has to wait for, or `undefined`. Rejects like an unreached server
+ *  while the Einsatz exists on this device only. `rawFetch` asks it; a caller with a bare `fetch`
+ *  to an Einsatz's route (printRelay, useShareMyPosition) must ask it first. */
+export function createFirst(path: string, init?: RequestInit): Promise<void> | undefined {
+  const create = createQueue?.pendingCreate(path)
+  if (!create) return
+  // Join the create on reconnect before an outbox sends its first write. Keepalive
+  // requests during teardown stay best effort; the durable outbox holds the edit.
+  const write = init?.method && !init.keepalive && navigator.onLine !== false
+  return (write ? create() : Promise.resolve(false)).then((created) => { if (!created) throw networkError(null) })
+}
+
 // Base URL: empty in dev (Vite proxies /api to the backend), or a fully-qualified
 // origin in a deployment that talks to the backend cross-origin.
 const BASE = import.meta.env.VITE_KP_RUECK_URL ?? ''
@@ -279,13 +291,8 @@ export function eitherSignal(a?: AbortSignal, b?: AbortSignal | null): AbortSign
  * must not carry it.
  */
 async function rawFetch(path: string, init?: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
-  const create = createQueue?.pendingCreate(path)
-  if (create) {
-    // Join the create on reconnect before an outbox sends its first write. Keepalive
-    // requests during teardown stay best effort; the durable outbox holds the edit.
-    const write = init?.method && !init.keepalive && navigator.onLine !== false
-    if (!write || !await create()) throw networkError(null)
-  }
+  const create = createFirst(path, init)
+  if (create) await create
   const sentAt = Date.now()
   const mark = offlineMark()
   const res = await fetch(`${BASE}${path}`, {

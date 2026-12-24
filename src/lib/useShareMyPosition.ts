@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { appConfig } from '../config/appConfig'
 import { isDemoMode } from './deploymentConfig'
 import { haversineM } from './geo'
+import { createFirst } from './api'
 import { linkSessionHeaders } from './linkMode'
 import { loadPrefs, savePrefs, type SharePositionPref } from './prefs'
 import type { LngLat } from '../types'
@@ -272,7 +273,9 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
       }
       // Bare `fetch` because a 409 is an ANSWER here, not an error to be thrown (see below) —
       // so the session-mode header rides by hand, as it must on every /api call (api · rawFetch).
-      const res = await fetch(`/api/incidents/${incidentId}/positions`, {
+      const path = `/api/incidents/${incidentId}/positions`
+      await createFirst(path, { method: 'POST' }) // not while the Einsatz is on this device only
+      const res = await fetch(path, {
         method: 'POST',
         headers: { ...linkSessionHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

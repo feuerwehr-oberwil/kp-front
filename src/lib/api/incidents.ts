@@ -1,6 +1,6 @@
 // Incident CRUD + the offline-resilient active list. Other incident subresources live in sibling
 // modules: workspace blob (./workspace), audit events (./events), media (./media).
-import { createOrKeep, flushCreates, localIncident, localIncidentList } from './localIncidents'
+import { createOrKeep, createOwner, flushCreates, localIncident, localIncidentList } from './localIncidents'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../api'
 import { idbGet, idbSet, readThrough } from '../idb'
 import type { CachedWithout, In, Out } from './wire'
@@ -90,6 +90,7 @@ export async function readCachedIncidentList(): Promise<IncidentMeta[]> {
 export async function listIncidentsResilient(): Promise<{ list: IncidentMeta[]; offline: boolean }> {
   // The creates go out beside the list: a slow one must not hold it. Read what waits here first,
   // so that an Einsatz published meanwhile stays in this answer.
+  const author = createOwner()
   const local = await localIncidentList()
   void flushCreates()
   const { source, value } = await readThrough<IncidentMeta[]>(INCIDENT_LIST_CACHE, () => listIncidents(false), {
@@ -97,7 +98,9 @@ export async function listIncidentsResilient(): Promise<{ list: IncidentMeta[]; 
     fallback: () => [],
   })
   const offline = source !== 'network'
-  return { list: withLocal(offline ? asOfflineList(value) : value, local), offline }
+  // Another editor signed in meanwhile and joined this request (listIncidentsShared): their own drafts.
+  const mine = author === createOwner() ? local : await localIncidentList()
+  return { list: withLocal(offline ? asOfflineList(value) : value, mine), offline }
 }
 /** ⚠️ A cached list's alarm tiers are as old as the cache: offline, nothing is known about the
  *  other Einsätze' Trupps, and a mark from hours ago must not stand as if it were now. */
