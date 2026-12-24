@@ -504,7 +504,11 @@ export default defineConfig(({ mode }) => {
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'station-geodata',
-                plugins: [referenceSessionPlugin],
+                // …and offline the copy a build before 24.12.2026 kept in `reference-data`
+                plugins: [referenceSessionPlugin, {
+                  handlerDidError: async ({ event, request }) =>
+                    await self.kpReferenceCacheAllowed(event, request) ? caches.match(request, { cacheName: 'reference-data' }) : undefined,
+                }],
                 cacheableResponse: { statuses: [200] },
                 expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 },
               },

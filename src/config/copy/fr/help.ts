@@ -255,7 +255,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Calcule une conduite de transport : quelle pression arrive où, et où les pompes doivent se trouver. Une **aide à la planification** – les sources des chiffres sont derrière le **ⓘ** de l’en-tête (AGV, FKS).' },
           { kind: 'sub', text: 'Dessiner la conduite' },
           { kind: 'list', items: [
-            'Dessiner une **Ligne** le long de la route, **de la source jusqu’au lieu d’intervention** – l’eau va du premier au dernier point. Toucher la conduite, ouvrir **Dimensions** et toucher **Calculer le transport d’eau**.',
+            'Dessiner une **Ligne** le long de la route, **de la source jusqu’au lieu d’intervention** – l’eau va du premier au dernier point. Toucher la conduite, ouvrir **Dimensions** et toucher **Calculer le transport d’eau** (nécessite le réseau ; un calcul terminé reste visible sans réseau).',
             'Ou d’abord essayer : **Mesurer › Distance**, puis **Calculer le transport d’eau** sous le profil altimétrique. **Mettre sur la carte comme conduite** reprend la distance avec tout le calcul.',
             'Mauvais sens ? **⇄** dans l’en-tête l’inverse, le dessin reste. La lettre au début de la conduite (**H**, **É**, **P**) montre où est la source.',
           ] },
