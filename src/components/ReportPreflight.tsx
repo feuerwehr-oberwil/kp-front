@@ -986,12 +986,9 @@ export function ReportPreflight({
       kurzbericht: meta.summary,
       wehr: deploymentName(),
     }))
-    // ⚠️ A blocked popup returns null, and saying «geöffnet» then offering to tick it off would
-    // let the checklist record a form that never came up. Say what actually happened instead.
-    if (!window.open(url, '_blank', 'noopener,noreferrer')) {
-      toast(fillTemplate(P.linksOpenFailed, { title: link.title }), { icon: 'warn', tone: 'fail' })
-      return
-    }
+    // ⚠️ Its answer says nothing: with `noopener` it is null for a page that opened too (every form
+    // said «liess sich nicht öffnen» while it stood there), and no browser holds back a tap's page.
+    window.open(url, '_blank', 'noopener,noreferrer')
     // The app cannot see whether the form was submitted, so it asks — but only once the
     // operator is BACK. A toast raised now would sit on a tab that just lost focus and expire
     // (6 s) long before anyone finished filling anything in.

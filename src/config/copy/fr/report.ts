@@ -295,7 +295,6 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     linksDoneAt: 'fait · {at}',
     linksOpened: '{title} ouvert.',
     linksOpenedAction: 'Fait',
-    linksOpenFailed: '{title} n’a pas pu être ouvert – le navigateur a bloqué la fenêtre.',
     toggleDetailedAudit: 'Preuve d’intégrité détaillée',
     toggleAuswertung: 'Analyse (interne)',
     krokiHead: 'Cadrage du croquis',
@@ -367,7 +366,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     geojsonExport: 'Télécharger la carte (GeoJSON)',
     geojsonStand: 'État de cet appareil – y compris les modifications pas encore envoyées',
     pdfOfflineShort: 'PDF en ligne',
-    pdfOffline: 'Le PDF du rapport nécessite une connexion. Vous pouvez modifier le rapport hors ligne.',
+    pdfOffline: 'Le PDF du rapport nécessite une connexion. Tu peux modifier le rapport hors ligne.',
   },
   printRelay: {
     send: 'Imprimer',

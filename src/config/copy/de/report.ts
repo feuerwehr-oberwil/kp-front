@@ -506,7 +506,6 @@ export const reportCopy = {
     // Nach dem Öffnen einmal nachfragen: der Tab ist weg, der Haken wäre sonst vergessen.
     linksOpened: '{title} geöffnet.',
     linksOpenedAction: 'Erledigt',
-    linksOpenFailed: '{title} konnte nicht geöffnet werden – der Browser hat das Fenster blockiert.',
     toggleDetailedAudit: 'Detaillierter Prüfnachweis',
     toggleAuswertung: 'Auswertung (intern)',
     // «Detaillierter Prüfnachweis» doesn't say what is being ticked – nobody ticks what they

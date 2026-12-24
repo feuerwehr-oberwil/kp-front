@@ -295,7 +295,6 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     linksDoneAt: 'fatto · {at}',
     linksOpened: '{title} aperto.',
     linksOpenedAction: 'Fatto',
-    linksOpenFailed: '{title} non è stato aperto – il browser ha bloccato la finestra.',
     toggleDetailedAudit: 'Prova di integrità dettagliata',
     toggleAuswertung: 'Analisi (interna)',
     krokiHead: 'Ritaglio dello schizzo',

@@ -295,7 +295,6 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     linksDoneAt: 'done · {at}',
     linksOpened: '{title} opened.',
     linksOpenedAction: 'Done',
-    linksOpenFailed: '{title} could not be opened – the browser blocked the window.',
     toggleDetailedAudit: 'Detailed integrity proof',
     toggleAuswertung: 'Debrief (internal)',
     krokiHead: 'Sketch crop',

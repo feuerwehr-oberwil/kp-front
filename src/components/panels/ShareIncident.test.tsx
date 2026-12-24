@@ -380,7 +380,7 @@ describe('«Nur Atemschutz» aus dem QR — ein Tipp', () => {
   it('never restores a receipt from a poll that finishes after revocation', async () => {
     vi.mocked(fetchShareLink).mockResolvedValue(on)
     render(<ShareIncident incidentId="i1" initialKind="atemschutz" autoCreate />)
-    await screen.findByText(appConfig.copy.atemschutz.handoverWaiting)
+    await screen.findByRole('button', { name: C.shareRevoke }) // the link is there, not its waiting copy
     let answer!: (link: ShareLink) => void
     vi.mocked(fetchShareLink).mockReturnValueOnce(new Promise<ShareLink>((resolve) => { answer = resolve }))
     fireEvent(window, new Event('online'))
