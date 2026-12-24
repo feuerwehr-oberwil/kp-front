@@ -13,7 +13,7 @@ export const intakeCopy = {
     titleNewExercise: 'Übung eröffnen',
     // --- Standort section ---
     addressLabel: 'Adresse',
-    addressPlaceholder: 'Strasse oder Objekt',
+    addressPlaceholder: 'Strasse, Objekt oder Koordinaten',
     addressSearching: 'Wird gesucht …',
     // «Auf Karte» · «Hier» – icon buttons on the address field (owner pick 1A, 15.11.2026), the
     // words are their aria-label and title. «Aus Plänen» went (15.11.): typing finds the station's
