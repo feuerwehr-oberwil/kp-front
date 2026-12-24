@@ -179,6 +179,33 @@ describe('Meldeleiste', () => {
 /* staging r3: on the Trupp-Tafel two rows sat on the first crew's clock. There the strip folds to
  * its most urgent row plus a COUNT (CSS, 08-toasts · .az-tafel), and publishes its height so the
  * Tafel can stand below it. What is pinned here is the markup that CSS reads. */
+// Backlog line of 24.12.2026, same cause as #1089: the strip came WITH its first message, and a live
+// region speaks only what changes inside it, so an Atemschutz alarm on a quiet Einsatz was not read out.
+describe('the strip for a screen reader', () => {
+  it('says the first message from a region that stood there before it, then only what is new', () => {
+    vi.useFakeTimers()
+    try {
+      const { rerender } = render(<Host items={[]} />)
+      const region = screen.getByRole('status')
+      const wait = () => act(() => { vi.advanceTimersByTime(100) })
+      const lines = () => [...region.children]
+      rerender(<Host items={[{ ...update, sub: 'Wird beim Neustart aktiv' }]} />)
+      wait()
+      expect(lines().map((l) => l.textContent)).toEqual(['Update bereit. Wird beim Neustart aktiv.'])
+
+      const [first] = lines()
+      rerender(<Host items={[{ ...update, sub: 'Wird beim Neustart aktiv' }, { ...alarm, title: 'Notfall · 02:13', said: 'Notfall' }]} />)
+      expect(lines().map((l) => l.textContent)).toEqual(['Notfall.', 'Update bereit. Wird beim Neustart aktiv.'])
+      expect(lines()[1]).toBe(first) // untouched, so not read again
+      expect(screen.getByRole('status')).toBe(region)
+
+      const spoken = region.firstElementChild!.firstChild
+      rerender(<Host items={[update, { ...alarm, title: 'Notfall · 02:14', said: 'Notfall' }]} />)
+      expect(region.firstElementChild!.firstChild).toBe(spoken) // a ticking clock says nothing
+    } finally { vi.useRealTimers() }
+  })
+})
+
 describe('the count the Tafel folds the rest into', () => {
   it('is a button naming how many more, that opens them all and closes them again', () => {
     render(<Host items={[alarm, reminder([]), update]} />)

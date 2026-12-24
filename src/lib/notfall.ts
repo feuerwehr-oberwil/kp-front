@@ -39,15 +39,17 @@ export function notfallTerms(trupps: readonly Trupp[]): string[] {
  * The facts of one Notfall as short phrases, in the order they are read out on the radio: since
  * when, where, how much air (and how old that number is), which channel. Pure, so the banner, the
  * Meldeleiste row and their tests agree by construction. `place` is the caller's
- * (useTruppActions · truppPlace).
+ * (useTruppActions · truppPlace). `spoken` leaves out how old the number is: it grows every second,
+ * and a screen reader reads every change (Meldeleiste · SpokenRows).
  */
-export function notfallFactLine(t: Trupp, now: number, place?: string): string[] {
+export function notfallFactLine(t: Trupp, now: number, place?: string, spoken = false): string[] {
   const nf = appConfig.copy.atemschutz.notfall
   const f = notfallFacts(t, now)
   // ONE fact, its source in brackets — «300 bar · Eingangsdruck» read as two (owner, 10.10.2026)
+  const value = fillTemplate(nf.bar, { bar: f.bar })
   const bar = f.bar > 0
-    ? fillTemplate(nf.barWith, {
-      bar: fillTemplate(nf.bar, { bar: f.bar }),
+    ? spoken && f.barAgeSec != null ? value : fillTemplate(nf.barWith, {
+      bar: value,
       when: f.barAgeSec != null ? fillTemplate(nf.barAge, { age: ageWords(f.barAgeSec) }) : nf.barEntry,
     })
     : ''

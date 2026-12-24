@@ -35,7 +35,8 @@ export const tileAspectOf = (b?: { tileAR?: number } | null): number => b?.tileA
 export const GEBAEUDE_PLAN_ID = 'gebaeude'
 // the canvas is full-bleed (content can pan up behind the floating top bar), but
 // the default "fit" view is sized + vertically centred into the region BELOW the
-// bar. Must match the top-bar clearance used in CSS.
+// bar. Must match the top-bar clearance used in CSS – under the phone's own status bar, whose height
+// Whiteboard adds (`--safe-top`, 01-tokens): in the iPhone app the bar's foot stands at 125, not 66.
 export const TOP_INSET = 80
 // …and the same for the SIDE rails. The plan pans under them happily once it is dragged
 // there — what it must not do is OPEN underneath them, because the left edge of a plan is
@@ -131,6 +132,31 @@ export function containFit(
   const h = Math.max(0, vp.h - inset.top - inset.bottom)
   if (!w || !h || !(aspect > 0)) return { w: 0, h: 0 }
   return w * aspect <= h ? { w, h: w * aspect } : { w: h / aspect, h }
+}
+/** the least a message strip may shrink a sheet to, against the fit without one – the zoom's own
+ *  floor (useBoardView · MIN_SCALE). Under three messages the sheet keeps this size and runs up
+ *  behind them, rather than becoming a stamp nobody can read. */
+const MIN_REST = 0.6
+/** the air between the message strip and the sheet under it */
+export const STRIP_GAP = 8
+/**
+ * «Eingepasst» while the message strip stands (owner, 24.12.2026: the sheet opened behind the bar
+ * and behind «Kein Sicherungstrupp bereit»): the sheet whole and centred in what the strip leaves.
+ *
+ * ⚠️ It is a VIEW of the fitted board (a scale and a shift down), never another fit: a message that
+ * comes or goes must not move a sheet somebody has zoomed, and every remembered or shared view is
+ * a multiple of the fit. `top` is where the free lane starts under the strip.
+ */
+export function restView(
+  vp: { w: number; h: number }, aspect: number,
+  inset: { top: number; bottom: number; l: number; r: number }, top: number,
+): { scale: number; y: number } {
+  const full = containFit(vp, aspect, inset)
+  if (!full.h || top <= inset.top) return { scale: 1, y: 0 }
+  const scale = Math.min(1, Math.max(MIN_REST, containFit(vp, aspect, { ...inset, top }).w / full.w))
+  const foot = vp.h - inset.bottom, h = full.h * scale
+  const centre = Math.min((top + foot) / 2, foot - h / 2) // too tall for the lane: its foot stays clear
+  return { scale, y: centre - (inset.top + foot) / 2 }
 }
 export const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 export const floorLabel = (f: number) => {
