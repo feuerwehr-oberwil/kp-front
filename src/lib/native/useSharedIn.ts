@@ -18,7 +18,7 @@ export function useSharedIn({ incidentId, title, canWrite, addJournal, hasRow, o
   incidentId: string; title: string
   /** this session writes the Verlauf */
   canWrite: boolean
-  addJournal: (draft: JournalDraft, at: string) => Promise<unknown>
+  addJournal: (draft: JournalDraft, at: string, photos: readonly File[]) => Promise<unknown>
   /** the Verlauf holds this row */
   hasRow: (id: string) => boolean
   openComposer: () => void
@@ -36,38 +36,49 @@ export function useSharedIn({ incidentId, title, canWrite, addJournal, hasRow, o
   useEffect(() => {
     if (!on) return
     let gone = false, busy = false, again = false
+    /** false = the Einsatz was left meanwhile: nothing is written, and the share stays in the box */
     const write = async (share: Shared, files: File[]) => {
       // the share's own number: iOS can stop the app after the row and before the box is emptied
       const rowId = sharedRowId(share.id)
       const photos = files.filter((f) => classifyPick(f) === 'photo')
       const urls = photos.map((f) => URL.createObjectURL(f))
       await Promise.all(photos.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
+      if (gone) { urls.forEach((url) => URL.revokeObjectURL(url)); return false }
       const documents = files.filter((f) => classifyPick(f) === 'file')
+      // with the pictures it resolves once they are in the media queue – only then may the box let go
       await latest.current.addJournal({
         rowId, text: share.note ?? '', photoUrls: urls.length ? urls : undefined, files: documents.length ? documents : undefined,
-      }, new Date(share.at).toISOString())
+      }, new Date(share.at).toISOString(), photos)
       await Inbox.remove({ ids: [share.id] })
       toast(appConfig.copy.journal.sharedIn, { icon: 'check', tone: 'success' })
+      return true
     }
     const look = async () => {
       if (busy) { again = true; return }
       busy = true
+      // not taken – the Einsatz was left, or a file could not be read (then the others go on): the
+      // next look tries it again
+      const missed: string[] = []
+      const say = () => toast(appConfig.copy.journal.sharedFailed, { icon: 'warn', tone: 'fail' })
       try {
         const { items } = await Inbox.list()
         for (const share of items.filter((s) => !seen.current.has(s.id))) {
           if (gone) return
           seen.current.add(share.id)
-          // the app ended between the row and the box
-          if (latest.current.hasRow(sharedRowId(share.id))) { await Inbox.remove({ ids: [share.id] }); continue }
-          const files = await Promise.all(share.files.map(nativeFile))
-          if (gone) { seen.current.delete(share.id); return }
-          const fits = files.every((f) => classifyPick(f) === 'photo' || (classifyPick(f) === 'file' && validateFileImport(f).ok))
-          if (share.incident === incidentId && fits) await write(share, files)
-          else { open.current = share.id; setDraft({ id: share.id, note: share.note ?? '', files }); latest.current.openComposer(); return }
+          try {
+            // the app ended between the row and the box
+            if (latest.current.hasRow(sharedRowId(share.id))) { await Inbox.remove({ ids: [share.id] }); continue }
+            const files = await Promise.all(share.files.map(nativeFile))
+            if (gone) { missed.push(share.id); return }
+            const fits = files.every((f) => classifyPick(f) === 'photo' || (classifyPick(f) === 'file' && validateFileImport(f).ok))
+            if (share.incident === incidentId && fits) { if (!await write(share, files)) { missed.push(share.id); return } }
+            else { open.current = share.id; setDraft({ id: share.id, note: share.note ?? '', files }); latest.current.openComposer(); return }
+          } catch { missed.push(share.id); say() }
         }
       } catch {
-        toast(appConfig.copy.journal.sharedFailed, { icon: 'warn', tone: 'fail' })
+        say()
       } finally {
+        for (const id of missed) seen.current.delete(id)
         busy = false
         if (again && !gone) { again = false; void look() }
       }
@@ -84,11 +95,11 @@ export function useSharedIn({ incidentId, title, canWrite, addJournal, hasRow, o
     return () => { void Inbox.expect?.({}).catch(() => undefined) }
   }, [on, incidentId, title])
 
-  /** The sheet that held it is closed: `written` = its row exists. Without a row the share stays
+  /** The sheet that held it is closed: `written` = the row of share `id` exists (another one may
+   *  have come in while it was being written, and stays). Without a row the share stays
    *  what «Neuer Eintrag» starts with: the kept draft holds its text, and a row written from that
    *  later must empty the box too, or the next start offers it a second time. */
-  const settle = useCallback((written: boolean) => {
-    const id = open.current
+  const settle = useCallback((written: boolean, id = open.current) => {
     if (!id) return
     const remove = () => {
       if (open.current === id) { open.current = null; setDraft(null) }
