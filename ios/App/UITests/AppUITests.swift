@@ -139,6 +139,8 @@ final class AppUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         sleep(3)
         shot("home-screen"); tree("home-screen", XCUIApplication(bundleIdentifier: "com.apple.springboard"))
+        // whatever the state of the demo's Trupps: the most urgent one has its clock
+        XCTAssert(XCUIApplication(bundleIdentifier: "com.apple.springboard").staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Trupp '")).firstMatch.exists, "no clock")
         XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
         sleep(2)
         XCUIDevice.shared.press(.home)
@@ -176,7 +178,7 @@ final class AppUITests: XCTestCase {
         look("Frisch", 60, after: true)
         look("Danach", 36 * 60, after: false)
         look("Alt", 36 * 60, after: true)
-        look("Bald", 280, after: true, wait: 25)
+        look("Bald", 280, after: true, wait: 60)
         XCTAssertEqual(wrong, [])
     }
 

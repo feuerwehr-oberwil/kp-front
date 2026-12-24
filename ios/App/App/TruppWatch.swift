@@ -150,7 +150,8 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
         let state = TruppActivity.ContentState(trupp: trupp, name: said["name"] as? String ?? "", contact: date("contact"), due: date("due"),
                                                others: (said["others"] as? NSNumber)?.intValue ?? 0)
         let incident = TruppActivity(incident: said["incident"] as? String ?? "", started: date("started"))
-        let content = ActivityContent(state: state, staleDate: state.due)
+        // iOS takes a clock that starts out of date without an error, and shows it nowhere (AppUITests · testClock)
+        let content = ActivityContent(state: state, staleDate: state.due > Date() ? state.due : nil)
         var shown = false
         for activity in running {
             if !shown, activity.attributes.incident == incident.incident, activity.activityState == .active || activity.activityState == .stale {
