@@ -94,6 +94,15 @@ export interface NoticesPlugin {
   set(o: { items: { id: string; at: number; title: string; text: string }[] }): Promise<void>
 }
 
+/** `can`: the phone has a code at all; `kind`: what opens it. */
+export interface AppLockState { can: boolean; on: boolean; kind: 'face' | 'touch' | 'code' }
+/** A cover over the app until its person is there (iOS). It is no sign-in. */
+export interface AppLockPlugin {
+  state(): Promise<AppLockState>
+  /** `reason` and `button` are what the phone shows; turning it on asks once */
+  set(o: { on: boolean; reason: string; button: string }): Promise<{ on: boolean }>
+}
+
 /** The app's page in the phone's settings. */
 export interface PhoneSettingsPlugin { open(): Promise<void> }
 
@@ -104,8 +113,9 @@ const parts = {
   PhoneSettings: registerPlugin<PhoneSettingsPlugin>('PhoneSettings'),
   SharePosition: registerPlugin<SharePositionPlugin>('SharePosition'),
   Notices: registerPlugin<NoticesPlugin>('Notices'),
+  AppLock: registerPlugin<AppLockPlugin>('AppLock'),
 }
-export const { TruppWatch, Capture, Inbox, PhoneSettings, SharePosition, Notices } = parts
+export const { TruppWatch, Capture, Inbox, PhoneSettings, SharePosition, Notices, AppLock } = parts
 export const has = (part: keyof typeof parts) => Capacitor.isNativePlatform() && Capacitor.isPluginAvailable(part)
 /** Android has these only on some phones (Capture.kt · Dictates, Scans). */
 const onThisPhone = (part: string) => has('Capture') && (Capacitor.getPlatform() !== 'android' || Capacitor.isPluginAvailable(part))

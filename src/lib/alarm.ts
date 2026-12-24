@@ -1,3 +1,4 @@
+import { warnBuzz } from './haptics'
 import { isNativeApp } from './nativePlatform'
 
 // Reusable escalating alarm tone — Web Audio, dependency-free (no asset files, so
@@ -335,14 +336,9 @@ export class Alarm {
       o.start(start)
       o.stop(start + 0.18)
     }
-    // Same cadence, the device's own channel: on hardware/browsers that support it (Android
-    // Chrome, most desktops with the API but no motor — a harmless no-op there) this fires
-    // alongside every tone repeat, not just the OS notification's one-shot pattern above. iOS
-    // has never exposed the Vibration API to Safari (Home button or not) — `'vibrate' in
-    // navigator` is simply false there, so this silently does nothing rather than throwing.
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      try { navigator.vibrate(critical ? [120, 90, 120] : [90]) } catch { /* unsupported / blocked */ }
-    }
+    // Same cadence, the device's own channel, where it has one: Android's vibration, the iPhone app's
+    // «Warnung» (Safari has none). Alongside every tone repeat, not just the notification's one-shot above.
+    try { warnBuzz(critical ? [120, 90, 120] : [90]) } catch { /* unsupported / blocked */ }
   }
 
   // keep the screen awake while an alarm is active (best-effort; minimal). The OS silently

@@ -6,13 +6,14 @@ import WebKit
 
 class AppController: CAPBridgeViewController {
     override func capacitorDidLoad() {
-        for part in [NoHttp(), NoCookies(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox(), SharePosition(), Notices()] as [CAPPlugin] {
+        for part in [NoHttp(), NoCookies(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox(), SharePosition(), Notices(), AppLock()] as [CAPPlugin] {
             bridge?.registerPluginInstance(part)
         }
         KpProxy.shared.onLeave = {
             TruppWatch.clear()
             Notices.clear()
             SharePosition.clear()
+            AppLock.clear()
             ShareBox.clear()
         }
         // the start screen's ground, until the page paints its own
@@ -99,12 +100,19 @@ class KpWebView: WKWebView {
     override var inputAccessoryView: UIView? { nil }
 }
 
-/// The app's one short buzz, «Leicht» (web: lib/haptics). iOS has no vibration in the browser.
+/// The app's one short buzz, «Leicht», and the Atemschutz alarm's «Warnung» (web: lib/haptics). iOS has
+/// no vibration in the browser.
 @objc(Feel)
 class Feel: CAPPlugin, CAPBridgedPlugin {
     let identifier = "Feel"
     let jsName = "Feel"
-    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "buzz", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = ["buzz", "warn"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+    @objc func warn(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            call.resolve()
+        }
+    }
     @objc func buzz(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
