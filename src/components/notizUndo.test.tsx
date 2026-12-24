@@ -223,7 +223,7 @@ describe('a Notiz typed in the editor on the plan, which goes without a blur', (
     const noteEditSheets = () => emit.mock.calls.filter(([op, p]) => op === 'board.edit' && p?.id === 'n1').map(([, p]) => (p as { planId: string }).planId)
     /** the Verlauf rows the board wrote, and the sheet each names (none: the one shown) */
     const rows = () => log.mock.calls.map(([, text]) => text)
-    const rowSheets = () => log.mock.calls.map(([, , extra]) => extra?.planId)
+    const rowSheets = () => log.mock.calls.map(([, , extra]) => [extra?.planId, extra?.annoId])
     return { ...utils, timeline, now, noteEdits, noteEditSheets, rows, rowSheets, drive: () => drive.current!, sheet: () => sheet }
   }
 
@@ -285,7 +285,7 @@ describe('a Notiz typed in the editor on the plan, which goes without a blur', (
     act(() => drive().show('modul2'))
     expect(noteEditSheets()).toEqual(['tafel'])
     expect(rows()).toEqual([written('Wasser ab 14:20')])
-    expect(rowSheets()).toEqual(['tafel'])
+    expect(rowSheets()).toEqual([['tafel', 'n1']])
   })
 
   it('the board closing while it is typed ends the edit: its one row', () => {
@@ -408,16 +408,16 @@ describe('a Notiz typed in its panel on the plan writes its Verlauf row', () => 
       timeline, open, drive: () => drive.current!, note: () => sheet.find((a) => a.id === 'n1')?.text,
       rows: () => log.mock.calls.map(([, t]) => t),
       /** each row with the sheet it names */
-      sheetRows: () => log.mock.calls.map(([, t, extra]) => [t, extra?.planId]),
+      sheetRows: () => log.mock.calls.map(([, t, extra]) => [t, extra?.planId, extra?.annoId]),
     }
   }
 
-  it('typed, the field blurred: one row with the text, on its sheet', () => {
+  it('typed, the field blurred: one row with the text, naming its sheet and the Notiz', () => {
     const { open, sheetRows } = mount()
     open()
     typeNote('Wasser ab 14:20')
     blurNote()
-    expect(sheetRows()).toEqual([[written('Wasser ab 14:20'), 'tafel']])
+    expect(sheetRows()).toEqual([[written('Wasser ab 14:20'), 'tafel', 'n1']])
   })
 
   it('opened and closed with no change: no row', () => {
@@ -453,7 +453,7 @@ describe('a Notiz typed in its panel on the plan writes its Verlauf row', () => 
     open()
     typeNote('Wasser ab 14:20')
     act(() => drive().show('modul2'))
-    expect(sheetRows()).toEqual([[written('Wasser ab 14:20'), 'tafel']])
+    expect(sheetRows()).toEqual([[written('Wasser ab 14:20'), 'tafel', 'n1']])
   })
 
   // the panel goes with its sheet and ends its typing as it goes; the sheet shown next has no Notiz
@@ -462,7 +462,7 @@ describe('a Notiz typed in its panel on the plan writes its Verlauf row', () => 
     open()
     typeNote('Wasser ab 14:20')
     act(() => { drive().show('modul2'); drive().setAnnos([{ ...vehicle, ...at }]) })
-    expect(sheetRows()).toEqual([[written('Wasser ab 14:20'), 'tafel']])
+    expect(sheetRows()).toEqual([[written('Wasser ab 14:20'), 'tafel', 'n1']])
   })
 
   // a tap keeps the caret in the field: «Entfernen» ends the typing without its row, then removes

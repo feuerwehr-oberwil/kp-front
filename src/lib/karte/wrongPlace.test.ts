@@ -37,18 +37,18 @@ it('a change of building displays that building’s sheet in the same module slo
   })
   const a = sheet('building-a'), b = sheet('building-b')
   const args: Parameters<typeof useGeorefFits>[0] = {
-    planDocs: [a], planScale: {}, building: null, setBuilding: vi.fn(), planBindings: [],
-    activeObjectId: 'building-a', board: {}, objects: [], rebake: vi.fn(),
+    planDocs: [a], planScale: {}, building: null, seedStack: vi.fn(), planBindings: [],
+    activeObjectId: 'building-a', shownBuilding: 'building-a', board: {}, objects: [], rebake: vi.fn(),
     planFitsRef: { current: new Map() }, fitsVersion: 0, setFitsVersion: vi.fn(),
     stepLabelRef: { current: null }, histSide: { current: { log: vi.fn() } }, readOnly: true,
-    canWriteBlob: false, tacticalLocked: true, replayActive: false,
+    canSeed: false, tacticalLocked: true, replayActive: false,
     twinLayers: { [twinPlanImageLayerId(a.id)]: true }, twinLayerOpacity: {},
     activePlanId: a.id, liveVehicles: [], livePeople: { people: [] }, isVisible: () => true,
     mapEntities: [],
   }
   const h = renderHook((props) => useGeorefFits(props), { initialProps: args })
   await waitFor(() => expect(h.result.current.georefPlanRasters[0]?.url).toBe('raster:' + a.imageUrl))
-  h.rerender({ ...args, activeObjectId: 'building-b', planDocs: [b] })
+  h.rerender({ ...args, activeObjectId: 'building-b', shownBuilding: 'building-b', planDocs: [b] })
   await act(async () => {})
   const raster = h.result.current.georefPlanRasters[0]
   expect(raster.coordinates[0][0]).toBeCloseTo(7.6, 5)

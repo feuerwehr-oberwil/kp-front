@@ -16,6 +16,7 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BuildingFloat } from './BuildingFloat'
 import type { BuildingInfo } from '../lib/api/building'
+import { stackSheet } from '../lib/buildingPackBinding'
 import { ConnectRing, NodeDeleteChip } from './NodeDeleteChip'
 import type { BoardAnno, BoardPoint, BoardTool, BuildingDoc, CaptionMode, LineAttachment, LineEndpoint, LngLat, NoteSize, PlanDocument, ShapeKind, SrcGeoref, TafelPhotoRef, Trupp } from '../types'
 import type { SymbolsApi } from '../lib/useSymbols'
@@ -123,6 +124,7 @@ import { GeorefBoardLayer, GeorefDock, GeorefInstrument, GeorefSplitSeam, type P
 import { GeorefQuality } from './GeorefQuality'
 import { GeorefTransfer } from './GeorefTransfer'
 import { fitSimilarity, hasAutoPairs, realPairCount } from '../lib/georef'
+import { sheetSlot } from '../lib/sheetHome'
 import { georefForPlan, getStationPlanScales, noteMeasuredAspect, refreshStationPlanScales } from '../lib/stationPlanScale'
 import { planAspect } from '../lib/georefTwins'
 import { georefChipTone, resetGeorefPlan, useGeorefMode, useGeorefStorage } from '../lib/georefMode'
@@ -191,6 +193,9 @@ interface Props {
    *  another device can be in it before it renders as `annos`. A drag's release lands on it
    *  (`landDrag`); absent, on `annos`. */
   sheetNow?: () => BoardAnno[]
+  /** can this sheet still take what is being drawn on it – false once the Einsatz has another
+   *  Gebäude than the one this render shows (lib/useShownStack · stackOpen) */
+  sheetOpen?: () => boolean
   building: BuildingDoc | null
   /** the active object's floor pack – the PDF page each storey tile draws underneath, and the
    *  pack's shared map fit that places it (lib/floorPackBinding) */
@@ -499,7 +504,7 @@ function withDragPatch(a: BoardAnno, p: Partial<BoardAnno> | undefined): BoardAn
 // timestamp updates each time they are moved. All annotation coordinates are
 // normalized 0..1 in plan-image space so they stick across zoom/pan.
 
-export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, locked = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, planHead = false, railLabels, tafel, tafelPhotos, presentation, replay = false }: Props) {
+export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, sheetOpen, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, locked = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, planHead = false, railLabels, tafel, tafelPhotos, presentation, replay = false }: Props) {
   // ⚠️ RIDERS: what lives on a sheet but is not drawn ON it — the Tafel's pages (kind `form`,
   // lib/boardForm) and any board object this build does not understand (lib/workspace ·
   // isPassengerAnno). Nothing positional may see them: every drawing path below reads `annos` —
@@ -551,8 +556,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
    *  2», and everything that belongs to one concrete building's paper (its reference, its measured
    *  shape) is keyed on this. Read this high up because the aspect hook below already needs it. */
   const activeGeorefKey = active?.georefKey ?? activeId
-  /** the object sheet on screen, the same before and after the incident binds it (document effect) */
-  const activeSheet = sheetOfGeorefKey(activeGeorefKey)
+  /** the object sheet on screen, the same before and after the incident binds it (document effect);
+   *  on the Gebäude what its storeys come from: another building's stack is another drawing */
+  const activeSheet = active?.floorStack && building ? stackSheet(building) : sheetOfGeorefKey(activeGeorefKey)
   // A viewer-only plan (e.g. PV/documentation PDF) is read-only regardless of role: plain
   // pan/zoom, no drawing tools or annotation surface. Folds into the existing readOnly gates.
   const sheetReadOnly = readOnlyProp || active?.viewer === true || selectOnly
@@ -1487,9 +1493,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // --- the draft in the hand, its magnet, the commit funnel, the leave release and the Grundriss
   // presets — components/usePlanDraft ---
   const planDraft = usePlanDraft({
-    tool, setTool, annos, add, log, setSelId, onLineAttached, historyGroup,
+    tool, setTool, sheetKey: activeSheet, annos, add, log, setSelId, onLineAttached, historyGroup,
     sW, sH, mapY, localY, stack, outlinePx: (f) => stackOutlinePx(f),
-    planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef: prevTool, locked,
+    planCandidatesAt, planAttachmentFor, planEndpointDragState, prevToolRef: prevTool, locked, sheetOpen,
     onContinue: () => setPaletteOpen(false),
   })
   const {
@@ -1618,7 +1624,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // with — a row per keystroke would be a wall.
     // On the sheet it was typed on: the session can end after another sheet is shown (leaveTextEdit).
     const row = noteTextRow(open.from, value)
-    if (row) log('type', row, { planId: open.planId })
+    if (row) log('type', row, { planId: open.planId, annoId: open.id })
   }
   /** The blur ends the session now. Once per session: a later end finds the marker cleared. */
   const endTextEdit = (a: BoardAnno, value: string) => {
@@ -1854,7 +1860,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // the note out as the sheet does
     emit('board.edit', { id: n.id, patch: { text: label, ...(n.noteAutoW && n.wN != null ? { wN: n.wN } : null) }, planId: activeId })
     const line = row && !live.steppedOver && (n.text ?? '') === label ? noteTextRow(live.from, label) : null
-    if (line) log('type', line, { planId: live.planId })
+    if (line) log('type', line, { planId: live.planId, annoId: n.id })
     return true
   }
   /** …and a note's: its TEXT is the panel's title. One checkpoint when typing starts, one audit
@@ -3836,12 +3842,12 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
             <button type="button" className="ip-x" aria-label={appConfig.copy.closeDialog} onClick={() => setTruppPick(null)}><Icon id="close" /></button></div>
           {/* twin of the Lage picker (IncidentWorkspace): a Trupp already on THIS plan is
               greyed out, because picking it would move its chip rather than add one. One on
-              the map or another plan stays selectable — that is a real move.
+              the map, another plan or another building's Modul 1 stays selectable — that is a real move.
               ⚠️ …and one that is OUT is offered too (05.09.), for the reason the Lage's twin
               spells out: the crew at the vehicle is exactly the one whose place gets asked
               about. It says «Draussen» rather than being withheld. */}
           {trupps.map((t) => {
-            const here = !!t.annoId && t.planId === activeId
+            const here = t.planId === sheetSlot(activeId) && annosAll.some((a) => a.id === t.annoId)
             return (
               <button
                 key={t.id} className={`wb-trupp-opt${here ? ' placed' : ''}`} disabled={here}

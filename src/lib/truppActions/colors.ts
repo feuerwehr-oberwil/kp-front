@@ -1,6 +1,7 @@
 import type { Trupp } from '../../types'
 import { appConfig } from '../../config/appConfig'
 import { pickTeamColor, shownTeamColor } from '../teamColors'
+import { chipSheet } from '../placedTrupps'
 import { atemschutzAuftragColors } from '../deploymentConfig'
 import type { TruppActionDeps } from './core'
 
@@ -51,7 +52,7 @@ export function truppColorActions(deps: ColorDeps) {
   const syncPlacementColor = (tr: Trupp, color: string) => {
     if (tr.annoId && tr.planId) {
       const { annoId, planId } = tr
-      setBoard((b) => ({ ...b, [planId]: (b[planId] ?? []).map((a) => (a.id === annoId ? { ...a, color } : a)) }))
+      setBoard((b) => { const on = chipSheet(b, planId, annoId); return { ...b, [on]: (b[on] ?? []).map((a) => (a.id === annoId ? { ...a, color } : a)) } })
     }
     if (tr.entityId) {
       const { entityId } = tr
@@ -85,7 +86,7 @@ export function truppColorActions(deps: ColorDeps) {
     // automatic pass could take the colour a later Trupp already wears by decision
     for (const t of trupps) {
       const placed = t.entityId ? entities.find((e) => e.id === t.entityId)?.color
-        : t.annoId && t.planId ? (board[t.planId] ?? []).find((a) => a.id === t.annoId)?.color
+        : t.annoId && t.planId ? (board[chipSheet(board, t.planId, t.annoId)] ?? []).find((a) => a.id === t.annoId)?.color
         : undefined
       // a placed marker that stored a retired state hue wears its stand-in (teamColors · shownTeamColor)
       const c = placed ? shownTeamColor(placed) : chosenColor(t)

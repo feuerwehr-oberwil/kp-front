@@ -37,6 +37,7 @@ import { atomLabel, mergeFormData } from './boardFormMerge'
 import { labelText } from './boardTemplate'
 import { followerOnlyChange } from './gpsReturn'
 import { objectsFromLegacy, viewsOf, type ObjectViews, type TacticalObject } from './tacticalObjects'
+import { shareBuildings } from './sheetHome'
 import { mergeIncidentPlanBindings, type IncidentPlanBinding } from './incidentPlanBindings'
 import { landedClaims, resolveTruppNumbers, unwindUnlanded, type NumberScope } from './truppNumbers'
 import type { TruppTrail } from './truppTrails'
@@ -959,10 +960,10 @@ void everySyncedFieldHasASlot
 const OWN_FIELDS = new Set(['label', 'subtitle', 'notes', 'fields', 'caption', 'text', 'abschnittLeiter', 'abschnittAuftrag', 'count', 'person'])
 const BODIES = ['entity', 'drawing', 'sheet'] as const
 
-/** One body's fields, a sheet's anno flattened beside its plan. */
+/** One body's fields, a sheet's anno flattened beside its plan and its building. */
 const bodyFields = (o: TacticalObject, b: (typeof BODIES)[number]): Record<string, unknown> | undefined => {
   if (b !== 'sheet') return o[b] as unknown as Record<string, unknown> | undefined
-  return o.sheet && { ...(isObj(o.sheet.anno) ? o.sheet.anno : {}), '@plan': o.sheet.planId }
+  return o.sheet && { ...(isObj(o.sheet.anno) ? o.sheet.anno : {}), '@plan': o.sheet.planId, '@building': o.sheet.objectId }
 }
 /** A body's own fields as a side WITHOUT that body last held them: its sibling body's (Sol r3 S1).
  *  A drag between Karte and Plan builds the new body from the one it leaves — the label copied
@@ -1220,7 +1221,8 @@ export function mergeWorkspace(
           listOf<Drawing>(ws.drawings),
           asBoard(ws.board),
         )
-  const objects = mergeById(objectsOf(base), objectsOf(mine), objectsOf(theirs), (a, m, t) => resolveTactical(a, m, t, opts.onFormConflict))
+  const [objectsBase, objectsMine, objectsTheirs] = shareBuildings([objectsOf(base), objectsOf(mine), objectsOf(theirs)])
+  const objects = mergeById(objectsBase, objectsMine, objectsTheirs, (a, m, t) => resolveTactical(a, m, t, opts.onFormConflict))
   const cx: MergeCx = { objects, views: viewsOf(objects), onAttendanceConflict, onTruppConflict }
   const out: Record<string, unknown> = { ...mine } // the 'local' rows; theirs' unknown keys are not kept (see above)
   for (const [k, policy] of Object.entries(MERGE_POLICY) as [keyof Saved, FieldPolicy][]) {

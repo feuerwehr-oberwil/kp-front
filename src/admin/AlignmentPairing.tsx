@@ -20,6 +20,10 @@ import { planUrl, withPdfPage } from '../lib/whiteboard'
 import type { LayerDef } from '../types'
 import type { AlignmentItem } from './planAlignmentApi'
 
+/** the sheet's shape is known here (`item.aspect`); one function for all renders, or the viewer
+ *  would draw the sheet again on every pan (PdfViewport · onAspect) */
+const noAspect = () => {}
+
 /** Aligning by hand in the admin = the FIELD's «Karte verknüpfen», not a copy of it: the same
  *  pairing mode (lib/georefMode), the same crosses, loupe and capture on the sheet
  *  (GeorefBoardLayer), the same marks and loupe on the map (GeorefMapLayer), the same
@@ -175,7 +179,7 @@ export default function AlignmentPairing({ item, pairs, onPairs, onDone, onReset
         <div ref={el => { canvasRef.current = el; setCanvasEl(el) }} className="wb-canvas tool-pan"
           onPointerDownCapture={panDown} onPointerMoveCapture={panMove} onPointerUpCapture={panUp} onPointerCancelCapture={panUp}>
           <div ref={boardRef} className="wb-board" style={{ width: sW || undefined, height: sH || undefined, transform: `translate(-50%, -50%) translate(${pos.x}px, ${pos.y}px)` }}>
-            {fit.w > 0 && <PdfViewport key={item.dataset_id + item.plan_version} url={planUrl(item.page_count && item.page_count > 1 ? withPdfPage(referenceUrl(item.dataset_id, item.plan_version), item.page) : referenceUrl(item.dataset_id, item.plan_version))} /* a pack's fit is measured on ONE page – show that page, not the stitched document */ fitW={fit.w} fitH={fit.h} scale={scale} pos={pos} vw={vp.w} vh={vp.h} onAspect={() => {}} />}
+            {fit.w > 0 && <PdfViewport key={item.dataset_id + item.plan_version} url={planUrl(item.page_count && item.page_count > 1 ? withPdfPage(referenceUrl(item.dataset_id, item.plan_version), item.page) : referenceUrl(item.dataset_id, item.plan_version))} /* a pack's fit is measured on ONE page – show that page, not the stitched document */ fitW={fit.w} fitH={fit.h} scale={scale} pos={pos} vw={vp.w} vh={vp.h} onAspect={noAspect} />}
             {armed && <GeorefBoardLayer pairs={pairs} mode={mode} armed sW={sW} sH={sH} view={view} />}
           </div>
         </div>

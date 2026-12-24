@@ -259,6 +259,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
     replaceBuilding: 'Choisir un autre bâtiment',
     backToBuilding: 'Retour au bâtiment',
     railBuilding: 'Bâtiment',
+    otherBuildingPlan: '{plan} · autre bâtiment',
     otherObject: 'Autre objet',
     objectLabel: 'Objet',
     objectNone: 'Aucun objet',

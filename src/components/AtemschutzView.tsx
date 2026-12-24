@@ -11,6 +11,7 @@ import { BoardClockContext, BoardNow, liveBoardClock, stoppedClock, truppClockRu
 import { Icon } from '../lib/icons'
 import { EmptyState } from './EmptyState'
 import { LinkHandover } from './LinkHandover'
+import { SpokenWarning } from './SpokenWarning'
 import { appConfig } from '../config/appConfig'
 import { getCopyGeneration, subscribeCopy } from '../config/copy'
 import { shownTeamColor } from '../lib/teamColors'
@@ -1989,6 +1990,11 @@ export function AtemschutzView({
         {/* the link phone's loud line: one row across the head, under the title and the tiles */}
         {focusMode && syncLoud && <div className={s.headBand}>{syncLine}</div>}
       </header>
+      {/* the link board has no toasts, no top bar and no Meldeleiste: nothing else speaks its warnings */}
+      {lite && <>
+        <SpokenWarning word={shownSync === 'pending' ? null : !shownSync || shownSync === 'synced' ? '' : syncShort[shownSync]} />
+        <SpokenWarning word={skewLoud ? fillTemplate(cpSync.clockSkewToast, { n: Math.abs(skewMin) }) : ''} />
+      </>}
       {/* a re-sorted board SAYS so, under the head, with the way back to the hand-set order
           (button sweep HEADS.3, 17.11.2026): «Reihenfolge» looked the same set to «Wie gesetzt» as
           to «Name» – the strip every narrowed list wears (components/FilterStrip) */}
