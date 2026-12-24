@@ -845,6 +845,31 @@ native-apk: (_android "assembleDebug")
 native-release: (_android "test" "lintRelease" "bundleRelease" "assembleRelease")
     python3 scripts/check-android-release.py
 
+# (macOS with Xcode 26, signed in to the team's Apple account; KP_APPLE_TEAM = its ten characters.
+# Nothing is uploaded: docs/native-release.md says how.)
+# Build the App Store version of the iPhone and iPad app, signed: ios/build/release/App.ipa.
+native-release-ios: _ios-release-ready _ios-archive
+    xcodebuild -exportArchive -archivePath ios/build/KPFront.xcarchive -exportPath ios/build/release \
+        -exportOptionsPlist ios/App/ExportOptions.plist -allowProvisioningUpdates
+    python3 scripts/check-ios-release.py ios/build/release/App.ipa
+
+_ios-release-ready:
+    @[ -n "${KP_APPLE_TEAM:-}" ] || { echo 'KP_APPLE_TEAM missing: the ten characters of the Apple team.' >&2; exit 1; }
+    @[ -z "$(git status --porcelain)" ] || { echo 'Commit first: a store version needs its source.' >&2; exit 1; }
+
+# Release build for real devices. Without KP_APPLE_TEAM it is not signed (the CI job does that).
+_ios-archive:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pnpm ios:web
+    pnpm exec cap sync ios
+    signing=(CODE_SIGNING_ALLOWED=NO)
+    if [ -n "${KP_APPLE_TEAM:-}" ]; then signing=(DEVELOPMENT_TEAM="$KP_APPLE_TEAM" -allowProvisioningUpdates); fi
+    rm -rf ios/build/KPFront.xcarchive ios/build/release
+    xcodebuild archive -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' \
+        -archivePath ios/build/KPFront.xcarchive "${signing[@]}"
+    python3 scripts/check-ios-release.py ios/build/KPFront.xcarchive
+
 _android *tasks:
     #!/usr/bin/env bash
     set -euo pipefail
