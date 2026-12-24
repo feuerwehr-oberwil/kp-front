@@ -28,6 +28,10 @@ describe('sharpChip', () => {
     expect(sharpChip('loading', true)).toBe('offline')
     expect(sharpChip('loading', false)).toBe('loading')
   })
+  it('a view the device draws from its own PDF needs no network', () => {
+    expect(sharpChip('drawing', true)).toBe('loading')
+    expect(sharpChip('drawing', false)).toBe('loading')
+  })
 })
 
 describe('delayedSharpness', () => {

@@ -250,8 +250,8 @@ export function useLayer({ open, onClose, inside, returnFocus, suspended = false
     if (!open || suspended) return
     const layer: HandLayer = { inside: (t) => latest.current.inside.some((r) => !!r.current?.contains(t)) }
     handStack.push(layer)
-    // under a page that covers the app (karte/OfflineHost makes the rest `inert`) the layer waits
-    const covered = () => latest.current.inside.some((r) => !!r.current?.closest('[inert]'))
+    // under a page that covers the app (the phone apps' karte/OfflineHost) the layer waits
+    const covered = () => latest.current.inside.some((r) => !!r.current?.closest('[data-covered]'))
     const top = () => handStack[handStack.length - 1] === layer && !covered()
     const onDown = (e: PointerEvent) => {
       const t = e.target instanceof Element ? e.target : null

@@ -235,7 +235,7 @@ function PdfJsViewport({ url, fitW, fitH, scale, pos, vw, vh, onAspect, onPages 
   }, [url, pages, scale, pos.x, pos.y, vw, vh, fitW, fitH, refineWanted, viewKey])
 
   const sharpness = useContext(PlanSharpnessContext)
-  const sharp = status !== 'ready' ? 'sharp' : soft || (refineWanted && !rect && refineMiss !== viewKey) ? 'loading' : 'sharp'
+  const sharp = status !== 'ready' ? 'sharp' : soft || (refineWanted && !rect && refineMiss !== viewKey) ? 'drawing' : 'sharp'
   useEffect(() => { sharpness?.report(sharp) }, [sharpness, sharp])
   useEffect(() => () => sharpness?.report('sharp'), [sharpness])
 

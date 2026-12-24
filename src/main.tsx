@@ -13,9 +13,10 @@ import './fonts.css'
 import './app.css'
 import { onAccountKnown } from './lib/accountKnown'
 import { hasCachedUser } from './lib/userCache'
-import { AuthProvider } from './lib/auth'
+import { AuthProvider, useAuth } from './lib/auth'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import { LoginGate } from './components/LoginGate'
+import { LoginScreen } from './components/LoginScreen'
+import { DemoRibbon } from './components/DemoRibbon'
 import { Splash } from './components/Splash'
 import { lockChromeZoom } from './lib/lockZoom'
 import { installPressRelease } from './lib/pressRelease'
@@ -123,9 +124,26 @@ const CaptureApp = lazy(() => import('./capture/CaptureApp'))
 // AuthProvider (mounted only once the session cookie exists — see LinkApp).
 const LinkApp = lazy(() => import('./link/LinkApp'))
 
-// Start the app chunk while the operator types the PIN. Loading it earlier delayed the roster
-// by about half a second on 22.12.2026.
+// Auth gate: hold the boot Splash while the /me probe settles, then show the
+// kiosk login until someone is authenticated, then the app. The brand pulse +
+// wordmark instead of a blank colour flash, so the launch feels continuous with
+// the login screen that follows.
+// The field app itself, on a device nobody is signed in to (a kiosk): the accounts are on screen
+// first, and the chunk loads while the PIN is typed (performance F3 – loading it only after the PIN
+// cost the cold start half a second; a signed-in device has warmed it already). ⚠️ Not on the first
+// idle moment of the boot: the request for the accounts then waited ~0.5 s behind the chunk
+// (measured 22.12.2026).
 const warmBehindLogin = () => { whenIdle(warmApp) }
+
+function Gate() {
+  const { user, loading } = useAuth()
+  return (
+    <>
+      <DemoRibbon />
+      {loading ? <Splash /> : !user ? <LoginScreen onRosterAnswered={warmBehindLogin} /> : <Suspense fallback={<Splash />}><App /></Suspense>}
+    </>
+  )
+}
 
 // Nothing before createRoot may be unbounded. Anything still pending here is a LITERALLY blank
 // screen — `#root` is empty, so there is no splash, no error boundary and nothing to tap, and
@@ -231,7 +249,7 @@ void (async () => {
           <AuthProvider>
             {isAdmin
               ? <Suspense fallback={<Splash />}><AdminApp /></Suspense>
-              : <LoginGate onRosterAnswered={warmBehindLogin}><App /></LoginGate>}
+              : <Gate />}
           </AuthProvider>
         )}
       </ErrorBoundary>

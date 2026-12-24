@@ -4,6 +4,7 @@
 // padded heavily in iOS Cache Storage; supported raster hosts must therefore send CORS headers.
 
 import { eitherSignal, timeoutSignal } from './api'
+import { isNativeApp } from './nativePlatform'
 import type { LayerDef } from '../types'
 
 export const OFFLINE_RASTER_MAX_ZOOM = 17
@@ -198,9 +199,10 @@ export async function predownloadArea(opts: PredownloadOpts): Promise<Predownloa
       // We never fall back to no-cors — a tile that lacks CORS is simply skipped (it still
       // loads online). Carto/swisstopo/OSM/Esri all send CORS headers. Don't read the body:
       // the SW caches it independently; reading would pull big GeoJSON/PDFs into page memory.
-      // The tile worker claims a station hit for the incident on an explicit reload.
+      // The phone apps hold the station's area already: a «reload» makes the tile worker keep such a
+      // tile for this Einsatz (public/sw-tile-store.js).
       const res = await fetch(url, {
-        mode: 'cors', cache: isTile ? 'reload' : 'default',
+        mode: 'cors', cache: isTile && isNativeApp() ? 'reload' : 'default',
         signal: eitherSignal(timeoutSignal(TILE_TIMEOUT_MS), opts.signal),
       })
       // ⚠️ `fetch` resolving is not «the tile is cached». A 404 or a 502 resolves perfectly

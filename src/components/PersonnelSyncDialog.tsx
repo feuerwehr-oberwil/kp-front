@@ -2,7 +2,6 @@ import { LoadingStatus, ShellLoader } from './ShellLoader'
 import { useEffect, useState } from 'react'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
-import { ApiError } from '../lib/api'
 import { toast } from '../lib/ui'
 import { Sheet } from '../lib/overlays'
 import { fillTemplate } from '../lib/format'
@@ -40,7 +39,7 @@ export function PersonnelSyncDialog({ provider, onClose, onSynced }: { provider:
       setResult(res)
       onSynced()
     } catch (e: unknown) {
-      toast(e instanceof Error && !(e instanceof ApiError && e.status === 0) ? e.message : ps.syncFailed, { icon: 'warn', tone: 'fail' })
+      toast(e instanceof Error ? e.message : ps.syncFailed, { icon: 'warn', tone: 'fail' })
     } finally {
       setBusy(false)
     }

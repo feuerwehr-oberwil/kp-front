@@ -58,9 +58,9 @@ describe('useLayer', () => {
     expect(under).not.toHaveBeenCalled()
   })
 
-  it('under a page that covers the app (inert) it waits: the first tap and Esc there are the page’s', () => {
+  it('under a page that covers the app it waits: the first tap and Esc there are the page’s', () => {
     const done = vi.fn()
-    render(<><div inert><Card name="Gebäude" /></div><main><button onClick={done}>Fertig</button></main></>)
+    render(<><div inert data-covered><Card name="Gebäude" /></div><main><button onClick={done}>Fertig</button></main></>)
     const finish = screen.getByRole('button', { name: 'Fertig' })
     fireEvent.pointerDown(finish)
     fireEvent.pointerUp(finish)

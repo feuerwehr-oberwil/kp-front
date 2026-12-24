@@ -1,5 +1,5 @@
-// The browser precache excludes native plan tools. Keep the station map usable
-// when their chunk is missing on the first visit in flight mode. Retry on reconnect.
+// The plan tools are a chunk of their own. Keep the station map usable when it is
+// missing on the first visit in flight mode. Retry on reconnect.
 import { useEffect, type ComponentType, type Dispatch, type SetStateAction } from 'react'
 
 type Pill = ComponentType<{ phone: boolean }>

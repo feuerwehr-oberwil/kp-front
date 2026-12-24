@@ -173,6 +173,8 @@ export async function forgetPushRegistration(timeoutMs: number): Promise<string 
     // refuse that. Undated, the «Alarm-Abo» row turns red with its fix (a tap) instead of
     // staying green over a device that gets no alarm (alarmReadiness · readinessRows).
     patchReadinessStore({ subscribedAt: null })
+    // ⚠️ A bare fetch, not the api client: its 401 → refresh would rotate the cookies behind the
+    // logout, and a fresh access cookie would outlive the sign-out.
     await fetch('/api/push/subscriptions', {
       method: 'DELETE',
       headers: { ...linkSessionHeaders(), 'content-type': 'application/json' },

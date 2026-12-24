@@ -15,8 +15,9 @@
 import { createContext } from 'react'
 
 /** sharp = nothing for the current view is missing · loading = detail tiles still on their way ·
- *  failed = some detail tile for this view could not be had (offline and not stored, a server error) */
-export type PlanSharpness = 'sharp' | 'loading' | 'failed'
+ *  drawing = the device sharpens the view itself, from the PDF it holds · failed = some detail tile
+ *  for this view could not be had (offline and not stored, a server error) */
+export type PlanSharpness = 'sharp' | 'loading' | 'drawing' | 'failed'
 
 export interface PlanSharpnessHooks {
   /** called whenever the reader's answer for the CURRENT view changes; 'sharp' on unmount */
@@ -35,12 +36,14 @@ export function tileSetSharpness(ready: boolean, pending: number, failed: number
   return pending > 0 ? 'loading' : failed > 0 ? 'failed' : 'sharp'
 }
 
-/** Missing detail needs the network while offline. A local render clears the chip when ready. */
+/** What the surface says: a spinner while it loads – offline, that the sharper tiles need the
+ *  network, never a spinner that may not end (owner, 06.12.2026). A stored tile arrives under the
+ *  chip's delay. The pdf.js path needs no network, so it spins offline too. */
 export type SharpChip = 'loading' | 'offline' | 'failed' | null
 export function sharpChip(s: PlanSharpness, offline: boolean): SharpChip {
   if (s === 'sharp') return null
-  if (offline) return 'offline'
-  return s
+  if (s === 'drawing') return 'loading'
+  return offline ? 'offline' : s
 }
 
 /** A quick load does not flash the chip: «not sharp» has to last this long before it shows. */
