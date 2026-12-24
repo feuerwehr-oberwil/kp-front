@@ -5649,7 +5649,9 @@ export interface components {
             /** Version */
             version?: string | null;
             /** Appsmin */
-            appsMin?: string | null;
+            appsMin?: {
+                [key: string]: string;
+            } | null;
             /** Warnings */
             warnings?: string[];
         };

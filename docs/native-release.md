@@ -96,8 +96,9 @@ version too, but only of people who share usage data.
 1. **Server at fault:** repair the server. It is live at once for all.
 2. **App at fault, slow start still runs:** Google: Production › Manage rollout › Halt rollout. Apple: Phased release ›
    Pause (30 days in all). Phones that have the version keep it.
-3. **Tell the phones that have it:** raise `APPS_MIN` (`backend/app/api/config.py`) to the repaired version when the
-   stores have it. Every older app then shows «Neue Version bereit» with the way to the store. Nothing is locked.
+3. **Tell the phones that have it:** when a store has the repaired version, raise its number in `APPS_MIN`
+   (`backend/app/api/config.py`; one number per store, because one is often days ahead). Every older app of that store
+   then shows «Neue Version bereit» with the way to it at its next start or sign-in. Nothing is locked.
 4. No store installs an older version over a newer one. The way back is a new version with higher numbers.
 5. Until the repair is there, people can use KP Front in the browser of the phone: it has the web's repairs at once.
 
@@ -129,7 +130,7 @@ Everything else in the web goes out at once, as before.
 
 - the IDs `ch.kpfront.app`, `.widgets`, `.share`, and the shared folder of the iPhone app;
 - Android's upload key, the Apple team;
-- the paths of the API that a store version uses, and `GET /api/config` with `appsMin`;
+- the paths of the API that a store version uses, and the shape of `appsMin` in `GET /api/config`;
 - https://kp-front.ch/app-datenschutz/ with `#regeln`: both stores and every installed app link to it.
 
 ## When something changes that a store asks about

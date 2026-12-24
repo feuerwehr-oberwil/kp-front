@@ -41,7 +41,7 @@ Response contract (GET with a session and PUT return the SAME projection ``Deplo
                                          # the Einsatz wizard's Kategorie picker, in its order
       "version": str,                    # opaque token of the STORED document — send it back as
                                          # If-Match on the next PUT (see put_config)
-      "appsMin": str,                    # the oldest phone app that is still good (APPS_MIN)
+      "appsMin": { str: str },           # per store the oldest app that is still good (APPS_MIN)
       "warnings": [str]                  # PUT only: keys the schema dropped, layers that cannot
                                          # resolve. Always [] on GET.
     }
@@ -101,11 +101,12 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/config", tags=["config"])
 
-#: The oldest phone app that is still good. The apps in the stores bring their own web code, so a
-#: version with a serious fault stays on the phones until somebody updates it. Raise this number, and
-#: every older app shows «Neue Version bereit» with the way to its store (src/lib/swUpdate ·
-#: noteOldestApp). Nothing is locked. When to do it: docs/native-release.md.
-APPS_MIN = "1.0.0"
+#: The oldest phone app that is still good, per store: a repair can be in one store days before the
+#: other. The apps bring their own web code, so a version with a serious fault stays on the phones
+#: until somebody updates it. Raise a number, and every older app shows «Neue Version bereit» with
+#: the way to its store (src/lib/swUpdate · noteOldestApp). Nothing is locked. When to do it:
+#: docs/native-release.md. ⚠️ Version 1.0.0 reads this shape: it stays as it is.
+APPS_MIN = {"ios": "1.0.0", "android": "1.0.0"}
 
 #: Everything ``GET /api/config`` hands a caller WITHOUT a session (owner pick, 20.11.2026): what
 #: the app draws before anybody is signed in — the start cover, the login screen, a link page
@@ -126,6 +127,8 @@ PUBLIC_PARTS: tuple[str, ...] = (
     "identity.demoNote",
     # draws «Mit Microsoft anmelden» on the login screen
     "integrations.microsoftLoginConfigured",
+    # a phone app with a fault in its sign-in still has to hear that a newer one is in the store
+    "appsMin",
 )
 
 #: What the Erfassungs-Poster gets with its token (``GET /api/capture/config``): the pickers of

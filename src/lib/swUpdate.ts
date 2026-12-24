@@ -169,7 +169,7 @@ export function initServiceWorker() {
       navigator.serviceWorker?.addEventListener('controllerchange', () => {
         if (!applying && updateWaiting) {
           updateWaiting = false
-          notify(false)
+          notify(storeVersionWanted)
           // the new worker taking over proves activation works on this device — earn the
           // next deploy a fresh automatic-apply budget, same as a landed silent update
           try { localStorage.removeItem(ATTEMPTS_KEY) } catch { /* ignore */ }
@@ -265,16 +265,16 @@ const openStore = (): boolean => {
 }
 const versionParts = (v: string) => (/\d+(?:\.\d+)*/.exec(v)?.[0] ?? '0').split('.').map(Number)
 
-/** The oldest phone app that is still good, as the server says it (`GET /api/config` · `appsMin`).
- *  An older one shows the update row with the way to the store: the only word that reaches a phone
- *  which already has a bad version. Nothing is locked. */
-export function noteOldestApp(min: string | null | undefined): void {
-  if (!STORE_VERSION || !min || storeVersionWanted) return
+/** The oldest phone app that is still good, per store, as the server says it (`GET /api/config` ·
+ *  `appsMin`). An older one shows the update row with the way to the store: the only word that
+ *  reaches a phone which already has a bad version. Nothing is locked, and a later answer takes the
+ *  row back. */
+export function noteOldestApp(oldest: Record<string, string> | null | undefined): void {
   const have = versionParts(STORE_VERSION)
-  const gap = versionParts(min).map((n, i) => n - (have[i] ?? 0)).find((d) => d !== 0) ?? 0
-  if (gap <= 0) return
-  storeVersionWanted = true
-  notify(true)
+  const gap = versionParts(oldest?.[STORE_VERSION.split('-')[0]] ?? '').map((n, i) => n - (have[i] ?? 0)).find((d) => d !== 0) ?? 0
+  if (gap > 0 === storeVersionWanted) return
+  storeVersionWanted = gap > 0
+  notify(updateWaiting || storeVersionWanted)
 }
 
 /** «Aktualisieren» on the newer-data row: a phone app's store page, the waiting build if there is

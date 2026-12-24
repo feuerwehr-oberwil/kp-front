@@ -21,7 +21,7 @@ import { Button } from '../Button'
 import { Icon } from '../../lib/icons'
 import { initials, roleLabel, fillTemplate, fmtSpanShort } from '../../lib/format'
 import { buildLabel } from '../../lib/buildInfo'
-import { applyUpdateNow, onUpdateAvailable } from '../../lib/swUpdate'
+import { applyUpdateNow, onUpdateAvailable, updateIsInStore } from '../../lib/swUpdate'
 import { hasOfflineScreen } from '../../lib/openOfflineScreen'
 import { isNativeApp } from '../../lib/nativePlatform'
 import { canApplyInPlace } from '../../lib/updatePolicy'
@@ -303,7 +303,7 @@ export function AppMenuRows({
         {PHONE_APP && <button type="button" className="ip-menu-ver ip-menu-privacy" onClick={() => void import('../../native/reportMail').then((m) => { location.href = m.reportHref() })}>{stationCopy.report}</button>}
         {updateReady && (
           <button type="button" className="ip-menu-update" disabled={applyingUpdate}
-            onClick={() => { setApplyingUpdate(true); void applyUpdateNow() }}>
+            onClick={() => { setApplyingUpdate(!updateIsInStore()); void applyUpdateNow() }}>
             {applyingUpdate ? <ShellLoader /> : <Icon id="rotate" />}
             {applyingUpdate ? cu.applying : cu.apply}
           </button>
