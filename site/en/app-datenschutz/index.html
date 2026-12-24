@@ -95,10 +95,10 @@
   </section>
   <section>
     <h2>What the app uses on the phone</h2>
-    <p>The app asks when you need a function for the first time. If you say no, everything else keeps working.</p>
+    <p>The app asks when you need a function for the first time. It asks for the location when the map opens for the first time. If you say no, everything else keeps working.</p>
     <ul>
       <li><strong>Camera:</strong> for photos, for documents and for the QR code of your station. A photo goes to the server of your fire department when you add it to an incident.</li>
-      <li><strong>Location:</strong> for the place of a photo, for your position on the map and for “Standort teilen” (share location). With it, the command post sees where you are. You switch it on yourself at every incident, and it runs only while the app is open.</li>
+      <li><strong>Location:</strong> for the place of a photo, for your position on the map and for “Standort teilen” (share location). With it, the command post sees where you are. You switch it on yourself at every incident, and it runs only while the app is open. A random number goes with it, to tell two phones apart.</li>
       <li><strong>Microphone:</strong> voice notes go to the server of your fire department. Dictation runs on the phone: no sound leaves it, only the text that you save.</li>
       <li><strong>Notifications and alarms:</strong> for the breathing-apparatus monitoring, for follow-ups and for entries that are not sent yet. The phone makes them itself. The name of the team, the incident and the text of a follow-up also stand on the lock screen.</li>
       <li><strong>Face, finger or device code:</strong> only if you switch it on in the settings of the app. The phone checks it and tells the app yes or no. The app never sees your face, finger or code.</li>
@@ -109,11 +109,11 @@
   <section>
     <h2>What else leaves the phone</h2>
     <ul>
-      <li><strong>Map:</strong> the app loads the part of the map that you look at from swisstopo – or from OpenStreetMap, if you choose that map. The request does not name you. On Android it contains the address of your station. The map of the whole area for use without a network comes from the server of your fire department.</li>
+      <li><strong>Map:</strong> the app loads the part of the map that you look at from swisstopo – or from OpenStreetMap, if you choose that map. For a station outside Switzerland the map comes from CARTO. The request does not name you. On Android it contains the address of your station. The map of the whole area for use without a network comes from the server of your fire department.</li>
       <li><strong>Height profile:</strong> if you measure a distance, its points go to swisstopo.</li>
       <li><strong>Error reports:</strong> if something crashes, a short report goes to the server of your fire department, not to the publisher.</li>
       <li><strong>Links of your fire department:</strong> if you open a linked form, the link can contain details of the incident.</li>
-      <li><strong>Public demo:</strong> it holds invented data and starts again twice a day. All visitors share it: do not write real names there. It counts per day which sections are opened, without an identifier.</li>
+      <li><strong>Public demo:</strong> it holds invented data and starts again after every pause and at least twice a day. All visitors share it: do not write real names there. It counts per day which sections are opened, without an identifier.</li>
     </ul>
   </section>
   <section>
@@ -121,6 +121,24 @@
     <p>The app keeps a copy of the incident data so that it works without a network. “Station wechseln” (change station) deletes it. If you delete the app, the copy is gone too.</p>
     <p>On Android you delete plan PDFs yourself in two cases: after you delete the app, and in a folder that you had chosen before the present one.</p>
     <p>All connections between the app and the server are encrypted (HTTPS).</p>
+  </section>
+  <section>
+    <h2>How long the data stays</h2>
+    <p>Incidents with journal, photos, voice notes and report stay on the server of your fire department until somebody deletes them there. Your fire department decides how long that is.</p>
+    <p>Your shared location is deleted when you stop sharing, when the incident is closed, or when no new position has come for some hours.</p>
+  </section>
+  <section id="regeln">
+    <h2>Rules for texts and photos</h2>
+    <p>The people of your fire department see what you write, photograph and record. In the demo, all visitors see it. With “Verbinden” (connect) in the app you accept these rules.</p>
+    <ul>
+      <li>Write and photograph only what belongs to the incident or the exercise.</li>
+      <li>Nothing that insults, threatens or humiliates others, and nothing that is against the law.</li>
+      <li>In the demo: no real names and no photos of real people.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Report content</h2>
+    <p>Does an entry, a photo or a person bother you? Tap “Inhalt melden” (report content) in the menu of the app. We remove reported content from the demo. In your fire department, whoever looks after KP Front can withdraw entries, delete incidents and close accounts.</p>
   </section>
   <section>
     <h2>Questions and deletion</h2>

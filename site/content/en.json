@@ -386,37 +386,40 @@
           "The app is published by Feuerwehr Oberwil BL (fire department of Oberwil, Switzerland). Contact: <a href=\"mailto:bastian.eichenberger@feuerwehr-oberwil.ch\">bastian.eichenberger@feuerwehr-oberwil.ch</a>.",
           "Your own fire department is responsible for the data in the app. It runs the server with incidents, crew, photos, journal and report. It creates and deletes the accounts. To correct or delete something, ask your fire department."
         ],
-        "list": false
+        "list": false,
+        "id": false
       },
       {
         "h": "What the app uses on the phone",
         "p": [
-          "The app asks when you need a function for the first time. If you say no, everything else keeps working."
+          "The app asks when you need a function for the first time. It asks for the location when the map opens for the first time. If you say no, everything else keeps working."
         ],
         "list": {
           "items": [
             "<strong>Camera:</strong> for photos, for documents and for the QR code of your station. A photo goes to the server of your fire department when you add it to an incident.",
-            "<strong>Location:</strong> for the place of a photo, for your position on the map and for “Standort teilen” (share location). With it, the command post sees where you are. You switch it on yourself at every incident, and it runs only while the app is open.",
+            "<strong>Location:</strong> for the place of a photo, for your position on the map and for “Standort teilen” (share location). With it, the command post sees where you are. You switch it on yourself at every incident, and it runs only while the app is open. A random number goes with it, to tell two phones apart.",
             "<strong>Microphone:</strong> voice notes go to the server of your fire department. Dictation runs on the phone: no sound leaves it, only the text that you save.",
             "<strong>Notifications and alarms:</strong> for the breathing-apparatus monitoring, for follow-ups and for entries that are not sent yet. The phone makes them itself. The name of the team, the incident and the text of a follow-up also stand on the lock screen.",
             "<strong>Face, finger or device code:</strong> only if you switch it on in the settings of the app. The phone checks it and tells the app yes or no. The app never sees your face, finger or code.",
             "<strong>Document scanner:</strong> on the iPhone it is a part of iOS. On Android it is a part of the Google Play services. The pictures stay on the phone. Google receives device and app details, an installation number and usage and error data of the scanner.",
             "<strong>Shared files:</strong> they wait in the folder of the app until you choose an incident or discard them."
           ]
-        }
+        },
+        "id": false
       },
       {
         "h": "What else leaves the phone",
         "p": [],
         "list": {
           "items": [
-            "<strong>Map:</strong> the app loads the part of the map that you look at from swisstopo – or from OpenStreetMap, if you choose that map. The request does not name you. On Android it contains the address of your station. The map of the whole area for use without a network comes from the server of your fire department.",
+            "<strong>Map:</strong> the app loads the part of the map that you look at from swisstopo – or from OpenStreetMap, if you choose that map. For a station outside Switzerland the map comes from CARTO. The request does not name you. On Android it contains the address of your station. The map of the whole area for use without a network comes from the server of your fire department.",
             "<strong>Height profile:</strong> if you measure a distance, its points go to swisstopo.",
             "<strong>Error reports:</strong> if something crashes, a short report goes to the server of your fire department, not to the publisher.",
             "<strong>Links of your fire department:</strong> if you open a linked form, the link can contain details of the incident.",
-            "<strong>Public demo:</strong> it holds invented data and starts again twice a day. All visitors share it: do not write real names there. It counts per day which sections are opened, without an identifier."
+            "<strong>Public demo:</strong> it holds invented data and starts again after every pause and at least twice a day. All visitors share it: do not write real names there. It counts per day which sections are opened, without an identifier."
           ]
-        }
+        },
+        "id": false
       },
       {
         "h": "What stays on the phone",
@@ -425,14 +428,47 @@
           "On Android you delete plan PDFs yourself in two cases: after you delete the app, and in a folder that you had chosen before the present one.",
           "All connections between the app and the server are encrypted (HTTPS)."
         ],
-        "list": false
+        "list": false,
+        "id": false
+      },
+      {
+        "h": "How long the data stays",
+        "p": [
+          "Incidents with journal, photos, voice notes and report stay on the server of your fire department until somebody deletes them there. Your fire department decides how long that is.",
+          "Your shared location is deleted when you stop sharing, when the incident is closed, or when no new position has come for some hours."
+        ],
+        "list": false,
+        "id": false
+      },
+      {
+        "id": "regeln",
+        "h": "Rules for texts and photos",
+        "p": [
+          "The people of your fire department see what you write, photograph and record. In the demo, all visitors see it. With “Verbinden” (connect) in the app you accept these rules."
+        ],
+        "list": {
+          "items": [
+            "Write and photograph only what belongs to the incident or the exercise.",
+            "Nothing that insults, threatens or humiliates others, and nothing that is against the law.",
+            "In the demo: no real names and no photos of real people."
+          ]
+        }
+      },
+      {
+        "h": "Report content",
+        "p": [
+          "Does an entry, a photo or a person bother you? Tap “Inhalt melden” (report content) in the menu of the app. We remove reported content from the demo. In your fire department, whoever looks after KP Front can withdraw entries, delete incidents and close accounts."
+        ],
+        "list": false,
+        "id": false
       },
       {
         "h": "Questions and deletion",
         "p": [
           "Write to <a href=\"mailto:bastian.eichenberger@feuerwehr-oberwil.ch\">bastian.eichenberger@feuerwehr-oberwil.ch</a>. The same address applies to the demo. Data of your fire department is deleted by your fire department."
         ],
-        "list": false
+        "list": false,
+        "id": false
       }
     ]
   }

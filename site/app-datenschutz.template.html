@@ -37,7 +37,7 @@
   <p class="doc-date">{{appPrivacy.date}}</p>
   <p>{{appPrivacy.lead}}</p>
   {{#appPrivacy.sections}}
-  <section>
+  <section{{#id}} id="{{id}}"{{/id}}>
     <h2>{{h}}</h2>
     {{#p}}
     <p>{{.}}</p>
