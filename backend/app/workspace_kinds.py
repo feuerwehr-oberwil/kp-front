@@ -115,11 +115,17 @@ MANIFEST: dict[str, Any] = json.loads(
 DATA_VERSION_ON: int = MANIFEST["on"]
 
 
+def _held(value: object) -> bool:
+    """Is this data of its key? A build writes every key it knows, so nothing and an empty list, text or
+    object are none. `False` and `0` are: an older build would delete them."""
+    return value is not None and value not in ("", [], {})
+
+
 def newest_data(workspace: dict[str, Any], version: int) -> int:
     """The oldest build that can save this blob without losing something: the newest version among
-    the keys that hold data and the kinds on the Karte and the sheets. An empty list is no data; a
-    kind this server does not know counts as `version`, the saving build's."""
-    since = [MANIFEST["keys"].get(key, 1) for key, value in workspace.items() if value]
+    the keys that hold data (`_held`) and the kinds on the Karte and the sheets. A kind this server
+    does not know counts as `version`, the saving build's."""
+    since = [MANIFEST["keys"].get(key, 1) for key, value in workspace.items() if _held(value)]
     board = workspace.get("board")
     sheets = list(board.values()) if isinstance(board, dict) else []
     for rows, kinds in (
@@ -127,7 +133,8 @@ def newest_data(workspace: dict[str, Any], version: int) -> int:
         (workspace.get("drawings"), MANIFEST["drawKinds"]),
         *((sheet, BOARD_KIND_SINCE) for sheet in sheets),
     ):
-        since += [kinds.get(str(row.get("kind")), version) for row in rows or [] if isinstance(row, dict)]
+        if isinstance(rows, list):
+            since += [kinds.get(str(row.get("kind")), version) for row in rows if isinstance(row, dict)]
     return max(since, default=1)
 
 
@@ -174,5 +181,5 @@ def record_slice_stamp(sent: dict[str, Any], stored: dict[str, Any]) -> int | No
     save. An empty list is no data (every current build's slice carries one). The stamp is the version
     the key arrived with, never the number the client sent: a wrong one would shut every build out."""
     have = schema_version_of(stored.get("schemaVersion"), 1)
-    newest = max((since for key, since in RECORD_KEY_SINCE.items() if sent.get(key)), default=1)
+    newest = max((since for key, since in RECORD_KEY_SINCE.items() if _held(sent.get(key))), default=1)
     return newest if newest > have else None

@@ -63,9 +63,8 @@ describe('workspace manifest (backend/app/data/workspace_manifest.json)', () => 
   // read-only until the person updates. So its function waits behind the switch (owner, 24.12.2026).
   it('hides what writes data that the apps in the stores do not know', () => {
     expect(on).toBeLessThanOrEqual(WORKSPACE_SCHEMA_VERSION)
-    const boardKinds: Record<string, number> = read('board_kinds.json').since
-    const all = { ...keys, ...kinds, ...drawKinds, ...boardKinds }
-    const newer = [...new Set(Object.values(all))].filter((since) => since > on)
+    const versions = [keys, kinds, drawKinds, read('board_kinds.json').since as Record<string, number>].flatMap(Object.values<number>)
+    const newer = [...new Set(versions)].filter((since) => since > on)
     const src = fileURLToPath(new URL('..', import.meta.url))
     const code = newer.length ? readdirSync(src, { recursive: true, encoding: 'utf-8' })
       .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file)).map((file) => readFileSync(src + file, 'utf-8')).join('\n') : ''
