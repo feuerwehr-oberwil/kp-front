@@ -11,9 +11,8 @@ import { appConfig } from '../config/appConfig'
 import { fillTemplate, hhmm } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { SIGNATURE_ROLES, type SignatureRole, type SignatureState } from '../lib/reportSignature'
-import { Button } from './Button'
 import { CheckRow } from './ReportCheckRow'
-import { SignatureImage } from './SignaturePad'
+import { SignatureRow } from './SignatureRow'
 import { SignatureSheet } from './SignatureSheet'
 import type { LiveSignatures } from './useReportSignatures'
 
@@ -50,49 +49,10 @@ export function ReportSignatures({ maySign, signedLock, liveSigs, sigState, elNa
     <>
       <CheckRow tab="werwas" done={valid.length > 0 && !stale.length} label={S.cardTitle} sub={sub}>
         <div className="rp-check-extra rp-sign">
-          {SIGNATURE_ROLES.map((r) => {
-            const g = liveSigs[r]
-            const who = (
-              <span className="rp-sign-who">
-                <span className="rp-sign-role">{roleLabel(r)}</span>
-                <span className="rp-sign-name">{g?.name || nameOf(r) || '–'}</span>
-              </span>
-            )
-            const state = sigState(r)
-            // valid shows its time; pending (the content's hash still on its way, a moment) only
-            // the strokes – never a time that would read as «holds»
-            if (g && state !== 'stale') return (
-              <div className="rp-sign-row" key={r}>
-                {who}
-                <SignatureImage strokes={g.strokes} className="rp-sign-img" />
-                {state === 'valid' && <span className="rp-sign-time">{hhmm(new Date(g.at))}</span>}
-              </div>
-            )
-            // a signature that no longer holds: a tap signs anew – for a session that
-            // cannot sign, the same row as a read-out (no dead button, no chevron)
-            if (g && !maySign) return (
-              <div className="rp-sign-row rp-sign-void" key={r}>
-                {who}
-                <SignatureImage strokes={g.strokes} className="rp-sign-img" />
-                <span className="rp-sign-bad"><Icon id="warn" />{S.invalid}</span>
-              </div>
-            )
-            if (g) return (
-              <button type="button" className="rp-sign-row rp-sign-void" key={r}
-                aria-label={`${roleLabel(r)} – ${S.resign}`} onClick={() => setSignFor(r)}>
-                {who}
-                <SignatureImage strokes={g.strokes} className="rp-sign-img" />
-                <span className="rp-sign-bad"><Icon id="warn" />{S.invalid}</span>
-                <Icon id="chevron" className="rp-sign-go" />
-              </button>
-            )
-            return (
-              <div className="rp-sign-row" key={r}>
-                {who}
-                {maySign && <Button onClick={() => setSignFor(r)}>{S.sign}</Button>}
-              </div>
-            )
-          })}
+          {SIGNATURE_ROLES.map((r) => (
+            <SignatureRow key={r} role={roleLabel(r)} name={nameOf(r)} sig={liveSigs[r]} state={sigState(r)}
+              onSign={maySign ? () => setSignFor(r) : undefined} />
+          ))}
           {signedLock && (
             <div className="rp-sign-foot">
               <span className="rp-sign-locked"><Icon id="signature-lock" />{S.locked}</span>
