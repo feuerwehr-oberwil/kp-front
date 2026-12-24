@@ -21,6 +21,26 @@ class AppController: CAPBridgeViewController {
         webView?.scrollView.backgroundColor = ground
     }
 
+    #if DEBUG
+    /// A question of the simulator tests to the page (AppUITests · testProbe); its answer is a text on the screen.
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard let probe = ProcessInfo.processInfo.environment["KP_PROBE"], let webView else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            webView.callAsyncJavaScript(probe, arguments: [:], in: nil, in: .page) { answer in
+                let said = UILabel(frame: CGRect(x: 0, y: 60, width: 200, height: 20))
+                said.accessibilityIdentifier = "probe"
+                switch answer {
+                case .success(let value): said.text = value as? String
+                case .failure(let error): said.text = String(describing: error)
+                }
+                said.accessibilityLabel = said.text
+                self.view.addSubview(said)
+            }
+        }
+    }
+    #endif
+
     /// Capacitor's web view with the station's proxy in front of the files. A scheme can only get
     /// its handler once, so this is a new configuration with everything Capacitor set on its own.
     override func webView(with frame: CGRect, configuration given: WKWebViewConfiguration) -> WKWebView {

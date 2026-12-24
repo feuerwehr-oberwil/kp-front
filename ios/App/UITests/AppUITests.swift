@@ -1,5 +1,6 @@
 // The app on a simulator against a test station with invented data. Its address comes from the
 // environment (TEST_RUNNER_KP_STATION=https://…), else the public demo.
+import CoreLocation
 import XCTest
 
 final class AppUITests: XCTestCase {
@@ -126,12 +127,12 @@ final class AppUITests: XCTestCase {
         shot("bell-on"); tree("bell-on")
         XCUIDevice.shared.press(.home)
         sleep(3)
-        shot("home-screen")
+        shot("home-screen"); tree("home-screen", XCUIApplication(bundleIdentifier: "com.apple.springboard"))
         XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
         sleep(2)
         XCUIDevice.shared.press(.home)
         sleep(2)
-        shot("lock-screen")
+        shot("lock-screen"); tree("lock-screen", XCUIApplication(bundleIdentifier: "com.apple.springboard"))
     }
 
     /// The keyboard goes first (lib/overlays/fieldFirst): the first ✕ puts it away, the second closes the sheet.
@@ -167,6 +168,135 @@ final class AppUITests: XCTestCase {
         XCTAssert(tap("Eintrag", 20))
         sleep(3)
         shot("safari-entry")
+    }
+
+    // MARK: A test station (TEST_RUNNER_KP_STATION with TEST_RUNNER_KP_PIN), in the tester's own Übung
+
+    /// Into «Prüfung iPhone-App» with the test login.
+    private func enterStation() throws {
+        guard let pin = ProcessInfo.processInfo.environment["KP_PIN"], !pin.isEmpty else { throw XCTSkip("needs a test station") }
+        app.launch()
+        if app.staticTexts["Mit deiner Feuerwehr verbinden"].waitForExistence(timeout: 15) {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Adresse eingeben'")).firstMatch.tap()
+            let field = app.textFields.firstMatch
+            XCTAssert(field.waitForExistence(timeout: 10))
+            field.tap()
+            field.typeText(station)
+            app.buttons["Weiter"].tap()
+            XCTAssert(app.buttons["Verbinden"].waitForExistence(timeout: 30))
+            app.buttons["Verbinden"].tap()
+        }
+        let who = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Prüfung (Agent)'")).firstMatch
+        if who.waitForExistence(timeout: 20) {
+            who.tap()
+            sleep(1)
+            for digit in pin { app.webViews.firstMatch.buttons[String(digit)].tap() }
+            tap("Anmelden", 2)
+            sleep(6)
+        }
+        // what a phone is asked at its first start
+        for later in ["Später", "Los geht", "Fertig"] { tap(later, 3) }
+        shot("station"); tree("station")
+        let own = "Prüfung iPhone-App"
+        let head = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Einsatzdauer'")).firstMatch
+        if head.waitForExistence(timeout: 20), !head.label.contains(own) {
+            head.tap()
+            sleep(1)
+            let row = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS %@", own)).firstMatch
+            XCTAssert(row.waitForExistence(timeout: 10))
+            row.tap()
+            sleep(4)
+        }
+        tap("Schliessen", 3)
+        sleep(1)
+        shot("own")
+    }
+
+    /// «Standort teilen» goes on while the phone is locked. The proof is at the station: a report every 20 s.
+    @available(iOS 16.4, *)
+    func testPosition() throws {
+        try enterStation()
+        func stand(_ step: Double) { XCUIDevice.shared.location = XCUILocation(location: CLLocation(coordinate: CLLocationCoordinate2D(latitude: 47.5137 + step * 0.0004, longitude: 7.5553), altitude: 300, horizontalAccuracy: 8, verticalAccuracy: 8, timestamp: Date())) }
+        stand(0)
+        XCTAssert(tap("Ansichten", 10))
+        sleep(1)
+        XCTAssert(tap("Standort teilen", 5))
+        sleep(1)
+        shot("position-ask")
+        XCTAssert(tap("Standort teilen", 5))   // the yes of the question has the same words
+        sleep(2)
+        shot("position-who"); tree("position-who")
+        app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Amrein' AND elementType != %d", XCUIElement.ElementType.staticText.rawValue)).firstMatch.tap()
+        sleep(2)
+        shot("position-permission")
+        allow()
+        sleep(8)
+        stand(1)
+        sleep(8)
+        shot("position-on")
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        for step in 2...9 { stand(Double(step)); sleep(10) }
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        shot("position-locked")
+        app.activate()
+        sleep(3)
+        shot("position-back"); tree("position-back")
+    }
+
+    /// A Wiedervorlage in ten minutes comes as a notification of the phone, with the app in the background.
+    func testReminder() throws {
+        try enterStation()
+        XCTAssert(tap("Eintrag", 20))
+        sleep(2)
+        let text = app.webViews.firstMatch.textViews.firstMatch
+        XCTAssert(text.waitForExistence(timeout: 5))
+        text.typeText("Prüfung Wiedervorlage")
+        shot("reminder-text"); tree("reminder-text")
+        XCTAssert(tapMenu("Pendenz") || tap("Pendenz", 3) || tap("Keine Pendenz", 2))
+        sleep(1)
+        shot("reminder-menu"); tree("reminder-menu")
+        XCTAssert(tap("10 min", 4))
+        sleep(1)
+        XCTAssert(tap("Eintragen", 3) || tap("Erfassen", 3))
+        sleep(2)
+        shot("reminder-ask")
+        allow()
+        sleep(2)
+        shot("reminder-set")
+        XCUIDevice.shared.press(.home)
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let notice = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Prüfung Wiedervorlage'")).firstMatch
+        XCTAssert(notice.waitForExistence(timeout: 640), "no notification")
+        shot("reminder-came")
+    }
+
+    /// What the web part of the app finds in iOS's web view: the ground for the parity table.
+    func testProbe() {
+        app.launchEnvironment["KP_PROBE"] = """
+        const has = (o, k) => { try { return typeof o?.[k] } catch (e) { return String(e) } }
+        const tried = async (f) => { try { return await f() } catch (e) { return e.name + ': ' + e.message } }
+        return JSON.stringify({
+          agent: navigator.userAgent, secure: isSecureContext, origin: location.origin, languages: navigator.languages,
+          share: has(navigator, 'share'), shareFile: await tried(() => navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] })),
+          clipboard: has(navigator.clipboard, 'writeText'), wakeLock: has(navigator, 'wakeLock'), wake: await tried(async () => { const w = await navigator.wakeLock.request('screen'); await w.release(); return 'ok' }),
+          geolocation: has(navigator, 'geolocation'), microphone: has(navigator.mediaDevices, 'getUserMedia'), recorder: has(window, 'MediaRecorder'),
+          mp4: await tried(() => MediaRecorder.isTypeSupported('audio/mp4')), notification: has(window, 'Notification'), push: has(window, 'PushManager'),
+          serviceWorker: has(navigator, 'serviceWorker'), caches: has(window, 'caches'), database: has(window, 'indexedDB'),
+          storage: await tried(async () => { const e = await navigator.storage.estimate(); return Math.round(e.quota / 1e6) + ' MB, persisted ' + await navigator.storage.persisted() }),
+          persist: await tried(() => navigator.storage.persist()), badge: has(navigator, 'setAppBadge'), channel: has(window, 'BroadcastChannel'), locks: has(navigator, 'locks'),
+          subtle: has(crypto, 'subtle'), uuid: has(crypto, 'randomUUID'), webgl2: !!document.createElement('canvas').getContext('webgl2'), offscreen: has(window, 'OffscreenCanvas'),
+          barcode: has(window, 'BarcodeDetector'), orientation: has(window, 'DeviceOrientationEvent'), pointer: matchMedia('(pointer: coarse)').matches,
+          inset: getComputedStyle(document.documentElement).getPropertyValue('--safe-top') || 'n/a', audio: has(window, 'AudioContext'), print: has(window, 'print'),
+          reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+        """
+        app.launch()
+        let said = app.staticTexts["probe"]
+        XCTAssert(said.waitForExistence(timeout: 60))
+        let text = XCTAttachment(string: said.label)
+        text.name = "tree-probe"
+        text.lifetime = .keepAlways
+        add(text)
     }
 
     /// The way out of a station and back to the first screen.
@@ -220,8 +350,8 @@ final class AppUITests: XCTestCase {
     }
 
     /// What the accessibility tree says, to write the next step of a test from.
-    private func tree(_ name: String) {
-        let text = XCTAttachment(string: app.debugDescription)
+    private func tree(_ name: String, _ of: XCUIApplication? = nil) {
+        let text = XCTAttachment(string: (of ?? app).debugDescription)
         text.name = "tree-" + name
         text.lifetime = .keepAlways
         add(text)
