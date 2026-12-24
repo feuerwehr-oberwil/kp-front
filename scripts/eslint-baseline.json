@@ -5,14 +5,14 @@
     "@typescript-eslint/no-non-null-assertion": 316,
     "kp/blur-commit-draft": 19,
     "kp/disable-reason": 99,
-    "kp/no-raw-effect": 554,
-    "kp/no-raw-timer": 152,
+    "kp/no-raw-effect": 550,
+    "kp/no-raw-timer": 150,
     "react-hooks/exhaustive-deps": 17,
     "react-hooks/immutability": 20,
     "react-hooks/preserve-manual-memoization": 5,
     "react-hooks/purity": 9,
     "react-hooks/refs": 104,
-    "react-hooks/set-state-in-effect": 67,
+    "react-hooks/set-state-in-effect": 66,
     "react-refresh/only-export-components": 102
   },
   "silenced": {

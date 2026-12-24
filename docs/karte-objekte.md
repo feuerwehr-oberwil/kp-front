@@ -549,7 +549,11 @@ The rules that are easy to break:
 - **Search** finds objects on the device first — name, address, aliases, folded umlauts, every
   word of the query — ranked name before alias/address, plans before none, then distance (`lib/karte/search`). Objects without coordinates are found and marked «ungefähr»
   (their place on the map comes from geocoding the address). Addresses follow from
-  `/api/geocode/search`, online only, and say so offline. **Typed coordinates** (`lib/coordParse`:
+  `/api/geocode/search` online. Offline, the map and incident wizard match the station's address
+  register in IndexedDB. The backend refreshes `/api/reference/addresses` weekly from swisstopo
+  for the configured municipalities, otherwise for the station object and reference layer bounds
+  with a 350 m margin. Run `uv run python -m app.offline_addresses [register.zip]` to refresh manually.
+  **Typed coordinates** (`lib/coordParse`:
   LV95 as the app prints it or with other marks, LV03, WGS84 in decimal degrees or with minutes and
   seconds, the copied line «LV95 … · WGS84 …») are one row under «Koordinaten» – LV95, WGS84, the
   distance from the map centre – and nothing else: no «Objekte», no «Adressen», no call to the
@@ -562,6 +566,11 @@ The rules that are easy to break:
   was six featured Einsatzobjekte); objects without coordinates are found by typing. A row is
   glyph · name · address · distance — no plan count (owner, review round 2, 17.10.2026: «just the address is
   enough»; the sheet lists the plans; since round 3 the map tag carries no count either).
+- **Einsatz and plan pickers offline.** A signed-in account can use the same device catalogue
+  in the incident address field and in «Anderes Objekt» when the server is unreachable.
+  The address field searches every stored object. The plan picker lists objects with plans
+  and keeps the PDF revision from the catalogue. Browser tabs and the installed app each use
+  the catalogue available in their own storage. Both search stored addresses when the live geocoder is unreachable.
 - **The address, never the kind word in its place** (review round 2). Plain objects are often
   named by their address with none stored; an object's address is the stored one, else
   its name when the name is street + number, else none (`lib/karte/places · objectAddress`). A
@@ -1066,13 +1075,15 @@ for that layer:
 
 ## Offline
 
-The viewer never downloads anything on its own for offline use; it READS what the device already
-holds and says so (`src/lib/karte/availability.ts` decides, `components/karte/useKarteOffline.ts`
-and `KarteDevice.tsx · KarteDeviceRows` probe). No «ganze Station herunterladen»: that would be several GB (owner,
-16.10.2026); deliberate downloads of chosen objects or areas come later.
+Account sign-in and reconnect refresh the station registers. Shared links skip this download.
+The viewer checks what the device holds before it reports availability.
+See `src/lib/karte/availability.ts`, `components/karte/useKarteOffline.ts` and `KarteDevice.tsx · KarteDeviceRows`.
+The viewer leaves the choice of plan and map downloads to the operator.
 
 | What | Where it is kept | Filled by |
 |---|---|---|
+| station addresses | IndexedDB `kp-front-station-addresses` | account sign-in and reconnect |
+| area building register | IndexedDB `kp-front-station-gwr` | account sign-in and reconnect if the station enables building data |
 | object catalogue | IndexedDB `kp-front-station-objects` (one entry) | every online open of `/karte` |
 | register facts of a building | IndexedDB `kp-front-station-building:<where>`, the last 300 kept (index `kp-front-station-building-index`) | every building / object looked at online |
 | plan PDF | the service worker's `reference-plans` cache, per revision URL | opening an untiled plan once online |
@@ -1110,8 +1121,8 @@ What the surface shows offline:
   the «Keine Basiskarte» Meldung opens it the same way): Objektkatalog · Karte (this view) · Pläne (PDFs of the whole catalogue) ·
   Gebäuderegister · Gefahrgut · Adresssuche · Wetter/Fahrzeuge · Gerätespeicher (Pläne counts the
   plans that open here, by the rule above), each with ● on
-  this device / ◐ partly / ○ only online AND the same in words. The Gebäuderegister is never ●: only
-  buildings already looked at are stored.
+  this device / ◐ partly / ○ only online AND the same in words. The Gebäuderegister shows ● with the count and source date of the area register.
+  Without it, ◐ counts previously viewed buildings.
 - **A plan is held when the reader that will open it has what it needs** (`availability ·
   planLamp`): ● its PDF, or every tile of its pyramid; ◐ no PDF but the underlay tiles of every
   page — the whole sheet opens, a deeper zoom says «Schärfere Ansicht nur mit Netz»; ○ neither.
@@ -1166,8 +1177,8 @@ What the surface shows offline:
   symbol placement, the base soft past its last level there. Regression check, WebKit with the iPhone 13
   descriptor: `node e2e/karte-basemap-sharpness.mjs --base <app>` (red above 1.5 device px per
   tile px or on overzoom; its header says how it stands in for CARTO's keyed tiles).
-- **Search:** station objects are found on the device; the address search says it needs the
-  network. **Objektbesuche** say they need the network and name the catalogue's last visit.
+- **Search** uses the device catalogue and any cached station addresses.
+  **Objektbesuche** say they need the network and name the catalogue's last visit.
 - The catalogue shown from the device is replaced by the server's as soon as it answers again
   (`lib/connectivity · onReachable`, the `online` event), without touching the selection.
 

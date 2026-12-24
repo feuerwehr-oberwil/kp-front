@@ -90,7 +90,7 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     objectsGroup: 'Objets',
     addressGroup: 'Adresses',
     // the address search's own states (LISTS.1) – the Karte search's words
-    addressOffline: 'La recherche d’adresses exige le réseau. Les objets restent trouvables.',
+    addressOffline: 'Hors ligne – seuls les objets sur cet appareil sont disponibles. Les adresses nécessitent le réseau.',
     addressFailed: 'Recherche d’adresses momentanément indisponible.',
     undoTakeFailed: 'Prise de l’alarme non annulée – l’intervention reste ouverte',
     undoTakeWorked: 'Non annulé – des entrées ont été faites entre-temps, l’intervention reste ouverte',

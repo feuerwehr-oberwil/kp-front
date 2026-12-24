@@ -447,8 +447,9 @@ export default defineConfig(({ mode }) => {
               // megabytes, kept on the device in IndexedDB (lib/api/stationReference ·
               // loadOutlineSet), which also asks with the set it holds. A second copy in the
               // 50-entry `reference-data` cache below would only evict the symbols and serve an
-              // old set stale-first. ⚠️ Before the generic reference rule.
-              urlPattern: /\/api\/reference\/(?:underground|houses)(?:\?|$)/,
+              // old set stale-first. The station's address and building registers are the same case
+              // (lib/karte/stationAddresses, stationBuildings). ⚠️ Before the generic reference rule.
+              urlPattern: /\/api\/reference\/(?:underground|houses|addresses|gwr)(?:\?|$)/,
               handler: 'NetworkOnly',
             },
             {

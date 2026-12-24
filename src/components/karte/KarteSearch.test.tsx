@@ -29,6 +29,15 @@ describe('KarteSearch · no catalogue', () => {
   })
 })
 
+it.each([true, false])('labels only the cached object group (sheet: %s)', inSheet => {
+  render(<KarteSearch inSheet={inSheet} fromDevice query="Schloss" coord={null} center={CENTER} hits={[]} nearest={[]}
+    addresses={[{ label: 'Schlossgasse 9', lat: 47, lng: 7 }]} addrState="ok"
+    onPickObject={() => {}} onPickAddress={() => {}} onPickCoord={() => {}} />)
+  expect(screen.getByText(C.deviceObjects)).toBeTruthy()
+  expect(screen.getByText(C.searchAddresses)).toBeTruthy()
+  expect(screen.getByText('Schlossgasse 9')).toBeTruthy()
+})
+
 describe('KarteSearch · typed coordinates', () => {
   it('shows one row under «Koordinaten» and nothing of the address search, and a tap picks the point', () => {
     const onPickCoord = vi.fn()

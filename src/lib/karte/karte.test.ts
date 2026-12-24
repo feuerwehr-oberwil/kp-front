@@ -1,3 +1,4 @@
+import { pickerObjects } from './usePickerObjects'
 import { describe, it, expect, beforeEach } from 'vitest'
 import type { LngLat, LayerDef } from '../../types'
 import { withRetiredKinds, type StationObject } from '../api/stationReference'
@@ -65,6 +66,17 @@ describe('search', () => {
   it('breaks a tie by distance from the map centre', () => {
     const far = obj({ id: 'far', name: 'Schulhaus Nord', address: 'Nordweg 1', lat: 47.6, lng: 7.6, kind: 'einsatzobjekt', plans: [plan('1')] })
     expect(searchObjects([far, SCHULE], 'schulhaus', CENTER).map((h) => h.obj.id)).toEqual(['schule', 'far'])
+  })
+
+  it('finds cached picker rows by partial name, folded alias and house number, preserving plan IDs', () => {
+    const data = { source: 'device' as const, catalogue: { objects: ALL, generatedAt: '2026-12-05T00:00:00Z' } }
+    expect(pickerObjects(data, 'gar', CENTER).some(o => o.id === 'depot')).toBe(true)
+    expect(pickerObjects(data, 'GARTN', CENTER).map(o => o.id)).toEqual(['depot'])
+    expect(pickerObjects(data, 'wasser 9', CENTER, true)[0]?.plans[0]).toMatchObject({
+      id: SCHLOSS.plans[0].id, module: 'modul1', current_version: 1,
+    })
+    expect(pickerObjects(data, 'wasser 8', CENTER)).toEqual([])
+    expect(pickerObjects(data, 'Gärtnerei', CENTER, true)).toEqual([])
   })
 
   it('lists the objects nearest the map centre while nothing is typed, nearest first, with the distance', () => {
@@ -479,4 +491,11 @@ describe('objectPicklistSub – the picker row never shows a «—» placeholder
   it('does not repeat an address the name already says', () => {
     expect(objectPicklistSub({ name: 'Bienenstrasse 28 (EH)', address: 'Bienenstrasse 28' }, 'Keine Pläne')).toBe('Keine Pläne')
   })
+})
+
+it('puts the complete house number first and keeps the longer ones', () => {
+  const objects = [obj({ id: '90', name: 'Depot', address: 'Schlossgasse 90' }), SCHLOSS]
+  for (const query of ['Schlossgasse 9', 'Schlossg 9', '9']) {
+    expect(searchObjects(objects, query).map(hit => hit.obj.id)).toEqual([SCHLOSS.id, '90'])
+  }
 })

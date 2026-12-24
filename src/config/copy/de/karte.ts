@@ -33,8 +33,8 @@ export const karteCopy = {
     searchNoObject: 'Kein Objekt gefunden.',
     searchNoAddress: 'Keine Adresse gefunden.',
     searchMinChars: 'Adressen ab 3 Zeichen.',
-    searchOffline: 'Adresssuche braucht Netz. Objekte werden trotzdem gefunden.',
-    searchFailed: 'Adresssuche gerade nicht erreichbar.',
+    searchOffline: 'Ohne Netz – nur Objekte auf diesem Gerät. Adressen nur mit Netz.',
+    searchFailed: 'Adresssuche nicht erreichbar. Die Objekte kommen von diesem Gerät.',
     searchHint: 'Name, Adresse oder Stichwort – z. B. «Schulhaus».',
     searchFoot: 'Koordinaten teils ungenau – Liste ist massgebend.',
     addressKind: 'Adresse',
@@ -257,6 +257,7 @@ export const karteCopy = {
       hazmatSub: 'bereit',
       address: 'Adresssuche',
       weather: 'Wetter · Fahrzeuge',
+      addressCount: '{n} Adressen · suchbar ohne Netz',
       onlineOnly: 'nur mit Netz',
       storage: 'Gerätespeicher',
       storageFree: '{free} frei',
@@ -264,10 +265,13 @@ export const karteCopy = {
       browserTab: 'Im Browser kann das Gerät Gespeichertes jederzeit löschen. Für offline die App installieren.',
       foot: 'Die ganze Station wird nicht heruntergeladen (mehrere GB). Gezielt Objekte oder Gebiete für offline speichern: später.',
       lampWord: { device: 'auf diesem Gerät', part: 'teilweise auf diesem Gerät', online: 'nur mit Netz' },
+      buildingCount: '{n} Gebäude · ohne Netz',
     },
     // the running chip while it says a live Einsatz's Atemschutz alarm (round 2b, 13.11.2026): its
     // accessible name; the chip shows «⚠ <title> · 2 Alarme» (atemschutz.overdueBadge)
     alarmChipOpen: 'Atemschutz-Alarm in {t}: {names} – zum Trupp',
+    deviceAddresses: 'Adressen auf diesem Gerät',
+    deviceObjects: 'Objekte auf diesem Gerät',
     // typed coordinates (lib/coordParse): the group head and the quiet line of their one result row –
     // the same in the search here, in «Adresse» of the Einsatz form and in the admin's «Lage korrigieren»
     searchCoords: 'Koordinaten',

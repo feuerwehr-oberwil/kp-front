@@ -8,6 +8,8 @@
 
 import { useEffect, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
+import { loadBuildings, storedBuildings } from '../../lib/karte/stationBuildings'
+import { loadAddresses, storedAddresses } from '../../lib/karte/stationAddresses'
 import { cx } from '../../lib/cx'
 import { fmtFileSize } from '../../lib/format'
 import { fmtDay } from '../../lib/buildingCard'
@@ -44,20 +46,28 @@ export function KarteDeviceRows({ offline, objects, map }: {
   const [facts, setFacts] = useState<Omit<DeviceFacts, 'offline' | 'map'> | null>(null)
   useEffect(() => {
     let alive = true
-    void (async () => {
-      const [stored, buildings, plans, budget] = await Promise.all([
-        storedStationObjects(), storedBuildingCount(), heldPlanCount(objects), estimateStorage(),
+    const probe = async () => {
+      const [stored, buildings, plans, budget, register, gwr] = await Promise.all([
+        storedStationObjects(), storedBuildingCount(), heldPlanCount(objects), estimateStorage(), storedAddresses(), storedBuildings(),
       ])
       if (!alive) return
       setFacts({
         catalogue: stored ? { count: stored.objects.length, generatedAt: stored.generatedAt ?? null } : null,
+        addresses: register && { count: register.rows.length, generatedAt: register.generatedAt },
+        areaBuildings: gwr && { count: Object.keys(gwr.rows).length, generatedAt: gwr.generatedAt },
         buildings,
         plans,
         storageFree: budget?.free ?? null,
       })
-    })()
+    }
+    // …and once more when the registers have come: right after a login they are still on their way
+    void probe().then(async () => {
+      if (offline) return
+      await Promise.allSettled([loadAddresses(), loadBuildings()])
+      if (alive) await probe()
+    })
     return () => { alive = false }
-  }, [objects])
+  }, [objects, offline])
   const rows = facts ? deviceRows({ ...facts, offline, map }, C, { day: fmtDay, size: fmtFileSize }) : null
   // the Einstellungen' summary (panels/deviceState): no catalogue on the device = nothing to find
   // offline, the operator is needed; a browser tab or low storage is a hint
