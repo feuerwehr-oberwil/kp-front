@@ -283,6 +283,19 @@ it('never puts back or removes somebody’s own «(alt)» file, only the copy th
   expect(io.folder.remove.mock.calls.map(([file]) => file.path)).not.toContain(own)
 })
 
+it('a replacement that failed before it moved the old file leaves no claim on the name', async () => {
+  const [a] = plans
+  setupInventory([a], [{ ...a, version: 2 }])
+  io.download.mockRejectedValueOnce(new Error('transfer')).mockResolvedValueOnce('new')
+  io.folder.size.mockImplementation(async ({ path }: { path: string }) => ({ bytes: path === a.path ? 3 : -1 }))
+  await sync()
+  // somebody puts their own file there before the next run
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: [a.path, backupPath(a.path)] })
+  await sync()
+  expect(snapshot().phase).toBe('complete')
+  expect(io.folder.remove).not.toHaveBeenCalled()
+})
+
 it('leaving the station after an interrupted run keeps a file that has no checksum to know it by', async () => {
   setupInventory([], [plans[0]])
   io.folder.inventory.mockResolvedValue({ saf: true, paths: [] })

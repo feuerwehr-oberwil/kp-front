@@ -24,8 +24,8 @@ export async function unsentHere(userId: string) {
   const lists = journals.filter((j) => j.owner === userId)
   const rows = new Set([...lists.flatMap((j) => j.rows), ...captures.map((c) => c.rowId)])
   const other = new Set([...maps.map((w) => w.incidentId), ...created.map((c) => c.id)])
-  const newest = [...maps.map((w) => ({ id: w.incidentId, at: w.editedAt })), ...lists.map((j) => ({ id: j.incidentId, at: j.at }))].sort((a, b) => b.at - a.at)[0]
-  return { rows: rows.size, other: other.size, incident: newest?.id ?? captures[0]?.incidentId ?? created[0]?.id }
+  const work = [...maps.map((w) => ({ id: w.incidentId, at: w.editedAt })), ...[...lists, ...captures].map((w) => ({ id: w.incidentId, at: w.at })), ...created.map((c) => ({ id: c.id, at: 0 }))]
+  return { rows: rows.size, other: other.size, incident: work.sort((a, b) => b.at - a.at)[0]?.id }
 }
 
 function title(rows: number): string {
@@ -33,8 +33,8 @@ function title(rows: number): string {
   return rows === 0 ? say.unsentChanges : rows === 1 ? say.unsentOne : fillTemplate(say.unsentMany, { n: rows })
 }
 
-/** Tells the phone what is unsent while the app is left, until nothing is or the phone stops the
- *  page. `userId` null (signed out, a link page): nothing, and a notice that shows goes away.
+/** Tells the phone what is unsent while the app is left, until the phone stops the page: a photo that is
+ *  still being prepared comes to the store later. `userId` null (signed out, a link page): nothing, and a notice that shows goes away.
  *  `ready`: the app can open an Einsatz; the phone keeps a tap that started the app until then. */
 export function useUnsentNotice(userId: string | null, ready: boolean, onOpen: (incidentId: string) => void): void {
   const { open } = useSteadyFns({ open: onOpen })
@@ -42,15 +42,14 @@ export function useUnsentNotice(userId: string | null, ready: boolean, onOpen: (
     if (!userId || !has('Unsent')) return
     let timer: ReturnType<typeof setTimeout> | undefined
     let over = false
-    const look = async (first: boolean) => {
+    const look = async () => {
       const { rows, other, incident } = await unsentHere(userId)
       if (over || !document.hidden) return
       const count = rows + other
       await Unsent.set({ count, sending: count > 0 && isOnline(), incident, notice: { title: title(rows), text: appConfig.copy.incidentSwitcher.unsentText } }).catch(() => undefined)
-      // one look more than needed: the last edit may still have been on its way to the store
-      if (!over && document.hidden && (count || first)) timer = setTimeout(() => void look(false), AGAIN_MS)
+      if (!over && document.hidden) timer = setTimeout(() => void look(), AGAIN_MS)
     }
-    const changed = () => { clearTimeout(timer); if (document.hidden) void look(true) }
+    const changed = () => { clearTimeout(timer); if (document.hidden) void look() }
     document.addEventListener('visibilitychange', changed)
     return () => {
       over = true

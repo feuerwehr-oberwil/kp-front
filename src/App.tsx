@@ -796,17 +796,21 @@ function IncidentApp() {
   const noEinsatz = screen === 'karte' && !activeId && incidents !== null
   useNoTruppWatch(noEinsatz)
   useTruppWatchLost()
+  /** a tap on something the phone shows of an Einsatz: true = it is open here and in front now */
+  const openFromPhone = (incidentId: string) => {
+    setLandingSheet(null); setFeedbackFor(null); setOverlay(null)
+    window.dispatchEvent(new Event('kp-close-offline'))
+    if (incidentId !== activeId) { void openIncident(incidentId); return false }
+    if (einsatzBehind) uncoverEinsatz()
+    return true
+  }
   // «Öffnen» on an alarm, or a tap on the clock: the Trupp's card, in the Einsatz the alarm is of.
   // A workspace that mounts for it claims the target; the open one is told.
   useTruppWatchOpened(bootDecided && !bootOpening && !!user && !linkScoped, (incidentId, truppId) => {
-    setLandingSheet(null); setFeedbackFor(null); setOverlay(null)
-    window.dispatchEvent(new Event('kp-close-offline'))
     handOverNotifyTarget(`atemschutz:${truppId}`)
-    if (incidentId !== activeId) { void openIncident(incidentId); return }
-    if (einsatzBehind) uncoverEinsatz()
-    window.dispatchEvent(new Event('kp-notify-target'))
+    if (openFromPhone(incidentId)) window.dispatchEvent(new Event('kp-notify-target'))
   })
-  useUnsentNotice(linkScoped ? null : user?.id ?? null, bootDecided && !bootOpening, (incidentId) => { if (incidentId !== activeId) void openIncident(incidentId) })
+  useUnsentNotice(linkScoped ? null : user?.id ?? null, bootDecided && !bootOpening, openFromPhone)
   useSharedWaiting(noEinsatz)
   // A new alarm row sounds once on the Karte home, not inside an Einsatz (owner pick UX journeys
   // B3·7, 25.11.2026 – lib/useArrivalTone). The key is the row the strip shows: the untaken

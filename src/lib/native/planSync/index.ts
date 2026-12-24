@@ -314,6 +314,8 @@ async function run() {
       } catch {
         // the installer may already have moved the old file away: count neither until a run verifies them
         failed = true
+        // it had not: the name is free again, and whoever uses it next is not this module
+        if (isMade(alt) && !present.has(pathKey(alt)) && await folder.size({ path: alt }).then(({ bytes }) => bytes < 0, () => false)) journal.backups = made = made.filter(path => path !== alt)
         lost.add(plan.dataset_id)
         const before = heldIds.size
         heldIds.delete(plan.dataset_id)
