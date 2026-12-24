@@ -108,6 +108,8 @@ scrolling body so it stays visible with the keyboard up):
   (`nextOpenStep`: the next open one down the page, wrapping, never the current one). «Letzter
   offener Punkt» when only that one is left; at the last open point the strip is gone. ✕ puts it
   away until the next jump from the list. It never becomes the PDF button.
+- Offline, the operator can edit the form and attach photos. The PDF requires a server connection.
+  Its header button says so, and the PDF band returns when the connection does.
 - **The band, one step earlier**: as soon as nothing is open and no PDF exists, the green strip
   says «Alles erfasst · Nächster Schritt / Einsatzrapport (PDF) erstellen» (no «Später» – it goes
   away by itself).

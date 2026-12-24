@@ -26,10 +26,10 @@ function writers() {
 // tests started from a hand-built `op: 'note'` row, so the writer could mint a new item id – and
 // audit a `reminder.create` for an item no row holds – without one of them going red.
 describe('addJournal · a Meldung with a due time on an existing Pendenz', () => {
-  it('writes the note on THAT item, and audits one `reminder.note` with its new deadline', () => {
+  it('writes the note on THAT item, and audits one `reminder.note` with its new deadline', async () => {
     const { addJournal, given } = writers()
     const dueAt = '2026-11-24T21:20:00.000Z'
-    addJournal({ text: 'Werkhof meldet 20 Minuten', noteFor: { id: 'p1' }, dueAt })
+    await addJournal({ text: 'Werkhof meldet 20 Minuten', noteFor: { id: 'p1' }, dueAt })
     expect(given.pushEvent).toHaveBeenCalledOnce()
     expect(given.pushEvent.mock.calls[0][0].reminder).toEqual({ op: 'note', id: 'p1', dueAt })
     const reminderEvents = given.emit.mock.calls.filter(([op]) => String(op).startsWith('reminder.'))

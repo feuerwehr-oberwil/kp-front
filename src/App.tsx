@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useSharedWaiting } from './lib/native/useSharedIn'
 import './app.css'
 import { IconSprite } from './lib/icons'
 import { demoSeedRebase } from './lib/workspace'
@@ -752,6 +753,8 @@ function IncidentApp() {
   })
   /** a surface stands in front of the open Einsatz, which stays mounted behind it (covered) */
   const einsatzBehind = screen === 'karte' || screen === 'visits'
+  // the phone apps: what was shared into the app waits for an Einsatz
+  useSharedWaiting(screen === 'karte' && !activeId && incidents !== null)
   // A new alarm row sounds once on the Karte home, not inside an Einsatz (owner pick UX journeys
   // B3·7, 25.11.2026 – lib/useArrivalTone). The key is the row the strip shows: the untaken
   // dispatch (IncomingAlarmBanner, editors) before an Einsatz that opened by itself

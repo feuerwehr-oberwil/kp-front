@@ -507,7 +507,6 @@ export const reportCopy = {
     // Nach dem Öffnen einmal nachfragen: der Tab ist weg, der Haken wäre sonst vergessen.
     linksOpened: '{title} geöffnet.',
     linksOpenedAction: 'Erledigt',
-    linksOpenFailed: '{title} konnte nicht geöffnet werden – der Browser hat das Fenster blockiert.',
     toggleDetailedAudit: 'Detaillierter Prüfnachweis',
     toggleAuswertung: 'Auswertung (intern)',
     // «Detaillierter Prüfnachweis» doesn't say what is being ticked – nobody ticks what they
@@ -579,6 +578,8 @@ export const reportCopy = {
     // PDF ▾ menu; `geojsonStand` goes INTO the file and says whose state it holds
     geojsonExport: 'Karte herunterladen (GeoJSON)',
     geojsonStand: 'Stand dieses Geräts – auch noch nicht gesendete Änderungen',
+    pdfOfflineShort: 'PDF nur mit Netz',
+    pdfOffline: 'Rapport-PDF nur mit Netz – der Rapport kann offline bearbeitet werden.',
   },
   // Station print relay — «Drucken» (preflight + capture)
   printRelay: {

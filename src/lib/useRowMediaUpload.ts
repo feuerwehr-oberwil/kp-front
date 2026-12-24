@@ -50,23 +50,24 @@ export function useRowMediaUpload({
    * without its picture or voice memo while the badge said «gespeichert».
    * `slot` is the photo's place in the row as captured (mediaQueue · slot).
    */
-  const queueRowCapture = useCallback(async (rowId: string, localUrl: string, kind: 'photo' | 'audio', slot?: number) => {
+  const queueRowCapture = useCallback(async (rowId: string, localUrl: string, kind: 'photo' | 'audio', slot?: number, file?: File) => {
     if (!canWriteRecord) return
-    let blob: Blob
+    let blob: Blob | null
     try {
-      blob = await (await fetch(localUrl)).blob()
-    } catch { return /* the blob: URL is already gone — nothing to persist */ }
-    // A photo is re-encoded BEFORE it is queued: the server takes jpeg/png/webp only and a phone
-    // hands over a 4–12 MB HEIC, so the upload used to 4xx, retry forever from the offline queue,
-    // and the picture quietly never reached the printed Rapport. See lib/imagePrep.
-    if (kind === 'photo') blob = await prepareUploadImage(blob)
+      // A picker already handed us the bytes. Only a URL-only draft needs a lookup.
+      blob = file ?? await (await fetch(localUrl)).blob()
+      if (kind === 'photo') blob = await prepareUploadImage(blob)
+      // A decoder may pass the original through. Snapshot a picker-backed file while its
+      // provider is available, so an unreadable file becomes a failed row here.
+      if (blob instanceof File) blob = new Blob([await blob.arrayBuffer()], { type: blob.type })
+    } catch { blob = null }
     // a photo is keyed by its own blob: URL — a row-wide key made each photo of a multi-photo row
     // evict the previous one; a Sprachnotiz is one per row (mediaQueue · mediaQueueId)
     await media.enqueue(rowId, kind, blob, `${kind}-${rowId}`, new Date().toISOString(), kind === 'photo' ? localUrl : undefined, undefined, undefined, slot)
     void media.flush()
   }, [canWriteRecord, media])
   /** picture `slot` of the row's list */
-  const uploadPhotoForRow = useCallback((rowId: string, localUrl: string, slot: number) => queueRowCapture(rowId, localUrl, 'photo', slot), [queueRowCapture])
+  const uploadPhotoForRow = useCallback((rowId: string, localUrl: string, slot: number, file?: File) => queueRowCapture(rowId, localUrl, 'photo', slot, file), [queueRowCapture])
   /** the row's in-app Sprachnotiz */
   const uploadAudioForRow = useCallback((rowId: string, localUrl: string) => queueRowCapture(rowId, localUrl, 'audio'), [queueRowCapture])
 

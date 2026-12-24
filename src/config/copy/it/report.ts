@@ -295,7 +295,6 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     linksDoneAt: 'fatto · {at}',
     linksOpened: '{title} aperto.',
     linksOpenedAction: 'Fatto',
-    linksOpenFailed: '{title} non è stato aperto – il browser ha bloccato la finestra.',
     toggleDetailedAudit: 'Prova di integrità dettagliata',
     toggleAuswertung: 'Analisi (interna)',
     krokiHead: 'Ritaglio dello schizzo',
@@ -366,6 +365,8 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     attachmentsJournalAt: 'Diario {t}',
     geojsonExport: 'Scaricare la mappa (GeoJSON)',
     geojsonStand: 'Stato di questo dispositivo – incluse le modifiche non ancora inviate',
+    pdfOfflineShort: 'PDF solo online',
+    pdfOffline: 'Il PDF del rapporto richiede una connessione. Puoi modificare il rapporto offline.',
   },
   printRelay: {
     send: 'Stampa',

@@ -1,8 +1,8 @@
 // External media import: pure helpers for validating a PICKED file (voice memo, picture or a
 // generic Beilage), normalising its MIME type for the backend allowlist, and resolving the
 // operator-confirmed «Aufnahme begann» HH:MM to an absolute timestamp. The upload itself rides
-// the existing media endpoint; nothing here touches the offline queue — large imports are
-// deliberately upload-during-save only (no IndexedDB copy).
+// the existing media endpoint. The caller decides delivery: picked files are
+// sent through the media queue for documents, or uploaded during save for imported voice memos.
 import { fmtDuration } from './format'
 
 /** v1 cap, mirrored server-side (backend/app/api/media.py MAX_UPLOAD_BYTES; the multipart
