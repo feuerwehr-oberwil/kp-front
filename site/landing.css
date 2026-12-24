@@ -727,7 +727,7 @@ section.close { text-align: center; }
    fallback address in an error may break anywhere rather than widen a 320 px page */
 .close .f-send[hidden] { display: none; }
 .close .f-note { overflow-wrap: anywhere; }
-.close-alt { margin-top: 26px; font-size: .93rem; color: var(--ink-faint); overflow-wrap: anywhere; } /* the mail address, at 320 px and large text */
+.close-alt { margin-top: 26px; font-size: .93rem; color: var(--ink-faint); }
 .close-alt a { color: var(--ink-dim); }
 
 @media (prefers-reduced-motion: no-preference) {
