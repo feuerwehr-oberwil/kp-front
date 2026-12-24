@@ -2,6 +2,7 @@
 import { Profiler, type ComponentProps } from 'react'
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { appConfig } from '../config/appConfig'
 import { formatTime } from '../lib/format'
 import { fmtClock } from '../lib/atemschutz'
 import { TopBar, WeatherBadge, windArrowRotation } from './TopBar'
@@ -128,6 +129,41 @@ describe('the Einsatzuhr', () => {
 })
 
 // the two second-clocks are leaves of their own: they tick while they show, and the bar does not
+// owner picks 24.12.2026: the time of the next Rapport beside the Einsatzuhr – a value only
+describe('the next Rapport in the bar', () => {
+  const R = appConfig.copy.nextRapport
+  const WRITTEN = new Date(2026, 10, 6, 1, 13).getTime()
+  const rapport = { time: '02:30', due: new Date(2026, 10, 6, 2, 30).getTime(), writtenAt: WRITTEN, page: 'Rapport', passed: false }
+  const item = () => screen.queryByRole('button', { name: R.label.replace('{t}', '02:30') })
+
+  it('shows the glyph and the bare «02:30», and a tap says the words and the source', async () => {
+    vi.useFakeTimers({ now: new Date(2026, 10, 6, 1, 20), toFake: ['Date'] })
+    profiledBar({ nextRapport: rapport })
+    expect(item()?.textContent).toBe('02:30')
+    expect(item()?.querySelector('use')?.getAttribute('href')).toBe('#people')
+    expect(item()?.dataset.passed).toBeUndefined()
+    fireEvent.click(item()!)
+    expect((await screen.findByText(/^Nächster Rapport · 02:30 Uhr/)).textContent).toBe('Nächster Rapport · 02:30 UhrTafel › Rapport · eingetragen 01:13 Uhr')
+  })
+
+  it('a passed time stays and is marked for the grey, with no other word', () => {
+    profiledBar({ nextRapport: { ...rapport, passed: true } })
+    expect(item()?.dataset.passed).toBe('true')
+    expect(item()?.textContent).toBe('02:30')
+  })
+
+  it('names the source without a time for a value that carries no stamp', async () => {
+    profiledBar({ nextRapport: { ...rapport, writtenAt: null } })
+    fireEvent.click(item()!)
+    expect((await screen.findByText(/^Nächster Rapport · 02:30 Uhr/)).textContent).toBe('Nächster Rapport · 02:30 UhrTafel › Rapport')
+  })
+
+  it('shows nothing where no time is set', () => {
+    bar()
+    expect(document.querySelector('.tb-rapport')).toBeNull()
+  })
+})
+
 describe('the bar\'s second-clocks', () => {
   it('the voice memo counts seconds while it records', () => {
     vi.useFakeTimers()
@@ -181,6 +217,22 @@ describe('WeatherBadge · without a wind direction to show', () => {
     render(<WeatherBadge weather={weather} camera={camera} />)
     expect(document.querySelector('[aria-hidden] > .tb-weather.waiting')).not.toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
+// the Karte lays «Offline» over the chip: details nobody can place any more must not stay up
+describe('WeatherBadge · covered', () => {
+  it('closes its open details, and does not open them again by itself', () => {
+    const camera = liveValue<MapCamera>({ bearing: 0, center: INCIDENT.center, zoom: 17 })
+    const badge = (covered: boolean) => <WeatherBadge weather={WIND} camera={camera} covered={covered} />
+    const details = () => screen.queryByRole('dialog', { name: appConfig.copy.weather.details })
+    const { rerender } = render(badge(false))
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.weather.label }))
+    expect(details()).not.toBeNull()
+    rerender(badge(true))
+    expect(details()).toBeNull()
+    rerender(badge(false))
+    expect(details()).toBeNull()
   })
 })
 

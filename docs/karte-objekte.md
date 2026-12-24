@@ -149,7 +149,8 @@ log names it for the station. A name that is no address finds nothing. The Einsa
 **«Lage korrigieren»** (Verwaltung › Objektpläne › an object › Lage; `admin/ObjectPositionSheet`):
 an aerial (SWISSIMAGE) with the pin to tap or drag, the register search (`GET
 /api/objects/position-search`, the area's exact matches first, home town first, the town said),
-a «Dorthin» offer when the register puts the object's own address more than 60 m from its pin,
+coordinates typed into that search (one row; a tap moves the pin like a tap on the map and writes
+no address), a «Dorthin» offer when the register puts the object's own address more than 60 m from its pin,
 the outline the Karte draws today (dashed), and the outline choice (Automatisch / Nur Gebäude am
 Punkt / Kein Umriss). `PUT /api/objects/{id}/position` (editors and the admin session only):
 
@@ -432,7 +433,7 @@ The rules that are easy to break:
   from a preview standing in for the full bake or a deep-zoom refine pass not yet landed. The chip
   stands top centre under the bar, never takes a tap, and shows only after 300 ms of «not sharp»
   (a quick load never flashes): «Schärfere Ansicht wird geladen …» with the Shell trail, «Schärfere
-  Ansicht nur mit Netz» when a tile could not be had offline, «Schärfere Ansicht konnte nicht
+  Ansicht nur mit Netz» while detail is pending or missing offline, «Schärfere Ansicht konnte nicht
   geladen werden» online. Once the view is sharp and the device online, the reader fetches the
   tiles a 2× zoom of the SAME area would ask for (at most 48, low priority, each once — never a
   whole plan), so a quick zoom is sharp sooner; the service worker keeps them (its tile store). The
@@ -548,12 +549,28 @@ The rules that are easy to break:
 - **Search** finds objects on the device first — name, address, aliases, folded umlauts, every
   word of the query — ranked name before alias/address, plans before none, then distance (`lib/karte/search`). Objects without coordinates are found and marked «ungefähr»
   (their place on the map comes from geocoding the address). Addresses follow from
-  `/api/geocode/search`, online only, and say so offline. **With nothing typed** the search lists
+  `/api/geocode/search` online. Offline, the map and incident wizard match the station's address
+  register in IndexedDB. The backend refreshes `/api/reference/addresses` weekly from swisstopo
+  for the configured municipalities, otherwise for the station object and reference layer bounds
+  with a 350 m margin. Run `uv run python -m app.offline_addresses [register.zip]` to refresh manually.
+  **Typed coordinates** (`lib/coordParse`:
+  LV95 as the app prints it or with other marks, LV03, WGS84 in decimal degrees or with minutes and
+  seconds, the copied line «LV95 … · WGS84 …») are one row under «Koordinaten» – LV95, WGS84, the
+  distance from the map centre – and nothing else: no «Objekte», no «Adressen», no call to the
+  address service, so the row works offline. A tap sets the point of «Punkt setzen» there with its
+  panel (owner picks, 24.12.2026). Half a pair or one number stays an address search. The same row
+  stands in «Adresse» of the Einsatz form (a tap sets the Einsatzort and writes the LV95 text into
+  «Adresse») and in the admin's «Lage korrigieren». **With nothing typed** the search lists
   the 30 objects nearest the map centre, nearest first, each with its distance, the hint lines
   under them (`nearestObjects`; owner, review round 11: «have more items to scroll through» — it
   was six featured Einsatzobjekte); objects without coordinates are found by typing. A row is
   glyph · name · address · distance — no plan count (owner, review round 2, 17.10.2026: «just the address is
   enough»; the sheet lists the plans; since round 3 the map tag carries no count either).
+- **Einsatz and plan pickers offline.** A signed-in account can use the same device catalogue
+  in the incident address field and in «Anderes Objekt» when the server is unreachable.
+  The address field searches every stored object. The plan picker lists objects with plans
+  and keeps the PDF revision from the catalogue. Browser tabs and the installed app each use
+  the catalogue available in their own storage. Both search stored addresses when the live geocoder is unreachable.
 - **The address, never the kind word in its place** (review round 2). Plain objects are often
   named by their address with none stored; an object's address is the stored one, else
   its name when the name is street + number, else none (`lib/karte/places · objectAddress`). A
@@ -834,8 +851,9 @@ The rules that are easy to break:
   lands on the viewer's own address again — read views and reports included (`App` · `ovReturn`).
 - **Alarms** reach the viewer through the Meldeleiste and the same two banners as the
   Objektbesuche; nothing switches by itself. A running Einsatz is the red chip in the bar (a strip
-  under it on a phone's Checkliste); a tap opens it. A live Einsatz's Atemschutz alarm is said by
-  that same chip (below) – shown, with no tone and no Meldeleiste row on the home.
+  under it on a phone's Checkliste); a tap opens it. The strip paints inside the viewer's `.app`
+  (`lib/meldeleisteHost`), so the bar's menu and the search open over it. A live Einsatz's
+  Atemschutz alarm is said by that same chip (below) – shown, with no tone and no Meldeleiste row on the home.
 - **«Update verfügbar»** (review round 7, owner: no word of a new version on the new home): the
   viewer mounts the Einsatz's own `UpdateBanner`, so a waiting build is the same calm row in the
   same strip — «Jetzt aktualisieren» everywhere but iOS, «App schliessen & neu öffnen» there,
@@ -1057,24 +1075,32 @@ for that layer:
 
 ## Offline
 
-The viewer never downloads anything on its own for offline use; it READS what the device already
-holds and says so (`src/lib/karte/availability.ts` decides, `components/karte/useKarteOffline.ts`
-and `KarteDevice.tsx · KarteDeviceRows` probe). No «ganze Station herunterladen»: that would be several GB (owner,
-16.10.2026); deliberate downloads of chosen objects or areas come later.
+Account sign-in and reconnect fetch the station registers, each at most once a day
+(`lib/karte/stationRegisterWarmup`). Shared links skip this download.
+The viewer checks what the device holds before it reports availability.
+See `src/lib/karte/availability.ts`, `components/karte/useKarteOffline.ts` and `KarteDevice.tsx · KarteDeviceRows`.
+The viewer leaves the choice of plan and map downloads to the operator.
 
 | What | Where it is kept | Filled by |
 |---|---|---|
+| station addresses | IndexedDB `kp-front-station-addresses` | account sign-in and reconnect |
+| area building register | IndexedDB `kp-front-station-gwr` | account sign-in and reconnect if the station enables building data |
 | object catalogue | IndexedDB `kp-front-station-objects` (one entry) | every online open of `/karte` |
 | register facts of a building | IndexedDB `kp-front-station-building:<where>`, the last 300 kept (index `kp-front-station-building-index`) | every building / object looked at online |
 | plan PDF | the service worker's `reference-plans` cache, per revision URL | opening an untiled plan once online |
 | plan tiles | the service worker's tile store, IndexedDB `kp-tiles` (kinds `manifest` + `plan`), per revision | opening a tiled plan once online (the reader fetches the whole pyramid, `lib/planTilePrefetch`) |
 | Gebäude storeys, aligned plan | the plan's pages (PDF or tiles) + the revision's alignment metadata (IndexedDB, `lib/api/reference`) | opening Gebäude / the aligned plan once online |
 | base map | the service worker's tile store, IndexedDB `kp-tiles` (kind `map`) | looking at the area, or an Einsatz's Offline-Vorbereitung |
+| the station's own layers, whole | the service worker's `station-geodata` cache (an Einsatz's cut-outs stay in `reference-data`) | opening the Karte once online with the layer on |
 | Unterirdische Bauten | IndexedDB `kp-front-station-underground` (one entry, ~250 KB for FWO) | opening the Karte or an Einsatz once online with the row on (the default) |
 | the houses a building tap selects | IndexedDB `kp-front-station-houses` (one entry, ~1.5 MB for FWO) | opening the Karte once online |
 | Gefahrgut (UN/ADR) | bundled with the app | — |
 
-What the surface shows offline:
+In the native field app, the readiness dot opens **Dieses Gerät** with the connection, offline data, alarm status and a **Details**
+link to **Offline & Abgleich**. Both app menus and device settings also open this screen.
+See [the native device guide](native-app.md) for storage measurements and first-start setup.
+
+What the browser and installed PWA show offline:
 
 - **«Einstellungen» › «Dieses Gerät» › «Alarm auf diesem Gerät»** (3am sweep §1, 23.10.2026;
   one sheet with the Einstellungen since 13.11.2026, M9 – it was «Auf diesem Gerät» on home; since
@@ -1084,27 +1110,25 @@ What the surface shows offline:
   fixes – plus an amber fifth, «Konto · Einsatzleiter · nur Atemschutz-Alarme, kein «Neuer
   Einsatz»», for an account «Neuer Einsatz» does not wake (`NEW_ALARM_ROLES`, editor only; M2,
   17.11.2026), and a denied «Benachrichtigung» names where its switch is on this device
-  (`lib/permissionPath`) – the Testalarm and the opt-out – the same sheet inside an Einsatz. Since 28.10.2026 (owner's
-  pick 17A) they fold into ONE line with no heading: «✓ Alarm bereit · Getestet am …» with the
-  Testalarm on it and a ⌄ that opens the green rows and the opt-out; a row that is amber
-  («Alarm bereit · 1 Hinweis …») or red («Kein Alarm auf diesem Gerät») always stands open under it
+  (`lib/permissionPath`) – the Testalarm and the opt-out – the same sheet inside an Einsatz. The summary shows «Mitteilungen eingerichtet» or «Mitteilungen fehlen».
+  Its date says when the provider accepted a test. The operator checks receipt on the device.
+  The arrow reveals the green rows and «Mitteilungen ausschalten». Amber and red rows stay visible
   (`karte/AlarmReadiness`, rules in `lib/alarmReadiness`; the push side in
   [`divera-connector.md`](divera-connector.md)). The home's nudge card (`AlarmNudgeCard`, under the
   bar) shows only when a row is red or nothing was checked for 90 days, never while an Einsatz runs,
-  never under the menu or the search; «Später» hides it 30 days, «Keine Alarme auf diesem Gerät»
-  for good. Green = no card, not a line.
-- **The bar's «Bereit für Alarme»** (owner pick UX journeys B3·6, 25.11.2026; `AlarmReadyPill`):
-  a quiet pill after the weather, green while the last alarm poll (the incident list or the Divera
-  pool) answered less than 60 s ago, red «Keine Verbindung – Alarme kommen nicht an» once one
-  fails (`lib/alarmPollHealth`); the lamp alone on a phone. A tap shows «Verbindung» and the
-  «Alarm auf diesem Gerät» line above in a popover. Before the first answer it shows nothing.
+  never under the menu or the search; «Später» hides it 30 days, «Mitteilungen ausschalten» hides it until the operator enables notifications again.
+- **The bar's «Alarmabruf aktiv»** (`AlarmReadyPill`) describes the open app's connection.
+  The lamp stays green for 60 seconds after the incident list or Divera pool answers.
+  A failed or stale poll shows «Alarmabruf unterbrochen» (`lib/alarmPollHealth`).
+  A phone shows only the lamp. A tap shows connection details and notification setup.
+  The lamp stays hidden until the first poll finishes.
 - **The bar's «Offline» chip** (a dot only on the phone) stands where the weather was and opens
   **«Dieses Gerät»** scrolled to what the device holds (`KarteDeviceRows`, under the Alarm line;
   the «Keine Basiskarte» Meldung opens it the same way): Objektkatalog · Karte (this view) · Pläne (PDFs of the whole catalogue) ·
   Gebäuderegister · Gefahrgut · Adresssuche · Wetter/Fahrzeuge · Gerätespeicher (Pläne counts the
   plans that open here, by the rule above), each with ● on
-  this device / ◐ partly / ○ only online AND the same in words. The Gebäuderegister is never ●: only
-  buildings already looked at are stored.
+  this device / ◐ partly / ○ only online AND the same in words. The Gebäuderegister shows ● with the count and source date of the area register.
+  Without it, ◐ counts previously viewed buildings.
 - **A plan is held when the reader that will open it has what it needs** (`availability ·
   planLamp`): ● its PDF, or every tile of its pyramid; ◐ no PDF but the underlay tiles of every
   page — the whole sheet opens, a deeper zoom says «Schärfere Ansicht nur mit Netz»; ○ neither.
@@ -1120,7 +1144,23 @@ What the surface shows offline:
   storey's pages are fully (PDF or every tile), ◐ when some storeys are, or only as underlay (the
   stack then says some are missing). «Objektplan auf der Karte» is offered offline
   only when the aligned plan's PDF and metadata are both stored.
-- **The base map:** where the device holds neither a tile nor a parent MapLibre could scale up (4
+- **The phone apps draw swisstopo instead of Carto** (`src/native/swissMap.ts` takes the place of
+  `lib/swissMap`, see `scripts/native-build.ts`): vector tiles with our own few layers and colours,
+  under the same layer id. Levels end at z14 and stay sharp at every zoom, so an Einsatz keeps a
+  handful of tiles instead of a thousand. Outside Switzerland and Liechtenstein the map is an empty area; a
+  station abroad keeps Carto. Paper keeps the browser's map (`krokiPayload` · `paperBase`).
+- **The phone apps keep the station's area of that map** (`lib/native/basemapSync`): they take the datasets
+  `map:base` and `map:photo` from their station when the ETag changed and store the tiles one by one. Without
+  them the readiness screen says «Der Server der Station hat noch keine Karte zum Laden».
+- **The offline base map** uses the configured Carto layer when the operator selects OpenStreetMap.
+  The download, availability check and map share the same day or night tiles, labels and zoom limit (17).
+  The map restores the selection on reconnect. The switch leaves the saved layer preferences unchanged.
+- **The station's area of swisstopo's maps** (`app/offline_map`, for the phone apps; no browser asks for it):
+  swisstopo's terms send offline users to its download files, not to its tile services. The server reads
+  only the parts of those files with the station's tiles (about 6 MB of base map and 13 MB of air photo for one
+  municipality) and keeps them as the datasets `map:base` and `map:photo`. The scheduler checks daily and takes a
+  new copy once a month, or when the Einsatzgebiet changed. `python -m app.offline_map` does it at once.
+- **Missing coverage:** where the device holds neither a tile nor a parent MapLibre could scale up (4
   levels), the viewer HATCHES the tile (a `polygons` overlay with `hatch`, the Schraffur pattern),
   so a blank area reads as «no map stored» and objects stay on top. Probed only while offline or
   while «Dieses Gerät» is open, 300 ms after the map settles, at most 96 tiles a view. The
@@ -1156,8 +1196,8 @@ What the surface shows offline:
   symbol placement, the base soft past its last level there. Regression check, WebKit with the iPhone 13
   descriptor: `node e2e/karte-basemap-sharpness.mjs --base <app>` (red above 1.5 device px per
   tile px or on overzoom; its header says how it stands in for CARTO's keyed tiles).
-- **Search:** station objects are found on the device; the address search says it needs the
-  network. **Objektbesuche** say they need the network and name the catalogue's last visit.
+- **Search** uses the device catalogue and any cached station addresses.
+  **Objektbesuche** say they need the network and name the catalogue's last visit.
 - The catalogue shown from the device is replaced by the server's as soon as it answers again
   (`lib/connectivity · onReachable`, the `online` event), without touching the selection.
 

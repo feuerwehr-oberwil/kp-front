@@ -7,8 +7,10 @@ lifecycle with closure expiry — so the killed-app push fires exactly when the 
 alarm would have.
 """
 
+import asyncio
 import base64
 import json
+import threading
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -648,6 +650,7 @@ async def test_subscription_endpoints(client, editor, viewer, monkeypatch):
     r = await client.get("/api/push/vapid-key")
     assert r.status_code == 200
     assert r.json()["enabled"] is False  # no VAPID keys in the test env
+    assert r.json()["native"] is False  # and no Firebase account
 
     assert (await client.request("DELETE", "/api/push/subscriptions", json=sub)).status_code == 204
 
@@ -979,10 +982,10 @@ async def test_notify_new_alarm_noop_without_vapid_keys(db_session, monkeypatch)
         raise AssertionError("broadcast called with push disabled")
 
     monkeypatch.setattr(push_mod, "broadcast", boom)
-    assert await push_mod.notify_new_alarm(db_session, tag="divera-1", title="Brand", address=None) == 0
+    assert await push_mod.notify_new_alarm(db_session, tag="divera-1") == 0
 
 
-async def test_notify_new_alarm_broadcasts_stichwort_and_address(db_session, monkeypatch):
+async def test_notify_new_alarm_broadcasts_after_the_commit_without_the_alarms_text(db_session, monkeypatch):
     import asyncio
 
     import app.push as push_mod
@@ -998,7 +1001,7 @@ async def test_notify_new_alarm_broadcasts_stichwort_and_address(db_session, mon
 
     monkeypatch.setattr(push_mod, "broadcast", fake_broadcast)
     await db_session.execute(select(1))  # the real intake has an open write transaction here
-    n = await push_mod.notify_new_alarm(db_session, tag="divera-99", title="Zimmerbrand", address="Teststrasse 1")
+    n = await push_mod.notify_new_alarm(db_session, tag="divera-99")
     assert n == 1  # queued, but never sent before the alarm transaction commits
     assert calls == []
     await db_session.commit()
@@ -1006,7 +1009,8 @@ async def test_notify_new_alarm_broadcasts_stichwort_and_address(db_session, mon
     assert calls == [
         {
             "title": "Neuer Einsatz",
-            "body": "Zimmerbrand — Teststrasse 1",
+            "new_alarm": True,
+            "body": "",
             "tag": "divera-99",
             "target": "divera",
             "user_ids": [],  # no editor account in this DB: nobody (see test_who_hears_which_push)
@@ -1015,6 +1019,101 @@ async def test_notify_new_alarm_broadcasts_stichwort_and_address(db_session, mon
             "urgency": "high",
         }
     ]
+
+
+@pytest.mark.parametrize(
+    ("path", "alarm", "tag"),
+    [
+        (
+            "/api/divera/webhook",
+            {"id": 4712, "title": "Zimmerbrand", "text": "Rauch im 3. OG", "address": "Teststrasse 1"},
+            "divera-4712",
+        ),
+        (
+            "/api/alarms",
+            {"source": "leitstelle", "source_id": "815", "title": "Zimmerbrand", "address": "Teststrasse 1"},
+            "alarm-leitstelle-815",
+        ),
+        (
+            "/api/firehub/webhook",
+            {
+                "operation": {"opsID": 42, "title": "Zimmerbrand", "street": "Teststrasse 1"},
+                "trigger": {"action": "start"},
+            },
+            "firehub-42",
+        ),
+    ],
+    ids=["divera", "generic", "firehub"],
+)
+async def test_a_dispatch_push_says_neuer_einsatz_and_nothing_else(
+    client, editor, db_session, monkeypatch, path, alarm, tag
+):
+    """Owner, 21.12.2026: the lock screen shows a notification to whoever holds the phone, so the
+    Stichwort and the address stay inside the app. Every intake sends the same payload, and it
+    still travels as a dispatch (~2 h, `Urgency: high`)."""
+    import asyncio
+
+    import pywebpush
+
+    import app.alarms as alarms_mod
+    import app.push as push_mod
+    from app.config import settings
+    from app.models import PushSubscription
+
+    for secret in ("divera_webhook_secret", "alarm_webhook_secret"):
+        monkeypatch.setattr(settings, secret, "hook-secret-123")
+    monkeypatch.setattr(settings, "vapid_private_key", "priv")
+    monkeypatch.setattr(settings, "vapid_public_key", "pub")
+
+    async def no_geocode(_address):
+        return None
+
+    monkeypatch.setattr(alarms_mod, "geocode", no_geocode)
+    db_session.add(
+        PushSubscription(user_id=editor.id, endpoint="https://fcm.googleapis.com/fcm/send/editor", p256dh="k", auth="a")
+    )
+    await db_session.commit()
+    sent: list[dict] = []
+
+    def fake_webpush(subscription_info, data, **kw):
+        sent.append({"payload": json.loads(data), "ttl": kw["ttl"], "headers": kw["headers"]})
+
+    monkeypatch.setattr(pywebpush, "webpush", fake_webpush)
+    r = await client.post(f"{path}?secret=hook-secret-123", json=alarm)
+    assert r.status_code in (200, 201), r.text
+    await asyncio.gather(*tuple(push_mod._inflight))  # the push leaves after the commit
+    assert sent == [
+        {
+            # the whole payload: one more field would be one more place for text
+            "payload": {"title": "Neuer Einsatz", "body": "", "tag": tag, "target": None, "newAlarm": True},
+            "ttl": push_mod.NEW_ALARM_TTL_SECONDS,
+            "headers": {"Urgency": "high"},
+        }
+    ]
+
+
+async def test_the_sender_drops_text_a_caller_puts_on_a_dispatch(db_session, monkeypatch):
+    """The last gate: whatever a caller passes with ``new_alarm``, the alarm leaves without it."""
+    import pywebpush
+
+    import app.push as push_mod
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "vapid_private_key", "priv")
+    monkeypatch.setattr(settings, "vapid_public_key", "pub")
+    _add_sub(db_session, "https://fcm.googleapis.com/fcm/send/gate")
+    await db_session.flush()
+    payloads: list[dict] = []
+
+    def fake_webpush(subscription_info, data, **_kw):
+        payloads.append(json.loads(data))
+
+    monkeypatch.setattr(pywebpush, "webpush", fake_webpush)
+    sent = await push_mod.broadcast(
+        db_session, title="Zimmerbrand", body="Teststrasse 1", tag="divera-1", target="divera", new_alarm=True
+    )
+    assert sent == 1
+    assert payloads == [{"title": "Neuer Einsatz", "body": "", "tag": "divera-1", "target": "divera", "newAlarm": True}]
 
 
 async def test_who_hears_which_push(db_session, monkeypatch):
@@ -1061,7 +1160,7 @@ async def test_who_hears_which_push(db_session, monkeypatch):
 
     monkeypatch.setattr(pywebpush, "webpush", fake_webpush)
     await db_session.execute(select(1))
-    await push_mod.notify_new_alarm(db_session, tag="divera-1", title="Brand", address=None)
+    await push_mod.notify_new_alarm(db_session, tag="divera-1")
     await db_session.commit()
     await asyncio.gather(*tuple(push_mod._inflight))
     await push_mod.check_and_push(db_session, NOW)
@@ -1361,11 +1460,13 @@ async def test_delivery_hints_reach_the_push_service(db_session, monkeypatch):
         body="b",
         tag="divera-1",
         target="divera",
+        new_alarm=True,
         ttl=push_mod.NEW_ALARM_TTL_SECONDS,
         urgency=push_mod.NEW_ALARM_URGENCY,
     )
     await push_mod.broadcast(db_session, title="Atemschutz", body="b", tag="atemschutz-1", target="atemschutz")
     assert [(k["ttl"], k["headers"]) for k in seen] == [(7200, {"Urgency": "high"}), (120, None)]
+    assert [json.loads(k["data"]).get("newAlarm", False) for k in seen] == [True, False]
 
 
 async def test_renew_without_a_session_takes_the_subscription_as_its_credential(
@@ -1415,7 +1516,17 @@ async def test_renew_rejects_unicode_credentials_without_an_error(client, db_ses
     assert response.status_code == 404
 
 
-async def test_testalarm_goes_to_the_callers_own_registration_only(client, editor, viewer, monkeypatch):
+@pytest.fixture
+def testalarm_due(monkeypatch) -> asyncio.Event:
+    """Ends the ten seconds a Testalarm waits, when the test says so."""
+    from app.api.push import TEST_PUSH_DELAY_SECONDS
+
+    due, sleep = asyncio.Event(), asyncio.sleep
+    monkeypatch.setattr(asyncio, "sleep", lambda s: due.wait() if s == TEST_PUSH_DELAY_SECONDS else sleep(s))
+    return due
+
+
+async def test_testalarm_goes_to_the_callers_own_registration_only(client, editor, viewer, monkeypatch, testalarm_due):
     import app.api.push as api_push
     from app import egress
 
@@ -1438,9 +1549,23 @@ async def test_testalarm_goes_to_the_callers_own_registration_only(client, edito
 
     bodies: list[str] = []
     monkeypatch.setattr(api_push, "_send_one", fake_send)
-    api_push._last_test.clear()
+    api_push._tests.clear()
+
+    async def sent_out() -> None:
+        testalarm_due.set()
+        await asyncio.gather(*api_push._test_tasks)
+        testalarm_due.clear()
+
+    async def result(endpoint: str) -> str:
+        return (await client.post("/api/push/test/result", json={"endpoint": endpoint})).json()["outcome"]
+
+    assert await result(sub["endpoint"]) == "none"
+    # the answer comes before the push: the person locks the phone in between (owner, 24.12.2026)
     r = await client.post("/api/push/test", json={"endpoint": sub["endpoint"]})
-    assert r.status_code == 200 and r.json() == {"ok": True, "outcome": "accepted"}
+    assert r.status_code == 200 and r.json() == {"ok": True, "outcome": "scheduled", "delay_seconds": 10}
+    assert await result(sub["endpoint"]) == "scheduled" and sent == []
+    await sent_out()
+    assert await result(sub["endpoint"]) == "accepted"
     assert sent[0][0]["endpoint"] == sub["endpoint"] and sent[0][1] == {"urgency": "high"}
     assert bodies == ["Dieses Gerät bekommt Alarme von KP Front."]
     # a second tap inside the minute is refused, not sent
@@ -1458,7 +1583,54 @@ async def test_testalarm_goes_to_the_callers_own_registration_only(client, edito
     sub2 = {"endpoint": "https://fcm.googleapis.com/fcm/send/test2", "keys": {"p256dh": "k2", "auth": "a2"}}
     assert (await client.post("/api/push/subscriptions", json=sub2)).status_code == 201
     assert (await client.post("/api/push/test", json={"endpoint": sub2["endpoint"]})).status_code == 200
+    await sent_out()
     assert bodies[-1] == "Dieses Gerät bekommt Atemschutz-Alarme von KP Front – keinen «Neuer Einsatz»."
+
+    # signed out (or switched off) while it waited: nothing is sent to this device any more
+    api_push._tests.clear()
+    assert (await client.post("/api/push/test", json={"endpoint": sub2["endpoint"]})).status_code == 200
+    assert (await client.request("DELETE", "/api/push/subscriptions", json=sub2)).status_code == 204
+    await sent_out()
+    assert await result(sub2["endpoint"]) == "none" and len(sent) == 2
+
+
+async def test_testalarm_prunes_a_dead_registration(client, db_session, editor, monkeypatch, testalarm_due):
+    import app.api.push as api_push
+    from app import egress
+
+    monkeypatch.setattr(egress, "_resolved_addresses", lambda host: ["93.184.216.34"])
+    monkeypatch.setattr(api_push, "push_enabled", lambda: True)
+    asked, answer = threading.Event(), threading.Event()  # the push service answers when the test lets it
+
+    def gone(*_a, **_kw):
+        asked.set()
+        answer.wait(10)
+        return "gone"
+
+    monkeypatch.setattr(api_push, "_send_one", gone)
+    sub = {"endpoint": "https://fcm.googleapis.com/fcm/send/dead", "keys": {"p256dh": "k", "auth": "a"}}
+    await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
+    assert (await client.post("/api/push/subscriptions", json=sub)).status_code == 201
+
+    testalarm_due.set()
+    assert (await client.post("/api/push/test", json={"endpoint": sub["endpoint"]})).status_code == 200
+    # the browser registers anew under the same endpoint while the push service still looks at the old
+    # keys: its «gone» is about those, the new registration stays
+    await asyncio.to_thread(asked.wait, 10)
+    anew = {**sub, "keys": {"p256dh": "k2", "auth": "a2"}}
+    assert (await client.post("/api/push/subscriptions", json=anew)).status_code == 201
+    answer.set()
+    await asyncio.gather(*api_push._test_tasks)
+    assert await _endpoints(db_session) == [sub["endpoint"]]
+
+    api_push._tests.clear()
+    assert (await client.post("/api/push/test", json={"endpoint": sub["endpoint"]})).status_code == 200
+    await asyncio.gather(*api_push._test_tasks)
+
+    # the app reads «gone» and registers the browser anew (src/lib/push.ts · sendTestPush)
+    r = await client.post("/api/push/test/result", json={"endpoint": sub["endpoint"]})
+    assert r.json() == {"outcome": "gone"}
+    assert await _endpoints(db_session) == []
 
 
 # ---------------------------------------------------------------------------------------

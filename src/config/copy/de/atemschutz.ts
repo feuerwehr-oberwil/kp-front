@@ -49,6 +49,15 @@ export const atemschutzCopy = {
     // …und wenn schon ein Link läuft. Der Knopf sagt nur, DASS es einen gibt – wer ihn drückt,
     // sieht im Blatt alles Weitere.
     shareLinkOn: 'Trupps teilen – ein Link ist aktiv',
+    handoverAsk: 'Übernimmst du die Tafel?',
+    handoverHint: 'Deine Bestätigung erscheint mit Uhrzeit beim KP.',
+    handoverConfirm: 'Übernahme bestätigen',
+    handoverAt: 'Übernahme bestätigt · {time} Uhr',
+    handoverStatus: 'Bestätigung über den Trupps-Link. Der Bildschirmstatus des Handys ist unbekannt.',
+    handoverWaiting: 'Bestätigung ausstehend',
+    handoverFailed: 'Bestätigung unklar – nochmals versuchen',
+    screenMaySleep: 'Bildschirm offen halten – gesperrt kann der Alarm ausbleiben.',
+    handoverUnavailable: 'Bestätigung nicht abrufbar – KP Front prüft erneut.',
     // Shown ONCE per device on the handed-over «Tafel pur» (AtemschutzView, field feedback
     // 02.09.: ein versehentliches Schliessen im Browser brauchte danach wieder den Zugang).
     // Reassurance, not an instruction. ⚠️ Es geht um den LINK, nie um dieses Gerät: der Link
@@ -564,6 +573,33 @@ export const atemschutzCopy = {
     alarmWord: 'Alarmton',
     alarmMutedWord: 'Stumm',
     alarmBlockedWord: 'Ton freigeben',
+    // the phone apps' bell: which device rings when a Trupp is überfällig (lib/native/useTruppWatch)
+    watchWord: 'Klingelt hier',
+    watchDeniedWord: 'Nicht erlaubt',
+    watchClockWord: 'Nur Uhr',
+    watchHead: 'Alarm auf diesem Gerät',
+    watchHere: 'Klingelt hier, auch gesperrt',
+    watchOpenApp: 'Nur Ton in der offenen App',
+    watchMute: 'Stumm',
+    watchNote: 'Für das Gerät, das überwacht: klingelt auch gesperrt und stumm. Die Uhr auf dem Sperrbildschirm läuft von selbst.',
+    watchAlarm: '{name}: Kontakt überfällig',
+    watchDenied: 'Der Alarm ist für KP Front nicht erlaubt.',
+    watchDeniedClock: 'Der Alarm ist für KP Front nicht erlaubt. Dieses Gerät zeigt nur die Uhr.',
+    watchAsk: 'Dieses Gerät klingelt nicht für die Trupps',
+    watchAskSub: 'Überwachst du sie hier? Dann klingelt es bei «überfällig», auch gesperrt und stumm.',
+    watchLater: 'Nicht auf diesem Gerät',
+    watchNoClock: 'Keine Uhr auf dem Sperrbildschirm',
+    watchNoClockSub: '«Live-Aktivitäten» sind für KP Front ausgeschaltet.',
+    watchNoClockSubAndroid: '«Benachrichtigungen» sind für KP Front ausgeschaltet.',
+    // the server ended the session: the phone says it, the app is on the login screen by then
+    watchLostTitle: 'Alarm beendet: KP Front ist abgemeldet',
+    watchLostText: 'Dieses Gerät klingelt nicht mehr für überfällige Trupps. Bitte neu anmelden.',
+    watchClockOnly: 'Dieses Gerät klingelt nur bei offener App. Die Uhr läuft auf dem Sperrbildschirm.',
+    watchLabel: 'Dieses Gerät klingelt, sobald ein Trupp überfällig ist – auch gesperrt oder stumm.',
+    watchDeniedLabel: 'Alarm im Telefon nicht erlaubt. Dieses Gerät klingelt nur bei offener App.',
+    watchFailedWord: 'Klingelt nicht',
+    watchFailedLabel: 'Das Telefon hat den Alarm nicht angenommen. Dieses Gerät klingelt nur bei offener App.',
+    watchRetry: 'Nochmals versuchen',
     restoreItem: '{name} wiederherstellen',
     // OS notification when a Trupp goes überfällig while the app is backgrounded
     alarmNotifyTitle: 'Atemschutz überfällig',
@@ -873,7 +909,7 @@ export const atemschutzCopy = {
       notifyTitle: 'Atemschutz-Notfall – {name}',
       notifyBody: 'Notfall seit {time} Uhr – Sicherungstrupp einsetzen.',
       // der ruhige Hinweis beim Eintritt eines AS-Trupps, wenn niemand sichert
-      noSafetyHint: 'Kein Sicherungstrupp bereit',
+      noSafetyHint: 'Kein Sicherungstrupp',
       // der Abschluss fragt zuerst danach
       abschlussTitle: 'Notfall läuft noch',
       abschlussMsg: '{list} – noch nicht beendet.',
@@ -887,6 +923,8 @@ export const atemschutzCopy = {
       noSafetySub: '{n} Trupps drin',
       noSafetyGo: 'Zu den Trupps',
       noSafetySubOne: '1 Trupp drin',
+      // …and the count as the end of a single line, under «Übernimmst du die Tafel?» (Meldeleiste · asLine)
+      noSafetyShort: '{n} drin',
       // the contact deadline passed DURING the Notfall – an alarm line of its own
       // (useAtemschutzAlarm · prevClock), worded apart so the Verlauf never folds it into the
       // plain alarm's line beside it (verlauf · repeatRuns)

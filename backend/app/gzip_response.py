@@ -16,8 +16,17 @@ from starlette.datastructures import Headers
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-#: Content types whose bytes are compressed already. `image/svg+xml` is text and stays in.
-ALREADY_COMPRESSED = ("image/", "audio/", "video/", "application/pdf", "application/zip", "font/woff")
+#: Content types whose bytes are compressed already. `image/svg+xml` is text and stays in; the map
+#: slice (app/offline_map.py) is mostly JPEG, and large enough to hold the event loop.
+ALREADY_COMPRESSED = (
+    "image/",
+    "audio/",
+    "video/",
+    "application/pdf",
+    "application/zip",
+    "application/vnd.kp-front.map-slice",
+    "font/woff",
+)
 COMPRESS_LEVEL = 6
 
 

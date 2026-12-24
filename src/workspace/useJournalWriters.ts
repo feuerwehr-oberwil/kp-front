@@ -11,21 +11,25 @@ import type { JournalDraft } from '../components/JournalComposer'
 import { appConfig } from '../config/appConfig'
 import { gebaeudeDoc } from '../data/demoIncident'
 import { ensureNotifyPermission } from '../lib/alarm'
+import { askForNotices } from '../lib/native/notices'
 import { formatAudioDuration } from '../lib/audioImport'
 import { fillTemplate, formatTime, timeOfDay } from '../lib/format'
 import { newRowId, newId } from '../lib/ids'
 import type { IncidentMeta } from '../lib/incidents'
 import { composeJournalText } from '../lib/journalEntry'
+import type { JournalFile } from '../lib/mediaQueue'
 import { mintLocalThumb } from '../lib/mediaUrl'
 import { type PhotoPlacement, photoGeoLate, photoPlacement, rowPhotoGeo, photoMarker, photoGeoSettled, rowGeoFor, rememberPhotoGeo } from '../lib/photoGeo'
 import { bareText } from '../lib/reminders'
 import { serverNowIso } from '../lib/serverClock'
+import { holdCapture } from '../lib/tabLock'
 import { toast, undoToast } from '../lib/ui'
 import type { UndoTimeline } from '../lib/undoTimeline'
 import type { useJournal } from '../lib/useJournal'
 import { useLatest } from '../lib/useLatest'
 import { useReminders } from '../lib/useReminders'
 import { useVoiceMemo } from '../lib/useVoiceMemo'
+import type { LiveTargets } from '../lib/verlauf'
 import type { Doc } from '../lib/workspace'
 import type { BuildingDoc, LngLat, Incident, TimelineEvent } from '../types'
 import type { WorkspaceMode, PhotoRow } from './types'
@@ -62,30 +66,31 @@ export interface UseJournalWritersInputs {
   composerOpenedAtRef: RefObject<string | null>
   activePlanId: string
   /** queue picture `slot` of a row's list for upload (useRowMediaUpload) */
-  uploadPhotoForRow: (rowId: string, localUrl: string, slot: number) => Promise<void>
+  uploadPhotoForRow: (rowId: string, localUrl: string, slot: number, file?: File) => Promise<void>
+  queueFiles: (rowId: string, files: JournalFile[]) => Promise<boolean>
   uploadAudioForRow: (rowId: string, localUrl: string) => Promise<void>
-  setComposerOpen: Dispatch<SetStateAction<boolean>>
-  setNoteOn: Dispatch<SetStateAction<{ id: string; text: string } | null>>
   player: { row: TimelineEvent; seekSec?: number } | null
   timeline: TimelineEvent[]
   running: boolean
   undoHist: UndoTimeline
   journal: ReturnType<typeof useJournal>
+  /** what still stands in the Einsatz, and on which sheet (lib/verlauf · liveTargets) */
+  live: LiveTargets
 }
 
 export function useJournalWriters({
   building, setJournalOpen, setMode, setPanel, setActivePlanId, setPlanFocus, flyToMapVisible,
   focusEntity, incidentMeta, incidentView, doc, tacticalLocked, replayActive, stepLabelRef, commit, emit,
   log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef, activePlanId,
-  uploadPhotoForRow, uploadAudioForRow, setComposerOpen, setNoteOn, player, timeline, running,
-  undoHist, journal,
+  uploadPhotoForRow, uploadAudioForRow, queueFiles, player, timeline, running,
+  undoHist, journal, live,
 }: UseJournalWritersInputs) {
   // navigate from a Verlauf row back to wherever the event happened, then close
   // the drawer. Plan rows switch surface + document and (when located) recenter.
   const focusEvent = (e: TimelineEvent) => {
     if (e.surface === 'plan' && e.planId) {
       if (e.planId === gebaeudeDoc.id && !building) { setJournalOpen(false); return } // floor-stack gone
-      setMode('plans'); setPanel(null); setActivePlanId(e.planId)
+      setMode('plans'); setPanel(null); setActivePlanId((e.annoId && live.anno(e.planId, e.annoId)) || e.planId)
       if (e.px != null && e.py != null) setPlanFocus({ x: e.px, y: e.py, floor: e.floor ?? 0, annoId: e.annoId, nonce: Date.now() })
     } else if (e.coord) {
       setMode('map'); flyToMapVisible(e.coord, 18)
@@ -143,14 +148,15 @@ export function useJournalWriters({
   // quick-add a journal entry (text and/or voice memo), optionally pinned to the
   // current view so the row becomes a clickable, located marker. Hands back the row's id – the
   // id it WILL have when the save waits for a picture's position (a Tafel photo page names it).
-  // `photoAt`: a picture's row stamped at its OWN pick (the quick photo, the Tafel's photo page),
-  // not a composer save – it neither reads the composer's open time nor closes the composer the
-  // user may have opened while the picture was being prepared.
-  const addJournal = (d: JournalDraft, geoSettled = false, { rowId = newRowId('j'), photoAt }: { rowId?: string; photoAt?: string } = {}): string => {
+  // `photoAt`: a quick photo or Tafel row stamped at its own pick, not a composer
+  // save – it neither reads the composer's open time nor closes the composer the user may have
+  // opened while the picture was being prepared.
+  const addJournal = async (d: JournalDraft, photoAt?: string, picked?: readonly File[]): Promise<string> => {
     // a save pressed the instant a picture was picked waits (a few ms, at most
     // PHOTO_GEO_WAIT_MS) for its position to be read — it used to go out without it
-    const geoWait = geoSettled ? null : photoGeoSettled(d.photoUrls ?? [])
-    if (geoWait) { void geoWait.then(() => addJournal(d, true, { rowId, photoAt })); return rowId }
+    const rowId = d.rowId ?? newRowId('j')
+    const geoWait = photoGeoSettled(d.photoUrls ?? [])
+    if (geoWait) await geoWait
     const onPlan = mode === 'plans'
     // ⚠️ No coordinate. «An aktueller Kartenmitte anheften» is gone (14.08.): it wrote the
     // centre of whatever happened to be on screen — neither where the author stood nor where
@@ -203,6 +209,7 @@ export function useJournalWriters({
           dueAt: d.dueAt,
         }
         : undefined
+    const files = d.files?.map(file => ({ file, url: URL.createObjectURL(file) }))
     pushEvent({
       // «Wer» and «Art» are composed INTO the text (lib/journalEntry): `text` is the record —
       // Verlauf, Rapport and the hash chain all read this one string, and a row whose meaning
@@ -212,9 +219,7 @@ export function useJournalWriters({
       audioUrl: d.audioUrl, photoUrls: photoUrls.length ? photoUrls : undefined, audioMeta: d.audioMeta,
       // where each picture was taken (EXIF, read at the pick — lib/photoGeo); absent when none knows
       photoGeo: photoGeo,
-      // …already SERVER urls (a generic Beilage is uploaded during save, never queued), so
-      // nothing here has to be swapped later the way a photo's blob: URL is
-      files: d.files,
+      files: files?.map(({ file, url }) => ({ name: file.name, url })),
       // an imported memo lands at its confirmed recording start; everything else at composer-open
       at: (imported ? d.audioMeta?.startedAt : undefined) ?? photoAt ?? composerOpenedAtRef.current ?? undefined,
       surface: onPlan ? 'plan' : 'map', planId: onPlan ? activePlanId : undefined,
@@ -238,9 +243,12 @@ export function useJournalWriters({
         }
       })
     }
+    // The row is written first: an upload without its row would never be linked. A document that
+    // the device cannot store waits in memory, like a photo, and the save status says so.
+    const queued = files?.length ? queueFiles(rowId, files) : null
     // one queued upload per picture, with its place in the row; each swaps ITS OWN blob: URL for
     // the server URL when it lands
-    photoUrls.forEach((url, slot) => { void uploadPhotoForRow(rowId, url, slot) })
+    const captures = photoUrls.map((url, slot) => uploadPhotoForRow(rowId, url, slot, picked?.[slot]))
     // an imported memo's audioUrl is already the server URL (uploaded during save) — only a
     // session blob: URL (in-app recording) still needs the upload/queue path
     if (d.audioUrl?.startsWith('blob:')) void uploadAudioForRow(rowId, d.audioUrl)
@@ -250,15 +258,7 @@ export function useJournalWriters({
     else if (d.noteFor) emit('reminder.note', { id: d.noteFor.id, ...(d.dueAt ? { dueAt: d.dueAt } : {}) })
     // …and only a row that will actually ring asks for the OS permission — on this submit gesture,
     // which is the only moment a browser grants it.
-    if (d.dueAt) void ensureNotifyPermission()
-    // Leave the Verlauf as it was. Forcing it open is right for exactly one entry point — the
-    // Verlauf's own «Eintrag» button — and there it is already open behind the composer, so it
-    // is a no-op. From the phone's FAB or a checklist deep link it yanked the operator off the
-    // map they were working on, for a save the composer closing has already confirmed.
-    if (!photoAt) {
-      setComposerOpen(false)
-      setNoteOn(null)
-    }
+    if (d.dueAt) { void ensureNotifyPermission(); askForNotices() }
     const C = appConfig.copy.journal
     // ⚠️ The composer closing IS the confirmation (toast diet call 1, 17.11.2026: «Eintrag
     // erfasst» after every Meldung was an echo; an offline Eintrag is queued and the head chip
@@ -272,6 +272,10 @@ export function useJournalWriters({
         ...(placeable ? { action: { label: appConfig.copy.photoGeo.place, onClick: () => placePhotos({ id: rowId, photoUrls, photoGeo }) } } : {}),
       })
     }
+    // The Tafel opens the page when this resolves. It needs the queued bytes for an offline reload.
+    if (picked) await Promise.all(captures)
+    // The composer closes when this resolves: the documents are on this device by then.
+    await queued
     return rowId
   }
 
@@ -344,6 +348,7 @@ export function useJournalWriters({
     emit('reminder.create', { id, dueAt })
     // a row that will ring asks for the OS permission on this gesture, like the composer does
     void ensureNotifyPermission()
+    askForNotices()
     undoToast(fillTemplate(appConfig.copy.journal.againToast, { mins: String(mins) }), () => {
       if (!openRef.current.some((r) => r.id === id)) return // closed meanwhile: nothing to take back
       pushEvent({
@@ -389,8 +394,10 @@ export function useJournalWriters({
    *  written with it, so it waits for both. Resolves with the row's id. `photoAt`: see addJournal. */
   const addPhotoRow = (files: readonly File[], photoAt: string): Promise<string> => {
     const urls = files.map((f) => URL.createObjectURL(f))
-    return Promise.all(files.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
-      .then(() => addJournal({ text: '', photoUrls: urls }, false, { photoAt }))
+    return holdCapture(incidentMeta.id, async () => {
+      await Promise.all(files.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
+      return addJournal({ text: '', photoUrls: urls }, photoAt, files)
+    })
   }
   const onQuickPhotoPicked = (e: Pick<React.ChangeEvent<HTMLInputElement>, 'target'>) => {
     const files = [...(e.target.files ?? [])]

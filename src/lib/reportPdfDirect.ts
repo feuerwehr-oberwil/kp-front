@@ -29,6 +29,7 @@ import { buildKrokiPayload, circleSvgString, shapeSvgString } from './krokiPaylo
 import { symbolLegendText } from './symbols'
 import { doneBadge, doneOf, doneWord } from './objectDone'
 import { auswertungForPdf, computeAuswertung, servedUnderPa } from './auswertung'
+import { parseAlarmText } from './alarmText'
 import { fahrzeugRows } from './alarmzeiten'
 import type { ChecklistState, ChecklistTemplate } from './checklists'
 import { formatSymbolName } from './format'
@@ -38,16 +39,19 @@ import { placardSvgForSymbol } from './placard'
 import { ensureErg } from './erg'
 import { ensureUnHazard } from './unHazard'
 import { vehicleSymbolSvg } from './useVehiclePositions'
-import { downloadReportPdf, reportFilenameHint } from './reportPdf'
+import { downloadHandoverSheet, downloadReportPdf, reportFilenameHint } from './reportPdf'
 import { resolvePlanAnnos } from './lineAttachments'
 import type { JournalLink } from './journalLinks'
 import { TAFEL_ID, findForms, formForPdf, pageStamp, pageTitles } from './boardForm'
+import { namedSurface } from './navRail'
+import { onPaper } from './demoLocale'
+import { HANDOVER_SIGNED, handoverPrinted, handoverScope } from './handover'
 import { problemView, type ProblemSource } from './problemLink'
 import { PHOTO_KIND, tafelKindPrints, tafelPrintKinds } from './tafelPicks'
 import { isPhotoPage, photoMedia, photoOf, photoSheetId } from './tafelPhoto'
 import type { LiveSection } from './boardTemplate'
 import { isPendenzenPage, pendenzenForPdf } from './pendenzenPage'
-import { isDrawnBoardKind } from './workspace'
+import { isDrawnBoardKind, type ReportMeta } from './workspace'
 import { signatureScope, type SignatureRole, type SignatureStrokes } from './reportSignature'
 import { readyLinePumps } from './linePumps'
 
@@ -358,9 +362,14 @@ export interface DirectReportArgs {
    *  decides validity — a signature that no longer holds is simply not passed, and its line prints
    *  empty, as if nobody had signed. */
   signatures?: PrintedSignature[]
+  /** the receiver's signature of the handover, if it still holds (lib/handover) – the same rule */
+  handoverSignature?: PrintedHandoverSignature
   /** build only what a signature covers (signedPartOf): skips the Journal and Pendenzen, which
    *  are Beilagen and the costly part of a fat Einsatz */
   scopeOnly?: boolean
+  /** who prints: the Anzeigename of the login and «Name dieses Geräts» (lib/deviceName). The line
+   *  under the heading «Kroki» names them, and no other page does. Absent = the line of before. */
+  printedBy?: { login?: string; device?: string }
 }
 
 /** a signature as the paper prints it */
@@ -375,6 +384,9 @@ export interface PrintedSignature {
   checksum: string
   strokes: SignatureStrokes
 }
+
+/** The receiver's signature of the handover, ready to print on its line (lib/handover) */
+export type PrintedHandoverSignature = Omit<PrintedSignature, 'role'>
 
 /**
  * The symbols marked «Gelöscht / erledigt», worded for the Auswertung's milestone lane — «Feuer
@@ -528,9 +540,22 @@ export function signPlaceDate(iso: string): string {
   return [signPlace(), formatDateTime(iso).split(' ')[0]].filter(Boolean).join(', ')
 }
 
+/** The Alarmmeldung as the paper prints it: no empty line, one blank between two words – else a
+ *  run of blanks takes the room of the words after it. Cut where the server cuts it too (backend
+ *  report/schema.py · _ALARM_MAX), by character, so that an emoji is never cut in half. */
+const printedAlarm = (alarmText: string | undefined): string | undefined => {
+  const written = parseAlarmText(alarmText).message.split('\n').map((line) => line.trim().replace(/\s+/g, ' '))
+  const chars = [...written.filter(Boolean).join('\n')]
+  return (chars.length > 2000 ? `${chars.slice(0, 1999).join('').trimEnd()}…` : chars.join('')) || undefined
+}
+
 /** The ONE payload builder — shared by the PDF download and the station-printer enqueue
  *  (src/lib/printRelay.ts), so both always produce the identical document. */
 export function buildDirectReportPayload(args: DirectReportArgs): Record<string, unknown> {
+  return onPaper(() => composePayload({ ...args, plans: args.plans.map(namedSurface) }))
+}
+
+function composePayload(args: DirectReportArgs): Record<string, unknown> {
   const { incident, draft, trupps, attendance, plans, mittel = [], roster = [], attachments = [], scene, board, building } = args
   // ⚠️ The Verlauf as it READS (journalStore · foldJournalRows), whoever hands it over: the
   // QR-Erfassung passed the raw server rows and printed corrected and withdrawn statements (hunt
@@ -633,9 +658,14 @@ export function buildDirectReportPayload(args: DirectReportArgs): Record<string,
   const cfg = getDeploymentConfig()
   const catalogue = cfg.mittel?.catalogue ?? appConfig.mittel.catalogue
   // The caption dates the PICTURE, not the printing: a Kroki reconstructed for 21:14 says 21:14.
-  const krokiCaption = fillTemplate(appConfig.copy.report.krokiState, {
+  // …and it names who PRINTS, so a reader knows whom to ask (owner pick, 24.12.2026): «erstellt von
+  // Führungsunterstützung, Tablet 2». A device with no name leaves the login alone. Nothing is
+  // stored: a reprint names whoever prints then, also under a «Kroki-Stand» in the past.
+  const printedBy = [args.printedBy?.login, args.printedBy?.device].map((s) => s?.trim()).filter(Boolean).join(', ')
+  const krokiCaption = fillTemplate(printedBy ? appConfig.copy.report.krokiStateBy : appConfig.copy.report.krokiState, {
     title: incident.title,
     at: formatDateTime(draft.options.krokiAt ?? draft.generatedAt),
+    by: printedBy,
   })
   const messungen = readingsForReport(scene?.entities ?? [], board ?? {})
   const payload = {
@@ -646,9 +676,12 @@ export function buildDirectReportPayload(args: DirectReportArgs): Record<string,
       isExercise: incident.is_exercise,
     },
     meta: {
-      alarmText: meta.alarmText, summary: meta.summary, lehren: meta.lehren, remarks: meta.remarks,
+      // the paper prints the message only; the whole text is what a signature has always covered
+      alarmText: meta.alarmText, alarmMessage: printedAlarm(meta.alarmText), summary: meta.summary, lehren: meta.lehren, remarks: meta.remarks,
       kontaktperson: meta.kontaktperson, kontaktpersonTelefon: meta.kontaktpersonTelefon,
       verursacher: meta.verursacher, verursacherTelefon: meta.verursacherTelefon,
+      // Übergabe Einsatzort: above the signatures on the paper, so in the signed part
+      ...handoverPrinted(meta),
       // …the succession when the Einsatzleitung rotated («A (bis 14:20), B (ab 14:20)»),
       // the plain name when it never did — see einsatzleiterForPdf above
       einsatzleiter: einsatzleiterForPdf(
@@ -799,6 +832,7 @@ export function buildDirectReportPayload(args: DirectReportArgs): Record<string,
         }))),
     })),
     signatures: args.signatures ?? [],
+    handoverSignature: args.handoverSignature,
     journal: draft.options.journal ? journal : [],
     journalDay: draft.options.journal ? journalDay : undefined,
     pendenzen: draft.options.pendenzen ? pendenzen : [],
@@ -842,7 +876,7 @@ export function signedPartOf(args: DirectReportArgs): string {
     ...o, kroki: false, annotatedPlans: false, allPlans: false, gebaeude: false, tafel: false,
     atemschutz: false, journal: false, pendenzen: false, attachments: false, auswertung: false,
   }
-  return signatureScope(buildDirectReportPayload({ ...args, scene: undefined, board: undefined, building: null, signatures: undefined, scopeOnly: true, draft: { ...args.draft, options } }))
+  return signatureScope(buildDirectReportPayload({ ...args, scene: undefined, board: undefined, building: null, signatures: undefined, handoverSignature: undefined, scopeOnly: true, draft: { ...args.draft, options } }))
 }
 
 /**
@@ -862,6 +896,38 @@ export function krokiWarmupOf(args: DirectReportArgs): Record<string, unknown> {
     atemschutz: false, journal: false, pendenzen: false, attachments: false, auswertung: false,
   }
   return buildDirectReportPayload({ ...args, board: undefined, building: null, signatures: undefined, vocab: undefined, scopeOnly: true, draft: { ...args.draft, options } })
+}
+
+/** What the sheet «Übergabeprotokoll» reads of the Rapport's `meta` (backend · HandoverSheetMeta) */
+const HANDOVER_SHEET_META = ['alarmiertAt', 'einsatzleiter', ...HANDOVER_SIGNED] as const
+
+/**
+ * The request body of the sheet «Übergabeprotokoll» (backend · HandoverSheetPayload): the
+ * receiver's copy of the handover. Cut from the Rapport's own payload, so every value reads as on
+ * the Rapport and the receiver's signature answers for both papers – and cut to what an outsider
+ * gets: the Einsatz, the Einsatzleiter, the handover. No Personal, no Journal, no Lehren.
+ */
+export function handoverSheetPayload(args: DirectReportArgs): Record<string, unknown> {
+  const { incident, generatedAt, meta } = krokiWarmupOf({ ...args, draft: { ...args.draft, options: { ...args.draft.options, kroki: false } } }) as
+    { incident: unknown; generatedAt: unknown; meta: Record<string, unknown> }
+  return {
+    incident, generatedAt,
+    meta: Object.fromEntries(HANDOVER_SHEET_META.map((k) => [k, meta[k]])),
+    handoverSignature: args.handoverSignature,
+  }
+}
+
+/** …and save it as a PDF; resolves to `['handover']` when the server left the receiver's signature off */
+export async function downloadHandoverSheetPdf(args: DirectReportArgs): Promise<string[]> {
+  const { incident, draft } = args
+  const name = reportFilenameHint({ title: incident.title, address: incident.address, startedAt: draft.meta.startedAt ?? incident.started_at })
+  return downloadHandoverSheet(incident.id, handoverSheetPayload(args), name)
+}
+
+/** What the receiver's signature of the handover covers, as canonical JSON: the four values exactly
+ *  as the papers' payloads carry them (lib/handover · handoverScope). */
+export function handoverPartOf(meta: ReportMeta): string {
+  return handoverScope(forPaper(onPaper(() => handoverPrinted(meta))) as Record<string, unknown>)
 }
 
 /**
@@ -901,9 +967,10 @@ export async function readyDirectReportPayload(args: DirectReportArgs): Promise<
   return buildDirectReportPayload(args)
 }
 
-export async function downloadDirectReportPdf(args: DirectReportArgs): Promise<void> {
+/** …and save it as a PDF; resolves to the roles whose signature the server left off */
+export async function downloadDirectReportPdf(args: DirectReportArgs): Promise<string[]> {
   const payload = await readyDirectReportPayload(args)
   const { incident, draft } = args
   const name = reportFilenameHint({ title: incident.title, address: incident.address, startedAt: draft.meta.startedAt ?? incident.started_at })
-  await downloadReportPdf(incident.id, payload, name, args.transport)
+  return downloadReportPdf(incident.id, payload, name, args.transport)
 }

@@ -915,7 +915,7 @@ describe('the Atemschutznotfall', () => {
     expect(safetyInside([ready, ...others, sentIn]).map((t) => t.id)).toEqual(['s6'])
   })
 
-  // FEEDBACK.1 (17.11.2026): the standing «Kein Sicherungstrupp bereit» row names these
+  // FEEDBACK.1 (17.11.2026): the standing «Kein Sicherungstrupp» row names these
   it('names the PA crews inside while nobody stands ready – and nobody once one does, or in a Notfall', () => {
     const ready: Trupp = { ...base, id: 's1', auftrag: 'sichern', status: 'angemeldet', entryTime: '', lastContactTime: '' }
     const inside: Trupp = { ...base, id: 'a', auftrag: 'loeschen' }

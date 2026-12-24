@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { stubMatchMedia } from '../test/dom.test-utils'
 import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
@@ -7,8 +7,12 @@ import { JournalComposer, type JournalDraft } from './JournalComposer'
 import { clearAllDrafts } from '../lib/draftKeep'
 import { appConfig } from '../config/appConfig'
 import { resetPopoverGuard } from '../lib/overlays/popoverGuard'
+import { confirmDialog } from '../lib/ui'
 
-afterEach(() => { cleanup(); clearAllDrafts(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); clearAllDrafts(); vi.unstubAllGlobals(); vi.mocked(confirmDialog).mockClear() })
+
+// «Verwerfen?» is answered by the test; unless one says otherwise, with yes
+vi.mock('../lib/ui', async (orig) => ({ ...(await orig<typeof import('../lib/ui')>()), confirmDialog: vi.fn(async () => true) }))
 
 vi.mock('../lib/audioImport', async (orig) => ({
   ...(await orig<typeof import('../lib/audioImport')>()),
@@ -377,6 +381,10 @@ describe('JournalComposer · the clock', () => {
     expect(days.options.length).toBe(7)
     // «Jetzt» is never a Wiedervorlage: it would fire the moment it is saved
     expect(within(pop).queryByRole('button', { name: 'Jetzt' })).toBeNull()
+    // Esc closes it alone and gives the focus back to the «Pendenz» button, not to the page
+    fireEvent.keyDown(within(pop).getByRole('textbox'), { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Erinnern um' })).toBeNull()
+    expect(document.activeElement?.className).toContain('jc-open')
   })
 
   // ⚠️ The day is picked, not inferred. «HH:MM, and if that is already past, tomorrow» was right
@@ -596,8 +604,9 @@ describe('JournalComposer · the one row under the field', () => {
     expect(screen.getByRole('button', { name: 'Sofortmassnahme' })).toBeTruthy()
   })
 
-  /** a microphone that records at once and stops on `stop()`; returns the track's stop spy */
-  const fakeMic = () => {
+  /** a microphone that records at once and stops on `stop()` (`silent`: no sound came in); returns
+   *  the track's stop spy */
+  const fakeMic = (silent = false) => {
     const stopTrack = vi.fn()
     vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: stopTrack }] })) } })
     class FakeRecorder {
@@ -605,7 +614,7 @@ describe('JournalComposer · the one row under the field', () => {
       ondataavailable: ((e: { data: Blob }) => void) | null = null
       onstop: (() => void) | null = null
       start() {}
-      stop() { this.onstop?.() }
+      stop() { this.ondataavailable?.({ data: new Blob(silent ? [] : ['x']) }); this.onstop?.() }
     }
     vi.stubGlobal('MediaRecorder', FakeRecorder)
     return stopTrack
@@ -649,9 +658,10 @@ describe('JournalComposer · the one row under the field', () => {
       }) } })
       vi.stubGlobal('MediaRecorder', class {
         mimeType = 'audio/webm'
+        ondataavailable: ((e: { data: Blob }) => void) | null = null
         onstop: (() => void) | null = null
         start() {}
-        stop() { ends.push(() => this.onstop?.()) }
+        stop() { ends.push(() => { this.ondataavailable?.({ data: new Blob(['x']) }); this.onstop?.() }) }
       })
       let n = 0
       URL.createObjectURL = vi.fn(() => `blob:clip-${++n}`)
@@ -700,13 +710,13 @@ describe('JournalComposer · the one row under the field', () => {
 
     it('goes along with a Beilage too', async () => {
       const mic = slowMic()
-      const { onSubmit } = setup({ uploadFile: async () => ({ url: '/media/plan.pdf' }) })
+      const { onSubmit } = setup()
       type('Plan vom Eigentümer')
-      fireEvent.change(document.querySelectorAll('input[type=file]')[1], { target: { files: [new File(['x'], 'plan.pdf', { type: 'application/pdf' })] } })
+      fireEvent.change(document.querySelectorAll('input[type=file]')[1], { target: { files: [new File(['%PDF-1.7 x'], 'plan.pdf', { type: 'application/pdf' })] } })
       await tapRecord(); await mic.grant()
       send(); await mic.handOver()
       await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
-      expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioUrl: 'blob:clip-1', files: [{ url: '/media/plan.pdf' }] })
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioUrl: 'blob:clip-1', files: [{ name: 'plan.pdf' }] })
     })
 
     it('stays with the draft when the sheet is closed', async () => {
@@ -720,6 +730,37 @@ describe('JournalComposer · the one row under the field', () => {
       setup()
       expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Rauch')
       expect(clipShown()).toBe(true)
+    })
+
+    it('lands before the one that replaces it starts, so a failed replacement costs nothing', async () => {
+      const mic = slowMic()
+      setup(); await tapRecord(); await mic.grant()
+      cleanup(); const { onSubmit } = setup()
+      type('Rauch im Treppenhaus')
+      await tapRecord() // the question: «Neu aufnehmen»
+      await act(async () => {})
+      expect(mic.tracks).toHaveLength(1)
+      send() // …and «Erfassen» waits too: the microphone never starts under a sheet being filed
+      await mic.handOver()
+      expect(onSubmit).not.toHaveBeenCalled()
+      expect(clipShown()).toBe(true)
+      expect(mic.tracks).toHaveLength(2)
+      send() // …nor when its prompt is still open then: that microphone is given straight back
+      await mic.grant()
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioUrl: 'blob:clip-1' })
+      expect(mic.tracks[1].stop).toHaveBeenCalled()
+    })
+
+    it('starts no replacement once a memo was pasted while the earlier take still ends', async () => {
+      const mic = slowMic()
+      setup(); await tapRecord(); await mic.grant()
+      cleanup(); setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      await tapRecord()
+      await act(async () => {})
+      await act(async () => { fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [new File(['x'], 'memo.m4a', { type: 'audio/mp4' })] } }) })
+      await mic.handOver()
+      expect(mic.tracks).toHaveLength(1)
+      expect(screen.getByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
     })
 
     it('comes to the sheet that is open again before the recorder is done, and stays with its draft', async () => {
@@ -741,8 +782,8 @@ describe('JournalComposer · the one row under the field', () => {
       type('Rauch')
       await tapRecord(); await mic.grant()
       cleanup()
-      const { onSubmit } = setup({ uploadFile: async () => ({ url: '/media/plan.pdf' }) })
-      if (beilage) fireEvent.change(document.querySelectorAll('input[type=file]')[1], { target: { files: [new File(['x'], 'plan.pdf', { type: 'application/pdf' })] } })
+      const { onSubmit } = setup()
+      if (beilage) fireEvent.change(document.querySelectorAll('input[type=file]')[1], { target: { files: [new File(['%PDF-1.7 x'], 'plan.pdf', { type: 'application/pdf' })] } })
       send()
       expect(onSubmit).not.toHaveBeenCalled()
       await mic.handOver()
@@ -757,10 +798,29 @@ describe('JournalComposer · the one row under the field', () => {
       setup()
       await tapRecord(); await mic.grant()
       cleanup(); setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
-      fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [new File(['x'], 'memo.m4a', { type: 'audio/mp4' })] } })
+      vi.mocked(confirmDialog).mockClear()
+      await act(async () => { fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [new File(['x'], 'memo.m4a', { type: 'audio/mp4' })] } }) })
+      expect(confirmDialog).toHaveBeenCalledTimes(1) // it is still arriving, and asked for all the same
       await mic.handOver()
       expect(await screen.findByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
       expect(clipShown()).toBe(false)
+    })
+
+    it('a take that lands while that question stands stays on «Abbrechen» and goes on «Verwerfen»', async () => {
+      for (const answer of [false, true]) {
+        const mic = slowMic()
+        setup()
+        await tapRecord(); await mic.grant()
+        cleanup(); setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+        let decide = (_: boolean) => {}
+        vi.mocked(confirmDialog).mockReturnValueOnce(new Promise<boolean>((r) => { decide = r }))
+        fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [new File(['x'], 'memo.m4a', { type: 'audio/mp4' })] } })
+        await mic.handOver()
+        await waitFor(() => expect(clipShown()).toBe(true))
+        await act(async () => { decide(answer) })
+        await waitFor(() => expect(clipShown()).toBe(!answer))
+        cleanup(); clearAllDrafts()
+      }
     })
 
     it('is in the draft before the sheet shows it, so closing in that moment loses nothing', async () => {
@@ -809,11 +869,142 @@ describe('JournalComposer · the one row under the field', () => {
       setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
       await tapRecord(); await mic.grant()
       const memo = new File(['x'], 'memo.m4a', { type: 'audio/mp4' })
-      fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [memo] } })
+      // the answer to «Aufnahme verwerfen?» first (yes), then the recorder ends
+      await act(async () => { fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [memo] } }) })
       await mic.handOver()
       expect(await screen.findByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
       expect(clipShown()).toBe(false)
       expect(screen.queryByRole('button', { name: C.recordStop })).toBeNull()
+    })
+  })
+
+  // Polish sweep 22.12.2026: one tap on ✕ threw a spoken report away, and a refused microphone had
+  // already taken the attached memo with it.
+  describe('what nobody can record or photograph again', () => {
+    const { createObjectURL, revokeObjectURL } = URL
+    beforeEach(() => { let n = 0; URL.createObjectURL = vi.fn(() => `blob:kept-${++n}`); URL.revokeObjectURL = vi.fn() })
+    afterEach(() => { URL.createObjectURL = createObjectURL; URL.revokeObjectURL = revokeObjectURL })
+    const tapRecord = async () => {
+      fireEvent.click(screen.getByRole('button', { name: C.attachMenu }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: C.record }))
+    }
+    const recorded = async () => {
+      fakeMic()
+      setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      await tapRecord()
+      fireEvent.click(await screen.findByRole('button', { name: C.recordStop }))
+      return screen.findByRole('button', { name: C.discardAudio })
+    }
+    const memo = () => new File(['x'], 'memo.m4a', { type: 'audio/mp4' })
+    const paste = (file: File) => fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [file] } })
+    const said = (title: string) => expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ title, confirmLabel: C.discardYes, danger: true, bin: true }))
+
+    it('✕ on a recording asks, and «Abbrechen» keeps it', async () => {
+      const x = await recorded()
+      vi.mocked(confirmDialog).mockResolvedValueOnce(false)
+      await act(async () => { fireEvent.click(x) })
+      said(C.discardAudioAsk)
+      expect(screen.getByRole('button', { name: C.discardAudio })).toBeTruthy()
+      await act(async () => { fireEvent.click(x) })
+      expect(screen.queryByRole('button', { name: C.discardAudio })).toBeNull()
+    })
+
+    it('a memo pasted over a recording asks first too', async () => {
+      await recorded()
+      vi.mocked(confirmDialog).mockResolvedValueOnce(false)
+      await act(async () => { paste(memo()) })
+      said(C.discardAudioAsk)
+      expect(screen.getByRole('button', { name: C.discardAudio })).toBeTruthy()
+      expect(screen.queryByRole('button', { name: C.audioDiscardImport })).toBeNull()
+    })
+
+    it('a second «Aufnehmen» asks before it replaces the finished recording', async () => {
+      await recorded()
+      vi.mocked(confirmDialog).mockResolvedValueOnce(false)
+      await tapRecord()
+      await act(async () => {})
+      expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ title: C.replaceAudioAsk, confirmLabel: C.replaceAudioYes }))
+      expect(screen.queryByRole('button', { name: C.recordStop })).toBeNull()
+      expect(screen.getByRole('button', { name: C.discardAudio })).toBeTruthy()
+      await tapRecord() // …and on «Neu aufnehmen» it runs
+      expect(await screen.findByRole('button', { name: C.recordStop })).toBeTruthy()
+    })
+
+    it('«Aufnehmen» without a microphone keeps the attached memo', async () => {
+      vi.stubGlobal('navigator', { ...navigator, onLine: true, mediaDevices: { getUserMedia: () => Promise.reject(new DOMException('x', 'NotAllowedError')) } })
+      vi.stubGlobal('MediaRecorder', class {})
+      setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      paste(memo())
+      await screen.findByRole('button', { name: C.audioDiscardImport })
+      await tapRecord()
+      await act(async () => {})
+      expect(screen.getByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+    })
+
+    it('an attached memo stays while a recording runs, and goes when it lands', async () => {
+      fakeMic()
+      setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      paste(memo())
+      await screen.findByRole('button', { name: C.audioDiscardImport })
+      await tapRecord()
+      const stop = await screen.findByRole('button', { name: C.recordStop })
+      expect(screen.getByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+      fireEvent.click(stop)
+      expect(await screen.findByRole('button', { name: C.discardAudio })).toBeTruthy()
+      expect(screen.queryByRole('button', { name: C.audioDiscardImport })).toBeNull()
+    })
+
+    it('«Erfassen» while it runs files the recording, not the memo it replaces', async () => {
+      fakeMic()
+      const { onSubmit } = setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      paste(memo())
+      await screen.findByRole('button', { name: C.audioDiscardImport })
+      await tapRecord()
+      await screen.findByRole('button', { name: C.recordStop })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: C.send })) })
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioMeta: { source: 'recorded' } })
+    })
+
+    it('a take without a sound replaces no memo, and is no entry of its own', async () => {
+      fakeMic(true)
+      const { onSubmit } = setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      await tapRecord()
+      await screen.findByRole('button', { name: C.recordStop })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: C.send })) })
+      expect(onSubmit).not.toHaveBeenCalled()
+      paste(memo())
+      await screen.findByRole('button', { name: C.audioDiscardImport })
+      expect(confirmDialog).not.toHaveBeenCalled() // there is no recording to ask about
+      await tapRecord()
+      const stop = await screen.findByRole('button', { name: C.recordStop })
+      await act(async () => { fireEvent.click(stop) })
+      expect(screen.getByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+    })
+
+    it('nothing is added while the entry is being filed – it would not be in it', async () => {
+      setup({ incidentStartAt: new Date(Date.now() - 3600_000).toISOString(), uploadAudio: () => new Promise(() => {}) })
+      paste(memo())
+      fireEvent.click(await screen.findByRole('button', { name: C.audioStartConfirm }))
+      expect(screen.getByRole('button', { name: C.attachMenu })).toHaveProperty('disabled', false)
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: C.send })) })
+      expect(screen.getByRole('button', { name: C.attachMenu })).toHaveProperty('disabled', true)
+    })
+
+    it('✕ on a photo just taken asks; one picked from the device goes at once', async () => {
+      setup()
+      const [camera, picker] = [...document.querySelectorAll<HTMLInputElement>('input[type="file"]')]
+      const photo = () => new File(['x'], 'bild.jpg', { type: 'image/jpeg' })
+      const x = () => screen.queryByRole('button', { name: C.discardPhoto })
+      fireEvent.change(picker, { target: { files: [photo()] } })
+      await act(async () => { fireEvent.click(x()!) })
+      expect(confirmDialog).not.toHaveBeenCalled()
+      expect(x()).toBeNull()
+      fireEvent.change(camera, { target: { files: [photo()] } })
+      vi.mocked(confirmDialog).mockResolvedValueOnce(false)
+      await act(async () => { fireEvent.click(x()!) })
+      said(C.discardPhotoAsk)
+      expect(x()).toBeTruthy()
     })
   })
 
@@ -1096,6 +1287,9 @@ describe('the mobile composer caret', () => {
     fireEvent.change(field, { target: { value: 'EL meldet' } })
     field.focus()
     fireEvent.mouseDown(ring())
+    // the press ends: React holds back every `select` while a mouse button is down (react-dom,
+    // module state), also in the tests that run after this one
+    fireEvent.mouseUp(ring())
     fireEvent.click(ring())
     // ONE button since B2·40: a relative time is a Pendenz pick
     fireEvent.click(await screen.findByRole('menuitem', { name: /^10 min$/ }))
@@ -1117,9 +1311,7 @@ describe('JournalComposer · under StrictMode', () => {
   })
 })
 
-// Sweep 09.11.2026, UX.12: offline, a picked Beilage held the typed Eintrag back with it, and the
-// toast only said the upload needs a connection. Toast diet 17.11.2026 (call 3): the refusal is
-// ONE line at the attach row, not a toast over the open sheet.
+// Validated documents travel with the row offline. Invalid and abandoned picks stay visible.
 describe('JournalComposer · what did not attach is said at the attach row', () => {
   const pick = (...files: File[]) => {
     const input = document.querySelectorAll('input[type=file]')[1] as HTMLInputElement
@@ -1128,48 +1320,130 @@ describe('JournalComposer · what did not attach is said at the attach row', () 
   const warn = () => document.querySelector('.jc-attach-warn')
   // the toast store is module-wide: earlier tests' closes leave their own pills standing
   const toastsSaying = (t: string) => [...document.querySelectorAll('.toast')].filter((el) => el.textContent?.includes(t))
+  /** the picked file stands in the composer's list, one time – for the same reason not «anywhere
+   *  on the page»: a pill that an earlier test's close left standing can name a file of the same name */
+  const staged = (name: RegExp) => waitFor(() => {
+    const files = document.querySelector<HTMLElement>('.jc-files')
+    if (!files) throw new Error('no file is staged yet')
+    within(files).getByText(name)
+  })
 
-  it('offline: offers «Ohne Beilage erfassen» beside the line, which files what was written', async () => {
+  it('files the text and document bytes together offline', async () => {
     vi.stubGlobal('navigator', { ...navigator, onLine: false })
-    const { Overlays } = await import('../lib/ui')
-    const uploadFile = vi.fn()
-    const { onSubmit } = setup({ uploadFile })
-    render(<Overlays />)
-    pick(new File(['x'], 'Plan.pdf', { type: 'application/pdf' }))
-    await screen.findByText(/Plan\.pdf/)
+    const { onSubmit } = setup()
+    const pdf = new File(['%PDF-1.7 x'], 'Plan.pdf', { type: 'application/pdf' })
+    pick(pdf)
+    await staged(/Plan\.pdf/)
     type('Lüfter gestellt')
     send()
-    expect(onSubmit).not.toHaveBeenCalled()
-    expect(warn()?.textContent).toContain(appConfig.copy.journal.attachOffline)
-    expect(toastsSaying(appConfig.copy.journal.attachOffline)).toHaveLength(0)
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'Lüfter gestellt', files: [pdf] })
+  })
 
-    fireEvent.click(within(warn() as HTMLElement).getByRole('button', { name: appConfig.copy.journal.attachOfflineSkip }))
-    expect(onSubmit).toHaveBeenCalledOnce()
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'Lüfter gestellt', files: undefined })
-    expect(uploadFile).not.toHaveBeenCalled()
+  it('retains the draft and its file for retry after a refused save', async () => {
+    const onSubmit = vi.fn().mockRejectedValueOnce(new Error('quota')).mockResolvedValueOnce(undefined)
+    const onClose = vi.fn()
+    setup({ onSubmit, onClose })
+    const pdf = new File(['%PDF-1.7 document'], 'Plan.pdf', { type: 'application/pdf' })
+    pick(pdf)
+    await screen.findByText(/Plan\.pdf/)
+    type('Draft')
+    send()
+    await screen.findByText(appConfig.copy.capture.saveFailed)
+    expect(onClose).not.toHaveBeenCalled()
+    send()
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(onSubmit.mock.calls[1][0]).toMatchObject({ text: 'Draft', files: [pdf] })
   })
 
   it('a refused pick is said inline, and the next pick clears it', async () => {
     const { Overlays } = await import('../lib/ui')
-    setup({ uploadFile: vi.fn() })
+    setup()
     render(<Overlays />)
     pick(new File(['x'], 'virus.exe', { type: 'application/x-msdownload' }))
     expect(warn()?.textContent).toContain(appConfig.copy.journal.attachUnsupported)
     expect(toastsSaying(appConfig.copy.journal.attachUnsupported)).toHaveLength(0)
-    pick(new File(['x'], 'Plan.pdf', { type: 'application/pdf' }))
-    await screen.findByText(/Plan\.pdf/)
+    pick(new File(['%PDF-1.7 x'], 'Plan.pdf', { type: 'application/pdf' }))
+    await staged(/Plan\.pdf/)
     expect(warn()).toBeNull()
+  })
+
+  it('takes a false PDF off again and says so, before an entry waits with a file the server refuses', async () => {
+    setup()
+    pick(new File(['%PDF-1.7 x'], 'Plan.pdf', { type: 'application/pdf' }), new File(['<html>'], 'Login.pdf', { type: 'application/pdf' }))
+    await waitFor(() => expect(warn()?.textContent).toContain(appConfig.copy.journal.attachUnsupported))
+    await staged(/Plan\.pdf/)
+    expect(screen.queryByText(/Login\.pdf/)).toBeNull()
+  })
+
+  it.each([['%PDF-', 1, 'kept'], ['<html', 0, 'kept'], ['%PDF-', 0, 'taken off']])('«Erfassen» waits for the first bytes of a PDF (%s → %i, %s)', async (head, filed, chip) => {
+    const { onSubmit } = setup()
+    let read = (_: string) => {}
+    const pdf = new File([''], 'Plan.pdf', { type: 'application/pdf' })
+    Object.defineProperty(pdf, 'size', { value: 9 })
+    vi.spyOn(pdf, 'slice').mockReturnValue(Object.assign(new Blob(), { text: () => new Promise<string>((done) => { read = done }) }))
+    pick(pdf)
+    type('Lageplan')
+    await staged(/Plan\.pdf/)
+    send()
+    expect(onSubmit).not.toHaveBeenCalled()
+    if (chip === 'taken off') fireEvent.click(document.querySelector('.jc-files button')!)
+    await act(async () => read(head))
+    expect(onSubmit).toHaveBeenCalledTimes(filed)
+    expect(warn() === null).toBe(head === '%PDF-')
   })
 
   it('closing with several staged files says it ONCE, naming them all', async () => {
     const { Overlays } = await import('../lib/ui')
     render(<Overlays />)
-    const { unmount } = render(<JournalComposer onSubmit={vi.fn()} onClose={vi.fn()} uploadFile={vi.fn()} />)
-    pick(new File(['x'], 'A.pdf', { type: 'application/pdf' }), new File(['y'], 'B.pdf', { type: 'application/pdf' }))
-    await screen.findByText(/B\.pdf/)
+    const { unmount } = render(<JournalComposer onSubmit={vi.fn()} onClose={vi.fn()} />)
+    pick(new File(['%PDF-1.7 x'], 'A.pdf', { type: 'application/pdf' }), new File(['%PDF-1.7 y'], 'B.pdf', { type: 'application/pdf' }))
+    await staged(/B\.pdf/)
     unmount()
     const pills = toastsSaying('A.pdf')
     expect(pills).toHaveLength(1)
     expect(pills[0].textContent).toContain('«A.pdf», «B.pdf»')
+  })
+})
+
+describe('JournalComposer · something shared into the phone app', () => {
+  const shared = { id: 's1', note: 'Schlüssel beim Hauswart', files: [new File(['%PDF-1.7 x'], 'Plan.pdf', { type: 'application/pdf' })] }
+  const close = () => fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+
+  it('is taken once: closed and opened again it holds the same text and the document, and its row settles it', async () => {
+    const onSharedSettled = vi.fn()
+    setup({ shared, onSharedSettled })
+    type('Schlüssel beim Hauswart, 2. OG')
+    close()
+    expect(onSharedSettled.mock.calls).toEqual([[false]])
+    cleanup()
+
+    const { onSubmit } = setup({ shared, onSharedSettled })
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Schlüssel beim Hauswart, 2. OG')
+    send()
+    await waitFor(() => expect(onSharedSettled).toHaveBeenLastCalledWith(true, 's1'))
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'Schlüssel beim Hauswart, 2. OG', files: [{ name: 'Plan.pdf' }] })
+    expect(onSharedSettled.mock.calls).toEqual([[false], [true, 's1']])
+  })
+
+  it('settles the share it wrote, not one that came in during the save', async () => {
+    const onSharedSettled = vi.fn()
+    let written!: () => void
+    const saved = new Promise<void>((resolve) => { written = resolve })
+    const props = { onSubmit: vi.fn(() => saved), onClose: vi.fn(), onSharedSettled }
+    const { rerender } = render(<JournalComposer {...props} shared={{ ...shared, files: [] }} />)
+    send()
+    rerender(<JournalComposer {...props} shared={{ id: 's2', note: 'Zweites', files: [] }} />)
+    await act(async () => written())
+    expect(onSharedSettled.mock.calls).toEqual([[true, 's1'], [false]])
+  })
+
+  it('waits for «Eintrag»: a Meldung on a Pendenz neither takes nor settles it', async () => {
+    const onSharedSettled = vi.fn()
+    const { onSubmit } = setup({ shared, onSharedSettled, noteOn: { id: 'p1', text: OPEN[0].text } })
+    type('erledigt')
+    await act(async () => send())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'erledigt', files: undefined })
+    expect(onSharedSettled).not.toHaveBeenCalled()
   })
 })

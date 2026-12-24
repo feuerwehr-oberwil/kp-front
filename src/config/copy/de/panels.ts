@@ -156,6 +156,12 @@ export const panelsCopy = {
     captionsAll: 'Alle',
     keepScreenOn: 'Bildschirm eingeschaltet lassen',
     keepScreenOnSub: 'Verhindert das Abdunkeln während des Einsatzes',
+    // the phone app only (AppLockRow); reason and button are the phone's own question and the cover
+    appLock: 'Mit {id} öffnen',
+    appLockWith: { face: 'Face ID', touch: 'Touch ID', code: 'Gerätecode', phone: 'Fingerabdruck oder Code' },
+    appLockSub: 'Nach einer Minute im Hintergrund. Die Anmeldung mit PIN bleibt gleich.',
+    appLockReason: 'KP Front öffnen',
+    appLockButton: 'Entsperren',
     // No «Führungsansicht» row any more (05.10.2026): it is the login's, set in the admin's
     // Benutzer (admin · members · elViewDefault), not a per-device switch.
     deviceFoot: 'Gilt nur auf diesem Gerät.',
@@ -184,7 +190,7 @@ export const panelsCopy = {
     // the folded readiness section (round 2b, owner 13.11.2026: «the settings should be the
     // settings and not just some info»): its title and the parts of its one summary row
     deviceGroup: 'Dieses Gerät',
-    deviceSumAlarm: 'Alarm',
+    deviceSumAlarm: 'Mitteilungen',
     deviceSumOffline: 'Offline',
     deviceSumApp: 'App installiert',
     deviceSumNoApp: 'Nicht installiert',
@@ -323,7 +329,7 @@ export const panelsCopy = {
     // aborts the running download; the tiles already stored stay stored
     cancel: 'Abbrechen',
     loadAll: 'Alles für offline laden',
-    foot: 'Lädt Karte, Pläne, Symbole und Leitungen für diesen Einsatz auf dieses Gerät. Wetter und Objektsuche brauchen Netz.',
+    foot: 'Lädt Karte, Pläne, Symbole und Leitungen für diesen Einsatz auf dieses Gerät. Wetter braucht Netz.',
     // workspace load gate (lib/workspace sanitizeWorkspace): honest reporting, never silent
     wsDropped: '{n} beschädigte Einträge beim Laden übersprungen',
     // a blob from a newer build: this build fetches it and reloads by itself; the row stands only
@@ -344,7 +350,7 @@ export const panelsCopy = {
     dlNone: 'Nichts geladen – kein Netz. Die Karte ist am Einsatzort nicht verfügbar.',
     // alles 404, nichts angekommen: die Quelle HAT geantwortet – «kein Netz» wäre die falsche
     // Diagnose. Bewusst ohne «Nochmals»: dieselben 404 kämen wieder.
-    dlNoCoverage: 'Nichts geladen – die Kartenquelle kennt dieses Gebiet nicht. Kartenebene bzw. Kachel-URL prüfen.',
+    dlNoCoverage: 'Nichts geladen – die Kartenquelle kennt dieses Gebiet nicht. Der Verwaltung melden.',
     dlContinue: 'Weiterladen',
     dlRetry: 'Erneut versuchen',
     dlFailed: 'Karte nicht für offline geladen – erneut versuchen',
@@ -360,7 +366,6 @@ export const panelsCopy = {
     // deploymentConfig · alarmProviderName().
     bodyEditor: 'Eröffne einen Einsatz.',
     bodyEditorAlarm: 'Eröffne einen Einsatz oder übernimm einen {provider}-Alarm.',
-    history: 'Verlauf',
   },
   // «Neuer Einsatz» banner — announces an Einsatz that appeared mid-session (auto-open, a
   // generic incoming alarm, or a take on another device); never switches automatically.

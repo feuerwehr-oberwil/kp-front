@@ -58,6 +58,14 @@ describe('Journal · landing on one row («im Verlauf» on the Wiedergabe captio
   })
 })
 
+describe('Journal · a capture the media queue holds', () => {
+  it('keeps «Nicht synchronisiert» on a row whose picture URL did not survive a reload', () => {
+    setup({ mediaStatusOf: (id) => (id === 'r2' ? 'failed' : undefined) })
+    expect(document.querySelector('[data-ev="r2"]')?.textContent).toContain(appConfig.copy.journal.mediaFailed)
+    expect(document.querySelector('[data-ev="r1"]')?.textContent).not.toContain(appConfig.copy.journal.mediaFailed)
+  })
+})
+
 describe('Journal · alongside a Wiedergabe', () => {
   it('⚠️ dims the rows the playhead has not reached — they had not been written yet', () => {
     setup({ replayAtMs: 1_040_000 })
@@ -461,6 +469,17 @@ describe('Journal · correcting a line\'s time', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  it('Esc in the time picker gives the focus back to «Zeit korrigieren»', async () => {
+    setup({ onEditTime: vi.fn() })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    const button = screen.getByRole('button', { name: 'Zeit korrigieren' })
+    fireEvent.click(button)
+    await screen.findByRole('dialog', { name: 'Geschehen um' })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Geschehen um' })).toBeNull()
+    expect(document.activeElement).toBe(button)
+  })
+
   it('patches the time from the row\'s detail sheet', async () => {
     const onEditTime = vi.fn()
     setup({ onEditTime })
@@ -756,6 +775,18 @@ describe('Journal · Beilagen chips (files on a row)', () => {
       { url: 'javascript:alert(1)', name: 'Falle.pdf' },
     ],
   }]
+
+  it('distinguishes the offline PDF and ZIP even when the shared filename would truncate', () => {
+    const names = ['Original Brand Dachstock.pdf', 'Original Brand Dachstock.zip']
+    setup({ events: [{
+      ...row('sysoffline123', 1_000_000, 'Original als Beilage gesichert'),
+      files: names.map((name, i) => ({ name, url: `/api/media/file${i}` })),
+    }] })
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('.jr-file')]
+    expect(links.map(link => link.textContent)).toEqual(['PDF', 'ZIP'])
+    expect(links.map(link => link.download)).toEqual(names)
+    expect(links.map(link => link.getAttribute('aria-label'))).toEqual(names.map(name => `${appConfig.copy.journal.attachOpen}: ${name}`))
+  })
 
   it('links the chip to the store URL, carrying the operator’s filename', () => {
     setup({ events: withFiles })

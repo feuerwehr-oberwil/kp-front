@@ -83,20 +83,25 @@ export function photoMedia(photo: TafelPhotoRef, rows: readonly TimelineEvent[])
   return pics.length === 1 ? mediaIdOf(pics[0]) : null
 }
 
-/** What a photo page shows: the rendition, or why not – «wird hochgeladen» (the upload has not
+/** What a photo page shows: the rendition, the queued capture (`failed`: the server refused it, which
+ *  the page says when this device cannot show it), or why neither is available – «wird hochgeladen» (the upload has not
  *  landed, or the row has not reached this device yet), «konnte nicht hochgeladen werden» (the
  *  media queue gave up, as the Verlauf row says), «fehlt» (the row holds no picture). */
-export type PhotoBackground = { src: string } | { state: 'pending' | 'failed' | 'missing' }
+export type PhotoBackground = { src: string } | { blob: Blob; failed?: true } | { state: 'pending' | 'failed' | 'missing' }
 
 export function photoPageSrc(
   photo: TafelPhotoRef,
   rows: readonly TimelineEvent[],
   /** the media queue's state of a row (lib/useMediaQueue · statusOf) */
   statusOf: (rowId: string) => 'pending' | 'failed' | undefined,
+  photoBlob?: (rowId: string) => Blob | undefined,
 ): PhotoBackground {
   const media = photoMedia(photo, rows)
   if (media) return { src: photoPageUrl(media) }
-  if (statusOf(photo.row) === 'failed') return { state: 'failed' }
+  const blob = photoBlob?.(photo.row)
+  const failed = statusOf(photo.row) === 'failed'
+  if (blob) return failed ? { blob, failed } : { blob }
+  if (failed) return { state: 'failed' }
   const row = rows.find((r) => r.id === photo.row)
   return !row || rowPhotos(row).length ? { state: 'pending' } : { state: 'missing' }
 }

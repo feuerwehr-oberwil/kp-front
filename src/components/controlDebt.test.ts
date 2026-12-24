@@ -120,6 +120,8 @@ const BASELINE: Record<string, Counts> = {
   'src/components/MapView.tsx': { ipBtn: 1 },
   'src/components/MapViewsMenu.tsx': { pressed: 3, row: 5, field: 1 },
   'src/components/MeasurePanel.tsx': { row: 1 },
+  // the warning under the open handover question (24.12.2026): a Meldung drawn as one line of the strip, not a list row
+  'src/components/Meldeleiste.tsx': { row: 1 },
   'src/components/MittelView.tsx': { pressed: 1, row: 3, ipBtn: 8, disabledPrimary: 1 },
   'src/components/NoteField.tsx': { field: 1 },
   'src/components/PersonnelSyncDialog.tsx': { ipBtn: 2, disabledPrimary: 1 },
@@ -129,8 +131,9 @@ const BASELINE: Record<string, Counts> = {
   'src/components/ReadingParts.tsx': { field: 1 },
   'src/components/ReportCheckRow.tsx': { row: 1 },
   'src/components/ReportPreflight.tsx': { pressed: 1, row: 1, ipBtn: 17 },
-  'src/components/ReportSignatures.tsx': { row: 1 },
   'src/components/SelectionBar.tsx': { pressed: 2 },
+  // the «ungültig» line, one tap signs anew (24.12.2026: moved here from ReportSignatures, shared with the handover)
+  'src/components/SignatureRow.tsx': { row: 1 },
   'src/components/Splash.tsx': { ipBtn: 1 },
   'src/components/Stepper.tsx': { field: 1 },
   'src/components/SurfaceBoundary.tsx': { ipBtn: 2 },

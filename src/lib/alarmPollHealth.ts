@@ -1,7 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 
-// Does this device still hear the server's alarms? The answer behind the Karte head's «Bereit für
-// Alarme» (owner pick UX journeys B3·6, 25.11.2026 – karte/AlarmReadiness · AlarmReadyPill).
+// Did the open app reach the server? The Karte head shows «Alarmabruf aktiv» (owner pick UX journeys B3·6, 25.11.2026 – karte/AlarmReadiness · AlarmReadyPill).
 // The two always-on watches that bring an alarm to the screen report every round here: the
 // incident list (useIncidentWatch – an Einsatz that opened by itself, every account) and the
 // Divera pool (useDiveraWatch – an untaken dispatch, editors). Both ask the same server, so the
@@ -33,6 +32,14 @@ export function pollReadiness(h: AlarmPollHealth, now: number): 'ready' | 'down'
   if (h.lastOk == null) return null
   if (!h.lastOk || h.okAt == null) return 'down'
   return now - h.okAt < READY_MAX_AGE_MS ? 'ready' : 'down'
+}
+
+export interface NativeReadiness { offline: boolean; alarm: boolean }
+
+/** Web follows the connection alone. Native stays amber until its offline copy and alarm are ready. */
+export function readinessTone(connection: 'ready' | 'down', device?: NativeReadiness | null) {
+  if (connection === 'down') return 'down'
+  return device === undefined || (device?.offline && device.alarm) ? 'ready' : 'warn'
 }
 
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }

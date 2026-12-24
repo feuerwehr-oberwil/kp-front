@@ -4,7 +4,8 @@ import { render, screen, cleanup, createEvent, fireEvent, within } from '@testin
 import { ContextPanel, type PatchPhase, type SymbolPatch, type SymbolView } from './ContextPanel'
 import type { SymbolControl } from '../types'
 import { appConfig } from '../config/appConfig'
-import { fillTemplate, stripUnprintable } from '../lib/format'
+import { fillTemplate, formatSymbolName, stripUnprintable } from '../lib/format'
+import { personsOverview } from '../lib/personsOverview'
 // The ADR/ERG datasets are fetched static assets now (lib/staticData) — inject them the
 // way the boot prefetch would, so the autofill/readout under test sees the real tables.
 import unData from '../../public/un-hazard.json'
@@ -131,6 +132,58 @@ describe('ContextPanel — basic wiring', () => {
     fireEvent.click(screen.getByRole('button', { name: /«TLF 🔥»/ }))
     expect(p.onTitle).toHaveBeenCalledExactlyOnceWith(stripUnprintable('TLF 🔥'))
     expect(stripUnprintable('TLF 🔥')).not.toContain('🔥')
+  })
+
+  // The «Personenübersicht» names a row by the symbol's Bezeichnung (lib/personsOverview): the
+  // card of a «Rettung» and of a counted collection point offers the field, the vehicle's row.
+  it('the card of a «Rettung» writes its Bezeichnung, and the overview names the row by it', () => {
+    const own = formatSymbolName(appConfig.symbols.rescueName)
+    const entity = { id: 'r1', kind: 'symbol' as const, layer: 'taktisch', coord: [7.6, 47.5] as [number, number], symbol: appConfig.symbols.rescueName, label: own, count: 22 }
+    const rowName = (label: string) =>
+      personsOverview([{ id: 'r1', entity: { ...entity, label } }], { plan: (id) => id, storey: String, karte: 'Karte' }).groups[0].rows[0].label
+    const p = setup({ entity })
+    // placed with its own name, which is no Bezeichnung: the field is empty, and leaving it writes nothing
+    const field = screen.getByPlaceholderText(appConfig.copy.contextPanel.titlePlaceholder)
+    expect((field as HTMLInputElement).value).toBe('')
+    fireEvent.blur(field)
+    expect(p.onPatch).not.toHaveBeenCalled()
+    // spaces alone, or the symbol's own name, are no Bezeichnung: nothing is written, the field is empty again
+    for (const value of ['   ', own]) {
+      fireEvent.change(field, { target: { value } })
+      fireEvent.blur(field)
+      expect((field as HTMLInputElement).value).toBe('')
+    }
+    expect(p.onTitle).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: 'Klasse 3a' } })
+    fireEvent.blur(field)
+    expect(p.onTitle).toHaveBeenCalledExactlyOnceWith('Klasse 3a')
+    expect(rowName(p.onTitle.mock.calls[0][0])).toBe('Klasse 3a')
+    // emptied: the symbol's own name stands again, and the row has no name – also when the stored
+    // name has spaces around it (an older record), which the ✕ must not write back trimmed
+    cleanup()
+    const named = setup({ entity: { ...entity, label: ' Klasse 3a ' } })
+    // untouched, a focus and a blur write nothing
+    fireEvent.blur(screen.getByPlaceholderText(appConfig.copy.contextPanel.titlePlaceholder))
+    expect(named.onTitle).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByLabelText(appConfig.copy.clear))
+    expect(named.onTitle).toHaveBeenCalledExactlyOnceWith(own)
+    expect(rowName(own)).toBe('')
+    // the card closes on the field while it holds the symbol's own name: no write either
+    cleanup()
+    const closed = setup({ entity })
+    fireEvent.change(screen.getByPlaceholderText(appConfig.copy.contextPanel.titlePlaceholder), { target: { value: own } })
+    cleanup()
+    expect(closed.onTitle).not.toHaveBeenCalled()
+  })
+
+  it('offers the Bezeichnung on the five counted collection points, and on no other symbol', () => {
+    for (const symbol of ['VKF Patientensammelstelle', 'VKF Sanitaetshilfsstelle', 'FW Verwundetennest', 'VKF Sammelstelle', 'VKF Totensammelstelle']) {
+      setup({ entity: { id: 'p1', symbol, label: 'Turnhalle' } })
+      expect(screen.getByDisplayValue('Turnhalle'), symbol).toBeTruthy()
+      cleanup()
+    }
+    setup({ entity: { id: 's1', symbol: 'VKF Feuer', label: 'Brand' } })
+    expect(screen.queryByText('Bezeichnung')).toBeNull()
   })
 
   // sweep K12 (29.09.2026): the head showed «TLF» as an underlined button AND the field said «TLF»
@@ -515,6 +568,104 @@ describe('ContextPanel — Gefahrentafel UN-Nr. autofill', () => {
     rerender(<ContextPanel {...props} entity={tafelWith('1203')} />)
     fireEvent.blur(un)
     expect(onFields).toHaveBeenLastCalledWith(expect.objectContaining({ Stoff: 'Altöl' }))
+  })
+
+  // The panel does not follow the entity while somebody types in it: a commit wrote its old copy of
+  // every other field over what another tablet had set meanwhile (backlog 23.12.2026)
+  describe('two tablets edit different fields of one symbol', () => {
+    const at = (fields: Record<string, string>): SymbolView => ({ id: 'g1', symbol: 'FW Einsatzleiter', fields })
+    const panel = (before: Record<string, string>, meanwhile: Record<string, string>, keys = ['Von', 'Bis', 'Funktion']) => {
+      const onFields = vi.fn()
+      const props = { subject: 'symbol' as const, onPatch: writes({ onFields }).onPatch, onClose: vi.fn(), onDelete: vi.fn(), protectedKeys: new Set(keys) }
+      const { rerender, unmount } = render(<ContextPanel {...props} entity={at(before)} />)
+      const field = (value: string) => screen.getByDisplayValue(value)
+      const store = () => rerender(<ContextPanel {...props} entity={at(onFields.mock.lastCall![0] as Record<string, string>)} />)
+      return { onFields, unmount, store, type: (value: string, to: string, synced = meanwhile) => {
+        const input = field(value)
+        input.focus()
+        fireEvent.change(input, { target: { value: to } })
+        rerender(<ContextPanel {...props} entity={at(synced)} />)
+        return input
+      } }
+    }
+
+    it('keeps both values: the typed one, and what the other tablet set, added or removed', () => {
+      const { onFields, type } = panel({ Von: 'a', Bis: 'b', Funktion: 'c', Alt: 'x' }, { Von: 'a', Bis: 'b2', Funktion: '', Neu: 'n' })
+      fireEvent.blur(type('a', 'a2'))
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Bis: 'b2', Funktion: '', Neu: 'n' })
+      expect(screen.getByDisplayValue('b2')).toBeTruthy() // …and the panel shows it from then on
+    })
+
+    it('does so too when the panel goes without a blur', () => {
+      const { onFields, type, unmount } = panel({ Von: 'a', Bis: 'b', Funktion: 'c' }, { Von: 'a', Bis: 'b2', Funktion: 'c' })
+      type('a', 'a2')
+      unmount()
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Bis: 'b2', Funktion: 'c' })
+    })
+
+    // the bin under the finger must stay the bin of its row: the tap comes after the blur's commit
+    it('a row the other tablet removed does not move another one under a tap', () => {
+      const { onFields, type, store } = panel({ Von: 'a', Alt: 'x', Neu: 'n', Rest: 'r' }, { Von: 'a', Neu: 'n', Rest: 'r' }, ['Von'])
+      const bin = screen.getAllByRole('button', { name: appConfig.copy.contextPanel.removeField })[1] // «Neu»
+      fireEvent.blur(type('a', 'a2'))
+      store()
+      fireEvent.click(bin)
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Rest: 'r' })
+    })
+
+    // two rows on one React key: one of them would not be drawn as itself
+    it.each([
+      ['a field of this panel', { Von: 'a', Alt: 'x' }],
+      ['a field another tablet added', { Von: 'a' }],
+    ])('%s, renamed here and its old name added there, are two rows', (_, before) => {
+      const { onFields, type, store } = panel(before, { Von: 'a', Alt: 'x' }, ['Von'])
+      fireEvent.blur(type('a', 'a2'))
+      store()
+      const name = screen.getByDisplayValue('Alt')
+      name.focus()
+      fireEvent.change(name, { target: { value: 'Neu' } })
+      fireEvent.blur(name)
+      store()
+      const twice = vi.spyOn(console, 'error').mockImplementation(() => {})
+      fireEvent.blur(type('x', 'x2', { Von: 'a2', Neu: 'x', Alt: 'other' }))
+      const said = twice.mock.calls.map((c) => String(c[0]))
+      twice.mockRestore()
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Neu: 'x2', Alt: 'other' })
+      expect(said).toEqual([])
+    })
+
+    it('the same field: the later write stands', () => {
+      const { onFields, type } = panel({ Von: 'a', Bis: 'b', Funktion: 'c' }, { Von: 'other', Bis: 'b', Funktion: 'c' })
+      fireEvent.blur(type('a', 'a2'))
+      expect(onFields).toHaveBeenLastCalledWith({ Von: 'a2', Bis: 'b', Funktion: 'c' })
+    })
+  })
+
+  // …nor fill it again, when the other tablet emptied that half (its ↶, say) and nobody touched the pair here
+  it('a blur on an untouched UN-Nr. does not fill a Stoff the other tablet emptied', () => {
+    const onFields = vi.fn()
+    const props = { subject: 'symbol' as const, onPatch: writes({ onFields }).onPatch, onClose: vi.fn(), onDelete: vi.fn(), protectedKeys: new Set(['UN-Nr.', 'Stoff']) }
+    const tafelWith = (stoff: string): SymbolView => ({ id: 'g1', symbol: 'FW Gefahr Tafel', fields: { 'UN-Nr.': '1203', Stoff: stoff } })
+    const { rerender } = render(<ContextPanel {...props} entity={tafelWith('BENZIN oder OTTOKRAFTSTOFF')} />)
+    const un = screen.getByDisplayValue('1203')
+    un.focus()
+    rerender(<ContextPanel {...props} entity={tafelWith('')} />)
+    fireEvent.blur(un)
+    expect(onFields).toHaveBeenLastCalledWith({ 'UN-Nr.': '1203', Stoff: '' })
+  })
+
+  // …and a pair the other tablet emptied does not take the UN-Nr. typed here with it
+  it('a UN-Nr. typed while another tablet empties the pair stays, with its own Stoff', () => {
+    const onFields = vi.fn()
+    const props = { subject: 'symbol' as const, onPatch: writes({ onFields }).onPatch, onClose: vi.fn(), onDelete: vi.fn(), protectedKeys: new Set(['UN-Nr.', 'Stoff']) }
+    const tafelWith = (un: string, stoff: string): SymbolView => ({ id: 'g1', symbol: 'FW Gefahr Tafel', fields: { 'UN-Nr.': un, Stoff: stoff } })
+    const { rerender } = render(<ContextPanel {...props} entity={tafelWith('1203', 'BENZIN oder OTTOKRAFTSTOFF')} />)
+    const un = screen.getByDisplayValue('1203')
+    un.focus()
+    fireEvent.change(un, { target: { value: '1233' } })
+    rerender(<ContextPanel {...props} entity={tafelWith('', '')} />)
+    fireEvent.blur(un)
+    expect(onFields).toHaveBeenLastCalledWith({ 'UN-Nr.': '1233', Stoff: 'METHYLAMYLACETAT' })
   })
 
   // a symbol saved before the key gained its dot stores 'UN-Nr' — the panel absorbs it into

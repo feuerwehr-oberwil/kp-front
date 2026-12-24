@@ -56,7 +56,7 @@ type Async<T> = { kind: 'loading' } | { kind: 'ok'; data: T } | { kind: 'error' 
 function downloadExample(kind: 'action' | 'reference' | 'manual'): void {
   // the third shape (05.10.2026): an Anleitung — `steps[]` for one `device`, read and never ticked
   const doc = kind === 'action' ? genericAction : kind === 'manual' ? genericManual : genericReference
-  downloadBlob(
+  void downloadBlob(
     new Blob([`${JSON.stringify(doc, null, 2)}\n`], { type: 'application/json' }),
     `checklisten-vorlage-${kind === 'action' ? 'aufgaben' : kind === 'manual' ? 'anleitung' : 'nachschlagen'}.json`,
   )

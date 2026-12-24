@@ -708,6 +708,12 @@ export interface paths {
          *     until another device's save bumps the revision — or ~20 s pass, and the answer is the same
          *     304 it would have been. The follower gets a cross-device edit in the time it takes to commit,
          *     and a quiet incident costs one request per 20 s instead of one every 2–15 s.
+         *
+         *     `after` is the revision a device built a save on that got no answer. The blob then comes
+         *     with `next_save`: the id of the save that made revision `after + 1`, or null. The device
+         *     compares it with the ids of its own saves (`WorkspacePut.save`) and knows whether one of them
+         *     landed (24.12.2026 — before, it compared the values of the blob, which do not say whose save
+         *     wrote them). Absent → no `next_save` in the answer.
          */
         get: operations["get_workspace_api_incidents__incident_id__workspace_get"];
         /** Put Workspace */
@@ -857,6 +863,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/incidents/{incident_id}/offline-attachment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach Offline Original
+         * @description File the original of an offline Einsatz as a Beilage of this Einsatz.
+         *
+         *     The Einsatz gets one system Verlauf row that links a PDF and a ZIP of the original. Nothing
+         *     else changes. The same original again gets the same answer and no second Beilage.
+         *
+         *     Refusals: 403 another editor's original · 409 `stale_match` (the target closed, disappeared
+         *     or no longer matches, and `matches` names the current ones) · 409
+         *     `offline_attached` / `offline_published` (the original is filed or published already;
+         *     `incident_id` names where) · 413 too large · 415 a file type no upload may have · 422
+         *     incomplete or invalid. Only `offline_not_filed` with both ids or `stale_match` releases an unanswered upload for editing.
+         */
+        post: operations["attach_offline_original_api_incidents__incident_id__offline_attachment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/incidents/{incident_id}/view-link": {
         parameters: {
             query?: never;
@@ -917,6 +952,30 @@ export interface paths {
          *     is refused on its next request (auth/incident_link · `_atemschutz_key_unchanged`).
          */
         delete: operations["revoke_atemschutz_link_api_incidents__incident_id__atemschutz_link_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{incident_id}/atemschutz-link/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Atemschutz Handover
+         * @description A QR can read or confirm its own handover. A retry returns the original server time.
+         */
+        get: operations["atemschutz_handover_api_incidents__incident_id__atemschutz_link_confirmation_get"];
+        put?: never;
+        /**
+         * Atemschutz Handover
+         * @description A QR can read or confirm its own handover. A retry returns the original server time.
+         */
+        post: operations["atemschutz_handover_api_incidents__incident_id__atemschutz_link_confirmation_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2207,6 +2266,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/station-workbook/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Inventory
+         * @description Read the station's inventory Excel (one sheet per vehicle) for /admin › Fahrzeugfotos.
+         *
+         *     Writes nothing. It is the station's own file, not this module's workbook: the page compares it
+         *     with the stored tool lists, shows what would change, and saves each list on its own
+         *     (``PUT /reference/inventory:<vehicle>``, app/services/vehicle_inventory).
+         */
+        post: operations["read_inventory_api_station_workbook_inventory_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/station-workbook/import": {
         parameters: {
             query?: never;
@@ -2539,6 +2622,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reference/plans/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plan Manifest
+         * @description List the current object-plan PDFs for offline download.
+         */
+        get: operations["plan_manifest_api_reference_plans_manifest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reference/{dataset_id}": {
         parameters: {
             query?: never;
@@ -2677,6 +2780,26 @@ export interface paths {
          */
         post: operations["prune_checklists_api_reference_checklists_prune_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reference/inventory/{vehicle}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Inventory
+         * @description Delete one vehicle's tool list with every photo of it (/admin › Fahrzeugfotos).
+         */
+        delete: operations["delete_inventory_api_reference_inventory__vehicle__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3347,6 +3470,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/push/native": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register Native
+         * @description Register only when user_id matches this session; an absent or different account returns 409.
+         */
+        post: operations["register_native_api_push_native_post"];
+        /** Unregister Native */
+        delete: operations["unregister_native_api_push_native_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/push/test": {
         parameters: {
             query?: never;
@@ -3361,13 +3505,38 @@ export interface paths {
          * @description «Testalarm senden»: one push to THIS browser's registration, so the person sees with their
          *     own eyes that an alarm would reach this phone (3am sweep §1.1, 23.10.2026).
          *
+         *     It goes out ``delay_seconds`` after the tap, so the person can lock the phone first. The answer
+         *     comes at once (``scheduled``); ``/test/result`` has the push service's.
+         *
          *     Only a row the caller owns — the endpoint is the device's capability URL, and sending to
          *     somebody else's would be a stranger ringing their phone. 409 while push is not configured,
-         *     429 inside the per-endpoint minute, 404 for a registration this login does not hold. The
-         *     outcome is the push service's answer, not the phone's: ``accepted`` means it took the
-         *     message; a ``gone`` row is pruned here like in a sweep.
+         *     429 inside the per-endpoint minute, 404 for a registration this login does not hold.
          */
         post: operations["test_push_api_push_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/push/test/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Push Result
+         * @description What became of this device's last Testalarm: ``scheduled`` while it waits, then the push
+         *     service's answer, not the phone's: ``accepted`` means it took the message, ``gone`` that this
+         *     registration is dead. ``none``: nothing was sent (this server restarted, or the device signed
+         *     out meanwhile). No owner check: the endpoint is a capability only that device holds, and the
+         *     answer says nothing else.
+         */
+        post: operations["test_push_result_api_push_test_result_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3385,6 +3554,31 @@ export interface paths {
         put?: never;
         /** Report Pdf */
         post: operations["report_pdf_api_incidents__incident_id__report_pdf_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/{incident_id}/handover/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Handover Pdf
+         * @description The sheet «Übergabeprotokoll» (24.12.2026): the receiver's copy of «Übergabe Einsatzort»,
+         *     one page for somebody outside the station (report/handover · compose_handover_pdf). The
+         *     sessions of the Rapport-PDF; an Einsatz-Link is refused (auth/incident_link: not on its list).
+         *     The receiver's signature prints only as the Einsatz's own record holds it for exactly this
+         *     handover; one that was asked for and does not hold is named in `LEFT_OFF_HEADER`, and its
+         *     line prints empty. A download only: no print job, nothing kept in the Einsatz-Ablage.
+         */
+        post: operations["handover_pdf_api_incidents__incident_id__handover_pdf_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4857,6 +5051,15 @@ export interface components {
              */
             reason: "contact" | "pressure" | "notfall";
         };
+        /** AtemschutzLinkOut */
+        AtemschutzLinkOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** Token */
+            token?: string | null;
+            /** Confirmed At */
+            confirmed_at?: string | null;
+        };
         /** Body_capture_report_pdf_api_capture_incidents__incident_id__report_pdf_post */
         Body_capture_report_pdf_api_capture_incidents__incident_id__report_pdf_post: {
             /** Payload */
@@ -4871,6 +5074,11 @@ export interface components {
         Body_capture_upload_media_api_capture_incidents__incident_id__media_post: {
             /** File */
             file: string;
+        };
+        /** Body_handover_pdf_api_incidents__incident_id__handover_pdf_post */
+        Body_handover_pdf_api_incidents__incident_id__handover_pdf_post: {
+            /** Payload */
+            payload: string;
         };
         /** Body_import_csv_api_personnel_import_csv_post */
         Body_import_csv_api_personnel_import_csv_post: {
@@ -4893,6 +5101,11 @@ export interface components {
         };
         /** Body_preview_workbook_api_station_workbook_preview_post */
         Body_preview_workbook_api_station_workbook_preview_post: {
+            /** File */
+            file: string;
+        };
+        /** Body_read_inventory_api_station_workbook_inventory_post */
+        Body_read_inventory_api_station_workbook_inventory_post: {
             /** File */
             file: string;
         };
@@ -5998,6 +6211,8 @@ export interface components {
             lat?: number | null;
             /** Lng */
             lng?: number | null;
+            /** Id */
+            id?: string | null;
             /** Title */
             title: string;
             /** Started At */
@@ -6041,6 +6256,8 @@ export interface components {
             source_ref?: string | null;
             /** Source Number */
             source_number?: string | null;
+            /** Kp Rueck Numbers */
+            kp_rueck_numbers?: string[];
             /**
              * Auto Opened
              * @default false
@@ -6147,6 +6364,8 @@ export interface components {
             source_ref?: string | null;
             /** Source Number */
             source_number?: string | null;
+            /** Kp Rueck Numbers */
+            kp_rueck_numbers?: string[];
             /**
              * Auto Opened
              * @default false
@@ -6245,6 +6464,21 @@ export interface components {
             /** Address Pin */
             address_pin?: "guess" | null;
         };
+        /** InventoryItem */
+        InventoryItem: {
+            /** Label */
+            label: string;
+            /**
+             * Qty
+             * @default
+             */
+            qty?: string;
+            /** At */
+            at?: [
+                number,
+                number
+            ] | null;
+        };
         /**
          * JournalAppendIn
          * @description Batch of Verlauf rows (frontend TimelineEvent dicts, stored verbatim). The row's
@@ -6310,6 +6544,41 @@ export interface components {
             user_id: string;
             /** Pin */
             pin: string;
+        };
+        /** ManifestPlan */
+        ManifestPlan: {
+            /** Dataset Id */
+            dataset_id: string;
+            /**
+             * Object Id
+             * Format: uuid
+             */
+            object_id: string;
+            /** Object Name */
+            object_name: string;
+            /** Object Address */
+            object_address: string | null;
+            /** Module */
+            module: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+            /** Sha256 */
+            sha256: string | null;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Content Type */
+            content_type: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Path */
+            path: string;
+            /** Url */
+            url: string;
         };
         /** MapConfig */
         MapConfig: {
@@ -6541,6 +6810,19 @@ export interface components {
              * @default false
              */
             hideWhenGebaeude?: boolean;
+        };
+        /** NativeTokenIn */
+        NativeTokenIn: {
+            /** Token */
+            token: string;
+            /**
+             * Platform
+             * @default android
+             * @constant
+             */
+            platform?: "android";
+            /** User Id */
+            user_id?: string | null;
         };
         /**
          * ObjectCategoryConfig
@@ -7292,6 +7574,22 @@ export interface components {
             address_match?: boolean | null;
         };
         /**
+         * OfflineAttachmentOut
+         * @description The acknowledgement: the offline Einsatz and the Einsatz that holds its Beilage.
+         */
+        OfflineAttachmentOut: {
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+        };
+        /**
          * OrganizerCatalogueOut
          * @description ``GET /object-visits/catalogue``: the field catalogue (``canCapture`` false) plus the map key.
          */
@@ -7458,6 +7756,23 @@ export interface components {
                 [key: string]: components["schemas"]["ObjectVisitPriorDoneOut"];
             };
         };
+        /** ParsedPlace */
+        ParsedPlace: {
+            /** Label */
+            label: string;
+            /** Items */
+            items: components["schemas"]["InventoryItem"][];
+        };
+        /**
+         * ParsedVehicle
+         * @description One sheet of the workbook = one vehicle.
+         */
+        ParsedVehicle: {
+            /** Title */
+            title: string;
+            /** Places */
+            places: components["schemas"]["ParsedPlace"][];
+        };
         /**
          * PersonnelCreate
          * @description Manually add a crew member. ``divera_id`` is normally null (hand entry); a bare
@@ -7608,6 +7923,20 @@ export interface components {
             lat: number;
             /** Lng */
             lng: number;
+        };
+        /** PlanManifest */
+        PlanManifest: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Count */
+            count: number;
+            /** Total Bytes */
+            total_bytes: number;
+            /** Plans */
+            plans: components["schemas"]["ManifestPlan"][];
         };
         /**
          * PlanPoint
@@ -8778,6 +9107,8 @@ export interface components {
             edited_at?: string | null;
             /** Schemaversion */
             schemaVersion?: number | null;
+            /** Save */
+            save?: string | null;
         };
         /**
          * UserAdminOut
@@ -9105,6 +9436,27 @@ export interface components {
             base_rev: number;
             /** Edited At */
             edited_at?: string | null;
+            /** Save */
+            save?: string | null;
+        };
+        /**
+         * WorkspaceRead
+         * @description What the plain workspace read answers (api/incidents · get_workspace).
+         *
+         *     `next_save` is in the answer only when the caller asked with `after`: the id of the save that
+         *     made revision `after + 1` (WorkspacePut.save), or null when that revision came from a save
+         *     with no id. A device whose save got no answer reads from it whether that save is in the
+         *     history of this blob (incident_service · save_that_made).
+         */
+        WorkspaceRead: {
+            /** Workspace */
+            workspace?: {
+                [key: string]: unknown;
+            } | null;
+            /** Workspace Rev */
+            workspace_rev: number;
+            /** Next Save */
+            next_save?: string | null;
         };
     };
     responses: never;
@@ -10024,7 +10376,13 @@ export interface operations {
     create_incident_api_incidents_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "x-create-owner"?: string | null;
+                /** @description The Einsatz was opened offline: hold it while a running Einsatz may be the same event. */
+                "x-create-offline"?: boolean;
+                /** @description Comma-separated ids of the matches the operator compared before publishing separately. */
+                "x-create-reviewed"?: string | null;
+            };
             path?: never;
             cookie?: {
                 access_token?: string | null;
@@ -10165,6 +10523,7 @@ export interface operations {
         parameters: {
             query?: {
                 since?: number | null;
+                after?: number | null;
                 wait?: boolean;
                 open?: boolean | null;
                 writer?: string | null;
@@ -10186,7 +10545,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceOut"];
+                    "application/json": components["schemas"]["WorkspaceRead"];
                 };
             };
             /** @description Validation Error */
@@ -10455,6 +10814,48 @@ export interface operations {
             };
         };
     };
+    attach_offline_original_api_incidents__incident_id__offline_attachment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description JSON: {source: IncidentCreate with id, owner, started_at, workspace, journal, audit, media: [{rowId, kind, filename, createdAt, …}], lines: [{id, at, text}], kroki} */
+                    payload: string;
+                    /** @description One file per `media` entry, in that order. */
+                    files?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineAttachmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_view_link_api_incidents__incident_id__view_link_get: {
         parameters: {
             query?: never;
@@ -10573,7 +10974,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ViewLinkOut"];
+                    "application/json": components["schemas"]["AtemschutzLinkOut"];
                 };
             };
             /** @description Validation Error */
@@ -10640,6 +11041,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ViewLinkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    atemschutz_handover_api_incidents__incident_id__atemschutz_link_confirmation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string | null;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    atemschutz_handover_api_incidents__incident_id__atemschutz_link_confirmation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string | null;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -13010,6 +13481,41 @@ export interface operations {
             };
         };
     };
+    read_inventory_api_station_workbook_inventory_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                admin_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_read_inventory_api_station_workbook_inventory_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParsedVehicle"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     import_workbook_api_station_workbook_import_post: {
         parameters: {
             query?: never;
@@ -13596,6 +14102,38 @@ export interface operations {
             };
         };
     };
+    plan_manifest_api_reference_plans_manifest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanManifest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     download_reference_api_reference__dataset_id__get: {
         parameters: {
             query?: {
@@ -13847,6 +14385,37 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_inventory_api_reference_inventory__vehicle__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vehicle: string;
+            };
+            cookie?: {
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -15059,7 +15628,114 @@ export interface operations {
             };
         };
     };
+    register_native_api_push_native_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NativeTokenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unregister_native_api_push_native_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NativeTokenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     test_push_api_push_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestPushIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_push_result_api_push_test_result_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -15110,6 +15786,43 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": components["schemas"]["Body_report_pdf_api_incidents__incident_id__report_pdf_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    handover_pdf_api_incidents__incident_id__handover_pdf_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["Body_handover_pdf_api_incidents__incident_id__handover_pdf_post"];
             };
         };
         responses: {

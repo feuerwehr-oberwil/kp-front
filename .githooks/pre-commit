@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Passes each commit on to the user's own pre-commit hook. A clone whose `core.hooksPath` points at
+# this folder no longer runs the hook folder the user set for all their repositories
+# (`git config --global core.hooksPath` – a secret scan, for example). This hook runs that folder's
+# `pre-commit` with the same arguments and returns its exit code. With no such folder, or no
+# executable `pre-commit` in it, the commit passes. The folder's other hooks stay off in this clone.
+set -euo pipefail
+
+# The user's value as git reads it for this clone: the last one of scope `global`. A plain
+# `git config --global` would miss a file the user's config includes only for this clone's remote.
+dir=$(git config --show-scope --type=path --get-all core.hooksPath |
+  awk -F'\t' '$1 == "global" { path = $2 } END { print path }' || true)
+[ -n "$dir" ] || exit 0
+# A relative value counts from where git runs a hook, the top of the working tree – here.
+hook=$dir/pre-commit
+# -ef, the same file: with a global value of `.githooks` this hook would start itself without end.
+if [ ! -x "$hook" ] || [ "$hook" -ef "$0" ]; then exit 0; fi
+exec "$hook" "$@"

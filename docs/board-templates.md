@@ -233,10 +233,10 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
   gets a synthetic plan document (`photoPlanDocs`: `photo`, `tafelPage`, no `imageUrl`), so
   navigation, Verlauf rows, placed Trupps and the Präsentationsmodus find the sheet by id. Going
   to a photo page in the strip opens its sheet; going to any other page opens the Tafel's.
-- **The picture** is only ever the server's rendition (`GET /api/media/{id}/page`, upright,
-  ≤ 2200 px), never the original and never a local camera file. While it is not on the server
-  the page says why: «Foto wird hochgeladen …», «Foto konnte nicht hochgeladen werden», «Foto
-  fehlt».
+- **The picture** on the capturing device starts with the prepared photo from its upload queue.
+  The board takes ink as soon as the picture loads and keeps it visible until the server's
+  upright rendition loads. Other devices use that rendition (`GET /api/media/{id}/page`).
+  A page with neither copy explains its pending, failed or missing photo.
 - **Offline.** Editor and EL devices fetch every live page's rendition into the worker's
   `tafel-pages` cache as soon as the page arrives (`useTafelPhotoCache`); readiness is what the
   cache's `match` says, never a fetch's answer. The cache keeps 40: past that, only the newest 40
@@ -357,6 +357,13 @@ Einsatz-Link session cannot print it (the pages carry names, like the Rapport).
      server refuses anything else.
    - `/admin › Tafel-Vorlagen` does the same for one file.
 
+⚠️ **Three ids are read by code** (24.12.2026): the page `rapport`, its section
+`naechster-rapport` and the field `zeit`. The head and the Einsatz card show that field as the
+time of the next Rapport, on every session with a head, link sessions too (`lib/nextRapport`). A
+station copy that renames one of the three shows no time there; the page itself works as before.
+Of several «Rapport» pages the «Zeit» that was written last counts, and a cleared one means «no
+time». «Datum» is not read.
+
 ⚠️ **A station set replaces the bundled one.** As soon as one `tafel:*` dataset is stored, only
 the station's templates are offered, and «Erste Führung» comes back only if the station copy
 contains it. Removing the last station template brings back the bundled set.
@@ -388,7 +395,7 @@ required and is the fallback.
 | `id`, `title` | The page's id and title. |
 | `code` | Optional. A sheet number, kept as metadata only; the app never shows it. |
 | `paper` | `portrait` or `landscape`. |
-| `columns` | `1` or `2`. A phone always uses one column. |
+| `columns` | `1` or `2`. A phone always uses one column, and so does a wider screen while the page has less than 1000 px for itself (an iPad held upright; `TafelFormPage.module.css` · `.two`). |
 | `header` | Switch for the Einsatz · Adresse · Alarm · Einsatzleiter line. |
 | `hidden` | When true, the page is not offered. |
 | `repeatable` | When true, the page may be added more than once (see «+ Seite» above). |
@@ -420,7 +427,7 @@ required and is the fallback.
 | `type` | `text`, `time` (Wann), `trend`, `symbol` (a printed Signatur, see below), `index` (a numbered disc) or `area` (a problem's Bereich: a menu of `options`). |
 | `options` | An `area` column's choices: `[{ "id", "label" }]`, the ids of the problem quad's boxes. Required with `area`, refused without. |
 | `fixed` | The value is pre-printed by the row. |
-| `w` | Relative width. On a phone it also scales a text column's minimum: by its weight over the table's narrowest text column, between 1.25× and 2.5× the width a head needs; time, trend, Signatur and index columns keep 1×. The table scrolls sideways (28.10.2026, `boardTemplate · colMinScale`). |
+| `w` | Relative width; beside a phone a `time` column ignores it and is as wide as its HH:MM. On a phone it also scales a text column's minimum: by its weight over the table's narrowest text column, between 1.25× and 2.5× the width a head needs; time, trend, Signatur and index columns keep 1×. The table scrolls sideways (28.10.2026, `boardTemplate · colMinScale`). |
 | `hidden` | When true, the column is not shown. |
 
 **Text fields**

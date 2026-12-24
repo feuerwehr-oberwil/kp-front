@@ -5,7 +5,7 @@
 // shared symbol pack), the plan pages (pdfium) and loads journal photos from its own media
 // store; nothing is captured or uploaded from the browser anymore.
 
-import { downloadBlob, downloadPdf } from './download'
+import { downloadBlob, downloadPdf, NotSaved } from './download'
 import { pad2 } from './format'
 import { linkSessionHeaders } from './linkMode'
 
@@ -17,18 +17,23 @@ export interface ReportTransport {
   headers?: Record<string, string>
 }
 
+/** The roles whose signature the server did not print: it did not match the stored one (backend ·
+ *  api/report · LEFT_OFF_HEADER). */
+const leftOff = (headers: Headers) => (headers.get('X-Signatures-Left-Off') ?? '').split(',').filter(Boolean)
+
 /** POST the payload to the composer, then download the returned PDF. Throws on a non-2xx
- *  response so the caller can surface an error toast. */
+ *  response so the caller can surface an error toast. Resolves to the roles whose signature is
+ *  not on the paper although it was sent. */
 export async function downloadReportPdf(
   incidentId: string,
   payload: unknown,
   filenameHint: string,
   transport?: ReportTransport,
-): Promise<void> {
+): Promise<string[]> {
   const form = new FormData()
   form.append('payload', JSON.stringify(payload))
   const filename = `Einsatzrapport_${filenameHint || 'Einsatz'}.pdf`
-  if (!transport) return downloadPdf(`/api/incidents/${encodeURIComponent(incidentId)}/report/pdf`, form, filename)
+  if (!transport) return leftOff(await downloadPdf(`/api/incidents/${encodeURIComponent(incidentId)}/report/pdf`, form, filename))
 
   // The capture view stays on a bare `fetch`: its poster token is the whole authentication, so
   // there is no session for the API client to renew, and a 401 there must not be read as «this
@@ -41,7 +46,18 @@ export async function downloadReportPdf(
     body: form,
   })
   if (!res.ok) throw new Error(`Rapport-PDF fehlgeschlagen (${res.status})`)
-  downloadBlob(await res.blob(), filename)
+  const saved = await downloadBlob(await res.blob(), filename)
+  if (saved === 'cancelled' || saved === 'failed') throw new NotSaved(saved)
+  return leftOff(res.headers)
+}
+
+/** The sheet «Übergabeprotokoll», the receiver's copy of «Übergabe Einsatzort»: POST its payload
+ *  (backend · HandoverSheetPayload) and download the PDF. Throws on a non-2xx response. Resolves
+ *  to `['handover']` when the receiver's signature was sent and is not on the paper. */
+export async function downloadHandoverSheet(incidentId: string, payload: unknown, filenameHint: string): Promise<string[]> {
+  const form = new FormData()
+  form.append('payload', JSON.stringify(payload))
+  return leftOff(await downloadPdf(`/api/incidents/${encodeURIComponent(incidentId)}/handover/pdf`, form, `Übergabeprotokoll_${filenameHint || 'Einsatz'}.pdf`))
 }
 
 /** One part of a filename: letters (umlauts included), digits, space, - and _ survive, every run

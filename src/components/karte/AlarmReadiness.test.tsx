@@ -1,24 +1,29 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { appConfig } from '../../config/appConfig'
+import { patchReadinessStore } from '../../lib/alarmReadiness'
 
-// Sweep 09.11.2026, UX.8: «Keine Alarme auf diesem Gerät» sits beside «Später» on the Karte
+// Sweep 09.11.2026, UX.8: «Mitteilungen ausschalten» sits beside «Später» on the Karte
 // home's card, and a slip turned alarm push off without a word. It answers with the house undo
 // toast now, and «Rückgängig» switches push on again.
 
-const { disablePush, enablePush } = vi.hoisted(() => ({
+const { disablePush, enablePush, register, testPush } = vi.hoisted(() => ({
+  testPush: { running: false, changed: () => {}, send: vi.fn<typeof import('../../lib/push').sendTestPush>() },
   // never answers, as in a browser with no service worker (navigator.serviceWorker.ready)
-  disablePush: vi.fn(() => new Promise<void>(() => {})), enablePush: vi.fn(() => Promise.resolve(true)),
+  disablePush: vi.fn(() => new Promise<void>(() => {})), enablePush: vi.fn(() => Promise.resolve(true)), register: vi.fn(),
 }))
 vi.mock('../../lib/push', () => ({
   disablePush, enablePush,
   pushAvailable: () => Promise.resolve(true),
-  ensurePushSubscription: vi.fn(), renewPushSubscription: vi.fn(), sendTestPush: vi.fn(),
+  ensurePushSubscription: register, renewPushSubscription: vi.fn(), sendTestPush: testPush.send,
+  testPushRunning: () => testPush.running,
+  subscribeTestPush: (l: () => void) => { testPush.changed = l; return () => { testPush.changed = () => {} } },
 }))
+vi.mock('../../lib/native/push', () => ({ alarmPermission: async () => 'granted' }))
 vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }))
 vi.mock('../../lib/installPrompt', () => ({
-  isStandalone: () => true, getInstallPlatform: () => 'ios', onInstallStateChange: () => () => {},
+  isStandalone: vi.fn(() => true), getInstallPlatform: () => 'ios', onInstallStateChange: () => () => {},
 }))
 vi.mock('../InstallGuide', () => ({ InstallGuide: () => null }))
 
@@ -26,10 +31,45 @@ const { AlarmNudgeCard } = await import('./AlarmReadiness')
 const { Overlays } = await import('../../lib/ui')
 const A = appConfig.copy.karte.device.alarm
 
-beforeEach(() => { localStorage.clear(); disablePush.mockClear(); enablePush.mockClear() })
-afterEach(cleanup)
+beforeEach(() => { localStorage.clear(); disablePush.mockClear(); enablePush.mockClear(); register.mockClear() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-describe('«Keine Alarme auf diesem Gerät» on the readiness card', () => {
+it('registers exactly once when «Erlauben» grants permission on the device', async () => {
+  vi.stubGlobal('Notification', { permission: 'default', requestPermission: vi.fn(async () => 'granted') })
+  render(<AlarmNudgeCard inIncident={false} phone />)
+  fireEvent.click(await screen.findByRole('button', { name: A.allow }))
+  await act(async () => { await vi.dynamicImportSettled() })
+  expect(register).toHaveBeenCalledOnce()
+})
+
+// owner, 24.12.2026: his phone was on silent, and the app said nothing about it
+it('the Testalarm asks for a locked phone, takes no second tap meanwhile, and then names the silent switch', async () => {
+  vi.stubGlobal('Notification', { permission: 'granted' })
+  patchReadinessStore({ subscribedAt: Date.now() })
+  let done = (_: 'sent') => {}
+  const running = (on: boolean) => { testPush.running = on; testPush.changed() }
+  testPush.send.mockImplementation((onScheduled) => {
+    running(true)
+    onScheduled?.(10)
+    return new Promise((r) => { done = (how) => { running(false); r(how) } })
+  })
+  const button = () => screen.findByRole('button', { name: A.test })
+  const card = render(<AlarmNudgeCard inIncident={false} phone />)
+  render(<Overlays />)
+  fireEvent.click(await button())
+  expect(await screen.findByText(A.testLock.replace('{n}', '10'))).toBeTruthy()
+  expect(await button()).toHaveProperty('disabled', true)
+
+  // «Einstellungen» closed and opened again: the same test is still on its way
+  card.unmount()
+  render(<AlarmNudgeCard inIncident={false} phone />)
+  expect(await button()).toHaveProperty('disabled', true)
+  await act(async () => done('sent'))
+  expect(await screen.findByText(A.testSentPhone)).toBeTruthy()
+  expect(await button()).toHaveProperty('disabled', false)
+})
+
+describe('«Mitteilungen ausschalten» on the readiness card', () => {
   it('says what it did and takes it back on «Rückgängig»', async () => {
     render(<><AlarmNudgeCard inIncident={false} phone /><Overlays /></>)
     fireEvent.click(await screen.findByRole('button', { name: A.optOut }))
@@ -41,8 +81,8 @@ describe('«Keine Alarme auf diesem Gerät» on the readiness card', () => {
   })
 })
 
-// owner pick UX journeys B3·6 (25.11.2026): the Karte head says whether alarms still arrive
-describe('«Bereit für Alarme» in the Karte head', () => {
+// owner pick UX journeys B3·6 (25.11.2026): the Karte head reports the open app's last poll
+describe('«Alarmabruf aktiv» in the Karte head', () => {
   it('shows nothing before a poll answered, green after a good one, red after a failed one', async () => {
     const { AlarmReadyPill } = await import('./AlarmReadiness')
     const { markAlarmPoll } = await import('../../lib/alarmPollHealth')
@@ -53,4 +93,37 @@ describe('«Bereit für Alarme» in the Karte head', () => {
     act(() => markAlarmPoll(false))
     expect(screen.getByRole('button', { name: A.pillDown })).toBeTruthy()
   })
+})
+
+it('omits browser installation instructions in native readiness', async () => {
+  const { isStandalone } = await import('../../lib/installPrompt')
+  const { useAlarmReadiness } = await import('./useAlarmReadiness')
+  const actual = await vi.importActual<typeof import('../../lib/installPrompt')>('../../lib/installPrompt')
+  vi.mocked(isStandalone).mockImplementation(actual.isStandalone)
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+  try {
+    const { result } = renderHook(useAlarmReadiness)
+    await vi.waitFor(() => expect(result.current.available).toBe(true))
+    expect(result.current.rows.some(row => row.key === 'installed')).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+    vi.mocked(isStandalone).mockReturnValue(true)
+  }
+})
+
+it('keeps the alarm indicator usable when the first native plan chunk is unavailable', async () => {
+  const attempted = vi.fn()
+  vi.doMock('./NativePlanPill', () => { attempted(); throw new TypeError('offline') })
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+  try {
+    const { AlarmReadyPill } = await import('./AlarmReadiness')
+    const { markAlarmPoll } = await import('../../lib/alarmPollHealth')
+    act(() => markAlarmPoll(false))
+    render(<AlarmReadyPill phone />)
+    await vi.waitFor(() => expect(attempted).toHaveBeenCalled())
+    expect(screen.getByRole('button', { name: A.pillDown })).toBeTruthy()
+  } finally {
+    vi.doUnmock('./NativePlanPill')
+    vi.unstubAllGlobals()
+  }
 })

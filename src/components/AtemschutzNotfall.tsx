@@ -394,18 +394,19 @@ export function AtemschutzNotfallMeldungen({ trupps, placeOf, canEdit = true, ca
   const inNotfall = trupps.filter(truppInNotfall)
   const now = useSecondTick(inNotfall.length > 0 && !onBoard)
   const [seen, setSeen] = useState<string[]>([])
-  if (onBoard) return null
   const ready = safetyReady(trupps)
   const inside = safetyInside(trupps)
   return <>{inNotfall.filter((t) => !seen.includes(`${t.id}:${t.notfallAt}`)).map((t) => (
     <NotfallMeldung key={t.id} t={t} now={now} place={placeOf?.(t)} ready={ready} insideCount={inside.length}
-      canEdit={canEdit} live={live} onAcknowledge={onAcknowledge} onGoToTrupp={onGoToTrupp} onDeploySafety={onDeploySafety}
+      canEdit={canEdit} live={live} withheld={onBoard} onAcknowledge={onAcknowledge} onGoToTrupp={onGoToTrupp} onDeploySafety={onDeploySafety}
       onAck={canEnd ? undefined : () => setSeen((v) => [...v, `${t.id}:${t.notfallAt}`])} />
   ))}</>
 }
 
-function NotfallMeldung({ t, now, place, ready, insideCount, canEdit, live, onAcknowledge, onGoToTrupp, onDeploySafety, onAck }: {
+function NotfallMeldung({ t, now, place, ready, insideCount, canEdit, live, withheld, onAcknowledge, onGoToTrupp, onDeploySafety, onAck }: {
   t: Trupp; now: number; place?: string; ready: Trupp[]; insideCount: number; canEdit: boolean; live: boolean
+  /** the board is in front, its banner stands instead (Meldung · withheld) */
+  withheld: boolean
   onAcknowledge?: () => void
   onGoToTrupp: (id: string) => void
   onDeploySafety?: (id: string) => void
@@ -418,13 +419,18 @@ function NotfallMeldung({ t, now, place, ready, insideCount, canEdit, live, onAc
   const deploy = canEdit && insideCount === 0 && ready.length > 0 && onDeploySafety
     ? () => { onAcknowledge?.(); if (ready.length === 1) onDeploySafety(ready[0].id); onGoToTrupp(t.id) }
     : null
+  const title = `${live ? `${az.alarmRowNow} · ` : ''}${fillTemplate(nf.rowTitle, { name: truppLogName(t) })}`
+  const facts = (spoken: boolean) => [...notfallFactLine(t, now, place, spoken), ...(onAck ? [az.alarmRowReadOnly] : [])].join(' · ')
   useMeldung({
     id: `notfall:${t.id}`,
     kind: 'notfall',
     tone: 'alarm',
     icon: 'warn',
-    title: `${live ? `${az.alarmRowNow} · ` : ''}${fillTemplate(nf.rowTitle, { name: truppLogName(t) })} · ${fmtClock(f.sinceSec)}`,
-    sub: [...notfallFactLine(t, now, place), ...(onAck ? [az.alarmRowReadOnly] : [])].join(' · '),
+    title: `${title} · ${fmtClock(f.sinceSec)}`,
+    sub: facts(false),
+    said: `${title}. ${facts(true)}`,
+    facts: [String(t.notfallAt)],
+    withheld,
     // the facts are the message — a row cut at «seit 14:32 · 2. O…» would hide the place
     wrap: true,
     actions: [

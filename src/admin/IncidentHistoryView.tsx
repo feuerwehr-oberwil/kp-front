@@ -105,8 +105,10 @@ export function IncidentHistoryView() {
     const q = query.trim().toLocaleLowerCase()
     // the search finds what the row SAYS («manuell», «Übung») as well as the stored slug, and the
     // sender's Einsatz number (KP Rück's «14», Astra hunt kp-front-X5)
-    return q ? state.data.filter((i) => `${i.title} ${i.address ?? ''} ${i.type ?? ''} ${i.source} ${sourceLabel(i.source)} ${i.is_exercise ? appConfig.copy.exerciseBadge : ''} ${i.source_number ?? ''}`
-      .toLocaleLowerCase().includes(q)) : state.data
+    return q ? state.data.filter((i) => [
+      i.title, i.address, i.type, i.source, sourceLabel(i.source), i.is_exercise ? appConfig.copy.exerciseBadge : '',
+      i.source_number, ...(i.kp_rueck_numbers ?? []),
+    ].join(' ').toLocaleLowerCase().includes(q)) : state.data
   }, [query, state])
 
   return (

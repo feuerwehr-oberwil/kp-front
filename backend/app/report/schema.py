@@ -48,11 +48,27 @@ class PartnerContact(BaseModel):
     note: str | None = None
 
 
+#: The printed Alarmmeldung, in characters. Its twelve lines hold about 1200 (styles ·
+#: _ALARM_MAX_LINES), so the lines decide; this only keeps a pasted novel from being measured.
+_ALARM_MAX = 2000
+
+
+def _clip_alarm(v: str | None) -> str | None:
+    """Cut, never refuse: nobody can shorten the dispatch text before the print."""
+    return v if v is None or len(v) <= _ALARM_MAX else v[: _ALARM_MAX - 1].rstrip() + "…"
+
+
 class ReportMetaIn(BaseModel):
     #: dispatch text, not ours to edit — see _strip_pictographs
-    _no_emoji = field_validator("alarmText")(_strip_pictographs)
+    _no_emoji = field_validator("alarmText", "alarmMessage")(_strip_pictographs)
+    _alarm_length = field_validator("alarmMessage")(_clip_alarm)
 
+    #: the whole dispatch text, marching order and Einsatz-Link included: signed, never printed
     alarmText: str | None = None
+    #: what a person wrote of it (src/lib/alarmText): the «Alarmmeldung» line of the Details box
+    #: ⚠️ Left out of the dump while unset, like `PlanPageIn.photo`: a `null` would make every Rapport
+    #: printed before this field existed look new to the Einsatz-Ablage on a reprint.
+    alarmMessage: str | None = Field(default=None, exclude_if=lambda v: v is None)
     summary: str | None = None
     endedAt: str | None = None  # already display-formatted by the client
     remarks: str | None = None
@@ -72,6 +88,15 @@ class ReportMetaIn(BaseModel):
     verursacher: str | None = None
     verursacherTelefon: str | None = None
     verursacherNone: bool = False
+    #: Übergabe Einsatzort (24.12.2026, owner): to whom the site was handed over, their phone, when
+    #: (display-formatted by the client) and ONE text on its state and the dangers that stay. It
+    #: prints above «Unterschriften» (report/handover), so it is part of the signed part.
+    #: ⚠️ Left out of the dump while unset, like `alarmMessage`: a `null` would make every Rapport
+    #: printed before these fields existed look new to the Einsatz-Ablage on a reprint.
+    uebergabeAn: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    uebergabeTelefon: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    uebergabeAt: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    uebergabeZustand: str | None = Field(default=None, exclude_if=lambda v: v is None)
     einsatzleiter: str | None = None
     kommandant: str | None = None  # station Kdt from the deployment config (identity.kommandant)
     alarmiertAt: str | None = None
@@ -749,7 +774,7 @@ class AuswertungLegendIn(BaseModel):
 
 
 class AuswertungIn(BaseModel):
-    """The «Auswertung» Beilage (F7, 09.10.2026): key figures, swimlanes, Lehren — derived on the
+    """The «Auswertung» Beilage (F7, 09.10.2026): key figures, swimlanes — derived on the
     CLIENT where the ISO stamps are (src/lib/auswertung.ts) and sent as finished strings and minute
     offsets, in the deployment's language. Printed last, on its own landscape sheet."""
 
@@ -761,8 +786,8 @@ class AuswertungIn(BaseModel):
     noTimeline: str | None = None
     legend: AuswertungLegendIn = AuswertungLegendIn()
     footnotesHead: str = "Definitionen"
-    #: «Lehren / Sicherheit: siehe Seite 1» when the Lehren are filled. A pointer, not the text:
-    #: the Lehren print on page 1 with the signed record (review of #303 — one answer, one place).
+    #: «Lehren / Sicherheit: siehe unter den Unterschriften» when the Lehren are filled. A pointer,
+    #: not the text: they print once, below the signatures (review of #303 — one answer, one place).
     lehrenNote: str | None = None
 
 
@@ -787,10 +812,13 @@ class SignatureStrokesIn(BaseModel):
 
 
 class SignatureIn(BaseModel):
-    """A digital signature that still holds, as the client decided (a signature that no longer
-    matches the Rapport is simply not sent — its line prints empty)."""
+    """A digital signature that still holds. The client sends only those (a signature that no longer
+    matches the Rapport is simply not sent — its line prints empty), and the server checks it again
+    and prints the stored one (report/signed_part · held_signatures)."""
 
-    role: str  # "el" | "kdt"
+    #: another role is refused before anything is composed: it prints on no line, and it went into a
+    #: response header (api/report · LEFT_OFF_HEADER), where a letter outside Latin-1 made a 500
+    role: Literal["el", "kdt"]
     name: str = ""
     #: «Oberwil, 15.10.2026» — printed as the value of the row's «Ort, Datum»
     placeDate: str = ""
@@ -799,6 +827,46 @@ class SignatureIn(BaseModel):
     #: «3fa9 c210 7be1» — the first digits of the SHA-256 over the signed part
     checksum: str = ""
     strokes: SignatureStrokesIn
+
+
+class HandoverSignatureIn(BaseModel):
+    """The receiver's signature under «Übergabe Einsatzort», if it still holds. The same rule as
+    `SignatureIn`: the client sends it only while it matches the handover, and the server checks it
+    again and prints the stored one (report/signed_part · held_handover_signature)."""
+
+    name: str = ""
+    placeDate: str = ""
+    at: str = ""
+    checksum: str = ""
+    strokes: SignatureStrokesIn
+
+
+class HandoverSheetMeta(BaseModel):
+    """What the sheet «Übergabeprotokoll» reads of the Rapport's `meta` – the same keys, formatted
+    by the client exactly as the Rapport's payload carries them (so the receiver's signature
+    answers for both papers). Nothing else of the Rapport is on the sheet."""
+
+    alarmiertAt: str | None = None
+    einsatzleiter: str | None = None
+    uebergabeAn: str | None = None
+    uebergabeTelefon: str | None = None
+    uebergabeAt: str | None = None
+    uebergabeZustand: str | None = None
+
+
+class HandoverSheetPayload(BaseModel):
+    """The receiver's copy of the handover (24.12.2026): ONE page for somebody outside the station.
+    No Personal, no crew names, no Lehren, no Alarmmeldung – the model has no field for them."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _composed_text(cls, data: object) -> object:
+        return _nfc(data)
+
+    incident: IncidentFacts
+    generatedAt: str  # client-formatted
+    meta: HandoverSheetMeta = HandoverSheetMeta()
+    handoverSignature: HandoverSignatureIn | None = None
 
 
 def _nfc(v: object) -> object:
@@ -864,6 +932,13 @@ class ReportPayload(BaseModel):
     boardMap: KrokiIn | None = None
     #: drawn signatures on the Visum lines (15.10.2026) — at most one per role, the last wins
     signatures: list[SignatureIn] = []
+    #: Roles whose signature was sent and did not hold (report/signed_part). Filled server-side in
+    #: ``api.report.compose_report_from_payload``, like ``alarmRef``.
+    signaturesLeftOff: list[str] = []
+    #: the receiver's drawn signature on the handover's line (24.12.2026, report/handover). Replaced
+    #: by the stored one, or dropped, in ``api.report.compose_report_from_payload``.
+    #: ⚠️ Left out of the dump while unset, like `ReportMetaIn.alarmMessage` (the Einsatz-Ablage).
+    handoverSignature: HandoverSignatureIn | None = Field(default=None, exclude_if=lambda v: v is None)
     #: «Oberwil, 25.11.2026» — the Einsatzleiter's «Ort, Datum» when the line is signed by pen:
     #: the station's place and the day of printing (25.11.2026, owner). Not part of the signed
     #: scope (lib/reportSignature).

@@ -31,6 +31,7 @@ import { fillTemplate, formatLocale, formatTime } from './format'
 import { drawingLogName } from './drawingEdit'
 import { lineLabel } from './lineDecor'
 import { GPS_GUARD_METRES } from './lineAttachments'
+import { canonicalJson } from './jsonEqual'
 import type { TacticalObject } from './tacticalObjects'
 import type { Drawing, Entity, GpsFollowSnapshot, LineAttachment, LineEndpoint, LineRoutingMode, LngLat } from '../types'
 
@@ -366,7 +367,8 @@ export function useGpsNotices(drawings: readonly Drawing[], vehicles: readonly E
  * coords, `lastSafe`, a pause — and nothing a hand did? The sync merge reads it
  * (mergeWorkspace · the objects' resolver): objects merge whole-object, last writer wins, so
  * another device's follower write landing after a «Zurück» would put the drive back. A hand's
- * change beats a machine-only change of the same object.
+ * change beats a machine-only change of the same object. The order of keys is no change: one of
+ * the two copies comes from the server (lib/jsonEqual).
  */
 export function followerOnlyChange(ancestor: TacticalObject, next: TacticalObject): boolean {
   const a = ancestor.drawing, n = next.drawing
@@ -377,7 +379,7 @@ export function followerOnlyChange(ancestor: TacticalObject, next: TacticalObjec
     const d = o.drawing!
     const att = (x?: LineAttachment) => (x?.gps ? { ...x, gps: { ...x.gps, lastSafe: null, state: x.gps.state === 'continuous' ? 'continuous' : 'held' } } : x)
     const sheet = o.sheet ? { ...o.sheet, anno: { ...o.sheet.anno, pts: null } } : undefined
-    return JSON.stringify({ ...o, sheet, drawing: { ...d, coords: null, startAttachment: att(d.startAttachment), endAttachment: att(d.endAttachment) } })
+    return canonicalJson({ ...o, sheet, drawing: { ...d, coords: null, startAttachment: att(d.startAttachment), endAttachment: att(d.endAttachment) } })
   }
   return strip(ancestor) === strip(next)
 }

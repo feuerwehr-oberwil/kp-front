@@ -568,7 +568,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     «they just hide things»; `<Overlays toasts={false} />`): undo is the header's ↶ ↷, the sync
     state its mark, and its Meldeleiste keeps only the rows that block work (`meldungen ·
     linkShowsMeldung`), plus a refused act's row (`refuse()`, see the toast rule below) and
-    «Kein Sicherungstrupp bereit» (FEEDBACK.1, 17.11.2026). Where they stand (20.10.2026, owner:
+    «Kein Sicherungstrupp» (FEEDBACK.1, 17.11.2026). Where they stand (20.10.2026, owner:
     «all notifications appear at the same place: at the top
     cleanly below the main navbar»): where the Meldeleiste starts (92px; on a phone `--msg-top`, 4px under the bar), one 8px
     channel under the strip while one stands (`--ml-reserve` from its measured `--ml-h`, written on
@@ -585,7 +585,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     its column, and «Rückgängig» + ✕ stay beside it. The column has a floor of 10em (05.10.2026):
     only an action too wide to leave the sentence that much wraps under it, right-aligned. On
     the launcher the lane is the card's own column. There is no standing «Offline» row
-    (removed 05.10.2026 — the head's «● Offline» chip says it), and «Jetzt synchronisieren» is
+    (removed 05.10.2026 — the amber bar with «Offline» under the name says it), and «Jetzt synchronisieren» is
     never offered while the device is offline. While a MODAL bottom sheet is open on a phone the lane stands ON the sheet, one `--float-gap`
     above its top edge (`lib/toastLane` · `useToastLane` → `.toaster[data-lane]`); only a sheet
     that leaves no room for a pill above it sends the lane to the top of the screen, never over
@@ -603,11 +603,22 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     also clears the running-Einsatz strip. The Karte's «Auf die Karte tippen …» is a `MapHint` in the foot lane
     (components/karte/KarteApp), not a toast. No Meldeleiste row has a left edge (29.09.2026: the alarm's red
     bar first, then amber / blue / grey): a row's tone is its leading glyph's colour, so every
-    `Meldung` carries an `icon`. A row TITLE whose way in is the same
+    `Meldung` carries an `icon`, except the handed-over board's plain question
+    «Übernimmst du die Tafel?». A row TITLE whose way in is the same
     move as the row's filled button (the Atemschutz «Zum Trupp» — `Meldung.onOpen.label` = the
     primary action's label) stays tappable but draws NO underline (`.ml-open.plain`, derived in
     `Meldeleiste · MeldungTitle`); the underline is only the signal where the title is the ONLY
-    door. A button never repeats the glyph its row already leads with: **a message's buttons are
+    door. **Every row can be put ASIDE on this device** (owner, 24.12.2026: «no message is
+    persistently there»): the arrow on the first row or a swipe up takes the whole strip into one
+    sign in the top bar (`MeldungenSign`: the tone, «Meldungen» and the number), a tap brings it back.
+    The Atemschutz alarm and the Notfall too; their tone, the OS notification and the other devices
+    go on. A row comes back alone when it gets worse – a louder tone, or a new entry in its `facts`
+    (`lib/meldungenFold`) – never by a timer. So the ✕ is only for ENDING a message, and a new row
+    needs no «Ausblenden» just to get out of the way. A row that can get worse under one `id` names
+    its `facts`; a surface that says the message itself sets `withheld`, it does not unmount the row.
+    No sign in the bar (the Atemschutz-Link) = no arrow. A short title with ONE short button is
+    `short`: one line on a phone. A button never repeats the glyph its row already leads with:
+    **a message's buttons are
     THE button, word only** (button sweep SHEETS.4 + SHEETS.5, 17.11.2026) – the Meldeleiste's
     (only a busy loader takes the glyph slot) and the toast's «Rückgängig» alike, 14/700 framed at
     `--r-msg-in`; primary filled only in the Meldeleiste.
@@ -635,8 +646,8 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     already shows (a row appeared, a lamp turned green, a sheet closed on its result, a stepper
     shows the number – the composer closing IS «Eintrag erfasst»); a standing state (offline,
     catalogue missing, read-only tab) – that is the head chip, the Meldeleiste or the empty state;
-    a safety warning – the Meldeleiste, it stays until it is resolved («Kein Sicherungstrupp
-    bereit»); a refusal inside an open form – inline at the field, `form-warn` (the composer's
+    a safety warning – the Meldeleiste, it stays until it is resolved («Kein
+    Sicherungstrupp»); a refusal inside an open form – inline at the field, `form-warn` (the composer's
     attach row, the wizard's «Hier»); background news (a merge) – two stay by owner pick:
     «Aktualisiert – v…» once per version, and «Wieder bei …» on a return (mock j8-5). A loop never
     toasts per item; what can fire again carries a `kind`.
@@ -665,7 +676,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     amber ⚠ — never an outline (the Massstab chip wore a blue ring beside its green lamp); «open /
     armed» is LIT – the `--here-fill` plate in `--on-here` ink (`.wb-scale-chip.arm`, owner pick M4 B,
     18.11.2026: the blue wash it wore until then read as «still standing there» on the iPhone), and a
-    chip that toggles a card above it (Gebäude-Info, Messungen) adds ⌄ in its corner. «Not yet» is GREY (29.09.2026): a plan with no
+    chip that toggles a card above it (Gebäude-Info, Messungen, Personen) adds ⌄ in its corner. «Not yet» is GREY (29.09.2026): a plan with no
     scale and no link shows a grey lamp, never red (red = danger, act now; an unlinked plan read
     as a picture is not an emergency). **A chip's trailing cue says its job** (duck sweep ELEM.3,
     17.11.2026): a lamp = opens the Plan sheet, a › = goes somewhere (the object picker, a
@@ -863,7 +874,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     block, a Rapport line or Beilage, a saved Ansicht, an admin record — is the quiet grey glyph
     instead (an `<IconButton>` in `--ink-faint`, its neutral hover)
     (21.10.2026, owner, UX sweep F4/A3): the row is the context, and the admin ones ask first, their
-    armed «Ja» wearing the delete look. Red never fills it (`.btn.warn`,
+    armed answer («Löschen», never a bare «Ja») wearing the delete look. Red never fills it (`.btn.warn`,
     `.ip-btn-danger`/`.ip-btn.danger`, `.adm-danger-btn`,
     the audio player's marker row `.ap-row-del` all wear it; `.btn.warn-solid` is gone). ✕ only
     ever closes or clears — a ✕ that deletes is a bug. **Red is for what nothing brings back**
@@ -1018,7 +1029,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     prefix («almost invisible»), with stripes strong enough to read at a glance, not as flat grey. Amber
     on the Einsatz card is the COUNT of open points alone; «Abgeschlossen» is the grey tag «Archiv»
     wears, «Nicht synchronisiert» a cloud and the word, «Offline» the cloud struck through
-    (`#cloud-off`, round 2b: a plain cloud reads «online»), «Abschliessen» a normal tile. The
+    (`#cloud-off`, round 2b: a plain cloud reads «online») on an amber bar (22.12.2026), «Abschliessen» a normal tile. The
     Einsatz head shows a state mark only for a problem (round 2b, owner's pick «Only show
     problems»): no ✓ while all is saved – that lives in the card's pill – and «Nicht
     synchronisiert» only after 10 s (a normal save is pending for ~3 s). Status words in a picker row

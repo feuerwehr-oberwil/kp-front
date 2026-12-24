@@ -4,8 +4,8 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'incidentSwitcher' | 'archived' | 'history' | 'abschluss' | 'personnelSync'
-  | 'planPicker' | 'replay'
+  | 'incidentSwitcher' | 'archived' | 'duplicateReview' | 'history' | 'abschluss' | 'personnelSync'
+  | 'planPicker' | 'replay' | 'nextRapport'
 
 export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
   incidentSwitcher: {
@@ -21,6 +21,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     offlineShort: 'Offline',
     errorShort: 'Not synced',
     storageShort: 'Storage full',
+    staleShort: 'Server not answering',
     storageMeldung: 'Storage full – changes not saved on this device',
     storageMeldungSub: 'Keep the app open and download the entries – otherwise they are lost on close.',
     syncErrorToast: 'Not synced – changes are saved on this device.',
@@ -49,10 +50,15 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     logout: 'Log out',
     logoutTitle: 'Log out?',
     logoutMsg: 'This device will then only open incidents again after a sign-in with PIN.',
+    logoutAlarm: 'This device then no longer rings when a team is overdue either.',
     logoutOffline: 'Signing in again needs a network connection – until then this device opens no incident.',
     logoutUnsyncedOne: '1 entry has not been synced yet. It stays on this device and is synced as soon as you sign in again.',
     logoutUnsyncedMany: '{n} entries have not been synced yet. They stay on this device and are synced as soon as you sign in again.',
     logoutUnsyncedChanges: 'Changes have not been synced yet. They stay on this device and are synced as soon as you sign in again.',
+    unsentOne: '1 entry has not been sent yet',
+    unsentMany: '{n} entries have not been sent yet',
+    unsentChanges: 'Changes have not been sent yet',
+    unsentText: 'Open KP Front with a network, then everything goes out.',
     appVersion: 'App version (build)',
 
     editMeta: 'Edit incident details',
@@ -61,6 +67,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     foreignAlarmDot: 'Breathing-apparatus alarm in another incident',
     login: 'Sign in',
     otherEinsatzDot: 'Another incident is running',
+    lageStale: 'Situation as of {time} – server not answering',
   },
   archived: {
     title: 'Incident closed',
@@ -86,6 +93,42 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     reopenedElsewhereSub: 'Editable again – later entries appear as addenda.',
     reopenedParkedOne: 'Editable again. 1 entry from this device that was not accepted after the close is being synced now – as an addendum.',
     reopenedParked: 'Editable again. {n} entries from this device that were not accepted after the close are being synced now – as addenda.',
+  },
+  duplicateReview: {
+    kicker: 'Sync',
+    title: 'Is this the same incident?',
+    ledeAlarm: 'An alarm has a similar time and location.',
+    ledeOther: 'An active incident has a similar time and location.',
+    ledeNone: 'No active incident matches anymore.',
+    ledeMany: '{n} active incidents have a similar time and location.',
+    hereTablet: 'on this tablet',
+    herePhone: 'on this device',
+    localTag: 'Only {here}',
+    serverTag: 'Server',
+    serverTagDivera: 'Divera · Server',
+    entriesOne: '1 entry in the log',
+    entriesMany: '{n} entries in the log',
+    serverNumber: 'Incident {n}',
+    notice: 'You can keep working. Until this is settled, your entries stay {here}.',
+    noticeNewMatch: 'Another incident has come in. Please check again.',
+    review: 'Check the match',
+    attach: 'Save original as attachment',
+    attachNotice: 'The log of «{title}» will link to a read-only copy of the log, map and photos. Teams and times stay unchanged.',
+    attachBusy: 'Saving attachment …',
+    attachDone: 'Attachment saved in the log',
+    attachFailed: 'Attachment not saved – check the match again',
+    attachLocked: 'Close the incident in the other tab and try again',
+    attachStorage: 'Could not read all data – original stays {here}',
+    retry: 'Resend attachment',
+    retryNotice: 'No confirmation for «{title}». Sending again will not create a second attachment.',
+    separate: 'Sync as a separate incident',
+    separateBusy: 'Syncing …',
+    later: 'Settle later',
+    separateDone: 'Separate incident – entries are being synced',
+    separateFailed: 'Not synced – entries stay {here}',
+    rowSub: '«{title}» stays {here} until the match is settled.',
+    rowAction: 'Settle',
+    status: 'Match open',
   },
   history: {
     title: 'Incidents',
@@ -256,5 +299,11 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     captionOpen: 'in the log',
     laneEntries: '{n} entries',
     captionNone: 'No entry at this point in time',
+  },
+  nextRapport: {
+    label: 'Next briefing {t}',
+    tap: 'Next briefing · {t}',
+    source: 'Tafel › {page}',
+    sourceAt: 'Tafel › {page} · entered {at}',
   },
 }

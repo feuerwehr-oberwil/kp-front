@@ -5,7 +5,7 @@ import type { Copy, Localizable } from '../index'
 
 type Keys =
   | 'baseMap' | 'floor' | 'hoseHint' | 'symbolSearchPlaceholder' | 'closeDialog'
-  | 'sheetGrip' | 'edit' | 'primarySymbol' | 'done' | 'cancel' | 'exerciseBadge'
+  | 'sheetGrip' | 'openSettings' | 'edit' | 'primarySymbol' | 'done' | 'cancel' | 'exerciseBadge'
   | 'exerciseInitial' | 'keepPlacing' | 'delete' | 'remove' | 'undo' | 'redo' | 'undoNamed'
   | 'redoNamed' | 'undoLost' | 'removedToast' | 'undoDomains' | 'undoSurfaces' | 'undoTopDropped'
   | 'undoDroppedWhat' | 'play' | 'clear' | 'clearSearch' | 'noHits' | 'keepPlacingShort' | 'filterNoHits'
@@ -18,6 +18,7 @@ export const commonCopy: Localizable<Pick<Copy, Keys>> = {
   hoseHint: '~{n} tubi',
   symbolSearchPlaceholder: 'Cerca segno convenzionale …',
   closeDialog: 'Chiudi',
+  openSettings: 'Apri impostazioni',
   edit: 'Modifica',
   primarySymbol: { label: 'Simbolo' },
   done: 'Fatto',

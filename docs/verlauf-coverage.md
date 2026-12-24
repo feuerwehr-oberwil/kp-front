@@ -30,6 +30,12 @@ Nachalarm, automatic archival (untouched, stale, and an Übung idle for `alarms.
 two rows are ALL the Verlauf learns of a presentation: its pointers and views are never recorded
 ([`presentation.md`](presentation.md)).
 
+When an editor [confirms a duplicate](sync-and-offline.md#the-model), one system row links
+to the tablet's original record. The PDF shows the Verlauf, Lagekarte and photos.
+The ZIP preserves the original data and files. Individual entries stay in the Beilage.
+The [attachment route](API.md#offline-original) uses `sysoffline` plus the source UUID in hex for the row id.
+It records one `incident.attach` event in the audit stream. A retry adds neither a row nor an event.
+
 ## What the server observes (since 24.09.2026)
 
 Observations of the outside world are written by the scheduler, never by a
@@ -555,6 +561,16 @@ not operator actions. Ordered by operational impact.
 
 *(The file paths deliberately carry no line numbers: this file has gone stale twice because
 `IncidentWorkspace.tsx` moved, not because the behavior changed.)*
+
+## Übergabe Einsatzort (2026-12-24)
+
+| Action | Verlauf | Audit |
+|---|---|---|
+| A handover field is written or changed (receiver, phone, time) | «Rapportangaben: Übergeben an «…»» and its siblings, as every short Rapport field (`report · META_SHORT`) | the workspace save |
+| The handover text is written, reworded or removed | «Rapportangaben: Zustand und offene Gefahren geschrieben / überarbeitet / entfernt» – the fact, not the text (`META_PROSE`) | the workspace save |
+| The receiver signs | «Übergabe Einsatzort unterschrieben: Empfänger … (Prüfsumme …)» | `report.handover.sign` (id, name, hash) |
+| A signature becomes «ungültig» | nothing: validity is computed from the content, never stored ([`rapport.md`](rapport.md)); the edit that caused it has its own row above | – |
+| The sheet «Übergabeprotokoll» is downloaded | nothing: a read-only output, like the Tafel's print | – |
 
 ## If you add something
 

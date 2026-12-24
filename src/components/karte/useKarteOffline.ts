@@ -11,22 +11,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import { useNightTheme } from '../../lib/useNightTheme'
+import { offlineBase, OFFLINE_RASTER_MAX_ZOOM } from '../../lib/offlineTiles'
+import { useNetworkLink } from '../../lib/useOnline'
 import type { LayerDef, LngLat } from '../../types'
 import { storedPlanAlignments } from '../../lib/incidents'
 import type { StationObject } from '../../lib/api/stationReference'
+import { isNativeApp } from '../../lib/nativePlatform'
 import {
   missingTiles, objectAvailability, openPlanProbe, openPlanTilesProbe, openTileProbe, planKey, planPdfUrl, viewTiles,
   type ObjectAvailability, type PlanHeld, type TileXY,
 } from '../../lib/karte/availability'
 
-/** What the device holds of these plan revisions' pages: the PDF and the tile pyramid (Cache
- *  Storage) — what the reader opens a sheet from (lib/karte/availability · planLamp). */
+/** The plans the native app's plan folder holds (lib/native/planSync), null in a browser or
+ *  without a folder. The reader falls back to that copy offline (lib/pdfBytes), so it counts. */
+async function folderPlans(): Promise<ReadonlySet<string> | null> {
+  if (!isNativeApp()) return null
+  try { return await (await import('../../lib/native/planSync')).heldDatasets() } catch { return null }
+}
+
+/** What the device holds of these plan revisions' pages: the PDF (Cache Storage or the native
+ *  plan folder) and the tile pyramid — what the reader opens a sheet from (lib/karte/availability
+ *  · planLamp). */
 export async function heldPlanPages(plans: StationObject['plans']): Promise<Record<string, Omit<PlanHeld, 'meta'>>> {
-  const [pdfProbe, tilesProbe] = await Promise.all([openPlanProbe(), openPlanTilesProbe()])
+  const [pdfProbe, tilesProbe, folder] = await Promise.all([openPlanProbe(), openPlanTilesProbe(), folderPlans()])
   const out: Record<string, Omit<PlanHeld, 'meta'>> = {}
   await Promise.all(plans.map(async (p) => {
     const [pdf, tiles] = await Promise.all([
-      pdfProbe ? pdfProbe(planPdfUrl(p)) : Promise.resolve(false),
+      folder?.has(p.id) || (pdfProbe ? pdfProbe(planPdfUrl(p)) : Promise.resolve(false)),
       tilesProbe ? tilesProbe(p) : Promise.resolve(null),
     ])
     out[planKey(p)] = { pdf, tiles }
@@ -135,7 +146,7 @@ export function usePlansHeld(selObj: StationObject | null, openDoc: { plan: Stat
  *  while «Auf diesem Gerät» (`deviceOpen`) is open. And the «Keine Basiskarte» Meldung
  *  (MapView · onBasemapUnavailable): once per visit to the viewer, withdrawn the moment the link
  *  is back — the Einsatz's rule (IncidentWorkspace). */
-export function useBasemapOffline({ online, mapRef, view, layers }: {
+export function useBasemapOffline({ online: reachable, mapRef, view, layers }: {
   online: boolean
   mapRef: RefObject<MapRef | null>
   view: { center: LngLat; zoom: number }
@@ -143,14 +154,15 @@ export function useBasemapOffline({ online, mapRef, view, layers }: {
 }) {
   const night = useNightTheme()
   const [deviceOpen, setDeviceOpen] = useState(false)
-  const base = layers.find((l) => l.base && l.visible) ?? null
+  const online = useNetworkLink() && reachable
+  const base = offlineBase(layers)
   const baseTemplates = base ? (night && base.nightTiles?.length ? base.nightTiles : base.tiles ?? null) : null
   const coverage = useMapCoverage({
     enabled: !online || deviceOpen,
     mapRef,
     viewKey: `${view.center[0].toFixed(4)},${view.center[1].toFixed(4)}@${view.zoom.toFixed(1)}`,
     templates: baseTemplates,
-    maxzoom: base?.maxzoom,
+    maxzoom: Math.min(base?.maxzoom ?? OFFLINE_RASTER_MAX_ZOOM, OFFLINE_RASTER_MAX_ZOOM),
   })
   const uncached = useMemo(() => (!online && coverage && coverage !== 'far' ? coverage.missing : NO_TILES), [online, coverage])
   const [noBasemap, setNoBasemap] = useState(false)

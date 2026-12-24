@@ -23,8 +23,10 @@ grant.
   `is_archived: true`, or with a closing `status`) writes one outbox row in its own transaction and nothing else; SharePoint
   down, credentials missing or the module misconfigured changes nothing about closing.
 - **An Übung is never filed** (`is_exercise`), neither is an Einsatz that is deleted or still
-  running, nor one the auto-archive sweep put away (`alarms.autoArchiveDays` – nobody closed it;
-  «Ablegen» in `/admin` files it by hand). An Übung marked real after its close is filed then.
+  running, nor one the auto-archive sweep put away unused (`alarms.autoArchiveDays` – nobody
+  worked on it; «Ablegen» in `/admin` files it by hand). One the sweep closed after
+  `alarms.staleIncidentDays` is filed like one closed by hand; if nothing was captured on it, there
+  is nothing to file and no folder is made. An Übung marked real after its close is filed then.
 - **A Rapport-Beilage is a document, not a picture.** Photos the Rapport lists as Beilagen
   (workspace `attachments`, «Ausweis Lenker») go to the report folder as «Beilage NN», never into
   the photo archive.
@@ -105,7 +107,7 @@ destinations.
   signature or another option is another. A pass files the kept PDF when its content has not been
   filed yet, as the next version. An Einsatz closed without a PDF is filed without one (the admin
   column says «ohne Rapport-PDF»); a PDF composed afterwards on the closed Einsatz is filed then.
-- **What owes a pass:** the close; a photo, Sprachnotiz or Beilage that reaches a closed Einsatz
+- **What owes a pass:** the close, by hand or by `alarms.staleIncidentDays`; a photo, Sprachnotiz or Beilage that reaches a closed Einsatz
   (the offline queue after the close); a kept Rapport of new content on a closed Einsatz; an Übung
   marked real on a closed Einsatz; «Ablegen» in `/admin`. What is captured while a reopened Einsatz
   runs is filed at its next close.
@@ -144,10 +146,12 @@ destinations.
   remembered before it is created, so a lost create finds it again instead of making « (2)».
 - Failures: 401/403/404 and a file missing from storage → `failed` (no automatic retry until
   «Erneut versuchen», a destination change or new `sharepoint_export` credentials – the row keeps a
-  fingerprint of both). 409/412/429/5xx/network → backoff 1 min · 5 min · 15 min · 1 h · 6 h (cap),
-  stays `pending`, for as long as it takes. A destination switched off – or the module – pauses its
-  rows (kept); switched on, they resume. The Einsatz deleted → its row goes with it (CASCADE); what
-  was filed stays.
+  fingerprint of both); what was enqueued during that pass gets one try of its own first.
+  409/412/429/5xx/network → backoff 1 min · 5 min · 15 min · 1 h · 6 h (cap), stays `pending`, for
+  as long as it takes. A destination switched off or taken out – or the module – pauses its rows
+  (kept); switched on, they resume. A late photo or a new close while it is off pauses a
+  `delivered` row too, so it is filed after the switch; an Einsatz without a row gets none. The
+  Einsatz deleted → its row goes with it (CASCADE); what was filed stays.
 
 ## Admin – `/api/admin/incident-archive` (admin session)
 

@@ -31,13 +31,15 @@ import { useSaveStatusParts, useSaveStatusWatch, type SaveStatusStore } from '..
 import type { useAuditEvents } from '../lib/useAuditEvents'
 import type { useJournal } from '../lib/useJournal'
 import { useMediaQueue } from '../lib/useMediaQueue'
-import type { MediaTarget } from '../lib/mediaQueue'
+import type { JournalOwner } from '../lib/journalStore'
+import type { MediaKind, MediaTarget } from '../lib/mediaQueue'
 import { rowPhotos, type PhotoSlot } from '../lib/verlauf'
 import type { TimelineEvent } from '../types'
 import { useCallback, useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 
 export interface UseMediaOutboxInputs {
+  owner?: JournalOwner | null
   swapPhoto: (id: string, from: string, to: string, place?: PhotoSlot) => void
   swapAttachmentMedia: (id: string, url: string) => void
   overlayRow: (id: string, fields: Partial<TimelineEvent>) => void
@@ -49,20 +51,22 @@ export interface UseMediaOutboxInputs {
   /** the Einsatz's save state: this hook adds the media part and reads the records' */
   saveStatus: SaveStatusStore
   syncWorkspaceNow: () => Promise<void>
-  journal: Pick<ReturnType<typeof useJournal>, 'rows' | 'getStatus' | 'rowShown' | 'retry' | 'flush'>
+  journal: Pick<ReturnType<typeof useJournal>, 'swapFile' | 'rows' | 'getStatus' | 'rowShown' | 'retry' | 'flush'>
   auditDelivery: Pick<ReturnType<typeof useAuditEvents>, 'retry' | 'getStatus'>
   sync: Pick<WorkspaceSync, 'syncStatus' | 'hasUnsynced'>
   flushEvents: () => Promise<void>
 }
 
 export function useMediaOutbox({
-  swapPhoto, swapAttachmentMedia, overlayRow, patchRow, incidentMeta, canWriteRecord, closedRefusedTotal,
+  owner, swapPhoto, swapAttachmentMedia, overlayRow, patchRow, incidentMeta, canWriteRecord, closedRefusedTotal,
   exportedClosedRefused, saveStatus, syncWorkspaceNow, journal, auditDelivery, sync,
   flushEvents,
 }: UseMediaOutboxInputs) {
   // Offline media queue: reattaches queued captures to their rows after a reload, retries on
   // reconnect, and swaps a row's local blob: URL for the persistent server URL on success.
-  const swapRowMedia = useCallback((rowId: string, kind: 'photo' | 'audio', url: string, replaces?: string, target?: MediaTarget, place?: PhotoSlot) => {
+  const { swapFile } = journal
+  const swapRowMedia = useCallback((rowId: string, kind: MediaKind, url: string, replaces?: string, target?: MediaTarget, place?: PhotoSlot, filename?: string) => {
+    if (kind === 'file' && filename) { swapFile(rowId, replaces ?? '', url, filename, place); return }
     if (target === 'attachment') { swapAttachmentMedia(rowId, url); return }
     // a persistent server URL becomes an appended enrichment patch (the record stays
     // append-only); a session blob: URL (queue restore) is a display-only overlay
@@ -75,13 +79,13 @@ export function useMediaOutbox({
     }
     if (url.startsWith('blob:')) overlayRow(rowId, { audioUrl: url })
     else patchRow(rowId, { audioUrl: url })
-  }, [swapPhoto, swapAttachmentMedia, overlayRow, patchRow])
+  }, [swapFile, swapPhoto, swapAttachmentMedia, overlayRow, patchRow])
 
   // `rowId url` of every link this session made — the rows of a render can lag the store
   const linked = useRef(new Set<string>())
   const { rows, getStatus: journalStatus, rowShown } = journal
   /** A receipt's replay (useMediaQueue · onUploaded): link once, retire once delivered. */
-  const linkUploaded = useCallback((rowId: string, kind: 'photo' | 'audio', url: string, replaces?: string, target?: MediaTarget, place?: PhotoSlot): boolean => {
+  const linkUploaded = useCallback((rowId: string, kind: MediaKind, url: string, replaces?: string, target?: MediaTarget, place?: PhotoSlot, filename?: string): boolean => {
     const key = `${target ?? 'row'} ${rowId} ${url}`
     if (target === 'attachment') {
       if (!linked.current.has(key)) {
@@ -98,17 +102,18 @@ export function useMediaOutbox({
     if (!shown) return journalStatus() === 'synced'
     const row = rows.find((r) => r.id === rowId)
     if (!row) return false // shown, but this render predates it: the next render replays
-    const carried = kind === 'photo' ? rowPhotos(row).includes(url) : row.audioUrl === url
+    const carried = kind === 'photo' ? rowPhotos(row).includes(url) : kind === 'file' ? row.files?.some(file => file.url === url) : row.audioUrl === url
     if (!carried && !linked.current.has(key)) {
-      swapRowMedia(rowId, kind, url, replaces, undefined, place)
+      swapRowMedia(rowId, kind, url, replaces, undefined, place, filename)
       linked.current.add(key)
     }
     return journalStatus() === 'synced'
   }, [rows, journalStatus, rowShown, swapRowMedia, swapAttachmentMedia, sync])
 
+  const rowGone = useCallback((rowId: string) => !rows.some((r) => r.id === rowId) && rowShown(rowId) === false, [rows, rowShown])
   const media = useMediaQueue({
-    incidentId: incidentMeta.id, readOnly: !canWriteRecord,
-    onUploaded: linkUploaded, onRestore: swapRowMedia,
+    owner, incidentId: incidentMeta.id, readOnly: !canWriteRecord,
+    onUploaded: linkUploaded, onRestore: swapRowMedia, rowGone,
   })
   // Every change of the Verlauf may be the one a receipt waits for (its row loaded, its patch
   // delivered), and so may the records' status turning (a Beilage's workspace save landing).

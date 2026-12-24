@@ -12,6 +12,7 @@ import { MapPin } from '../MapPin'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate } from '../../lib/format'
 import { fmtLV95 } from '../../lib/geo'
+import { tileSrc } from '../../lib/appOrigin'
 import { defaultLayers } from '../../lib/workspace'
 import { placeKind, placeTiles } from '../../objectVisits/place'
 import type { PlaceTarget } from '../../objectVisits/types'
@@ -44,7 +45,7 @@ export function PlaceCard({ place, filing }: { place: PlaceTarget; filing: strin
         <div className={s.miniMap} aria-hidden>
           <div className={s.miniPlane} style={{ width: PLANE_W, height: PLANE_H }}>
             {tiles.map((t) => !failed.has(t.key) && (
-              <img key={t.key} src={t.url} alt="" draggable={false} loading="lazy"
+              <img key={t.key} src={tileSrc(t.url)} alt="" draggable={false} loading="lazy"
                 style={{ left: t.left, top: t.top }}
                 onError={() => setFailed((f) => new Set(f).add(t.key))} />
             ))}

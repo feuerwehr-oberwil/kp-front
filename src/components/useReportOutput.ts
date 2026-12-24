@@ -5,89 +5,141 @@
 // ⚠️ EINGEREIHT IST NICHT GEDRUCKT: a PDF in hand stamps `reportMadeAt` at once, a queued job
 // only holds `printJob` – the stamp waits for the relay to say `done` (settlePrintJob).
 
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { appConfig } from '../config/appConfig'
+import { fillTemplate } from '../lib/format'
+import { withTimeout } from '../lib/withTimeout'
+import { NotSaved } from '../lib/download'
 import { afterPaint } from '../lib/idle'
 import { confirmDialog, toast, type ToastAction } from '../lib/ui'
-import { downloadDirectReportPdf, readyDirectReportPayload, type DirectReportArgs } from '../lib/reportPdfDirect'
+import { downloadDirectReportPdf, downloadHandoverSheetPdf, readyDirectReportPayload, type DirectReportArgs } from '../lib/reportPdfDirect'
 import { cancelPrint, editorPrintTransport, enqueuePrint, fetchJobStatus, fetchPrintStatus, type PrintJobStatus, type PrintRelayStatus } from '../lib/printRelay'
 import { sayPrintFailed, trackPrintJob } from '../lib/printJobToast'
-import type { ReportMeta } from '../lib/workspace'
+import { reportKey } from '../lib/reportUndo'
+import { useLatest } from '../lib/useLatest'
+import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
 
 /** The `kind` (lib/ui · toast) of every answer to the print job's «Prüfen»: a second press replaces the first. */
 const PRINT_CHECK = 'print-check'
+/** how long a signed paper waits for the save before it */
+const SAVE_WAIT_MS = 5_000
+
+/** What one paper says, as it is remembered from the press to the answer (workspace · printJob). */
+type PaperText = Pick<NonNullable<ReportMeta['printJob']>, 'of' | 'einsatz'>
+const textOf = (said: ReportMeta): PaperText => ({ of: reportKey(said), einsatz: said.reportEinsatz })
 
 /**
  * `meta` is the Rapport blob of this render, `metaRef` the freshest one the form has seen
- * (ReportPreflight · metaRef) – every write goes onto that one. `paper(also)` is the paper of one
- * press – the draft with `also` merged in, signatures included – the SAME arguments for the PDF
- * and the printer. `completeOffer` is read when a job is queued: the «Einsatz abschliessen» at the
- * end of the job's toast, or nothing.
+ * (ReportPreflight · metaRef) – read only; every write is an updater (workspace · SaveReportMeta).
+ * `paper(also)` is the paper of one press – the draft with `also` merged in, signatures included –
+ * the SAME arguments for the PDF and the printer – and `said()` the Rapport as that paper says it,
+ * asked at the press, and at the answer for the Einsatzdaten of then. `completeOffer` is read when a job is queued:
+ * the «Einsatz abschliessen» at the end of the job's toast, or nothing. `saveNow` sends what this
+ * device has not saved yet: the server prints only a signature it knows.
  */
-export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMeta, paper, completeOffer }: {
+export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMeta, paper, said, completeOffer, saveNow }: {
   incidentId: string
   meta: ReportMeta
   metaRef: { readonly current: ReportMeta }
   /** this session may write the record (ReportPreflight · canRecord) */
   canRecord: boolean
-  onSaveMeta: (next: ReportMeta) => void
+  onSaveMeta: SaveReportMeta
   paper: (also: Partial<ReportMeta>) => Promise<DirectReportArgs>
+  said: () => ReportMeta
   completeOffer: () => ToastAction | undefined
+  saveNow?: () => Promise<void>
 }) {
   const R = appConfig.copy.printRelay
+  const saidNow = useLatest(said)
   const [pdfBusy, setPdfBusy] = useState(false)
-  /** A rapport has just been produced (PDF in hand, or a print job on its way to the station
-   *  printer). The blob remembers WHEN, so the Rapport can tell whoever opens it next that the
-   *  paper already exists — on this device or on any other.
-   *  ⚠️ NOT through `persist`: this write lands SECONDS after the press that started it (a
-   *  server-rendered PDF takes a moment), and `persist` merges the form state of the render it
-   *  was created in — a Kurzbericht typed while the PDF was rendering would be overwritten with
-   *  the text it had when the button was hit. `metaRef` is the freshest blob instead, and every
-   *  field on this surface already persists itself on change, so there is nothing else to carry
-   *  — except `also`, the framing written by the same click (ReportPreflight · startOutput). */
-  const stampReportMade = (also: Partial<ReportMeta>) =>
-    canRecord && onSaveMeta({ ...metaRef.current, ...also, reportMadeAt: new Date().toISOString() })
+  // The three writes below land SECONDS after the press that started them, the print job's answer
+  // up to 90 s later – and the Rapport may be left by then. So each is an updater over the blob as
+  // it stands THEN (22.12.2026): `persist` merges the form of the render it was created in, and
+  // `metaRef` stops with the surface; both wrote old text over what was entered since. Every field
+  // and the Kroki framing persist themselves at the press, so there is nothing to carry along.
+  // `of` is what the paper of that press says (lib/reportUndo · reportKey), `einsatz` the Einsatzdaten
+  // on it, kept with the stamp for lib/reportPaper · paperMadeAt. An operator's edit after
+  // the paper drops the stamp (ReportPreflight · persist); one BETWEEN the press and the answer
+  // must not get it at all.
+  /** A PDF is in hand. The blob remembers WHEN, so the Rapport can tell whoever opens it next that
+   *  the paper already exists — on this device or on any other. */
+  const stampReportMade = ({ of, einsatz }: PaperText) => {
+    if (!canRecord) return
+    const reportMadeAt = new Date().toISOString()
+    const now = saidNow.current().reportEinsatz
+    onSaveMeta((cur) => reportKey(cur) === of && einsatz === now ? { ...cur, reportMadeAt, reportEinsatz: einsatz } : cur)
+  }
   /** A job has been handed to the station relay and is not printed yet. Recorded on the blob,
    *  not just in the toast: «in der Warteschlange» is a STATE and a toast is an event, and the
    *  poll behind the toast gives up after 90 s. Whoever opens the Rapport next — after a reload,
    *  on another device — has to see that a print is still outstanding. */
-  const holdPrintJob = (id: string, also: Partial<ReportMeta>) =>
-    canRecord && onSaveMeta({ ...metaRef.current, ...also, printJob: { id, at: new Date().toISOString() } })
-  /** Jobs already settled on THIS surface — the double-settle guard. The toast's `onSettled`
-   *  and this surface's own 15 s poll can both answer for the same job within one render, and
-   *  `metaRef` only catches up on the NEXT render — so without this, the second settler saw the
-   *  job still on the blob and wrote again, re-stamping `reportMadeAt` seconds later. A plain
-   *  synchronous Set: the first settle claims the id before any side effect, the second no-ops. */
-  const settledJobsRef = useRef(new Set<string>())
-  /** The job left the queue. `done` is the ONLY status that earns the «Rapport erstellt» stamp —
+  const holdPrintJob = (id: string, text: PaperText) => {
+    if (!canRecord) return
+    const at = new Date().toISOString()
+    onSaveMeta((cur) => ({ ...cur, printJob: { id, at, ...text } }))
+  }
+  /** The job left the queue. `done` is the ONLY status that earns the «Rapport erstellt» stamp, and
+   *  only while the Rapport and the Einsatz still say what was printed (`printJob.of`, `.einsatz`) —
    *  a failed or a cancelled job simply stops being outstanding, and `gone` (the relay no longer
    *  knows the job — swept after 7 days) clears WITHOUT stamping: the outcome is unknown, and a
    *  stamp would claim paper that may never have existed.
-   *  ⚠️ ONE write for both halves: `metaRef` only catches up on the next render, so stamping and
-   *  then clearing would merge the clear onto the blob as it was BEFORE the stamp.
-   *  ⚠️ Settles the NAMED job only: a settle that arrives late (the toast poll of a previous
-   *  job) must not clear a newer job that has since been queued. */
+   *  ⚠️ Settles the NAMED job only, asked on the blob being written: the toast's poll and this
+   *  surface's own 15 s poll can both answer for one job, and a late answer must not clear a newer
+   *  job – whoever comes second finds another job or none and writes nothing. */
   const settlePrintJob = (jobId: string, status: PrintJobStatus | 'gone') => {
-    if (!canRecord || metaRef.current.printJob?.id !== jobId || settledJobsRef.current.has(jobId)) return
-    settledJobsRef.current.add(jobId)
-    onSaveMeta({
-      ...metaRef.current,
-      ...(status === 'done' ? { reportMadeAt: new Date().toISOString() } : {}),
-      printJob: undefined,
+    if (!canRecord) return
+    const reportMadeAt = new Date().toISOString()
+    onSaveMeta((cur) => {
+      const job = cur.printJob
+      if (job?.id !== jobId) return cur
+      const made = status === 'done' && (job.of === undefined || job.of === reportKey(cur)) && (job.einsatz === undefined || job.einsatz === saidNow.current().reportEinsatz)
+      return { ...cur, ...(made && { reportMadeAt, reportEinsatz: job.einsatz }), printJob: undefined }
     })
+  }
+  /** The paper of a press, with its signatures on the server. A save that fails or hangs holds
+   *  nothing up: the server prints the signatures it has, and says which it has not. */
+  const savedPaper = async (also: Partial<ReportMeta>) => {
+    const args = await paper(also)
+    if ((args.signatures?.length || args.handoverSignature) && saveNow) await withTimeout(saveNow(), SAVE_WAIT_MS).catch(() => {})
+    return args
+  }
+  /** A signature this device calls valid is not on the paper: the line is empty, and whoever
+   *  printed hears it (docs/rapport.md · Unterschriften). */
+  const sayLeftOff = (roles: string[]) => {
+    if (!roles.length) return
+    const S = appConfig.copy.signature
+    // the server's names: the Rapport's two roles, and `handover` for the receiver of the site
+    const label = (r: string) => (r === 'kdt' ? S.roleKdt : r === 'handover' ? S.roleReceiver : S.roleEl)
+    toast(fillTemplate(S.leftOff, { roles: roles.map(label).join(', ') }), { icon: 'warn', tone: 'warn' })
   }
   // ONE button (decided 2026-07-18): the server composes the complete rapport — map
   // render included (app/kroki.py) — from pure data. No Druckansicht detour anymore.
-  // `also`: the Kroki framing and the sheet's answers of the same click (startOutput) – on the
-  // paper, and on the stamp that follows it
+  // `also`: the Kroki framing of the same click (startOutput), for the paper alone
   // A paper that cannot be built (`paper` throws at the press) is a failed PDF like any other.
   const downloadPdf = async (also: Partial<ReportMeta> = {}) => {
+    const text = textOf(said())
     setPdfBusy(true)
     try {
-      await downloadDirectReportPdf(await paper(also))
+      sayLeftOff(await downloadDirectReportPdf(await savedPaper(also)))
       // The PDF is the proof; the next step («Einsatz abschliessen») is the green head tile, which
       // `reportMadeAt` turns on once nothing is open. No toast beside it (owner #31, 30.10.2026).
-      stampReportMade(also)
+      stampReportMade(text)
+    } catch (e) {
+      if (e instanceof NotSaved) {
+        toast(appConfig.copy.report.pdfNotSaved, { icon: 'warn', tone: e.why === 'failed' ? 'fail' : 'warn' })
+        return
+      }
+      toast(appConfig.copy.report.pdfFailed, { icon: 'warn', tone: 'fail' })
+    } finally {
+      setPdfBusy(false)
+    }
+  }
+  /** The sheet «Übergabeprotokoll», the receiver's copy of the handover: a download and nothing
+   *  else – it is not the Rapport, so no «Rapport erstellt» stamp, no print job, no Ablage. */
+  const downloadHandover = async () => {
+    setPdfBusy(true)
+    try {
+      sayLeftOff(await downloadHandoverSheetPdf(await savedPaper({})))
     } catch {
       toast(appConfig.copy.report.pdfFailed, { icon: 'warn', tone: 'fail' })
     } finally {
@@ -105,6 +157,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     return () => { alive = false; cancel() }
   }, [])
   const sendToPrinter = async (also: Partial<ReportMeta> = {}) => {
+    const text = textOf(said())
     // ALWAYS confirm — «Ausdrucken» must never produce accidental paper; when the relay is
     // offline the modal doubles as the store-and-forward warning. That one is now the TITLE and
     // nothing else: «Stationsdrucker offline» is the whole statement, and the paragraph under it
@@ -118,21 +171,24 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     try {
       const t = editorPrintTransport()
       // the SAME arguments the PDF download sends, signatures included — paper and PDF are one document
-      const payload = await readyDirectReportPayload(await paper(also))
-      const jobId = await enqueuePrint(t, incidentId, payload)
+      const payload = await readyDirectReportPayload(await savedPaper(also))
+      const { jobId, leftOff } = await enqueuePrint(t, incidentId, payload)
       // ⚠️ NOT `stampReportMade`. EINGEREIHT IST NICHT GEDRUCKT: the stamp is the sole condition
       // for the head's green «Einsatz abschliessen» (`closeReady`), and until
       // 22.08. it was set the instant the job left this device — including straight after the
       // dialog that had just said the printer was offline. So the app offered to close an Einsatz
       // whose rapport existed on no sheet of paper anywhere. What is recorded here is the OPEN
       // JOB; the stamp waits for the relay to say `done` (settlePrintJob).
-      holdPrintJob(jobId, also)
+      holdPrintJob(jobId, text)
       // …and the Abschluss offer rides the END of the job's own status chain, not a second toast
       // beside it: the Einsatz is worth closing once the paper is out of the printer.
       trackPrintJob(t, jobId, completeOffer(), {
         relayOffline: !printStatus?.online,
         onSettled: (status) => settlePrintJob(jobId, status),
       })
+      // after the job's own pill: with two older jobs still open that one is past the cap and sends
+      // out the oldest timed pill (lib/ui · MAX_TOASTS), which would be this warning
+      sayLeftOff(leftOff)
     } catch {
       toast(R.failed, { icon: 'warn', tone: 'fail' })
     } finally {
@@ -225,5 +281,5 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     toast(R.undoTooLate, { icon: 'warn', tone: 'warn' })
   }
 
-  return { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, sendToPrinter, checkPrintJob, dropPrintJob }
+  return { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, downloadHandover, sendToPrinter, checkPrintJob, dropPrintJob }
 }

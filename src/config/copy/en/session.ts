@@ -76,6 +76,7 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     more: '+{n} more message',
     moreMany: '+{n} more messages',
     less: 'Show less',
+    fold: 'Make messages small',
   },
   session: {
     expiredTitle: 'Sign-in expired',
@@ -114,6 +115,7 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     manualIntro: 'Or manually:',
     installed: 'Installed – from now on, launch KP Front from the app icon.',
     alreadyStandalone: 'KP Front is already running as an installed app.',
+    store: 'Or get the app from the App Store',
     ios: {
       intro: 'On iPad/iPhone:',
       steps: [
@@ -155,6 +157,9 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     ribbon: 'DEMO',
     ariaLabel: 'Demo instance with synthetic data',
     actionBlocked: 'Not possible in the demo.',
+    language: 'Demo language',
+    languageHint: 'Only in the demo and only on this device. Sample data and the report PDF stay German.',
+    unverified: 'This translation has not yet been checked by firefighters – some fire-service terms may still be off.',
     welcome: {
       title: 'Welcome to KP Front',
       intro: 'A prepared incident with invented data. Draw, run teams and try the situation management freely.',

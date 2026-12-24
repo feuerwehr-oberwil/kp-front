@@ -16,6 +16,7 @@ Einsatz-Link responder is one). Unconfirmed incidents stay out of the stats expo
 
 import asyncio
 import logging
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -24,11 +25,11 @@ from weakref import WeakValueDictionary
 from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import audit, live_wait
+from . import audit, incident_archive, live_wait
 from .config import settings
 from .deployment_config import read_config
 from .geocode import geocode
-from .models import DiveraEmergency, Incident
+from .models import DiveraEmergency, Incident, JournalEntry
 from .schemas import AlarmsConfig
 from .transaction_hooks import after_completion
 from .vehicle_presence import last_activity
@@ -208,6 +209,35 @@ async def find_by_source_ref(db: AsyncSession, source: str, source_ref: str) -> 
     ).scalar_one_or_none()
 
 
+HANDOVER_ROW_PREFIX = "syshandover"
+
+
+async def kp_rueck_numbers(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+    """Read card numbers from system handovers on the caller's page, in receipt order.
+
+    A joined card leaves the original source untouched. Older rows carry the number only
+    in one fixed sentence. Use that fallback for display and search only.
+    """
+    if not ids:
+        return {}
+    rows = await db.execute(
+        select(JournalEntry.incident_id, JournalEntry.row_json)
+        .where(JournalEntry.incident_id.in_(ids), JournalEntry.client_id.startswith(HANDOVER_ROW_PREFIX))
+        .order_by(JournalEntry.incident_id, JournalEntry.seq)
+    )
+    numbers: dict[uuid.UUID, list[str]] = {}
+    legacy = "Von KP Rück übergeben (Einsatz "
+    for incident_id, row in rows:
+        number = row.get("kpRueckNumber")
+        if number is None:
+            text = row.get("text", "")
+            if isinstance(text, str) and text.startswith(legacy) and text.endswith(")"):
+                number = text[len(legacy) : -1]
+        if isinstance(number, str) and number:
+            numbers.setdefault(incident_id, []).append(number)
+    return numbers
+
+
 async def incident_for_divera_alarm(db: AsyncSession, divera_id: int) -> Incident | None:
     """The Einsatz a Divera alarm belongs to: the one it opened, or – when it was attached to an
     existing one (POST /divera/pool/…/attach/…, a split dispatch, an Übung opened by hand) – the
@@ -362,7 +392,8 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
     The first two count from `_news_at`: a KP Rück hand-over from our receipt, not the card's age.
 
     All archive REVERSIBLY (Wieder öffnen) and none stamps ``report_done_at``: the Rapport
-    was not finished, and the record must never claim otherwise. Each carries its own Verlauf
+    was not finished, and the record must never claim otherwise. The third one owes the
+    Einsatz-Ablage a copy, like a close by hand. Each carries its own Verlauf
     row saying which clock ran out — an Einsatz that vanishes off the list without a word is
     the failure mode this whole sweep must not have.
     """
@@ -396,6 +427,7 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
                 False,
             )
         )
+    stale = f"Einsatz automatisch archiviert ({cfg.staleIncidentDays} Tage ohne Bearbeitung)"
     if cfg.staleIncidentDays > 0:
         # `updated_at`, not `started_at`: the question is when anybody last did anything with
         # this Einsatz, not how long ago it was alarmed. A month-old Einsatz that somebody
@@ -403,7 +435,7 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
         cut = now - timedelta(days=cfg.staleIncidentDays)
         clocks.append(
             (
-                f"Einsatz automatisch archiviert ({cfg.staleIncidentDays} Tage ohne Bearbeitung)",
+                stale,
                 cut,
                 lambda i, cut: _aware(i.updated_at) < cut,
                 Incident.updated_at < cut,
@@ -456,6 +488,9 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
             continue
         archived += 1
         inc.close(now)
+        if why == stale and incident_archive.is_filed(inc):
+            # the other two clocks take what was never used and Übungen (docs/incident-archive.md)
+            await incident_archive.enqueue(db, inc.id, now=now)
         await audit.append_event(
             db,
             incident_id=inc.id,

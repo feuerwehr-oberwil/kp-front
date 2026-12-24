@@ -1,7 +1,9 @@
 import { ShellLoader } from '../ShellLoader'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
+import { fillTemplate, hhmm } from '../../lib/format'
 import { afterPaint } from '../../lib/idle'
+import { useHandoverWatch } from '../../lib/useLinkHandover'
 import { Icon } from '../../lib/icons'
 import { cx } from '../../lib/cx'
 import { confirmDialog, toast } from '../../lib/ui'
@@ -28,7 +30,7 @@ import { Modal } from './_shared'
 //                            Nachbarwehr mid-Einsatz, and for der Gemeinde or a Nachbarwehr
 //                            afterwards: it outlives the Abschluss.
 //   · «Trupps · bedienen»  — the Überwachungstafel of this one Einsatz on somebody else's phone,
-//                            and they operate it. Dies at the Abschluss.
+//                            and they operate it. The open tab follows the handover receipt.
 //
 // Where this surface is reached from, and why each is contextual rather than a link of its own:
 //   · «Teilen» im Einsatzkopf and on der Einsatz-Karte — the plain way in, opens on the
@@ -154,12 +156,26 @@ function kindCopy(kind: ShareLinkKind) {
 
 /** What stands once there is a link: the QR and address, and what it hands over. `address=""` is its
  *  size only, for the wait (ShareIncident · linkComing). */
-function LiveLink({ kind, address, busy, onRevoke }: { kind: ShareLinkKind; address: string; busy: boolean; onRevoke: () => void }) {
+function LiveLink({ kind, address, busy, onRevoke, time, unreachable }: {
+  kind: ShareLinkKind
+  address: string
+  busy: boolean
+  onRevoke: () => void
+  time?: string
+  unreachable?: boolean
+}) {
+  const az = appConfig.copy.atemschutz
   const C = appConfig.copy.preflight
   const kc = kindCopy(kind)
   return (
     <>
       <p className="esh-lede">{kc.liveLede}</p>
+      {kind === 'atemschutz' && (
+        <div className="esh-handover" role="status">
+          {time && <strong><Icon id="check" />{fillTemplate(az.handoverAt, { time })}</strong>}
+          {unreachable ? az.handoverUnavailable : time ? az.handoverStatus : az.handoverWaiting}
+        </div>
+      )}
       <ShareLinkCode key={address} url={address}>
         <button type="button" className="ip-btn esh-revoke" disabled={busy}
           onClick={() => void confirmDialog({
@@ -296,6 +312,9 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
   // branch below keys off this rather than off a half-built URL.
   const url = link?.enabled ? viewLinkUrl(link) : ''
 
+  const unreachable = useHandoverWatch(incidentId, kind === 'atemschutz' && url && !busy ? link : null,
+    (next) => setLink('atemschutz', next))
+
   const run = async (fn: () => Promise<ShareLink>, failure: string) => {
     setBusy(true)
     try { setLink(kind, await fn()) } catch { toast(failure, { icon: 'warn', tone: 'fail' }) } finally { setBusy(false) }
@@ -414,7 +433,7 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
   return frame(
     <>
       {picker}
-      <LiveLink kind={kind} address={url} busy={busy} onRevoke={revoke} />
+      <LiveLink kind={kind} address={url} busy={busy} onRevoke={revoke} time={hhmm(link?.confirmed_at)} unreachable={unreachable} />
     </>,
     null,
   )

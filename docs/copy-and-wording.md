@@ -25,7 +25,9 @@ AGENTS.md on 2026-10-08 (the wording) and 2026-10-18 (the mechanics), wording un
   unchanged (`appConfig.copy.x.y`). Locale is a **per-deployment** setting (one brigade = one
   language), resolved **once at boot** (`/api/config` `identity.locale` → `de-CH`) by
   `applyLocale()` in `main.tsx`. It's set in deployment config (CLI/config file first; admin UI
-  can inspect/basic-edit Station › Identität › Sprache), NOT per device. **Add a new string to
+  can inspect/basic-edit Station › Identität › Sprache), NOT per device – except on the public
+  demo (`identity.demoMode`), where the login card and Einstellungen › Bedienung let a device
+  pick Deutsch or Français and the French website opens it with `?lang=fr` (`lib/demoLocale`). **Add a new string to
   `de/<surface>.ts` first** (it defines the shape); translate in the other locales as desired.
   Two caveats: (1) module-level captures like `const C = appConfig.copy.x` freeze the language
   at import – read inside the component/function instead; (2) a few copy values are structural
@@ -70,6 +72,8 @@ a Checkliste, a Verlauf-Eintrag, a Mittel line).
   and friends keep their names, and so does `alarmText.ts`'s `LINK_PREFIX = 'Lage & Pläne:'`,
   which is a **wire literal** matching what the external alerting gateway (fwo-divera ·
   `src/api/sms.py`) emits – renaming it would break link extraction on every real alarm.
+  One line says «Lage» on purpose: «Lage vom 01:12 – Server antwortet nicht» in the Einsatz card
+  means everything on the screen, not the map.
 - **A storey is a «Geschoss», the Plan surface an «Arbeitsfläche» – never «Stockwerk» or
   «Whiteboard» in user-facing copy** (2026-09-23: the controls, the Plan stack, the admin and
   OG/UG already said Geschoss while the help and the Verlauf rows said Stockwerk). Already-written
@@ -133,7 +137,10 @@ réseau · rete).
 - **A confirm button never starts with «Ja,»** – it is the verb of the consequence, «Teilen» not
   «Weitergeben», «Drucken» not «Ausdrucken» (WORD.7).
 - **A confirm's button repeats the verb of its title** («… aufheben?» → «Link aufheben») or names
-  who gets what («Trupp {to} auf Leitung {n}») (WORD.8).
+  who gets what («Trupp {to} auf Leitung {n}») (WORD.8). The Verwaltung's inline questions do so by
+  themselves: `ConfirmButton` puts its trigger's words on the answer.
+- **A sentence that quotes a button uses the button's name in the reader's language**
+  (`quotedNames.test.ts` finds a German name left in en/fr/it).
 - **A tool ⓘ is one line: the gesture and the finish**; what the editor offers is the editor's
   job (WORD.9).
 - **An empty state names the button that fills it, in the button's own words** (WORD.10).
@@ -177,7 +184,10 @@ follow with their own word for each idea.
 - **A time of day ends on «Uhr», a duration never** (owner pick UX journeys B2·43, 25.11.2026: a
   walker read the Notfall banner's «00:15» as the Einsatz clock's «5:00»): «Notfall seit 00:15 Uhr»,
   «drin seit 00:15 Uhr», «letzter Kontakt 22:10 Uhr» – «5:00», «drin 10:00 min» stay bare. The
-  heads stay wordless (the Einsatz clock's ⌛ and the save stamp «✓ 22:09», 13.11.2026). A bare
+  heads stay wordless (the Einsatz clock's ⌛, the save stamp «✓ 22:09», 13.11.2026, and the time
+  of the next Rapport behind its two-persons glyph, 24.12.2026); the card and the tap say
+  «Nächster Rapport 02:30 Uhr». Its words are «Nächster Rapport», never «Rapport»
+  alone, which is the Einsatzrapport. A bare
   clock that stands alone in a line takes `lib/format · timeOfDay` («22:10 Uhr»: the bell's due
   time `dueClock`, the alarm banners' «Adresse · 00:15 Uhr»); a template that frames the time says
   «{t} Uhr» in its own words. Outside the Trupps that is the Verlauf rows' «Korrigiert 22:10 Uhr»,

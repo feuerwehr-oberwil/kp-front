@@ -2,7 +2,7 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <!-- interactive-widget=overlays-content (Android only; iOS ignores it): the keyboard slides
+    <!-- interactive-widget=overlays-content (Android only, see the script below): the keyboard slides
          OVER the app instead of shrinking the layout viewport. resizes-content reflowed the whole
          UI on every keyboard open/close — top bar, rails and map all jumped (28.08. field
          feedback), and the Atemschutz board reflow pushed the very field being edited off screen.
@@ -14,6 +14,15 @@
          what keeps iOS from zooming into a focused field any more: no field is under 16px on touch
          (20-touch-floors.css, design pass E1, 18.11.2026), so the lock can go without that coming back. -->
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=overlays-content" />
+    <!-- Safari follows that key since iOS 27.3: the visual viewport then keeps its height, and without
+         the VirtualKeyboard API nothing says how tall the keyboard is – it covered every sheet with a
+         text field. So a browser without that API gets its default back (resizes-visual). -->
+    <script id="keyboard-viewport">
+      if (!navigator.virtualKeyboard) {
+        var v = document.querySelector('meta[name=viewport]')
+        v.setAttribute('content', v.getAttribute('content').replace(', interactive-widget=overlays-content', ''))
+      }
+    </script>
     <meta name="theme-color" content="#1b2330" />
     <!-- «This page ships its own dark theme» for Samsung Internet. Its dark mode is its own
          recolouring filter and ignores the CSS `color-scheme`; the one opt-out it reads is
@@ -171,8 +180,8 @@
       its inline twin above): if the boot path wedges BEFORE React mounts — an IndexedDB open
       that never answers — this pulse would otherwise run forever with nothing to read and
       nothing to tap. The cover lifts long before it on a normal launch, and never onto an
-      empty #root. German inline: the locale is a deployment setting that has not loaded at
-      this point either.
+      empty #root. The deployment locale is still unknown, so the hint uses German.
+      A device can hold the only copy of an offline Einsatz. Never suggest clearing site data.
     -->
     <div id="root"></div>
     <div class="login splash boot-splash">
@@ -190,7 +199,7 @@
         <div class="loading-sub">&nbsp;</div>
         <div class="loading-stuck boot-hint" role="status">
           <div class="loading-stuck-title">Start dauert länger als gewöhnlich</div>
-          <p class="loading-stuck-hint">App schliessen und neu öffnen. Bleibt es dabei: die Website-Daten dieser App im Browser löschen – Einsätze liegen auf dem Server.</p>
+          <p class="loading-stuck-hint">App schliessen und neu öffnen.</p>
         </div>
       </div>
     </div>

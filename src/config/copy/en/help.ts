@@ -66,12 +66,12 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'With no incident open, KP Front lands here: the brigade’s map with all its objects, to look things up and prepare. This is not an incident – measuring, marking and looking things up happens on this device only, and none of it is saved.' },
           { kind: 'sub', text: 'Search & objects' },
           { kind: 'list', items: [
-            'The field at the top searches **addresses and objects**. A hit opens its details: hazards, hydrants nearby and the **object plans**.',
+            'The field at the top searches **addresses and objects**. A hit opens its details: hazards, hydrants nearby and the **object plans**. Typed coordinates (LV95, LV03 or WGS84) set a point there.',
             'Every object is outlined on the map with its buildings and carries its name; tap it to open it. Tapping another building shows what the register knows about it.',
             'The selected object’s plans stand in the left rail and open in the same plan reader as in an incident – read-only. The button at the bottom left leads back to the object.',
           ], only: 'wide' },
           { kind: 'list', items: [
-            'The search at the top right finds **addresses and objects**. A hit opens its details: hazards, hydrants nearby and the **object plans**.',
+            'The search at the top right finds **addresses and objects**. A hit opens its details: hazards, hydrants nearby and the **object plans**. Typed coordinates (LV95, LV03 or WGS84) set a point there.',
             'Every object is outlined on the map with its buildings and carries its name; tap it to open it. Tapping another building shows what the register knows about it.',
             'The plans are rows in the object’s details and open in the same plan reader as in an incident – read-only. «Back» at the bottom leads to the map.',
           ], only: 'phone' },
@@ -100,7 +100,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'At the very top, the open incident: **Edit** (the incident data), **Share**, **Present** and **Complete** – its number counts the required report fields still missing.',
             'Below it the other running incidents – tap one to switch. When several are running, the incident at the top of «Map & objects» shows a **+N**; during an incident the menu button carries a red dot when another real incident is running, a new alarm is waiting or another incident has an SCBA alarm.',
             '**New alarm** – an incoming alarm that is not an incident yet: **Open** opens it. The **✕** only hides the message on this device; under **Incidents** it stays listed with the bell until somebody opens it. A hidden **Alarm updated** comes back with **Show** in the incident menu.',
-            '**Open incident** – an incident by hand, without an alarm. The first question is **Real | Exercise**, then the location (object, address or on the map) and the keyword. What is half typed stays, even if the app reloads.',
+            '**Open incident** – an incident by hand, without an alarm. The first question is **Real | Exercise**, then the location (object, address, coordinates or on the map) and the keyword. What is half typed stays, even if the app reloads.',
             '**All incidents** – the closed ones too: tap one to read it, **Reopen** to add to it.',
             '**Leave incident** – back to the map; the incident keeps running.',
             '**Complete** closes out the running incident – the same dialog as in the report, with the same list of what is still open. With neither a PDF nor a finished print, **Report not created yet** is on it; with a report made before a late entry, **Report from … – before the late entry**. **Complete anyway** still closes.',
@@ -116,12 +116,12 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'alarme', title: 'Alarms on this device', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: 'A new alarm wakes every device that is signed in with an **Editor** account and allows alarms – as «Neuer Einsatz», even when the app is closed.' },
+          { kind: 'lead', text: '**Alarm feed active** means the open app recently reached the server.' },
           { kind: 'list', items: [
-            'Whether this device is ready is shown by **Settings › This device** with **Alarm ready**: installed as an app, notifications allowed, alarm subscription, login. What is missing stands there openly, with its button; **Test alarm** checks the whole way.',
-            '«Neuer Einsatz» does not wake accounts for an **Incident commander** or a **Viewer** – under «Alarm ready» the **Account** row says so.',
+            'Check **Settings › This device** for notification setup. Tap **Test alarm** and lock the device: the notification comes after 10 seconds. On silent it comes without a sound.',
+            '**Editors** receive «Neuer Einsatz». The **Account** row shows restrictions for **Incident commanders** and **Viewers**.',
             '**SCBA** alarms (overdue, alarm pressure, emergency) sound on every device that has the incident open, with any account.',
-            '**No alarms on this device** switches them off here; **Switch on** turns them back on.',
+            '**Turn off notifications** stops them on this device. Alarms in the open app remain active.',
           ] },
         ],
       },
@@ -214,7 +214,7 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: 'Via **Layers** you show the utility and hazard data – ordered by type.' },
           { kind: 'list', items: [
-            '**Inhalte** – Taktische Zeichen, Fahrzeuge, Fahrzeugspuren, Personen (live), Skizzen & Notizen: the incident’s own content. When Taktische Zeichen, Fahrzeuge or Skizzen & Notizen are hidden, the **Layers** button carries a dot.',
+            '**Content** – Tactical symbols, Vehicles, Vehicle tracks, People (live), Sketches & notes: the incident’s own content. When Tactical symbols, Vehicles or Sketches & notes are hidden, the **Layers** button carries a dot.',
             '**Station** – underground structures (garages, shelters, tunnels) from the official survey, dashed from street zoom; shown by default.',
             'Which layers exist depends on this brigade’s geodata – none of it ships with the app. Common ones are:',
             '**Sewer** – foul/combined, storm/clean, manholes / gullies.',
@@ -257,7 +257,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Calculates a relay line: how much pressure arrives where, and where the pumps have to stand. A **planning aid** – the sources of the numbers are behind the **ⓘ** in the header (AGV, FKS).' },
           { kind: 'sub', text: 'Drawing the line' },
           { kind: 'list', items: [
-            'Draw a **Line** along the road, **from the source to the incident** – the water runs from the first point to the last. Tap the line, open **Dimensions** and tap **Calculate water relay**.',
+            'Draw a **Line** along the road, **from the source to the incident** – the water runs from the first point to the last. Tap the line, open **Dimensions** and tap **Calculate water relay** (needs a network; a saved calculation opens without one too – where the elevation profile is missing, the numbers are estimates).',
             'Or try it first: **Measure › Distance**, then **Calculate water relay** below the elevation profile. **Put on the map as a line** keeps the distance with the whole calculation.',
             'Wrong direction? **⇄** in the header reverses it; the drawing stays. The letter at the start of the line (**H**, **W**, **P**) shows where the source is.',
           ] },
@@ -380,6 +380,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'What was used – from the brigade’s catalogue or recorded freely. The report prints the material list from it.' },
           { kind: 'list', items: [
             'The **catalogue** comes from the administration, with unit and source («on the TLF», «Pio»). **+** raises the amount; the row stays.',
+            'The **search** also shows **where a tool lies**: the vehicle, the compartment and a photo of it. The same search is in the menu under **Equipment**, also without an incident. Both appear once the brigade has loaded its inventory list.',
             '**Other material** records something the catalogue does not know – a name and an amount are enough.',
             'Where a symbol on the map or a plan stands for a material (fan, oil binder) that is not logged yet, a **strip above the list** says so: «Placed, but not logged». **Apply** records everything missing with the source from the stock – one tap instead of recording the same thing twice. When there is more than one option, the button reads **Log …** and asks.',
             'Setting an amount to **0** does not remove the row from the record – the report shows what was used and what was taken back.',
@@ -392,7 +393,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'The second and third view of the attendance: not «who is here» but **who is available when** – for an incident that outlasts one shift.' },
           { kind: 'list', items: [
             'In the **Schedule** every person has a row; dragging (or the pen) plans an availability window. It is a **plan**, not a record: it writes no attendance – that only happens when somebody actually taps.',
-            '**Available** (pale fill) or **assigned** (outline) — the difference between «could come» and «is booked». Who was actually there sits underneath in **filled green**, from the attendance.',
+            '**Available** (pale fill) or **assigned** (outline) – the difference between «could come» and «is booked». Who was actually there sits underneath in **filled green**, from the attendance.',
             'The **Window** on top decides how many hours are visible at once.',
             'In **Shifts** the same windows are grouped into named bands («night 22–06»): creating a band writes no shift, and deleting a row deletes no availability.',
             'Both views print: **To paper** (the printer in the header) – **Availability**, and as soon as there are bands **Shift plan**; as a PDF or straight to the station printer.',
@@ -502,7 +503,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             '**Offline preparation**: the installed app fetches map, plans, symbols and reference layers by itself shortly after an incident is opened – no dialog, no toast. **Every** configured map layer comes along, including the one currently hidden: experience says it gets switched on once the network is already gone. The **Load everything for offline** button fetches the same at any time by hand.',
             'How much is loaded is set by the station’s **Offline radius** (in the administration, the same for every device).',
-            'What is actually ready is shown by **Settings › This device** in the menu – row by row: map, plans, symbols, dangerous goods, reference layers, personnel, device storage. **Weather** and **Object search** need a network and stand there as «network only».',
+            'What is actually ready is shown by **Settings › This device** in the menu – row by row: map, plans, symbols, dangerous goods, reference layers, personnel, device storage. **Weather** needs a connection. Stored addresses and objects are searchable offline.',
             'Only the **installed app** is reliably offline. In a browser tab the storage can be cleared at any time, and the tab would have to still be open at the next incident.',
             'Without a network everything on the device keeps working: drawing and placing symbols, SCBA, attendance, material, log and report. Photos and voice memos stay stored and go out later.',
             'As soon as there is a network again the changes go out by themselves and are merged with the other devices – per object, latest change wins. While anything is pending, the indicator on top says so.',

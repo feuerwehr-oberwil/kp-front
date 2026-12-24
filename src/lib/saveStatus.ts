@@ -23,6 +23,9 @@ export interface SaveParts {
   workspace: SyncStatus
   /** the last acknowledged workspace save (epoch ms) – «gespeichert HH:MM» */
   lastSyncedAt: number | null
+  /** since when the Lage on screen may be old: the last read that got through, set only while the
+   *  reads keep failing (lib/staleRead, via useIncidentSync) – «Lage vom HH:MM» in the menu */
+  lageFrom: number | null
   /** the Verlauf outbox (useJournal) */
   journal: SyncStatus
   /** the audit outbox (useAuditEvents) */
@@ -61,10 +64,20 @@ function derive(p: SaveParts): SaveState {
   return { ...p, records, base, badge, deliveryFailed: p.journal === 'error' || p.audit === 'error' }
 }
 
+/** The warning a screen reader hears from the head (components/SpokenWarning): what its chip shows,
+ *  without a refused workspace save – a toast says that one. `null` = a save on its way, no news;
+ *  '' = nothing to say. */
+export function headWarning(s: SaveState, online: boolean): 'offline' | 'error' | 'storage' | '' | null {
+  if (s.badge === 'pending') return null
+  if (s.badge === 'storage') return 'storage'
+  if (s.badge === 'offline' || (s.badge === 'synced' && !online)) return 'offline'
+  return s.badge === 'error' && (s.workspace !== 'error' || s.deliveryFailed) ? 'error' : ''
+}
+
 /** A new store; parts not given start safe («synced», nothing refused). */
 export function createSaveStatus(initial: Partial<SaveParts> = {}): SaveStatusStore {
   let state = derive({
-    workspace: 'synced', lastSyncedAt: null, journal: 'synced', audit: 'synced', media: 'synced',
+    workspace: 'synced', lastSyncedAt: null, lageFrom: null, journal: 'synced', audit: 'synced', media: 'synced',
     closedRefusedUnexported: false, ...initial,
   })
   const listeners = new Set<() => void>()

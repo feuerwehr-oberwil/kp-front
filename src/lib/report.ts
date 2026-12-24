@@ -9,6 +9,7 @@
 import type { AttendanceState, BoardDoc, Drawing, Entity, LngLat, MittelEntry, PlanDocument, TimelineEvent, Trupp, TruppReading } from '../types'
 import type { FahrzeugZeit, GruppeZeit, PartnerContact, ReportMeta } from './workspace'
 import { allAuftragTypes, appConfig } from '../config/appConfig'
+import { recordCopies, type Copy } from '../config/copy'
 import { fillTemplate, fmtDuration, formatDate, formatTime, hhmm, pad2, restoreUmlauts, unitLabel, compareText, formatLocale } from './format'
 import { fahrzeugRows, gruppenRows } from './alarmzeiten'
 import { fahrtenText } from './vehiclePresence'
@@ -59,7 +60,7 @@ export interface ReportOptions {
   /** print the Rapport-Beilagen (document/damage photos) as full-width plates at the end */
   attachments: boolean
   detailedAudit: boolean
-  /** the «Auswertung» Beilage — key figures, swimlanes, Lehren (lib/auswertung). Internal: it
+  /** the «Auswertung» Beilage — key figures, swimlanes (lib/auswertung). Internal: it
    *  prints on its own landscape sheet at the very end, after everything that gets signed. */
   auswertung: boolean
   /** the Tafel's Skizze, when it carries ink (10.10.2026). Until 09.11.2026 this one switch also
@@ -190,7 +191,7 @@ const OMIT_TEXT = [
  *  statement that something was taken back. */
 function historyCountersPrintedRow(e: TimelineEvent): boolean {
   const text = e.text.trim()
-  for (const tpl of [appConfig.copy.log.undoNamed, appConfig.copy.log.redoNamed]) {
+  for (const tpl of recordCopies().flatMap((c) => [c.log.undoNamed, c.log.redoNamed])) {
     const [, suffix = ''] = tpl.split('{action}')
     if (suffix && text.endsWith(suffix)) {
       const action = text.slice(0, text.length - suffix.length).trim()
@@ -208,6 +209,8 @@ function printableTacticalText(e: TimelineEvent): boolean {
   if (isReadingRow(e)) return false
   if (OMIT_TEXT.some((p) => p && text.includes(p))) return false
   if (/verschoben$/i.test(text)) return false
+  // …and a move logged in another language of the record; only at the end, a note may say it inside
+  if (recordCopies().some((c) => text.endsWith(c.log.objectMoved.replace('{name}', '')))) return false
   return true
 }
 
@@ -287,7 +290,7 @@ export function journalArea(e: TimelineEvent, plans: PlanDocument[]): string {
   // thing `journal` is written for besides the composer
   if (e.kind === 'journal' && e.icon === 'check') return r.areaChecklist
   // …and so is taking one back: its ↶ glyph is shared, the template it was written from is not
-  if (e.kind === 'journal' && startsWithTemplate(e.text, appConfig.copy.checklists.milestoneUndone)) return r.areaChecklist
+  if (e.kind === 'journal' && startsWithTemplate(e.text, (c) => c.checklists.milestoneUndone)) return r.areaChecklist
   // ⚠️ A row that WAS given a type says so in this column — and the type was already in the
   // text as a «Auftrag · » prefix, so `withoutAreaPrefix` drops the duplicate from the text.
   // A hand-written row without one is «Info», the composer's own word for the plain entry: the
@@ -318,8 +321,8 @@ export function journalArea(e: TimelineEvent, plans: PlanDocument[]): string {
   // also the Atemschutz-Rückzug's, so «Anwesenheit zurückgenommen: Studer Corinne» printed under
   // «Atemschutz». New rows carry 'people' (IncidentWorkspace · stepAttendance); this reads the
   // ones already in the record, off the same copy template that wrote them.
-  if (startsWithTemplate(e.text, appConfig.copy.anwesenheit.undone)
-    || startsWithTemplate(e.text, appConfig.copy.anwesenheit.redone)) return r.areaAnwesenheit
+  if (startsWithTemplate(e.text, (c) => c.anwesenheit.undone)
+    || startsWithTemplate(e.text, (c) => c.anwesenheit.redone)) return r.areaAnwesenheit
   if (e.icon === 'clipboard') return r.areaRapport
   // Beilage added/removed at the poster. TWO glyphs, one Bereich: 'attach' is what
   // `captureClient` writes since 23.08., 'photo' is what it wrote before — and the record is
@@ -361,11 +364,13 @@ export function journalDisc(e: TimelineEvent, plans: PlanDocument[]): { label: s
 }
 
 /** Does this row's text begin with what a copy template writes before its first placeholder?
- *  The only handle on rows whose icon cannot say where they came from — read from the live copy,
- *  so it answers in whatever locale wrote them. */
-function startsWithTemplate(text: string, template: string): boolean {
-  const prefix = template.split('{')[0].trim()
-  return prefix.length > 0 && text.startsWith(prefix)
+ *  The only handle on rows whose icon cannot say where they came from — read from every
+ *  catalogue the row may have been written in (config/copy · recordCopies). */
+function startsWithTemplate(text: string, template: (c: Copy) => string): boolean {
+  return recordCopies().some((c) => {
+    const prefix = template(c).split('{')[0].trim()
+    return prefix.length > 0 && text.startsWith(prefix)
+  })
 }
 
 /** Prefixes a printed entry no longer needs, because the Bereich beside it now says the same
@@ -375,10 +380,8 @@ function startsWithTemplate(text: string, template: string): boolean {
  *  names the Art / Bereich (Journal · the detail sheet, sweep E.4). Returns '' for a row that is
  *  the bare type tag (see below); the caller decides what stands there instead. */
 export function withoutAreaPrefix(text: string): string {
-  const prefixes = [
-    appConfig.copy.preflight.logMetaChanged,
-    appConfig.copy.capture.logMeta,
-  ].map((tpl) => tpl.replace('{fields}', '').trimEnd()).filter(Boolean)
+  const copies = recordCopies()
+  const prefixes = copies.flatMap((c) => [c.preflight.logMetaChanged, c.capture.logMeta]).map((tpl) => tpl.replace('{fields}', '').trimEnd()).filter(Boolean)
   for (const p of prefixes) {
     // ⚠️ The `|| text` fallback stays HERE on purpose. «Rapportangaben» is not the word the
     // column prints («Rapport»), so a row stripped to nothing would leave the line with no
@@ -388,7 +391,7 @@ export function withoutAreaPrefix(text: string): string {
   // …and the entry-type tag the composer writes into the text («Auftrag · Trupp 2 sichert»),
   // now that the Bereich column carries the same word. Only the printed row drops it — the
   // record keeps its wording, and the live Verlauf has no column to lean on.
-  for (const [key, label] of Object.entries(appConfig.copy.journal.entryTypes)) {
+  for (const [key, label] of copies.flatMap((c) => Object.entries(c.journal.entryTypes))) {
     if (key === 'info') continue
     // ⚠️ The BARE tag counts too. A photo-only entry has no body, so the composer returns the
     // tag alone (lib/journalEntry · composeJournalText) and the row's entire text is the word
@@ -1218,11 +1221,11 @@ const META_QUIET = new Set(['erfasser', 'krokiPrint', 'linksDone', 'printJob'])
  *  so those report only THAT they were written (see `_prose`). */
 const META_SHORT = new Set([
   'einsatzleiter', 'kontaktperson', 'kontaktpersonTelefon', 'verursacher', 'verursacherTelefon', 'kommandant', 'endedAt',
-  'ausgeruecktAt', 'alarmiertAt',
+  'ausgeruecktAt', 'alarmiertAt', 'uebergabeAn', 'uebergabeTelefon', 'uebergabeAt',
 ])
 
 /** Free-text fields: say what happened to them, never what they now say. */
-const META_PROSE = new Set(['summary', 'remarks', 'lehren'])
+const META_PROSE = new Set(['summary', 'remarks', 'lehren', 'uebergabeZustand'])
 
 const _hasText = (v: unknown) => typeof v === 'string' && v.trim().length > 0
 
@@ -1339,14 +1342,17 @@ export interface EinsatzleiterSpan {
   fromTs: string | null
 }
 
-/** Matches the «Einsatzleiter «Name»» fragment a Rapportangaben row carries (the META_SHORT
- *  quoting above) — built from the LIVE metaValue template, so it reads rows in whatever locale
- *  wrote them, the same reasoning as startsWithTemplate. */
-function _einsatzleiterPattern(): RegExp {
-  const marker = '\u0000'
-  const filled = fillTemplate(appConfig.copy.preflight.metaValue, { label: metaFieldLabels().einsatzleiter, value: marker })
-  const escaped = filled.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(escaped.replace(marker, '(.+?)'), 'g')
+/** «Einsatzleiter» as each language of the app writes it into a Rapportangaben row (copy ·
+ *  report.metaFieldLabels), held against the catalogues by report.test.ts. For the public demo,
+ *  whose one record is written in two languages: the succession is part of what a signature covers,
+ *  so there it depends neither on the device's language nor on what it has loaded. */
+export const EINSATZLEITER_WORDS = ['Einsatzleiter', 'Incident commander', 'Chef d’intervention', 'Capo intervento']
+
+/** Matches the «Einsatzleiter «Name»» fragment a Rapportangaben row carries (copy ·
+ *  preflight.metaValue). A station's rows are in its own language. */
+function einsatzleiterRow(): RegExp {
+  const words = getDeploymentConfig().identity?.demoMode === true ? EINSATZLEITER_WORDS : [metaFieldLabels().einsatzleiter]
+  return new RegExp(`(?:${words.join('|')}) «(.+?)»`, 'g')
 }
 
 /**
@@ -1359,13 +1365,12 @@ function _einsatzleiterPattern(): RegExp {
  * «Einsatzleitung: A (bis 14:20), B (ab 14:20)».
  */
 export function einsatzleiterSuccession(events: TimelineEvent[], fallbackDate?: string): EinsatzleiterSpan[] {
-  const pattern = _einsatzleiterPattern()
+  const pattern = einsatzleiterRow()
   const out: EinsatzleiterSpan[] = []
   // oldest → newest, same iteration as pendenzRows — the Verlauf array is newest-first
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]
     let name: string | undefined
-    pattern.lastIndex = 0
     // the LAST mention in a row wins — one debounced row can carry several joined fields
     for (const m of e.text.matchAll(pattern)) name = m[1]?.trim() || name
     if (!name) continue

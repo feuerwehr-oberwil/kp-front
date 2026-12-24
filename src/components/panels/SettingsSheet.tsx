@@ -4,20 +4,25 @@ import { toast, undoToast } from '../../lib/ui'
 import { loadPrefs, savePrefs, applyTheme, resolveTheme, SYMBOL_SCALE, type ThemeMode, type RailLabels, type SymbolSurface } from '../../lib/prefs'
 import { appConfig } from '../../config/appConfig'
 import type { CaptionMode } from '../../types'
-import { getDeploymentConfig } from '../../lib/deploymentConfig'
+import { getDeploymentConfig, isDemoMode } from '../../lib/deploymentConfig'
+import { demoInTranslation } from '../../lib/demoLocale'
+import { DemoLanguagePicker } from '../DemoLanguage'
 import { loadRoster } from '../../lib/usePersonnel'
+import { AppLockRow } from './AppLockRow'
 import { Modal } from './_shared'
 import { OnOff, Segmented } from '../Segmented'
 import { Slider } from '../Slider'
 import { Button } from '../Button'
 import { ShellLoader } from '../ShellLoader'
 import { compareText } from '../../lib/format'
+import { hasOfflineScreen, openOfflineScreen } from '../../lib/openOfflineScreen'
 import { AlarmReadinessRows } from '../karte/AlarmReadiness'
 import { useAlarmReadiness } from '../karte/useAlarmReadiness'
 import { readinessSummary } from '../../lib/alarmReadiness'
 import { ListCard, ListRow } from '../ListRow'
 import { OfflineStateContext, type DevicePartState } from './deviceState'
 import { onDevicePrefsReset, resetDevicePrefs, useDevicePrefs } from '../../lib/useDevicePrefs'
+import { BUILD_TIME, GIT_SHA } from '../../lib/buildInfo'
 import { DeviceNameField } from '../DeviceName'
 
 /** Percent for a symbol multiplier — «110 %» is a size anyone reads at a glance, «1.1» is not.
@@ -56,7 +61,7 @@ function ScaleRow({ surface, label, sub, value, onChange }: {
  *     Standort – local cookie) – the settings come first (owner, 13.11.2026: «the settings should
  *     be the settings and not just some info»);
  *   · «Gerät auf Standard zurücksetzen»;
- *   · «Dieses Gerät» FOLDED (`DeviceSection`): one summary row «Alarm ✓ · Offline ✓ · App
+ *   · «Dieses Gerät» FOLDED (`DeviceSection`): one summary row «Mitteilungen ✓ · Offline ✓ · App
  *     installiert» over the Alarm line (AlarmReadinessRows) and the caller's `readiness` block –
  *     the Einsatz's OfflineReadiness or home's KarteDeviceRows. It opens by itself for an opener
  *     that points at it (`focus="offline"`: home's Offline chip, «Keine Basiskarte», the close's
@@ -186,6 +191,14 @@ export function SettingsSheet({
               <Segmented<ThemeMode> ariaLabel={cp.colorScheme} value={themeMode} onChange={setTheme}
                 options={themeOpts.map(({ m, label }) => ({ value: m, label }))} />
             </div>
+            {/* the public demo only: a station's language is its deployment's (/admin) */}
+            {isDemoMode() && (
+              <div className="set-row">
+                <span className="set-row-l">{appConfig.copy.demo.language}
+                  <small>{appConfig.copy.demo.languageHint}{demoInTranslation() && ` ${appConfig.copy.demo.unverified}`}</small></span>
+                <DemoLanguagePicker />
+              </div>
+            )}
             {/* Two sliders, not one S/M/L segment: an unlinked Modul sheet and the Lage never
                 wanted the same size. Once the sheet is georeferenced it follows Karte instead;
                 the subtitles make that automatic hand-off visible before somebody drags. */}
@@ -212,6 +225,7 @@ export function SettingsSheet({
               <span className="set-row-l">{cp.keepScreenOn}<small>{cp.keepScreenOnSub}</small></span>
               <OnOff ariaLabel={cp.keepScreenOn} value={keepScreenOn} onChange={onKeepScreenOn} />
             </div>
+            <AppLockRow />
             {onPhotoPosition && (
               <div className="set-row">
                 <span className="set-row-l">{appConfig.copy.photoGeo.settingsLabel}<small>{appConfig.copy.photoGeo.settingsHint}</small></span>
@@ -264,7 +278,10 @@ export function SettingsSheet({
           </div>
         </div>
 
-        <DeviceSection readiness={readiness} focus={focus} />
+        {hasOfflineScreen() ? <ListCard>
+          <ListRow title={appConfig.copy.karte.offlineScreen.title} onClick={() => { onClose(); openOfflineScreen() }} />
+          <ListRow title={appConfig.copy.incidentSwitcher.appVersion} sub={[GIT_SHA, BUILD_TIME].filter(Boolean).join(' · ')} />
+        </ListCard> : <DeviceSection readiness={readiness} focus={focus} />}
 
         {/* The «Einsatz» group (Funkkontakt-Intervall, Nachfrist, Funkkanal) left this sheet
             28.08.: station doctrine belongs in /admin, where whoever set it up changes it — not
@@ -306,7 +323,7 @@ function SumPart({ state, word }: { state: DevicePartState | null; word: string 
 }
 
 /** «Dieses Gerät» as ONE folded section of the Einstellungen (round 2b, owner's pick 13.11.2026):
- *  the summary row «Alarm ✓ · Offline ✓ · App installiert» – a part that is not green in its
+ *  the summary row «Mitteilungen ✓ · Offline ✓ · App installiert» – a part that is not green in its
  *  state's colour – opens the full rows. The body stays MOUNTED while folded (`hidden`): the
  *  Offline block probes the device to know its own state and reports it up (panels/deviceState),
  *  which is what the summary and the self-opening read. A tap decides for good, once made. */
@@ -317,7 +334,7 @@ function DeviceSection({ readiness, focus }: { readiness?: ReactNode; focus?: 'o
   const report = useCallback((v: DevicePartState) => setOffline(v), [])
   const installed = rows.find((r) => r.key === 'installed')
   const alarm: DevicePartState | null = linkSession ? null
-    : available === false || store.optedOut ? 'warn'
+    : !available || store.optedOut ? 'warn'
       : readinessSummary(rows.filter((r) => r.key !== 'installed')).state
   const needs = alarm === 'red' || offline === 'red'
   const [chosen, setChosen] = useState<boolean | null>(null)
@@ -344,8 +361,8 @@ function DeviceSection({ readiness, focus }: { readiness?: ReactNode; focus?: 'o
           end={<Icon id="chevron-down" className="chev" />} data-device-summary="" />
       </ListCard>
       <div className="set-device-body" hidden={!open}>
-        {/* «Alarm auf diesem Gerät» (3am sweep §1, 23.10.2026): would a «Neuer Einsatz» wake this
-            device? One line that opens (sweep 28.10.2026, 17A) */}
+        {/* «Alarm auf diesem Gerät» (3am sweep §1, 23.10.2026): notification setup on this device.
+            One line that opens (sweep 28.10.2026, 17A) */}
         <AlarmReadinessRows className="set-alarm" />
         {readiness && (
           <OfflineStateContext.Provider value={report}>

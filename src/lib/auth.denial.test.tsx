@@ -21,7 +21,7 @@ const { denyWorkspaceCache, setWorkspaceCacheOwner } = vi.hoisted(() => ({
 }))
 vi.mock('./api/workspaceCacheOwner', () => ({ denyWorkspaceCache, setWorkspaceCacheOwner }))
 
-import { ApiError, SESSION_EXPIRED_EVENT, SESSION_RESTORED_EVENT } from './api'
+import { ApiError, SESSION_EXPIRED_EVENT, SESSION_REFUSED_EVENT, SESSION_RESTORED_EVENT } from './api'
 import { noteAnswered, noteUnreached } from './connectivity'
 import * as deploymentConfig from './deploymentConfig'
 import { AuthProvider, useAuth } from './auth'
@@ -65,6 +65,24 @@ describe('AuthProvider — a session the server has explicitly refused', () => {
     expect(denyWorkspaceCache).toHaveBeenCalled()
     expect(idbDel).toHaveBeenCalledWith('kp-front-user') // no offline restore of a dead session
     expect(setWorkspaceCacheOwner).toHaveBeenLastCalledWith(null)
+  })
+
+  it('says so to the app before the login screen comes – a sign-out by hand does not', async () => {
+    const refused = vi.fn()
+    window.addEventListener(SESSION_REFUSED_EVENT, refused)
+    apiPost.mockResolvedValue(undefined)
+    const byHand = await signedIn()
+    await act(() => byHand.current.logout())
+    expect(refused).not.toHaveBeenCalled()
+    cleanup()
+
+    const result = await signedIn()
+    refused.mockImplementation(() => expect(result.current.user).toEqual(EDITOR_USER))
+    apiGet.mockRejectedValueOnce(new ApiError(401, 'Nicht angemeldet'))
+    act(() => { window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT)) })
+    await waitFor(() => expect(result.current.user).toBeNull())
+    expect(refused).toHaveBeenCalledOnce()
+    window.removeEventListener(SESSION_REFUSED_EVENT, refused)
   })
 
   it.each([0, 503])('changes NOTHING when the server could not be asked (%i)', async (status) => {
@@ -192,11 +210,16 @@ describe('sw-media-cache — a denial converges across tabs', () => {
     // Station reference data (symbols/geojson) is not owner-scoped, so an explicit denial must
     // purge it too — otherwise a revoked device keeps reading it. Seed it as Workbox would.
     stores.set('reference-data', new Map([['https://kp.test/api/reference/symbols', new Response('ref')]]))
+    stores.set('station-geodata', new Map([['https://kp.test/api/reference/geo:test', new Response('geo')]]))
+
+    stores.set('station-geodata', new Map([['https://kp.test/api/reference/geo:test', new Response('geo')]]))
 
     // tab A is the one whose request 401s → the whole device loses the cache and every grant
     await message('tab-a', { type: 'kp-media-auth', kind: 'logged-out' })
     expect(stores.has('incident-media')).toBe(false)
+    expect(stores.has('station-geodata')).toBe(false)
     expect(stores.has('reference-data')).toBe(false) // …the reference cache is gone as well
+    expect(stores.has('station-geodata')).toBe(false)
     expect(await media('tab-b')).toBe('network-2')
     expect(await media('tab-b')).toBe('network-3') // …and nothing is being cached for it either
   })
@@ -345,6 +368,21 @@ describe('AuthProvider — a logout during the boot probe is not undone', () => 
     expect(setWorkspaceCacheOwner).toHaveBeenLastCalledWith(null)
     expect(syncMediaCacheAuth).toHaveBeenLastCalledWith(null)
     otherTab.close()
+  })
+
+  it('stays signed out when the late answer of that /me is a 200', async () => {
+    vi.spyOn(deploymentConfig, 'isDemoMode').mockReturnValue(false)
+    idbGet.mockResolvedValue(EDITOR_USER)
+    let answer!: (u: unknown) => void
+    apiGet.mockReturnValueOnce(new Promise((res) => { answer = res }))
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await waitFor(() => expect(result.current.user).toEqual(EDITOR_USER)) // open on the cached user
+
+    apiPost.mockResolvedValue({ ok: true })
+    await act(() => result.current.logout())
+    await act(async () => { answer(EDITOR_USER); await Promise.resolve() })
+    expect(result.current.user).toBeNull()
+    expect(setWorkspaceCacheOwner).toHaveBeenLastCalledWith(null)
   })
 
   it('still logs in on a live /me 200 mid-boot — a real answer legitimately lifts a denial', async () => {

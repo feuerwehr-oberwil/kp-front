@@ -34,6 +34,14 @@ describe('a Tafel photo page', () => {
     expect(photoPageSrc({ row: 'j1' }, [row('j1', [`/api/media/${M2}`])], none)).toEqual({ src: `/api/media/${M2}/page` })
   })
 
+  it('uses the queued bytes until the server rendition is available', () => {
+    const image = new Blob(['prepared'])
+    expect(photoPageSrc({ row: 'j1' }, [], none, () => image)).toEqual({ blob: image })
+    expect(photoPageSrc({ row: 'j1', media: M1 }, [], none, () => image)).toEqual({ src: `/api/media/${M1}/page` })
+    // refused by the server: this device still shows it, and knows what to say if it cannot
+    expect(photoPageSrc({ row: 'j1' }, [], () => 'failed', () => image)).toEqual({ blob: image, failed: true })
+  })
+
   it('says why there is no picture yet: uploading, the upload gave up, the row holds none', () => {
     // the row has not reached this device yet, or its picture is still a local blob
     expect(photoPageSrc({ row: 'j1' }, [], none)).toEqual({ state: 'pending' })

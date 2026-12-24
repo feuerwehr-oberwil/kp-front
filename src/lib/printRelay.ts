@@ -6,7 +6,7 @@
 // reflects the agent heartbeat so the button can be honest about the relay's state.
 
 import { appConfig } from '../config/appConfig'
-import { timeoutSignal } from './api'
+import { createFirst, timeoutSignal } from './api'
 import { linkSessionHeaders } from './linkMode'
 
 // Mirror api.ts's base so a cross-origin deployment still resolves (Vite proxies /api in dev).
@@ -38,6 +38,9 @@ export interface PrintTransport {
   cancelUrl: (jobId: string) => string
   headers?: Record<string, string>
 }
+
+/** An Einsatz that only this device knows sends no Rapport (api · createFirst). */
+const onServer = (incidentId: string) => createFirst(`/api/incidents/${encodeURIComponent(incidentId)}/report/print`, { method: 'POST' })
 
 export function editorPrintTransport(base: string = BASE): PrintTransport {
   return {
@@ -73,7 +76,8 @@ export async function fetchPrintStatus(t: PrintTransport): Promise<PrintRelaySta
 }
 
 /** Queue the rapport on the station printer; resolves to the job id (for Rückgängig). */
-export async function enqueuePrint(t: PrintTransport, incidentId: string, payload: unknown): Promise<string> {
+export async function enqueuePrint(t: PrintTransport, incidentId: string, payload: unknown): Promise<{ jobId: string; leftOff: string[] }> {
+  await onServer(incidentId)
   const form = new FormData()
   form.append('payload', JSON.stringify(payload))
   const res = await fetch(t.enqueueUrl(incidentId), {
@@ -85,9 +89,9 @@ export async function enqueuePrint(t: PrintTransport, incidentId: string, payloa
   })
   // localized message (read at call time, not module load) — callers surface it in a toast
   if (!res.ok) throw new Error(`${appConfig.copy.printRelay.failed} (${res.status})`)
-  const body = await res.json()
+  const body: { job_id?: string; signatures_left_off?: string[] } = await res.json()
   if (!body.job_id) throw new Error(appConfig.copy.printRelay.failed)
-  return body.job_id as string
+  return { jobId: body.job_id, leftOff: body.signatures_left_off ?? [] }
 }
 
 /** Job lifecycle the client polls after enqueue to drive the live status toast. */
@@ -147,6 +151,7 @@ export async function pollJobUntilDone(
 /** Speculative tile-cache warm on modal open — fire-and-forget, never surfaced to the user. */
 export async function prewarmPrint(t: PrintTransport, incidentId: string, payload: unknown): Promise<void> {
   try {
+    await onServer(incidentId)
     const form = new FormData()
     form.append('payload', JSON.stringify(payload))
     await fetch(t.prewarmUrl(incidentId), {

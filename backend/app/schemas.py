@@ -95,6 +95,12 @@ class RosterUser(BaseModel):
     color: str | None = None
 
 
+class NativeTokenIn(BaseModel):
+    token: str = Field(min_length=1, max_length=2000)
+    platform: Literal["android"] = "android"
+    user_id: uuid.UUID | None = None  # Registration requires the expected account; removal uses the session.
+
+
 class LoginRequest(BaseModel):
     user_id: uuid.UUID
     pin: str = Field(min_length=4, max_length=12)
@@ -184,6 +190,10 @@ IncidentPriority = Literal["HIGH", "LOW"]
 Latitude = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-90, le=90)]
 Longitude = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-180, le=180)]
 
+#: The longest alarm text («Meldung») an Einsatz holds. A person or `POST /api/alarms` is told when
+#: a text is longer (422); an alarm from Divera is cut to it instead (`DiveraWebhookPayload`).
+ALARM_TEXT_MAX = 10_000
+
 
 class _IncidentInput(BaseModel):
     """What both the create and the patch body take. INPUT only: the read models
@@ -193,7 +203,7 @@ class _IncidentInput(BaseModel):
 
     type: str | None = Field(default=None, max_length=100)
     priority: IncidentPriority | None = None
-    text: str | None = Field(default=None, max_length=10_000)
+    text: str | None = Field(default=None, max_length=ALARM_TEXT_MAX)
     address: str | None = Field(default=None, max_length=255)
     lat: Latitude | None = None
     lng: Longitude | None = None
@@ -210,6 +220,7 @@ class _IncidentInput(BaseModel):
 
 
 class IncidentCreate(_IncidentInput):
+    id: uuid.UUID | None = None
     title: str = Field(min_length=1, max_length=1000)
     started_at: datetime | None = None
     is_exercise: bool = False
@@ -308,6 +319,8 @@ class IncidentMeta(BaseModel):
     source_ref: str | None = None
     #: the sender's Einsatz number (models · Incident.source_number)
     source_number: str | None = None
+    #: The list includes KP Rück cards that joined this Einsatz, even when another source opened it.
+    kp_rueck_numbers: list[str] = Field(default_factory=list)
     auto_opened: bool = False
     started_at: datetime
     closed_at: datetime | None = None
@@ -355,6 +368,18 @@ class IncidentFull(IncidentMeta):
 class WorkspaceOut(BaseModel):
     workspace: dict[str, Any] | None = None
     workspace_rev: int
+
+
+class WorkspaceRead(WorkspaceOut):
+    """What the plain workspace read answers (api/incidents · get_workspace).
+
+    `next_save` is in the answer only when the caller asked with `after`: the id of the save that
+    made revision `after + 1` (WorkspacePut.save), or null when that revision came from a save
+    with no id. A device whose save got no answer reads from it whether that save is in the
+    history of this blob (incident_service · save_that_made).
+    """
+
+    next_save: str | None = None
 
 
 #: Colours a saved drawing may carry.
@@ -489,6 +514,10 @@ class WorkspacePut(BaseModel):
     #: Einsatz takes a save made before its close (incident_service · `happened_after_close`).
     #: Absent (an older client) → judged by arrival.
     edited_at: datetime | None = None
+    #: The id the saving device gave this save (lib/api/workspaceSync · noteSent). It is kept with
+    #: the audit event of the save, so a device that got no answer can ask whether the save landed
+    #: (get_workspace · `after`). Absent (an older client, capture) → no id is kept.
+    save: str | None = None
 
     @model_validator(mode="after")
     def _validate_workspace(self) -> "WorkspacePut":
@@ -535,6 +564,8 @@ class TruppsPut(BaseModel):
     #: The saving build's workspace schema version (since 30.10.2026). Absent → an older build,
     #: taken as workspace_kinds · UNVERSIONED_SLICE_VERSION; refused onto a newer stored blob.
     schemaVersion: int | None = None
+    #: see WorkspacePut.save
+    save: str | None = None
 
     @model_validator(mode="after")
     def _validate_trupps(self) -> "TruppsPut":
@@ -728,6 +759,20 @@ class DiveraWebhookPayload(BaseModel):
         # (Grosser St. Bernhard). Zero means absent; NULL lets the address geocoder run.
         return None if v is not None and abs(v) < 1e-6 else v
 
+    @field_validator("number", "title", "text", "address")
+    @classmethod
+    def _drop_what_no_database_stores(cls, v: str | None) -> str | None:
+        """A zero byte or half an emoji (a lone surrogate) is dropped: PostgreSQL stores neither, and
+        one of them in any of these fields kept the whole alarm out."""
+        return v and v.replace("\x00", "").encode("utf-8", "ignore").decode("utf-8")
+
+    @field_validator("text")
+    @classmethod
+    def _cut_long_text(cls, v: str | None) -> str | None:
+        """A text past the limit is CUT, never refused: the alarm must come in whatever it says.
+        Both ways in build this payload, the webhook and the poll (`divera.parse_alarms_response`)."""
+        return v if v is None or len(v) <= ALARM_TEXT_MAX else v[: ALARM_TEXT_MAX - 1] + "…"
+
 
 class DiveraEmergencyOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -791,13 +836,13 @@ class AlarmIn(BaseModel):
     # Without it there is nothing to dedupe on, so a redelivery creates a second incident;
     # that is the sender's trade to make, and it is the same trade KP Rück offers.
     source_id: str | None = Field(default=None, min_length=1, max_length=128)
-    # Bounded: these flow into the incident, push notifications and the printed Rapport.
+    # Bounded: these flow into the incident and the printed Rapport.
     # Title is NOT 255 — the conformance corpus pins «title longer than 255 → accept» as a
     # recorded divergence from KP Rück, so tightening to 255 is a coordinated corpus change,
     # not a one-sided edit. 1000 still stops megabyte-scale garbage. Text is real dispatch
     # prose and legitimately long, so its cap is generous.
     title: str = Field(min_length=1, max_length=1000)
-    text: str | None = Field(default=None, max_length=10_000)
+    text: str | None = Field(default=None, max_length=ALARM_TEXT_MAX)
     address: str | None = Field(default=None, max_length=255)
     lat: float | None = None
     lng: float | None = None

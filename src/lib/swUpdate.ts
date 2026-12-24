@@ -4,6 +4,8 @@
 //   · Boot window: an update discovered right after page load, before any interaction, is
 //     applied silently — nothing is in progress yet, so the reload is invisible and simply
 //     reopening the app after a deploy auto-updates.
+//   · Native WebView: a long background stay gives the resumed page another chance to apply,
+//     after checking for open editors and writes still on their way to disk.
 //   · Mid-session: a waiting build is ANNOUNCED via onUpdateAvailable (UpdateBanner), and on
 //     every platform but iOS the announcement carries «Jetzt aktualisieren» — one tap through
 //     `applyUpdateNow` (16.09.2026). The automatic in-place apply stays off: the skipWaiting
@@ -28,6 +30,7 @@
 //     none arrives does `onNewerBuildMissing` raise the one «Neuere App-Version nötig» row.
 import { registerSW } from 'virtual:pwa-register'
 import { autoApplyBudgetLeft, NEWER_BUILD_GRACE_MS, recordAutoApply, RELOAD_WATCHDOG_MS, RESUME_CHECK_MIN_GAP_MS, shouldAutoApply, type AutoApplyRecord } from './updatePolicy'
+import { isNativeApp } from './nativePlatform'
 import { BUILD_TIME, GIT_SHA } from './buildInfo'
 import { forgetSnailLaunch, rememberSnailLaunch } from './snailLaunch'
 
@@ -102,8 +105,18 @@ const landedUpdate = bootStamp != null && bootStamp !== BUILD_ID
 // a landed update proves activation works — reset the attempt budget for the next deploy
 if (landedUpdate) { try { localStorage.removeItem(ATTEMPTS_KEY) } catch { /* ignore */ } }
 
+/** A blocked automatic apply always offers the same waiting worker for a manual retry. */
+function applyOrAnnounce(r: ServiceWorkerRegistration, safe: boolean) {
+  if (!r.waiting || applying) return
+  updateWaiting = true
+  if (!safe || !autoApplyBudgetLeft(readAttempts(), Date.now())) { notify(true); return }
+  spendAttempt()
+  void applyWaitingBuild(true)
+}
+
 export function initServiceWorker() {
   loadedAt = Date.now()
+  const native = isNativeApp() ? import('./native/swResume') : null
   const markInteracted = () => { interacted = true }
   window.addEventListener('pointerdown', markInteracted, { once: true, capture: true })
   window.addEventListener('keydown', markInteracted, { once: true, capture: true })
@@ -139,7 +152,9 @@ export function initServiceWorker() {
       const check = () => { if (applying) return; lastCheck = Date.now(); r.update().catch(() => { /* offline — retry next tick */ }) }
       setInterval(check, UPDATE_INTERVAL_MS)
       // A tablet waking from standby shouldn't wait up to an hour to hear about a deploy.
-      document.addEventListener('visibilitychange', () => {
+      if (native) {
+        void native.then((m) => m.listenForResume(r, () => applying, (safe) => applyOrAnnounce(r, safe)))
+      } else document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && Date.now() - lastCheck > RESUME_CHECK_MIN_GAP_MS) check()
       })
       // The announced build can take over without this page applying it — another window
@@ -157,18 +172,8 @@ export function initServiceWorker() {
           try { localStorage.removeItem(ATTEMPTS_KEY) } catch { /* ignore */ }
         }
       })
-      if (stalledUpdate && r.waiting) {
-        updateWaiting = true
-        if (autoApplyBudgetLeft(readAttempts(), Date.now())) {
-          spendAttempt()
-          void applyWaitingBuild(true)
-        } else {
-          // budget exhausted — this waiting worker is wedged. Boot NORMALLY on the old
-          // build and let the banner offer a manual retry (a later deploy, an app restart,
-          // or the budget window expiring all earn a fresh automatic attempt).
-          notify(true)
-        }
-      }
+      // A waiting worker on a native cold start needs no foreground transition.
+      if (native || stalledUpdate) applyOrAnnounce(r, !native || !interacted)
       // the Einsatz data asked for a newer build before the registration was here
       seekNewerBuild()
     },
@@ -176,6 +181,7 @@ export function initServiceWorker() {
       // A new build finished installing and is waiting.
       updateWaiting = true
       if (newerNeeded) { applyForNewerData(); return }
+      if (applying) return
       const budgetLeft = autoApplyBudgetLeft(readAttempts(), Date.now())
       if (shouldAutoApply({ msSinceLoad: Date.now() - loadedAt, interacted, alreadyAutoApplied: !budgetLeft })) {
         spendAttempt()

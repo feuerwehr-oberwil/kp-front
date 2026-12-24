@@ -104,9 +104,10 @@ export function fmtDuration(sec: number, { compact = false } = {}): string {
 
 /** How long a stretch lasts, for a card head: «29 min» under the hour, else «4 h 00». Hours are
  *  uncapped — a three-day availability reads «58 h 07», not «10 h 07». This is the number the
- *  operator worked out in their head before deciding who to send home. */
+ *  operator worked out in their head before deciding who to send home. Whole minutes that have
+ *  passed, cut like the Einsatzuhr (`fmtElapsedHM`): 94 s read «1 min» here and «0:01» there. */
 export function fmtSpanShort(ms: number): string {
-  const mins = Math.max(0, Math.round(ms / 60_000))
+  const mins = Math.max(0, Math.floor(ms / 60_000))
   if (mins < 60) return `${mins} min`
   return `${Math.floor(mins / 60)} h ${pad2(mins % 60)}`
 }

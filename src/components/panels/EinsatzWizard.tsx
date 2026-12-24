@@ -1,3 +1,4 @@
+import { useAddressSearch } from '../../lib/karte/useAddressSearch'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../lib/icons'
 import { LoadingStatus, ShellLoader } from '../ShellLoader'
@@ -10,15 +11,15 @@ import { Combo } from '../Combo'
 import { Segmented } from '../Segmented'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate } from '../../lib/format'
-import { fmtDistance, haversineM } from '../../lib/geo'
-import { matchesAnyQuery, searchQuery } from '../../lib/search'
+import { fmtDistance, fmtLV95, haversineM } from '../../lib/geo'
+import { parseCoordinate } from '../../lib/coordParse'
+import { pickerObjects, usePickerObjects } from '../../lib/karte/usePickerObjects'
 import { incidentCategories, isDemoMode, shortAddress } from '../../lib/deploymentConfig'
 import {
   createIncident,
   geocodeReverse,
   geocodeSearch,
   getIncident,
-  listObjects,
   patchIncident,
   type GeoHit,
   type IncidentCreate,
@@ -29,8 +30,9 @@ import {
 } from '../../lib/incidents'
 import { Modal, realCoord } from './_shared'
 import { ListGroup, ListRow } from '../ListRow'
+import { CoordHitRow } from '../CoordHitRow'
 import { pointAtField } from '../../lib/pointAtField'
-import { objectPicklistSub, sortObjects, splitAddress } from '../../lib/karte/places'
+import { objectPicklistSub, splitAddress } from '../../lib/karte/places'
 import { useOnline } from '../../lib/useOnline'
 import { clearDraft, keepDraft, readDraft } from '../../lib/draftKeep'
 import { markNew } from '../../lib/alarmUpdate'
@@ -43,7 +45,7 @@ import { defuseAutofill, typingFieldProps } from '../../lib/typingField'
 // module-load, so the locale resolved at boot (config/copy) applies.
 //
 // Two jobs, one panel: a blank MANUAL create (four location methods, all on the address field —
-// ONE list under it for the typed objects and addresses · map-pick · «Hier» GPS), and correcting an
+// ONE list under it for the typed objects, addresses and coordinates · map-pick · «Hier» GPS), and correcting an
 // EXISTING incident in place. There is
 // no third «take the alarm» mode any more: an alarm opens its Einsatz on arrival (2026-08-02),
 // so this panel is where the expert fixes what the dispatch got wrong — Stichwort, Kategorie,
@@ -270,14 +272,11 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // so is the «Aus Plänen» button (owner, 15.11.2026: «the map and current location are enough») –
   // an object is found by typing its name or address, like everywhere else.
   const [menu, setMenu] = useState<'closed' | 'typing'>('closed')
-  const [hits, setHits] = useState<GeoHit[]>([])
-  const [addrLoading, setAddrLoading] = useState(false)
-  // the lookup FAILED (an answer that was not a list) – said apart from «no address» (LISTS.1)
-  const [addrFailed, setAddrFailed] = useState(false)
   const online = useOnline()
   const addrOpen = menu !== 'closed'
+  const { state: addressState, list: hits } = useAddressSearch(addrOpen && !parseCoordinate(address) ? address.trim() : '', online, coord ?? nearCoord ?? null)
+  const addrFailed = addressState === 'error'
   const closeMenu = () => setMenu('closed')
-  const addrSeq = useRef(0)
   // ⚠️ The menu has to CLOSE on an outside tap, the way Combo does. Nothing but picking a hit
   // ever closed it, so in edit mode — where the field is prefilled — merely tapping in to fix a
   // typo opened a 220px list over the Stichwort field below it.
@@ -304,7 +303,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   }, [addrOpen])
 
   // the object library, loaded while the menu is open (null = not here yet)
-  const [objects, setObjects] = useState<ObjectWithPlans[] | null>(null)
+  const { data: objects } = usePickerObjects(addrOpen, coord ?? nearCoord)
 
   // map picker (self-contained — works with no active incident yet)
   const [mapOpen, setMapOpen] = useState(false)
@@ -382,45 +381,9 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       .catch(() => {})
   }
 
-  // debounced swisstopo autocomplete on the address field (skip while a hit is locked in)
-  useEffect(() => {
-    const q = address.trim()
-    if (!addrOpen || q.length < 3) { setHits([]); setAddrLoading(false); setAddrFailed(false); return }
-    const seq = ++addrSeq.current
-    setAddrLoading(true)
-    const t = setTimeout(() => {
-      geocodeSearch(q).then((r) => { if (addrSeq.current === seq) { setHits(r); setAddrFailed(false); setAddrLoading(false) } })
-        .catch(() => { if (addrSeq.current === seq) { setHits([]); setAddrFailed(true); setAddrLoading(false) } })
-    }, 300)
-    return () => clearTimeout(t)
-  }, [address, addrOpen])
-
-  // load the object library while the menu is open, ranked by the being-set / incident coord.
-  // (No device GPS here: tapping in to type must not throw the browser's location dialog.)
-  //
-  // The whole library comes down once and the typing is filtered HERE, exactly as the
-  // Planauswahl does it (components/PlanPicker): the list is ~150 objects, so filtering is
-  // instant, and it is the only way the search covers the ADDRESS as well as the name. The
-  // server's `q` matches one field at a time and forgives nothing — «grenzweg» found nothing
-  // while the object sitting at Grenzweg 1 was two rows down, and a typo emptied the list.
-  useEffect(() => {
-    if (!addrOpen) return
-    const ref = coord ?? nearCoord
-    const near = ref ? `${ref[0]},${ref[1]}` : undefined
-    listObjects(undefined, near).then(setObjects).catch(() => setObjects([]))
-  }, [addrOpen, coord, nearCoord])
-
-  // …the same tolerance every other picker has (lib/search): umlauts in either spelling and one
-  // typo from four characters up. Name OR address — «BLT» and «Grenzweg» must both find the
-  // Tramdepot, because an alarm names whichever of the two the caller knows. Objects match from
-  // TWO characters (they are on the device, «BLT» is three); the geocoder keeps its three.
   const typed = address.trim()
-  const shownObjects = useMemo(() => {
-    if (!objects) return []
-    if (!typed) return objects
-    const needle = searchQuery(typed)
-    return needle && typed.length >= 2 ? objects.filter((o) => matchesAnyQuery(needle, o.name, o.address)) : []
-  }, [objects, typed])
+  const shownObjects = useMemo(() => typed.length < 2 ? [] : pickerObjects(objects, typed, coord ?? nearCoord),
+    [objects, typed, coord, nearCoord])
 
   // Edit mode: pull the incident's Meldungstext (Alarmmeldung) — it isn't in IncidentMeta.
   useEffect(() => {
@@ -445,7 +408,14 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
 
   const pickHit = (h: GeoHit) => {
     newPlace()
-    setLookupAddress(null); setAddress(h.label); setCoord([h.lng, h.lat]); setPlacedPin(true); setGuessedPin(false); closeMenu(); setHits([])
+    setLookupAddress(null); setAddress(h.label); setCoord([h.lng, h.lat]); setPlacedPin(true); setGuessedPin(false); closeMenu()
+  }
+  /** typed coordinates picked: the point is the Einsatzort, and «Adresse» holds its LV95 as the app
+   *  prints it (owner pick, 24.12.2026) – a place without an address still has a text in the lists
+   *  and the Rapport, offline too. The crew can type a better text over it. */
+  const pickCoord = (c: [number, number]) => {
+    newPlace()
+    setLookupAddress(null); setAddress(fmtLV95(c[0], c[1])); setCoord(c); setPlacedPin(true); setGuessedPin(false); closeMenu()
   }
   const pickObject = (o: ObjectWithPlans) => {
     newPlace()
@@ -539,7 +509,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       clearDraft(draftKey) // saved – the next open starts from the record
       onCreated(inc)
     } catch (e) {
-      toast(e instanceof ApiError ? e.detail : edit ? ix.errorUpdate : ix.errorCreate, { icon: 'warn', tone: 'fail' })
+      toast(e instanceof ApiError && e.status !== 0 ? e.detail : edit ? ix.errorUpdate : ix.errorCreate, { icon: 'warn', tone: 'fail' })
       setBusy(false)
       // a close that could not save still closes: the toast says why, the draft keeps the edit
       if (dismissing) close()
@@ -564,8 +534,6 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     void submit(true)
   }
 
-  // THE object order (lib/karte/places · sortObjects, LISTS.7): a name hit first, then nearest
-  const orderedObjects = sortObjects(shownObjects, searchQuery(typed))
   // the Karte search's rows (karte/KarteSearch): glyph · name · address · distance. No chevron –
   // a pick fills the form, it opens nothing
   const objRow = (o: ObjectWithPlans) => (
@@ -573,21 +541,32 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       sub={objectPicklistSub(o, o.plans.length ? ix.objectPlans(o.plans.length) : ix.objectNoPlans)}
       end={o.distance_m != null ? fmtDistance(o.distance_m) : undefined} />
   )
-  const menuBody = !!typed && (typed.length >= 3 || shownObjects.length > 0) && (
+  // typed coordinates (lib/coordParse) are one point: its row stands alone, without «Objekte» and
+  // «Adressen», and needs no network
+  const typedCoord = useMemo(() => parseCoordinate(typed), [typed])
+  const menuBody = typedCoord ? (
     <>
-      {shownObjects.length > 0 && <ListGroup label={ix.objectsGroup}>{orderedObjects.map(objRow)}</ListGroup>}
+      <ListGroup label={appConfig.copy.karte.searchCoords}>
+        <CoordHitRow chevron={false} at={typedCoord} from={coord ?? nearCoord} onPick={() => pickCoord(typedCoord)} />
+      </ListGroup>
+      <div className="ip-ac-note">{appConfig.copy.karte.searchCoordsHint}</div>
+    </>
+  ) : !!typed && (typed.length >= 3 || shownObjects.length > 0) && (
+    <>
+      {shownObjects.length > 0 && <ListGroup label={ix.objectsGroup}>{shownObjects.map(objRow)}</ListGroup>}
       {/* the address search's four states (LISTS.1, the Karte search's): offline is not «no
           address», a failed lookup is not either – the objects above still work without both */}
+      {objects?.source === 'device' && ((online && !addrFailed) || typed.length < 3) && <div className="ip-ac-note">{appConfig.copy.karte.deviceObjects}</div>}
       {typed.length >= 3 && (
-        !online || addrFailed || addrLoading || !hits.length ? (
-          <ListGroup label={ix.addressGroup} bare>
-            {!online ? <div className="ip-ac-note"><Icon id="cloud-off" /> {ix.addressOffline}</div>
-              : addrFailed ? <div className="form-warn form-warn-amber form-warn-compact"><Icon id="warn" /><span className="form-warn-text">{ix.addressFailed}</span></div>
-              : addrLoading ? <div className="ip-ac-note"><LoadingStatus>{ix.addressSearching}</LoadingStatus></div>
+        !hits.length ? (
+          <ListGroup label={addressState === 'device' ? appConfig.copy.karte.deviceAddresses : ix.addressGroup} bare>
+            {addressState === 'offline' ? <div className="ip-ac-note"><Icon id="cloud-off" /> {ix.addressOffline}</div>
+              : addrFailed ? <div className="form-warn form-warn-amber form-warn-compact"><Icon id="warn" /><span className="form-warn-text">{objects?.source === 'device' ? appConfig.copy.karte.searchFailed : ix.addressFailed}</span></div>
+              : addressState === 'loading' ? <div className="ip-ac-note"><LoadingStatus>{ix.addressSearching}</LoadingStatus></div>
               : <p className="no-hits">{fillTemplate(appConfig.copy.noHits, { q: typed })}</p>}
           </ListGroup>
         ) : (
-          <ListGroup label={ix.addressGroup}>
+          <ListGroup label={addressState === 'device' ? appConfig.copy.karte.deviceAddresses : ix.addressGroup}>
             {hits.map((h, i) => {
               const [street, place] = splitAddress(h.label)
               return <ListRow key={`${h.label}:${i}`} onClick={() => pickHit(h)} chevron={false} lead={<Icon id="pin" />} title={street} sub={place} />
@@ -650,7 +629,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
         <div className="ip-ac-input-wrap">
           <input
             {...typingFieldProps('search', 'einsatz-address')}
-            aria-labelledby="einsatz-address-label" value={address}
+            aria-labelledby="einsatz-address-label" value={address} maxLength={255 /* the server's limit */}
             placeholder={defuseAutofill(ix.addressPlaceholder)}
             onChange={(e) => { setLookupAddress(null); setAddress(e.target.value); setMenu((m) => (m === 'closed' ? 'typing' : m)) }}
             onFocus={() => setMenu((m) => (m === 'closed' ? 'typing' : m))}
@@ -688,7 +667,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       <label ref={titleRef} className="ip-field"><span>{ix.titleLabel} *</span>
         {/* no autofocus — the EL usually sets the location (address / object / map) first, so
             opening with the keyboard up over the Stichwort field would be in the way */}
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={ix.titlePlaceholder} />
+        {/* both limits are the server's: an Einsatz opened offline could not be sent with more */}
+        <input value={title} maxLength={1000} onChange={(e) => setTitle(e.target.value)} placeholder={ix.titlePlaceholder} />
       </label>
       <AlarmNew field={alarmNew('title')} value={title} onTake={setTitle} />
       <div className="ip-field"><span>{ix.categoryLabel}</span>
@@ -722,7 +702,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       <label className="ip-field"><span>{ix.alarmMessage}</span>
         {/* editing: disabled while the existing Meldungstext could not be read — editing it
             would mean typing over something invisible, and saving would blank it */}
-        <textarea className="ip-textarea" rows={edit ? 3 : 2} value={text} disabled={!textReady}
+        <textarea className="ip-textarea" rows={edit ? 3 : 2} value={text} maxLength={10_000} disabled={!textReady}
           onChange={(e) => { textTouched.current = true; setText(e.target.value) }}
           placeholder={textFailed ? ix.alarmTextUnavailable : ix.detailsPlaceholder} />
       </label>

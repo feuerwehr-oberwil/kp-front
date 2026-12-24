@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../lib/icons'
 import { useEscapeMode } from '../lib/overlays/layer'
+import { useScreenBack } from '../lib/useScreenBack'
 import { fillTemplate, fmtElapsedHM, fmtSpanShort, formatTime } from '../lib/format'
 import { appConfig } from '../config/appConfig'
 import { Segmented } from './Segmented'
@@ -86,8 +87,9 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   const rp = appConfig.copy.replay
   // Esc is «Zurück zu Live» (UX pattern sweep 29.11.2026): the Wiedergabe is a MODE on the surface
   // (lib/overlays/layer · useEscapeMode) – after whatever opened over it, before the surface's own
-  // ladder (lib/hotkeyRoute); the native back leaves it alone
+  // ladder (lib/hotkeyRoute). Android Back takes the visible exit after overlays.
   useEscapeMode(true, onExit)
+  useScreenBack(onExit)
   const [bundle, setBundle] = useState<ReplayBundle | null>(null)
   const [loadError, setLoadError] = useState(false)
   // where the playhead opens (below) already before the bundle loads — otherwise it visibly
@@ -288,7 +290,8 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   // no trace is worth saying — until then this line is noise.
 
   return (
-    <div className={s.replay} role="region" aria-label={rp.region}>
+    // `data-replay-bar`: a plan on a phone held sideways makes room beside it (15-mobile)
+    <div className={s.replay} data-replay-bar role="region" aria-label={rp.region}>
       <div className={s['replay-banner']}>
         <span className={s['replay-dot']} />
         <b>{rp.banner}</b>
@@ -338,7 +341,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
           {/* the track + its end labels share a column; the current time rides ABOVE the
               handle as a bubble so it never crowds the track or the start label */}
           <div className={s['replay-scrub']}>
-            <div className={s['replay-time']} style={{ left: `${Math.max(7, Math.min(93, frac * 100))}%` }}>{fmtClock(tMs)}</div>
+            <div className={s['replay-time']} style={{ left: `clamp(36px, ${frac * 100}%, calc(100% - 36px))` }}>{fmtClock(tMs)}</div>
             <div
               ref={trackRef}
               className={s['replay-track']}

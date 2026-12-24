@@ -5,9 +5,31 @@
 
 import { appConfig } from '../config/appConfig'
 import { isFreshSampleSource, noteServerTime } from './serverClock'
-import { noteAnswered, noteUnreached } from './connectivity'
+import { noteAnswered, noteUnreached, offlineMark } from './connectivity'
 import { linkPageOwnsSession, linkSessionHeaders } from './linkMode'
 import { withAuthLock } from './authLock'
+
+// The editor registers its queue only while it holds local creates. Importing that
+// queue here would load IndexedDB with every API client and cycle back to this module.
+/** `pendingCreate`: the unsent create that `path` depends on. It sends that create and resolves
+ *  whether the server has the Einsatz now, for the same session. */
+let createQueue: { pendingCreate(path: string): (() => Promise<boolean>) | undefined } | null = null
+
+export function setCreateQueue(queue: typeof createQueue) {
+  createQueue = queue
+}
+
+/** The create a request to `path` has to wait for, or `undefined`. Rejects like an unreached server
+ *  while the Einsatz exists on this device only. `rawFetch` asks it; a caller with a bare `fetch`
+ *  to an Einsatz's route (printRelay, useShareMyPosition) must ask it first. */
+export function createFirst(path: string, init?: RequestInit): Promise<void> | undefined {
+  const create = createQueue?.pendingCreate(path)
+  if (!create) return
+  // Join the create on reconnect before an outbox sends its first write. Keepalive
+  // requests during teardown stay best effort; the durable outbox holds the edit.
+  const write = init?.method && !init.keepalive && navigator.onLine !== false
+  return (write ? create() : Promise.resolve(false)).then((created) => { if (!created) throw networkError(null) })
+}
 
 // Base URL: empty in dev (Vite proxies /api to the backend), or a fully-qualified
 // origin in a deployment that talks to the backend cross-origin.
@@ -195,6 +217,11 @@ export function isDenial(e: unknown): boolean {
   return e instanceof ApiError && (e.status === 401 || e.status === 403)
 }
 
+/** 4xx = the server refused this request for good. 408 and 429 pass in a moment, like a 5xx. Only a
+ *  refusal may say «Link ungültig»: no new link cures a fault or a lost connection. */
+export const isRefusedStatus = (status: number): boolean =>
+  status >= 400 && status < 500 && status !== 408 && status !== 429
+
 /**
  * Fired on `window` when a 401 could not be repaired by the refresh: the session is gone for
  * good (refresh cookie expired mid-incident, SECRET_KEY rotated, server redeployed with a fresh
@@ -210,6 +237,10 @@ export const SESSION_EXPIRED_EVENT = 'kp:session-expired'
  * `sessionExpired` on it – the row «Anmeldung abgelaufen» must not outlive the problem.
  */
 export const SESSION_RESTORED_EVENT = 'kp:session-restored'
+
+/** Fired on `window` when the server CONFIRMED that the session is over, just before the app goes to
+ *  the login screen – not for a sign-out by hand (lib/native/useTruppWatch warns on it). */
+export const SESSION_REFUSED_EVENT = 'kp:session-refused'
 
 /**
  * A LINK page's own Einsatz answered 403 on the routes the page lives on — the workspace, the
@@ -264,7 +295,10 @@ export function eitherSignal(a?: AbortSignal, b?: AbortSignal | null): AbortSign
  * must not carry it.
  */
 async function rawFetch(path: string, init?: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
+  const create = createFirst(path, init)
+  if (create) await create
   const sentAt = Date.now()
+  const mark = offlineMark()
   const res = await fetch(`${BASE}${path}`, {
     credentials: 'include',
     // API JSON must never come from the HTTP cache: responses carry no Cache-Control, and
@@ -298,9 +332,10 @@ async function rawFetch(path: string, init?: RequestInit, timeoutMs = DEFAULT_TI
   if (fresh) noteServerTime(res.headers.get('X-Server-Time'), Date.now(), sentAt)
   // …and the same answer says the server is REACHABLE (lib/connectivity), which the browser's
   // `online` event does not reliably say. Fresh only, for the same reason: a cached answer is
-  // not today's. A 304 is the live-follow poll's «nothing new» — an answer all the same.
+  // not today's. A 304 is the live-follow poll's «nothing new» — an answer all the same. The mark
+  // drops an answer that was on its way when the link went: it would switch «Offline» off again.
   if (res.status === 502 || res.status === 503 || res.status === 504) noteUnreached()
-  else if (fresh && (res.ok || res.status === 304)) noteAnswered()
+  else if (fresh && (res.ok || res.status === 304)) noteAnswered(mark)
   return res
 }
 
@@ -475,12 +510,14 @@ async function throwApiError(res: Response): Promise<never> {
  *  (teardown / incident switch / tab hidden); `timeoutMs` lifts the bound above the server's
  *  hold (see LONG_POLL_TIMEOUT_MS). Everything else keeps the plain defaults. */
 export interface GetOpts {
+  /** Revalidate a private reference response with its ETag on every read. */
+  revalidate?: boolean
   signal?: AbortSignal
   timeoutMs?: number
 }
 
 export function apiGet<T>(path: string, opts?: GetOpts): Promise<T> {
-  return request<T>(path, { method: 'GET', signal: opts?.signal }, opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  return request<T>(path, { method: 'GET', signal: opts?.signal, cache: opts?.revalidate ? 'no-cache' : 'no-store' }, opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS)
 }
 
 // Compress large JSON request bodies (the workspace blob is highly repetitive JSON —

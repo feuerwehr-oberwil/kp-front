@@ -87,7 +87,7 @@ export type SignatureState = 'valid' | 'stale' | 'pending'
 /** valid while the signed part still hashes the same; `currentScope` undefined = the hash of the
  *  content as it stands is not known yet (it is computed asynchronously) – `pending`, never
  *  `valid`: an edited Rapport must not show a signature that may no longer hold */
-export function signatureState(sig: ReportSignature, currentScope: string | undefined): SignatureState {
+export function signatureState(sig: { scope: string }, currentScope: string | undefined): SignatureState {
   if (currentScope === undefined) return 'pending'
   return sig.scope === currentScope ? 'valid' : 'stale'
 }
@@ -109,17 +109,22 @@ export function canonicalJson(v: unknown): string {
 
 /** The payload keys that are NOT the signed part: the print options, the Beilagen (Kroki, Pläne,
  *  Tafel, Atemschutz, Journal, Pendenzen, Fotos, Auswertung), the moment of printing (and the
- *  prefilled «Ort, Datum»: that day, and the station's place) and the
- *  deployment's partner presets. Deny-listed rather than allow-listed on purpose: a section added
- *  to the paper later is signed until somebody decides it is a Beilage. */
-const NOT_SIGNED = new Set([
+ *  prefilled «Ort, Datum»: that day, and the station's place), the
+ *  deployment's partner presets and the signatures themselves – the receiver's of the handover
+ *  too (`handoverSignature`; the handover's FIELDS are in `meta` and are signed). Deny-listed rather than allow-listed on purpose: a section added
+ *  to the paper later is signed until somebody decides it is a Beilage.
+ *  ⚠️ The server checks a signature by the same two lists before it prints one
+ *  (backend/app/data/report_signed_part.json, report/signed_part.py) – change both together. */
+export const NOT_SIGNED: ReadonlySet<string> = new Set([
   'options', 'attachments', 'generatedAt', 'kroki', 'krokiCaption', 'planPages', 'boardPages', 'boardMap',
-  'atemschutzIntervalMin', 'atemschutzGraceSec', 'trupps', 'journal', 'pendenzen', 'auswertung', 'partnerPresets',
-  'signatures', 'messungen', 'messungenLimits', 'elPlaceDate', 'signPlace',
+  'atemschutzIntervalMin', 'atemschutzGraceSec', 'trupps', 'journal', 'journalDay', 'pendenzen', 'auswertung', 'partnerPresets',
+  'signatures', 'messungen', 'messungenLimits', 'elPlaceDate', 'signPlace', 'handoverSignature',
 ])
-/** …and inside `meta`: the Lehren print in the internal Auswertung; the Kommandant's name is the
- *  deployment's default for the line, not a fact of the Einsatz */
-const META_NOT_SIGNED = new Set(['lehren', 'kommandant'])
+/** …and inside `meta`: the Lehren print below the signatures; the Kommandant's name is the
+ *  deployment's default for the line, not a fact of the Einsatz; the `alarmMessage` is cut from the
+ *  `alarmText`, which IS signed – hashed too, it would break every signature from before 22.12.2026.
+ *  The server checks that cut line by line (report/signed_part · alarm_is_signed) */
+export const META_NOT_SIGNED: ReadonlySet<string> = new Set(['lehren', 'kommandant', 'alarmMessage'])
 
 /** The signed part of a Rapport, as canonical JSON — from the SAME payload the PDF is composed from
  *  (lib/reportPdfDirect · buildDirectReportPayload), so «what is signed» is «what prints above the

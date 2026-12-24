@@ -23,6 +23,8 @@ of those requests carry a location:
 |---|---|---|---|
 | Basemap tiles | the map tiles you are looking at, i.e. roughly where you are working | the configured tile provider, **from the browser** (so it can cache them) | choose a different `map.bases` entry, or self-host tiles |
 | Street names on the map | the vector tiles for the area you are looking at | CARTO (`tiles-a…d.basemaps.cartocdn.com`), **from the browser**, for a base marked `labels` (the built-in «Carto» base is) | a base without `labels`, e.g. swisstopo or OSM in `map.bases` |
+| The street map in the phone apps | the vector tiles you are looking at | swisstopo (`vectortiles.geo.admin.ch`), **from the phone**, in the place of CARTO; a station outside Switzerland keeps CARTO, which then also sees the station's address. Every other map you choose in the app (OpenStreetMap, the air photo) comes from its own provider, as in the first row | – |
+| The map of the station's area, for the phone apps without a network | nothing about you: the server reads its area out of swisstopo's public files, and the phone takes it from its own server | swisstopo (`vectortiles.geo.admin.ch`, `data.geo.admin.ch`), **from the server**; the phone asks only the station | – |
 | Basemap tiles for printed PDFs | the tiles around the incident, to draw the map on the Rapport and the Tafel print | the same provider (Carto, OpenStreetMap or swisstopo, or a host listed in `REPORT_TILE_HOSTS`), **from the server**; cached on disk | a basemap whose host is in neither list prints a grey background instead – self-host tiles and list that host to keep the map |
 | Building outlines («Umrisse») | a bounding box around the incident | public [Overpass](https://wiki.openstreetmap.org/wiki/Overpass_API) mirrors, **from the server** | `OVERPASS_MIRRORS=` (empty disables the surface) or point it at your own Overpass |
 | A station object's buildings («Karte & Objekte») | the coordinate of a station object (never an incident's), once per object, and a box around its parcel | swisstopo's vector tiles (vectortiles.geo.admin.ch), the geocoder host (parcel) and geodienste.ch's open cadastral-survey WFS, **from the server** (scheduler) | `FOOTPRINT_AREA_TILES=` or `FOOTPRINT_BUILDINGS_WFS=` (either empty switches it off; the map then draws the OSM building the object's point lies in) |
@@ -76,7 +78,8 @@ noted.
 | Integration | What leaves | Who it goes to | Turn it off |
 |---|---|---|---|
 | Incident webhooks | when an Einsatz opens: its title, type, priority, address, coordinates, alarm source and id, start time and – if `PUBLIC_URL` is set and the Erfassungs-Poster is active – the station's Erfassungs-Poster link `/e/<token>`, the same for every Einsatz: without a login, whoever holds it reaches attendance, material, journal, Einsatzende and photos of every unarchived Einsatz that lacks a completed Rapport or started inside `alarms.captureWindowHours`, until the poster token is rotated or deleted under System › Links & Zugänge; when an alarm is attached to an Einsatz: the Einsatz id and title and the alarm's source and id | every URL in `alarms.webhooks`, without an auth header | leave `alarms.webhooks` empty |
-| Web Push | the notification's title and text – e.g. «Neuer Einsatz» with title and address, an Atemschutz alert naming the Trupp, a Wiedervorlage's text, an Objektbesuch summary with names – encrypted to the subscribed browser's own keys | the push service of each subscribed browser's vendor (e.g. Google, Mozilla, Apple), which relays it without being able to read it, but sees when and to which subscription | leave the `VAPID_*` keys unset |
+| Web Push | the notification's title and text – e.g. an Atemschutz alert naming the Trupp, a Wiedervorlage's text, an Objektbesuch summary with names; for a new alarm only the words «Neuer Einsatz» and the alarm's source and id, never its title or address – encrypted to the subscribed browser's own keys | the push service of each subscribed browser's vendor (e.g. Google, Mozilla, Apple), which relays it without being able to read it, but sees when and to which subscription | leave the `VAPID_*` keys unset |
+| Android push | Device token, tap destination and notification tag. For a new dispatch, the server hashes the tag and sends only «Neuer Einsatz» as text. Other notifications can include Trupp names or reminder text. | Google Firebase Cloud Messaging for the [native app](docs/native-app.md#push) | leave `FCM_SERVICE_ACCOUNT_FILE` unset |
 | Speech-to-text | the audio of one recording, when an editor taps «Transkribieren» | the server at `STT_BASE_URL` (OpenAI, Groq, or self-hosted) | leave `STT_BASE_URL` empty |
 | Objektbesuche filing | each visit's full record (object, who visited, checklist answers, Bemerkungen, Korrekturvorschläge) as PDF and JSON, plus its photos – one way, nothing deleted remotely | the station's own SharePoint folder via Microsoft Graph, under a separate app registration | disable the destination in `objectVisits`, or leave `SHAREPOINT_EXPORT_*` unset |
 | Einsatz-Ablage | a closed Einsatz's photos, Sprachnotizen and Beilagen as stored, and its newest Rapport-PDF (names, Anwesenheit, Verlauf – everything the Rapport prints) – one way, nothing deleted remotely; while it is on, the server keeps that one PDF per Einsatz | the station's own SharePoint folders via Microsoft Graph, under the same separate app registration as the Objektbesuche | leave `incidentArchive.enabled` off (the default), or leave `SHAREPOINT_EXPORT_*` unset |
@@ -100,8 +103,8 @@ nowhere else. Beyond that, the rules are deliberately narrow.
 | | |
 |---|---|
 | Who decides | The person holding the phone. Nobody can switch it on for somebody else. |
-| How | Asked once per device — agree, pick your own name from the roster, and it resumes automatically at later Einsätze until you switch it off. Declining is remembered too. |
-| When | Only while an Einsatz is open, and only while the app is actually in the foreground. A locked phone reports nothing; the last position simply ages, and the command post sees how old it is. |
+| How | Switched on by hand at every Einsatz: agree, pick your own name from the roster. It never starts by itself. |
+| When | Only while an Einsatz is open. And only while the app is in the foreground: a locked phone reports nothing; the last position simply ages, and the command post sees how old it is. |
 | Who sees it | Signed-in editor and viewer accounts — the command post. Someone who merely tapped the Einsatz-Link on their own phone can *send* their position and can read **nobody else's**. This is enforced server-side, not in the UI. |
 | What is stored | One row per person per Einsatz: name, coordinates, accuracy, time. It is overwritten on every update, so no track of anyone's movements is ever built. |
 | How long | Until the Einsatz is closed, which deletes it. A position that goes untouched is swept anyway (`POSITION_TTL_HOURS`, default 6). Stopping deletes it at once. |
@@ -110,6 +113,29 @@ nowhere else. Beyond that, the rules are deliberately narrow.
 
 Turning off sharing on the phone removes the position immediately — it does not merely stop
 updating it.
+
+## The apps for Android and iPhone
+
+The app from a store is the same KP Front. It talks to the server of **your** Wehr, whose address you
+give it on the first screen, and to the map services above. It has no account with the maintainer,
+no advertising and no tracking. What the phone adds stays between the phone and that server:
+
+| | |
+|---|---|
+| Camera | Photos you take for an Einsatz, and the QR code of your station. A photo goes to your own server when you add it to an Einsatz. |
+| Location | The place of such a photo, your position on the map, and [«Standort teilen»](#sharing-your-own-location-during-an-einsatz). Only while the app is open. |
+| Microphone | Voice notes, which go to your own server. Dictation runs on the phone: no sound leaves it, only the text you save. |
+| Notifications | The alarm and the running clock of the Atemschutz-Überwachung, open Wiedervorlagen when their time comes, and how many entries are not sent yet when you leave the app. The phone makes them itself. They show the Trupp's name, the Einsatz and the text of a Wiedervorlage on the lock screen. |
+| Face, finger or phone code | Only if you switch it on in the app's settings: it uncovers the app. The phone checks it and tells the app yes or no; the app never sees your face, finger or code. |
+| Map of the station area | The app loads the map of your station's whole area once, from your own server, so that it works without a network. |
+| Files you share into the app | They wait in the app's own folder until you choose an Einsatz or discard them. |
+| Document scanner | iPhone: a part of iOS, on the phone. Android: a part of the Google Play services. The pictures stay on the phone. Google receives device and app details, an installation number and usage and error data of the scanner ([ML Kit](https://developers.google.com/ml-kit/android-data-disclosure)). |
+| On the phone | The app keeps a copy of the Einsatz data so that it works without a network. «Station wechseln» in the app deletes it, together with the plan PDFs that the app copied into the phone's files and with files you shared but did not file. Uninstalling the app does the same. On an Android phone you delete the plan PDFs yourself in two cases: after uninstalling, and in a folder that you had chosen for them before the present one. The copy is not part of the iPhone's backup. |
+
+Everything between the app and the server is encrypted (HTTPS); the Android app refuses anything else.
+Your Wehr creates and deletes the accounts and holds the data, so ask your Wehr to correct or delete
+something. For the public demo, which holds invented data and starts fresh every day, write to the
+address under [Legal](#legal).
 
 ## Divera answers («Anrückend»)
 
@@ -135,6 +161,14 @@ strokes – a picture of the signature, as on paper. The app does **not** record
 hard the line was drawn, so it holds no biometric data. The signature is stored with the Einsatz
 on your own server, with the signer's name and the time, and printed on the Rapport. It is never
 sent anywhere else.
+
+The same holds for the signature under «Übergabe Einsatzort»: the person who takes the site back
+(an owner, a Verwaltung, the police) signs on the station's tablet. That person is not a member of
+the station. What is kept of them is what the handover names – the name as written, the phone
+number if one was entered – and the shape of their signature, with the time. It is stored with
+the Einsatz, printed on the Rapport and on the «Übergabeprotokoll», kept and deleted with the
+Einsatz, and never sent anywhere else. A signature that was replaced stays in the record as
+history, marked as no longer valid.
 
 ## The short version
 

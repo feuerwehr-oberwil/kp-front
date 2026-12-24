@@ -14,21 +14,31 @@ import asyncio
 import hmac
 import json
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
+from typing import Literal
 
 import anyio
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from jwt import InvalidTokenError
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from .. import fcm
+from ..auth.cookies import REFRESH_COOKIE
 from ..auth.dependencies import CurrentUser
+from ..auth.security import decode_token
+from ..config import settings
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
-from ..database import get_db
+from ..database import dialect_insert, get_db
 from ..egress import EgressRefusedError, require_public_https
-from ..models import PushSubscription, User
-from ..push import NEW_ALARM_ROLES, SUBSCRIPTION_TTL_DAYS, _send_one, is_known_push_host, push_enabled
+from ..models import NativePushToken, PushSubscription, RevokedToken, User
+from ..push import NEW_ALARM_ROLES, SUBSCRIPTION_TTL_DAYS, SendOutcome, _send_one, is_known_push_host
+from ..push import web_push_enabled as push_enabled
+from ..schemas import NativeTokenIn
 
 router = APIRouter(prefix="/push", tags=["push"])
 
@@ -47,7 +57,24 @@ MAX_KEY_CHARS = 256
 #: «Testalarm senden» — one per browser per minute. The push goes to ONE endpoint the caller owns,
 #: so the cap only keeps a stuck finger from spamming the push service (and the person's own tray).
 TEST_PUSH_INTERVAL_SECONDS = 60
-_last_test: dict[str, float] = {}
+#: How long a Testalarm waits before it goes out (owner, 24.12.2026): the person locks the phone in
+#: this time. Sent at once, it was on the screen a second after the tap and never showed whether a
+#: LOCKED phone rings.
+TEST_PUSH_DELAY_SECONDS = 10
+
+
+@dataclass
+class _TestPush:
+    at: float
+    """event-loop time of the tap"""
+    outcome: Literal["scheduled", "none"] | SendOutcome = "scheduled"
+
+
+#: The last Testalarm per endpoint. In memory: a restart loses one that still waits, and
+#: ``/test/result`` then answers «none», which the app shows as not sent.
+_tests: dict[str, _TestPush] = {}
+#: asyncio itself keeps only a weak reference to a task
+_test_tasks: set[asyncio.Task[None]] = set()
 
 
 class SubscriptionKeys(BaseModel):
@@ -86,7 +113,12 @@ async def vapid_key(_user: CurrentUser, db: AsyncSession = Depends(get_db)) -> d
     the endpoint that browser asks first.
     """
     await load_credentials(db)
-    return {"key": credential("vapid_public_key") or None, "enabled": push_enabled()}
+    return {
+        "key": credential("vapid_public_key") or None,
+        "enabled": push_enabled(),
+        # the Android app's own way (Firebase)
+        "native": bool(settings.fcm_service_account_file),
+    }
 
 
 @router.post("/subscriptions", status_code=201)
@@ -183,8 +215,64 @@ async def renew(body: SubscriptionIn, db: AsyncSession = Depends(get_db)) -> dic
     return {"ok": True, "renewed_at": row.created_at.isoformat()}
 
 
+@router.post("/native", status_code=201)
+async def register_native(
+    body: NativeTokenIn, request: Request, user: CurrentUser, db: AsyncSession = Depends(get_db)
+) -> dict:
+    """Register only when user_id matches this session; an absent or different account returns 409."""
+    if body.user_id != user.id:
+        raise HTTPException(status_code=409, detail="Konto hat gewechselt.")
+    if not settings.fcm_service_account_file:
+        raise HTTPException(status_code=409, detail="Native Push-Nachrichten sind nicht eingerichtet.")
+    await db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    # Logout holds the same lock. An already admitted request must see its revocation here.
+    # A concurrent refresh can issue a new access cookie. Logout also revokes that refresh successor.
+    jtis = [request.state.access_jti]
+    if refresh := request.cookies.get(REFRESH_COOKIE):
+        try:
+            jtis.append(decode_token(refresh)["jti"])
+        except (InvalidTokenError, KeyError) as exc:
+            raise HTTPException(status_code=409, detail="Sitzung widerrufen") from exc
+    if await db.scalar(select(RevokedToken.jti).where(RevokedToken.jti.in_(jtis)).limit(1)):
+        raise HTTPException(status_code=409, detail="Sitzung widerrufen")
+    values = {"user_id": user.id, "platform": body.platform, "last_seen_at": datetime.now(UTC)}
+    await db.execute(
+        dialect_insert(db)(NativePushToken)
+        .values(token=body.token, **values)
+        .on_conflict_do_update(index_elements=["token"], set_=values)
+    )
+    excess = (
+        select(NativePushToken.token)
+        .where(NativePushToken.user_id == user.id)
+        .order_by(NativePushToken.last_seen_at.desc(), NativePushToken.token)
+        .offset(MAX_SUBSCRIPTIONS_PER_USER)
+    )
+    await db.execute(delete(NativePushToken).where(NativePushToken.token.in_(excess)))
+    return {"ok": True}
+
+
+@router.delete("/native", status_code=204)
+async def unregister_native(body: NativeTokenIn, user: CurrentUser, db: AsyncSession = Depends(get_db)) -> None:
+    await db.execute(
+        delete(NativePushToken).where(NativePushToken.token == body.token, NativePushToken.user_id == user.id)
+    )
+
+
 class TestPushIn(BaseModel):
     endpoint: str = Field(max_length=MAX_ENDPOINT_CHARS)
+
+
+async def _registration(
+    db: AsyncSession, endpoint: str, user_id: uuid.UUID
+) -> NativePushToken | PushSubscription | None:
+    """The caller's own registration of this device: a browser's endpoint, or ``native:<token>``."""
+    if endpoint.startswith("native:"):
+        return await db.scalar(
+            select(NativePushToken).where(NativePushToken.token == endpoint[7:], NativePushToken.user_id == user_id)
+        )
+    return await db.scalar(
+        select(PushSubscription).where(PushSubscription.endpoint == endpoint, PushSubscription.user_id == user_id)
+    )
 
 
 @router.post("/test")
@@ -192,27 +280,26 @@ async def test_push(body: TestPushIn, user: CurrentUser, db: AsyncSession = Depe
     """«Testalarm senden»: one push to THIS browser's registration, so the person sees with their
     own eyes that an alarm would reach this phone (3am sweep §1.1, 23.10.2026).
 
+    It goes out ``delay_seconds`` after the tap, so the person can lock the phone first. The answer
+    comes at once (``scheduled``); ``/test/result`` has the push service's.
+
     Only a row the caller owns — the endpoint is the device's capability URL, and sending to
     somebody else's would be a stranger ringing their phone. 409 while push is not configured,
-    429 inside the per-endpoint minute, 404 for a registration this login does not hold. The
-    outcome is the push service's answer, not the phone's: ``accepted`` means it took the
-    message; a ``gone`` row is pruned here like in a sweep.
+    429 inside the per-endpoint minute, 404 for a registration this login does not hold.
     """
-    if not push_enabled():
-        raise HTTPException(status_code=409, detail="Push ist auf dieser Installation nicht eingerichtet.")
     endpoint = body.endpoint.strip()
-    row = (
-        await db.execute(
-            select(PushSubscription).where(PushSubscription.endpoint == endpoint, PushSubscription.user_id == user.id)
-        )
-    ).scalar_one_or_none()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Dieses Gerät ist nicht für Push registriert.")
+    if endpoint.startswith("native:"):
+        if not settings.fcm_service_account_file:
+            raise HTTPException(status_code=409, detail="Native Push-Nachrichten sind nicht eingerichtet.")
+    elif not push_enabled():
+        raise HTTPException(status_code=409, detail="Alarm-Benachrichtigungen sind hier nicht verfügbar.")
+    if await _registration(db, endpoint, user.id) is None:
+        raise HTTPException(status_code=404, detail="Dieses Gerät ist nicht für Alarme registriert.")
     now = asyncio.get_running_loop().time()
-    last = _last_test.get(endpoint)
-    if last is not None and now - last < TEST_PUSH_INTERVAL_SECONDS:
-        raise HTTPException(status_code=429, detail="Testalarm: bitte eine Minute warten.")
-    _last_test[endpoint] = now
+    last = _tests.get(endpoint)
+    if last is not None and now - last.at < TEST_PUSH_INTERVAL_SECONDS:
+        raise HTTPException(status_code=429, detail="Kein Testalarm gesendet – bitte eine Minute warten.")
+    test = _tests[endpoint] = _TestPush(at=now)
     # promise only what this login gets: «Neuer Einsatz» wakes NEW_ALARM_ROLES alone, every other
     # account only the Atemschutz alarms (the readiness card's «Konto» row says the same)
     body_text = (
@@ -220,14 +307,57 @@ async def test_push(body: TestPushIn, user: CurrentUser, db: AsyncSession = Depe
         if user.role in NEW_ALARM_ROLES
         else "Dieses Gerät bekommt Atemschutz-Alarme von KP Front – keinen «Neuer Einsatz»."
     )
-    payload = json.dumps({"title": "Testalarm", "body": body_text, "tag": "kp-test", "target": None})
-    outcome = await asyncio.to_thread(
-        _send_one, {"endpoint": row.endpoint, "p256dh": row.p256dh, "auth": row.auth}, payload, urgency="high"
-    )
-    if outcome == "gone":
-        await db.delete(row)
-        await db.flush()
-    return {"ok": outcome == "accepted", "outcome": outcome}
+    factory = async_sessionmaker(db.bind, class_=AsyncSession, expire_on_commit=False)
+    task = asyncio.create_task(_send_test(test, endpoint, user.id, body_text, factory))
+    _test_tasks.add(task)
+    task.add_done_callback(_test_tasks.discard)
+    return {"ok": True, "outcome": test.outcome, "delay_seconds": TEST_PUSH_DELAY_SECONDS}
+
+
+async def _send_test(
+    test: _TestPush, endpoint: str, user_id: uuid.UUID, body: str, factory: async_sessionmaker[AsyncSession]
+) -> None:
+    """The waiting half of ``test_push``. A ``gone`` registration is pruned like in a sweep."""
+    await asyncio.sleep(TEST_PUSH_DELAY_SECONDS)
+    # read again: somebody may have signed out or switched the notifications off in the meantime
+    async with factory() as db:
+        row = await _registration(db, endpoint, user_id)
+    if row is None:
+        test.outcome = "none"
+        return
+    if isinstance(row, NativePushToken):
+        send = partial(fcm.send, row.token, fcm.Message("Testalarm", body, "kp-test", None, 120, True))
+    else:
+        payload = json.dumps({"title": "Testalarm", "body": body, "tag": "kp-test", "target": None})
+        sub = {"endpoint": row.endpoint, "p256dh": row.p256dh, "auth": row.auth}
+        send = partial(_send_one, sub, payload, urgency="high")
+    test.outcome = await asyncio.to_thread(send)
+    if test.outcome == "gone":
+        # only what was tried: the device may have registered anew, or for somebody else, meanwhile
+        dead = (
+            delete(NativePushToken).where(NativePushToken.token == row.token, NativePushToken.user_id == user_id)
+            if isinstance(row, NativePushToken)
+            else delete(PushSubscription).where(
+                PushSubscription.id == row.id,
+                PushSubscription.user_id == user_id,
+                PushSubscription.p256dh == row.p256dh,
+                PushSubscription.auth == row.auth,
+            )
+        )
+        async with factory() as db, db.begin():
+            await db.execute(dead)
+
+
+@router.post("/test/result")
+async def test_push_result(body: TestPushIn, _user: CurrentUser) -> dict:
+    """What became of this device's last Testalarm: ``scheduled`` while it waits, then the push
+    service's answer, not the phone's: ``accepted`` means it took the message, ``gone`` that this
+    registration is dead. ``none``: nothing was sent (this server restarted, or the device signed
+    out meanwhile). No owner check: the endpoint is a capability only that device holds, and the
+    answer says nothing else.
+    """
+    test = _tests.get(body.endpoint.strip())
+    return {"outcome": test.outcome if test else "none"}
 
 
 @router.delete("/subscriptions", status_code=204)

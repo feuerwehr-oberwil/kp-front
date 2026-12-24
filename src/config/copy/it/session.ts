@@ -93,6 +93,7 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     manualIntro: 'Oppure manualmente:',
     installed: 'Installata – d’ora in poi avviare KP Front dall’icona dell’app.',
     alreadyStandalone: 'KP Front è già in esecuzione come app installata.',
+    store: 'Oppure scarica l’app dall’App Store',
     ios: {
       intro: 'Su iPad/iPhone:',
       steps: [
@@ -135,6 +136,7 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     more: '+{n} altro messaggio',
     moreMany: '+{n} altri messaggi',
     less: 'Mostra meno',
+    fold: 'Riduci i messaggi',
   },
   session: {
     expiredTitle: 'Accesso scaduto',
@@ -155,6 +157,9 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     ribbon: 'DEMO',
     ariaLabel: 'Istanza dimostrativa con dati fittizi',
     actionBlocked: 'Non possibile nella demo.',
+    language: 'Lingua della demo',
+    languageHint: 'Solo nella demo e solo su questo dispositivo. I dati di esempio e il rapporto PDF restano in tedesco.',
+    unverified: 'Questa traduzione non è ancora stata verificata da pompieri – alcuni termini tecnici possono essere ancora imprecisi.',
     welcome: {
       title: 'Benvenuto su PC Fronte',
       intro: 'Un intervento preparato con dati fittizi. Disegna, conduci le squadre e prova liberamente la gestione della situazione.',

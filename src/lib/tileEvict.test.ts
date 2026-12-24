@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EVICT_BATCH, EVICT_MIN_GAP_MS, evictOldTiles, withTileEviction } from './tileEvict'
 import { clearTiles, tileUrls } from './tileStore'
+import { storeStationTile } from './native/stationTileStore'
 import { seedTiles } from './tileStore.test-utils'
 
 // The precedence this encodes: a map tile is re-downloadable in a second, the Lagekarte is not.
@@ -37,6 +38,14 @@ describe('evictOldTiles', () => {
     expect(await held()).toEqual(urls(7).reverse())
   })
 
+  it('reclaims newer station tiles before older incident tiles', async () => {
+    await seedTiles('map', urls(1))
+    await storeStationTile('station', new Blob(['tile']), Date.now())
+    expect(await evictOldTiles(1)).toBe(1)
+    expect(await tileUrls('station')).toEqual([])
+    expect(await held()).toEqual(urls(1))
+  })
+
   it('drops a legacy map-tile cache first, whole – it is older than everything stored', async () => {
     const legacy = legacyCaches(['https://a.basemaps.cartocdn.com/old0.png', 'https://a.basemaps.cartocdn.com/old1.png'])
     await seedTiles('map', urls(3))
@@ -67,7 +76,10 @@ describe('evictOldTiles', () => {
     expect(await evictOldTiles(3)).toBe(3)
     expect(await evictOldTiles(3)).toBe(0) // inside the window: nothing more is sacrificed
     expect(await held()).toHaveLength(7)
-    vi.setSystemTime(clock + EVICT_MIN_GAP_MS)
+    // the test's own step forward counts for the shared clock too: the next test must start a
+    // full window after THIS eviction, whichever test comes next
+    clock += EVICT_MIN_GAP_MS
+    vi.setSystemTime(clock)
     expect(await evictOldTiles(3)).toBe(3)
     expect(await held()).toHaveLength(4)
   })

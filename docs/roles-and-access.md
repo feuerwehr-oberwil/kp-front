@@ -66,10 +66,12 @@ wording unchanged.
   **fail-closed** – unset `ADMIN_SECRET` → admin endpoints 403, never the editor PIN. Incident
   endpoints stay on `CurrentEditor`, with ONE exception: the Atemschutz-Link (a QR minted from a
   running Einsatz that lets a non-FU operate only the Atemschutzüberwachung) writes through
-  `CurrentAtemschutzWriter` on exactly three routes – `PUT …/workspace/trupps`, `POST …/journal`
+  `CurrentAtemschutzWriter` on three board routes – `PUT …/workspace/trupps`, `POST …/journal`
   (`kind: 'team'` rows only, a `patchOf` only onto its own rows) and `POST …/events`
-  (`atemschutz.*` only); the allowlist and the
-  liveness rules live in `backend/app/auth/incident_link.py`. ⚠️ Every link kind may also
+  (`atemschutz.*` only). Only the per-incident QR can read or confirm its handover at
+  `GET` or `POST …/atemschutz-link/confirmation`. The server records one `link.handover` audit event
+  without a name or token. The editor sees its time through `GET …/atemschutz-link`.
+  See `backend/app/auth/incident_link.py` for the allowlist and liveness checks. ⚠️ Every link kind may also
   `POST /api/diag/client-error` (24.09.2026), even with a dead session (liveness-exempt). The
   route needs no session and is throttled per source in its own handler. Without it, a crash on
   a responder's phone got a 403 and never reached the log. Its read half, `GET /api/diag/export`,
@@ -203,12 +205,27 @@ their offline copy already lives in IndexedDB (`lib/api/stationReference`).
   ([`microsoft-login.md`](microsoft-login.md)).
 - **Every link kind is narrowed like the view link**: `/api/objects/{id}` and Objektpläne only
   for the objects this Einsatz surfaced, other reference datasets only as furniture (geodata,
-  symbols, Checklisten, Tafel templates), no `/api/objects` register list, no inactive personnel.
+  symbols, Checklisten, Tafel templates – not the vehicles' tool lists and photos), no `/api/objects` register list, no inactive personnel.
+
+- **The time of the next Rapport** (24.12.2026) is the one Tafel value a link session draws: the
+  Tafel pages stay undrawn for it, but the head and the Einsatz card read the «Zeit» of the page
+  «Rapport» from the workspace the link already loads (`lib/nextRapport`). No route and no
+  allowlist entry was added. The two Trupps links have no head and show none; a closed Einsatz
+  shows none on any session.
 
 ## The record surfaces for a session that cannot write them (22.10.2026)
 
 The door rule above, applied to the Rapport, Anwesenheit and lifecycle (RBAC audit, round 2):
 
+- **Übergabe Einsatzort** (24.12.2026, [`rapport.md`](rapport.md)): the section follows the
+  Rapport's rules – editor and `el` write its four fields; on a closed Einsatz they are read-outs.
+  The receiver's signature is taken by the sessions that take the Rapport's (`canSignRapport`:
+  editor / `el`, open or closed) and stored through the record slice (`handoverSignatures` is a
+  `RECORD_WORKSPACE_KEYS` key, so an `el` session and a closed Einsatz take it). A viewer or a
+  view link reads a signature that exists and sees no empty line. The sheet «Übergabeprotokoll»
+  (`POST …/handover/pdf`) answers every signed-in session, as the Rapport-PDF does; an
+  Einsatz-Link is refused – the route is not on its list (`auth/incident_link.py`,
+  `tests/test_incident_link.py`).
 - **Rapport** for a session that cannot edit it (`canEditRapport` false: viewer, view link, and
   every closed Einsatz since 12.11.2026 – its keeper only signs it, `canSignRapport`): every field
   is a read-out – the

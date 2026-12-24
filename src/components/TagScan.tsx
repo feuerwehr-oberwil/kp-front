@@ -9,20 +9,10 @@ import { Overlay, SheetFoot } from '../lib/overlays'
 import { rosterFromList } from '../lib/personnel'
 import { rankAbbr } from '../lib/rank'
 import { personIdFromTag, tagHit, tagHitKey } from '../lib/tagCode'
-import { loadTagDecoder, readTags } from '../lib/tagDecoder'
+import { useQrCamera } from '../lib/useQrCamera'
 import type { Person } from '../types'
 import { Button, IconButton } from './Button'
 import s from './TagScan.module.css'
-
-/** the frame handed to the decoder is at most this wide: 12 ms a frame on an iPhone, and a 28 mm
- *  code at arm's length is still ~90 px across (prototype run on the owner's phone, 19.11.2026) */
-const FRAME_WIDTH = 1280
-
-/** the torch is a camera constraint Safari and Chrome honour but lib.dom does not list yet */
-type TorchSet = MediaTrackConstraintSet & { torch?: boolean }
-type TorchCaps = MediaTrackCapabilities & { torch?: boolean }
-
-type Phase = 'starting' | 'live' | 'denied' | 'nocam'
 
 /**
  * «Tags scannen» – the camera behind «Scan» in the Trupp form (TruppTeam, owner pick 1A,
@@ -44,8 +34,6 @@ type Phase = 'starting' | 'live' | 'denied' | 'nocam'
  * truppTransferState): they come along, and the form shows its conflict row as for a typed name. The
  * leader is not decided here – the form's rule does it (lib/truppLeader: the most senior
  * Dienstgrad until somebody taps a name).
- *
- * ⚠️ The camera stream is stopped on every way out (unmount), or iOS keeps its green dot on.
  */
 export function TagScan({ personnel, assignedIds, chosenIds, groupTransferState, onTake, onClose }: {
   personnel: Person[]
@@ -61,14 +49,23 @@ export function TagScan({ personnel, assignedIds, chosenIds, groupTransferState,
   onClose: () => void
 }) {
   const az = appConfig.copy.atemschutz
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const [phase, setPhase] = useState<Phase>('starting')
   /** every code of ours read so far, in the order it came – the raw reads, never their meaning */
   const [codes, setCodes] = useState<string[]>([])
   /** person ids the operator dropped with ✕ – they stay read (`seen`), so the next frame does not
    *  bring them back */
   const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set())
-  const [torch, setTorch] = useState<{ track: MediaStreamTrack; on: boolean } | null>(null)
+  /** person ids already read – one tag seen in thirty frames, or two copies of it in one, is one row */
+  const seen = useRef(new Set<string>())
+  const { videoRef, phase, torch, toggleTorch } = useQrCamera((texts) => {
+    const fresh: string[] = []
+    for (const t of texts) {
+      const id = personIdFromTag(t)
+      if (!id || seen.current.has(id)) continue
+      seen.current.add(id)
+      fresh.push(t)
+    }
+    if (fresh.length) setCodes((prev) => [...prev, ...fresh])
+  })
 
   const roster = useMemo(() => rosterFromList(personnel), [personnel])
   /** false once the sheet is gone – the question is a global card and can be answered after the
@@ -76,70 +73,6 @@ export function TagScan({ personnel, assignedIds, chosenIds, groupTransferState,
   const mounted = useRef(true)
   // set on EVERY mount: StrictMode mounts, cleans up and mounts again
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
-
-  useEffect(() => {
-    let alive = true
-    let stream: MediaStream | undefined
-    let raf = 0
-    const canvas = document.createElement('canvas')
-    const g = canvas.getContext('2d', { willReadFrequently: true })
-    /** person ids already read – one tag seen in thirty frames, or two copies of it in one, is one row */
-    const seen = new Set<string>()
-    const stop = () => {
-      alive = false
-      cancelAnimationFrame(raf)
-      stream?.getTracks().forEach((t) => t.stop())
-    }
-    // a decoder that cannot load (a precache that missed it, offline) is no scanner: say so, stop
-    // the camera, and leave typing as the way in
-    loadTagDecoder().catch(() => { if (alive) { setPhase('nocam'); stop() } })
-
-    const frame = async (video: HTMLVideoElement) => {
-      if (!alive) return
-      if (g && video.readyState >= 2 && video.videoWidth) {
-        const scale = Math.min(1, FRAME_WIDTH / video.videoWidth)
-        canvas.width = Math.round(video.videoWidth * scale)
-        canvas.height = Math.round(video.videoHeight * scale)
-        g.drawImage(video, 0, 0, canvas.width, canvas.height)
-        const texts = await readTags(g.getImageData(0, 0, canvas.width, canvas.height)).catch(() => [])
-        const fresh: string[] = []
-        for (const t of texts) {
-          const id = personIdFromTag(t)
-          if (!id || seen.has(id)) continue
-          seen.add(id)
-          fresh.push(t)
-        }
-        if (alive && fresh.length) setCodes((prev) => [...prev, ...fresh])
-      }
-      if (alive) raf = requestAnimationFrame(() => void frame(video))
-    }
-
-    void (async () => {
-      if (!navigator.mediaDevices?.getUserMedia) { setPhase('nocam'); return }
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        })
-      } catch (e) {
-        if (alive) setPhase(e instanceof DOMException && e.name === 'NotAllowedError' ? 'denied' : 'nocam')
-        return
-      }
-      const video = videoRef.current
-      if (!alive || !video) { stream.getTracks().forEach((t) => t.stop()); return }
-      video.srcObject = stream
-      // a picture that will not play is no scanner either (and the scan may have ended meanwhile)
-      try { await video.play() } catch { if (alive) { setPhase('nocam'); stop() } return }
-      if (!alive) return
-      const track = stream.getVideoTracks()[0]
-      const caps: TorchCaps | undefined = track?.getCapabilities?.()
-      if (track && caps?.torch) setTorch({ track, on: false })
-      setPhase('live')
-      void frame(video)
-    })()
-
-    return stop
-  }, [])
 
   /* What the reads MEAN is decided on every render against the board as it is NOW, never frozen at
    * the frame that read them: another device can put somebody in a Trupp while the names are
@@ -187,16 +120,6 @@ export function TagScan({ personnel, assignedIds, chosenIds, groupTransferState,
     // false: back to the picture, every read kept – a ✕ can drop the stray one
   }
   const drop = (id: string) => setDropped((prev) => new Set(prev).add(id))
-
-  const toggleTorch = async () => {
-    if (!torch) return
-    const on = !torch.on
-    const set: TorchSet = { torch: on }
-    try {
-      await torch.track.applyConstraints({ advanced: [set] })
-      setTorch({ ...torch, on })
-    } catch { /* a camera that lists a torch and refuses it: the button simply stays as it was */ }
-  }
 
   const stateLine = phase === 'starting' ? az.scanStarting : phase === 'denied' ? az.scanDenied : phase === 'nocam' ? az.scanNoCamera : ''
 

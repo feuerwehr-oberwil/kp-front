@@ -60,6 +60,7 @@ config JSON: [§1](#1-deployment-config-the-json-the-deployment-owner-edits).
   - [9f. `admin_checklists` – checklist templates](#9f-admin_checklists--checklist-templates)
   - [9g. Maintenance tools (`reset_roster`, `demo_export`, `admin_visits`)](#9g-maintenance-tools-reset_roster-demo_export-admin_visits)
   - [9h. The station workbook – one `.xlsx` for the list-shaped data](#9h-the-station-workbook--one-xlsx-for-the-list-shaped-data)
+  - [9i. «Geräte» – the inventory Excel and the vehicle photos](#9i-geräte--the-inventory-excel-and-the-vehicle-photos)
 - [10. Out of scope for this doc](#10-out-of-scope-for-this-doc)
 
 > **Section numbers are stable.** §1–§8 keep the numbers other documents and code comments
@@ -133,7 +134,7 @@ unchanged):
   rejected, §3b).
 - **Coordinates are WGS84 `[lng, lat]` wherever the map renders.** LV95 only at the edges via
   `src/lib/geo.ts` (`wgs84ToLV95` / `lv95ToWgs84` / `fmtLV95`), the `centerLv95` config option,
-  and the geocoder bbox.
+  the geocoder bbox, and typed coordinates in a search field (`src/lib/coordParse.ts`).
 
 ---
 
@@ -173,7 +174,7 @@ for this?"; the German names are the pages in the left-hand `/admin` nav.
 | `map.defaultView`, `map.geocoder.*` | ✅ | Station › **Station & Karte** |
 | `map.offlineRadiusM` | ✅ | Station › **Station & Karte** › «Offline-Umkreis (m)» – the box (half-width) every device caches around an Einsatz and crops the Leitungskataster to; 500–3000, unset = 1200 m. A device slider until 13.11.2026 |
 | `map.buildingRegister` | ❌ | config-as-code only (`admin_config`); unset = on in CH ([`building-card.md`](building-card.md)) |
-| `map.serviceArea.municipalities` | ❌ | config-as-code only (`admin_config`); the Einsatzgebiet's BFS numbers for «Unterirdische Bauten» and the houses a building tap selects – unset = the municipality at `map.defaultView` ([`karte-objekte.md`](karte-objekte.md)) |
+| `map.serviceArea.municipalities` | ❌ | config-as-code only (`admin_config`); the Einsatzgebiet's BFS numbers for «Unterirdische Bauten» and the houses a building tap selects – unset = the municipality at `map.defaultView`. Offline addresses also use these BFS numbers; when unset, the register covers the object and reference-layer bounds plus 350 m ([`karte-objekte.md`](karte-objekte.md)). |
 | `map.objectCategories` | ✅ | Station › **Station & Karte** › «Objektfarben» ([`karte-objekte.md`](karte-objekte.md) · Object colours) |
 | ~~`map.externalLinks`~~ | – | retired 14.11.2026 (owner: the Geoportal / GeoView buttons «bloat up the information without providing value»). A stored config that still carries it loads and saves: the schema ignores the key on read, and the next save drops it from the row |
 | `referenceLayers` – raster (WMS/WMTS) and GeoJSON, incl. the file upload | ✅ | Station › **Kartenebenen** (§2) |
@@ -275,7 +276,9 @@ both now have browser pages – §9e and §9f.
                                                 //    Unset → a neutral menu symbol (or the logo alone)
     "locale": "de-CH",                          // "de-CH" | "en" | "fr" | "it" (the Sprache picker);
                                                 //    another tag resolves by its primary subtag,
-                                                //    an unknown one falls back to German
+                                                //    an unknown one falls back to German.
+                                                //    With demoMode a device may pick de-CH/fr
+                                                //    itself (login, Einstellungen; lib/demoLocale)
     "accentColor": "#c4161c",                   // HEX ONLY (#rgb/#rgba/#rrggbb/#rrggbbaa, `#`
                                                 //    optional on input, stored lowercase with it);
                                                 //    anything else is refused with 422. Flows
@@ -1167,7 +1170,9 @@ manual flow and the admin page says so.
 that module's tile in an Einsatz whose object carries a floor pack (Objektpläne › Plan-Ausrichtung
 › Geschosse) – the Gebäude stack then shows the pack's pages. Default off, because the original
 sheet keeps what the stack drops (sections, legend, title block); Oberwil sets it on `modul6`.
-An object without a pack shows the module as before. Resolved like `viewer` (exact entry, numbered
+An object without a pack shows the module as before, and so does one whose storeys the stack does
+not show (it came up from another object before a switch or a corrected address, or somebody
+picked an outline by hand). Resolved like `viewer` (exact entry, numbered
 sibling, family).
 
 ### 4a. `"divera"` – auto-sync
@@ -1691,8 +1696,8 @@ nothing to put in `.env` and nothing that could outrank the stored value.)
 
 | Feature | Where it is managed | What it does |
 |---------|---------------------|--------------|
-| **Erfassungs-Poster** (station capture) | `/admin` → System › Links & Zugänge: activate / rotate / disable, print the A4 poster | Scanning it opens `/e/<token>`, where attendance, Material and notes for incidents of the last `alarms.captureWindowHours` are recorded **without a login**. Fail-closed: no token → the whole `/api/capture/*` surface answers 403. Rotation invalidates every printed poster at once. |
-| **Statistik-Export** | `/admin` → System › Links & Zugänge | `GET /api/stats/incidents?year=` returns one flat read-only JSON record per incident (metadata, Zeiten, Anwesenheit von–bis, Mittel totals, Rapport status) for external analytics – auth via the `X-Stats-Token` header or `?t=`. Fail-closed: no token → 403. Full field reference: [`STATS-EXPORT.md`](STATS-EXPORT.md). |
+| **Erfassungs-Poster** (station capture) | `/admin` → Anbindungen › Links & Zugänge: activate / rotate / disable, print the A4 poster | Scanning it opens `/e/<token>`, where attendance, Material and notes for incidents of the last `alarms.captureWindowHours` are recorded **without a login**. Fail-closed: no token → the whole `/api/capture/*` surface answers 403. Rotation invalidates every printed poster at once. |
+| **Statistik-Export** | `/admin` → Anbindungen › Links & Zugänge | `GET /api/stats/incidents?year=` returns one flat read-only JSON record per incident (metadata, Zeiten, Anwesenheit von–bis, Mittel totals, Rapport status) for external analytics – auth via the `X-Stats-Token` header or `?t=`. Fail-closed: no token → 403. Full field reference: [`STATS-EXPORT.md`](STATS-EXPORT.md). |
 | **Einsatz-Link** (read-only link into one incident) | `/admin` → System › Anbindungen: show, rotate or delete the station's `incident_link_key` | Copy the key into the alerting system, which signs a token with it and puts `/l/<token>` into the alert it sends out. A responder taps that on a personal phone and sees **one** incident the way a `viewer` does – no login, nothing that writes, prints or costs money – for as long as the Einsatz runs: closing or archiving it revokes every open link at once (12 h is the backstop for the one nobody closes). Fail-closed: no key → the link surface answers 403 and nothing exists, which is also what an existing deployment gets from the migration. Rotation or deletion invalidates every link already sent out and requires reconfiguring the alerting system. Trust model and reachable surface: [`ALARM-INTEGRATIONS.md`](ALARM-INTEGRATIONS.md) §4. |
 
 ### 6c. SharePoint-Pull (the station's own folders, imported on a schedule)
@@ -2405,6 +2410,35 @@ happen.
   empty one (400) or one over `MAX_UPLOAD_MB` (413) is refused before anything is parsed.
 
 ---
+
+### 9i. «Geräte» – the inventory Excel and the vehicle photos
+
+The search on **Material**, and «Geräte» in the menu, say where a tool lies: the vehicle, the
+compartment, and a photo of the whole vehicle side with the compartment framed and an arrow at the
+tool. A station that has loaded nothing sees neither. It is set up on `/admin` › **Fahrzeugfotos**:
+
+1. **«Inventarliste einlesen»** – the station's own Excel, not the workbook of §9h. One sheet per
+   vehicle, with a header row that names the compartment (`Standort / Fach`, `Fach`, `Standort` …),
+   the count (`Anzahl`, `Menge`) and the tool (`Material`, `Gerät`, `Bezeichnung`). The header may
+   repeat on every printed page, a compartment is written once and holds until the next, and a row
+   without a count continues the one above (the contents of a box). A sheet whose title carries the
+   name of a fleet vehicle belongs to it; a trailer the fleet does not know gets its own list. The
+   page shows per vehicle what is new and what falls away, and saves only the ticked sheets. A
+   vehicle whose sheet is missing or empty stays as it is until it is deleted on the page.
+2. **One photo per vehicle side**, the whole vehicle in the picture with its shutters open. It is
+   stored with at most 2560 px on the long edge, under an id of its own: a new picture of the same
+   side never overwrites the old one, which stays stored until its vehicle is deleted.
+3. **A frame per compartment**, dragged on the photo. **A point per tool** where it helps: the
+   arrow points there, and without one at the edge of the compartment.
+
+⚠️ The Excel stays the master for WHAT lies where – the app has no editor for it. Frames and points
+are the app's own; the next import carries them over by the names of compartment and tool, so a
+renamed compartment has to be framed again (the preview says so).
+
+Stored as reference datasets, like the checklists: `inventory:<vehicle>` (a `vehicle-inventory/1`
+document, `backend/app/services/vehicle_inventory.py`) and `inventory:<vehicle>:<photo>` (a photo).
+Every device with a login keeps lists and photos for offline (`src/lib/inventory.ts`); an
+Einsatz-Link may read neither.
 
 ## 10. Out of scope for this doc
 - **Device preferences** and **per-incident settings** (`IncidentSettings`) – neither is part of

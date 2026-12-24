@@ -7,6 +7,7 @@ import { colorName } from '../lib/drawNames'
 import { boundedKey, normalizeSpread, tidySpread, type SpreadDir } from '../lib/spread'
 import { openPhoto } from '../lib/ui'
 import { fillTemplate, formatSymbolName, stripUnprintable } from '../lib/format'
+import { newId } from '../lib/ids'
 import { softHyphenateText } from '../lib/symbolWrap'
 import { takenClock } from '../lib/photoGeo'
 import { CtxShell, SheetGrip, useSheetDrag } from './SheetGrip'
@@ -16,6 +17,7 @@ import { useHazardData } from '../lib/useHazardData'
 import { DEFAULT_ERG_RING_MODE } from '../lib/ergRings'
 import { UnHazardSection } from './UnHazardSection'
 import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
+import { useFieldDraft } from '../lib/useFieldDraft'
 import { Combo } from './Combo'
 import { ClearableInput } from './ClearableInput'
 import { Stepper } from './Stepper'
@@ -23,6 +25,7 @@ import { Segmented } from './Segmented'
 import { Button, IconButton } from './Button'
 import { compositeSpec } from '../lib/symbolRender'
 import { bareBlack } from '../lib/glyphTile'
+import { countsPersons } from '../lib/personsOverview'
 import { UN_CAPABLE, countFieldValue, isFigureValue, isMeasuredSymbol, symbolFieldKind } from '../lib/symbols'
 import { MeasuredField, ReadingAgain, ReadingHistory, ReadingInfo, ReadingOverHead } from './ReadingParts'
 import { sanitizeSvg } from '../lib/sanitizeSvg'
@@ -272,8 +275,15 @@ const signedDeg = (d: number) => { const b = bearing360(d); return b > 180 ? b -
  *  display rounds; the stored bearing is untouched until a ± or a typed value replaces it. */
 const fmtDeg = (v: number) => `${Math.round(v)}°`
 
-type Row = { k: string; v: string }
-const toRows = (fields?: Record<string, string>): Row[] => Object.entries(fields ?? {}).map(([k, v]) => ({ k, v }))
+/** `id` = the name the row was read under. It stays while the name is edited, so a row keeps its
+ *  place on screen when another device removes one above it (a bin about to be tapped, too). A row
+ *  another device added while this panel was in use gets an id of its own: a row renamed here may
+ *  still carry that name. */
+type Row = { k: string; v: string; id: string }
+const toRows = (fields?: Record<string, string>): Row[] => Object.entries(fields ?? {}).map(([k, v]) => ({ k, v, id: k }))
+/** …and back, as a commit stores them: blank keys dropped, the last of two rows with one name wins */
+const toFields = (rows: Row[]): Record<string, string> =>
+  Object.fromEntries(rows.map(({ k, v }) => [stripUnprintable(k).trim(), stripUnprintable(v)]).filter(([k]) => k))
 
 // a labelled row wrapping the shared ±Stepper (hold-repeat · tap-to-type · always-visible greyed ✕)
 function LabeledStepper({ label, ...rest }: { label: string } & React.ComponentProps<typeof Stepper>) {
@@ -372,7 +382,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     // writes it back renamed — a lazy per-symbol migration.
     const byKey = new Map(base.map((r) => [normKey(r.k), r]))
     const presetNorm = new Set([...protectedKeys].map(normKey))
-    const preset = [...protectedKeys].filter(Boolean).map((k) => ({ k, v: byKey.get(normKey(k))?.v ?? '' }))
+    const preset = [...protectedKeys].filter(Boolean).map((k) => ({ k, v: byKey.get(normKey(k))?.v ?? '', id: k }))
     const extra = base.filter((r) => !presetNorm.has(normKey(r.k)))
     return [...preset, ...extra]
   }
@@ -384,14 +394,11 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
   // a row typed into but not committed yet (fields commit on blur – see the unmount commit below)
   const rowsDirty = useRef(false)
   // ⚠️ Follow the entity when the fields change from OUTSIDE — the same rule the title below
-  // follows, for a worse failure. `rows` is this panel's own copy, taken once when it opened, and
-  // `commitRows` writes the WHOLE record back: a value another device (or the same object's panel on the
-  // other surface) filled in while this panel stood open was invisible here, and the next commit
-  // wrote the stale copy over it. That clears the field, the merge brings it back from the other
-  // device — and the Verlauf ends up with the same «Stv.: Eichenberger Bastian» line twice for
-  // something somebody set once (03.09., 08:01 and 08:10).
-  // Skipped while the caret is in one of these rows: a re-seed there would clobber live typing,
-  // and whoever is typing is about to commit their own record anyway.
+  // follows, for a worse failure. `rows` is this panel's own copy, taken once when it opened: a
+  // value another device (or the same object's panel on the other surface) filled in while this
+  // panel stood open was invisible here (03.09., 08:01 and 08:10).
+  // Skipped while the caret is in one of these rows: a re-seed there would clobber live typing.
+  // The commit that ends the typing takes the other device's values in (`onStored`).
   // ⚠️ «one of these rows» includes the Combo search menu, which is PORTALLED to document.body —
   // `fieldsRef.contains(activeElement)` alone never saw it, so a sync echo mid-search re-seeded
   // the rows, remounted the Combo and closed the menu under the operator's thumb (Feldtest
@@ -469,6 +476,34 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     // From now on the field shows that text.
     else setTitle(entity.label ?? '')
   }
+  /** A «Rettung» or a counted collection point: its «Bezeichnung» names its row in the
+   *  «Personenübersicht» («Klasse 3a», lib/personsOverview), so its card offers the field. */
+  const namesPersons = countsPersons(entity.symbol)
+  /** the symbol's own name, for the header of everything that is NOT user-labelled */
+  const symbolName = entity.symbol ? formatSymbolName(entity.symbol) : ''
+  /** What the «Bezeichnung» field shows for a label. A symbol of the «Personenübersicht» is
+   *  placed with its own name as label (lib/symbols · seedSymbolProps), which is no Bezeichnung
+   *  (customLabel): the field shows it empty. A Fahrzeug's label is its name as it stands. */
+  const shownLabel = (label: string) => (namesPersons && label === symbolName ? '' : label)
+  /** Writes the «Bezeichnung»: the keystroke and its commit in one, so the write is ONE ↶ step
+   *  and one audit event (the surface's `typing` / `commit` pair). An emptied field of a symbol
+   *  of the «Personenübersicht» stores the symbol's own name again, as a newly placed one has it
+   *  – the Verlauf and the «Bedienung» note read the label. */
+  const storeLabel = (raw: string) => {
+    const v = changeTitle(namesPersons && !raw ? symbolName : raw)
+    liveEdited.current = false
+    commit({ label: v })
+  }
+  // …typed into the one-line field (no station list): written when the field is left, however it
+  // is left, and only a Bezeichnung that changed
+  /** What a typed Bezeichnung stores as: no emoji, no spaces around it, and the symbol's own name
+   *  is none. ONE rule for the write (a blur, or the card closing on the field) and for what the
+   *  field shows after it. */
+  const typedLabel = (typed: string) => shownLabel(stripUnprintable(typed).trim())
+  const labelDraft = useFieldDraft(shownLabel(entity.label ?? ''), (typed) => {
+    const v = typedLabel(typed)
+    if (v !== shownLabel(entity.label ?? '')) storeLabel(v)
+  })
   // Committed against a ref, not `entity.notes`: the unmount commit below re-runs blurNotes
   // after a normal blur→close, when the entity prop may not have caught up yet — the ref keeps
   // that second call a no-op instead of a duplicate undo step + audit emit.
@@ -504,9 +539,16 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     // eslint-disable-next-line react-hooks/exhaustive-deps -- commons is derived from the symbol
   }, [unCapable, entity.symbol, hazVersion])
 
-  const fillFromUN = (rs: Row[]): Row[] => {
+  /** `mine` = the rows as this person left them, before another device's values came in. */
+  const fillFromUN = (rs: Row[], mine: Row[]): Row[] => {
+    const shown = JSON.parse(writtenRef.current) as Record<string, string>
     const un = findVal(rs, UN_KEY).trim()
     const stoff = findVal(rs, STOFF_KEY).trim()
+    // Another device set the pair and this person touched neither half: it stands as it was set (a
+    // half emptied there, by hand or by an undo, is not filled again by a blur here).
+    const pair = (of: Row[]) => JSON.stringify([findVal(of, UN_KEY), findVal(of, STOFF_KEY)])
+    const seen = pair(seedRows(shown))
+    if (pair(mine) === seen && pair(rs) !== seen) return rs
     // «Changed» is measured against the STORED record: whichever of the pair this commit
     // touched pulls the other one along. Fill-only-if-empty left the plate lying twice over
     // (Feldtest 08.09.): a new UN-Nr. kept the previous Stoff standing, a newly picked Stoff
@@ -517,13 +559,12 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     const stoffChanged = stoff !== storedVal(STOFF_KEY)
     // A ✕ on either half empties the pair (owner, UX sweep #894, 29.11.2026): refilled from the
     // other half, the two could only be emptied together by hand. «Emptied» is measured against
-    // the panel's OWN copy (`writtenRef`), not the stored record: a half another device filled
-    // while this field held the caret was never shown here, and a blur on the untouched blank
-    // must not take the other half with it. A removed row empties nothing.
-    const shown = JSON.parse(writtenRef.current) as Record<string, string>
-    const emptied = (key: string, now: string) => !now && rs.some((r) => normKey(r.k) === key)
+    // the panel's OWN copy (`writtenRef`, `mine`), not the stored record: a half another device
+    // filled or emptied while this field held the caret was never shown here, and must not take
+    // the other half with it. A removed row empties nothing.
+    const emptied = (key: string) => mine.some((r) => normKey(r.k) === key) && !findVal(mine, key).trim()
       && !!(Object.entries(shown).find(([k]) => normKey(k) === key)?.[1] ?? '').trim()
-    if (emptied(UN_KEY, un) || emptied(STOFF_KEY, stoff)) {
+    if (emptied(UN_KEY) || emptied(STOFF_KEY)) {
       return rs.map((r) => (normKey(r.k) === UN_KEY || normKey(r.k) === STOFF_KEY ? { ...r, v: '' } : r))
     }
     // The swap check runs BEFORE lookupUN(un): lookupUN zero-pads, so a transcribed
@@ -563,12 +604,27 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     }
     return rs
   }
-  // build the detail map from the editable rows (drop blank keys) and commit it
-  const commitRows = (raw: Row[]) => {
-    const next = fillFromUN(raw)
+  /** These rows on the fields as they stand NOW: a row this person changed keeps their value, every
+   *  other one takes the stored value. The panel does not follow the entity while somebody types in
+   *  it (the sync effect above), so writing all its rows put old values over another device's. */
+  const onStored = (mine: Row[]): Row[] => {
+    const from = new Map(Object.entries(toFields(seedRows(JSON.parse(writtenRef.current) as Record<string, string>))))
+    const now = new Map(Object.entries(toFields(seedRows(entity.fields))))
+    const keyOf = (r: Row) => stripUnprintable(r.k).trim()
+    const kept = mine.flatMap((r) => {
+      const key = keyOf(r)
+      if (!key || from.get(key) !== stripUnprintable(r.v)) return [r]
+      const v = now.get(key)
+      return v === undefined ? [] : [{ ...r, v }] // gone = the other device removed the row
+    })
+    const own = new Set(mine.map(keyOf))
+    return [...kept, ...[...now].filter(([k]) => !from.has(k) && !own.has(k)).map(([k, v]) => ({ k, v, id: newId('+') }))]
+  }
+  // build the detail map from the editable rows and commit it
+  const commitRows = (mine: Row[]) => {
+    const next = fillFromUN(onStored(mine), mine)
     setRows(next)
-    const rec: Record<string, string> = {}
-    for (const { k, v } of next) { const key = stripUnprintable(k).trim(); if (key) rec[key] = stripUnprintable(v) }
+    const rec = toFields(next)
     // …this is now what the entity says, as far as this panel is concerned (see the sync effect)
     writtenRef.current = JSON.stringify(rec)
     rowsDirty.current = false
@@ -648,16 +704,15 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
   // glyph to rotate, no preset fields, and its own text already IS the free-text field — a second
   // "Notizen" box inside a note would be a riddle. So the details block is suppressed outright
   // and the Notiz section below is all a note gets.
-  /** A symbol whose LABEL is its identity — today exactly the generic Fahrzeug, recognised by the
-   *  fact that the station configured a title list for it. Those keep an editable name (as a
-   *  «Bezeichnung» field below); every other symbol's header is its own name and read-only. */
-  const labelled = !isNote && !!titleOptions?.length
+  /** A symbol whose LABEL is its identity — the generic Fahrzeug, recognised by the fact that the
+   *  station configured a title list for it — or names its row in the «Personenübersicht». Those
+   *  keep an editable name (as a «Bezeichnung» field below); every other symbol's header is its
+   *  own name and read-only. */
+  const labelled = !isNote && (!!titleOptions?.length || namesPersons)
   /** «Anzahl Verwundete», not «Anzahl». On the symbols where the number IS the message, the bare
    *  word makes a reader ask what is being counted — and the Kroki prints the label, so the paper
    *  inherits the question. Falls back to the plain word for everything else. */
   const countLabel = (entity.symbol && C.countBySymbol[entity.symbol]) || C.count
-  /** the symbol's own name, for the header of everything that is NOT user-labelled */
-  const symbolName = entity.symbol ? formatSymbolName(entity.symbol) : ''
   // a live vehicle's Fahrer / Herkunft count as details too – a read-only sheet with no other row hid them
   const showDetails = !isNote && (showFloorRange || showCount || showRotate || showSpread || showAirflow || offersNotes || rows.length > 0 || showUnHazard || !readOnly || !!driver || !!origin || vehicleTimes.length > 0)
 
@@ -777,7 +832,9 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
               ⚠️ …and its header says the TYPE too («Fahrzeug», or the pack's name), like every
               other symbol (29.09.2026, sweep K12). It showed «TLF» as an underlined button that
               jumped to the field: one value in two places, and the underline read as a second
-              field. The name lives in «Bezeichnung» only. */}
+              field. The name lives in «Bezeichnung» only.
+              …and a «Rettung» or a counted collection point has the same field (24.12.2026): its
+              name is the row of the «Personenübersicht». Its header stays the type as well. */}
           {/* soft hyphens at a compound's seams (lib/symbolWrap): «Unverletzten-sammelstelle»
               breaks where the eye completes it, never under the ✕ (design pass D5, 18.11.2026) */}
           <span className="ctx-title-input ctx-title-ro">
@@ -1030,17 +1087,34 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
           )}
 
           {/* The generic Fahrzeug's own name. It used to be the header input; here it reads like
-              every other field, keeps its type list, and leaves the header free to be dragged. */}
+              every other field, keeps its type list, and leaves the header free to be dragged.
+              …and the name of a «Rettung» or a counted collection point (24.12.2026): the same
+              row. With no station list it is the one-line field of every list-less row
+              (FieldControl), which writes when it is left (`labelDraft`). */}
           {labelled && (readOnly ? (
-            <div className="field"><span>{C.labelField}</span><b className="kv-val-ro">{title || '–'}</b></div>
+            <div className="field"><span>{C.labelField}</span><b className="kv-val-ro">{shownLabel(title) || '–'}</b></div>
           ) : (
             <label className="field">
               <span>{C.labelField}</span>
-              <Combo
-                value={title} options={titleOptions ?? []} placeholder={C.titlePlaceholder}
-                allowCustom
-                onChange={(raw) => { const v = changeTitle(raw); liveEdited.current = false; commit({ label: v }) }}
-              />
+              {titleOptions?.length ? (
+                <Combo
+                  value={shownLabel(title)} options={titleOptions} placeholder={C.titlePlaceholder}
+                  allowCustom
+                  onChange={storeLabel}
+                />
+              ) : (
+                <ClearableInput className="kv-val" value={labelDraft.value} placeholder={C.titlePlaceholder}
+                  onChange={labelDraft.change}
+                  onCommit={(typed) => {
+                    // the field shows what gets stored: spaces alone or the symbol's own name are
+                    // no Bezeichnung, and a name loses the spaces around it. `typed` and not the
+                    // draft: the ✕ of a field without focus hands its '' in the same tick. An
+                    // edit only – a focus and a blur of an untouched field write nothing
+                    const shown = typedLabel(typed)
+                    if (typed !== shownLabel(entity.label ?? '') && shown !== typed) labelDraft.change(shown)
+                    labelDraft.commit()
+                  }} />
+              )}
             </label>
           ))}
           {/* …and the double it makes beside the GPS vehicle of that name: THE amber form warning,
@@ -1113,7 +1187,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                 // the caption of the tick column, once, above the first measured gas (ReadingParts)
                 const overHead = !readOnly && i === firstMeasured && <ReadingOverHead />
                 return fixed ? (
-                  <Fragment key={i}>
+                  <Fragment key={r.id}>
                     {overHead}
                     <div className="field">
                       <span className="kv-key-ro" ref={smartHyphens}>{rowLabel(r.k)}</span>
@@ -1121,7 +1195,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                     </div>
                   </Fragment>
                 ) : (
-                  <Fragment key={i}>
+                  <Fragment key={r.id}>
                     {overHead}
                     <div className={`kv-row${dupRow[i] ? ' dup' : ''}`}>
                       <input className="kv-key" value={r.k} placeholder={C.fieldKeyPlaceholder}

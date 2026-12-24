@@ -144,6 +144,8 @@ export function buildingChips(b: BuildingInfo | null): BuildingChip[] {
         facts.push({ key: `plant-${i}`, text: p.power_kw != null ? `${p.label} ${fmtKw(p.power_kw)}` : p.label, hazard: false })
       }
     }
+  } else if (b.areaRegister && b.pv_status === 'error') {
+    facts.push({ key: 'pv-unknown', text: C.pvUnknown, hazard: false })
   }
   if (g) {
     const lead: BuildingChip[] = []
@@ -176,7 +178,7 @@ export function buildingSources(b: BuildingInfo | null): string {
     if (b.gwr.heating.length && b.gwr.heating_date) parts.push(fillTemplate(C.srcHeating, { d: fmtDay(b.gwr.heating_date) }))
   }
   if (b.pv_status === 'ok' && b.plants.length) {
-    parts.push(fillTemplate(C.srcPv, { d: fmtDay(b.pv_kept_from ?? b.registers_fetched_at) }))
+    parts.push(fillTemplate(b.areaRegister ? C.srcPvBulk : C.srcPv, { d: fmtDay(b.pv_kept_from ?? b.registers_fetched_at) }))
   } else if (b.gwr_kept_from) {
     parts.push(fillTemplate(C.srcCached, { d: fmtDay(b.gwr_kept_from) }))
   }

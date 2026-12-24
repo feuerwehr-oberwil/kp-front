@@ -14,18 +14,18 @@ import { fillTemplate } from '../lib/format'
 import type { IncidentPlanBinding } from '../lib/incidentPlanBindings'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import { saveLayerPrefs } from '../lib/layerPrefs'
-import { type TacticalObject, type PlanFit, viewsOf } from '../lib/tacticalObjects'
+import { type TacticalObject, viewsOf } from '../lib/tacticalObjects'
 import type { TruppTrail } from '../lib/truppTrails'
 import { NEWER_BUILD_MELDUNG_ID } from '../lib/meldungen'
 import { useMeldung } from '../lib/useMeldung'
 import { carryUndoThroughMerge, workspaceChanges, planViewChanges } from '../lib/undoKeys'
 import type { UndoEntry, UndoTimeline } from '../lib/undoTimeline'
 import type { useJournal } from '../lib/useJournal'
-import { boardViewOf } from '../lib/useObjectStore'
 import { onNewerBuildMissing, requireNewerBuild, updateForNewerData } from '../lib/swUpdate'
 import type { VehicleOverrides } from '../lib/useVehicleLayer'
 import { type WorkspaceGate, type PlanScales, type ReportMeta, type IncidentSettings, type Saved, type EverySavedKey, type InitialState, type LiveSlices, gateReport, sanitizeWorkspace, deriveInitial, applyInitialState, WORKSPACE_SCHEMA_VERSION } from '../lib/workspace'
 import type { LayerDef, BuildingDoc, Trupp, AttendanceState, MittelEntry, Shift, ShiftBand, CameraView, ReportAttachment, BoardDoc, TimelineEvent } from '../types'
+import type { HandoverSignature } from '../lib/handover'
 import type { ReportSignature } from '../lib/reportSignature'
 
 /** the same Verlauf rows, by id and order — what the blob's echo of them changes on */
@@ -55,6 +55,7 @@ export interface UseWorkspaceBlobInputs {
   setReportMeta: Dispatch<SetStateAction<ReportMeta>>
   setAttachments: Dispatch<SetStateAction<ReportAttachment[]>>
   setReportSignatures: Dispatch<SetStateAction<ReportSignature[]>>
+  setHandoverSignatures: Dispatch<SetStateAction<HandoverSignature[]>>
   setIncidentSettings: Dispatch<SetStateAction<IncidentSettings>>
   setPlanBindings: Dispatch<SetStateAction<IncidentPlanBinding[]>>
   setPickedObjectId: Dispatch<SetStateAction<string | undefined>>
@@ -63,9 +64,11 @@ export interface UseWorkspaceBlobInputs {
   /** a merge leaves word that ↶'s step is gone, for the next ↶ press to say (IncidentWorkspace · pressHistory) */
   setUndoTopLost: (lost: UndoTopLost) => void
   liveWs: RefObject<Partial<Record<keyof Saved, unknown>>>
+  /** the store as it is SAVED (useObjectStore · storedObjects): a merge knows no shown building */
   liveObjects: () => TacticalObject[]
   boardRef: RefObject<BoardDoc>
-  getFits: () => Map<string, PlanFit>
+  /** what every sheet would draw of these stored objects (planViewChanges) */
+  boardOf: (objects: TacticalObject[]) => BoardDoc
   rebaseObjects: (objects: TacticalObject[], keep: (step: string) => boolean) => void
   replaceObjects: (objects: TacticalObject[]) => void
   setPlanHistory: Dispatch<SetStateAction<BoardHistory>>
@@ -89,6 +92,7 @@ export interface UseWorkspaceBlobInputs {
   reportMeta: ReportMeta
   attachments: ReportAttachment[]
   reportSignatures: ReportSignature[]
+  handoverSignatures: HandoverSignature[]
   incidentSettings: IncidentSettings
   planBindings: IncidentPlanBinding[]
   intakeReviewedAt: string | undefined
@@ -101,12 +105,12 @@ export interface UndoTopLost { text: string; top: UndoEntry | null }
 export function useWorkspaceBlob({
   bootGate, olderBuild, setOlderBuild, incidentMeta, setLayers, journal, setRecent, setBuilding, setVehicleOverrides,
   setChecklists, setTrupps, setAttendance, setMittel, setShifts, setBands, setCameraViews, setTrails,
-  setPlanScale, setReportMeta, setAttachments, setReportSignatures, setIncidentSettings, setPlanBindings, setPickedObjectId,
-  setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects, boardRef, getFits, rebaseObjects, replaceObjects,
+  setPlanScale, setReportMeta, setAttachments, setReportSignatures, setHandoverSignatures, setIncidentSettings, setPlanBindings, setPickedObjectId,
+  setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects, boardRef, boardOf, rebaseObjects, replaceObjects,
   setPlanHistory, lastReportStepRef, lastCaptionStepRef,
   objects, recent, activePlanId, pickedObjectId, building, vehicleOverrides,
   checklists, allTrupps, attendance, mittel, shifts, bands, cameraViews, trails, planScale, reportMeta,
-  attachments, reportSignatures, incidentSettings, planBindings, intakeReviewedAt, layers,
+  attachments, reportSignatures, handoverSignatures, incidentSettings, planBindings, intakeReviewedAt, layers,
 }: UseWorkspaceBlobInputs) {
   // Honest reporting for the workspace load gate — as Meldungen that stand WHILE TRUE (S3,
   // 20.10.2026). They were ~5 s toasts, once per mount: an operator who looked up six seconds
@@ -140,6 +144,8 @@ export function useWorkspaceBlob({
   useMeldung(skipped === 0 || skipped === skippedSeen ? null : {
     id: 'workspace:dropped', kind: 'workspace', tone: 'warn', icon: 'warn', wrap: true,
     title: fillTemplate(C.wsDropped, { n: skipped }),
+    // one per entry: only MORE of them is news
+    facts: Array.from({ length: skipped }, (_, i) => String(i)),
     dismiss: { label: C.wsDroppedDismiss, onClick: () => setSkippedSeen(skipped) },
   })
 
@@ -165,8 +171,8 @@ export function useWorkspaceBlob({
    *  `buildPayload` writes. */
   const slices = useMemo((): Omit<LiveSlices, 'objects' | 'layers'> => ({
     recent, building, vehicleOverrides, checklists, trupps: allTrupps, attendance, mittel, shifts, bands, cameraViews, trails,
-    planScale, reportMeta, attachments, reportSignatures, settings: incidentSettings, planBindings, pickedObjectId, intakeReviewedAt,
-  }), [recent, building, vehicleOverrides, checklists, allTrupps, attendance, mittel, shifts, bands, cameraViews, trails, planScale, reportMeta, attachments, reportSignatures, incidentSettings, planBindings, pickedObjectId, intakeReviewedAt])
+    planScale, reportMeta, attachments, reportSignatures, handoverSignatures, settings: incidentSettings, planBindings, pickedObjectId, intakeReviewedAt,
+  }), [recent, building, vehicleOverrides, checklists, allTrupps, attendance, mittel, shifts, bands, cameraViews, trails, planScale, reportMeta, attachments, reportSignatures, handoverSignatures, incidentSettings, planBindings, pickedObjectId, intakeReviewedAt])
   /** The slices the last merge handed out, until the save builds again — the state a second merge
    *  before that render is written over */
   const handed = useRef({ slices })
@@ -203,7 +209,7 @@ export function useWorkspaceBlob({
       objects: () => {},
       layers: setLayers, timeline: journal.ingestLegacy,
       recent: setRecent, building: setBuilding,
-      vehicleOverrides: setVehicleOverrides, checklists: setChecklists, trupps: setTrupps, attendance: setAttendance, mittel: setMittel, shifts: setShifts, bands: setBands, cameraViews: setCameraViews, trails: setTrails, planScale: setPlanScale, reportMeta: setReportMeta, attachments: setAttachments, reportSignatures: setReportSignatures, settings: setIncidentSettings, planBindings: setPlanBindings, pickedObjectId: setPickedObjectId, intakeReviewedAt: setIntakeReviewedAt,
+      vehicleOverrides: setVehicleOverrides, checklists: setChecklists, trupps: setTrupps, attendance: setAttendance, mittel: setMittel, shifts: setShifts, bands: setBands, cameraViews: setCameraViews, trails: setTrails, planScale: setPlanScale, reportMeta: setReportMeta, attachments: setAttachments, reportSignatures: setReportSignatures, handoverSignatures: setHandoverSignatures, settings: setIncidentSettings, planBindings: setPlanBindings, pickedObjectId: setPickedObjectId, intakeReviewedAt: setIntakeReviewedAt,
     })
     /* ⚠️ WHAT THE MERGE CHANGED, record by record — and the undo timeline keeps everything else
      * (25.09.2026, reversing 08.09.: this path used to drop the whole timeline, and with three
@@ -220,7 +226,7 @@ export function useWorkspaceBlob({
      * applies — the whole timeline and every history go — and the merged state still lands. */
     carryUndoThroughMerge(undoHist, () => {
       const changed = workspaceChanges({ ...liveWs.current, objects: liveObjects() }, next)
-      for (const k of planViewChanges(boardRef.current, () => boardViewOf(next.objects, getFits()), changed)) changed.add(k)
+      for (const k of planViewChanges(boardRef.current, () => boardOf(next.objects), changed)) changed.add(k)
       return changed
     }, [
       // the whole store swaps in — the Karte AND every sheet, they are one collection now

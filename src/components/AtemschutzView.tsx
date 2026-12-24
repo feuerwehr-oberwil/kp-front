@@ -10,16 +10,19 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { BoardClockContext, BoardNow, liveBoardClock, stoppedClock, truppClockRuns, useClockNow } from '../lib/boardClock'
 import { Icon } from '../lib/icons'
 import { EmptyState } from './EmptyState'
+import { LinkHandover } from './LinkHandover'
+import { SpokenWarning } from './SpokenWarning'
 import { appConfig } from '../config/appConfig'
 import { getCopyGeneration, subscribeCopy } from '../config/copy'
 import { shownTeamColor } from '../lib/teamColors'
-import { fillTemplate, formatTime } from '../lib/format'
+import { fillTemplate, fmtWhen, formatTime } from '../lib/format'
 import { confirmDialog } from '../lib/ui'
 import { cx } from '../lib/cx'
 import { newId } from '../lib/ids'
 import { Button } from './Button'
 import { FilterStrip } from './FilterStrip'
 import { Menu, Overlay, Popover } from '../lib/overlays'
+import type { TruppWatchSwitch } from '../lib/native/useTruppWatch'
 import { NotfallBanner, NotfallPageHead, NotfallPageSafety, NotfallStrip, type SafetyActProps } from './AtemschutzNotfall'
 import { DoubleAssignmentBanner } from './DoubleAssignmentBanner'
 import { alarmBarFor, deriveTruppLive, entryPressureAsks, safetyCandidates, safetyMissing, safetyInside, safetyReady, truppInNotfall, earlyEntryCorrection, truppEditPatch, truppFieldGroupsChanged, truppLogName, type TruppFieldGroup, fmtClock, isAtemschutzTrupp, truppAlarm, truppFieldsOf, truppHeadName, truppInField, truppStillDeployed, truppGroupTransfer, truppTransferState, type TruppAlarm, type TruppLive, type TruppTransferState } from '../lib/atemschutz'
@@ -210,13 +213,13 @@ const PENDING_GRACE_MS = 10_000
 const nfInset = (el: HTMLElement | null) => (el ? el.offsetHeight + 12 : 0)
 
 export function AtemschutzView({
-  trupps: allTrupps, truppColors, canEdit, personnel, attendance, muted, onToggleMuted, audioBlocked = false, onUnlockAudio, onAddGuest, order = 'manuell', onOrder, onMove, createTrupp, placeTrupp, placeTargets, markerOptions, adoptMarker, focusTruppOnPlan, recordContact, recordPressure, setTruppStatus, editTrupp, transferOutOfTrupp, keepInOneTrupp, designateSafety, reactivateTrupp, deleteTrupp, restoreTrupp, removedTrupps: allRemovedTrupps = [], leitungOptions, showTruppLine, truppsWithLine, lineNoOf, unlinkTruppLine, dockedAt,
+  trupps: allTrupps, truppColors, canEdit, personnel, attendance, muted, onToggleMuted, audioBlocked = false, onUnlockAudio, watch, onAddGuest, order = 'manuell', onOrder, onMove, createTrupp, placeTrupp, placeTargets, markerOptions, adoptMarker, focusTruppOnPlan, recordContact, recordPressure, setTruppStatus, editTrupp, transferOutOfTrupp, keepInOneTrupp, designateSafety, reactivateTrupp, deleteTrupp, restoreTrupp, removedTrupps: allRemovedTrupps = [], leitungOptions, showTruppLine, truppsWithLine, lineNoOf, unlinkTruppLine, dockedAt,
   intervalMin: intervalOverride, graceSec: graceOverride,
   defaultFunkkanal = atemschutzDoctrine().defaultFunkkanal,
   focus, createRequest, onShareLink, shareLinkActive = false, lite, frozenAt: closedAt, replayAt, triggerNotfall, endNotfall, placeOf,
   zielPickOn, onPickZiel,
   onUndo, onRedo, canUndo = false, canRedo = false, undoLabel, redoLabel,
-  syncStatus, lastSyncedAt, clockSkewMs,
+  syncStatus, lastSyncedAt, lageFrom = null, clockSkewMs,
 }: {
   trupps: Trupp[]
   /** trupp id → the colour it wears on the Lage / plan (useTruppActions · truppColors). Every
@@ -241,6 +244,9 @@ export function AtemschutzView({
    *  bell shows this state instead of «an» and its tap retries the unlock. */
   audioBlocked?: boolean
   onUnlockAudio?: () => void
+  /** the phone apps: whether THIS device rings for the Trupps, also locked (lib/native/useTruppWatch).
+   *  The bell is then a menu of the three states instead of an on/off switch. */
+  watch?: TruppWatchSwitch
   /** how the board is arranged (device pref) — überfällig floats regardless, see sortTrupps */
   order?: TruppOrder
   onOrder?: (o: TruppOrder) => void
@@ -343,6 +349,8 @@ export function AtemschutzView({
    */
   lite?: {
     subtitle: string
+    screenMaySleep?: boolean
+    handoverIncidentId?: string
     /** The two halves `subtitle` is joined out of. The one-row head (09.09.) cuts the joined
      *  line and hands the whole thing to the detail popover behind it, which prints them apart
      *  — «Stichwort · Adresse» wrapped mid-address reads as one long broken string. Optional:
@@ -376,6 +384,9 @@ export function AtemschutzView({
   syncStatus?: SyncStatus
   /** epoch ms of the last save the server accepted — the «Stand» a loud chip dates */
   lastSyncedAt?: number | null
+  /** the reads keep failing on a working network: when this board last was the server's (saveStatus ·
+   *  lageFrom, the Einsatz card's «Lage vom …»). Null while they get through. */
+  lageFrom?: number | null
   /** device-vs-server clock offset (ms, positive = device runs ahead; minute-quantized, null
    *  until the first sample — useIncidentSync). Beyond ±CLOCK_SKEW_WARN_MIN it earns its own
    *  warning chip. The clocks on this board are counted in the DEPLOYMENT's time since 02.09.
@@ -1482,7 +1493,44 @@ export function AtemschutzView({
     bellPress.current = null
     if (audioBlocked || (press?.ended && press.blocked)) onUnlockAudio?.(); else onToggleMuted()
   }
-  const bellButton = (
+  const watchLabel = watch?.limit === 'denied' ? az.watchDeniedLabel : watch?.limit === 'failed' ? az.watchFailedLabel : watch?.limit ? az.watchClockOnly : watch?.on ? az.watchLabel : bellLabel
+  const bellMenu = watch && (
+    <Menu
+      trigger={(
+        <button
+          type="button"
+          className={cx(s.muteBtn, watch.limit ? s.muteBlocked : watch.on ? s.watchOn : muted ? s.muteOn : audioBlocked && s.muteBlocked)}
+          data-fold={HEAD_FOLD.tiles}
+          aria-label={watchLabel}
+          title={watchLabel}
+        >
+          <Icon id={watch.limit || (muted && !watch.on) ? 'bell-off' : 'bell'} />
+          {!focusMode && headerWords && <span className="fold-long">
+            {watch.limit === 'denied' ? az.watchDeniedWord : watch.limit === 'failed' ? az.watchFailedWord : watch.limit ? az.watchClockWord : watch.on ? az.watchWord : muted ? az.alarmMutedWord : audioBlocked ? az.alarmBlockedWord : az.alarmWord}
+          </span>}
+        </button>
+      )}
+      popupClassName="rp-print-menu"
+      itemClassName={() => 'rp-print-menu-item'}
+      items={[
+        { kind: 'head' as const, label: az.watchHead },
+        {
+          kind: 'radio' as const,
+          value: watch.on ? 'here' : muted ? 'mute' : 'open',
+          closeOnPick: true,
+          onChange: (pick: string) => {
+            // the tap is also what lets the page make a sound
+            onUnlockAudio?.()
+            if ((pick === 'mute') !== muted) onToggleMuted()
+            void watch.turn(pick === 'here')
+          },
+          options: [{ value: 'here', label: az.watchHere }, { value: 'open', label: az.watchOpenApp }, { value: 'mute', label: az.watchMute }],
+        },
+        { kind: 'note' as const, label: az.watchNote },
+      ]}
+    />
+  )
+  const bellButton = bellMenu ?? (
     <button
       className={cx(s.muteBtn, muted && s.muteOn, audioBlocked && s.muteBlocked)}
       data-fold={HEAD_FOLD.tiles}
@@ -1519,12 +1567,20 @@ export function AtemschutzView({
    * Its long voice is «Offline · Synchronisiert um 22:09», never «… auf diesem Gerät gespeichert»:
    * nothing waits to be sent. */
   const online = useOnline()
-  const netOffline = syncStatus === 'synced' && !online
-  const shownSync = netOffline ? 'offline' : syncStatus
-  const syncShort: Record<'offline' | 'error' | 'storage', string> = {
-    offline: cpSync.offlineShort, error: cpSync.errorShort, storage: cpSync.storageShort,
+  const pendingLate = useLate(syncStatus === 'pending', PENDING_GRACE_MS)
+  /* …on the link phone also over a save on its way, which reads «✓» there (below): a warning must
+   * not turn into «✓» because of an edit. */
+  const netOffline = !online && (syncStatus === 'synced' || (focusMode && syncStatus === 'pending' && !pendingLate))
+  /* …and a network that leads nowhere turns it into «Server antwortet nicht · 22:09», the Einsatz
+   * card's «Lage vom …» (lib/staleRead): the other devices' Trupps do not arrive then either. A save
+   * stuck on the same dead end outranks it: «Nicht synchronisiert». */
+  const stale = online && lageFrom != null && (syncStatus === 'synced' || syncStatus === 'pending')
+  const shownSync = netOffline ? 'offline' : pendingLate && (stale || focusMode) ? 'error' : stale ? 'stale' : syncStatus
+  const syncShort: Record<'offline' | 'stale' | 'error' | 'storage', string> = {
+    offline: cpSync.offlineShort, stale: cpSync.staleShort, error: cpSync.errorShort, storage: cpSync.storageShort,
   }
-  const syncLong: Record<'offline' | 'error' | 'storage', string> = {
+  const syncLong: Record<'offline' | 'stale' | 'error' | 'storage', string> = {
+    stale: fillTemplate(cpSync.lageStale, { time: lageFrom != null ? fmtWhen(new Date(lageFrom).toISOString(), { todayShort: true }) : '' }),
     offline: netOffline ? `${cpSync.offlineShort} · ${savedAtText}` : cpSync.badgeOffline,
     error: cpSync.badgeError, storage: cpSync.badgeStorage,
   }
@@ -1535,9 +1591,8 @@ export function AtemschutzView({
    * way – still true, the Stand of 22:09 is on the server – and turns «✓ 22:10» when it lands;
    * only a save pending past PENDING_GRACE_MS turns into the red «⚠ Nicht synchronisiert · 22:09».
    * The 01.09. safety rule holds: this screen still says whether what it shows is synchronised. */
-  const pendingLate = useLate(syncStatus === 'pending', PENDING_GRACE_MS)
-  const quietPending = focusMode && syncStatus === 'pending' && !pendingLate
-  const lineStatus = focusMode && syncStatus === 'pending' ? (pendingLate ? 'error' : 'synced') : shownSync
+  const lineStatus = focusMode && shownSync === 'pending' ? 'synced' : shownSync
+  const standAt = lineStatus === 'stale' ? lageFrom : lastSyncedAt
   const syncLoud = skewLoud || (!!lineStatus && lineStatus !== 'synced' && lineStatus !== 'pending')
   /* ⚠️ A <span>, not a <div> (09.09.): on the phone focus board this whole line rides INSIDE the
    * title's popover trigger, and a <button> may only contain phrasing content. `.az-syncline` is
@@ -1547,7 +1602,7 @@ export function AtemschutzView({
       {lineStatus === 'synced' || lineStatus === 'pending' ? (
         <span className={cx('az-sync-quiet', lineStatus === 'pending' && 'az-sync-pending')}
           data-fold={focusMode ? undefined : `${HEAD_FOLD.saved} ${HEAD_FOLD.savedMark}`}
-          title={syncStatus === 'pending' && !quietPending ? cpSync.badgePending : savedAtText}>
+          title={lineStatus === 'pending' ? cpSync.badgePending : savedAtText}>
           {lineStatus === 'synced' ? <Icon id="check" /> : <span className="ip-status-dot" />}
           {/* ⚠️ On the phone focus board the QUIET state is the mark ALONE — no «18:05» beside
               it (09.09., maintainer review of the one-row head). It shrank to the bare time on
@@ -1574,11 +1629,11 @@ export function AtemschutzView({
           )}
         </span>
       ) : lineStatus ? (
-        <span className={cx('ip-offline-chip', lineStatus !== 'offline' && 'ip-error-chip')}
+        <span className={cx('ip-offline-chip', lineStatus !== 'offline' && lineStatus !== 'stale' && 'ip-error-chip')}
           title={syncLong[lineStatus]} aria-label={syncLong[lineStatus]}>
           <Icon id={lineStatus === 'offline' ? 'cloud-off' : 'warn'} />
-          <span>{lastSyncedAt != null
-            ? fillTemplate(az.syncStand, { status: syncShort[lineStatus], t: formatTime(new Date(lastSyncedAt)) })
+          <span>{standAt != null
+            ? fillTemplate(az.syncStand, { status: syncShort[lineStatus], t: formatTime(new Date(standAt)) })
             : syncShort[lineStatus]}</span>
         </span>
       ) : null}
@@ -1624,7 +1679,7 @@ export function AtemschutzView({
               <span>{shownSync === 'pending' ? cpSync.badgePending : savedAtText}</span>
             </span>
           ) : shownSync ? (
-            <span className={cx('ip-offline-chip', shownSync !== 'offline' && 'ip-error-chip')}>
+            <span className={cx('ip-offline-chip', shownSync !== 'offline' && shownSync !== 'stale' && 'ip-error-chip')}>
               <Icon id={shownSync === 'offline' ? 'cloud-off' : 'warn'} />
               <span>{syncLong[shownSync]}</span>
             </span>
@@ -1658,7 +1713,7 @@ export function AtemschutzView({
   // «Trupp anmelden» → «Trupp» — until it fits, re-measured whenever what it carries changes
   const headRef = useRef<HTMLElement>(null)
   usePageHeadFit(headRef, [
-    focusMode, overdueCount > 0 && overdueCount, removedTrupps.length > 0, orderOffered, muted, audioBlocked,
+    focusMode, overdueCount > 0 && overdueCount, removedTrupps.length > 0, orderOffered, muted, audioBlocked, watch?.on, watch?.limit,
     headerWords, shareLinkActive, shownSync, lastSyncedAt, skewLoud, canEdit,
   ].join('|'))
 
@@ -1670,7 +1725,7 @@ export function AtemschutzView({
    * anmelden (Sichern)». A crew
    * bereit or inside turns «Sichern» in one act (designateSafety: its own Verlauf row, one ↶); a
    * crew that is out needs a fresh bottle first, so its pick opens its re-entry form on «Sichern». */
-  // ONE answer to a pick, from the menu here or from the «Kein Sicherungstrupp bereit» row's
+  // ONE answer to a pick, from the menu here or from the «Kein Sicherungstrupp» row's
   // «Bestimmen» (lib/safetyPick, owner pick UX journeys M·16): in a Notfall (`forId`) the crew is
   // designated for it (its own Verlauf row); without one it is an ordinary edit to «Sichern».
   const answerSafetyPick = (p: SafetyPick, forId?: string) => {
@@ -1717,7 +1772,7 @@ export function AtemschutzView({
     {/* `az-tafel`: the global hook the Meldeleiste folds itself to one row for, and moves the
         Tafel below itself on (08-toasts · staging r3) */}
     <div className={cx(s.surface, lite && s.surfaceLite, frozenAt != null && s.surfaceFrozen, 'az-tafel')} ref={readsStrip} onPointerDownCapture={primeOnFirstTap}>
-      <header ref={headRef} className={cx(s.head, focusMode && s.headCompact)}>
+      <header ref={headRef} className={cx(s.head, focusMode && s.headCompact, focusMode && syncLoud && s.headLoud)}>
         <div className={cx(s.headTitles, focusMode && s.headTitlesCompact)}>
           {focusMode ? (
             /* mock 03: the kicker is GONE here — «Atemschutzüberwachung» cost a whole row's
@@ -1761,15 +1816,13 @@ export function AtemschutzView({
                       title={az.headDetailOpen} aria-label={az.headDetailOpen}>
                       <span className={s.headTitle2}>
                         <b>{lite?.title ?? lite?.subtitle ?? az.boardTitle}</b>
-                        {(lite?.address || syncLine) && (
+                        {(lite?.address || (syncLine && !syncLoud)) && (
                           <small>
                             {lite?.address && <span className={s.headTitleAddr}>{lite.address}</span>}
                             {/* the «· ✓ 12:12» stays glued to the end of the address however it wraps;
-                                the LOUD chip (M·13: the only state this head says aloud) takes a line
-                                of its own under the address, no «·», and wraps inside it */}
-                            {syncLine && (syncLoud
-                              ? <span className={cx(s.headTitleSync, s.headTitleSyncLoud)} aria-hidden="true">{syncLine}</span>
-                              : <span className={s.headTitleSync} aria-hidden="true">{lite?.address && '·'}{syncLine}</span>)}
+                                the LOUD line (M·13: the only state this head says aloud) stands in
+                                `.headBand` below */}
+                            {syncLine && !syncLoud && <span className={s.headTitleSync} aria-hidden="true">{lite?.address && '·'}{syncLine}</span>}
                           </small>
                         )}
                       </span>
@@ -1855,8 +1908,10 @@ export function AtemschutzView({
         {canEdit && removedTrupps.length > 0 && (
           <Menu
             trigger={
-              <button type="button" className={s.orderBtn} data-fold={HEAD_FOLD.tiles} data-more aria-label={az.restoreMenu} title={az.restoreMenu}>
-                <Icon id="archive" />{headerWords && <span className="fold-long">{az.restoreMenu}</span>}
+              /* on the link phone a glyph like ↶ ↷ and the bell beside it (M·18, below): with its
+                 word the title had no width left and broke letter by letter */
+              <button type="button" className={s.orderBtn} data-fold={focusMode ? undefined : HEAD_FOLD.tiles} data-more aria-label={az.restoreMenu} title={az.restoreMenu}>
+                <Icon id="archive" />{headerWords && !focusMode && <span className="fold-long">{az.restoreMenu}</span>}
               </button>
             }
             popupClassName="rp-print-menu"
@@ -1973,7 +2028,14 @@ export function AtemschutzView({
           </button>
         )}
         </div>
+        {/* the link phone's loud line: one row across the head, under the title and the tiles */}
+        {focusMode && syncLoud && <div className={s.headBand}>{syncLine}</div>}
       </header>
+      {/* the link board has no toasts, no top bar and no Meldeleiste: nothing else speaks its warnings */}
+      {lite && <>
+        <SpokenWarning word={shownSync === 'pending' ? null : !shownSync || shownSync === 'synced' ? '' : syncShort[shownSync]} />
+        <SpokenWarning word={skewLoud ? fillTemplate(cpSync.clockSkewToast, { n: Math.abs(skewMin) }) : ''} />
+      </>}
       {/* a re-sorted board SAYS so, under the head, with the way back to the hand-set order
           (button sweep HEADS.3, 17.11.2026): «Reihenfolge» looked the same set to «Wie gesetzt» as
           to «Name» – the strip every narrowed list wears (components/FilterStrip) */}
@@ -2008,6 +2070,9 @@ export function AtemschutzView({
             sections, on every board; the choice only where this session may write */}
         <DoubleAssignmentBanner trupps={trupps} personnel={personnel}
           onKeep={canEdit && frozenAt == null && keepInOneTrupp ? (keepId, personId) => { freezeOrder(); keepInOneTrupp(keepId, personId) } : undefined} />
+        {lite && canEdit && notfallTrupps.length === 0 && (
+          <LinkHandover key={lite.handoverIncidentId} incidentId={lite.handoverIncidentId} screenMaySleep={lite.screenMaySleep} />
+        )}
         {trupps.length === 0 ? (
           /* the shared EmptyState (duck sweep LISTS.5, 17.11.2026): the board's own glyph – the
              stopwatch of its rail door, never ⚠, which is this board's ALARM glyph – a title, and

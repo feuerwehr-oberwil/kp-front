@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from './icons'
 import { ShellLoader } from '../components/ShellLoader'
+import { isOnline, subscribeOnline } from './connectivity'
 import { appConfig } from '../config/appConfig'
 import { ConfirmCard, type ConfirmSpec } from './overlays/ConfirmCard'
 import { Overlay } from './overlays'
@@ -36,7 +37,7 @@ export interface ToastStep {
 /** How long a toast that goes away by itself has, for the line that runs out along its foot
  *  (08-toasts.css · .toast-life). `key` restarts that line when updateToast resets the clock. */
 interface ToastLife { ms: number; key: number }
-interface Toast { id: number; text: string; icon?: string; tone: Tone; action?: ToastAction; steps?: ToastStep[]; onDismiss?: () => void; leaving?: boolean; life?: ToastLife; kind?: string }
+interface Toast { id: number; text: string; icon?: string; tone: Tone; action?: ToastAction; steps?: ToastStep[]; onDismiss?: () => void; leaving?: boolean; life?: ToastLife; passiveConnectivity?: boolean; kind?: string }
 /** A confirm that is on screen and waiting for its answer — the shared `ConfirmSpec` plus what
  *  only the pending state needs: which request it is, and the promise to settle. */
 interface ConfirmReq extends ConfirmSpec {
@@ -128,8 +129,13 @@ export const MAX_TOASTS = 3
  *  one tap back. A success the screen already shows, a standing state, a refusal inside an open
  *  form and background news are never a toast. What can fire again (per tap, per sync event)
  *  carries a `kind`. */
-export function toast(text: string, opts?: { icon?: string; tone?: Tone; duration?: number; action?: ToastAction; sticky?: boolean; steps?: ToastStep[]; onDismiss?: () => void; kind?: string }): number {
+export function toast(text: string, opts?: { icon?: string; tone?: Tone; duration?: number; action?: ToastAction; sticky?: boolean; steps?: ToastStep[]; onDismiss?: () => void; passiveConnectivity?: boolean; kind?: string }): number {
   if (toastsMuted) return seq++
+  if (opts?.passiveConnectivity) {
+    if (!isOnline()) return seq++
+    const existing = toasts.find(t => !t.leaving && t.passiveConnectivity && t.text === text)
+    if (existing) return existing.id
+  }
   // `kind`: a toast of the same kind still on screen is REPLACED, not stacked under the new one
   // (3am test r4, 26.09.2026: three «+ OG» taps stacked three identical pills over the stack's
   // own «+ UG»). The replaced toast's act stays on ↶.
@@ -142,7 +148,7 @@ export function toast(text: string, opts?: { icon?: string; tone?: Tone; duratio
   // sticky toasts stay until updateToast/dismissToast decides (live status, a mode's instruction).
   // Otherwise an action (e.g. confirm-with-undo) needs time to be seen and tapped.
   const ms = opts?.sticky ? undefined : opts?.duration ?? defaultToastDuration(text, !!opts?.action)
-  toasts = [...toasts, { id, text, icon: opts?.icon, tone: opts?.tone ?? 'default', action: opts?.action, steps: opts?.steps, onDismiss: opts?.onDismiss, life: ms ? { ms, key: seq++ } : undefined, kind: opts?.kind }]
+  toasts = [...toasts, { id, text, icon: opts?.icon, tone: opts?.tone ?? 'default', action: opts?.action, steps: opts?.steps, onDismiss: opts?.onDismiss, life: ms ? { ms, key: seq++ } : undefined, kind: opts?.kind, passiveConnectivity: opts?.passiveConnectivity }]
   emit()
   if (ms) scheduleDismiss(id, ms)
   return id
@@ -531,6 +537,11 @@ export function Overlays({ toasts: showToasts = true }: { toasts?: boolean } = {
     muteToasts(!showToasts)
     return () => muteToasts(false)
   }, [showToasts])
+  useEffect(() => subscribeOnline(() => {
+    if (!isOnline()) for (const t of toasts) {
+      if (t.passiveConnectivity) dismissToast(t.id)
+    }
+  }), [])
   // the phone's lane stands ON an open bottom sheet instead of flipping to the top (lib/toastLane)
   // …and it starts under the Meldeleiste and ends left of an armed tool's column: it reads both
   const [toasterRef, attachToaster] = useReaderRef<HTMLDivElement>(readsStripAndDock)

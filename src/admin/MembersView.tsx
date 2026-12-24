@@ -297,6 +297,7 @@ function EditRow({ user, canDemote, onSaved, onCancel }: {
             {askingRole ? (
               <ConfirmPrompt
                 question={fillTemplate(C.roleConfirm, { name: displayName.trim() || user.display_name, role: roleLabel(role) })}
+                confirmLabel={Cc.save}
                 onConfirm={() => void save()}
                 onCancel={() => setAskingRole(false)}
               />
@@ -548,6 +549,7 @@ export function MembersView() {
                             question={asked.act === 'deactivate'
                               ? fillTemplate(C.deactivateConfirm, { name: u.display_name })
                               : fillTemplate(C.roleConfirm, { name: u.display_name, role: u.role === 'editor' ? appConfig.copy.roles.viewer : appConfig.copy.roles.editor })}
+                            confirmLabel={asked.act === 'deactivate' ? C.deactivate : u.role === 'editor' ? C.toViewer : C.toEditor}
                             onConfirm={() => { setAsking(null); void (asked.act === 'deactivate' ? toggleActive(u) : toggleRole(u)) }}
                             onCancel={() => setAsking(null)}
                           />

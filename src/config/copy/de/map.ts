@@ -60,6 +60,8 @@ export const mapCopy = {
     deviceMode: 'Gerät',
     dayMode: 'Tag',
     nightMode: 'Nacht',
+    // MapLibre's ⓘ in the map's corner (lib/mapLocale)
+    mapSources: 'Kartenquellen anzeigen',
   },
   // saved map views (camera bookmarks) — opened from the multi-purpose compass
   mapViews: {
@@ -88,18 +90,24 @@ export const mapCopy = {
         iosSafari: 'iPhone-Einstellungen › Apps › Safari › Standort',
         android: 'Chrome ⋮ › Einstellungen › Website-Einstellungen › Standort',
         desktop: 'dem Symbol links der Adresse › Standort',
+        iosNative: 'iPhone-Einstellungen › Apps › KP Front › Standort',
+        androidNative: 'Android-Einstellungen › Apps › KP Front › Berechtigungen › Standort',
       },
       microphone: {
         iosApp: 'iPhone-Einstellungen › Apps › Safari › Mikrofon',
         iosSafari: 'iPhone-Einstellungen › Apps › Safari › Mikrofon',
         android: 'Chrome ⋮ › Einstellungen › Website-Einstellungen › Mikrofon',
         desktop: 'dem Symbol links der Adresse › Mikrofon',
+        iosNative: 'iPhone-Einstellungen › Apps › KP Front › Mikrofon',
+        androidNative: 'Android-Einstellungen › Apps › KP Front › Berechtigungen › Mikrofon',
       },
       notifications: {
         iosApp: 'iPhone-Einstellungen › Mitteilungen › {app}',
         iosSafari: 'iPhone-Einstellungen › Mitteilungen › {app}',
         android: 'Android-Einstellungen › Apps › {app} › Benachrichtigungen',
         desktop: 'dem Symbol links der Adresse › Benachrichtigungen',
+        iosNative: 'iPhone-Einstellungen › Apps › KP Front › Mitteilungen',
+        androidNative: 'Android-Einstellungen › Apps › KP Front › Benachrichtigungen',
       },
     },
   },

@@ -288,6 +288,11 @@ function readCookie(name: string): string | null {
   return match ? decodeURIComponent(match.slice(name.length + 1)) : null
 }
 
+/** Only a web page has cookies: the iPhone app's own page (capacitor://) drops every one without a
+ *  word, so «Später» on the first-login ask was never remembered and its sheet stayed open
+ *  (24.12.2026). There the same text stands in localStorage. */
+const hasCookies = () => location.protocol.startsWith('http')
+
 /** The surface a just-opened Einsatz starts on. An Atemschutz-Link session has exactly one
  *  surface; everyone else gets the remembered `mode` only when it was chosen in THIS Einsatz —
  *  otherwise the Karte, because a new emergency must open on the Lage, not on whatever tab the
@@ -312,7 +317,7 @@ export function railLabelsFor(p: Pick<Prefs, 'railLabels' | 'railLabelsChosen'>)
 
 export function loadPrefs(): Prefs {
   try {
-    const raw = readCookie(COOKIE)
+    const raw = hasCookies() ? readCookie(COOKIE) : localStorage.getItem(COOKIE)
     if (!raw) return {}
     const v = JSON.parse(raw)
     return v && typeof v === 'object' ? v : {}
@@ -328,8 +333,9 @@ export const prefsWriteCount = () => prefsWrites
 export function savePrefs(prefs: Prefs) {
   prefsWrites++
   try {
-    const value = encodeURIComponent(JSON.stringify(prefs))
-    document.cookie = `${COOKIE}=${value}; path=/; max-age=${MAX_AGE}; samesite=lax`
+    const value = JSON.stringify(prefs)
+    if (hasCookies()) document.cookie = `${COOKIE}=${encodeURIComponent(value)}; path=/; max-age=${MAX_AGE}; samesite=lax`
+    else localStorage.setItem(COOKIE, value)
   } catch { /* ignore */ }
 }
 

@@ -9,8 +9,20 @@
 // (the Atemschutz alarm's pattern in lib/alarm is the one other voice, and it is an alarm).
 //
 // NOT for taps, successes or errors — a device that buzzes on everything says nothing. And no
-// patterns/longer pulses: `navigator.vibrate` is Android-only (iOS Safari has no Web-API
-// haptics at all), so anything expressive would design a channel half the fleet cannot hear.
+// patterns/longer pulses: iOS Safari has no Web-API haptics at all, so anything expressive would
+// design a channel half the fleet cannot hear. The iOS app has a tap of its own (ios · AppFeel,
+// owner pick «Leicht», 22.12.2026), read off the injected bridge so the PWA entry stays free of it.
+type FeelBridge = { Capacitor?: { Plugins?: { Feel?: { buzz(): Promise<void>; warn?(): Promise<void> } } } }
+
 export function buzz(): void {
-  navigator.vibrate?.(12)
+  const native = (globalThis as FeelBridge).Capacitor?.Plugins?.Feel
+  if (native) void native.buzz().catch(() => {})
+  else navigator.vibrate?.(12)
+}
+
+/** The Atemschutz alarm's own voice, once per beat of its tone (lib/alarm). */
+export function warnBuzz(pattern: number[]): void {
+  const native = (globalThis as FeelBridge).Capacitor?.Plugins?.Feel?.warn
+  if (native) void native().catch(() => {})
+  else navigator.vibrate?.(pattern)
 }

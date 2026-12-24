@@ -133,7 +133,7 @@ export const anwesenheitCopy: Localizable<Pick<Copy, Keys>> = {
     addBand: 'Create a shift',
     addBandFirst: 'Create the first shift',
     emptyTitle: 'No shifts yet.',
-    emptyHint: 'Set up the windows you want covered — after that each person is a single tap.',
+    emptyHint: 'Set up the windows you want covered – after that each person is a single tap.',
     emptyAxisHint: 'Or draw times per person on the schedule.',
     sheetAddTitle: 'New shift',
     sheetEditTitle: 'Edit shift',
@@ -243,7 +243,7 @@ export const anwesenheitCopy: Localizable<Pick<Copy, Keys>> = {
     dragFrom: 'Drag start',
     dragTo: 'Drag end',
 
-    brokenShift: 'This shift ends before it starts — tap to correct',
+    brokenShift: 'This shift ends before it starts – tap to correct',
     running: 'running',
     ended: 'ended',
     flip: 'switch',

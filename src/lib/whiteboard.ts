@@ -6,7 +6,8 @@
  * `lib/whiteboard · containFit` contains it in the canvas less the top bar (`TOP_INSET`), the
  * side rails (`sideInsets`) and the bottom reserve (`bottomInset` — on a tablet the taller of the
  * bottom-left chip row and the bottom-right view bar, 94px; 58px on a phone, where the row stands
- * just above the tool bar; the Gebäude keeps `STACK_CHIP_ROW`). Neither the chips nor the bar
+ * just above the tool bar; the Gebäude keeps `STACK_CHIP_ROW`; a phone held sideways has its own
+ * own, `besideInsets`). Neither the chips nor the bar
  * cover the sheet's legend or title block at fit, and «Einpassen» is scale 1 of the same box. The
  * constants mirror the CSS like `TOP_INSET` does: move the chip row or the bar and they move with it. (The Karte has no inset-aware fit to follow: its `fitBounds` takes a flat
  * padding.)
@@ -34,7 +35,8 @@ export const tileAspectOf = (b?: { tileAR?: number } | null): number => b?.tileA
 export const GEBAEUDE_PLAN_ID = 'gebaeude'
 // the canvas is full-bleed (content can pan up behind the floating top bar), but
 // the default "fit" view is sized + vertically centred into the region BELOW the
-// bar. Must match the top-bar clearance used in CSS.
+// bar. Must match the top-bar clearance used in CSS – under the phone's own status bar, whose height
+// Whiteboard adds (`--safe-top`, 01-tokens): in the iPhone app the bar's foot stands at 125, not 66.
 export const TOP_INSET = 80
 // …and the same for the SIDE rails. The plan pans under them happily once it is dragged
 // there — what it must not do is OPEN underneath them, because the left edge of a plan is
@@ -98,6 +100,23 @@ export const CHIP_ROW_INSET_PHONE = 66
  * is the whole width (the fit is one box), and 94 also covers the 50px tiles of a short window.
  */
 export const VIEW_BAR_INSET = 94
+/**
+ * A PHONE HELD SIDEWAYS (owner's mock pick, 22.12.2026; 15-mobile · «A PHONE HELD SIDEWAYS»): a
+ * plan's head is one line there, 8px + 46px + 8px air. Must match the CSS like TOP_INSET.
+ */
+export const TOP_INSET_SIDEWAYS = 62
+/** …and its sheet runs down to the tool bar: the chip row stands BESIDE it, in the canvas's
+ *  bottom-left corner, as wide as the lane the fit leaves (Whiteboard · --chip-lane). The lane is
+ *  never narrower than the row's three tiles (192px + 8px on each side), and on a phone with a
+ *  notch never than those and the notch. The Gebäude's stack has its storey labels between that
+ *  lane and itself, and its «+ OG» and «+ UG» in the lane on the right (.wb-floor-beside). */
+export const besideInsets = (viewportW: number, stack = false) => {
+  const lane = Math.max(208, viewportW * 0.31)
+  return { top: TOP_INSET_SIDEWAYS, bottom: 0, l: lane + (stack ? STACK_LABEL_LANE : 0), r: lane }
+}
+/** A sheet wider than 2.5:1 would pay more for the lane than it gains: it keeps the row under its
+ *  foot. The SHAPE decides, never the window, so no resize can switch between the two. */
+export const chipsBeside = (aspect: number): boolean => aspect >= 0.4
 /** The fit's bottom reserve: the chip row on a phone, the taller of row and view bar elsewhere. */
 export const bottomInset = (phone: boolean): number => (phone ? CHIP_ROW_INSET_PHONE : Math.max(CHIP_ROW_INSET, VIEW_BAR_INSET))
 /**
@@ -113,6 +132,31 @@ export function containFit(
   const h = Math.max(0, vp.h - inset.top - inset.bottom)
   if (!w || !h || !(aspect > 0)) return { w: 0, h: 0 }
   return w * aspect <= h ? { w, h: w * aspect } : { w: h / aspect, h }
+}
+/** the least a message strip may shrink a sheet to, against the fit without one – the zoom's own
+ *  floor (useBoardView · MIN_SCALE). Under three messages the sheet keeps this size and runs up
+ *  behind them, rather than becoming a stamp nobody can read. */
+const MIN_REST = 0.6
+/** the air between the message strip and the sheet under it */
+export const STRIP_GAP = 8
+/**
+ * «Eingepasst» while the message strip stands (owner, 24.12.2026: the sheet opened behind the bar
+ * and behind «Kein Sicherungstrupp»): the sheet whole and centred in what the strip leaves.
+ *
+ * ⚠️ It is a VIEW of the fitted board (a scale and a shift down), never another fit: a message that
+ * comes or goes must not move a sheet somebody has zoomed, and every remembered or shared view is
+ * a multiple of the fit. `top` is where the free lane starts under the strip.
+ */
+export function restView(
+  vp: { w: number; h: number }, aspect: number,
+  inset: { top: number; bottom: number; l: number; r: number }, top: number,
+): { scale: number; y: number } {
+  const full = containFit(vp, aspect, inset)
+  if (!full.h || top <= inset.top) return { scale: 1, y: 0 }
+  const scale = Math.min(1, Math.max(MIN_REST, containFit(vp, aspect, { ...inset, top }).w / full.w))
+  const foot = vp.h - inset.bottom, h = full.h * scale
+  const centre = Math.min((top + foot) / 2, foot - h / 2) // too tall for the lane: its foot stays clear
+  return { scale, y: centre - (inset.top + foot) / 2 }
 }
 export const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 export const floorLabel = (f: number) => {

@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
-import { applyInitialState, autoActivateLayers, CONTACT_BOUNDS, demoClockAnchor, DEMO_SEED_REV, demoSeedRebase, deriveInitial, isBoardAnno, latestTruppStamp, normalizeBoard, numberTrupps, rebaseDemoClocks, gateReport, sanitizeWorkspace, shareLive, WORKSPACE_SCHEMA_VERSION, type InitialState, type LiveSlices, type Saved, type WorkspaceAppliers } from './workspace'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { applyLocale } from '../config/copy'
+import { applyInitialState, autoActivateLayers, CONTACT_BOUNDS, defaultLayers, demoClockAnchor, DEMO_SEED_REV, demoSeedRebase, deriveInitial, isBoardAnno, latestTruppStamp, normalizeBoard, numberTrupps, rebaseDemoClocks, gateReport, sanitizeWorkspace, shareLive, WORKSPACE_SCHEMA_VERSION, type InitialState, type LiveSlices, type Saved, type WorkspaceAppliers } from './workspace'
 import type { LayerDef, ReportAttachment, Trupp } from '../types'
+import type { HandoverSignature } from './handover'
 import type { ReportSignature } from './reportSignature'
 
 // Inject one station reference layer with a category rule so the auto-activation path is
@@ -277,6 +279,18 @@ describe('deriveInitial — layer state reconciliation', () => {
   })
 })
 
+describe('defaultLayers — the layers the app ships are named in the shown language', () => {
+  afterEach(() => applyLocale('de-CH'))
+  const named = (id: string) => { const l = defaultLayers().find((x) => x.id === id); return [l?.group, l?.label] }
+
+  it('follows the language the boot applied, which is after this module was loaded', async () => {
+    expect(named('taktisch')).toEqual(['Inhalte', 'Taktische Zeichen'])
+    await applyLocale('fr')
+    expect(named('taktisch')).toEqual(['Contenu', 'Signes conventionnels'])
+    expect(named('base-air')[1]).toBe('Satellite')
+  })
+})
+
 describe('autoActivateLayers — category-driven layer pre-activation', () => {
   const mk = (over: Partial<LayerDef>): LayerDef =>
     ({ id: 'x', group: 'Referenz', label: 'X', icon: 'map', visible: false, ...over }) as LayerDef
@@ -427,6 +441,16 @@ describe('sanitizeWorkspace — load gate', () => {
     expect(gateReport(newer)).toEqual({ newer: true, skipped: 0 }) // …the report does not call it damage
     const same = sanitizeWorkspace({ entities: unknown, schemaVersion: WORKSPACE_SCHEMA_VERSION })
     expect(gateReport(same)).toEqual({ newer: false, skipped: same.dropped })
+  })
+
+  // schema 4 (24.12.2026): the receiver's signature of «Übergabe Einsatzort»
+  it('keeps the receiver\'s signatures of the handover, and drops a row that cannot be shown', () => {
+    const h = { id: 'h1', name: 'Muster Sabine', at: '2026-12-24T01:40:00.000Z', scope: 'a'.repeat(64), strokes: { w: 100, h: 40, d: [[1, 1, 5, 5]] } }
+    const g = sanitizeWorkspace({ schemaVersion: 4, handoverSignatures: [h, { id: 'h2', name: 'ohne Striche' }, 'x'] })
+    expect(g.ws?.handoverSignatures).toEqual([h])
+    expect(g.dropped).toBe(2)
+    expect(deriveInitial(g.ws, 'i', {}).handoverSignatures).toEqual([h])
+    expect(deriveInitial(sanitizeWorkspace({ schemaVersion: 3 }).ws, 'i', {}).handoverSignatures).toEqual([])
   })
 
   it('current and older stamps do not flag', () => {
@@ -773,7 +797,7 @@ describe('applyInitialState — a pull hands over only what it changed (perf swe
   /** every applier, recording which slice it was handed */
   const recorder = () => {
     const calls: string[] = []
-    const keys: (keyof WorkspaceAppliers)[] = ['objects', 'layers', 'timeline', 'recent', 'building', 'vehicleOverrides', 'checklists', 'trupps', 'attendance', 'mittel', 'shifts', 'bands', 'cameraViews', 'trails', 'planScale', 'reportMeta', 'attachments', 'reportSignatures', 'settings', 'planBindings', 'pickedObjectId', 'intakeReviewedAt']
+    const keys: (keyof WorkspaceAppliers)[] = ['objects', 'layers', 'timeline', 'recent', 'building', 'vehicleOverrides', 'checklists', 'trupps', 'attendance', 'mittel', 'shifts', 'bands', 'cameraViews', 'trails', 'planScale', 'reportMeta', 'attachments', 'reportSignatures', 'handoverSignatures', 'settings', 'planBindings', 'pickedObjectId', 'intakeReviewedAt']
     const set = Object.fromEntries(keys.map((k) => [k, () => { calls.push(k) }])) as unknown as WorkspaceAppliers
     return { calls, set }
   }
@@ -808,15 +832,18 @@ describe('applyInitialState — a signature or Beilage queued before the pull is
   const ids = (l: readonly { id: string }[]) => l.map((r) => r.id)
   /** a device holding `live` whose React queue holds `queued` (a local write not yet rendered);
    *  `land` runs the pull's updater the way React does — twice, as StrictMode does */
-  const pull = (live: Partial<Saved>, incoming: Partial<Saved>, queued: Partial<Pick<InitialState, 'attachments' | 'reportSignatures'>> = {}) => {
+  type Merged = 'attachments' | 'reportSignatures' | 'handoverSignatures'
+  const receiver = (id: string): HandoverSignature => ({ id, name: id, at: T(1), scope: 'b'.repeat(64), strokes: { w: 1, h: 1, d: [[0, 0]] } })
+  const pull = (live: Partial<Saved>, incoming: Partial<Saved>, queued: Partial<Pick<InitialState, Merged>> = {}) => {
     const cur = deriveInitial(ws(live), 'i', {})
-    const updaters: { [K in 'attachments' | 'reportSignatures']?: (q: InitialState[K]) => InitialState[K] } = {}
+    const updaters: { [K in Merged]?: (q: InitialState[K]) => InitialState[K] } = {}
     const set: WorkspaceAppliers = {
       objects: () => {}, layers: () => {}, timeline: () => {}, recent: () => {}, building: () => {}, vehicleOverrides: () => {}, checklists: () => {}, trupps: () => {}, attendance: () => {}, mittel: () => {}, shifts: () => {}, bands: () => {}, cameraViews: () => {}, trails: () => {}, planScale: () => {}, reportMeta: () => {}, settings: () => {}, planBindings: () => {}, pickedObjectId: () => {}, intakeReviewedAt: () => {},
       attachments: (u) => { updaters.attachments = u }, reportSignatures: (u) => { updaters.reportSignatures = u },
+      handoverSignatures: (u) => { updaters.handoverSignatures = u },
     }
     const out = applyInitialState(deriveInitial(ws({ ...live, ...incoming }), 'i', {}), { ...cur, pickedObjectId: undefined, intakeReviewedAt: undefined }, set)
-    const land = <K extends 'attachments' | 'reportSignatures'>(k: K): InitialState[K] => {
+    const land = <K extends Merged>(k: K): InitialState[K] => {
       const u: ((q: InitialState[K]) => InitialState[K]) | undefined = updaters[k]
       const q = queued[k] ?? cur[k]
       if (!u) return q
@@ -840,6 +867,11 @@ describe('applyInitialState — a signature or Beilage queued before the pull is
     const landed = land('reportSignatures')
     expect(ids(landed)).toEqual(['s-el', 's-kdt'])
     expect(landed).not.toBe(out.held.reportSignatures) // the build differs from the pull: it is saved
+  })
+
+  it('the receiver\'s signature of the handover queued here survives a pull that brings another', () => {
+    const { land } = pull({}, { handoverSignatures: [receiver('h-there')] }, { handoverSignatures: [receiver('h-here')] })
+    expect(ids(land('handoverSignatures'))).toEqual(['h-there', 'h-here'])
   })
 
   it('a remote removal applies — with nothing queued, and beside a Beilage queued here', () => {

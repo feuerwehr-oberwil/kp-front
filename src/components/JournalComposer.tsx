@@ -5,21 +5,28 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { pointAtField } from '../lib/pointAtField'
 import { scrollBehavior } from '../lib/reducedMotion'
 import { useIsPhone } from '../lib/useIsPhone'
+import { useSteadyFns } from '../lib/useSteadyFns'
 import { Icon } from '../lib/icons'
 import { Menu, Overlay } from '../lib/overlays'
 import { appConfig } from '../config/appConfig'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { fillTemplate, fmtFileSize, formatTime, hhmm, pad2, stripUnprintable, formatLocale } from '../lib/format'
-import { toast } from '../lib/ui'
+import { confirmDialog, toast } from '../lib/ui'
 import type { MicClip, MicTake } from '../lib/micTake'
 import { useMicTake } from '../lib/useMicTake'
 import { ApiError } from '../lib/api'
 import { forgetLocalThumb, mintLocalThumb, thumbUrl } from '../lib/mediaUrl'
-import { forgetPhotoGeo, photoGeoSettled, rememberPhotoGeo } from '../lib/photoGeo'
+import { forgetPhotoGeo, givePhotoGeo, photoGeoSettled, rememberPhotoGeo } from '../lib/photoGeo'
+import { canScan, Capture, has, nativeFile, type PlacedPhoto } from '../lib/native/features'
+import { sayRefused } from '../lib/native/sayRefused'
+import { useDictation } from '../lib/native/useDictation'
+import { sharedRowId } from '../lib/native/sharedRowId'
+import type { SharedDraft } from '../lib/native/useSharedIn'
 import {
   MAX_AUDIO_UPLOAD_MB,
   MAX_FILE_UPLOAD_MB,
   MEDIA_IMPORT_ACCEPT,
+  bytesFit,
   classifyPick,
   formatAudioDuration,
   probeAudioDuration,
@@ -51,11 +58,11 @@ const REMIND_DAYS = 7
  *  going out, «EL ← Sanität» is a message coming in, and rewriting the second as the first means
  *  reversing the sentence you just heard. */
 const ARROW = '→'
-/** the tap area every control keeps (docs/ui-conventions.md · touch targets) */
-const HIT_PX = 44
 
 export interface JournalDraft {
   text: string
+  /** the row's id where it is known before (lib/native/useSharedIn); absent = a new one */
+  rowId?: string
   audioUrl?: string
   secs?: number
   /** structured audio metadata; for an imported memo audioUrl is already the SERVER url
@@ -63,9 +70,8 @@ export interface JournalDraft {
   audioMeta?: TimelineEvent['audioMeta']
   /** several: one damage is rarely one picture (see the composer's photos state) */
   photoUrls?: string[]
-  /** Beilagen that are neither picture nor recording (PDF, Dokument …). ALREADY server urls —
-   *  like the imported memo, a generic file is uploaded during save and never queued offline. */
-  files?: { url: string; name: string }[]
+  /** Validated document bytes for the journal media outbox. */
+  files?: File[]
   /** ISO time this entry becomes due — a reminder row of the «Pendenz» menu. ANY entry can carry one: an
    *  Erinnerung is not a second kind of row, it is an open item that additionally says when it
    *  should come back (see lib/reminders · the dueAt distinction). */
@@ -97,13 +103,18 @@ type KeptRest = {
   entryType: JournalEntryType | null
   clip: { url: string; secs: number; startedAt: string } | null
   photos: string[]
+  /** the share whose text and pictures are in this draft */
+  shared: string | null
 }
 /** A recording that still runs (memory only, under `take:<draftKey>`). A sheet that closes over it
  *  gets the clip a moment later, in the kept draft, and may be open again by then: `show` puts it on
  *  that sheet too, and a save of it waits for `ended`. `clearAllDrafts` drops the record, so the
  *  clip never reaches another Einsatz. */
 type RunningTake = { show?: (c: MicClip) => void } & Pick<MicTake, 'ended'>
-const EMPTY_REST: KeptRest = { dueSel: null, openState: 0, entryType: null, clip: null, photos: [] }
+/** The pictures of this session that came from the camera button: nobody else has them, so their ✕
+ *  asks first. A picked picture is still where it was picked from. */
+const takenPhotos = new Set<string>()
+const EMPTY_REST: KeptRest = { dueSel: null, openState: 0, entryType: null, clip: null, photos: [], shared: null }
 /** the default of every list prop: ONE array, so a render without the prop hands the memo'd menus
  *  and the useMemo deps the same one, not a new `[]` each time */
 const NONE: never[] = []
@@ -159,8 +170,8 @@ function dayLabel(day: string): string {
 // coordinate, which is the weak version of what the Wiedergabe does — scrub to the moment and
 // the entire picture is the one from back then. The row still records its surface; that is
 // addJournal's business, not this sheet's.
-export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudio, uploadFile, vocab = NONE, timeline = NONE, noteOn, onClearNote, openPendenzen = NONE, onLinkPendenz, quietTerms }: {
-  onSubmit: (d: JournalDraft) => void
+export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudio, vocab = NONE, timeline = NONE, noteOn, onClearNote, openPendenzen = NONE, onLinkPendenz, quietTerms, shared, onSharedSettled }: {
+  onSubmit: (d: JournalDraft) => void | Promise<void>
   onClose: () => void
   /** opened from a Pendenz row: everything written here becomes a Meldung ON that item rather
    *  than a free-standing entry. Deliberately the ORDINARY composer — a Meldung then gets
@@ -189,8 +200,11 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   incidentStartAt?: string
   /** uploads an imported memo during save (large files never enter the offline queue) */
   uploadAudio?: (blob: Blob, filename: string) => Promise<{ url: string }>
-  /** uploads a generic Beilage (PDF, Dokument …) during save — same rule as the memo above */
-  uploadFile?: (blob: Blob, filename: string) => Promise<{ url: string }>
+  /** what another app shared into the phone app: the sheet starts with it (lib/native/useSharedIn).
+   *  It is given again as long as it waits. Told whether its row was written when the sheet goes. */
+  shared?: SharedDraft
+  onSharedSettled?: (written: boolean, id?: string) => void
+
 }) {
   const C = appConfig.copy.journal // read per-render so the resolved locale applies
   // station Textbausteine over the national defaults (deployment config wins when set)
@@ -247,6 +261,14 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     setSelection((prev) => prev.start === el.selectionStart && prev.end === el.selectionEnd
       ? prev : { start: el.selectionStart, end: el.selectionEnd })
   }
+  // the phone apps: speak the sentence instead of typing it. The app's names (vocabulary) are what
+  // the phone listens for; the browser has the keyboard's own microphone.
+  const dictation = useDictation({
+    field: textRef,
+    words: () => (vocab ?? []).map((v) => v.name).slice(0, 100),
+    text, caret: selection.end,
+    onText: (next, caret) => { const v = stripUnprintable(next); setText(v); setSelection({ start: caret, end: caret }); setTyped(v.trim().length > 0) },
+  })
   const accept = (suggestion: JournalSuggestion) => {
     const edit = acceptJournalSuggestion(text, suggestion)
     setText(edit.text)
@@ -271,6 +293,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // opens on; null = closed. Anchored to the «Pendenz» button, which `dueWrapRef` holds.
   const [exact, setExact] = useState<{ day: string; hhmm: string; anchor: DOMRect } | null>(null)
   const dueWrapRef = useRef<HTMLSpanElement>(null)
+  const dueBtnRef = useRef<HTMLButtonElement>(null)
   /** the imported memo's «Startzeit» row – what a blocked «Erfassen» points at */
   const importStartRef = useRef<HTMLDivElement>(null)
   // ── whether it stays open: aus → offen → dringend (the «Pendenz» button, B2·40) ──────────
@@ -363,28 +386,32 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // file — ten full-size previews was a tab-killing amount of decode on a phone. A thumbnail
   // lands a moment after its pick; this nonce re-renders the strip when it does.
   const [, setThumbNonce] = useState(0)
-  const addPhotos = (picked: File[]) => {
+  const addPhotos = (picked: File[], place?: PlacedPhoto) => {
     const urls = picked.map((f) => URL.createObjectURL(f))
     setPhotos((ps) => [...ps, ...urls])
     picked.forEach((f, i) => void mintLocalThumb(urls[i], f).then(() => { if (alive.current) setThumbNonce((n) => n + 1) }))
     // where each was taken, read off the ORIGINAL file now — the upload re-encodes it through a
     // canvas, which keeps no metadata (lib/photoGeo). The row picks it up when it is saved.
-    picked.forEach((f, i) => void rememberPhotoGeo(urls[i], f))
+    // The phone apps' camera brings the place along.
+    picked.forEach((f, i) => { if (!place || !givePhotoGeo(urls[i], place)) void rememberPhotoGeo(urls[i], f) })
+    return urls
   }
   // …and one write per change. Cheap enough (draftKeep), and it is the only thing that has to
   // stay in step with the five states above.
+  /** the share this draft holds – kept with it, so a sheet opened again does not take it twice */
+  const [sharedId, setSharedId] = useState(rest0.shared)
   // whether the row was filed: from then on nothing here is a draft any more. (Not after a failed
-  // upload: there the sheet stays open with everything on it.)
+  // save: there the sheet stays open with everything on it.)
   const filedRef = useRef(false)
   useEffect(() => {
     if (filedRef.current) return // the clip of a recording «Erfassen» ended lands with the filing
-    keepDraft<KeptRest>(restKey, { dueSel, openState, entryType, clip, photos })
-  }, [restKey, dueSel, openState, entryType, clip, photos])
+    keepDraft<KeptRest>(restKey, { dueSel, openState, entryType, clip, photos, shared: sharedId })
+  }, [restKey, dueSel, openState, entryType, clip, photos, sharedId])
   // Generic Beilagen picked with the upload button — anything that is neither picture nor
   // recording (PDF vom Eigentümer, Stoffdatenblatt, Liste). ⚠️ Deliberately NOT in `KeptRest`,
   // for the same reason the imported memo is not: these hold a File, which no draft store can
-  // hand back across an unmount. Uploaded during save, never queued offline.
-  const [files, setFiles] = useState<{ file: File; name: string; contentType: string }[]>([])
+  // hand back across an unmount. Filing the row hands these bytes to the media queue.
+  const [files, setFiles] = useState<{ file: File; name: string; contentType: string; fits: Promise<boolean> }[]>([])
   // imported external voice memo (Voice Memos → Files → picker); mutually exclusive with `clip`
   const [imported, setImported] = useState<{
     file: File; url: string; name: string; durationSec: number | null; contentType: string
@@ -402,7 +429,9 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const [locating, setLocating] = useState(false)
   // «Erfassen» while the recording runs ends it first and waits for its clip (`withClip`)
   const [ending, setEnding] = useState(false)
-  const saving = uploading || locating || ending
+  // the documents go into the phone's own queue first (`fileDraft`)
+  const [savingFiles, setSavingFiles] = useState(false)
+  const saving = uploading || locating || ending || savingFiles
   const [clipPlaying, setClipPlaying] = useState(false)
   const clipAudio = useRef<HTMLAudioElement | null>(null)
   // recorded clip and imported memo are exclusive, so one preview player serves both
@@ -429,17 +458,8 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const attachRef = useRef<HTMLInputElement>(null)
   /** Why the last pick / upload did not attach – ONE line at the attach row, not a toast over the
    *  open sheet (toast diet, 17.11.2026, call 3: a refusal inside an open form is said at the
-   *  field). `skip`: the offline refusal's «Ohne Beilage erfassen» stands beside it. Cleared by the
-   *  next pick, a removal, or the next save attempt. */
-  const [attachWarn, setAttachWarn] = useState<{ text: string; skip?: boolean } | null>(null)
-  const sayAttach = (text: string, skip?: boolean) => setAttachWarn({ text, skip })
-  // ⚠️ …and the line has to be SEEN. It sits under the row, and on a phone with the keyboard up
-  // that is below the visible part of `.jc-body`: a refused «Erfassen» (offline, a Beilage
-  // staged) then looked like a save that did nothing, with «Ohne Datei erfassen» out of sight
-  // (Sol review, PR #704). Each new warning scrolls the scroller just far enough to show it –
-  // the scroller alone, never `scrollIntoView`, which on iOS pans the page under a fixed sheet.
-  // Taller than the room (95px in 71 at 390×250), the action wins: as much of the reason from its
-  // top as still leaves «Ohne Datei erfassen» whole.
+   *  field). Cleared by the next pick, removal or save attempt. */
+  const [attachWarn, sayAttach] = useState<string | null>(null)
   const attachWarnRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     const el = attachWarnRef.current
@@ -447,14 +467,8 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     if (!el || !box) return
     const r = el.getBoundingClientRect(), b = box.getBoundingClientRect()
     if (!r.height || !b.height) return // not laid out (hidden, or a test DOM): nothing to show
-    // the action's TAP area, not its face: `.form-warn-act` is 36px with a 44px hit centred on it
-    // (13-incident.css), and a face flush with the scroller's edge left 4px of the hit clipped
-    // (Sol review round 2, PR #704)
-    const act = el.querySelector('.form-warn-act')?.getBoundingClientRect()
-    const actEnd = act ? act.bottom + Math.max(0, (HIT_PX - act.height) / 2) : r.bottom
-    const end = Math.max(r.bottom, actEnd)
-    const by = end - r.top > b.height ? Math.max(r.top - b.top, actEnd - b.bottom)
-      : end > b.bottom ? end - b.bottom : r.top < b.top ? r.top - b.top : 0
+    const by = r.height > b.height ? r.top - b.top
+      : r.bottom > b.bottom ? r.bottom - b.bottom : r.top < b.top ? r.top - b.top : 0
     if (by) box.scrollBy({ top: by, behavior: scrollBehavior() })
   }, [attachWarn])
   // closing the composer mid-upload means "cancel": the upload may finish server-side (the
@@ -494,6 +508,14 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // In-app voice-to-text dictation was removed — use the native OS keyboard dictation
   // (e.g. iPadOS mic key) to fill the text field instead.
 
+  /** the newest picked memo – an older one still being read does not come back */
+  const pickSeq = useRef(0)
+  const discardImport = () => {
+    clipAudio.current?.pause(); setClipPlaying(false)
+    setImported((cur) => { if (cur) URL.revokeObjectURL(cur.url); return null })
+    setStartConfirmed(false)
+  }
+
   // the recording (lib/useMicTake). One that ends because the sheet CLOSED lands a moment after
   // the unmount: it joins the kept draft, like the sentence and the photos beside it – or the sheet,
   // when that is open again already (RunningTake). Dropped only with the draft itself, on a change
@@ -509,7 +531,8 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       keepDraft<KeptRest>(restKey, { ...readDraft(restKey, EMPTY_REST), clip: c })
       clearDraft(takeKey)
     }
-    if (alive.current) setClip(c)
+    // one audio per entry: an attached memo, or a pick still being read, goes only now
+    if (alive.current) { pickSeq.current++; discardImport(); setClip(c) }
     else if (kept) take.show?.(c)
     else URL.revokeObjectURL(c.url)
   }
@@ -567,11 +590,25 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
 
   const toggleRecord = async () => {
     if (recording) { void mic.stop(); return }
-    pickSeq.current++; discardImport() // one audio per entry — a fresh recording replaces an imported memo
-    const take = await mic.start()
+    // a finished recording is replaced only on an answer – one the sheet before this one closed
+    // over and that is still on its way (RunningTake) counts. An attached memo goes unasked: its
+    // file is still on the device
+    const before = readDraft<RunningTake | null>(takeKey, null)
+    const wanted = !(clip || before) || await askReplace()
+    // …and lands first: if the new one brings nothing, the entry still has it. «Erfassen» waits
+    // meanwhile, or the microphone would start under a sheet that is being filed; a memo picked
+    // meanwhile (pickSeq) is the newer wish
+    const seq = pickSeq.current
+    if (wanted && before) { setEnding(true); await before.ended; setEnding(false) }
+    const take = wanted && alive.current && seq === pickSeq.current ? await mic.start() : null
     if (take) {
-      ownTake.current = { ended: take.ended }
-      keepDraft<RunningTake>(takeKey, ownTake.current)
+      // what the entry already carries – a recording, an attached memo – stays until this one lands
+      // (landClip): a refused microphone or a dropped take replaces nothing
+      const own: RunningTake = { ended: take.ended }
+      ownTake.current = own
+      keepDraft<RunningTake>(takeKey, own)
+      // one that brought nothing is not on its way any more (a clip clears this itself, landClip)
+      void take.ended.then((c) => { if (!c && readDraft<RunningTake | null>(takeKey, null) === own) clearDraft(takeKey) })
       return
     }
     // no recording, so nothing took «Anhang»'s place – its focus goes back to it
@@ -581,24 +618,51 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const attachActs = useStableHandlers({
     record: () => { void toggleRecord() },
     upload: () => attachRef.current?.click(),
-    photo: () => fileRef.current?.click(),
+    photo: () => {
+      if (!has('Capture')) { fileRef.current?.click(); return }
+      void (async () => {
+        try {
+          const taken = await Capture.photo()
+          const file = await nativeFile(taken)
+          if (alive.current) for (const url of addPhotos([file], taken)) takenPhotos.add(url)
+        } catch (e) { sayRefused(e, C.photoNotAllowed, C.photoFailed) }
+      })()
+    },
+    scan: () => void (async () => {
+      try {
+        const pages = await Capture.scan({ name: fillTemplate(C.scanName, { t: formatTime(new Date()).replace(':', '.') }) })
+        const file = await nativeFile(pages)
+        if (alive.current) attachFile(file)
+      } catch (e) { sayRefused(e, C.photoNotAllowed, C.scanFailed) }
+    })(),
     opened: () => markHandFocus(document.activeElement === attachBtnRef.current),
   })
 
-  const discardClip = () => { clipAudio.current?.pause(); setClipPlaying(false); if (clip) URL.revokeObjectURL(clip.url); setClip(null) }
-  const discardImport = () => {
+  /** Nothing brings a spoken report or the moment in a picture back, so these two ask first. */
+  const askDiscard = (what: 'audio' | 'photo') => confirmDialog({
+    title: what === 'audio' ? C.discardAudioAsk : C.discardPhotoAsk,
+    message: what === 'audio' ? C.discardAudioMsg : C.discardPhotoMsg,
+    confirmLabel: C.discardYes, danger: true, bin: true,
+  })
+  const askReplace = () => confirmDialog({
+    title: C.replaceAudioAsk, message: C.replaceAudioMsg, confirmLabel: C.replaceAudioYes, danger: true,
+  })
+  /** Drops `asked` alone, or without it the clip there is NOW: a memo replaces a recording that
+   *  landed while the question stood too. */
+  const discardClip = (asked?: MicClip) => {
     clipAudio.current?.pause(); setClipPlaying(false)
-    setImported((cur) => { if (cur) URL.revokeObjectURL(cur.url); return null })
-    setStartConfirmed(false)
+    setClip((c) => { if (!c || (asked && c !== asked)) return c; URL.revokeObjectURL(c.url); return null })
   }
 
-  const pickSeq = useRef(0)
   const importAudioFile = async (f: File) => {
     const v = validateAudioImport(f)
     if (!v.ok) {
       sayAttach(v.reason === 'size' ? fillTemplate(C.audioTooLarge, { max: MAX_AUDIO_UPLOAD_MB }) : C.audioUnsupported)
       return
     }
+    // a recording the sheet before this one closed over is still on its way (RunningTake): it counts
+    if ((clip || recording || readDraft<RunningTake | null>(takeKey, null)) && !(await askDiscard('audio'))) return
+    if (!alive.current) return
     // one audio per entry — the new pick replaces all of them, a recording still on its way included
     mic.drop(); clearDraft(takeKey); discardClip(); discardImport()
     const seq = ++pickSeq.current
@@ -611,22 +675,26 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   /** a picked document — validated against the same allowlist the server holds, so an
    *  unsupported type is refused HERE and not by a 415 after the sentence was written */
   const attachFile = (f: File) => {
-    // no upload channel (a surface that renders the composer without one) — refuse the pick
-    // here rather than staging a Beilage that would be dropped silently on save
-    if (!uploadFile) { sayAttach(C.attachUploadFailed); return }
     const v = validateFileImport(f)
     if (!v.ok) {
       sayAttach(v.reason === 'size' ? fillTemplate(C.attachTooLarge, { max: MAX_FILE_UPLOAD_MB }) : C.attachUnsupported)
       return
     }
-    setFiles((list) => [...list, { file: f, name: f.name || 'Beilage', contentType: v.contentType }])
+    const entry = { file: f, name: f.name || 'Beilage', contentType: v.contentType, fits: bytesFit(f, v.contentType) }
+    setFiles((list) => [...list, entry])
+    // the chip stands meanwhile: a cloud provider may load the file for its first bytes
+    void entry.fits.then((fits) => {
+      if (fits || !alive.current) return
+      setFiles((list) => list.filter((e) => e !== entry))
+      sayAttach(C.attachUnsupported)
+    })
   }
 
   /** ONE upload button, three destinations: a picture joins the photo list, a recording becomes
    *  THE voice memo of the entry (one per row), everything else lands as a named Beilage. What
    *  was picked decides — the operator picks a file, not a category. */
   const takePick = (picked: File[]) => {
-    setAttachWarn(null) // a new pick answers for itself
+    sayAttach(null) // a new pick answers for itself
     const images = picked.filter((f) => classifyPick(f) === 'photo')
     const audios = picked.filter((f) => classifyPick(f) === 'audio')
     if (images.length) addPhotos(images)
@@ -638,6 +706,20 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     }
     for (const f of picked) if (classifyPick(f) === 'file') attachFile(f)
   }
+  const taken = useRef<string | null>(null)
+  const { takeShared } = useSteadyFns({ takeShared: (from: SharedDraft) => {
+    if (taken.current === from.id) return
+    taken.current = from.id
+    // closed and opened again: its sentence and pictures are still in the draft, a document or a
+    // recording is not (see KeptRest)
+    const kept = sharedId === from.id
+    takePick(kept ? from.files.filter((f) => classifyPick(f) !== 'photo') : from.files)
+    if (from.note && !kept) { setText([text.trim(), from.note].filter(Boolean).join('\n')); setTyped(true) }
+    setSharedId(from.id)
+  } })
+  // a Meldung opened while a share waits is not the sheet it waits for
+  const [waitsForEntry] = useState(() => (noteOn ? shared?.id : undefined))
+  useEffect(() => { if (shared && shared.id !== waitsForEntry) takeShared(shared) }, [shared, waitsForEntry, takeShared])
   const onAttachPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = [...(e.target.files ?? [])]
     e.target.value = '' // the same file twice in a row must still fire
@@ -645,7 +727,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   }
   // by POSITION, not by name: two «Bericht.pdf» from two folders are two Beilagen, and removing
   // one of them may not take the other with it
-  const discardFile = (i: number) => { setAttachWarn(null); setFiles((list) => list.filter((_, n) => n !== i)) }
+  const discardFile = (i: number) => { sayAttach(null); setFiles((list) => list.filter((_, n) => n !== i)) }
 
   // Pasting a copied Voice Memo (or photo, or PDF) is the easier mobile path than the Files
   // detour — handled on the composer root so a paste into the textarea bubbles here too.
@@ -659,28 +741,34 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // recording start resolved to the most recent past occurrence (no date picker by design)
   const importStartAt = imported ? resolveRecordingStart(startHHMM) : null
 
-  /** Send every staged Beilage and hand back what the row will carry. Upload-during-save, the
-   *  same rule as the imported memo: a generic file has no in-app preview that could stand in
-   *  for it, so the row is only created once its URLs exist. Throws — the caller keeps the
-   *  sheet (and the draft) standing so the save can be retried. */
-  const uploadPickedFiles = async (): Promise<{ url: string; name: string }[]> => {
-    if (!files.length || !uploadFile) return []
-    const out: { url: string; name: string }[] = []
-    for (const f of files) {
-      // re-wrap when the picker's MIME needed normalising (empty / octet-stream out of iOS
-      // Files) so the backend allowlist sees a supported content type
-      const blob = f.file.type === f.contentType ? f.file : new File([f.file], f.name, { type: f.contentType })
-      const { url } = await uploadFile(blob, f.name)
-      out.push({ url, name: f.name })
+  // Normalise the picker MIME before the durable queue receives the original bytes.
+  const pickedDocuments = () => files.length ? files.map(({ file, name, contentType }) =>
+    file.type === contentType && file.name === name ? file : new File([file], name, { type: contentType })) : undefined
+
+  const fileDraft = async (draft: JournalDraft) => {
+    if (draft.files?.length) {
+      setSavingFiles(true)
+      // one that does not fit is off the sheet by then, with the reason (attachFile)
+      const fit = (await Promise.all(files.map((f) => f.fits))).every(Boolean)
+      // …and one taken off or added meanwhile is another entry than the one this press meant
+      if (!fit || !alive.current || filesRef.current.length !== files.length) { setSavingFiles(false); setUploading(false); return }
     }
-    return out
-  }
-  const sayFileUploadFailed = (e: unknown) => {
-    sayAttach(
-      e instanceof ApiError && e.status === 413 ? fillTemplate(C.attachTooLarge, { max: MAX_FILE_UPLOAD_MB })
-        : e instanceof ApiError && e.status === 415 ? C.attachUnsupported
-          : C.attachUploadFailed,
-    )
+    try {
+      // one row per share, also when the app ended before the share was taken out of the phone's box
+      const saved = onSubmit(sharedId ? { ...draft, rowId: sharedRowId(sharedId) } : draft)
+      if (saved) await saved
+      filedRef.current = true
+      clearDraft(draftKey); clearDraft(restKey)
+      if (sharedId) onSharedSettled?.(true, sharedId)
+      // one that came in while this one was being written is not in this row: it keeps waiting
+      if (taken.current && taken.current !== sharedId) onSharedSettled?.(false)
+      onClose()
+    } catch {
+      sayAttach(appConfig.copy.capture.saveFailed)
+      setUploading(false)
+    } finally {
+      setSavingFiles(false)
+    }
   }
 
   // Upload during save (2026-07-15 decision): the row is only created once the server URL
@@ -694,14 +782,6 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     if (!startAt) return
     if (!navigator.onLine) { sayAttach(C.audioOffline); return }
     setUploading(true)
-    // Beilagen first — they are the cheap half, so a refusal comes back fast. Whichever half
-    // fails, the sheet stays open with everything on it and a retry re-sends: an orphaned blob
-    // is harmless (nothing points at it), a lost Beilage is not.
-    let attached: { url: string; name: string }[]
-    try { attached = await uploadPickedFiles() } catch (e) {
-      if (!alive.current) return
-      sayFileUploadFailed(e); setUploading(false); return
-    }
     try {
       // re-wrap when the picker's MIME needed normalising (empty/x-wav) so the backend
       // allowlist sees a supported content type
@@ -710,12 +790,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
         : new File([imported.file], imported.name, { type: imported.contentType })
       const { url } = await uploadAudio(blob, imported.name)
       if (!alive.current) return // closed mid-upload — cancelled, no row
-      // ⚠️ HERE, not in `submit`. The draft used to be dropped before the upload was even
-      // attempted, so a failed one left the sheet standing over an already-emptied store and the
-      // next stray backdrop touch took the sentence with it.
-      filedRef.current = true
-      clearDraft(draftKey); clearDraft(restKey) // filed — the next open starts empty
-      onSubmit({
+      await fileDraft({
         text: text.trim(), photoUrls: photos.length ? photos : undefined,
         entryType: writtenType,
         // …and the same three facts the typed entry carries. An imported memo used to drop them
@@ -724,7 +799,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
         assignee: parts.find((p) => p.kind)?.text,
         ...(noteOn ? { noteFor: { id: noteOn.id } } : openState > 0 ? { pendenz: { urgent: openState === 2 } } : {}),
         audioUrl: url, secs: imported.durationSec ?? undefined,
-        files: attached.length ? attached : undefined,
+        files: pickedDocuments(),
         audioMeta: {
           source: 'imported', startedAt: startAt.toISOString(),
           durationSec: imported.durationSec ?? undefined, originalName: imported.name,
@@ -745,23 +820,27 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const onPhotoPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = [...(e.target.files ?? [])]
     e.target.value = '' // the same file twice in a row must still fire
-    if (picked.length) addPhotos(picked)
+    if (picked.length) for (const url of addPhotos(picked)) takenPhotos.add(url)
   }
-  const discardPhoto = (url: string) => {
+  const discardPhoto = async (url: string) => {
+    if (takenPhotos.has(url) && !(await askDiscard('photo'))) return
+    takenPhotos.delete(url)
     forgetLocalThumb(url)
     forgetPhotoGeo(url)
     URL.revokeObjectURL(url)
     setPhotos((ps) => ps.filter((p) => p !== url))
   }
 
-  const canSend = imported != null
-    // hard gate: an imported memo saves only with a confirmed, valid start time
+  const canSend = imported != null && !recording
+    // hard gate: an imported memo saves only with a confirmed, valid start time (the recording
+    // that is about to replace it has its own)
     ? startConfirmed && importStartAt != null && !uploading
     : text.trim().length > 0 || clip != null || recording || photos.length > 0 || files.length > 0
   /** Every way to file the sheet goes through here: a recording that still runs ends first, and
    *  the row takes its clip along – it used to be filed without it, with nothing said. So does one
    *  the sheet before this one closed over: its clip is a moment away (RunningTake). */
   const withClip = (file: (audio: MicClip | null) => void) => {
+    if (!recording) mic.drop() // a microphone prompt still open must not start one under the filing
     const ended = recording ? mic.stop() : readDraft<RunningTake | null>(takeKey, null)?.ended
     if (!ended) { file(clip); return }
     setEnding(true)
@@ -769,30 +848,28 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   }
   const submit = () => {
     if (!canSend || saving) return
-    setAttachWarn(null) // this attempt answers for itself
-    if (imported) { void submitImported(); return } // …which clears the draft once the upload lands
+    sayAttach(null) // this attempt answers for itself
+    if (imported && !recording) { mic.drop(); void submitImported(); return } // …which clears the draft once the upload lands
     withClip((audio) => {
-      if (files.length) void submitWithFiles(audio) // …ditto, once the Beilagen land
-      else submitRow([], audio)
+      // the take brought nothing: the memo beside it is not filed without its start time, and an
+      // entry that was the recording alone is not filed empty
+      if (!audio && (imported || !(text.trim() || photos.length || files.length))) return
+      submitRow(audio)
     })
   }
-  /** the ordinary save — staged Beilagen have already been uploaded when this runs, so the row
-   *  is created with server URLs and nothing here can fail. */
-  const submitRow = (attached: { url: string; name: string }[], audio: MicClip | null, geoSettled = false) => {
+  const submitRow = (audio: MicClip | null, geoSettled = false) => {
     // a one-time action's busy state (docs/ui-conventions.md · One-time actions): the press is
     // taken at once and the button cannot be pressed again until the row is filed (the wait ends
     // at PHOTO_GEO_WAIT_MS at the latest – a row without its position beats no row)
     const geoWait = geoSettled ? null : photoGeoSettled(photos)
     if (geoWait) {
       setLocating(true)
-      void geoWait.then(() => { if (!alive.current) return; setLocating(false); submitRow(attached, audio, true) })
+      void geoWait.then(() => { if (!alive.current) return; setLocating(false); submitRow(audio, true) })
       return
     }
-    filedRef.current = true
-    clearDraft(draftKey); clearDraft(restKey) // filed — the next open starts empty
-    onSubmit({
+    void fileDraft({
       text: text.trim(), audioUrl: audio?.url, secs: audio?.secs, photoUrls: photos.length ? photos : undefined,
-      files: attached.length ? attached : undefined,
+      files: pickedDocuments(),
       entryType: writtenType,
       dueAt,
       // «Wer»: the first name the sentence marks. No field asks for it — whoever writes «Trupp 2
@@ -805,36 +882,11 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       audioMeta: audio ? { source: 'recorded', startedAt: audio.startedAt, durationSec: audio.secs } : undefined,
     })
   }
-  // «Ohne Beilage erfassen» (the attach row's offline line) files the sheet as it stands at the
-  // press, and nothing once the sheet is gone or the row was filed another way
-  const fileWithoutRef = useRef(() => {})
-  useEffect(() => {
-    fileWithoutRef.current = () => {
-      if (!alive.current || filedRef.current || saving) return
-      withClip((audio) => submitRow([], audio))
-    }
-  })
-  /** save WITH Beilagen: they go up first, and only a complete upload files the row — offline is
-   *  an explicit refusal here (not a queued promise), exactly as it is for an imported memo. */
-  const submitWithFiles = async (audio: MicClip | null) => {
-    if (!navigator.onLine) {
-      // ⚠️ The refusal holds the typed Eintrag back too, so it offers the way forward (sweep
-      // 09.11.2026, UX.12): «Ohne Beilage erfassen» files what was written, as it stands when the
-      // button is pressed. Only where there IS something besides the Beilage.
-      const rest = text.trim().length > 0 || audio != null || photos.length > 0
-      sayAttach(C.attachOffline, rest)
-      return
-    }
-    setUploading(true)
-    let attached: { url: string; name: string }[]
-    try { attached = await uploadPickedFiles() } catch (e) {
-      if (!alive.current) return
-      sayFileUploadFailed(e); setUploading(false); return
-    }
-    if (!alive.current) return // closed mid-upload — cancelled, no row
-    submitRow(attached, audio)
+  /** closed without a row: the draft stays, and so does a share it holds */
+  const close = () => {
+    if (taken.current) onSharedSettled?.(false)
+    onClose()
   }
-
   const kbInset = useKeyboardInset()
   // the «Uhrzeit …» picker hangs off the «Pendenz» button, and on a phone opening it drops the
   // keyboard (see the menu row) — which moves the sheet, and the button with it. Re-anchor once
@@ -884,7 +936,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     // the height has to be capped against the keyboard instead (see 10-journal.css).
     // `is-kb` is the same fact as a class: on a PHONE it shortens the field so the whole sheet
     // still fits in what the keyboard leaves (see 15-mobile.css).
-    <Overlay open onClose={onClose} className={`journal-composer${kbInset > 0 ? ' is-kb' : ''}`} backdropClassName="modal-backdrop"
+    <Overlay open onClose={() => { if (!savingFiles) close() }} className={`journal-composer${kbInset > 0 ? ' is-kb' : ''}`} backdropClassName="modal-backdrop"
       ariaLabel={C.composerTitle} initialFocus={textRef} grab
       // the lift is the keyboard LESS iOS's pan (keyboardMargin · --vv-foot, 30.09.2026), the cap
       // (--jc-kb) the whole keyboard — so the sheet stands on the keys and never outgrows the band
@@ -922,7 +974,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           {/* ⚠️ It CLOSES — see the draftKey note above. It used to discard the draft as well,
               which made it the one ✕ in the app that destroyed work. */}
           <button className="journal-x" title={appConfig.copy.closeDialog} aria-label={appConfig.copy.closeDialog}
-            onClick={onClose}><Icon id="close" /></button>
+            disabled={savingFiles} onClick={close}><Icon id="close" /></button>
         </div>
 
         {/* ⚠️ ONE scroller under the head (scroll sweep 15.11.2026 #6): the frame used to be the
@@ -977,6 +1029,13 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
             onFocus={(e) => caretToEnd(e.currentTarget)}
             onScroll={(e) => { if (marksRef.current) marksRef.current.scrollTop = e.currentTarget.scrollTop }}
           />
+          {dictation.offered && (
+            <button type="button" className="jc-dictate" data-on={dictation.on || undefined}
+              onMouseDown={(e) => keepCaret(phone, textRef)(e)} onClick={dictation.toggle}
+              title={dictation.on ? C.dictateStop : C.dictate} aria-label={dictation.on ? C.dictateStop : C.dictate}>
+              <Icon id="mic" />
+            </button>
+          )}
           </div>
 
           {/* A single ranked band; its empty row keeps the sheet steady while typing. */}
@@ -1079,7 +1138,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                   field it belongs to under the keyboard. The minutes read as a scale, short to
                   long, whichever way the popup opens. */}
               <div className="useg jc-track jc-when">
-                <PendenzMenu phone={phone} textRef={textRef} wrapRef={dueWrapRef} dueSel={dueSel} noteId={noteOn?.id ?? null}
+                <PendenzMenu phone={phone} textRef={textRef} wrapRef={dueWrapRef} buttonRef={dueBtnRef} dueSel={dueSel} noteId={noteOn?.id ?? null}
                   openState={openState} openPendenzen={openPendenzen} canLink={canLink}
                   dueTime={dueAt ? formatTime(new Date(dueAt)) : null} name={pendenzName} on={pendenzActs} />
               </div>
@@ -1102,7 +1161,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                   </button>
                 )
                 : (
-                  <AttachMenu phone={phone} textRef={textRef} buttonRef={attachBtnRef} handFocus={handFocus} on={attachActs} />
+                  <AttachMenu phone={phone} textRef={textRef} buttonRef={attachBtnRef} handFocus={handFocus} disabled={saving} on={attachActs} />
                 )}
             </div>
             {/* a recorded clip: its readout on a line of its own under the row */}
@@ -1113,7 +1172,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                   <strong>{C.audioClipLabel}</strong>
                   <em>{clip.secs}s</em>
                 </span>
-                <button className="jc-clip-x" title={C.discardAudio} aria-label={C.discardAudio} onClick={discardClip}><Icon id="close" /></button>
+                <button className="jc-clip-x" title={C.discardAudio} aria-label={C.discardAudio} onClick={() => { void askDiscard('audio').then((yes) => { if (yes) discardClip(clip) }) }}><Icon id="close" /></button>
               </span>
             )}
           </div>
@@ -1130,10 +1189,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           {/* THE form warning at the attach row (see `attachWarn`): what did not attach, and why */}
           {attachWarn && (
             <p ref={attachWarnRef} className="form-warn form-warn-amber form-warn-compact jc-attach-warn" role="status">
-              <Icon id="warn" /><span className="form-warn-text">{attachWarn.text}</span>
-              {attachWarn.skip && (
-                <button type="button" className="form-warn-act" onClick={() => fileWithoutRef.current()}>{C.attachOfflineSkip}</button>
-              )}
+              <Icon id="warn" /><span className="form-warn-text">{attachWarn}</span>
             </p>
           )}
           {imported && (
@@ -1166,7 +1222,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                 <div className="jc-photo" key={url}>
                   {/* the session thumbnail, not the camera file (see addPhotos) */}
                   <img src={thumbUrl(url)} alt="" decoding="async" />
-                  <button className="jc-clip-x" title={C.discardPhoto} aria-label={C.discardPhoto} onClick={() => discardPhoto(url)}><Icon id="close" /></button>
+                  <button className="jc-clip-x" title={C.discardPhoto} aria-label={C.discardPhoto} onClick={() => void discardPhoto(url)}><Icon id="close" /></button>
                 </div>
               ))}
             </div>
@@ -1240,7 +1296,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
               ? { text: C.duePast, blocks: true }
               : { text: `${dayLabel(sel.day)} · ${sel.hhmm}` }
           }}
-          onClose={() => setExact(null)}
+          onClose={() => setExact(null)} returnFocus={dueBtnRef}
           onCommit={(v: WheelValue) => {
             setExact(null)
             setDue({ kind: 'at', day: `${v.y}-${pad2(v.mo)}-${pad2(v.d)}`, hhmm: `${pad2(v.h)}:${pad2(v.mi)}` })
@@ -1280,11 +1336,12 @@ const keepCaret = (phone: boolean, textRef: RefObject<HTMLTextAreaElement | null
  *  layers re-rendered on every keystroke of the sentence (KP phone, 29.11.2026: 28 components a
  *  key for both menus). `dueTime` and `name` are strings, so a ticking «+10 min» moves them only
  *  when the minute shown changes. */
-const PendenzMenu = memo(function PendenzMenu({ phone, textRef, wrapRef, dueSel, noteId, openState, openPendenzen, canLink, dueTime, name, on }: {
+const PendenzMenu = memo(function PendenzMenu({ phone, textRef, wrapRef, buttonRef, dueSel, noteId, openState, openPendenzen, canLink, dueTime, name, on }: {
   phone: boolean
   textRef: RefObject<HTMLTextAreaElement | null>
   /** the button's wrapper – what the «Uhrzeit …» wheels anchor to */
   wrapRef: RefObject<HTMLSpanElement | null>
+  buttonRef: RefObject<HTMLButtonElement | null>
   dueSel: DueSel
   /** the Pendenz this sheet writes a Meldung on, if it does */
   noteId: string | null
@@ -1335,6 +1392,7 @@ const PendenzMenu = memo(function PendenzMenu({ phone, textRef, wrapRef, dueSel,
         // handler opened it again on the same tap.
         trigger={(
           <button
+            ref={buttonRef}
             type="button"
             onMouseDown={keepCaret(phone, textRef)}
             className="useg-btn jc-open"
@@ -1359,13 +1417,15 @@ const PendenzMenu = memo(function PendenzMenu({ phone, textRef, wrapRef, dueSel,
 
 /** The paper-clip and its «Anhang» menu (the composer's row – the WHY is at its mount). `memo`
  *  for the same reason as PendenzMenu: inline it re-rendered on every keystroke. */
-const AttachMenu = memo(function AttachMenu({ phone, textRef, buttonRef, handFocus, on }: {
+const AttachMenu = memo(function AttachMenu({ phone, textRef, buttonRef, handFocus, disabled, on }: {
   phone: boolean
   textRef: RefObject<HTMLTextAreaElement | null>
   buttonRef: RefObject<HTMLButtonElement | null>
   /** the menu was opened by a hand on the button (not the keyboard): «Aufnehmen» keeps its focus */
   handFocus: boolean
-  on: { record: () => void; upload: () => void; photo: () => void; opened: () => void }
+  /** the entry is being filed: what is added now would not be in it, and the sheet closes over it */
+  disabled: boolean
+  on: { record: () => void; upload: () => void; photo: () => void; scan: () => void; opened: () => void }
 }) {
   const C = appConfig.copy.journal
   return (
@@ -1382,12 +1442,15 @@ const AttachMenu = memo(function AttachMenu({ phone, textRef, buttonRef, handFoc
         // gallery, an externally recorded memo, the PDF the Eigentümer just sent. What
         // was picked decides where it lands (lib/audioImport · classifyPick).
         { label: dueRow(<Icon id="upload" />, C.attachUpload, false), onClick: on.upload },
+        // the phone apps' document camera: pages into one PDF
+        ...(canScan() ? [{ label: dueRow(<Icon id="scan" />, C.scan, false), onClick: on.scan }] : []),
         { label: dueRow(<Icon id="cam" />, C.photo, false), onClick: on.photo },
       ]}
       trigger={(
         <button
           ref={buttonRef}
           type="button"
+          disabled={disabled}
           // the caret and the keyboard stay, as on the «Pendenz» button beside it
           onMouseDown={keepCaret(phone, textRef)}
           className="jc-rec jc-attach" title={C.attachMenu} aria-label={C.attachMenu}

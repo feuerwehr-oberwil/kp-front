@@ -63,7 +63,7 @@ vi.mock('../../lib/api/stationReference', async (importOriginal) => ({
 }))
 vi.mock('../../objectVisits/api', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../objectVisits/api')>()), listVisits: async () => [] }))
 vi.mock('../../lib/api/geo', () => ({
-  geocodeSearch: async () => [],
+  geocodeSearch: vi.fn(async () => []),
   geocodeReverse: async (lat: number, lng: number) => ({ label: 'Starenstrasse 19, 9999 Musterdorf', lat, lng }),
 }))
 // the menu button's face (review round 5): the station's mark / short name, per test
@@ -91,6 +91,12 @@ vi.mock('../../lib/swUpdate', () => ({
   consumeJustUpdated: () => { const v = sw.landed; sw.landed = false; return v },
 }))
 vi.mock('../../lib/installPrompt', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/installPrompt')>()), getInstallPlatform: () => sw.platform }))
+// the native shell as a switch. ⚠️ Not a stub of `window.Capacitor`: the Capacitor runtime, on its
+// first import, replaces `isNativePlatform` on whatever object that global holds. A lazy native
+// module brings the runtime in, so the first native test lost its stub whenever that import
+// landed before the click.
+const shell = vi.hoisted(() => ({ native: false }))
+vi.mock('../../lib/nativePlatform', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/nativePlatform')>()), isNativeApp: () => shell.native }))
 vi.mock('../../lib/useVehicleLayer', () => ({ useVehicleLayer: () => ({ liveVehicles: [] }) }))
 // the Einsatz's plan reader (Whiteboard, lazy) as a prop recorder: what the Karte hands it IS the
 // proof that it can write nothing
@@ -105,6 +111,7 @@ import KarteApp, { type KarteAppProps } from './KarteApp'
 import { Meldeleiste } from '../Meldeleiste'
 import { toast } from '../../lib/ui'
 import { fmtDistance, haversineM } from '../../lib/geo'
+import { geocodeSearch } from '../../lib/api/geo'
 import { appConfig } from '../../config/appConfig'
 import { __setUnHazardData, type UnHazardEntry } from '../../lib/unHazard'
 import adr from '../../../public/un-hazard.json'
@@ -132,14 +139,17 @@ beforeEach(() => {
   rec.extraLayers = []
   brand.mark = null; brand.short = null
   sw.announce = null; sw.landed = false; sw.apply.mockClear(); sw.platform = 'android'
+  shell.native = false
   localStorage.clear(); sessionStorage.clear()
   window.history.replaceState(null, '', '/karte')
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })))
 })
 afterEach(async () => {
   cleanup(); vi.unstubAllGlobals(); vi.mocked(toast).mockClear()
-  // a sheet's entry walked off on the way out lands before the next test sets its address
-  await act(() => new Promise<void>((r) => whenSettled(r)))
+  // a sheet's entry walked off on the way out lands before the next test sets its address – and
+  // so does a walk that waited behind it (lib/historyTrail queues its own with whenSettled)
+  const settled = () => { let now = false; whenSettled(() => { now = true }); return now }
+  while (!settled()) await act(() => new Promise<void>((r) => whenSettled(r)))
   resetLayers()
 })
 
@@ -504,17 +514,33 @@ describe('KarteApp', () => {
   it('searches the catalogue on the device, objects with plans first', async () => {
     mount()
     await screen.findByRole('button', { name: /Schloss Musterdorf/ })
-    fireEvent.change(screen.getByPlaceholderText('Adresse oder Objekt suchen …', PLAIN), { target: { value: 'schloss' } })
+    fireEvent.change(screen.getByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN), { target: { value: 'schloss' } })
     const options = await screen.findAllByRole('option')
     expect(options[0].textContent).toMatch(/Schloss Musterdorf/)
     expect(options[1].textContent).toMatch(/Remise Schloss/)
+  })
+
+  it('typed coordinates: one row, the address service is not asked, a tap sets the point of «Punkt setzen»', async () => {
+    mount()
+    await screen.findByRole('button', { name: /Schloss Musterdorf/ })
+    vi.mocked(geocodeSearch).mockClear()
+    fireEvent.change(screen.getByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN), { target: { value: '47.52015, 7.57175' } })
+    const [row, ...more] = await screen.findAllByRole('option')
+    expect(more).toEqual([])
+    expect(row.textContent).toContain('WGS84 47.52015, 7.57175')
+    await act(() => new Promise((r) => setTimeout(r, 300))) // longer than the wait before an address search
+    expect(vi.mocked(geocodeSearch)).not.toHaveBeenCalled()
+    fireEvent.click(row)
+    expect(await screen.findByText('Gesetzter Punkt')).toBeTruthy()
+    expect(document.querySelector('[data-marker][data-lng="7.57175"][data-lat="47.52015"]')).toBeTruthy()
+    expect(screen.queryByRole('option')).toBeNull()
   })
 
   // review round 2
   it('lists an object as glyph · name · address, without its plan count', async () => {
     mount()
     await screen.findByRole('button', { name: /Schloss Musterdorf/ })
-    const field = screen.getByPlaceholderText('Adresse oder Objekt suchen …', PLAIN)
+    const field = screen.getByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN)
     fireEvent.focus(field)
     // nothing typed: the objects nearest the map centre, each with its distance (review round 11)
     const nearest = await screen.findAllByRole('option')
@@ -656,6 +682,33 @@ describe('KarteApp', () => {
     expect(screen.queryByRole('dialog', { name: 'Menü' })).toBeNull()
   })
 
+  it.each([['chip', true], ['basemap', true], ['chip', false], ['basemap', false]] as const)('routes the offline %s shortcut (native %s)', async (door, native) => {
+    shell.native = native
+    const open = vi.fn()
+    window.addEventListener('kp-open-offline', open)
+    try {
+      mount()
+      render(<Meldeleiste />)
+      act(() => { window.dispatchEvent(new Event('offline')) })
+      if (door === 'basemap') {
+        const { onBasemapUnavailable } = rec.map[rec.map.length - 1]
+        if (typeof onBasemapUnavailable !== 'function') throw new Error('missing basemap handler')
+        act(() => { onBasemapUnavailable() })
+      }
+      fireEvent.click(await screen.findByRole('button', { name: door === 'chip' ? appConfig.copy.karte.offlineChipTitle : appConfig.copy.karte.basemapAction }))
+      if (native) {
+        expect(open).toHaveBeenCalledOnce()
+        expect(screen.queryByRole('dialog', { name: appConfig.copy.settings.sheetTitle })).toBeNull()
+      } else {
+        expect(await screen.findByRole('dialog', { name: appConfig.copy.settings.sheetTitle })).toBeTruthy()
+        expect(open).not.toHaveBeenCalled()
+      }
+    } finally {
+      window.removeEventListener('kp-open-offline', open)
+      act(() => { window.dispatchEvent(new Event('online')) })
+    }
+  })
+
   // the app menu's «Dieses Gerät» row on home opens the viewer's own (with what it holds offline)
   it('hands the sheet a door to «Dieses Gerät», which shuts the sheet and opens it', async () => {
     mount({ einsaetze: { badge: 0, render: (_close, onDevice) => <button type="button" onClick={onDevice}>Gerät</button> } })
@@ -689,6 +742,32 @@ describe('KarteApp', () => {
     expect(document.querySelector('[data-karte-running-more]')).toBeNull()
     // ENT.9: an Übung says so in the word, not only in the hatching
     expect(only.querySelector('.ip-badge-exercise')?.textContent).toBe(appConfig.copy.exerciseBadge)
+  })
+
+  // owner, 22.12.2026: the bar turns amber and nothing in it moves – «Offline» stands where the
+  // weather was: in its room on a wide bar, on a phone in the corner under the bar
+  it.each([['wide', false], ['phone', true]] as const)('says «Offline» in the weather\'s place on a %s bar', (_, phone) => {
+    rec.phone = phone
+    mount()
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    try {
+      const chip = screen.getByRole('button', { name: appConfig.copy.karte.offlineChipTitle })
+      expect(document.querySelector('.topbar[data-offline]')).toBeTruthy()
+      if (phone) expect(chip.closest('.phone-wx')).toBeTruthy()
+      else expect(chip.parentElement!.querySelector('[inert] .tb-weather-wrap')).toBeTruthy()
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
+  // opened without a network, the usual case in the field: the hidden region stands empty first
+  // (components/SpokenWarning), or a screen reader misses the word
+  it('says «Offline» to a screen reader when it opens offline', async () => {
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    try {
+      mount()
+      const said = () => [...document.querySelectorAll('.sr-only[role=status]')].map((el) => el.textContent)
+      expect(said()).not.toContain(appConfig.copy.karte.offlineChip)
+      await waitFor(() => expect(said()).toContain(appConfig.copy.karte.offlineChip))
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
   })
 
   // round 2b (owner's pick «Same chip says it», 13.11.2026): a live Einsatz's Atemschutz alarm is
@@ -785,7 +864,7 @@ describe('KarteApp', () => {
 
   // owner-4 (17.10.2026): on a phone the plans are rows in the object's sheet — the bar has no
   // «Pläne» tab — and an open plan goes back to the map with its «Zurück» chip
-  it('on a phone: no Pläne tab, the plan opens from the sheet and goes back to it', async () => {
+  it.each(['button', 'android'])('on a phone the plan opens from the sheet and returns with %s back', async via => {
     rec.phone = true
     mount()
     const nav = await screen.findByRole('navigation', { name: 'Karte & Objekte' })
@@ -795,9 +874,20 @@ describe('KarteApp', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Modul 1 · Übersicht' }))
     expect(await screen.findByTestId('pdf')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Schloss Musterdorf' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /Zurück/ }))
+    if (via === 'button') fireEvent.click(screen.getByRole('button', { name: /Zurück/ }))
+    else fireEvent(window, new Event('kp-native-back', { cancelable: true }))
     expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
     expect(screen.queryByTestId('pdf')).toBeNull()
+  })
+
+  it('on a phone Android back puts an armed Messen away, once', async () => {
+    rec.phone = true
+    mount()
+    const nav = await screen.findByRole('navigation', { name: 'Karte & Objekte' })
+    fireEvent.click(within(nav).getByRole('button', { name: 'Messen' }))
+    expect(await screen.findByRole('button', { name: 'Abbrechen' })).toBeTruthy()
+    fireEvent(window, new Event('kp-native-back', { cancelable: true }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Abbrechen' })).toBeNull())
   })
 
   // button round 17.11.2026 (CHROME.10): Ebenen OPENS a panel – open it is expanded (the open wash),
@@ -933,7 +1023,7 @@ describe('KarteApp', () => {
       key('k')
       expect(document.querySelector('[data-karte-library-surface]')).toBeNull()
       key('/')
-      expect(document.activeElement).toBe(screen.getByPlaceholderText('Adresse oder Objekt suchen …', PLAIN))
+      expect(document.activeElement).toBe(screen.getByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN))
     })
 
     it('⌘, opens «Dieses Gerät», ? hands over to App\'s Hilfe – and nothing reaches the viewer while App holds the keys', async () => {
@@ -956,7 +1046,7 @@ describe('KarteApp', () => {
     it('a key typed into the search is text, not a shortcut', async () => {
       mount()
       await act(async () => {})
-      const field = screen.getByPlaceholderText('Adresse oder Objekt suchen …', PLAIN)
+      const field = screen.getByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN)
       field.focus()
       key('d')
       expect(pressed(appConfig.copy.karte.tools.measure)).toBe('false')
@@ -983,7 +1073,7 @@ describe('KarteApp', () => {
     expect(screen.queryByTestId('library')).toBeNull()
     expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
     // the map's field kept its own words (none)
-    expect((screen.getByPlaceholderText('Adresse oder Objekt suchen …', PLAIN) as HTMLInputElement).value).toBe('')
+    expect((screen.getByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN) as HTMLInputElement).value).toBe('')
   })
 
   // owner R6: «When having opened a plan … and then going back to the map, sometimes the object
@@ -1112,10 +1202,10 @@ describe('KarteApp', () => {
     rec.phone = true
     mount()
     await screen.findByRole('button', { name: /Schloss Musterdorf/ })
-    expect(screen.queryByPlaceholderText('Adresse oder Objekt suchen …', PLAIN)).toBeNull()
+    expect(screen.queryByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Suchen' }))
     const sheet = await screen.findByRole('region', { name: 'Suchen' })
-    const field = within(sheet).getByPlaceholderText('Adresse oder Objekt suchen …', PLAIN) as HTMLInputElement
+    const field = within(sheet).getByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN) as HTMLInputElement
     expect(document.activeElement).toBe(field)
     expect(field.name).toBe('search-karte')
     expect(field.getAttribute('autocomplete')).toBe('off')
@@ -1341,7 +1431,9 @@ describe('KarteApp', () => {
     const U = appConfig.copy.update
     expect(screen.queryByText(U.available)).toBeNull()
     act(() => sw.announce?.(true))
-    expect(await screen.findByText(U.available)).toBeTruthy()
+    // inside the Karte, not at App root: only there do the bar's menu and the search open over the
+    // strip (lib/meldeleisteHost)
+    expect((await screen.findByText(U.available)).closest('.app[data-karte]')).toBeTruthy()
     expect(screen.getByText(U.hintApply)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: U.dismiss }))
     await waitFor(() => expect(screen.queryByText(U.available)).toBeNull())
@@ -1387,7 +1479,7 @@ describe('KarteApp', () => {
 describe('KarteApp · the way out', () => {
   const tick = () => act(() => new Promise((r) => setTimeout(r, 0)))
   const key = (k: string) => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })) })
-  const SEARCH = 'Adresse oder Objekt suchen …'
+  const SEARCH = 'Adresse, Objekt oder Koordinaten …'
 
   it('on a phone: ✕ and a pick leave the search empty for the next one', async () => {
     rec.phone = true

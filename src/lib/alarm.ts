@@ -1,3 +1,7 @@
+import { warnBuzz } from './haptics'
+import { isNativeApp } from './nativePlatform'
+import { soundOnSilent } from './soundOnSilent'
+
 // Reusable escalating alarm tone — Web Audio, dependency-free (no asset files, so
 // it works offline on station/vehicle tablets). Intended for the SCBA (Atemschutz)
 // time/pressure warnings, but generic: any feature can prime + start + stop it.
@@ -18,7 +22,7 @@
 // Wiedervorlage still used is gone), and the calm one comes in two shapes:
 //   - `Alarm` – the Atemschutz alarm, the LOUDEST thing the app says: square pip 820 Hz every
 //     2.4 s at Kontakt fällig / Alarmdruck, a 1100 Hz double pip every 1.5 s at überfällig /
-//     Notfall, with vibration and the wake-lock;
+//     Notfall, with vibration and the wake-lock, also on a silent iPhone (lib/soundOnSilent);
 //   - `chime()` – one soft 660 Hz sine pip: «something is due», calm. A due Wiedervorlage rings it
 //     once (useReminders · RemindersHost), and so does a station's opt-in «Kontakt fällig».
 //   - `arrivalTone()` – the chime's voice, three rising pips: a new alarm row on the Karte home
@@ -27,7 +31,9 @@
 // tone/wake-lock + service-worker notification, plus – once the deployment sets VAPID keys
 // (`app.gen_vapid`) – server-side Web Push for killed apps: `backend/app/push.py` re-derives
 // due-ness from the synced data (no mirror API) and also pushes «Neuer Einsatz» when a new
-// Divera alarm lands in the pool. Fail-closed: no keys → `/api/push/vapid-key` serves `null`
+// Divera alarm lands in the pool. That notification says those two words and no text of the
+// alarm, because a lock screen is not behind the login (`push.py` · NEW_ALARM_TITLE,
+// `public/sw-notify.js`). Fail-closed: no keys → `/api/push/vapid-key` serves `null`
 // and no sweep runs. Every stamp counts in `serverNow()` (`lib/serverClock`).
 
 let ctx: AudioContext | null = null
@@ -199,21 +205,24 @@ export function notificationsSupported(): boolean {
  * browser ignores it. Safe to call repeatedly; resolves true once granted, false if denied
  * or unsupported. No-op (returns current state) when already decided.
  */
-export async function ensureNotifyPermission(): Promise<boolean> {
+export async function requestNotifyPermission(): Promise<boolean> {
   try {
+    // Other alarm surfaces read the native grant. Only the device setup action opens its OS dialog.
+    if (isNativeApp()) return await (await import('./native/push')).permission() === 'granted'
     if (typeof Notification === 'undefined') return false
     if (Notification.permission === 'denied') return false
-    const granted =
-      Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted'
-    if (granted) {
-      // permission in hand → register this browser for server push (killed-app alarms).
-      // Lazy import: alarm.ts is loaded early, the push plumbing only matters post-grant.
-      void import('./push').then((m) => m.ensurePushSubscription(true)).catch(() => {})
-    }
-    return granted
+    return Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted'
   } catch {
     return false
   }
+}
+
+/** Trupps and reminders also need registration. The device settings handle that step themselves. */
+export async function ensureNotifyPermission(): Promise<boolean> {
+  const granted = await requestNotifyPermission()
+  // Keep the push code out of the early audio boot path.
+  if (granted) void import('./push').then((m) => m.ensurePushSubscription(true)).catch(() => {})
+  return granted
 }
 
 /**
@@ -292,6 +301,7 @@ export class Alarm {
       clearInterval(this.timer)
       this.timer = null
     }
+    soundOnSilent(this, false)
     this.releaseWake()
   }
 
@@ -300,7 +310,9 @@ export class Alarm {
       clearInterval(this.timer)
       this.timer = null
     }
-    if (this.level <= 0 || this.muted) return
+    const sounding = this.level > 0 && !this.muted
+    soundOnSilent(this, sounding)
+    if (!sounding) return
     // a calmer cadence than a frantic beeper — still clearly an alarm, less nagging
     const periodMs = this.level >= 2 ? 1500 : 2400
     this.pip() // fire immediately, then repeat
@@ -330,14 +342,9 @@ export class Alarm {
       o.start(start)
       o.stop(start + 0.18)
     }
-    // Same cadence, the device's own channel: on hardware/browsers that support it (Android
-    // Chrome, most desktops with the API but no motor — a harmless no-op there) this fires
-    // alongside every tone repeat, not just the OS notification's one-shot pattern above. iOS
-    // has never exposed the Vibration API to Safari (Home button or not) — `'vibrate' in
-    // navigator` is simply false there, so this silently does nothing rather than throwing.
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      try { navigator.vibrate(critical ? [120, 90, 120] : [90]) } catch { /* unsupported / blocked */ }
-    }
+    // Same cadence, the device's own channel, where it has one: Android's vibration, the iPhone app's
+    // «Warnung» (Safari has none). Alongside every tone repeat, not just the notification's one-shot above.
+    try { warnBuzz(critical ? [120, 90, 120] : [90]) } catch { /* unsupported / blocked */ }
   }
 
   // keep the screen awake while an alarm is active (best-effort; minimal). The OS silently

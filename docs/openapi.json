@@ -1690,6 +1690,53 @@
         "operationId": "create_incident_api_incidents_post",
         "parameters": [
           {
+            "name": "x-create-owner",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Create-Owner"
+            }
+          },
+          {
+            "name": "x-create-offline",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "The Einsatz was opened offline: hold it while a running Einsatz may be the same event.",
+              "default": false,
+              "title": "X-Create-Offline"
+            },
+            "description": "The Einsatz was opened offline: hold it while a running Einsatz may be the same event."
+          },
+          {
+            "name": "x-create-reviewed",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated ids of the matches the operator compared before publishing separately.",
+              "title": "X-Create-Reviewed"
+            },
+            "description": "Comma-separated ids of the matches the operator compared before publishing separately."
+          },
+          {
             "name": "access_token",
             "in": "cookie",
             "required": false,
@@ -1952,7 +1999,7 @@
           "incidents"
         ],
         "summary": "Get Workspace",
-        "description": "The workspace blob, or a 304 when the caller's `since` revision is still current.\n\n`writer` is the asking device's id, the one its saves carry (`X-Workspace-Writer`). When every\nrevision after `since` is a save of that device, it already holds them: the answer is the 304\nwith `X-Workspace-Rev` instead of the blob it just sent (18.10.2026 — every save woke the\nsaving device's own long poll and cost it the whole blob). Any revision this process cannot\nvouch for — another device's, an unrecorded writer's — is the blob, as before.\n\n`open` is what the CALLER believes about the lifecycle. When the Einsatz is no longer in that\nstate the poll is answered at once instead of parking — a close or a reopen that committed\nbetween the device's last answer and this request would otherwise wait out the whole timeout\n(the wake fires only for followers already parked). Absent (an older client) → parks as\nbefore.\n\n`presentation` is the Präsentationsmodus marker the caller holds (`PRESENTATION_HEADER`), the\nsame way: a poll whose marker is no longer true is answered at once. A device that knows\nnone sends «none», the common case, so it parks as usual.\n\n`wait=1` (only meaningful together with `since`) makes that 304 a LONG POLL: instead of\nanswering «unchanged» right away and being asked again two seconds later, the request parks\nuntil another device's save bumps the revision — or ~20 s pass, and the answer is the same\n304 it would have been. The follower gets a cross-device edit in the time it takes to commit,\nand a quiet incident costs one request per 20 s instead of one every 2–15 s.",
+        "description": "The workspace blob, or a 304 when the caller's `since` revision is still current.\n\n`writer` is the asking device's id, the one its saves carry (`X-Workspace-Writer`). When every\nrevision after `since` is a save of that device, it already holds them: the answer is the 304\nwith `X-Workspace-Rev` instead of the blob it just sent (18.10.2026 — every save woke the\nsaving device's own long poll and cost it the whole blob). Any revision this process cannot\nvouch for — another device's, an unrecorded writer's — is the blob, as before.\n\n`open` is what the CALLER believes about the lifecycle. When the Einsatz is no longer in that\nstate the poll is answered at once instead of parking — a close or a reopen that committed\nbetween the device's last answer and this request would otherwise wait out the whole timeout\n(the wake fires only for followers already parked). Absent (an older client) → parks as\nbefore.\n\n`presentation` is the Präsentationsmodus marker the caller holds (`PRESENTATION_HEADER`), the\nsame way: a poll whose marker is no longer true is answered at once. A device that knows\nnone sends «none», the common case, so it parks as usual.\n\n`wait=1` (only meaningful together with `since`) makes that 304 a LONG POLL: instead of\nanswering «unchanged» right away and being asked again two seconds later, the request parks\nuntil another device's save bumps the revision — or ~20 s pass, and the answer is the same\n304 it would have been. The follower gets a cross-device edit in the time it takes to commit,\nand a quiet incident costs one request per 20 s instead of one every 2–15 s.\n\n`after` is the revision a device built a save on that got no answer. The blob then comes\nwith `next_save`: the id of the save that made revision `after + 1`, or null. The device\ncompares it with the ids of its own saves (`WorkspacePut.save`) and knows whether one of them\nlanded (24.12.2026 — before, it compared the values of the blob, which do not say whose save\nwrote them). Absent → no `next_save` in the answer.",
         "operationId": "get_workspace_api_incidents__incident_id__workspace_get",
         "parameters": [
           {
@@ -1979,6 +2026,22 @@
                 }
               ],
               "title": "Since"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
             }
           },
           {
@@ -2063,7 +2126,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkspaceOut"
+                  "$ref": "#/components/schemas/WorkspaceRead"
                 }
               }
             }
@@ -2603,6 +2666,93 @@
         }
       }
     },
+    "/api/incidents/{incident_id}/offline-attachment": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Attach Offline Original",
+        "description": "File the original of an offline Einsatz as a Beilage of this Einsatz.\n\nThe Einsatz gets one system Verlauf row that links a PDF and a ZIP of the original. Nothing\nelse changes. The same original again gets the same answer and no second Beilage.\n\nRefusals: 403 another editor's original · 409 `stale_match` (the target closed, disappeared\nor no longer matches, and `matches` names the current ones) · 409\n`offline_attached` / `offline_published` (the original is filed or published already;\n`incident_id` names where) · 413 too large · 415 a file type no upload may have · 422\nincomplete or invalid. Only `offline_not_filed` with both ids or `stale_match` releases an unanswered upload for editing.",
+        "operationId": "attach_offline_original_api_incidents__incident_id__offline_attachment_post",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfflineAttachmentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "payload"
+                ],
+                "properties": {
+                  "payload": {
+                    "type": "string",
+                    "description": "JSON: {source: IncidentCreate with id, owner, started_at, workspace, journal, audit, media: [{rowId, kind, filename, createdAt, …}], lines: [{id, at, text}], kroki}"
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    },
+                    "description": "One file per `media` entry, in that order."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/incidents/{incident_id}/view-link": {
       "get": {
         "tags": [
@@ -2821,7 +2971,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ViewLinkOut"
+                  "$ref": "#/components/schemas/AtemschutzLinkOut"
                 }
               }
             }
@@ -2938,6 +3088,148 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ViewLinkOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents/{incident_id}/atemschutz-link/confirmation": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Atemschutz Handover",
+        "description": "A QR can read or confirm its own handover. A retry returns the original server time.",
+        "operationId": "atemschutz_handover_api_incidents__incident_id__atemschutz_link_confirmation_post",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "title": "Response Atemschutz Handover Api Incidents  Incident Id  Atemschutz Link Confirmation Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Atemschutz Handover",
+        "description": "A QR can read or confirm its own handover. A retry returns the original server time.",
+        "operationId": "atemschutz_handover_api_incidents__incident_id__atemschutz_link_confirmation_get",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "title": "Response Atemschutz Handover Api Incidents  Incident Id  Atemschutz Link Confirmation Get"
                 }
               }
             }
@@ -7225,6 +7517,70 @@
         }
       }
     },
+    "/api/station-workbook/inventory": {
+      "post": {
+        "tags": [
+          "station-workbook"
+        ],
+        "summary": "Read Inventory",
+        "description": "Read the station's inventory Excel (one sheet per vehicle) for /admin › Fahrzeugfotos.\n\nWrites nothing. It is the station's own file, not this module's workbook: the page compares it\nwith the stored tool lists, shows what would change, and saves each list on its own\n(``PUT /reference/inventory:<vehicle>``, app/services/vehicle_inventory).",
+        "operationId": "read_inventory_api_station_workbook_inventory_post",
+        "parameters": [
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_read_inventory_api_station_workbook_inventory_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ParsedVehicle"
+                  },
+                  "title": "Response Read Inventory Api Station Workbook Inventory Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/station-workbook/import": {
       "post": {
         "tags": [
@@ -8424,6 +8780,72 @@
         }
       }
     },
+    "/api/reference/plans/manifest": {
+      "get": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "Plan Manifest",
+        "description": "List the current object-plan PDFs for offline download.",
+        "operationId": "plan_manifest_api_reference_plans_manifest_get",
+        "parameters": [
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanManifest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/reference/{dataset_id}": {
       "get": {
         "tags": [
@@ -9027,6 +9449,58 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reference/inventory/{vehicle}": {
+      "delete": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "Delete Inventory",
+        "description": "Delete one vehicle's tool list with every photo of it (/admin › Fahrzeugfotos).",
+        "operationId": "delete_inventory_api_reference_inventory__vehicle__delete",
+        "parameters": [
+          {
+            "name": "vehicle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Vehicle"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -11421,13 +11895,125 @@
         }
       }
     },
+    "/api/push/native": {
+      "post": {
+        "tags": [
+          "push"
+        ],
+        "summary": "Register Native",
+        "description": "Register only when user_id matches this session; an absent or different account returns 409.",
+        "operationId": "register_native_api_push_native_post",
+        "parameters": [
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NativeTokenIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Register Native Api Push Native Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "push"
+        ],
+        "summary": "Unregister Native",
+        "operationId": "unregister_native_api_push_native_delete",
+        "parameters": [
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NativeTokenIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/push/test": {
       "post": {
         "tags": [
           "push"
         ],
         "summary": "Test Push",
-        "description": "«Testalarm senden»: one push to THIS browser's registration, so the person sees with their\nown eyes that an alarm would reach this phone (3am sweep §1.1, 23.10.2026).\n\nOnly a row the caller owns — the endpoint is the device's capability URL, and sending to\nsomebody else's would be a stranger ringing their phone. 409 while push is not configured,\n429 inside the per-endpoint minute, 404 for a registration this login does not hold. The\noutcome is the push service's answer, not the phone's: ``accepted`` means it took the\nmessage; a ``gone`` row is pruned here like in a sweep.",
+        "description": "«Testalarm senden»: one push to THIS browser's registration, so the person sees with their\nown eyes that an alarm would reach this phone (3am sweep §1.1, 23.10.2026).\n\nIt goes out ``delay_seconds`` after the tap, so the person can lock the phone first. The answer\ncomes at once (``scheduled``); ``/test/result`` has the push service's.\n\nOnly a row the caller owns — the endpoint is the device's capability URL, and sending to\nsomebody else's would be a stranger ringing their phone. 409 while push is not configured,\n429 inside the per-endpoint minute, 404 for a registration this login does not hold.",
         "operationId": "test_push_api_push_test_post",
         "parameters": [
           {
@@ -11466,6 +12052,68 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Test Push Api Push Test Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/push/test/result": {
+      "post": {
+        "tags": [
+          "push"
+        ],
+        "summary": "Test Push Result",
+        "description": "What became of this device's last Testalarm: ``scheduled`` while it waits, then the push\nservice's answer, not the phone's: ``accepted`` means it took the message, ``gone`` that this\nregistration is dead. ``none``: nothing was sent (this server restarted, or the device signed\nout meanwhile). No owner check: the endpoint is a capability only that device holds, and the\nanswer says nothing else.",
+        "operationId": "test_push_result_api_push_test_result_post",
+        "parameters": [
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestPushIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Test Push Result Api Push Test Result Post"
                 }
               }
             }
@@ -11524,6 +12172,74 @@
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/Body_report_pdf_api_incidents__incident_id__report_pdf_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents/{incident_id}/handover/pdf": {
+      "post": {
+        "tags": [
+          "report"
+        ],
+        "summary": "Handover Pdf",
+        "description": "The sheet «Übergabeprotokoll» (24.12.2026): the receiver's copy of «Übergabe Einsatzort»,\none page for somebody outside the station (report/handover · compose_handover_pdf). The\nsessions of the Rapport-PDF; an Einsatz-Link is refused (auth/incident_link: not on its list).\nThe receiver's signature prints only as the Einsatz's own record holds it for exactly this\nhandover; one that was asked for and does not hold is named in `LEFT_OFF_HEADER`, and its\nline prints empty. A download only: no print job, nothing kept in the Einsatz-Ablage.",
+        "operationId": "handover_pdf_api_incidents__incident_id__handover_pdf_post",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_handover_pdf_api_incidents__incident_id__handover_pdf_post"
               }
             }
           }
@@ -16573,6 +17289,42 @@
         "title": "AtemschutzDue",
         "description": "One Trupp at the alarm tier, as the incident list names it."
       },
+      "AtemschutzLinkOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "AtemschutzLinkOut"
+      },
       "Body_capture_report_pdf_api_capture_incidents__incident_id__report_pdf_post": {
         "properties": {
           "payload": {
@@ -16612,6 +17364,19 @@
           "file"
         ],
         "title": "Body_capture_upload_media_api_capture_incidents__incident_id__media_post"
+      },
+      "Body_handover_pdf_api_incidents__incident_id__handover_pdf_post": {
+        "properties": {
+          "payload": {
+            "type": "string",
+            "title": "Payload"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "title": "Body_handover_pdf_api_incidents__incident_id__handover_pdf_post"
       },
       "Body_import_csv_api_personnel_import_csv_post": {
         "properties": {
@@ -16690,6 +17455,20 @@
           "file"
         ],
         "title": "Body_preview_workbook_api_station_workbook_preview_post"
+      },
+      "Body_read_inventory_api_station_workbook_inventory_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_read_inventory_api_station_workbook_inventory_post"
       },
       "Body_replace_reference_api_reference__dataset_id__put": {
         "properties": {
@@ -19944,6 +20723,18 @@
             ],
             "title": "Lng"
           },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
           "title": {
             "type": "string",
             "maxLength": 1000,
@@ -20092,6 +20883,13 @@
               }
             ],
             "title": "Source Number"
+          },
+          "kp_rueck_numbers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Kp Rueck Numbers"
           },
           "auto_opened": {
             "type": "boolean",
@@ -20420,6 +21218,13 @@
               }
             ],
             "title": "Source Number"
+          },
+          "kp_rueck_numbers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Kp Rueck Numbers"
           },
           "auto_opened": {
             "type": "boolean",
@@ -20779,6 +21584,53 @@
         "title": "IncidentPatch",
         "description": "A partial update: an omitted field is untouched (the route reads `exclude_unset`), an\nexplicit null clears a nullable column. The lat/lng PAIR is checked by the route against\nthe stored row, since only it knows the coordinate the body did not send."
       },
+      "InventoryItem": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "qty": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Qty",
+            "default": ""
+          },
+          "at": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "number",
+                    "maximum": 1.0,
+                    "minimum": 0.0
+                  },
+                  {
+                    "type": "number",
+                    "maximum": 1.0,
+                    "minimum": 0.0
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "title": "InventoryItem"
+      },
       "JournalAppendIn": {
         "properties": {
           "entries": {
@@ -20918,6 +21770,95 @@
           "pin"
         ],
         "title": "LoginRequest"
+      },
+      "ManifestPlan": {
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "object_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Object Id"
+          },
+          "object_name": {
+            "type": "string",
+            "title": "Object Name"
+          },
+          "object_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Address"
+          },
+          "module": {
+            "type": "string",
+            "title": "Module"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "content_type": {
+            "type": "string",
+            "title": "Content Type"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_id",
+          "object_id",
+          "object_name",
+          "object_address",
+          "module",
+          "title",
+          "version",
+          "sha256",
+          "size_bytes",
+          "content_type",
+          "updated_at",
+          "path",
+          "url"
+        ],
+        "title": "ManifestPlan"
       },
       "MapConfig": {
         "properties": {
@@ -21549,6 +22490,39 @@
         ],
         "title": "ModuleConfig",
         "description": "One Objektplan module — drives BOTH the app's plan tile and the import parsing, so a\nstation configures its module set / labels / parsing in one place.\n\nDisplay: ``code`` is the short tile label ('M1', '2/3', 'Wasser'), plus title/subtitle/\norientation/order/icon. Parsing: ``match`` is a regex tested (case-insensitive) against a\nsource PDF's filename stem — the first module whose ``match`` hits claims the file.\n``combinedWith`` marks a combined sheet that also fills other slots (modul2-3 → modul2 +\nmodul3). ``family`` marks a generative module whose ``match`` has a capture group for a\nsub-slot — \"Modul 5 - Wasser\" → ``modul5-wasser`` labelled \"Wasser\".\n\n``alignment`` says how this module's sheets get onto the Karte: ``auto`` — the server\nproposes a fit for the admin to approve on Objektpläne (the field sets points by hand until\nthen); ``manual`` — reference points by hand only (admin wall or field); ``none`` — the sheet is\nnever laid on the map. Unset = ``auto`` for modul1/modul2/modul2-3, ``none`` otherwise\n(``module_alignment`` in plan_alignment_compute is the one resolver)."
+      },
+      "NativeTokenIn": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Token"
+          },
+          "platform": {
+            "type": "string",
+            "const": "android",
+            "title": "Platform",
+            "default": "android"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "NativeTokenIn"
       },
       "ObjectCategoryConfig": {
         "properties": {
@@ -23802,6 +24776,27 @@
         ],
         "title": "ObjectWithPlans"
       },
+      "OfflineAttachmentOut": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Id"
+          },
+          "incident_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Incident Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "incident_id"
+        ],
+        "title": "OfflineAttachmentOut",
+        "description": "The acknowledgement: the offline Einsatz and the Einsatz that holds its Beilage."
+      },
       "OrganizerCatalogueOut": {
         "properties": {
           "generatedAt": {
@@ -24261,6 +25256,49 @@
         "title": "OrganizerVisitListPutOut",
         "description": "``PUT /visit-lists/{ref}``: the stops resolved now, the refs nothing knows yet."
       },
+      "ParsedPlace": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "items"
+        ],
+        "title": "ParsedPlace"
+      },
+      "ParsedVehicle": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/ParsedPlace"
+            },
+            "type": "array",
+            "title": "Places"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "places"
+        ],
+        "title": "ParsedVehicle",
+        "description": "One sheet of the workbook = one vehicle."
+      },
       "PersonnelCreate": {
         "properties": {
           "display_name": {
@@ -24617,6 +25655,38 @@
         ],
         "title": "PlaceHitOut",
         "description": "One register address for the «Lage korrigieren» picker."
+      },
+      "PlanManifest": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "total_bytes": {
+            "type": "integer",
+            "title": "Total Bytes"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/ManifestPlan"
+            },
+            "type": "array",
+            "title": "Plans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at",
+          "count",
+          "total_bytes",
+          "plans"
+        ],
+        "title": "PlanManifest"
       },
       "PlanPoint": {
         "properties": {
@@ -27558,6 +28628,17 @@
               }
             ],
             "title": "Schemaversion"
+          },
+          "save": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save"
           }
         },
         "type": "object",
@@ -28480,6 +29561,17 @@
               }
             ],
             "title": "Edited At"
+          },
+          "save": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save"
           }
         },
         "type": "object",
@@ -28488,6 +29580,43 @@
           "base_rev"
         ],
         "title": "WorkspacePut"
+      },
+      "WorkspaceRead": {
+        "properties": {
+          "workspace": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace"
+          },
+          "workspace_rev": {
+            "type": "integer",
+            "title": "Workspace Rev"
+          },
+          "next_save": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Save"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_rev"
+        ],
+        "title": "WorkspaceRead",
+        "description": "What the plain workspace read answers (api/incidents · get_workspace).\n\n`next_save` is in the answer only when the caller asked with `after`: the id of the save that\nmade revision `after + 1` (WorkspacePut.save), or null when that revision came from a save\nwith no id. A device whose save got no answer reads from it whether that save is in the\nhistory of this blob (incident_service · save_that_made)."
       }
     }
   }

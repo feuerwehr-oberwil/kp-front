@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { Meldung } from './meldungen'
+import { rankMeldungen, type Meldung } from './meldungen'
+import { dropEnded, openWorse, putAside, type Folded } from './meldungenFold'
 
 // The Meldeleiste's register.
 //
@@ -13,14 +14,54 @@ const store = new Map<string, Meldung>()
 const listeners = new Set<() => void>()
 let snapshot: Meldung[] = []
 
+// …and what this device put aside (lib/meldungenFold). It counts only while a sign stands in a top
+// bar: a screen without one (the Atemschutz-Link) shows every row, so none can go without a way back.
+let folded: Folded = new Map()
+let signs = 0
+const NONE: Folded = new Map()
+
+const tell = () => { for (const l of listeners) l() }
 const emit = () => {
-  snapshot = [...store.values()]
-  for (const l of listeners) l()
+  const all = [...store.values()]
+  snapshot = all.filter((m) => !m.withheld)
+  if (folded.size) {
+    folded = openWorse(folded, all)
+    // not at once: when the surface changes, the same row goes with one publisher and comes with the
+    // next in ONE pass of effects (the Einsatz covered by «Karte & Objekte»)
+    queueMicrotask(() => { folded = dropEnded(folded, [...store.values()]) })
+  }
+  tell()
 }
 
 /** useSyncExternalStore wiring for the strip — nobody else should need these. */
 export const subscribeMeldungen = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
 export const getMeldungen = () => snapshot
+
+export const getFolded = () => (signs > 0 ? folded : NONE)
+/** Is there a sign to put the rows into? */
+export const canFold = () => signs > 0
+
+/** Put these rows aside on this device, as they were painted: one that got worse since stays, one
+ *  that ended since is no row any more. */
+export function foldMeldungen(rows: readonly Meldung[]) {
+  folded = openWorse(putAside(folded, rows.filter((m) => store.has(m.id))), [...store.values()])
+  tell()
+}
+/** …and all of them back that the sign counts: a row withheld right now stays aside. */
+export function unfoldMeldungen() { folded = new Map([...folded].filter(([id]) => store.get(id)?.withheld)); tell() }
+
+/** The top bar's sign (components/MeldungenSign): registers it, and answers with the rows put aside,
+ *  the most important first. */
+export function useMeldungenAside(): Meldung[] {
+  useEffect(() => {
+    signs++
+    tell()
+    return () => { signs--; tell() }
+  }, [])
+  const items = useSyncExternalStore(subscribeMeldungen, getMeldungen, getMeldungen)
+  const aside = useSyncExternalStore(subscribeMeldungen, getFolded, getFolded)
+  return rankMeldungen(items.filter((m) => aside.has(m.id)))
+}
 
 /** The record as its publisher last wrote it – what a tap on the strip runs. The strip paints the
  *  snapshot of its last repaint, and a repaint waits for `face` to change, so the painted handlers
@@ -31,8 +72,10 @@ export const liveMeldung = (m: Meldung): Meldung => store.get(m.id) ?? m
  *  every render of their publisher; the strip only has to repaint when one of these changes – a tap
  *  reads the handler off the live record (`liveMeldung`). */
 const face = (m: Meldung): string => [
-  m.kind, m.tone, m.icon, m.title, JSON.stringify(m.sub ?? ''), JSON.stringify(m.sub2 ?? ''), m.dismiss?.label ?? '', m.wrap ? 'wrap' : '', m.subLines ? `sub${m.subLines}` : '',
+  m.kind, m.tone, m.icon, m.title, m.said ?? '', JSON.stringify(m.sub ?? ''), JSON.stringify(m.sub2 ?? ''), m.lineEnd ?? '', m.dismiss?.label ?? '', m.wrap ? 'wrap' : '', m.subLines ? `sub${m.subLines}` : '',
   JSON.stringify(m.quote ?? ''),
+  // never shown, but they decide whether the row is painted (lib/meldungenFold)
+  JSON.stringify(m.facts ?? ''), m.withheld ? 'withheld' : '', m.short ? 'short' : '',
   // whether the title is a way in at all is READ from the row (underlined words vs plain text),
   // so a message that gains or loses its `onOpen` has to repaint
   m.onOpen ? `open·${m.onOpen.label}` : '',

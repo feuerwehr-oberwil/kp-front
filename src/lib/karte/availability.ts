@@ -21,6 +21,7 @@
 // worker controlling the page (a dev server, a first visit) nothing is served from the device
 // once the network is gone, so every cache-backed thing reads «nur online» — never a guess.
 
+import { isNativeApp } from '../nativePlatform'
 import type { LngLat } from '../../types'
 import { tileRequestUrl, tilesForBounds, type LngLatBounds } from '../offlineTiles'
 import { referenceUrl } from '../api/reference'
@@ -193,11 +194,14 @@ export function shareLamp(held: number, total: number): Lamp {
 export interface DeviceFacts {
   offline: boolean
   /** the catalogue as stored on the device; null = none stored */
+  areaBuildings?: { count: number; generatedAt: string } | null
+  addresses?: { count: number; generatedAt: string } | null
   catalogue: { count: number; generatedAt: string | null } | null
   /** the base tiles of this view: held / total; 'far' = too many to ask; null = cannot tell */
   map: { held: number; total: number } | 'far' | null
-  /** plan PDFs of the whole catalogue: held / total; null = cannot tell (no service worker) */
-  plans: { held: number; total: number } | null
+  /** plan PDFs of the whole catalogue: held / total; null = cannot tell (no service worker).
+   *  `folderMissing`: the native app has no plan folder yet (lib/native/planSync · phase 'folder') */
+  plans: { held: number; total: number; folderMissing?: boolean } | null
   /** buildings whose register answer is stored */
   buildings: number
   /** free storage in bytes, null = unknown */
@@ -210,10 +214,10 @@ export interface DeviceRow { key: string; lamp: Lamp; title: string; sub: string
 export interface DeviceCopy {
   catalogue: string; catalogueSub: string; catalogueSubOne: string; catalogueNone: string; catalogueStand: string
   map: string; mapAll: string; mapPart: string; mapPartOffline: string; mapNone: string; mapFar: string; mapUnknown: string
-  plans: string; plansAll: string; plansPart: string; plansNone: string; plansEmpty: string; plansUnknown: string
-  buildings: string; buildingsSome: string; buildingsOne: string; buildingsNone: string
+  plans: string; plansAll: string; plansPart: string; plansNone: string; plansFolder: string; plansEmpty: string; plansUnknown: string
+  buildingCount: string; buildings: string; buildingsSome: string; buildingsOne: string; buildingsNone: string
   hazmat: string; hazmatSub: string
-  address: string; weather: string; onlineOnly: string
+  addressCount: string; address: string; weather: string; onlineOnly: string
   storage: string; storageFree: string; storageLow: string
 }
 
@@ -224,8 +228,7 @@ const fill = (t: string, v: Record<string, string | number>) => t.replace(/\{(\w
 
 /**
  * The rows of the «Auf diesem Gerät» sheet, in the mockup's order. Pure: the sheet probes, this
- * decides. Gebäuderegister is never «●» — only buildings already looked at are stored — and the
- * address search, weather and vehicles are always «nur online».
+ * decides. The building and address registers are ready when their area slices are held. Weather needs a connection.
  */
 export function deviceRows(f: DeviceFacts, C: DeviceCopy, fmt: { day: (iso: string) => string; size: (bytes: number) => string }): DeviceRow[] {
   const rows: DeviceRow[] = []
@@ -243,14 +246,18 @@ export function deviceRows(f: DeviceFacts, C: DeviceCopy, fmt: { day: (iso: stri
   else {
     const lamp = shareLamp(f.plans.held, f.plans.total)
     const v = { n: f.plans.held, total: f.plans.total }
-    rows.push({ key: 'plans', lamp, title: C.plans, sub: fill(lamp === 'device' ? C.plansAll : lamp === 'part' ? C.plansPart : C.plansNone, v) })
+    rows.push({ key: 'plans', lamp, title: C.plans, sub: fill(lamp === 'device' ? C.plansAll : lamp === 'part' ? C.plansPart : f.plans.folderMissing ? C.plansFolder : C.plansNone, v) })
   }
-  rows.push(f.buildings > 0
+  rows.push(f.areaBuildings?.count
+    ? { key: 'buildings', lamp: 'device', title: C.buildings, sub: [fill(C.buildingCount, { n: f.areaBuildings.count }), fill(C.catalogueStand, { d: fmt.day(f.areaBuildings.generatedAt) })].join(' · ') }
+    : f.buildings > 0
     ? { key: 'buildings', lamp: 'part', title: C.buildings, sub: fill(f.buildings === 1 ? C.buildingsOne : C.buildingsSome, { n: f.buildings }) }
     : { key: 'buildings', lamp: 'online', title: C.buildings, sub: C.buildingsNone })
   // bundled with the app (precached), like the Offline-Bereitschaft's own Gefahrgut row
   rows.push({ key: 'hazmat', lamp: 'device', title: C.hazmat, sub: C.hazmatSub })
-  rows.push({ key: 'address', lamp: 'online', title: C.address, sub: C.onlineOnly })
+  rows.push(f.addresses?.count
+    ? { key: 'address', lamp: 'device', title: C.address, sub: [fill(C.addressCount, { n: f.addresses.count }), fill(C.catalogueStand, { d: fmt.day(f.addresses.generatedAt) })].join(' · ') }
+    : { key: 'address', lamp: 'online', title: C.address, sub: C.onlineOnly })
   rows.push({ key: 'weather', lamp: 'online', title: C.weather, sub: C.onlineOnly })
   if (f.storageFree != null) {
     const low = f.storageFree < STORAGE_LOW_BYTES
@@ -300,7 +307,8 @@ async function storedTiles(kind: TileKind, key: (u: URL) => string): Promise<Set
   const urls = await storedUrls(kind)
   if (!urls) return null
   const out = new Set<string>()
-  for (const url of [...urls, ...legacy]) {
+  const station = kind === 'map' && isNativeApp() ? await storedUrls('station') : []
+  for (const url of [...urls, ...legacy, ...station ?? []]) {
     try { out.add(key(new URL(url))) } catch { /* not a URL — skip */ }
   }
   return out

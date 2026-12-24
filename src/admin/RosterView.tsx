@@ -466,7 +466,7 @@ function CsvImportCard({ onImported }: { onImported: () => void }) {
   const downloadTemplate = () => {
     const csv = 'name,rank\r\nMuster Max,\r\nBeispiel Anna,fw\r\n'
     const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })
-    downloadBlob(blob, 'mannschaft-vorlage.csv')
+    void downloadBlob(blob, 'mannschaft-vorlage.csv')
   }
 
   /** Everything the import wrote is now on the server — including, after an adoption, a rank
@@ -684,7 +684,7 @@ function TagPrintSheet({ people, onClose }: { people: RosterPerson[]; onClose: (
   const active = people.filter((p) => p.is_active)
   const downloadCsv = () => {
     const csv = tagsCsv(active.map((p) => ({ id: p.id, name: p.display_name, rank: p.rank ? rankAbbr(p.rank) || rankDisplay(p.rank) : '' })))
-    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'atemschutz-tags.csv')
+    void downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'atemschutz-tags.csv')
   }
   const create = async () => {
     setBusy(true)

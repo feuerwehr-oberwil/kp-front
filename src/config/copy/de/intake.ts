@@ -13,7 +13,7 @@ export const intakeCopy = {
     titleNewExercise: 'Übung eröffnen',
     // --- Standort section ---
     addressLabel: 'Adresse',
-    addressPlaceholder: 'Strasse oder Objekt',
+    addressPlaceholder: 'Strasse, Objekt oder Koordinaten',
     addressSearching: 'Wird gesucht …',
     // «Auf Karte» · «Hier» – icon buttons on the address field (owner pick 1A, 15.11.2026), the
     // words are their aria-label and title. «Aus Plänen» went (15.11.): typing finds the station's
@@ -128,7 +128,7 @@ export const intakeCopy = {
     objectsGroup: 'Objekte',
     addressGroup: 'Adressen',
     // the address search's own states (LISTS.1) – the Karte search's words
-    addressOffline: 'Adresssuche braucht Netz. Objekte werden trotzdem gefunden.',
+    addressOffline: 'Ohne Netz – nur Objekte auf diesem Gerät. Adressen nur mit Netz.',
     addressFailed: 'Adresssuche gerade nicht erreichbar.',
     undoTakeFailed: 'Alarm nicht zurückgenommen – der Einsatz bleibt offen',
     // a row another device saved arrived just before «Rückgängig» (App · undoTake)

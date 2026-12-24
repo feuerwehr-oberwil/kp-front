@@ -5,6 +5,7 @@ rule, the shared workspace save – is `app/incident_service`; the per-incident 
 (view-, Einsatz- and Atemschutz-Link) live next to their secrets in `api/incident_link`.
 """
 
+import hashlib
 import json
 import logging
 import uuid
@@ -22,7 +23,7 @@ from sqlalchemy.orm import defer
 
 from .. import alarm_update, audit, incident_archive, live_wait, storage
 from ..alarm_validation import validate_trupp
-from ..alarms import find_by_source_ref, is_demo_deployment
+from ..alarms import find_by_source_ref, is_demo_deployment, kp_rueck_numbers, lock_alarm_identity
 from ..auth.dependencies import (
     CurrentAtemschutzWriter,
     CurrentEditor,
@@ -39,6 +40,14 @@ from ..auth.viewer_scope import is_viewer, viewer_history, viewer_window_clause
 from ..database import execute_dml, get_db
 from ..deployment_config import read_config
 from ..geocode import geocode
+from ..incident_duplicates import (
+    POSSIBLE_DUPLICATE_CODE,
+    already_filed,
+    filed_original,
+    lock_offline_publications,
+    match_views,
+    open_matches,
+)
 from ..incident_service import (
     INCIDENT_NOT_FOUND,
     IncidentLifecycle,
@@ -48,9 +57,10 @@ from ..incident_service import (
     happened_after_close,
     incident_closed,
     resolved_lifecycle,
+    save_that_made,
     workspace_revision_conflict,
 )
-from ..models import INCIDENT_ACTIVE_STATUSES, Incident
+from ..models import INCIDENT_ACTIVE_STATUSES, Incident, IncidentEvent
 from ..push import due_trupps
 from ..schemas import (
     AlarmUpdateAccept,
@@ -62,10 +72,16 @@ from ..schemas import (
     TruppsPut,
     WorkspaceOut,
     WorkspacePut,
+    WorkspaceRead,
     _scrub_drawing_props,
 )
 from ..vehicle_presence import keep_server_gps
-from ..workspace_kinds import UNVERSIONED_SLICE_VERSION, keep_newer_board_kinds, schema_version_of
+from ..workspace_kinds import (
+    UNVERSIONED_SLICE_VERSION,
+    keep_newer_board_kinds,
+    record_slice_stamp,
+    schema_version_of,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -180,16 +196,18 @@ async def list_incidents(
     rows = list((await db.execute(q)).scalars())
     due = await _atemschutz_due(db, [i.id for i in rows if i.is_open])
     ended = await _report_ended(db, [i.id for i in rows if not i.is_open])
-    if not due and not ended:
+    numbers = await kp_rueck_numbers(db, [i.id for i in rows])
+    if not due and not ended and not numbers:
         return rows
     return [
         IncidentMeta.model_validate(i).model_copy(
             update={
                 **({"atemschutz_due": due[i.id]} if i.id in due else {}),
                 **({"report_ended_at": ended[i.id]} if i.id in ended else {}),
+                **({"kp_rueck_numbers": numbers[i.id]} if i.id in numbers else {}),
             }
         )
-        if i.id in due or i.id in ended
+        if i.id in due or i.id in ended or i.id in numbers
         else i
         for i in rows
     ]
@@ -233,20 +251,112 @@ async def _atemschutz_due(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.U
     return out
 
 
+def _reviewed_ids(header: str | None) -> set[uuid.UUID]:
+    """`X-Create-Reviewed`: the ids the operator compared, comma-separated. Malformed → 422."""
+    try:
+        return {uuid.UUID(part.strip()) for part in (header or "").split(",") if part.strip()}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="X-Create-Reviewed muss eine Liste von Einsatz-IDs sein") from exc
+
+
+async def _hold_possible_duplicate(
+    db: AsyncSession, body: IncidentCreate, started_at: datetime, reviewed: set[uuid.UUID]
+) -> list[str]:
+    """Refuse an offline Einsatz while a running one may be the same event (app/incident_duplicates).
+
+    Returns the matches the operator reviewed, for the create event. The 409 names EVERY current
+    match: a consent covers only the Einsätze it lists, so a match that appeared after the
+    comparison is asked again. The lock holds from this read to the commit of the create.
+    """
+    await lock_offline_publications(db)
+    matches = await open_matches(
+        db,
+        own_id=body.id,
+        is_exercise=body.is_exercise,
+        started_at=started_at,
+        address=body.address,
+        lat=body.lat,
+        lng=body.lng,
+    )
+    if any(m.id not in reviewed for m in matches):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": POSSIBLE_DUPLICATE_CODE,
+                "message": "Möglicherweise derselbe Einsatz – Zuordnung prüfen",
+                "matches": match_views(matches),
+            },
+        )
+    return [str(m.id) for m in matches]
+
+
 @router.post("", response_model=IncidentFull, status_code=status.HTTP_201_CREATED)
-async def create_incident(body: IncidentCreate, user: CurrentEditor, db: AsyncSession = Depends(get_db)) -> Incident:
+async def create_incident(
+    body: IncidentCreate,
+    user: CurrentEditor,
+    db: AsyncSession = Depends(get_db),
+    x_create_owner: uuid.UUID | None = Header(default=None),
+    x_create_offline: bool = Header(
+        default=False,
+        description="The Einsatz was opened offline: hold it while a running Einsatz may be the same event.",
+    ),
+    x_create_reviewed: str | None = Header(
+        default=None,
+        description="Comma-separated ids of the matches the operator compared before publishing separately.",
+    ),
+) -> Incident:
+    # Other tabs share the session cookie. A queued create belongs to the original editor.
+    if x_create_owner is not None and x_create_owner != user.id:
+        raise HTTPException(status_code=403, detail="Eine andere Person ist angemeldet.")
+    # …its own id is what makes a retry safe, and its alarm time what the match below compares (the upload
+    # may come hours later): an offline create without any of them is refused, not guessed.
+    if x_create_offline and (x_create_owner is None or body.id is None or body.started_at is None):
+        raise HTTPException(
+            status_code=422,
+            detail="Ein offline eröffneter Einsatz braucht seine ID, die Alarmierungszeit und X-Create-Owner",
+        )
+    reviewed = _reviewed_ids(x_create_reviewed)
     # The public demo is a single living incident everyone edits — block spawning new ones
     # server-side (the UI already hides the action). Editing the existing incident stays open.
     if await is_demo_deployment(db):
         raise HTTPException(status_code=403, detail="In der Demo können keine neuen Einsätze erstellt werden.")
     if (body.lat is None) != (body.lng is None):
         raise HTTPException(status_code=422, detail="lat und lng müssen beide oder keine gesetzt sein")
+    # The immutable receipt survives later edits and server-side geocoding.
+    receipt: dict[str, object] = {}
+    if body.id is not None:
+        encoded = json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+        receipt["request_hash"] = hashlib.sha256(encoded.encode()).hexdigest()
+        await lock_alarm_identity(db, "manual-create", str(body.id))
+        existing = await db.get(Incident, body.id)
+        if existing is not None:
+            original = await db.scalar(
+                select(IncidentEvent.payload_json).where(
+                    IncidentEvent.incident_id == body.id,
+                    IncidentEvent.seq == 1,
+                )
+            )
+            if existing.created_by == user.id and original and original.get("request_hash") == receipt["request_hash"]:
+                return existing
+            raise HTTPException(status_code=409, detail="Einsatz-ID bereits vergeben.")
+        # Filed as a Beilage of another Einsatz (api/offline_attachment): never its own Einsatz too.
+        # Under the create lock of this id, which that route takes as well.
+        if (filed := await filed_original(db, body.id)) is not None:
+            raise already_filed(filed)
     # Geocode the address via swisstopo when coords are missing (map-click is the fallback).
     if body.lat is None and body.address:
         coords = await geocode(body.address)
         if coords:
             body.lat, body.lng = coords
+    # An Einsatz opened offline never saw the server's list. After the retry answer above (a
+    # receipt the server already holds is never asked again) and after the geocoder (no network
+    # call under the lock). The online create is not asked: its operator saw the list.
+    if x_create_offline and body.started_at:
+        acknowledged = await _hold_possible_duplicate(db, body, body.started_at, reviewed)
+        if acknowledged:
+            receipt["reviewed_duplicates"] = acknowledged
     inc = Incident(
+        id=body.id,
         title=body.title,
         type=body.type,
         priority=body.priority,
@@ -276,7 +386,7 @@ async def create_incident(body: IncidentCreate, user: CurrentEditor, db: AsyncSe
         op_type="incident.create",
         source="status",
         user_id=user.id,
-        payload={"title": inc.title, "source": inc.source},
+        payload={"title": inc.title, "source": inc.source, **receipt},
     )
     from ..webhooks import notify_incident_created
 
@@ -377,12 +487,13 @@ async def _presentation_marker(db: AsyncSession, incident_id: uuid.UUID, is_open
     return p.id if p is not None else "none"
 
 
-@router.get("/{incident_id}/workspace", response_model=WorkspaceOut)
+@router.get("/{incident_id}/workspace", response_model=WorkspaceRead, response_model_exclude_unset=True)
 async def get_workspace(
     incident_id: uuid.UUID,
     user: CurrentUser,
     response: Response,
     since: int | None = None,
+    after: int | None = None,
     wait: bool = False,
     open_: bool | None = Query(default=None, alias="open"),
     writer: str | None = None,
@@ -412,6 +523,12 @@ async def get_workspace(
     until another device's save bumps the revision — or ~20 s pass, and the answer is the same
     304 it would have been. The follower gets a cross-device edit in the time it takes to commit,
     and a quiet incident costs one request per 20 s instead of one every 2–15 s.
+
+    `after` is the revision a device built a save on that got no answer. The blob then comes
+    with `next_save`: the id of the save that made revision `after + 1`, or null. The device
+    compares it with the ids of its own saves (`WorkspacePut.save`) and knows whether one of them
+    landed (24.12.2026 — before, it compared the values of the blob, which do not say whose save
+    wrote them). Absent → no `next_save` in the answer.
     """
     # Editors latch on read too (opening an incident GETs the workspace before any edit);
     # viewers (EL-Ansicht) don't — a read-only follower is not "the KP has it".
@@ -453,7 +570,10 @@ async def get_workspace(
     lifecycle = await resolved_lifecycle(db, incident_id, IncidentLifecycle(inc.is_archived, inc.status, inc.closed_at))
     response.headers.update(_lifecycle_headers(lifecycle))
     response.headers[PRESENTATION_HEADER] = await _presentation_marker(db, incident_id, lifecycle.is_open)
-    return WorkspaceOut(workspace=inc.map_workspace_json, workspace_rev=inc.workspace_rev)
+    answer = WorkspaceRead(workspace=inc.map_workspace_json, workspace_rev=inc.workspace_rev)
+    if after is not None:
+        answer.next_save = await save_that_made(db, incident_id, after + 1, inc.workspace_rev)
+    return answer
 
 
 @router.put("/{incident_id}/workspace", response_model=WorkspaceOut)
@@ -496,7 +616,9 @@ async def put_workspace(
             raise incident_closed(closed_at)
     # a full blob has carried its stamp since v1: none at all is the oldest build there is
     version = schema_version_of(body.workspace.get("schemaVersion"), 1)
-    saved = await apply_workspace_put(db, incident_id, body, user_id=user.id, inc=inc, writer=writer, version=version)
+    saved = await apply_workspace_put(
+        db, incident_id, body, user_id=user.id, inc=inc, writer=writer, version=version, save=body.save
+    )
     # `slim=1`: only the revision goes back — the caller sent the blob and reads nothing but
     # the rev (workspaceSync · pushCurrent), and echoing it doubled the wire cost of every
     # save. Opt-in per request so an older cached PWA build keeps the full echo it was built
@@ -548,6 +670,7 @@ async def put_workspace_trupps(
         inc=inc,
         writer=writer,
         version=schema_version_of(body.schemaVersion, UNVERSIONED_SLICE_VERSION),
+        save=body.save,
     )
     # Only the revision goes back: the caller sent a slice and reads nothing but the rev
     # (workspaceSync · push), and a phone on one bar has no use for the whole blob per tap.
@@ -624,6 +747,10 @@ async def put_workspace_record(
     new_ws = {**stored, **{k: body.workspace[k] for k in RECORD_WORKSPACE_KEYS if k in body.workspace}}
     if RECORD_CREW_FILED_KEY in body.workspace and "trupps" in stored:
         new_ws["trupps"] = _fold_crew_filed(stored["trupps"], body.workspace[RECORD_CREW_FILED_KEY])
+    version = schema_version_of(body.workspace.get("schemaVersion"), UNVERSIONED_SLICE_VERSION)
+    # the first signature on an Einsatz an older build saved last: that build must not delete it
+    if (stamp := record_slice_stamp(body.workspace, stored)) is not None:
+        new_ws["schemaVersion"] = stamp
     # The incoming WorkspacePut is validated already; carrying over the editors' own keys must
     # not re-reject unchanged legacy fields (same reasoning as the trupps slice above).
     scoped = WorkspacePut.model_construct(workspace=new_ws, base_rev=body.base_rev)
@@ -635,7 +762,8 @@ async def put_workspace_record(
         source="el" if user.role == "el" else "client",
         inc=inc,
         writer=writer,
-        version=schema_version_of(body.workspace.get("schemaVersion"), UNVERSIONED_SLICE_VERSION),
+        version=version,
+        save=body.save,
     )
     # Only the revision goes back — the caller sent a slice and reads nothing but the rev.
     return WorkspaceOut(workspace=None, workspace_rev=saved.workspace_rev)

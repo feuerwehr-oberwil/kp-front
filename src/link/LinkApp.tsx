@@ -1,14 +1,8 @@
 import { ShellLoader } from '../components/ShellLoader'
-// Einsatz-Link view (/l/<token>) — what a responder opens from the alert on a personal phone:
-// no login, ONE incident, read-only. Unlike the capture poster (/e/), this is not a separate
-// surface: after the token exchange it mounts the normal field app, which the backend has
-// already narrowed to that one incident (backend/app/auth/incident_link.py) and whose own
-// affordances hide anything a link session may not do (App / IncidentWorkspace · linkScoped).
-//
-// So this file is only the door, and the door has to be legible at 3am: one branded splash
-// while the exchange runs, a named "noch nicht verfügbar" state for the one failure that may
-// resolve itself, and otherwise a single calm card that says what to do next. Which state we
-// are in is decided in lib/incidentLink.ts — this renders it.
+// The Einsatz-Link (/l/<token>) opens the field app for one Einsatz on a personal phone.
+// The server limits access to that link's routes (backend/app/auth/incident_link.py).
+// LinkBoot follows pending alarms and closed Einsätze. After a network failure, LinkMessage
+// retries the exchange on reconnect. Every attempt needs a fresh answer from the server.
 
 import { useEffect, useRef, useState } from 'react'
 import { FieldApp } from './FieldApp'
@@ -23,6 +17,7 @@ import { ListCard } from '../components/ListRow'
 import { fillTemplate, fmtWhen, hhmm } from '../lib/format'
 import { TERMINAL_PATH, linkKindFromToken, linkTokenFromPath } from '../lib/linkMode'
 import StandingApp from './StandingApp'
+import { useLinkRecovery } from '../lib/useLinkRecovery'
 
 type State =
   | { phase: 'opening' }
@@ -38,9 +33,14 @@ type State =
  *  themselves, and a button that keeps failing is worse than no button. */
 function LinkMessage({ reason, onRetry }: { reason: LinkFailure; onRetry: () => void }) {
   const C = appConfig.copy.incidentLink // read here, not at module level (locale is set at boot)
+  useLinkRecovery(reason === 'offline', onRetry)
+  // a dead link names where the next one comes from: «Teilen» at the KP, or the alarm message
+  const token = linkTokenFromPath(window.location.pathname)
+  const kind = token && linkKindFromToken(token)
+  const invalidHint = kind === 'view' || kind === 'atemschutz' ? C.invalidHintShared : C.invalidHint
   const said: Record<LinkFailure, { title: string; hint: string; canRetry: boolean }> = {
     notReady: { title: C.notReadyTitle, hint: C.notReadyHint, canRetry: true },
-    invalid: { title: C.invalidTitle, hint: C.invalidHint, canRetry: false },
+    invalid: { title: C.invalidTitle, hint: invalidHint, canRetry: false },
     disabled: { title: C.disabledTitle, hint: C.disabledHint, canRetry: false },
     offline: { title: C.offlineTitle, hint: C.offlineHint, canRetry: true },
     error: { title: C.errorTitle, hint: C.errorHint, canRetry: true },
@@ -85,11 +85,11 @@ function ClosedCard({ closedAt }: { closedAt?: string | null }) {
  *  link — the only honest thing left to say, and a reload is the way back. A probe that
  *  could not REACH the server is not that: link users are never cached (auth · USER_CACHE),
  *  so the phone that merely lost signal between the two requests lands here too, and it is
- *  told «Kein Empfang» — the same reload re-exchanges once it has signal again. */
-function LinkSession() {
+ *  told «Kein Empfang» and retries the exchange when connectivity returns. */
+function LinkSession({ onRetry }: { onRetry: () => void }) {
   const { user, loading, probeUnreachable } = useAuth()
   if (loading) return <Splash />
-  if (!user) return <LinkMessage reason={probeUnreachable ? 'offline' : 'invalid'} onRetry={() => window.location.reload()} />
+  if (!user) return <LinkMessage reason={probeUnreachable ? 'offline' : 'invalid'} onRetry={onRetry} />
   return <FieldApp />
 }
 
@@ -148,7 +148,8 @@ function LinkBoot({ token }: { token: string }) {
     return () => { alive = false }
   }, [token, attempt])
 
-  const retry = () => { setState({ phase: 'opening' }); setAttempt((n) => n + 1) }
+  // a board that never opened frees the choice: the next answer can be «awaiting» again
+  const retry = () => { picking.current = false; setState({ phase: 'opening' }); setAttempt((n) => n + 1) }
 
   // ⚠️ A CLOSED Einsatz is FOLLOWED, not given up on (staging r6, F2). The Atemschutz page
   // reloaded after the close used to land on «eben erst eingetroffen» → «nicht abrufbar» and
@@ -168,8 +169,9 @@ function LinkBoot({ token }: { token: string }) {
         if (!alive || picking.current) return
         if (r.ok) setState({ phase: 'ok' })
         else if (r.reason === 'closed' || r.reason === 'awaiting') setState(stateOf(r))
-        // the alarm went away (archived), the link expired or was switched off: say so, stop asking
-        else if (awaiting && r.reason !== 'offline' && r.reason !== 'error') setState(stateOf(r))
+        // the link was revoked, expired or switched off: no reopen brings it back, so say so and stop
+        // asking. While waiting that also goes for an alarm that went away (archived)
+        else if (r.reason === 'invalid' || r.reason === 'disabled' || (awaiting && r.reason === 'notReady')) setState(stateOf(r))
       })
       inFlight.current = asked
     }
@@ -187,7 +189,7 @@ function LinkBoot({ token }: { token: string }) {
 
   // The AuthProvider mounts only AFTER the exchange: it probes /me once on mount, so mounting
   // it earlier would have it settle on "logged out" before the session cookie exists.
-  if (state.phase === 'ok') return <AuthProvider><LinkSession /></AuthProvider>
+  if (state.phase === 'ok') return <AuthProvider><LinkSession onRetry={retry} /></AuthProvider>
 
   // Same branded splash as every other boot path, so tap → chunk → session reads as one launch.
   if (state.phase === 'opening') return <Splash />

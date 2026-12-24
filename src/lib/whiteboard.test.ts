@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clamp01, floorGeometry, floorLabel, OFF_BOARD_Y, planUrl, storeyTowards, TILE_AR, tileAspectOf, TOP_INSET, pdfPageOf, signedFloor, withPdfPage, floorSections, floorCrossings, containFit, bottomInset, sideInsets, annoMiddle } from './whiteboard'
+import { besideInsets, restView, chipsBeside, clamp01, floorGeometry, floorLabel, OFF_BOARD_Y, planUrl, storeyTowards, TILE_AR, tileAspectOf, TOP_INSET, pdfPageOf, signedFloor, withPdfPage, floorSections, floorCrossings, containFit, bottomInset, sideInsets, annoMiddle, STACK_LABEL_LANE } from './whiteboard'
 
 describe('planUrl', () => {
   it('leaves absolute http(s) URLs untouched', () => {
@@ -201,6 +201,35 @@ describe('containFit — a plan opens WHOLE between the bars (sweep B8)', () => 
     }
   })
 
+  it('phone held sideways (844×390): the sheet runs from the one-line head down to the tool bar', () => {
+    // the canvas ends at the tool bar, 246px down; the sheet had 100px of it before 22.12.2026
+    for (const ar of [A4P, A4L]) expect(containFit({ w: 844, h: 246 }, ar, besideInsets(844)).h).toBe(184)
+  })
+
+  it('…with room for the three chips beside it, no jump while the window changes, and never smaller than under the two-line head', () => {
+    // canvas sizes of a 568×320, 667×375, 812×375 (44px notch) and 932×430 (59px notch) phone, and what the notch takes
+    for (const [w, h, notch] of [[568, 176, 0], [667, 231, 0], [812, 210, 44], [844, 246, 0], [932, 286, 59]]) for (const ar of [A4P, A4L, 1 / 2, 0.4, 1 / 3, 1 / 4]) {
+      const fit = (vh: number) => containFit({ w, h: vh }, ar, chipsBeside(ar) ? besideInsets(w) : { top: 62, bottom: bottomInset(true), l: 0, r: 0 })
+      const f = fit(h)
+      if (chipsBeside(ar)) expect((w - f.w) / 2 - Math.max(8, notch) - 8).toBeGreaterThanOrEqual(192)
+      expect(f.h).toBeGreaterThanOrEqual(containFit({ w, h }, ar, { top: TOP_INSET, bottom: bottomInset(true), l: 0, r: 0 }).h)
+      for (let vh = h - 40; vh < h + 40; vh++) expect(Math.abs(fit(vh + 1).h - fit(vh).h)).toBeLessThanOrEqual(1.001)
+    }
+  })
+
+  it('…and the Gebäude gets that height for its storeys, its labels and «+ OG» / «+ UG» beside them', () => {
+    // it had no height at all on 844×390 before 23.12.2026
+    for (const [w, h] of [[568, 176], [667, 231], [812, 210], [844, 246], [932, 286]]) for (const storeys of [1, 2, 4, 7]) for (const tile of [0.5, 0.75, 1]) {
+      const f = containFit({ w, h }, storeys * tile, besideInsets(w, true))
+      if (storeys > 1) expect(f.h).toBeGreaterThan(h * 0.4)
+      // the stack stands half a label lane right of the middle: chips · labels · stack · the two adds
+      const left = (w - f.w - STACK_LABEL_LANE) / 2
+      expect(left).toBeGreaterThanOrEqual(208)
+      expect(w - left - STACK_LABEL_LANE - f.w).toBeGreaterThanOrEqual(208)
+    }
+    expect(containFit({ w: 844, h: 246 }, 4 * 0.75, besideInsets(844, true)).h).toBe(184)
+  })
+
   it('degenerate inputs give an empty box rather than NaN', () => {
     expect(containFit({ w: 0, h: 900 }, A4P, insets(0, true))).toEqual({ w: 0, h: 0 })
     expect(containFit({ w: 1440, h: 100 }, A4P, insets(1440, false))).toEqual({ w: 0, h: 0 })
@@ -215,5 +244,42 @@ describe('annoMiddle', () => {
   })
   it('is a circle\'s anchor', () => {
     expect(annoMiddle({ x: 0.3, y: 0.7, floor: 2 })).toEqual({ x: 0.3, y: 0.7, floor: 2 })
+  })
+})
+
+// owner, 24.12.2026 (his iPhone): the sheet opened behind the top bar and behind «Kein
+// Sicherungstrupp bereit». The numbers are that phone's: bar foot 125, one message to 234.
+describe('restView — «eingepasst» while the message strip stands', () => {
+  const A4P = 1.414
+  const vp = { w: 402, h: 696 }, inset = { top: 139, bottom: 66, l: 0, r: 0 }
+  const foot = vp.h - inset.bottom
+  /** the sheet's edges on the glass, as the board transform puts them */
+  const edges = (top: number, aspect = A4P) => {
+    const { scale, y } = restView(vp, aspect, inset, top)
+    const h = containFit(vp, aspect, inset).h * scale, centre = (inset.top + foot) / 2 + y
+    return { scale, top: centre - h / 2, bottom: centre + h / 2 }
+  }
+
+  it('is the plain fit while no strip reaches into the lane', () => {
+    expect(restView(vp, A4P, inset, inset.top)).toEqual({ scale: 1, y: 0 })
+  })
+
+  it('puts the whole sheet between the strip and the chip row', () => {
+    const e = edges(242)
+    expect(e.top).toBeCloseTo(242, 6)
+    expect(e.bottom).toBeCloseTo(foot, 6)
+  })
+
+  it('moves a sheet that still fits down without shrinking it', () => {
+    const e = edges(242, 0.7)
+    expect(e.scale).toBe(1)
+    expect((e.top + e.bottom) / 2).toBeCloseTo((242 + foot) / 2, 6)
+  })
+
+  it('keeps a readable size under three messages, its foot clear and its head behind them', () => {
+    const e = edges(480)
+    expect(e.scale).toBe(0.6)
+    expect(e.bottom).toBeCloseTo(foot, 6)
+    expect(e.top).toBeLessThan(480)
   })
 })

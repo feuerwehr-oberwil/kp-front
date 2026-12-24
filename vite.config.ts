@@ -18,6 +18,8 @@ import { VitePWA, type VitePWAOptions } from 'vite-plugin-pwa'
 import { resolveCustomMedia } from './src/lib/breakpoints.ts'
 import { gradientPngs, splashGradients, startupImages } from './scripts/startup-images.mjs'
 import { precompress } from './scripts/precompress.mjs'
+import { browserOnly } from './scripts/browser-build.ts'
+import { nativeApp } from './scripts/native-build.ts'
 
 type RuntimeCache = NonNullable<NonNullable<VitePWAOptions['workbox']>['runtimeCaching']>[number]
 type RuntimePlugin = NonNullable<NonNullable<RuntimeCache['options']>['plugins']>[number]
@@ -252,6 +254,10 @@ function customMediaResolved(): Plugin {
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const adminPrecache = adminOutsidePrecache()
+  // the web code inside the phone apps (scripts/native-build.ts); every other mode is the PWA.
+  // Android's web view keeps the service worker, so its build is the PWA with another start.
+  const app = mode === 'app'
+  const android = mode === 'android'
   const env = loadEnv(mode, process.cwd(), '')
   // kp-rueck backend (Traccar GPS feed). Proxying /api in dev means the browser
   // talks to the Vite origin and Vite forwards server-side, so the live vehicle
@@ -278,11 +284,12 @@ export default defineConfig(({ mode }) => {
     css: { postcss: { plugins: [customMedia()] } },
     plugins: [
       inlineSnailLoader(),
-      iosStartupImages(),
+      app ? nativeApp('ios') : android ? nativeApp('android') : [iosStartupImages(), browserOnly()],
       buildStampMeta(),
       customMediaResolved(),
       react(),
       VitePWA({
+        disable: app,
         // 'prompt' (not 'autoUpdate'): a fresh deploy installs and WAITS instead of silently
         // taking over and reloading the page — so the app is never swapped out from under an
         // operator mid-incident (the 3am rule). Boot-time discoveries apply silently; a
@@ -443,12 +450,14 @@ export default defineConfig(({ mode }) => {
             },
             {
               // The region's outline sets — its underground buildings («Unterirdische Bauten»,
-              // backend app/underground) and its houses (app/houses, a Karte building tap):
+              // backend app/underground), houses, address and building registers:
               // megabytes, kept on the device in IndexedDB (lib/api/stationReference ·
               // loadOutlineSet), which also asks with the set it holds. A second copy in the
               // 50-entry `reference-data` cache below would only evict the symbols and serve an
-              // old set stale-first. ⚠️ Before the generic reference rule.
-              urlPattern: /\/api\/reference\/(?:underground|houses)(?:\?|$)/,
+              // old set stale-first. The station's address and building registers are the same case
+              // (lib/karte/stationAddresses, stationBuildings), and the phone apps' maps (backend
+              // app/offline_map), which are unpacked into the tile store. ⚠️ Before the generic reference rule.
+              urlPattern: /\/api\/reference\/(?:underground|houses|addresses|gwr|map(?::|%3A)(?:base|photo))(?:\?|$)/i,
               handler: 'NetworkOnly',
             },
             {
@@ -484,13 +493,37 @@ export default defineConfig(({ mode }) => {
               // address – so no request on every open (stale-while-revalidate asked the server
               // each time, and the device cards popped in). ⚠️ Before the generic reference rule;
               // purged on an explicit denial with the others (public/sw-media-cache.js).
-              urlPattern: /\/api\/reference\/checklists(%3A|:)[^/?:%]+(%3A|:)p\d+(\?v=\d+)?$/i,
+              // The vehicle photos of «Geräte» (`inventory:<vehicle>:<photo>`, lib/inventory) are the
+              // same case and share the cache.
+              urlPattern: /\/api\/reference\/(?:checklists(%3A|:)[^/?:%]+(%3A|:)p\d+|inventory(%3A|:)[^/?:%]+(%3A|:)[^/?:%]+)(\?v=\d+)?$/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'checklist-assets',
                 plugins: [referenceSessionPlugin],
                 cacheableResponse: { statuses: [200] },
                 expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 180, purgeOnQuotaError: true },
+              },
+            },
+            {
+              // A stale plan manifest could remove PDFs from the tablet's public folder.
+              urlPattern: /\/api\/reference\/plans\/manifest(?:\?|$)/,
+              handler: 'NetworkOnly',
+            },
+            {
+              // A whole station layer (`geo:<id>`, what the Karte draws). An Einsatz asks for the same
+              // layers cut to its box: a few Einsätze of those would push the whole ones out of the
+              // 50 entries of the rule below, and the Karte loses its layers without a network.
+              urlPattern: /\/api\/reference\/geo:[^/?]+(?:\?v=\d+)?$/,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'station-geodata',
+                // …and offline the copy a build before 24.12.2026 kept in `reference-data`
+                plugins: [referenceSessionPlugin, {
+                  handlerDidError: async ({ event, request }) =>
+                    await self.kpReferenceCacheAllowed(event, request) ? caches.match(request, { cacheName: 'reference-data' }) : undefined,
+                }],
+                cacheableResponse: { statuses: [200] },
+                expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 },
               },
             },
             {
@@ -522,10 +555,12 @@ export default defineConfig(({ mode }) => {
         },
         devOptions: { enabled: false },
       }),
-      adminPrecache.plugin,
-      // MUST stay after VitePWA — it rewrites the sw.js that plugin has just written.
-      dropManifestFromPrecache(),
-      precompress(), // last: .br/.gz copies of the finished files (scripts/precompress.mjs)
+      ...(app ? [] : [
+        adminPrecache.plugin,
+        // MUST stay after VitePWA — it rewrites the sw.js that plugin has just written.
+        dropManifestFromPrecache(),
+        ...(android ? [] : [precompress()]), // last: .br/.gz copies of the finished files (scripts/precompress.mjs)
+      ]),
     ],
     server: {
       // Loopback-only by default (SEC-11): a bare `pnpm dev` no longer exposes the dev server —
@@ -536,13 +571,16 @@ export default defineConfig(({ mode }) => {
       host: env.VITE_LAN === '1' ? true : undefined,
       port: 5188,
       strictPort: true,
-      proxy: { '/api': { target: apiTarget, changeOrigin: true } },
+      // `--mode app`: VITE_API_PROXY is the app's proxy (ios/App/ProxyCheck), which also answers /__kp
+      proxy: { [app ? '^/(api|__kp)/' : '/api']: { target: apiTarget, changeOrigin: true } },
     },
     test: {
       // Fast, dependency-light unit tests for pure lib code. jsdom only where a test needs
       // the DOM (the hook test); most run in the default node environment.
       environment: 'node',
-      include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.mjs'],
+      // sim/repro: the plain tests of the sync harness. Its long parts (the merge properties, the
+      // engine simulator) have a config of their own and stay outside this suite (sim/README.md).
+      include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.mjs', 'sim/repro/**/*.test.ts'],
       // jsdom files start with a matchMedia that matches no query (the file says why)
       setupFiles: ['src/test/jsdom.setup.ts'],
       // Coverage (08.10.2026): CI runs the suite ONCE, with coverage (`pnpm test:coverage`), and
@@ -567,7 +605,8 @@ export default defineConfig(({ mode }) => {
       // in the image and are served beside the chunks — how to symbolicate: docs/SOURCEMAPS.md.
       // scripts/check-sourcemaps.mjs (CI) holds all three facts: maps exist, no bundle points at
       // them, the service worker precaches none.
-      sourcemap: 'hidden',
+      sourcemap: app || android ? false : 'hidden',
+      outDir: app ? 'dist-app' : android ? 'dist-android' : 'dist',
       // The browser floor (13.10.2026): Safari/iPadOS 15.4, Chrome/Edge 98, Firefox 94. It is set
       // by what the app already calls unpolyfilled — `structuredClone` in the journal, audit and
       // workspace-sync stores — not by a wish; MapLibre 6 (`Object.hasOwn` / `Array.at`, Safari

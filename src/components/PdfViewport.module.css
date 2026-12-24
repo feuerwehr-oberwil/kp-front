@@ -5,6 +5,15 @@
    the board, so they pan and zoom with it. White under them – a tile still loading is paper. */
 .wb-tiles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; background: #fff; }
 .wb-tile { position: absolute; display: block; max-width: none; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.stand {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 1;
+  padding: .25rem .5rem;
+  background: var(--surface);
+  color: var(--ink);
+  pointer-events: none;
+}
 /* cold-load placeholder — visible only until the first baked bitmap paints (or the load
    fails); same quiet visual language as PdfScroller's status hint. The container stays
    click-through (the board underneath keeps panning); only the retry button is tappable. */

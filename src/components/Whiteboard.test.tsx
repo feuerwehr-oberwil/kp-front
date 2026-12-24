@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock }
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useEffect, useRef, useState } from 'react'
 import type { BoardAnno, BuildingDoc, PlanDocument, Trupp } from '../types'
+import { saveHiddenFloors } from '../lib/floorPrefs'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import type { SymbolsApi } from '../lib/useSymbols'
@@ -118,7 +119,7 @@ const aBuilding: BuildingDoc = {
   ring: [[0, 0], [1, 0], [1, 1], [0, 1]], ringAspect: 1, floors: [0],
 }
 
-const renderBoard = (activeId: string, annos: BoardAnno[] = [], readOnly = false, building: BuildingDoc | null = null, objectAddress?: string) => {
+const renderBoard = (activeId: string, annos: BoardAnno[] = [], readOnly = false, building: BuildingDoc | null = null, objectAddress?: string, storeysComing = false) => {
   const onSelectBuilding = vi.fn()
   const onBuildingFace = vi.fn()
   // what the board would SAVE — the only way to read an edit that the DOM does not show
@@ -129,6 +130,7 @@ const renderBoard = (activeId: string, annos: BoardAnno[] = [], readOnly = false
     annos={annos}
     onChange={onChange}
     building={building}
+    storeysComing={storeysComing}
     onSelectBuilding={onSelectBuilding}
     onBuildingFace={onBuildingFace}
     onAddFloor={() => {}}
@@ -180,6 +182,13 @@ describe('the Umrisse surface', () => {
   it('does not pick for a locked/viewer session — that pick would rewrite the Gebäude', () => {
     renderBoard('osm', [], true)
     expect(lastArmed()).toBe(false)
+  })
+
+  // 24.12.2026: «Übernehmen» in the first seconds put a bare outline in the place of the station's plan
+  it('offers no outline while the storeys may still come up by themselves', () => {
+    renderBoard('osm', [], false, null, undefined, true)
+    expect(screen.queryByRole('button', { name: 'Umriss' })).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('Geschosse werden geladen …')
   })
 
   it('still renders what was drawn here before the rule — the board is a synced document', () => {
@@ -585,6 +594,68 @@ describe('the Plan rail and its drafts', () => {
     expect(committed.map((a) => a.kind).sort()).toEqual(['area', 'draw'])
   })
 
+  it.each([[true, 'Speichern'], [false, 'Weiterzeichnen']] as const)('answered after another building came up in the slot, it goes to the sheet it was drawn on (%s: %s)', async (picked, _label) => {
+    ui.hold = true
+    const castle = { ...tafel, georefKey: 'object:castle:plan:modul2' }, school = { ...tafel, georefKey: 'object:school:plan:modul2' }
+    const onSchool = vi.fn()
+    const { container, onChange, rerender } = renderPlan([line], { plans: [castle], activeId: castle.id })
+    drawAreaDraft(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Auswahl' }))
+    rerender(<Whiteboard
+      plans={[school]} activeId={school.id} annos={[]} onChange={onSchool}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+    />)
+    await act(async () => { ui.release!(picked); await Promise.resolve() })
+    expect(onSchool).not.toHaveBeenCalled()
+    expect((onChange.mock.calls[onChange.mock.calls.length - 1][0] as BoardAnno[]).map((a) => a.kind)).toEqual(['draw', 'area'])
+    expect(ui.toasts).toHaveLength(1)
+  })
+
+  it('a Gebäude that shows another building’s stack is another sheet: the open drawing stays with the old one', () => {
+    const stackOf = (objectId: string) => ({ ring: [], ringAspect: 1, floors: [0], pack: { aspect: 1, bindingId: `object:${objectId}:plan:modul6` } })
+    const onSchool = vi.fn()
+    const { container, onChange, rerender } = renderPlan([], { plans: [gebaeudeDoc], activeId: 'gebaeude', building: stackOf('castle') })
+    drawAreaDraft(container)
+    rerender(<Whiteboard
+      plans={[gebaeudeDoc]} activeId="gebaeude" annos={[]} onChange={onSchool}
+      building={stackOf('school')} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+    />)
+    expect(onSchool).not.toHaveBeenCalled()
+    expect((onChange.mock.calls[0][0] as BoardAnno[]).map((a) => a.kind)).toEqual(['area'])
+  })
+
+  it('another footprint picked on another device ends the open drawing – also of the same outline, one house further', () => {
+    const house = (lng: number): BuildingDoc => ({ ...aBuilding, src: [aBuilding.ring], geo: { origin: [lng, 47.5], spanM: 20 } })
+    const onNext = vi.fn()
+    const { container, onChange, rerender } = renderPlan([], { plans: [gebaeudeDoc], activeId: 'gebaeude', building: house(7.5), sheetOpen: () => false })
+    drawAreaDraft(container)
+    rerender(<Whiteboard
+      plans={[gebaeudeDoc]} activeId="gebaeude" annos={[]} onChange={onNext}
+      building={house(7.6)} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+    />)
+    expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onNext).not.toHaveBeenCalled()
+  })
+
+  it('«Speichern» on a Gebäude another device replaced meanwhile writes nothing and says so', async () => {
+    ui.hold = true
+    let open = true
+    const log = vi.fn()
+    const { container, onChange } = renderPlan([], { sheetOpen: () => open, log })
+    drawAreaDraft(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Auswahl' }))
+    open = false
+    await act(async () => { ui.release!(true); await Promise.resolve() })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(log).not.toHaveBeenCalled()
+    expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+  })
+
   it('«Weiterzeichnen» hands the drawing back under its re-armed tool; «Verwerfen» drops it', async () => {
     const { container, onChange } = renderPlan([])
     drawAreaDraft(container)
@@ -786,6 +857,17 @@ describe('the Plan rail and its drafts', () => {
     expect(ui.confirms).toHaveLength(1)
     expect(onChange).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: W.dragVertex })).toBeNull()
+  })
+
+  // 23.12.2026: `Trupp.planId` names the module, which every building fills – on the school's Modul 1
+  // a Trupp whose chip stands on the castle's was greyed out as «already here»
+  it('the Trupp tool greys out a Trupp only where its chip stands, not on another building’s sheet of that module', () => {
+    const at = TRUPPS.map((t) => ({ ...t, planId: 'modul1', annoId: t.id === 't1' ? 'c1' : 'elsewhere' }) as Trupp)
+    const { container } = renderPlan([chip], { plans: [{ ...tafel, id: 'modul1' }], activeId: 'modul1', trupps: at })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Trupp' })[0])
+    tapAt(ink(container), 100, 100)
+    const option = (name: string) => screen.getByText(name, { selector: '.wb-trupp-opt b' }).closest('button')!
+    expect([option('Trupp 1').disabled, option('Trupp 2').disabled]).toEqual([true, false])
   })
 
   it('shows no floating ✕ on a selected symbol — Löschen lives in its panel', () => {
@@ -1972,6 +2054,20 @@ describe('ein Geschoss ausblenden', () => {
     expect(document.querySelector('.wb-floor-folded')).toBeNull()
   })
 
+  // no height to spare for them above and below (lib/whiteboard · besideInsets)
+  it('stands «+ OG» and «+ UG» beside the stack on a phone held sideways, not in the Wiedergabe', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false }))
+    const adds = (extra: Partial<React.ComponentProps<typeof Whiteboard>>) => {
+      const { container, unmount } = renderPlan([], { plans: [gebaeudeDoc], activeId: 'gebaeude', building: { ...aBuilding, floors: [0, 1] }, ...extra })
+      const seen = [...container.querySelectorAll('.wb-floor-add')].map((b) => b.classList.contains('wb-floor-beside'))
+      unmount()
+      return seen
+    }
+    const seen = { sideways: adds({ planHead: true }), replay: adds({ planHead: true, replay: true }) }
+    vi.unstubAllGlobals()
+    expect(seen).toEqual({ sideways: [true, true], replay: [false, false] })
+  })
+
   // ⚠️ the guard: a stack with no tile has nothing left to tap, and the way back would be gone
   it('refuses to fold the last visible storey away', () => {
     renderBoard('gebaeude', [], false, aBuilding) // one storey
@@ -2973,6 +3069,30 @@ describe('the bottom row in the Wiedergabe', () => {
     expect(rowOf(plan)).toEqual({ row: true, object: true, pages: false })
     expect(rowOf({ ...plan, replay: true })).toEqual({ row: false, object: false, pages: false })
     expect(rowOf({ tafel: { seed: () => ({}) }, incidentId: 'inc', replay: true })).toEqual({ row: true, object: false, pages: true })
+  })
+
+  // a phone held sideways: the bar stands left of the plan (ReplayBar.module.css), so the canvas
+  // ends at the nav bar – 312px down on 844×390, under a head of 62px
+  it('gives the sheet the whole height beside the bar, and keeps the row of a Tafel free', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false }))
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(460)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(312)
+    saveHiddenFloors('folded', [0])
+    const heightOf = (extra: Partial<React.ComponentProps<typeof Whiteboard>>) => {
+      const { container, unmount } = renderPlan([], { planHead: true, readOnly: true, replay: true, ...extra })
+      const h = container.querySelector<HTMLElement>('.wb-board')?.style.height
+      unmount()
+      return h
+    }
+    const seen = {
+      plan: heightOf({ plans: [eg], activeId: 'eg' }),
+      stack: heightOf({ plans: [gebaeudeDoc], activeId: 'gebaeude', building: { ...aBuilding, floors: [0, 1, 2] } }),
+      folded: heightOf({ plans: [gebaeudeDoc], activeId: 'gebaeude', building: { ...aBuilding, floors: [0, 1, 2] }, incidentId: 'folded' }),
+      tafel: heightOf({ tafel: { seed: () => ({}) }, incidentId: 'inc' }),
+    }
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    expect(seen).toEqual({ plan: '250px', stack: '238px', folded: '202px', tafel: '184px' })
   })
 
   it('keeps the way from the picker back to the stack', () => {

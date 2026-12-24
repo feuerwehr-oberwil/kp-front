@@ -4,6 +4,7 @@
 // Both outputs need explicit confirmation, even when the printer is one tap away.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useScreenBack } from '../lib/useScreenBack'
 import { appConfig } from '../config/appConfig'
 import { applyCaptureConfig, getDeploymentConfig } from '../lib/deploymentConfig'
 import { scrollBehavior } from '../lib/reducedMotion'
@@ -35,6 +36,7 @@ import {
   CaptureError, UnconfirmedSave, attendanceForTypedName, autoOpenTarget, captureApi, isCurrentCapture,
   isNetworkFailure, nextGuestId, onServerTime, saveAction, type AttendanceUndo, type CaptureAction, type CapturePerson,
 } from '../lib/captureClient'
+import { isRefusedStatus } from '../lib/api'
 import { withTimeout } from '../lib/withTimeout'
 import {
   clearDraft, loadDraft, makeDebouncedFlush, serverSkewMinutes, type DebouncedFlush,
@@ -92,13 +94,11 @@ const STEP_FOCUS = new Set<AbschlussStep>(['zeiten', 'einsatzleiter', 'kontaktpe
 // token as the tablet's switcher/history badge, so it reads the same on both surfaces.
 const ExerciseBadge = () => <span className="cv-badge-exercise">{appConfig.copy.exerciseBadge}</span>
 
-// a network hiccup, a real backend verdict, and a broken token read differently under
-// stress — only the truly token-shaped failure falls back to the generic «Link ungültig»
+/** Why the page did not load. Only a refusal is about the link – in the server's own sentence, or
+ *  «Link ungültig». Any other failure passes, and «Erneut versuchen» under it helps. */
 const loadErrorMsg = (e: unknown): string => {
   const c = appConfig.copy.capture
-  if (e instanceof CaptureError && e.message) return e.message
-  if (!(e instanceof CaptureError) && (!navigator.onLine || isNetworkFailure(e))) return c.loadFailedOffline
-  return c.invalid
+  return e instanceof CaptureError && isRefusedStatus(e.status) ? e.message || c.invalid : c.loadFailedOffline
 }
 
 /** The open Einsatz: the four pages and every save. One per Einsatz (`key` = its id), so what is
@@ -521,6 +521,20 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
   // reconciles the display back to the server value via the retry banner.
   const [matPending, setMatPending] = useState<Record<string, number>>({})
   const matFlushers = useRef(new Map<string, DebouncedFlush<{ probe: MatProbe; menge: number }>>())
+  /** `flushMittel` of the last render, set below; the first flush comes 600 ms after a tap */
+  const flushMittelRef = useRef<(key: string, probe: MatProbe, menge: number) => Promise<boolean>>(async () => false)
+  /** Take a line's count to `menge`: a tap on ± and the «Rückgängig» of a removal alike. The undo
+   *  goes this way and not through `run`, which drops a press while another save is under way – and
+   *  the toast kept the `busy` of the moment it was made, so its undo could stay dead. */
+  const setMenge = (key: string, probe: MatProbe, menge: number) => {
+    setMatPending((p) => ({ ...p, [key]: menge }))
+    let f = matFlushers.current.get(key)
+    if (!f) {
+      f = makeDebouncedFlush(600, (v: { probe: MatProbe; menge: number }) => flushMittelRef.current(key, v.probe, v.menge))
+      matFlushers.current.set(key, f)
+    }
+    f.push({ probe, menge })
+  }
   const flushMittel = async (key: string, probe: MatProbe, menge: number): Promise<boolean> => {
     // no `by`: the poster stopped asking who is recording (2026-08-15), so there is no name to
     // attribute a line to — the Verlaufszeile says «(QR)» and that is the whole truth of it
@@ -537,7 +551,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       // a count taken to 0 is a removal and offers the way back; any other count is on the
       // stepper itself, so it says nothing (toast diet, 17.11.2026: 1→8 stacked eight pills)
       if (menge === 0 && prev > 0) {
-        undoToast(fillTemplate(C.mittelRemoved, { label: probe.label }), () => { void run({ ...base, menge: prev }) }, undefined, { glyph: 'trash' })
+        undoToast(fillTemplate(C.mittelRemoved, { label: probe.label }), () => { setMenge(key, probe, prev) }, undefined, { glyph: 'trash' })
       }
       return true
     } catch (e) {
@@ -546,18 +560,10 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       return false
     }
   }
-  const flushMittelRef = useRef(flushMittel)
   useEffect(() => { flushMittelRef.current = flushMittel }) // flushers outlive renders — call the fresh closure
   const stepMittel = (key: string, probe: MatProbe, displayed: number, delta: number) => {
     const next = Math.max(0, displayed + delta)
-    if (next === displayed) return
-    setMatPending((p) => ({ ...p, [key]: next }))
-    let f = matFlushers.current.get(key)
-    if (!f) {
-      f = makeDebouncedFlush(600, (v: { probe: MatProbe; menge: number }) => flushMittelRef.current(key, v.probe, v.menge))
-      matFlushers.current.set(key, f)
-    }
-    f.push({ probe, menge: next })
+    if (next !== displayed) setMenge(key, probe, next)
   }
   // recorded lines that are NOT a plain catalogue row (sourced from the tablet, or free labels)
   const extraLines = useMemo(() => {
@@ -584,7 +590,8 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
    *  neither, and the full rapport comes off the KP tablet. */
   const captureReportArgs = async () => {
     // as it stands at the tap: a text saved while this waits is in neither of the two any more
-    const meta = { ...rm, ...typed.current, alarmiertAt: rm?.alarmiertAt ?? incident.started_at }
+    // ⚠️ without the alarm text: this page never shows it, so its Rapport does not print it either
+    const meta = { ...rm, ...typed.current, alarmText: undefined, alarmiertAt: rm?.alarmiertAt ?? incident.started_at }
     const { defaultReportOptions } = await import('../lib/report')
     let events: import('../types').TimelineEvent[] = []
     // newest first, as the Rapport's own Verlauf hands it over – the report reads the Pendenzen
@@ -663,7 +670,7 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
       const payload = await readyDirectReportPayload(args)
       const t = capturePrintTransport(token)
       // stalled enqueue must clear printBusy into the failed-toast, never freeze the button
-      const jobId = await withTimeout(enqueuePrint(t, incident.id, payload), 15_000)
+      const { jobId } = await withTimeout(enqueuePrint(t, incident.id, payload), 15_000)
       // the poster has no Rapport head to keep an outstanding job on — but the toast still says
       // «in der Warteschlange», and why, instead of «gesendet»
       trackPrintJob(t, jobId, undefined, { relayOffline: !printStatus?.online })
@@ -721,6 +728,8 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
     return run({ kind: 'setMeta', patch: { rueckmeldungElz: next.name || next.at ? next : undefined } })
   }
   const saving = busy || uploading || metaWrites > 0 || Object.keys(matPending).length > 0 || Object.keys(gerettetePending).length > 0
+  // Android's back key does what «zurück» does, and nothing while a save is under way
+  useScreenBack(useCallback(() => { if (!saving) onBack() }, [saving, onBack]))
   const countLabel = fillTemplate(C.missingHead, { n: shownMissing.length })
   const checklist = (
     <div className={cx('cv-missing', shownMissing.length > 0 && 'pending')}>

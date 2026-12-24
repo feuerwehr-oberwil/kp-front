@@ -816,7 +816,7 @@ describe('the Reihenfolge menu', () => {
   })
 })
 
-/* ── The «Kein Sicherungstrupp bereit» row's «Bestimmen» (owner pick UX journeys M·16, 25.11.2026)
+/* ── The «Kein Sicherungstrupp» row's «Bestimmen» (owner pick UX journeys M·16, 25.11.2026)
  * The row stands on every surface; its pick is a request the board answers once it is in front
  * (lib/safetyPick) – the ordinary edit to «Sichern» without a Notfall, the form for a new Trupp. */
 describe('a Sicherungstrupp picked from the Meldeleiste', () => {

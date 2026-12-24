@@ -42,7 +42,7 @@ PIN-kiosk flow issuing JWTs as **httpOnly cookies** (single-origin, so no tokens
 
 - **Incident role** – `editor` (can mutate incident state), `el` (Einsatzleiter function,
   since 2026-09-07: reads everything, writes ONLY the record domains – attendance/shifts/bands,
-  mittel, checklists, reportMeta/attachments/reportSignatures – through `PUT …/workspace/record`, plus journal
+  mittel, checklists, reportMeta/attachments/reportSignatures/handoverSignatures – through `PUT …/workspace/record`, plus journal
   rows, record-vocabulary events, media uploads and, since 2026-09-10, the Einsatzdaten
   correction: `PATCH /incidents/{id}` restricted to `EL_META_FIELDS` (title, type, priority,
   text, address, lat, lng, started_at, is_exercise) – the lifecycle fields `status`,
@@ -83,12 +83,14 @@ PIN-kiosk flow issuing JWTs as **httpOnly cookies** (single-origin, so no tokens
 | `/api/stats/*` | `GET /incidents` – the read-only statistics export ([`STATS-EXPORT.md`](STATS-EXPORT.md)); `/secret` manages its token | stats token (fail-closed) · admin (`/secret`) |
 | `/api/object-visits/*` | Objektbesuche field API: catalogue, visits, attachments, revisions, report PDF | auth (writes per `objectVisits.captureRoles`; never a link session) · admin (read) |
 | `/api/admin/object-visits/*` | Objektbesuche admin view: every visit, the delivery outbox and retry, notify settings, destination test, ZIP export | admin |
-| `/api/incidents/{id}/report/pdf`, `…/tafel/pdf`, `…/zeitplan/pdf` | `POST` – render the Einsatzrapport, the Tafel and the Zeitplan as PDF (read-only output) | auth |
+| `/api/incidents/{id}/report/pdf`, `…/tafel/pdf`, `…/zeitplan/pdf`, `…/handover/pdf` | `POST` – render the Einsatzrapport, the Tafel, the Zeitplan and the sheet «Übergabeprotokoll» (the receiver's copy of «Übergabe Einsatzort», one page) as PDF (read-only output). The Rapport and the «Übergabeprotokoll» answer with `X-Signatures-Left-Off`: the signatures that were sent and are not on the paper (`el`, `kdt`, `handover`) | auth |
 | `/api/print/status`, `/api/print-jobs/{id}`, `/api/incidents/{id}/report/print`, `…/zeitplan/print` | the station print relay behind «Ausdrucken»: `status` says whether a relay is configured and its agent is online; the two `POST`s queue the server-composed Rapport or Zeitplan PDF (`…/report/print/prewarm` warms the tile cache first); `GET /api/print-jobs/{id}` is the job's state, `DELETE` cancels a queued one. Off (`available: false`) without the `PRINT_AGENT_SECRET` credential. The Erfassungs-Poster has twins under `/api/capture/*` | auth (a viewer's Rapport carries its own Einsatz's media only; cancel: editor any job, others only their own) |
 | `/api/print-agent/*` | the on-site print agent's side of the relay, pull-only: `POST /claim` long-polls for the oldest queued job (and is the heartbeat), `GET /jobs/{id}/file` fetches its PDF, `POST /jobs/{id}/status` reports printed or failed | `X-Print-Agent-Secret` header (fail-closed: 403 while unset) |
 | `/api/incidents/{id}/positions` | «Standort teilen»: `POST` reports the caller's own position (one row per person, overwritten), `DELETE …/{person_id}` stops sharing, `GET` is the command post's list. Ephemeral, never on the record; off in demo mode | auth · the alarm link may `POST` and `DELETE` its own, never `GET` · editor (remove somebody else's) |
 | `/api/incidents/{id}/building` | the Gebäude card of an Einsatz: GWR and BFE register facts, the Einsatzobjekt's Sofortmassnahmen and Bemerkungen, its last Objektbesuch ([`building-card.md`](building-card.md)) | auth |
 | `/api/incidents/{id}/view-link`, `…/atemschutz-link`, `…/einsatz-link` | read, mint and revoke the per-Einsatz links an editor shares ([`roles-and-access.md`](roles-and-access.md)) | editor |
+| `/api/incidents/{id}/offline-attachment` | `POST` [the original of an offline Einsatz](#offline-original) to its running match | editor who opened the offline Einsatz |
+| `/api/incidents/{id}/atemschutz-link/confirmation` | `GET` reads the handover time. `POST` confirms the handover. A retry returns the first confirmation time. | current Atemschutz QR for this Einsatz only |
 | `/api/incidents/{id}/media.zip` | every photo and recording of one Einsatz as a ZIP | auth |
 | `/api/incidents/{id}/presentation` | the Präsentationsmodus: `GET` the live poll (`client`, `known`, `since`, `wait=1`), `POST` start, `DELETE` end, `POST …/signal` join · leave · view · pointer – in memory, never stored ([`presentation.md`](presentation.md)) | auth (poll, signal – the view and alarm links too) · editor (start, end) |
 | `/api/incident-link/*` | exchange an alerting system's link token for a read-only session on one incident (`/l/<token>`); the two **standing** links – the Stations-Terminal (`/l/t<secret>`, enrolls a device cookie) and the fixed Atemschutz URL (`/l/s<secret>`) – bind to whichever Einsatz is open; key management and rotation for all three | station keys (session) · admin (keys) · fail-closed |
@@ -116,6 +118,30 @@ offer – a container runtime, a monitor, or the browser itself:
 | `GET /health` | liveness, static by design. Returns `status`, `service`, `version` **plus `commit` and `built_at`** – the build, not just the release, so a from-source `main` is distinguishable from a three-day-old published image (`Settings.build`) |
 | `GET /ready` | readiness: probes the database *and* the storage volume. Point container and platform healthchecks here – `/health` reports ok with an unreachable database |
 | `GET /manifest.webmanifest` | the PWA manifest, **generated per deployment** rather than served from `dist/`: the build-time file is the base and the station's `identity.appName`, `locale`, `accentColor` and app icons are overlaid on it. Never 500s (any garbage degrades to the built manifest), never cached, never authenticated |
+
+## Offline original
+
+After [the operator confirms a match](sync-and-offline.md#the-model), send one multipart request.
+The `payload` field holds up to 16 MiB of JSON.
+Include `source` with its original `id`, `owner`, `started_at`, `journal`, `media` and `lines`.
+The server also accepts `workspace`, `audit` and `kroki`.
+Send one `files` part per `media` entry, in order, with its actual content type.
+The files together and the finished ZIP must each fit within 100 MiB.
+
+| Response | Meaning |
+| --- | --- |
+| 201 | The server returns `source_id` and `incident_id`. An exact retry returns the same pair even after closure. |
+| 409 `stale_match` | The target disappeared or no longer matches. Review the current `matches`, which can be empty. |
+| 409 `offline_attached` or `offline_published` | The source id already belongs to a different submission. `incident_id` identifies the Einsatz. |
+| 413, 415 or 422 | Check the size, file types and completeness of the original. |
+
+After a lost reply, keep the destination until the server confirms the original or returns a definitive refusal.
+Only `stale_match` or `offline_not_filed` with the same `source_id` and `incident_id` restores editing.
+The server checks for a concurrent receipt before it returns either refusal, including after a PDF failure.
+
+The ZIP holds `original.json`, numbered files under `dateien/` and `manifest.json`.
+The manifest pairs each file with its metadata, byte count and SHA-256 digest.
+The PDF uses `lines` and `kroki` for display. These two fields do not affect the receipt.
 
 ## Integration credentials – `/api/integrations/*`
 
@@ -170,6 +196,7 @@ mode parameter to add one to. What it does and does not cover:
 | `GET /api/station-workbook/export` | – | the `.xlsx` bytes (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`), `Content-Disposition: attachment; filename="stationsdaten-<YYYY-MM-DD>.xlsx"`. ⚠️ `openapi.json` types this `200` as JSON with an empty schema – that is FastAPI's default for a bare `Response`, not the contract |
 | `POST /api/station-workbook/preview` | `multipart/form-data`, `file` | `WorkbookPreview` – **writes nothing** |
 | `POST /api/station-workbook/import` | `multipart/form-data`, `file` + optional `digest` | `WorkbookImportResult` |
+| `POST /api/station-workbook/inventory` | `multipart/form-data`, `file` – the station's own inventory Excel, one sheet per vehicle | the lists as read, per vehicle and compartment – **writes nothing** ([`CONFIGURATION.md` §9i](CONFIGURATION.md#9i-geräte--the-inventory-excel-and-the-vehicle-photos)) |
 
 `WorkbookPreview` is the confirmation screen's whole payload: `sheets[]`, `errors[]`,
 `warnings[]`, `emptied[]`, `digest`, `ok`. One `SheetImpact` per sheet carries `sheet`,

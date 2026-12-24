@@ -1,14 +1,62 @@
 # Sync, offline and the closed Einsatz
 
 Rules for the sync engine, the outboxes and the record that span modules: the model
-(IndexedDB, «Saved», merge by id, passengers, ids, append-only, the server observing), the review
-regression contracts, the closed Einsatz and derived ids. The per-module rules sit at the top of
+(IndexedDB, «Saved», merge by id, passengers, ids, append-only, the server observing), what a
+merge decides case by case, the review regression contracts, the closed Einsatz and derived ids.
+The per-module rules sit at the top of
 the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
 `lib/mergeWorkspace`, `lib/api/workspaceSync`, `lib/serverClock`, …). Moved here from AGENTS.md on
 2026-10-08 and 2026-10-18 (the model), wording unchanged.
 
 ## The model
 
+- An editor can open a manual Einsatz or Übung offline. The device saves the create request
+  and its UUID under that editor's account. On reconnect the server checks the editor and
+  the original request before acknowledging a retry. The existing workspace and journal
+  outboxes send their edits after this acknowledgement.
+- **The server holds an offline Einsatz while a running Einsatz may be the same event** (field
+  test 21.12.2026, owner pick «Vor dem Senden prüfen»). The publish carries `X-Create-Offline`.
+  `app/incident_duplicates` then looks for a match. A match is a running Einsatz of the same
+  class (Übung or real). It started within four hours of the offline Einsatz and lies within
+  150 m of it. Without a coordinate on either side, the street line decides. The server checks
+  in this order: the retry answer, the geocoder, the match. The match and the create run under
+  one lock. So the server never asks again for a receipt it already holds, and two tablets that
+  reconnect together create one Einsatz. A match answers 409 `possible_duplicate` with every
+  current match. The device keeps the matches with the receipt (`lib/api/localIncidents`) and
+  stops sending it: no reconnect and no queued edit publishes a held Einsatz. The outboxes keep
+  every edit on the device as before. «Ist das derselbe Einsatz?» (`components/DuplicateReview`)
+  shows both Einsätze. «Zuordnung prüfen» opens the server's Einsatz. «Als eigenen Einsatz
+  synchronisieren» sends the ids on screen as `X-Create-Reviewed`. The server publishes only when
+  that list names every current match, and records the list in the create event. The app then
+  opens that Einsatz, because only the open Einsatz sends its waiting entries. «Später
+  klären» closes the sheet. A Meldeleiste row stands until the decision. ⚠️ A match is a
+  question: place and time do not prove one event. Nothing merges, re-keys or drops a record.
+  The server does not check an online create. ⚠️ The alarm path takes no lock: an alarm that
+  commits while a publish is past its match check still opens beside it. The server holds a
+  publish that arrives after the alarm.
+  The card shows «Zuordnung offen» while the operator can review the matches online.
+  It hides «Jetzt synchronisieren» until the review ends. Storage and delivery errors take priority.
+  With an empty alarm time the offline request keeps the device's original start time.
+  The create acknowledgement clears the map's pending state only if the map has no edits.
+  Each outbox still waits for its own acknowledgement.
+- **The same Einsatz on the tablet and the server** (21.12.2026). Open the matching Einsatz
+  with «Zuordnung prüfen». In that Einsatz, choose «Klären» and then «Original als Beilage sichern».
+  The server adds [one row to the Verlauf](verlauf-coverage.md#there-are-two-records-not-one).
+  It leaves the active workspace, Trupps and timers unchanged. This record has no undo.
+  The tablet takes the offline Einsatz's edit lock. It waits up to 15 s for photos and recordings
+  that are still on their way into the queue (`lib/tabLock` · `capturesQueued`). It checks the owner of each queue.
+  Before sending, it records the chosen destination and removes the draft from the editable list.
+  A lost reply leaves that destination in place across restarts.
+  Other tabs check the shared receipt before publishing. A late duplicate warning preserves the destination.
+  «Beilage erneut senden» retries only that destination.
+  The [server](API.md#offline-original) checks for an existing receipt before it reports a stale match.
+  A `stale_match` response restores the editable original and replaces the list of matches, including after deletion of an Übung.
+  A file or PDF refusal restores editing when the server confirms `offline_not_filed` for both ids.
+  A timeout, proxy error or failed sign-in after a lost reply keeps the destination.
+  The device checks the file and JSON limits before it starts the first upload.
+  Even with no remaining match, only the operator can publish a separate Einsatz.
+  After the server confirms both ids, one IndexedDB transaction retires the receipt and unchanged queues.
+  A failed read or a concurrent edit leaves the original on the device.
 - **A silent startup update stays one visual opening** (2026-10-26). Immediately before an
   automatic service-worker reload, `snailLaunch` saves its animation clock in a tab-local,
   one-shot `sessionStorage` stamp. `index.html` consumes it before paint (expires after 30 s),
@@ -23,6 +71,9 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   only tiny device flags (update banners, install prompts, once-per-device hints) and migration
   flags. UI copy/locale/defaults live in `src/config/appConfig.ts`; the neutral
   fallback incident is `src/data/demoIncident.ts`.
+- **Request the commit with the write.** A reload just after «Erfassen» can prevent IndexedDB from starting its automatic commit.
+  For standalone writes, `putValue` requests a commit as soon as it queues the value on browsers that support it.
+  Only the transaction's completion confirms local storage. The server still has to acknowledge delivery.
 - **A half-typed form is a draft, not a record** (`src/lib/draftKeep.ts`): kept in memory across
   a surface switch or an outside tap, dropped on send, on «Abbrechen» and on an Einsatz switch.
   Two of them also survive a reload (owner call C2, 17.11.2026 – iOS drops a backgrounded PWA):
@@ -69,7 +120,9 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   the card's pill show «Offline» from the network state (`useOnline`, `lib/connectivity`) instead
   of «✓ Synchronisiert» – the other devices' work no longer arrives. Only the display changes
   (`IncidentSwitcher · shown`): `data-sync`, the pending grace and every other engine status stay
-  the engine's. The Atemschutz-Link Tafel's own sync line follows the same rule
+  the engine's. The word stands under the Einsatz's name and the whole top bar turns amber, on the
+  Karte too (22.12.2026, `[data-offline]` in 04-topbar.css); no button in the bar moves. The
+  Atemschutz-Link Tafel's own sync line follows the same rule
   (`AtemschutzView · shownSync`): «Offline · 22:09».
 - **A sent Verlauf row stays on display until a pull holds it** (27.11.2026). The server answers
   a POST with the rows it NEWLY took, so a retry after a lost answer (or the replay after a
@@ -80,6 +133,15 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   answer newly took, else the answer's `latest_seq`. It folds before every server row above
   `upTo` (a later correction still wins). A pull that delivers it replaces it (the pulled copy
   wins); a cursor past `upTo` without it drops it (the server holds none). `lib/syncAckGap.test.ts` pins the restart cases.
+- **A device whose reads fail says how old the picture is** (22.12.2026). «Synchronisiert» is about
+  this device's own entries; on a WLAN that leads nowhere it stays true while nobody else's work
+  arrives. Once the reads of the Einsatz have failed for 30 s with no answer in between, the
+  Einsatz card adds «Lage vom 01:12 – Server antwortet nicht» (`lib/staleRead`, the store's
+  `lageFrom`), and the handed-over Atemschutz board's own sync line says «Server antwortet nicht ·
+  01:12». One answer among many failures keeps the line, two in a row end it. A
+  refusal (4xx) and a Lage not taken over (own edits still to send) count as answers too, but only
+  a Lage that was taken over moves the time. While the card says «Offline», that line and its
+  «Stationsdaten» stand there instead. Display only: polling, saving and retrying do not read it.
 - **A save that changed only the Trupps travels as the trupp slice** (18.10.2026). An editor's
   push whose blob differs from the server copy it is based on (`entry.base` at `baseRev`) in
   `trupps` and nothing else goes `PUT …/workspace/trupps`, the Atemschutz-Link's route, instead
@@ -181,7 +243,9 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   a new body is no edit; a fact both changed keeps the change transmitted later (the device that
   merges keeps its own) and writes one Verlauf row «Karte
   «…»: auf zwei Geräten gleichzeitig geändert», like a Trupp or a Tafel cell. A delete still beats
-  an edit, silently. To add a synced field: add it to
+  an edit, silently. Where these rules stop:
+  [What a merge decides, case by case](#what-a-merge-decides-case-by-case).
+  To add a synced field: add it to
   `Saved` and give it a row in `MERGE_POLICY` (`mergeWorkspace.ts`) – the map is checked against
   `Saved` at compile time, so a field without a policy fails `tsc` instead of silently merging
   as «this device wins» (23.09.2026). (`Person`/roster is the exception – it carries
@@ -200,7 +264,7 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   `schemaVersion` is older than a kind (`backend/app/data/board_kinds.json`, read as
   `app/workspace_kinds.py` · `BOARD_KIND_SINCE`) gets the stored objects of that kind put back
   (`keep_newer_board_kinds`). A new board kind → bump `WORKSPACE_SCHEMA_VERSION`
-  (`src/lib/workspace.ts`, now 3) and give it its row in `board_kinds.json`;
+  (`src/lib/workspace.ts`, now 4) and give it its row in `board_kinds.json`;
   `src/lib/boardKinds.test.ts` fails on a `BoardKind` without one.
   ⚠️ **…and a build OLDER than the blob writes nothing to it** (sweep 30.10.2026 #19). The kind
   guard covers board objects only, and an old build loses more than those: its full save lacks
@@ -211,8 +275,19 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
     refuse_older_build`, checked in `apply_workspace_put` after the revision, so a refused save
     always sits on the current blob). The full PUT reads the blob's own stamp (none = 1); the
     `…/trupps` and `…/record` slices send `schemaVersion` since 30.10.2026, and one without it
-    counts as 3 (`UNVERSIONED_SLICE_VERSION`) — so builds already in the field stay current
-    until a blob is stamped 4. Not guarded: the capture page (a fresh read and a pure change on
+    counts as 3 (`UNVERSIONED_SLICE_VERSION`) — so builds already in the field stayed current
+    until a blob was stamped 4. **Schema 4 is here (24.12.2026)**: it adds the synced key
+    `handoverSignatures` (the receiver's signature of «Übergabe Einsatzort»,
+    [`rapport.md`](rapport.md)). No stored data is migrated: a blob without the key loads as
+    before. The first save of a v4 build stamps the Einsatz 4; from then on every v3 build is
+    read-only on THAT Einsatz until it has updated – its load gate drops the key, so its save
+    would delete a signature, and the server refuses it (`tests/test_older_build_guard.py`).
+    A slice does not re-stamp the blob – it speaks for its own keys only – with one exception: a
+    record slice that brings DATA of a key newer than the stored stamp raises the stamp in the
+    same write (`workspace_kinds · record_slice_stamp`, the versions in
+    `backend/app/data/record_slice_keys.json · since`). Without it the first signature of an `el`
+    phone on an Einsatz a v3 build saved last stayed deletable by that build's next full save.
+    Not guarded: the capture page (a fresh read and a pure change on
     the raw blob per tap — it never skipped anything) and the server's own writers. Data safety
     over an old phone's convenience (lead call 30.10.2026): an older build's Rapport correction on
     a closed Einsatz is refused too, where the kind guard used to let it through;
@@ -257,6 +332,136 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   (vehicle presence, weather, Divera alarms) is recorded once by the scheduler
   ([`ARCHITECTURE.md`](ARCHITECTURE.md#the-server-observes-devices-never-write-observations)).
   What the devices still observe gets a derived id (below).
+
+## What a merge decides, case by case
+
+A merge runs on one device: the one whose save the server refused because another save came
+first (409), or the one that opens an Einsatz with work it has not sent. It works on three
+states: the last one both sides knew (the ancestor), its own, and the server's. «The merging
+device» below is that device. Its save reaches the server after the other one's, so «the merging
+device keeps its own» means: the save that arrives later wins, whenever the edit itself was made.
+
+The sync test harness found cases 1 to 9 ([`sim/MODEL.md`](../sim/MODEL.md), section 4). This
+page did not decide them; the code did. They stand here as the code behaves on 24.12.2026, and
+writing them down changed no behaviour. Cases 10 and 11 were defects of the engine, decided on
+that day.
+
+1. **The same id is new on both devices.** With no ancestor, the record of the merging device
+   stands whole (`mergeById`), also for a kind that merges finer otherwise (a Trupp, a map
+   object): the finer merge needs an ancestor. A random id (`newId`) does not collide, so this
+   needs an id that the app derives: a Spur (`ght-<markerId>`). A value under a key that is new
+   on both sides (the Anwesenheit of one person, a Checkliste tick, a setting) is the merging
+   device's too (`mergeRecord`); two Anwesenheit entries that differ get a Verlauf row. One
+   exception: a row of the Rapport's Zeiten that both devices added merges time by time
+   (`mergeReportMeta`).
+2. ⚠️ **A plain record that both devices changed: the whole record of the merging device
+   stands.** The change of the other device is gone, with no Verlauf row and no notice, also
+   when the two changed different fields. It needs two edits of one record between two syncs.
+   The plain collections are the `MERGE_POLICY` rows `byId`. In two of them a record has more
+   than one field that the app edits, so there the rule can take a change away:
+   - **Rapport-Beilagen** (`attachments`): the Bildlegende, and the link to the uploaded picture.
+     The row starts with an address on its own device and gets the server's address when the
+     upload lands. So a Bildlegende that a second device writes while that upload is under way
+     meets a changed row: the row of the merging device stands, and either the Bildlegende or the
+     link to the picture is gone.
+   - **Zeitplan columns** (`bands`): the name against from and to.
+
+   A stored map view (`cameraViews`) has one such field, its name, and a Spur (`trails`) has one,
+   the stamp of «Spur löschen»: two devices cannot change different fields of those.
+
+   Two more rows of the policy are plain, but an edit never reaches this rule there. The Material
+   list (`mittel`) holds events that are added and never edited. Each event carries the whole
+   line, and the line on screen is its latest event by time (`lib/mittel · deriveCurrentMittel`).
+   So of two devices that change one line, the later change is the line, the earlier one stays in
+   the list, and each has its Verlauf row. The blob's `timeline` is the frozen copy of the Verlauf
+   rows from before the journal: today's Verlauf rows are journal rows and do not pass this merge.
+
+   Most other collections merge finer: a map or Plan object by fact, a Trupp by field, a Tafel
+   page by cell, a Checkliste by tick, a Zeitplan shift, a vehicle's row and an Anwesenheit entry
+   by field, the Rapport's Zeiten by time. Two have a rule of their own. A signature of the
+   Rapport (`reportSignatures`) is added and never deleted; its one edit is the void, and of two
+   voids the earlier one stands. A bound plan (`planBindings`) keeps the binding of the ancestor,
+   or with no ancestor the server's one: only the correction of its position merges, and floors
+   that are missing are filled in (`lib/incidentPlanBindings`).
+3. **A single value that both devices changed: the merging device keeps its own** (`pick3`, and
+   per key in `mergeRecord`), with no notice. One value each: the «Einsatzdaten geprüft» stamp,
+   the picked Einsatzobjekt, a setting, the scale of a plan, a field of the Rapport. ⚠️ The
+   Gebäude is one value too (`building`: its outline, its storeys and their names): two devices
+   that change different parts of it end with the Gebäude of the merging device.
+4. **One device edits a record; the other deletes it and makes it again under the same id.** Ids
+   are compared by presence. The id is there on both sides, so no delete is seen: the record
+   counts as changed on both sides and merges by the rule of its kind. A delete that ↶ took back
+   before the sync is this case.
+5. **Order.** A merged list keeps the server's order for each record that the server holds. The
+   records that are new on the merging device follow, in its order (`mergeById`). The paint order
+   of the map and Plan objects is the order of their list, so a change of that order made on the
+   merging device since the last sync does not survive that merge, whether or not the other
+   device moved a record. Where an order must survive, it is a field of the record and merges
+   like one: the place of a Trupp on the board (`order`), of a line on a Tafel page (`ord`).
+6. **A record of a kind that this build does not draw (a passenger), removed on one device and
+   changed on the other: the delete wins**, as for every record. The device that removed it knew
+   the kind. Without a removal a passenger is carried along untouched.
+7. **A Tafel cell that both devices changed with the same time stamp: the merging device keeps
+   its own**, and the clash gets its Verlauf row like every Tafel clash
+   (`boardFormMerge · mergeFormData`). A cell with no stamp counts as the older one. An entry
+   that both devices moved in the same moment takes the lower order key on each device, with no
+   row: a move loses nothing that was written.
+8. **A Trupp removed on one device and edited on the other.** «Entfernen» is a stamp on the
+   record (`removedAt`), not a delete, so the Trupp merges field by field (`mergeTrupp`): the
+   removal stands, and the edit of the other device stands in the record (on the Rapport, and on
+   the card when «Entfernte Trupps» brings it back). The Verlauf gets the row of a Trupp changed
+   on two devices when the other device changed more than the mark of the filed crew
+   (`crewFiled`): the app sets that mark, no person does, so it is no clash (`humanTrupp`). The
+   removal does not stand when the merged Trupp is inside in a run, or in a Notfall, that the
+   removing device never saw (`removedUnseen`): the card comes back. A Trupp record that is
+   missing from the list of one side would be a delete like any other and would win; no surface
+   of the app deletes a Trupp record.
+9. **A field that holds a list or an object is one fact.** In a record that merges field by
+   field, two devices that each change the crew of one Trupp end with the crew of the merging
+   device (and the Verlauf row of a Trupp clash), not with both crews joined. The exceptions are
+   named where they are made: a Trupp's readings and its filed crew (joined), its time fields
+   (the later one), its lowest pressure (the lower one) and its lifecycle (one unit, `runOwner`);
+   the readings of a Messpunkt (joined); the Rapport's ticked forms (per form).
+10. **A change taken back after a save with no answer stays taken back** (24.12.2026). The merge
+    compares states, not writes: a device that changes a value and changes it back, or makes a
+    record and deletes it, holds the ancestor's state again and has changed nothing for the merge.
+    When the save in between had reached the server and only its answer was lost, the server's
+    copy counted as another device's change and won: the ↶ or the delete was undone. In the same
+    way a record of that save that another device had deleted since came back.
+    Now the server says which save landed:
+    - Each save carries an id (`save` in its body, the teardown beacon too). The engine notes the id
+      and the state of the save before the save leaves (`CacheEntry.unanswered`,
+      `workspaceSync · noteSent`). The server keeps the id with the audit event of the save, in the
+      transaction that makes the revision (`incident_service · apply_workspace_put`).
+    - At the next merge the device asks for the server's copy with `?after=<its revision>`. The
+      answer names the save that made the revision after it (`next_save`). When that is one of the
+      noted saves, its state is the ancestor (`workspaceSync · ancestorOf`): what the device did
+      after that save is its own change and stands, and what another device did after it stands too.
+    - Any other answer – the id of another device, `null`, no `next_save` from an older server –
+      leaves the last state that both sides knew as the ancestor. A save that did not land is never
+      the ancestor: against it, the merge would drop this device's unsent work.
+
+    The values of the copy are not asked: they do not say whose save wrote them. Guarded by
+    `sim/repro/lost-answer.test.ts` and `test_workspace_save_id.py`.
+    ⚠️ The limit: a device keeps at most four saves for one revision, the first one and the newest
+    three. When it sent five different states with no answer to any of them, and the one that landed
+    is not among the four, the old rules apply to that save.
+11. **A save leaves after its cache write is done** (24.12.2026). The server never holds a state
+    of a device that the device's own cache does not name. The save used to leave beside its
+    cache write. A page that the browser killed between the two came back with a cache older than
+    the state the server had from that same device; the older state was «mine» in the merge and
+    won, so an accepted write was lost. Now such a page has sent nothing: the write is lost with
+    the page, as a write made a moment before the kill is, and the reopened page agrees with the
+    server (`workspaceSync · cacheLanded`). ⚠️ Four limits. A cache write that fails holds no
+    save back: the save leaves at once and the status says «storage», as before. A cache write
+    that does not end holds the save back for two seconds (`CACHE_WAIT_MS`); then the save leaves,
+    and a kill can make such a cache again. The teardown beacon cannot wait, because the page is
+    going away. So a page that is hidden while a save waits for its cache write can send both,
+    the beacon first. The server can accept at most one request at that revision;
+    `workspaceSync.test.ts` («the page is hidden») holds the case where it accepts the beacon.
+    And while the engine recovers a draft that a full storage left beside the cache (`drain`,
+    `quotaRecovery`), a save waits for its cache writes with no limit, as it did before this
+    rule. Guarded by `sim/repro/stale-cache.test.ts`.
 
 ## Two tabs
 
@@ -356,6 +561,10 @@ beendet». The rules: [`presentation.md`](presentation.md).
 - Every attempt of one capture sends the same `upload_id` (the queue entry's `rev`, minted by
   the direct upload); the server returns the file it already stored for that id, so a retry
   after a lost response does not store a second copy.
+- Journal documents use the same IndexedDB media queue as photos. The local device can
+  download the queued file while offline. The journal records its server URL once upload succeeds.
+  New captures carry the journal account key. After a session refusal they wait for that
+  account to sign in again. A regular login can recover older captures without an owner.
 - An upload that landed leaves a stored **receipt** in the media queue (server URL, bytes
   dropped) until the Verlauf link it enriches is acknowledged; a reload replays it, and a row
   already carrying the URL is not patched twice (`mediaQueue` / `useMediaQueue` headers, audit
@@ -415,8 +624,9 @@ the author who is still signed in. A slice session keeps the author's wider or u
 drafts in the role's export until a full editor session can replay them. Older aggregate and timestamp slots are read by owner stamp;
 unattributable entries stay on disk. A failed slot read leaves recovery pending, and cleanup
 removes only drafts durably transferred to their author's workspace.
-Parked entries are exported by «Einträge sichern», keep the lamp amber until
-then, and are SENT again once the Einsatz runs again. A plain 409 on the workspace is still
+«Einträge sichern» exports parked entries. The lamp stays amber until the browser starts the download
+or the native share sheet confirms the handoff. Cancelling the sheet or failing to share leaves the warning in place.
+The device resends parked entries when the Einsatz reopens. A plain 409 on the workspace is still
 the revision conflict: test the code first. «Wieder öffnen» elsewhere comes back the same way
 (`X-Incident-Open: 1`, the same wake, the list watch, `reopenedMetaFor`) on EVERY device that
 shows the Einsatz closed, however it came to (a close signal, its own close, «Alle Einsätze» —

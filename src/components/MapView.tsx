@@ -8,6 +8,7 @@
 import { forwardRef, Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ComponentProps, type CSSProperties } from 'react'
 import Map, { Marker, Source, Layer, type MapRef, type MapLayerMouseEvent, type MarkerEvent } from 'react-map-gl/maplibre'
 import type { Map as MlMap } from 'maplibre-gl'
+import { mapLocale } from '../lib/mapLocale'
 import { useHiddenTrails } from '../lib/useHiddenTrails'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
@@ -58,6 +59,7 @@ import { WeatherRadarSource } from './weatherLazy'
 import { useNodeHold } from '../lib/nodeHold'
 import { ConnectRing, NodeDeleteChip } from './NodeDeleteChip'
 import { useGlRecovery } from '../lib/useGlRecovery'
+import { useMapOffScreen } from '../lib/useMapOffScreen'
 import { useNightTheme } from '../lib/useNightTheme'
 import { themeToken, uiBlue } from '../lib/themeToken'
 import { fillTemplate } from '../lib/format'
@@ -335,6 +337,9 @@ export function subPathInsert(coords: LngLat[], a: number, b: number): { index: 
  *  data-protection line as the demo's notification ask, and Musterdorf is nobody's Standort
  *  anyway. «Mein Standort» stays: a tap is intent, demo or not (locateNonce path). */
 export const autoCoarseFixWanted = (): boolean => !isDemoMode()
+
+/** `offScreen` for the map it is mounted in. */
+function MapOffScreen({ on }: { on: boolean }) { useMapOffScreen(on); return null }
 
 export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, ref) {
   const { entities: writtenEntities, layers, byName, symMul = 1, captionMode = 'off', onCaptionSuppressionChange, initialCenter, initialZoom = 17.6, initialBearing = 0, fitPoints, locateNonce = 0, preparedOverlays, isVisible, selectedId = VIEWER_TACTICAL.selectedId, onSelect, onMapClick, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, truppSeverities, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, ghostTrails, onGhostTrail, onTeamUnlink, onTeamUndock,
@@ -1420,6 +1425,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       // A changed key rebuilds the whole map — the ONLY way back from a lost WebGL context.
       key={gl.generation}
       ref={ref}
+      locale={mapLocale()}
       // Reading a ref during render is exactly right here and nowhere else: `initialViewState`
       // is consumed ONCE per map instance (on mount), so on a context-loss remount it must see
       // the view as it stood a moment ago — resuming the operator's framing instead of snapping
@@ -1439,7 +1445,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         // react-map-gl's ErrorEvent type does not carry it, hence the structural read.
         const sourceId = (e as { sourceId?: string }).sourceId
         // …the night variant included (`s-<id>-night`, MapLayers): at night it is the base on screen
-        if (sourceId && !navigator.onLine && layers.some((l) => l.base && (`s-${l.id}` === sourceId || `s-${l.id}-night` === sourceId))) onBasemapUnavailable?.()
+        if (sourceId && !navigator.onLine && layers.some((l) => l.base && (l.vector ? [`s-${l.id}`] : [`s-${l.id}-offline`, `s-${l.id}-offline-night`]).includes(sourceId))) onBasemapUnavailable?.()
       }}
       onClick={handleClick}
       // ⚠️ BOTH fill layers. `l-draw-hit` is line-only, so a polygon's INTERIOR is picked through
@@ -1561,6 +1567,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     >
       <QuietAttributionControl />
       <MapImages layers={layers} byName={byName} />
+      <MapOffScreen on={offScreen} />
       <MapLayers layers={layers} preparedOverlays={preparedOverlays} isVisible={isVisible} mapReady={mapReady} />
 
       {/* Literal georeferenced Modul sheets are separate from their symbol projections. Ebenen

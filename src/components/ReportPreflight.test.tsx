@@ -1,14 +1,19 @@
 // @vitest-environment jsdom
+import { useEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { ReportPreflight } from './ReportPreflight'
 import { Overlays } from '../lib/ui'
 import { appConfig } from '../config/appConfig'
 import type { IncidentMeta } from '../lib/incidents'
-import { downloadDirectReportPdf, signedPartOf } from '../lib/reportPdfDirect'
-import { sha256Hex, type ReportSignature } from '../lib/reportSignature'
+import { downloadDirectReportPdf, downloadHandoverSheetPdf, handoverPartOf, signedPartOf } from '../lib/reportPdfDirect'
+import { sha256Hex, type ReportSignature, type SignatureStrokes } from '../lib/reportSignature'
+import type { HandoverSignature } from '../lib/handover'
 import { fetchPrintStatus } from '../lib/printRelay'
 import { getIncidentMeta } from '../lib/incidents'
+import { setDeviceName } from '../lib/deviceName'
+import { savePrefs } from '../lib/prefs'
+import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
 import type { Person, Trupp } from '../types'
 
 // The «Angaben fehlen noch» ask in front of the Rapport-PDF (14.09.): it used to list the open
@@ -20,9 +25,19 @@ import type { Person, Trupp } from '../types'
 vi.mock('../lib/reportPdfDirect', async (orig) => {
   const real = await orig<typeof import('../lib/reportPdfDirect')>()
   // spied, not replaced: a signature test reads back what the Rapport hashes
-  return { ...real, downloadDirectReportPdf: vi.fn(async () => {}), signedPartOf: vi.fn(real.signedPartOf) }
+  return { ...real, downloadDirectReportPdf: vi.fn(async () => []), downloadHandoverSheetPdf: vi.fn(async () => []), signedPartOf: vi.fn(real.signedPartOf) }
 })
 // no station printer here: the relay answers «not configured», so the head carries the PDF only
+// the live crop is a MapLibre map, which jsdom cannot draw
+vi.mock('./KrokiFramingPanel', () => ({ KrokiFramingPanel: () => null }))
+// the pad draws on a canvas jsdom cannot press: a button stands in for one stroke (the drawn
+// signatures of the lines stay the real <SignatureImage>)
+vi.mock('./SignaturePad', async (orig) => ({
+  ...(await orig<typeof import('./SignaturePad')>()),
+  SignaturePad: ({ onChange }: { onChange: (s: SignatureStrokes) => void }) => (
+    <button data-testid="pad" onClick={() => onChange({ w: 100, h: 40, d: [[0, 0, 10, 10]] })} />
+  ),
+}))
 vi.mock('../lib/printRelay', async (orig) => ({
   ...(await orig<typeof import('../lib/printRelay')>()),
   fetchPrintStatus: vi.fn(async () => null),
@@ -60,6 +75,28 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('ReportPreflight · the PDF with missing Mindestangaben', () => {
+  it('marks a refused photo separately from photos still waiting for upload', async () => {
+    render(<ReportPreflight incident={incident} reportMeta={{}} events={[]}
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}}
+      attachments={[{ id: 'photo', url: 'blob:photo', at: incident.created_at }]} attachmentStatus={() => 'failed'} />)
+    await act(async () => {})
+    expect(document.querySelector('.report-att .jr-media-state.failed')?.textContent).toBe(appConfig.copy.journal.mediaFailed)
+  })
+
+  it('explains the PDF needs a connection and enables it on reconnect', async () => {
+    render(<ReportPreflight incident={incident} reportMeta={{}} events={[]}
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}} />)
+    try {
+      await act(async () => { window.dispatchEvent(new Event('offline')) })
+      const button = screen.getByRole<HTMLButtonElement>('button', { name: P.pdfOffline })
+      expect(button.disabled).toBe(true)
+      expect(button.textContent).toContain(P.pdfOfflineShort)
+    } finally {
+      await act(async () => { window.dispatchEvent(new Event('online')) })
+    }
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: P.pdfFull }).disabled).toBe(false)
+  })
+
   it('lists the open points as rows; tapping one closes the ask and jumps to the step without a PDF', async () => {
     render(
       <>
@@ -445,6 +482,28 @@ describe('ReportPreflight · a signature after an edit', () => {
   })
 })
 
+// The line under «Kroki» names who prints (owner pick, 24.12.2026): the paper of a press carries
+// the login's Anzeigename and this device's name, as they are at the press.
+describe('ReportPreflight · who prints', () => {
+  afterEach(() => savePrefs({}))
+
+  it('hands the login and the name of this device to the paper', async () => {
+    render(<>
+      <Overlays />
+      <ReportPreflight
+        incident={{ ...incident, id: 'who-prints' }} reportMeta={{}} events={[]} loginName="Führungsunterstützung"
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}}
+      />
+    </>)
+    await act(async () => {})
+    setDeviceName('Tablet 2') // named after the Rapport opened: the press reads it
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    await act(async () => { fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: P.pdfFull })) })
+    const calls = vi.mocked(downloadDirectReportPdf).mock.calls
+    expect(calls[calls.length - 1][0].printedBy).toEqual({ login: 'Führungsunterstützung', device: 'Tablet 2' })
+  })
+})
+
 // Opening the Rapport is read-only (owner, UX journeys sign-off, 25.11.2026): the Kroki's
 // Einsatzleiter is shown, not stored, and the roster person it names is not filed onto the
 // Anwesenheit. Until then the first look wrote both, and the Verlauf said «Rapportangaben: …».
@@ -489,6 +548,271 @@ describe('ReportPreflight · opening the Rapport', () => {
     await act(async () => {})
     expect(document.querySelector('[data-step="einsatzleiter"]')?.textContent).toContain('Hofer Simon')
     for (const spy of Object.values(writes)) expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+// Übergabe Einsatzort (24.12.2026): a section of the form between «Zeiten» and «Nachbearbeitung»,
+// each field its own Rapport key; nothing of it is a step of the close.
+describe('ReportPreflight · Übergabe Einsatzort', () => {
+  const sheet = (onSaveMeta: SaveReportMeta, extra: Partial<Parameters<typeof ReportPreflight>[0]> = {}) => (
+    <ReportPreflight
+      incident={{ ...incident, id: 'handover' }} reportMeta={{}} events={[]} canEdit
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1}
+      onSaveMeta={onSaveMeta} {...extra}
+    />
+  )
+  /** the blob a write hands over (the form writes a whole next blob) */
+  const lastWrite = (spy: ReturnType<typeof vi.fn>) => spy.mock.calls[spy.mock.calls.length - 1][0] as ReportMeta
+
+  it('stands between «Zeiten» and «Nachbearbeitung» and writes each field as its own key', async () => {
+    const onSaveMeta = vi.fn()
+    render(sheet(onSaveMeta))
+    await act(async () => {})
+    const heads = [...document.querySelectorAll('.rp-col-form h3')].map((h) => h.textContent)
+    const at = heads.indexOf(P.sectionUebergabe)
+    expect(heads[at - 1]).toBe(P.sectionZeiten)
+    expect(heads[at + 1]).toContain(P.sectionNachbearbeitung)
+
+    // a Return in the receiver is a space: one value, however many lines it wraps to
+    fireEvent.change(screen.getByRole('textbox', { name: P.uebergabeAnLabel }), { target: { value: 'Verwaltung Musterdorf AG,\nFrau Muster' } })
+    expect(lastWrite(onSaveMeta).uebergabeAn).toBe('Verwaltung Musterdorf AG, Frau Muster')
+    fireEvent.change(screen.getByRole('textbox', { name: P.uebergabeTelefon }), { target: { value: '061 555 01 42' } })
+    expect(lastWrite(onSaveMeta).uebergabeTelefon).toBe('061 555 01 42')
+    fireEvent.change(screen.getByRole('textbox', { name: P.uebergabeZustandLabel }), { target: { value: 'Brand gelöscht.\n\n1. Dach nicht betreten.' } })
+    expect(lastWrite(onSaveMeta).uebergabeZustand).toBe('Brand gelöscht.\n\n1. Dach nicht betreten.')
+    // «Jetzt» of the handover is its own time, not the Einsatzende
+    const section = screen.getByText(P.sectionUebergabe).closest('section')!
+    fireEvent.click(within(section).getByRole('button', { name: P.now }))
+    expect(lastWrite(onSaveMeta).uebergabeAt).toMatch(/^\d{4}-\d\d-\d\dT/)
+    expect(lastWrite(onSaveMeta).endedAt).toBeUndefined()
+  })
+
+  it('reads on a closed Einsatz, and an empty handover opens no step of the close', async () => {
+    render(sheet(vi.fn(), { closed: true, incident: { ...incident, id: 'handover-closed', is_archived: true, closed_at: '2026-09-14T10:00:00.000Z' }, reportMeta: { uebergabeAn: 'Frau Muster', uebergabeTelefon: '061 555 01 42' } }))
+    await act(async () => {})
+    const section = screen.getByText(P.sectionUebergabe).closest('section')!
+    expect(within(section).queryByRole('textbox')).toBeNull()
+    expect(section.textContent).toContain('Frau Muster · 061 555 01 42')
+    expect(section.querySelector('[data-step]')).toBeNull()
+  })
+
+  // ── the receiver's own signature (lib/handover) ──
+  const S = appConfig.copy.signature
+  const handed: ReportMeta = { summary: 'Küche', uebergabeAn: 'Frau Muster', uebergabeAt: '2026-09-14T09:40:00.000Z', uebergabeZustand: 'Brand gelöscht.' }
+  const section = () => screen.getByText(P.sectionUebergabe).closest('section')!
+
+  it('the receiver signs the handover as it stands: name, strokes, and the hash of the four values', async () => {
+    const onSignHandover = vi.fn()
+    render(<><Overlays />{sheet(vi.fn(), { reportMeta: handed, onSignHandover })}</>)
+    await act(async () => {})
+    expect(section().textContent).toContain(S.handoverLine + S.roleReceiver + 'Frau Muster')
+    fireEvent.click(within(section()).getByRole('button', { name: S.sign }))
+    const dialog = screen.getByRole('dialog', { name: S.handoverSheetTitle })
+    fireEvent.click(within(dialog).getByTestId('pad'))
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: S.confirm })) })
+    await waitFor(() => expect(onSignHandover).toHaveBeenCalledOnce())
+    expect(onSignHandover.mock.calls[0][0]).toMatchObject({
+      name: 'Frau Muster', scope: await sha256Hex(handoverPartOf(handed)), strokes: { d: [[0, 0, 10, 10]] },
+    })
+    expect(onSignHandover.mock.calls[0][0]).not.toHaveProperty('role')
+  })
+
+  // another device writes a danger while the tablet is in the receiver's hands
+  it('a handover that changes under the open sheet: the stored signature covers what the sheet showed last', async () => {
+    const onSignHandover = vi.fn()
+    const at = (meta: ReportMeta) => <><Overlays />{sheet(vi.fn(), { incident: { ...incident, id: 'handover-under' }, reportMeta: meta, onSignHandover })}</>
+    const view = render(at(handed))
+    await act(async () => {})
+    fireEvent.click(within(section()).getByRole('button', { name: S.sign }))
+    const dialog = screen.getByRole('dialog', { name: S.handoverSheetTitle })
+    fireEvent.click(within(dialog).getByTestId('pad'))
+    const corrected = { ...handed, uebergabeZustand: 'Brand gelöscht. Einsturzgefahr im 2. OG.' }
+    view.rerender(at(corrected))
+    await act(async () => {})
+    expect(dialog.textContent).toContain('Einsturzgefahr im 2. OG.')
+    // the strokes were made for the old text: they sign nothing
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: S.confirm })) })
+    expect(onSignHandover).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByTestId('pad'))
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: S.confirm })) })
+    await waitFor(() => expect(onSignHandover).toHaveBeenCalledOnce())
+    expect(onSignHandover.mock.calls[0][0].scope).toBe(await sha256Hex(handoverPartOf(corrected)))
+  })
+
+  it('is signed on a closed Einsatz too, and not offered without a receiver or to a session that takes no signature', async () => {
+    const closedInc = { ...incident, id: 'handover-closed-sign', is_archived: true, closed_at: '2026-09-14T10:00:00.000Z' }
+    const view = render(sheet(vi.fn(), { closed: true, incident: closedInc, reportMeta: handed, onSignHandover: vi.fn() }))
+    await act(async () => {})
+    const button = within(section()).getByRole('button', { name: S.sign })
+    expect(button.matches(':disabled')).toBe(false) // a button in the locked form's fieldset exists too, and opens nothing
+    fireEvent.click(button)
+    expect(screen.getByRole('dialog', { name: S.handoverSheetTitle })).toBeTruthy()
+    expect(within(section()).queryByRole('textbox')).toBeNull()
+    view.unmount()
+    // no receiver yet: nobody to sign
+    const none = render(sheet(vi.fn(), { reportMeta: { uebergabeZustand: 'Brand gelöscht.' }, onSignHandover: vi.fn() }))
+    await act(async () => {})
+    expect(section().textContent).not.toContain(S.handoverLine)
+    none.unmount()
+    // a session that takes no signature (a viewer): no empty line
+    render(sheet(vi.fn(), { reportMeta: handed, canEdit: false }))
+    await act(async () => {})
+    expect(section().textContent).not.toContain(S.handoverLine)
+  })
+
+  it('a changed handover field voids the Einsatzleiter\'s signature, shows the receiver\'s as «ungültig», and the paper carries neither', async () => {
+    const at = '2026-09-14T09:45:00.000Z'
+    const strokes = { w: 100, h: 40, d: [[1, 1, 50, 30]] }
+    const el = (scope: string): ReportSignature => ({ id: 'g1', role: 'el', name: 'Beispiel Céline', at, scope, strokes })
+    const receiver = (scope: string): HandoverSignature => ({ id: 'h1', name: 'Frau Muster', at, scope, strokes })
+    const signedSheet = (elScope: string, handoverScope: string) => (<>
+      <Overlays />
+      {sheet(vi.fn(), { incident: { ...incident, id: 'handover-signed' }, reportMeta: handed, onSign: () => {}, onSignHandover: () => {},
+        reportSignatures: [el(elScope)], handoverSignatures: [receiver(handoverScope)] })}
+    </>)
+    const view = render(signedSheet('0'.repeat(64), '0'.repeat(64)))
+    await waitFor(() => expect(within(section()).getByText(S.invalid)).toBeTruthy())
+    // sign both exactly as the content stands
+    const results = vi.mocked(signedPartOf).mock.results
+    const elScope = await sha256Hex(results[results.length - 1].value as string)
+    view.rerender(signedSheet(elScope, await sha256Hex(handoverPartOf(handed))))
+    await waitFor(() => expect(screen.queryByText(S.invalid)).toBeNull())
+    // the receiver's line reads its strokes and the time, no button
+    expect(within(section()).queryByRole('button', { name: S.sign })).toBeNull()
+    expect(section().querySelector('.rp-sign-img')).toBeTruthy()
+
+    // the section stays open: one more danger is written after both signed
+    fireEvent.change(screen.getByRole('textbox', { name: P.uebergabeZustandLabel }), { target: { value: 'Brand gelöscht. Dach nicht betreten.' } })
+    await waitFor(() => expect(within(section()).getByRole('button', { name: `${S.roleReceiver} – ${S.resign}` })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('button', { name: `${S.roleEl} – ${S.resign}` })).toBeTruthy())
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    const ask = screen.queryByRole('alertdialog')
+    if (ask) await act(async () => { fireEvent.click(within(ask).getByRole('button', { name: P.pdfFull })) })
+    const calls = vi.mocked(downloadDirectReportPdf).mock.calls
+    await waitFor(() => expect(calls.length).toBe(1)) // the paper's hashes are WebCrypto: a later task
+    expect(calls[calls.length - 1][0].signatures).toEqual([])
+    expect(calls[calls.length - 1][0].handoverSignature).toBeUndefined()
+  })
+
+  // the receiver's copy: one item in the PDF menu, once there is a receiver
+  it('offers «Übergabeprotokoll (PDF)» once a receiver is named, and downloads the sheet with the signature that holds', async () => {
+    vi.mocked(downloadHandoverSheetPdf).mockClear()
+    const none = render(sheet(vi.fn(), { reportMeta: { uebergabeZustand: 'Brand gelöscht.' } }))
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.printMenu })) })
+    expect(screen.queryByRole('menuitem', { name: P.handoverSheetPdf })).toBeNull()
+    none.unmount()
+
+    const receiver: HandoverSignature = { id: 'h1', name: 'Frau Muster', at: '2026-09-14T09:45:00.000Z',
+      scope: await sha256Hex(handoverPartOf(handed)), strokes: { w: 100, h: 40, d: [[1, 1, 50, 30]] } }
+    const onSaveMeta = vi.fn()
+    render(<><Overlays />{sheet(onSaveMeta, { incident: { ...incident, id: 'handover-sheet' }, reportMeta: handed, handoverSignatures: [receiver] })}</>)
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.printMenu })) })
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: P.handoverSheetPdf })) })
+    const calls = vi.mocked(downloadHandoverSheetPdf).mock.calls
+    await waitFor(() => expect(calls.length).toBe(1))
+    expect(calls[0][0].draft.meta).toMatchObject(handed)
+    expect(calls[0][0].handoverSignature).toMatchObject({ name: 'Frau Muster' })
+    // not the Rapport: no «Rapport erstellt» stamp, and no Rapport-PDF was made
+    expect(onSaveMeta).not.toHaveBeenCalled()
+    expect(vi.mocked(downloadDirectReportPdf)).not.toHaveBeenCalled()
+  })
+
+  it('offers no «Übergabeprotokoll (PDF)» without a connection: the server makes it', async () => {
+    render(sheet(vi.fn(), { incident: { ...incident, id: 'handover-offline' }, reportMeta: handed }))
+    const item = () => screen.getByRole('menuitem', { name: P.handoverSheetPdf })
+    try {
+      await act(async () => { window.dispatchEvent(new Event('offline')) })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.printMenu })) })
+      expect(item().getAttribute('aria-disabled')).toBe('true')
+    } finally {
+      await act(async () => { window.dispatchEvent(new Event('online')) })
+    }
+    expect(item().getAttribute('aria-disabled')).not.toBe('true')
+  })
+
+  it('a signature that holds goes on the paper – the Rapport\'s own lines are not asked for it', async () => {
+    const receiver: HandoverSignature = { id: 'h1', name: 'Frau Muster', place: 'Musterdorf', at: '2026-09-14T09:45:00.000Z',
+      scope: await sha256Hex(handoverPartOf(handed)), strokes: { w: 100, h: 40, d: [[1, 1, 50, 30]] } }
+    render(<><Overlays />{sheet(vi.fn(), { incident: { ...incident, id: 'handover-paper' }, reportMeta: handed, onSignHandover: () => {}, handoverSignatures: [receiver] })}</>)
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    const ask = screen.queryByRole('alertdialog')
+    if (ask) await act(async () => { fireEvent.click(within(ask).getByRole('button', { name: P.pdfFull })) })
+    const calls = vi.mocked(downloadDirectReportPdf).mock.calls
+    await waitFor(() => expect(calls.length).toBe(1)) // the paper's hashes are WebCrypto: a later task
+    expect(calls[calls.length - 1][0].handoverSignature).toMatchObject({ name: 'Frau Muster', strokes: receiver.strokes })
+    expect(calls[calls.length - 1][0].handoverSignature?.placeDate).toMatch(/^Musterdorf, /)
+    expect(calls[calls.length - 1][0].signatures).toEqual([])
+  })
+})
+
+describe('ReportPreflight · the framing of the printed Lage', () => {
+  it('is kept on a closed Rapport too, whose form writes nothing', async () => {
+    const view = { center: [7.55, 47.51] as [number, number], zoom: 17.5, bearing: 0 }
+    const done: ReportMeta = { summary: 'Brand gelöscht', einsatzleiter: 'Muster Anna', endedAt: '2026-09-14T09:00:00.000Z',
+      kontaktpersonNone: true, rueckmeldungNone: true }
+    let blob: ReportMeta = done
+    const save: SaveReportMeta = (write) => { blob = typeof write === 'function' ? write(blob) : write }
+    vi.mocked(getIncidentMeta).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
+    render(
+      <ReportPreflight
+        incident={{ ...incident, id: 'framing-1' }} reportMeta={{ ...done, krokiPrint: { view } }} events={[]} mapContentCount={1} closed
+        scene={{ entities: [], drawings: [], layers: [], byName: {}, center: view.center, view }}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={save}
+      />,
+    )
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    expect(downloadDirectReportPdf).toHaveBeenCalledTimes(1)
+    expect(blob).toEqual({ ...done, krokiPrint: expect.objectContaining({ view: expect.objectContaining({ zoom: 17.5 }) }), reportMadeAt: expect.any(String), reportEinsatz: expect.any(String) })
+  })
+})
+
+// 23.12.2026: «Rapport erstellt» stood over a paper with the old text
+describe('ReportPreflight · the mark of a PDF that answers late', () => {
+  const complete: ReportMeta = { summary: 'Brand gelöscht', einsatzleiter: 'Muster Anna', endedAt: '2026-09-14T09:00:00.000Z',
+    kontaktpersonNone: true, rueckmeldungNone: true }
+
+  it.each([['left alone', false, expect.any(String)], ['corrected meanwhile', true, undefined]])('Kurzbericht %s', async (_, typed, reportMadeAt) => {
+    let made: (leftOff: string[]) => void = () => {}
+    vi.mocked(downloadDirectReportPdf).mockImplementationOnce(() => new Promise((done) => { made = done }))
+    vi.mocked(getIncidentMeta).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
+    let blob: ReportMeta = {}
+    function Host() {
+      const [meta, setMeta] = useState(complete)
+      useEffect(() => { blob = meta })
+      return <ReportPreflight incident={{ ...incident, id: 'late-1' }} reportMeta={meta} events={[]} mapContentCount={0}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={setMeta} />
+    }
+    render(<Host />)
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    if (typed) fireEvent.change(screen.getByDisplayValue('Brand gelöscht'), { target: { value: 'Brand gelöscht, Keller gelüftet' } })
+    await act(async () => { made([]) })
+    expect(blob.summary).toBe(typed ? 'Brand gelöscht, Keller gelüftet' : 'Brand gelöscht')
+    expect(blob.reportMadeAt).toEqual(reportMadeAt)
+  })
+
+  // the caret holds the other device's text off the screen (useSyncedField), and the paper prints the screen
+  it('no mark for a paper that still says what the other device has corrected', async () => {
+    vi.mocked(getIncidentMeta).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
+    let blob = complete
+    const save = vi.fn((write: Parameters<SaveReportMeta>[0]) => { blob = typeof write === 'function' ? write(blob) : write })
+    const view = (m: ReportMeta) => <ReportPreflight incident={{ ...incident, id: 'late-2' }} reportMeta={m} events={[]} mapContentCount={0}
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={save} />
+    const { rerender } = render(view(blob))
+    await act(async () => {})
+    act(() => screen.getByDisplayValue('Brand gelöscht').focus())
+    const corrected = { ...complete, summary: 'Brand gelöscht, Keller gelüftet' }
+    blob = corrected
+    rerender(view(blob))
+    // a button on an iPad takes no focus: the caret stays in the field
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    expect(vi.mocked(downloadDirectReportPdf).mock.lastCall?.[0].draft.meta.summary).toBe('Brand gelöscht')
+    expect(blob).toEqual(corrected)
   })
 })
 

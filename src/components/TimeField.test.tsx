@@ -37,3 +37,15 @@ it('a changed minute still commits', () => {
   fireEvent.click(screen.getByRole('button', { name: appConfig.copy.wheel.ok }))
   expect(onCommit).toHaveBeenCalledWith(new Date(2026, 10, 12, 9, 10).toISOString())
 })
+
+// WCAG 2.4.3: Escape takes the picker off the screen, and the focus was on <body> after it – the
+// next Tab started at the top of the Rapport instead of at the field.
+it('Escape gives the focus back to the field it was opened from', () => {
+  stubMatchMedia(() => false) // a keyboard, not a finger: the picker opens on its text field
+  openField()
+  const typed = screen.getAllByRole('textbox')[0]
+  typed.focus()
+  fireEvent.keyDown(typed, { key: 'Escape' })
+  expect(screen.queryByRole('button', { name: appConfig.copy.wheel.ok })).toBeNull()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Einsatzende' }))
+})

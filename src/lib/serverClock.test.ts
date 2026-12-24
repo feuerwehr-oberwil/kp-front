@@ -311,12 +311,23 @@ describe('serverClock — which answers may teach it', () => {
     expect(isFreshSampleSource('/api/reference/anything')).toBe(false)
   })
 
+  it('leaves both station registers to IndexedDB', () => {
+    for (const name of ['addresses', 'gwr']) expect(firstRoute('/api/reference/' + name)?.handler).toBe('NetworkOnly')
+  })
+
   it('the alignments are never answered from the service worker cache', () => {
     for (const url of ['/api/reference/plan%3Agym-m6/alignments?v=4', '/api/reference/plan:gym-m6/alignments?v=12']) {
       expect(firstRoute(url)?.handler).toBe('NetworkOnly')
     }
     // …while the pinned PDF itself stays cache-first («downloaded ONCE per revision»)
     expect(firstRoute('/api/reference/plan%3Agym-m6?v=4')?.handler).toBe('CacheFirst')
+  })
+
+  it('a whole station layer has a cache of its own, an Einsatz slice does not land in it', () => {
+    const whole = firstRoute('/api/reference/geo:hydrant?v=3')
+    expect(whole).toBe(firstRoute('/api/reference/geo:hydrant'))
+    expect(firstRoute('/api/reference/geo:hydrant?v=3&bbox=7.5,47.5,7.6,47.6')).not.toBe(whole)
+    expect(firstRoute('/api/reference/symbols')).not.toBe(whole)
   })
 
   it('the answers the clock learns from are not routed to any cache', () => {

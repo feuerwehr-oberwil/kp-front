@@ -85,12 +85,12 @@ export const helpCopy = {
           { kind: 'lead', text: 'Ohne offenen Einsatz landet KP Front hier: die Karte der Wehr mit allen Objekten, zum Nachschlagen und Vorbereiten. Das ist kein Einsatz – gemessen, markiert und nachgeschaut wird nur auf diesem Gerät, und gespeichert wird nichts davon.' },
           { kind: 'sub', text: 'Suchen & Objekte' },
           { kind: 'list', items: [
-            'Das Feld oben sucht **Adressen und Objekte**. Ein Treffer öffnet seine Angaben: Gefahren, Hydranten in der Nähe und die **Objektpläne**.',
+            'Das Feld oben sucht **Adressen und Objekte**. Ein Treffer öffnet seine Angaben: Gefahren, Hydranten in der Nähe und die **Objektpläne**. Getippte Koordinaten (LV95, LV03 oder WGS84) setzen dort einen Punkt.',
             'Jedes Objekt ist mit seinen Gebäuden auf der Karte umrandet und trägt seinen Namen; antippen öffnet es. Ein anderes Gebäude antippen zeigt, was das Register darüber weiss.',
             'Die Pläne des gewählten Objekts stehen in der linken Leiste und öffnen sich im selben Planleser wie im Einsatz – nur zum Lesen. Der Knopf unten links führt zurück zum Objekt.',
           ], only: 'wide' },
           { kind: 'list', items: [
-            'Die Suche oben rechts findet **Adressen und Objekte**. Ein Treffer öffnet seine Angaben: Gefahren, Hydranten in der Nähe und die **Objektpläne**.',
+            'Die Suche oben rechts findet **Adressen und Objekte**. Ein Treffer öffnet seine Angaben: Gefahren, Hydranten in der Nähe und die **Objektpläne**. Getippte Koordinaten (LV95, LV03 oder WGS84) setzen dort einen Punkt.',
             'Jedes Objekt ist mit seinen Gebäuden auf der Karte umrandet und trägt seinen Namen; antippen öffnet es. Ein anderes Gebäude antippen zeigt, was das Register darüber weiss.',
             'Die Pläne stehen als Zeilen in den Angaben des Objekts und öffnen sich im selben Planleser wie im Einsatz – nur zum Lesen. «Zurück» unten führt zur Karte.',
           ], only: 'phone' },
@@ -119,7 +119,7 @@ export const helpCopy = {
             'Zuoberst der offene Einsatz: **Ändern** (die Einsatzdaten), **Teilen**, **Präsentieren** und **Abschliessen** – die Zahl daran nennt die Pflichtangaben, die im Rapport noch fehlen.',
             'Darunter die anderen laufenden Einsätze – antippen wechselt. Laufen mehrere, zeigt der Einsatz oben auf «Karte & Objekte» ein **+N**; im Einsatz trägt der Menüknopf einen roten Punkt, wenn daneben ein weiterer Ernstfall läuft, ein neuer Alarm wartet oder ein anderer Einsatz einen Atemschutz-Alarm hat.',
             '**Neuer Alarm** – ein eingegangener Alarm, der noch kein Einsatz ist: **Öffnen** eröffnet ihn. Das **✕** blendet nur die Meldung auf diesem Gerät aus; in **Einsätze** bleibt er mit der Glocke stehen, bis ihn jemand öffnet. Ein ausgeblendetes **Alarm aktualisiert** holt **Zeigen** im Einsatzmenü zurück.',
-            '**Einsatz eröffnen** – ein Einsatz von Hand, ohne Alarm. Die erste Frage ist **Ernstfall | Übung**, danach Ort (Objekt, Adresse oder auf der Karte) und Stichwort. Halb Getipptes bleibt stehen, auch wenn die App neu lädt.',
+            '**Einsatz eröffnen** – ein Einsatz von Hand, ohne Alarm. Die erste Frage ist **Ernstfall | Übung**, danach Ort (Objekt, Adresse, Koordinaten oder auf der Karte) und Stichwort. Halb Getipptes bleibt stehen, auch wenn die App neu lädt.',
             '**Alle Einsätze** – auch die abgeschlossenen: antippen öffnet zum Lesen, **Wieder öffnen** zum Ergänzen.',
             '**Einsatz verlassen** – zurück zur Karte; der Einsatz läuft weiter.',
             '**Abschliessen** schliesst den laufenden Einsatz ab – derselbe Dialog wie im Rapport, mit derselben Liste dessen, was noch offen ist. Gibt es weder ein PDF noch einen fertigen Druck, steht **Rapport noch nicht erstellt** darin; stammt der Rapport von vor einem Nachtrag, **Rapport von … – vor dem Nachtrag**. **Trotzdem abschliessen** geht.',
@@ -135,12 +135,12 @@ export const helpCopy = {
       {
         id: 'alarme', title: 'Alarme auf diesem Gerät', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: 'Ein neuer Alarm weckt jedes Gerät, das mit einem **Bearbeiter**-Konto angemeldet ist und Alarme erlaubt – als «Neuer Einsatz», auch wenn die App zu ist.' },
+          { kind: 'lead', text: '**Alarmabruf aktiv** bedeutet, dass die offene App den Server kürzlich erreicht hat.' },
           { kind: 'list', items: [
-            'Ob dieses Gerät bereit ist, sagt **Einstellungen › Dieses Gerät** mit **Alarm bereit**: als App installiert, Benachrichtigung erlaubt, Alarm-Abo, Anmeldung. Was fehlt, steht offen da, mit dem Knopf dazu; **Testalarm** prüft den ganzen Weg.',
-            'Konten für **Einsatzleiter** und **Betrachter** weckt «Neuer Einsatz» nicht – unter «Alarm bereit» sagt es die Zeile **Konto**.',
+            'Unter **Einstellungen › Dieses Gerät** siehst du, ob die Mitteilungen eingerichtet sind. Tippe auf **Testalarm** und sperre das Gerät: Die Mitteilung kommt nach 10 Sekunden. Auf «Lautlos» kommt sie ohne Ton.',
+            '«Neuer Einsatz» geht an **Bearbeiter**. Die Zeile **Konto** zeigt Einschränkungen für **Einsatzleiter** und **Betrachter**.',
             '**Atemschutz**-Alarme (überfällig, Alarmdruck, Notfall) klingen auf jedem Gerät, das den Einsatz offen hat, mit jedem Konto.',
-            '**Keine Alarme auf diesem Gerät** schaltet sie hier ab; **Einschalten** wieder an.',
+            '**Mitteilungen ausschalten** stoppt sie auf diesem Gerät. Alarme in der offenen App bleiben aktiv.',
           ] },
         ],
       },
@@ -276,7 +276,7 @@ export const helpCopy = {
           { kind: 'lead', text: 'Rechnet eine Transportleitung durch: wie viel Druck wo ankommt und wo die Pumpen stehen müssen. Eine **Planungshilfe** – die Quellen der Zahlen stehen hinter dem **ⓘ** im Kopf (AGV, FKS).' },
           { kind: 'sub', text: 'Leitung zeichnen' },
           { kind: 'list', items: [
-            'Mit **Linie** der Strasse entlang zeichnen, **von der Quelle zum Einsatzort** – das Wasser läuft vom ersten zum letzten Punkt. Die Leitung antippen, **Vermessung** öffnen und **Wassertransport berechnen** tippen.',
+            'Mit **Linie** der Strasse entlang zeichnen, **von der Quelle zum Einsatzort** – das Wasser läuft vom ersten zum letzten Punkt. Die Leitung antippen, **Vermessung** öffnen und **Wassertransport berechnen** tippen (braucht Netz; eine gespeicherte Rechnung öffnet sich auch ohne Netz – fehlt dort das Höhenprofil, sind die Zahlen geschätzt).',
             'Oder zuerst ausprobieren: **Messen › Strecke**, unter dem Höhenprofil **Wassertransport berechnen**. **Als Leitung auf die Karte** übernimmt die Strecke mit der ganzen Rechnung.',
             'Falsche Richtung? **⇄** im Kopf kehrt sie um, die Zeichnung bleibt. Der Buchstabe am Anfang der Leitung (**H**, **W**, **P**) zeigt, wo die Quelle ist.',
           ] },
@@ -402,6 +402,7 @@ export const helpCopy = {
           { kind: 'lead', text: 'Was eingesetzt wurde – aus dem Katalog der Wehr oder frei erfasst. Der Rapport druckt daraus die Materialliste.' },
           { kind: 'list', items: [
             'Der **Katalog** stammt aus der Verwaltung und enthält Einheit und Bestand, beispielsweise «auf dem TLF» oder «Pio». Mit **+** wird die Menge erhöht; die Zeile bleibt bestehen.',
+            'Die **Suche** zeigt auch, **wo ein Gerät liegt**: das Fahrzeug, das Fach und ein Foto davon – beispielsweise «Ziehfix». Dieselbe Suche steht im Menü unter **Geräte**, auch ohne Einsatz. Beides erscheint, sobald die Feuerwehr ihre Inventarliste geladen hat.',
             '**Anderes Material** erfasst etwas, das der Katalog nicht kennt – Bezeichnung und Menge genügen.',
             'Steht auf der Karte oder auf einem Plan ein Symbol für Material, das noch nicht erfasst ist, erscheint über der Liste der Hinweis **«Gesetzt, aber nicht erfasst»**. Mit **Übernehmen** wird das fehlende Material mit der Quelle aus dem Bestand erfasst. Gibt es mehrere Möglichkeiten, heisst die Schaltfläche **Erfassen …** und öffnet eine Auswahl.',
             'Eine Menge auf **0** zu setzen entfernt die Zeile nicht aus dem Protokoll – der Rapport zeigt, was eingesetzt und was zurückgenommen wurde.',
@@ -524,7 +525,7 @@ export const helpCopy = {
           { kind: 'list', items: [
             'Die installierte App lädt Karte, Pläne, Symbole und Referenzebenen kurz nach dem Öffnen eines Einsatzes automatisch für die Offline-Nutzung. Dabei werden alle eingerichteten Kartenebenen geladen, auch ausgeblendete. Mit **Alles für offline laden** lässt sich derselbe Vorgang jederzeit manuell starten.',
             'Der in der Verwaltung festgelegte **Offline-Umkreis** bestimmt, wie viel geladen wird, und gilt für alle Geräte.',
-            'Unter **Einstellungen › Dieses Gerät** zeigt die App für Karte, Pläne, Symbole, Gefahrgut, Referenzebenen, Personal und Gerätespeicher, was offline bereitsteht. **Wetter** und **Objektsuche** benötigen eine Verbindung und sind als «nur mit Netz» gekennzeichnet.',
+            'Unter **Einstellungen › Dieses Gerät** zeigt die App für Karte, Pläne, Symbole, Gefahrgut, Referenzebenen, Personal und Gerätespeicher, was offline bereitsteht. **Wetter** braucht Netz. Gespeicherte Adressen und Objekte lassen sich offline suchen.',
             'Verlässlich offline arbeitet nur die **installierte App**. In einem Browser-Tab kann der Speicher jederzeit gelöscht werden; ausserdem müsste der Tab bis zum nächsten Einsatz geöffnet bleiben.',
             'Ohne Netzwerkverbindung funktionieren alle auf dem Gerät verfügbaren Bereiche weiter: Zeichnen und Symbole, Atemschutz, Anwesenheit, Material, Verlauf und Rapport. Fotos und Sprachnotizen bleiben lokal gespeichert und werden später synchronisiert.',
             'Sobald wieder eine Verbindung besteht, werden ausstehende Änderungen automatisch synchronisiert und mit den anderen Geräten zusammengeführt. Bei gleichzeitigen Änderungen am selben Objekt gilt die jüngste Änderung. Die Anzeige oben weist auf noch ausstehende Daten hin.',

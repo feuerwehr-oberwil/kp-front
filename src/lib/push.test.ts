@@ -5,9 +5,9 @@ vi.mock('./api', async () => {
   const actual = await vi.importActual<typeof import('./api')>('./api')
   return { ...actual, apiGet: vi.fn(async () => ({ key: null, enabled: false })), apiPost: vi.fn() }
 })
-import { apiGet, apiPost } from './api'
-import { readReadinessStore } from './alarmReadiness'
-import { disablePush, enablePush, ensurePushSubscription, forgetPushRegistration } from './push'
+import { ApiError, apiGet, apiPost } from './api'
+import { patchReadinessStore, readReadinessStore } from './alarmReadiness'
+import { disablePush, enablePush, ensurePushSubscription, forgetPushRegistration, pushAvailable, sendTestPush } from './push'
 
 // A page whose own link session answers is refused the push routes – asking was a 403 on
 // every Trupp-Formular of the Atemschutz-Link (RBAC audit §3, 22.10.2026).
@@ -28,19 +28,19 @@ describe('ensurePushSubscription', () => {
   })
 })
 
-// «Abmelden» drops this browser's registration, and – unlike «Keine Alarme» – sets no opt-out:
+// «Abmelden» drops this browser's registration, and – unlike «Mitteilungen ausschalten» – sets no opt-out:
 // the next sign-in's App mount registers again.
-describe('forgetPushRegistration', () => {
-  afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); localStorage.clear() })
+describe('this browser’s registration', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); vi.mocked(apiPost).mockReset(); localStorage.clear() })
 
   const SUB = { endpoint: 'https://fcm.googleapis.com/fcm/send/tablet', keys: { p256dh: 'k1', auth: 'a1' } }
   /** a browser holding one subscription; `subscribe` hands out a fresh one */
   function browserWithSubscription() {
     let held: { toJSON: () => typeof SUB; unsubscribe: () => Promise<boolean> } | null = null
     const unsubscribe = vi.fn(async () => { held = null; return true })
-    const fresh = () => ({ toJSON: () => SUB, unsubscribe })
+    const fresh = (endpoint = SUB.endpoint) => ({ endpoint, toJSON: () => ({ ...SUB, endpoint }), unsubscribe })
     held = fresh()
-    const pushManager = { getSubscription: async () => held, subscribe: vi.fn(async () => (held = fresh())) }
+    const pushManager = { getSubscription: async () => held, subscribe: vi.fn(async () => (held = fresh(SUB.endpoint + '-fresh'))) }
     vi.stubGlobal('Notification', { permission: 'granted' })
     vi.stubGlobal('PushManager', function PushManager() {})
     Object.defineProperty(navigator, 'serviceWorker', {
@@ -67,7 +67,7 @@ describe('forgetPushRegistration', () => {
     vi.mocked(apiPost).mockClear()
     expect(await ensurePushSubscription()).toBe(true) // App mount after the next PIN login
     expect(pushManager.subscribe).toHaveBeenCalled()
-    expect(apiPost).toHaveBeenCalledWith('/api/push/subscriptions', SUB)
+    expect(apiPost).toHaveBeenCalledWith('/api/push/subscriptions', { ...SUB, endpoint: SUB.endpoint + '-fresh' })
   })
 
   it('marks the device unregistered until a new registration actually succeeds', async () => {
@@ -98,7 +98,7 @@ describe('forgetPushRegistration', () => {
     expect(unsubscribe).toHaveBeenCalled() // the row's endpoint is dead: pruned at the next alarm
   })
 
-  it('«Keine Alarme» wins over a registration still under way: no date is set after it', async () => {
+  it('«Mitteilungen ausschalten» wins over a registration still under way: no date is set after it', async () => {
     browserWithSubscription()
     vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
     let registered = (_: { ok: boolean }) => {}
@@ -112,7 +112,7 @@ describe('forgetPushRegistration', () => {
     expect(readReadinessStore()).toMatchObject({ optedOut: true, subscribedAt: null })
   })
 
-  it('«Keine Alarme» while the first registration still waits for the key: what it registers goes too', async () => {
+  it('«Mitteilungen ausschalten» while the first registration still waits for the key: what it registers goes too', async () => {
     const { pushManager } = browserWithSubscription()
     await (await pushManager.getSubscription())?.unsubscribe() // nothing registered yet
     let answer = (_: { key: string; enabled: boolean }) => {}
@@ -126,10 +126,10 @@ describe('forgetPushRegistration', () => {
     expect(await under).toBe(false)
     expect(apiPost).not.toHaveBeenCalled()
     expect(await pushManager.getSubscription()).toBeNull()
-    expect(fetch).toHaveBeenCalledWith('/api/push/subscriptions', expect.objectContaining({ method: 'DELETE', body: JSON.stringify(SUB) }))
+    expect(fetch).toHaveBeenCalledWith('/api/push/subscriptions', expect.objectContaining({ method: 'DELETE', body: JSON.stringify({ ...SUB, endpoint: SUB.endpoint + '-fresh' }) }))
   })
 
-  it('«Keine Alarme» is through even where no service worker runs, so «einschalten» never waits for it', async () => {
+  it('«Mitteilungen ausschalten» is through even where no service worker runs, so «einschalten» never waits for it', async () => {
     vi.stubGlobal('PushManager', function PushManager() {})
     Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: new Promise(() => {}), getRegistration: async () => undefined } })
     await expect(disablePush()).resolves.toBeUndefined()
@@ -145,7 +145,7 @@ describe('forgetPushRegistration', () => {
     expect(fetch).toHaveBeenCalledWith('/api/push/subscriptions', expect.objectContaining({ method: 'DELETE' }))
   })
 
-  it('«einschalten» right after «Keine Alarme» registers behind it: the date stands for a subscription that is there', async () => {
+  it('«einschalten» right after «Mitteilungen ausschalten» registers behind it: the date stands for a subscription that is there', async () => {
     const { pushManager } = browserWithSubscription()
     vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
     vi.mocked(apiPost).mockResolvedValue({ ok: true })
@@ -162,9 +162,9 @@ describe('forgetPushRegistration', () => {
     expect(await pushManager.getSubscription()).not.toBeNull()
   })
 
-  // «Keine Alarme» drops the registration too, so a later «einschalten» that the browser refuses
+  // «Mitteilungen ausschalten» drops the registration too, so a later «einschalten» that the browser refuses
   // must not find the date of the old one and stay green.
-  it('«Keine Alarme» forgets the registration date; only a real registration sets it again', async () => {
+  it('«Mitteilungen ausschalten» forgets the registration date; only a real registration sets it again', async () => {
     const { pushManager } = browserWithSubscription()
     vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
     vi.mocked(apiPost).mockResolvedValue({ ok: true })
@@ -180,5 +180,109 @@ describe('forgetPushRegistration', () => {
 
     expect(await enablePush()).toBe(true)
     expect(readReadinessStore().subscribedAt).not.toBeNull()
+  })
+
+  it('keeps an unreachable sender distinct from a disabled sender and asks again', async () => {
+    vi.mocked(apiGet).mockRejectedValueOnce(new TypeError('offline'))
+    expect(await pushAvailable()).toBeNull()
+  })
+
+  it('requires an enabled sender even when the public key exists', async () => {
+    browserWithSubscription()
+    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: false })
+    expect(await pushAvailable()).toBe(false)
+    expect(await ensurePushSubscription(true)).toBe(false)
+    expect(apiPost).not.toHaveBeenCalled()
+  })
+
+  // The server sends the test some seconds after the tap, so the phone can be locked first (owner,
+  // 24.12.2026: sent at once, it only ever showed that the OPEN app gets it).
+  const SCHEDULED = { ok: true, outcome: 'scheduled', delay_seconds: 10 }
+  const testAndWait = async (onScheduled?: (s: number) => void) => {
+    vi.useFakeTimers()
+    try {
+      const outcome = sendTestPush(onScheduled)
+      await vi.advanceTimersByTimeAsync(60_000)
+      return await outcome
+    } finally { vi.useRealTimers() }
+  }
+
+  it('says when the test comes, and asks how it went only when the phone is unlocked again', async () => {
+    browserWithSubscription()
+    vi.mocked(apiPost).mockResolvedValueOnce(SCHEDULED).mockResolvedValueOnce({ outcome: 'accepted' })
+    const locked = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const onScheduled = vi.fn()
+    vi.useFakeTimers()
+    try {
+      const outcome = sendTestPush(onScheduled)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(onScheduled).toHaveBeenCalledExactlyOnceWith(10)
+      expect(apiPost).toHaveBeenCalledOnce()
+
+      locked.mockReturnValue('visible')
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(await outcome).toBe('sent')
+      expect(apiPost).toHaveBeenLastCalledWith('/api/push/test/result', { endpoint: SUB.endpoint })
+      expect(readReadinessStore().lastTest).not.toBeNull()
+    } finally { vi.useRealTimers(); locked.mockRestore() }
+  })
+
+  it('claims neither «sent» nor «failed» when the server cannot be asked', async () => {
+    browserWithSubscription()
+    vi.mocked(apiPost).mockResolvedValueOnce(SCHEDULED).mockRejectedValue(new TypeError('offline'))
+    expect(await testAndWait()).toBe('unknown')
+    expect(readReadinessStore().lastTest).toBeNull()
+  })
+
+  it('replaces a gone endpoint and sends the test to the new one once', async () => {
+    const { unsubscribe } = browserWithSubscription()
+    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
+    vi.mocked(apiPost).mockResolvedValueOnce(SCHEDULED).mockResolvedValueOnce({ outcome: 'gone' })
+      .mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce(SCHEDULED).mockResolvedValueOnce({ outcome: 'accepted' })
+    expect(await testAndWait()).toBe('sent')
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    expect(apiPost).toHaveBeenNthCalledWith(4, '/api/push/test', { endpoint: SUB.endpoint + '-fresh' })
+    expect(readReadinessStore().subscribedAt).not.toBeNull()
+  })
+
+  it('leaves a gone device unregistered when the browser refuses a replacement', async () => {
+    const { pushManager } = browserWithSubscription()
+    patchReadinessStore({ subscribedAt: Date.now(), lastTest: Date.now() })
+    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
+    vi.mocked(apiPost).mockResolvedValueOnce(SCHEDULED).mockResolvedValueOnce({ outcome: 'gone' })
+    pushManager.subscribe.mockRejectedValueOnce(new DOMException('not allowed', 'NotAllowedError'))
+    expect(await testAndWait()).toBe('unregistered')
+    expect(readReadinessStore()).toMatchObject({ subscribedAt: null, lastTest: null, optedOut: false })
+  })
+
+  it('stops after one repair on repeated 404s without dropping a healthy browser subscription', async () => {
+    const { unsubscribe } = browserWithSubscription()
+    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
+    const missing = new ApiError(404, 'missing')
+    vi.mocked(apiPost).mockRejectedValueOnce(missing).mockResolvedValueOnce({ ok: true })
+      .mockRejectedValueOnce(missing).mockRejectedValue(new Error('unexpected retry'))
+    expect(await sendTestPush()).toBe('unregistered')
+    expect(apiPost).toHaveBeenCalledTimes(3)
+    expect(unsubscribe).not.toHaveBeenCalled()
+    expect(readReadinessStore().subscribedAt).toBeNull()
+  })
+
+  it('keeps a replacement that arrived while the old endpoint was being tested', async () => {
+    const { unsubscribe, pushManager } = browserWithSubscription()
+    vi.mocked(apiPost).mockResolvedValueOnce(SCHEDULED).mockImplementationOnce(async () => {
+      await pushManager.subscribe()
+      return { outcome: 'gone' }
+    })
+    patchReadinessStore({ subscribedAt: 123 })
+    expect(await testAndWait()).toBe('failed')
+    expect(unsubscribe).not.toHaveBeenCalled()
+    expect(readReadinessStore().subscribedAt).toBe(123)
+  })
+
+  it('leaves an opt-out alone even if the browser still holds the subscription', async () => {
+    browserWithSubscription()
+    patchReadinessStore({ optedOut: true })
+    expect(await sendTestPush()).toBe('unregistered')
+    expect(apiPost).not.toHaveBeenCalled()
   })
 })

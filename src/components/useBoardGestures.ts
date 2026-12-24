@@ -3,6 +3,7 @@ import type { BoardAnno, BoardTool } from '../types'
 import { isMarqueeTap, marqueeContains } from '../lib/marquee'
 import { createTapDragZoom, type OneFingerZoom, type TapSample, type TapZoomAction } from '../lib/tapDragZoom'
 import { TAP_TOL_PX } from '../lib/useHoldToDrag'
+import type { BoardRest } from '../lib/useBoardRest'
 
 interface BoardGesturesDeps {
   tool: BoardTool
@@ -15,6 +16,8 @@ interface BoardGesturesDeps {
   zoomTo: (factor: number, mx?: number, my?: number) => void
   scaleRef: MutableRefObject<number>
   posRef: MutableRefObject<{ x: number; y: number }>
+  /** where «eingepasst» stands now (useBoardView) */
+  restRef: RefObject<BoardRest>
   canvasRef: RefObject<HTMLDivElement | null>
   boardRef: RefObject<HTMLDivElement | null>
   mapY: (floor: number | undefined, y: number) => number
@@ -49,7 +52,7 @@ const NOT_A_ZOOM_PRESS = 'button:not(.handle), input, textarea, select, a[href],
  * drag only after a still hold, lib/useHoldToDrag), and a pan never deselects – only a stationary
  * tap on empty board does (`panUp`).
  */
-export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, applyView, zoomTo, scaleRef, posRef, canvasRef, boardRef, mapY, manipMove, manipUp }: BoardGesturesDeps) {
+export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, applyView, zoomTo, scaleRef, posRef, restRef, canvasRef, boardRef, mapY, manipMove, manipUp }: BoardGesturesDeps) {
   const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   /** `obj`: the pan started on an object (panFrom) – its release is the object's tap, never a
    *  deselect; `far`: it travelled past the tap slop, so it is a pan and not a tap */
@@ -234,10 +237,10 @@ export function useBoardGestures({ tool, annos, setSelId, setSelIds, setTool, ap
         const r = el.getBoundingClientRect()
         zoomTo(m.dist / pinchDist.current, m.mx - r.left, m.my - r.top)
       }
-      // …then follow the midpoint. Only above fit: at or below it the board is no larger than
+      // …then follow the midpoint. Only above «eingepasst»: at or below it the board is no larger than
       // the canvas and stays centred (useBoardView.zoomTo keeps pos at origin there).
       const prev = pinchMid.current
-      if (prev && scaleRef.current > 1) {
+      if (prev && scaleRef.current > restRef.current.scale) {
         applyView(scaleRef.current, { x: posRef.current.x + (m.mx - prev.x), y: posRef.current.y + (m.my - prev.y) })
       }
       pinchDist.current = m.dist

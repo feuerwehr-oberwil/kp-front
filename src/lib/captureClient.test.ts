@@ -9,6 +9,7 @@ import { appConfig } from '../config/appConfig'
 import { fillTemplate } from './format'
 import type { AttendanceEntry } from '../types'
 import type { Workspace } from './incidents'
+import type { ReportMeta } from './workspace'
 
 const NOW = '2026-07-08T14:00:00.000Z'
 
@@ -112,6 +113,16 @@ describe('applyAction', () => {
     let next = applyAction(fresh, { kind: 'setZeit', grid: 'fahrzeuge', id: 'dlk', iso: NOW }, NOW)
     next = applyAction(next, { kind: 'setZeit', grid: 'gruppen', id: 'g1', iso: null }, NOW)
     expect(next.reportMeta).toEqual({ fahrzeuge: [{ id: 'tlf', vorOrt: NOW }, { id: 'dlk', ausgerueckt: NOW, manual: true }] })
+  })
+
+  it.each<[string, CaptureAction, string | undefined]>([
+    ['a corrected Angabe', { kind: 'setMeta', patch: { einsatzleiter: 'Meier Anna' } }, undefined],
+    ['a corrected time', { kind: 'setZeit', grid: 'fahrzeuge', id: 'tlf', iso: NOW }, undefined],
+    ['«Material: keine», which the paper does not print', { kind: 'setMeta', patch: { mittelConfirmedNone: true } }, NOW],
+  ])('«Rapport erstellt» after %s', (_, action, reportMadeAt) => {
+    const ws = { reportMeta: { einsatzleiter: 'Muster Anna', reportMadeAt: NOW } }
+    expect(applyAction(ws, action, NOW).reportMeta).toHaveProperty('einsatzleiter')
+    expect((applyAction(ws, action, NOW).reportMeta as ReportMeta).reportMadeAt).toBe(reportMadeAt)
   })
 
   it('setTimes refines an existing entry and never creates one', () => {

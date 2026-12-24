@@ -70,7 +70,7 @@ describe('French / Italian (full translations)', () => {
   it('translate the chrome AND the SCBA section (Swiss fire-service terms)', async () => {
     await applyLocale('fr')
     expect(getCopy().nav.dayMode).toBe('Jour')
-    expect(getCopy().atemschutz.title).toBe('Binômes') // now translated, not a fallback
+    expect(getCopy().atemschutz.title).toBe('Équipes') // now translated, not a fallback
     await applyLocale('it')
     expect(getCopy().nav.dayMode).toBe('Giorno')
     expect(getCopy().atemschutz.title).toBe('Squadre')
@@ -84,6 +84,26 @@ describe('French / Italian (full translations)', () => {
       expect(getCopy().contextPanel.unField).toBe('UN-Nr.')
       expect(getCopy().contextPanel.stoffField).toBe('Stoff')
     }
+  })
+})
+
+// One word per term in French, as in the header of fr.ts: the demo is shown to French-speaking
+// brigades, and until 12.2026 a Trupp was «binôme», «équipe» and «groupe» on neighbouring screens.
+describe('French terms', () => {
+  const texts = (o: unknown, path = ''): [string, string][] =>
+    typeof o === 'string' ? [[path, o]]
+      : o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => texts(v, path ? `${path}.${k}` : k)) : []
+  const hits = (re: RegExp, o: unknown) => texts(o).filter(([, v]) => re.test(v)).map(([k, v]) => `${k}: ${v}`)
+
+  it('names a Trupp «équipe», the Tafel «tableau», the PIN «NIP» and the app «KP Front», with typographic apostrophes', async () => {
+    await applyLocale('fr')
+    const { symbolAliases: _searchWords, ...shown } = getCopy()
+    expect(hits(/binôme|Tafel|\bPIN\b|PC Front|[a-zà-ÿ]'[a-zà-ÿ]/i, shown)).toEqual([])
+  })
+
+  it('says «tu» in the field app, like the German «du»', async () => {
+    await applyLocale('fr')
+    expect(hits(/(?<!rendez-)\b(vous|votre|vos|touchez|glissez|choisissez|ouvrez)\b/i, getCopy())).toEqual([])
   })
 })
 
@@ -154,6 +174,9 @@ describe('the Verlauf, the Rapport and the banners say «Uhr» after a time of d
       'drawingEditor.gpsFollowingHead': c.drawingEditor.gpsFollowingHead,
       'log.gpsReverted': c.log.gpsReverted,
       'log.gpsRevertedBare': c.log.gpsRevertedBare,
+      'nextRapport.label': c.nextRapport.label,
+      'nextRapport.tap': c.nextRapport.tap,
+      'nextRapport.sourceAt': c.nextRapport.sourceAt,
     }
     const bare = Object.entries(framed).filter(([, s]) => !/\{(t|time|at|from)\} Uhr/.test(s) || /\{(t|time|at|from|to)\}(?! Uhr)/.test(s))
     expect(bare.map(([k]) => k)).toEqual([])

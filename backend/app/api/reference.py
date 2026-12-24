@@ -20,20 +20,24 @@ from ..board_templates import board_template_problem
 from ..checklist_templates import template_problem
 from ..config import settings
 from ..database import get_db
+from ..deployment_config import read_config
 from ..gzip_response import COMPRESS_LEVEL
 from ..models import ObjectSite, PlanAlignment, PlanAlignmentEvent, PlanRevision, ReferenceDataset, User
 from ..plan_floors import fit_publishable, load_floors
+from ..plan_manifest import PlanManifest, current_plan_manifest
 from ..plan_revision_info import revision_page_count
 from ..plans import (
     TooLargeError,
     brief_lock_wait,
     lock_object_plans,
+    plan_identity,
     plan_target,
     plans_pull_enabled,
     pull_one_plan,
     store_plan,
 )
 from ..schemas import ReferenceDatasetOut
+from ..services.vehicle_inventory import inventory_problem
 from .media import refuse_too_many_pixels
 
 router = APIRouter(prefix="/reference", tags=["reference"])
@@ -109,6 +113,37 @@ def _validate_board_template(dataset_id: str, data: bytes) -> None:
         )
 
 
+_INVENTORY_ID = re.compile(r"^inventory:(?P<vehicle>[a-z0-9][a-z0-9-]{0,39})(?::(?P<photo>[a-z0-9][a-z0-9-]{0,39}))?$")
+_ALLOWED_PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
+
+
+def _inventory_role(dataset_id: str) -> str | None:
+    """'list' (`inventory:pio`, a `vehicle-inventory/1` document) vs 'photo' (`inventory:pio:<photo>`,
+    one vehicle side); None for every other id. Anything else under `inventory:` is a 422."""
+    if not dataset_id.startswith("inventory:"):
+        return None
+    m = _INVENTORY_ID.match(dataset_id)
+    if m is None:
+        raise HTTPException(
+            status_code=422, detail=f"Ungültige Kennung {dataset_id!r} – erwartet inventory:<Fahrzeug>[:<Foto>]"
+        )
+    return "photo" if m["photo"] else "list"
+
+
+def _validate_inventory(dataset_id: str, data: bytes) -> None:
+    """A tool list must be valid and stored under its OWN vehicle – a wrong one is a 422 here,
+    never an arrow into nowhere on a tablet."""
+    try:
+        doc = json.loads(data)
+    except (ValueError, TypeError) as e:
+        raise HTTPException(status_code=422, detail=f"Geräteliste ist kein gültiges JSON: {e}") from e
+    problem = inventory_problem(doc)
+    if problem is None and f"inventory:{doc['id']}" != dataset_id:
+        problem = f"Die «id» der Liste ({doc['id']!r}) ist nicht die Kennung {dataset_id!r}"
+    if problem:
+        raise HTTPException(status_code=422, detail=problem)
+
+
 @router.get("", response_model=list[ReferenceDatasetOut])
 async def list_reference(_user: UserOrAdmin, db: AsyncSession = Depends(get_db)):
     """Global datasets only (symbols + geodata); per-object plans live under /objects."""
@@ -118,6 +153,12 @@ async def list_reference(_user: UserOrAdmin, db: AsyncSession = Depends(get_db))
         )
     ).scalars()
     return list(rows)
+
+
+@router.get("/plans/manifest")
+async def plan_manifest(_user: UserOrAdmin, db: AsyncSession = Depends(get_db)) -> PlanManifest:
+    """List the current object-plan PDFs for offline download."""
+    return await current_plan_manifest(db)
 
 
 def _coords_bbox(node, acc: list[float]) -> None:
@@ -303,6 +344,8 @@ async def download_reference(
     v: int | None = Query(default=None, ge=1, description="Exact pinned revision (plans)"),
     db: AsyncSession = Depends(get_db),
 ):
+    if dataset_id == "gwr" and (await read_config(db)).map.buildingRegister is False:
+        raise HTTPException(status_code=404, detail="Datensatz nicht gefunden")
     ds = (await db.execute(select(ReferenceDataset).where(ReferenceDataset.id == dataset_id))).scalar_one_or_none()
     if ds is None or not ds.storage_key or not storage.exists(ds.storage_key):
         raise HTTPException(status_code=404, detail="Datensatz nicht gefunden")
@@ -355,10 +398,17 @@ async def download_reference(
         except (ValueError, TypeError, OSError):
             pass  # malformed bbox / unreadable → fall through to the full file
     media_type = ds.content_type or None
+    headers = _download_headers(v is not None, media_type, _raw_bytes(ds.storage_key))
+    if ds.kind in {"addresses", "gwr", "map:base", "map:photo"} and ds.source_digest:
+        headers.update({"ETag": f'W/"{ds.source_digest}"', "Vary": "Accept-Encoding"})
+        if _etag_matches(request.headers.get("if-none-match"), headers["ETag"]):
+            return Response(status_code=304, headers=headers)
+    if ds.kind == "pdf" and (ds.object_id is not None or dataset_id.startswith("plan:")):
+        headers["X-Plan-Version"] = str(ds.current_version)
     return FileResponse(
         storage.local_path(ds.storage_key),
         media_type=media_type,
-        headers=_download_headers(v is not None, media_type, _raw_bytes(ds.storage_key)),
+        headers=headers,
     )
 
 
@@ -524,10 +574,13 @@ async def _replace_reference(
     source_note: str | None,
 ) -> ReferenceDataset:
     # The id `store_plan` writes for (object, module): lock 3 FIRST, then read – the object or its
-    # row may be a run's, not yet committed, and must not be taken for «no such plan».
+    # row may be a run's, not yet committed, and must not be taken for «no such plan». Any
+    # `plan:<uuid>:<module>` id takes the lock – also a legacy module label (`Plan:West`) that
+    # writes through the plain replace below – so two replaces can't both bump to one version.
     canonical = plan_target(dataset_id)
-    if canonical is not None:
-        await lock_object_plans(db, canonical[0])
+    identity = plan_identity(dataset_id)
+    if identity is not None:
+        await lock_object_plans(db, identity[0])
     ds = (
         await db.execute(
             select(ReferenceDataset).where(ReferenceDataset.id == dataset_id).execution_options(populate_existing=True)
@@ -538,12 +591,20 @@ async def _replace_reference(
     # octet-stream is tolerated only for JSON-backed slots (geo:/symbols:/checklist templates),
     # which are parsed below. Checklist diagram assets accept images instead.
     board = _is_tafel_slot(dataset_id)
-    is_json_slot = dataset_id.startswith(("geo:", "symbols:")) or cl_role == "template" or board
+    inventory = _inventory_role(dataset_id)
+    is_json_slot = dataset_id.startswith(("geo:", "symbols:")) or cl_role == "template" or board or inventory == "list"
     if cl_role == "asset":
         if content_type not in _ALLOWED_IMAGE_TYPES and not (content_type == "application/octet-stream"):
             raise HTTPException(
                 status_code=415,
                 detail=f"Dateityp {content_type!r} nicht erlaubt (Checklisten-Diagramm erwartet ein Bild)",
+            )
+    elif inventory == "photo":
+        if ds is not None:  # devices keep it under its address for good (src/lib/inventory · photoUrl)
+            raise HTTPException(status_code=409, detail="Dieses Foto ist schon gespeichert")
+        if content_type not in _ALLOWED_PHOTO_TYPES:
+            raise HTTPException(
+                status_code=415, detail=f"Dateityp {content_type!r} nicht erlaubt (Fahrzeugfoto: JPEG, PNG oder WebP)"
             )
     elif content_type not in _ALLOWED_REFERENCE_TYPES and not (
         content_type == "application/octet-stream" and is_json_slot
@@ -557,6 +618,8 @@ async def _replace_reference(
         _validate_checklist_template(data)  # reject a malformed template with 422 before storing
     if board:
         _validate_board_template(dataset_id, data)
+    if inventory == "list":
+        _validate_inventory(dataset_id, data)
     # An Objektplan replacement goes through the ONE plan write path (app/plans.py · store_plan):
     # revision pinning, identical-bytes dedupe, the alignment job and lock 3 all live there, and
     # this route must not fork a second, revision-less way of writing the same dataset – also not
@@ -586,6 +649,8 @@ async def _replace_reference(
         if board
         else "checklists"
         if cl_role
+        else "inventory"
+        if inventory
         else "geojson"
         if "json" in content_type or dataset_id.startswith("geo:")
         else "symbols"
@@ -603,7 +668,7 @@ async def _replace_reference(
 
     key = storage.new_key("reference", f"-{dataset_id.replace(':', '_')}")
     storage.put_bytes(key, data)
-    if cl_role == "asset":  # a checklist diagram: decoded on every tablet that opens the checklist
+    if cl_role == "asset" or inventory == "photo":  # decoded on every device that opens it
         await refuse_too_many_pixels(key)
     old_key = ds.storage_key if ds is not None else None
     if old_key and dataset_id.startswith("plan:"):
@@ -667,6 +732,17 @@ async def prune_checklists(keep: list[str], _admin: CurrentAdmin, db: AsyncSessi
             await db.delete(ds)
             pruned.append(ds.id)
     return {"pruned": pruned}
+
+
+@router.delete("/inventory/{vehicle}", status_code=204)
+async def delete_inventory(vehicle: str, _admin: CurrentAdmin, db: AsyncSession = Depends(get_db)) -> None:
+    """Delete one vehicle's tool list with every photo of it (/admin › Fahrzeugfotos)."""
+    rows = await db.execute(select(ReferenceDataset).where(ReferenceDataset.kind == "inventory"))
+    for ds in rows.scalars():
+        if ds.id.split(":")[1] == vehicle:
+            if ds.storage_key:
+                storage.delete_after_commit(db, ds.storage_key)
+            await db.delete(ds)
 
 
 @router.post("/{dataset_id}/fetch")

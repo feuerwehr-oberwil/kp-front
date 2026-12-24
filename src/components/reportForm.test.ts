@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { dirtyFormMeta, formToMeta, numOrU, type ReportForm } from './reportForm'
+import { dirtyFormMeta, formToMeta, numOrU, remoteForm, type ReportForm } from './reportForm'
 
 const EMPTY: ReportForm = {
   summary: '', kontaktperson: '', kontaktTel: '', verursacher: '', verursacherTel: '', einsatzleiter: '', endedAt: '', ausgerueckt: '',
   remarks: '', lehren: '', gruppen: [], fahrzeuge: [], geretteteP: '', geretteteT: '', rueckName: '', rueckAt: '',
+  uebergabeAn: '', uebergabeTel: '', uebergabeAt: '', uebergabeZustand: '',
 }
 const CLEAN = Object.fromEntries(Object.keys(EMPTY).map((k) => [k, false])) as Record<keyof ReportForm, boolean>
 const dirtyOn = (...keys: (keyof ReportForm)[]) => ({ ...CLEAN, ...Object.fromEntries(keys.map((k) => [k, true])) })
@@ -63,5 +64,32 @@ describe('dirtyFormMeta — only what this device changed', () => {
   it('clearing a touched field writes its absence', () => {
     const out = dirtyFormMeta({ ...remote, summary: '' }, remote, dirtyOn('summary'))
     expect(out).toHaveProperty('summary', undefined)
+  })
+})
+
+describe('Übergabe Einsatzort — four flat keys', () => {
+  const filled: ReportForm = {
+    ...EMPTY, uebergabeAn: ' Verwaltung Musterdorf AG, Frau Muster ', uebergabeTel: '061 555 01 42',
+    uebergabeAt: '2026-12-24T01:40:00.000Z', uebergabeZustand: 'Brand gelöscht.\n\n1. Dach nicht betreten. ',
+  }
+
+  it('each field is its own blob key, trimmed, and absent while blank', () => {
+    expect(formToMeta(filled)).toMatchObject({
+      uebergabeAn: 'Verwaltung Musterdorf AG, Frau Muster', uebergabeTelefon: '061 555 01 42',
+      uebergabeAt: '2026-12-24T01:40:00.000Z', uebergabeZustand: 'Brand gelöscht.\n\n1. Dach nicht betreten.',
+    })
+    const blank = formToMeta(EMPTY)
+    for (const k of ['uebergabeAn', 'uebergabeTelefon', 'uebergabeAt', 'uebergabeZustand'] as const) expect(blank[k]).toBeUndefined()
+  })
+
+  it('reads back from the blob in the shape the fields hold', () => {
+    const form = remoteForm({ uebergabeAn: 'Frau Muster', uebergabeTelefon: '061 555 01 42', uebergabeAt: '2026-12-24T01:40:00.000Z', uebergabeZustand: 'Text' }, undefined, { id: 'i1' } as Parameters<typeof remoteForm>[2])
+    expect(form).toMatchObject({ uebergabeAn: 'Frau Muster', uebergabeTel: '061 555 01 42', uebergabeAt: '2026-12-24T01:40:00.000Z', uebergabeZustand: 'Text' })
+  })
+
+  it('a touched phone writes the phone only – the receiver another device wrote passes through', () => {
+    const remote = { ...EMPTY, uebergabeAn: 'vom iPad' }
+    expect(dirtyFormMeta({ ...remote, uebergabeAn: 'veraltet', uebergabeTel: '061 555 01 42' }, remote, dirtyOn('uebergabeTel')))
+      .toEqual({ uebergabeTelefon: '061 555 01 42' })
   })
 })

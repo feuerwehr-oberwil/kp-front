@@ -32,13 +32,16 @@ def _app() -> Starlette:
             Route("/svg", serve("image/svg+xml")),
             Route("/tile", serve("image/webp")),
             Route("/pdf", serve("application/pdf")),
+            Route("/map", serve("application/vnd.kp-front.map-slice")),
         ]
     )
     app.add_middleware(SelectiveGZipMiddleware, minimum_size=1024)
     return app
 
 
-@pytest.mark.parametrize(("path", "encoded"), [("/json", True), ("/svg", True), ("/tile", False), ("/pdf", False)])
+@pytest.mark.parametrize(
+    ("path", "encoded"), [("/json", True), ("/svg", True), ("/tile", False), ("/pdf", False), ("/map", False)]
+)
 async def test_only_compressible_types_are_gzipped(path: str, encoded: bool):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
         r = await client.get(path, headers={"Accept-Encoding": "gzip"})

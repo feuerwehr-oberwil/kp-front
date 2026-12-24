@@ -1,6 +1,7 @@
 import { Icon } from '../lib/icons'
 import { Overlay } from '../lib/overlays'
 import { appConfig } from '../config/appConfig'
+import { demoInTranslation } from '../lib/demoLocale'
 import { Button } from './Button'
 
 // First-visit welcome for demo instances: a light, one-screen intro of what this is and what a
@@ -24,6 +25,7 @@ export function DemoWelcome({ onClose }: { onClose: () => void }) {
         {/* `dw-cta` has no rule any more: it is the e2e's handle (e2e/helpers · demo.spec) */}
         <Button variant="primary" size="lg" block className="dw-cta" onClick={onClose}>{C.cta}</Button>
         <p className="dw-meta">{C.meta}</p>
+        {demoInTranslation() && <p className="dw-meta">{appConfig.copy.demo.unverified}</p>}
     </Overlay>
   )
 }

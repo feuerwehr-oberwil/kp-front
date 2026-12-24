@@ -25,7 +25,7 @@
 // «Schlüssel fehlt» over two lines in a 16 %-wide cell.
 //
 // ⚠️ ONE action grammar, and it is worth keeping: everything a card offers is a secondary
-// `btn` — activate, print, «Anbindungen» — and the rare, destructive rest (rotieren,
+// `btn` — activate, print, «Anbindungen» — and the rare, destructive rest (erneuern,
 // deaktivieren, Doku) stays behind the ⋯ menu. No blue primary on a list: on a page of six
 // entries a filled button does not mean «do this», it means «this one is broken».
 //
@@ -49,6 +49,7 @@ import { ShellLoader } from '../components/ShellLoader'
 import { apiGet } from '../lib/api'
 import { appConfig } from './adminAppConfig'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
+import { appOrigin } from '../lib/appOrigin'
 import { useFirstRead } from '../lib/firstReads'
 import { InfoTip } from './InfoTip'
 import {
@@ -57,12 +58,11 @@ import {
 } from './ui'
 import './links.css'
 
-const origin = () => window.location.origin
 const appName = () => getDeploymentConfig().identity?.appName ?? 'KP Front'
 
-const captureUrl = (token: string) => `${origin()}/e/${token}`
-const terminalEnrollUrl = (token: string) => `${origin()}/l/t${token}`
-const standingAsUrl = (token: string) => `${origin()}/l/s${token}`
+const captureUrl = (token: string) => `${appOrigin()}/e/${token}`
+const terminalEnrollUrl = (token: string) => `${appOrigin()}/l/t${token}`
+const standingAsUrl = (token: string) => `${appOrigin()}/l/s${token}`
 
 /** Everything one card says. Assembled at the call site from the surface's OWN copy namespace
  *  (admin.erfassung / admin.einsatzlink / admin.terminal / admin.atemschutzUrl /
@@ -92,7 +92,7 @@ interface RowCopy {
 /** An armed action, waiting for its second click. Same two-step contract as ui/ConfirmButton
  *  (it renders the same ConfirmPrompt, 8 s auto-revert included) — the ⋯ menu closes on
  *  selection, so the question is asked on the card. */
-interface Pending { question: string; danger?: boolean; run: () => void }
+interface Pending { question: string; confirmLabel: string; danger?: boolean; run: () => void }
 
 /** One copyable value in a card's body, built from the key the backend returned.
  *
@@ -193,8 +193,8 @@ function SecretCard({ copy, secret, lines, tips, tipTone, docsUrl, print }: {
   const token = state.configured ? state.token ?? null : null
 
   const actions: MenuAction[] = [
-    { label: copy.rotateBtn, onClick: () => setPending({ question: copy.rotateMsg, run: () => void rotate() }) },
-    { label: copy.disableBtn, danger: true, onClick: () => setPending({ question: copy.disableMsg, danger: true, run: () => void disable() }) },
+    { label: copy.rotateBtn, onClick: () => setPending({ question: copy.rotateMsg, confirmLabel: copy.rotateBtn, run: () => void rotate() }) },
+    { label: copy.disableBtn, danger: true, onClick: () => setPending({ question: copy.disableMsg, confirmLabel: copy.disableBtn, danger: true, run: () => void disable() }) },
   ]
   if (docsUrl && copy.docsLink) {
     actions.push({ label: copy.docsLink, onClick: () => window.open(docsUrl, '_blank', 'noopener,noreferrer') })
@@ -219,7 +219,7 @@ function SecretCard({ copy, secret, lines, tips, tipTone, docsUrl, print }: {
       actions={
         <>
           {pending ? (
-            <ConfirmPrompt question={pending.question} danger={pending.danger}
+            <ConfirmPrompt question={pending.question} confirmLabel={pending.confirmLabel} danger={pending.danger}
               onConfirm={() => { const { run } = pending; setPending(null); run() }}
               onCancel={() => setPending(null)} />
           ) : state.configured ? (
@@ -396,7 +396,7 @@ function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
           // all, and the token authenticates against it as a header (admin.statistik.hint says
           // which). Two labelled rows rather than a curl line the card would ellipsise to nothing.
           lines={(t) => [
-            { label: L.addressLabel, value: `${origin()}/api/stats/incidents?year=${new Date().getFullYear()}` },
+            { label: L.addressLabel, value: `${appOrigin()}/api/stats/incidents?year=${new Date().getFullYear()}` },
             { label: L.keyLabel, value: t },
           ]}
           docsUrl={`${D.repo}${D.statsExport}`}
@@ -404,14 +404,14 @@ function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
         <AlarmCard
           name={DA.genericLabel}
           purpose={L.purposeAlarm}
-          address={`${origin()}/api/alarms`}
+          address={`${appOrigin()}/api/alarms`}
           keySet={alarmKeySet}
           onNavigate={onNavigate}
         />
         <AlarmCard
           name={DA.firehubLabel}
           purpose={L.purposeFirehub}
-          address={`${origin()}/api/firehub/webhook`}
+          address={`${appOrigin()}/api/firehub/webhook`}
           keySet={alarmKeySet}
           onNavigate={onNavigate}
         />

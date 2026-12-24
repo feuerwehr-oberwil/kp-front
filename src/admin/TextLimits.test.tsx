@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, cleanup, act, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, act, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The Station boxes with a schema length (configGuards · TEXT_MAX_LENGTH). The config is one
@@ -234,7 +234,10 @@ describe('a row held for its length names the limit', () => {
 
   describe('Korrekturvorschlag fields', () => {
     const labels = () => screen.getAllByPlaceholderText(T.fieldLabelPlaceholder)
-    const fields = [{ id: 'lang', label: 'L'.repeat(121) }, { id: 'kurz', label: 'Kurz' }]
+    // new row objects for every test: the editor remembers a stored original by its identity
+    // (useStoredRows · origins, retired – module state), so a row object that one test repaired
+    // and saved is no stored original for the test that gets the same object next
+    const fields = () => [{ id: 'lang', label: 'L'.repeat(121) }, { id: 'kurz', label: 'Kurz' }]
 
     it('says so under a label typed past the limit', async () => {
       await mount(<ProposalFieldsEditor />, T.fieldAdd)
@@ -244,7 +247,7 @@ describe('a row held for its length names the limit', () => {
     })
 
     it('says under a stored field past the limit that no settings save', async () => {
-      apiGet.mockResolvedValue({ ...structuredClone(STATION), objectVisits: { proposalFields: fields } })
+      apiGet.mockResolvedValue({ ...structuredClone(STATION), objectVisits: { proposalFields: fields() } })
       await act(async () => { render(<ConfigProvider><ProposalFieldsEditor /></ConfigProvider>) })
       const note = await waitFor(() => storedLine(T.fieldLabel, 120)!)
       expect(note.closest('.adm-rec')?.textContent).toContain('lang')
@@ -261,7 +264,7 @@ describe('a row held for its length names the limit', () => {
     })
 
     it('keeps that line beside another reason the edit gives the row, also once the label fits', async () => {
-      apiGet.mockResolvedValue({ ...structuredClone(STATION), objectVisits: { proposalFields: fields } })
+      apiGet.mockResolvedValue({ ...structuredClone(STATION), objectVisits: { proposalFields: fields() } })
       await act(async () => { render(<ConfigProvider><ProposalFieldsEditor /></ConfigProvider>) })
       await type((await waitFor(labels))[0], 'L'.repeat(120))
       await type(screen.getAllByPlaceholderText(T.fieldIdPlaceholder)[0], '')
@@ -270,7 +273,7 @@ describe('a row held for its length names the limit', () => {
     })
 
     it('says «not saved like this» again once the repair was saved', async () => {
-      apiGet.mockResolvedValue({ ...structuredClone(STATION), objectVisits: { proposalFields: fields } })
+      apiGet.mockResolvedValue({ ...structuredClone(STATION), objectVisits: { proposalFields: fields() } })
       await act(async () => { render(<ConfigProvider><ProposalFieldsEditor /></ConfigProvider>) })
       await waitFor(() => expect(storedLine(T.fieldLabel, 120)).not.toBeNull())
       await type(labels()[0], 'L'.repeat(120))
@@ -308,7 +311,7 @@ describe('a stored row past its bound stays in the save', () => {
   const M = appConfig.copy.admin.map
   const remove = async (label: string, i: number) => {
     await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: label })[i]) })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common.confirmYes })) })
+    await act(async () => { fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: label })) })
   }
   /** The body of a PUT made after this call – never one sent before it. */
   const nextPut = async () => {
@@ -509,7 +512,7 @@ describe('a stored row past its bound stays in the save', () => {
 describe('an armed delete never lands on another row', () => {
   const T = appConfig.copy.admin.objectVisits
   const M = appConfig.copy.admin.map
-  const yes = () => screen.queryAllByRole('button', { name: appConfig.copy.admin.common.confirmYes })
+  const asked = () => screen.queryAllByRole('alertdialog')
   const click = (el: Element) => act(async () => { fireEvent.click(el) })
 
   it('Objektfarben: a move drops it', async () => {
@@ -517,9 +520,9 @@ describe('an armed delete never lands on another row', () => {
     apiGet.mockResolvedValue(structuredClone({ ...STATION, map: { objectCategories: [rule('a'), rule('b')] } }))
     await act(async () => { render(<ConfigProvider><ObjectCategoriesCard /></ConfigProvider>) })
     await click((await waitFor(() => screen.getAllByRole('button', { name: M.catRemove })))[0])
-    expect(yes()).toHaveLength(1)
+    expect(asked()).toHaveLength(1)
     await click(screen.getAllByRole('button', { name: M.catDown })[0])
-    expect(yes()).toHaveLength(0)
+    expect(asked()).toHaveLength(0)
   })
 
   it('Korrekturvorschlag fields: deleting a row above drops it', async () => {
@@ -528,9 +531,9 @@ describe('an armed delete never lands on another row', () => {
     await act(async () => { render(<ConfigProvider><ProposalFieldsEditor /></ConfigProvider>) })
     await click((await waitFor(() => screen.getAllByRole('button', { name: T.fieldRemove })))[1])
     await click(screen.getAllByRole('button', { name: T.fieldRemove })[0])
-    expect(yes()).toHaveLength(2)
-    await click(yes()[0])
-    expect(yes()).toHaveLength(0)
+    expect(asked()).toHaveLength(2)
+    await click(within(asked()[0]).getByRole('button', { name: T.fieldRemove }))
+    expect(asked()).toHaveLength(0)
     expect(screen.getAllByPlaceholderText(T.fieldIdPlaceholder).map((el) => (el as HTMLInputElement).value)).toEqual(['b', 'c'])
   })
 })

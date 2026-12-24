@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import CaptureApp from './CaptureApp'
 import type { Workspace } from '../lib/incidents'
 import * as printRelay from '../lib/printRelay'
-import { captureApi } from '../lib/captureClient'
+import { CaptureError, captureApi } from '../lib/captureClient'
 import { loadDraft } from '../lib/captureDraft'
 import { appConfig } from '../config/appConfig'
+import { deriveCurrentMittel, mittelKey } from '../lib/mittel'
+import type { MittelEntry } from '../types'
 
 /** the PDF module, still loading until `ready()` */
 const pdf = vi.hoisted(() => {
@@ -69,6 +71,46 @@ describe('CaptureApp · the empty poster', () => {
     fireEvent.click(screen.getByRole('button', { name: C.listCheckNow }))
     expect(await screen.findByText(C.listCheckFailed)).toBeTruthy()
     expect(screen.getByText(/^Zuletzt geprüft/).textContent).toBe(shown)
+  })
+})
+
+// Polish sweep 22.12.2026: a server that restarts said «Link ungültig …», and the crew at the poster
+// went looking for a new link. Only a refusal says that; everything else is the connection.
+describe('CaptureApp · the first read fails', () => {
+  const C = appConfig.copy.capture
+  beforeEach(() => {
+    window.history.pushState({}, '', '/e/posterTesttoken01')
+    vi.spyOn(captureApi, 'roster').mockResolvedValue([])
+    vi.spyOn(captureApi, 'config').mockResolvedValue({})
+  })
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    window.history.pushState({}, '', '/')
+  })
+
+  it.each([
+    ['500', new CaptureError(500, '')],
+    ['502', new CaptureError(502, '')],
+    // a proxy's own words are no sentence for this page
+    ['503 with a detail', new CaptureError(503, 'upstream connect error')],
+    ['429', new CaptureError(429, '')],
+    ['408', new CaptureError(408, '')],
+    ['no connection', new TypeError('Failed to fetch')],
+  ])('%s: the server is not reachable, and «Erneut versuchen» loads the list', async (_name, failure) => {
+    const list = vi.spyOn(captureApi, 'incidents').mockRejectedValue(failure)
+    render(<CaptureApp />)
+    expect(await screen.findByText(C.loadFailedOffline)).toBeTruthy()
+    expect(screen.queryByText(C.invalid)).toBeNull()
+    list.mockResolvedValue([])
+    fireEvent.click(screen.getByRole('button', { name: C.retry }))
+    expect(await screen.findByText(C.listLive)).toBeTruthy()
+  })
+
+  it('a refusal without words of its own says the link is not valid', async () => {
+    vi.spyOn(captureApi, 'incidents').mockRejectedValue(new CaptureError(404, ''))
+    render(<CaptureApp />)
+    expect(await screen.findByText(C.invalid)).toBeTruthy()
   })
 })
 
@@ -287,6 +329,27 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     expect(screen.queryByDisplayValue('Polizei')).toBeNull()
   })
 
+  it('«Rückgängig» for material works although another save ran when its message came', async () => {
+    workspace = { mittel: [{ id: 'm1', at: alarm, label: 'Tauchpumpe', unit: 'Stk', menge: 1 }] } as Workspace
+    // the first write (the attendance tap) hangs, so everything on the page is made during a save
+    const answers: (() => void)[] = []
+    vi.mocked(captureApi.putWorkspace).mockImplementationOnce((_t, _id, next) => new Promise((done) => {
+      answers.push(() => { done({ workspace: { ...workspace, attendance: next.attendance }, workspace_rev: 2 }) })
+    }))
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
+    fireEvent.click(screen.getByText(C.sectionPersonen))
+    fireEvent.click(await screen.findByText(A.ortStation))
+    await waitFor(() => expect(answers).toHaveLength(1))
+    fireEvent.click(screen.getByText(C.sectionMaterial))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Tauchpumpe' })).getByRole('button', { name: appConfig.copy.stepper.less }))
+    const undo = await screen.findByRole('button', { name: appConfig.copy.undo }, { timeout: 3000 })
+    await act(async () => { answers[0]() })
+    fireEvent.click(undo)
+    const lines = () => deriveCurrentMittel((workspace.mittel ?? []) as MittelEntry[]).get(mittelKey({ label: 'Tauchpumpe', unit: 'Stk' }))?.menge
+    await waitFor(() => expect(lines()).toBe(1), { timeout: 3000 })
+  })
+
   it('keeps «nicht gespeichert» for a Kurzbericht while other saves succeed, and one tap sends it', async () => {
     render(<CaptureApp />)
     fireEvent.click(await screen.findByText(appConfig.copy.modes.rapport))
@@ -312,6 +375,21 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     pdf.ready()
     await waitFor(() => expect(pdf.download).toHaveBeenCalledWith(
       expect.objectContaining({ draft: expect.objectContaining({ meta: expect.objectContaining({ summary: 'Keller ausgepumpt' }) }) }),
+    ))
+  })
+
+  // PDF and Stationsdruck take the same arguments; the poster itself never shows the alarm text
+  it('its Rapport carries no alarm text, also when the workspace has one', async () => {
+    workspace = { reportMeta: { alarmText: 'Rauch im 2. OG', summary: 'Keller voll' } }
+    vi.spyOn(captureApi, 'journal').mockResolvedValue({ entries: [], latest_seq: 0 })
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(C.abschlussHead))
+    fireEvent.click(screen.getByRole('button', { name: C.rapportPdf }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: C.rapportPdf }))
+    pdf.download.mockClear()
+    pdf.ready()
+    await waitFor(() => expect(pdf.download).toHaveBeenCalledWith(
+      expect.objectContaining({ draft: expect.objectContaining({ meta: expect.objectContaining({ summary: 'Keller voll', alarmText: undefined }) }) }),
     ))
   })
 

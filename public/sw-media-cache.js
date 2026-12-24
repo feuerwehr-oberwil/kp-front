@@ -20,6 +20,8 @@ const KP_MEDIA_OWNER_CACHE = 'kp-media-cache-owner'
 // keeps reading the station's reference datasets. A mere loss of connectivity never reaches this
 // worker with «logged-out», so offline reads of reference data are untouched.
 const KP_REFERENCE_CACHE = 'reference-data'
+// …and the whole station layers the Karte draws (vite.config · station-geodata).
+const KP_STATION_GEODATA_CACHE = 'station-geodata'
 // …and the pinned plan revisions, cached separately because they are PDFs of tens of megabytes
 // (vite.config · reference-plans). Same rule: a revoked device keeps nothing of the station.
 const KP_REFERENCE_PLAN_CACHE = 'reference-plans'
@@ -95,6 +97,7 @@ async function kpClearOnDenial() {
     caches.delete(KP_TAFEL_PAGE_CACHE),
     caches.delete(KP_MEDIA_OWNER_CACHE),
     caches.delete(KP_REFERENCE_CACHE),
+    caches.delete(KP_STATION_GEODATA_CACHE),
     caches.delete(KP_REFERENCE_PLAN_CACHE),
     ...KP_PLAN_TILE_CACHES.map((name) => caches.delete(name)),
     self.kpClearTiles?.(['plan', 'manifest']),

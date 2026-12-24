@@ -1,5 +1,6 @@
 // Incident CRUD + the offline-resilient active list. Other incident subresources live in sibling
 // modules: workspace blob (./workspace), audit events (./events), media (./media).
+import { createOrKeep, createOwner, flushCreates, localIncident, localIncidentList } from './localIncidents'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../api'
 import { idbGet, idbSet, readThrough } from '../idb'
 import type { CachedWithout, In, Out } from './wire'
@@ -33,13 +34,12 @@ export function closeTimeOf(i: Pick<IncidentMeta, 'closed_at' | 'last_closed_at'
  *  Trupps of a running Einsatz at the alarm tier, list route only (lib/foreignAlarm);
  *  `alarm_update` the pending «Alarm aktualisiert» (backend app/alarm_update); `report_ended_at`
  *  the Rapport's Einsatzende of a closed one, list route only (lib/historyGroups · historyWhen);
- *  `source_number` the sender's Einsatz number, for search; `address_pin` / `address_pin_removed_at`
+ *  `source_number` the opening sender's number, `kp_rueck_numbers` the cards that joined it (list only).
+ *  `address_pin` / `address_pin_removed_at` tell
  *  why the alarm left no pin and when a guess was taken back (backend Incident.address_pin,
- *  Banners · ReviewBanner, incidentAlerts · pinTakenBackAfterReview). Those eleven are optional
- *  here because a list cached before they existed lacks them, and a meta read from any other route
- *  has no `atemschutz_due` or `report_ended_at`. */
+ *  Banners · ReviewBanner, incidentAlerts · pinTakenBackAfterReview). Older cached lists can lack these fields. */
 export type IncidentMeta = CachedWithout<Out<'IncidentMeta'>,
-  'last_closed_at' | 'exercise_since_creation' | 'editor_opened_at' | 'capture_writes' | 'capture_last_at' | 'atemschutz_due' | 'alarm_update' | 'report_ended_at' | 'source_number' | 'address_pin' | 'address_pin_removed_at'>
+  'last_closed_at' | 'exercise_since_creation' | 'editor_opened_at' | 'capture_writes' | 'capture_last_at' | 'atemschutz_due' | 'alarm_update' | 'report_ended_at' | 'source_number' | 'kp_rueck_numbers' | 'address_pin' | 'address_pin_removed_at'>
 export type IncidentFull = IncidentMeta & Pick<Out<'IncidentFull'>, 'text' | 'map_workspace_json' | 'details_json'>
 /** `started_at` is the Alarmierungszeit — backdatable so an analog incident can be nachgetragen. */
 export type IncidentCreate = In<'IncidentCreate'>
@@ -88,12 +88,19 @@ export async function readCachedIncidentList(): Promise<IncidentMeta[]> {
  *  timeout, or a gateway in front of a restarting server — api · isUnverifiable) fall back to
  *  the cache. A real refusal (401, 500, …) still throws: that is an answer, not silence. */
 export async function listIncidentsResilient(): Promise<{ list: IncidentMeta[]; offline: boolean }> {
+  // The creates go out beside the list: a slow one must not hold it. Read what waits here first,
+  // so that an Einsatz published meanwhile stays in this answer.
+  const author = createOwner()
+  const local = await localIncidentList()
+  void flushCreates()
   const { source, value } = await readThrough<IncidentMeta[]>(INCIDENT_LIST_CACHE, () => listIncidents(false), {
     validate: isIncidentList,
     fallback: () => [],
   })
   const offline = source !== 'network'
-  return { list: offline ? asOfflineList(value) : value, offline }
+  // Another editor signed in meanwhile and joined this request (listIncidentsShared): their own drafts.
+  const mine = author === createOwner() ? local : await localIncidentList()
+  return { list: withLocal(offline ? asOfflineList(value) : value, mine), offline }
 }
 /** ⚠️ A cached list's alarm tiers are as old as the cache: offline, nothing is known about the
  *  other Einsätze' Trupps, and a mark from hours ago must not stand as if it were now. */
@@ -101,8 +108,11 @@ const asOfflineList = (list: IncidentMeta[]): IncidentMeta[] => list.map(({ atem
 /** The device's copy of the list as an offline answer gives it — for the boot that stopped
  *  waiting for the server (lib/bootWait). */
 export async function readOfflineIncidentList(): Promise<IncidentMeta[]> {
-  return asOfflineList(await readCachedIncidentList())
+  return withLocal(asOfflineList(await readCachedIncidentList()), await localIncidentList())
 }
+
+const withLocal = (list: IncidentMeta[], local: IncidentMeta[]) =>
+  [...local.filter(i => !list.some(other => i.id === other.id)), ...list]
 /** `listIncidentsResilient` for the callers that ask at the same moment: the boot list and the
  *  watch's first round start in one commit and used to send two identical requests. While a
  *  round is in flight every caller gets its answer; nothing is kept once it has landed.
@@ -114,12 +124,12 @@ export function listIncidentsShared(): ReturnType<typeof listIncidentsResilient>
   listInFlight ??= listIncidentsResilient().finally(() => { listInFlight = null })
   return listInFlight
 }
-export const getIncident = (id: string) => apiGet<IncidentFull>(`/api/incidents/${id}`)
+export const getIncident = async (id: string) => localIncident(id) ?? apiGet<IncidentFull>(`/api/incidents/${id}`)
 /** The Einsatz without its workspace blob – for a boot that opens it through WorkspaceSync,
  *  which reads the workspace itself (hunt 24.11.2026, performance F4: the link phone fetched it
  *  twice). */
-export const getIncidentMeta = (id: string) => apiGet<IncidentFull>(`/api/incidents/${id}?workspace=false`)
-export const createIncident = (body: IncidentCreate) => apiPost<IncidentFull>('/api/incidents', body)
+export const getIncidentMeta = async (id: string) => localIncident(id) ?? apiGet<IncidentFull>(`/api/incidents/${id}?workspace=false`)
+export const createIncident = createOrKeep
 // `text` (Meldungstext / Alarmmeldung) is not part of IncidentMeta but the backend PATCH
 // accepts it (and started_at) — the Einsatzdaten panel corrects both in place.
 export const patchIncident = (id: string, body: Partial<IncidentMeta> & { text?: string | null }) =>

@@ -27,7 +27,8 @@
  *
  * Only the TOPMOST hand-rolled layer answers a tap or a key – a second one open under it waits for
  * its own turn. A press on something that opened ABOVE it (a sheet, a confirm, a toast) is not
- * «outside»: that surface owns it.
+ * «outside»: that surface owns it. Under a page that covers the whole app the layer is deaf: the
+ * first tap there would only close a card that nobody sees.
  */
 
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
@@ -56,6 +57,8 @@ const onGone: Array<() => void> = []
 const onEntry = () => !!(window.history.state as Record<string, unknown> | null)?.[ENTRY]
 
 function syncEntry(): void {
+  // a task later the page can be gone: a test file's last unmount queues this, then its DOM ends
+  if (typeof window === 'undefined') return
   whenSettled(() => {
     if (backStack.length && !entryPushed) {
       pushAppEntry(window.location.href, { [ENTRY]: true })
@@ -93,7 +96,17 @@ function onPop(e: PopStateEvent): void {
   scheduleSync()
 }
 // after objectVisits/route's own listener (imported above), which turns a FORWARD step around first
-if (typeof window !== 'undefined') window.addEventListener('popstate', onPop)
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', onPop)
+  // Android back reaches the newest sheet before the underlying surface can take it.
+  window.addEventListener('kp-native-back', event => {
+    const top = backStack[backStack.length - 1]
+    if (!top || underPage.has(top)) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    top.close()
+  }, { capture: true })
+}
 
 /**
  * Is a layer open right now – a sheet, the composer, a dialog, a confirm, a menu, a popover, a
@@ -101,6 +114,17 @@ if (typeof window !== 'undefined') window.addEventListener('popstate', onPop)
  */
 export function layerOpen(): boolean {
   return backStack.length > 0
+}
+
+let underPage: ReadonlySet<BackLayer> = new Set()
+/** A page that covers the whole app (the phone apps' karte/OfflineHost): Android's Back belongs to the
+ *  page and to what opens over it, not to a sheet that stays open under it. */
+export function useCoveringPage(open: boolean): void {
+  useEffect(() => {
+    if (!open) return
+    underPage = new Set(backStack)
+    return () => { underPage = new Set() }
+  }, [open])
 }
 
 /** Test seam – the stack is module state. */
@@ -237,7 +261,9 @@ export function useLayer({ open, onClose, inside, returnFocus, suspended = false
     if (!open || suspended) return
     const layer: HandLayer = { inside: (t) => latest.current.inside.some((r) => !!r.current?.contains(t)) }
     handStack.push(layer)
-    const top = () => handStack[handStack.length - 1] === layer
+    // under a page that covers the app (the phone apps' karte/OfflineHost) the layer waits
+    const covered = () => latest.current.inside.some((r) => !!r.current?.closest('[data-covered]'))
+    const top = () => handStack[handStack.length - 1] === layer && !covered()
     const onDown = (e: PointerEvent) => {
       const t = e.target instanceof Element ? e.target : null
       if (!outside || !t || !top() || layer.inside(t)) return

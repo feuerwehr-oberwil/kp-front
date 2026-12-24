@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { EINSATZ_RAIL, dismissFirstViewGebaeude, expect, login, openApp, rememberIncident, test } from './helpers'
 
@@ -10,7 +11,8 @@ import { EINSATZ_RAIL, dismissFirstViewGebaeude, expect, login, openApp, remembe
 //     clock; the «bei ‹Host›» chip and the Auftrag · Ziel chip stay in the card, the ▸ in its chip;
 //   - the Anwesenheit: «Nachname Vorname» takes two lines before its «…» (one line cut the first name);
 //   - the Einsatz menu: a 100-char ALL-CAPS title takes two lines, its Übung tag stays in the row;
-//   - the context panel: «Angehörigensammelstelle» wraps at its seams, never under the ✕.
+//   - the context panel: «Angehörigensammelstelle» wraps at its seams, never under the ✕;
+//   - the Tafel's «Erste Führung» on an iPad (768 and 1180): a word and a «Wann» stay on one line.
 // Not covered here: the Checkliste runner head (its long title needs a station template) and the
 // Rapport's fr/it key column (a locale switch) – both stay with the unit and visual checks.
 //
@@ -328,3 +330,62 @@ for (const device of [
     })
   })
 }
+
+/** An Übung whose Tafel holds «Erste Führung» (the bundled FKS page) with one word per cell. */
+async function seedErsteFuehrung(api: APIRequestContext): Promise<string> {
+  const tpl = JSON.parse(readFileSync('src/data/boardTemplates/fks-erste-fuehrung.json', 'utf8')) as { id: string; version: number; title: unknown; pages: { id: string; sections: { id: string; columns?: { id: string }[] }[] }[] }
+  const ef = tpl.pages.find((p) => p.id === 'ef')
+  // a station's own template may start a table with the time, where the row's grip stands
+  ef?.sections.find((s) => s.id === 'verbindungen')?.columns?.sort((a, b) => Number(b.id === 'wann') - Number(a.id === 'wann'))
+  const created = await api.post('/api/incidents', { data: { title: 'Zimmerbrand', is_exercise: true, lat: CENTER[1], lng: CENTER[0] } })
+  expect(created.status(), `creating the Übung: ${await created.text()}`).toBe(201)
+  const id = (await created.json() as { id: string }).id
+  const form = {
+    v: 1, tpl: { id: tpl.id, version: tpl.version, title: tpl.title }, page: ef, at: new Date().toISOString(),
+    values: {
+      problem: { lines: { front: [{ id: 'wc-l1', text: 'Zimmerbrand', trend: 'up' }], ordnung: [{ id: 'wc-l2', text: 'Schaulustige', trend: 'same' }] } },
+      massnahmen: { rows: [{ id: 'wc-r1', cells: { was: 'Brandbekämpfung', wer: 'Müller', wann: '23:35' } }] },
+      verbindungen: { rows: [{ id: 'wc-v1', cells: { wann: '23:35' } }, { id: 'wc-v2', cells: { wann: '23:36' } }, { id: 'wc-v3', cells: { wann: 'nach Eintreffen' } }] },
+    },
+  }
+  const cur = await (await api.get(`/api/incidents/${id}/workspace`)).json() as { workspace?: { board?: Record<string, unknown> }; workspace_rev?: number }
+  const workspace = { ...cur.workspace, board: { ...cur.workspace?.board, tafel: [{ id: 'wc-ef', kind: 'form', form }] } }
+  const put = await api.put(`/api/incidents/${id}/workspace`, { data: { workspace, base_rev: cur.workspace_rev ?? 0 } })
+  expect(put.ok(), `seeding the workspace: ${put.status()}`).toBe(true)
+  return id
+}
+
+test.describe('the Tafel page on an iPad', () => {
+  test.use({ viewport: { width: 768, height: 1024 }, hasTouch: true, serviceWorkers: 'block' })
+
+  test('«Erste Führung» keeps a word and a time on one line, in one column upright and two across', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'runs on chromium only')
+    const config = await page.request.get('/api/config')
+    test.skip(config.ok() && (await config.json()).identity?.demoMode === true, 'opens Einsätze — never against a shared demo')
+    await login(page)
+    const id = await seedErsteFuehrung(page.request)
+    try {
+      await rememberIncident(page, id)
+      await openEinsatz(page)
+      await go(page, 'Tafel')
+      await page.getByTestId('tafel-strip').getByRole('button', { name: 'Erste Führung', exact: true }).click()
+      const form = page.getByTestId('tafel-page')
+      for (const [width, height, columns] of [[768, 1024, 1], [1180, 820, 2]] as const) {
+        await page.setViewportSize({ width, height })
+        const at = async (sec: string) => (await boxOf(form.locator(`[data-sec="${sec}"]`), sec)).x
+        await expect.poll(async () => (await at('lagekarte') > await at('problem') ? 2 : 1), `columns at ${width}`).toBe(columns)
+        // every written cell shows all of it, a word or a time on one line (in syllables or in two
+        // it is taller); an older page's words in a «Wann» may wrap
+        const cells = form.locator('textarea').filter({ hasText: /./ })
+        await expect(cells).toHaveCount(8)
+        for (const cell of await cells.all()) {
+          const value = await cell.inputValue()
+          await expect.poll(() => cell.evaluate((e: HTMLTextAreaElement) => ({ cut: e.scrollWidth > e.clientWidth, oneLine: e.scrollHeight <= 48 })), `«${value}» at ${width}`)
+            .toEqual({ cut: false, oneLine: !value.includes(' ') })
+        }
+      }
+    } finally {
+      await page.request.patch(`/api/incidents/${id}`, { data: { is_archived: true } })
+    }
+  })
+})

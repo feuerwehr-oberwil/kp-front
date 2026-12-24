@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { noteAnswered, noteUnreached, resetConnectivityForTests } from '../lib/connectivity'
 import { PhotoViewport } from './PhotoViewport'
 
@@ -16,7 +16,7 @@ describe('a Tafel photo page’s picture', () => {
     const img = container.querySelector('img')!
     Object.defineProperties(img, { naturalWidth: { value: 1000 }, naturalHeight: { value: 1400 } })
     fireEvent.load(img)
-    expect(onAspect).toHaveBeenCalledWith(1.4)
+    expect(onAspect).toHaveBeenCalledWith(1.4, SRC)
   })
 
   it('says why there is none: uploading, upload failed, missing', () => {
@@ -26,6 +26,41 @@ describe('a Tafel photo page’s picture', () => {
     expect(state()).toBe('Foto konnte nicht hochgeladen werden')
     rerender(<PhotoViewport bg={{ state: 'missing' }} onAspect={() => {}} />)
     expect(state()).toBe('Foto fehlt')
+  })
+
+  it('a queued picture that this browser cannot decode waits for the server’s rendition', () => {
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:heic', revokeObjectURL: () => {} })
+    try {
+      const { container, rerender } = render(<PhotoViewport bg={{ blob: new Blob(['heic']) }} onAspect={() => {}} />)
+      fireEvent.error(container.querySelector('img')!)
+      expect(state()).toBe('Foto wird hochgeladen …')
+      rerender(<PhotoViewport bg={{ src: SRC }} onAspect={() => {}} />)
+      expect(container.querySelector('img')?.style.visibility).toBe('')
+      expect(state()).toBeNull()
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('a queued picture the server refused and this browser cannot decode says so', () => {
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:heic', revokeObjectURL: () => {} })
+    try {
+      const { container } = render(<PhotoViewport bg={{ blob: new Blob(['heic']), failed: true }} onAspect={() => {}} />)
+      fireEvent.error(container.querySelector('img')!)
+      expect(state()).toBe('Foto konnte nicht hochgeladen werden')
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('never decodes a queued picture over the pixel limit (lib/imagePrep)', async () => {
+    const createObjectURL = vi.fn(() => 'blob:huge')
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL: () => {} })
+    try {
+      // the header of a 13 000 × 13 000 PNG
+      const head = new Uint8Array(24)
+      head.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0x32, 0xc8, 0, 0, 0x32, 0xc8])
+      const { container } = render(<PhotoViewport bg={{ blob: new Blob([head], { type: 'image/png' }) }} onAspect={() => {}} />)
+      await waitFor(() => expect(state()).toBe('Foto wird hochgeladen …'))
+      expect(container.querySelector('img')).toBeNull()
+      expect(createObjectURL).not.toHaveBeenCalled()
+    } finally { vi.unstubAllGlobals() }
   })
 
   it('offline and never fetched: «nicht offline verfügbar», and tried again when the network is back', () => {
@@ -72,7 +107,7 @@ describe('a Tafel photo page’s picture', () => {
       expect(again).not.toBe(first)
       Object.defineProperties(again, { naturalWidth: { value: 1000 }, naturalHeight: { value: 500 } })
       fireEvent.load(again)
-      expect(onAspect).toHaveBeenCalledWith(0.5)
+      expect(onAspect).toHaveBeenCalledWith(0.5, SRC)
       expect(state()).toBeNull()
     } finally { vi.useRealTimers() }
   })
@@ -165,4 +200,28 @@ describe('a Tafel photo page’s picture', () => {
       expect(state()).toBe('Foto konnte nicht geladen werden')
     } finally { vi.useRealTimers() }
   })
+})
+
+it('keeps the queued photo under the ink until the server image loads', async () => {
+  const revoke = vi.fn()
+  vi.stubGlobal('URL', { createObjectURL: () => 'blob:prepared', revokeObjectURL: revoke })
+  try {
+    const onAspect = vi.fn()
+    const view = render(<PhotoViewport bg={{ blob: new Blob(['prepared']) }} onAspect={onAspect} />)
+    const local = view.container.querySelector('img')!
+    await waitFor(() => expect(local.getAttribute('src')).toBe('blob:prepared'))
+    Object.defineProperties(local, { naturalWidth: { value: 100 }, naturalHeight: { value: 50 } })
+    view.rerender(<PhotoViewport bg={{ src: SRC }} onAspect={onAspect} />)
+    const server = view.container.querySelector<HTMLImageElement>(`img[src="${SRC}"]`)!
+    fireEvent.load(local)
+    expect(onAspect).toHaveBeenLastCalledWith(0.5, null)
+    expect(server.style.visibility).toBe('hidden')
+    expect(view.container.contains(local)).toBe(true)
+    Object.defineProperties(server, { naturalWidth: { value: 200 }, naturalHeight: { value: 100 } })
+    fireEvent.load(server)
+    expect(onAspect).toHaveBeenLastCalledWith(0.5, SRC)
+    expect(view.container.contains(local)).toBe(false)
+    expect(server.style.visibility).toBe('')
+    expect(revoke).toHaveBeenCalledWith('blob:prepared')
+  } finally { vi.unstubAllGlobals() }
 })

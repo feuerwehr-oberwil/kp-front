@@ -31,7 +31,7 @@ export function useDiveraWatch(enabled: boolean): { alarms: DiveraAlarm[]; refre
 
   // The cadence, the foreground resume and the one-round-at-a-time guard are useResumingPoll's
   // (which also keeps the last-known pool on a transient failure — never blank the banner).
-  // Every round reports to the readiness sign (lib/alarmPollHealth · «Bereit für Alarme»).
+  // Every round reports to the readiness sign (lib/alarmPollHealth · «Alarmabruf aktiv»).
   // An answer equal to the pool on screen sets nothing: a new (usually empty) array every 30 s
   // rendered App and the whole workspace for nothing (perf sweep 26.11.2026). Not a functional
   // update that returns `prev` – React can still render once before it bails out.

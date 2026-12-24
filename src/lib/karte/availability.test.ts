@@ -220,9 +220,21 @@ describe('«Auf diesem Gerät» rows', () => {
     expect(r.storage).toMatchObject({ lamp: 'device', sub: '2100 MB frei' })
   })
 
-  it('address search, weather and vehicles are always only online; Gefahrgut is bundled', () => {
+  it('a native app without its plan folder says so instead of a bare «nur mit Netz»', () => {
+    expect(byKey({ ...base, plans: { held: 0, total: 62, folderMissing: true } }).plans)
+      .toMatchObject({ lamp: 'online', sub: 'keiner von 62 Plänen · Ordner für die Pläne noch nicht gewählt' })
+  })
+
+  it('counts distinct area buildings with their register date', () => {
+    expect(byKey({ ...base, areaBuildings: { count: 25, generatedAt: '2026-12-05' } }).buildings)
+      .toMatchObject({ lamp: 'device', sub: expect.stringMatching(/25 Gebäude · ohne Netz · Stand/) })
+  })
+
+  it('addresses need a cached register; weather stays online and Gefahrgut is bundled', () => {
     const r = byKey(base)
     expect(r.address.lamp).toBe('online')
+    expect(byKey({ ...base, addresses: { count: 25, generatedAt: '2026-12-06' } }).address)
+      .toMatchObject({ lamp: 'device', sub: '25 Adressen · suchbar ohne Netz · Stand 2026-12-06' })
     expect(r.weather.lamp).toBe('online')
     expect(r.hazmat.lamp).toBe('device')
   })

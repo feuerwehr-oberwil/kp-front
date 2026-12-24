@@ -4,8 +4,8 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'incidentSwitcher' | 'archived' | 'history' | 'abschluss' | 'personnelSync'
-  | 'planPicker' | 'replay'
+  | 'incidentSwitcher' | 'archived' | 'duplicateReview' | 'history' | 'abschluss' | 'personnelSync'
+  | 'planPicker' | 'replay' | 'nextRapport'
 
 export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
   incidentSwitcher: {
@@ -17,6 +17,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     badgeError: 'Non sincronizzato – salvato su questo dispositivo',
     badgeStorage: 'Memoria piena – le modifiche NON sono salvate su questo dispositivo e andranno perse alla chiusura dell’app',
     storageShort: 'Memoria piena',
+    staleShort: 'Server non risponde',
     storageMeldung: 'Memoria piena – modifiche non salvate su questo dispositivo',
     storageMeldungSub: 'Lasciare l’app aperta e scaricare le voci – altrimenti andranno perse alla chiusura.',
     syncNow: 'Sincronizza ora',
@@ -34,10 +35,15 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     logout: 'Disconnetti',
     logoutTitle: 'Disconnettere?',
     logoutMsg: 'Dopo, questo dispositivo apre interventi solo dopo un accesso con PIN.',
+    logoutAlarm: 'Questo dispositivo non suonerà più nemmeno quando una squadra è in ritardo.',
     logoutOffline: 'Un nuovo accesso è possibile solo con la rete – fino ad allora questo dispositivo non apre alcun intervento.',
     logoutUnsyncedOne: '1 voce non è ancora stata sincronizzata. Resta su questo dispositivo e sarà sincronizzata appena accedi di nuovo.',
     logoutUnsyncedMany: '{n} voci non sono ancora state sincronizzate. Restano su questo dispositivo e saranno sincronizzate appena accedi di nuovo.',
     logoutUnsyncedChanges: 'Alcune modifiche non sono ancora state sincronizzate. Restano su questo dispositivo e saranno sincronizzate appena accedi di nuovo.',
+    unsentOne: '1 voce non è ancora stata inviata',
+    unsentMany: '{n} voci non sono ancora state inviate',
+    unsentChanges: 'Alcune modifiche non sono ancora state inviate',
+    unsentText: 'Apri KP Front con la rete, poi parte tutto.',
     appVersion: 'Versione app (build)',
 
     startedRow: '{t} · {d}',
@@ -61,6 +67,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     foreignAlarmDot: 'Allarme protezione respiratoria in un altro intervento',
     login: 'Accedi',
     otherEinsatzDot: 'È in corso un altro intervento',
+    lageStale: 'Situazione alle {time} – il server non risponde',
   },
   archived: {
     title: 'Intervento chiuso',
@@ -87,6 +94,42 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     reopenedElsewhereSub: 'Di nuovo modificabile – le voci successive appaiono come aggiunte.',
     reopenedParkedOne: 'Di nuovo modificabile. 1 voce di questo dispositivo non ripresa dopo la chiusura viene sincronizzata ora – come aggiunta.',
     reopenedParked: 'Di nuovo modificabile. {n} voci di questo dispositivo non riprese dopo la chiusura vengono sincronizzate ora – come aggiunte.',
+  },
+  duplicateReview: {
+    kicker: 'Sincronizzazione',
+    title: 'È lo stesso intervento?',
+    ledeAlarm: 'Luogo e ora sono simili a quelli di un allarme.',
+    ledeOther: 'Luogo e ora sono simili a quelli di un intervento in corso.',
+    ledeNone: 'Nessun intervento in corso corrisponde più.',
+    ledeMany: 'Luogo e ora sono simili a quelli di {n} interventi in corso.',
+    hereTablet: 'su questo tablet',
+    herePhone: 'su questo dispositivo',
+    localTag: 'Solo {here}',
+    serverTag: 'Server',
+    serverTagDivera: 'Divera · Server',
+    entriesOne: '1 voce nel diario',
+    entriesMany: '{n} voci nel diario',
+    serverNumber: 'Intervento {n}',
+    notice: 'Puoi continuare a lavorare. Fino al chiarimento le tue voci restano {here}.',
+    noticeNewMatch: 'Si è aggiunto un altro intervento. Verifica di nuovo.',
+    review: 'Verificare l’attribuzione',
+    attach: 'Allega l’originale',
+    attachNotice: 'Il diario di «{title}» conterrà una copia in sola lettura del diario, della carta e delle foto. Squadre e orari restano invariati.',
+    attachBusy: 'Salvataggio dell’allegato …',
+    attachDone: 'Allegato salvato nel diario',
+    attachFailed: 'Allegato non salvato – verifica di nuovo la corrispondenza',
+    attachLocked: 'Chiudi l’intervento nell’altra scheda e riprova',
+    attachStorage: 'Lettura incompleta – l’originale resta {here}',
+    retry: 'Invia di nuovo l’allegato',
+    retryNotice: 'Manca la conferma per «{title}». Un nuovo invio non crea un secondo allegato.',
+    separate: 'Sincronizzare come intervento separato',
+    separateBusy: 'Sincronizzazione …',
+    later: 'Chiarire più tardi',
+    separateDone: 'Intervento separato – le voci vengono sincronizzate',
+    separateFailed: 'Non sincronizzato – le voci restano {here}',
+    rowSub: '«{title}» resta {here} finché l’attribuzione non è chiarita.',
+    rowAction: 'Chiarire',
+    status: 'Attribuzione aperta',
   },
   history: {
     title: 'Interventi',
@@ -258,5 +301,11 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     captionOpen: 'nel diario',
     laneEntries: '{n} voci',
     captionNone: 'Nessuna voce in questo momento',
+  },
+  nextRapport: {
+    label: 'Prossimo rapporto {t}',
+    tap: 'Prossimo rapporto · {t}',
+    source: 'Tafel › {page}',
+    sourceAt: 'Tafel › {page} · inserito alle {at}',
   },
 }

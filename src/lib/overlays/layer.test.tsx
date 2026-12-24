@@ -7,7 +7,11 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetLayers, useLayer } from './layer'
 
-afterEach(() => { cleanup(); resetLayers() })
+// A test can end ON the layers' history entry (the «page that is gone» case never walks it back)
+// or one step before it. The next test starts on a plain entry of its own at the end of the
+// history: a back press that lands on a stale layer entry reads as no back at all, and an entry
+// pushed over a forward one does not make the history longer.
+afterEach(() => { cleanup(); resetLayers(); window.history.pushState(null, '') })
 
 function Card({ name, onClose = () => {}, throughBars }: { name: string; onClose?: () => void; throughBars?: boolean }) {
   const [open, setOpen] = useState(true)
@@ -52,6 +56,18 @@ describe('useLayer', () => {
     fireEvent.click(map)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(under).not.toHaveBeenCalled()
+  })
+
+  it('under a page that covers the app it waits: the first tap and Esc there are the page’s', () => {
+    const done = vi.fn()
+    render(<><div inert data-covered><Card name="Gebäude" /></div><main><button onClick={done}>Fertig</button></main></>)
+    const finish = screen.getByRole('button', { name: 'Fertig' })
+    fireEvent.pointerDown(finish)
+    fireEvent.pointerUp(finish)
+    fireEvent.click(finish)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(done).toHaveBeenCalledOnce()
+    expect(screen.getByRole('dialog', { hidden: true })).toBeTruthy()
   })
 
   it('a press inside the layer is its own', () => {
@@ -102,5 +118,14 @@ describe('useLayer', () => {
     await act(async () => { await walked })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect((window.history.state as Record<string, unknown> | null)?.kpLayer).toBeUndefined()
+  })
+
+  it('a page that is gone when the last layer’s entry is due leaves it alone', async () => {
+    render(<Card name="Gebäude" />)
+    await tick()
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    cleanup() // the last layer closes: its entry is walked back a task later
+    vi.stubGlobal('window', undefined)
+    try { expect(() => vi.runAllTimers()).not.toThrow() } finally { vi.unstubAllGlobals(); vi.useRealTimers() }
   })
 })

@@ -64,12 +64,12 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Senza un intervento aperto, KP Front arriva qui: la carta del corpo con tutti i suoi oggetti, per consultare e prepararsi. Non è un intervento – misurare, segnare e consultare avviene solo su questo dispositivo, e nulla viene salvato.' },
           { kind: 'sub', text: 'Ricerca e oggetti' },
           { kind: 'list', items: [
-            'Il campo in alto cerca **indirizzi e oggetti**. Un risultato apre le sue informazioni: pericoli, idranti vicini e i **piani d’oggetto**.',
+            'Il campo in alto cerca **indirizzi e oggetti**. Un risultato apre le sue informazioni: pericoli, idranti vicini e i **piani d’oggetto**. Coordinate digitate (LV95, LV03 o WGS84) vi posano un punto.',
             'Ogni oggetto è contornato sulla carta con i suoi edifici e porta il suo nome; toccarlo lo apre. Toccare un altro edificio mostra ciò che il registro ne sa.',
             'I piani dell’oggetto scelto stanno nella barra sinistra e si aprono nello stesso lettore di piani dell’intervento – solo in lettura. Il pulsante in basso a sinistra riporta all’oggetto.',
           ], only: 'wide' },
           { kind: 'list', items: [
-            'La ricerca in alto a destra trova **indirizzi e oggetti**. Un risultato apre le sue informazioni: pericoli, idranti vicini e i **piani d’oggetto**.',
+            'La ricerca in alto a destra trova **indirizzi e oggetti**. Un risultato apre le sue informazioni: pericoli, idranti vicini e i **piani d’oggetto**. Coordinate digitate (LV95, LV03 o WGS84) vi posano un punto.',
             'Ogni oggetto è contornato sulla carta con i suoi edifici e porta il suo nome; toccarlo lo apre. Toccare un altro edificio mostra ciò che il registro ne sa.',
             'I piani sono righe nelle informazioni dell’oggetto e si aprono nello stesso lettore di piani dell’intervento – solo in lettura. «Indietro» in basso riporta alla carta.',
           ], only: 'phone' },
@@ -98,7 +98,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'In cima l’intervento aperto: **Modifica** (i dati dell’intervento), **Condividi**, **Presentare** e **Chiudi** – il suo numero conta i dati obbligatori che mancano ancora nel rapporto.',
             'Sotto, gli altri interventi in corso – toccarne uno per passarci. Se ne sono in corso diversi, l’intervento in alto su «Mappa & oggetti» mostra un **+N**; durante un intervento il pulsante del menu porta un punto rosso quando è in corso un altro intervento reale, attende un nuovo allarme o un altro intervento ha un allarme di autoprotezione.',
             '**Nuovo allarme** – un allarme arrivato che non è ancora un intervento: **Apri** lo apre. La **✕** nasconde solo il messaggio su questo dispositivo; sotto **Interventi** resta elencato con la campana finché qualcuno non lo apre. Un **Allarme aggiornato** nascosto torna con **Mostra** nel menu dell’intervento.',
-            '**Apri intervento** – un intervento a mano, senza allarme. La prima domanda è **Reale | Esercitazione**, poi luogo (oggetto, indirizzo o sulla carta) e parola chiave. Ciò che è stato digitato a metà resta, anche se l’app si ricarica.',
+            '**Apri intervento** – un intervento a mano, senza allarme. La prima domanda è **Reale | Esercitazione**, poi luogo (oggetto, indirizzo, coordinate o sulla carta) e parola chiave. Ciò che è stato digitato a metà resta, anche se l’app si ricarica.',
             '**Tutti gli interventi** – anche quelli chiusi: toccarne uno lo apre in lettura, **Riapri** per completarlo.',
             '**Lascia l’intervento** – torna alla mappa; l’intervento continua.',
             '**Chiudi** chiude l’intervento in corso – lo stesso dialogo del rapporto, con lo stesso elenco di ciò che resta aperto. Senza PDF né stampa conclusa, vi sta **Rapporto non ancora creato**; con un rapporto creato prima di un’aggiunta, **Rapporto delle … – prima dell’aggiunta**. **Chiudere comunque** resta possibile.',
@@ -114,12 +114,12 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'alarme', title: 'Allarmi su questo dispositivo', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: 'Un nuovo allarme sveglia ogni dispositivo connesso con un account **Editore** che consente gli allarmi – come «Neuer Einsatz», anche ad app chiusa.' },
+          { kind: 'lead', text: '**Ricezione allarmi attiva** indica che l’app aperta ha raggiunto il server di recente.' },
           { kind: 'list', items: [
-            'Se questo dispositivo è pronto lo dice **Impostazioni › Questo dispositivo** con **Allarme pronto**: installata come app, notifiche consentite, abbonamento allarme, accesso. Ciò che manca è indicato apertamente, con il relativo pulsante; **Allarme di prova** verifica l’intero percorso.',
-            'Gli account **Capo intervento** e **Osservatore** non vengono svegliati da «Neuer Einsatz» – sotto «Allarme pronto» lo dice la riga **Account**.',
+            'Verificare le notifiche in **Impostazioni › Questo dispositivo**. Toccare **Allarme di prova** e bloccare il dispositivo: la notifica arriva dopo 10 secondi. In modalità silenziosa arriva senza suono.',
+            'Gli **Editori** ricevono «Neuer Einsatz». La riga **Account** indica le limitazioni per i **Capi intervento** e gli **Osservatori**.',
             'Gli allarmi di **autoprotezione** (in ritardo, pressione d’allarme, emergenza) suonano su ogni dispositivo che ha l’intervento aperto, con qualsiasi account.',
-            '**Nessun allarme su questo dispositivo** li disattiva qui; **Attiva** li riaccende.',
+            '**Disattiva notifiche** le interrompe su questo dispositivo. Gli allarmi restano attivi nell’app aperta.',
           ] },
         ],
       },
@@ -212,7 +212,7 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: 'Tramite **Livelli** mostri i dati delle condotte e dei pericoli – ordinati per tipo.' },
           { kind: 'list', items: [
-            '**Inhalte** – Taktische Zeichen, Fahrzeuge, Fahrzeugspuren, Personen (live), Skizzen & Notizen: i contenuti dell’intervento. Se Taktische Zeichen, Fahrzeuge o Skizzen & Notizen sono nascosti, il pulsante **Livelli** porta un punto.',
+            '**Contenuti** – Segni convenzionali, Veicoli, Tracce dei veicoli, Persone (in diretta), Schizzi e note: i contenuti dell’intervento. Se Segni convenzionali, Veicoli o Schizzi e note sono nascosti, il pulsante **Livelli** porta un punto.',
             '**Corpo** – costruzioni sotterranee (autorimesse, rifugi, gallerie) dalla misurazione ufficiale, tratteggiate dallo zoom strada; visibili per impostazione predefinita.',
             'Quali livelli esistono dipende dai geodati di questo corpo – nulla è incluso di serie. Di solito:',
             '**Acque reflue** – acque nere/miste, acque chiare/meteoriche, pozzetti / caditoie.',
@@ -255,7 +255,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Calcola una condotta di trasporto: quanta pressione arriva dove, e dove devono stare le pompe. Un **aiuto alla pianificazione** – le fonti dei numeri sono dietro la **ⓘ** nell’intestazione (AGV, FKS).' },
           { kind: 'sub', text: 'Disegnare la condotta' },
           { kind: 'list', items: [
-            'Disegnare una **Linea** lungo la strada, **dalla fonte al luogo d’intervento** – l’acqua scorre dal primo all’ultimo punto. Toccare la condotta, aprire **Dimensioni** e toccare **Calcolare il trasporto d’acqua**.',
+            'Disegnare una **Linea** lungo la strada, **dalla fonte al luogo d’intervento** – l’acqua scorre dal primo all’ultimo punto. Toccare la condotta, aprire **Dimensioni** e toccare **Calcolare il trasporto d’acqua** (serve la rete; un calcolo salvato si apre anche senza – se manca il profilo altimetrico, i numeri sono stimati).',
             'Oppure provare prima: **Misura › Distanza**, poi **Calcolare il trasporto d’acqua** sotto il profilo altimetrico. **Mettere sulla carta come condotta** riprende la distanza con tutto il calcolo.',
             'Direzione sbagliata? **⇄** nell’intestazione la inverte, il disegno resta. La lettera all’inizio della condotta (**I**, **S**, **P**) mostra dov’è la fonte.',
           ] },
@@ -378,6 +378,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Che cosa è stato impiegato – dal catalogo del corpo o registrato liberamente. Il rapporto ne stampa la lista del materiale.' },
           { kind: 'list', items: [
             'Il **catalogo** viene dall’amministrazione, con unità e scorta («sul TLF», «Pio»). **+** aumenta la quantità, la riga resta.',
+            'La **ricerca** mostra anche **dove si trova un attrezzo**: il veicolo, il vano e una foto. La stessa ricerca è nel menu sotto **Attrezzi**, anche senza intervento. Entrambe compaiono non appena il corpo ha caricato la lista d’inventario.',
             '**Altro materiale** registra ciò che il catalogo non conosce – bastano denominazione e quantità.',
             'Se sulla mappa o sul piano c’è un simbolo per un materiale (ventilatore, assorbente) non ancora registrato, lo dice una **barra sopra la lista**: «Posato, ma non registrato». **Registra** registra tutto ciò che manca con la provenienza dalla scorta – un tocco, invece di registrare due volte la stessa cosa. Se c’è più di una possibilità, il pulsante si chiama **Registra …** e chiede.',
             'Portare una quantità a **0** non toglie la riga dal verbale – il rapporto mostra che cosa è stato impiegato e che cosa è stato ritirato.',
@@ -390,7 +391,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'La seconda e la terza vista della presenza: non «chi c’è» ma **chi è disponibile quando** – per un intervento che dura più di un turno.' },
           { kind: 'list', items: [
             'Nella **Pianificazione** ogni persona ha la sua riga; trascinando (o con la matita) si pianifica una finestra di disponibilità. È un **piano**, non un verbale: non scrive alcuna presenza – quella nasce solo quando qualcuno tocca davvero.',
-            '**Disponibile** (pieno chiaro) o **assegnato** (contorno) — la differenza tra «potrebbe venire» e «è previsto». Chi c’era davvero sta sotto in **verde pieno**, dalla presenza.',
+            '**Disponibile** (pieno chiaro) o **assegnato** (contorno) – la differenza tra «potrebbe venire» e «è previsto». Chi c’era davvero sta sotto in **verde pieno**, dalla presenza.',
             'Il **Periodo** in alto decide quante ore si vedono insieme.',
             'In **Turni** le stesse finestre sono raggruppate in bande con un nome («notte 22–06»): creare una banda non scrive alcun turno, e cancellarne una riga non cancella alcuna disponibilità.',
             'Entrambe le viste si stampano: **Su carta** (la stampante nell’intestazione) – **Disponibilità**, e appena ci sono bande **Piano dei turni**; come PDF o direttamente sulla stampante di caserma.',
@@ -500,7 +501,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'list', items: [
             '**Preparazione offline**: l’app installata scarica da sé carta, piani, simboli e livelli di riferimento poco dopo l’apertura di un intervento – senza dialoghi, senza notifiche. Vengono presi **tutti** i livelli cartografici configurati, anche quello ora nascosto: l’esperienza dice che lo si attiva quando la rete è già andata. Il pulsante **Carica tutto per l’offline** fa lo stesso in qualsiasi momento, a mano.',
             'Quanto viene caricato dipende dal **Raggio offline** della stazione (nell’amministrazione, uguale per tutti i dispositivi).',
-            'Che cosa sia davvero pronto lo dice **Impostazioni › Questo dispositivo** nel menu – riga per riga: carta, piani, simboli, merci pericolose, livelli di riferimento, personale, memoria del dispositivo. **Meteo** e **Ricerca oggetti** richiedono la rete e vi figurano come «solo con rete».',
+            'Che cosa sia davvero pronto lo dice **Impostazioni › Questo dispositivo** nel menu – riga per riga: carta, piani, simboli, merci pericolose, livelli di riferimento, personale, memoria del dispositivo. Per il **meteo** serve la rete. Gli indirizzi e gli oggetti salvati si possono cercare offline.',
             'Affidabile offline è solo l’**app installata**. In una scheda del browser la memoria può essere svuotata in qualsiasi momento, e la scheda dovrebbe essere ancora aperta al prossimo intervento.',
             'Senza rete continua a funzionare tutto ciò che sta sul dispositivo: disegnare e posare simboli, autoprotezione, presenze, materiale, diario e rapporto. Foto e note vocali restano salvate e partono più tardi.',
             'Appena la rete torna, le modifiche escono da sé e vengono unite con gli altri dispositivi – per oggetto, vince la modifica più recente. Finché qualcosa è in attesa, lo dice l’indicatore in alto.',

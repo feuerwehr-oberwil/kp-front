@@ -4,12 +4,16 @@ import type { LayerDef, LayerId, PreparedMapOverlay } from '../types'
 import type { LayerData } from '../lib/layerData'
 import { circlePolygon } from '../lib/geo'
 import { vis, lineFeat } from '../lib/mapView'
+import { isNativeApp } from '../lib/nativePlatform'
+import { OFFLINE_RASTER_MAX_ZOOM, offlineBase } from '../lib/offlineTiles'
+import { useNetworkLink } from '../lib/useOnline'
 import { useNightTheme } from '../lib/useNightTheme'
 import { hatchImageId } from '../lib/draw'
 import { POINT_ICON_SIZE_STOPS } from '../lib/mapImages'
 import { prefersReducedMotion } from '../lib/reducedMotion'
 import { loadLayerData, useLayerData } from '../lib/layerData'
 import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, labelLayers } from '../lib/basemapLabels'
+import { vectorBaseLayers } from '../lib/swissMap'
 
 // Night mode dims the basemap so it's mostly dark without losing detail (buildings/roads stay
 // visible) — a gentle dim, NOT a full dark/black swap. Applied to the BASE raster only, so the
@@ -131,7 +135,10 @@ interface Props {
  * overlays (zones / circles). Pure MapLibre source/layer config driven by `layers`.
  */
 export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Props) {
+  const online = useNetworkLink()
   const baseLayers = layers.filter((l) => l.base)
+  const selectedBase = baseLayers.find(b => isVisible(b.id))
+  const shownBase = online ? selectedBase : offlineBase(baseLayers, selectedBase)
   const night = useNightTheme()
   /* The GeoJSON overlays (Leitungskataster) are fetched by the app, not by MapLibre: the Ebenen
      row has to be able to say how far a multi-megabyte Leitungen file has got (lib/layerData),
@@ -153,7 +160,20 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Pro
           instead (satellite + already-dark bases are left untouched). */}
       {baseLayers.map((b) => {
         const hasNight = !!b.nightTiles // a purpose-built dark raster beats dimming
-        const visible = isVisible(b.id)
+        const visible = b === shownBase
+        // a vector base (the phone apps) has its own night colours and is sharp from one zoom level,
+        // with or without a network: one stable source, the colour of the area abroad below it
+        if (b.vector) {
+          const [abroad, ...drawn] = vectorBaseLayers(`s-${b.id}`, `l-${b.id}`, night)
+          return (
+            <Fragment key={b.id}>
+              <Layer {...abroad} layout={vis(visible)} />
+              <Source id={`s-${b.id}`} type="vector" tiles={b.tiles} maxzoom={b.maxzoom} attribution={b.attribution}>
+                {drawn.map((l) => <Layer key={l.id} {...l} layout={{ ...l.layout, ...vis(visible) }} />)}
+              </Source>
+            </Fragment>
+          )
+        }
         // a base WITH a dark variant renders BOTH rasters as STABLE sources and just toggles
         // their visibility on theme change — NEVER remounting the base source. Re-keying it
         // (the old approach) made react-map-gl re-add the base layer ON TOP of the drawings,
@@ -164,14 +184,23 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Pro
         const dim = night && !b.dark && !hasNight && b.icon !== 'sat' // dim only when there's no dark swap
         return (
           <Fragment key={b.id}>
-            <Source id={`s-${b.id}`} type="raster" tiles={b.tiles} tileSize={256} maxzoom={b.maxzoom} attribution={b.attribution}>
-              <Layer id={`l-${b.id}`} type="raster" layout={vis(visible && !(night && hasNight))} paint={{ 'raster-opacity': (b.opacity ?? 100) / 100, ...(dim ? NIGHT_BASE_PAINT : {}), ...(b.dark ? DARK_BASE_PAINT : {}) }} />
-            </Source>
-            {hasNight && (
-              <Source id={`s-${b.id}-night`} type="raster" tiles={b.nightTiles} tileSize={256} maxzoom={b.maxzoom} attribution={b.attribution}>
-                <Layer id={`l-${b.id}-night`} type="raster" layout={vis(visible && night)} paint={{ 'raster-opacity': (b.opacity ?? 100) / 100, ...DARK_BASE_PAINT }} />
-              </Source>
-            )}
+            {/* MapLibre fixes maxzoom at source creation. Keep both sources stable so a
+                disconnect during a tile load cannot retain the online zoom ceiling. */}
+            {[false, true].map(offline => {
+              const id = b.id + (offline ? '-offline' : '')
+              const selected = visible && offline === !online
+              const maxzoom = offline ? Math.min(b.maxzoom ?? OFFLINE_RASTER_MAX_ZOOM, OFFLINE_RASTER_MAX_ZOOM) : b.maxzoom
+              return <Fragment key={id}>
+                <Source id={`s-${id}`} type="raster" tiles={b.tiles} tileSize={256} maxzoom={maxzoom} attribution={b.attribution}>
+                  <Layer id={`l-${id}`} type="raster" layout={vis(selected && !(night && hasNight))} paint={{ 'raster-opacity': (b.opacity ?? 100) / 100, ...(dim ? NIGHT_BASE_PAINT : {}), ...(b.dark ? DARK_BASE_PAINT : {}) }} />
+                </Source>
+                {hasNight && (
+                  <Source id={`s-${id}-night`} type="raster" tiles={b.nightTiles} tileSize={256} maxzoom={maxzoom} attribution={b.attribution}>
+                    <Layer id={`l-${id}-night`} type="raster" layout={vis(selected && night)} paint={{ 'raster-opacity': (b.opacity ?? 100) / 100, ...DARK_BASE_PAINT }} />
+                  </Source>
+                )}
+              </Fragment>
+            })}
             {/* the names over an unlabelled raster, day and night alike (lib/basemapLabels). Same
                 stable-source rule as above; the `l-base…` ids keep them in keepBaseBelowDrawings. */}
             {b.labels && (
@@ -189,7 +218,7 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Pro
       {/* overlay raster layers (e.g. canton WMS) — above base, below zones/markers */}
       {layers.filter((l) => !l.base && l.tiles).map((o) => (
         <Source key={o.id} id={`s-${o.id}`} type="raster" tiles={o.tiles} tileSize={256} maxzoom={o.maxzoom} attribution={o.attribution}>
-          <Layer id={`l-${o.id}`} type="raster" layout={vis(isVisible(o.id))} paint={{ 'raster-opacity': (o.opacity ?? 100) / 100 }} />
+          <Layer id={`l-${o.id}`} type="raster" layout={vis(isVisible(o.id) && (online || !isNativeApp()))} paint={{ 'raster-opacity': (o.opacity ?? 100) / 100 }} />
         </Source>
       ))}
 

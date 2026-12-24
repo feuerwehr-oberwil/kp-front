@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 
 // TWO DEVICES, ONE EINSATZ, CLOSED ON ONE OF THEM (N3, staging walk-through 25.09.2026).
 //
@@ -109,6 +109,7 @@ async function fakeFetch(input: string, init: RequestInit = {}): Promise<Respons
   return json(404, { detail: 'Einsatz nicht gefunden' })
 }
 
+const download = await import('./download')
 const { serverRoundTrip } = await import('./jsonb.test-utils')
 const { __resetIdbForTests } = await import('./idb')
 const { WorkspaceSync, setWorkspaceCacheOwner } = await import('./api/workspaceSync')
@@ -332,6 +333,15 @@ describe('«Wieder öffnen» on phone A reaches phone B the same way back', () =
       auditDelivery: { subscribe: (l) => audit.subscribe(l), view: () => audit.view(), requeueClosed: () => audit.requeueClosed(), getRecoveryData: () => audit.getRecoveryData() },
     })
     const hook = renderHook(useLifecycle, { initialProps: false })
+    // Leaving the share sheet without a file must keep the warning on this device.
+    const share = vi.spyOn(download, 'downloadBlob')
+    try {
+      for (const outcome of ['cancelled', 'failed', 'saved'] as const) {
+        share.mockResolvedValueOnce(outcome)
+        await act(async () => { hook.result.current.exportEntries() })
+        expect(hook.result.current.exportedClosedRefused).toBe(outcome === 'saved' ? 3 : 0)
+      }
+    } finally { share.mockRestore() }
     hook.rerender(true)
     // …until the SERVER holds all three and the hook's resend has settled (its count of what went
     // is set only after every requeue resolved) — the parked counts clear before delivery does

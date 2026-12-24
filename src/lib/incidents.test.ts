@@ -36,8 +36,13 @@ beforeEach(() => {
   apiPut.mockReset()
   apiBeacon.mockReset()
 })
-afterEach(() => {
+afterEach(async () => {
   for (const s of live.splice(0)) s.dispose()
+  // A test on faked timers ends with its last offline-cache write still open: fake-indexeddb
+  // works on setImmediate, which is faked too. Taking the fake timers away drops that work, the
+  // write never ends, and it stays in the engine's list of open writes for this Einsatz (module
+  // state) – the next test's init() then waits for it until the test's time limit.
+  if (vi.isFakeTimers()) await vi.runAllTimersAsync()
   vi.useRealTimers()
 })
 
@@ -151,7 +156,8 @@ describe('WorkspaceSync conflict resolution (409) — three-way auto-merge', () 
     sync.save({ drawings: [{ id: 'm1' }] }) // I added m1
     const flushP = sync.flush()
     // let the 409 → getWorkspace → merge PUT chain run until the (slow) merge PUT is in flight
-    for (let i = 0; i < 20 && !resolveMergePut; i++) await Promise.resolve()
+    // (each save waits for its cache write first, which fake-indexeddb settles on macrotasks)
+    for (let i = 0; i < 50 && !resolveMergePut; i++) await flushIdb()
 
     sync.save({ drawings: [{ id: 'm1' }, { id: 'm2' }] }) // I draw m2 while the merge PUT is in flight
     resolveMergePut(wsPut(2))
@@ -184,16 +190,19 @@ describe('WorkspaceSync — flush must not drop the newest edit', () => {
     // must not claim it is synced merely because the older snapshot reached the server.
     let resolveFirst!: (v: ReturnType<typeof wsPut>) => void
     let resolveSecond!: (v: ReturnType<typeof wsPut>) => void
+    let firstStarted!: () => void
     let secondStarted!: () => void
+    const enteredFirst = new Promise<void>((resolve) => { firstStarted = resolve })
     const enteredSecond = new Promise<void>((resolve) => { secondStarted = resolve })
     apiPut
-      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; firstStarted() }))
       .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; secondStarted() }))
 
     const sync = mk(ID, { debounceMs: 0 })
     sync.save({ v: 1 })
     let completed = false
     const flushP = sync.flush().then(() => { completed = true })
+    await enteredFirst // a save leaves once its cache write is done
 
     sync.save({ v: 2 })
     resolveFirst(wsPut(1))
@@ -371,23 +380,47 @@ describe('objectsNearIncidentResilient — offline object/plan listing survives 
   it('caches the listing on success and serves it on a later offline call', async () => {
     const objs = [{ id: 'o1', plans: [{ id: 'modul1' }] }]
     apiGet.mockResolvedValueOnce(objs)
-    expect(await objectsNearIncidentResilient(ID)).toEqual(objs)
+    expect(await objectsNearIncidentResilient(ID, 'Schlossgasse 9')).toEqual({ objects: objs, fresh: true })
     await flushIdb() // let the fire-and-forget cache write commit
 
     // now offline (status 0): the same incident returns the cached listing instead of empty —
     // this is the fix: switching back to an incident offline still surfaces its plans.
     apiGet.mockRejectedValueOnce(new ApiError(0, 'offline'))
-    expect(await objectsNearIncidentResilient(ID)).toEqual(objs)
+    expect(await objectsNearIncidentResilient(ID, 'Schlossgasse 9')).toEqual({ objects: objs, fresh: false })
+
+    // …but not for a corrected Einsatzort: no plans rather than those of the previous building
+    apiGet.mockRejectedValueOnce(new ApiError(0, 'offline'))
+    expect(await objectsNearIncidentResilient(ID, 'Schulweg 2')).toEqual({ objects: [], fresh: false })
+  })
+
+  it('does not store the slow answer for the address before over the one for the corrected address', async () => {
+    const castle = [{ id: 'castle', plans: [] }], school = [{ id: 'school', plans: [] }]
+    let slow = (_: unknown) => {}
+    apiGet.mockReturnValueOnce(new Promise((r) => { slow = r })).mockResolvedValueOnce(school)
+    const first = objectsNearIncidentResilient('two-asked', 'Schlossgasse 9')
+    await objectsNearIncidentResilient('two-asked', 'Schulweg 2')
+    slow(castle)
+    await first
+    await flushIdb()
+    apiGet.mockRejectedValueOnce(new ApiError(0, 'offline'))
+    expect((await objectsNearIncidentResilient('two-asked', 'Schulweg 2')).objects).toEqual(school)
+  })
+
+  it('serves the bare listing an older version stored (new version started offline)', async () => {
+    const objs = [{ id: 'o1', plans: [{ id: 'modul1' }] }]
+    await idbSet(`kp-front-objects-${ID}`, objs)
+    apiGet.mockRejectedValueOnce(new ApiError(0, 'offline'))
+    expect(await objectsNearIncidentResilient(ID, 'Schlossgasse 9')).toEqual({ objects: objs, fresh: false })
   })
 
   it('returns an empty list when offline with nothing cached (degrade, do not throw)', async () => {
     apiGet.mockRejectedValueOnce(new ApiError(0, 'offline'))
-    expect(await objectsNearIncidentResilient('cold-id')).toEqual([])
+    expect(await objectsNearIncidentResilient('cold-id', 'Schlossgasse 9')).toEqual({ objects: [], fresh: false })
   })
 
   it('rethrows a non-network error so a real failure is not masked as "no objects"', async () => {
     apiGet.mockRejectedValueOnce(new ApiError(500, 'boom'))
-    await expect(objectsNearIncidentResilient(ID)).rejects.toBeInstanceOf(ApiError)
+    await expect(objectsNearIncidentResilient(ID, 'Schlossgasse 9')).rejects.toBeInstanceOf(ApiError)
   })
 })
 
@@ -409,8 +442,12 @@ describe('getObjectResilient — offline picked-object cache', () => {
 })
 
 describe('WorkspaceSync — automatic retry backoff (stuck-dirty recovery)', () => {
+  /** The clock and the timers of the engine only: a save waits for its cache write, and
+   *  fake-indexeddb settles on setImmediate, which must stay real. */
+  const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+
   it('re-flushes on its own after a server error, backing off, until the push lands', async () => {
-    vi.useFakeTimers()
+    fakeClock()
     apiPut
       .mockRejectedValueOnce(new ApiError(500, 'boom'))
       .mockRejectedValueOnce(new ApiError(500, 'boom'))
@@ -435,7 +472,7 @@ describe('WorkspaceSync — automatic retry backoff (stuck-dirty recovery)', () 
   })
 
   it('also arms the retry when the failure is a network drop (offline)', async () => {
-    vi.useFakeTimers()
+    fakeClock()
     apiPut.mockRejectedValueOnce(new ApiError(0, 'offline')).mockResolvedValueOnce(wsPut(1))
     const sync = mk(ID, { debounceMs: 0 })
     sync.save({ a: 1 })
@@ -448,7 +485,7 @@ describe('WorkspaceSync — automatic retry backoff (stuck-dirty recovery)', () 
   })
 
   it('stops retrying after dispose()', async () => {
-    vi.useFakeTimers()
+    fakeClock()
     apiPut.mockRejectedValue(new ApiError(500, 'boom'))
     const sync = mk(ID, { debounceMs: 0 })
     sync.save({ a: 1 })

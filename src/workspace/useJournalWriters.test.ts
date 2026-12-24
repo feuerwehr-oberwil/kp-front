@@ -11,7 +11,7 @@ vi.mock('../lib/alarm', async (load) => ({ ...await load<typeof import('../lib/a
 function writers() {
   const given = {
     pushEvent: vi.fn(), emit: vi.fn(), log: vi.fn(), mode: 'map' as const, timeline: [], running: true,
-    undoHist: createUndoTimeline(), composerOpenedAtRef: { current: null }, stepLabelRef: { current: null },
+    undoHist: createUndoTimeline(), queueFiles: vi.fn(async () => true), composerOpenedAtRef: { current: null }, stepLabelRef: { current: null },
     incidentView: { center: [7.6, 47.5] }, doc: { entities: [], drawings: [] }, building: null, player: null,
     tacticalLocked: false, replayActive: false, activePlanId: 'modul6',
   } satisfies Partial<Omit<UseJournalWritersInputs, 'incidentView'>> & { incidentView: { center: [number, number] } }
@@ -26,13 +26,24 @@ function writers() {
 // tests started from a hand-built `op: 'note'` row, so the writer could mint a new item id – and
 // audit a `reminder.create` for an item no row holds – without one of them going red.
 describe('addJournal · a Meldung with a due time on an existing Pendenz', () => {
-  it('writes the note on THAT item, and audits one `reminder.note` with its new deadline', () => {
+  it('writes the note on THAT item, and audits one `reminder.note` with its new deadline', async () => {
     const { addJournal, given } = writers()
     const dueAt = '2026-11-24T21:20:00.000Z'
-    addJournal({ text: 'Werkhof meldet 20 Minuten', noteFor: { id: 'p1' }, dueAt })
+    await addJournal({ text: 'Werkhof meldet 20 Minuten', noteFor: { id: 'p1' }, dueAt })
     expect(given.pushEvent).toHaveBeenCalledOnce()
     expect(given.pushEvent.mock.calls[0][0].reminder).toEqual({ op: 'note', id: 'p1', dueAt })
     const reminderEvents = given.emit.mock.calls.filter(([op]) => String(op).startsWith('reminder.'))
     expect(reminderEvents).toEqual([['reminder.note', { id: 'p1', dueAt }]])
+  })
+})
+
+describe('addJournal · documents', () => {
+  it('writes the row before it queues the documents, also when the device cannot store them', async () => {
+    const { addJournal, given } = writers()
+    given.queueFiles.mockResolvedValue(false)
+    const id = await addJournal({ text: 'Lageplan', files: [new File(['x'], 'plan.pdf')] })
+    expect(given.queueFiles).toHaveBeenCalledWith(id, [expect.objectContaining({ url: expect.stringContaining('blob:') })])
+    expect(given.pushEvent).toHaveBeenCalledOnce()
+    expect(given.pushEvent.mock.invocationCallOrder[0]).toBeLessThan(given.queueFiles.mock.invocationCallOrder[0])
   })
 })

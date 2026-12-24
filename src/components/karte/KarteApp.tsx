@@ -40,15 +40,21 @@ import { appConfig } from '../../config/appConfig'
 import { getLocaleId } from '../../config/copy'
 import { Icon, IconSprite } from '../../lib/icons'
 import { MapPin } from '../MapPin'
+import { SpokenWarning } from '../SpokenWarning'
 import { cx } from '../../lib/cx'
 import { fillTemplate } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
+import { useInventoryWarmUp } from '../../lib/inventory'
 import { useIsPhone } from '../../lib/useIsPhone'
 import { useRailLabels } from '../../lib/useDevicePrefs'
 import { KEY_ZOOM_MS, PANEL_KEY } from '../../lib/hotkeys'
 import { karteToolKey } from '../../lib/karte/hotkeys'
 import { moduleNumbers } from '../../lib/navRail'
+import { hasOfflineScreen, openOfflineScreen } from '../../lib/openOfflineScreen'
 import { useOnline } from '../../lib/useOnline'
+import { useReaderRef } from '../../lib/laneVars'
+import { MeldungenSign } from '../MeldungenSign'
+import { registerMeldeleisteHost } from '../../lib/meldeleisteHost'
 import { useViewportPan } from '../../lib/useViewportPan'
 import { noPanTouchEnd, useTypingLock } from '../../lib/iosKeyboard'
 import { primeKeyboard } from '../../lib/keyboardPrime'
@@ -146,12 +152,14 @@ export interface KarteAppProps {
 export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisits, running, onOpenIncident, onOpenAlarm, onHelp, onFeedback, keysOff = false }: KarteAppProps) {
   const C = appConfig.copy.karte
   const { user } = useAuth()
+  useInventoryWarmUp(!!user) // the search for a tool works offline from here too («Geräte» in the menu)
   const phone = useIsPhone()
   const online = useOnline()
   const sym = useSymbols()
   const mapRef = useRef<MapRef | null>(null)
-  // the surface's frame (the tag placement's chrome, the hover label's box)
-  const rootRef = useRef<HTMLDivElement>(null)
+  // the surface's frame (the tag placement's chrome, the hover label's box) – and the Meldeleiste
+  // paints inside it, under the bar's menu and the search results (lib/meldeleisteHost)
+  const [rootRef, attachRoot] = useReaderRef<HTMLDivElement>(registerMeldeleisteHost)
   const ov = objectVisitsConfig()
   const canCapture = ov.enabled && !!user && ov.captureRoles.includes(user.role)
   const lang = getLocaleId().slice(0, 2).toLowerCase()
@@ -217,7 +225,12 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   // «Dieses Gerät» (M9): from the menu and ⌘ , at the top; from the Offline chip and the «Keine
   // Basiskarte» Meldung scrolled to what this device holds
   const [deviceFocus, setDeviceFocus] = useState<'offline' | undefined>(undefined)
-  const openDevice = (focus?: 'offline') => { setSheetOpen(false); setDeviceFocus(focus); setDeviceOpen(true) }
+  const openDevice = (focus?: 'offline') => {
+    setSheetOpen(false)
+    if (focus === 'offline' && hasOfflineScreen()) { openOfflineScreen(); return }
+    setDeviceFocus(focus)
+    setDeviceOpen(true)
+  }
   const search = useKarteSearch(objects, view.center, online, phone)
   const { query, setQuery, searchOpen, setSearchOpen, libQuery, setLibQuery, sheetFieldRef } = search
   /** a tool tapped: on a phone it goes back to the map (the Checkliste, a plan, the search close) */
@@ -297,6 +310,13 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
     noteSelect('search')
     flyTo(at, 18)
     selectBuilding(at, ringAt(ringsNear(at), at), normAddress(hit.label))
+  }
+  /** typed coordinates picked in the search: the point of «Punkt setzen» with its panel. The
+   *  tablet's field keeps the typed text, as it keeps the name of any other pick. */
+  const pickCoord = (at: LngLat) => {
+    noteSelect('search')
+    dropPin(at)
+    flyTo(at, 18) // after the pin's own reveal, which keeps the zoom
   }
 
   // ── what the panel shows: register, nearby, visits, the pin's address ─────────────────────
@@ -522,21 +542,24 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
     if (phone && t !== 'pin') openPhoneTool(t)
     else setTool(t)
   }
+  // one layer per press, back towards the plain map – the Lage's and the Plan's ladder
+  // (lib/hotkeyRoute · routeEscape): the search or the compass menu, the armed tool, the open
+  // plan, then the selection
+  const stepBack = () => {
+    switch (routeEscape({ layerOpen: searchOpen || viewsOpen, draft: false, toolArmed: !!tool, panelOpen: !!openDoc, selected: !!sel && onMapSurface })) {
+      case 'none': return false
+      case 'closeLayer': setSearchOpen(false); setViewsOpen(false); break
+      case 'disarmTool': if (tool) setTool(tool); break
+      case 'closePanel': setSurface(null); break
+      // the sheet first (a phone's ✕ keeps the place); with it shut, the next Esc deselects – it
+      // used to shut the shut sheet again, for ever (UX pattern sweep 29.11.2026)
+      case 'clearSelection': if (panelShown) closePanel(); else { giveCameraBack(); deselect() } break
+    }
+    return true
+  }
   useKarteKeys({
     off: keysOff || sheetOpen || deviceOpen,
-    // one layer per press, back towards the plain map – the Lage's and the Plan's ladder
-    // (lib/hotkeyRoute · routeEscape): the search or the compass menu, the armed tool, the open
-    // plan, then the selection
-    escape: () => {
-      switch (routeEscape({ layerOpen: searchOpen || viewsOpen, draft: false, toolArmed: !!tool, panelOpen: !!openDoc, selected: !!sel && onMapSurface })) {
-        case 'closeLayer': setSearchOpen(false); setViewsOpen(false); break
-        case 'disarmTool': if (tool) setTool(tool); break
-        case 'closePanel': setSurface(null); break
-        // the sheet first (a phone's ✕ keeps the place); with it shut, the next Esc deselects – it
-        // used to shut the shut sheet again, for ever (UX pattern sweep 29.11.2026)
-        case 'clearSelection': if (panelShown) closePanel(); else { giveCameraBack(); deselect() } break
-      }
-    },
+    escape: stepBack,
     on: {
       // the Karte tile's rule: on a phone it also puts the armed tool away
       map: () => { setSurface(null); setSearchOpen(false); if (phone) setToolState(null) },
@@ -567,15 +590,25 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   // ── which objects carry their name tag (lib/karte/labels) ─────────────────────────────────
   const selId = selObj?.id ?? null
   // a phone's weather chip, top right under the bar (below): on the bare map only
-  const phoneWx = phone && online && onMapSurface && !sheetOpen && !searchOpen && !tool && !panelShown && liveWeather.data?.wind_dir_deg != null
+  // – offline «Offline» stands there, as on a wide bar
+  const phoneWx = phone && onMapSurface && !sheetOpen && !searchOpen && !tool && !panelShown && (!online || liveWeather.data?.wind_dir_deg != null)
   // the chip arrives with its fetch, after the first pass: it is chrome the tags keep clear of
-  const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}|${phoneWx}`
+  const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}|${phoneWx}|${online}`
   const { measureRef, fits, tagged } = useTagPlacement({ mapRef, rootRef, view, objects, selId, objectsOn, covered, phone, catOff })
+
+  // offline: opens «Dieses Gerät» at its Offline part. It stands where the weather was, so nothing in
+  // the bar moves; the bar itself turns amber (04-topbar · [data-offline])
+  const offlineChip = !online && (
+    <button type="button" className={cx('ip-offline-chip', s.offChip)} onClick={() => openDevice('offline')} title={C.offlineChipTitle} aria-label={C.offlineChipTitle}>
+      <Icon id="cloud-off" className={s.offCloud} />{C.offlineChip}
+    </button>
+  )
 
   return (
     <>
-      <div data-karte="" ref={rootRef} className={cx('app mode-map', s.root, phone && s.phone, phone && 'phone-tools', onLibrary && s.onLibrary)}>
+      <div data-karte="" ref={attachRoot} className={cx('app mode-map', s.root, phone && s.phone, phone && 'phone-tools', onLibrary && s.onLibrary)}>
         <IconSprite />
+        <SpokenWarning word={online ? '' : C.offlineChip} />
         {/* the name tag's off-screen twin: what a tag measures before it is placed */}
         <span ref={measureRef} className={cx(s.tagMk, s.measure)} aria-hidden />
         {tip && <div ref={tipRef} className={s.hoverTip} role="tooltip" data-karte-hover="">{tip}</div>}
@@ -690,8 +723,8 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           </div>
         )}
 
-        {/* the bar: NO title (owner, 16.10.2026) — the menu · search · weather · «Bereit für Alarme» · the running Einsatz */}
-        <div className="topbar" ref={barRef}>
+        {/* the bar: NO title (owner, 16.10.2026) — the menu · search · weather · «Alarmabruf aktiv» · the running Einsatz */}
+        <div className="topbar" ref={barRef} data-offline={online ? undefined : ''}>
           {/* the menu button (owner, review round 5: «not "Einsätze" as the main top button» → the
               station's short name and/or mark, ▾; neither configured → the menu symbol). The red dot
               is the old count: an Einsatz running or an alarm waiting; the number is in its name. */}
@@ -709,6 +742,9 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             {/* `chev` = the app's shared flip on [aria-expanded=true] (02-base.css), as every other dropdown */}
             <Icon id="chevron-down" className={cx('chev', s.chev)} />
           </button>
+          {/* the messages put aside on this device, as in the Einsatz's bar; a phone's bar has no
+              room for the word beside the running Einsatz */}
+          <MeldungenSign bare={phone} />
           {/* the Checkliste: the bar's field searches the library (on a phone too, inline — the map's
               round search button is the map's) */}
           {onLibrary ? (
@@ -743,17 +779,17 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               aria-label={defuseAutofill(C.searchPlaceholder)}
             />
           )}
-          {/* offline: the chip stands where the weather was and opens «Dieses Gerät» at its Offline part */}
-          {!online ? (
-            <button type="button" className={cx('ip-offline-chip', s.offChip)} onClick={() => openDevice('offline')} title={C.offlineChipTitle} aria-label={C.offlineChipTitle}>
-              <Icon id="cloud-off" className={s.offCloud} />{!phone && C.offlineChip}
-            </button>
-          ) : !phone && (
-            // …held empty until it answers, and after a read that failed (the next one follows by
-            // itself): «Bereit für Alarme» and the running Einsatz stand after it
-            <WeatherBadge weather={liveWeather.data} camera={camera} />
+          {/* the weather, its room held empty until it answers and after a read that failed (the next
+              one follows by itself): «Alarmabruf aktiv» and the running Einsatz stand after it.
+              Offline the chip lies OVER it, so they stay where they are. ⚠️ The weather stays mounted:
+              it grows into the bar when it mounts (10-journal · tb-chip-in) and would push them */}
+          {!phone && (
+            <span className={s.offSlot}>
+              <span className={s.offRoom} inert={!online}><WeatherBadge weather={liveWeather.data} camera={camera} covered={!online} /></span>
+              {offlineChip}
+            </span>
           )}
-          {/* «Bereit für Alarme» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
+          {/* «Alarmabruf aktiv» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
               while the alarm polls answer, red when they fail; a phone shows the lamp alone */}
           {(!phone || !onLibrary) && <AlarmReadyPill phone={phone} />}
           {(!phone || !onLibrary) && runningChip}
@@ -774,8 +810,8 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
         {/* a phone: the weather floats top-right under the bar, as on an Einsatz's map (workspace/
             MapControls · .phone-wx; owner, 01.12.2026: «add the weather in the top right corner») —
             on the map only, and never under the menu, the search or an open sheet */}
-        {phoneWx && liveWeather.data && (
-          <div className="phone-wx" ref={readsStrip}><WeatherBadge weather={liveWeather.data} camera={camera} floating /></div>
+        {phoneWx && (
+          <div className="phone-wx" ref={readsStrip}>{offlineChip || <WeatherBadge weather={liveWeather.data} camera={camera} floating />}</div>
         )}
         {/* a phone's Checkliste: the bar holds the library's field, so the chip is a strip under it,
             where the «Einsätze» sheet hangs — and the sheet lists the same Einsatz */}
@@ -785,8 +821,8 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
         {!live && !sheetOpen && !searchOpen && !onLibrary && <AlarmNudgeCard inIncident={running.length > 0} phone={phone} />}
 
         {searchOpen && !phone && !onLibrary && (
-          <KarteSearch query={query} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote}
-            onPickObject={(id) => { setQuery(byId.get(id)?.name ?? ''); selectObject(id, true, 'search') }} onPickAddress={pickAddress} />
+          <KarteSearch query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote} fromDevice={cat?.fromDevice}
+            onPickObject={(id) => { setQuery(byId.get(id)?.name ?? ''); selectObject(id, true, 'search') }} onPickAddress={pickAddress} onPickCoord={pickCoord} />
         )}
         {searchOpen && phone && !onLibrary && (
           <KarteKeySheet
@@ -806,8 +842,8 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               />
             )}
           >
-            <KarteSearch inSheet query={query} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote}
-              onPickObject={(id) => { setQuery(byId.get(id)?.name ?? ''); selectObject(id, true, 'search') }} onPickAddress={pickAddress} />
+            <KarteSearch inSheet query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote} fromDevice={cat?.fromDevice}
+              onPickObject={(id) => { setQuery(byId.get(id)?.name ?? ''); selectObject(id, true, 'search') }} onPickAddress={pickAddress} onPickCoord={pickCoord} />
           </KarteKeySheet>
         )}
 

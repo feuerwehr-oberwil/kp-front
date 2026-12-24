@@ -96,7 +96,8 @@ describe('«Alle Einsätze» rows', () => {
 describe('«Alle Einsätze» – KP Rück number and the searched count', () => {
   it('a KP Rück hand-over leads its place with «KP Rück · Einsatz 14»; another source does not', async () => {
     listIncidents.mockResolvedValue([
-      meta({ id: 'r', title: 'Wasser im Keller', source: 'kp-rueck', source_number: '14', address: 'Langegasse 8' }),
+      meta({ id: 'r', title: 'Wasser im Keller', source: 'kp-rueck', source_number: '14', kp_rueck_numbers: ['14'], address: 'Langegasse 8' }),
+      meta({ id: 'joined', title: 'Brand', source: 'divera', source_number: '91', kp_rueck_numbers: ['16'] }),
       meta({ id: 's', title: 'Wasser im Keller', source: 'kp-rueck', source_number: 'Einsatz 15' }),
       meta({ id: 'e', title: 'BMA Schulhaus', source: 'kp-rueck', source_number: 'E-142' }),
       meta({ id: 'd', title: 'BMA', source: 'divera', source_number: '7' }),
@@ -105,6 +106,7 @@ describe('«Alle Einsätze» – KP Rück number and the searched count', () => 
     expect(await screen.findByText('KP Rück · Einsatz 14')).toBeTruthy()
     // the sender's number is free text: one that names itself gets no second «Einsatz»
     expect(screen.getByText('KP Rück · Einsatz 15')).toBeTruthy()
+    expect(screen.getByText('KP Rück · Einsatz 16')).toBeTruthy()
     expect(screen.getByText('KP Rück · E-142')).toBeTruthy()
     expect(screen.queryByText('KP Rück · Einsatz 7')).toBeNull()
     // …and the search finds a card by what it shows, as by the raw number

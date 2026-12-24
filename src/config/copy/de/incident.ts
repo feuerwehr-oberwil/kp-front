@@ -21,6 +21,7 @@ export const incidentCopy = {
     offlineShort: 'Offline',
     errorShort: 'Nicht synchronisiert',
     storageShort: 'Speicher voll',
+    staleShort: 'Server antwortet nicht',
     // …and its Meldeleiste row (S1, 20.10.2026): the state that loses work says so where messages stand
     storageMeldung: 'Speicher voll – Änderungen nicht auf diesem Gerät gespeichert',
     storageMeldungSub: 'App offen lassen und Einträge herunterladen – beim Schliessen gehen sie sonst verloren.',
@@ -81,11 +82,17 @@ export const incidentCopy = {
     // costs on top — one ask, not a second dialog model for the expensive case.
     logoutTitle: 'Abmelden?',
     logoutMsg: 'Danach öffnet dieses Gerät Einsätze erst wieder nach einer Anmeldung mit PIN.',
+    logoutAlarm: 'Dieses Gerät klingelt dann auch nicht mehr, wenn ein Trupp überfällig ist.',
     logoutOffline: 'Eine neue Anmeldung ist erst wieder mit Netz möglich – bis dahin öffnet dieses Gerät keinen Einsatz.',
     logoutUnsyncedOne: '1 Eintrag ist noch nicht synchronisiert. Er bleibt auf diesem Gerät und wird synchronisiert, sobald du dich wieder anmeldest.',
     logoutUnsyncedMany: '{n} Einträge sind noch nicht synchronisiert. Sie bleiben auf diesem Gerät und werden synchronisiert, sobald du dich wieder anmeldest.',
     // …where only the Einsatz itself (Karte, Pläne, lists) is still unsent, no countable entry
     logoutUnsyncedChanges: 'Änderungen sind noch nicht synchronisiert. Sie bleiben auf diesem Gerät und werden synchronisiert, sobald du dich wieder anmeldest.',
+    // die Mitteilung des Telefons, wenn die App mit Ungesendetem verlassen wird (lib/native/useUnsentNotice)
+    unsentOne: '1 Eintrag ist noch nicht gesendet',
+    unsentMany: '{n} Einträge sind noch nicht gesendet',
+    unsentChanges: 'Änderungen sind noch nicht gesendet',
+    unsentText: 'Öffne KP Front mit Netz, dann geht alles raus.',
     appVersion: 'App-Version (Build)',
     // «Nur ansehen» in the pill's status slot (M6 A, 13.11.2026), the reason in the opened card
     viewOnly: 'Nur ansehen',
@@ -97,6 +104,8 @@ export const incidentCopy = {
     login: 'Anmelden',
     // …or (C10, 17.11.2026) simply another REAL Einsatz running – an Übung alone never lights it
     otherEinsatzDot: 'Weiterer Einsatz läuft',
+    // the menu card while reads keep failing on a device with a network (lib/staleRead): «01:12», «26.11. 23:50» on another day
+    lageStale: 'Lage vom {time} – Server antwortet nicht',
   },
   // Persistentes Band, solange ein abgeschlossener Einsatz nur-lesend offen ist (ArchivedBanner).
   // ⚠️ EIN WORTPAAR für den ganzen Lebenslauf: abschliessen / wieder öffnen. «Archiviert» und
@@ -142,6 +151,49 @@ export const incidentCopy = {
     // was beim Abschluss zurückgestellt wurde, geht jetzt raus – als Nachtrag
     reopenedParkedOne: 'Wieder bearbeitbar. 1 Eintrag dieses Geräts, der nach dem Abschluss nicht übernommen wurde, wird jetzt synchronisiert – als Nachtrag.',
     reopenedParked: 'Wieder bearbeitbar. {n} Einträge dieses Geräts, die nach dem Abschluss nicht übernommen wurden, werden jetzt synchronisiert – als Nachträge.',
+  },
+  // «Vor dem Senden prüfen» (21.12.2026). A match can be 150 m away or predate the outage.
+  // Keep the whole device phrase in {here} so each locale can choose its article.
+  duplicateReview: {
+    kicker: 'Synchronisierung',
+    title: 'Ist das derselbe Einsatz?',
+    // the lede names what the server holds: an alarm, another device's Einsatz, or several
+    ledeAlarm: 'Ort und Zeit passen zu einer Alarmmeldung.',
+    ledeOther: 'Ort und Zeit passen zu einem laufenden Einsatz.',
+    ledeNone: 'Kein laufender Einsatz passt mehr.',
+    ledeMany: 'Ort und Zeit passen zu {n} laufenden Einsätzen.',
+    hereTablet: 'auf diesem Tablet',
+    herePhone: 'auf diesem Gerät',
+    localTag: 'Nur {here}',
+    serverTag: 'Server',
+    serverTagDivera: 'Divera · Server',
+    entriesOne: '1 Eintrag im Verlauf',
+    entriesMany: '{n} Einträge im Verlauf',
+    // the server card's last line: the alarm's number, then «Alarmmeldung» (copy.intake.alarmMessage)
+    serverNumber: 'Einsatz {n}',
+    notice: 'Du kannst weiterarbeiten. Bis zur Klärung bleiben deine Einträge {here}.',
+    // …after a consent the server did not take: a match the comparison did not show yet
+    noticeNewMatch: 'Ein weiterer Einsatz ist dazugekommen – bitte nochmals prüfen.',
+    review: 'Zuordnung prüfen',
+    attach: 'Original als Beilage sichern',
+    attachNotice: '«{title}» erhält eine schreibgeschützte Beilage mit Verlauf, Karte und Fotos. Trupps und Zeiten bleiben unverändert.',
+    attachBusy: 'Beilage wird gesichert …',
+    attachDone: 'Beilage im Verlauf gesichert',
+    attachFailed: 'Beilage nicht gesichert – Zuordnung erneut prüfen',
+    attachLocked: 'Einsatz im anderen Tab schliessen und erneut versuchen',
+    attachStorage: 'Daten nicht vollständig lesbar – Original bleibt {here}',
+    retry: 'Beilage erneut senden',
+    retryNotice: 'Bestätigung für «{title}» fehlt. Erneutes Senden erzeugt keine zweite Beilage.',
+    separate: 'Als eigenen Einsatz synchronisieren',
+    separateBusy: 'Wird synchronisiert …',
+    later: 'Später klären',
+    // the consent's outcomes (lib/actFailed splits the failure on « – »)
+    separateDone: 'Eigener Einsatz – Einträge werden synchronisiert',
+    separateFailed: 'Nicht synchronisiert – Einträge bleiben {here}',
+    // the Meldeleiste row that stands until the decision, and the Einsatz pill's status
+    rowSub: '«{title}» bleibt {here}, bis die Zuordnung geklärt ist.',
+    rowAction: 'Klären',
+    status: 'Zuordnung offen',
   },
   // Einsätze history list
   history: {
@@ -363,5 +415,16 @@ export const incidentCopy = {
     captionOpen: 'im Verlauf',
     laneEntries: '{n} Einträge',
     captionNone: 'Kein Eintrag zu diesem Zeitpunkt',
+  },
+  // The time of the next Rapport (Tafel page «Rapport», box «Zeit») in the head and in the Einsatz
+  // card (lib/nextRapport, owner picks 24.12.2026). «Nächster Rapport», never «Rapport» alone:
+  // that is the Einsatzrapport.
+  nextRapport: {
+    // the card's pill, and the head item's name
+    label: 'Nächster Rapport {t} Uhr',
+    // a tap on the tablet's head item: the words, then where the value comes from
+    tap: 'Nächster Rapport · {t} Uhr',
+    source: 'Tafel › {page}',
+    sourceAt: 'Tafel › {page} · eingetragen {at} Uhr',
   },
 } as const

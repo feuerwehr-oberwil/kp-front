@@ -1,7 +1,30 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, CONNECTOR_TIMEOUT_MS } from './api'
-import { downloadPdf } from './download'
+import { shareBlob, shareUrl } from './native/downloads'
+import { downloadBlob, downloadPdf, downloadUrl } from './download'
+
+vi.mock('./native/downloads', () => ({ shareBlob: vi.fn(), shareUrl: vi.fn() }))
+
+it('keeps browser downloads synchronous and clicks the original anchors', () => {
+  expect(downloadBlob(new Blob(), 'test.pdf')).toBeUndefined()
+  expect(downloadUrl('/media.zip')).toBeUndefined()
+  expect(saved).toEqual(['test.pdf', ''])
+  expect(shareBlob).not.toHaveBeenCalled()
+  expect(shareUrl).not.toHaveBeenCalled()
+})
+
+it('returns the native share result for blobs and URLs', async () => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+  const blob = new Blob()
+  vi.mocked(shareBlob).mockResolvedValueOnce('cancelled')
+  vi.mocked(shareUrl).mockResolvedValueOnce('saved')
+  expect(await downloadBlob(blob, 'test.pdf')).toBe('cancelled')
+  expect(shareBlob).toHaveBeenCalledWith(blob, 'test.pdf')
+  expect(await downloadUrl('/media.zip')).toBe('saved')
+  expect(shareUrl).toHaveBeenCalledWith('/media.zip')
+  expect(saved).toEqual([])
+})
 
 const PATH = '/api/incidents/inc/report/pdf'
 const pdf = () => new Response('%PDF', { status: 200 })

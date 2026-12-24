@@ -11,9 +11,11 @@ import itertools
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
+import pytest
 from PIL import Image
 
 from app.report import ReportPayload, compose_report_pdf
+from app.report.schema import HandoverSignatureIn, ReportMetaIn
 
 
 def test_no_blank_page_between_kroki_and_beilagen():
@@ -301,6 +303,96 @@ def test_a_kontaktperson_too_long_even_for_two_lines_ends_in_an_ellipsis():
     lines.sort(key=lambda p: -p[0])
     assert not lines[0][1].endswith("…"), "the FIRST line must be full, not truncated"
     assert lines[1][1].endswith("…"), "the value was clipped without saying so"
+
+
+def _alarm_pdf(message: str | None) -> bytes:
+    payload = {
+        "incident": {"title": "Zimmerbrand", "id": "i"},
+        "generatedAt": "22.12.2026 09:00",
+        "proof": {"statusLabel": "intakt", "count": 1, "head": "0"},
+        "meta": {"alarmText": "Ausrückeordnung: 1. TLF", "alarmMessage": message, "summary": "Küche gelöscht"},
+    }
+    return compose_report_pdf(ReportPayload.model_validate(payload), {})
+
+
+def _alarm_lines(pdf: bytes, words: str) -> list[tuple[float, float, float, str]]:
+    """(left, bottom, right, text) of each printed line that has one of ``words``, top to bottom"""
+    tp = pdfium.PdfDocument(pdf)[0].get_textpage()
+    rects = [tp.get_rect(i) for i in range(tp.count_rects())]
+    out = [(r[0], r[1], r[2], tp.get_text_bounded(*r).strip()) for r in rects]
+    return sorted((o for o in out if any(w in o[3] for w in words.split())), key=lambda o: -o[1])
+
+
+def test_the_alarmmeldung_is_the_last_line_of_the_details_box():
+    """The ELZ's message prints under «Rückmeldung ELZ». Without one there is no row – nobody writes
+    it by hand – and the box is what it was; the rest of the dispatch text never reaches the paper."""
+    pdf = _alarm_pdf("Rauch im 2. OG")
+    rows = _details_rows(pdf)
+    order = sorted(rows, key=lambda k: -rows[k][1])
+    assert order[order.index("Rückmeldung ELZ") + 1] == "Alarmmeldung"
+    assert _alarm_lines(pdf, "Kurzbericht")[0][1] < rows["Alarmmeldung"][1]
+    assert "Rauch im 2. OG" in _text(pdf) and "Ausrückeordnung" not in _text(pdf)
+    for nothing in (None, "", " \n "):
+        without = _details_rows(_alarm_pdf(nothing))
+        assert "Alarmmeldung" not in without
+        assert without["Rückmeldung ELZ"] == rows["Rückmeldung ELZ"]
+
+
+def test_a_long_alarmmeldung_wraps_inside_the_box():
+    """Its own line breaks are kept, nothing is lost, and the Kurzbericht moves down by the lines."""
+    message = "Person vermisst\n\n" + "Rauch dringt aus dem Dachstock und dem Treppenhaus " * 8 + "Ende"
+    pdf = _alarm_pdf(message)
+    lines = _alarm_lines(pdf, "vermisst Rauch Treppenhaus Ende")
+    assert lines[0][3] == "Person vermisst" and len(lines) > 4
+    assert " ".join(ln[3] for ln in lines).split() == message.split()
+    assert max(ln[0] for ln in lines) - min(ln[0] for ln in lines) < 1.5  # one column
+    width = pdfium.PdfDocument(pdf)[0].get_width()
+    assert max(ln[2] for ln in lines) < width - (min(_details_rows(pdf).values())[0])  # the box's own inner margin
+    summary = _alarm_lines(pdf, "Kurzbericht")[0]
+    assert summary[1] < lines[-1][1] - 15
+
+
+def test_an_endless_alarmmeldung_stops_with_an_ellipsis_on_page_one():
+    """The field takes 10'000 characters; the box cannot split over two pages."""
+    pdf = _alarm_pdf("Wort " * 2000)
+    lines = _alarm_lines(pdf, "Wort")
+    assert len(lines) == 12
+    assert lines[-1][3].endswith("…") and not any("…" in ln[3] for ln in lines[:-1])
+    assert "Kurzbericht" in _text(pdf)
+
+
+@pytest.mark.parametrize("nl", ["\n", "\r\n", "\r"], ids=["LF", "CRLF", "CR"])
+def test_the_alarmmeldung_breaks_where_the_parser_breaks(nl):
+    """The same rule as src/lib/alarmText: LF, CRLF and a bare CR end a line, nothing else does."""
+    lines = _alarm_lines(_alarm_pdf(f"Rauch oben{nl}{nl}Person\x0bvermisst\u2028dort"), "Rauch Person")
+    assert [ln[3] for ln in lines] == ["Rauch oben", "Person vermisst dort"]
+
+
+def test_the_twelfth_line_says_that_more_lines_follow():
+    """Twelve short lines fit, a thirteenth is not run into the twelfth without a word."""
+    message = "\n".join(f"Zeile {i}" for i in range(1, 13))
+    assert [ln[3] for ln in _alarm_lines(_alarm_pdf(message), "Zeile")] == message.split("\n")
+    more = _alarm_lines(_alarm_pdf(message + "\nZeile 13"), "Zeile")
+    assert [ln[3] for ln in more][-2:] == ["Zeile 11", "Zeile 12…"] and len(more) == 12
+
+
+def test_an_overlong_alarmmeldung_is_cut_and_never_refused():
+    """A text over the limit prints up to the limit with «…»; it blocks neither print nor signature."""
+    for text in ("i" * 50_000, "a\n" * 50_000):
+        kept = ReportMetaIn.model_validate({"alarmMessage": text}).alarmMessage
+        assert kept is not None and len(kept) <= 2000 and kept.endswith("…")
+    pdf = _alarm_pdf("i" * 50_000)
+    lines = _alarm_lines(pdf, "iii …")
+    assert 1 < len(lines) <= 12 and lines[-1][3].endswith("…")
+    assert _text(pdf).count("…") == 1 and "Kurzbericht" in _text(pdf)
+    assert ReportMetaIn.model_validate({"alarmMessage": "i" * 2000}).alarmMessage == "i" * 2000
+
+
+def test_a_payload_without_an_alarmmeldung_keeps_its_archive_fingerprint():
+    """The Einsatz-Ablage fingerprints the payload's JSON (incident_archive · report_content_sha): a
+    Rapport without an alarm text, printed again, is the version it was before the field existed."""
+    assert '"alarmMessage"' not in ReportMetaIn.model_validate({"summary": "Küche"}).model_dump_json()
+    assert '"alarmMessage":"Rauch"' in ReportMetaIn.model_validate({"alarmMessage": "Rauch"}).model_dump_json()
 
 
 def test_the_atemschutz_sheet_numbers_its_adf_the_way_the_form_does():
@@ -1091,7 +1183,7 @@ def _auswertung(lanes: int = 3, **over) -> dict:
             ],
             "milestones": [{"at": 33, "label": "Feuer unter Kontrolle", "time": "19:33"}],
         },
-        "lehrenNote": "Lehren / Sicherheit: siehe Seite 1",
+        "lehrenNote": "Lehren / Sicherheit: siehe unter den Unterschriften",
     }
     block.update(over)
     return block
@@ -1129,7 +1221,7 @@ def test_the_auswertung_is_the_last_sheet_landscape_and_says_what_it_is():
         "—",
         "Definition B.",
         "Feuer unter Kontrolle 19:33",
-        "siehe Seite 1",
+        "siehe unter den Unterschriften",
     ):
         assert words in text, words
 
@@ -1218,6 +1310,143 @@ def test_a_drawn_signature_prints_on_its_line_with_ort_datum_and_its_small_line(
     x0 = int(name[2] * scale) + 40
     dark = sum(1 for y in range(y0, y1) for x in range(x0, img.size[0] - 60) if px[x, y] < 120)
     assert dark > 50
+
+
+def test_the_lehren_print_below_the_signatures():
+    """The signatures do not cover them (owner, 23.12.2026), so nothing above the line may be a Lehre."""
+    payload = _signature_payload([])
+    payload.meta.lehren = "Zugang Hinterhof früher sichern."
+    payload.meta.remarks = "Schlüssel beim Nachbarn."
+    doc = pdfium.PdfDocument(compose_report_pdf(payload, {}))
+    text = "".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
+    order = [
+        text.index(t) for t in ("Schlüssel beim Nachbarn", "Unterschriften", "Lehren / Sicherheit", "Zugang Hinterhof")
+    ]
+    assert order == sorted(order)
+    assert text.count("Zugang Hinterhof") == 1
+
+
+_HANDOVER = {
+    "uebergabeAn": "Immobilien-Treuhand Musterdorf AG, Bewirtschaftung Wohnliegenschaften, Sabine Muster-Beispiel",
+    "uebergabeTelefon": "061 555 01 42",
+    "uebergabeAt": "24.12.2026 02:40",
+    "uebergabeZustand": "Brand gelöscht, Wohnung 2. OG links nicht bewohnbar.\n\n"
+    "1. PV-Anlage unter Spannung. Dach nicht betreten.\n2. Decke im 2. OG durchnässt.",
+}
+
+
+def _handover_payload(**meta):
+    payload = _signature_payload([])
+    return payload.model_copy(update={"meta": payload.meta.model_copy(update=meta)})
+
+
+def test_the_handover_block_stands_above_the_signatures_with_a_line_for_the_receiver():
+    """Übergabe Einsatzort (24.12.2026): the receiver with the phone, the time and the one text,
+    then the receiver's own line – all above «Unterschriften», so the Einsatzleiter and the
+    Kommandant sign it. The text keeps its writer's line breaks; the receiver's long name wraps."""
+    pdf = compose_report_pdf(_handover_payload(**_HANDOVER), {})
+    doc = pdfium.PdfDocument(pdf)
+    text = "".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
+    order = [
+        text.index(t)
+        for t in (
+            "Partnerorganisationen",
+            "Übergabe Einsatzort",
+            "Übergeben an:",
+            "Zustand und offene Gefahren:",
+            "Brand gelöscht",
+            "Empfänger:",
+            "Unterschriften",
+            "Kommandant:",
+        )
+    ]
+    assert order == sorted(order)
+    for said in ("Sabine Muster-Beispiel", "061 555 01 42", "Zeit der Übergabe: 24.12.2026 02:40"):
+        assert said in text
+    lines = [ln.strip() for ln in text.splitlines()]
+    assert any(ln.startswith("1. PV-Anlage") for ln in lines) and any(ln.startswith("2. Decke") for ln in lines)
+    # three Visum lines now: the receiver's (empty, for a pen), the Einsatzleiter's, the Kommandant's
+    assert sum("Ort, Datum" in ln for ln in lines) == 3
+    assert "Am Bildschirm unterschrieben" not in text
+    # the block and the signatures that cover it share a sheet
+    assert "Übergabe Einsatzort" in _signoff_page(pdf).get_textpage().get_text_range()
+
+
+def test_a_handover_that_fits_under_the_rest_starts_no_new_sheet():
+    """The block and the signatures keep together; that alone must not cost a sheet."""
+    bare = pdfium.PdfDocument(compose_report_pdf(_signature_payload([]), {}))
+    short = {**_HANDOVER, "uebergabeZustand": "Brand gelöscht."}
+    assert len(pdfium.PdfDocument(compose_report_pdf(_handover_payload(**short), {}))) == len(bare)
+
+
+@pytest.mark.parametrize("dangers", [45, 90])
+def test_a_handover_longer_than_a_sheet_keeps_its_end_with_the_receivers_line(dangers):
+    long = "\n".join(f"{i}. Gefahr Nummer {i} bleibt bestehen." for i in range(1, dangers + 1))
+    doc = pdfium.PdfDocument(
+        compose_report_pdf(_handover_payload(uebergabeAn="Frau Muster", uebergabeZustand=long), {})
+    )
+    pages = [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
+    text = "".join(pages)
+    assert [text.count(f"{i}. Gefahr Nummer {i} ") for i in range(1, dangers + 1)] == [1] * dangers
+    signed = next(p for p in pages if "Empfänger:" in p)
+    assert f"{dangers}. Gefahr Nummer {dangers} " in signed and f"{dangers - 3}. Gefahr" in signed
+
+
+def test_a_long_receiver_prints_to_its_last_word():
+    """The receiver is part of what is signed: the sheet on the screen shows it whole, so does the paper."""
+    name = " ".join(["Verwaltung Musterdorf AG, Abteilung Wohnliegenschaften,"] * 12) + " Frau Schlusswort"
+    doc = pdfium.PdfDocument(compose_report_pdf(_handover_payload(**{**_HANDOVER, "uebergabeAn": name}), {}))
+    assert "Schlusswort" in "".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Frau Muster",
+        "Verwaltung Musterdorf AG, Abteilung Wohnliegenschaften, Frau Muster",
+        "Immobilien-Treuhand Musterdorf-Leimental AG, Bewirtschaftung Wohnliegenschaften, Sabine Hohenstein-Oberholzer",
+    ],
+)
+def test_the_receivers_strokes_print_beside_a_name_of_any_length(name):
+    """The name must not take the room of the strokes: the paper said «Am Bildschirm unterschrieben»
+    and showed no signature."""
+
+    def paper(signed: bool):
+        payload = _handover_payload(**{**_HANDOVER, "uebergabeAn": name})
+        sig = {
+            "name": name,
+            "placeDate": "Musterdorf, 24.12.2026",
+            "at": "24.12.2026 02:41",
+            "checksum": "4f2a 91c7 0be3",
+        }
+        if signed:
+            sig = HandoverSignatureIn.model_validate({**sig, "strokes": _STROKES})
+            payload = payload.model_copy(update={"handoverSignature": sig})
+        doc = pdfium.PdfDocument(compose_report_pdf(payload, {}))
+        return [doc[i] for i in range(len(doc))]
+
+    def drawn(pages) -> int:
+        """The paths taller than a rule and wider than a tick: here only a signature adds one."""
+        boxes = [o.get_bounds() for p in pages for o in p.get_objects() if o.type == pdfium_c.FPDF_PAGEOBJ_PATH]
+        return len([b for b in boxes if b[3] - b[1] > 8 and b[2] - b[0] > 20])
+
+    pages = paper(signed=True)
+    assert drawn(pages) == drawn(paper(signed=False)) + 1
+    text = " ".join(" ".join(p.get_textpage().get_text_range() for p in pages).split())
+    assert text.count(name) == 2 and "Am Bildschirm unterschrieben 24.12.2026 02:41" in text
+
+
+def test_a_rapport_without_a_handover_prints_no_block_and_one_with_a_receiver_only_asks_for_the_rest():
+    """The handover is optional: no record, no block – the sheet is the one it was. A handover with
+    only its receiver prints write-in lines for the text, as every empty field of the form does."""
+    bare = _signoff_page(compose_report_pdf(_signature_payload([]), {})).get_textpage().get_text_range()
+    assert "Übergabe Einsatzort" not in bare and "Empfänger" not in bare
+    # …and nothing of it goes into the stored payload of an Einsatz that has none
+    assert not [k for k in _signature_payload([]).meta.model_dump() if k.startswith("uebergabe")]
+
+    some = _signoff_page(compose_report_pdf(_handover_payload(uebergabeAn="Polizei Musterdorf"), {}))
+    text = some.get_textpage().get_text_range()
+    assert "Übergeben an: Polizei Musterdorf" in text and "Zustand und offene Gefahren:" in text
 
 
 def test_an_unsigned_rapport_prints_no_signature_line():

@@ -76,6 +76,10 @@ class TokenBlocklist:
             await self._revoke(session, jti, expires_at)
             await session.commit()
 
+    async def revoke_in_session(self, jti: str, expires_at: datetime, db: AsyncSession) -> bool:
+        """Join the native device removal transaction; report whether the JTI was newly revoked."""
+        return await self._revoke(db, jti, expires_at)
+
     async def is_revoked(self, jti: str) -> bool:
         """Hot path: single indexed PK lookup; ``True`` iff the JTI is blocklisted."""
         async with self._factory()() as session:

@@ -5,7 +5,7 @@
 .reader {
   position: absolute;
   inset: 0;
-  --lane-top: 88px;
+  --lane-top: calc(88px + env(safe-area-inset-top));
   --lane-l: calc(var(--rail-w) + 28px);
   --lane-r: calc(var(--vrail-w, 60px) + 26px);
   --lane-bottom: 16px;

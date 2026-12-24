@@ -1,5 +1,6 @@
 import { appConfig } from '../config/appConfig'
 import { micFailedText } from './permissionPath'
+import { microphoneInUse } from './soundOnSilent'
 import { toast } from './ui'
 
 /** A finished recording, as a session `blob:` URL. */
@@ -9,7 +10,7 @@ export interface MicClip { url: string; secs: number; startedAt: string }
 export interface MicTake {
   startedAt: number
   /** resolves once it is over and the microphone is given back – stopped here, or ended by the
-   *  device (a call takes the microphone). Null: it was dropped. */
+   *  device (a call takes the microphone). Null: it was dropped, or no sound came in (a toast says so). */
   ended: Promise<MicClip | null>
   stop: () => void
   /** stop, and throw away what was recorded */
@@ -27,14 +28,19 @@ export interface MicTake {
  * Null = no recording: refused or failed (a toast says which), or no longer wanted.
  */
 export async function recordMic(wanted: () => boolean): Promise<MicTake | null> {
+  const givenBack = microphoneInUse()
   let stream: MediaStream
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true })
   } catch (e) {
+    givenBack()
     if (wanted()) toast(micFailedText(e), { icon: 'mic', tone: 'fail' })
     return null
   }
-  const release = () => stream.getTracks().forEach((t) => t.stop())
+  const release = () => {
+    stream.getTracks().forEach((t) => t.stop())
+    givenBack()
+  }
   if (!wanted()) { release(); return null }
   try {
     const rec = new MediaRecorder(stream)
@@ -45,7 +51,9 @@ export async function recordMic(wanted: () => boolean): Promise<MicTake | null> 
       rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
       rec.onstop = () => {
         release()
-        resolve(dropped ? null : {
+        const silent = !dropped && !chunks.length
+        if (silent) toast(appConfig.copy.toast.micFailed, { icon: 'mic', tone: 'fail' })
+        resolve(dropped || silent ? null : {
           url: URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || 'audio/webm' })),
           secs: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
           startedAt: new Date(startedAt).toISOString(),

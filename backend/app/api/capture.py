@@ -385,6 +385,8 @@ def _asset_scope(inc: Incident) -> "ReportAssetScope":
     · plans — none at all. `CAPTURE_WORKSPACE_KEYS` never hands the poster the board, and the
       capture form posts `plans: []`; a reference-plan URL can therefore only come from a
       caller reaching past its own surface.
+    · signatures — none. `CAPTURE_WORKSPACE_KEYS` leaves them out and the form sends none; a hand-made
+      payload that matches a signed Rapport would otherwise print it with the stored signature.
     """
     from .report import ReportAssetScope
 
@@ -392,6 +394,7 @@ def _asset_scope(inc: Incident) -> "ReportAssetScope":
         incident_id=inc.id,
         media_incident_ids=frozenset({inc.id}),
         plan_dataset_ids=frozenset(),
+        signatures=False,
     )
 
 
@@ -413,7 +416,7 @@ async def capture_report_pdf(
 
     from .report import compose_report_from_payload
 
-    pdf, _ = await compose_report_from_payload(db, payload, scope=_asset_scope(inc))
+    pdf, _ = await compose_report_from_payload(db, inc.id, payload, scope=_asset_scope(inc))
     return Response(content=pdf, media_type="application/pdf")
 
 
@@ -440,7 +443,9 @@ async def capture_report_print(
     # (Kept out of the docstring: route docstrings are published in docs/openapi.json.)
     from .print_relay import enqueue_print_job
 
-    job = await enqueue_print_job(db, inc, payload, kind="capture_report", requested_by=None, scope=_asset_scope(inc))
+    job, _ = await enqueue_print_job(
+        db, inc, payload, kind="capture_report", requested_by=None, scope=_asset_scope(inc)
+    )
     return {"job_id": str(job.id), "status": job.status}
 
 

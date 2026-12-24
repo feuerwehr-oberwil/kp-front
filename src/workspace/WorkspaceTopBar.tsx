@@ -13,6 +13,7 @@
 import { flushSync } from 'react-dom'
 import { memo, useMemo, useSyncExternalStore, type ComponentProps, type Dispatch, type SetStateAction, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { IncidentSwitcher, type AppMenuAlarms, type FoldedMenuRow } from '../components/panels'
+import { createStatus, heldCreates, subscribeCreates } from '../lib/api/localIncidents'
 import { linkPageOwnsSession } from '../lib/linkMode'
 import type { Presentation } from './usePresentation'
 import { SharePositionPill, type SharePillApi } from '../components/SharePosition'
@@ -21,10 +22,13 @@ import { appConfig } from '../config/appConfig'
 import { type AtemschutzAlarmState, azChipRedundant } from '../lib/atemschutz'
 import type { AuthUser } from '../lib/auth'
 import { closeTimeOf, type IncidentMeta } from '../lib/incidents'
-import { useSaveStatus, type SaveStatusStore } from '../lib/saveStatus'
+import { headWarning, useSaveStatus, type SaveStatusStore } from '../lib/saveStatus'
+import { useOnline } from '../lib/useOnline'
+import { SpokenWarning } from '../components/SpokenWarning'
 import { installOffered } from '../lib/installPolicy'
 import { isStandalone, getInstallPlatform } from '../lib/installPrompt'
 import { confirmLogout } from '../lib/logoutConfirm'
+import { truppAlarmsSet } from '../lib/native/useTruppWatch'
 import { toast } from '../lib/ui'
 import { primeKeyboard } from '../lib/keyboardPrime'
 import type { useIsPhone } from '../lib/useIsPhone'
@@ -36,6 +40,7 @@ import type { Incident, MapCamera, WeatherData, ReactivateResult } from '../type
 import type { LiveValue } from '../lib/liveValue'
 import type { WorkspaceMode } from './types'
 import type { ViewOnlyReason } from './access'
+import type { ShownRapport } from '../lib/nextRapport'
 
 export interface WorkspaceTopBarProps {
   incidentView: Incident
@@ -101,6 +106,7 @@ export interface WorkspaceTopBarProps {
   onSwitchIncident: (i: IncidentMeta) => void
   onOpenHistory: () => void
   onOpenObjectVisits: ((objectId?: string | null) => void) | undefined
+  onOpenInventory: (() => void) | undefined
   onOpenKarte: (() => void) | undefined
   activeObjectId: string | undefined
   canEditMeta: boolean
@@ -133,6 +139,9 @@ export interface WorkspaceTopBarProps {
    *  follow), for the menu's own «Präsentieren», which starts it (F15, pick 29) */
   canStartPresentation: boolean
   startPresentation: Presentation['start']
+  /** the time of the next Rapport for the head and the Einsatz card (lib/nextRapport ·
+   *  useNextRapport: the same object while nothing it says changes) */
+  nextRapport: ShownRapport | null
 }
 
 /** Tells `changed` when the page turns into (or out of) the installed app's window – desktop
@@ -147,13 +156,24 @@ function subscribeStandalone(changed: () => void): () => void {
 
 /** The switcher with the Einsatz's save state: the one part of the bar that renders on a save
  *  (perf sweep 2, 29.11.2026 – the state lived in the workspace and rendered all of it). */
-function SavedSwitcher({ save, ...props }: Omit<ComponentProps<typeof IncidentSwitcher>, 'syncStatus' | 'syncDetail' | 'lastSyncedAt'> & { save: SaveStatusStore }) {
+function SavedSwitcher({ save, ...props }: Omit<ComponentProps<typeof IncidentSwitcher>, 'syncStatus' | 'syncDetail' | 'lastSyncedAt' | 'lageFrom'> & { save: SaveStatusStore }) {
   // the detail words follow a late catalogue
   useLateText()
   const s = useSaveStatus(save)
+  const online = useOnline()
+  // an Einsatz opened offline that is not on the server yet: why, in the card
+  const localStatus = useSyncExternalStore(subscribeCreates, () => props.active && createStatus(props.active.id))
+  const reviewPending = useSyncExternalStore(subscribeCreates, () => heldCreates().some(h => h.incident.id === props.active?.id))
   const syncDetail = s.deliveryFailed && s.badge !== 'storage' ? appConfig.copy.journal.delivery.short
-    : s.closedRefusedUnexported && s.base === 'synced' ? appConfig.copy.journal.delivery.closedShort : undefined
-  return <IncidentSwitcher {...props} syncStatus={s.badge} syncDetail={syncDetail} lastSyncedAt={s.lastSyncedAt} />
+    : s.closedRefusedUnexported && s.base === 'synced' ? appConfig.copy.journal.delivery.closedShort
+      : (online && localStatus) || undefined
+  const cp = appConfig.copy.incidentSwitcher
+  const warning = headWarning(s, online)
+  const spoken = { offline: cp.offlineShort, error: syncDetail ?? cp.errorShort, storage: cp.storageShort }
+  return <>
+    <IncidentSwitcher {...props} reviewPending={reviewPending} syncStatus={s.badge} syncDetail={syncDetail} lastSyncedAt={s.lastSyncedAt} lageFrom={s.lageFrom} />
+    <SpokenWarning word={props.active ? warning && spoken[warning] : ''} />
+  </>
 }
 
 /** The workspace's top bar. `memo`: it renders when one of its props changes, so every prop is a
@@ -166,11 +186,11 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
   setPanel, setTruppFocus, mapUI, replayActive, exitReplay, gpsStale, gpsAgeMs, share, onShareChangeName,
   onBackFromArchive, onReactivateActive, isPhone, phoneTools, planFit, incidents, saveStatus,
   unsentEntries, user, setSettingsOpen,
-  onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, activeObjectId, canEditMeta, onEditMeta,
+  onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenInventory, onOpenKarte, activeObjectId, canEditMeta, onEditMeta,
   onOpenDivera, menuAlarms, menuFolded, confirmAndComplete, archiveOpenCount, canShareLink, setShareLink,
   setHelpOpen, setInstallGuideOpen, syncNow, logout, settingsOpen,
   helpOpen, installGuideOpen, offlineReadyOpen, shareLink,
-  menuCloseKey, viewOnly, canStartPresentation, startPresentation,
+  menuCloseKey, viewOnly, canStartPresentation, startPresentation, nextRapport,
 }: WorkspaceTopBarProps) {
   // the bar's own words below (the phone's «Einpassen») follow a late catalogue
   useLateText()
@@ -245,6 +265,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
         online: navigator.onLine,
         unsyncedEntries: unsentEntries(),
         unsyncedOther: saveStatus.get().badge !== 'synced',
+        alarmsSet: truppAlarmsSet(),
       }).then((ok) => { if (ok) void logout() })
     },
     // …and «Anmelden» in its place for a guest on a VIEW or ALARM link (C8, 17.11.2026).
@@ -272,6 +293,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
       onSwitch={onSwitchIncident}
       onHistory={linkScoped ? undefined : onOpenHistory}
       onObjectVisits={bar.onObjectVisits}
+      onInventory={linkScoped ? undefined : onOpenInventory}
       onKarte={linkScoped ? undefined : onOpenKarte}
       onEditMeta={canEditMeta ? onEditMeta : undefined}
       onDivera={onOpenDivera}
@@ -296,10 +318,11 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
       navKey={navKey}
       sheetOpen={sheetOpen}
       viewOnly={viewOnly}
+      nextRapport={nextRapport}
     />
   ), [incidentMeta, incidents, isEditor, saveStatus, endedAt, switcherUser, bar, onSwitchIncident,
-    linkScoped, onOpenHistory, onOpenKarte, canEditMeta, onEditMeta, onOpenDivera, menuAlarms, menuFolded, archiveOpenCount,
-    syncNow, onBackFromArchive, onReactivateActive, navKey, sheetOpen, viewOnly])
+    linkScoped, onOpenHistory, onOpenInventory, onOpenKarte, canEditMeta, onEditMeta, onOpenDivera, menuAlarms, menuFolded, archiveOpenCount,
+    syncNow, onBackFromArchive, onReactivateActive, navKey, sheetOpen, viewOnly, nextRapport])
   // On EVERY surface, unlike the GPS caveat: this says what the device in your hand
   // is doing, which does not stop being true because you switched to the Plan.
   const shareSlot = useMemo(() => <SharePositionPill share={share} onChangeName={onShareChangeName} />, [share, onShareChangeName])
@@ -324,6 +347,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
         // every device. The Rapport's own Einsatzende still stops it — that is a stated fact.
         // …and the CURRENT close, not the first, once it is closed again (D2)
         endedAt={endedAt}
+        nextRapport={nextRapport}
         recording={recording}
         recStartedAt={recStartedAt}
         journalOpen={journalOpen}

@@ -25,12 +25,13 @@ import { bootDeploymentConfig, applyDeploymentBranding, deploymentName } from '.
 import { loadStationPlanScales, refreshStationPlanScales } from './lib/stationPlanScale'
 import { migrateLocalStorageToIdb } from './lib/storageMigration'
 import { requestPersistentStorage } from './lib/idb'
-import { applyLocale } from './config/copy'
+import { applyBootLocale } from './lib/demoLocale'
 import { whenIdle } from './lib/idle'
 import { purgeStaleTiles } from './lib/tilePurge'
 import { liftBootCover } from './lib/snailLaunch'
 import { apiBeacon } from './lib/api'
 import { GIT_SHA } from './lib/buildInfo'
+import { bootNativeApp } from './lib/nativePlatform'
 
 // zoom applies only to the map/plan, not the UI chrome (app feel, not a web page)
 lockChromeZoom()
@@ -62,10 +63,15 @@ void requestPersistentStorage()
 // UpdateBanner announces that it will activate on the next full app start. swUpdate also polls
 // every five minutes so always-on tablets that never reload still discover a fresh deploy.
 initServiceWorker()
+void bootNativeApp()
 
 // "Als App installieren": capture Chromium's beforeinstallprompt BEFORE React mounts (it can
 // fire early and is lost if nothing listens) — the InstallGuide then offers one-tap install.
 initInstallPrompt()
+
+const bootPath = window.location.pathname
+/** the main route: everything but the capture poster, /admin and the link door */
+const fieldRoute = !bootPath.startsWith('/e/') && !bootPath.startsWith('/admin') && !bootPath.startsWith('/l/') && bootPath !== '/terminal'
 
 // The home-screen badge a «Neuer Einsatz» push sets (public/sw-notify.js) goes whenever the app
 // is in front – opened from its icon, switched back to, on the login screen too – not only on a
@@ -75,8 +81,10 @@ initInstallPrompt()
 const clearBadgeInFront = () => {
   if (document.visibilityState === 'visible') navigator.clearAppBadge?.().catch(() => { /* not supported */ })
 }
-clearBadgeInFront()
-document.addEventListener('visibilitychange', clearBadgeInFront)
+if (fieldRoute) {
+  clearBadgeInFront()
+  document.addEventListener('visibilitychange', clearBadgeInFront)
+}
 
 // The field app itself (App → IncidentWorkspace → MapView → maplibre, ~2 MB of script) is a
 // lazy chunk too, so the capture poster (/e/) and /admin no longer download and parse it — the
@@ -88,9 +96,6 @@ document.addEventListener('visibilitychange', clearBadgeInFront)
 const loadApp = () => import('./App')
 // eslint-disable-next-line react-refresh/only-export-components -- the entry is never hot-swapped
 const App = lazy(loadApp)
-const bootPath = window.location.pathname
-/** the main route: everything but the capture poster, /admin and the link door */
-const fieldRoute = !bootPath.startsWith('/e/') && !bootPath.startsWith('/admin') && !bootPath.startsWith('/l/') && bootPath !== '/terminal'
 // ⚠️ …and only once an account is known (hunt 24.11.2026, performance F3). A signed-in device
 // knows it from its cached user, read here at once (lib/userCache), so the chunk still loads beside
 // the awaits below; a kiosk with nobody signed in renders its PIN pad first instead of sharing
@@ -195,12 +200,12 @@ void (async () => {
     })
     window.addEventListener('focus', () => { void refreshStationPlanScales() })
     // Resolve the UI language now that the deployment config is in: deployment locale →
-    // de-CH. Awaited before first render, so appConfig.copy.* (a getter delegating to
+    // de-CH (the public demo alone lets a device pick its own – lib/demoLocale). Awaited before first render, so appConfig.copy.* (a getter delegating to
     // config/copy · getCopy) is already in the right language from the first paint. A
     // non-German locale loads its overlay as its own chunk (precached, so offline too) —
     // budgeted like everything on the boot path: past the budget the app renders German
     // and the overlay applies when it lands (a reload picks it up fully).
-    await withBudget(applyLocale(cfg.identity?.locale), BOOT_BUDGET_MS, undefined)
+    await withBudget(applyBootLocale(cfg.identity), BOOT_BUDGET_MS, undefined)
     // Tiles cached by releases before 08.11.2026 move from Cache Storage into the worker's tile
     // store (public/sw-tile-store.js), asked on every launch until it is done – well after the boot.
     setTimeout(() => navigator.serviceWorker?.controller?.postMessage({ type: 'kp-tile-migrate' }), 10_000)

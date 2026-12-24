@@ -1,11 +1,12 @@
 import { MERGE_POLICY, splitDuplicateTruppIds, type LocalKey } from './mergeWorkspace'
 import { nextTruppNo } from './placedTrupps'
+import type { HandoverSignature } from './handover'
 import type { ReportSignature } from './reportSignature'
 import { ghostCounterNames } from './truppTrails'
 import type { TruppTrail } from './truppTrails'
 import type { AttendanceState, BoardAnno, BoardDoc, BoardKind, BoardPoint, BuildingDoc, CameraView, DrawKind, Drawing, Entity, EntityKind, GeoTrailPoint, LayerDef, LayerId, LngLat, MittelEntry, ReportAttachment, Shift, ShiftBand, TimelineEvent, TrailPoint, Trupp, TruppReading, WeatherData } from '../types'
 import { appConfig } from '../config/appConfig'
-import { layers as initialLayers, planDocuments } from '../data/demoIncident'
+import { builtinLayers, planDocuments } from '../data/demoIncident'
 import { referenceLayersFromConfig } from './deploymentConfig'
 import { UNDERGROUND_LAYER_ID, undergroundLayerDef } from './underground'
 import { keyCartoTileTemplates, retinaCartoTileTemplates } from './carto'
@@ -18,6 +19,7 @@ import { jsonEqual } from './jsonEqual'
 import { isFormData } from './boardForm'
 import type { ChecklistState } from './checklists'
 import { objectsFromLegacy, viewsOf, type TacticalObject } from './tacticalObjects'
+import { nameBuildings } from './sheetHome'
 import { bearing360 } from './planProjection'
 import { isIncidentPlanBinding, type IncidentPlanBinding } from './incidentPlanBindings'
 import type { KrokiView } from './report'
@@ -67,6 +69,18 @@ export interface ReportMeta {
   /** «Entfällt» for the Verursacher — there is none to name (a Brandmeldeanlage, a lightning
    *  strike). Same meaning as `kontaktpersonNone`. */
   verursacherNone?: boolean
+  /** Übergabe Einsatzort (24.12.2026, owner) — the handover of the site to its receiver: to whom
+   *  (name, firm; with a phone), when, and ONE free text on the state and the dangers that stay.
+   *  Flat keys like the Kontaktperson, so each merges, undoes and writes its Verlauf row by
+   *  itself. OPTIONAL: no Abschluss step, no «Entfällt». It prints above the signatures, so it is
+   *  part of what the Einsatzleiter and the Kommandant sign. The receiver's own signature is a
+   *  record of its own (lib/handoverSignature). */
+  uebergabeAn?: string
+  uebergabeTelefon?: string
+  /** its own time — the crew often stays after the handover, so it is not the Einsatzende */
+  uebergabeAt?: string
+  /** «Zustand und offene Gefahren» */
+  uebergabeZustand?: string
   /** Einsatzleiter — picked from the Mannschaft roster (free text allowed) */
   einsatzleiter?: string
   /** Alarmierungszeit (prefilled from the Divera alarm / incident start) */
@@ -101,13 +115,26 @@ export interface ReportMeta {
    *  left the device — including straight after the confirm that said «Stationsdrucker offline» —
    *  and this stamp alone drives the «Rapport erstellt. Der Einsatz ist noch offen –
    *  abschliessen?» band. So the app offered to close an Einsatz whose rapport did not exist on
-   *  any sheet of paper anywhere. See `printJob` for the state in between. */
+   *  any sheet of paper anywhere. See `printJob` for the state in between.
+   *
+   *  ⚠️ Nor does a paper that is older than the text (23.12.2026): a field edited between the press
+   *  and the answer leaves this unset, as an edit after the paper drops it. */
   reportMadeAt?: string
+  /** …and the Einsatzdaten that paper has (lib/reportPaper · einsatzKey): with a corrected address
+   *  it is no longer the current one. Read both through `paperMadeAt`. Absent on an older mark. */
+  reportEinsatz?: string
   /** The station print job this rapport is waiting on: set when it is queued, cleared when the
    *  relay reports a terminal status. «In der Warteschlange» is a state of its own, not a
    *  weaker «gesendet» — so it lives on the blob (visible after a reload and on the next
    *  device) rather than only inside the toast that announced it, which is gone in seconds. */
-  printJob?: { id: string; at: string }
+  printJob?: {
+    id: string
+    at: string
+    /** what the queued paper says (lib/reportUndo · reportKey); absent on a job of an older version */
+    of?: string
+    /** …and with which Einsatzdaten: becomes `reportEinsatz` once it is printed */
+    einsatz?: string
+  }
   /** Gerettete: people / animals (counts; absent ≠ 0 — absent means not recorded) */
   gerettete?: { personen?: number; tiere?: number }
   /** «Keine» — nobody and nothing was rescued, said out loud (04.09., Rapport-Review).
@@ -136,6 +163,11 @@ export interface ReportMeta {
    *  opens the Rapport next has to see that the Getränke-Formular is already away. */
   linksDone?: Record<string, string>
 }
+
+/** Writes the Rapport blob: the whole next blob, or – for a write that lands later than its press
+ *  (a PDF, a print job's answer) – an updater over the blob as it stands then. Returning the blob
+ *  it was given writes nothing. */
+export type SaveReportMeta = (write: ReportMeta | ((cur: ReportMeta) => ReportMeta)) => void
 
 export interface GruppeZeit {
   id: string
@@ -257,6 +289,9 @@ export type Saved = {
   /** the Rapport's digital signatures (lib/reportSignature): appended, only ever voided, never
    *  deleted — a RECORD key, so it is accepted on a closed Einsatz, where signing happens */
   reportSignatures?: ReportSignature[]
+  /** the receiver's signature under «Übergabe Einsatzort» (lib/handover): appended, only ever
+   *  voided — a RECORD key like the Rapport's signatures, its own because an outsider signs it */
+  handoverSignatures?: HandoverSignature[]
   /** the exact plan sheets this incident opened — dataset revision + approved fit, frozen at
    *  first open so a later station replacement/approval never moves an operational backdrop
    *  (lib/incidentPlanBindings). First binding per sheet wins; corrections ride `override`. */
@@ -330,7 +365,11 @@ export const normalizeBoard = (board?: BoardDoc): BoardDoc => {
 // v3 (10.10.2026): Tafel pages (board kind `form`). A v2 build cannot keep what it cannot read in
 // every path, so the SERVER keeps a v3 kind for it: a save stamped below the version a stored
 // object's kind came with never removes that object (backend · workspace_kinds).
-export const WORKSPACE_SCHEMA_VERSION = 3
+// v4 (24.12.2026): `handoverSignatures`, the receiver's signature under «Übergabe Einsatzort». A
+// v3 build does not know the key and would save the blob without it, so the server refuses its
+// save on a blob stamped 4 and it reads that Einsatz read-only until it reloads into this build
+// (docs/sync-and-offline.md · «a build OLDER than the blob writes nothing to it»).
+export const WORKSPACE_SCHEMA_VERSION = 4
 
 /** Result of the load gate: the sanitized blob plus an honest account of what happened. */
 export interface WorkspaceGate {
@@ -435,6 +474,10 @@ const isTrailPt = (v: unknown): v is TrailPoint => isObj(v) && num(v.x) && num(v
 /** a signature that can be shown and printed: its role, signer, scope hash and strokes are there */
 const isReportSignature = (v: unknown): v is ReportSignature =>
   hasId(v) && (v.role === 'el' || v.role === 'kdt') && typeof v.name === 'string' && typeof v.at === 'string'
+  && typeof v.scope === 'string' && isObj(v.strokes) && Array.isArray((v.strokes as { d?: unknown }).d)
+/** the receiver's signature of a handover: its signer, scope hash and strokes are there */
+const isHandoverSignature = (v: unknown): v is HandoverSignature =>
+  hasId(v) && typeof v.name === 'string' && typeof v.at === 'string'
   && typeof v.scope === 'string' && isObj(v.strokes) && Array.isArray((v.strokes as { d?: unknown }).d)
 const isTruppTrail = (v: unknown): v is TruppTrail =>
   hasId(v) && typeof v.sourceId === 'string' && (Array.isArray(v.points) || Array.isArray(v.geo))
@@ -692,10 +735,11 @@ export function sanitizeWorkspace(raw: unknown): WorkspaceGate {
         const s = v.sheet as Record<string, unknown>
         if (!isObj(s) || typeof s.planId !== 'string') { dropped++; return undefined }
         // a passenger is kept exactly as it came (isPassengerAnno) — no fix-up, no migration
-        if (isPassengerAnno(s.anno)) return { planId: s.planId, anno: s.anno as BoardAnno }
+        const on = { planId: s.planId, ...(typeof s.objectId === 'string' ? { objectId: s.objectId } : {}) }
+        if (isPassengerAnno(s.anno)) return { ...on, anno: s.anno as BoardAnno }
         if (!isBoardAnno(s.anno)) { dropped++; return undefined }
         const anno = migrateRauchCloud(fixDrawProps(s.anno.trail == null ? s.anno : { ...s.anno, trail: arr(s.anno.trail, isTrailPt) }))
-        return { planId: s.planId, anno }
+        return { ...on, anno }
       })()
       if (!entity && !drawing && !sheet) { dropped++; continue }
       out.push({ id: v.id, entity, drawing, sheet })
@@ -736,6 +780,7 @@ export function sanitizeWorkspace(raw: unknown): WorkspaceGate {
     reportMeta: rec<ReportMeta>(raw.reportMeta),
     attachments: arr(raw.attachments, isAttachmentRow),
     reportSignatures: arr(raw.reportSignatures, isReportSignature),
+    handoverSignatures: arr(raw.handoverSignatures, isHandoverSignature),
     planBindings: arr(raw.planBindings, isIncidentPlanBinding),
     settings,
     intakeReviewedAt: str(raw.intakeReviewedAt),
@@ -759,6 +804,7 @@ export interface InitialState {
   trails: TruppTrail[]
   attachments: ReportAttachment[]
   reportSignatures: ReportSignature[]
+  handoverSignatures: HandoverSignature[]
   planScale: PlanScales
   reportMeta: ReportMeta
   settings: IncidentSettings
@@ -790,7 +836,7 @@ type AppliedKey = Exclude<keyof InitialState, NotApplied>
  *  append and its render. A plain set queued behind it wiped it — the Verlauf row and the audit
  *  event of the signature arrived, the Rapport showed none, and no later save carried it. Each
  *  merges by its own `MERGE_POLICY` row; their setter takes an updater (applyInitialState). */
-type MergedOnApply = 'attachments' | 'reportSignatures'
+type MergedOnApply = 'attachments' | 'reportSignatures' | 'handoverSignatures'
 
 export type WorkspaceAppliers =
   & { [K in Exclude<AppliedKey, MergedOnApply>]: (value: InitialState[K]) => void }
@@ -877,6 +923,7 @@ export function applyInitialState(next: InitialState, live: LiveSlices, set: Wor
     if (k === 'timeline') set.timeline(next.timeline)
     else if (k === 'attachments') merged(live.attachments, take(k, live.attachments), set.attachments, MERGE_POLICY.attachments)
     else if (k === 'reportSignatures') merged(live.reportSignatures, take(k, live.reportSignatures), set.reportSignatures, MERGE_POLICY.reportSignatures)
+    else if (k === 'handoverSignatures') merged(live.handoverSignatures, take(k, live.handoverSignatures), set.handoverSignatures, MERGE_POLICY.handoverSignatures)
     else one(k, live[k])
   }
   return { next: out, held }
@@ -1005,12 +1052,13 @@ export function demoSeedRebase(ws: Workspace, incidentId: string, rev: number, n
  *  from the deployment config. Append config layers only when their id is new, so the same
  *  layer can never appear twice during a transition where a def lives in both places. */
 function builtinAndConfigLayers(): LayerDef[] {
-  const seen = new Set(initialLayers.map((l) => l.id))
+  const builtin = builtinLayers()
+  const seen = new Set(builtin.map((l) => l.id))
   const config = referenceLayersFromConfig().filter((l) => !seen.has(l.id))
   // «Unterirdische Bauten» (lib/underground, review round 5): after the deployment's own reference
   // layers, on by default — a config layer of the same id wins, like a built-in one
   const under = config.some((l) => l.id === UNDERGROUND_LAYER_ID) ? [] : [undergroundLayerDef()]
-  return [...initialLayers, ...config, ...under]
+  return [...builtin, ...config, ...under]
     // the screen's tile resolution first (lib/carto · wantsRetinaTiles: 2× tiles on a retina
     // screen — the blurry map of review round 4), then the key: one address per tile everywhere
     .map((l) => keyCartoTileTemplates(retinaCartoTileTemplates(l)))
@@ -1059,7 +1107,7 @@ export function deriveInitial(
   // The unified store is authoritative from schema 2 on; a legacy blob (or a v2 blob
   // re-saved by an un-updated device, which drops `objects`) unifies from its collections.
   // `doc` and `board` below are its VIEWS — phase 1 renders them exactly as before.
-  const objects = ws?.objects ?? objectsFromLegacy(ws?.entities, ws?.drawings, normalizeBoard(ws?.board))
+  const objects = nameBuildings(ws?.objects ?? objectsFromLegacy(ws?.entities, ws?.drawings, normalizeBoard(ws?.board)), ws?.planBindings)
   const { entities, drawings, board } = viewsOf(objects)
   const allLayers = builtinAndConfigLayers()
   /* Which Ebenen to open with is a DEVICE question (lib/layerPrefs): what this tablet was last
@@ -1105,6 +1153,7 @@ export function deriveInitial(
     trails: ws?.trails ?? [],
     attachments: ws?.attachments ?? [],
     reportSignatures: ws?.reportSignatures ?? [],
+    handoverSignatures: ws?.handoverSignatures ?? [],
     planScale: ws?.planScale ?? {},
     reportMeta: ws?.reportMeta ?? {},
     settings: ws?.settings ?? {},

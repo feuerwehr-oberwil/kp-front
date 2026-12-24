@@ -185,3 +185,19 @@ async def test_patch_clears_both_coordinates(client, editor):
     r = await client.patch(f"/api/incidents/{inc['id']}", json={"lat": None, "lng": None})
     assert r.status_code == 200, r.text
     assert (r.json()["lat"], r.json()["lng"]) == (None, None)
+
+
+async def test_client_create_retry_after_edit_and_id_collision(client, editor):
+    await _login(client, editor)
+    key = str(uuid.uuid4())
+    wrong_owner = await client.post(
+        "/api/incidents", json={"id": key, "title": "Probe"}, headers={"X-Create-Owner": str(uuid.uuid4())}
+    )
+    assert wrong_owner.status_code == 403
+    first = await _incident(client, id=key)
+    assert first["id"] == key
+    await client.patch(f"/api/incidents/{key}", json={"title": "Korrektur"})
+    assert (await _incident(client, id=key))["title"] == "Korrektur"
+    collision = await client.post("/api/incidents", json={"id": key, "title": "Andere Übung"})
+    assert collision.status_code == 409
+    assert len((await client.get("/api/incidents")).json()) == 1

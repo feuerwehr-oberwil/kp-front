@@ -38,26 +38,29 @@
 // already has – the bytes are stored once. A receipt keeps its `target`: an attachment's link goes to the Rapport,
 // never to a Verlauf patch (useMediaOutbox).
 
+import type { JournalOwner } from './journalStore'
 import { ApiError } from './api'
-import { idbDel, idbRead, idbSet } from './idb'
+import { idbDel, idbKeys, idbRead, idbSet } from './idb'
 import { newId } from './ids'
 import { serialQueue } from './serialQueue'
 import { withTileEviction } from './tileEvict'
 
 const PREFIX = 'kp-front-mediaq-'
-const keyFor = (incidentId: string) => `${PREFIX}${incidentId}`
+export const keyFor = (incidentId: string) => `${PREFIX}${incidentId}`
 
 /** A capture's state: `pending` = waiting for its next automatic attempt (never attempted, offline,
  *  or the backend was down – 502/503/504); `failed` = the server rejected it repeatedly (a real
  *  error such as 413, not just no network or a backend restarting). */
 export type MediaStatus = 'pending' | 'failed'
+export type MediaKind = 'photo' | 'audio' | 'file'
 export type MediaTarget = 'attachment'
 
 interface MediaQueueEntry {
   id: string                     // queue id — see mediaQueueId
   incidentId: string
+  owner?: string                 // journal identity; older captures have none
   rowId: string                  // timeline event id the media hangs off
-  kind: 'photo' | 'audio'
+  kind: MediaKind
   filename: string
   createdAt: string              // ISO — when the capture was made
   attempts: number               // count of failed upload attempts that got an HTTP answer (network drops don't count)
@@ -91,7 +94,8 @@ export interface MediaCapture extends MediaQueueEntry { status: MediaStatus; blo
 /** Uploaded, link owed: the server has the bytes under `url`, its row (or Beilage) may not know yet
  *  (see the header). Retired by `retireMediaReceipts`. */
 export interface MediaReceipt extends MediaQueueEntry { status: 'uploaded'; url: string }
-export type MediaQueueItem = MediaCapture | MediaReceipt
+type UnreadableCapture = MediaQueueEntry & { status: 'failed'; blob: null }
+export type MediaQueueItem = MediaCapture | UnreadableCapture | MediaReceipt
 
 export const isReceipt = (item: MediaQueueItem): item is MediaReceipt => item.status === 'uploaded'
 
@@ -112,8 +116,8 @@ const retryDelay = (attempts: number) => Math.round(Math.min(300_000, 5_000 * 2 
 /** Queue id. Audio is one per row — a re-recorded voice memo supersedes the old one. Photos are
  *  a LIST, so they key on the individual picture: keying them per row made each queued photo
  *  evict the previous one, and three photos taken offline left two of them destroyed. */
-export const mediaQueueId = (rowId: string, kind: 'photo' | 'audio', localUrl?: string) =>
-  kind === 'photo' && localUrl ? `${rowId}:photo:${localUrl}` : `${rowId}:${kind}`
+export const mediaQueueId = (rowId: string, kind: MediaKind, localUrl?: string) =>
+  kind !== 'audio' && localUrl ? `${rowId}:${kind}:${localUrl}` : `${rowId}:${kind}`
 
 /** Same queue content (id + status per slot)? Lets the React binding keep the PREVIOUS state
  *  identity when a re-list changed nothing — setItems(new array) on every flush was the state
@@ -135,7 +139,7 @@ function laneFor(incidentId: string) {
 /** The same capture (not just the same slot): a flush settles an entry only while it is still
  *  the one it attempted. */
 const sameCapture = (a: MediaQueueItem, b: MediaQueueItem) =>
-  a.id === b.id && a.rev === b.rev && a.createdAt === b.createdAt
+  a.owner === b.owner && a.id === b.id && a.rev === b.rev && a.createdAt === b.createdAt
 
 /** Shortest gap between two early tries of one capture on `due: 'reachable'`. The owner's
  *  decision (27.11.2026): a photo waiting out 5 min on a link that is back is too long at an
@@ -207,26 +211,60 @@ export const isMediaQueueDurable = (incidentId: string): boolean => !unstored.ha
 export async function enqueueMedia(
   incidentId: string,
   rowId: string,
-  kind: 'photo' | 'audio',
-  blob: Blob,
+  kind: MediaKind,
+  blob: Blob | null,
   filename: string,
   createdAt: string,
   localUrl?: string,
   target?: MediaTarget,
   uploadId?: string,
   slot?: number,
+  owner?: string,
 ): Promise<boolean> {
   const id = mediaQueueId(rowId, kind, localUrl)
   const rev = uploadId ?? newId('mq')
   return laneFor(incidentId).edit(async () => {
     const { items, known } = await readQueue(incidentId)
-    const next = items.filter((i) => i.id !== id)
-    next.push({ id, incidentId, rowId, kind, blob, filename, createdAt, attempts: 0, status: 'pending', rev, ...(localUrl ? { localUrl } : {}), ...(target ? { target } : {}), ...(slot != null ? { slot } : {}) })
+    const next = items.filter((i) => i.id !== id || i.owner !== owner)
+    const entry = { id, incidentId, rowId, kind, filename, createdAt, attempts: 0, rev,
+      ...(owner ? { owner } : {}), ...(localUrl ? { localUrl } : {}), ...(target ? { target } : {}), ...(slot != null ? { slot } : {}) }
+    next.push(blob ? { ...entry, status: 'pending', blob } : { ...entry, status: 'failed', blob: null, lastError: 'Could not read captured media' })
     return storeQueue(incidentId, next, known)
   })
 }
 
-export const listMediaQueue = async (incidentId: string): Promise<MediaQueueItem[]> => (await readQueue(incidentId)).items
+export interface JournalFile { file: File; url: string }
+
+/** Queue all documents of one row together, in their order. Resolves like enqueueMedia: false
+ *  means that they are held in memory only (still listed, still flushed). */
+export function enqueueJournalFiles(incidentId: string, rowId: string, files: JournalFile[], createdAt: string, owner?: string) {
+  return laneFor(incidentId).edit(async () => {
+    const { items, known } = await readQueue(incidentId)
+    const captures = files.map(({ file, url }, slot): MediaCapture => ({
+      id: mediaQueueId(rowId, 'file', url), incidentId, rowId, owner, kind: 'file', filename: file.name,
+      blob: file, localUrl: url, slot, createdAt, attempts: 0, status: 'pending', rev: newId('mq'),
+    }))
+    return storeQueue(incidentId, [...items, ...captures], known)
+  })
+}
+
+/** A login can recover a legacy capture. A stamped capture waits for the identity that filed it. */
+function readable(item: MediaQueueItem, owner?: JournalOwner | null) {
+  return owner === undefined || (item.owner ? item.owner === owner?.key : (owner?.adoptsLegacy ?? true))
+}
+
+export async function listMediaQueue(incidentId: string, owner?: JournalOwner | null): Promise<MediaQueueItem[]> {
+  return (await readQueue(incidentId)).items.filter(item => readable(item, owner))
+}
+
+/** The Verlauf rows whose photo, recording or document from `owner` (JournalOwner · key) nobody else
+ *  sees yet, over every Einsatz: not uploaded, or uploaded with its link still owed (a receipt). Read
+ *  off the stored queues; an unreadable one lists nothing. */
+export async function waitingCaptures(owner: string): Promise<{ incidentId: string; rowId: string; at: number }[]> {
+  const keys = await idbKeys(PREFIX)
+  const lists = await Promise.all((keys.ok ? keys.value ?? [] : []).map((key) => listMediaQueue(key.slice(PREFIX.length), { key: owner, adoptsLegacy: true })))
+  return lists.flat().map(({ incidentId, rowId, createdAt }) => ({ incidentId, rowId, at: Date.parse(createdAt) || 0 }))
+}
 
 /** Drop the whole queue for an incident (called when an incident is archived/closed). */
 export const clearIncidentMedia = (incidentId: string): Promise<void> =>
@@ -260,14 +298,14 @@ export function clearUploadedMedia(incidentId: string): Promise<number> {
 export type MediaUploader = (
   incidentId: string,
   blob: Blob,
-  kind: 'photo' | 'audio',
+  kind: MediaKind,
   filename: string,
   /** the capture's id, the same on every attempt (api/media · upload_id) */
   uploadId?: string,
 ) => Promise<{ url: string }>
 
 export interface FlushOutcome {
-  uploaded: { id: string; rowId: string; kind: 'photo' | 'audio'; url: string; localUrl?: string; target?: MediaTarget }[]
+  uploaded: { id: string; rowId: string; kind: MediaKind; url: string; localUrl?: string; target?: MediaTarget }[]
   remaining: MediaQueueItem[]
   /** A `due: 'reachable'` flush skipped captures whose early try was too recent (triedEarly):
    *  the earliest time one of them may try early again, when that comes before its stored pause
@@ -292,7 +330,7 @@ export interface FlushOutcome {
  *  are never uploaded again, `retry` or not. `stop`: asked before each upload – true ends the
  *  pass there (the tab lost the edit lock, useMediaQueue). Never throws — a bad flush just leaves
  *  work queued for the next one. */
-export function flushMediaQueue(incidentId: string, upload: MediaUploader, { retry = false, due, stop }: { retry?: boolean; due?: 'online' | 'reachable'; stop?: () => boolean } = {}): Promise<FlushOutcome> {
+export function flushMediaQueue(incidentId: string, upload: MediaUploader, { retry = false, due, stop, owner }: { owner?: JournalOwner | null; retry?: boolean; due?: 'online' | 'reachable'; stop?: () => boolean } = {}): Promise<FlushOutcome> {
   const lane = laneFor(incidentId)
   return lane.flush(async () => {
     const { items } = await lane.edit(() => readQueue(incidentId))
@@ -301,7 +339,7 @@ export function flushMediaQueue(incidentId: string, upload: MediaUploader, { ret
     const settled: { item: MediaQueueItem; next: MediaQueueItem }[] = []
     let deferredUntil: number | undefined
     for (const item of items) {
-      if (isReceipt(item)) continue
+      if (!readable(item, owner) || isReceipt(item)) continue
       if (stop?.()) break
       const key = captureKey(item)
       const early = (item.retryAt ?? 0) > Date.now()
@@ -334,12 +372,14 @@ export function flushMediaQueue(incidentId: string, upload: MediaUploader, { ret
         const networkDown = !navigatorOnline() || (e instanceof ApiError && e.status === 0)
         const backendDown = e instanceof ApiError && BACKEND_DOWN.has(e.status)
         const previous = retry && item.status === 'failed' ? 0 : item.attempts
-        const attempts = networkDown ? previous : previous + 1
-        const status: MediaStatus = !networkDown && !backendDown && attempts >= MAX_ATTEMPTS ? 'failed' : 'pending'
+        // A 401 asks the operator to sign in. It says nothing about this file.
+        const waitingForLogin = e instanceof ApiError && e.status === 401
+        const attempts = networkDown || waitingForLogin ? previous : previous + 1
+        const status: MediaStatus = !networkDown && !waitingForLogin && !backendDown && attempts >= MAX_ATTEMPTS ? 'failed' : 'pending'
         const misses = item.misses ?? 0
         const retryAt = Date.now() + retryDelay(networkDown ? attempts + misses : attempts)
         const { misses: _misses, ...rest } = item
-        settled.push({ item, next: { ...rest, attempts, status, retryAt, lastError: e instanceof Error ? e.message : String(e), ...(networkDown ? { misses: misses + 1 } : {}) } })
+        settled.push({ item, next: { ...rest, blob: item.blob, attempts, status, retryAt, lastError: e instanceof Error ? e.message : String(e), ...(networkDown ? { misses: misses + 1 } : {}) } })
       }
     }
     // Write back against the queue as it is NOW, not the snapshot above: whatever was captured
@@ -356,7 +396,7 @@ export function flushMediaQueue(incidentId: string, upload: MediaUploader, { ret
       await storeQueue(incidentId, next, known)
       return next
     })
-    return { uploaded, remaining, ...(deferredUntil != null ? { deferredUntil } : {}) }
+    return { uploaded, remaining: remaining.filter(item => readable(item, owner)), ...(deferredUntil != null ? { deferredUntil } : {}) }
   })
 }
 

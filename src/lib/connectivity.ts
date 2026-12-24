@@ -18,16 +18,19 @@
 //     offline device sees no answers and therefore no signal — nothing here polls.
 //
 // «Fresh» is serverClock's rule (`isFreshSampleSource`): a service-worker cache hit carries the
-// status of the day it was stored and proves nothing about reach today.
+// status of the day it was stored and proves nothing about reach today. An answer to a request
+// sent BEFORE the last `offline` event proves nothing either: it was on its way when the link
+// dropped (24.12.2026). So a request notes `offlineMark()` when it is sent.
 
 /*
  * ⚠️ **Reconnect is proven by an answer, not by the `online` event** (24.09.2026, after #209).
  * A WLAN that routes nowhere, a backend restart, or a reload while offline never fires `online`.
  * So the fetch wrapper reports what it saw (`lib/connectivity`). Any FRESH successful answer
- * (`serverClock · isFreshSampleSource`, never a service-worker cache hit) turns `useOnline` back
- * on. Only the `offline` event turns it off: a failed request never does, so it cannot flap. The
- * first answer after a failure to reach the server (status 0 or 502/503/504, or an `offline`
- * event) fires `onReachable`, and the workspace and audit outboxes flush on it as on `online`.
+ * (`serverClock · isFreshSampleSource`, never a service-worker cache hit) to a request sent after
+ * the last `offline` event turns `useOnline` back on while the browser reports a link. Only the
+ * `offline` event turns it off: a failed request never does, so it cannot flap. The first such
+ * answer after a failure to reach the server (status 0 or 502/503/504, or an `offline` event)
+ * fires `onReachable`, and the workspace and audit outboxes flush on it as on `online`.
  * A flush REQUESTED while an outbox attempt is in flight gets one more attempt if that attempt
  * failed to reach the server. Workspace and audit do this through the public `flush()`; the
  * journal has its own copy. The stores' own timers go through `run()` and request nothing. It is
@@ -38,6 +41,8 @@
 let online = typeof navigator === 'undefined' ? true : navigator.onLine !== false
 /** a request failed to reach the server since the last answer (see `noteUnreached`) */
 let unreached = !online
+/** how many `offline` events there were (see `offlineMark`) */
+let drops = 0
 const listeners = new Set<() => void>()
 const reachable = new Set<() => void>()
 
@@ -64,8 +69,16 @@ export function onReachable(listener: () => void): () => void {
   return () => { reachable.delete(listener) }
 }
 
-/** A fresh, successful answer from our own server (api · rawFetch). */
-export function noteAnswered(): void {
+/** Taken when a request is SENT and handed to `noteAnswered` with its answer: tells an answer to
+ *  a request from before the last `offline` event from one that proves reach now. */
+export function offlineMark(): number {
+  return drops
+}
+
+/** A fresh, successful answer from our own server (api · rawFetch). `mark` is the
+ *  `offlineMark()` of its request; an answer from before the last `offline` event is ignored. */
+export function noteAnswered(mark = drops): void {
+  if (mark !== drops || (typeof navigator !== 'undefined' && navigator.onLine === false)) return
   const recovered = unreached || !online
   unreached = false
   setOnline(true)
@@ -80,7 +93,7 @@ export function noteUnreached(): void {
 
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('online', () => setOnline(true))
-  window.addEventListener('offline', () => { unreached = true; setOnline(false) })
+  window.addEventListener('offline', () => { drops++; unreached = true; setOnline(false) })
 }
 
 /** Tests only: back to «online, nothing failed», listeners kept. */

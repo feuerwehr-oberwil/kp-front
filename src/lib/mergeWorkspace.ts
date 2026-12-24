@@ -37,12 +37,14 @@ import { atomLabel, mergeFormData } from './boardFormMerge'
 import { labelText } from './boardTemplate'
 import { followerOnlyChange } from './gpsReturn'
 import { objectsFromLegacy, viewsOf, type ObjectViews, type TacticalObject } from './tacticalObjects'
+import { shareBuildings } from './sheetHome'
 import { mergeIncidentPlanBindings, type IncidentPlanBinding } from './incidentPlanBindings'
 import { landedClaims, resolveTruppNumbers, unwindUnlanded, type NumberScope } from './truppNumbers'
 import type { TruppTrail } from './truppTrails'
 import type { BoardAnno, BoardDoc, Drawing, Entity, Reading, Trupp } from '../types'
-import type { InitialState, Saved } from './workspace'
-import { jsonEqual } from './jsonEqual'
+import type { InitialState, ReportMeta, Saved } from './workspace'
+import { reportKey } from './reportUndo'
+import { canonicalJson, jsonEqual } from './jsonEqual'
 import { unionCrewFiled } from './crewFiling'
 
 type Id = string
@@ -715,6 +717,10 @@ const humanTrupp = (o: HasId): unknown => {
  * kept, `manual` as the side whose time survives has it), a `manual` with no time left goes, and so does a row left with nothing. Both sides typing the same time differently stays
  * LWW-mine.
  *
+ * ⚠️ `reportMadeAt` («Rapport erstellt») speaks of ONE text (23.12.2026): this device makes the PDF
+ * while the other one corrects a field, and merged flat the new text stood under the old paper's
+ * mark. So a mark that one side brings stays only if that side's Rapport is the merged one.
+ *
  * Every other reportMeta field is a scalar or a small value object edited as a unit, so the
  * flat merge is right for them and stays.
  */
@@ -762,6 +768,17 @@ function mergeReportMeta(
       .filter((r) => Object.keys(r).some((key) => key !== 'id')) // a row left with nothing goes
     if (rows.length) out[k] = rows
     else delete out[k]
+  }
+  const brought = [mine, theirs].filter((s) => s.reportMadeAt && s.reportMadeAt !== base.reportMadeAt)
+  if (brought.length) {
+    const says = (s: Record<string, unknown>) =>
+      reportKey({ ...s, gruppen: asList(s.gruppen), fahrzeuge: asList(s.fahrzeuge) } as ReportMeta)
+    // both made one of this text: the newer paper has the newer Einsatzdaten (lib/reportPaper)
+    const made = brought.sort((a, b) => String(b.reportMadeAt).localeCompare(String(a.reportMadeAt))).find((s) => says(s) === says(out))
+    for (const k of ['reportMadeAt', 'reportEinsatz']) {
+      if (made?.[k]) out[k] = made[k]
+      else delete out[k]
+    }
   }
   return out
 }
@@ -828,6 +845,16 @@ export function mergeChecklists(b: unknown, m: unknown, t: unknown): Record<stri
   return out
 }
 
+/** A list of signatures (the Rapport's, the handover receiver's): appended, never deleted; the
+ *  only edit is a void, and two devices voiding the same one keep the EARLIER moment it stopped
+ *  counting (lib/reportSignature, lib/handover). */
+function mergeSignatures(b: unknown, m: unknown, t: unknown): unknown[] {
+  return mergeById(asList(b), asList(m), asList(t), (_a, mi, th) => {
+    const mv = (mi as { voidedAt?: string }).voidedAt, tv = (th as { voidedAt?: string }).voidedAt
+    return !tv || (mv && mv <= tv) ? mi : th
+  })
+}
+
 /** Every field of the blob and how it merges (see FieldPolicy). The functions run in this order,
  *  which is also the order their keys are appended to the merged blob. */
 export const MERGE_POLICY = {
@@ -865,12 +892,10 @@ export const MERGE_POLICY = {
   // Rapport-Beilagen (document/damage photos) — merge by id like any other collection: two
   // devices each adding one keeps both, and a delete beats a concurrent caption edit.
   attachments: byId,
-  // digital signatures: appended, never deleted; the only edit is a void, and two devices voiding
-  // the same one keep the EARLIER moment it stopped counting (lib/reportSignature)
-  reportSignatures: (b, m, t) => mergeById(asList(b), asList(m), asList(t), (_a, mi, th) => {
-    const mv = (mi as { voidedAt?: string }).voidedAt, tv = (th as { voidedAt?: string }).voidedAt
-    return !tv || (mv && mv <= tv) ? mi : th
-  }),
+  // digital signatures: appended, never deleted, only ever voided (mergeSignatures)
+  reportSignatures: mergeSignatures,
+  // the receiver's signature under «Übergabe Einsatzort» (lib/handover): the same record rules
+  handoverSignatures: mergeSignatures,
   board: (_b, _m, _t, cx) => cx.views.board,
   // by entity id — and PER FIELD when both sides changed one vehicle's override: the Fahrer named
   // on the tablet and the Herkunft set on the phone in the same second both stand (05.11.2026).
@@ -943,10 +968,10 @@ void everySyncedFieldHasASlot
 const OWN_FIELDS = new Set(['label', 'subtitle', 'notes', 'fields', 'caption', 'text', 'abschnittLeiter', 'abschnittAuftrag', 'count', 'person'])
 const BODIES = ['entity', 'drawing', 'sheet'] as const
 
-/** One body's fields, a sheet's anno flattened beside its plan. */
+/** One body's fields, a sheet's anno flattened beside its plan and its building. */
 const bodyFields = (o: TacticalObject, b: (typeof BODIES)[number]): Record<string, unknown> | undefined => {
   if (b !== 'sheet') return o[b] as unknown as Record<string, unknown> | undefined
-  return o.sheet && { ...(isObj(o.sheet.anno) ? o.sheet.anno : {}), '@plan': o.sheet.planId }
+  return o.sheet && { ...(isObj(o.sheet.anno) ? o.sheet.anno : {}), '@plan': o.sheet.planId, '@building': o.sheet.objectId }
 }
 /** A body's own fields as a side WITHOUT that body last held them: its sibling body's (Sol r3 S1).
  *  A drag between Karte and Plan builds the new body from the one it leaves — the label copied
@@ -1122,12 +1147,13 @@ const readingsOf = (o: TacticalObject) => symbolReadings(o.entity) ?? symbolRead
  * the object: the whole-object winner would drop the other tablet's radio report, so the rows are a
  * union instead, keyed by (t, values), in time order. Rows are only ever appended, so there is
  * nothing to weigh – except a row the base had and one side no longer has: that side's Undo, gone.
+ * The key reads the values with sorted keys: a row of the server's copy is the same row.
  * The result lands on both bodies of the winner (a sheet-anchored point carries it twice).
  */
 function withMergedSymbolReadings(won: TacticalObject, base: TacticalObject, mine: TacticalObject, theirs: TacticalObject): TacticalObject {
   const [rb, rm, rt] = [readingsOf(base), readingsOf(mine), readingsOf(theirs)]
   if (!rm && !rt) return won
-  const key = (r: Reading) => `${r.t}|${JSON.stringify(r.v)}`
+  const key = (r: Reading) => `${r.t}|${canonicalJson(r.v)}`
   const inBase = new Set((rb ?? []).map(key))
   const seen = new Set<string>()
   const keepM = new Set((rm ?? []).map(key)), keepT = new Set((rt ?? []).map(key))
@@ -1204,7 +1230,8 @@ export function mergeWorkspace(
           listOf<Drawing>(ws.drawings),
           asBoard(ws.board),
         )
-  const objects = mergeById(objectsOf(base), objectsOf(mine), objectsOf(theirs), (a, m, t) => resolveTactical(a, m, t, opts.onFormConflict))
+  const [objectsBase, objectsMine, objectsTheirs] = shareBuildings([objectsOf(base), objectsOf(mine), objectsOf(theirs)])
+  const objects = mergeById(objectsBase, objectsMine, objectsTheirs, (a, m, t) => resolveTactical(a, m, t, opts.onFormConflict))
   const cx: MergeCx = { objects, views: viewsOf(objects), onAttendanceConflict, onTruppConflict }
   const out: Record<string, unknown> = { ...mine } // the 'local' rows; theirs' unknown keys are not kept (see above)
   for (const [k, policy] of Object.entries(MERGE_POLICY) as [keyof Saved, FieldPolicy][]) {

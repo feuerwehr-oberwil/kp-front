@@ -90,6 +90,9 @@ are closing questions – and pre-fills nothing.
 The Einsatzdaten card has no pencil (31.10.2026): the card is the pointer's target, its heading
 «Aus den Einsatzdaten» the keyboard's (a `role="button"` span – a `<button>` would be disabled
 with the Rapport's fieldset while the Einsatzdaten may still be edited).
+The paper prints the Alarmmeldung as the last line of its Einsatzdaten box, and no line without one. Only
+the message prints; the signature covers the whole alarm text, as before (`META_NOT_SIGNED`). The crew
+poster's own Rapport leaves the line out.
 
 ## The strip under the head – the guide and the band (28.10.2026), the close in the head (11.11.2026)
 
@@ -105,6 +108,8 @@ scrolling body so it stays visible with the keyboard up):
   (`nextOpenStep`: the next open one down the page, wrapping, never the current one). «Letzter
   offener Punkt» when only that one is left; at the last open point the strip is gone. ✕ puts it
   away until the next jump from the list. It never becomes the PDF button.
+- Offline, the operator can edit the form and attach photos. The PDF requires a server connection.
+  Its header button says so, and the PDF band returns when the connection does.
 - **The band, one step earlier**: as soon as nothing is open and no PDF exists, the green strip
   says «Alles erfasst · Nächster Schritt / Einsatzrapport (PDF) erstellen» (no «Später» – it goes
   away by itself).
@@ -120,11 +125,24 @@ scrolling body so it stays visible with the keyboard up):
   `reportMadeAt` is unset the sheet «Einsatz abschliessen» lists «Rapport noch nicht erstellt» on
   top of its open points (lib/abschlussOpen · `report`), a tap opens the Rapport, and the sheet is
   the «Noch offen» confirm with «Trotzdem abschliessen» – printing never blocks. A finished print
-  counts exactly like a PDF. An operator's edit of a Rapport field after the paper DROPS
-  `reportMadeAt` (ReportPreflight · `persist`, the app's bookkeeping does not count): the row comes
-  back and the head falls back to the band «… PDF erstellen» instead of the green close. While the
-  Einsatz runs, only the Rapport's own fields count – a Verlauf row, the Anwesenheit or Mittel do
-  not make the paper stale.
+  counts exactly like a PDF. A change by hand of what the paper prints DROPS `reportMadeAt`
+  (`lib/reportUndo · withoutOldPaper`: the form, ↶ ↷, the QR-Bogen, the Einsatzleiter a signature
+  names; the app's bookkeeping does not count): the row comes back and the head falls back to the
+  band «… PDF erstellen» instead of the green close. An edit BETWEEN the press and the answer (a PDF
+  takes seconds, a print up to hours) keeps the stamp away: the press remembers what its paper says
+  (`lib/reportUndo · reportKey`, on a queued job `printJob.of`), and `useReportOutput` stamps only
+  while the Rapport still says the same. Two devices follow the same rule: the merge keeps a new
+  stamp only if the paper's side has the merged text (`lib/mergeWorkspace · mergeReportMeta`). What
+  the paper does not print (the ticks of «Formulare & Links», «Material: keine», a vehicle's «Vor
+  Ort», «Zurück» and GPS zone) changes nothing here. The Einsatzdaten it prints (Stichwort, Art,
+  address, Alarmzeit, Übung) count too (owner pick, 23.12.2026): the mark keeps those of its paper
+  (`reportEinsatz`), and `lib/reportPaper · paperMadeAt` compares them with the Einsatz of now –
+  nothing is dropped, so it works for a change on the start page, on another device or by «Alarm
+  aktualisiert», and a change taken back makes the paper current again. A correction made on another
+  device reaches the open Einsatz with the list (`lib/openEinsatz`, within 30 s), so
+  its next paper has it too. Not compared: the Alarmmeldung and the Einsatz-Nr., which the open
+  Einsatz does not hold. While the Einsatz runs, nothing else counts – a Verlauf row, the
+  Anwesenheit or Mittel do not make the paper stale.
 - **After «Wieder öffnen» every change makes the paper old** (owner pick UX journeys B3·18,
   25.11.2026 – it overturns M5 · A of 17.11.2026 for a REOPENED Einsatz only): a Nachtrag exists to
   change the record, and a walker closed again over the PDF of before it. Any row a hand wrote
@@ -242,6 +260,21 @@ the three mockup rounds: `docs/planning/signature-2026-10-15/` (local, gitignore
 - **The server never refuses a save to keep a signature valid.** An offline tablet's Anwesenheit
   must still arrive. Validity is COMPUTED on every device (hash of now vs hash at signing); a
   signature that no longer holds shows «ungültig ›» and a tap signs anew.
+- **The server checks once more before it prints** (23.12.2026, `backend/app/report/signed_part.py`):
+  it printed whatever strokes a request carried, so a changed Rapport could come out signed. Now the
+  one composer (PDF, station printer, poster, Einsatz-Ablage) hashes the signed part of the request
+  itself and prints a role's signature only if the Einsatz's STORED live one was made for that hash –
+  name, place, time and strokes from the record. Otherwise the line prints empty and the app says
+  «Rapport ohne Unterschrift …» (`useReportOutput · sayLeftOff`); a print is never refused because a
+  signature no longer matches. The poster's Rapport carries no signature: its token does not read
+  them, so a poster request that asks for one is refused (`capture · _asset_scope`). The app
+  saves before a signed paper goes out (it waits 5 s at most), so a signature of a second ago is
+  known there. The printed Alarmmeldung is not in the hash (that would break every signature from
+  before 22.12.2026), so the server takes the message out of the signed alarm text itself and compares
+  (`alarmText.ts · parseAlarmText` and `signed_part.py · _message` – change the two together). What is
+  left out of the hash is one list for both sides (`backend/app/data/report_signed_part.json`, tested from both). It is
+  no protection from an editor who writes a false signature into the record: that leaves its audit
+  event, and a key per person is what would stop it.
 - **Who signs**: name + drawn strokes, the same trust as a pen (the login is a shared station
   account). The Einsatzleiter's name IS the Rapport's Einsatzleiter (written back when signing);
   the Kommandant's defaults to `identity.kommandant`, and a deputy picks themselves.
@@ -261,6 +294,72 @@ the three mockup rounds: `docs/planning/signature-2026-10-15/` (local, gitignore
   signer» (shared login, no key), and the Prüfsumme detects a change only inside the app (no key,
   no outside timestamp). Hence «Am Bildschirm», never «digital», on the paper. A recipient who
   needs the written form gets a printout signed by hand.
+
+## Übergabe Einsatzort – the handover of the site (24.12.2026)
+
+When the work is done the Einsatzleiter hands the site back – to an owner, a Verwaltung, the
+police. The Rapport records to whom, when, in which state, and which dangers stay.
+**Optional**: nothing asks for it, the close does not wait for it, there is no «Entfällt».
+One handover per Einsatz, one receiver.
+
+- **Where**: the section «Übergabe Einsatzort» between «Zeiten» and «Nachbearbeitung»
+  (`components/ReportHandover`), on every station. Whoever keeps the Rapport writes it (editor,
+  `el`).
+- **The fields** are four flat keys of the Rapport data, the Kontaktperson pattern
+  (`workspace · ReportMeta`): `uebergabeAn` («Übergeben an», grows to several lines, a Return
+  is a space), `uebergabeTelefon`, `uebergabeAt` («Zeit der Übergabe», the Rapport's date-time
+  control with «Jetzt» on the server clock – its own time, not the Einsatzende) and
+  `uebergabeZustand` («Zustand und offene Gefahren», ONE free text: no rows, no ticks, nothing
+  offered from the Karte or from the Kontaktperson). They sync, merge and log as every Rapport
+  field does (`report.ts · META_SHORT / META_PROSE`).
+- **Words**: «Übergabe», never «Übernahme» (the station hands over; it does not take over).
+  «Offene Gefahren», never «Sicherheit» («Lehren / Sicherheit» is the crew's own note and stays
+  inside the station). «Empfänger» for whoever takes the site.
+- **Part of what the Einsatzleiter signs.** The four values print in the Rapport's block
+  «Übergabe Einsatzort» ABOVE «Unterschriften» (`backend/app/report/handover.py ·
+  handover_story`), so they are in the signed part: none of them is on a not-signed list. A
+  change of one makes the Einsatzleiter's and the Kommandant's signature «ungültig». An Einsatz
+  without a handover sends none of the keys and prints no block, so its signed part hashes as
+  before the handover existed. A block with a receiver but no time or text prints write-in lines.
+- **The receiver signs alone**, with a finger, on the tablet: the line «Unterschrift» ·
+  «Empfänger» · name · «Unterschreiben» under the fields, shown once a receiver is named. The
+  sheet «Übergabe unterschreiben» (`components/HandoverSignSheet`) shows what is signed (to
+  whom, the phone, when, the text), the signer's name (the receiver's, changeable) and the pad.
+  What it shows, the ink it keeps and the hash it signs are ONE string: a handover that changes
+  under the open sheet clears the ink and says so. The
+  Einsatzleiter does not sign the handover itself: the Rapport's signature covers it.
+- **The receiver's signature is a record of its own** (`lib/handover · HandoverSignature`, the
+  workspace key `handoverSignatures`), not a third role of the Rapport's signatures: an outsider
+  signs another statement, and the Rapport may still be written after they left. It follows the
+  Rapport signature in everything else: the same strokes and pad, appended and only ever voided
+  (a new one marks the old `replaced`), a SHA-256 over what it covers – the four values exactly
+  as the papers' payloads carry them (`reportPdfDirect · handoverPartOf`, `handover ·
+  handoverScope`) – and validity COMPUTED, never stored. A changed handover shows the line as
+  «ungültig»; a tap signs anew. It locks nothing: the section stays open. The sessions that take
+  the Rapport's signatures take it, open or closed (`canSignRapport`). Signing writes one
+  Verlauf row («Übergabe Einsatzort unterschrieben: Empfänger … (Prüfsumme …)») and the audit
+  event `report.handover.sign`.
+- **The server asks the same question again** before a paper carries the strokes
+  (`report/signed_part · held_handover_signature`): the Einsatz's own stored record, the newest
+  that was not voided, made for exactly the handover of this request. Else the line prints empty
+  for a pen and the answer names `handover` in `X-Signatures-Left-Off` (the toast says
+  «Empfänger»). The list of keys and two example hashes are shared by both sides
+  (`backend/app/data/report_signed_part.json · handoverSigned / handoverExamples`).
+- **The receiver's copy** is the sheet «Übergabeprotokoll»: ONE page for somebody outside the
+  station – the station's logo, the Einsatz (what, where, when), the Einsatzleiter by name, the
+  receiver, the time, the text, the receiver's line (`handover.py · compose_handover_pdf`,
+  `POST /api/incidents/{id}/handover/pdf`). No Personal, no crew names, no «Lehren /
+  Sicherheit», no Alarmmeldung: the payload has no field for them
+  (`report/schema · HandoverSheetPayload`), and the client cuts the Rapport's own payload down to
+  six values (`reportPdfDirect · handoverSheetPayload`). The door is one item
+  «Übergabeprotokoll (PDF)» in the Rapport's PDF menu, shown once «Übergeben an» is filled. A
+  download only: no station-printer job, no copy in the Einsatz-Ablage, no share sheet, no link.
+  The sessions of the Rapport-PDF; an Einsatz-Link is refused. A text longer than the sheet runs
+  on to a second one; it is never cut and the download never refused. Each page says «Seite n von
+  m», and the last lines of the text stay on the page the receiver signs.
+- **On paper it says «Am Bildschirm unterschrieben … · Prüfsumme …»**, never «digital» – the
+  legal standing is the Rapport signature's (above). The strokes of the receiver:
+  [`PRIVACY.md`](../PRIVACY.md).
 
 ## The Einsatzjournal on paper
 
@@ -329,6 +428,13 @@ Einsatzjournal and the Pendenzen (`lib/readingLog · readingsForReport` → `Rep
     kind of figure page joins that list; it does not get a layout block of its own. Orientation is
     per kind ON PURPOSE: the Kroki is a free crop (the operator's choice), a plan sheet has the
     shape its author gave it (the bitmap decides).
+  - **The Kroki's line names who prints** (24.12.2026): «Einsatz · Stand … · erstellt von
+    Führungsunterstützung, Tablet 2» – the Anzeigename of the login, then «Name dieses Geräts»; a
+    device with no name leaves the login alone (`reportPdfDirect · printedBy`, copy
+    `report.krokiStateBy`). The Kroki page only: the login that prints did not make a plan, and the
+    Tafel has its own stamp. Nothing is stored with the Einsatz, so a reprint names the login and
+    the device that print then – also under a «Kroki-Stand» in the past. The tablet writes the
+    line and the server prints it as it comes; a line that wraps takes its second line off the picture.
   - **A sheet the renderer throws on keeps its place** (23.10.2026): heading plus «Seite «…»
     konnte nicht gedruckt werden.», logged at ERROR. It used to be skipped with a warning – and
     from 22.07. to 23.10.2026 that silently dropped every Tafel-Skizze with a Linie or Fläche,
@@ -349,8 +455,8 @@ Einsatzjournal and the Pendenzen (`lib/readingLog · readingsForReport` → `Rep
 
 - **A debrief lives on paper, not on a screen** (owner: «maybe just on the pdf export?»). The
   optional «Auswertung» is the LAST sheet of the Rapport, landscape: key figures, swimlanes, and a
-  pointer «Lehren / Sicherheit: siehe Seite 1» – the Lehren themselves print once, on page 1 with
-  the signed record. It is internal – the signed part above it is what leaves the station, so it is the sheet
+  pointer «Lehren / Sicherheit: siehe unter den Unterschriften» – the Lehren themselves print once,
+  below the signatures, because these do not cover them. It is internal – the signed part above it is what leaves the station, so it is the sheet
   that comes off the stack. `ReportOptions.auswertung` is **off by default** (owner, 10.10.2026 – it
   was seeded «ticked when a crew went in under Atemschutz» on 2026-10-09): the operator ticks
   «Auswertung (intern)» in the PDF ▾ menu, and that pick is kept for the Einsatz. It is OFF for the

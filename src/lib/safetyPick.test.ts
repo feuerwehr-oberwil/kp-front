@@ -5,7 +5,7 @@ import { requestSafetyPick, useSafetyPickAnswer } from './safetyPick'
 
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
-// The «Kein Sicherungstrupp bereit» row's pick reaches the board (owner pick UX journeys M·16)
+// The «Kein Sicherungstrupp» row's pick reaches the board (owner pick UX journeys M·16)
 describe('requestSafetyPick', () => {
   it('goes to the answering board at once', () => {
     const board = vi.fn()

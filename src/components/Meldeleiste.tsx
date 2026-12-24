@@ -1,15 +1,17 @@
 import { ShellLoader } from './ShellLoader'
 import { Button } from './Button'
-import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore, type MouseEvent, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { getMeldeleisteHost, subscribeMeldeleisteHost } from '../lib/meldeleisteHost'
-import { readsDock, stripHeight, useReaderRef } from '../lib/laneVars'
+import { readsDock, stripFoot, stripHeight, useReaderRef } from '../lib/laneVars'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { Menu } from '../lib/overlays'
 import { appConfig } from '../config/appConfig'
-import { rankMeldungen, type Meldung, type MeldungText } from '../lib/meldungen'
-import { getMeldungen, liveMeldung, subscribeMeldungen } from '../lib/useMeldung'
+import { rankMeldungen, type Meldung, type MeldungAction, type MeldungText } from '../lib/meldungen'
+import { useLate } from '../lib/useLate'
+import { canFold, foldMeldungen, getFolded, getMeldungen, liveMeldung, subscribeMeldungen } from '../lib/useMeldung'
+import { foldAway, handFocus, useSwipeFold } from '../lib/useSwipeFold'
 
 // ══ Die Meldeleiste ══════════════════════════════════════════════════════════════════════
 // ONE strip under the top bar, spanned between the two rails, for every message that has no
@@ -46,22 +48,33 @@ import { getMeldungen, liveMeldung, subscribeMeldungen } from '../lib/useMeldung
 // urgent row and a COUNT that opens the rest (08-toasts · `.az-tafel`). And every full page — not
 // only the Tafel (staging r4, W1: an alarm row over the Anwesenheit's tabs) — moves down by the
 // strip's height instead of being painted over; the strip publishes it as `--ml-h` onto what
-// reads it (lib/laneVars).
+// reads it (lib/laneVars). On the handed-over Tafel the missing Sicherungstrupp stays visible
+// under the handover question, as one line (`asLine`).
+//
+// ⚠️ Every row can be put ASIDE on this device since 24.12.2026 (owner: «no message is persistently
+// there … in the heat of battle you just need a couple of seconds where you have an empty screen»):
+// the arrow on the first row, or a swipe up, and all rows of the moment go into ONE sign in the top
+// bar (MeldungenSign), the Atemschutz alarm and the Notfall with them. That is no disclosure by
+// default: rows arrive open, and one that gets worse comes back alone (lib/meldungenFold). The ✕ is
+// something else, it ends a message.
 //
 // A message that has a PLACE stays out of here: ShiftConflictNotice sits inside the Zeitplan it
 // is about, CaptureUsageChip inside the capture surface. Both are uncoverable by construction —
 // this strip is the answer for everything that cannot be.
 
-/** Mount ONCE, next to the top bar. Renders nothing while nothing is pending. `only` narrows what
+/** Mount ONCE, next to the top bar. Shows nothing while nothing is pending. `only` narrows what
  *  this screen shows — the Atemschutz-Link keeps just the rows that block work (meldungen ·
  *  linkShowsMeldung); the rest stay published, unpainted. */
 export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   const items = useSyncExternalStore(subscribeMeldungen, getMeldungen, getMeldungen)
   const C = appConfig.copy.meldeleiste
 
-  // the open Einsatz's `.app`, so the strip stacks UNDER its top bar and menus (lib/meldeleisteHost)
+  // the `.app` in front, so the strip stacks UNDER its top bar and menus (lib/meldeleisteHost)
   const host = useSyncExternalStore(subscribeMeldeleisteHost, getMeldeleisteHost, () => null)
-  const rows = rankMeldungen(only ? items.filter(only) : items)
+  const pending = rankMeldungen(only ? items.filter(only) : items)
+  const aside = useSyncExternalStore(subscribeMeldungen, getFolded, getFolded)
+  const foldable = useSyncExternalStore(subscribeMeldungen, canFold, () => false)
+  const rows = pending.filter((m) => !aside.has(m.id))
   const shown = rows.length > 0
   const [all, setAll] = useState(false)
   // the strip reads the width of an armed tool's column (ToolDock · useRailLevel)
@@ -69,30 +82,45 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   // the strip's height, for what must stand BELOW it rather than under it (the pages, the toasts,
   // the controls under the top bar …) – published onto those readers, never onto <html>
   // (lib/laneVars: on <html> a Meldung arriving restyled the whole page, 29.11.2026)
+  // …and its foot, for a plan's fit. `offset*`, not the rect: the strip slides in over 8px, and the
+  // plan must not follow that.
   useLayoutEffect(() => {
     const el = box.current
-    if (!el) { stripHeight.set(null); return }
-    const put = () => stripHeight.set(`${Math.ceil(el.getBoundingClientRect().height)}px`)
+    const gone = () => { stripHeight.set(null); stripFoot.set(null) }
+    if (!el) { gone(); return }
+    const put = () => {
+      stripHeight.set(`${Math.ceil(el.getBoundingClientRect().height)}px`)
+      stripFoot.set(el.offsetTop + el.offsetHeight)
+    }
     put()
-    if (typeof ResizeObserver === 'undefined') return () => stripHeight.set(null)
+    if (typeof ResizeObserver === 'undefined') return gone
     const ro = new ResizeObserver(put)
     ro.observe(el)
-    return () => { ro.disconnect(); stripHeight.set(null) }
+    // …and the bar it hangs under: its foot moves with the bar's height («Karte verknüpfen» on a phone)
+    const bar = el.parentElement?.querySelector('.topbar')
+    if (bar) ro.observe(bar)
+    return () => { ro.disconnect(); gone() }
   }, [shown, host, box])
-  if (rows.length === 0) return null
+  // the rows as they stood when the press began: one that came during the swipe is not read yet, so it stays
+  const fold = () => foldMeldungen(rows)
+  const swipe = useSwipeFold(foldable ? fold : null)
+  // all of them, those put aside too: a row that is opened again is no news to a screen reader
+  const spoken = <SpokenRows rows={pending} />
+  if (rows.length === 0) return spoken
   // The ✕ column is held open only when a ✕ exists to hold it open FOR. Reserving it
   // unconditionally straightened the right edge but left every row of a strip that carries no
   // dismissible message ending 44px short of its own border — empty space with nothing in it.
-  const anyDismiss = rows.some((m) => m.dismiss != null)
+  // The first row's arrow stands in it too, unless that row has a ✕ of its own.
+  const column = foldable || rows.some((m) => m.dismiss != null)
+  const line = asLine(rows)
+  // what the Tafel folds away: every row but the first, and but the one that stands as a line
+  const folded = rows.length - (line ? 2 : 1)
 
   const strip = (
-    // ONE live region for the whole layer, and a polite one: the strip is persistent content that
-    // stays until it is handled, not an event that flies past. Four assertive regions talking
-    // over each other is what this replaces.
-    <div ref={attachBox} className={all ? 'ml ml-all' : 'ml'} data-msg-lane="" role="status" aria-live="polite" aria-label={C.region}>
-      {rows.map((m) => (
-        <div key={m.id} className={`ml-row t-${m.tone}${m.wrap ? ' wrap' : ''}${m.subLines === 2 ? ' sub2' : ''}${m.quote ? ' quote' : ''}`}>
-          <Icon id={m.icon} className="ml-ic" />
+    <div ref={attachBox} className={all ? 'ml ml-all' : 'ml'} data-msg-lane="" role="region" aria-label={C.region} {...swipe}>
+      {rows.map((m, i) => m === line?.m ? <MeldungLine key={m.id} {...line} /> : (
+        <div key={m.id} className={`ml-row t-${m.tone}${m.wrap ? ' wrap' : ''}${m.subLines === 2 ? ' sub2' : ''}${m.quote ? ' quote' : ''}${m.short ? ' short' : ''}${m.kind === 'handover' ? ' ask' : ''}`}>
+          {m.icon && <Icon id={m.icon} className="ml-ic" />}
           <span className="ml-txt">
             <MeldungTitle m={m} />
             {m.sub && <span className="ml-sub"><MeldungSpans text={m.sub} /></span>}
@@ -106,18 +134,82 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
             )}
           </span>
           <MeldungActions m={m} />
-          <MeldungDismiss m={m} column={anyDismiss} />
+          {foldable && i === 0 && <FoldArrow onFold={(e) => foldAway(box.current, () => { fold(); handFocus(e, '.tb-sign') })} />}
+          {(m.dismiss || !foldable || i > 0) && <MeldungDismiss m={m} column={column} />}
         </div>
       ))}
       {/* the count the Tafel folds the rest into — drawn only there (08-toasts · .ml-more) */}
-      {rows.length > 1 && (
+      {folded > 0 && (
         <button type="button" className="ml-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>
-          {all ? C.less : fillTemplate(rows.length - 1 === 1 ? C.more : C.moreMany, { n: String(rows.length - 1) })}
+          {all ? C.less : fillTemplate(folded === 1 ? C.more : C.moreMany, { n: String(folded) })}
         </button>
       )}
     </div>
   )
-  return host ? createPortal(strip, host) : strip
+  return <>{spoken}{host ? createPortal(strip, host) : strip}</>
+}
+
+/** Puts every row aside (lib/meldungenFold) – the swipe up for a mouse, a keyboard and a glove. */
+function FoldArrow({ onFold }: { onFold: (e: MouseEvent) => void }) {
+  const label = appConfig.copy.meldeleiste.fold
+  return (
+    <button type="button" className="ml-x ml-fold" aria-label={label} title={label} onClick={onFold}>
+      <Icon id="chevron-up" />
+    </button>
+  )
+}
+
+/** The strip, said to a screen reader: each row when it comes, and again when its words change. ONE
+ *  polite region for the whole layer (four assertive ones talked over each other). It stands apart
+ *  from the strip because a live region speaks only what changes INSIDE it: the strip arrives with its
+ *  first message, and that one – often the Atemschutz alarm – was not read out. So this one is always
+ *  mounted, and empty for a moment first (as SpokenWarning). */
+function SpokenRows({ rows }: { rows: readonly Meldung[] }) {
+  const standing = useLate(rows.length > 0, 100)
+  return (
+    // not atomic: a second message does not read the first again
+    <div className="sr-only" role="status" aria-live="polite" aria-atomic="false">
+      {standing && rows.map((m) => <p key={m.id}>{sentence(m)}</p>)}
+    </div>
+  )
+}
+
+/** A row's words in the order they stand, as one line. */
+const sentence = (m: Meldung) => (m.said ? [m.said] : [m.title, m.sub, m.sub2, m.quote?.head, m.quote?.text])
+  .filter((t) => t != null && t !== '').map((t) => `${plainText(t)}.`).join(' ')
+const plainText = (t: MeldungText | undefined) => typeof t === 'string' ? t
+  : (t ?? []).map((s) => (typeof s === 'string' ? s : Object.values(s).join(''))).join('')
+
+/** «Kein Sicherungstrupp» right under the open handover question («Übernimmst du die Tafel?»)
+ *  stands as ONE line, its whole width opening the choice «Bestimmen» opens: the question keeps the
+ *  strip's only button, and the warning never leaves the screen (owner pick 23.12.2026, #1060). */
+const asLine = ([first, m]: readonly Meldung[]): { m: Meldung; a: MeldungAction } | null => {
+  const a = m?.actions?.[0]
+  return first?.kind === 'handover' && m?.kind === 'safety' && a?.menu ? { m, a } : null
+}
+
+function MeldungLine({ m, a }: { m: Meldung; a: MeldungAction }) {
+  return (
+    <ActionMenu m={m} a={a} trigger={
+      <button type="button" className={`ml-line t-${m.tone}`} aria-label={[m.title, m.lineEnd, a.label].filter(Boolean).join(' · ')}>
+        {m.icon && <Icon id={m.icon} className="ml-ic" />}
+        <span className="ml-title">{m.title}</span>
+        <span className="ml-line-end">{m.lineEnd}</span>
+        <Icon id="chevron" className="ml-line-go" />
+      </button>
+    } />
+  )
+}
+
+/** A button that opens the row's own choice (MeldungAction · menu) – the app's menu skin. */
+function ActionMenu({ m, a, trigger }: { m: Meldung; a: MeldungAction; trigger: ReactElement }) {
+  return (
+    <Menu trigger={trigger} popupClassName="rp-print-menu" itemClassName={() => 'rp-print-menu-item'}
+      items={(a.menu ?? []).map((it, k) => ('onClick' in it ? { ...it, onClick: tap(m, (x) => {
+        const live = x.actions?.find((b) => b.label === a.label)?.menu?.[k]
+        return live && 'onClick' in live ? live.onClick : undefined
+      }) } : it))} />
+  )
 }
 
 /** A tap on a painted row runs the handler of the row as its publisher LAST wrote it (useMeldung ·
@@ -187,14 +279,7 @@ function MeldungActions({ m }: { m: Meldung }) {
             {a.label}
           </Button>
         )
-        // a button that opens the row's own choice (MeldungAction · menu) – the app's menu skin
-        return a.menu
-          ? <Menu key={a.label} trigger={btn} popupClassName="rp-print-menu" itemClassName={() => 'rp-print-menu-item'}
-              items={a.menu.map((it, k) => ('onClick' in it ? { ...it, onClick: tap(m, (x) => {
-                const live = x.actions?.find((b) => b.label === a.label)?.menu?.[k]
-                return live && 'onClick' in live ? live.onClick : undefined
-              }) } : it))} />
-          : btn
+        return a.menu ? <ActionMenu key={a.label} m={m} a={a} trigger={btn} /> : btn
       })}
     </span>
   )

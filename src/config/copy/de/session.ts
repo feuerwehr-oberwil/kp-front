@@ -8,6 +8,11 @@ export const sessionCopy = {
     ribbon: 'DEMO',
     ariaLabel: 'Demo-Instanz mit synthetischen Daten',
     actionBlocked: 'In der Demo nicht möglich.',
+    // the demo's own language switch (lib/demoLocale) – login card and Einstellungen › Bedienung;
+    // `unverified` only shows while the demo runs in a language other than German
+    language: 'Sprache der Demo',
+    languageHint: 'Nur in der Demo und nur auf diesem Gerät. Beispieldaten und Rapport-PDF bleiben deutsch.',
+    unverified: 'Diese Übersetzung ist von der Feuerwehr noch nicht geprüft – Fachbegriffe können noch abweichen.',
     welcome: {
       title: 'Willkommen bei KP Front',
       intro: 'Ein vorbereiteter Einsatz mit erfundenen Daten. Zeichne, führe Trupps und probiere die Lageführung frei aus.',
@@ -144,6 +149,8 @@ export const sessionCopy = {
     manualIntro: 'Oder manuell:',
     installed: 'Installiert – KP Front ab jetzt über das App-Symbol starten.',
     alreadyStandalone: 'KP Front läuft bereits als installierte App.',
+    /** the phone app, once it is in the store (appConfig.stores) */
+    store: 'Oder die App aus dem App Store laden',
     ios: {
       intro: 'Auf iPad/iPhone:',
       steps: [
@@ -195,6 +202,8 @@ export const sessionCopy = {
     more: '+{n} weitere Meldung',
     moreMany: '+{n} weitere Meldungen',
     less: 'Weniger anzeigen',
+    // the strip's arrow: every message of this device goes into the sign in the top bar
+    fold: 'Meldungen verkleinern',
   },
   // single-editor tab lock: a second browser tab on the SAME incident is read-only
   // the session cookie expired mid-Einsatz (api.ts · SESSION_EXPIRED_EVENT): every request 401s

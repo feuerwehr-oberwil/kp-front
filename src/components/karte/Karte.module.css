@@ -93,7 +93,8 @@
    item never shrinks below its content, and a long title ran off the screen's edge instead of
    ending in «…» (owner, 22.10.2026) */
 .runningStrip { position: absolute; top: calc(88px + env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right));
-  z-index: var(--z-topbar); display: flex; }
+  /* the Meldeleiste stands in the same place: an alarm goes first */
+  z-index: calc(var(--z-messages) - 1); display: flex; }
 .runningStrip .running { max-width: none; min-width: 0; flex: 1; }
 /* …and on the phone's Karte it is IN the bar (owner's pick 6, 23.10.2026: «move phone one into
    the top bar too»), between the menu button and the search: it takes what the two leave, the
@@ -101,8 +102,10 @@
 .running.inBar { max-width: none; min-width: 0; flex: 1 1 auto; }
 
 /* ── search results ───────────────────────────────────────────────────────────────────────── */
+/* min-height: the list lies over the rail's two tabs («Karte», «Checkliste»). The one row of typed
+   coordinates is shorter than they are, and the rail's foot showed under the card. */
 .results { position: absolute; top: calc(84px + env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); width: 470px; max-width: calc(100vw - 32px);
-  max-height: calc(100% - 100px); overflow: auto; z-index: var(--z-floating-card);
+  min-height: 150px; max-height: calc(100% - 100px); overflow: auto; z-index: var(--z-floating-card);
   background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line); border-radius: var(--r-bar);
   box-shadow: var(--e4); padding: var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-1); }
 .grp { composes: eyebrow from global; color: var(--ink-dim); padding: var(--sp-2) var(--sp-2) var(--sp-1); }
@@ -190,7 +193,7 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 /* «Register-Hinweis» opens the hint and the source line (owner, review round 4): a tappable label,
    so the type is a step up from the caption and the target 44px tall without growing the head */
 .hintBtn { position: relative; isolation: isolate; min-height: var(--tap); margin-block: calc(var(--sp-3) * -1); padding: 0 var(--sp-2);
-  border: none; background: none; font-size: var(--fs-1); cursor: pointer; }
+  border: none; background: none; font-size: var(--fs-1); white-space: nowrap; cursor: pointer; }
 /* the hover/press wash is a 28px pill around the words, not the whole 44px target: the target
    hangs over the tags under the row, and a full-height wash painted over «Baujahr …» (owner 20.10.) */
 .hintBtn::before { content: ''; position: absolute; inset: 8px 0; z-index: -1; border-radius: var(--r-xs); }
@@ -372,7 +375,10 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .keySheet .keyBody { overscroll-behavior: none; touch-action: pan-y; }
 /* the search: its full height from the first frame — a result list that grows or shrinks under the
    typing never lifts or drops the field (Ebenen's cap; on the keys, the room above them) */
-.keySheet.fill { height: min(72dvh, calc(100dvh - 84px - env(safe-area-inset-top))); }
+.keySheet.fill { height: min(72dvh, calc(100dvh - 84px - env(safe-area-inset-top)));
+  /* the top bar opens it, so it stands over the Meldeleiste (lib/meldeleisteHost): on the keys it
+     reaches up to where the strip stands, and an alarm lay over the field being typed in */
+  z-index: var(--z-fab); }
 .keySheet.fill[data-kb] { height: min(72dvh, var(--ks-max, 72dvh)); }
 .resultsIn { display: flex; flex-direction: column; gap: var(--sp-1); }
 .keySheet[data-kb] { bottom: var(--ks-bottom, 0px); max-height: min(72dvh, var(--ks-max, 72dvh));
@@ -511,6 +517,12 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 /* the bar's chip IS the switcher's offline pill (13-incident · .ip-offline-chip); here a button at
    tap size, with the bar's corner */
 .offChip.offChip { min-height: var(--tap); padding: 0 var(--sp-3); gap: var(--sp-2); border: none; border-radius: var(--r-sm); cursor: pointer; }
+/* …on a wide bar over the weather, in its room, whatever the last reading was (KarteApp) */
+.offSlot { display: grid; align-self: stretch; }
+.offSlot > * { grid-area: 1 / 1; }
+.offSlot > .offChip { justify-content: center; }
+.offRoom { display: flex; }
+.offRoom[inert] { visibility: hidden; }
 @media (hover: hover) { .offChip:hover { background: var(--amber-22); } }
 .offChip:active { background: var(--amber-22); background-image: linear-gradient(var(--press), var(--press)); }
 .offDot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
@@ -565,14 +577,29 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 /* the sub-line IS the finding («im Browser geöffnet – Alarme nur in der installierten App»): it
    wraps instead of ellipsizing, like a Meldung's `wrap` */
 .alarmRows :global(.list-row-sub), .alarmCard :global(.list-row-sub) { white-space: normal; display: block; -webkit-line-clamp: unset; }
+/* Keep the finding above its action when the native sheet has little horizontal room. */
+.sheetAlarmRows { container-type: inline-size; }
+@container (max-width: 30rem) {
+  .sheetAlarmRows :global(.list-row):has(> :global(.list-row-end)) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: var(--sp-2);
+  }
+  .sheetAlarmRows :global(.list-row-end) { grid-column: 2; justify-self: start; }
+  .sheetAlarmRows :is(:global(.list-row-title), :global(.list-row-sub)) {
+    display: block;
+    overflow: visible;
+    overflow-wrap: normal;
+    hyphens: none !important; /* ListRow measures titles and can set hyphens inline. */
+  }
+}
 .alarmDot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--green); }
 .alarmDot.alarmWarn { background: var(--amber); }
 .alarmDot.alarmRed { background: var(--red); }
 .alarmOk { width: 16px; height: 16px; color: var(--green-strong); }
 /* the closed line's end: the Testalarm, then the ⌄ that opens the rows (sweep 28.10.2026, 17A) */
 .alarmSumEnd { display: flex; align-items: center; gap: var(--sp-1); }
-/* …a word-only Testalarm with a tighter inset, so «Alarm bereit» stands on one line beside it at
-   390px (the bell broke it after «Alarm»); a longer title wraps by words, never clipped */
+/* Keep room for the notification status beside the Testalarm. Longer titles wrap by word. */
 .alarmSum :global(.list-row-end) :global(.ip-btn) { padding-inline: var(--sp-3); }
 /* the nudge card on the Karte home: under the bar, where the running-Einsatz strip stands on a
    phone (.runningStrip); beside the bar's left edge on a tablet. Glass like the bar, below the
@@ -590,16 +617,19 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .alarmHeadRed { color: var(--red-strong); }
 .alarmActs { display: flex; gap: var(--sp-2); justify-content: flex-end; flex-wrap: wrap; }
 
-/* ── «Bereit für Alarme» in the bar (owner pick UX journeys B3·6, 25.11.2026 · AlarmReadyPill) ──
+/* ── «Alarmabruf aktiv» in the bar (owner pick UX journeys B3·6, 25.11.2026 · AlarmReadyPill) ──
    A quiet pill after the weather, the bar's corner and tap height: the green tint while the alarm
    polls answer, the red one when they do not. A phone has room for the lamp alone. */
 .readyPill { display: inline-flex; align-items: center; gap: var(--sp-2); flex: none; min-height: var(--tap);
   padding: 0 var(--sp-3); border: none; border-radius: var(--r-sm); cursor: pointer; white-space: nowrap;
   background: var(--green-12); color: var(--green-strong); font: var(--fw-bold) var(--fs-2) var(--body); }
+.readyPill.readyWarn { background: var(--amber-12); color: var(--amber-strong); }
 .readyPill.readyDown { background: var(--red-12); color: var(--red-strong); }
 .readyPill:active { background-image: linear-gradient(var(--press), var(--press)); }
 .readyLamp { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--green); box-shadow: 0 0 0 4px var(--green-16); }
+.readyWarn .readyLamp { background: var(--amber); box-shadow: none; }
 .readyDown .readyLamp { background: var(--red); box-shadow: none; }
+.readyPill[data-native-device] .readyLamp { width: var(--sp-2); height: var(--sp-2); background: currentColor; box-shadow: none; }
 .readyPill.readyDot { min-width: var(--tap); padding: 0; justify-content: center; }
 /* the details: the top bar's glass, as every popup out of the bar (10-journal · .tb-weather-pop) */
 .readyPop { width: 380px; max-width: calc(100vw - 16px); display: grid; gap: var(--sp-3);

@@ -41,7 +41,7 @@ export const reportCopy = {
     legendMilestone: 'Meilenstein',
     legendPhase: 'Phase: erster bis letzter Haken',
     footnotesHead: 'Definitionen',
-    lehrenSeePage1: 'Lehren / Sicherheit: siehe Seite 1',
+    lehrenSeeSignoff: 'Lehren / Sicherheit: siehe unter den Unterschriften',
     graceMin: '{n} min',
     graceSec: '{n} s',
   },
@@ -59,6 +59,8 @@ export const reportCopy = {
       mittelConfirmedNone: 'Material «keine»', erfasser: 'Erfasser', krokiPrint: 'Kroki-Ausschnitt',
       kontaktpersonNone: 'Kontaktperson', rueckmeldungNone: 'Rückmeldung ELZ',
       verursacher: 'Verursacher', verursacherTelefon: 'Telefon Verursacher', verursacherNone: 'Verursacher',
+      uebergabeAn: 'Übergeben an', uebergabeTelefon: 'Telefon Empfänger', uebergabeAt: 'Zeit der Übergabe',
+      uebergabeZustand: 'Zustand und offene Gefahren',
     } as Record<string, string>,
     erfasser: 'Erfasst durch',
     // print view chrome
@@ -131,6 +133,9 @@ export const reportCopy = {
     // the export for «Kroki», found a column full of «Lage», and concluded the entries were
     // gone. The word people look for wins over the taxonomy.
     areaLage: 'Kroki',
+    pdfNotSaved: 'PDF nicht gespeichert',
+    // die Zeile unter «Kroki» mit dem Login und dem Gerät, die drucken («Führungsunterstützung, Tablet 2»)
+    krokiStateBy: '{title} · Stand {at} · erstellt von {by}',
   },
   // Einsatzrapport drucken — preflight sheet (ReportPreflight)
   wheel: {
@@ -173,9 +178,17 @@ export const reportCopy = {
     // ⚠️ Verlauf-Zeilen und die Zeile unter der Unterschrift auf dem Papier: kein «→» (Helvetica)
     logSigned: 'Rapport unterschrieben: {role} {name} (Prüfsumme {sum})',
     failed: 'Unterschrift nicht gespeichert – erneut versuchen',
+    // the server found no stored signature for this content: the line on the paper is empty
+    leftOff: 'Rapport ohne Unterschrift {roles} – noch nicht gespeichert oder nicht mehr gültig',
     // an open Rapport signed without an Einsatzende: the close writes one and voids the signature (owner, 14.11.2026)
     endMissing: 'Einsatzende fehlt – beim Abschluss wird es gesetzt, die Unterschrift wird dann ungültig.',
     endNow: 'Jetzt eintragen',
+    // Übergabe Einsatzort: the receiver's own line (components/ReportHandover) and its Verlauf row
+    handoverLine: 'Unterschrift',
+    roleReceiver: 'Empfänger',
+    handoverSheetTitle: 'Übergabe unterschreiben',
+    handoverLogSigned: 'Übergabe Einsatzort unterschrieben: Empfänger {name} (Prüfsumme {sum})',
+    handoverChanged: 'Die Übergabe wurde geändert – bitte neu lesen und unterschreiben.',
   },
   preflight: {
     pdfFull: 'Einsatzrapport (PDF)',
@@ -503,7 +516,6 @@ export const reportCopy = {
     // Nach dem Öffnen einmal nachfragen: der Tab ist weg, der Haken wäre sonst vergessen.
     linksOpened: '{title} geöffnet.',
     linksOpenedAction: 'Erledigt',
-    linksOpenFailed: '{title} konnte nicht geöffnet werden – der Browser hat das Fenster blockiert.',
     toggleDetailedAudit: 'Detaillierter Prüfnachweis',
     toggleAuswertung: 'Auswertung (intern)',
     // «Detaillierter Prüfnachweis» doesn't say what is being ticked – nobody ticks what they
@@ -575,6 +587,18 @@ export const reportCopy = {
     // PDF ▾ menu; `geojsonStand` goes INTO the file and says whose state it holds
     geojsonExport: 'Karte herunterladen (GeoJSON)',
     geojsonStand: 'Stand dieses Geräts – auch noch nicht gesendete Änderungen',
+    pdfOfflineShort: 'PDF nur mit Netz',
+    pdfOffline: 'Rapport-PDF nur mit Netz – der Rapport kann offline bearbeitet werden.',
+    // Übergabe Einsatzort (24.12.2026, owner): der Abschnitt zwischen «Zeiten» und «Nachbearbeitung»,
+    // freiwillig. «Übergabe», nie «Übernahme» (die Trupps-Tafel); «offene Gefahren», nie
+    // «Sicherheit» (die Lehren der Mannschaft). Das Telefon nimmt Platzhalter und ✕ der Kontaktperson.
+    sectionUebergabe: 'Übergabe Einsatzort',
+    uebergabeAnLabel: 'Übergeben an',
+    uebergabeTelefon: 'Telefon Empfänger',
+    uebergabeAtLabel: 'Zeit der Übergabe',
+    uebergabeZustandLabel: 'Zustand und offene Gefahren',
+    // the receiver's copy of the handover, in the PDF menu (lib/reportPdfDirect · downloadHandoverSheetPdf)
+    handoverSheetPdf: 'Übergabeprotokoll (PDF)',
   },
   // Station print relay — «Drucken» (preflight + capture)
   printRelay: {

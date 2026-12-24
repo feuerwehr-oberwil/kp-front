@@ -179,6 +179,33 @@ describe('Meldeleiste', () => {
 /* staging r3: on the Trupp-Tafel two rows sat on the first crew's clock. There the strip folds to
  * its most urgent row plus a COUNT (CSS, 08-toasts · .az-tafel), and publishes its height so the
  * Tafel can stand below it. What is pinned here is the markup that CSS reads. */
+// Backlog line of 24.12.2026, same cause as #1089: the strip came WITH its first message, and a live
+// region speaks only what changes inside it, so an Atemschutz alarm on a quiet Einsatz was not read out.
+describe('the strip for a screen reader', () => {
+  it('says the first message from a region that stood there before it, then only what is new', () => {
+    vi.useFakeTimers()
+    try {
+      const { rerender } = render(<Host items={[]} />)
+      const region = screen.getByRole('status')
+      const wait = () => act(() => { vi.advanceTimersByTime(100) })
+      const lines = () => [...region.children]
+      rerender(<Host items={[{ ...update, sub: 'Wird beim Neustart aktiv' }]} />)
+      wait()
+      expect(lines().map((l) => l.textContent)).toEqual(['Update bereit. Wird beim Neustart aktiv.'])
+
+      const [first] = lines()
+      rerender(<Host items={[{ ...update, sub: 'Wird beim Neustart aktiv' }, { ...alarm, title: 'Notfall · 02:13', said: 'Notfall' }]} />)
+      expect(lines().map((l) => l.textContent)).toEqual(['Notfall.', 'Update bereit. Wird beim Neustart aktiv.'])
+      expect(lines()[1]).toBe(first) // untouched, so not read again
+      expect(screen.getByRole('status')).toBe(region)
+
+      const spoken = region.firstElementChild!.firstChild
+      rerender(<Host items={[update, { ...alarm, title: 'Notfall · 02:14', said: 'Notfall' }]} />)
+      expect(region.firstElementChild!.firstChild).toBe(spoken) // a ticking clock says nothing
+    } finally { vi.useRealTimers() }
+  })
+})
+
 describe('the count the Tafel folds the rest into', () => {
   it('is a button naming how many more, that opens them all and closes them again', () => {
     render(<Host items={[alarm, reminder([]), update]} />)
@@ -188,6 +215,15 @@ describe('the count the Tafel folds the rest into', () => {
     fireEvent.click(more)
     expect(document.querySelector('.ml')!.classList.contains('ml-all')).toBe(true)
     expect(screen.getByRole('button', { name: 'Weniger anzeigen' }).getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('does not count the missing Sicherungstrupp that stands as a line under the handover question', () => {
+    const ask: Meldung = { id: 'handover', kind: 'handover', tone: 'info', title: 'Übernimmst du die Tafel?' }
+    const safety: Meldung = { id: 'safety', kind: 'safety', tone: 'warn', icon: 'warn', title: 'Kein Sicherungstrupp bereit', actions: [{ label: 'Bestimmen', menu: [] }] }
+    render(<Host items={[update, safety, ask]} />)
+    expect(rows().map((r) => r.querySelector('.ml-title')!.textContent)).toEqual([ask.title, update.title])
+    expect(document.querySelectorAll('.ml .ml-line')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: '+1 weitere Meldung' })).toBeTruthy()
   })
 
   it('is not there for a single row, and the strip publishes its height while it stands', () => {
@@ -211,11 +247,15 @@ describe('the count the Tafel folds the rest into', () => {
  * geometry itself is the browser's; what is pinned here is that no shell rule forgets the push. */
 describe('the pages stand below the strip', () => {
   const css = (path: string) => readFileSync(`${process.cwd()}/${path}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-  it('every inset of the shared shell includes --ml-push', () => {
+  it('every inset of the shared shell includes --ml-push and the status bar', () => {
     const insets = [...css('src/components/Surface.module.css').matchAll(/:where\(\.shell\)\s*\{([^}]*)\}/g)]
       .map(([, body]) => body).filter((b) => /\binset\s*:/.test(b))
     expect(insets.length).toBeGreaterThanOrEqual(2) // the tablet one and the phone one
-    for (const b of insets) expect(b).toContain('var(--ml-push')
+    for (const b of insets) {
+      expect(b).toContain('var(--ml-push')
+      // an iPad's status bar moves the top bar down, and the page with it (--under-bar holds it on a phone)
+      expect(b).toMatch(/inset: calc\((88px \+ env\(safe-area-inset-top\)|var\(--under-bar\))/)
+    }
   })
 
   it('the push is derived from the strip\'s measured height, and only while a strip stands', () => {

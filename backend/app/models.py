@@ -432,6 +432,8 @@ class PersonnelExternalIdentity(Base):
 class Media(Base):
     __tablename__ = "media"
 
+    # Generated, with one exception: the ZIP of an offline Einsatz filed as a Beilage carries that
+    # Einsatz's own id (api/offline_attachment), so the id can never become an Einsatz as well.
     id: Mapped[uuid.UUID] = _uuid_pk()
     incident_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
@@ -443,7 +445,9 @@ class Media(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # The client's id for this ONE capture (api/media · upload_media): a retry after a lost
     # response sends it again and gets this row back instead of a second copy. Unique per
-    # Einsatz; NULL for uploads that carry none (older builds, the capture surface).
+    # Einsatz; NULL for uploads that carry none (older builds, the capture surface). On the ZIP
+    # of an offline Beilage it is the receipt digest of the original: the same original again
+    # gets the first answer (api/offline_attachment).
     upload_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     __table_args__ = (
@@ -1128,6 +1132,18 @@ class IncidentEvent(Base):
             sqlite_where=text("source = 'einsatz-link'"),
         ),
     )
+
+
+class NativePushToken(Base):
+    """One FCM installation, currently registered to one authenticated account."""
+
+    __tablename__ = "native_push_tokens"
+
+    token: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    platform: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class PushSubscription(Base):

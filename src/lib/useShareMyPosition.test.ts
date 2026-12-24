@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useShareMyPosition } from './useShareMyPosition'
+import { setCreateQueue } from './api'
 import { loadPrefs, savePrefs } from './prefs'
 
 // The promises this hook makes are about NOT doing things — not reporting when nobody agreed,
@@ -272,6 +273,22 @@ describe('useShareMyPosition', () => {
     expect(url).toContain(`/api/incidents/${INC}/positions/${P1}`)
     expect(url).toContain('device=') // one phone must not switch off another's sharing
     expect(result.current.state).toBe('off')
+    unmount()
+  })
+
+  it('stopped before an offline Einsatz reaches the server: nothing is sent, then or later', async () => {
+    const geo = stubGeo()
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+    let created = (_: boolean) => {}
+    setCreateQueue({ pendingCreate: () => () => new Promise((done) => { created = done }) })
+    const { result, unmount } = renderHook(() => useShareMyPosition(INC, true))
+    act(() => { result.current.start({ id: P1, displayName: 'Meier Hans' }) })
+    await act(async () => { geo.push(fix(7.5, 47.5)) })
+    await act(async () => { result.current.stop() })
+    setCreateQueue(null)
+    await act(async () => { created(true) })
+    expect(fetchMock).not.toHaveBeenCalled()
     unmount()
   })
 

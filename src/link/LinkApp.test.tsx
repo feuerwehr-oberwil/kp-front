@@ -11,7 +11,7 @@ import LinkApp from './LinkApp'
  * says «closed», the page shows that — with the time — and asks again once a minute on its own,
  * so the reopen brings the board back without a tap. */
 
-const answers = vi.hoisted(() => ({ next: [] as LinkExchange[], calls: 0, picked: [] as (string | undefined)[] }))
+const answers = vi.hoisted(() => ({ next: [] as LinkExchange[], calls: 0, probeOffline: false, picked: [] as (string | undefined)[] }))
 vi.mock('../lib/incidentLink', async () => {
   const actual = await vi.importActual<typeof import('../lib/incidentLink')>('../lib/incidentLink')
   const exchange = async (_token?: string, picked?: string): Promise<LinkExchange> => {
@@ -29,7 +29,7 @@ vi.mock('../lib/incidentLink', async () => {
 vi.mock('../App', () => ({ default: () => <div data-testid="the-board" /> }))
 vi.mock('../lib/auth', () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  useAuth: () => ({ user: { id: 'link' }, loading: false, probeUnreachable: false }),
+  useAuth: () => ({ user: answers.probeOffline ? null : { id: 'link' }, loading: false, probeUnreachable: answers.probeOffline }),
 }))
 
 const C = appConfig.copy.incidentLink
@@ -37,10 +37,48 @@ const closed: LinkExchange = { ok: false, reason: 'closed', closedAt: '2026-09-2
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
-  answers.next = []; answers.calls = 0; answers.picked = []
+  answers.next = []; answers.calls = 0; answers.picked = []; answers.probeOffline = false
   window.history.replaceState(null, '', '/l/a-per-incident-secret')
 })
 afterEach(() => { cleanup(); vi.useRealTimers() })
+
+describe('network returns to a link phone', () => {
+  it('exchanges again if the network dropped between the exchange and the session probe', async () => {
+    answers.probeOffline = true
+    answers.next = [{ ok: true, incidentId: 'inc-1' }, { ok: false, reason: 'invalid' }]
+    render(<LinkApp />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    expect(screen.getByText(C.offlineTitle)).toBeTruthy()
+    answers.probeOffline = false
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    expect(screen.getByText(C.invalidTitle)).toBeTruthy()
+    expect(screen.queryByTestId('the-board')).toBeNull()
+  })
+
+  it('revalidates after an offline reload and never treats a refusal as a transient failure', async () => {
+    const offline = { ok: false, reason: 'offline' } as const
+    answers.next = [offline, offline, { ok: false, reason: 'invalid' }]
+    render(<LinkApp />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    expect(screen.getByText(C.offlineTitle)).toBeTruthy()
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    expect(answers.calls).toBe(2)
+    await act(async () => { await vi.advanceTimersByTimeAsync(16_000) })
+    expect(screen.getByText(C.invalidTitle)).toBeTruthy()
+    await act(async () => { window.dispatchEvent(new Event('online')); await vi.advanceTimersByTimeAsync(60_000) })
+    expect(answers.calls).toBe(3)
+  })
+
+  it('opens the board on reconnect without a tap', async () => {
+    answers.next = [{ ok: false, reason: 'offline' }, { ok: true, incidentId: 'inc-1' }]
+    render(<LinkApp />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    expect(screen.getByText(C.offlineTitle)).toBeTruthy()
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    expect(screen.getByTestId('the-board')).toBeTruthy()
+    expect(answers.calls).toBe(2)
+  })
+})
 
 describe('a link reloaded on a closed Einsatz', () => {
   it('says «abgeschlossen» with the time, offers no retry, and opens the board by itself after the reopen', async () => {
@@ -76,6 +114,19 @@ describe('a link reloaded on a closed Einsatz', () => {
     expect(screen.getByText(C.closedTitle)).toBeTruthy()
     expect(screen.queryByText(C.offlineTitle)).toBeNull()
   })
+
+  // «Wird er wieder geöffnet …» stood there for ever: no reopen brings a revoked link back
+  it('a link revoked meanwhile says so, and asks no more', async () => {
+    answers.next = [closed, { ok: false, reason: 'invalid' }]
+    render(<LinkApp />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(LINK_CLOSED_FOLLOW_MS) })
+    expect(screen.getByText(C.invalidTitle)).toBeTruthy()
+    expect(screen.queryByText(C.closedTitle)).toBeNull()
+    const asked = answers.calls
+    await act(async () => { await vi.advanceTimersByTimeAsync(LINK_CLOSED_FOLLOW_MS) })
+    expect(answers.calls).toBe(asked)
+  })
 })
 
 // hunt 24.11.2026, access-control F1 (owner pick «ask on the phone»): the alarm waits for the EL
@@ -103,5 +154,35 @@ describe('an alarm link while Einsätze run', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(LINK_AWAITING_POLL_MS) })
     expect(await screen.findByTestId('the-board')).toBeTruthy()
   })
+
+  it('takes a second choice when the network dropped right after the first', async () => {
+    answers.next = [awaiting]
+    render(<LinkApp />)
+    answers.probeOffline = true
+    answers.next = [{ ok: true, incidentId: 'b' }, awaiting]
+    fireEvent.click(await screen.findByRole('button', { name: /Ölspur/ }))
+    fireEvent.click(await screen.findByRole('button', { name: C.retry }))
+    answers.probeOffline = false
+    answers.next = [{ ok: true, incidentId: 'b' }]
+    fireEvent.click(await screen.findByRole('button', { name: /Ölspur/ }))
+    expect(await screen.findByTestId('the-board')).toBeTruthy()
+  })
 })
 
+
+// Polish sweep 22.12.2026: the hint sent every reader to «the alarm», also the partner with a
+// view link and the crew at the Atemschutz-Tafel, whose links come from the KP.
+describe('a dead link says where a new one comes from', () => {
+  it.each([
+    ['the view link', '/l/v-secret', C.invalidHintShared],
+    ['the Atemschutz-Link', '/l/a-secret', C.invalidHintShared],
+    ['the alarm link', '/l/eyJ.alarm.jwt', C.invalidHint],
+  ])('%s', async (_name, path, hint) => {
+    window.history.replaceState(null, '', path)
+    answers.next = [{ ok: false, reason: 'invalid' }]
+    render(<LinkApp />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    expect(screen.getByText(C.invalidTitle)).toBeTruthy()
+    expect(screen.getByText(hint)).toBeTruthy()
+  })
+})

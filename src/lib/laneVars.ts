@@ -59,6 +59,22 @@ function publishedVar(name: `--${string}`, mark?: `data-${string}`) {
 /** the Meldeleiste's height. Its readers are marked `data-ml-reader`, where the stylesheets
  *  derive `--ml-push` and `--under-alert` from it (08-toasts, 15-mobile). */
 export const stripHeight = publishedVar('--ml-h', 'data-ml-reader')
+/** The strip's bottom edge in px from the top of the window, null while none stands – for the one
+ *  reader that lays itself out in JS: a plan's fit (lib/whiteboard · restView). */
+let foot: number | null = null
+const footReaders = new Set<() => void>()
+export const stripFoot = {
+  get: () => foot,
+  set(next: number | null) {
+    if (next === foot) return
+    foot = next
+    footReaders.forEach((fn) => fn())
+  },
+  subscribe(fn: () => void) {
+    footReaders.add(fn)
+    return () => { footReaders.delete(fn) }
+  },
+}
 /** an armed tool's column width beside the tablet's rail */
 export const dockWidth = publishedVar('--dock-w')
 

@@ -31,6 +31,11 @@ describe('ci scope', () => {
     expect(run('src/components/MapView.tsx', 'src/components/Combo.tsx')).toBe('ci-no-backend')
   })
 
+  it('runs the frontend for the sync harness: its plain tests and its type check are frontend gates', () => {
+    expect(run('sim/arb.ts')).toBe('ci-no-backend')
+    expect(run('sim/campaign.sh')).toBe('ci-no-backend')
+  })
+
   it('runs the backend for frontend files its tests read, by folder or by file', () => {
     expect(run('src/data/boardTemplates/new-template.json')).toBe('ci-all')
     expect(run('src/lib/prefs.ts')).toBe('ci-all')

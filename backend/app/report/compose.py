@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
@@ -27,6 +28,7 @@ from reportlab.platypus import (
 )
 
 from .auswertung import _auswertung_story
+from .handover import handover_story
 from .kroki_view import _KROKI_PX, _KROKI_PX_PORTRAIT, _kroki_view
 from .labels import _LINE_STUB, _WRITE_DASH, L
 from .messungen import _messungen_story
@@ -40,11 +42,13 @@ from .schema import (
     PersonalTimeIn,
     PlanPageIn,
     ReportPayload,
+    SignatureIn,
     _alarm_ref_text,
     _clip_print,
     _trupp_heading,
 )
 from .styles import (
+    _ALARM_MAX_LINES,
     _DERIVED,
     _DIM_INK,
     _LABEL,
@@ -268,6 +272,9 @@ def compose_report_pdf(
 
     kontakt_row = person_row(L["kontaktperson"], m.kontaktperson, m.kontaktpersonTelefon, m.kontaktpersonNone)
     verursacher_row = person_row(L["verursacher"], m.verursacher, m.verursacherTelefon, m.verursacherNone)
+    # one text line per written line (LF, CRLF or CR, as src/lib/alarmText reads them), blank ones dropped
+    written = re.split(r"\r\n|\r|\n", m.alarmMessage or "")
+    alarm = "\n".join(" ".join(ln.split()) for ln in written if ln.strip())
     half = 0.5
     story.append(
         _FormRows(
@@ -289,6 +296,12 @@ def compose_report_pdf(
                 kontakt_row,
                 verursacher_row,
                 [{"label": L["rueckmeldungElz"], "w": 1.0, "value": rueckmeldung}],
+                # the ELZ's own words, so no write-in rule: without a message there is no row
+                *(
+                    [[{"label": L["alarmMessage"], "w": 1.0, "value": alarm, "lines": _ALARM_MAX_LINES}]]
+                    if alarm
+                    else []
+                ),
             ],
             boxed=True,
         )
@@ -370,9 +383,6 @@ def compose_report_pdf(
     if m.remarks:
         story.extend(head(L["remarks"]))
         story.append(Paragraph(_esc(m.remarks), st["body"]))
-    if m.lehren:
-        story.extend(head(L["lehren"]))
-        story.append(Paragraph(_esc(m.lehren), st["body"]))
 
     # --- Anwesenheit · Material · Partnerorganisationen, in THAT order -------------------
     # The same order the Rapport dialog asks for them on screen, so filling in and checking the
@@ -444,7 +454,7 @@ def compose_report_pdf(
     # A DRAWN signature (15.10.2026) changes none of that: it is put on the same line a pen would
     # use, «Ort, Datum» is filled in for it, and the paper that comes out is still what gets filed.
     # Only signatures that still hold arrive here; a line without one prints empty, as always.
-    signed = {g.role: g for g in payload.signatures}
+    signed: dict[str, SignatureIn] = {g.role: g for g in payload.signatures}
 
     def visum(
         role: str, label: str, default_name: str | None, place_date: str = "", date_open: bool = False
@@ -484,7 +494,28 @@ def compose_report_pdf(
         # so the pitch only has to keep the two Visum rows from crowding each other.
         pitch=11.5 * mm,
     )
-    story.append(KeepTogether([*head(L["signoff"]), sig]))
+    # Übergabe Einsatzort (24.12.2026): the last block ABOVE the signatures, so the Einsatzleiter
+    # and the Kommandant sign it with the rest – and on the SAME sheet as their lines while it fits
+    # one. A longer block runs on from where it stands; the end of its text stays with the receiver's
+    # line. Nothing when no handover was recorded.
+    # ⚠️ One flat group: a KeepTogether inside another reports an endless height, and the outer one
+    # would always start a new sheet.
+    handover, handover_line = handover_story(m, payload.handoverSignature, inner_w, st, head, write_lines)
+    signoff = [*head(L["signoff"]), sig]
+    whole = [*handover, *handover_line, *signoff]
+    # the space around each part counted in full, so «fits» is never said too early (12 = the frame's padding)
+    height = sum(f.wrap(inner_w, ph)[1] + f.getSpaceBefore() + f.getSpaceAfter() for f in whole)
+    if height <= ph - 2 * margin - 12:
+        story.append(KeepTogether(whole))
+    else:
+        story += [*handover, KeepTogether(handover_line), KeepTogether(signoff)]
+
+    # Below the signatures, because they do not cover it (report_signed_part.json · metaNotSigned):
+    # the Lehren can still change after the signing (owner, 23.12.2026).
+    if m.lehren:
+        story.append(Spacer(1, 4 * mm))  # the pen signs on the line above
+        story.extend(head(L["lehren"]))
+        story.append(Paragraph(_esc(m.lehren), st["body"]))
 
     # --- Einsatzjournal (Beilage) — only when there are entries; an empty journal table
     # would just cost paper on the blank form -----------------------------------------------

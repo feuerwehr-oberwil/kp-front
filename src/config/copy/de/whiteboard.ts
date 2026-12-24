@@ -308,6 +308,8 @@ export const whiteboardCopy = {
     teamNameTaken: '{name} ist schon vergeben – der Name bleibt',
     textPlaceholder: 'Notiz …',
     blankHint: 'Leeres Blatt – mit Linie, Fläche, Notiz, Symbol oder Trupp beschriften',
+    // «Gebäude» geöffnet, bevor die Geschosse aus dem Plan da sind
+    storeysLoading: 'Geschosse werden geladen …',
     osmLoading: 'Gebäudeumrisse werden geladen …',
     osmError: 'Gebäudeumrisse (OSM) nicht erreichbar',
     osmEmpty: 'Keine Gebäude in diesem Bereich',
@@ -405,6 +407,8 @@ export const whiteboardCopy = {
     // Stockwerke), nicht das Wort: «Kein Gebäude» las sich in einer Leiste aus Substantiven
     // schräg (entfernt 25.08.).
     railBuilding: 'Gebäude',
+    /** the sheet of a building that is not shown any more, with marks on it: «Modul 1 · anderes Gebäude» */
+    otherBuildingPlan: '{plan} · anderes Gebäude',
     otherObject: 'Anderes Objekt',
     // The object decides which plans are loaded – that is why it sits on the plan surface, above
     // the plans it determines. The label names the thing first («Objekt»), then the name: what
@@ -482,6 +486,10 @@ export const whiteboardCopy = {
   // board template offers (FKS «Erste Führung», FKS 8.1 …) — the page strip, the «+ Seite» list,
   // the form pages themselves and their undo / Verlauf wording
   tafel: {
+    /** the surface's own name: its rail tile, the plan list, the Verlauf's filter */
+    name: 'Tafel',
+    /** …and its blank sheet, in an undo step's label */
+    blank: 'Leeres Blatt',
     strip: 'Tafel-Seiten',
     skizze: 'Skizze',
     addPage: 'Seite',

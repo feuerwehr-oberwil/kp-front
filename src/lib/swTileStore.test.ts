@@ -1,7 +1,9 @@
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearTiles, hasTile, readTile, tileUrls } from './tileStore'
+import { clearTiles, hasTile, readTile, tileTransaction, tileUrls } from './tileStore'
+import { predownloadArea } from './offlineTiles'
+import { pruneStationTiles, storeStationTile } from './native/stationTileStore'
 import { seedTiles } from './tileStore.test-utils'
 
 // public/sw-tile-store.js run against fake-indexeddb, read back through the page's lib/tileStore –
@@ -47,11 +49,11 @@ function worker({ allowed = true, legacy = {} as Record<string, string[]>, legac
   new Function('self', 'caches', 'fetch', source)(self, cacheStorage, fetchMock)
 
   /** One fetch through the worker: its body, or null when the worker let it pass. */
-  async function get(url: string): Promise<string | null> {
+  async function get(url: string, init?: RequestInit): Promise<string | null> {
     let response: Promise<Response> | undefined
     const waits: Promise<unknown>[] = []
     handlers.get('fetch')!({
-      request: new Request(url),
+      request: new Request(url, init),
       clientId: 'tablet',
       stopImmediatePropagation: () => {},
       respondWith: (p: Promise<Response>) => { response = p },
@@ -88,6 +90,32 @@ describe('sw-tile-store', () => {
     expect(w.fetchMock.mock.calls[0][1]).toEqual({ cache: 'no-cache' })
     expect(await hasTile(MAP(1))).toBe(true)
     expect(await tileUrls('map')).toEqual([MAP(1)])
+  })
+
+  it('leaves the bulk response for the native writer, then serves its exact URL offline', async () => {
+    const w = worker()
+    const url = MAP(1) + '?key=current'
+    expect(await w.get(url, { cache: 'no-store', credentials: 'omit', redirect: 'error' })).toBe('net-1')
+    expect(await tileUrls('map')).toEqual([])
+    await storeStationTile(url, new Blob(['station'], { type: 'image/png' }), Date.now())
+    w.goOffline()
+    expect(await w.get(url)).toBe('station')
+    await expect(w.get(MAP(1))).rejects.toThrow('Load failed')
+  })
+
+  it('claims a station hit for an Einsatz’s prefetch in the phone apps before station pruning', async () => {
+    vi.stubGlobal('window', { Capacitor: { isNativePlatform: () => true } })
+    const w = worker()
+    await storeStationTile(MAP(1), new Blob(['station']), Date.now() - 20 * 24 * 3600 * 1000)
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => new Response(await w.get(url, init)))
+    const bounds = { west: 7, east: 7, south: 47, north: 47 }
+    expect(await predownloadArea({ templates: [MAP(1)], bounds, minZoom: 0, maxZoom: 0 })).toMatchObject({ fetched: 1 })
+    await pruneStationTiles(new Set())
+    expect(await tileUrls('map')).toEqual([MAP(1)])
+    // the newest of its kind: a full store trims the oldest first
+    const { at } = await tileTransaction<{ at: number }>('readonly', (store) => store.get(MAP(1))) ?? { at: 0 }
+    expect(Date.now() - at).toBeLessThan(60_000)
+    expect(w.fetchMock).not.toHaveBeenCalled()
   })
 
   it('lets everything else pass to Workbox', async () => {

@@ -5,6 +5,8 @@
 // lib/report. The close runs only through `onComplete` (the one shared Abschluss confirm).
 // Rules for this area: docs/rapport.md.
 
+import type { MediaQueueApi } from '../lib/useMediaQueue'
+import { useOnline } from '../lib/useOnline'
 import { ONE_LINE } from '../lib/fieldKeys'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../lib/icons'
@@ -17,10 +19,12 @@ import { cx } from '../lib/cx'
 import { parseAlarmText } from '../lib/alarmText'
 import { lastDispatchText, readDispatchText } from '../lib/dispatchText'
 import { confirmDialog, openPhoto, toast, type ToastAction } from '../lib/ui'
-import { krokiWarmupOf, signedPartOf, signPlace, signPlaceDate, usedStackFloors, type DirectReportArgs } from '../lib/reportPdfDirect'
+import { handoverPartOf, krokiWarmupOf, signedPartOf, signPlace, signPlaceDate, usedStackFloors, type DirectReportArgs } from '../lib/reportPdfDirect'
+import { liveHandoverSignature, type HandoverSignature } from '../lib/handover'
 import { activeSignatures, sha256Hex, SIGNATURE_ROLES, signedRoster, type ReportSignature } from '../lib/reportSignature'
 import { newId } from '../lib/ids'
 import { serverNowIso } from '../lib/serverClock'
+import { deviceName } from '../lib/deviceName'
 import type { SignSubmit } from './SignatureSheet'
 import { warmTemplates, warmTemplatesNow, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
 import { downloadUrl } from '../lib/download'
@@ -40,7 +44,7 @@ import { useReportOutput } from './useReportOutput'
 import { appConfig } from '../config/appConfig'
 import { fieldWhen, fillTemplate, fmtSpanShort, hhmm, stripUnprintable, telHref, unitLabel } from '../lib/format'
 import { closeTimeOf, type IncidentMeta } from '../lib/incidents'
-import type { FahrzeugZeit, GruppeZeit, PartnerContact, ReportMeta } from '../lib/workspace'
+import type { FahrzeugZeit, GruppeZeit, PartnerContact, ReportMeta, SaveReportMeta } from '../lib/workspace'
 import { deriveAusgerueckt, fahrzeugRows, gruppenRows, setFahrzeugZeit, setGruppeZeit, zeitIssues } from '../lib/alarmzeiten'
 import { fahrtenText } from '../lib/vehiclePresence'
 import type { ZeitKind } from '../lib/alarmzeiten'
@@ -57,7 +61,8 @@ import { EF_PAGE_ID, RAPPORT_PAGE_ID, tafelKindPrints, tafelMenuKinds, tafelPrin
 import { isDrawnBoardKind } from '../lib/workspace'
 import { abschlussFacts, missingSteps, nextOpenStep, stepDone, type AbschlussFacts, type AbschlussStep } from '../lib/abschluss'
 import { abschlussOpenItems, abschlussSheet, controlChipLabel } from '../lib/abschlussOpen'
-import { reportStep } from '../lib/reportUndo'
+import { changedReportFields, withoutOldPaper } from '../lib/reportUndo'
+import { einsatzKey, paperMadeAt } from '../lib/reportPaper'
 import { hoursRows, unresolvedHoursRows } from '../lib/attendanceHours'
 import { openConflicts, sideLabel, sideValue, type OpenConflict } from '../lib/attendanceConflict'
 import { incidentDays, isOtherDay } from '../lib/zeitplanFormat'
@@ -76,8 +81,10 @@ import { Menu, Popover } from '../lib/overlays'
 import { CheckRow, StatusMark } from './ReportCheckRow'
 import { dirtyFormMeta, formToMeta, geretteteMeta, numOrU, partnerFilled, partnersMeta, remoteForm, rueckMeta, type ReportForm } from './reportForm'
 import { normCount, normIso, normList, normPartners, normText, useBlurTick, useSyncedField } from './useSyncedField'
+import { ReportHandover } from './ReportHandover'
 import { ReportSignatures } from './ReportSignatures'
-import { signaturesToPrint, useSignatureLock } from './useReportSignatures'
+import { handoverSignatureToPrint, signaturesToPrint, useHandoverSignatureState, useSignatureLock } from './useReportSignatures'
+import type { HandoverSignSubmit } from './HandoverSignSheet'
 import { useAuditProof } from './useAuditProof'
 import { initialKrokiAt, useKrokiMoment } from './useKrokiMoment'
 import { PHONE_TABS, STEP_TAB, rapportKept, useReportPlace, type PhoneTab } from './useReportPlace'
@@ -260,8 +267,8 @@ function RpStrip({ lead, count, title, icon, done = false, busy = false, onGo, o
 }
 
 export function ReportPreflight({
-  incident, reportMeta, personnel = [], presentIds = NO_IDS, onRolePicked, onAddGuest, events, annotatedPlanCount, truppCount, attendanceCount, mittelCount, mittel = [], mapContentCount = 1, pendingMediaCount = 0, attendance = {}, trupps = [], contactIntervalMin, contactGraceSec, checklists, plans = [], scene, board, building, captureUsage, canEdit: canEditIn = true, canShare = canEditIn, attachments = [], onAddAttachments, onCaptionAttachment, onRemoveAttachment, onSaveMeta, onEditDispatch, onOpenAnwesenheit, onOpenMittel, onResolveConflict, onComplete, onFixTranscripts, onShowEntry,
-  closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign,
+  incident, reportMeta, personnel = [], presentIds = NO_IDS, onRolePicked, onAddGuest, events, annotatedPlanCount, truppCount, attendanceCount, mittelCount, mittel = [], mapContentCount = 1, pendingMediaCount = 0, attendance = {}, trupps = [], contactIntervalMin, contactGraceSec, checklists, plans = [], scene, board, building, captureUsage, canEdit: canEditIn = true, canShare = canEditIn, attachments = [], attachmentStatus, onAddAttachments, onCaptionAttachment, onRemoveAttachment, onSaveMeta, onEditDispatch, onOpenAnwesenheit, onOpenMittel, onResolveConflict, onComplete, onFixTranscripts, onShowEntry,
+  closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign, saveNow, loginName, handoverSignatures, onSignHandover,
 }: {
   incident: IncidentMeta
   reportMeta: ReportMeta
@@ -326,12 +333,13 @@ export function ReportPreflight({
   /** Beilagen: photos that belong to the REPORT (an ID document, a damage close-up), printed
    *  large enough to read at the end. Separate from Verlauf photos on purpose — see
    *  types · ReportAttachment. Omit the handlers on a read-only surface and the block reads. */
+  attachmentStatus?: MediaQueueApi['statusOf']
   attachments?: ReportAttachment[]
   onAddAttachments?: (files: File[]) => void
   onCaptionAttachment?: (id: string, caption: string) => void
   onRemoveAttachment?: (id: string) => void
   /** persist the inline Rapportangaben edits (after-arrival fields) into the workspace */
-  onSaveMeta: (next: ReportMeta) => void
+  onSaveMeta: SaveReportMeta
   /** does this session keep this Rapport (workspace/access · canEditRapport || canSignRapport)?
    *  False for a viewer: the fields render, filled in and readable, but nothing in them can be
    *  changed. On a CLOSED Einsatz the fields are read-only for everybody and a keeper only signs
@@ -374,6 +382,14 @@ export function ReportPreflight({
   reportSignatures?: ReportSignature[]
   /** append a signature; omit where this session may not sign */
   onSign?: (sig: ReportSignature) => void
+  /** the receiver's signatures of «Übergabe Einsatzort», voided ones included (lib/handover) */
+  handoverSignatures?: HandoverSignature[]
+  /** store a made receiver's signature; absent = this session takes none (as `onSign`) */
+  onSignHandover?: (sig: HandoverSignature) => void
+  /** send what this device has not saved yet, before a signed paper (useReportOutput) */
+  saveNow?: () => Promise<void>
+  /** the Anzeigename of this session's login: the printed Kroki names it, with this device's name */
+  loginName?: string
 }) {
   const closedAt = closeTimeOf(incident)
   // ⚠️ `canEditIn` is «this session keeps this Rapport». On a closed Einsatz that is no longer
@@ -543,6 +559,11 @@ export function ReportPreflight({
   const [kontaktTel, setKontaktTel, kontaktTelDirty] = useSyncedField('kontaktTel', remote.kontaktTel, normText, blurTick)
   const [verursacher, setVerursacher, verursacherDirty] = useSyncedField('verursacher', remote.verursacher, normText, blurTick)
   const [verursacherTel, setVerursacherTel, verursacherTelDirty] = useSyncedField('verursacherTel', remote.verursacherTel, normText, blurTick)
+  // Übergabe Einsatzort (<ReportHandover>): the receiver, their phone, the time, the one text
+  const [uebergabeAn, setUebergabeAn, uebergabeAnDirty] = useSyncedField('uebergabeAn', remote.uebergabeAn, normText, blurTick)
+  const [uebergabeTel, setUebergabeTel, uebergabeTelDirty] = useSyncedField('uebergabeTel', remote.uebergabeTel, normText, blurTick)
+  const [uebergabeAt, setUebergabeAt, uebergabeAtDirty] = useSyncedField('uebergabeAt', remote.uebergabeAt, normIso, blurTick)
+  const [uebergabeZustand, setUebergabeZustand, uebergabeZustandDirty] = useSyncedField('uebergabeZustand', remote.uebergabeZustand, normText, blurTick)
   // Seeded from the Kroki when the Rapport has none of its own: the EL was already named on the
   // map (Einsatzleiter glyph / KP Front), so typing it a second time is pure duplication. A
   // pre-fill only — SHOWN, not stored (see «writes nothing» below); the picker stays editable
@@ -616,8 +637,8 @@ export function ReportPreflight({
    *  owner: «just like a required field»): the chip counts it, its list names it with «Erneut
    *  laden», the print's ask lists it, and the head does not say «alle Angaben erfasst». Not an
    *  AbschlussStep: the workspace's doors (badge, Abschluss) never made this read and cannot know.
-   *  ⚠️ The PDF has no Alarmmeldung field (backend report/compose.py), so nothing is written into
-   *  the draft for it – the pick's «nicht geladen» on the paper had no field to fill (Sol r1 S1).
+   *  ⚠️ The PDF prints the Alarmmeldung only when there is one (backend report/compose.py). A read
+   *  that failed has none, or the text of the last good read: nothing is made up (Sol r1 S1).
    *  A retry stays open until it is answered: «alle Angaben erfasst» waits for a good read (Sol r3 S1). */
   const alarmOpen = alarmState === 'failed' || alarmRetrying
 
@@ -629,6 +650,7 @@ export function ReportPreflight({
   const form: ReportForm = {
     summary, kontaktperson, kontaktTel, verursacher, verursacherTel, einsatzleiter, endedAt, ausgerueckt, remarks, lehren,
     gruppen, fahrzeuge, geretteteP, geretteteT, rueckName, rueckAt,
+    uebergabeAn, uebergabeTel, uebergabeAt, uebergabeZustand,
   }
   /** The form AS IT STANDS ON SCREEN (reportForm · formToMeta), for everything that reads the
    *  rapport rather than writes it. It is not what gets SAVED: that is `dirtyMeta`. */
@@ -646,6 +668,7 @@ export function ReportPreflight({
       einsatzleiter: einsatzleiterDirty(), endedAt: endedAtDirty(), ausgerueckt: ausgeruecktDirty(),
       remarks: remarksDirty(), lehren: lehrenDirty(), gruppen: gruppenDirty(), fahrzeuge: fahrzeugeDirty(),
       geretteteP: gerettetePDirty(), geretteteT: geretteteTDirty(), rueckName: rueckNameDirty(), rueckAt: rueckAtDirty(),
+      uebergabeAn: uebergabeAnDirty(), uebergabeTel: uebergabeTelDirty(), uebergabeAt: uebergabeAtDirty(), uebergabeZustand: uebergabeZustandDirty(),
     }),
     ...(partnersDirty() ? partnersMeta(partners) : {}),
   })
@@ -666,13 +689,11 @@ export function ReportPreflight({
   // ⚠️ An operator's edit makes the paper STALE (M5 · A, 17.11.2026): it drops `reportMadeAt`, so
   // the close sheet lists «Rapport noch nicht erstellt» again and the head offers the PDF, not
   // the green close, as if the Rapport were current – after «Wieder öffnen» + a corrected time
-  // the green «Abschliessen» stood there at once over the old paper. Only the operator's fields
-  // count (lib/reportUndo · reportStep): the app's bookkeeping (the Kroki framing) does not.
+  // the green «Abschliessen» stood there at once over the old paper. Only what the paper prints
+  // counts (lib/reportUndo · withoutOldPaper): the app's bookkeeping (the Kroki framing) does not.
   const persist = (over: Partial<ReportMeta>) => {
     if (!canEdit) return false
-    const next: ReportMeta = { ...metaRef.current, ...dirtyMeta(), ...over }
-    if (next.reportMadeAt && reportStep(metaRef.current, next)) delete next.reportMadeAt
-    return onSaveMeta(next)
+    return onSaveMeta(withoutOldPaper(metaRef.current, { ...metaRef.current, ...dirtyMeta(), ...over }))
   }
 
   // ⚠️ OPENING THE RAPPORT WRITES NOTHING (owner, sign-off of UX journeys, 25.11.2026 – «Opening
@@ -816,7 +837,7 @@ export function ReportPreflight({
       if (role === 'el' && canRecord && !anyValid && slot.name !== (meta.einsatzleiter ?? '')) {
         setEinsatzleiter(slot.name)
         // not `persist`, which is the form's and so off on a closed Einsatz, where signing still happens
-        onSaveMeta({ ...metaRef.current, einsatzleiter: slot.name })
+        onSaveMeta(withoutOldPaper(metaRef.current, { ...metaRef.current, einsatzleiter: slot.name }))
         onRolePicked?.(slot.personId, 'el', appConfig.copy.anwesenheit.roleEinsatzleiter)
         m = { ...meta, einsatzleiter: slot.name }
       }
@@ -825,6 +846,25 @@ export function ReportPreflight({
         id: newId('sig'), role, name: slot.name, ...(slot.personId ? { personId: slot.personId } : {}),
         ...(place ? { place } : {}), at: serverNowIso(), scope, strokes, roster,
       })
+      return true
+    } catch {
+      toast(appConfig.copy.signature.failed, { icon: 'warn', tone: 'fail' })
+      return false
+    }
+  }
+  // ── the receiver's signature of «Übergabe Einsatzort» (24.12.2026, lib/handover) ──────────
+  // Its own record and its own hash: the handover as THIS render prints it. Taken by the sessions
+  // that take the Rapport's signatures, open or closed. It locks nothing.
+  const liveHandover = useMemo(() => liveHandoverSignature(handoverSignatures), [handoverSignatures])
+  const handoverPart = handoverPartOf(meta)
+  const handoverState = useHandoverSignatureState(liveHandover, liveHandover ? handoverPart : '')
+  // `part` is the handover as the SHEET showed it, not this render's: a change that lands with the
+  // tap leaves the signature on the text its signer read, and the line says «ungültig»
+  const doSignHandover = async ({ name, strokes, part }: HandoverSignSubmit): Promise<boolean> => {
+    if (!onSignHandover) return false
+    try {
+      const scope = await sha256Hex(part)
+      onSignHandover({ id: newId('hsig'), name, ...(place ? { place } : {}), at: serverNowIso(), scope, strokes })
       return true
     } catch {
       toast(appConfig.copy.signature.failed, { icon: 'warn', tone: 'fail' })
@@ -846,10 +886,24 @@ export function ReportPreflight({
     // the printed journal marks the same terms the app marks (lib/journalLinks) — the Trupps
     // included, or the paper would mark every name in a row except the crew it is about
     const vocab = journalVocabulary(personnel, attendance, undefined, trupps)
-    return (async () => ({ ...pdfArgs(draft), vocab, signatures: await signaturesFor(draft) }))()
+    // who prints, read at the press: the line under «Kroki» names the login and this device
+    const printedBy = { login: loginName, device: deviceName() }
+    return (async () => ({
+      ...pdfArgs(draft), vocab, printedBy, signatures: await signaturesFor(draft),
+      handoverSignature: await handoverSignatureToPrint(liveHandover, handoverPartOf(draft.meta)),
+    }))()
   }
-  const { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, sendToPrinter, checkPrintJob, dropPrintJob } =
-    useReportOutput({ incidentId: incident.id, meta: reportMeta, metaRef, canRecord, onSaveMeta, paper: paperOf, completeOffer })
+  /** The record as the paper of this render says it. The paper prints the SCREEN, and a field there
+   *  can still be behind the record: the caret holds another device's text off it (useSyncedField).
+   *  What the form only shows (the Kroki's Einsatzleiter) is no difference: the record has none.
+   *  `reportEinsatz`: the Einsatzdaten it prints, which are no field of the record. */
+  const saidByPaper = (): ReportMeta => {
+    const shown = formToMeta(form)
+    const behind = changedReportFields(formToMeta(remote), shown)
+    return { ...reportMeta, ...Object.fromEntries(behind.map((k) => [k, shown[k]])), reportEinsatz: einsatzKey(incident) }
+  }
+  const { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, downloadHandover, sendToPrinter, checkPrintJob, dropPrintJob } =
+    useReportOutput({ incidentId: incident.id, meta: reportMeta, metaRef, canRecord, onSaveMeta, paper: paperOf, said: saidByPaper, completeOffer, saveNow })
   // Opening this surface is a strong «about to print» signal: once we know the relay is
   // available and the report carries a Kroki, warm the server's map-tile cache so the real
   // enqueue render is near-instant. Fire once, best-effort — reframes reuse overlapping tiles.
@@ -865,6 +919,7 @@ export function ReportPreflight({
     } catch { /* the real print builds again and reports its own failure */ }
   })
   useEffect(() => { warmTiles() }, [printStatus?.available, options.kroki, mapContentCount])
+  const online = useOnline()
   const R = appConfig.copy.printRelay
 
   /** The ONE way an option changes — it also records the deviation, which is what outlives the
@@ -915,8 +970,8 @@ export function ReportPreflight({
     // time. What is left of the old onConfirm is the REMEMBERING: the framing rides the workspace
     // blob so the second print comes out of the same window as the first, from any device. Written
     // here rather than on every pan, because «the last print's framing» is what it claims to be —
-    // and a persist per map frame would be a workspace write per frame. Cleared for a read-only
-    // surface by `persist` itself.
+    // and a persist per map frame would be a workspace write per frame. A closed Rapport's form
+    // writes nothing (`persist`), but the framing of its paper is still kept until it is signed.
     const framing: Partial<ReportMeta> = krokiPanel && options.krokiView
       ? {
         krokiPrint: {
@@ -926,14 +981,14 @@ export function ReportPreflight({
         },
       }
       : {}
-    if (framing.krokiPrint) persist(framing)
-    // …and it rides along to the stamp that follows a successful export: that write lands after
-    // this one, merges onto its own snapshot of the blob, and would otherwise drop the framing
-    // that was just saved.
+    if (framing.krokiPrint && canEdit) persist(framing)
+    else if (framing.krokiPrint && canRecord) onSaveMeta((cur) => ({ ...cur, ...framing }))
+    // …and it goes to the paper: this render's record does not hold it yet
     if (action === 'pdf') void downloadPdf(framing)
     else void sendToPrinter(framing)
   }
   const P = appConfig.copy.preflight
+  const pdfLabel = online ? (pdfBusy ? P.pdfBusy : P.pdfFull) : P.pdfOffline
   const A = appConfig.copy.abschluss
   // the Verlauf's own namespace — the divergence rows are written there, so the card that
   // settles them speaks in the same words the row does
@@ -972,12 +1027,9 @@ export function ReportPreflight({
       kurzbericht: meta.summary,
       wehr: deploymentName(),
     }))
-    // ⚠️ A blocked popup returns null, and saying «geöffnet» then offering to tick it off would
-    // let the checklist record a form that never came up. Say what actually happened instead.
-    if (!window.open(url, '_blank', 'noopener,noreferrer')) {
-      toast(fillTemplate(P.linksOpenFailed, { title: link.title }), { icon: 'warn', tone: 'fail' })
-      return
-    }
+    // ⚠️ Its answer says nothing: with `noopener` it is null for a page that opened too (every form
+    // said «liess sich nicht öffnen» while it stood there), and no browser holds back a tap's page.
+    window.open(url, '_blank', 'noopener,noreferrer')
     // The app cannot see whether the form was submitted, so it asks — but only once the
     // operator is BACK. A toast raised now would sit on a tab that just lost focus and expire
     // (6 s) long before anyone finished filling anything in.
@@ -1120,8 +1172,9 @@ export function ReportPreflight({
   // Einsatz ▾ menu's (WorkspaceTopBar). Off the LIVE form state: an Einsatzende typed a second ago
   // turns it on without a round trip, exactly as it clears the head's «n offen».
   // ⚠️ A paper made before the Nachtrag of a reopened Einsatz is no paper here (owner pick UX
-  // journeys B3·18, 25.11.2026, lib/reportNachtrag): the band asks for the PDF again.
-  const paperCurrent = !!meta.reportMadeAt && !paperOld
+  // journeys B3·18, 25.11.2026, lib/reportNachtrag): the band asks for the PDF again. Nor is one
+  // with other Einsatzdaten than the Einsatz has now (lib/reportPaper).
+  const paperCurrent = !!paperMadeAt(reportMeta, incident) && !paperOld
   const closeReady = !!onComplete && paperCurrent && openCount === 0
   // …and ONE step earlier (owner pick 15B, 28.10.2026): everything recorded, no PDF yet – the band
   // names the next step, «Einsatzrapport (PDF) erstellen». No «Später» on it (15x): it goes away by
@@ -1151,7 +1204,7 @@ export function ReportPreflight({
   const headRef = headInBody ? headBodyRef : headTopRef
   usePageHeadFit(headRef, [
     missing.length, warnCount, checking, controlOk, closeReady, printStatus?.available, printStatus?.online,
-    printBusy, pdfBusy,
+    printBusy, pdfBusy, online,
   ].join('|'))
 
   // What the signing sheet shows beside the pad (ReportSignatures): which Einsatz, from when to
@@ -1343,12 +1396,12 @@ export function ReportPreflight({
             phone it reads «PDF ▾» — the word, not a doc glyph whose meaning you had to know
             (`.rp-btn-short`); the tablet keeps its full label. Same two doors as before. */}
         <span className="rp-split">
-          <button className="ip-btn head-tile rp-split-main" data-fold={RP_FOLD.tiles} disabled={pdfBusy} onClick={() => void startOutput('pdf')}
-            aria-busy={pdfBusy || undefined} aria-label={pdfBusy ? P.pdfBusy : P.pdfFull} title={pdfBusy ? P.pdfBusy : P.pdfFull}>
+          <button className="ip-btn head-tile rp-split-main" data-fold={RP_FOLD.tiles} disabled={pdfBusy || !online} onClick={() => void startOutput('pdf')}
+            aria-busy={pdfBusy || undefined} aria-label={pdfLabel} title={pdfLabel}>
             {/* the glyph stays when the word shortens (pick 24a): folded, the doc OVER «PDF» */}
             {pdfBusy ? <ShellLoader /> : <Icon id="doc" className="rp-pdf-glyph" />}
-            <span className="rp-btn-label fold-long">{P.pdfFull}</span>
-            <span className="rp-btn-short fold-short">{P.pdfShort}</span>
+            <span className="rp-btn-label fold-long">{online ? P.pdfFull : P.pdfOfflineShort}</span>
+            <span className="rp-btn-short fold-short">{online ? P.pdfShort : P.pdfOfflineShort}</span>
           </button>
           <Menu
             trigger={
@@ -1408,7 +1461,7 @@ export function ReportPreflight({
               { kind: 'check' as const, label: fillTemplate(P.toggleAttachments, { n: attachments.length }), checked: options.attachments && attachments.length > 0, disabled: attachments.length === 0, onChange: (v: boolean) => patchOpt({ attachments: v }) },
               { kind: 'sep' as const },
               { kind: 'check' as const, label: P.toggleDetailedAudit, checked: options.detailedAudit, onChange: (v: boolean) => patchOpt({ detailedAudit: v }) },
-              // the internal Beilage (lib/auswertung): key figures, swimlanes, Lehren on the
+              // the internal Beilage (lib/auswertung): key figures, swimlanes on the
               // LAST sheet, after everything that gets signed — so it comes off the stack
               // before the rapport leaves the station
               { kind: 'check' as const, label: P.toggleAuswertung, checked: options.auswertung, onChange: (v: boolean) => patchOpt({ auswertung: v }) },
@@ -1421,8 +1474,13 @@ export function ReportPreflight({
               {
                 label: P.archiveZip,
                 disabled: !hasStoredMedia,
-                onClick: () => { downloadUrl(`/api/incidents/${incident.id}/media.zip`) },
+                onClick: () => { void downloadUrl(`/api/incidents/${incident.id}/media.zip`) },
               },
+              // the receiver's copy of «Übergabe Einsatzort»: one page, no crew data (lib/reportPdfDirect
+              // · downloadHandoverSheetPdf). Only once a receiver is named – before, there is nobody
+              // to hand a copy to, and the menu stays as short as it was. The server makes it, so it
+              // needs a connection, as the Rapport-PDF beside it does.
+              ...(uebergabeAn.trim() ? [{ label: P.handoverSheetPdf, disabled: pdfBusy || !online, onClick: () => { void downloadHandover() } }] : []),
               // the Karte as GeoJSON for Zivilschutz, Polizei, Kanton (lib/lageGeojson): built on
               // this device from what the Karte shows now – the live Lage, not the Kroki's Stand –
               // so it works offline. An empty Karte is an empty FeatureCollection, still a valid file.
@@ -1476,7 +1534,7 @@ export function ReportPreflight({
           <RpStrip lead={missing.length === 1 ? P.guideLast : P.guideNext} count={fillTemplate(P.guideLeft, { n: missing.length })}
             title={A.steps[guideNext]} onGo={() => guideTo(guideNext)} onHide={() => setGuideAt(null)} hideLabel={P.guideHide} />
         )}
-        {showReadyBand && (
+        {showReadyBand && online && (
           // busy = loader + word (duck sweep FEEDBACK.12), like every busy button in an open sheet
           <RpStrip done lead={P.bandReady} title={pdfBusy ? P.pdfBusy : P.bandPdf} busy={pdfBusy}
             icon={pdfBusy ? <ShellLoader /> : <Icon id="doc" />} onGo={() => void startOutput()} />
@@ -1541,7 +1599,8 @@ export function ReportPreflight({
               admin/capturePdf.ts, both tested) — the columns only decide WHERE, never in which
               order things are read. */}
           <div className="rp-col rp-col-form">
-          {/* ONE disabled fieldset rather than a `readOnly` on twenty controls: a viewer, and an
+          {/* A disabled fieldset (two of them: «Übergabe Einsatzort» stands between, because its receiver
+              also signs on a closed Einsatz) rather than a `readOnly` on twenty controls: a viewer, and an
               archived Einsatz («nur ansehen – zum Bearbeiten reaktivieren»), can read every
               recorded value here and change none of it. `persist` refuses too, so a stray
               handler can't slip past the markup.
@@ -1910,6 +1969,24 @@ export function ReportPreflight({
                 Everything left here is the Alarmierung, which is filled in from the other end of
                 the Einsatz.) */}
           </section>
+
+          </fieldset>
+          {/* Übergabe Einsatzort (24.12.2026): between the times and the Nachbearbeitung, where the
+              handover happens in the Einsatz – after the work, before the crew writes up.
+              ⚠️ Outside the disabled fieldset, which would disable «Unterschreiben» too: the receiver
+              also signs on a closed Einsatz. Without `canEdit` its fields are read-outs by themselves. */}
+          <ReportHandover
+            canEdit={canEdit} days={zeitDays}
+            an={uebergabeAn} tel={uebergabeTel} at={uebergabeAt} zustand={uebergabeZustand}
+            onAn={(v) => { setUebergabeAn(v); persist({ uebergabeAn: v.trim() || undefined }) }}
+            onTel={(v) => { setUebergabeTel(v); persist({ uebergabeTelefon: v.trim() || undefined }) }}
+            onAt={(iso) => { setUebergabeAt(iso); persist({ uebergabeAt: iso || undefined }) }}
+            onZustand={(v) => { setUebergabeZustand(v); persist({ uebergabeZustand: v.trim() || undefined }) }}
+            readOut={(value) => <ReadOut value={value} />} whenOf={whenOf}
+            signature={liveHandover} signatureState={handoverState} signedPart={handoverPart}
+            placeDate={signPlaceDate(serverNowIso())} onSign={canEditIn && onSignHandover ? doSignHandover : undefined}
+          />
+          <fieldset className="report-fieldset" disabled={!canEdit}>
 
           <section className="report-pre-section report-pre-meta" data-tab="bericht">
             <h3 className="rp-marked">{P.sectionNachbearbeitung}<StatusMark done={sectionDone(['zeiten', 'rueckmeldung'])} /></h3>
@@ -2388,7 +2465,9 @@ export function ReportPreflight({
                             }}
                           />}
                           {/* the Verlauf's «noch nicht synchronisiert» chip, glyph and word (duck sweep FEEDBACK.7) */}
-                          {a.url.startsWith('blob:') && <span className="jr-media-state pending"><Icon id="upload" /><span>{P.attachmentsPending}</span></span>}
+                          {attachmentStatus?.(a.id) === 'failed'
+                            ? <span className="jr-media-state failed"><Icon id="warn" /><span>{C.mediaFailed}</span></span>
+                            : a.url.startsWith('blob:') && <span className="jr-media-state pending"><Icon id="upload" /><span>{P.attachmentsPending}</span></span>}
                         </div>
                         {onRemoveAttachment && (
                           <IconButton className="report-att-x" label={appConfig.copy.delete}

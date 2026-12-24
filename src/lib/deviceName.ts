@@ -8,6 +8,7 @@ import { loadPrefs, savePrefs } from './prefs'
  * The journal store stamps it on every row this device writes (journalStore · append, `device`);
  * the Verlauf row's footnotes, its detail line and the printed Einsatzjournal show it. Rows written before 25.11.2026,
  * or on a device without a name, have none – never guessed.
+ * The printed Kroki names the device that prints, after the login (ReportPreflight · paperOf).
  */
 
 /** the longest name kept – a label, not a description («Tablet 2», «KP-Laptop Süd») */

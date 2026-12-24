@@ -3,6 +3,11 @@
 
 /** How long after page load a discovered update may still be applied silently. */
 export const BOOT_APPLY_WINDOW_MS = 15_000
+/** Native WebViews commonly keep the same page alive across app switches. */
+export function shouldCheckNativeResume(backgroundMs: number): boolean {
+  return backgroundMs >= 30_000
+}
+
 /** Forced reload if the SW 'controlling' event never delivers one after skipWaiting. */
 export const RELOAD_WATCHDOG_MS = 4_000
 /** Minimum gap between visibility-resume update checks (always-on tablets). */
@@ -65,4 +70,4 @@ export function recordAutoApply(rec: AutoApplyRecord | null, now: number): AutoA
  * iOS keeps the restart wording: closing an app there is one gesture people already know, and it
  * always works.
  */
-export const canApplyInPlace = (platform: string): boolean => platform !== 'ios'
+export const canApplyInPlace = (platform: string, native = false): boolean => native || platform !== 'ios'

@@ -27,6 +27,25 @@ describe('idb key-value store (IndexedDB backend)', () => {
     expect(await idbGet('k')).toBe(2)
   })
 
+  it('keeps the latest offline entry when the page leaves before the put callback', async () => {
+    await idbSet('journal', ['first'])
+    const put = IDBObjectStore.prototype.put
+    const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(function (this: IDBObjectStore, value, key) {
+      const request = put.call(this, value, key)
+      // Model teardown after this task. Only a transaction already committing survives the abort.
+      queueMicrotask(() => {
+        try { this.transaction.abort() } catch (error) {
+          if (!(error instanceof DOMException && error.name === 'InvalidStateError')) throw error
+        }
+      })
+      return request
+    })
+    try {
+      await idbSet('journal', ['first', 'last'])
+      expect(await idbGet('journal')).toEqual(['first', 'last'])
+    } finally { spy.mockRestore() }
+  })
+
   it('serializes concurrent recovery updates and only removes the acknowledged value', async () => {
     const add = (id: string) => idbUpdate<string[]>('rescued', (rows) => [...(rows ?? []), id])
     expect(await Promise.all([add('one'), add('two')])).toEqual([true, true])
@@ -290,6 +309,16 @@ describe('idb localStorage fallback when IndexedDB is unavailable', () => {
     expect(await idbGet('k')).toEqual({ x: 1 })
   })
 
+  // The first write and the first read of a session can start in one task, before either has
+  // seen the open fail. The write then counted its transaction with `.finally()` and reached the
+  // fallback after the read had looked there (lib/tafelPages lost its page across a reload).
+  it('a read started beside the first write finds that write', async () => {
+    const written = idbSet('k', 'fm-ef')
+    const read = idbGet('k')
+    expect(await read).toBe('fm-ef')
+    expect(await written).toBe(true)
+  })
+
   it('hides an acknowledged fallback deletion even while its old native key still exists', async () => {
     globalThis.indexedDB = new IDBFactory()
     __resetIdbForTests()
@@ -417,7 +446,7 @@ describe('readThrough', () => {
   it('falls back to the cache when the server could not be asked', async () => {
     await idbSet(KEY, { n: 7 })
     const res = await readThrough(KEY, () => Promise.reject(new ApiError(503, 'restarting')))
-    expect(res).toEqual({ value: { n: 7 }, source: 'cache' })
+    expect(res).toEqual({ value: { n: 7 }, source: 'cache', error: expect.any(ApiError) })
   })
 
   it('rethrows a refusal — that is an answer, not silence', async () => {
@@ -427,7 +456,7 @@ describe('readThrough', () => {
 
   it('uses the fallback when neither network nor cache has an answer', async () => {
     const res = await readThrough(KEY, () => Promise.reject(new ApiError(0, 'offline')), { fallback: () => ({ n: 0 }) })
-    expect(res).toEqual({ value: { n: 0 }, source: 'fallback' })
+    expect(res).toEqual({ value: { n: 0 }, source: 'fallback', error: expect.any(ApiError) })
   })
 
   it('treats a fetched value that fails validation as a miss, and never caches it', async () => {
@@ -435,7 +464,7 @@ describe('readThrough', () => {
       validate: (v): v is number[] => Array.isArray(v) && v.length > 0,
       fallback: () => [-1],
     })
-    expect(res).toEqual({ value: [-1], source: 'fallback' })
+    expect(res).toEqual({ value: [-1], source: 'fallback', error: expect.any(Error) })
     await new Promise((r) => setTimeout(r, 0))
     expect(await idbGet(KEY)).toBeNull()
   })

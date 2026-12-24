@@ -1,5 +1,8 @@
 import { Fragment, useEffect, useRef } from 'react'
 import type { LayerDef } from '../types'
+import { isNativeApp } from '../lib/nativePlatform'
+import { bulkFetchAllowed, offlineBase } from '../lib/offlineTiles'
+import { useNetworkLink } from '../lib/useOnline'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { Chip } from './Chip'
@@ -124,11 +127,13 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
   const standardWhy = (l: LayerDef) => category && l.autoActivate?.includes(category)
     ? fillTemplate(L.standardFor, { kategorie: appConfig.copy.intake.kategorienLabels[category] ?? category })
     : null
+  const online = useNetworkLink()
   const bases = layers.filter((l) => l.base)
+  const shownBase = online ? bases.find(b => b.visible) : offlineBase(bases)
   // What the map on screen is made of, credited: every VISIBLE layer's attribution, split at its
   // commas so «© OpenStreetMap-Mitwirkende» from two layers is named once. On a phone this is
   // the only place the credits show – the map's own ⓘ is hidden there (15-mobile.css).
-  const credits = [...new Set([...layers.filter((l) => l.visible && l.attribution).map((l) => l.attribution!),
+  const credits = [...new Set([...layers.filter((l) => (l.base ? l === shownBase : l.visible) && l.attribution).map((l) => l.attribution!),
     ...(weather?.visible ? [weather.attribution] : [])]
     .flatMap((a) => a.split(/,\s*/)).map((c) => c.trim()).filter(Boolean))]
     // …and a «©» never ends a line on its own: it is glued to the name it belongs to
@@ -237,15 +242,17 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
                 <button
                   key={b.id}
                   type="button"
-                  className={`lbase ${b.visible ? 'on' : ''}`}
+                  className={`lbase ${b === shownBase ? 'on' : ''}`}
                   role="radio"
-                  aria-checked={b.visible}
+                  aria-checked={b === shownBase}
                   /* the full name stays reachable for anyone who doesn't know the short one */
+                  disabled={!online && b.tiles?.some(t => !bulkFetchAllowed(t))}
                   title={b.label}
                   onClick={() => onToggle(b.id)}
                 >
                   <span className="lbase-ic"><Icon id={b.icon} /></span>
                   <span className="lbase-t">{b.shortLabel ?? b.label}</span>
+                  {b.tiles?.some(t => !bulkFetchAllowed(t)) && <small>{appConfig.copy.offline.onlineOnly}</small>}
                 </button>
               ))}
             </div>
@@ -262,20 +269,23 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
             {rows.map((l) => {
               const { loading, note } = loadRow(l)
               // the download's state outranks the reason: it is the line that is changing
-              const sub = note?.sub ?? standardWhy(l)
+              const liveRaster = isNativeApp() && !!l.tiles?.length
+              const visible = l.visible && (!liveRaster || online)
+              const sub = liveRaster ? appConfig.copy.offline.onlineOnly : note?.sub ?? standardWhy(l)
               return (
               <Fragment key={l.id}>
                 {/* a real <button> so the toggle is keyboard-operable + focusable; the inline
                     resets strip native button chrome without touching .lrow's :hover rule */}
                 <button
                   type="button"
-                  className={`lrow ${l.visible ? '' : 'off'}`}
+                  className={`lrow ${visible ? '' : 'off'}`}
                   style={{ appearance: 'none', WebkitAppearance: 'none', border: 'none', width: '100%', textAlign: 'left', font: 'inherit', color: 'inherit' }}
-                  aria-pressed={l.visible}
+                  disabled={liveRaster && !online}
+                  aria-pressed={visible}
                   /* …and what it is doing is part of what the row announces — the status line
                      itself is NOT a live region: at one update per 120 ms it would read the
                      megabytes out loud over and over. */
-                  aria-label={`${l.label} – ${l.visible ? appConfig.copy.layerPanel.stateVisible : appConfig.copy.layerPanel.stateHidden}${sub ? ` – ${sub}` : ''}`}
+                  aria-label={`${l.label} – ${visible ? appConfig.copy.layerPanel.stateVisible : appConfig.copy.layerPanel.stateHidden}${sub ? ` – ${sub}` : ''}`}
                   onClick={() => onToggle(l.id)}
                 >
                   {/* `ShellLoader`, not the boot mascot: in-workspace activity is what it is
@@ -293,9 +303,9 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
                     )}
                   </span>
                   {l.locked && <span className="lock"><Icon id="lock" /></span>}
-                  <span className="eye"><Icon id={l.visible ? 'eye' : 'eyeoff'} /></span>
+                  <span className="eye"><Icon id={visible ? 'eye' : 'eyeoff'} /></span>
                 </button>
-                {l.opacity !== undefined && l.visible && opacityRow(l.id, l.opacity, l.label)}
+                {l.opacity !== undefined && visible && opacityRow(l.id, l.opacity, l.label)}
               </Fragment>
               )
             })}

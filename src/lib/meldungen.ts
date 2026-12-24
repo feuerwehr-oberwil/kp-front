@@ -48,45 +48,54 @@ export const MELDUNG_RANK = {
    *  a refusal is never a silent tap. Right under what blocks work; it answers the hand that is
    *  still on the screen. */
   refused: 5,
+  /** «Übernimmst du die Tafel?» on the phone that opened the Trupps QR (components/LinkHandover,
+   *  owner pick 23.12.2026 «one question at a time»). Right above the missing Sicherungstrupp, which
+   *  then stands under it as one line (Meldeleiste · `asLine`): the strip has one main button. */
+  handover: 6,
   /** an Atemschutz-Trupp is inside and no Sicherungstrupp stands ready (FEEDBACK.1, 17.11.2026 –
    *  components/SafetyMissingMeldung): a standing fact about the people inside, so above every
    *  row about the Einsatz's content; below the alarms, a dispatch and what loses work. */
-  safety: 6,
+  safety: 7,
+  /** the phone apps: a Trupp is inside and this phone does not ring for it, or cannot show its clock
+   *  (components/TruppWatchMeldung) – a question about this device, so below the people's own rows */
+  watch: 8,
   /** a Wiedervorlage that has come due — persists until erledigt, never expires silently */
-  reminder: 7,
+  reminder: 9,
   /** the wind has turned (≥ 45° at ≥ 10 km/h, held over two readings) — the server observed it
    *  and wrote the Verlauf row; this is that row, once per device (24.09.2026, D2). Above the
    *  GPS-follow row: a Lüfter blowing the wrong way is about the crew inside. */
-  wind: 8,
+  wind: 10,
   /** a vehicle a drawn Leitung is attached to has driven off; its anchor is off-screen */
-  gps: 9,
+  gps: 11,
   /** the alarm source's guesses have not been checked yet */
-  review: 10,
+  review: 12,
   /** the Einsatz's saved data came from a NEWER build, or had entries the load gate skipped
    *  (useWorkspaceBlob, S3 20.10.2026) — true for as long as this build reads that blob */
-  workspace: 11,
+  workspace: 13,
   /** a closed Einsatz's Fotos / Sprachnotizen are still only on this device (useIncidentLifecycle · completeRapport,
    *  S3 20.10.2026) — stands while the queue holds them */
-  media: 12,
+  media: 14,
   /** THIS device just closed an Einsatz — the receipt: «Einsatz abgeschlossen», its Einsatzende,
    *  its Rapport, «Rapport öffnen» (owner pick UX journeys B2·13, 25.11.2026; components/
    *  ClosedReceiptMeldung). Stands until «Ausblenden», under what still waits on this device. */
-  closed: 13,
+  closed: 15,
   /** another tab of this browser holds the edit lock */
-  tabLock: 14,
+  tabLock: 16,
   /** the tactical symbol pack failed to load — Karte and Kroki run without glyphs */
-  symbols: 15,
+  symbols: 17,
   /** offline with no cached basemap for this view — the map is a flat colour */
-  basemap: 16,
+  basemap: 18,
   /** the session cookie expired — the sync is standing still until the operator signs in again.
    *  Also the row about ANOTHER account's unsent edits parked on this device
    *  (ForeignUnsentMeldung, sweep 09.11.2026 UX.2): the same subject — work that waits for a
-   *  sign-in — and the same standing, below everything about the Einsatz itself. */
-  session: 17,
+   *  sign-in — and the same standing, below everything about the Einsatz itself. And the row of
+   *  an Einsatz opened offline that waits for «Ist das derselbe Einsatz?» (DuplicateReview,
+   *  21.12.2026): unsent work again, waiting for a decision. */
+  session: 19,
   /** a new build is waiting for the next app start */
-  update: 18,
+  update: 20,
   /** «KP Front als App installieren» */
-  install: 19,
+  install: 21,
 } as const
 
 export type MeldungKind = keyof typeof MELDUNG_RANK
@@ -130,13 +139,20 @@ export interface Meldung {
   id: string
   kind: MeldungKind
   tone: MeldungTone
-  /** sprite id from lib/icons */
-  icon: string
+  /** sprite id from lib/icons. Absent on a plain question («Übernimmst du die Tafel?»), which has
+   *  no tone to carry – every message that reports something has one. */
+  icon?: string
   title: string
+  /** the whole row for a screen reader, where the shown words carry a running clock: every change of
+   *  the words is read out (Meldeleiste · SpokenRows) */
+  said?: string
   sub?: MeldungText
   /** a second sub-line, under `sub` – for a row that has two things to say (old → new, and the
    *  new Meldung). Two at most: a third is a sheet, not a row. */
   sub2?: MeldungText
+  /** the short count this row ends with while it stands as ONE line under the open handover
+   *  question (Meldeleiste · `asLine`) – «3 drin» for «3 Trupps drin» */
+  lineEnd?: string
   actions?: MeldungAction[]
   /** Where this message LEADS — and, if it is set, the row's title becomes the way there.
    *  The title only: the sub-line, the glyph and the space beside them stay dead, because a row
@@ -144,8 +160,17 @@ export interface Meldung {
    *  `label` is the full sentence («In Verlauf öffnen»): the visible title says what the message
    *  is about, never what following it does, so the accessible name has to carry both. */
   onOpen?: { label: string; onClick: () => void }
+  /** What this row stands for right now, one string per thing: the Trupps inside, the Trupps overdue.
+   *  Never shown. A row the operator put aside comes back when one is added (lib/meldungenFold); set
+   *  it only where ONE row can get worse under the same `id`. */
+  facts?: readonly string[]
+  /** Published, but not on the strip: the surface in front says it itself (the Trupps board names its
+   *  own alarm). The row keeps its place among those put aside, so it does not come back in full
+   *  each time the operator leaves that surface. */
+  withheld?: boolean
   /** the ✕. Present only where waving the message away is legitimate: a due Wiedervorlage can
-   *  be erledigt or verschoben, never dismissed. */
+   *  be erledigt or verschoben, never dismissed. Every row can be put ASIDE (lib/meldungenFold);
+   *  the ✕ ends it. */
   dismiss?: { label: string; onClick: () => void }
   /** Title and sub-line WRAP instead of ellipsizing — for a row whose whole sentence is the
    *  message and whose point sits at its end («… abgeschlossen (14:45)»): cut at 360px it read
@@ -157,6 +182,9 @@ export interface Meldung {
    *  keeps one (20.10.2026, UX sweep S2: «Rückmeldung Strom an EBL: Hauptschalter …» lost the
    *  part that says what to do). The title still opens the whole text in the Verlauf. */
   subLines?: 2
+  /** A short title and ONE short button: on a phone they stand side by side instead of the button on
+   *  a line of its own – 67px instead of 105 (owner pick 24.12.2026). */
+  short?: boolean
   /** A text from outside to READ in full, under the title and sub-line: `head` bold, `text` as
    *  sent – both at the read-out step (08-toasts · .ml-quote), wrapped, never clamped, never
    *  highlighted. The «Einsatzdaten prüfen» row
@@ -188,11 +216,13 @@ export const NEWER_BUILD_MELDUNG_ID = 'workspace:newer'
  *  both `lifecycle`), another tab holding the lock, a dead session — and the two Atemschutz alarm
  *  kinds, which step aside on the board anyway (`onBoard`) but must never be filtered by accident.
  *  Plus what the board would otherwise only have said in a toast the link does not show
- *  (FEEDBACK.1, 17.11.2026): a refused act, and «Kein Sicherungstrupp bereit» – a sentence that
- *  refuses or warns about safety never rides on a toast alone. */
-const LINK_KINDS: ReadonlySet<MeldungKind> = new Set(['notfall', 'atemschutz', 'lifecycle', 'tabLock', 'session', 'refused', 'safety'])
+ *  (FEEDBACK.1, 17.11.2026): a refused act, and «Kein Sicherungstrupp» – a sentence that
+ *  refuses or warns about safety never rides on a toast alone. And the link's own question, the
+ *  handover. */
+const LINK_KINDS: ReadonlySet<MeldungKind> = new Set(['notfall', 'atemschutz', 'lifecycle', 'tabLock', 'session', 'refused', 'handover', 'safety'])
 
 /** What the Atemschutz-Link's Meldeleiste shows (sweep 30.10.2026 #23 — owner: «drop the
  *  notifications entirely since they just hide things», picked «No toasts, keep blockers»): a row
- *  that stops the board from working, a refusal, the missing Sicherungstrupp – nothing else. Its toasts are off at the host (App · Overlays). */
+ *  that stops the board from working, a refusal, the handover question, the missing
+ *  Sicherungstrupp – nothing else. Its toasts are off at the host (App · Overlays). */
 export const linkShowsMeldung = (m: Meldung): boolean => LINK_KINDS.has(m.kind) || m.id === NEWER_BUILD_MELDUNG_ID

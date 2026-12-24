@@ -154,6 +154,18 @@ describe('JournalStore — append/flush/pull', () => {
     expect(store.syncStatus).toBe('synced')
   })
 
+  it('a refused row stays «error» while another row is being written', async () => {
+    apiGet.mockResolvedValue({ entries: [], latest_seq: 0 })
+    apiPost.mockRejectedValue(new ApiError(422, 'refused'))
+    const store = new JournalStore(INC, false)
+    await store.init([])
+    store.append(row('rejected'))
+    await vi.waitFor(() => expect(store.syncStatus).toBe('error'))
+    store.append(row('next')) // its local write is owed from here on
+    expect(store.syncStatus).toBe('error')
+    store.dispose()
+  })
+
   // owner pick UX journeys B2·37: one entry is ONE waiting row – its correction counts as it
   it('names the rows still only on this device, a patch by the row it corrects', async () => {
     apiGet.mockRejectedValue(new ApiError(0, 'offline'))
@@ -721,6 +733,21 @@ describe('JournalStore — enrichment patches + session overlay', () => {
     expect(s.display()[0].photoUrl).toBe('blob:session-123')
   })
 
+  it('keeps same-named files distinct and publishes only their server links', async () => {
+    fakeServer()
+    const store = new JournalStore(INC, false)
+    await store.init([])
+    const file = (url: string) => ({ url, name: 'plan.pdf' })
+    store.append(row('a', { files: [file('blob:a'), file('blob:b')] }))
+    store.swapFile('a', 'blob:b', '/api/media/b', 'plan.pdf', { slot: 1 })
+    expect(store.display()[0].files).toEqual([file('blob:a'), file('/api/media/b')])
+    store.swapFile('a', 'blob:a', '/api/media/a', 'plan.pdf', { slot: 0 })
+    expect(store.display()[0].files).toEqual([file('/api/media/a'), file('/api/media/b')])
+    await store.flush()
+    expect(JSON.stringify(apiPost.mock.calls)).not.toContain('blob:')
+    store.dispose()
+  })
+
   it('a photo LIST keeps its blob: entries out of the record and on screen', async () => {
     fakeServer()
     const s = new JournalStore(INC, false)
@@ -1210,8 +1237,8 @@ describe('a pull of rows already held', () => {
   it('writes and announces nothing when it changes nothing', async () => {
     fakeServer([row('a')])
     const store = new JournalStore(INC, false)
+    const write = vi.spyOn(idb, 'idbSet')
     try {
-      const write = vi.spyOn(idb, 'idbSet')
       await store.init([])
       // init's own write has landed, and announced that it did, before anything is counted
       await vi.waitFor(() => expect(write).toHaveBeenCalled())
@@ -1230,7 +1257,7 @@ describe('a pull of rows already held', () => {
       expect(write).not.toHaveBeenCalled()
       expect(changes).not.toHaveBeenCalled()
       expect(store.view()).toBe(view)
-    } finally { store.dispose() }
+    } finally { write.mockRestore(); store.dispose() }
   })
 
   it('still writes the cursor a held row advances, so a reload does not pull from the old one', async () => {

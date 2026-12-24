@@ -59,11 +59,20 @@
 /* ↑ the tag's corner and no edge (29.09.2026): roundness is map furniture's, and the tone is the
    tint + ink, never an outline besides */
 .ip-offline-chip .ip-status-dot { width: 7px; height: 7px; }
-/* …in the Einsatz head «Offline» is no pill at all (M2, owner's pick A, 13.11.2026): a cloud and
-   the word in the quiet ink. Amber is the open count's alone; the class stays for what reads it
-   (e2e/visual/harness · settled). The Atemschutz board's line and the Karte keep the pill. */
-.ip-offline-chip.ip-sync-word { padding: 0; background: none; color: var(--ink-dim); }
-.ip-switch-btn .ip-sync-word svg { width: 14px; height: 14px; opacity: 1; }
+/* …in the Einsatz head «Offline» is no pill (M2, owner's pick A, 13.11.2026): a cloud and the word
+   UNDER the name, in ink on the amber bar (owner, 22.12.2026 – beside the name it pushed every
+   button 70px to the right). Out of the flow, in the room the name makes by moving up: the pill
+   keeps its width. A phone's pill has a second line already, and there it follows the clock
+   (15-mobile). The Atemschutz board's line and the Karte keep the pill.
+   The pill is never narrower than the longest word («Hors ligne»), with a connection too: a name
+   of two letters must not change its width when the connection goes. */
+.topbar:not(.fit-10) .ip-switch-btn:not(.ip-switch-two):has(> .ip-switch-title) { min-width: 100px; }
+.ip-offline-chip.ip-sync-word { padding: 0; background: none; color: var(--ink); font: var(--fw-bold) var(--fs-micro)/13px var(--body); white-space: nowrap; }
+.ip-switch-btn .ip-sync-word svg { width: 12px; height: 12px; opacity: 1; }
+.ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) { position: relative; }
+.ip-switch-btn:not(.ip-switch-two) .ip-sync-word { position: absolute; left: var(--sp-3); bottom: var(--sp-1); }
+.ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) > :is(.ip-switch-title, .ip-switch-glyph) { transform: translateY(-7px); }
+.topbar.fit-10 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) > .ip-badge { transform: translateY(-7px); }
 /* sync-error variant of the chip — red-on-tint with the warn glyph, same slot/behaviour */
 .ip-error-chip { color: var(--red-strong); background: var(--red-16);
 }
@@ -187,6 +196,8 @@
    neutral grey tag «Archiv» wears in the list (M2, owner's pick A, 13.11.2026 – it was amber) */
 .ip-card-pill.ip-card-closed { color: var(--ink-dim); background: var(--fill-soft); }
 .ip-card-pill.ip-card-viewonly { color: var(--ink); background: var(--ink-12); }
+/* «Nächster Rapport 02:30 Uhr» is the plain tag; a passed time stays, in the faint ink (18-audio · .tb-rapport) */
+.ip-card-pill.ip-card-rapport[data-passed] { color: var(--ink-faint); }
 /* the Einsatz's Alarmmeldung, read-only, under the pills (owner pick UX journeys B3·4, 25.11.2026 ·
    IncidentSwitcher · CardAlarmMessage): its home after «Passt» retired the review row. A white
    box inside the ink tile, the text as sent – wrapped, never clamped, nothing in it picked out */
@@ -566,6 +577,8 @@
   margin-top: 4px; padding: 4px 8px 4px; }
 .ip-menu-ver { font: var(--fw-medium) var(--fs-micro) var(--mono, var(--body)); letter-spacing: .02em; color: var(--ink-faint);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* «Datenschutz» — the phone apps only (both stores ask for it) */
+.ip-menu-privacy { flex: none; padding: 12px 0; text-decoration: underline; text-underline-offset: 3px; }
 /* «Jetzt aktualisieren» — only while a build is actually waiting, so the foot is a build stamp
    the rest of the time. Quiet: the update is good news, not a demand. */
 .ip-menu-update { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: var(--tap);
@@ -977,6 +990,7 @@ button.list-row:active:not(:disabled) { background-image: linear-gradient(var(--
 button.list-row:disabled { opacity: var(--disabled); cursor: default; }
 .list-row-lead { flex: none; min-width: 20px; display: grid; place-items: center; color: var(--ink-dim); }
 .list-row-lead > .i { width: 18px; height: 18px; }
+.list-row-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
 .list-row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 /* no `hyphens` here: ListRow's title hyphenates only where that saves a line – lib/smartHyphens
    measures both layouts and sets `hyphens: auto` inline (owner 20.10.2026, «Trink-wasser») */
@@ -2361,7 +2375,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
     --rp-pt: 16px; --rp-lead: 0px; /* the press wash's top, below */
   }
   .report-preflight-body .rp-check { padding-top: 4px; --rp-pt: 4px; --rp-lead: var(--sp-4); } /* + the title row's own 12px = 16 */
-  .report-preflight-body .rp-col-form > .report-fieldset > [data-tab]:not([data-tab] ~ :where([data-tab])) { border-top: 0; padding-top: 0; --rp-pt: 0px; }
+  .report-preflight-body .rp-col-form > .report-fieldset:first-child > [data-tab]:not([data-tab] ~ :where([data-tab])) { border-top: 0; padding-top: 0; --rp-pt: 0px; }
   /* a round-up row is a row of the page now: no card inset — the title row keeps its --tap
      height, the body stays under the label (at the page's inset: the ring follows the label) */
   .report-preflight-body .rp-check-main { padding-inline: 0; }
@@ -2671,6 +2685,10 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 .esh-kind .useg { display: flex; width: 100%; }
 .esh-kind .useg-btn { flex: 1 1 0; min-width: 0; min-height: var(--tap); padding: 8px 12px; }
 .esh-lede { margin: 0; }
+.esh-handover { width: 100%; color: var(--ink-dim); font-size: var(--fs-2); line-height: 1.4; }
+.esh-handover strong { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-1);
+  color: var(--green-strong); font-size: var(--fs-3); }
+.esh-handover .i { width: 18px; height: 18px; }
 /* The window before the link's state is known. Deliberately the quietest thing this sheet can
    draw — the alternative was the whole «Link erstellen» block for a link that may already exist
    (see ShareIncident · pending), and a mis-tap there mints a second address. */

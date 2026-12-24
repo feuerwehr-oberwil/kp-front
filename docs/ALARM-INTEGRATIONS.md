@@ -51,6 +51,9 @@ attends is kept out of the statistics afterwards (`editor_opened_at`,
   alarm reaches KP Front afterwards (or while its poll is opening it), it joins the hand-over's
   Einsatz instead of opening a second one, and its vehicle times land there. Both fields or
   neither (`422`). (Hunt 11.12.2026 kp-front-X1; both orders since 12.12.2026.)
+  The incident list returns KP Rück card numbers in `kp_rueck_numbers` from the system handover rows.
+  The two history views search those numbers even when another source opened the Einsatz.
+  The opening source keeps its own `source_ref` and `source_number`.
   A hand-over that lands on an Einsatz already here – a joined one, or a repeat of the same
   hand-over – with another `address` changes nothing by itself: the crew gets «Alarm
   aktualisiert» to take the address and its pin, or keep its own (Astra hunt kp-front-X6). Its
@@ -359,7 +362,7 @@ async def incident_created(req: Request):
 
 ## 3. The Erfassungs-Poster (station capture)
 
-The admin UI (System › Links & Zugänge, the «Erfassung» row) prints a **static A4
+The admin UI (Anbindungen › Links & Zugänge, the «Erfassung» row) prints a **static A4
 poster** for the Magazin wall. Scanning it opens `/e/<token>` – attendance, material,
 Einsatzende and notes for incidents of the last `alarms.captureWindowHours` (default 12),
 no login. Trust model: access to the station = permission, like the clipboard it replaces.
@@ -579,7 +582,7 @@ same allowlist, same double scope check, same per-request liveness.
   record says which credential wrote. It complements the per-incident Atemschutz-Link; it does
   not replace it.
 
-Both are managed at `/admin` → System › Links & Zugänge, each on its own key
+Both are managed at `/admin` → Anbindungen › Links & Zugänge, each on its own key
 (`terminal_link_key`, `atemschutz_standing_key`), so rotating one never touches the other –
 or the alerting system's minting key. Rotation is the revocation and it is total: the printed
 QR, every enrolled device and every session already open die on their next request. Unset =
@@ -596,7 +599,7 @@ person could reach the paper board on the same wall.
   poster token (capture), `incident_link_key` (Einsatz-Link), `ADMIN_SECRET` (administration).
   Three of the four are managed in the browser and stored in the database – the alarm webhook
   secret at `/admin` → **Anbindungen** (encrypted; `ALARM_WEBHOOK_SECRET` in `.env` outranks and
-  locks it), the poster token under System › **Links & Zugänge** and `incident_link_key` under
+  locks it), the poster token under Anbindungen › **Links & Zugänge** and `incident_link_key` under
   System › **Anbindungen** (it is a signing key, not an address).
   **Only `ADMIN_SECRET` is env-only**, and deliberately so: it gates writing the
   very document it would otherwise live in.

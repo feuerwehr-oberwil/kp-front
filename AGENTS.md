@@ -42,7 +42,8 @@ Alembic, one service that serves the frontend same-origin – **uv** ([`backend/
   stacks. They run lint, build, the full unit suite + coverage floor, the backend with
   migration drift and the static analysis, in parallel – the same recipes CI's jobs call. What each covers and what stays CI's: [`docs/testing/ci.md`](docs/testing/ci.md).
   `just hooks` (once per clone) makes every `git push` run `just ci-static` first (lint, types,
-  build; ruff + mypy; the static analysis – the test suites stay CI's).
+  build; ruff + mypy; the static analysis – the test suites stay CI's). Every commit still runs the
+  `pre-commit` hook of your own hook folder for all repositories, if you have one.
 
 ## Working in this repo
 
@@ -85,6 +86,7 @@ Alembic, one service that serves the frontend same-origin – **uv** ([`backend/
 Each line is a trigger. If your change touches the first part, read the page first. ⚠️ marks the
 rules that break silently.
 
+- **Apps for Android and iPhone** (`ios/`, `android/`, `src/native/`, `src/lib/native/`) → [`docs/native-app.md`](docs/native-app.md).
 - **UI text or a word on a screen** → [`docs/copy-and-wording.md`](docs/copy-and-wording.md): every
   string lives in `appConfig.copy.*`. Add it to German `src/config/copy/de/<surface>.ts` first,
   then translate it in en/fr/it. The page also says which word a screen uses.

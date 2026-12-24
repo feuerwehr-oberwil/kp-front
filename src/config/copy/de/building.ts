@@ -95,6 +95,7 @@ export const buildingCopy = {
     // the one line of sources under the chips — every fact names where it came from and when
     srcGwr: 'GWR {a} · Stand {d}',
     srcGwrNoAddr: 'GWR Stand {d}',
+    srcGwrDay: 'GWR {d}',
     srcHeating: 'Heizung erfasst {d}',
     srcPv: 'BFE abgefragt {d}',
     srcCached: 'gespeichert {d}',
@@ -122,5 +123,22 @@ export const buildingCopy = {
     // the phone TILE's word when no hazard is known (button round 17.11.2026, owner pick 12C): the
     // tile is ⚠ over the hazard words («Heizöl»), or (i) over this word; aria/title stay full
     chipTitleShort: 'Info',
+    srcPvBulk: 'BFE · Stand {d}',
+    pvUnknown: 'PV unbekannt',
+    // the «Personen» chip and its card «Personenübersicht» (PersonsChip): the «Rettung» symbols by
+    // Status and the counted collection points, read off the picture (lib/personsOverview).
+    // personsChipLabel = the chip's title and name ({n} = persons on a «Rettung» that is not
+    // «gerettet»); personsNoStatus = the head of the symbols with no Status
+    personsChip: 'Personen',
+    personsChipLabel: 'Personenübersicht zeigen – {n} noch nicht gerettet',
+    personsTitle: 'Personenübersicht',
+    personsSource: 'Abgeleitet von der Karte',
+    personsRescues: 'Rettungen – wo gefunden',
+    personsOpen: '{n} noch nicht gerettet',
+    personsPoints: 'Sammelstellen – wo sie jetzt sind',
+    personsNoStatus: 'ohne Status',
+    personsSymbolsOne: '1 Symbol',
+    personsSymbols: '{n} Symbole',
+    personsFoot: 'Die beiden Listen nicht zusammenzählen: dieselbe Person kann in beiden stehen.',
   },
 } as const

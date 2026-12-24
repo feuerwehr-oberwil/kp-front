@@ -1,10 +1,24 @@
 import { describe, it, expect } from 'vitest'
-import { clampRailWidth, snapExpanded, planGlyph, moduleNumbers, planLabel, foldPlanTiles, navStops } from './navRail'
+import { applyLocale, inGerman } from '../config/copy'
+import { clampRailWidth, snapExpanded, planGlyph, moduleNumbers, namedSurface, planLabel, foldPlanTiles, navStops } from './navRail'
+import { TAFEL_ID } from './boardForm'
 import type { PlanDocument } from '../types'
 
 // a minimal PlanDocument factory — only the fields planGlyph reads matter
 const doc = (over: Partial<PlanDocument>): PlanDocument => ({
   id: 'x', code: '', title: '', subtitle: '', imageUrl: '', orientation: 'portrait', ...over,
+})
+
+describe('namedSurface', () => {
+  it('names the Tafel and its photo sheets in the language it is asked in, never a station\'s plan', async () => {
+    const photo = doc({ id: 'tafel:foto:1', code: 'Tafel · Foto', title: 'Foto', photo: { row: 'j1' } })
+    await applyLocale('fr')
+    try {
+      const codes = () => [doc({ id: TAFEL_ID, code: 'Tafel' }), photo, doc({ id: 'modul1', code: 'M1' })].map((p) => namedSurface(p).code)
+      expect(codes()).toEqual(['Tableau', 'Tableau · Foto', 'M1'])
+      expect(inGerman(codes)).toEqual(['Tafel', 'Tafel · Foto', 'M1'])
+    } finally { await applyLocale('de-CH') }
+  })
 })
 
 describe('clampRailWidth', () => {

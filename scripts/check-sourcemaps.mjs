@@ -57,6 +57,15 @@ if (!existsSync(swPath)) {
 } else {
   const precached = [...readFileSync(swPath, 'utf-8').matchAll(/url:\s*"([^"]+)"/g)].map((m) => m[1])
   if (precached.length === 0) fail('found no precache entries in sw.js — the manifest shape changed, fix this check')
+  // What only the phone apps run stays out of a browser's build (scripts/browser-build.ts), and the
+  // little of lib/native that both have stays out of the entry.
+  for (const map of maps.filter(name => name.endsWith('.js.map'))) {
+    const chunk = map.slice(0, -4)
+    const { sources } = JSON.parse(readFileSync(join(dist, map), 'utf8'))
+    const appsOnly = sources.find(name => /\/(?:NativePlanPill|NativeLoginUpdate|OfflineScreen)\.tsx$|\/lib\/native\/(?:planSync|basemapSync|push|downloads)|\/@capacitor\/(?!core\/)/.test(name))
+    if (appsOnly) fail(`the phone apps' ${appsOnly} is in the browser's build: ${chunk}`)
+    if (entries.includes(chunk) && sources.some(name => /\/(?:@capacitor|lib\/native)\//.test(name))) fail(`native code in the browser entry: ${chunk}`)
+  }
   const leaked = precached.filter((url) => /\.map($|\?)/.test(url))
   if (leaked.length) fail(`sw.js precaches ${leaked.length} sourcemap(s): ${leaked.slice(0, 5).join(', ')}`)
 }

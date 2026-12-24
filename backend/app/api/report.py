@@ -28,14 +28,19 @@ from ..database import get_db
 from ..deployment_config import read_config
 from ..incident_archive import keep_report_safely
 from ..incident_service import get_incident_or_404
-from ..models import DiveraEmergency, Media, PlanRevision, ReferenceDataset
+from ..models import DiveraEmergency, Incident, Media, PlanRevision, ReferenceDataset
 from ..report import ReportPayload, TafelPrintPayload, compose_report_pdf, compose_tafel_pdf
-from ..report.schema import MAX_PHOTO_PAGES, PlanPhotoIn
+from ..report.handover import compose_handover_pdf, handover_filled
+from ..report.schema import MAX_PHOTO_PAGES, HandoverSheetPayload, HandoverSignatureIn, PlanPhotoIn
+from ..report.signed_part import held_handover_signature, held_signatures
 from ..schichtplan_pdf import compose_schichtplan_pdf
 from ..zeitplan_pdf import ZeitplanPayload, compose_zeitplan_pdf
 from .media import ensure_page_rendition, page_key
 
 router = APIRouter(tags=["report"])
+
+#: Says which roles' signatures did not hold, so that the app can tell whoever printed: «el,kdt» or empty.
+LEFT_OFF_HEADER = "X-Signatures-Left-Off"
 
 #: Whose composed Rapport the Einsatz-Ablage keeps – the roles that write the record.
 ARCHIVE_ROLES = frozenset({"editor", "el"})
@@ -72,6 +77,7 @@ _LOGO_KEY = "logo"
 
 
 async def _resolve_logo(db: AsyncSession, figs: dict[str, bytes]) -> None:
+    figs.pop(_LOGO_KEY, None)
     assets = (await read_config(db)).identity.assets
     # the rapport's own letterhead wins; the app brandmark is the fallback, so a station that
     # only ever uploaded one logo still gets a sensible sheet
@@ -137,6 +143,9 @@ class ReportAssetScope:
     media_incident_ids: frozenset[uuid.UUID]
     #: Reference datasets whose plan PDFs may be printed. Empty = no plans at all, None = any.
     plan_dataset_ids: frozenset[str] | None
+    #: Whether the Einsatz's stored signatures may print. The poster reads none of them, so its
+    #: payload may not ask for one either (`compose_report_from_payload`).
+    signatures: bool
 
 
 def _out_of_scope() -> HTTPException:
@@ -377,8 +386,29 @@ async def _alarm_ref(db: AsyncSession, incident_id: str) -> str | None:
     ).scalar_one_or_none()
 
 
+async def _stored_signatures(db: AsyncSession, incident_id: uuid.UUID, key: str = "reportSignatures") -> object:
+    """The Einsatz's own signature records: the Rapport's, or (`key`) the handover receiver's."""
+    return (
+        await db.execute(select(Incident.map_workspace_json[key]).where(Incident.id == incident_id))
+    ).scalar_one_or_none()
+
+
+#: what `LEFT_OFF_HEADER` calls the handover receiver's signature (the Rapport's go by their role)
+HANDOVER_LEFT_OFF = "handover"
+
+
+async def held_handover(
+    db: AsyncSession, incident_id: uuid.UUID, payload: str, sent: HandoverSignatureIn
+) -> HandoverSignatureIn | None:
+    """The receiver's signature a paper of this Einsatz may carry: the stored one, if it was made
+    for the handover of `payload` (report/signed_part · held_handover_signature). For the Rapport
+    and the sheet «Übergabeprotokoll» alike."""
+    return held_handover_signature(payload, sent, await _stored_signatures(db, incident_id, "handoverSignatures"))
+
+
 async def compose_report_from_payload(
     db: AsyncSession,
+    incident_id: uuid.UUID,
     payload: str,
     figs: dict[str, bytes] | None = None,
     scope: ReportAssetScope | None = None,
@@ -386,10 +416,21 @@ async def compose_report_from_payload(
     """Validate the JSON `payload` and compose the Rapport-PDF — the one path shared by
     the download endpoints (editor + capture) and the print-relay enqueue endpoints.
 
+    `incident_id` is the Einsatz the ROUTE authorised, whose record says which signatures hold.
     `scope` narrows which server-owned assets the payload may reach (`ReportAssetScope`);
     omitting it keeps the station-wide behaviour every logged-in session already has.
     """
     data = parse_report_payload(payload)
+    sent = data.signatures
+    if (sent or data.handoverSignature) and scope is not None and not scope.signatures:
+        raise _out_of_scope()
+    data.signatures = held_signatures(payload, sent, await _stored_signatures(db, incident_id) if sent else None)
+    data.signaturesLeftOff = sorted({s.role for s in sent} - {s.role for s in data.signatures})
+    # the receiver's signature of the handover: the same question, of its own record
+    if data.handoverSignature is not None:
+        data.handoverSignature = await held_handover(db, incident_id, payload, data.handoverSignature)
+        if data.handoverSignature is None:
+            data.signaturesLeftOff.append(HANDOVER_LEFT_OFF)
     figs = figs if figs is not None else {}
     data.incident.alarmRef = await _alarm_ref(db, data.incident.id)
     plan_pdfs = await resolve_report_assets(db, data, figs, scope)
@@ -452,11 +493,13 @@ async def report_pdf(
 
     # A viewer's rapport embeds its own Einsatz's media only (ReportAssetScope says why).
     scope = (
-        ReportAssetScope(incident_id=inc.id, media_incident_ids=frozenset({inc.id}), plan_dataset_ids=None)
+        ReportAssetScope(
+            incident_id=inc.id, media_incident_ids=frozenset({inc.id}), plan_dataset_ids=None, signatures=True
+        )
         if is_viewer(user)
         else None
     )
-    pdf, data = await compose_report_from_payload(db, payload, figs, scope)
+    pdf, data = await compose_report_from_payload(db, inc.id, payload, figs, scope)
     # The Einsatz-Ablage keeps the newest Rapport an editor or EL composed (docs/incident-archive.md);
     # a viewer's narrowed print is not the station's Rapport. Never fails the download.
     if user.role in ARCHIVE_ROLES:
@@ -464,7 +507,49 @@ async def report_pdf(
     return Response(
         content=pdf,
         media_type="application/pdf",
-        headers=attachment_headers(report_filename(inc.title)),
+        headers=attachment_headers(report_filename(inc.title)) | {LEFT_OFF_HEADER: ",".join(data.signaturesLeftOff)},
+    )
+
+
+def handover_filename(title: str) -> str:
+    safe = "".join(c for c in title if c.isalnum() or c in " -_").strip().replace(" ", "_")[:60] or "Einsatz"
+    return f"Übergabeprotokoll_{safe}.pdf"
+
+
+@router.post("/incidents/{incident_id}/handover/pdf")
+async def handover_pdf(
+    incident_id: uuid.UUID,
+    _user: CurrentUser,
+    payload: str = Form(...),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """The sheet «Übergabeprotokoll» (24.12.2026): the receiver's copy of «Übergabe Einsatzort»,
+    one page for somebody outside the station (report/handover · compose_handover_pdf). The
+    sessions of the Rapport-PDF; an Einsatz-Link is refused (auth/incident_link: not on its list).
+    The receiver's signature prints only as the Einsatz's own record holds it for exactly this
+    handover; one that was asked for and does not hold is named in `LEFT_OFF_HEADER`, and its
+    line prints empty. A download only: no print job, nothing kept in the Einsatz-Ablage."""
+    inc = await get_incident_or_404(db, incident_id)
+    try:
+        data = HandoverSheetPayload.model_validate_json(payload)
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail="Ungültige Übergabe-Daten") from e
+    if not handover_filled(data.meta):
+        raise HTTPException(status_code=422, detail="Keine Übergabe erfasst.")
+    left_off: list[str] = []
+    if data.handoverSignature is not None:
+        data.handoverSignature = await held_handover(db, inc.id, payload, data.handoverSignature)
+        if data.handoverSignature is None:
+            left_off.append(HANDOVER_LEFT_OFF)
+    logo = await _resolve_logo_bytes(db)
+    try:
+        pdf = await anyio.to_thread.run_sync(compose_handover_pdf, data, logo)
+    except Exception as e:  # never a silent 500
+        raise HTTPException(status_code=500, detail="Übergabeprotokoll konnte nicht erstellt werden.") from e
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers=attachment_headers(handover_filename(inc.title)) | {LEFT_OFF_HEADER: ",".join(left_off)},
     )
 
 

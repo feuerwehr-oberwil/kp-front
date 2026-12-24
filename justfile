@@ -235,7 +235,9 @@ ci:
 
 # (The pre-push hook's set: only checks that give the same answer on a busy box. The unit suites,
 # pytest and the schema check flaked under load when the hook ran all of `just ci` (22.11.2026:
-# two pushes, six different failures, each green alone) – they stay `just ci`'s and GitHub CI's.)
+# two pushes, six different failures, each green alone) – they stay `just ci`'s and GitHub CI's.
+# A gate that passed on exactly this tree is skipped and says so (scripts/tree-stamp.sh);
+# `TREE_STAMP=off just ci-static` runs every one.)
 # Run the deterministic gates this branch can affect: frontend lint/types/build, ruff + mypy, static analysis.
 [group('Quality')]
 ci-static:
@@ -246,21 +248,44 @@ ci-static:
     case "$gates" in ci-all|ci-backend) just ci-backend-static ;; esac
     if [ -n "$gates" ]; then just ci-static-analysis; else echo "ci-static: no gate reads what this branch changes"; fi
 
-# (Once per clone; every worktree of it then runs .githooks/. `git push --no-verify` skips it.
-# It stops when .git/hooks holds an installed hook – e.g. `pre-commit install` – that the switch
-# would silently turn off.)
-# Run `just ci-static` before every push (the .githooks/pre-push hook).
+# (Once per clone; every worktree of it then runs the .githooks/ of its own branch. `git push
+# --no-verify` skips the push hook. The clone's value wins over a hook folder the user set for all
+# their repositories (`git config --global core.hooksPath`): .githooks/pre-commit passes each
+# commit on to that folder's `pre-commit`, its other hooks stay off in this clone. It stops when
+# .git/hooks holds an installed hook – e.g. `pre-commit install` – that the switch would silently
+# turn off, or when the user's folder has a `pre-commit` and a worktree is on a branch without
+# .githooks/pre-commit: a commit there would skip it.)
+# Point git at .githooks/: `just ci-static` before every push, the user's own pre-commit hook before every commit.
 [group('Quality')]
 hooks:
     #!/usr/bin/env bash
     set -euo pipefail
-    current=$(git config core.hooksPath || true)
+    # The value without the user's own one (scope `global`): that is the one .githooks/pre-commit
+    # passes on to. A value from anywhere else (this clone, one worktree, the system) still stops the
+    # recipe. The user's config stays loaded for the read: git may trust this clone only through its
+    # `safe.directory`, and without it git shows no value of the clone.
+    current=$(git config --show-scope --get-all core.hooksPath | awk -F'\t' '$1 != "global" { path = $2 } END { print path }' || true)
     if [ "$current" = .githooks ]; then echo "hooks: already on .githooks"; exit 0; fi
     if [ -n "$current" ]; then echo "hooks: core.hooksPath is $current – set it by hand if .githooks should replace it." >&2; exit 1; fi
-    dir=$(git rev-parse --git-path hooks)
+    # Not `--git-path hooks`: that follows core.hooksPath, so a global value would name the user's folder.
+    dir=$(git rev-parse --git-common-dir)/hooks
     installed=$(ls "$dir" 2>/dev/null | grep -v '\.sample$' | tr '\n' ' ' || true)
     if [ -n "$installed" ]; then
       echo "hooks: $dir has $installed– core.hooksPath would turn them off in every worktree. Commit an equivalent into .githooks/ (or remove them), then run this again." >&2
+      exit 1
+    fi
+    # The switch counts for every worktree of the clone, and each one runs the hooks of the branch
+    # it is on. A worktree stops the recipe when the user's own pre-commit hook runs there now and
+    # no .githooks/pre-commit would pass a commit on to it. `own` is the user's folder as that
+    # worktree sees it, read as .githooks/pre-commit reads it.
+    behind=$(git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r tree; do
+      # no .git: a bare repository, or the folder of the worktree is gone
+      [ -e "$tree/.git" ] && cd "$tree" || continue
+      own=$(git config --show-scope --type=path --get-all core.hooksPath | awk -F'\t' '$1 == "global" { path = $2 } END { print path }' || true)
+      if [ -n "$own" ] && [ -x "$own/pre-commit" ] && [ ! -x .githooks/pre-commit ]; then echo "  $tree"; fi
+    done)
+    if [ -n "$behind" ]; then
+      printf 'hooks: no .githooks/pre-commit in these worktrees:\n%s\nA commit there would skip your own pre-commit hook. Rebase their branches onto main (or remove them), then run this again.\n' "$behind" >&2
       exit 1
     fi
     git config core.hooksPath .githooks
@@ -277,29 +302,34 @@ ci-all: ci-frontend ci-lint-typed ci-unit ci-backend ci-static-analysis
 ci-no-backend: ci-frontend ci-lint-typed (ci-unit "8") ci-static-analysis
 
 # (CI's «Frontend static» job. lint: per-rule ratchet against scripts/eslint-baseline.json; knip:
-# against scripts/knip-baseline.json; the e2e specs and the build configs have their own tsconfig
-# (tsconfig.e2e.json, tsconfig.node.json); `pnpm build` holds
+# against scripts/knip-baseline.json; the e2e specs, the build configs and the sync harness have
+# their own tsconfig (tsconfig.e2e.json, tsconfig.node.json, tsconfig.sim.json); `pnpm build` holds
 # the app typecheck and is the only step that parses CSS; sourcemaps exist, are referenced by no
 # shipped file and are not precached (docs/SOURCEMAPS.md); the bundle budget is +5 % against
 # scripts/bundle-baseline.json; site/ is served verbatim, so its generated pages must match their
-# sources. Audits: high/critical production advisories, then the guards of the Picomatch exception
-# (scripts/audit-toolchain.sh). The exceptions live in pnpm-workspace.yaml, each with one advisory
+# sources. Audits: high/critical production advisories. An exception goes into pnpm-workspace.yaml with one advisory
 # and an expiry; the full tree at moderate is the daily upstream-apis.yml job. The license audit
-# fails on a production dependency with an AGPL-incompatible license.)
+# fails on a production dependency with an AGPL-incompatible license. The steps in `_ci-frontend`
+# read nothing but the tree: after a pass they are skipped on the same tree (scripts/tree-stamp.sh).
+# The audit reads the advisory database, so it runs every time.)
 # Frontend static checks and production build (application tsc is part of pnpm build).
 [group('Quality')]
 ci-frontend:
+    scripts/tree-stamp.sh ci-frontend just _ci-frontend
+    pnpm audit --prod --audit-level high
+
+# The steps of `ci-frontend` that read nothing but the tree.
+_ci-frontend:
     pnpm lint
     pnpm knip
     pnpm exec tsc -p tsconfig.e2e.json
     pnpm exec tsc -p tsconfig.node.json
+    pnpm exec tsc -p tsconfig.sim.json
     node scripts/check-e2e-suites.mjs
     pnpm build
     node scripts/check-sourcemaps.mjs
     node scripts/check-bundle-size.mjs
     node site/build.mjs --check
-    pnpm audit --prod --audit-level high
-    bash scripts/audit-toolchain.sh
     python3 scripts/check_licenses.py frontend
 
 # (CI's «Frontend static» job runs it after ci-frontend. It is not part of ci-frontend, so the
@@ -355,10 +385,15 @@ _audit-backend:
     uv run --with pip-audit pip-audit "$@"
 
 # (Scope is `.`, not `app tests`: alembic/ is lint-clean too. mypy covers the whole app tree; it
-# went in at zero errors – fix the types, never narrow the path.)
+# went in at zero errors – fix the types, never narrow the path. After a pass it is skipped on the
+# same tree – scripts/tree-stamp.sh.)
 # Backend format, lint and type checks – no database needed.
 [group('Quality')]
 ci-backend-static:
+    scripts/tree-stamp.sh ci-backend-static just _ci-backend-static
+
+# The steps of `ci-backend-static`: they read nothing but the tree.
+_ci-backend-static:
     cd backend && uv run ruff format --check .
     cd backend && uv run ruff check .
     cd backend && uv run mypy app
@@ -366,11 +401,17 @@ ci-backend-static:
 # (CI's «Static analysis» job. Today's findings are the baseline, so it fails only on new ones:
 # backend/vulture_whitelist.py and [tool.deptry] in backend/pyproject.toml. jscpd fails when the
 # share of duplicated lines goes above `threshold` in .jscpd.json or backend/.jscpd.json. The
-# baseline guard fails a commit that loosens a ratchet or baseline beside other changes.)
+# baseline guard fails a commit that loosens a ratchet or baseline beside other changes. It reads
+# the commits of the branch, so it runs every time. The steps in `_ci-static-analysis` read nothing
+# but the tree: after a pass they are skipped on the same tree – scripts/tree-stamp.sh.)
 # Baselines loosened outside their own commit, duplicates (jscpd), dead backend code (vulture), backend deps (deptry).
 [group('Quality')]
 ci-static-analysis:
     node scripts/baseline-guard.mjs
+    scripts/tree-stamp.sh ci-static-analysis just _ci-static-analysis
+
+# The steps of `ci-static-analysis` that read nothing but the tree.
+_ci-static-analysis:
     pnpm exec jscpd .
     cd backend && uv run vulture
     cd backend && uv run deptry .
@@ -460,7 +501,8 @@ test-changed:
 # retries an attempt only when it segfaulted – exit 139, or a crash line in its output, because
 # `pnpm exec` turns a crashed node into exit 1 (this box crashes node at random). Every attempt is
 # appended to one log under tmp/gate/; the tail is printed. Runs in the foreground; never send it
-# to the background.)
+# to the background. `ci-static` and its three gates are asked first, without the lock: when each
+# gate passed on this tree already, nothing heavy is left to run and no lock is taken.)
 # Run a heavy recipe under the shared lock – `just gate ci`, `just gate visual -g trupps`.
 [group('Quality')]
 [positional-arguments]
@@ -471,9 +513,28 @@ gate recipe *args:
     log=$(mktemp "tmp/gate/$1-$(date +%H%M%S)-XXXX.log") || exit 1
     attempt=
     trap 'rm -f "$attempt"' EXIT
+    # These four recipes do their heavy steps behind a tree stamp, and nothing else that is heavy.
+    # So they are asked first, without the lock: `TREE_STAMP=probe` runs no such step and stops at
+    # the first one that has no stamp for this tree (scripts/tree-stamp.sh). Their steps without a
+    # stamp (ci-scope, the audit, the baseline guard) are light and run here as in every run, so a
+    # pass includes them. A pass means that nothing heavy is left, and a wait for the lock would be
+    # for nothing. Every other result goes on to the lock and the full run, also a light step that
+    # failed: only the full run tries again after a crashed node. A heavy step without a stamp
+    # does not belong in these four.
+    # Only a recipe that stands alone is asked: `just` takes more words as more recipes
+    # (`just gate ci-backend-static build`), and those would run without the lock.
+    case "$1" in ci-static | ci-frontend | ci-backend-static | ci-static-analysis)
+      if [ $# -eq 1 ] && [ "${TREE_STAMP:-on}" = on ] && TREE_STAMP=probe just "$1" >"$log" 2>&1; then
+        tail -n 40 "$log"
+        echo "gate: $1 took no lock: no gate has to run on this tree – full log: $log"
+        exit 0
+      fi
+      : >"$log" ;;
+    esac
     # Hold the lock on fd 9 for all attempts; the recipe gets fd 9 closed, so a daemon it starts
     # (a stack's server) cannot keep the lock after the gate ends.
     exec 9>/tmp/kp-front-heavy.lock || exit 1
+    SECONDS=0
     flock -E 75 -w 540 9
     lock=$?
     if [ "$lock" -eq 75 ]; then
@@ -483,6 +544,9 @@ gate recipe *args:
       echo "gate: could not take the heavy lock (flock exit $lock)"
       exit "$lock"
     fi
+    # The wait for the lock, apart from the question above and the run: bash counts SECONDS from
+    # the line that set it to 0.
+    echo "gate: waited $SECONDS s for the heavy lock"
     # The crash lines of pnpm (it pads the code with thin spaces), bash («<script>: line N: <pid>
     # Segmentation fault») and just, anchored – not output that merely quotes them.
     crashed='^[^A-Za-z]*ERR_PNPM_[A-Z_]+[^A-Za-z]+Command was killed with SIGSEGV \(Segmentation fault\)|^[^ ]+: line [0-9]+: +[0-9]+ Segmentation fault|^error: [Rr]ecipe `[^`]+` failed with exit code 139$'
@@ -553,12 +617,13 @@ visual-accept run-id:
     rm -rf tmp/visual-accept
     git status --short e2e/visual/baseline
 
-# Type-check the frontend, the e2e specs and the build configs without emitting.
+# Type-check the frontend, the e2e specs, the build configs and the sync harness without emitting.
 [group('Quality')]
 check:
     pnpm exec tsc --noEmit
     pnpm exec tsc -p tsconfig.e2e.json
     pnpm exec tsc -p tsconfig.node.json
+    pnpm exec tsc -p tsconfig.sim.json
 
 # (Read-only unless `--apply`. «Finished» = merged into origin/main, or its PR merged; a PR
 # closed unmerged only with `--closed`. `--apply` removes only what is clean (no change, no

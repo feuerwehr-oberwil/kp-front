@@ -4,6 +4,7 @@ No test here calls Divera: the HTTP layer is a MockTransport.
 """
 
 import asyncio
+import json
 from datetime import UTC, datetime
 
 import httpx
@@ -11,11 +12,11 @@ import pytest
 from sqlalchemy import select
 
 from app import divera as divera_mod
-from app import divera_responses
+from app import divera_responses, push
 from app.api import divera as divera_api
 from app.config import settings
 from app.models import DiveraEmergency, Incident, JournalEntry
-from app.transaction_hooks import after_commit
+from app.schemas import ALARM_TEXT_MAX
 
 NOW = int(datetime.now(UTC).timestamp())
 
@@ -28,12 +29,12 @@ def divera_answers(monkeypatch):
     divera_responses.reset_catalogue_cache()
 
     def _install(*alarms: dict) -> None:
-        body = {"success": True, "data": {"items": {str(a["id"]): a for a in alarms}}}
+        body = json.dumps({"success": True, "data": {"items": {str(a["id"]): a for a in alarms}}})
         orig = httpx.AsyncClient.__init__
 
         def patched(self, *args, **kwargs):
             if not kwargs.get("base_url"):  # the test client itself keeps its ASGI transport
-                kwargs["transport"] = httpx.MockTransport(lambda _request: httpx.Response(200, json=body))
+                kwargs["transport"] = httpx.MockTransport(lambda _request: httpx.Response(200, text=body))
             orig(self, *args, **kwargs)
 
         monkeypatch.setattr(httpx.AsyncClient, "__init__", patched)
@@ -47,12 +48,14 @@ async def test_one_faulty_alarm_does_not_stop_the_others(session_factory, divera
         {"id": 2, "title": "faulty", "ts_create": NOW - 1},
         {"id": 3, "title": "Ölspur", "ts_create": NOW - 2},
     )
-    pushed: list[str] = []
+    pushed: list[tuple[str, str | None, str, str]] = []
 
-    async def notify(db, *, tag, **_kw):
-        after_commit(db, lambda: pushed.append(tag))
+    async def capture(_factory, *, tag, target, title, body, **_kw):
+        pushed.append((tag, target, title, body))
 
-    monkeypatch.setattr(divera_mod, "notify_new_alarm", notify)
+    # Capture after commit, before the sender opens a second session on SQLite's single connection.
+    monkeypatch.setattr(push, "push_enabled", lambda: True)
+    monkeypatch.setattr(push, "_broadcast_committed", capture)
     open_it = divera_mod.maybe_auto_open
 
     async def faulty(db, em):
@@ -66,11 +69,76 @@ async def test_one_faulty_alarm_does_not_stop_the_others(session_factory, divera
         with pytest.raises(ValueError, match="cannot be opened"):  # the System card shows it
             await divera_mod.fetch_and_upsert(db)
         await db.rollback()  # what the scheduler does with a failed poll
+    await asyncio.gather(*tuple(push._inflight))
 
     async with session_factory() as db:
         rows = (await db.execute(select(DiveraEmergency).order_by(DiveraEmergency.divera_id))).scalars().all()
         assert [(r.divera_id, r.is_taken) for r in rows] == [(1, True), (3, False)]
-    assert sorted(pushed) == ["divera-1", "divera-3"]
+    assert sorted(pushed) == [
+        ("divera-1", None, "Neuer Einsatz", ""),
+        ("divera-3", "divera", "Neuer Einsatz", ""),
+    ]
+
+
+async def test_a_text_past_the_limit_is_cut_and_the_alarm_still_opens(
+    session_factory, divera_answers, client, monkeypatch
+):
+    """The poll and the webhook, new and updated: the Einsatz holds what a person could have typed."""
+    end = ALARM_TEXT_MAX - 1
+    long = "Rauch im 2. OG. " * 5000
+    divera_answers(
+        {"id": 1, "title": "Brand", "text": long, "ts_create": NOW, "ts_update": NOW},
+        {"id": 2, "title": "Ölspur", "text": "x" * ALARM_TEXT_MAX, "ts_create": NOW},
+    )
+    async with session_factory() as db:
+        await divera_mod.fetch_and_upsert(db)
+        await db.commit()
+
+    monkeypatch.setattr(settings, "divera_webhook_secret", "hook-secret-123")
+    hook = {"X-Webhook-Secret": "hook-secret-123"}
+    for alarm in (
+        {"id": 3, "title": "Wasser", "text": long},
+        {"id": 1, "title": "Brand", "text": "Neu. " + long, "ts_update": NOW + 9},
+    ):
+        assert (await client.post("/api/divera/webhook", json=alarm, headers=hook)).status_code == 200
+
+    async with session_factory() as db:
+        einsatz = (await db.execute(select(Incident).where(Incident.divera_id == 1))).scalar_one()
+        pool = dict((await db.execute(select(DiveraEmergency.divera_id, DiveraEmergency.text))).all())
+    newer = ("Neu. " + long)[:end] + "…"
+    assert (einsatz.text, einsatz.alarm_update_json["alarm"]["text"]) == (long[:end] + "…", newer)
+    assert pool == {1: newer, 2: "x" * ALARM_TEXT_MAX, 3: long[:end] + "…"}
+
+
+async def test_a_character_no_database_stores_is_dropped_and_the_alarm_still_opens(
+    session_factory, divera_answers, client, monkeypatch
+):
+    """A zero byte or half an emoji, by the poll and by the webhook, in every text of the alarm."""
+    bad = {
+        "title": "Bra\x00nd",
+        "text": "Rauch \ud83d im\x00 Keller",
+        "address": "Haupt\x00strasse 4",
+        "number": "E\x007",
+    }
+    divera_answers({"id": 1, "foreign_id": bad["number"], "ts_create": NOW, **bad})
+    async with session_factory() as db:
+        await divera_mod.fetch_and_upsert(db)
+        await db.commit()
+
+    monkeypatch.setattr(settings, "divera_webhook_secret", "hook-secret-123")
+    r = await client.post(
+        "/api/divera/webhook",
+        content=json.dumps({"id": 2, **bad}),  # escaped, as Divera sends it: httpx cannot encode half an emoji
+        headers={"X-Webhook-Secret": "hook-secret-123", "Content-Type": "application/json"},
+    )
+    assert r.status_code == 200
+
+    async with session_factory() as db:
+        pool = (await db.execute(select(DiveraEmergency).order_by(DiveraEmergency.divera_id))).scalars().all()
+        einsatz = (await db.execute(select(Incident).where(Incident.divera_id == 1))).scalar_one()
+    clean = ("Brand", "Rauch  im Keller", "Hauptstrasse 4", "E7")
+    assert [(e.title, e.text, e.address, e.divera_number) for e in pool] == [clean, clean]
+    assert (einsatz.title, einsatz.text) == clean[:2]
 
 
 def test_an_item_that_is_no_alarm_is_skipped():

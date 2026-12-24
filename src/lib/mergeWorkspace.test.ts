@@ -1031,6 +1031,43 @@ describe('mergeWorkspace — Rapport-Beilagen', () => {
   })
 })
 
+// «Rapport erstellt» is about the text of ONE paper (23.12.2026): the PDF made here and the field
+// corrected on the other device meet only in the merge.
+describe('mergeWorkspace — «Rapport erstellt» goes with the text of its paper', () => {
+  const t0 = '2026-12-23T10:00:00Z', t1 = '2026-12-23T11:00:00Z', t2 = '2026-12-23T11:05:00Z'
+  type Meta = NonNullable<Saved['reportMeta']>
+  const madeAt = (base: Meta, a: Meta, b: Meta) => [[a, b], [b, a]].map(([mine, theirs]) =>
+    (mergeWorkspace({ reportMeta: base }, { reportMeta: mine }, { reportMeta: theirs }) as { reportMeta: Meta }).reportMeta.reportMadeAt)
+
+  it.each<[string, Meta, Meta, Meta, string | undefined]>([
+    ['a paper of the old text', { summary: 'alt' }, { summary: 'alt', reportMadeAt: t1 }, { summary: 'neu' }, undefined],
+    ['two papers, neither with both corrections', { summary: 'alt' },
+      { summary: 'neu', reportMadeAt: t1 }, { summary: 'alt', remarks: 'neu', reportMadeAt: t2 }, undefined],
+    ['two papers, the later one with the corrected text', { summary: 'alt' },
+      { summary: 'alt', reportMadeAt: t1 }, { summary: 'neu', reportMadeAt: t2 }, t2],
+    ['the same correction on both, printed on one', { summary: 'alt', reportMadeAt: t0 },
+      { summary: 'neu', reportMadeAt: t1 }, { summary: 'neu' }, t1],
+    ['a paper, and a tick the paper does not print', { summary: 'alt' },
+      { summary: 'alt', reportMadeAt: t1 }, { summary: 'alt', linksDone: { getraenke: t0 } }, t1],
+    ['a mark both already had, and a time the server wrote', { summary: 'alt', reportMadeAt: t0 },
+      { summary: 'alt', reportMadeAt: t0 }, { summary: 'alt', reportMadeAt: t0, fahrzeuge: [{ id: 'tlf', zurueck: t1 }] }, t0],
+  ])('%s', (_, base, a, b, expected) => {
+    expect(madeAt(base, a, b)).toEqual([expected, expected])
+  })
+
+  it('the Einsatzdaten of the paper go with its mark, whichever side made it', () => {
+    const base = { summary: 'alt', reportMadeAt: t0, reportEinsatz: 'a' }
+    const old = { ...base, reportMadeAt: t1, reportEinsatz: 'b' }, corrected = { summary: 'neu', reportMadeAt: t2, reportEinsatz: 'c' }
+    for (const [mine, theirs] of [[old, corrected], [corrected, old]]) {
+      const out = mergeWorkspace({ reportMeta: base }, { reportMeta: mine }, { reportMeta: theirs }) as { reportMeta: Meta }
+      expect(out.reportMeta).toEqual(corrected)
+      // …and of two papers of the same text, the newer one's
+      const same = mergeWorkspace({ reportMeta: base }, { reportMeta: { ...mine, summary: 'alt' } }, { reportMeta: { ...theirs, summary: 'alt' } }) as { reportMeta: Meta }
+      expect(same.reportMeta).toEqual({ ...corrected, summary: 'alt' })
+    }
+  })
+})
+
 // The Alarmierungs-/Ausrückzeiten grid has a writer the app does not control: the alarm
 // pipeline pushes per-vehicle milestones straight into the SERVER's blob. Before 31.08. the
 // two arrays were merged flat — one typed time on the tablet took the whole array with it and
@@ -1209,7 +1246,7 @@ describe('mergeWorkspace — every field of the blob has a declared merge policy
     board: true, activePlanId: true, activeModule: true, pickedObjectId: true, planScale: true,
     building: true, vehicleOverrides: true, checklists: true, trupps: true, attendance: true,
     mittel: true, shifts: true, bands: true, cameraViews: true, trails: true, reportMeta: true,
-    attachments: true, reportSignatures: true, planBindings: true, settings: true, intakeReviewedAt: true, weather: true,
+    attachments: true, reportSignatures: true, handoverSignatures: true, planBindings: true, settings: true, intakeReviewedAt: true, weather: true,
     schemaVersion: true,
   }
   const keys = Object.keys(FIELDS) as (keyof Saved)[]
@@ -1295,6 +1332,14 @@ describe('mergeWorkspace — a change survives the merge on every synced field',
       theirs: [o('sig1', { name: 'A', voidedAt: at(9) })],
       mine: [o('sig1', { name: 'A', voidedAt: at(10) })],
       both: [o('sig1', { name: 'A', voidedAt: at(9) })],
+    },
+    // …and the receiver's signature of the handover by the same rule: a newer one voided the old
+    // one on both devices, the earlier void stands
+    handoverSignatures: {
+      base: [o('h1', { name: 'A' })],
+      theirs: [o('h1', { name: 'A', voidedAt: at(9) })],
+      mine: [o('h1', { name: 'A', voidedAt: at(10) })],
+      both: [o('h1', { name: 'A', voidedAt: at(9) })],
     },
     // per vehicle, per field: the Fahrer on one device and the Herkunft on the other both stand
     vehicleOverrides: {

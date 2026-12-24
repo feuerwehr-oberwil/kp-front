@@ -249,7 +249,7 @@ describe('(j) «Wieder öffnen» with a crew still inside', () => {
     await settle(60)
     rerender(tree({ ...m, is_archived: false, closed_at: closedAt }, { event: 'reopened', at: heardAt }))
     await settle(60); await settle(1_100)
-    // the Atemschutz ALARM rows – not the calm «Kein Sicherungstrupp bereit», which names the crew too
+    // the Atemschutz ALARM rows – not the calm «Kein Sicherungstrupp», which names the crew too
     const rows = () => [...document.querySelectorAll('.ml-row')].map((r) => r.textContent ?? '')
       .filter((t) => !t.includes(appConfig.copy.atemschutz.notfall.noSafetyHint))
     // …before the Verlauf has the reopen row: the alarm HOLDS rather than ring across the closed hour
@@ -303,7 +303,7 @@ describe('(k) covered by «Karte & Objekte» / the Objektbesuche', () => {
     tone.mockRestore()
   })
 
-  // «Kein Sicherungstrupp bereit» is a safety warning like the alarm: it stands over the cover too,
+  // «Kein Sicherungstrupp» is a safety warning like the alarm: it stands over the cover too,
   // and its pick brings the Einsatz back on the board that answers it
   it('shows the safety warning over the cover and hands it to the live phone board after a pick', async () => {
     stubMatchMedia((q) => q.includes('max-width: 600px'))

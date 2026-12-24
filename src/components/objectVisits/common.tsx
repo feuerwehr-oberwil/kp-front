@@ -3,17 +3,20 @@
 import { useState, type ReactNode } from 'react'
 import { Icon } from '../../lib/icons'
 import { IconButton } from '../Button'
+import { MeldungenSign } from '../MeldungenSign'
 import { appConfig } from '../../config/appConfig'
 import { usePhotoUrl } from './ovFormat'
 import s from './ObjectVisits.module.css'
 
-export function Head({ title, sub, subNode, onBack, actions }: {
+export function Head({ title, sub, subNode, onBack, actions, dialog = false }: {
   title: string
   sub?: string | null
   /** a second line that is a control of its own (the visit's status line) — replaces `sub` */
   subNode?: ReactNode
   onBack?: () => void
   actions?: ReactNode
+  /** the head of a dialog over the page: no sign, the rows would come back behind the dialog */
+  dialog?: boolean
 }) {
   const C = appConfig.copy.objectVisits
   return (
@@ -28,6 +31,8 @@ export function Head({ title, sub, subNode, onBack, actions }: {
           <h1>{title}</h1>
           {subNode ?? (sub && <p>{sub}</p>)}
         </div>
+        {/* the messages put aside on this device, as in the Einsatz's bar */}
+        {!dialog && <MeldungenSign bare />}
         {actions}
       </header>
     </div>
