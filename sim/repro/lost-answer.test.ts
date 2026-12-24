@@ -10,10 +10,10 @@
 // timeout or a dropped connection looks like while the request was already on its way.
 // «The request is lost»: the save never arrives. The device gets the same «no network».
 //
-// The rule (sim/MODEL.md, D11): the device keeps each save that got no answer. At the next
-// conflict, the newest of them whose changes the server's copy holds is the common ancestor of
-// the merge. So what the user did after that save stands, as in the control where the answer
-// arrived.
+// The rule (sim/MODEL.md, D11): the device notes each save, and the save carries its id. At the
+// next conflict the server names the save that made the next revision. When that is one of the
+// device's own, it is the common ancestor of the merge. So what the user did after that save
+// stands, as in the control where the answer arrived.
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../src/lib/api'
@@ -23,10 +23,11 @@ import { PAGE } from '../arb'
 type Ws = Record<string, unknown>
 
 /** `lose`: what becomes of the next saves, in order. `during`: what the user does while the next
- *  save is on its way (once). */
-const server = vi.hoisted(() => ({ ws: {} as Record<string, unknown>, rev: 1, lose: [] as ('answer' | 'request')[], saves: 0, during: null as (() => void) | null }))
+ *  save is on its way (once). `savedBy`: the save id of each revision. `older`: a server that does
+ *  not know the question which save made a revision. */
+const server = vi.hoisted(() => ({ ws: {} as Record<string, unknown>, rev: 1, lose: [] as ('answer' | 'request')[], saves: 0, savedBy: {} as Record<number, string | undefined>, older: false, during: null as (() => void) | null }))
 
-function save(ws: Ws, baseRev: number): { workspace: null; workspace_rev: number } {
+function save(ws: Ws, baseRev: number, id?: string): { workspace: null; workspace_rev: number } {
   const during = server.during
   server.during = null
   during?.()
@@ -35,7 +36,7 @@ function save(ws: Ws, baseRev: number): { workspace: null; workspace_rev: number
   const stale = baseRev !== server.rev
   if (!stale) {
     server.ws = structuredClone(ws)
-    server.rev++
+    server.savedBy[++server.rev] = id
     server.saves++
   }
   if (lost === 'answer') throw new ApiError(0, 'Failed to fetch') // whatever the answer was
@@ -45,12 +46,16 @@ function save(ws: Ws, baseRev: number): { workspace: null; workspace_rev: number
 
 vi.mock('../../src/lib/api/workspace', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/api/workspace')>()),
-  getWorkspace: async () => ({ workspace: structuredClone(server.ws), workspace_rev: server.rev }),
-  putWorkspace: async (_id: string, ws: Ws, baseRev: number) => save(ws, baseRev),
-  putWorkspaceTrupps: async (_id: string, trupps: unknown[], baseRev: number) => save({ ...server.ws, trupps }, baseRev),
+  getWorkspace: async (_id: string, after?: number) => ({
+    workspace: structuredClone(server.ws),
+    workspace_rev: server.rev,
+    ...(after === undefined || server.older ? {} : { next_save: server.savedBy[after + 1] ?? null }),
+  }),
+  putWorkspace: async (_id: string, ws: Ws, baseRev: number, _at?: string, _writer?: string, id?: string) => save(ws, baseRev, id),
+  putWorkspaceTrupps: async (_id: string, trupps: unknown[], baseRev: number, _at?: string, _writer?: string, _version?: number, id?: string) => save({ ...server.ws, trupps }, baseRev, id),
   // the teardown beacon: nobody waits for its answer
-  putWorkspaceTruppsBeacon: (_id: string, trupps: unknown[], baseRev: number) => {
-    try { save({ ...server.ws, trupps }, baseRev) } catch { /* dropped */ }
+  putWorkspaceTruppsBeacon: (_id: string, trupps: unknown[], baseRev: number, _at?: string, _version?: number, id?: string) => {
+    try { save({ ...server.ws, trupps }, baseRev, id) } catch { /* dropped */ }
   },
 }))
 
@@ -97,7 +102,7 @@ async function open(id = `lost-answer-${++incident}`) {
 }
 
 beforeEach(() => {
-  Object.assign(server, { ws: { objects: [symbol('s1', 'TLF 1')] }, rev: 1, lose: [], saves: 0, during: null })
+  Object.assign(server, { ws: { objects: [symbol('s1', 'TLF 1')] }, rev: 1, lose: [], saves: 0, savedBy: {}, older: false, during: null })
 })
 
 describe('a change that is taken back while the answer to its save was lost', () => {
@@ -222,17 +227,10 @@ describe('which of its saves the server holds', () => {
   })
 })
 
-// The limit of the rule (docs/sync-and-offline.md, case 10): the device reads the server's copy,
-// and the copy does not say whose save wrote a value.
-// - Once another device has deleted a record or changed a value that the save had written, the
-//   device cannot tell that the save landed. It takes the safe side for its own unsent work («the
-//   save did not land»), so the old rules apply to all of that save.
-// - When another device made each change of a save that did not land (and of which the device
-//   has no answer), the device reads that save as landed. What it changed after that save is
-//   then its own change: a take-back wins over the record of the other device.
-// Open: the server would have to tell a device which of its saves landed.
-describe('the limit: the server does not say which save landed', () => {
-  it.fails('a new symbol whose save landed without an answer, deleted by another device, stays deleted', async () => {
+// What the values of the server's copy could not tell: whose save wrote them. The server names the
+// save, so these come out right too.
+describe('another device changed the same records in between', () => {
+  it('a new symbol whose save landed without an answer, deleted by another device, stays deleted', async () => {
     const device = await open()
     try {
       device.edit(add('s2'))
@@ -248,7 +246,7 @@ describe('the limit: the server does not say which save landed', () => {
     }
   })
 
-  it.fails('a new symbol deleted again on its own device stays deleted when another device renamed another symbol of that save', async () => {
+  it('a new symbol deleted again on its own device stays deleted when another device renamed another symbol of that save', async () => {
     const device = await open()
     try {
       device.edit((ws) => ({ ...ws, objects: [symbol('s1', 'TLF 2'), symbol('s2', 'falsch gesetzt')] }))
@@ -264,7 +262,7 @@ describe('the limit: the server does not say which save landed', () => {
     }
   })
 
-  it.fails('a save that never arrived, and another device made the same change: its record stands when this device takes the change back', async () => {
+  it('a save that never arrived, and another device made the same change: its record stands when this device takes the change back', async () => {
     server.ws = { bands: [column('Früh', 12)] }
     const device = await open()
     try {
@@ -280,6 +278,22 @@ describe('the limit: the server does not say which save landed', () => {
     } finally {
       device.sync.dispose()
     }
+  })
+})
+
+// A device must not take a save for landed that it cannot prove: as the ancestor it would make the
+// merge drop this device's unsent work. Without the server's word the old rule stands.
+describe('a server that does not name the save', () => {
+  it('the unsent symbol of this device is kept, as before', async () => {
+    const device = await open()
+    server.older = true
+    device.edit(add('s2'))
+    server.lose = ['answer']
+    await device.sync.flush()
+    otherDeviceSaves(remove('s2'))
+    await device.sync.flush()
+    expect({ server: ids(server.ws), device: ids(device.view()) }).toEqual({ server: ['s1', 's2'], device: ['s1', 's2'] })
+    device.sync.dispose()
   })
 })
 
@@ -314,9 +328,7 @@ describe('a save that gets no answer by design', () => {
   })
 })
 
-// The server's «no» is an answer: that save did not land, so it is not noted any more. Without
-// this, a save that the server refused counted as landed as soon as another device had made the
-// same change, and a take-back on this device then took the other device's record away.
+// A refused save made no revision, so the server never names it – whatever the values look like.
 describe('a save that the server refused', () => {
   it('another device made the same change first: its record stands when this device takes the change back', async () => {
     server.ws = { bands: [column('Früh', 12)] }

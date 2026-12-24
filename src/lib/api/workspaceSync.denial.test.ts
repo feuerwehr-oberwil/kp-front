@@ -575,8 +575,8 @@ describe('WorkspaceSync · the unread slot is re-read, and its unsynced edits ar
   it('a later read whose unsynced edits take back a save that got no answer: the record stays deleted', async () => {
     signedInAs('u1')
     // the slot: this user added «mine», its save left and got no answer, and they deleted it again
-    backingStore({ 'kp-front-ws-i1': { ...cachedEdit('u1'), workspace: { entities: [] }, unanswered: { rev: 3, sent: [{ entities: [{ id: 'mine' }] }] } } })
-    getWorkspace.mockResolvedValue({ workspace: { entities: [{ id: 'mine' }] }, workspace_rev: 7 }) // that save had landed
+    backingStore({ 'kp-front-ws-i1': { ...cachedEdit('u1'), workspace: { entities: [] }, unanswered: { rev: 3, sent: [{ id: 'sv1', state: { entities: [{ id: 'mine' }] } }] } } })
+    getWorkspace.mockResolvedValue({ workspace: { entities: [{ id: 'mine' }] }, workspace_rev: 7, next_save: 'sv1' }) // that save had landed
     idbRead.mockResolvedValueOnce({ ok: false, error: new Error('io') }) // init's read
     vi.useFakeTimers()
     try {
@@ -587,6 +587,47 @@ describe('WorkspaceSync · the unread slot is re-read, and its unsynced edits ar
       expect(putWorkspace).toHaveBeenCalledTimes(1)
       const [, pushed] = putWorkspace.mock.calls[0] as [string, { entities: { id: string }[] }]
       expect(pushed.entities).toEqual([])
+      sync.dispose()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('a save of the slot that landed after this session read the server is no ancestor: its record stays', async () => {
+    signedInAs('u1')
+    backingStore({ 'kp-front-ws-i1': { ...cachedEdit('u1'), workspace: { entities: [{ id: 'mine' }] }, unanswered: { rev: 3, sent: [{ id: 'sv1', state: { entities: [{ id: 'mine' }] } }] } } })
+    getWorkspace.mockResolvedValueOnce({ workspace: { entities: [] }, workspace_rev: 3 }) // this session's copy: before that save
+    getWorkspace.mockResolvedValue({ workspace: { entities: [{ id: 'mine' }] }, workspace_rev: 4, next_save: 'sv1' })
+    idbRead.mockResolvedValueOnce({ ok: false, error: new Error('io') })
+    vi.useFakeTimers()
+    try {
+      const sync = new WorkspaceSync('i1', { debounceMs: 60_000 })
+      const applied: { entities: { id: string }[] }[] = []
+      sync.onApplyMerged = (ws) => applied.push(ws as { entities: { id: string }[] })
+      await sync.init()
+      await vi.advanceTimersByTimeAsync(SLOT_PROBE_MS)
+      expect(applied[applied.length - 1]?.entities).toEqual([{ id: 'mine' }])
+      sync.dispose()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('a save of the slot that lands after the slot was read: what its user took back since stays taken back', async () => {
+    signedInAs('u1')
+    // «mine» was added, its save left with no answer, and it was deleted again
+    backingStore({ 'kp-front-ws-i1': { ...cachedEdit('u1'), workspace: { entities: [] }, unanswered: { rev: 3, sent: [{ id: 'sv1', state: { entities: [{ id: 'mine' }] } }] } } })
+    getWorkspace.mockResolvedValue({ workspace: { entities: [] }, workspace_rev: 3 }) // not landed yet
+    idbRead.mockResolvedValueOnce({ ok: false, error: new Error('io') })
+    vi.useFakeTimers()
+    try {
+      const sync = new WorkspaceSync('i1', { debounceMs: 1_000 })
+      await sync.init()
+      // it lands now: the push of the found slot is refused, and the server names the save
+      getWorkspace.mockResolvedValue({ workspace: { entities: [{ id: 'mine' }] }, workspace_rev: 4, next_save: 'sv1' })
+      putWorkspace.mockRejectedValueOnce(new ApiError(409, 'Konflikt'))
+      await vi.advanceTimersByTimeAsync(SLOT_PROBE_MS)
+      await vi.advanceTimersByTimeAsync(CACHE_DEBOUNCE_MS + 1_000)
+      expect(getWorkspace).toHaveBeenLastCalledWith('i1', 3)
+      expect(putWorkspace).toHaveBeenCalledTimes(2)
+      const [, pushed, rev] = putWorkspace.mock.calls[1] as [string, { entities: { id: string }[] }, number]
+      expect({ entities: pushed.entities, rev }).toEqual({ entities: [], rev: 4 })
       sync.dispose()
     } finally { vi.useRealTimers() }
   })
@@ -614,8 +655,8 @@ describe('WorkspaceSync · the unread slot is re-read, and its unsynced edits ar
 describe('WorkspaceSync.init · saves without an answer that were noted at another revision', () => {
   it('are not read: a record of another device stays', async () => {
     signedInAs('u1')
-    backingStore({ 'kp-front-ws-i1': { ...cachedEdit('u1'), workspace: { entities: [] }, baseRev: 5, unanswered: { rev: 3, sent: [{ entities: [{ id: 'theirs' }] }] } } })
-    getWorkspace.mockResolvedValue({ workspace: { entities: [{ id: 'theirs' }] }, workspace_rev: 7 })
+    backingStore({ 'kp-front-ws-i1': { ...cachedEdit('u1'), workspace: { entities: [] }, baseRev: 5, unanswered: { rev: 3, sent: [{ id: 'sv1', state: { entities: [{ id: 'theirs' }] } }] } } })
+    getWorkspace.mockResolvedValue({ workspace: { entities: [{ id: 'theirs' }] }, workspace_rev: 7, next_save: 'sv1' })
     const sync = new WorkspaceSync('i1', { debounceMs: 60_000 })
     const { workspace } = await sync.init()
     expect(workspace).toMatchObject({ entities: [{ id: 'theirs' }] })

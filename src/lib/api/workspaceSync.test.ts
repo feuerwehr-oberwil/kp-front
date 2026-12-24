@@ -49,13 +49,16 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers() })
 
+/** The id each save carries (workspaceSync · noteSent). */
+const saveId = expect.stringMatching(/^sv\d+-/)
+
 describe('WorkspaceSync · slice: «trupps»', () => {
   it('pushes only the Trupps, at the revision the whole blob is based on', async () => {
     const sync = new WorkspaceSync('i1', { slice: 'trupps', debounceMs: 0 })
     await sync.init()
     sync.save(blob)
     await sync.flush()
-    expect(putWorkspaceTrupps).toHaveBeenCalledWith('i1', [trupp], 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId, undefined) // the blob carried no schemaVersion
+    expect(putWorkspaceTrupps).toHaveBeenCalledWith('i1', [trupp], 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId, undefined, saveId) // the blob carried no schemaVersion
     expect(putWorkspace).not.toHaveBeenCalled()
     sync.dispose()
   })
@@ -65,7 +68,7 @@ describe('WorkspaceSync · slice: «trupps»', () => {
     await sync.init()
     sync.save(blob)
     sync.flushKeepalive()
-    expect(putWorkspaceTruppsBeacon).toHaveBeenCalledWith('i1', [trupp], 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), undefined)
+    expect(putWorkspaceTruppsBeacon).toHaveBeenCalledWith('i1', [trupp], 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), undefined, saveId)
     sync.dispose()
   })
 
@@ -84,7 +87,7 @@ describe('WorkspaceSync · slice: «trupps»', () => {
     expect(putWorkspaceRecord).toHaveBeenCalledWith('i1', {
       attendance: { p1: { status: 'present' } }, mittel: [{ id: 'm1' }], checklists: { t1: {} },
       reportMeta: { einsatzort: 'X' },
-    }, 7, sync.writerId, undefined)
+    }, 7, sync.writerId, undefined, saveId)
     expect(putWorkspace).not.toHaveBeenCalled()
     expect(putWorkspaceTrupps).not.toHaveBeenCalled()
     sync.dispose()
@@ -95,7 +98,7 @@ describe('WorkspaceSync · slice: «trupps»', () => {
     await sync.init()
     sync.save({ ...recordBlob, attachments: [{ id: 'a1' }] })
     sync.flushKeepalive()
-    expect(putWorkspaceRecordBeacon).toHaveBeenCalledWith('i1', expect.objectContaining({ attachments: [{ id: 'a1' }] }), 7, undefined)
+    expect(putWorkspaceRecordBeacon).toHaveBeenCalledWith('i1', expect.objectContaining({ attachments: [{ id: 'a1' }] }), 7, undefined, saveId)
     expect(putWorkspaceRecordBeacon.mock.calls[0][1]).not.toHaveProperty('entities')
     sync.dispose()
   })
@@ -120,7 +123,7 @@ describe('WorkspaceSync · slice: «trupps»', () => {
     await sync.init()
     sync.save(blob)
     await sync.flush()
-    expect(putWorkspace).toHaveBeenCalledWith('i1', blob, 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId)
+    expect(putWorkspace).toHaveBeenCalledWith('i1', blob, 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId, saveId)
     expect(putWorkspaceTrupps).not.toHaveBeenCalled()
     sync.dispose()
   })
@@ -142,7 +145,7 @@ describe('WorkspaceSync · a slice session owns its slice, not the blob (RBAC S4
     await sync.init()
     sync.save({ ...server, attendance: { 'g-t1-x': { status: 'present' } }, trupps: [{ ...server.trupps[0], crewFiled: ['g-t1-x'] }] })
     await sync.flush()
-    expect(putWorkspaceRecord).toHaveBeenCalledWith('i1', expect.objectContaining({ truppCrewFiled: { t1: ['g-t1-x'] } }), 7, sync.writerId, undefined)
+    expect(putWorkspaceRecord).toHaveBeenCalledWith('i1', expect.objectContaining({ truppCrewFiled: { t1: ['g-t1-x'] } }), 7, sync.writerId, undefined, saveId)
     expect(putWorkspaceRecord.mock.calls[0][1]).not.toHaveProperty('trupps')
     sync.dispose()
   })
@@ -180,7 +183,7 @@ describe('WorkspaceSync · a slice session owns its slice, not the blob (RBAC S4
     expect(sync.roleParkedCount).toBe(1)
     expect(sync.roleParkedRecoveryData()[0].workspace).toEqual(editorsWork)
     await sync.flush()
-    expect(putWorkspaceRecord).toHaveBeenCalledWith('i1', expect.objectContaining({ attendance: { p1: { status: 'present' } } }), 7, sync.writerId, undefined)
+    expect(putWorkspaceRecord).toHaveBeenCalledWith('i1', expect.objectContaining({ attendance: { p1: { status: 'present' } } }), 7, sync.writerId, undefined, saveId)
     sync.dispose()
   })
 
@@ -220,7 +223,7 @@ describe('WorkspaceSync · an editor\'s Trupp-only save takes the trupp slice', 
     const sync = await opened()
     sync.save({ ...server, trupps: [kontakt] })
     await sync.flush()
-    expect(putWorkspaceTrupps).toHaveBeenCalledWith('i1', [kontakt], 7, iso, sync.writerId, undefined)
+    expect(putWorkspaceTrupps).toHaveBeenCalledWith('i1', [kontakt], 7, iso, sync.writerId, undefined, saveId)
     expect(putWorkspace).not.toHaveBeenCalled()
     expect(sync.syncStatus).toBe('synced')
     sync.dispose()
@@ -231,7 +234,7 @@ describe('WorkspaceSync · an editor\'s Trupp-only save takes the trupp slice', 
     const both = { ...server, trupps: [kontakt], cameraViews: [{ id: 'd1' }, { id: 'd2' }] }
     sync.save(both)
     await sync.flush()
-    expect(putWorkspace).toHaveBeenCalledWith('i1', both, 7, iso, sync.writerId)
+    expect(putWorkspace).toHaveBeenCalledWith('i1', both, 7, iso, sync.writerId, saveId)
     expect(putWorkspaceTrupps).not.toHaveBeenCalled()
     sync.dispose()
   })
@@ -256,7 +259,7 @@ describe('WorkspaceSync · an editor\'s Trupp-only save takes the trupp slice', 
     putWorkspaceTrupps.mockResolvedValueOnce({ workspace: null, workspace_rev: 9 })
     sync.save({ ...drawn, trupps: [kontakt] })
     await sync.flush()
-    expect(putWorkspaceTrupps).toHaveBeenCalledWith('i1', [kontakt], 8, iso, sync.writerId, undefined)
+    expect(putWorkspaceTrupps).toHaveBeenCalledWith('i1', [kontakt], 8, iso, sync.writerId, undefined, saveId)
     expect(putWorkspace).toHaveBeenCalledTimes(1)
     sync.dispose()
   })
@@ -283,7 +286,7 @@ describe('WorkspaceSync · an editor\'s Trupp-only save takes the trupp slice', 
     sync.save({ ...server, trupps: [kontakt] })
     await sync.flush()
     expect(putWorkspaceTrupps).toHaveBeenCalledTimes(2)
-    expect(putWorkspaceTrupps.mock.calls[1]).toEqual(['i1', [kontakt], 9, iso, sync.writerId, undefined])
+    expect(putWorkspaceTrupps.mock.calls[1]).toEqual(['i1', [kontakt], 9, iso, sync.writerId, undefined, saveId])
     expect(putWorkspace).not.toHaveBeenCalled()
     expect(sync.syncStatus).toBe('synced')
     sync.dispose()
@@ -295,7 +298,7 @@ describe('WorkspaceSync · an editor\'s Trupp-only save takes the trupp slice', 
     const ws = { ...server, trupps: [kontakt] }
     sync.save(ws)
     await sync.flush()
-    expect(putWorkspace).toHaveBeenCalledWith('i1', ws, 7, iso, sync.writerId)
+    expect(putWorkspace).toHaveBeenCalledWith('i1', ws, 7, iso, sync.writerId, saveId)
     expect(sync.syncStatus).toBe('synced')
     sync.dispose()
   })
@@ -314,7 +317,7 @@ describe('WorkspaceSync · an editor\'s Trupp-only save takes the trupp slice', 
     const sync = await opened(10_000)
     sync.save({ ...server, trupps: [kontakt] })
     sync.flushKeepalive()
-    expect(putWorkspaceTruppsBeacon).toHaveBeenCalledWith('i1', [kontakt], 7, iso, undefined)
+    expect(putWorkspaceTruppsBeacon).toHaveBeenCalledWith('i1', [kontakt], 7, iso, undefined, saveId)
     sync.dispose()
   })
 })
@@ -587,7 +590,7 @@ describe('WorkspaceSync – awaited flush', () => {
     expect(completed).toBe(false)
     releaseSecond()
     await Promise.all([automatic, manual])
-    expect(putWorkspace).toHaveBeenLastCalledWith('i1', { n: 2 }, 8, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId)
+    expect(putWorkspace).toHaveBeenLastCalledWith('i1', { n: 2 }, 8, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId, saveId)
     expect(sync.syncStatus).toBe('synced')
     sync.dispose()
   })
@@ -629,7 +632,7 @@ describe('WorkspaceSync · a flush asked for while a failing attempt is in fligh
     failInFlight()
     await Promise.all([doomed, reconnect])
     expect(putWorkspace).toHaveBeenCalledTimes(2)
-    expect(putWorkspace).toHaveBeenLastCalledWith('i1', { n: 1 }, 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId)
+    expect(putWorkspace).toHaveBeenLastCalledWith('i1', { n: 1 }, 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId, saveId)
     expect(sync.hasUnsynced).toBe(false)
     expect(sync.syncStatus).toBe('synced')
     sync.dispose()
