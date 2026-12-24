@@ -234,6 +234,28 @@ describe('alarm delivery and lifecycle', () => {
     expect(lastCtx.resume).toHaveBeenCalledTimes(1)
   })
 
+  it('asks iOS to sound on silent while an alarm runs, and gives that back with the last one', async () => {
+    const audioSession = { type: 'auto' }
+    vi.stubGlobal('navigator', { audioSession, vibrate: vi.fn() })
+    const { microphoneInUse } = await import('./soundOnSilent')
+    const a = makeAlarm()
+    const b = makeAlarm()
+    a.set(1)
+    expect(audioSession.type).toBe('playback')
+    a.setMuted(true)
+    expect(audioSession.type).toBe('auto')
+    a.setMuted(false)
+    b.set(2)
+    a.set(0)
+    expect(audioSession.type).toBe('playback') // the other one still sounds
+    const givenBack = microphoneInUse()
+    expect(audioSession.type).toBe('auto') // a recording needs «auto»
+    givenBack()
+    expect(audioSession.type).toBe('playback')
+    b.stop()
+    expect(audioSession.type).toBe('auto')
+  })
+
   it('mutes and resumes an active alarm while retaining its screen wake lock', async () => {
     const release = vi.fn().mockResolvedValue(undefined)
     const request = vi.fn().mockResolvedValue({ released: false, release })
