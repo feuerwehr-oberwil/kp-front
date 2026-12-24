@@ -3,12 +3,26 @@
 // some modules have a twin for the app, and the page brings its own Content-Security-Policy,
 // because no server sends one.
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
 
-/** Both apps: swisstopo's map in the place of CARTO's. */
+/** Both apps: swisstopo's map in the place of CARTO's, and the way to the app's own store page. */
 const TWINS = {
   'src/lib/swissMap.ts': 'src/native/swissMap.ts',
+  'src/lib/storePage.ts': 'src/native/storePage.ts',
+}
+const VERSION_IN = {
+  ios: ['ios/App/App.xcodeproj/project.pbxproj', /MARKETING_VERSION = ([\d.]+);/, /CURRENT_PROJECT_VERSION = (\d+);/],
+  android: ['android/app/build.gradle', /versionName "([\d.]+)"/, /versionCode (\d+)/],
+} as const
+
+/** The version that the store will show, out of the phone project itself: `ios-1.0.0+1`. */
+export function storeVersion(platform: 'ios' | 'android'): string {
+  const [file, name, number] = VERSION_IN[platform], text = readFileSync(resolve(file), 'utf-8')
+  const found = [name, number].map((rule) => new Set([...text.matchAll(new RegExp(rule, 'g'))].map(([, value]) => value)))
+  if (found.some((values) => values.size !== 1)) throw new Error(`${file}: every part of the app needs the same version`)
+  return `${platform}-${found.map((values) => [...values][0]).join('+')}`
 }
 /** iPhone: its web view has no service worker, so these four speak to the app's own proxy. */
 const IOS_TWINS = {
@@ -23,6 +37,7 @@ const ANDROID_TWINS = {
   ...TWINS,
   'src/native/browserParts.ts': 'src/native/android/browserParts.ts',
   'src/native/station.ts': 'src/native/android/station.ts',
+  'src/lib/storePage.ts': 'src/native/android/storePage.ts',
 }
 /** Wherever the web code imports the first file, the app gets the second. */
 function twins(files: Record<string, string>): Plugin {

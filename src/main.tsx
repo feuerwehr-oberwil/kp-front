@@ -30,7 +30,7 @@ import { whenIdle } from './lib/idle'
 import { purgeStaleTiles } from './lib/tilePurge'
 import { liftBootCover } from './lib/snailLaunch'
 import { apiBeacon } from './lib/api'
-import { GIT_SHA } from './lib/buildInfo'
+import { GIT_SHA, LOGGED_BUILD, STORE_VERSION } from './lib/buildInfo'
 import { bootNativeApp } from './lib/nativePlatform'
 
 // zoom applies only to the map/plan, not the UI chrome (app feel, not a web page)
@@ -228,7 +228,7 @@ void (async () => {
   const isLink = window.location.pathname.startsWith('/l/') || window.location.pathname === '/terminal'
   // The launch's timing line (lib/bootTiming) – the field app only: a link page's session may not
   // post outside its allow-list, and the poster and /admin are not what anyone launches at 3am.
-  if (fieldRoute && !isLink) reportBoot((body) => apiBeacon('/api/diag/boot', body), GIT_SHA)
+  if (fieldRoute && !isLink) reportBoot((body) => apiBeacon('/api/diag/boot', body), STORE_VERSION ? LOGGED_BUILD : GIT_SHA)
   markBoot('root')
   // React mounts BENEATH the static cover (index.html), which finishes its 630 ms arrival and
   // lifts once the app is on screen (lib/snailLaunch · liftBootCover): the app builds during the

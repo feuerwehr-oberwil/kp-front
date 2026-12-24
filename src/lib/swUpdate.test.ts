@@ -486,3 +486,47 @@ describe('swUpdate — requireNewerBuild (the Einsatz data came from a newer bui
     expect(pwa.updateSW).toHaveBeenCalledWith(false)
   })
 })
+
+describe('swUpdate — a phone app, whose next version is in its store', () => {
+  const PAGE = 'https://play.google.com/store/apps/details?id=ch.kpfront.app'
+  const phone = async () => {
+    vi.doMock('./storePage', () => ({ STORE_PAGE: PAGE }))
+    vi.doMock('./buildInfo', () => ({ BUILD_TIME, GIT_SHA, STORE_VERSION: 'android-1.9.0+4' }))
+    const open = vi.fn()
+    Object.assign(win, { open })
+    return { ...await boot(), open }
+  }
+  afterEach(() => { vi.doUnmock('./storePage'); vi.doUnmock('./buildInfo') })
+
+  it('shows the update row only when this version is older than the oldest good one', async () => {
+    const { mod, heard } = await phone()
+    for (const min of [undefined, null, '1.0.0', '1.9', '1.9.0', '1.8.12']) mod.noteOldestApp(min)
+    expect(heard).toEqual([])
+    mod.noteOldestApp('1.10.0')
+    expect(heard).toEqual([true])
+  })
+
+  it('opens the store, and the row can be tapped again', async () => {
+    const { mod, heard, open } = await phone()
+    mod.noteOldestApp('2.0.0')
+    await mod.applyUpdateNow()
+    mod.updateForNewerData()
+    expect(open.mock.calls).toEqual([[PAGE, '_blank'], [PAGE, '_blank']])
+    expect(heard).toEqual([true, true])
+    expect(win.location.reload).not.toHaveBeenCalled()
+  })
+
+  it('a build that waits on the phone goes first', async () => {
+    const { mod, open } = await phone()
+    pwa.options!.onNeedRefresh!()
+    await mod.applyUpdateNow()
+    expect(open).not.toHaveBeenCalled()
+    expect(pwa.updateSW).toHaveBeenCalledWith(false)
+  })
+
+  it('a browser never hears of it', async () => {
+    const { mod, heard } = await boot()
+    mod.noteOldestApp('99.0.0')
+    expect(heard).toEqual([])
+  })
+})
