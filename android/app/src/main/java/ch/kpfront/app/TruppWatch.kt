@@ -124,7 +124,8 @@ class TruppWatch : Plugin() {
             return call.reject("Alarms are not allowed", "denied")
         }
         val lost = call.getObject("lost")
-        if (lost != null) end(context, lost.optString("title"), lost.optString("text")) else apply(context, watch)
+        if (lost != null) end(context, lost.optString("title"), lost.optString("text"))
+        else if (!apply(context, watch)) return call.reject("Android did not take every alarm", "failed")
         if (watch.clock == null || clockShows()) return call.resolve()
         // The clock comes without a tap in the app, so this can be the first time anything wants to be shown.
         // Android asks once; after that the page says where the setting is.
@@ -197,7 +198,8 @@ class TruppWatch : Plugin() {
         /** After a restart of the phone or a changed permission: set again what the page last said. */
         fun restore(context: Context) = apply(context, kept(context), restarted = true)
 
-        @Synchronized fun apply(context: Context, now: Watch, restarted: Boolean = false) {
+        /** Whether every alarm of [now] is set. */
+        @Synchronized fun apply(context: Context, now: Watch, restarted: Boolean = false): Boolean {
             val before = kept(context)
             val rang = rung(context)
             val time = System.currentTimeMillis()
@@ -210,14 +212,18 @@ class TruppWatch : Plugin() {
             // Overdue and not to ring now: somebody knows of it already, an answer or the page itself. Without this
             // the next picture would take it for an alarm that never came. `ring` notes the others.
             val settled = now.alarms.filter { it.trupp !in plan.quiet && (it.trupp in rang || it.at <= time && it !in plan.ringNow) }
-            prefs(context).edit().putString("watch", json(now)).putString("rung", JSONObject(settled.associate { it.trupp to it.at }).toString()).commit()
+            val written = prefs(context).edit().putString("watch", json(now)).putString("rung", JSONObject(settled.associate { it.trupp to it.at }).toString()).commit()
             // «Wecker»: rings on time also in the phone's deep sleep
-            if (mayRing(context)) plan.set.forEach {
-                alarms.setAlarmClock(AlarmManager.AlarmClockInfo(it.at, open(context, it.trupp)), ringIntent(context, it))
+            val taken = plan.set.map {
+                // refused: the permission went meanwhile, or the app has too many alarms. The others still count.
+                mayRing(context) && runCatching {
+                    alarms.setAlarmClock(AlarmManager.AlarmClockInfo(it.at, open(context, it.trupp)), ringIntent(context, it))
+                }.isSuccess
             }
             plan.ringNow.forEach { ring(context, it) }
             if (plan.ringNow.isNotEmpty()) listen(context, 0)
             showClock(context, now.clock, time)
+            return written && taken.all { it }
         }
 
         private fun json(watch: Watch) = JSONObject()
@@ -292,7 +298,8 @@ class TruppWatch : Plugin() {
                     if (others == null) setViewVisibility(R.id.clock_others, View.GONE) else setTextViewText(R.id.clock_others, others)
                 })
             shown.notify(CLOCK_ID, note.build())
-            if (!late && mayRing(context)) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, clock.due, turn)
+            // without it the clock only does not turn amber by itself
+            if (!late && mayRing(context)) runCatching { alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, clock.due, turn) }
         }
 
         /** The name and one big time since the last Kontakt, as on the iPhone's lock screen. */

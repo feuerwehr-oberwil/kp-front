@@ -21,6 +21,9 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowMediaPlayer
 import java.time.Duration
@@ -49,6 +52,12 @@ class TruppWatchTest {
         assertEquals(listOf(now + 9 * 60_000L), rings().map { it.alarmClockInfo!!.triggerTime })
         TruppWatch.clear(context)
         assertTrue(rings().isEmpty())
+    }
+
+    @Test @Config(shadows = [FullAlarmManager::class]) fun `an alarm Android refuses is said, and the others are set`() {
+        assertFalse(TruppWatch.apply(context, Watch(listOf(alarm("1", 99), alarm("2", 4)), clock(1))))
+        assertEquals(listOf(now + 4 * 60_000L), rings().map { it.alarmClockInfo!!.triggerTime })
+        assertTrue(TruppWatch.apply(context, Watch(listOf(alarm("2", 4)), clock(1))))
     }
 
     @Test fun `it rings until somebody answers and a Kontakt ends it`() {
@@ -216,5 +225,14 @@ class TruppWatchTest {
         assertTrue(running.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
         assertNull(ringing("1"))
         assertTrue(alarms.scheduledAlarms.isEmpty())
+    }
+}
+
+/** Android takes no alarm more than an hour ahead: stands for the one over its limit. */
+@Implements(AlarmManager::class)
+class FullAlarmManager : ShadowAlarmManager() {
+    @Implementation override fun setAlarmClock(info: AlarmManager.AlarmClockInfo, operation: android.app.PendingIntent) {
+        check(info.triggerTime < System.currentTimeMillis() + 3600_000L) { "Maximum limit of concurrent alarms 500 reached" }
+        super.setAlarmClock(info, operation)
     }
 }
