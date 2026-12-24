@@ -19,7 +19,7 @@ import { resolveCustomMedia } from './src/lib/breakpoints.ts'
 import { gradientPngs, splashGradients, startupImages } from './scripts/startup-images.mjs'
 import { precompress } from './scripts/precompress.mjs'
 import { browserOnly } from './scripts/browser-build.ts'
-import { nativeApp } from './scripts/native-build.ts'
+import { nativeApp, storeVersion } from './scripts/native-build.ts'
 
 type RuntimeCache = NonNullable<NonNullable<VitePWAOptions['workbox']>['runtimeCaching']>[number]
 type RuntimePlugin = NonNullable<NonNullable<RuntimeCache['options']>['plugins']>[number]
@@ -54,11 +54,12 @@ try { gitSha = execSync('git rev-parse --short HEAD').toString().trim() } catch 
 if (gitSha === 'dev' && process.env.GIT_SHA) gitSha = process.env.GIT_SHA.slice(0, 7)
 const buildTime = new Date().toISOString()
 
-/** `<meta name="kp-build" content="<sha>@<time>">`, read by lib/buildInfo (see the note above). */
-function buildStampMeta(): Plugin {
+/** `<meta name="kp-build" content="<sha>@<time>">`, read by lib/buildInfo (see the note above). A
+ *  phone app adds its store version: `…@ios-1.0.0+1`. */
+function buildStampMeta(store?: string): Plugin {
   return {
     name: 'kp-build-stamp-meta',
-    transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'kp-build', content: `${gitSha}@${buildTime}` }, injectTo: 'head' }],
+    transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'kp-build', content: [gitSha, buildTime, store].filter(Boolean).join('@') }, injectTo: 'head' }],
   }
 }
 
@@ -285,7 +286,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       inlineSnailLoader(),
       app ? nativeApp('ios') : android ? nativeApp('android') : [iosStartupImages(), browserOnly()],
-      buildStampMeta(),
+      buildStampMeta(app ? storeVersion('ios') : android ? storeVersion('android') : undefined),
       customMediaResolved(),
       react(),
       VitePWA({

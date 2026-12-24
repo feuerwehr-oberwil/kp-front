@@ -22,7 +22,7 @@ import { readinessSummary } from '../../lib/alarmReadiness'
 import { ListCard, ListRow } from '../ListRow'
 import { OfflineStateContext, type DevicePartState } from './deviceState'
 import { onDevicePrefsReset, resetDevicePrefs, useDevicePrefs } from '../../lib/useDevicePrefs'
-import { BUILD_TIME, GIT_SHA } from '../../lib/buildInfo'
+import { buildLabel } from '../../lib/buildInfo'
 import { DeviceNameField } from '../DeviceName'
 
 /** Percent for a symbol multiplier — «110 %» is a size anyone reads at a glance, «1.1» is not.
@@ -280,7 +280,7 @@ export function SettingsSheet({
 
         {hasOfflineScreen() ? <ListCard>
           <ListRow title={appConfig.copy.karte.offlineScreen.title} onClick={() => { onClose(); openOfflineScreen() }} />
-          <ListRow title={appConfig.copy.incidentSwitcher.appVersion} sub={[GIT_SHA, BUILD_TIME].filter(Boolean).join(' · ')} />
+          <ListRow title={appConfig.copy.incidentSwitcher.appVersion} sub={buildLabel()} />
         </ListCard> : <DeviceSection readiness={readiness} focus={focus} />}
 
         {/* The «Einsatz» group (Funkkontakt-Intervall, Nachfrist, Funkkanal) left this sheet
