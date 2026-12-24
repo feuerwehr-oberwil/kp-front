@@ -832,6 +832,12 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
 /* the field's own fill lives on the wrapper, so the marks sit between it and the text */
 .jc-text-wrap { background: var(--surface-2); border-radius: var(--r-ctl); }
 .jc-text:focus { outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
+/* the phone apps' «Diktieren»: in the field's corner, the text keeps clear of it */
+.jc-text-wrap:has(> .jc-dictate) > :is(.jc-text, .jc-text-marks) { padding-right: var(--tap); }
+.jc-dictate { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: var(--tap); height: var(--tap);
+  border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink-dim); cursor: pointer; }
+.jc-dictate .i { width: 20px; height: 20px; }
+.jc-dictate[data-on] { background: var(--red-fill); color: var(--on-fill); }
 /* ---- the ACT plate: the clip, and the lit mic while recording ----
    Framed (--glass-edge on --surface-2) and in --ink: an act, where a choice is a track (look B,
    18.11.2026). A --tap tall, the row's one height. */
@@ -992,9 +998,11 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
 .jr-thumb { flex: none; width: var(--tap); height: var(--tap); margin-block: var(--jr-ctl-bleed); border-radius: var(--r-xs); overflow: hidden; border: 1px solid var(--glass-edge); display: block; padding: 0; background: none; cursor: pointer; }
 .jr-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .jr-trail:has(.jr-thumb) { row-gap: calc(var(--sp-1) - 2 * var(--jr-ctl-bleed)); }
-/* a non-picture Beilage on a Verlauf row — a named chip that downloads on tap. It stands where
-   the thumbnails stand, at the tap floor, and truncates rather than pushing the row's own words
-   off the line: the filename is a label here, not the record. */
+/* An offline original has two downloads. Keep them below the sentence on its text axis
+   so both formats stay legible even in the narrowest drawer. */
+.jr-trail[data-original] { grid-column: 3 / -1; justify-self: stretch; justify-content: flex-start; margin-top: var(--sp-2); }
+.jr-trail[data-original] .jr-file { max-width: 100%; }
+/* Other files share the thumbnail column. Truncate the label and keep the full download name. */
 .jr-file { flex: none; max-width: 46%; display: inline-flex; align-items: center; gap: var(--sp-2);
   min-height: var(--tap); padding: 0 var(--sp-3); border: 1px solid var(--glass-edge); border-radius: var(--r-sm);
   background: var(--surface-2); color: var(--ink-dim); font-size: var(--fs-1); font-weight: var(--fw-bold);

@@ -77,6 +77,7 @@ import { useTeamMarkerActions } from './lib/useTeamMarkerActions'
 import { onDevicePrefsReset, useDevicePrefs } from './lib/useDevicePrefs'
 import { useSheets } from './lib/useSheets'
 import { muteAtemschutzFor, useAtemschutzMute } from './lib/useAtemschutzMute'
+import { useSharedIn } from './lib/native/useSharedIn'
 import { useTacticalSelection } from './lib/useTacticalSelection'
 import { useWorkspaceDoc } from './lib/useWorkspaceDoc'
 import { addPlanBindings, fillBindingFloors, hasLegacyAlignmentContext } from './lib/incidentPlanBindings'
@@ -921,8 +922,12 @@ function IncidentWorkspaceView({
   // follows once a minute (staging r3) — enough to notice the reopen, not a 403 every few seconds
   const slowFollow = asLink && (!running || linkRefused)
   // the outbox is per IDENTITY (RBAC S5): a link opened on the FU's own phone keeps its own
+  const userId = user?.id, linkKind = user?.link_kind
+  const outboxOwner = useMemo(() => userId ? {
+    key: `${userId}:${linkKind ?? 'login'}`, adoptsLegacy: !linkKind,
+  } : null, [userId, linkKind])
   const journal = useJournal({ incidentId: incidentMeta.id, readOnly: outboxReadOnly, legacy: init.timeline, slowFollow,
-    owner: user ? { key: `${user.id}:${user.link_kind ?? 'login'}`, adoptsLegacy: !user.link_kind } : null })
+    owner: outboxOwner })
   // pulled out by name: `journal` itself is a fresh object every render, so a callback that
   // depends on it either churns or (the bug this replaced) silently keeps a stale `rows`
   const { swapPhoto, overlaySession: overlayRow, appendPatch: patchRow } = journal
@@ -1777,7 +1782,7 @@ function IncidentWorkspaceView({
   const {
     media, flushRecordOutboxes, syncNow,
   } = useMediaOutbox({
-    swapPhoto, swapAttachmentMedia: applyAttachmentMedia, overlayRow, patchRow, incidentMeta, canWriteRecord, closedRefusedTotal,
+    owner: outboxOwner, swapPhoto, swapAttachmentMedia: applyAttachmentMedia, overlayRow, patchRow, incidentMeta, canWriteRecord, closedRefusedTotal,
     exportedClosedRefused, saveStatus, syncWorkspaceNow, journal, auditDelivery, sync, flushEvents,
   })
 
@@ -2489,8 +2494,14 @@ function IncidentWorkspaceView({
     building, setJournalOpen, setMode, setPanel, setActivePlanId, setPlanFocus, flyToMapVisible,
     focusEntity, incidentMeta, incidentView, doc, tacticalLocked, replayActive, stepLabelRef: stepLabel, commit, emit,
     log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef: composerOpenedAt, activePlanId: openPlanId,
-    uploadPhotoForRow, uploadAudioForRow, setComposerOpen, setNoteOn, player, timeline, running, undoHist, journal,
+    queueFiles: (rowId, files) => media.enqueueFiles(rowId, files, serverNowIso()),
+    uploadPhotoForRow, uploadAudioForRow, player, timeline, running, undoHist, journal,
     live: journalLive,
+  })
+  // the phone apps: what another app shared into this one
+  const sharedIn = useSharedIn({
+    incidentId: incidentMeta.id, title: incidentMeta.title, canWrite: !readOnly && !roleReadOnly && !linkScoped && !replayActive,
+    addJournal, hasRow: (id) => timeline.some((row) => row.id === id), openComposer: () => { setNoteOn(null); setComposerOpen(true) },
   })
   // …and the Tafel's «Aufträge / Pendenzen» page, a view on those same Wiedervorlagen
   const tafelPendenzen = useTafelPendenzen({
@@ -2501,7 +2512,7 @@ function IncidentWorkspaceView({
   // …and the Tafel's PHOTO pages (lib/tafelPhoto): what a page shows – its rendition, or why not,
   // read off the Verlauf and the media queue – and where its picture comes from. Their renditions
   // are kept ready offline on the devices whose worker keeps media at all (lib/useTafelPhotoCache).
-  const photoBackground = (photo: TafelPhotoRef) => photoPageSrc(photo, timeline, media.statusOf)
+  const photoBackground = (photo: TafelPhotoRef) => photoPageSrc(photo, timeline, media.statusOf, media.photoBlob)
   const tafelPhotos = linkScoped ? undefined : {
     background: photoBackground,
     take: takeTafelPhoto,
@@ -3708,7 +3719,7 @@ function IncidentWorkspaceView({
         setJournalOpen, setJournalLandOn, journalFromRapport, setJournalFromRapport, openRapport, readOnly,
         enterReplay, reminders, setNoteOn, setComposerOpen, reRaisePendenz, media, setPlayer, photoOnMap,
         tacticalLocked, placePhotos, showPhotoOnMap, player, isEditor, addPlayerEntry, composerOpen,
-        addJournal, noteOn, roleReadOnly, linkScoped, openTafelPendenzen: linkScoped ? undefined : tafelPendenzen.openPage,
+        addJournal, sharedIn, noteOn, roleReadOnly, linkScoped, openTafelPendenzen: linkScoped ? undefined : tafelPendenzen.openPage,
         showTrupp: linkScoped ? undefined : showTrupp, notfallNames,
       }} />
       {sharePick && (

@@ -16,7 +16,7 @@ describe('a Tafel photo page’s picture', () => {
     const img = container.querySelector('img')!
     Object.defineProperties(img, { naturalWidth: { value: 1000 }, naturalHeight: { value: 1400 } })
     fireEvent.load(img)
-    expect(onAspect).toHaveBeenCalledWith(1.4)
+    expect(onAspect).toHaveBeenCalledWith(1.4, SRC)
   })
 
   it('says why there is none: uploading, upload failed, missing', () => {
@@ -72,7 +72,7 @@ describe('a Tafel photo page’s picture', () => {
       expect(again).not.toBe(first)
       Object.defineProperties(again, { naturalWidth: { value: 1000 }, naturalHeight: { value: 500 } })
       fireEvent.load(again)
-      expect(onAspect).toHaveBeenCalledWith(0.5)
+      expect(onAspect).toHaveBeenCalledWith(0.5, SRC)
       expect(state()).toBeNull()
     } finally { vi.useRealTimers() }
   })
@@ -165,4 +165,27 @@ describe('a Tafel photo page’s picture', () => {
       expect(state()).toBe('Foto konnte nicht geladen werden')
     } finally { vi.useRealTimers() }
   })
+})
+
+it('keeps the queued photo under the ink until the server image loads', () => {
+  const revoke = vi.fn()
+  vi.stubGlobal('URL', { createObjectURL: () => 'blob:prepared', revokeObjectURL: revoke })
+  try {
+    const onAspect = vi.fn()
+    const view = render(<PhotoViewport bg={{ blob: new Blob(['prepared']) }} onAspect={onAspect} />)
+    const local = view.container.querySelector('img')!
+    Object.defineProperties(local, { naturalWidth: { value: 100 }, naturalHeight: { value: 50 } })
+    view.rerender(<PhotoViewport bg={{ src: SRC }} onAspect={onAspect} />)
+    const server = view.container.querySelector<HTMLImageElement>(`img[src="${SRC}"]`)!
+    fireEvent.load(local)
+    expect(onAspect).toHaveBeenLastCalledWith(0.5, null)
+    expect(server.style.visibility).toBe('hidden')
+    expect(view.container.contains(local)).toBe(true)
+    Object.defineProperties(server, { naturalWidth: { value: 200 }, naturalHeight: { value: 100 } })
+    fireEvent.load(server)
+    expect(onAspect).toHaveBeenLastCalledWith(0.5, SRC)
+    expect(view.container.contains(local)).toBe(false)
+    expect(server.style.visibility).toBe('')
+    expect(revoke).toHaveBeenCalledWith('blob:prepared')
+  } finally { vi.unstubAllGlobals() }
 })

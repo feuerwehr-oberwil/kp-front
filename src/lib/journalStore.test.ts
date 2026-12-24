@@ -733,6 +733,21 @@ describe('JournalStore — enrichment patches + session overlay', () => {
     expect(s.display()[0].photoUrl).toBe('blob:session-123')
   })
 
+  it('keeps same-named files distinct and publishes only their server links', async () => {
+    fakeServer()
+    const store = new JournalStore(INC, false)
+    await store.init([])
+    const file = (url: string) => ({ url, name: 'plan.pdf' })
+    store.append(row('a', { files: [file('blob:a'), file('blob:b')] }))
+    store.swapFile('a', 'blob:b', '/api/media/b', 'plan.pdf', { slot: 1 })
+    expect(store.display()[0].files).toEqual([file('blob:a'), file('/api/media/b')])
+    store.swapFile('a', 'blob:a', '/api/media/a', 'plan.pdf', { slot: 0 })
+    expect(store.display()[0].files).toEqual([file('/api/media/a'), file('/api/media/b')])
+    await store.flush()
+    expect(JSON.stringify(apiPost.mock.calls)).not.toContain('blob:')
+    store.dispose()
+  })
+
   it('a photo LIST keeps its blob: entries out of the record and on screen', async () => {
     fakeServer()
     const s = new JournalStore(INC, false)

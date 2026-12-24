@@ -13,7 +13,7 @@ import { Button } from './Button'
 import { caretToEnd, openPhoto } from '../lib/ui'
 import { appConfig } from '../config/appConfig'
 import { dueClock, fillTemplate, fmtDuration, formatTime } from '../lib/format'
-import { safeHref, thumbUrl } from '../lib/mediaUrl'
+import { localFileDownloads, safeHref, thumbUrl } from '../lib/mediaUrl'
 import { isHandWritten, isNachtrag, rowGlyph, rowPhotos, rowTarget, rowText, type ArtTone } from '../lib/verlauf'
 import { journalDisc } from '../lib/report'
 import type { OpenReminder } from '../lib/reminders'
@@ -188,6 +188,8 @@ export const JournalRow = memo(function JournalRow({
     : closedRow ? 'done' : null
   const disc = journalDisc(e, plans)
   const glyph = rowGlyph(e)
+  // Both files share the offline Einsatz's title. Only their extensions distinguish the links.
+  const offlineOriginal = e.id.startsWith('sysoffline')
   // the footnotes on the row — appended facts about it, so they read AFTER the sentence
   const nachtrag = isNachtrag(e, closedAt)
   const hasFootnotes = nachtrag || !!e.correctedAt || !!e.timeCorrectedAt || repeated > 1 || e.via === 'atemschutz-link' || e.via === 'atemschutz-fix' || (showDevice && !!e.device)
@@ -340,7 +342,7 @@ export const JournalRow = memo(function JournalRow({
           </span>
         )}
       </span>
-      <span className="jr-trail">
+      <span className="jr-trail" data-original={offlineOriginal || undefined}>
         {/* ⚠️ A MELDUNG names the ITEM it answers. The word «PENDENZ» on all of them said
             only what one could already see; what was missing is WHICH one, and three
             «PENDENZ» rows in a row were three unrelated sentences. The Verlauf is
@@ -394,15 +396,18 @@ export const JournalRow = memo(function JournalRow({
           // synced data another device wrote, so a poisoned record must not put
           // javascript:/data: behind a chip (lib/mediaUrl). Rejected → the chip stays,
           // link-less: the NAME is information, the dead link is not.
-          const href = safeHref(f.url)
+          const label = offlineOriginal ? f.name.slice(f.name.lastIndexOf('.') + 1).toUpperCase() : f.name
+          const serverUrl = safeHref(f.url)
+          const href = localFileDownloads.has(f.url) ? f.url : serverUrl
+            ? `${serverUrl}${serverUrl.includes('?') ? '&' : '?'}name=${encodeURIComponent(f.name)}` : undefined
           return (
             <a
               key={f.url} className="jr-file" download={href ? f.name : undefined}
-              href={href ? `${href}${href.includes('?') ? '&' : '?'}name=${encodeURIComponent(f.name)}` : undefined}
+              href={href}
               title={C.attachOpen} aria-label={`${C.attachOpen}: ${f.name}`}
               onClick={(ev) => ev.stopPropagation()}
             >
-              <Icon id="attach" /><span>{f.name}</span>
+              <Icon id="attach" /><span>{label}</span>
             </a>
           )
         })}

@@ -58,14 +58,26 @@ export const journalCopy = {
     // ONE upload button for everything that is picked rather than captured: Bild, Aufnahme,
     // Dokument. What was picked decides where it lands (lib/audioImport · classifyPick).
     attachUpload: 'Datei anhängen',
+    // only in the phone apps (lib/native/features · Capture)
+    scan: 'Dokument scannen',
+    scanName: 'Scan {t}',
+    scanFailed: 'Das Dokument konnte nicht gescannt werden.',
+    photoNotAllowed: 'Die Kamera ist für KP Front nicht erlaubt.',
+    photoFailed: 'Das Foto konnte nicht übernommen werden.',
+    dictate: 'Diktieren',
+    dictateStop: 'Diktat beenden',
+    dictateNotAllowed: 'Mikrofon oder Spracherkennung sind für KP Front nicht erlaubt.',
+    dictateFailed: 'Das Diktat konnte nicht starten.',
+    // shared into the phone app from another one (lib/native/useSharedIn)
+    sharedIn: 'Geteiltes ist im Verlauf.',
+    sharedFailed: 'Geteiltes konnte nicht gelesen werden.',
+    sharedKept: 'Geteiltes bleibt auf diesem Gerät.',
+    sharedWaiting: 'Geteiltes wartet. Öffne einen Einsatz, um es zu erfassen.',
     attachLabel: 'Datei',
     attachDiscard: 'Datei entfernen',
     attachOpen: 'Datei herunterladen',
-    attachOffline: 'Datei anhängen braucht Netz. Datei später erneut auswählen.',
-    attachOfflineSkip: 'Ohne Datei erfassen',
     attachTooLarge: 'Datei ist zu gross. Maximum: {max} MB.',
     attachUnsupported: 'Dieser Dateityp wird nicht unterstützt.',
-    attachUploadFailed: 'Datei nicht angehängt – Netz prüfen und erneut versuchen.',
     // ⚠️ Same reason as audioImportDropped below: a picked file cannot be handed back on the
     // next open, so a composer that closes with one on it says so.
     attachDropped: 'Datei «{name}» verworfen – bitte neu auswählen.',

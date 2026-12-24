@@ -710,13 +710,13 @@ describe('JournalComposer · the one row under the field', () => {
 
     it('goes along with a Beilage too', async () => {
       const mic = slowMic()
-      const { onSubmit } = setup({ uploadFile: async () => ({ url: '/media/plan.pdf' }) })
+      const { onSubmit } = setup()
       type('Plan vom Eigentümer')
       fireEvent.change(document.querySelectorAll('input[type=file]')[1], { target: { files: [new File(['x'], 'plan.pdf', { type: 'application/pdf' })] } })
       await tapRecord(); await mic.grant()
       send(); await mic.handOver()
       await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
-      expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioUrl: 'blob:clip-1', files: [{ url: '/media/plan.pdf' }] })
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioUrl: 'blob:clip-1', files: [{ name: 'plan.pdf' }] })
     })
 
     it('stays with the draft when the sheet is closed', async () => {
@@ -782,7 +782,7 @@ describe('JournalComposer · the one row under the field', () => {
       type('Rauch')
       await tapRecord(); await mic.grant()
       cleanup()
-      const { onSubmit } = setup({ uploadFile: async () => ({ url: '/media/plan.pdf' }) })
+      const { onSubmit } = setup()
       if (beilage) fireEvent.change(document.querySelectorAll('input[type=file]')[1], { target: { files: [new File(['x'], 'plan.pdf', { type: 'application/pdf' })] } })
       send()
       expect(onSubmit).not.toHaveBeenCalled()
@@ -1311,9 +1311,7 @@ describe('JournalComposer · under StrictMode', () => {
   })
 })
 
-// Sweep 09.11.2026, UX.12: offline, a picked Beilage held the typed Eintrag back with it, and the
-// toast only said the upload needs a connection. Toast diet 17.11.2026 (call 3): the refusal is
-// ONE line at the attach row, not a toast over the open sheet.
+// Validated documents travel with the row offline. Invalid and abandoned picks stay visible.
 describe('JournalComposer · what did not attach is said at the attach row', () => {
   const pick = (...files: File[]) => {
     const input = document.querySelectorAll('input[type=file]')[1] as HTMLInputElement
@@ -1330,29 +1328,37 @@ describe('JournalComposer · what did not attach is said at the attach row', () 
     within(files).getByText(name)
   })
 
-  it('offline: offers «Ohne Beilage erfassen» beside the line, which files what was written', async () => {
+  it('files the text and document bytes together offline', async () => {
     vi.stubGlobal('navigator', { ...navigator, onLine: false })
-    const { Overlays } = await import('../lib/ui')
-    const uploadFile = vi.fn()
-    const { onSubmit } = setup({ uploadFile })
-    render(<Overlays />)
-    pick(new File(['x'], 'Plan.pdf', { type: 'application/pdf' }))
+    const { onSubmit } = setup()
+    const pdf = new File(['x'], 'Plan.pdf', { type: 'application/pdf' })
+    pick(pdf)
     await staged(/Plan\.pdf/)
     type('Lüfter gestellt')
     send()
-    expect(onSubmit).not.toHaveBeenCalled()
-    expect(warn()?.textContent).toContain(appConfig.copy.journal.attachOffline)
-    expect(toastsSaying(appConfig.copy.journal.attachOffline)).toHaveLength(0)
-
-    fireEvent.click(within(warn() as HTMLElement).getByRole('button', { name: appConfig.copy.journal.attachOfflineSkip }))
     expect(onSubmit).toHaveBeenCalledOnce()
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'Lüfter gestellt', files: undefined })
-    expect(uploadFile).not.toHaveBeenCalled()
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'Lüfter gestellt', files: [pdf] })
+  })
+
+  it('retains the draft and its file for retry after a refused save', async () => {
+    const onSubmit = vi.fn().mockRejectedValueOnce(new Error('quota')).mockResolvedValueOnce(undefined)
+    const onClose = vi.fn()
+    setup({ onSubmit, onClose })
+    const pdf = new File(['document'], 'Plan.pdf', { type: 'application/pdf' })
+    pick(pdf)
+    await screen.findByText(/Plan\.pdf/)
+    type('Draft')
+    send()
+    await screen.findByText(appConfig.copy.capture.saveFailed)
+    expect(onClose).not.toHaveBeenCalled()
+    send()
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(onSubmit.mock.calls[1][0]).toMatchObject({ text: 'Draft', files: [pdf] })
   })
 
   it('a refused pick is said inline, and the next pick clears it', async () => {
     const { Overlays } = await import('../lib/ui')
-    setup({ uploadFile: vi.fn() })
+    setup()
     render(<Overlays />)
     pick(new File(['x'], 'virus.exe', { type: 'application/x-msdownload' }))
     expect(warn()?.textContent).toContain(appConfig.copy.journal.attachUnsupported)
@@ -1365,12 +1371,41 @@ describe('JournalComposer · what did not attach is said at the attach row', () 
   it('closing with several staged files says it ONCE, naming them all', async () => {
     const { Overlays } = await import('../lib/ui')
     render(<Overlays />)
-    const { unmount } = render(<JournalComposer onSubmit={vi.fn()} onClose={vi.fn()} uploadFile={vi.fn()} />)
+    const { unmount } = render(<JournalComposer onSubmit={vi.fn()} onClose={vi.fn()} />)
     pick(new File(['x'], 'A.pdf', { type: 'application/pdf' }), new File(['y'], 'B.pdf', { type: 'application/pdf' }))
     await staged(/B\.pdf/)
     unmount()
     const pills = toastsSaying('A.pdf')
     expect(pills).toHaveLength(1)
     expect(pills[0].textContent).toContain('«A.pdf», «B.pdf»')
+  })
+})
+
+describe('JournalComposer · something shared into the phone app', () => {
+  const shared = { id: 's1', note: 'Schlüssel beim Hauswart', files: [new File(['x'], 'Plan.pdf', { type: 'application/pdf' })] }
+  const close = () => fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+
+  it('is taken once: closed and opened again it holds the same text and the document, and its row settles it', async () => {
+    const onSharedSettled = vi.fn()
+    setup({ shared, onSharedSettled })
+    type('Schlüssel beim Hauswart, 2. OG')
+    close()
+    expect(onSharedSettled.mock.calls).toEqual([[false]])
+    cleanup()
+
+    const { onSubmit } = setup({ shared, onSharedSettled })
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Schlüssel beim Hauswart, 2. OG')
+    await act(async () => send())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'Schlüssel beim Hauswart, 2. OG', files: [{ name: 'Plan.pdf' }] })
+    expect(onSharedSettled.mock.calls).toEqual([[false], [true]])
+  })
+
+  it('waits for «Eintrag»: a Meldung on a Pendenz neither takes nor settles it', async () => {
+    const onSharedSettled = vi.fn()
+    const { onSubmit } = setup({ shared, onSharedSettled, noteOn: { id: 'p1', text: OPEN[0].text } })
+    type('erledigt')
+    await act(async () => send())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'erledigt', files: undefined })
+    expect(onSharedSettled).not.toHaveBeenCalled()
   })
 })

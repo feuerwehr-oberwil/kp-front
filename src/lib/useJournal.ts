@@ -95,6 +95,7 @@ export function useJournal({ incidentId, readOnly, legacy, slowFollow = false, o
   // stable identity: callers hang upload callbacks off this, and reading a row's photos from
   // the store (not from a captured `rows`) is what keeps a multi-photo row intact
   const swapPhoto = useCallback((id: string, from: string, to: string, place?: PhotoSlot) => store.swapPhoto(id, from, to, place), [store])
+  const swapFile = useCallback((id: string, from: string, to: string, name: string, place?: PhotoSlot) => store.swapFile(id, from, to, name, place), [store])
   const ingestLegacy = useCallback((tl: TimelineEvent[]) => store.ingestLegacy(tl), [store])
 
   const retry = useCallback(() => store.retry(), [store])
@@ -108,7 +109,7 @@ export function useJournal({ incidentId, readOnly, legacy, slowFollow = false, o
   // says why; loaded: the first pull is over (the opening cover waits for it); unsentIds: the rows still only on this device — the delivery notice counts them,
   // the Verlauf marks them
   const { blobTimeline, syncStatus, pendingCount, rejectedCount, refusedCount, unsentIds, loaded } = view
-  return { rows, blobTimeline, append, appendPatch, overlaySession, swapPhoto, ingestLegacy,
+  return { rows, blobTimeline, append, appendPatch, overlaySession, swapPhoto, swapFile, ingestLegacy,
     retry, flush, requeueRefused, recoveryData, getStatus, rowShown, syncStatus,
     pendingCount, rejectedCount, refusedCount, unsentIds, loaded }
 }
