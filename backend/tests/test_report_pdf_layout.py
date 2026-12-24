@@ -1372,6 +1372,33 @@ def test_the_handover_block_stands_above_the_signatures_with_a_line_for_the_rece
     assert "Übergabe Einsatzort" in _signoff_page(pdf).get_textpage().get_text_range()
 
 
+def test_a_handover_that_fits_under_the_rest_starts_no_new_sheet():
+    """The block and the signatures keep together; that alone must not cost a sheet."""
+    bare = pdfium.PdfDocument(compose_report_pdf(_signature_payload([]), {}))
+    short = {**_HANDOVER, "uebergabeZustand": "Brand gelöscht."}
+    assert len(pdfium.PdfDocument(compose_report_pdf(_handover_payload(**short), {}))) == len(bare)
+
+
+@pytest.mark.parametrize("dangers", [45, 90])
+def test_a_handover_longer_than_a_sheet_keeps_its_end_with_the_receivers_line(dangers):
+    long = "\n".join(f"{i}. Gefahr Nummer {i} bleibt bestehen." for i in range(1, dangers + 1))
+    doc = pdfium.PdfDocument(
+        compose_report_pdf(_handover_payload(uebergabeAn="Frau Muster", uebergabeZustand=long), {})
+    )
+    pages = [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
+    text = "".join(pages)
+    assert [text.count(f"{i}. Gefahr Nummer {i} ") for i in range(1, dangers + 1)] == [1] * dangers
+    signed = next(p for p in pages if "Empfänger:" in p)
+    assert f"{dangers}. Gefahr Nummer {dangers} " in signed and f"{dangers - 3}. Gefahr" in signed
+
+
+def test_a_long_receiver_prints_to_its_last_word():
+    """The receiver is part of what is signed: the sheet on the screen shows it whole, so does the paper."""
+    name = " ".join(["Verwaltung Musterdorf AG, Abteilung Wohnliegenschaften,"] * 12) + " Frau Schlusswort"
+    doc = pdfium.PdfDocument(compose_report_pdf(_handover_payload(**{**_HANDOVER, "uebergabeAn": name}), {}))
+    assert "Schlusswort" in "".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
+
+
 def test_a_rapport_without_a_handover_prints_no_block_and_one_with_a_receiver_only_asks_for_the_rest():
     """The handover is optional: no record, no block – the sheet is the one it was. A handover with
     only its receiver prints write-in lines for the text, as every empty field of the form does."""

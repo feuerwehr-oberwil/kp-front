@@ -38,6 +38,11 @@ if TYPE_CHECKING:
     from .schema import HandoverSheetMeta, HandoverSheetPayload, HandoverSignatureIn, ReportMetaIn
 
 
+#: lines for the receiver: far more than any name needs, and still less than a sheet. The name is
+#: part of what the receiver signs, so the paper never ends it in «…»
+_NAME_LINES = 40
+
+
 def handover_filled(m: ReportMetaIn | HandoverSheetMeta) -> bool:
     """Was anything of the handover recorded? An Einsatz without one prints no block: the record is
     optional, and an empty form of it on every Rapport would only cost paper."""
@@ -50,7 +55,7 @@ def receiver_rows(m: ReportMetaIn | HandoverSheetMeta, inner_w: float) -> _FormR
         inner_w,
         [
             # a Verwaltung with its department and a name is long: the whole width, it wraps, it is never cut
-            [{"label": L["handoverTo"], "w": 1, "value": m.uebergabeAn, "lines": 4}],
+            [{"label": L["handoverTo"], "w": 1, "value": m.uebergabeAn, "lines": _NAME_LINES}],
             [
                 {"label": L["kontaktpersonTelefon"], "w": 0.5, "value": m.uebergabeTelefon, "tel": True},
                 {"label": L["handoverAt"], "w": 0.5, "value": m.uebergabeAt},
@@ -102,22 +107,25 @@ def handover_story(
     st: dict[str, ParagraphStyle],
     head: Callable[[str], list[Flowable]],
     write_lines: Callable[[int], Flowable],
-) -> list[Flowable]:
+) -> tuple[list[Flowable], list[Flowable]]:
     """The Rapport's block «Übergabe Einsatzort»; nothing when no handover was recorded. It stands
-    ABOVE «Unterschriften»: the Einsatzleiter and the Kommandant sign it with the rest."""
+    ABOVE «Unterschriften»: the Einsatzleiter and the Kommandant sign it with the rest. In two
+    parts: what may run over a page, and the end of the text with the line the receiver signs –
+    `compose_report_pdf` keeps those together."""
     if not handover_filled(m):
-        return []
+        return [], []
     text, tail = state_text(m.uebergabeZustand, st["body"], inner_w) if m.uebergabeZustand else ([], [write_lines(3)])
-    return [
-        *head(L["handover"]),
-        receiver_rows(m, inner_w),
-        Spacer(1, 4 * mm),
-        Paragraph(f"{_esc(L['handoverState'])}:", st["muted"]),
-        Spacer(1, 1 * mm),
-        *text,
-        # the line belongs to the text it confirms: never alone at the top of the next sheet
-        KeepTogether([*tail, Spacer(1, 2 * mm), receiver_line(inner_w, sig), Spacer(1, 3 * mm)]),
-    ]
+    return (
+        [
+            *head(L["handover"]),
+            receiver_rows(m, inner_w),
+            Spacer(1, 4 * mm),
+            Paragraph(f"{_esc(L['handoverState'])}:", st["muted"]),
+            Spacer(1, 1 * mm),
+            *text,
+        ],
+        [*tail, Spacer(1, 2 * mm), receiver_line(inner_w, sig), Spacer(1, 3 * mm)],
+    )
 
 
 def compose_handover_pdf(payload: HandoverSheetPayload, logo: bytes | None = None) -> bytes:
@@ -210,7 +218,7 @@ def compose_handover_pdf(payload: HandoverSheetPayload, logo: bytes | None = Non
                     {"label": L["einsatzleiter"], "w": 0.5, "value": m.einsatzleiter},
                     {"label": L["handoverAt"], "w": 0.5, "value": m.uebergabeAt},
                 ],
-                [{"label": L["handoverTo"], "w": 1.0, "value": m.uebergabeAn, "lines": 4}],
+                [{"label": L["handoverTo"], "w": 1.0, "value": m.uebergabeAn, "lines": _NAME_LINES}],
                 [{"label": L["kontaktpersonTelefon"], "w": 0.5, "value": m.uebergabeTelefon, "tel": True}],
             ],
             boxed=True,
