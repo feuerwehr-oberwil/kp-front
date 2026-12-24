@@ -332,6 +332,8 @@ final class KpProxy: NSObject, @unchecked Sendable {
                 }
                 let name = identity["appName"] as? String ?? identity["shortName"] as? String
                 if take {
+                    // another question of the door that still waits is not asked again
+                    self.visit += 1
                     self.station = url
                     self.store.setFact("station", url.absoluteString)
                     self.store.setFact("name", name)

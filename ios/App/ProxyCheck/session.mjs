@@ -10,7 +10,7 @@ import { join } from 'node:path'
 const PORT = 8961, STATION = 8962, OTHER = 8963
 const app = `http://127.0.0.1:${PORT}`
 /** what the station got, and the answers a test holds back */
-const got = [], held = new Map()
+const got = [], held = new Map(), asleep = new Set()
 const hold = (path) => { let go; const until = new Promise((r) => { go = r }); held.set(path, until); return () => { held.delete(path); go() } }
 const user = (id, role = 'editor') => JSON.stringify({ id, role })
 const station = (name) => createServer(async (req, res) => {
@@ -20,6 +20,7 @@ const station = (name) => createServer(async (req, res) => {
   const who = body ? JSON.parse(body).user_id : /access_token=(\w+)/.exec(req.headers.cookie ?? '')?.[1]
   const path = decodeURIComponent(req.url.split('?')[0]), until = held.get(path)
   if (until) await until
+  if (req.url === '/api/config' && asleep.has(name)) { res.statusCode = 500; return res.end('{}') }
   if (req.url === '/api/config') return res.end(JSON.stringify({ identity: { appName: name } }))
   if (path === '/api/auth/logout') { res.setHeader('Set-Cookie', ['access_token=""; Path=/; Max-Age=0']); return res.end('{}') }
   if (path === '/api/auth/login') { res.setHeader('Set-Cookie', [`access_token=${who}; Path=/; HttpOnly`]); return res.end(user(who)) }
@@ -139,6 +140,15 @@ try {
   assert.equal(await status(ask('/api/auth/login', { user_id: 'a' }, { signal: AbortSignal.timeout(100) })), 'none')
   await pause(); go(); await pause()
   assert.equal(await cookieNow(), '-')
+  // a server that sleeps is asked again after 3 s, but not once a station is taken
+  await fetch(`${app}/__kp/station`, { method: 'DELETE' })
+  asleep.add('Andere')
+  const configs = () => got.filter((l) => l.includes('/api/config')).length, sofar = configs()
+  const waits = status(ask('/__kp/station', { url: `http://127.0.0.1:${OTHER}`, take: false })); await pause()
+  assert.equal(await status(ask('/__kp/station', { url: `http://127.0.0.1:${STATION}`, take: true })), 200)
+  assert.equal(await waits, 'none')
+  assert.equal(configs(), sofar + 2, 'the sleeping server is left alone')
+
   console.log('ok')
 } finally {
   proxy.kill()

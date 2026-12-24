@@ -49,12 +49,12 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func set(_ call: CAPPluginCall) {
-        let asked = (call.getArray("alarms") ?? []).compactMap { $0 as? JSObject }.compactMap(Due.init)
+        let alarms = (call.getArray("alarms") ?? []).compactMap { $0 as? JSObject }.compactMap(Due.init)
         let status = call.getObject("status")
         let lost = call.getObject("lost")?["title"] as? String
         Self.next {
-            // a last word of the page after «Station wechseln» sets nothing
-            let alarms = KpProxy.shared.chosen ? asked : []
+            // a last word of the page after «Station wechseln»
+            guard KpProxy.shared.chosen else { return call.resolve() }
             var taken = true, clock: Error?
             if #available(iOS 26.1, *) { taken = await Self.schedule(alarms, lost: lost) }
             if #available(iOS 16.2, *) { do { try await Self.show(status) } catch { clock = error } }
@@ -130,11 +130,12 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
             do { try await ring(id, at: Date().addingTimeInterval(2), title: lost) }
             catch { UserDefaults.standard.removeObject(forKey: lostKey) }
         }
-        var taken = true
+        let late = refused
+        refused = []
         for due in wanted where !kept.contains(where: { $0.due.trupp == due.trupp }) {
-            // Overdue already: it rings now where an alarm still waited for it (a shorter interval). Otherwise
-            // somebody has the app open and sees it (as on Android · planAlarms).
-            guard due.at > now || before.contains(where: { $0.due.trupp == due.trupp }) else { continue }
+            // Overdue already: it rings now where an alarm still waited for it (a shorter interval) or iOS had
+            // refused one. Otherwise somebody has the app open and sees it (as on Android · planAlarms).
+            guard due.at > now || late.contains(due.trupp) || before.contains(where: { $0.due.trupp == due.trupp }) else { continue }
             let id = UUID()
             // noted first: the tap on «Öffnen» must find its Trupp
             Scheduled.all += [Scheduled(id: id, due: due)]
@@ -142,10 +143,10 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
             catch {
                 NSLog("KP alarm: %@", String(describing: error))
                 Scheduled.all.removeAll { $0.id == id }
-                taken = false
+                refused.insert(due.trupp)
             }
         }
-        return taken
+        return refused.isEmpty
     }
 
     @available(iOS 26.1, *)
@@ -159,6 +160,8 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
             stopIntent: StopAlarmIntent(alarmID: id.uuidString), secondaryIntent: OpenTruppIntent(alarmID: id.uuidString)))
     }
 
+    /// the Trupps whose alarm iOS did not take: overdue by the next try, they ring at once
+    private static var refused: Set<String> = []
     private static let lostKey = "watch.lost"
     @available(iOS 26.1, *)
     private static func cancelLost() {

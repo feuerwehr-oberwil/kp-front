@@ -7,7 +7,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
 
 /** `cap sync ios` names the platform it is for: each has its own web build, and the other one's does not start. */
 const ios = process.argv.includes('ios')
-if (!ios && !process.argv.includes('android') && ['sync', 'copy', 'update'].some((command) => process.argv.includes(command)))
+if (!ios && !process.argv.includes('android') && ['sync', 'copy', 'update', 'run'].some((command) => process.argv.includes(command)))
   throw new Error('Name the platform: `cap sync android` or `cap sync ios`')
 
 const plugins = ['@capacitor/app', '@capacitor/filesystem', '@capacitor/share']

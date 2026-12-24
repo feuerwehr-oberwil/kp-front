@@ -156,6 +156,8 @@ final class AppUITests: XCTestCase {
         func look(_ name: String, _ ago: Int, after nothing: Bool, wait: UInt32 = 0) {
             app.launchEnvironment["KP_PROBE"] = """
             const set = (status) => Capacitor.Plugins.TruppWatch.set({ alarms: [], status }).then(() => 'ok', (e) => e.message), contact = Date.now() - \(ago) * 1000
+            // only an app with a station shows a clock
+            await fetch('/__kp/station', { method: 'POST', body: JSON.stringify({ url: '\(station)', take: true }) })
             const none = \(nothing) ? await set(null) : ''
             return none + ' ' + await set({ trupp: '\(name)', name: '\(name) · Muster', incident: 'Übung', started: contact, contact, due: contact + 300000, others: 1 })
             """

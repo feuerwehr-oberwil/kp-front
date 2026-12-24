@@ -53,9 +53,11 @@ class Unsent: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
             // in front, or somebody else signed in meanwhile
             guard count > 0, let account, account == KpProxy.shared.account, UIApplication.shared.applicationState != .active,
                   let title = notice?["title"] as? String else { return Self.clear() }
-            if sending { Self.hold() } else { Self.release() }
+            // until iOS has the notice, and longer while the page sends
+            Self.hold()
+            @MainActor func rest() { if !sending { Self.release() } }
             let wait = (Self.left ?? Date()).addingTimeInterval(Self.quiet).timeIntervalSinceNow
-            guard wait > 0 else { return }
+            guard wait > 0 else { return rest() }
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = notice?["text"] as? String ?? ""
@@ -70,7 +72,9 @@ class Unsent: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
                 DispatchQueue.main.async {
                     guard mine == Self.asked else { return } // a newer number, or nothing left to say
                     // the same id replaces the one that waits
-                    center.add(UNNotificationRequest(identifier: Self.id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, wait), repeats: false)))
+                    center.add(UNNotificationRequest(identifier: Self.id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, wait), repeats: false))) { _ in
+                        DispatchQueue.main.async { if mine == Self.asked { rest() } }
+                    }
                 }
             }
         }
