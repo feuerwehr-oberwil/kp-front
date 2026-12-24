@@ -265,7 +265,9 @@ export function usePresentation({
       }
       if (setSelectedId && selRef.current.map !== v.detail) setSelectedId(v.detail)
     } else if (v.mode === 'plans') {
-      if (v.plan_id && v.plan_id !== planRef.current) setActivePlanId(v.plan_id)
+      // also when it is on screen already: a «Gebäude» opened here by hand shows the Umrisse only until
+      // its storeys come, and that must not read as a hand-made move away from the presenter's
+      if (v.plan_id) setActivePlanId(v.plan_id)
       if (v.plan_id === TAFEL_ID && v.page) setTafelPage(incidentId, v.page)
       if (v.plan) {
         const { w, h, ...at } = v.plan

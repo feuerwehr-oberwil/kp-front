@@ -1226,6 +1226,10 @@ function IncidentWorkspaceView({
   // the Plan would show the first module there, and file what is drawn on it under «Gebäude».
   const openPlanId = activePlanId === gebaeudeDoc.id && !effBuilding ? BUILDING_PICK_ID : activePlanId
   activePlanIdRef.current = openPlanId
+  /** …as it is saved, on this device and with the Einsatz: a build from before 24.12.2026 shows the
+   *  first module under «Gebäude» without storeys and files what is drawn on it there. Read back as
+   *  the Gebäude (useWorkspaceDoc). */
+  const keptPlanId = activePlanId === gebaeudeDoc.id && !storedBuilding ? BUILDING_PICK_ID : activePlanId
   /** A tile of the rail opens its plan. Without storeys «Gebäude» wears the Umrisse's id, but it is
    *  opened as the Gebäude: its storeys then show the moment they are there. The Umrisse themselves
    *  are the step back from storeys (PlansSurface · onBuildingFace). */
@@ -1377,9 +1381,9 @@ function IncidentWorkspaceView({
   // the Präsentationsmodus (workspace/usePresentation): follow / present / point, never stored
   const presentation = usePresentation({
     incidentId: incidentMeta.id, enabled: running && !replayActive && !asLink, canPresent: canShareLink, isLink: linkScoped,
-    mode, setMode, activePlanId, setActivePlanId, mapRef, setPlanFocus,
-    // («Gebäude» is there also without storeys – openPlanId)
-    hasPlan: (id) => id === gebaeudeDoc.id || planDocs.some((d) => d.id === id), selectedId, setSelectedId, journalOpen, setJournalOpen,
+    // the sheet on screen, so a «Zeigen» mark never lands on the other face of the Gebäude
+    mode, setMode, activePlanId: openPlanId, setActivePlanId, mapRef, setPlanFocus,
+    hasPlan: (id) => planDocs.some((d) => d.id === id), selectedId, setSelectedId, journalOpen, setJournalOpen,
   })
   // «zeigen» on the Lage (flashDrawingId, declared with the undo timeline above): cleared on a timer
   useEffect(() => {
@@ -1569,10 +1573,7 @@ function IncidentWorkspaceView({
     setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects: liveStoredObjects, boardRef, boardOf, rebaseObjects, replaceObjects,
     setPlanHistory, lastReportStepRef: lastReportStep, lastCaptionStepRef: lastCaptionStep,
     objects: storedObjects, recent,
-    // «Gebäude» without storeys is saved as the Umrisse: a build from before 24.12.2026 shows the first
-    // module there and files what is drawn on it under «Gebäude»
-    activePlanId: activePlanId === gebaeudeDoc.id && !storedBuilding ? BUILDING_PICK_ID : activePlanId,
-    pickedObjectId, building: storedBuilding, vehicleOverrides, checklists, allTrupps, attendance, mittel,
+    activePlanId: keptPlanId, pickedObjectId, building: storedBuilding, vehicleOverrides, checklists, allTrupps, attendance, mittel,
     shifts, bands, cameraViews, trails, planScale, reportMeta, attachments, reportSignatures, incidentSettings, planBindings,
     intakeReviewedAt, layers,
   })
@@ -1977,7 +1978,7 @@ function IncidentWorkspaceView({
   // remember the active surface + plan document in a cookie (preserve incidentId)
   // (…but never FROM a link session: its surface is forced, so remembering it would make the
   // next ordinary open of this browser land on the Atemschutz board for no reason anyone gave.)
-  useEffect(() => { savePrefs({ ...loadPrefs(), ...(asLink ? {} : { mode, modeIncidentId: incidentMeta.id }), activePlanId, symbolScaleMap: symbolScale.map, symbolScaleBoard: symbolScale.board, symbolCaptions, keepScreenOn, railLabels }) }, [asLink, mode, incidentMeta.id, activePlanId, symbolScale, symbolCaptions, keepScreenOn, railLabels])
+  useEffect(() => { savePrefs({ ...loadPrefs(), ...(asLink ? {} : { mode, modeIncidentId: incidentMeta.id }), activePlanId: keptPlanId, symbolScaleMap: symbolScale.map, symbolScaleBoard: symbolScale.board, symbolCaptions, keepScreenOn, railLabels }) }, [asLink, mode, incidentMeta.id, keptPlanId, symbolScale, symbolCaptions, keepScreenOn, railLabels])
 
   // the Plan and Rapport chunks and the plan bitmaps, on idle once the opening cover is off
   useWarmUps({ incidentId: incidentMeta.id, coverOff: coverPhase === 'off', asLink, resolvedPlanDocs, activePlanId })

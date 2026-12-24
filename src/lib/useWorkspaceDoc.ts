@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { gebaeudeDoc } from '../data/demoIncident'
+import { BUILDING_PICK_ID } from './useObjectPlans'
 import type { InitialState } from './workspace'
 
 /** The per-incident SYNCED workspace slices — the operational data that rides the workspace
@@ -31,7 +33,8 @@ export function useWorkspaceDoc(init: InitialState) {
   const [reportSignatures, setReportSignatures] = useState(init.reportSignatures)
   const [building, setBuilding] = useState(init.building)
   const [planBindings, setPlanBindings] = useState(init.planBindings)
-  const [activePlanId, setActivePlanId] = useState(init.activePlanId)
+  // the Umrisse without a stack are the Gebäude still without storeys (IncidentWorkspace · keptPlanId)
+  const [activePlanId, setActivePlanId] = useState(init.activePlanId === BUILDING_PICK_ID && !init.building ? gebaeudeDoc.id : init.activePlanId)
   const [pickedObjectId, setPickedObjectId] = useState(init.pickedObjectId)
   const [intakeReviewedAt, setIntakeReviewedAt] = useState(init.intakeReviewedAt)
   return {

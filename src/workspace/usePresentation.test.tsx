@@ -95,6 +95,27 @@ describe('a follower follows more than the map', () => {
   })
 })
 
+describe('a follower on the «Gebäude»', () => {
+  afterEach(() => { resetPresentationMarkers(); vi.clearAllMocks() })
+
+  // 24.12.2026: opened by hand before, it goes to the storeys by itself – ahead of a presenter whose
+  // storeys are still coming, that read as a move away and ended the follow
+  it('is put on the presenter\'s sheet also when that one is on screen already', async () => {
+    const view = { mode: 'plans', plan_id: 'osm', page: null, map: null, plan: null, scroll: null, detail: null, checklist: null, journal: false, journal_scroll: null }
+    api.pollPresentation.mockImplementation(async () => ({ ...running, view }))
+    const setActivePlanId = vi.fn()
+    const h = renderHook(() => usePresentation({
+      incidentId: 'inc-3', enabled: true, canPresent: false, isLink: false, mode: 'plans', setMode: () => {},
+      activePlanId: 'osm', setActivePlanId, mapRef: { current: null }, setPlanFocus: () => {},
+    }))
+    act(() => setPresentationMarker('inc-3', 'p1'))
+    await waitFor(() => expect(h.result.current.follow.kind).toBe('invited'), { timeout: 1000 })
+    act(() => h.result.current.followNow())
+    await waitFor(() => expect(setActivePlanId).toHaveBeenCalledWith('osm'), { timeout: 4000 })
+    h.unmount()
+  })
+})
+
 describe('presenting the Karte', () => {
   afterEach(() => { vi.useRealTimers(); resetPresentationMarkers(); vi.clearAllMocks() })
 
