@@ -44,7 +44,7 @@ import type { TruppTrail } from './truppTrails'
 import type { BoardAnno, BoardDoc, Drawing, Entity, Reading, Trupp } from '../types'
 import type { InitialState, ReportMeta, Saved } from './workspace'
 import { reportKey } from './reportUndo'
-import { jsonEqual } from './jsonEqual'
+import { canonicalJson, jsonEqual } from './jsonEqual'
 import { unionCrewFiled } from './crewFiling'
 
 type Id = string
@@ -1139,12 +1139,13 @@ const readingsOf = (o: TacticalObject) => symbolReadings(o.entity) ?? symbolRead
  * the object: the whole-object winner would drop the other tablet's radio report, so the rows are a
  * union instead, keyed by (t, values), in time order. Rows are only ever appended, so there is
  * nothing to weigh – except a row the base had and one side no longer has: that side's Undo, gone.
+ * The key reads the values with sorted keys: a row of the server's copy is the same row.
  * The result lands on both bodies of the winner (a sheet-anchored point carries it twice).
  */
 function withMergedSymbolReadings(won: TacticalObject, base: TacticalObject, mine: TacticalObject, theirs: TacticalObject): TacticalObject {
   const [rb, rm, rt] = [readingsOf(base), readingsOf(mine), readingsOf(theirs)]
   if (!rm && !rt) return won
-  const key = (r: Reading) => `${r.t}|${JSON.stringify(r.v)}`
+  const key = (r: Reading) => `${r.t}|${canonicalJson(r.v)}`
   const inBase = new Set((rb ?? []).map(key))
   const seen = new Set<string>()
   const keepM = new Set((rm ?? []).map(key)), keepT = new Set((rt ?? []).map(key))

@@ -1,6 +1,7 @@
 import { fillTemplate, localeDate, localeDateTime } from './format'
 import { dayBreaks } from './formDays'
 import { newId } from './ids'
+import { canonicalJson } from './jsonEqual'
 import { compareOrder, isOrderKey, keyBetween, keysFor } from './orderKey'
 import {
   editableColumns, isLabel, isTemplatePage, labelText, shownColumns, shownFixedRows, shownSections, tableAddsRows, writtenColumns,
@@ -403,7 +404,9 @@ export function putHead(d: BoardFormData, key: keyof FormHead, value: string, at
 /**
  * A page flattened to its written ATOMS: `h|<key>` (header), `f|<sec>|<field>`, `l|<sec>|<box>|<line>`
  * (a whole line: text, trend, Stichwort), `r|<sec>|<row>|<col>` and `r|<sec>|<row>|#done`. An atom
- * that is not in the map is empty. Values are strings (a line as its JSON), so equality is `===`.
+ * that is not in the map is empty. Values are strings, so equality is `===`. A line is its JSON
+ * with sorted keys: the server's copy has its keys in another order than the copy a device built
+ * (lib/jsonEqual).
  */
 export function formAtoms(d: BoardFormData): Map<string, string> {
   const out = new Map<string, string>()
@@ -416,7 +419,7 @@ export function formAtoms(d: BoardFormData): Map<string, string> {
         // devices both stand
         const { id, slot: _slot, ord, ...rest } = l
         void _slot
-        out.set(`l|${sec}|${box}|${id}`, JSON.stringify(rest))
+        out.set(`l|${sec}|${box}|${id}`, canonicalJson(rest) ?? '')
         if (ord) out.set(`l|${sec}|${box}|${id}|#ord`, ord)
       }
     }

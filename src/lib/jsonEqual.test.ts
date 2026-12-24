@@ -68,3 +68,9 @@ describe('JSON edge values', () => {
     expect(jsonEqual(b, a)).toBe(equal)
   })
 })
+
+describe('serverRoundTrip – the key order of the server', () => {
+  it('sorts by the length in bytes, as PostgreSQL does: «O₂» (4 bytes) comes after «zzz» (3 bytes)', () => {
+    expect(Object.keys(serverRoundTrip({ 'O₂': 1, zzz: 2, CO: 3 }))).toEqual(['CO', 'zzz', 'O₂'])
+  })
+})

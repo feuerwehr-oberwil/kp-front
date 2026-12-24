@@ -9,8 +9,6 @@
 // The engine's merge ancestor after its own save is the blob it built (workspaceSync.ts ·
 // pushCurrent: `base: landed`), the server's copy comes back re-sorted. A comparison by
 // JSON.stringify then reads the same value as two values.
-//
-// `it.fails`: a case that a known defect still fails. The fix of the defect removes the mark.
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../src/lib/api'
@@ -75,7 +73,7 @@ describe('a Messpunkt reading that this device takes back while another device r
     expect(await scenario({ CO: '5', Ex: '0' })).toEqual([])
   })
 
-  it.fails('gases in another order (o2, co – a later preset): the reading stays gone', async () => {
+  it('gases in another order (o2, co – a later preset): the reading stays gone', async () => {
     expect(await scenario({ o2: '20.9', co: '5' })).toEqual([])
   })
 })
@@ -109,7 +107,7 @@ describe('a Tafel line with a Stichwort that this device edits while another dev
     expect(await scenario((text) => ({ id: 'l1', text, trend: 'up' }))).toEqual({ text: 'Rauch im Keller', conflicts: [] })
   })
 
-  it.fails('a line with a Stichwort – its correction stands, no conflict is reported', async () => {
+  it('a line with a Stichwort – its correction stands, no conflict is reported', async () => {
     expect(await scenario((text) => ({ id: 'l1', text, trend: 'up', tag: 'Gas' }))).toEqual({ text: 'Rauch im Keller', conflicts: [] })
   })
 })

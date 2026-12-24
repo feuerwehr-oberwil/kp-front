@@ -4,8 +4,6 @@
 // another key order than the copy this device built.
 //
 //   pnpm exec vitest run sim/repro/key-order.test.ts
-//
-// `it.fails`: a case that a known defect still fails. The fix of the defect removes the mark.
 import { describe, expect, it } from 'vitest'
 import { mergeWorkspace } from '../../src/lib/mergeWorkspace'
 import { PAGE } from '../arb'
@@ -34,7 +32,7 @@ describe('a Messpunkt reading and the key order of its values', () => {
     expect(readingsOf(mergeWorkspace(json(base), json(mine), json(theirs)))).toEqual([])
   })
 
-  it.fails('an undone reading stays gone when the server copy has its keys re-sorted', () => {
+  it('an undone reading stays gone when the server copy has its keys re-sorted', () => {
     const base = point('M1', [reading]) // the ancestor: the blob this device pushed
     const mine = point('M1', [])
     const theirs = jsonb(point('M1 Nord', [reading])) as Blob // the same state, as JSONB hands it back
@@ -48,7 +46,7 @@ describe('a Messpunkt reading and the key order of its values', () => {
     expect(readingsOf(mergeWorkspace(json(base), json(mine), json(theirs)))).toHaveLength(1)
   })
 
-  it.fails('a reading whose answer was lost is in the history one time, not two, when the server copy has its keys re-sorted', () => {
+  it('a reading whose answer was lost is in the history one time, not two, when the server copy has its keys re-sorted', () => {
     const base = point('M1', []) // the push of the reading was stored, its answer was lost
     const mine = point('M1', [reading])
     const theirs = jsonb(point('M1 Nord', [reading])) as Blob // the server holds it; another device renamed the point
@@ -96,7 +94,7 @@ describe('a Tafel line and the key order of its fields', () => {
     expect(merged(base, mine, theirs)).toEqual({ text: 'Rauch im Keller', conflicts: [] })
   })
 
-  it.fails('this device changed the line, the other one another cell, the server copy has its keys re-sorted – no conflict row', () => {
+  it('this device changed the line, the other one another cell, the server copy has its keys re-sorted – no conflict row', () => {
     const base = page([line('Rauch')], { 'l|quad|box|l1': 5 })
     const mine = page([line('Rauch im Keller')], { 'l|quad|box|l1': 9 })
     const other = page([line('Rauch')], { 'l|quad|box|l1': 5, 'f|txt|f1': 8 })
@@ -121,7 +119,7 @@ describe('a Tafel line and the key order of its fields', () => {
     expect(merged(base, mine, other).text).toBe('Rauch im Keller')
   })
 
-  it.fails('this device changed the line with a clock that stepped back, the server copy has its keys re-sorted – its text stands', () => {
+  it('this device changed the line with a clock that stepped back, the server copy has its keys re-sorted – its text stands', () => {
     const { base, mine, other } = behind()
     expect(merged(base, mine, jsonb(other) as Blob).text).toBe('Rauch im Keller')
   })
@@ -149,7 +147,7 @@ describe('a hose that follows a vehicle by GPS and the key order of its fields',
     expect(merged(base, mine, follower)).toEqual({ coords: [[7.5, 47.5]], color: '#00f', conflicts: [] })
   })
 
-  it.fails('the hand\'s change stands whole and no conflict row is written when the server copy has its keys re-sorted', () => {
+  it('the hand\'s change stands whole and no conflict row is written when the server copy has its keys re-sorted', () => {
     expect(merged(base, mine, jsonb(follower) as Blob)).toEqual({ coords: [[7.5, 47.5]], color: '#00f', conflicts: [] })
   })
 })
