@@ -107,12 +107,15 @@ puts the dev server in front of it. The `AppUITests` scheme walks through the de
 
 | Function | Where | Without the app |
 | --- | --- | --- |
-| Overdue alarm that rings locked and silent, clock on the lock screen | bell on the Trupps board, one device per Einsatz (`useTruppWatch`) | tone in the open app |
+| Overdue alarm that rings locked and silent (iOS 26.1), clock on the lock screen and in the Dynamic Island | bell on the Trupps board, one device per Einsatz (`useTruppWatch`); offered once when this device sends a Trupp in. The clock runs without the alarm's permission too. | tone in the open app |
+| Wiedervorlage as a notification, also with the app closed | the phone gets the list of all open ones (`lib/native/notices`) | tone in the open app |
+| «Standort teilen» with the phone locked | `SharePosition.swift` reports with the station's session (`useShareMyPosition`); it ends with «nicht mehr teilen», the Einsatz, the sign-out or after 12 hours | only while the page is in front |
+| The app opens with Face ID, Touch ID or the phone's code | a switch in «Einstellungen», off at first (`AppLockRow`); it covers the app after a minute in the background and is no sign-in | – |
 | Photo with place and direction | «Foto» in a new entry | the browser's camera, no direction |
 | Paper as PDF | «Anhang» → «Dokument scannen» | photo |
 | Dictation on the device | microphone in the text field | the keyboard's own |
 | Files from other apps | share sheet → KP Front, filed in the open Einsatz (`useSharedIn`) | «Anhang» |
-| Running Einsatz on the home screen and in Control Center | widget, control | – |
+| Way into the app on the home screen and in Control Center | widget, control; they show no data | – |
 | Plans in «Dateien» | copied on their own (below) | – |
 
 A permission is asked at the first use of its function. After a refusal the message leads to the
