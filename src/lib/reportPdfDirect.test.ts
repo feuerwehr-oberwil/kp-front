@@ -628,7 +628,7 @@ describe('buildDirectReportPayload · who printed the Kroki', () => {
     expect(build().krokiCaption).toBe(state)
   })
 
-  it('prints long names whole – the server wraps the line and takes it off the picture', () => {
+  it('sends long names whole – the tablet cuts nothing, the wrap is the server\'s', () => {
     const login = 'Führungsunterstützung Kommandoposten Front Musterdorf'
     const device = 'KP-Laptop Süd Einsatzleitwagen 2' // the 32 letters a device name can have
     expect(build({ login, device }).krokiCaption).toBe(`${state} · erstellt von ${login}, ${device}`)
