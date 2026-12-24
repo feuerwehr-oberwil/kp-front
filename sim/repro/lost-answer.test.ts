@@ -297,6 +297,27 @@ describe('a server that does not name the save', () => {
   })
 })
 
+describe('a state that is sent again counts as a new save', () => {
+  it('the second state leaves again after four, lands, and is kept: a symbol of it that is deleted stays deleted', async () => {
+    const device = await open()
+    for (const id of ['a', 'b', 'c', 'd']) {
+      device.edit(add(id))
+      server.lose = ['request']
+      await device.sync.flush() // never arrives: four states are noted
+    }
+    device.edit((ws) => remove('d')(remove('c')(ws))) // back to the second state
+    server.lose = ['answer']
+    await device.sync.flush() // landed
+    expect(ids(server.ws)).toEqual(['s1', 'a', 'b'])
+
+    device.edit((ws) => add('e')(remove('b')(ws)))
+    await device.sync.flush()
+    expect(device.sync.hasUnsynced).toBe(false)
+    expect({ server: ids(server.ws), device: ids(device.view()) }).toEqual({ server: ['s1', 'a', 'e'], device: ['s1', 'a', 'e'] })
+    device.sync.dispose()
+  })
+})
+
 // A device keeps four saves without an answer (docs/sync-and-offline.md, case 10).
 describe('the limit: a fifth save without an answer', () => {
   it.fails('the second of five states landed and is not kept: a new symbol of it that is deleted stays deleted', async () => {
