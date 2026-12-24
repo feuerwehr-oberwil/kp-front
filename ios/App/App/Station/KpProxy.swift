@@ -383,6 +383,9 @@ final class KpProxy: NSObject, @unchecked Sendable {
     /// only the mark of a known device stays, as in the browser.
     private func signOut() {
         endVisit()
+        // a sign-in or a renewal that still waits is from before it
+        for turn in turns where turn.left == nil { fail(turn.job, URLError(.cancelled)) }
+        turns.removeAll { $0.left == nil }
         signedIn = KpSession(crumbs: signedIn.crumbs.filter { $0.key == "known_device" })
         KpRules.onSignOut.forEach { store.drop($0) }
         dropHTTPCache()

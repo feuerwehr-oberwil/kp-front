@@ -111,7 +111,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     keepScreenOn: 'Keep the display on',
     keepScreenOnSub: 'Do not dim the screen during an incident',
     appLock: 'Open with {id}',
-    appLockWith: { face: 'Face ID', touch: 'Touch ID', code: 'device code' },
+    appLockWith: { face: 'Face ID', touch: 'Touch ID', code: 'device code', phone: 'fingerprint or code' },
     appLockSub: 'After a minute in the background. Signing in with the PIN stays the same.',
     appLockReason: 'Open KP Front',
     appLockButton: 'Unlock',

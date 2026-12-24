@@ -11,6 +11,11 @@ class AppFiles: CAPPlugin, CAPBridgedPlugin {
     let pluginMethods: [CAPPluginMethod] = ["writeFile", "appendFile", "readFile", "stat", "deleteFile"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
     private let files = FileManager.default
 
+    override func load() { Self.clear() }
+    /// Downloads are handed over by then: none waits for the next start or the next account.
+    static func clear() { try? FileManager.default.removeItem(at: downloads) }
+    static let downloads = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("downloads", isDirectory: true)
+
     /// Whether a file is in one of these folders, whatever its path says (Station/KpSchemeHandler).
     static func inside(_ file: URL, _ folders: [URL?]) -> Bool {
         let path = file.standardizedFileURL.resolvingSymlinksInPath().path
@@ -86,8 +91,7 @@ class ShareSheet: CAPPlugin, CAPBridgedPlugin {
     let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise)]
 
     @objc func share(_ call: CAPPluginCall) {
-        let downloads = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("downloads", isDirectory: true)
-        let files = (call.getArray("files", String.self) ?? []).compactMap { URL(string: $0) }.filter { $0.isFileURL && AppFiles.inside($0, [downloads]) }
+        let files = (call.getArray("files", String.self) ?? []).compactMap { URL(string: $0) }.filter { $0.isFileURL && AppFiles.inside($0, [AppFiles.downloads]) }
         guard !files.isEmpty else { return call.reject("No file to share") }
         DispatchQueue.main.async {
             var host = self.bridge?.viewController

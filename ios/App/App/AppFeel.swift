@@ -21,6 +21,7 @@ class AppController: CAPBridgeViewController {
             SharePosition.clear()
             Notices.clear()
             Capture.clear()
+            AppFiles.clear()
             ShareBox.target = nil
             ShareBox.account = account
         }
@@ -28,6 +29,7 @@ class AppController: CAPBridgeViewController {
         #if DEBUG
         // as if two people had shared something (AppUITests · testShared)
         if ProcessInfo.processInfo.environment["KP_SHARE"] != nil {
+            ShareBox.target = nil
             for (words, account) in [("Geteilt für dich", nil), ("Geteilt für jemand anderen", "somebody-else")] {
                 ShareBox.account = account
                 try? ShareBox.save([(Data("%PDF-1.4".utf8), "Probe.pdf")], note: words, ShareBox.Now())

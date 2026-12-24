@@ -158,7 +158,7 @@ export const panelsCopy = {
     keepScreenOnSub: 'Verhindert das Abdunkeln während des Einsatzes',
     // the phone app only (AppLockRow); reason and button are the phone's own question and the cover
     appLock: 'Mit {id} öffnen',
-    appLockWith: { face: 'Face ID', touch: 'Touch ID', code: 'Gerätecode' },
+    appLockWith: { face: 'Face ID', touch: 'Touch ID', code: 'Gerätecode', phone: 'Fingerabdruck oder Code' },
     appLockSub: 'Nach einer Minute im Hintergrund. Die Anmeldung mit PIN bleibt gleich.',
     appLockReason: 'KP Front öffnen',
     appLockButton: 'Entsperren',

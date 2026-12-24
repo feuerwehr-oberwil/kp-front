@@ -95,6 +95,16 @@ try {
   assert.match(got.at(-1), /logout access_token=b22/, 'the sign-out ends the renewed session')
   assert.equal(await cookieNow(), '-')
 
+  // a sign-in that still waits when a sign-out comes is from before it
+  assert.equal(await login('a'), 200)
+  go = hold('/api/auth/refresh')
+  void status(ask('/api/auth/refresh', {}, { body: undefined })); await pause(50)
+  const before = login('b'); await pause(50)
+  const after = status(ask('/api/auth/logout', {})); await pause(50)
+  go()
+  assert.deepEqual([await before, await after], ['none', 200])
+  assert.equal(await cookieNow(), '-')
+
   // a sign-in is one however its address is written, and an Einsatz link beside it changes nothing
   assert.equal(await status(ask('/api/auth/%6Cogin?x=1', { user_id: 'a' }, { headers: { 'X-Incident-Link': 'use' } })), 200)
   assert.equal(await cookieNow(), 'access_token=a')

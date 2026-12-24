@@ -70,7 +70,9 @@ class Capture: CAPPlugin, CAPBridgedPlugin {
     /// The page has read them by then; a new session starts with none.
     static func clear() { try? FileManager.default.removeItem(at: folder) }
 
-    fileprivate static func save(_ data: Data, _ name: String, _ mime: String) throws -> [String: Any] {
+    /// `account`: who was signed in when the camera opened. Nobody else gets the picture.
+    fileprivate static func save(_ data: Data, _ name: String, _ mime: String, for account: String?) throws -> [String: Any] {
+        guard account == KpProxy.shared.account else { throw CocoaError(.userCancelled) }
         let place = folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
         let file = place.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-"))
@@ -82,6 +84,7 @@ class Capture: CAPPlugin, CAPBridgedPlugin {
 private final class PlacedCamera: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate, CLLocationManagerDelegate {
     private let call: CAPPluginCall
     private let done: () -> Void
+    private let account = KpProxy.shared.account
     private let places = CLLocationManager()
     /// iOS shows «Foto benutzen» after the shutter, so place and direction are looked up by the photo's time
     private var headings: [(at: Date, degrees: Double)] = []
@@ -120,7 +123,7 @@ private final class PlacedCamera: NSObject, UIImagePickerControllerDelegate, UIN
         let taken = (exif?["DateTimeOriginal"] as? String).flatMap(format.date(from:)) ?? Date()
         func gap(_ date: Date) -> Double { abs(date.timeIntervalSince(taken)) }
         guard let data = (info[.originalImage] as? UIImage)?.jpegData(compressionQuality: 0.9),
-              var result = try? Capture.save(data, "Foto.jpg", "image/jpeg") else { return call.reject("No picture", "failed") }
+              var result = try? Capture.save(data, "Foto.jpg", "image/jpeg", for: account) else { return call.reject("No picture", "failed") }
         result["at"] = taken.timeIntervalSince1970 * 1000
         // a place from more than a minute before is where the phone was, not the photo
         if let spot = spots.min(by: { gap($0.timestamp) < gap($1.timestamp) }), gap(spot.timestamp) < 60, spot.horizontalAccuracy >= 0 {
@@ -146,6 +149,7 @@ private final class PlacedCamera: NSObject, UIImagePickerControllerDelegate, UIN
 private final class DocumentScanner: NSObject, VNDocumentCameraViewControllerDelegate {
     private let call: CAPPluginCall
     private let done: () -> Void
+    private let account = KpProxy.shared.account
     init(_ call: CAPPluginCall, done: @escaping () -> Void) {
         self.call = call
         self.done = done
@@ -161,7 +165,7 @@ private final class DocumentScanner: NSObject, VNDocumentCameraViewControllerDel
             if let jpeg = small.jpegData(compressionQuality: 0.7), let image = UIImage(data: jpeg), let sheet = PDFPage(image: image) { pdf.insert(sheet, at: pdf.pageCount) }
         }
         guard pdf.pageCount > 0, let data = pdf.dataRepresentation(),
-              var result = try? Capture.save(data, (call.getString("name") ?? "Dokument") + ".pdf", "application/pdf") else { return call.reject("No pages", "failed") }
+              var result = try? Capture.save(data, (call.getString("name") ?? "Dokument") + ".pdf", "application/pdf", for: account) else { return call.reject("No pages", "failed") }
         result["pages"] = pdf.pageCount
         call.resolve(result)
     }

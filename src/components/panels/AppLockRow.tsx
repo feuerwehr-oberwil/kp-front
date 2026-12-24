@@ -1,4 +1,4 @@
-// «Mit Face ID öffnen» in the Einstellungen: the phone app's own cover (ios · AppLock). The row is
+// «Mit Face ID öffnen» in the Einstellungen: the phone app's own cover (native/features · AppLock). The row is
 // absent in a browser and on a phone without a code.
 import { useEffect, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
