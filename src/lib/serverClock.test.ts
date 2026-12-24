@@ -323,6 +323,13 @@ describe('serverClock — which answers may teach it', () => {
     expect(firstRoute('/api/reference/plan%3Agym-m6?v=4')?.handler).toBe('CacheFirst')
   })
 
+  it('a whole station layer has a cache of its own, an Einsatz slice does not land in it', () => {
+    const whole = firstRoute('/api/reference/geo:hydrant?v=3')
+    expect(whole).toBe(firstRoute('/api/reference/geo:hydrant'))
+    expect(firstRoute('/api/reference/geo:hydrant?v=3&bbox=7.5,47.5,7.6,47.6')).not.toBe(whole)
+    expect(firstRoute('/api/reference/symbols')).not.toBe(whole)
+  })
+
   it('the answers the clock learns from are not routed to any cache', () => {
     for (const url of ['/api/auth/me', '/api/config', '/api/incidents/i1/workspace', '/api/incidents/i1/journal', '/api/incidents/i1/events']) {
       expect(firstRoute(url)).toBeUndefined()

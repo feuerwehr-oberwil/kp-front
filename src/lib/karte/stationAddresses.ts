@@ -8,7 +8,7 @@ import type { GeoHit } from '../incidents'
 
 type Address = [street: string, number: string, postal: string, place: string, lat: number, lng: number]
 type Register = { generatedAt: string; rows: Address[] }
-const cacheKey = 'kp-front-station-addresses'
+export const ADDRESSES_CACHE = 'kp-front-station-addresses'
 
 function valid(value: unknown): value is Register {
   return !!value && typeof value === 'object' && 'generatedAt' in value && typeof value.generatedAt === 'string'
@@ -17,14 +17,14 @@ function valid(value: unknown): value is Register {
 }
 
 export async function storedAddresses() {
-  const held = await idbGet<unknown>(cacheKey)
+  const held = await idbGet<unknown>(ADDRESSES_CACHE)
   return valid(held) ? held : null
 }
 
 let pending: ReturnType<typeof readThrough<Register>> | undefined
 
 export function loadAddressRegister() {
-  pending ??= readThrough(cacheKey, () => apiGet<Register>('/api/reference/addresses', { revalidate: true }), {
+  pending ??= readThrough(ADDRESSES_CACHE, () => apiGet<Register>('/api/reference/addresses', { revalidate: true }), {
     validate: valid,
     shouldFallback: e => isUnverifiable(e) || (e instanceof ApiError && e.status >= 500),
   }).finally(() => { pending = undefined })

@@ -220,6 +220,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       address: 'Address search',
       weather: 'Weather · vehicles',
       addressCount: '{n} addresses · searchable offline',
+      addressCountShort: '{n} addresses',
       onlineOnly: 'network only',
       storage: 'Device storage',
       storageFree: '{free} free',
@@ -229,7 +230,6 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       footNative: 'The app keeps all plans in the plan folder and the map of the service area on this device and updates them when online.',
       lampWord: { device: 'on this device', part: 'partly on this device', online: 'network only' },
       buildingCount: '{n} buildings · offline',
-      addressCountShort: '{n} addresses',
     },
     alarmChipOpen: 'SCBA alarm in {t}: {names} – go to the team',
     offlineScreen: {

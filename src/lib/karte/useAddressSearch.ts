@@ -19,7 +19,8 @@ export function useAddressSearch(query: string, online: boolean, center: LngLat 
     async function read() {
       if (onLinkPage()) return null
       if (!online) return await hasCachedUser() ? storedAddresses() : null
-      return loadAddresses()
+      // `stationRegisterWarmup` keeps the stored list up to date; a device without one asks here
+      return await storedAddresses() ?? loadAddresses()
     }
     const pending = read().catch(() => {
       // nothing came and nothing is held: a later search asks again, at most once a minute

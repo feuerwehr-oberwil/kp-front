@@ -192,7 +192,6 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     wsNewerSub: 'Fino ad allora solo consultazione – modifiche bloccate.',
     wsNewerAction: 'Aggiorna',
     wsDroppedDismiss: 'Nascondi',
-    objectSearchReady: 'Oggetti ricercabili offline',
   },
   emptyApp: {
     title: 'Nessun intervento aperto',

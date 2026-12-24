@@ -257,7 +257,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Calculates a relay line: how much pressure arrives where, and where the pumps have to stand. A **planning aid** – the sources of the numbers are behind the **ⓘ** in the header (AGV, FKS).' },
           { kind: 'sub', text: 'Drawing the line' },
           { kind: 'list', items: [
-            'Draw a **Line** along the road, **from the source to the incident** – the water runs from the first point to the last. Tap the line, open **Dimensions** and tap **Calculate water relay**.',
+            'Draw a **Line** along the road, **from the source to the incident** – the water runs from the first point to the last. Tap the line, open **Dimensions** and tap **Calculate water relay** (needs a network; a saved calculation opens without one too – where the elevation profile is missing, the numbers are estimates).',
             'Or try it first: **Measure › Distance**, then **Calculate water relay** below the elevation profile. **Put on the map as a line** keeps the distance with the whole calculation.',
             'Wrong direction? **⇄** in the header reverses it; the drawing stays. The letter at the start of the line (**H**, **W**, **P**) shows where the source is.',
           ] },

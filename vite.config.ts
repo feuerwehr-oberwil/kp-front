@@ -456,8 +456,9 @@ export default defineConfig(({ mode }) => {
               // megabytes, kept on the device in IndexedDB (lib/api/stationReference ·
               // loadOutlineSet), which also asks with the set it holds. A second copy in the
               // 50-entry `reference-data` cache below would only evict the symbols and serve an
-              // old set stale-first. The phone apps' maps (backend app/offline_map) likewise: they are
-              // unpacked into the tile store. ⚠️ Before the generic reference rule.
+              // old set stale-first. The station's address and building registers are the same case
+              // (lib/karte/stationAddresses, stationBuildings), and the phone apps' maps (backend
+              // app/offline_map), which are unpacked into the tile store. ⚠️ Before the generic reference rule.
               urlPattern: /\/api\/reference\/(?:underground|houses|addresses|gwr|map(?::|%3A)(?:base|photo))(?:\?|$)/i,
               handler: 'NetworkOnly',
             },
@@ -511,12 +512,18 @@ export default defineConfig(({ mode }) => {
               handler: 'NetworkOnly',
             },
             {
-              // Full station layers must survive the churn of incident bbox slices and checklists.
+              // A whole station layer (`geo:<id>`, what the Karte draws). An Einsatz asks for the same
+              // layers cut to its box: a few Einsätze of those would push the whole ones out of the
+              // 50 entries of the rule below, and the Karte loses its layers without a network.
               urlPattern: /\/api\/reference\/geo:[^/?]+(?:\?v=\d+)?$/,
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'station-geodata',
-                plugins: [referenceSessionPlugin],
+                // …and offline the copy a build before 24.12.2026 kept in `reference-data`
+                plugins: [referenceSessionPlugin, {
+                  handlerDidError: async ({ event, request }) =>
+                    await self.kpReferenceCacheAllowed(event, request) ? caches.match(request, { cacheName: 'reference-data' }) : undefined,
+                }],
                 cacheableResponse: { statuses: [200] },
                 expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 },
               },

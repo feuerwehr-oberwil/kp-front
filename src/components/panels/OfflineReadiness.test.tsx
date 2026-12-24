@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { OfflineReadiness } from './OfflineReadiness'
 import { appConfig } from '../../config/appConfig'
+import { noteAnswered, noteUnreached } from '../../lib/connectivity'
 import { fillTemplate } from '../../lib/format'
 
 // The one thing pinned here: a running download has a way out. «Abbrechen» stands beside the
@@ -13,6 +14,12 @@ vi.mock('../../lib/installPrompt', () => ({ isStandalone: () => true, getInstall
 vi.mock('../../lib/storageBudget', () => ({ estimateStorage: async () => null }))
 const { hasTile } = vi.hoisted(() => ({ hasTile: vi.fn(async (_u: string) => false) }))
 vi.mock('../../lib/tileStore', () => ({ hasTile }))
+const held = vi.hoisted(() => ({ addresses: vi.fn<() => Promise<unknown>>(async () => null), objects: vi.fn<() => Promise<unknown>>(async () => null), load: vi.fn<() => Promise<unknown>>(async () => null) }))
+const link = vi.hoisted(() => ({ page: false }))
+vi.mock('../../lib/linkMode', () => ({ onLinkPage: () => link.page }))
+vi.mock('../../lib/karte/stationAddresses', () => ({ storedAddresses: held.addresses }))
+vi.mock('../../lib/karte/stationRegisterWarmup', () => ({ warmRegisters: held.load }))
+vi.mock('../../lib/api/stationReference', () => ({ storedStationObjects: held.objects }))
 
 const base = {
   probeUrls: { tiles: [], plans: [], references: [] },
@@ -45,6 +52,46 @@ describe('OfflineReadiness · Abbrechen', () => {
     render(<OfflineReadiness {...base} loading={false} progress={null} />)
     expect(screen.queryByRole('button', { name: appConfig.copy.offline.cancel })).toBeNull()
     expect(screen.getByRole('button', { name: new RegExp(appConfig.copy.offline.loadAll) })).toBeTruthy()
+  })
+})
+
+describe('OfflineReadiness · the search', () => {
+  afterEach(() => { link.page = false; for (const f of Object.values(held)) f.mockReset().mockResolvedValue(null) })
+  const o = appConfig.copy.offline
+  const rows = () => [o.rowObjectSearch, appConfig.copy.karte.device.address]
+    .map((label) => screen.getByText(label).closest('.or-row')?.querySelector('.or-note')?.textContent)
+
+  it('says what is on the device', async () => {
+    held.addresses.mockResolvedValue({ generatedAt: '2026-12-24', rows: [[], [], []] })
+    held.objects.mockResolvedValue({ objects: [] }) // a station without objects still has its list
+    render(<OfflineReadiness {...base} loading={false} progress={null} />)
+    await waitFor(() => expect(rows()).toEqual([o.ready, '3 Adressen']))
+  })
+
+  it('says what is missing', async () => {
+    render(<OfflineReadiness {...base} loading={false} progress={null} />)
+    await waitFor(() => expect(rows()).toEqual([o.onlineOnly, o.onlineOnly]))
+  })
+
+  it('finds addresses that arrive while the sheet is open', async () => {
+    held.load.mockImplementation(async () => { held.addresses.mockResolvedValue({ rows: [[]] }) })
+    render(<OfflineReadiness {...base} loading={false} progress={null} />)
+    await waitFor(() => expect(rows()[1]).toBe('1 Adressen'))
+  })
+
+  it('finds addresses that come after a gap in the network', async () => {
+    render(<OfflineReadiness {...base} loading={false} progress={null} />)
+    await waitFor(() => expect(rows()[1]).toBe(o.onlineOnly))
+    held.load.mockImplementation(async () => { held.addresses.mockResolvedValue({ rows: [[], []] }) })
+    noteUnreached(); noteAnswered()
+    await waitFor(() => expect(rows()[1]).toBe('2 Adressen'))
+  })
+
+  it('promises nothing on a link page: it does not search the station lists', async () => {
+    link.page = true
+    held.addresses.mockResolvedValue({ rows: [[]] }); held.objects.mockResolvedValue({ objects: [] })
+    render(<OfflineReadiness {...base} loading={false} progress={null} />)
+    await waitFor(() => expect(rows()).toEqual([o.onlineOnly, o.onlineOnly]))
   })
 })
 

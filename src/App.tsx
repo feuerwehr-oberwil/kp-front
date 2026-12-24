@@ -9,13 +9,13 @@ import { IconSprite } from './lib/icons'
 import { demoSeedRebase } from './lib/workspace'
 import { appConfig } from './config/appConfig'
 import { isDemoMode, objectVisitsConfig, getDeploymentConfig } from './lib/deploymentConfig'
-import { useRegisterWarmup } from './lib/karte/stationRegisterWarmup'
 import { useNativeMapWarmup } from './lib/nativeMapWarmup'
 import { isOvPath, leaveAppEntries, navigateTo, OV_BASE, ovHref, showsObjectVisits, useOvRoute } from './objectVisits/route'
 import { isKartePath, KARTE_BASE, useKarteRoute } from './lib/karte/route'
 import { appScreen, bootPlan } from './lib/karte/home'
 import { heldCreates, localIncident } from './lib/api/localIncidents'
 import { useLeavePinnedOriginal } from './lib/useLeavePinnedOriginal'
+import { useRegisterWarmup } from './lib/karte/stationRegisterWarmup'
 import { startOutboxRunner } from './objectVisits/outbox'
 import { fillTemplate } from './lib/format'
 import { Overlays, toast, confirmDialog } from './lib/ui'
@@ -145,7 +145,6 @@ function IncidentApp() {
   // that cache (usePersonnel · loadRoster). A link session may not list the roster (403).
   const rosterUserId = user && !linkScoped ? user.id : null
   useEffect(() => { if (rosterUserId) void loadRoster().catch(() => {}) }, [rosterUserId])
-
   useRegisterWarmup(rosterUserId)
   useNativeMapWarmup(rosterUserId, loadNativeKarte)
 

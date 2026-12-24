@@ -5,7 +5,7 @@
     "@typescript-eslint/no-non-null-assertion": 316,
     "kp/blur-commit-draft": 19,
     "kp/disable-reason": 99,
-    "kp/no-raw-effect": 551,
+    "kp/no-raw-effect": 550,
     "kp/no-raw-timer": 149,
     "react-hooks/exhaustive-deps": 17,
     "react-hooks/immutability": 20,

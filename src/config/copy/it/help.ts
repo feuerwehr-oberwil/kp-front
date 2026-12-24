@@ -255,7 +255,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Calcola una condotta di trasporto: quanta pressione arriva dove, e dove devono stare le pompe. Un **aiuto alla pianificazione** – le fonti dei numeri sono dietro la **ⓘ** nell’intestazione (AGV, FKS).' },
           { kind: 'sub', text: 'Disegnare la condotta' },
           { kind: 'list', items: [
-            'Disegnare una **Linea** lungo la strada, **dalla fonte al luogo d’intervento** – l’acqua scorre dal primo all’ultimo punto. Toccare la condotta, aprire **Dimensioni** e toccare **Calcolare il trasporto d’acqua**.',
+            'Disegnare una **Linea** lungo la strada, **dalla fonte al luogo d’intervento** – l’acqua scorre dal primo all’ultimo punto. Toccare la condotta, aprire **Dimensioni** e toccare **Calcolare il trasporto d’acqua** (serve la rete; un calcolo salvato si apre anche senza – se manca il profilo altimetrico, i numeri sono stimati).',
             'Oppure provare prima: **Misura › Distanza**, poi **Calcolare il trasporto d’acqua** sotto il profilo altimetrico. **Mettere sulla carta come condotta** riprende la distanza con tutto il calcolo.',
             'Direzione sbagliata? **⇄** nell’intestazione la inverte, il disegno resta. La lettera all’inizio della condotta (**I**, **S**, **P**) mostra dov’è la fonte.',
           ] },

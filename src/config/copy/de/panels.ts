@@ -354,7 +354,6 @@ export const panelsCopy = {
     dlContinue: 'Weiterladen',
     dlRetry: 'Erneut versuchen',
     dlFailed: 'Karte nicht für offline geladen – erneut versuchen',
-    objectSearchReady: 'Objekte offline',
   },
   // App empty state — shown when no incident is open (viewer vs. editor variants)
   emptyApp: {

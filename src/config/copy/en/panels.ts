@@ -190,7 +190,6 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     dlContinue: 'Keep loading',
     dlRetry: 'Try again',
     dlFailed: 'Map not loaded for offline – try again',
-    objectSearchReady: 'Objects searchable offline',
   },
   emptyApp: {
     title: 'No open incident',
