@@ -115,7 +115,7 @@ hard questions about the session: two sign-ins at once, late answers. The `AppUI
 
 | Function | Where | Without the app |
 | --- | --- | --- |
-| Overdue alarm that rings locked and silent (iOS 26.1), clock on the lock screen and in the Dynamic Island | bell on the Trupps board, one device per Einsatz (`useTruppWatch`); offered once when this device sends a Trupp in. The clock runs without the alarm's permission too. | tone in the open app |
+| Overdue alarm that rings locked and silent (iOS 26.1), clock on the lock screen and in the Dynamic Island | the clock starts by itself on every device that has the Einsatz open while a Trupp is inside. The alarm is a choice per device and Einsatz (`useTruppWatch`): a row asks for it until it is answered (`TruppWatchMeldung`), and the bell on the Trupps board changes it later. The clock runs without the alarm's permission too. | tone in the open app |
 | Wiedervorlage as a notification, also with the app closed | the phone gets the list of all open ones (`lib/native/notices`) | tone in the open app |
 | The app opens with Face ID, Touch ID or the phone's code | a switch in «Einstellungen», off at first (`AppLockRow`); it covers the app after a minute in the background and is no sign-in | – |
 | Photo with place and direction | «Foto» in a new entry | the browser's camera, no direction |
