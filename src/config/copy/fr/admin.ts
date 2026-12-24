@@ -1281,7 +1281,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       posIntro: 'Toucher l’image aérienne ou glisser le point – ou chercher l’adresse dans le registre des bâtiments. Une fois enregistrée, aucun import n’écrase plus cette position.',
       posSuggest: 'Selon le registre des bâtiments, «{label}» se trouve à {m} m de ce point.',
       posSuggestGo: 'Y aller',
-      posSearch: 'Chercher l’adresse dans le registre',
+      posSearch: 'Chercher l’adresse dans le registre ou des coordonnées',
       posSearchNone: 'Aucune adresse trouvée.',
       posOtherTown: 'pas dans la commune',
       posPin: 'Point de l’objet – glisser pour déplacer',

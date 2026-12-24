@@ -64,12 +64,12 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Senza un intervento aperto, KP Front arriva qui: la carta del corpo con tutti i suoi oggetti, per consultare e prepararsi. Non è un intervento – misurare, segnare e consultare avviene solo su questo dispositivo, e nulla viene salvato.' },
           { kind: 'sub', text: 'Ricerca e oggetti' },
           { kind: 'list', items: [
-            'Il campo in alto cerca **indirizzi e oggetti**. Un risultato apre le sue informazioni: pericoli, idranti vicini e i **piani d’oggetto**.',
+            'Il campo in alto cerca **indirizzi e oggetti**. Un risultato apre le sue informazioni: pericoli, idranti vicini e i **piani d’oggetto**. Coordinate digitate (LV95, LV03 o WGS84) vi posano un punto.',
             'Ogni oggetto è contornato sulla carta con i suoi edifici e porta il suo nome; toccarlo lo apre. Toccare un altro edificio mostra ciò che il registro ne sa.',
             'I piani dell’oggetto scelto stanno nella barra sinistra e si aprono nello stesso lettore di piani dell’intervento – solo in lettura. Il pulsante in basso a sinistra riporta all’oggetto.',
           ], only: 'wide' },
           { kind: 'list', items: [
-            'La ricerca in alto a destra trova **indirizzi e oggetti**. Un risultato apre le sue informazioni: pericoli, idranti vicini e i **piani d’oggetto**.',
+            'La ricerca in alto a destra trova **indirizzi e oggetti**. Un risultato apre le sue informazioni: pericoli, idranti vicini e i **piani d’oggetto**. Coordinate digitate (LV95, LV03 o WGS84) vi posano un punto.',
             'Ogni oggetto è contornato sulla carta con i suoi edifici e porta il suo nome; toccarlo lo apre. Toccare un altro edificio mostra ciò che il registro ne sa.',
             'I piani sono righe nelle informazioni dell’oggetto e si aprono nello stesso lettore di piani dell’intervento – solo in lettura. «Indietro» in basso riporta alla carta.',
           ], only: 'phone' },
@@ -98,7 +98,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'In cima l’intervento aperto: **Modifica** (i dati dell’intervento), **Condividi**, **Presentare** e **Chiudi** – il suo numero conta i dati obbligatori che mancano ancora nel rapporto.',
             'Sotto, gli altri interventi in corso – toccarne uno per passarci. Se ne sono in corso diversi, l’intervento in alto su «Mappa & oggetti» mostra un **+N**; durante un intervento il pulsante del menu porta un punto rosso quando è in corso un altro intervento reale, attende un nuovo allarme o un altro intervento ha un allarme di autoprotezione.',
             '**Nuovo allarme** – un allarme arrivato che non è ancora un intervento: **Apri** lo apre. La **✕** nasconde solo il messaggio su questo dispositivo; sotto **Interventi** resta elencato con la campana finché qualcuno non lo apre. Un **Allarme aggiornato** nascosto torna con **Mostra** nel menu dell’intervento.',
-            '**Apri intervento** – un intervento a mano, senza allarme. La prima domanda è **Reale | Esercitazione**, poi luogo (oggetto, indirizzo o sulla carta) e parola chiave. Ciò che è stato digitato a metà resta, anche se l’app si ricarica.',
+            '**Apri intervento** – un intervento a mano, senza allarme. La prima domanda è **Reale | Esercitazione**, poi luogo (oggetto, indirizzo, coordinate o sulla carta) e parola chiave. Ciò che è stato digitato a metà resta, anche se l’app si ricarica.',
             '**Tutti gli interventi** – anche quelli chiusi: toccarne uno lo apre in lettura, **Riapri** per completarlo.',
             '**Lascia l’intervento** – torna alla mappa; l’intervento continua.',
             '**Chiudi** chiude l’intervento in corso – lo stesso dialogo del rapporto, con lo stesso elenco di ciò che resta aperto. Senza PDF né stampa conclusa, vi sta **Rapporto non ancora creato**; con un rapporto creato prima di un’aggiunta, **Rapporto delle … – prima dell’aggiunta**. **Chiudere comunque** resta possibile.',

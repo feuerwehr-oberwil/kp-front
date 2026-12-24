@@ -8,7 +8,7 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     titleNew: 'Apri intervento',
     titleNewExercise: 'Apri esercitazione',
     addressLabel: 'Indirizzo',
-    addressPlaceholder: 'Via o oggetto',
+    addressPlaceholder: 'Via, oggetto o coordinate',
     addressSearching: 'Ricerca …',
     objectPlans: (n: number) => (n === 1 ? '1 piano' : `${n} piani`),
     objectNoPlans: 'nessun piano',

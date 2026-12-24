@@ -66,12 +66,12 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'With no incident open, KP Front lands here: the brigade’s map with all its objects, to look things up and prepare. This is not an incident – measuring, marking and looking things up happens on this device only, and none of it is saved.' },
           { kind: 'sub', text: 'Search & objects' },
           { kind: 'list', items: [
-            'The field at the top searches **addresses and objects**. A hit opens its details: hazards, hydrants nearby and the **object plans**.',
+            'The field at the top searches **addresses and objects**. A hit opens its details: hazards, hydrants nearby and the **object plans**. Typed coordinates (LV95, LV03 or WGS84) set a point there.',
             'Every object is outlined on the map with its buildings and carries its name; tap it to open it. Tapping another building shows what the register knows about it.',
             'The selected object’s plans stand in the left rail and open in the same plan reader as in an incident – read-only. The button at the bottom left leads back to the object.',
           ], only: 'wide' },
           { kind: 'list', items: [
-            'The search at the top right finds **addresses and objects**. A hit opens its details: hazards, hydrants nearby and the **object plans**.',
+            'The search at the top right finds **addresses and objects**. A hit opens its details: hazards, hydrants nearby and the **object plans**. Typed coordinates (LV95, LV03 or WGS84) set a point there.',
             'Every object is outlined on the map with its buildings and carries its name; tap it to open it. Tapping another building shows what the register knows about it.',
             'The plans are rows in the object’s details and open in the same plan reader as in an incident – read-only. «Back» at the bottom leads to the map.',
           ], only: 'phone' },
@@ -100,7 +100,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'At the very top, the open incident: **Edit** (the incident data), **Share**, **Present** and **Complete** – its number counts the required report fields still missing.',
             'Below it the other running incidents – tap one to switch. When several are running, the incident at the top of «Map & objects» shows a **+N**; during an incident the menu button carries a red dot when another real incident is running, a new alarm is waiting or another incident has an SCBA alarm.',
             '**New alarm** – an incoming alarm that is not an incident yet: **Open** opens it. The **✕** only hides the message on this device; under **Incidents** it stays listed with the bell until somebody opens it. A hidden **Alarm updated** comes back with **Show** in the incident menu.',
-            '**Open incident** – an incident by hand, without an alarm. The first question is **Real | Exercise**, then the location (object, address or on the map) and the keyword. What is half typed stays, even if the app reloads.',
+            '**Open incident** – an incident by hand, without an alarm. The first question is **Real | Exercise**, then the location (object, address, coordinates or on the map) and the keyword. What is half typed stays, even if the app reloads.',
             '**All incidents** – the closed ones too: tap one to read it, **Reopen** to add to it.',
             '**Leave incident** – back to the map; the incident keeps running.',
             '**Complete** closes out the running incident – the same dialog as in the report, with the same list of what is still open. With neither a PDF nor a finished print, **Report not created yet** is on it; with a report made before a late entry, **Report from … – before the late entry**. **Complete anyway** still closes.',

@@ -1560,7 +1560,7 @@ export const adminCopy = {
       posIntro: 'Auf das Luftbild tippen oder den Punkt ziehen – oder die Adresse im Gebäuderegister suchen. Gespeichert überschreibt kein Import diese Lage mehr.',
       posSuggest: 'Laut Gebäuderegister liegt «{label}» {m} m von diesem Punkt.',
       posSuggestGo: 'Dorthin',
-      posSearch: 'Adresse im Register suchen',
+      posSearch: 'Adresse im Register oder Koordinaten suchen',
       posSearchNone: 'Keine Adresse gefunden.',
       posOtherTown: 'nicht im eigenen Ort',
       posPin: 'Punkt des Objekts – zum Verschieben ziehen',

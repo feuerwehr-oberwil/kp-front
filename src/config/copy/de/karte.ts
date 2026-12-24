@@ -25,7 +25,7 @@ export const karteCopy = {
     // the chip's «+N» (owner's pick 6A, sweep F.2): every OTHER open Einsatz and Übung; it opens the menu
     runningMore: 'Weitere offen: {n} – Menü öffnen',
     // search
-    searchPlaceholder: 'Adresse oder Objekt suchen …',
+    searchPlaceholder: 'Adresse, Objekt oder Koordinaten …',
     searchOpen: 'Suchen',
     searchObjects: 'Objekte',
     searchAddresses: 'Adressen',
@@ -268,5 +268,9 @@ export const karteCopy = {
     // the running chip while it says a live Einsatz's Atemschutz alarm (round 2b, 13.11.2026): its
     // accessible name; the chip shows «⚠ <title> · 2 Alarme» (atemschutz.overdueBadge)
     alarmChipOpen: 'Atemschutz-Alarm in {t}: {names} – zum Trupp',
+    // typed coordinates (lib/coordParse): the group head and the quiet line of their one result row –
+    // the same in the search here, in «Adresse» of the Einsatz form and in the admin's «Lage korrigieren»
+    searchCoords: 'Koordinaten',
+    searchCoordsHint: 'Tippen setzt den Punkt auf der Karte.',
   },
 }

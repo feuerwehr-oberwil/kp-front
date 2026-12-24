@@ -332,3 +332,28 @@ describe('a late «Hier» fix', () => {
   })
 })
 
+
+// owner picks 24.12.2026: a place without an address is found by its coordinates, and «Adresse»
+// then holds them as text
+describe('typed coordinates in the address field', () => {
+  it('shows one row and asks no address search; a tap sets the Einsatzort and writes LV95 into «Adresse»', async () => {
+    vi.mocked(geocodeSearch).mockClear()
+    vi.mocked(createIncident).mockClear()
+    render(<EinsatzWizard onClose={() => {}} onCreated={() => {}} />)
+    fireEvent.change(field(), { target: { value: '2608086 1264369' } })
+    const row = within(await group(appConfig.copy.karte.searchCoords)).getByRole('button', { name: /LV95 2.608.086 \/ 1.264.369/ })
+    expect(screen.getByText(appConfig.copy.karte.searchCoordsHint)).toBeTruthy()
+    await act(() => new Promise((r) => setTimeout(r, 350))) // longer than the wait before an address search
+    expect(vi.mocked(geocodeSearch)).not.toHaveBeenCalled()
+    for (const gone of [ix.objectsGroup, ix.addressGroup]) expect(screen.queryByRole('region', { name: gone })).toBeNull()
+    fireEvent.click(row)
+    expect((field() as HTMLInputElement).value).toMatch(/^2.608.086 \/ 1.264.369$/)
+    expect(warning()).toBeNull()
+    expect(screen.queryByRole('region', { name: appConfig.copy.karte.searchCoords })).toBeNull()
+    fireEvent.click(document.querySelector<HTMLButtonElement>('.ip-btn.primary')!)
+    const sent = vi.mocked(createIncident).mock.calls[0]?.[0]
+    expect(sent?.address).toMatch(/^2.608.086 \/ 1.264.369$/)
+    expect(sent?.lat).toBeCloseTo(47.53, 4)
+    expect(sent?.lng).toBeCloseTo(7.546, 4)
+  })
+})

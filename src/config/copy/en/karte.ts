@@ -15,7 +15,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     einsaetzeBadge: 'Open incidents: {n}',
     runningOpen: 'Open incident: {t}',
     runningMore: 'More open: {n} – open the menu',
-    searchPlaceholder: 'Search address or object …',
+    searchPlaceholder: 'Address, object or coordinates …',
     searchOpen: 'Search',
     searchObjects: 'Objects',
     searchAddresses: 'Addresses',
@@ -223,5 +223,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       lampWord: { device: 'on this device', part: 'partly on this device', online: 'network only' },
     },
     alarmChipOpen: 'SCBA alarm in {t}: {names} – go to the team',
+    searchCoords: 'Coordinates',
+    searchCoordsHint: 'A tap sets the point on the map.',
   },
 }

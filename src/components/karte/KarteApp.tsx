@@ -304,6 +304,13 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
     flyTo(at, 18)
     selectBuilding(at, ringAt(ringsNear(at), at), normAddress(hit.label))
   }
+  /** typed coordinates picked in the search: the point of «Punkt setzen» with its panel. The
+   *  tablet's field keeps the typed text, as it keeps the name of any other pick. */
+  const pickCoord = (at: LngLat) => {
+    noteSelect('search')
+    dropPin(at)
+    flyTo(at, 18) // after the pin's own reveal, which keeps the zoom
+  }
 
   // ── what the panel shows: register, nearby, visits, the pin's address ─────────────────────
   const point = selPoint(sel, byId)
@@ -801,8 +808,8 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
         {!live && !sheetOpen && !searchOpen && !onLibrary && <AlarmNudgeCard inIncident={running.length > 0} phone={phone} />}
 
         {searchOpen && !phone && !onLibrary && (
-          <KarteSearch query={query} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote}
-            onPickObject={(id) => { setQuery(byId.get(id)?.name ?? ''); selectObject(id, true, 'search') }} onPickAddress={pickAddress} />
+          <KarteSearch query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote}
+            onPickObject={(id) => { setQuery(byId.get(id)?.name ?? ''); selectObject(id, true, 'search') }} onPickAddress={pickAddress} onPickCoord={pickCoord} />
         )}
         {searchOpen && phone && !onLibrary && (
           <KarteKeySheet
@@ -822,8 +829,8 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               />
             )}
           >
-            <KarteSearch inSheet query={query} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote}
-              onPickObject={(id) => { setQuery(byId.get(id)?.name ?? ''); selectObject(id, true, 'search') }} onPickAddress={pickAddress} />
+            <KarteSearch inSheet query={query} coord={search.coord} center={view.center} hits={search.hits} nearest={search.nearest} addresses={search.addresses} addrState={search.addrState} objectsNote={catNote}
+              onPickObject={(id) => { setQuery(byId.get(id)?.name ?? ''); selectObject(id, true, 'search') }} onPickAddress={pickAddress} onPickCoord={pickCoord} />
           </KarteKeySheet>
         )}
 

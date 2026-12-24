@@ -1279,7 +1279,7 @@ export const adminCopy: Localizable<AdminCopy> = {
       posIntro: 'Tap the aerial image or drag the point – or search the address in the building register. Once saved, no import overwrites this position.',
       posSuggest: 'The building register puts «{label}» {m} m from this point.',
       posSuggestGo: 'Go there',
-      posSearch: 'Search the address in the register',
+      posSearch: 'Search the address in the register, or coordinates',
       posSearchNone: 'No address found.',
       posOtherTown: 'not in the home town',
       posPin: 'The object\'s point – drag to move',
