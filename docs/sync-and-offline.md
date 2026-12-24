@@ -1,8 +1,9 @@
 # Sync, offline and the closed Einsatz
 
 Rules for the sync engine, the outboxes and the record that span modules: the model
-(IndexedDB, «Saved», merge by id, passengers, ids, append-only, the server observing), the review
-regression contracts, the closed Einsatz and derived ids. The per-module rules sit at the top of
+(IndexedDB, «Saved», merge by id, passengers, ids, append-only, the server observing), what a
+merge decides case by case, the review regression contracts, the closed Einsatz and derived ids.
+The per-module rules sit at the top of
 the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
 `lib/mergeWorkspace`, `lib/api/workspaceSync`, `lib/serverClock`, …). Moved here from AGENTS.md on
 2026-10-08 and 2026-10-18 (the model), wording unchanged.
@@ -195,7 +196,9 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   a new body is no edit; a fact both changed keeps the change transmitted later (the device that
   merges keeps its own) and writes one Verlauf row «Karte
   «…»: auf zwei Geräten gleichzeitig geändert», like a Trupp or a Tafel cell. A delete still beats
-  an edit, silently. To add a synced field: add it to
+  an edit, silently. Where these rules stop:
+  [What a merge decides, case by case](#what-a-merge-decides-case-by-case).
+  To add a synced field: add it to
   `Saved` and give it a row in `MERGE_POLICY` (`mergeWorkspace.ts`) – the map is checked against
   `Saved` at compile time, so a field without a policy fails `tsc` instead of silently merging
   as «this device wins» (23.09.2026). (`Person`/roster is the exception – it carries
@@ -271,6 +274,147 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   (vehicle presence, weather, Divera alarms) is recorded once by the scheduler
   ([`ARCHITECTURE.md`](ARCHITECTURE.md#the-server-observes-devices-never-write-observations)).
   What the devices still observe gets a derived id (below).
+
+## What a merge decides, case by case
+
+A merge runs on one device: the one whose save the server refused because another save came
+first (409), or the one that opens an Einsatz with work it has not sent. It works on three
+states: the last one both sides knew (the ancestor), its own, and the server's. «The merging
+device» below is that device. Its save reaches the server after the other one's, so «the merging
+device keeps its own» means: the save that arrives later wins, whenever the edit itself was made.
+
+The sync test harness found cases 1 to 9 ([`sim/MODEL.md`](../sim/MODEL.md), section 4). This
+page did not decide them; the code did. They stand here as the code behaves on 24.12.2026, and
+writing them down changed no behaviour. Cases 10 and 11 were defects of the engine, decided on
+that day.
+
+1. **The same id is new on both devices.** With no ancestor, the record of the merging device
+   stands whole (`mergeById`), also for a kind that merges finer otherwise (a Trupp, a map
+   object): the finer merge needs an ancestor. A random id (`newId`) does not collide, so this
+   needs an id that the app derives: a Spur (`ght-<markerId>`). A value under a key that is new
+   on both sides (the Anwesenheit of one person, a Checkliste tick, a setting) is the merging
+   device's too (`mergeRecord`); two Anwesenheit entries that differ get a Verlauf row. One
+   exception: a row of the Rapport's Zeiten that both devices added merges time by time
+   (`mergeReportMeta`).
+2. ⚠️ **A plain record that both devices changed: the whole record of the merging device
+   stands.** The change of the other device is gone, with no Verlauf row and no notice, also
+   when the two changed different fields. It needs two edits of one record between two syncs.
+   The plain collections are the `MERGE_POLICY` rows `byId`. In two of them a record has more
+   than one field that the app edits, so there the rule can take a change away:
+   - **Rapport-Beilagen** (`attachments`): the Bildlegende, and the link to the uploaded picture.
+     The row starts with an address on its own device and gets the server's address when the
+     upload lands. So a Bildlegende that a second device writes while that upload is under way
+     meets a changed row: the row of the merging device stands, and either the Bildlegende or the
+     link to the picture is gone.
+   - **Zeitplan columns** (`bands`): the name against from and to.
+
+   A stored map view (`cameraViews`) has one such field, its name, and a Spur (`trails`) has one,
+   the stamp of «Spur löschen»: two devices cannot change different fields of those.
+
+   Two more rows of the policy are plain, but an edit never reaches this rule there. The Material
+   list (`mittel`) holds events that are added and never edited. Each event carries the whole
+   line, and the line on screen is its latest event by time (`lib/mittel · deriveCurrentMittel`).
+   So of two devices that change one line, the later change is the line, the earlier one stays in
+   the list, and each has its Verlauf row. The blob's `timeline` is the frozen copy of the Verlauf
+   rows from before the journal: today's Verlauf rows are journal rows and do not pass this merge.
+
+   Most other collections merge finer: a map or Plan object by fact, a Trupp by field, a Tafel
+   page by cell, a Checkliste by tick, a Zeitplan shift, a vehicle's row and an Anwesenheit entry
+   by field, the Rapport's Zeiten by time. Two have a rule of their own. A signature of the
+   Rapport (`reportSignatures`) is added and never deleted; its one edit is the void, and of two
+   voids the earlier one stands. A bound plan (`planBindings`) keeps the binding of the ancestor,
+   or with no ancestor the server's one: only the correction of its position merges, and floors
+   that are missing are filled in (`lib/incidentPlanBindings`).
+3. **A single value that both devices changed: the merging device keeps its own** (`pick3`, and
+   per key in `mergeRecord`), with no notice. One value each: the «Einsatzdaten geprüft» stamp,
+   the picked Einsatzobjekt, a setting, the scale of a plan, a field of the Rapport. ⚠️ The
+   Gebäude is one value too (`building`: its outline, its storeys and their names): two devices
+   that change different parts of it end with the Gebäude of the merging device.
+4. **One device edits a record; the other deletes it and makes it again under the same id.** Ids
+   are compared by presence. The id is there on both sides, so no delete is seen: the record
+   counts as changed on both sides and merges by the rule of its kind. A delete that ↶ took back
+   before the sync is this case.
+5. **Order.** A merged list keeps the server's order for each record that the server holds. The
+   records that are new on the merging device follow, in its order (`mergeById`). The paint order
+   of the map and Plan objects is the order of their list, so a change of that order made on the
+   merging device since the last sync does not survive that merge, whether or not the other
+   device moved a record. Where an order must survive, it is a field of the record and merges
+   like one: the place of a Trupp on the board (`order`), of a line on a Tafel page (`ord`).
+6. **A record of a kind that this build does not draw (a passenger), removed on one device and
+   changed on the other: the delete wins**, as for every record. The device that removed it knew
+   the kind. Without a removal a passenger is carried along untouched.
+7. **A Tafel cell that both devices changed with the same time stamp: the merging device keeps
+   its own**, and the clash gets its Verlauf row like every Tafel clash
+   (`boardFormMerge · mergeFormData`). A cell with no stamp counts as the older one. An entry
+   that both devices moved in the same moment takes the lower order key on each device, with no
+   row: a move loses nothing that was written.
+8. **A Trupp removed on one device and edited on the other.** «Entfernen» is a stamp on the
+   record (`removedAt`), not a delete, so the Trupp merges field by field (`mergeTrupp`): the
+   removal stands, and the edit of the other device stands in the record (on the Rapport, and on
+   the card when «Entfernte Trupps» brings it back). The Verlauf gets the row of a Trupp changed
+   on two devices when the other device changed more than the mark of the filed crew
+   (`crewFiled`): the app sets that mark, no person does, so it is no clash (`humanTrupp`). The
+   removal does not stand when the merged Trupp is inside in a run, or in a Notfall, that the
+   removing device never saw (`removedUnseen`): the card comes back. A Trupp record that is
+   missing from the list of one side would be a delete like any other and would win; no surface
+   of the app deletes a Trupp record.
+9. **A field that holds a list or an object is one fact.** In a record that merges field by
+   field, two devices that each change the crew of one Trupp end with the crew of the merging
+   device (and the Verlauf row of a Trupp clash), not with both crews joined. The exceptions are
+   named where they are made: a Trupp's readings and its filed crew (joined), its time fields
+   (the later one), its lowest pressure (the lower one) and its lifecycle (one unit, `runOwner`);
+   the readings of a Messpunkt (joined); the Rapport's ticked forms (per form).
+10. **A change taken back after a save with no answer stays taken back** (24.12.2026). The merge
+    compares states, not writes: a device that changes a value and changes it back, or makes a
+    record and deletes it, holds the ancestor's state again and has changed nothing for the merge.
+    When the save in between had reached the server and only its answer was lost, the server's
+    copy counted as another device's change and won: the ↶ or the delete was undone. Now the
+    engine notes the state of each save before the save leaves and keeps it until an answer comes
+    (`CacheEntry.unanswered`: at most four for one revision, the first one and the newest three).
+    The server's «no» is an answer too: a save that the server refused did not land. Its state
+    leaves the list, unless another save of the same state has no answer: an earlier one, or the
+    teardown beacon (`workspaceSync · pushNoted`).
+    At the next merge the newest noted state of which the server's copy holds each change is the
+    ancestor (`workspaceSync · ancestorOf`), so what the device did after that save is its own
+    change and stands. «Holds» is read on the values, not through the merge
+    (`jsonEqual · carriesChanges`): each value that the save wrote is in the copy, and each
+    record or key that it deleted is gone from it. Guarded by `sim/repro/lost-answer.test.ts`.
+    ⚠️ The limit: the server's copy does not say whose save wrote a value, and the server does
+    not tell a device which of its saves landed. So the device can read the copy wrong in two
+    ways (the test file has three forms as expected failures):
+    - **A save that landed reads as «not landed».** A noted state of which the server's copy lacks
+      a change is never the ancestor, because that save may not have arrived: taken as the
+      ancestor, it would make the merge drop this device's unsent work. So when another device
+      has, in between, deleted a record or changed a value that this save had written, the device
+      cannot tell whether the save landed, and the old rules apply to all of that save. A record
+      that this device made in it, and that the other device deleted since, comes back. A value
+      of it that the other device changed since is this device's again. A take-back of another
+      change of that save is undone as before.
+    - **A save that did not land reads as «landed».** That needs a noted save that did not land
+      and of which the device has no «no» from the server. For example, the request never left
+      or never arrived, the server failed (a 5xx), or it refused a teardown beacon, whose answer
+      nobody hears. And it needs other devices that made each change of that save in between: the
+      same new name, the same tick, the same delete. What this device did after that save is then
+      its own change. So when it takes such a change back, the take-back wins over the same
+      change of the other device. Before this rule the other device's change stood. In a plain
+      record (case 2) the whole record of this device stands then, so another field that the
+      other device changed in it is gone.
+11. **A save leaves after its cache write is done** (24.12.2026). The server never holds a state
+    of a device that the device's own cache does not name. The save used to leave beside its
+    cache write. A page that the browser killed between the two came back with a cache older than
+    the state the server had from that same device; the older state was «mine» in the merge and
+    won, so an accepted write was lost. Now such a page has sent nothing: the write is lost with
+    the page, as a write made a moment before the kill is, and the reopened page agrees with the
+    server (`workspaceSync · cacheLanded`). ⚠️ Four limits. A cache write that fails holds no
+    save back: the save leaves at once and the status says «storage», as before. A cache write
+    that does not end holds the save back for two seconds (`CACHE_WAIT_MS`); then the save leaves,
+    and a kill can make such a cache again. The teardown beacon cannot wait, because the page is
+    going away. So a page that is hidden while a save waits for its cache write can send both,
+    the beacon first. The server can accept at most one request at that revision;
+    `workspaceSync.test.ts` («the page is hidden») holds the case where it accepts the beacon.
+    And while the engine recovers a draft that a full storage left beside the cache (`drain`,
+    `quotaRecovery`), a save waits for its cache writes with no limit, as it did before this
+    rule. Guarded by `sim/repro/stale-cache.test.ts`.
 
 ## Two tabs
 

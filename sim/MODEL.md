@@ -91,19 +91,21 @@ After a quiet period (all clients online, all queues empty):
 «Acknowledged» = the engine received a 2xx answer for a save whose body held the write
 (R1: «Saved»).
 
-## 4. Cases the doc does not decide
+## 4. Cases the doc did not decide
 
-For each case: what the doc says at commit 666b6fa5d, and what the model accepts.
+For each case: what the doc says at commit 666b6fa5d, and what the model accepts. Since
+24.12.2026 the doc states each of them as the code behaves (`docs/sync-and-offline.md`, «What a
+merge decides, case by case»): D1 to D9 are its cases 1 to 9, D11 is case 10, D12 is case 11.
 
 - **D1 – the same id is new on both sides.** The same id is new on both sides (not in the ancestor)
   with different content (derived ids L255–256 make that possible; a `newId` collision does
   not). Docs: silent. Model: treated as «both changed» → field by field, the merging device
   keeps its own.
 - **D2 – a plain record both sides changed.** A record of a mergeable collection that is NOT a map or
-  Plan object, a Trupp, a Tafel page or a Checkliste (for example a Pendenz, a Gast, a Mittel
-  row), changed on both sides in *different* fields. Docs name field-by-field only for map and
-  Plan objects (L189–194). Whole record (which side?) or field by field? Model: accepts either;
-  each field of the result must come from one of the two sides.
+  Plan object, a Trupp, a Tafel page or a Checkliste (for example a Rapport-Beilage or a
+  Zeitplan column), changed on both sides in *different* fields. Docs name field-by-field only
+  for map and Plan objects (L189–194). Whole record (which side?) or field by field? Model:
+  accepts either; each field of the result must come from one of the two sides.
 - **D3 – a single fact both sides changed.** A scalar or a non-collection key changed on both sides.
   L197–198 says only that «this device wins» is what a *missing* policy would give. Model:
   the merging device keeps its own; the property accepts either side.
@@ -125,7 +127,7 @@ For each case: what the doc says at commit 666b6fa5d, and what the model accepts
   concurrently (crew, name)? By L188 the delete wins. Model: delete wins unless the surviving
   side shows the Trupp inside in a run or in a Notfall that the ancestor does not show.
 - **D9 – what is «the same fact» of a non-map record's field holding a list or an
-  object** (for example a Trupp's crew list, a Pendenz's sub-items)? Docs: silent, except
+  object** (for example a Trupp's crew list)? Docs: silent, except
   Checklisten (per tick) and Tafel pages (per atom). Model: the field is one fact.
 - **D10 – a write whose answer was lost.** The server stored the save,
   the device never heard. The device re-sends, meets the 409, merges with its own stored copy.
@@ -141,25 +143,35 @@ For each case: what the doc says at commit 666b6fa5d, and what the model accepts
   four for one revision, the first one and the newest. The server's «no» is an answer: a refused
   save did not land, so its state leaves the list, unless another save of the same state has no
   answer (an earlier one, or the teardown beacon; in the model: `noted`, `sole`). At the next merge
-  with the server's copy, the newest of these states of which the copy holds each change is the
-  common ancestor. What the device changed after that save, a take-back too, is then its own change
-  and stands. A noted state of which the copy lacks a change is never the ancestor: that save may
-  not have arrived, and its records are still unsent. So the rule does not reach a record that
-  another device changed or deleted in between. Checks b and c of Level B test the rule;
-  `sim/repro/lost-answer.test.ts` has the plain cases.
-- **D12 – a device's older write against its own newer one.** A cache that holds an older
-  state than the server got from the same device is «mine» on reopen and wins: by R15 for a map
-  or Plan object, and for every other record because the merging device keeps its own copy (D2,
-  D3). The save used to leave beside its cache write, so a page that the browser killed between
-  the two had such a cache. The doc at that commit does not say that a device's own newer write
-  on the server must win.
-  The engine decides it (`workspaceSync.ts` · `cacheLanded`): a save leaves after its cache
-  write is done, so the server never holds a state of this device that the cache does not name.
-  A page that is killed in between has sent nothing: the write is lost with the page, as a write
-  made a moment before the kill is, and the reopened page agrees with the server. Two limits. A
-  cache write that fails holds no save back, and one that does not end holds it back for two
-  seconds (`CACHE_WAIT_MS`): after that the save leaves, and a kill can make such a cache again.
-  The teardown beacon cannot wait for its cache write, because the page is going away. Check b
-  of Level B tests the rule (a write lost to an older write of its own device fails), check c
-  that a save carries the state its cache names; `sim/repro/stale-cache.test.ts` has the plain
-  cases and the two limits.
+  with the server's copy, the
+  newest of these states of which the copy holds each change is the common ancestor. What the device
+  changed after that save, a take-back too, is then its own change and stands. A noted state of
+  which the copy lacks a change is never the ancestor: that save may not have arrived, and its
+  records are still unsent. The engine reads «holds» on the values (`jsonEqual.ts` ·
+  `carriesChanges`), not through its merge: a merge rule that lets the server's value win a clash (a
+  Tafel cell with the later stamp) would call a value held that the copy lacks. The model reads it
+  on the values too, in its own words (`sim/world.ts` · `holds`): its merge lets a delete of the
+  server stand against an edit (R13), so a reading through it would call a record held that the
+  copy lacks. So the rule does not reach a save of which another device deleted a record or changed
+  a value in between: there check b of Level B fails with «a deleted record is back» (README, «The
+  known limit and its filter»). And the values do not say whose save wrote them: a noted save
+  that did not land reads as landed when other devices made each of its changes. Level B cannot
+  make that case, because each value of a run is new. Checks b and c of Level B test the rule;
+  `sim/repro/lost-answer.test.ts` has the plain cases, and three forms of the limit as expected
+  failures.
+- **D12 – a device's older write against its own newer one.** A cache that holds an older state than
+  the server got from the same device is «mine» on reopen and wins: by R15 for a map or Plan object,
+  and for every other record because the merging device keeps its own copy (D2, D3). The save used
+  to leave beside its cache write, so a page that the browser killed between the two had such a
+  cache. The doc at that commit does not say that a device's own newer write on the server must win.
+  The engine decides it (`workspaceSync.ts` · `cacheLanded`): a save leaves after its cache write is
+  done, so the server never holds a state of this device that the cache does not name. A page that
+  is killed in between has sent nothing: the write is lost with the page, as a write made a moment
+  before the kill is, and the reopened page agrees with the server. Two limits. A cache write that
+  fails holds no save back, and one that does not end holds it back for two seconds
+  (`CACHE_WAIT_MS`): after that the save leaves, and a kill can make such a cache again. The
+  teardown beacon cannot wait for its cache write, because the page is going away. The recovery of a
+  draft after a full storage waits for its cache writes with no limit, as before; the fakes do not
+  run it. Check b of Level B tests the rule (a write lost to an older write of its own device
+  fails), check c that a save carries the state its cache names; `sim/repro/stale-cache.test.ts` has
+  the plain cases and the two limits.
