@@ -595,6 +595,8 @@ export const reportCopy = {
     uebergabeTelefon: 'Telefon Empfänger',
     uebergabeAtLabel: 'Zeit der Übergabe',
     uebergabeZustandLabel: 'Zustand und offene Gefahren',
+    // the receiver's copy of the handover, in the PDF menu (lib/reportPdfDirect · downloadHandoverSheetPdf)
+    handoverSheetPdf: 'Übergabeprotokoll (PDF)',
   },
   // Station print relay — «Drucken» (preflight + capture)
   printRelay: {

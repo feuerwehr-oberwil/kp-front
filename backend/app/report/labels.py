@@ -135,6 +135,12 @@ L = {
     "handoverAt": "Zeit der Übergabe",
     "handoverState": "Zustand und offene Gefahren",
     "handoverReceiver": "Empfänger",
+    # the sheet «Übergabeprotokoll», the receiver's own copy (report/handover · compose_handover_pdf)
+    "handoverSheet": "Übergabeprotokoll",
+    "handoverEinsatz": "Einsatz",
+    "handoverSignature": "Unterschrift",
+    "handoverConfirm": "Der Empfänger bestätigt: Der Einsatzort ist in diesem Zustand übergeben, "
+    "die offenen Gefahren sind bekannt.",
     "generatedAt": "Erstellt",
     "mittel": "Material",
     # «Gerettet», not «Gerettete»: the box is a form label followed by what was rescued

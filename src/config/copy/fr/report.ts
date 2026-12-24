@@ -379,6 +379,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     uebergabeTelefon: 'Téléphone du destinataire',
     uebergabeAtLabel: 'Heure de la remise',
     uebergabeZustandLabel: 'État et dangers restants',
+    handoverSheetPdf: 'Procès-verbal de remise (PDF)',
   },
   printRelay: {
     send: 'Imprimer',

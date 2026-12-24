@@ -30,7 +30,8 @@ from ..incident_archive import keep_report_safely
 from ..incident_service import get_incident_or_404
 from ..models import DiveraEmergency, Incident, Media, PlanRevision, ReferenceDataset
 from ..report import ReportPayload, TafelPrintPayload, compose_report_pdf, compose_tafel_pdf
-from ..report.schema import MAX_PHOTO_PAGES, HandoverSignatureIn, PlanPhotoIn
+from ..report.handover import compose_handover_pdf, handover_filled
+from ..report.schema import MAX_PHOTO_PAGES, HandoverSheetPayload, HandoverSignatureIn, PlanPhotoIn
 from ..report.signed_part import held_handover_signature, held_signatures
 from ..schichtplan_pdf import compose_schichtplan_pdf
 from ..zeitplan_pdf import ZeitplanPayload, compose_zeitplan_pdf
@@ -507,6 +508,48 @@ async def report_pdf(
         content=pdf,
         media_type="application/pdf",
         headers=attachment_headers(report_filename(inc.title)) | {LEFT_OFF_HEADER: ",".join(data.signaturesLeftOff)},
+    )
+
+
+def handover_filename(title: str) -> str:
+    safe = "".join(c for c in title if c.isalnum() or c in " -_").strip().replace(" ", "_")[:60] or "Einsatz"
+    return f"Übergabeprotokoll_{safe}.pdf"
+
+
+@router.post("/incidents/{incident_id}/handover/pdf")
+async def handover_pdf(
+    incident_id: uuid.UUID,
+    _user: CurrentUser,
+    payload: str = Form(...),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """The sheet «Übergabeprotokoll» (24.12.2026): the receiver's copy of «Übergabe Einsatzort»,
+    one page for somebody outside the station (report/handover · compose_handover_pdf). The
+    sessions of the Rapport-PDF; an Einsatz-Link is refused (auth/incident_link: not on its list).
+    The receiver's signature prints only as the Einsatz's own record holds it for exactly this
+    handover; one that was asked for and does not hold is named in `LEFT_OFF_HEADER`, and its
+    line prints empty. A download only: no print job, nothing kept in the Einsatz-Ablage."""
+    inc = await get_incident_or_404(db, incident_id)
+    try:
+        data = HandoverSheetPayload.model_validate_json(payload)
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail="Ungültige Übergabe-Daten") from e
+    if not handover_filled(data.meta):
+        raise HTTPException(status_code=422, detail="Keine Übergabe erfasst.")
+    left_off: list[str] = []
+    if data.handoverSignature is not None:
+        data.handoverSignature = await held_handover(db, inc.id, payload, data.handoverSignature)
+        if data.handoverSignature is None:
+            left_off.append(HANDOVER_LEFT_OFF)
+    logo = await _resolve_logo_bytes(db)
+    try:
+        pdf = await anyio.to_thread.run_sync(compose_handover_pdf, data, logo)
+    except Exception as e:  # never a silent 500
+        raise HTTPException(status_code=500, detail="Übergabeprotokoll konnte nicht erstellt werden.") from e
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers=attachment_headers(handover_filename(inc.title)) | {LEFT_OFF_HEADER: ",".join(left_off)},
     )
 
 

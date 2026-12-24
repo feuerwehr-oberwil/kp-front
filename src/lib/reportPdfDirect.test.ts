@@ -4,7 +4,7 @@ import { afterAll, afterEach, describe, it, expect } from 'vitest'
 import { adoptSessionConfig } from './deploymentConfig'
 import { signatureScope } from './reportSignature'
 import { closeTimeOf } from './api/incidents'
-import { buildDirectReportPayload, einsatzleiterForPdf, floorStackPages, forPaper, handoverPartOf, krokiWarmupOf, planAnnosForPdf, signedPartOf, usedStackFloors } from './reportPdfDirect'
+import { buildDirectReportPayload, einsatzleiterForPdf, floorStackPages, forPaper, handoverPartOf, handoverSheetPayload, krokiWarmupOf, planAnnosForPdf, signedPartOf, usedStackFloors } from './reportPdfDirect'
 import { handoverScope } from './handover'
 import { FAT_PRESETS, fatIncident } from './fatIncident'
 import { TILE_AR } from './whiteboard'
@@ -633,6 +633,30 @@ describe('buildDirectReportPayload · Verursacher and the EL\'s Ort, Datum', () 
     expect(out.meta.uebergabeZustand).toBe('Wasser abgestellt -> Sanitär aufbieten')
     expect(handoverPartOf(handed)).toBe(handoverScope(JSON.parse(JSON.stringify(out.meta)) as Record<string, unknown>))
     expect(signedPartOf({ ...args, handoverSignature: receiver })).toBe(signedPartOf(args))
+  })
+
+  // the receiver's copy (backend · HandoverSheetPayload): for somebody outside the station
+  it('the sheet «Übergabeprotokoll» carries the Einsatz, the Einsatzleiter and the handover as the Rapport says them – and nothing else', () => {
+    const meta = { summary: 'Kurzbericht nur für die Feuerwehr', lehren: 'Funkdisziplin', einsatzleiter: 'Beispiel Céline', alarmText: 'Rauch im 2. OG',
+      uebergabeAn: 'Verwaltung Musterdorf AG', uebergabeTelefon: '061 555 01 42', uebergabeAt: '2026-11-25T09:40:00.000Z', uebergabeZustand: 'Wasser abgestellt → Sanitär aufbieten' }
+    const receiver = { name: 'Muster Sabine', placeDate: 'Musterdorf, 25.11.2026', at: '25.11.2026 10:41', checksum: '0000 0000 0000', strokes: { w: 100, h: 40, d: [[1, 1, 5, 5]] } }
+    const args = {
+      incident: { id: 'i1', title: 'Ölspur', address: 'Hauptstrasse 4, 9999 Musterdorf', started_at: '2026-11-25T08:00:00.000Z' } as never,
+      draft: { meta, generatedAt: '2026-11-25T11:00:00.000Z', proof: {}, options: {} } as never,
+      trupps: [], attendance: { p1: { status: 'present', displayNameSnapshot: 'Atemschutz Anna' } } as never,
+      events: [{ id: 'r1', t: '09:00', text: 'intern: Funk gestört' }] as never, plans: [], handoverSignature: receiver,
+    }
+    const sheet = handoverSheetPayload(args) as { incident: Record<string, unknown>; meta: Record<string, unknown> }
+    const rapport = buildDirectReportPayload(args) as { incident: unknown; generatedAt: unknown; meta: Record<string, unknown> }
+    expect(Object.keys(sheet).sort()).toEqual(['generatedAt', 'handoverSignature', 'incident', 'meta'])
+    expect(sheet).toMatchObject({ incident: rapport.incident, generatedAt: rapport.generatedAt, handoverSignature: receiver })
+    expect(Object.keys(JSON.parse(JSON.stringify(sheet.meta)) as object).sort())
+      .toEqual(['alarmiertAt', 'einsatzleiter', 'uebergabeAn', 'uebergabeAt', 'uebergabeTelefon', 'uebergabeZustand'])
+    for (const k of Object.keys(sheet.meta)) expect(sheet.meta[k], k).toEqual(rapport.meta[k])
+    // the receiver's signature answers for this paper as for the Rapport: one hash
+    expect(handoverScope(JSON.parse(JSON.stringify(sheet.meta)) as Record<string, unknown>)).toBe(handoverPartOf(meta))
+    const sent = JSON.stringify(sheet)
+    for (const internal of ['Kurzbericht', 'Funkdisziplin', 'Rauch im 2. OG', 'Atemschutz Anna', 'Funk gestört']) expect(sent).not.toContain(internal)
   })
 
   it('an Einsatz without a handover hashes as it did before the handover existed', () => {

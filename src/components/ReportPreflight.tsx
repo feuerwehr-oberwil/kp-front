@@ -899,7 +899,7 @@ export function ReportPreflight({
     const behind = changedReportFields(formToMeta(remote), shown)
     return { ...reportMeta, ...Object.fromEntries(behind.map((k) => [k, shown[k]])), reportEinsatz: einsatzKey(incident) }
   }
-  const { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, sendToPrinter, checkPrintJob, dropPrintJob } =
+  const { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, downloadHandover, sendToPrinter, checkPrintJob, dropPrintJob } =
     useReportOutput({ incidentId: incident.id, meta: reportMeta, metaRef, canRecord, onSaveMeta, paper: paperOf, said: saidByPaper, completeOffer, saveNow })
   // Opening this surface is a strong «about to print» signal: once we know the relay is
   // available and the report carries a Kroki, warm the server's map-tile cache so the real
@@ -1473,6 +1473,10 @@ export function ReportPreflight({
                 disabled: !hasStoredMedia,
                 onClick: () => { downloadUrl(`/api/incidents/${incident.id}/media.zip`) },
               },
+              // the receiver's copy of «Übergabe Einsatzort»: one page, no crew data (lib/reportPdfDirect
+              // · downloadHandoverSheetPdf). Only once a receiver is named – before, there is nobody
+              // to hand a copy to, and the menu stays as short as it was.
+              ...(uebergabeAn.trim() ? [{ label: P.handoverSheetPdf, disabled: pdfBusy, onClick: () => { void downloadHandover() } }] : []),
               // the Karte as GeoJSON for Zivilschutz, Polizei, Kanton (lib/lageGeojson): built on
               // this device from what the Karte shows now – the live Lage, not the Kroki's Stand –
               // so it works offline. An empty Karte is an empty FeatureCollection, still a valid file.

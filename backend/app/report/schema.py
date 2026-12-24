@@ -841,6 +841,34 @@ class HandoverSignatureIn(BaseModel):
     strokes: SignatureStrokesIn
 
 
+class HandoverSheetMeta(BaseModel):
+    """What the sheet «Übergabeprotokoll» reads of the Rapport's `meta` – the same keys, formatted
+    by the client exactly as the Rapport's payload carries them (so the receiver's signature
+    answers for both papers). Nothing else of the Rapport is on the sheet."""
+
+    alarmiertAt: str | None = None
+    einsatzleiter: str | None = None
+    uebergabeAn: str | None = None
+    uebergabeTelefon: str | None = None
+    uebergabeAt: str | None = None
+    uebergabeZustand: str | None = None
+
+
+class HandoverSheetPayload(BaseModel):
+    """The receiver's copy of the handover (24.12.2026): ONE page for somebody outside the station.
+    No Personal, no crew names, no Lehren, no Alarmmeldung – the model has no field for them."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _composed_text(cls, data: object) -> object:
+        return _nfc(data)
+
+    incident: IncidentFacts
+    generatedAt: str  # client-formatted
+    meta: HandoverSheetMeta = HandoverSheetMeta()
+    handoverSignature: HandoverSignatureIn | None = None
+
+
 def _nfc(v: object) -> object:
     """Every string of a payload in composed form (NFC). Text pasted from another app can spell
     «ü» as «u» + a combining diaeresis; Helvetica has no glyph for the combining mark and printed

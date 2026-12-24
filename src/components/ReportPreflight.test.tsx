@@ -6,7 +6,7 @@ import { ReportPreflight } from './ReportPreflight'
 import { Overlays } from '../lib/ui'
 import { appConfig } from '../config/appConfig'
 import type { IncidentMeta } from '../lib/incidents'
-import { downloadDirectReportPdf, handoverPartOf, signedPartOf } from '../lib/reportPdfDirect'
+import { downloadDirectReportPdf, downloadHandoverSheetPdf, handoverPartOf, signedPartOf } from '../lib/reportPdfDirect'
 import { sha256Hex, type ReportSignature, type SignatureStrokes } from '../lib/reportSignature'
 import type { HandoverSignature } from '../lib/handover'
 import { fetchPrintStatus } from '../lib/printRelay'
@@ -25,7 +25,7 @@ import type { Person, Trupp } from '../types'
 vi.mock('../lib/reportPdfDirect', async (orig) => {
   const real = await orig<typeof import('../lib/reportPdfDirect')>()
   // spied, not replaced: a signature test reads back what the Rapport hashes
-  return { ...real, downloadDirectReportPdf: vi.fn(async () => []), signedPartOf: vi.fn(real.signedPartOf) }
+  return { ...real, downloadDirectReportPdf: vi.fn(async () => []), downloadHandoverSheetPdf: vi.fn(async () => []), signedPartOf: vi.fn(real.signedPartOf) }
 })
 // no station printer here: the relay answers «not configured», so the head carries the PDF only
 // the live crop is a MapLibre map, which jsdom cannot draw
@@ -667,6 +667,31 @@ describe('ReportPreflight · Übergabe Einsatzort', () => {
     await waitFor(() => expect(calls.length).toBe(1)) // the paper's hashes are WebCrypto: a later task
     expect(calls[calls.length - 1][0].signatures).toEqual([])
     expect(calls[calls.length - 1][0].handoverSignature).toBeUndefined()
+  })
+
+  // the receiver's copy: one item in the PDF menu, once there is a receiver
+  it('offers «Übergabeprotokoll (PDF)» once a receiver is named, and downloads the sheet with the signature that holds', async () => {
+    vi.mocked(downloadHandoverSheetPdf).mockClear()
+    const none = render(sheet(vi.fn(), { reportMeta: { uebergabeZustand: 'Brand gelöscht.' } }))
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.printMenu })) })
+    expect(screen.queryByRole('menuitem', { name: P.handoverSheetPdf })).toBeNull()
+    none.unmount()
+
+    const receiver: HandoverSignature = { id: 'h1', name: 'Frau Muster', at: '2026-09-14T09:45:00.000Z',
+      scope: await sha256Hex(handoverPartOf(handed)), strokes: { w: 100, h: 40, d: [[1, 1, 50, 30]] } }
+    const onSaveMeta = vi.fn()
+    render(<><Overlays />{sheet(onSaveMeta, { incident: { ...incident, id: 'handover-sheet' }, reportMeta: handed, handoverSignatures: [receiver] })}</>)
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.printMenu })) })
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: P.handoverSheetPdf })) })
+    const calls = vi.mocked(downloadHandoverSheetPdf).mock.calls
+    await waitFor(() => expect(calls.length).toBe(1))
+    expect(calls[0][0].draft.meta).toMatchObject(handed)
+    expect(calls[0][0].handoverSignature).toMatchObject({ name: 'Frau Muster' })
+    // not the Rapport: no «Rapport erstellt» stamp, and no Rapport-PDF was made
+    expect(onSaveMeta).not.toHaveBeenCalled()
+    expect(vi.mocked(downloadDirectReportPdf)).not.toHaveBeenCalled()
   })
 
   it('a signature that holds goes on the paper – the Rapport\'s own lines are not asked for it', async () => {

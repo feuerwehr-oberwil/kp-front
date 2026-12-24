@@ -39,13 +39,13 @@ import { placardSvgForSymbol } from './placard'
 import { ensureErg } from './erg'
 import { ensureUnHazard } from './unHazard'
 import { vehicleSymbolSvg } from './useVehiclePositions'
-import { downloadReportPdf, reportFilenameHint } from './reportPdf'
+import { downloadHandoverSheet, downloadReportPdf, reportFilenameHint } from './reportPdf'
 import { resolvePlanAnnos } from './lineAttachments'
 import type { JournalLink } from './journalLinks'
 import { TAFEL_ID, findForms, formForPdf, pageStamp, pageTitles } from './boardForm'
 import { namedSurface } from './navRail'
 import { onPaper } from './demoLocale'
-import { handoverPrinted, handoverScope } from './handover'
+import { HANDOVER_SIGNED, handoverPrinted, handoverScope } from './handover'
 import { problemView, type ProblemSource } from './problemLink'
 import { PHOTO_KIND, tafelKindPrints, tafelPrintKinds } from './tafelPicks'
 import { isPhotoPage, photoMedia, photoOf, photoSheetId } from './tafelPhoto'
@@ -896,6 +896,32 @@ export function krokiWarmupOf(args: DirectReportArgs): Record<string, unknown> {
     atemschutz: false, journal: false, pendenzen: false, attachments: false, auswertung: false,
   }
   return buildDirectReportPayload({ ...args, board: undefined, building: null, signatures: undefined, vocab: undefined, scopeOnly: true, draft: { ...args.draft, options } })
+}
+
+/** What the sheet «Übergabeprotokoll» reads of the Rapport's `meta` (backend · HandoverSheetMeta) */
+const HANDOVER_SHEET_META = ['alarmiertAt', 'einsatzleiter', ...HANDOVER_SIGNED] as const
+
+/**
+ * The request body of the sheet «Übergabeprotokoll» (backend · HandoverSheetPayload): the
+ * receiver's copy of the handover. Cut from the Rapport's own payload, so every value reads as on
+ * the Rapport and the receiver's signature answers for both papers – and cut to what an outsider
+ * gets: the Einsatz, the Einsatzleiter, the handover. No Personal, no Journal, no Lehren.
+ */
+export function handoverSheetPayload(args: DirectReportArgs): Record<string, unknown> {
+  const { incident, generatedAt, meta } = krokiWarmupOf({ ...args, draft: { ...args.draft, options: { ...args.draft.options, kroki: false } } }) as
+    { incident: unknown; generatedAt: unknown; meta: Record<string, unknown> }
+  return {
+    incident, generatedAt,
+    meta: Object.fromEntries(HANDOVER_SHEET_META.map((k) => [k, meta[k]])),
+    handoverSignature: args.handoverSignature,
+  }
+}
+
+/** …and save it as a PDF; resolves to `['handover']` when the server left the receiver's signature off */
+export async function downloadHandoverSheetPdf(args: DirectReportArgs): Promise<string[]> {
+  const { incident, draft } = args
+  const name = reportFilenameHint({ title: incident.title, address: incident.address, startedAt: draft.meta.startedAt ?? incident.started_at })
+  return downloadHandoverSheet(incident.id, handoverSheetPayload(args), name)
 }
 
 /** What the receiver's signature of the handover covers, as canonical JSON: the four values exactly

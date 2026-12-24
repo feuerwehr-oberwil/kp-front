@@ -50,6 +50,15 @@ export async function downloadReportPdf(
   return leftOff(res.headers)
 }
 
+/** The sheet «Übergabeprotokoll», the receiver's copy of «Übergabe Einsatzort»: POST its payload
+ *  (backend · HandoverSheetPayload) and download the PDF. Throws on a non-2xx response. Resolves
+ *  to `['handover']` when the receiver's signature was sent and is not on the paper. */
+export async function downloadHandoverSheet(incidentId: string, payload: unknown, filenameHint: string): Promise<string[]> {
+  const form = new FormData()
+  form.append('payload', JSON.stringify(payload))
+  return leftOff(await downloadPdf(`/api/incidents/${encodeURIComponent(incidentId)}/handover/pdf`, form, `Übergabeprotokoll_${filenameHint || 'Einsatz'}.pdf`))
+}
+
 /** One part of a filename: letters (umlauts included), digits, space, - and _ survive, every run
  *  of spaces becomes one `_`. */
 const filenamePart = (s: string): string =>

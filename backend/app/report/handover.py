@@ -1,34 +1,50 @@
 """«Übergabe Einsatzort» on paper: the handover of the site to its receiver.
 
-The block of the Rapport, above «Unterschriften» (`handover_story`, called by `compose_report_pdf`).
-Rules for this area: docs/rapport.md · Übergabe Einsatzort.
+Two papers: the block of the Rapport, above «Unterschriften» (`handover_story`, called by
+`compose_report_pdf`), and the receiver's own copy, the one-page sheet «Übergabeprotokoll»
+(`compose_handover_pdf`, POST …/handover/pdf). Rules for this area: docs/rapport.md · Übergabe
+Einsatzort.
 """
 
 from __future__ import annotations
 
+import io
 from typing import TYPE_CHECKING
 
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
-from reportlab.platypus import Flowable, KeepTogether, Paragraph, Spacer
+from reportlab.platypus import (
+    BaseDocTemplate,
+    Flowable,
+    Frame,
+    HRFlowable,
+    KeepTogether,
+    PageTemplate,
+    Paragraph,
+    Spacer,
+    Table,
+    TableStyle,
+)
 
-from .labels import L
-from .styles import _esc, _FormRows
+from .labels import _LINE_STUB, _WRITE_DASH, L
+from .styles import _WRITE, _esc, _FormRows, _logo_flowable, _NumberedCanvas, _styles
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from reportlab.lib.styles import ParagraphStyle
 
-    from .schema import HandoverSignatureIn, ReportMetaIn
+    from .schema import HandoverSheetMeta, HandoverSheetPayload, HandoverSignatureIn, ReportMetaIn
 
 
-def handover_filled(m: ReportMetaIn) -> bool:
+def handover_filled(m: ReportMetaIn | HandoverSheetMeta) -> bool:
     """Was anything of the handover recorded? An Einsatz without one prints no block: the record is
     optional, and an empty form of it on every Rapport would only cost paper."""
     return any((m.uebergabeAn, m.uebergabeTelefon, m.uebergabeAt, m.uebergabeZustand))
 
 
-def receiver_rows(m: ReportMetaIn, inner_w: float) -> _FormRows:
+def receiver_rows(m: ReportMetaIn | HandoverSheetMeta, inner_w: float) -> _FormRows:
     """To whom, when, and their phone – a recorded value on its line, a write-in rule where none is."""
     return _FormRows(
         inner_w,
@@ -93,3 +109,121 @@ def handover_story(
         # the line belongs to the text it confirms: never alone at the top of the next sheet
         KeepTogether([Spacer(1, 2 * mm), receiver_line(inner_w, sig), Spacer(1, 3 * mm)]),
     ]
+
+
+def compose_handover_pdf(payload: HandoverSheetPayload, logo: bytes | None = None) -> bytes:
+    """The sheet «Übergabeprotokoll»: the receiver's copy of the handover, for somebody outside the
+    station. The station's mark, the Einsatz (what, where, when), the Einsatzleiter by name, the
+    receiver, the time, the one text, the receiver's line. A value that was not recorded is a
+    write-in rule, so the sheet also works with a pen. One page for any usual text; a text longer
+    than the sheet runs on, it is never cut."""
+    st = _styles()
+    buf = io.BytesIO()
+    pw, ph = A4
+    margin = 14 * mm
+    inner_w = pw - 2 * margin
+    doc = BaseDocTemplate(
+        buf,
+        pagesize=A4,
+        leftMargin=margin,
+        rightMargin=margin,
+        topMargin=margin,
+        bottomMargin=margin,
+        title=f"{L['handoverSheet']} — {payload.incident.title}",
+        author="KP Front",
+    )
+    frame = Frame(margin, margin, inner_w, ph - 2 * margin, id="p", leftPadding=0, rightPadding=0)
+    doc.addPageTemplates([PageTemplate(id="portrait", frames=[frame], pagesize=A4)])
+    m, inc = payload.meta, payload.incident
+
+    def head(text: str) -> list[Flowable]:
+        """A section heading as the Rapport sets it: the bold line, the dark rule, kept with what follows."""
+        hr = HRFlowable(
+            width="100%", thickness=1.1, color=colors.HexColor("#282828"), spaceBefore=0, spaceAfter=7, lineCap="butt"
+        )
+        hr.keepWithNext = 1
+        return [Paragraph(_esc(text), st["h2"]), hr]
+
+    def write_lines(n: int, row_h: float = 8 * mm) -> Table:
+        """`n` dotted lines for a pen (the Rapport's own look)."""
+        t = Table(
+            [[Paragraph(_LINE_STUB, st["body"])] for _ in range(n)],
+            colWidths=[inner_w],
+            rowHeights=[row_h - 7, *[row_h] * (n - 1)],
+        )
+        t.setStyle(
+            TableStyle(
+                [
+                    ("LINEBELOW", (0, 0), (-1, -1), 0.5, _WRITE, *_WRITE_DASH),
+                    ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ]
+            )
+        )
+        return t
+
+    story: list[Flowable] = []
+    if inc.isExercise:
+        story.append(Paragraph(_esc(L["exercise"]), st["exercise"]))
+    title = Paragraph(_esc(L["handoverSheet"]), st["title"])
+    subtitle = Paragraph(_esc(f"{L['generatedAt']}: {payload.generatedAt}"), st["muted"])
+    mark = _logo_flowable(logo)
+    if mark is None:
+        story += [title, subtitle]
+    else:
+        # mark and title on one line, the Rapport's letterhead
+        lw = mark.drawWidth + 5 * mm
+        letterhead = Table([[mark, [title, subtitle]]], colWidths=[lw, inner_w - lw])
+        letterhead.setStyle(
+            TableStyle(
+                [
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                    ("TOPPADDING", (0, 0), (-1, -1), 0),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                ]
+            )
+        )
+        story.append(letterhead)
+    story.append(Spacer(1, 10))
+    # the Einsatz: what, where, when, and who led it – and to whom the site went
+    story.append(
+        _FormRows(
+            inner_w,
+            [
+                [
+                    {"label": L["handoverEinsatz"], "w": 0.5, "value": inc.title},
+                    {"label": L["alarmierung"], "w": 0.5, "value": m.alarmiertAt},
+                ],
+                [{"label": L["address"], "w": 1.0, "value": inc.address}],
+                [
+                    {"label": L["einsatzleiter"], "w": 0.5, "value": m.einsatzleiter},
+                    {"label": L["handoverAt"], "w": 0.5, "value": m.uebergabeAt},
+                ],
+                [{"label": L["handoverTo"], "w": 1.0, "value": m.uebergabeAn, "lines": 4}],
+                [{"label": L["kontaktpersonTelefon"], "w": 0.5, "value": m.uebergabeTelefon, "tel": True}],
+            ],
+            boxed=True,
+        )
+    )
+    story.append(Spacer(1, 2))
+    story += head(L["handoverState"])
+    story.append(state_text(m.uebergabeZustand, st["body"]) if m.uebergabeZustand else write_lines(6))
+    # the confirmation and the line stay together: nobody signs a line whose sentence is overleaf
+    story.append(
+        KeepTogether(
+            [
+                *head(L["handoverSignature"]),
+                Paragraph(_esc(L["handoverConfirm"]), st["body"]),
+                Spacer(1, 4 * mm),
+                receiver_line(inner_w, payload.handoverSignature),
+            ]
+        )
+    )
+
+    class _Stamped(_NumberedCanvas):
+        footer_label = " · ".join(x for x in (inc.title, m.alarmiertAt or payload.generatedAt) if x)
+
+    doc.build(story, canvasmaker=_Stamped)
+    return buf.getvalue()
