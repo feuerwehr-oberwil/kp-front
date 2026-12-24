@@ -570,6 +570,27 @@ describe('WorkspaceSync · the unread slot is re-read, and its unsynced edits ar
     } finally { vi.useRealTimers() }
   })
 
+  // The slot's own merge ancestor is found as on a normal reopen (ancestorOf): a save of the slot
+  // that got no answer may have landed, and what its user took back since stays taken back.
+  it('a later read whose unsynced edits take back a save that got no answer: the record stays deleted', async () => {
+    signedInAs('u1')
+    // the slot: this user added «mine», its save left and got no answer, and they deleted it again
+    backingStore({ 'kp-front-ws-i1': { ...cachedEdit('u1'), workspace: { entities: [] }, unanswered: { rev: 3, sent: [{ entities: [{ id: 'mine' }] }] } } })
+    getWorkspace.mockResolvedValue({ workspace: { entities: [{ id: 'mine' }] }, workspace_rev: 7 }) // that save had landed
+    idbRead.mockResolvedValueOnce({ ok: false, error: new Error('io') }) // init's read
+    vi.useFakeTimers()
+    try {
+      const sync = new WorkspaceSync('i1', { debounceMs: 1_000 })
+      await sync.init()
+      await vi.advanceTimersByTimeAsync(SLOT_PROBE_MS) // the slot answers
+      await vi.advanceTimersByTimeAsync(CACHE_DEBOUNCE_MS + 1_000) // …its merge is cached, then pushed
+      expect(putWorkspace).toHaveBeenCalledTimes(1)
+      const [, pushed] = putWorkspace.mock.calls[0] as [string, { entities: { id: string }[] }]
+      expect(pushed.entities).toEqual([])
+      sync.dispose()
+    } finally { vi.useRealTimers() }
+  })
+
   it('a later read that finds the slot clean lifts the storage status without any save', async () => {
     signedInAs('u1')
     backingStore()
@@ -583,6 +604,22 @@ describe('WorkspaceSync · the unread slot is re-read, and its unsynced edits ar
       expect(sync.syncStatus).toBe('synced')
       sync.dispose()
     } finally { vi.useRealTimers() }
+  })
+})
+
+// After a rollback an older build carries the list of saves without an answer along while it
+// moves the revision. Its states are then older than the entry's ancestor, so a list of another
+// revision is void (CacheEntry.unanswered). Read, it would be the ancestor here, and the merge
+// would call the other device's record «deleted on this device».
+describe('WorkspaceSync.init · saves without an answer that were noted at another revision', () => {
+  it('are not read: a record of another device stays', async () => {
+    signedInAs('u1')
+    backingStore({ 'kp-front-ws-i1': { ...cachedEdit('u1'), workspace: { entities: [] }, baseRev: 5, unanswered: { rev: 3, sent: [{ entities: [{ id: 'theirs' }] }] } } })
+    getWorkspace.mockResolvedValue({ workspace: { entities: [{ id: 'theirs' }] }, workspace_rev: 7 })
+    const sync = new WorkspaceSync('i1', { debounceMs: 60_000 })
+    const { workspace } = await sync.init()
+    expect(workspace).toMatchObject({ entities: [{ id: 'theirs' }] })
+    sync.dispose()
   })
 })
 

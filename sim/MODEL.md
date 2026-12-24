@@ -131,12 +131,21 @@ For each case: what the doc says at commit 666b6fa5d, and what the model accepts
   the device never heard. The device re-sends, meets the 409, merges with its own stored copy.
   Docs (L76–84) decide this for the Verlauf only. Model: the merge of a state with itself over
   an older ancestor must give that state (P1), so no duplicate and no loss.
-- **D11 – a write that goes back to the ancestor's value.** The merge compares states,
-  not writes. A device that changes a value and changes it back (A → B → A), or makes a record and
-  deletes it, holds the ancestor's state again: for the merge it changed nothing. With D10 (the
-  save with B landed, its answer was lost) the server's B then counts as another device's change
-  and wins: the undo or the delete is gone. The doc does not say which side wins. Level B reports
-  it as a failure of check b (a deleted record is back), because R13 has no exception for it.
+- **D11 – a write that goes back to the ancestor's value.** The merge compares states, not writes. A
+  device that changes a value and changes it back (A → B → A), or makes a record and deletes it,
+  holds the ancestor's state again: for the merge it changed nothing. With D10 (the save with B
+  landed, its answer was lost) the server's B then counted as another device's change and won: the
+  undo or the delete was gone. The doc at that commit does not say which side wins. The engine
+  decides it (`workspaceSync.ts` · `ancestorOf`; in the model: `ancestor`, `sim/world.ts`). A device
+  keeps each state it sent that got no answer: at most four for one revision, the first one and the
+  newest. The server's «no» is an answer: a refused save did not land, so its state leaves the list,
+  unless another save of the same state has no answer (an earlier one, or the teardown beacon; in
+  the model: `sole`). At the next merge with the server's copy, the newest of these states of which
+  the copy holds each change is the common ancestor. What the device changed after that save, a
+  take-back too, is then its own change and stands. A sent state of which the copy lacks a change is
+  never the ancestor: that save may not have arrived, and its records are still unsent. So the rule
+  does not reach a record that another device changed or deleted in between. Checks b and c of Level
+  B test the rule; `sim/repro/lost-answer.test.ts` has the plain cases.
 - **D12 – a device's older write against its own newer one.** After a crash the cache
   can hold an older state than the server got from the same device (the cache write did not land,
   the save did). On reopen the older state is «mine» and wins: by R15 for a map or Plan object,

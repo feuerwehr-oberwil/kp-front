@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canonicalJson, jsonEqual } from './jsonEqual'
+import { canonicalJson, carriesChanges, jsonEqual } from './jsonEqual'
 import { serverRoundTrip } from './jsonb.test-utils'
 
 describe('jsonEqual — JSON equality without key order', () => {
@@ -29,6 +29,36 @@ describe('jsonEqual — JSON equality without key order', () => {
     expect(jsonEqual([undefined], [null])).toBe(true) // …and an undefined slot is null
     expect(jsonEqual({ n: NaN }, { n: null })).toBe(true)
     expect(jsonEqual(new Date('2026-09-25T17:00:00Z'), '2026-09-25T17:00:00.000Z')).toBe(true)
+  })
+})
+
+describe('carriesChanges – a third value holds each change between two others', () => {
+  const row = (id: string, fields: object = {}) => ({ id, ...fields })
+
+  it.each([
+    ['nothing changed', { a: 1 }, { a: 1 }, { a: 2 }, true],
+    ['a value, held beside another change', { a: 1 }, { a: 2 }, { a: 2, b: 9 }, true],
+    ['a value, not held', { a: 1 }, { a: 2 }, { a: 1 }, false],
+    ['a value that the holder changed again', { a: 1 }, { a: 2 }, { a: 3 }, false],
+    ['a key dropped, gone', { a: 1, b: 1 }, { a: 1 }, { a: 1 }, true],
+    ['a key dropped, still there', { a: 1, b: 1 }, { a: 1 }, { a: 1, b: 1 }, false],
+    ['a key dropped, and the holder has other entries under it', { names: { 0: 'EG' } }, {}, { names: { 1: 'OG' } }, false],
+    ['a map emptied, and the holder has another entry in it', { names: { 0: 'EG' } }, { names: {} }, { names: { 1: 'OG' } }, true],
+    ['a key written with an empty value, missing', {}, { crew: [] }, {}, false],
+    ['a whole value dropped, and the holder has another one', { a: 1 }, undefined, { b: 2 }, false],
+    ['a row added, held beside the row of another device', [row('r1')], [row('r1'), row('r2')], [row('r9'), row('r2'), row('r1')], true],
+    ['a row added, missing', [row('r1')], [row('r1'), row('r2')], [row('r1')], false],
+    ['a row added, changed by the holder', [], [row('r2', { n: 1 })], [row('r2', { n: 2 })], false],
+    ['a row dropped, gone', [row('r1'), row('r2')], [row('r1')], [row('r1')], true],
+    ['a row dropped, still there', [row('r1'), row('r2')], [row('r1')], [row('r1'), row('r2')], false],
+    ['a field of a row, and the holder changed another field of it', [row('r1', { a: 1, b: 1 })], [row('r1', { a: 2, b: 1 })], [row('r1', { a: 2, b: 5 })], true],
+    ['the key order of the holder', { a: { x: 1, y: 2 } }, { a: { x: 1, y: 3 } }, { a: { y: 3, x: 1 } }, true],
+    ['a missing base is an empty one', undefined, [row('r1')], [row('r2'), row('r1')], true],
+    ['a list without ids is one fact', { crew: ['a'] }, { crew: ['a', 'b'] }, { crew: ['a', 'b', 'c'] }, false],
+    ['a list in another order is one fact', [row('r1'), row('r2')], [row('r2'), row('r1')], [row('r1'), row('r2'), row('r3')], false],
+    ['a list with an id twice is one fact', [row('r1'), row('r1')], [row('r1'), row('r1'), row('r2')], [row('r1'), row('r1'), row('r2'), row('r3')], false],
+  ])('%s', (_what, base, changed, holder, carried) => {
+    expect(carriesChanges(base, changed, holder)).toBe(carried)
   })
 })
 
