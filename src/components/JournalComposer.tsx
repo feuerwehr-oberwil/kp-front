@@ -203,7 +203,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   /** what another app shared into the phone app: the sheet starts with it (lib/native/useSharedIn).
    *  It is given again as long as it waits. Told whether its row was written when the sheet goes. */
   shared?: SharedDraft
-  onSharedSettled?: (written: boolean) => void
+  onSharedSettled?: (written: boolean, id?: string) => void
 
 }) {
   const C = appConfig.copy.journal // read per-render so the resolved locale applies
@@ -758,7 +758,9 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       if (saved) await saved
       filedRef.current = true
       clearDraft(draftKey); clearDraft(restKey)
-      if (taken.current) onSharedSettled?.(true)
+      if (sharedId) onSharedSettled?.(true, sharedId)
+      // one that came in while this one was being written is not in this row: it keeps waiting
+      if (taken.current && taken.current !== sharedId) onSharedSettled?.(false)
       onClose()
     } catch {
       sayAttach(appConfig.copy.capture.saveFailed)

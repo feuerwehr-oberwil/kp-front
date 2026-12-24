@@ -1,16 +1,30 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { useSharedIn } from './useSharedIn'
 
-const box = vi.hoisted(() => ({ items: [{ id: 's1', at: 0, files: [], note: 'Schlüssel beim Hauswart' }], removed: [] as string[] }))
+interface Item { id: string; at: number; files: string[]; note: string; incident?: string }
+const FIRST: Item = { id: 's1', at: 0, files: [], note: 'Schlüssel beim Hauswart' }
+const box = vi.hoisted(() => ({ items: [] as Item[], removed: [] as string[], read: vi.fn(), shared: () => undefined as void }))
 vi.mock('./features', () => ({
-  has: () => true, nativeFile: vi.fn(),
+  has: () => true, nativeFile: box.read,
   Inbox: {
     list: async () => ({ items: box.items }), remove: async ({ ids }: { ids: string[] }) => { box.removed.push(...ids) },
-    addListener: async () => ({ remove: async () => undefined }),
+    addListener: async (_: string, look: () => void) => { box.shared = look; return { remove: async () => undefined } },
   },
 }))
+const minted = vi.hoisted(() => ({ wait: Promise.resolve() as Promise<void> }))
+vi.mock('../mediaUrl', async (real) => ({ ...await real<object>(), mintLocalThumb: () => minted.wait }))
+vi.mock('../photoGeo', async (real) => ({ ...await real<object>(), rememberPhotoGeo: async () => undefined }))
+function later<T>() {
+  let resolve!: (value: T) => void
+  return { promise: new Promise<T>((r) => { resolve = r }), resolve }
+}
+const photo = () => new File(['x'], 'a.jpg', { type: 'image/jpeg' })
+beforeEach(() => {
+  box.items = [FIRST]; box.removed.length = 0; minted.wait = Promise.resolve()
+  URL.createObjectURL = () => 'blob:p1'; URL.revokeObjectURL = vi.fn()
+})
 
 it('a share closed with ✕ stays what «Neuer Eintrag» starts with, and leaves the box with the row written later', async () => {
   const openComposer = vi.fn()
@@ -27,11 +41,56 @@ it('a share closed with ✕ stays what «Neuer Eintrag» starts with, and leaves
 })
 
 it('a share whose row is already written leaves the box and is not offered again', async () => {
-  box.removed.length = 0
   const openComposer = vi.fn()
   renderHook(() => useSharedIn({
     incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal: vi.fn(), hasRow: (id) => id === 'es1-j', openComposer,
   }))
   await waitFor(() => expect(box.removed).toEqual(['s1']))
   expect(openComposer).not.toHaveBeenCalled()
+})
+
+it('a picture for this Einsatz leaves the box only once the writer holds it', async () => {
+  const { promise, resolve } = later<string>()
+  const addJournal = vi.fn(() => promise), file = photo()
+  box.items = [{ ...FIRST, files: ['f'], incident: 'i1' }]
+  box.read.mockResolvedValue(file)
+  renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal, hasRow: () => false, openComposer: vi.fn() }))
+  // the file goes along: with it addJournal resolves when the picture is queued (useJournalWriters)
+  await waitFor(() => expect(addJournal).toHaveBeenCalledWith(expect.objectContaining({ photoUrls: ['blob:p1'] }), expect.any(String), [file]))
+  expect(box.removed).toEqual([])
+  await act(async () => resolve('row'))
+  expect(box.removed).toEqual(['s1'])
+})
+
+it('an Einsatz left while the picture is prepared writes nothing and keeps the share', async () => {
+  const { promise, resolve } = later<void>()
+  minted.wait = promise
+  const addJournal = vi.fn()
+  box.items = [{ ...FIRST, files: ['f'], incident: 'i1' }]
+  box.read.mockResolvedValue(photo())
+  const { unmount } = renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal, hasRow: () => false, openComposer: vi.fn() }))
+  await waitFor(() => expect(box.read).toHaveBeenCalled())
+  unmount()
+  await act(async () => resolve())
+  expect(addJournal).not.toHaveBeenCalled()
+  expect(box.removed).toEqual([])
+})
+
+it('a file that cannot be read holds up no other share, and is tried again at the next one', async () => {
+  const addJournal = vi.fn(async () => 'row')
+  box.items = [{ ...FIRST, files: ['f'], incident: 'i1' }, { ...FIRST, id: 's2', incident: 'i1' }]
+  box.read.mockRejectedValueOnce(new Error('gone')).mockResolvedValue(photo())
+  renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal, hasRow: () => false, openComposer: vi.fn() }))
+  await waitFor(() => expect(box.removed).toEqual(['s2']))
+  box.items = box.items.slice(0, 1)
+  act(() => box.shared())
+  await waitFor(() => expect(box.removed).toEqual(['s2', 's1']))
+})
+
+it('the row of one share does not take away another that came in meanwhile', async () => {
+  const { result } = renderHook(() => useSharedIn({ incidentId: 'i1', title: 'Zimmerbrand', canWrite: true, addJournal: vi.fn(), hasRow: () => false, openComposer: vi.fn() }))
+  await waitFor(() => expect(result.current.draft?.id).toBe('s1'))
+  act(() => result.current.settle(true, 's0'))
+  expect(result.current.draft?.id).toBe('s1')
+  expect(box.removed).toEqual(['s0'])
 })
