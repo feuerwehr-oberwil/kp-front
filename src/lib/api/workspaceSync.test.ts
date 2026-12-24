@@ -49,13 +49,16 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers() })
 
+/** The id each save carries (workspaceSync · noteSent). */
+const saveId = expect.stringMatching(/^sv\d+-/)
+
 describe('WorkspaceSync · slice: «trupps»', () => {
   it('pushes only the Trupps, at the revision the whole blob is based on', async () => {
     const sync = new WorkspaceSync('i1', { slice: 'trupps', debounceMs: 0 })
     await sync.init()
     sync.save(blob)
     await sync.flush()
-    expect(putWorkspaceTrupps).toHaveBeenCalledWith('i1', [trupp], 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId, undefined) // the blob carried no schemaVersion
+    expect(putWorkspaceTrupps).toHaveBeenCalledWith('i1', [trupp], 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId, undefined, saveId) // the blob carried no schemaVersion
     expect(putWorkspace).not.toHaveBeenCalled()
     sync.dispose()
   })
@@ -65,7 +68,7 @@ describe('WorkspaceSync · slice: «trupps»', () => {
     await sync.init()
     sync.save(blob)
     sync.flushKeepalive()
-    expect(putWorkspaceTruppsBeacon).toHaveBeenCalledWith('i1', [trupp], 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), undefined)
+    expect(putWorkspaceTruppsBeacon).toHaveBeenCalledWith('i1', [trupp], 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), undefined, saveId)
     sync.dispose()
   })
 
@@ -84,7 +87,7 @@ describe('WorkspaceSync · slice: «trupps»', () => {
     expect(putWorkspaceRecord).toHaveBeenCalledWith('i1', {
       attendance: { p1: { status: 'present' } }, mittel: [{ id: 'm1' }], checklists: { t1: {} },
       reportMeta: { einsatzort: 'X' },
-    }, 7, sync.writerId, undefined)
+    }, 7, sync.writerId, undefined, saveId)
     expect(putWorkspace).not.toHaveBeenCalled()
     expect(putWorkspaceTrupps).not.toHaveBeenCalled()
     sync.dispose()
@@ -95,7 +98,7 @@ describe('WorkspaceSync · slice: «trupps»', () => {
     await sync.init()
     sync.save({ ...recordBlob, attachments: [{ id: 'a1' }] })
     sync.flushKeepalive()
-    expect(putWorkspaceRecordBeacon).toHaveBeenCalledWith('i1', expect.objectContaining({ attachments: [{ id: 'a1' }] }), 7, undefined)
+    expect(putWorkspaceRecordBeacon).toHaveBeenCalledWith('i1', expect.objectContaining({ attachments: [{ id: 'a1' }] }), 7, undefined, saveId)
     expect(putWorkspaceRecordBeacon.mock.calls[0][1]).not.toHaveProperty('entities')
     sync.dispose()
   })
@@ -120,7 +123,7 @@ describe('WorkspaceSync · slice: «trupps»', () => {
     await sync.init()
     sync.save(blob)
     await sync.flush()
-    expect(putWorkspace).toHaveBeenCalledWith('i1', blob, 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId)
+    expect(putWorkspace).toHaveBeenCalledWith('i1', blob, 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId, saveId)
     expect(putWorkspaceTrupps).not.toHaveBeenCalled()
     sync.dispose()
   })
@@ -142,7 +145,7 @@ describe('WorkspaceSync · a slice session owns its slice, not the blob (RBAC S4
     await sync.init()
     sync.save({ ...server, attendance: { 'g-t1-x': { status: 'present' } }, trupps: [{ ...server.trupps[0], crewFiled: ['g-t1-x'] }] })
     await sync.flush()
-    expect(putWorkspaceRecord).toHaveBeenCalledWith('i1', expect.objectContaining({ truppCrewFiled: { t1: ['g-t1-x'] } }), 7, sync.writerId, undefined)
+    expect(putWorkspaceRecord).toHaveBeenCalledWith('i1', expect.objectContaining({ truppCrewFiled: { t1: ['g-t1-x'] } }), 7, sync.writerId, undefined, saveId)
     expect(putWorkspaceRecord.mock.calls[0][1]).not.toHaveProperty('trupps')
     sync.dispose()
   })
@@ -180,7 +183,7 @@ describe('WorkspaceSync · a slice session owns its slice, not the blob (RBAC S4
     expect(sync.roleParkedCount).toBe(1)
     expect(sync.roleParkedRecoveryData()[0].workspace).toEqual(editorsWork)
     await sync.flush()
-    expect(putWorkspaceRecord).toHaveBeenCalledWith('i1', expect.objectContaining({ attendance: { p1: { status: 'present' } } }), 7, sync.writerId, undefined)
+    expect(putWorkspaceRecord).toHaveBeenCalledWith('i1', expect.objectContaining({ attendance: { p1: { status: 'present' } } }), 7, sync.writerId, undefined, saveId)
     sync.dispose()
   })
 
@@ -220,7 +223,7 @@ describe('WorkspaceSync · an editor\'s Trupp-only save takes the trupp slice', 
     const sync = await opened()
     sync.save({ ...server, trupps: [kontakt] })
     await sync.flush()
-    expect(putWorkspaceTrupps).toHaveBeenCalledWith('i1', [kontakt], 7, iso, sync.writerId, undefined)
+    expect(putWorkspaceTrupps).toHaveBeenCalledWith('i1', [kontakt], 7, iso, sync.writerId, undefined, saveId)
     expect(putWorkspace).not.toHaveBeenCalled()
     expect(sync.syncStatus).toBe('synced')
     sync.dispose()
@@ -231,7 +234,7 @@ describe('WorkspaceSync · an editor\'s Trupp-only save takes the trupp slice', 
     const both = { ...server, trupps: [kontakt], cameraViews: [{ id: 'd1' }, { id: 'd2' }] }
     sync.save(both)
     await sync.flush()
-    expect(putWorkspace).toHaveBeenCalledWith('i1', both, 7, iso, sync.writerId)
+    expect(putWorkspace).toHaveBeenCalledWith('i1', both, 7, iso, sync.writerId, saveId)
     expect(putWorkspaceTrupps).not.toHaveBeenCalled()
     sync.dispose()
   })
@@ -256,7 +259,7 @@ describe('WorkspaceSync · an editor\'s Trupp-only save takes the trupp slice', 
     putWorkspaceTrupps.mockResolvedValueOnce({ workspace: null, workspace_rev: 9 })
     sync.save({ ...drawn, trupps: [kontakt] })
     await sync.flush()
-    expect(putWorkspaceTrupps).toHaveBeenCalledWith('i1', [kontakt], 8, iso, sync.writerId, undefined)
+    expect(putWorkspaceTrupps).toHaveBeenCalledWith('i1', [kontakt], 8, iso, sync.writerId, undefined, saveId)
     expect(putWorkspace).toHaveBeenCalledTimes(1)
     sync.dispose()
   })
@@ -283,7 +286,7 @@ describe('WorkspaceSync · an editor\'s Trupp-only save takes the trupp slice', 
     sync.save({ ...server, trupps: [kontakt] })
     await sync.flush()
     expect(putWorkspaceTrupps).toHaveBeenCalledTimes(2)
-    expect(putWorkspaceTrupps.mock.calls[1]).toEqual(['i1', [kontakt], 9, iso, sync.writerId, undefined])
+    expect(putWorkspaceTrupps.mock.calls[1]).toEqual(['i1', [kontakt], 9, iso, sync.writerId, undefined, saveId])
     expect(putWorkspace).not.toHaveBeenCalled()
     expect(sync.syncStatus).toBe('synced')
     sync.dispose()
@@ -295,7 +298,7 @@ describe('WorkspaceSync · an editor\'s Trupp-only save takes the trupp slice', 
     const ws = { ...server, trupps: [kontakt] }
     sync.save(ws)
     await sync.flush()
-    expect(putWorkspace).toHaveBeenCalledWith('i1', ws, 7, iso, sync.writerId)
+    expect(putWorkspace).toHaveBeenCalledWith('i1', ws, 7, iso, sync.writerId, saveId)
     expect(sync.syncStatus).toBe('synced')
     sync.dispose()
   })
@@ -314,7 +317,7 @@ describe('WorkspaceSync · an editor\'s Trupp-only save takes the trupp slice', 
     const sync = await opened(10_000)
     sync.save({ ...server, trupps: [kontakt] })
     sync.flushKeepalive()
-    expect(putWorkspaceTruppsBeacon).toHaveBeenCalledWith('i1', [kontakt], 7, iso, undefined)
+    expect(putWorkspaceTruppsBeacon).toHaveBeenCalledWith('i1', [kontakt], 7, iso, undefined, saveId)
     sync.dispose()
   })
 })
@@ -456,6 +459,66 @@ describe('WorkspaceSync · the cache write is debounced', () => {
   })
 })
 
+// ⚠️ A save leaves after its cache write (cacheLanded), and what it carries is fixed BEFORE that
+// wait: its content, its revision and the time of its newest edit. The server reads that time to
+// refuse a write made after the Einsatz closed, so a save must not leave with the time of an
+// edit that was made during the wait and is not in it.
+describe('WorkspaceSync · while a save waits for its cache write', () => {
+  it('an edit goes with the next save: the save that waits keeps its content and the time of its own edit', async () => {
+    vi.useFakeTimers()
+    const sync = new WorkspaceSync('i1', { debounceMs: 60_000 })
+    await sync.init()
+    vi.setSystemTime(new Date('2026-12-24T10:00:00.000Z'))
+    sync.save({ n: 1 })
+    let landCacheWrite!: (ok: boolean) => void
+    idbSet.mockImplementationOnce(() => new Promise<boolean>((resolve) => { landCacheWrite = resolve }))
+    const flushed = sync.flush() // the save of { n: 1 } waits for its cache write
+    await vi.advanceTimersByTimeAsync(0)
+    vi.setSystemTime(new Date('2026-12-24T10:00:05.000Z'))
+    sync.save({ n: 2 })
+    landCacheWrite(true)
+    await flushed
+    expect(putWorkspace.mock.calls.map(([, ws, , editedAt]) => [ws, editedAt])).toEqual([
+      [{ n: 1 }, '2026-12-24T10:00:00.000Z'],
+      [{ n: 2 }, '2026-12-24T10:00:05.000Z'],
+    ])
+    sync.dispose()
+  })
+
+  // The beacon cannot wait, so a page that is hidden in this wait sends it before the save. Here
+  // no edit comes in between: both carry the same content at the same revision. The server can
+  // accept at most one of the two at that revision. When that is the beacon, the save meets this
+  // device's own state: one merge round, no clash, nothing lost. (A page that is hidden while a
+  // save is under way sent both before this wait existed too.)
+  it('the page is hidden: the beacon leaves at once, the save after it, and the conflict with its own beacon loses nothing', async () => {
+    const sync = new WorkspaceSync('i1', { slice: 'trupps', debounceMs: 60_000 })
+    const clashes = vi.fn()
+    sync.onTruppConflicts = clashes
+    await sync.init()
+    sync.save({ trupps: [trupp] })
+    let landCacheWrite!: (ok: boolean) => void
+    idbSet.mockImplementationOnce(() => new Promise<boolean>((resolve) => { landCacheWrite = resolve }))
+    const flushed = sync.flush() // the save waits for its cache write
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    sync.flushKeepalive()
+    expect(putWorkspaceTruppsBeacon.mock.calls.map(([, trupps, rev]) => [trupps, rev])).toEqual([[[trupp], 7]])
+    expect(putWorkspaceTrupps).not.toHaveBeenCalled()
+    // the beacon landed first: revision 8 is this device's own state
+    putWorkspaceTrupps.mockRejectedValueOnce(new ApiError(409, 'stale')).mockResolvedValue({ workspace: null, workspace_rev: 9 })
+    getWorkspace.mockResolvedValueOnce({ workspace: { trupps: [trupp] }, workspace_rev: 8 })
+    landCacheWrite(true)
+    await flushed
+    expect(putWorkspaceTrupps.mock.calls.map(([, trupps, rev]) => [trupps, rev])).toEqual([[[trupp], 7], [[trupp], 8]])
+    expect(sync.syncStatus).toBe('synced')
+    expect(clashes).not.toHaveBeenCalled()
+    // an edit after that goes with the next save, on the revision of the merge
+    const second = { id: 'tr2', name: 'Trupp 2', status: 'aktiv' }
+    sync.save({ trupps: [trupp, second] })
+    await sync.flush()
+    expect(putWorkspaceTrupps.mock.calls[2].slice(1, 3)).toEqual([[trupp, second], 9])
+    sync.dispose()
+  })
+})
 
 // ⚠️ A save made without a compare (useIncidentSync's mid-gesture skip, which a caret left in a
 // field also triggers) used to restart the 3 s debounce like any other: churn faster than that
@@ -527,7 +590,7 @@ describe('WorkspaceSync – awaited flush', () => {
     expect(completed).toBe(false)
     releaseSecond()
     await Promise.all([automatic, manual])
-    expect(putWorkspace).toHaveBeenLastCalledWith('i1', { n: 2 }, 8, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId)
+    expect(putWorkspace).toHaveBeenLastCalledWith('i1', { n: 2 }, 8, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId, saveId)
     expect(sync.syncStatus).toBe('synced')
     sync.dispose()
   })
@@ -557,16 +620,19 @@ describe('WorkspaceSync · a flush asked for while a failing attempt is in fligh
   // it, and the edits then sat out the backoff (5–60 s) although the link was back.
   it('gets its own attempt once the in-flight one fails, and delivers', async () => {
     let failInFlight!: () => void
-    putWorkspace.mockImplementationOnce(() => new Promise((_, reject) => { failInFlight = () => reject(new ApiError(0, 'offline')) }))
+    let started!: () => void
+    const onTheWire = new Promise<void>((resolve) => { started = resolve })
+    putWorkspace.mockImplementationOnce(() => new Promise((_, reject) => { failInFlight = () => reject(new ApiError(0, 'offline')); started() }))
     const sync = new WorkspaceSync('i1', { debounceMs: 60_000 })
     await sync.init()
     sync.save({ n: 1 })
     const doomed = sync.flush() // the PUT that is about to fail
+    await onTheWire // a save leaves once its cache write is done
     const reconnect = sync.flush() // …and the link is back: somebody asks again meanwhile
     failInFlight()
     await Promise.all([doomed, reconnect])
     expect(putWorkspace).toHaveBeenCalledTimes(2)
-    expect(putWorkspace).toHaveBeenLastCalledWith('i1', { n: 1 }, 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId)
+    expect(putWorkspace).toHaveBeenLastCalledWith('i1', { n: 1 }, 7, expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sync.writerId, saveId)
     expect(sync.hasUnsynced).toBe(false)
     expect(sync.syncStatus).toBe('synced')
     sync.dispose()

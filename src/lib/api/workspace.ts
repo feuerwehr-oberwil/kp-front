@@ -4,7 +4,7 @@
 import { parsePresentationHeader, presentationMarker, setPresentationMarker } from '../presentationMarker'
 import { ApiError, apiBeacon, apiGet, apiGetRaw, apiPut, LONG_POLL_TIMEOUT_MS } from '../api'
 import type { Trupp } from '../../types'
-import type { Out } from './wire'
+import type { CachedWithout, Out } from './wire'
 import { reportIncidentClosed, reportIncidentReopened } from '../incidentClosed'
 
 /** The blob on the wire. The app's typed view is `Saved` (lib/workspace): a `Saved` is a
@@ -12,6 +12,9 @@ import { reportIncidentClosed, reportIncidentReopened } from '../incidentClosed'
 export type Workspace = Record<string, unknown>
 /** What every workspace route answers: the blob (null on a `slim` save) and its revision. */
 type WorkspaceOut = Out<'WorkspaceOut'>
+/** What the plain read answers. `next_save` is there only when `after` was sent, and an older
+ *  backend never sends it. */
+type WorkspaceRead = CachedWithout<Out<'WorkspaceRead'>, 'next_save'>
 
 /** Which sync engine saved (backend api/incidents · X-Workspace-Writer): the follower read asks
  *  with the same id, and a range of revisions that is nothing but this engine's own saves comes
@@ -20,19 +23,24 @@ type WorkspaceOut = Out<'WorkspaceOut'>
 const writerHeader = (writer?: string): Record<string, string> | undefined =>
   writer ? { 'X-Workspace-Writer': writer } : undefined
 
-export const getWorkspace = (id: string) =>
-  apiGet<WorkspaceOut>(`/api/incidents/${id}/workspace`)
+/** The blob and its revision. `after`: a revision this device built a save on that got no answer –
+ *  the answer then names the save that made the next revision (`next_save`, the `save` id of the
+ *  puts below; null = one without an id). See workspaceSync · ancestorOf. */
+export const getWorkspace = (id: string, after?: number) =>
+  apiGet<WorkspaceRead>(`/api/incidents/${id}/workspace${after != null ? `?after=${after}` : ''}`)
 // `slim=1`: only the revision comes back (workspace null). The engine reads nothing but the
 // rev off a push (workspaceSync · pushCurrent), and the full echo doubled the wire cost of
 // every save at field blob sizes. An older backend ignores the flag and keeps echoing — the
 // type already allows both answers.
 // `edited_at` (review of #235): when the newest edit in this save was made — a closed Einsatz
 // takes a save made before its close (backend · happened_after_close). Omitted when unknown.
-export const putWorkspace = (id: string, workspace: Workspace, base_rev: number, edited_at?: string, writer?: string) =>
+// `save` (also on the slices and their beacons): the id of this save, see getWorkspace.
+export const putWorkspace = (id: string, workspace: Workspace, base_rev: number, edited_at?: string, writer?: string, save?: string) =>
   apiPut<WorkspaceOut>(`/api/incidents/${id}/workspace?slim=1`, {
     workspace,
     base_rev,
     ...(edited_at ? { edited_at } : {}),
+    ...(save ? { save } : {}),
   }, writerHeader(writer))
 
 // --- the trupp slice on its own ------------------------------------------------------------
@@ -45,17 +53,18 @@ export const putWorkspace = (id: string, workspace: Workspace, base_rev: number,
 // ⚠️ Each slice carries the `schemaVersion` of the blob it was cut from (since 30.10.2026): the
 // server refuses a slice older than its stored blob, which a build that could not read everything
 // would otherwise overwrite wholesale (backend workspace_kinds · refuse_older_build).
-export const putWorkspaceTrupps = (id: string, trupps: readonly Trupp[], base_rev: number, edited_at?: string, writer?: string, schemaVersion?: number) =>
+export const putWorkspaceTrupps = (id: string, trupps: readonly Trupp[], base_rev: number, edited_at?: string, writer?: string, schemaVersion?: number, save?: string) =>
   apiPut<WorkspaceOut>(`/api/incidents/${id}/workspace/trupps`, {
     trupps,
     base_rev,
     ...(edited_at ? { edited_at } : {}),
     ...(schemaVersion != null ? { schemaVersion } : {}),
+    ...(save ? { save } : {}),
   }, writerHeader(writer))
 /** Fire-and-forget twin of putWorkspaceTrupps for page teardown (api · apiBeacon, keepalive):
  *  survives the document unloading, the response is never read. */
-export const putWorkspaceTruppsBeacon = (id: string, trupps: readonly Trupp[], base_rev: number, edited_at?: string, schemaVersion?: number) =>
-  apiBeacon(`/api/incidents/${id}/workspace/trupps`, { trupps, base_rev, ...(edited_at ? { edited_at } : {}), ...(schemaVersion != null ? { schemaVersion } : {}) }, 'PUT')
+export const putWorkspaceTruppsBeacon = (id: string, trupps: readonly Trupp[], base_rev: number, edited_at?: string, schemaVersion?: number, save?: string) =>
+  apiBeacon(`/api/incidents/${id}/workspace/trupps`, { trupps, base_rev, ...(edited_at ? { edited_at } : {}), ...(schemaVersion != null ? { schemaVersion } : {}), ...(save ? { save } : {}) }, 'PUT')
 
 // --- the record slice on its own -----------------------------------------------------------
 // The `el` role (Einsatzleiter function, 07.09.2026) may write the operational RECORD —
@@ -68,14 +77,15 @@ export const putWorkspaceTruppsBeacon = (id: string, trupps: readonly Trupp[], b
 // The record route reads the version off its `workspace` (the server keeps only record keys of it).
 const stamped = (workspace: Workspace, schemaVersion?: number): Workspace =>
   schemaVersion != null ? { ...workspace, schemaVersion } : workspace
-export const putWorkspaceRecord = (id: string, workspace: Workspace, base_rev: number, writer?: string, schemaVersion?: number) =>
+export const putWorkspaceRecord = (id: string, workspace: Workspace, base_rev: number, writer?: string, schemaVersion?: number, save?: string) =>
   apiPut<WorkspaceOut>(`/api/incidents/${id}/workspace/record`, {
     workspace: stamped(workspace, schemaVersion),
     base_rev,
+    ...(save ? { save } : {}),
   }, writerHeader(writer))
 /** Teardown twin of putWorkspaceRecord — see putWorkspaceTruppsBeacon. */
-export const putWorkspaceRecordBeacon = (id: string, workspace: Workspace, base_rev: number, schemaVersion?: number) =>
-  apiBeacon(`/api/incidents/${id}/workspace/record`, { workspace: stamped(workspace, schemaVersion), base_rev }, 'PUT')
+export const putWorkspaceRecordBeacon = (id: string, workspace: Workspace, base_rev: number, schemaVersion?: number, save?: string) =>
+  apiBeacon(`/api/incidents/${id}/workspace/record`, { workspace: stamped(workspace, schemaVersion), base_rev, ...(save ? { save } : {}) }, 'PUT')
 
 // clock-skew watch (mirrors captureClient · onServerTime): workspace responses carry
 // X-Server-Time (backend · api_server_time middleware), and the live-follow poll is the one
