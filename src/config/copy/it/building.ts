@@ -90,6 +90,7 @@ export const buildingCopy: Localizable<Pick<Copy, 'building'>> = {
     },
     srcGwr: 'REA {a} · stato {d}',
     srcGwrNoAddr: 'REA stato {d}',
+    srcGwrDay: 'REA {d}',
     srcHeating: 'riscaldamento registrato {d}',
     srcPv: 'UFE consultato {d}',
     srcCached: 'salvato {d}',

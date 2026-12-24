@@ -95,6 +95,7 @@ export const buildingCopy = {
     // the one line of sources under the chips — every fact names where it came from and when
     srcGwr: 'GWR {a} · Stand {d}',
     srcGwrNoAddr: 'GWR Stand {d}',
+    srcGwrDay: 'GWR {d}',
     srcHeating: 'Heizung erfasst {d}',
     srcPv: 'BFE abgefragt {d}',
     srcCached: 'gespeichert {d}',

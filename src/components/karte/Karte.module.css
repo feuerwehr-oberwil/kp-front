@@ -193,7 +193,7 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 /* «Register-Hinweis» opens the hint and the source line (owner, review round 4): a tappable label,
    so the type is a step up from the caption and the target 44px tall without growing the head */
 .hintBtn { position: relative; isolation: isolate; min-height: var(--tap); margin-block: calc(var(--sp-3) * -1); padding: 0 var(--sp-2);
-  border: none; background: none; font-size: var(--fs-1); cursor: pointer; }
+  border: none; background: none; font-size: var(--fs-1); white-space: nowrap; cursor: pointer; }
 /* the hover/press wash is a 28px pill around the words, not the whole 44px target: the target
    hangs over the tags under the row, and a full-height wash painted over «Baujahr …» (owner 20.10.) */
 .hintBtn::before { content: ''; position: absolute; inset: 8px 0; z-index: -1; border-radius: var(--r-xs); }

@@ -61,7 +61,7 @@ describe('KartePanel', () => {
 
   it('says the day of the station register when the facts come from the device', () => {
     panel({ register: { state: 'ok', info: { ...INFO, areaRegister: true }, cached: true } })
-    expect(screen.getByRole('button', { name: /^GWR Stand 07.10.2026/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^GWR 07.10.2026/ })).toBeTruthy()
   })
 
   it('draws the capture door only for a capture role, and says why otherwise', () => {

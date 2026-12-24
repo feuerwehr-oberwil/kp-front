@@ -100,7 +100,7 @@ export function RegisterHintButton({ open, onToggle, className, stand }: { stand
   const C = appConfig.copy.building
   return (
     <button type="button" className={className} aria-expanded={open} onClick={onToggle}>
-      <Icon id="info" />{stand ? fillTemplate(C.srcGwrNoAddr, { d: fmtDay(stand) }) : C.hint}<Icon id="chevron-down" className="chev" />
+      <Icon id="info" />{stand ? fillTemplate(C.srcGwrDay, { d: fmtDay(stand) }) : C.hint}<Icon id="chevron-down" className="chev" />
     </button>
   )
 }
