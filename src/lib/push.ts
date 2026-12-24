@@ -189,7 +189,35 @@ export async function enablePush(): Promise<boolean> {
   return ensurePushSubscription(true)
 }
 
-export type TestPushOutcome = 'sent' | 'wait' | 'unavailable' | 'unregistered' | 'failed'
+/** `unknown`: the test went out on time, but the server could not be asked how it went */
+export type TestPushOutcome = 'sent' | 'wait' | 'unavailable' | 'unregistered' | 'failed' | 'unknown'
+
+/** The page is in front: at once, or when the phone is unlocked again. */
+const inFront = () => new Promise<void>((done) => {
+  if (document.visibilityState === 'visible') { done(); return }
+  const look = () => {
+    if (document.visibilityState !== 'visible') return
+    document.removeEventListener('visibilitychange', look)
+    done()
+  }
+  document.addEventListener('visibilitychange', look)
+})
+
+/** How a Testalarm that waited on the server went – asked once it is due AND somebody looks at this
+ *  page again (a locked phone runs no timer and shows no toast). Asked for 15 s: the server gives the
+ *  push service ten, and a phone that was just unlocked may have no network for a moment. */
+async function testOutcome(endpoint: string, delaySeconds: number): Promise<string> {
+  await new Promise((done) => setTimeout(done, delaySeconds * 1000))
+  for (let i = 0; i < 10; i++) {
+    await new Promise((done) => setTimeout(done, 1500))
+    await inFront()
+    try {
+      const { outcome } = await apiPost<{ outcome: string }>('/api/push/test/result', { endpoint })
+      if (outcome !== 'scheduled') return outcome
+    } catch { /* once more */ }
+  }
+  return 'unknown'
+}
 
 /** Only a provider's «gone» invalidates the browser endpoint. A 404 here means the server
  *  lost its row. Another tab may already have installed a different endpoint during the test. */
@@ -205,39 +233,60 @@ async function retireRegistration(endpoint: string, gone: boolean): Promise<bool
 }
 
 /** The test names this installation's registered token, including after a resume. */
-async function testNativePush(): Promise<TestPushOutcome> {
+async function testNativePush(onScheduled: (delaySeconds: number) => void): Promise<TestPushOutcome> {
   try {
     const native = await import('./native/push')
     if (!await ensurePushSubscription(true)) return 'unregistered'
     const token = native.registeredToken()
     if (!token) return 'unregistered'
-    const result = await apiPost<{ ok: boolean; outcome: string }>('/api/push/test', { endpoint: 'native:' + token })
+    const endpoint = 'native:' + token
+    const { delay_seconds: delay } = await apiPost<{ delay_seconds: number }>('/api/push/test', { endpoint })
+    onScheduled(delay)
+    const outcome = await testOutcome(endpoint, delay)
     if (token !== native.registeredToken()) return 'unregistered'
-    if (result.outcome === 'gone') {
+    if (outcome === 'gone') {
       patchReadinessStore({ subscribedAt: null, lastTest: null, lastCheck: null })
       return 'unregistered'
     }
-    if (!result.ok) return 'failed'
+    if (outcome === 'unknown') return 'unknown'
+    if (outcome !== 'accepted') return 'failed'
     patchReadinessStore({ lastTest: Date.now(), lastCheck: Date.now() })
     return 'sent'
   } catch (e) { return e instanceof ApiError && e.status === 429 ? 'wait' : 'failed' }
 }
 
-/** Test this device only. Repair a missing web registration or a dead endpoint at most once. */
-export async function sendTestPush(): Promise<TestPushOutcome> {
+/** Test this device only. Repair a missing web registration or a dead endpoint at most once.
+ *  The server sends it some seconds later: `onScheduled` tells the person to lock the phone now. */
+export async function sendTestPush(onScheduled: (delaySeconds: number) => void = () => {}): Promise<TestPushOutcome> {
+  setTestRunning(true)
+  try { return await runTestPush(onScheduled) } finally { setTestRunning(false) }
+}
+
+/** Is a Testalarm of this page on its way? For every «Test» button, also one that is drawn anew
+ *  meanwhile («Einstellungen» closed and opened again): a second tap would only be refused. */
+export const testPushRunning = () => testRunning
+export const subscribeTestPush = (l: () => void) => { testListeners.add(l); return () => { testListeners.delete(l) } }
+let testRunning = false
+const testListeners = new Set<() => void>()
+const setTestRunning = (on: boolean) => { testRunning = on; for (const l of testListeners) l() }
+
+async function runTestPush(onScheduled: (delaySeconds: number) => void): Promise<TestPushOutcome> {
   if (linkPageOwnsSession() || readReadinessStore().optedOut) return 'unregistered'
-  if (isNativeApp()) return testNativePush()
+  if (isNativeApp()) return testNativePush(onScheduled)
   let sub = await currentSubscription()
   if (!sub && (await ensurePushSubscription(true))) sub = await currentSubscription()
   for (let attempt = 0; sub && attempt < 2; attempt++) {
     let gone = false
     try {
-      const result = await apiPost<{ ok: boolean; outcome: string }>('/api/push/test', { endpoint: sub.endpoint })
-      if (result.ok) {
+      const { delay_seconds: delay } = await apiPost<{ delay_seconds: number }>('/api/push/test', { endpoint: sub.endpoint })
+      onScheduled(delay)
+      const outcome = await testOutcome(sub.endpoint, delay)
+      if (outcome === 'accepted') {
         patchReadinessStore({ lastTest: Date.now(), lastCheck: Date.now() })
         return 'sent'
       }
-      if (result.outcome !== 'gone') return 'failed'
+      if (outcome === 'unknown') return 'unknown'
+      if (outcome !== 'gone') return 'failed'
       gone = true
     } catch (e) {
       if (!(e instanceof ApiError)) return 'failed'

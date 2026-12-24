@@ -25,7 +25,7 @@ export const karteCopy = {
     // the chip's «+N» (owner's pick 6A, sweep F.2): every OTHER open Einsatz and Übung; it opens the menu
     runningMore: 'Weitere offen: {n} – Menü öffnen',
     // search
-    searchPlaceholder: 'Adresse oder Objekt suchen …',
+    searchPlaceholder: 'Adresse, Objekt oder Koordinaten …',
     searchOpen: 'Suchen',
     searchObjects: 'Objekte',
     searchAddresses: 'Adressen',
@@ -196,8 +196,14 @@ export const karteCopy = {
         showAll: 'Alle Punkte zeigen',
         hideAll: 'Punkte ausblenden',
         testNever: 'Noch kein Test gesendet',
+        // on a phone: lock it first, or the test only shows that the open app gets it. The app cannot
+        // read the silent switch, so the answer names it (owner, 24.12.2026: «because it was silent»)
+        testLock: 'Gerät jetzt sperren – der Testalarm kommt in {n} Sekunden',
+        testSoon: 'Der Testalarm kommt in {n} Sekunden',
         testSent: 'Testalarm gesendet – Empfang auf diesem Gerät prüfen',
-        testWait: 'Testalarm: bitte eine Minute warten',
+        testSentPhone: 'Testalarm gesendet. Kein Ton? Auf «Lautlos» kommt die Mitteilung ohne Ton.',
+        testWait: 'Kein Testalarm gesendet – bitte eine Minute warten',
+        testUnknown: 'Kam der Testalarm an? Der Server hat nicht geantwortet.',
         testUnregistered: 'Gerät nicht registriert – Benachrichtigung und Alarm-Abo prüfen',
         testFailed: 'Testalarm liess sich nicht senden',
         optOut: 'Mitteilungen ausschalten',
@@ -373,5 +379,9 @@ export const karteCopy = {
     },
     deviceAddresses: 'Adressen auf diesem Gerät',
     deviceObjects: 'Objekte auf diesem Gerät',
+    // typed coordinates (lib/coordParse): the group head and the quiet line of their one result row –
+    // the same in the search here, in «Adresse» of the Einsatz form and in the admin's «Lage korrigieren»
+    searchCoords: 'Koordinaten',
+    searchCoordsHint: 'Tippen setzt den Punkt auf der Karte.',
   },
 }

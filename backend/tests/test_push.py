@@ -7,8 +7,10 @@ lifecycle with closure expiry — so the killed-app push fires exactly when the 
 alarm would have.
 """
 
+import asyncio
 import base64
 import json
+import threading
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -1513,7 +1515,17 @@ async def test_renew_rejects_unicode_credentials_without_an_error(client, db_ses
     assert response.status_code == 404
 
 
-async def test_testalarm_goes_to_the_callers_own_registration_only(client, editor, viewer, monkeypatch):
+@pytest.fixture
+def testalarm_due(monkeypatch) -> asyncio.Event:
+    """Ends the ten seconds a Testalarm waits, when the test says so."""
+    from app.api.push import TEST_PUSH_DELAY_SECONDS
+
+    due, sleep = asyncio.Event(), asyncio.sleep
+    monkeypatch.setattr(asyncio, "sleep", lambda s: due.wait() if s == TEST_PUSH_DELAY_SECONDS else sleep(s))
+    return due
+
+
+async def test_testalarm_goes_to_the_callers_own_registration_only(client, editor, viewer, monkeypatch, testalarm_due):
     import app.api.push as api_push
     from app import egress
 
@@ -1536,9 +1548,23 @@ async def test_testalarm_goes_to_the_callers_own_registration_only(client, edito
 
     bodies: list[str] = []
     monkeypatch.setattr(api_push, "_send_one", fake_send)
-    api_push._last_test.clear()
+    api_push._tests.clear()
+
+    async def sent_out() -> None:
+        testalarm_due.set()
+        await asyncio.gather(*api_push._test_tasks)
+        testalarm_due.clear()
+
+    async def result(endpoint: str) -> str:
+        return (await client.post("/api/push/test/result", json={"endpoint": endpoint})).json()["outcome"]
+
+    assert await result(sub["endpoint"]) == "none"
+    # the answer comes before the push: the person locks the phone in between (owner, 24.12.2026)
     r = await client.post("/api/push/test", json={"endpoint": sub["endpoint"]})
-    assert r.status_code == 200 and r.json() == {"ok": True, "outcome": "accepted"}
+    assert r.status_code == 200 and r.json() == {"ok": True, "outcome": "scheduled", "delay_seconds": 10}
+    assert await result(sub["endpoint"]) == "scheduled" and sent == []
+    await sent_out()
+    assert await result(sub["endpoint"]) == "accepted"
     assert sent[0][0]["endpoint"] == sub["endpoint"] and sent[0][1] == {"urgency": "high"}
     assert bodies == ["Dieses Gerät bekommt Alarme von KP Front."]
     # a second tap inside the minute is refused, not sent
@@ -1556,7 +1582,54 @@ async def test_testalarm_goes_to_the_callers_own_registration_only(client, edito
     sub2 = {"endpoint": "https://fcm.googleapis.com/fcm/send/test2", "keys": {"p256dh": "k2", "auth": "a2"}}
     assert (await client.post("/api/push/subscriptions", json=sub2)).status_code == 201
     assert (await client.post("/api/push/test", json={"endpoint": sub2["endpoint"]})).status_code == 200
+    await sent_out()
     assert bodies[-1] == "Dieses Gerät bekommt Atemschutz-Alarme von KP Front – keinen «Neuer Einsatz»."
+
+    # signed out (or switched off) while it waited: nothing is sent to this device any more
+    api_push._tests.clear()
+    assert (await client.post("/api/push/test", json={"endpoint": sub2["endpoint"]})).status_code == 200
+    assert (await client.request("DELETE", "/api/push/subscriptions", json=sub2)).status_code == 204
+    await sent_out()
+    assert await result(sub2["endpoint"]) == "none" and len(sent) == 2
+
+
+async def test_testalarm_prunes_a_dead_registration(client, db_session, editor, monkeypatch, testalarm_due):
+    import app.api.push as api_push
+    from app import egress
+
+    monkeypatch.setattr(egress, "_resolved_addresses", lambda host: ["93.184.216.34"])
+    monkeypatch.setattr(api_push, "push_enabled", lambda: True)
+    asked, answer = threading.Event(), threading.Event()  # the push service answers when the test lets it
+
+    def gone(*_a, **_kw):
+        asked.set()
+        answer.wait(10)
+        return "gone"
+
+    monkeypatch.setattr(api_push, "_send_one", gone)
+    sub = {"endpoint": "https://fcm.googleapis.com/fcm/send/dead", "keys": {"p256dh": "k", "auth": "a"}}
+    await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
+    assert (await client.post("/api/push/subscriptions", json=sub)).status_code == 201
+
+    testalarm_due.set()
+    assert (await client.post("/api/push/test", json={"endpoint": sub["endpoint"]})).status_code == 200
+    # the browser registers anew under the same endpoint while the push service still looks at the old
+    # keys: its «gone» is about those, the new registration stays
+    await asyncio.to_thread(asked.wait, 10)
+    anew = {**sub, "keys": {"p256dh": "k2", "auth": "a2"}}
+    assert (await client.post("/api/push/subscriptions", json=anew)).status_code == 201
+    answer.set()
+    await asyncio.gather(*api_push._test_tasks)
+    assert await _endpoints(db_session) == [sub["endpoint"]]
+
+    api_push._tests.clear()
+    assert (await client.post("/api/push/test", json={"endpoint": sub["endpoint"]})).status_code == 200
+    await asyncio.gather(*api_push._test_tasks)
+
+    # the app reads «gone» and registers the browser anew (src/lib/push.ts · sendTestPush)
+    r = await client.post("/api/push/test/result", json={"endpoint": sub["endpoint"]})
+    assert r.json() == {"outcome": "gone"}
+    assert await _endpoints(db_session) == []
 
 
 # ---------------------------------------------------------------------------------------

@@ -102,8 +102,10 @@
 .running.inBar { max-width: none; min-width: 0; flex: 1 1 auto; }
 
 /* ── search results ───────────────────────────────────────────────────────────────────────── */
+/* min-height: the list lies over the rail's two tabs («Karte», «Checkliste»). The one row of typed
+   coordinates is shorter than they are, and the rail's foot showed under the card. */
 .results { position: absolute; top: calc(84px + env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); width: 470px; max-width: calc(100vw - 32px);
-  max-height: calc(100% - 100px); overflow: auto; z-index: var(--z-floating-card);
+  min-height: 150px; max-height: calc(100% - 100px); overflow: auto; z-index: var(--z-floating-card);
   background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line); border-radius: var(--r-bar);
   box-shadow: var(--e4); padding: var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-1); }
 .grp { composes: eyebrow from global; color: var(--ink-dim); padding: var(--sp-2) var(--sp-2) var(--sp-1); }

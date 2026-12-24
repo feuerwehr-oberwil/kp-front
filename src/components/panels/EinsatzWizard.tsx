@@ -11,7 +11,8 @@ import { Combo } from '../Combo'
 import { Segmented } from '../Segmented'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate } from '../../lib/format'
-import { fmtDistance, haversineM } from '../../lib/geo'
+import { fmtDistance, fmtLV95, haversineM } from '../../lib/geo'
+import { parseCoordinate } from '../../lib/coordParse'
 import { pickerObjects, usePickerObjects } from '../../lib/karte/usePickerObjects'
 import { incidentCategories, isDemoMode, shortAddress } from '../../lib/deploymentConfig'
 import {
@@ -29,6 +30,7 @@ import {
 } from '../../lib/incidents'
 import { Modal, realCoord } from './_shared'
 import { ListGroup, ListRow } from '../ListRow'
+import { CoordHitRow } from '../CoordHitRow'
 import { pointAtField } from '../../lib/pointAtField'
 import { objectPicklistSub, splitAddress } from '../../lib/karte/places'
 import { useOnline } from '../../lib/useOnline'
@@ -43,7 +45,7 @@ import { defuseAutofill, typingFieldProps } from '../../lib/typingField'
 // module-load, so the locale resolved at boot (config/copy) applies.
 //
 // Two jobs, one panel: a blank MANUAL create (four location methods, all on the address field —
-// ONE list under it for the typed objects and addresses · map-pick · «Hier» GPS), and correcting an
+// ONE list under it for the typed objects, addresses and coordinates · map-pick · «Hier» GPS), and correcting an
 // EXISTING incident in place. There is
 // no third «take the alarm» mode any more: an alarm opens its Einsatz on arrival (2026-08-02),
 // so this panel is where the expert fixes what the dispatch got wrong — Stichwort, Kategorie,
@@ -272,7 +274,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   const [menu, setMenu] = useState<'closed' | 'typing'>('closed')
   const online = useOnline()
   const addrOpen = menu !== 'closed'
-  const { state: addressState, list: hits } = useAddressSearch(addrOpen ? address.trim() : '', online, coord ?? nearCoord ?? null)
+  const { state: addressState, list: hits } = useAddressSearch(addrOpen && !parseCoordinate(address) ? address.trim() : '', online, coord ?? nearCoord ?? null)
   const addrFailed = addressState === 'error'
   const closeMenu = () => setMenu('closed')
   // ⚠️ The menu has to CLOSE on an outside tap, the way Combo does. Nothing but picking a hit
@@ -408,6 +410,13 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     newPlace()
     setLookupAddress(null); setAddress(h.label); setCoord([h.lng, h.lat]); setPlacedPin(true); setGuessedPin(false); closeMenu()
   }
+  /** typed coordinates picked: the point is the Einsatzort, and «Adresse» holds its LV95 as the app
+   *  prints it (owner pick, 24.12.2026) – a place without an address still has a text in the lists
+   *  and the Rapport, offline too. The crew can type a better text over it. */
+  const pickCoord = (c: [number, number]) => {
+    newPlace()
+    setLookupAddress(null); setAddress(fmtLV95(c[0], c[1])); setCoord(c); setPlacedPin(true); setGuessedPin(false); closeMenu()
+  }
   const pickObject = (o: ObjectWithPlans) => {
     newPlace()
     setLookupAddress(null)
@@ -532,7 +541,17 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       sub={objectPicklistSub(o, o.plans.length ? ix.objectPlans(o.plans.length) : ix.objectNoPlans)}
       end={o.distance_m != null ? fmtDistance(o.distance_m) : undefined} />
   )
-  const menuBody = !!typed && (typed.length >= 3 || shownObjects.length > 0) && (
+  // typed coordinates (lib/coordParse) are one point: its row stands alone, without «Objekte» and
+  // «Adressen», and needs no network
+  const typedCoord = useMemo(() => parseCoordinate(typed), [typed])
+  const menuBody = typedCoord ? (
+    <>
+      <ListGroup label={appConfig.copy.karte.searchCoords}>
+        <CoordHitRow chevron={false} at={typedCoord} from={coord ?? nearCoord} onPick={() => pickCoord(typedCoord)} />
+      </ListGroup>
+      <div className="ip-ac-note">{appConfig.copy.karte.searchCoordsHint}</div>
+    </>
+  ) : !!typed && (typed.length >= 3 || shownObjects.length > 0) && (
     <>
       {shownObjects.length > 0 && <ListGroup label={ix.objectsGroup}>{shownObjects.map(objRow)}</ListGroup>}
       {/* the address search's four states (LISTS.1, the Karte search's): offline is not «no

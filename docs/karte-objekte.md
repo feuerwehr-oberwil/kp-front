@@ -149,7 +149,8 @@ log names it for the station. A name that is no address finds nothing. The Einsa
 **«Lage korrigieren»** (Verwaltung › Objektpläne › an object › Lage; `admin/ObjectPositionSheet`):
 an aerial (SWISSIMAGE) with the pin to tap or drag, the register search (`GET
 /api/objects/position-search`, the area's exact matches first, home town first, the town said),
-a «Dorthin» offer when the register puts the object's own address more than 60 m from its pin,
+coordinates typed into that search (one row; a tap moves the pin like a tap on the map and writes
+no address), a «Dorthin» offer when the register puts the object's own address more than 60 m from its pin,
 the outline the Karte draws today (dashed), and the outline choice (Automatisch / Nur Gebäude am
 Punkt / Kein Umriss). `PUT /api/objects/{id}/position` (editors and the admin session only):
 
@@ -552,7 +553,14 @@ The rules that are easy to break:
   register in IndexedDB. The backend refreshes `/api/reference/addresses` weekly from swisstopo
   for the configured municipalities, otherwise for the station object and reference layer bounds
   with a 350 m margin. Run `uv run python -m app.offline_addresses [register.zip]` to refresh manually.
-  **With nothing typed** the search lists
+  **Typed coordinates** (`lib/coordParse`:
+  LV95 as the app prints it or with other marks, LV03, WGS84 in decimal degrees or with minutes and
+  seconds, the copied line «LV95 … · WGS84 …») are one row under «Koordinaten» – LV95, WGS84, the
+  distance from the map centre – and nothing else: no «Objekte», no «Adressen», no call to the
+  address service, so the row works offline. A tap sets the point of «Punkt setzen» there with its
+  panel (owner picks, 24.12.2026). Half a pair or one number stays an address search. The same row
+  stands in «Adresse» of the Einsatz form (a tap sets the Einsatzort and writes the LV95 text into
+  «Adresse») and in the admin's «Lage korrigieren». **With nothing typed** the search lists
   the 30 objects nearest the map centre, nearest first, each with its distance, the hint lines
   under them (`nearestObjects`; owner, review round 11: «have more items to scroll through» — it
   was six featured Einsatzobjekte); objects without coordinates are found by typing. A row is

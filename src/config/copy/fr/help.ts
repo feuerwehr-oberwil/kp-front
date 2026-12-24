@@ -64,12 +64,12 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Sans intervention ouverte, KP Front arrive ici : la carte du corps avec tous ses objets, pour consulter et préparer. Ce n’est pas une intervention – mesurer, marquer et consulter se fait sur cet appareil seulement, et rien n’en est enregistré.' },
           { kind: 'sub', text: 'Recherche et objets' },
           { kind: 'list', items: [
-            'Le champ en haut cherche des **adresses et des objets**. Un résultat ouvre ses informations : dangers, hydrantes à proximité et les **plans d’objet**.',
+            'Le champ en haut cherche des **adresses et des objets**. Un résultat ouvre ses informations : dangers, hydrantes à proximité et les **plans d’objet**. Des coordonnées saisies (LV95, LV03 ou WGS84) y posent un point.',
             'Chaque objet est entouré sur la carte avec ses bâtiments et porte son nom ; le toucher l’ouvre. Toucher un autre bâtiment montre ce que le registre en sait.',
             'Les plans de l’objet choisi se trouvent dans la barre de gauche et s’ouvrent dans le même lecteur de plans qu’en intervention – en lecture seule. Le bouton en bas à gauche ramène à l’objet.',
           ], only: 'wide' },
           { kind: 'list', items: [
-            'La recherche en haut à droite trouve des **adresses et des objets**. Un résultat ouvre ses informations : dangers, hydrantes à proximité et les **plans d’objet**.',
+            'La recherche en haut à droite trouve des **adresses et des objets**. Un résultat ouvre ses informations : dangers, hydrantes à proximité et les **plans d’objet**. Des coordonnées saisies (LV95, LV03 ou WGS84) y posent un point.',
             'Chaque objet est entouré sur la carte avec ses bâtiments et porte son nom ; le toucher l’ouvre. Toucher un autre bâtiment montre ce que le registre en sait.',
             'Les plans sont des lignes dans les informations de l’objet et s’ouvrent dans le même lecteur de plans qu’en intervention – en lecture seule. «Retour» en bas ramène à la carte.',
           ], only: 'phone' },
@@ -98,7 +98,7 @@ export const helpCopy: Localizable<HelpCopy> = {
             'Tout en haut, l’intervention ouverte : **Modifier** (les données d’intervention), **Transmettre**, **Présenter** et **Clore** – son nombre compte les indications obligatoires qui manquent encore au rapport.',
             'En dessous, les autres interventions en cours – un toucher change d’intervention. S’il y en a plusieurs, l’intervention en haut de «Carte & objets» affiche un **+N** ; pendant une intervention, le bouton du menu porte un point rouge quand une autre intervention réelle est en cours, qu’une nouvelle alarme attend ou qu’une autre intervention a une alarme PR.',
             '**Nouvelle alarme** – une alarme reçue qui n’est pas encore une intervention : **Ouvrir** l’ouvre. Le **✕** masque seulement le message sur cet appareil ; sous **Interventions** elle reste listée avec la cloche jusqu’à ce que quelqu’un l’ouvre. Une **Alarme mise à jour** masquée revient avec **Afficher** dans le menu de l’intervention.',
-            '**Ouvrir une intervention** – une intervention à la main, sans alarme. La première question est **Réel | Exercice**, ensuite le lieu (objet, adresse ou sur la carte) et le mot-clé. Ce qui est à moitié saisi reste, même si l’app se recharge.',
+            '**Ouvrir une intervention** – une intervention à la main, sans alarme. La première question est **Réel | Exercice**, ensuite le lieu (objet, adresse, coordonnées ou sur la carte) et le mot-clé. Ce qui est à moitié saisi reste, même si l’app se recharge.',
             '**Toutes les interventions** – aussi les clôturées : un toucher ouvre en lecture, **Rouvrir** pour compléter.',
             '**Quitter l’intervention** – retour à la carte ; l’intervention continue.',
             '**Clore** clôt l’intervention en cours – le même dialogue que dans le rapport, avec la même liste de ce qui reste ouvert. Sans PDF ni impression terminée, **Rapport pas encore établi** y figure ; avec un rapport établi avant un ajout, **Rapport de … – avant l’ajout**. **Clore quand même** reste possible.',
@@ -116,7 +116,7 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: '**Suivi des alarmes actif** indique que l’app ouverte a récemment joint le serveur.' },
           { kind: 'list', items: [
-            'Vérifiez les notifications dans **Réglages › Cet appareil**. Envoyez une **Alarme test** et vérifiez sa réception sur cet appareil.',
+            'Vérifiez les notifications dans **Réglages › Cet appareil**. Touchez **Alarme test** et verrouillez l’appareil : la notification arrive après 10 secondes. En mode silencieux, elle arrive sans son.',
             'Les **Éditeurs** reçoivent «Neuer Einsatz». La ligne **Compte** indique les restrictions pour les **Chefs d’intervention** et les **Observateurs**.',
             'Les alarmes **PR** (en retard, pression d’alarme, urgence) sonnent sur chaque appareil qui a l’intervention ouverte, avec n’importe quel compte.',
             '**Désactiver les notifications** les coupe sur cet appareil. Les alarmes restent actives dans l’app ouverte.',

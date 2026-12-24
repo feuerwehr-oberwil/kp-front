@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyLocale } from '../config/copy'
 import { de } from '../config/copy/de'
-import { compareText, fieldWhen, formatLocale, localeDate, localeDateTime, dueClock, fillTemplate, fmtDuration, fmtFileSize, fmtMMSS, fmtWhen, hhmm, formatSymbolName, formatTime, initials, restoreUmlauts, roleLabel, stripUnprintable, telHref, unitLabel, streetPart, einsatzHeadName } from './format'
+import { compareText, fieldWhen, formatLocale, localeDate, localeDateTime, dueClock, fillTemplate, fmtDuration, fmtElapsedHM, fmtFileSize, fmtMMSS, fmtSpanShort, fmtWhen, hhmm, formatSymbolName, formatTime, initials, restoreUmlauts, roleLabel, stripUnprintable, telHref, unitLabel, streetPart, einsatzHeadName } from './format'
 import { COMPOSITE_PART_GLYPHS } from './symbolRender'
 
 describe('restoreUmlauts', () => {
@@ -107,6 +107,19 @@ describe('fmtDuration', () => {
   })
   it('never goes negative', () => {
     expect(fmtDuration(-5)).toBe('0:00')
+  })
+})
+
+describe('fmtSpanShort (a duration in a list or on a card)', () => {
+  it('counts whole minutes that have passed, as the Einsatzuhr does', () => {
+    // one Einsatz of 94 s read «2 min» in the list and «0:01» in the Rapport
+    expect([fmtSpanShort(94_000), fmtElapsedHM(94_000)]).toEqual(['1 min', '0:01'])
+    expect([59_000, 59 * 60_000 + 40_000, 3_600_000].map(fmtSpanShort)).toEqual(['0 min', '59 min', '1 h 00'])
+    expect([59_000, 59 * 60_000 + 40_000, 3_600_000].map(fmtElapsedHM)).toEqual(['0:00', '0:59', '1:00'])
+  })
+  it('never goes negative and does not cap the hours', () => {
+    expect(fmtSpanShort(-5_000)).toBe('0 min')
+    expect(fmtSpanShort(58 * 3_600_000 + 7 * 60_000 + 59_000)).toBe('58 h 07')
   })
 })
 

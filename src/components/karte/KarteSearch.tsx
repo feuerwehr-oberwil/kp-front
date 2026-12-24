@@ -2,6 +2,8 @@
 // device, offline too — lib/karte/search), then addresses from the geocoder or the device register.
 // An empty query lists the station objects nearest the map centre, nearest first (lib/karte/search ·
 // nearestObjects; owner, review round 11: «have more items to scroll through»), as hit rows.
+// Typed coordinates (lib/coordParse) are ONE row under «Koordinaten» and nothing else: no
+// «Objekte», no «Adressen», no foot line – the text is a point, and the row needs no network.
 //
 // A row is glyph · name · address (· distance for a hit) — no plan count (owner, review round 2:
 // «we don't need the number of modules on the index. just the address is enough»; the sheet
@@ -19,14 +21,20 @@ import { Icon } from '../../lib/icons'
 import { fmtDistance } from '../../lib/geo'
 import type { GeoHit } from '../../lib/incidents'
 import type { ObjectHit } from '../../lib/karte/search'
+import type { LngLat } from '../../types'
+import { CoordHitRow } from '../CoordHitRow'
 import { objectRowSub, splitAddress } from '../../lib/karte/places'
 import { ListCard, ListRow } from '../ListRow'
 import s from './Karte.module.css'
 
 export type AddrState = 'device' | 'idle' | 'short' | 'loading' | 'ok' | 'offline' | 'error'
 
-export function KarteSearch({ query, hits, nearest, addresses, addrState, objectsNote, fromDevice, onPickObject, onPickAddress, inSheet = false }: {
+export function KarteSearch({ query, coord, center, hits, nearest, addresses, addrState, objectsNote, fromDevice, onPickObject, onPickAddress, onPickCoord, inSheet = false }: {
   query: string
+  /** the point the query names when it is typed coordinates, else null */
+  coord: LngLat | null
+  /** the middle of the map: the row of `coord` says how far away the point is */
+  center: LngLat
   hits: ObjectHit[]
   /** shown while nothing is typed: the objects nearest the map centre */
   nearest: ObjectHit[]
@@ -37,6 +45,7 @@ export function KarteSearch({ query, hits, nearest, addresses, addrState, object
   fromDevice?: boolean
   onPickObject: (id: string) => void
   onPickAddress: (hit: GeoHit) => void
+  onPickCoord: (at: LngLat) => void
   /** inside the phone's search sheet: no frame of its own */
   inSheet?: boolean
 }) {
@@ -52,6 +61,15 @@ export function KarteSearch({ query, hits, nearest, addresses, addrState, object
       ))}
     </ListCard>
   )
+  if (coord) {
+    return (
+      <div className={inSheet ? s.resultsIn : s.results} role="listbox" aria-label={C.searchCoords}>
+        <div className={s.grp}>{C.searchCoords}</div>
+        <ListCard><CoordHitRow role="option" aria-selected={false} at={coord} from={center} onPick={() => onPickCoord(coord)} /></ListCard>
+        <div className={s.quiet}>{C.searchCoordsHint}</div>
+      </div>
+    )
+  }
   return (
     <div className={inSheet ? s.resultsIn : s.results} role="listbox" aria-label={C.searchObjects}>
       <div className={s.grp}>{fromDevice ? C.deviceObjects : C.searchObjects}</div>

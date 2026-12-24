@@ -218,8 +218,11 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
   diesem Gerät», on home and inside an Einsatz (`src/lib/alarmReadiness.ts`, 3am sweep §1,
   23.10.2026): installed · Benachrichtigung · Alarm-Abo · Anmeldung, each red row with its one-tap
   fix, «Testalarm senden» (`POST /api/push/test`, one push to the caller's own registration, one
-  per minute) and the opt-out «Mitteilungen ausschalten». The test date records when the provider accepted a test.
-  Check that the notification appears on the device. The app retries a missing registration once.
+  per minute) and the opt-out «Mitteilungen ausschalten». The server sends the test 10 seconds after
+  the tap (owner, 24.12.2026), so that the person can lock the phone first. The app then asks
+  `POST /api/push/test/result` for the provider's answer. The test date records when the provider accepted a test.
+  Check that the notification appears on the locked device. On silent it comes without a sound: a web
+  app cannot read that switch, so the text after the test says it. The app retries a missing registration once.
   A provider response of `gone` also retires the browser endpoint before that retry. A nudge
   card on the home shows when a row is red or nothing was checked for 90 days – never inside an
   Einsatz; «Später» hides it 30 days. A registration is dropped after 180 days without renewal

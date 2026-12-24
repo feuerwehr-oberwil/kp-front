@@ -23,6 +23,7 @@ import { krokiWarmupOf, signedPartOf, signPlace, signPlaceDate, usedStackFloors,
 import { activeSignatures, sha256Hex, SIGNATURE_ROLES, signedRoster, type ReportSignature } from '../lib/reportSignature'
 import { newId } from '../lib/ids'
 import { serverNowIso } from '../lib/serverClock'
+import { deviceName } from '../lib/deviceName'
 import type { SignSubmit } from './SignatureSheet'
 import { warmTemplates, warmTemplatesNow, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
 import { downloadUrl } from '../lib/download'
@@ -264,7 +265,7 @@ function RpStrip({ lead, count, title, icon, done = false, busy = false, onGo, o
 
 export function ReportPreflight({
   incident, reportMeta, personnel = [], presentIds = NO_IDS, onRolePicked, onAddGuest, events, annotatedPlanCount, truppCount, attendanceCount, mittelCount, mittel = [], mapContentCount = 1, pendingMediaCount = 0, attendance = {}, trupps = [], contactIntervalMin, contactGraceSec, checklists, plans = [], scene, board, building, captureUsage, canEdit: canEditIn = true, canShare = canEditIn, attachments = [], attachmentStatus, onAddAttachments, onCaptionAttachment, onRemoveAttachment, onSaveMeta, onEditDispatch, onOpenAnwesenheit, onOpenMittel, onResolveConflict, onComplete, onFixTranscripts, onShowEntry,
-  closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign, saveNow,
+  closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign, saveNow, loginName,
 }: {
   incident: IncidentMeta
   reportMeta: ReportMeta
@@ -380,6 +381,8 @@ export function ReportPreflight({
   onSign?: (sig: ReportSignature) => void
   /** send what this device has not saved yet, before a signed paper (useReportOutput) */
   saveNow?: () => Promise<void>
+  /** the Anzeigename of this session's login: the printed Kroki names it, with this device's name */
+  loginName?: string
 }) {
   const closedAt = closeTimeOf(incident)
   // ⚠️ `canEditIn` is «this session keeps this Rapport». On a closed Einsatz that is no longer
@@ -850,7 +853,9 @@ export function ReportPreflight({
     // the printed journal marks the same terms the app marks (lib/journalLinks) — the Trupps
     // included, or the paper would mark every name in a row except the crew it is about
     const vocab = journalVocabulary(personnel, attendance, undefined, trupps)
-    return (async () => ({ ...pdfArgs(draft), vocab, signatures: await signaturesFor(draft) }))()
+    // who prints, read at the press: the line under «Kroki» names the login and this device
+    const printedBy = { login: loginName, device: deviceName() }
+    return (async () => ({ ...pdfArgs(draft), vocab, printedBy, signatures: await signaturesFor(draft) }))()
   }
   /** The record as the paper of this render says it. The paper prints the SCREEN, and a field there
    *  can still be behind the record: the caret holds another device's text off it (useSyncedField).

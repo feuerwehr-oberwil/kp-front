@@ -1,7 +1,9 @@
 // «Karte & Objekte» — the search (docs/karte-objekte.md · «The viewer»): the station's objects
-// by name, alias and address (lib/karte/search), and addresses from the geocoder.
+// by name, alias and address (lib/karte/search), and addresses from the geocoder. A text that
+// reads as coordinates (lib/coordParse) is neither: it is one point, found on the device.
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { parseCoordinate } from '../../lib/coordParse'
 import { focusWithoutPan } from '../../lib/iosKeyboard'
 import { useAddressSearch } from '../../lib/karte/useAddressSearch'
 import type { StationObject } from '../../lib/api/stationReference'
@@ -12,7 +14,8 @@ import type { LngLat } from '../../types'
  *  in the bar, its own words — the map's stay for the way back). On a phone the field lives in a
  *  slide-up (review round 3, owner: «Einsätze ▾ + a search button», the sheet «like Ebenen», the
  *  keyboard right away): `sheetFieldRef` is its field, focused the moment the sheet opens.
- *  Addresses are asked from three letters, a beat after the typing stops, with the device register as fallback.
+ *  Addresses are asked from three letters, a beat after the typing stops, with the device register as fallback –
+ *  never for typed coordinates (`coord`), which are no address.
  *  ⚠️ On a phone the query lives as long as its sheet (UX pattern sweep 29.11.2026, owner: the field
  *  has no ✕ of its own – `noClear` – and a pick wrote «Schloss Musterdorf» into it for the next
  *  search to backspace away): every way out – ✕, Esc, a push down, a pick – empties it,
@@ -26,11 +29,12 @@ export function useKarteSearch(objects: readonly StationObject[], center: LngLat
   useLayoutEffect(() => {
     if (phone && searchOpen) focusWithoutPan(sheetFieldRef.current)
   }, [phone, searchOpen])
-  const { state: addrState, list: addresses } = useAddressSearch(query.trim(), online, center)
+  const coord = useMemo(() => parseCoordinate(query.trim()), [query])
+  const { state: addrState, list: addresses } = useAddressSearch(coord ? '' : query.trim(), online, center)
   const hits = useMemo(() => searchObjects(objects, query, center), [objects, query, center])
   const nearest = useMemo(() => nearestObjects(objects, center), [objects, center])
   return {
     query, setQuery, searchOpen, setSearchOpen, libQuery, setLibQuery, sheetFieldRef,
-    addrState, addresses, hits, nearest,
+    addrState, addresses, hits, nearest, coord,
   }
 }

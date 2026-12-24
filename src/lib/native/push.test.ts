@@ -126,8 +126,15 @@ it.each([
 it('a gone test alarm clears server confirmation and offers registration', async () => {
   const { ensurePushSubscription, sendTestPush } = await import('../push')
   expect(await ensurePushSubscription(false, 'one')).toBe(true)
-  post.mockImplementation(async path => path === '/api/push/test' ? { ok: false, outcome: 'gone' } : { ok: true })
-  expect(await sendTestPush()).toBe('unregistered')
+  // the server sends it some seconds after the tap, and is asked for the outcome then
+  post.mockImplementation(async path => path === '/api/push/test' ? { ok: true, outcome: 'scheduled', delay_seconds: 10 }
+    : path === '/api/push/test/result' ? { outcome: 'gone' } : { ok: true })
+  vi.useFakeTimers()
+  const scheduled = vi.fn()
+  const test = sendTestPush(scheduled)
+  await vi.advanceTimersByTimeAsync(12_000)
+  expect(await test).toBe('unregistered')
+  expect(scheduled).toHaveBeenCalledWith(10)
   expect(readReadinessStore().subscribedAt).toBeNull()
   const rows = readinessRows({ native: true, standalone: true, platform: 'android', permission: 'granted',
     now: Date.now(), subscribedAt: readReadinessStore().subscribedAt, role: 'editor', sessionUntil: null })

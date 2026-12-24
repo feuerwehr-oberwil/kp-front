@@ -3,9 +3,10 @@ import { roleLabel } from '../../lib/format'
 import { permissionPath } from '../../lib/permissionPath'
 import { toast, undoToast } from '../../lib/ui'
 import { requestNotifyPermission } from '../../lib/alarm'
-import { disablePush, enablePush, ensurePushSubscription, renewPushSubscription, sendTestPush } from '../../lib/push'
+import { disablePush, enablePush, ensurePushSubscription, renewPushSubscription, sendTestPush, subscribeTestPush, testPushRunning } from '../../lib/push'
 import { InstallGuide } from '../InstallGuide'
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
+import { getInstallPlatform } from '../../lib/installPrompt'
 import { isNativeApp } from '../../lib/nativePlatform'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate } from '../../lib/format'
@@ -16,6 +17,7 @@ import { permissionNow } from './useAlarmReadiness'
 /** The fixes. Each ends in a re-read so the row it belongs to answers at once. */
 export function useAlarmFixes(refresh: () => void) {
   const [guide, setGuide] = useState(false)
+  const testing = useSyncExternalStore(subscribeTestPush, testPushRunning)
   const A = appConfig.copy.karte.device.alarm
   const ask = () => isNativeApp()
     ? import('../../lib/native/push').then(async m => await m.permission(true) === 'granted').catch(() => false)
@@ -33,9 +35,11 @@ export function useAlarmFixes(refresh: () => void) {
     refresh()
   }
   const test = async () => {
-    const r = await sendTestPush()
-    const text = r === 'sent' ? A.testSent : r === 'wait' ? A.testWait : r === 'unavailable' ? A.unavailable : r === 'unregistered' ? A.testUnregistered : A.testFailed
-    toast(text, r === 'sent' ? { icon: 'bell' } : { icon: 'warn', tone: r === 'wait' || r === 'unregistered' ? 'warn' : 'fail' })
+    // a desktop has no silent switch and nobody locks it for a test
+    const phone = ['ios', 'android'].includes(getInstallPlatform())
+    const r = await sendTestPush((n) => toast(fillTemplate(phone ? A.testLock : A.testSoon, { n: String(n) }), { icon: 'bell', duration: n * 1000, kind: 'alarm-test' }))
+    const text = r === 'sent' ? (phone ? A.testSentPhone : A.testSent) : r === 'wait' ? A.testWait : r === 'unknown' ? A.testUnknown : r === 'unavailable' ? A.unavailable : r === 'unregistered' ? A.testUnregistered : A.testFailed
+    toast(text, { kind: 'alarm-test', ...(r === 'sent' ? { icon: 'bell' } : { icon: 'warn', tone: r === 'failed' || r === 'unavailable' ? 'fail' : 'warn' }) })
     refresh()
   }
   const optIn = async () => {
@@ -54,7 +58,7 @@ export function useAlarmFixes(refresh: () => void) {
     undoToast(A.optOutDone, () => void optIn(), undefined, { kind: 'alarm-optout' })
   }
   const guideEl = guide ? <InstallGuide onClose={() => setGuide(false)} /> : null
-  return { run, test, optOut, optIn, guideEl }
+  return { run, test, testing, optOut, optIn, guideEl }
 }
 
 export const fixLabel = (fix: ReadinessFix, A: typeof appConfig.copy.karte.device.alarm) =>

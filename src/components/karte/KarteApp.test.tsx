@@ -63,7 +63,7 @@ vi.mock('../../lib/api/stationReference', async (importOriginal) => ({
 }))
 vi.mock('../../objectVisits/api', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../objectVisits/api')>()), listVisits: async () => [] }))
 vi.mock('../../lib/api/geo', () => ({
-  geocodeSearch: async () => [],
+  geocodeSearch: vi.fn(async () => []),
   geocodeReverse: async (lat: number, lng: number) => ({ label: 'Starenstrasse 19, 9999 Musterdorf', lat, lng }),
 }))
 // the menu button's face (review round 5): the station's mark / short name, per test
@@ -111,6 +111,7 @@ import KarteApp, { type KarteAppProps } from './KarteApp'
 import { Meldeleiste } from '../Meldeleiste'
 import { toast } from '../../lib/ui'
 import { fmtDistance, haversineM } from '../../lib/geo'
+import { geocodeSearch } from '../../lib/api/geo'
 import { appConfig } from '../../config/appConfig'
 import { __setUnHazardData, type UnHazardEntry } from '../../lib/unHazard'
 import adr from '../../../public/un-hazard.json'
@@ -513,17 +514,33 @@ describe('KarteApp', () => {
   it('searches the catalogue on the device, objects with plans first', async () => {
     mount()
     await screen.findByRole('button', { name: /Schloss Musterdorf/ })
-    fireEvent.change(screen.getByPlaceholderText('Adresse oder Objekt suchen …', PLAIN), { target: { value: 'schloss' } })
+    fireEvent.change(screen.getByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN), { target: { value: 'schloss' } })
     const options = await screen.findAllByRole('option')
     expect(options[0].textContent).toMatch(/Schloss Musterdorf/)
     expect(options[1].textContent).toMatch(/Remise Schloss/)
+  })
+
+  it('typed coordinates: one row, the address service is not asked, a tap sets the point of «Punkt setzen»', async () => {
+    mount()
+    await screen.findByRole('button', { name: /Schloss Musterdorf/ })
+    vi.mocked(geocodeSearch).mockClear()
+    fireEvent.change(screen.getByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN), { target: { value: '47.52015, 7.57175' } })
+    const [row, ...more] = await screen.findAllByRole('option')
+    expect(more).toEqual([])
+    expect(row.textContent).toContain('WGS84 47.52015, 7.57175')
+    await act(() => new Promise((r) => setTimeout(r, 300))) // longer than the wait before an address search
+    expect(vi.mocked(geocodeSearch)).not.toHaveBeenCalled()
+    fireEvent.click(row)
+    expect(await screen.findByText('Gesetzter Punkt')).toBeTruthy()
+    expect(document.querySelector('[data-marker][data-lng="7.57175"][data-lat="47.52015"]')).toBeTruthy()
+    expect(screen.queryByRole('option')).toBeNull()
   })
 
   // review round 2
   it('lists an object as glyph · name · address, without its plan count', async () => {
     mount()
     await screen.findByRole('button', { name: /Schloss Musterdorf/ })
-    const field = screen.getByPlaceholderText('Adresse oder Objekt suchen …', PLAIN)
+    const field = screen.getByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN)
     fireEvent.focus(field)
     // nothing typed: the objects nearest the map centre, each with its distance (review round 11)
     const nearest = await screen.findAllByRole('option')
@@ -1006,7 +1023,7 @@ describe('KarteApp', () => {
       key('k')
       expect(document.querySelector('[data-karte-library-surface]')).toBeNull()
       key('/')
-      expect(document.activeElement).toBe(screen.getByPlaceholderText('Adresse oder Objekt suchen …', PLAIN))
+      expect(document.activeElement).toBe(screen.getByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN))
     })
 
     it('⌘, opens «Dieses Gerät», ? hands over to App\'s Hilfe – and nothing reaches the viewer while App holds the keys', async () => {
@@ -1029,7 +1046,7 @@ describe('KarteApp', () => {
     it('a key typed into the search is text, not a shortcut', async () => {
       mount()
       await act(async () => {})
-      const field = screen.getByPlaceholderText('Adresse oder Objekt suchen …', PLAIN)
+      const field = screen.getByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN)
       field.focus()
       key('d')
       expect(pressed(appConfig.copy.karte.tools.measure)).toBe('false')
@@ -1056,7 +1073,7 @@ describe('KarteApp', () => {
     expect(screen.queryByTestId('library')).toBeNull()
     expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
     // the map's field kept its own words (none)
-    expect((screen.getByPlaceholderText('Adresse oder Objekt suchen …', PLAIN) as HTMLInputElement).value).toBe('')
+    expect((screen.getByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN) as HTMLInputElement).value).toBe('')
   })
 
   // owner R6: «When having opened a plan … and then going back to the map, sometimes the object
@@ -1185,10 +1202,10 @@ describe('KarteApp', () => {
     rec.phone = true
     mount()
     await screen.findByRole('button', { name: /Schloss Musterdorf/ })
-    expect(screen.queryByPlaceholderText('Adresse oder Objekt suchen …', PLAIN)).toBeNull()
+    expect(screen.queryByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Suchen' }))
     const sheet = await screen.findByRole('region', { name: 'Suchen' })
-    const field = within(sheet).getByPlaceholderText('Adresse oder Objekt suchen …', PLAIN) as HTMLInputElement
+    const field = within(sheet).getByPlaceholderText('Adresse, Objekt oder Koordinaten …', PLAIN) as HTMLInputElement
     expect(document.activeElement).toBe(field)
     expect(field.name).toBe('search-karte')
     expect(field.getAttribute('autocomplete')).toBe('off')
@@ -1462,7 +1479,7 @@ describe('KarteApp', () => {
 describe('KarteApp · the way out', () => {
   const tick = () => act(() => new Promise((r) => setTimeout(r, 0)))
   const key = (k: string) => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })) })
-  const SEARCH = 'Adresse oder Objekt suchen …'
+  const SEARCH = 'Adresse, Objekt oder Koordinaten …'
 
   it('on a phone: ✕ and a pick leave the search empty for the next one', async () => {
     rec.phone = true
