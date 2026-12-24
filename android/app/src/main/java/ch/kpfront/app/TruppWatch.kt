@@ -31,6 +31,7 @@ import android.provider.Settings
 import android.view.View
 import android.widget.RemoteViews
 import androidx.activity.result.ActivityResult
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -125,8 +126,20 @@ class TruppWatch : Plugin() {
         }
         val lost = call.getObject("lost")
         if (lost != null) end(context, lost.optString("title"), lost.optString("text")) else apply(context, watch)
+        if (watch.clock == null || clockShows()) return call.resolve()
+        // The clock comes without a tap in the app, so this can be the first time anything wants to be shown.
+        // Android asks once; after that the page says where the setting is.
+        if (Build.VERSION.SDK_INT < 33 || !MainActivity.inFront || prefs(context).getBoolean("clockAsked", false)) return noClock(call)
+        prefs(context).edit().putBoolean("clockAsked", true).apply()
+        requestPermissionForAlias("notifications", call, "clockAsked")
+    }
+    @PermissionCallback private fun clockAsked(call: PluginCall) {
+        if (!clockShows()) return noClock(call)
+        apply(context, kept(context))
         call.resolve()
     }
+    private fun clockShows() = mayShow(context) && channelOn(context, CLOCK)
+    private fun noClock(call: PluginCall) = call.reject("The clock is off in the settings", "clock")
 
     override fun handleOnNewIntent(intent: Intent) {
         val trupp = intent.getStringExtra(TRUPP) ?: return
@@ -229,6 +242,8 @@ class TruppWatch : Plugin() {
             val open = open(context, alarm.trupp)
             val note = alarmNote(context, alarm.title, context.getString(R.string.watch_overdue))
                 .setWhen(alarm.at).setShowWhen(true).setUsesChronometer(true)
+                // one notice each: folded together, their «Ton aus» is three taps away
+                .setGroup("alarm-${alarm.trupp}")
                 .setContentIntent(open)
                 .addAction(0, context.getString(R.string.watch_open), open)
                 .addAction(0, context.getString(R.string.watch_quiet), PendingIntent.getService(context, 0, truppIntent(context, WatchQuiet::class.java, QUIET, alarm), FIXED))
@@ -385,7 +400,8 @@ object AlarmSound {
             // the next Trupp's alarm waits until this broadcast ends
             val round = minOf(ROUND_MS, TruppWatch.untilNext(context) ?: ROUND_MS)
             val player = if (inCall(context)) null else player(context)?.apply { isLooping = true; start() }
-            poll(round, { !TruppWatch.standing(context) }) {
+            // the notice's own sound can start later than HEAR_MS (Redmi, 24.12.2026): then this one ends
+            poll(round, { !TruppWatch.standing(context) || sounding(context) > 1 }) {
                 player?.release()
                 done()
             }
@@ -404,10 +420,12 @@ object AlarmSound {
     }
 
     private fun ifUnheard(context: Context, heard: () -> Unit, play: () -> Unit) {
-        val audio = context.getSystemService(AudioManager::class.java)
         if (Build.VERSION.SDK_INT < 26) return heard()
-        poll(HEAR_MS, { audio.activePlaybackConfigurations.any { it.audioAttributes.usage == AudioAttributes.USAGE_ALARM } }) { if (it) heard() else play() }
+        poll(HEAR_MS, { sounding(context) > 0 }) { if (it) heard() else play() }
     }
+    /** How many sounds play at the alarm volume now, of all apps. */
+    @RequiresApi(26) private fun sounding(context: Context) = context.getSystemService(AudioManager::class.java)
+        .activePlaybackConfigurations.count { it.audioAttributes.usage == AudioAttributes.USAGE_ALARM }
     private fun player(context: Context) = MediaPlayer.create(context, R.raw.kp_alarm, TruppWatch.LOUD, AudioManager.AUDIO_SESSION_ID_GENERATE)
 
     /** Asks [until] on the main thread for [ms] at most; [then] hears whether it came true. */

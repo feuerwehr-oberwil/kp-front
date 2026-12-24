@@ -118,6 +118,25 @@ class TruppWatchTest {
         assertNull("answered stays answered", ringing("1"))
     }
 
+    @Test fun `the app's sound ends when the notice's own one comes late`() {
+        val late = alarm("1", 0)
+        val audio = shadowOf(context.getSystemService(AudioManager::class.java))
+        var player: MediaPlayer? = null
+        ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(60_000, 0) }
+        ShadowMediaPlayer.setCreateListener { made, _ -> player = made }
+        fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        TruppWatch.apply(context, Watch(listOf(late), null))
+        WatchReceiver().onReceive(context, Intent(TruppWatch.RING).putExtra(TruppWatch.TRUPP, "1").putExtra(TruppWatch.AT, late.at))
+        pass(1500)
+        audio.setActivePlaybackConfigurationsFor(listOf(TruppWatch.LOUD))
+        pass(1000)
+        assertEquals("alone it goes on", ShadowMediaPlayer.State.STARTED, shadowOf(player!!).state)
+        audio.setActivePlaybackConfigurationsFor(listOf(TruppWatch.LOUD, TruppWatch.LOUD))
+        pass(300)
+        assertEquals(ShadowMediaPlayer.State.END, shadowOf(player!!).state)
+        assertNotNull(ringing("1"))
+    }
+
     @Test fun `it listens again although something sounds`() {
         shadowOf(context.getSystemService(AudioManager::class.java)).setActivePlaybackConfigurationsFor(listOf(TruppWatch.LOUD))
         TruppWatch.apply(context, Watch(listOf(alarm("1", 0)), null))
