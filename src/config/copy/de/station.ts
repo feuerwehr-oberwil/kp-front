@@ -40,7 +40,8 @@ export const stationCopy = {
   cancel: 'Abbrechen',
   privacy: 'Datenschutz',
   // Both stores: whoever can write for others agrees to rules first, and can report what others wrote.
-  rulesBefore: 'Mit «Verbinden» nimmst du die',
+  rulesConnect: 'Mit «Verbinden» nimmst du die',
+  rulesLogin: 'Mit der Anmeldung nimmst du die',
   rules: 'Regeln für Texte und Fotos',
   rulesAfter: 'an.',
   report: 'Inhalt melden',

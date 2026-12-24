@@ -3,10 +3,11 @@
 import { useState } from 'react'
 import '../app.css'
 import { Button, IconButton } from '../components/Button'
-import { PRIVACY_URL, RULES_URL, stationCopy as C } from '../config/copy/de/station'
+import { PRIVACY_URL, stationCopy as C } from '../config/copy/de/station'
 import { fillTemplate } from '../lib/format'
 import { Icon, IconSprite } from '../lib/icons'
 import { useQrCamera } from '../lib/useQrCamera'
+import { RulesLine } from './RulesLine'
 import { askStation, DEMO_STATION, stationAddress, takeStation, type StationAnswer } from './station'
 import s from './station.module.css'
 
@@ -71,7 +72,7 @@ export function StationDoor() {
               <strong>{step.name ?? C.unnamed}</strong>
               <span>{host(step.url)}</span>
             </div>
-            <p className={s.rules}>{C.rulesBefore} <a href={RULES_URL} target="_blank" rel="noopener">{C.rules}</a> {C.rulesAfter}</p>
+            <RulesLine before={C.rulesConnect} />
             <Button variant="primary" size="lg" block onClick={() => void connect(step.url)}>{C.connect}</Button>
             <Button size="lg" block onClick={() => setStep({ at: 'doors' })}>{C.other}</Button>
           </div>

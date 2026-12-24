@@ -120,9 +120,13 @@ const APACHE = 'Apache-2.0 (text under pdfjs-dist)'
 const NATIVE_PARTS = {
   ios: [['@capacitor/ios'], [`Apache Cordova (part of Capacitor) – ${APACHE} – https://github.com/apache/cordova-ios`]],
   // the service worker is a build of its own (vite-plugin-pwa): Workbox is one repository, one licence
-  android: [['@capacitor/android', '.pnpm/node_modules/workbox-core'], [
+  android: [['@capacitor/android', '@capacitor/filesystem', '.pnpm/node_modules/workbox-core'], [
     `Apache Cordova (part of Capacitor) – ${APACHE} – https://github.com/apache/cordova-android`,
     `AndroidX libraries, Kotlin standard library – ${APACHE} – https://developer.android.com/jetpack/androidx`,
+    `Kotlin coroutines, JetBrains annotations – ${APACHE} – https://github.com/Kotlin/kotlinx.coroutines`,
+    `Firebase, Google Data Transport – ${APACHE} – https://github.com/firebase/firebase-android-sdk`,
+    `Guava ListenableFuture, javax.inject, JSpecify – ${APACHE} – https://github.com/google/guava`,
+    'Ionic Filesystem for Android – MIT, Copyright (c) 2025 Ionic (text under @capacitor/filesystem) – https://github.com/ionic-team/ion-android-filesystem',
     'SQLite – public domain – https://sqlite.org/copyright.html',
     'Google Play services – Android SDK License – https://developer.android.com/studio/terms.html',
     'ML Kit document scanner – ML Kit Terms of Service – https://developers.google.com/ml-kit/terms',
