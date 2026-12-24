@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Meldeleiste } from './Meldeleiste'
 import { MeldungenSign } from './MeldungenSign'
 import { SafetyMissingMeldung } from './SafetyMissingMeldung'
+import { IncidentClosedMeldung } from './IncidentClosedMeldung'
 import { appConfig } from '../config/appConfig'
 import { unfoldMeldungen, useMeldung } from '../lib/useMeldung'
 import { isFoldPush } from '../lib/useSwipeFold'
@@ -15,7 +16,7 @@ import type { Trupp } from '../types'
 
 const C = appConfig.copy.meldeleiste
 beforeEach(() => { vi.useFakeTimers() })
-afterEach(() => { cleanup(); act(unfoldMeldungen); vi.useRealTimers() })
+afterEach(() => { cleanup(); act(unfoldMeldungen); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 const contact = (...facts: string[]): Meldung => ({ id: 'atemschutz:contact', kind: 'atemschutz', tone: 'alarm', icon: 'gauge', title: 'Atemschutz überfällig', facts })
 const update: Meldung = { id: 'update', kind: 'update', tone: 'calm', icon: 'info', title: 'Neue Version bereit', dismiss: { label: 'Ausblenden', onClick: () => {} } }
@@ -93,6 +94,16 @@ describe('messages put aside', () => {
     expect(titles()).toHaveLength(1)
   })
 
+  it('a closed Einsatz comes back when it refuses more entries of this device', () => {
+    const closed = (refused: number) => <><IncidentClosedMeldung event="closed" at={0} refused={refused} onExport={() => {}} onDismiss={() => {}} /><MeldungenSign /><Meldeleiste /></>
+    const { rerender } = render(closed(2))
+    putAside()
+    rerender(closed(1))
+    expect(titles()).toEqual([])
+    rerender(closed(2))
+    expect(titles()).toHaveLength(1)
+  })
+
   it('a tap brings back what the sign counts, a row withheld right now stays aside', () => {
     const { rerender } = render(<Screen items={[contact('a'), update]} />)
     putAside()
@@ -138,6 +149,19 @@ describe('the swipe up', () => {
     swipe(140)
     expect(titles()).toEqual([])
     expect(sign()).not.toBeNull()
+  })
+
+  it('with reduced motion a message that came during the swipe stands in its place', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+    const { rerender } = render(<Screen items={[update]} />)
+    touch('pointerdown', 200)
+    touch('pointermove', 185)
+    rerender(<Screen items={[update, contact('a')]} />)
+    touch('pointermove', 80)
+    touch('pointerup', 80)
+    expect(titles()).toEqual(['Atemschutz überfällig'])
+    const { transform, opacity } = document.querySelector<HTMLElement>('.ml')!.style
+    expect({ transform, opacity }).toEqual({ transform: '', opacity: '' })
   })
 
   it('a strip that ends mid-swipe lets go: the finger comes up elsewhere, the next swipe works', () => {

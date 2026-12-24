@@ -200,7 +200,7 @@ export const sessionCopy = {
     more: '+{n} weitere Meldung',
     moreMany: '+{n} weitere Meldungen',
     less: 'Weniger anzeigen',
-    // Der Pfeil in der Leiste, und das Zeichen oben, in das alle Meldungen dieses Geräts gehen.
+    // the strip's arrow, and the sign in the top bar that takes every message of this device
     fold: 'Meldungen verkleinern',
     showOne: 'Meldung anzeigen',
     show: '{n} Meldungen anzeigen',

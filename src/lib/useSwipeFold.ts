@@ -39,7 +39,9 @@ const leaving = new WeakSet<HTMLElement>()
  *  way out at once: it is meant for the screen without the strip. */
 export function foldAway(el: HTMLElement | null, done: () => void) {
   const ms = motionDuration(FOLD_MS)
-  if (!el || !ms) { done(); return }
+  if (!el) { done(); return }
+  // a row that came meanwhile keeps the strip: it stands in its place
+  if (!ms) { atRest(el); done(); return }
   if (leaving.has(el)) return
   leaving.add(el)
   el.style.transition = `transform ${ms}ms var(--ease), opacity ${ms}ms var(--ease)`
@@ -50,7 +52,6 @@ export function foldAway(el: HTMLElement | null, done: () => void) {
     window.clearTimeout(timer)
     window.removeEventListener('pointerdown', end, true)
     leaving.delete(el)
-    // a row that came meanwhile keeps the strip: it stands in its place
     atRest(el)
     done()
   }
