@@ -9,6 +9,7 @@
 import type { ExpressionSpecification, FillLayerSpecification, FilterSpecification, LayerSpecification, LineLayerSpecification, SymbolLayerSpecification } from 'maplibre-gl'
 import type * as Browser from '../lib/swissMap'
 import { deploymentDefaultCenter } from '../lib/deploymentConfig'
+import { MAP_GLYPHS } from '../lib/mapView'
 import { VECTOR_TILE_MAX_ZOOM } from '../lib/offlineTiles'
 
 const TILES = 'https://vectortiles.geo.admin.ch/tiles/ch.swisstopo.base.vt/v1.0.0/{z}/{x}/{y}.pbf'
@@ -137,3 +138,12 @@ export const vectorBaseLayers: typeof Browser.vectorBaseLayers = (source, idPref
     ...rules(c).map(({ id, layer, ...rule }) => ({ ...rule, id: `${idPrefix}-${id}`, source, 'source-layer': layer }) as LayerSpecification),
   ]
 }
+
+export const vectorBaseStyle: typeof Browser.vectorBaseStyle = (base, source, night) => base?.vector && base.tiles
+  ? {
+      version: 8,
+      glyphs: MAP_GLYPHS,
+      sources: { [source]: { type: 'vector', tiles: base.tiles, maxzoom: base.maxzoom, attribution: base.attribution } },
+      layers: vectorBaseLayers(source, source, night),
+    }
+  : null

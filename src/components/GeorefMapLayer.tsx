@@ -15,7 +15,7 @@ import { GeorefPopoverCard } from './GeorefMode'
 import { fitSimilarity } from '../lib/georef'
 import { motionDuration } from '../lib/reducedMotion'
 import { uiBlue } from '../lib/themeToken'
-import { pickerBaseStyle } from '../lib/pickerBaseStyle'
+import { vectorBaseStyle } from '../lib/swissMap'
 import { tileSrc } from '../lib/appOrigin'
 import { useIsPhone } from '../lib/useIsPhone'
 import s from './GeorefMode.module.css'
@@ -454,8 +454,8 @@ export function GeorefMapLoupe({ map, layers, isVisible, night, atRef }: {
   // `alive` check below, which hides the loupe rather than leaving an empty circle on screen.
   const [dead, setDead] = useState<Record<string, true>>({})
   // the phone apps' vector base has no pictures to magnify: there the loupe is a small map of it
-  const vector = layers.some((l) => l.base && l.vector && isVisible(l.id))
-  const vectorStyle = useMemo(() => (vector ? pickerBaseStyle(night) : null), [vector, night])
+  const vector = layers.find((l) => l.base && l.vector && isVisible(l.id))
+  const vectorStyle = useMemo(() => vectorBaseStyle(vector, 'base', night), [vector, night])
   const base = useMemo(() => {
     if (vector) return null
     // what the map is really drawing, first…
