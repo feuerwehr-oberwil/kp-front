@@ -67,6 +67,7 @@ RESPONSE_ONLY_FIELDS: tuple[str, ...] = (
     "categoryLabels",
     "version",
     "appsMin",
+    "dataVersion",
     "warnings",
 )
 

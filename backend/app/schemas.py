@@ -2946,6 +2946,8 @@ class DeploymentConfigOut(DeploymentConfigIn):
     version: str | None = None
     # Per store the oldest phone app that is still good (api/config · APPS_MIN). Read by the apps only.
     appsMin: dict[str, str] | None = None
+    # The newest workspace version whose data may be written (workspace_kinds · DATA_VERSION_ON).
+    dataVersion: int | None = None
     # Advisory notes about the document that was just written: keys the schema DROPPED
     # («identitiy — did you mean identity?») and reference layers whose source cannot resolve.
     # A warning is not a refusal — the write happened — but until now the only feedback a

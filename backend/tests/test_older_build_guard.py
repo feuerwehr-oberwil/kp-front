@@ -6,7 +6,15 @@ would delete what a newer build wrote. Such a save is refused whole: 409 `worksp
 nothing written (workspace_kinds · refuse_older_build).
 """
 
-from app.workspace_kinds import UNVERSIONED_SLICE_VERSION, WORKSPACE_OLDER_BUILD_CODE
+import pytest
+
+from app.workspace_kinds import (
+    BOARD_KIND_SINCE,
+    DATA_VERSION_ON,
+    MANIFEST,
+    UNVERSIONED_SLICE_VERSION,
+    WORKSPACE_OLDER_BUILD_CODE,
+)
 
 TRUPP = {"id": "tr1", "name": "Trupp 1", "status": "aktiv", "entryTime": "2026-10-30T12:00:00Z"}
 NEWER = UNVERSIONED_SLICE_VERSION + 1
@@ -199,3 +207,51 @@ async def test_a_build_from_before_the_handover_cannot_delete_the_receiver_s_sig
     r = await client.put(f"/api/incidents/{inc}/workspace/record", json={"workspace": record, "base_rev": rev})
     assert r.status_code == 200, r.text
     assert [s["id"] for s in (await _stored(client, inc))["workspace"]["handoverSignatures"]] == ["h1", "h2"]
+
+
+# ── the stamp says what the data needs, not who saved it (workspace_kinds · settle_stamp, 24.12.2026) ──
+# The web is newer than the phone apps for days or weeks after every release.
+
+WEB = DATA_VERSION_ON + 1
+
+
+async def test_a_newer_web_build_leaves_the_phone_apps_writing(client, editor):
+    inc, rev = await _seeded(client, editor, DATA_VERSION_ON)
+    web = {"schemaVersion": WEB, "trupps": [TRUPP], "newList": [], "entities": [{"id": "e1", "kind": "symbol"}]}
+    r = await client.put(f"/api/incidents/{inc}/workspace", json={"workspace": web, "base_rev": rev})
+    assert r.status_code == 200, r.text
+    assert (await _stored(client, inc))["workspace"]["schemaVersion"] == DATA_VERSION_ON
+    phone = {"schemaVersion": DATA_VERSION_ON, "trupps": []}
+    r = await client.put(f"/api/incidents/{inc}/workspace", json={"workspace": phone, "base_rev": rev + 1})
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"newList": [{"id": "n1"}]},
+        {"entities": [{"id": "e1", "kind": "newEntity"}]},
+        {"drawings": [{"id": "d1", "kind": "newDrawing"}]},
+        {"board": {"tafel": [{"id": "b1", "kind": "newBoard"}]}},
+        {"entities": [{"id": "e1", "kind": "not in the table"}]},
+    ],
+)
+async def test_newer_data_shuts_the_older_builds_out_and_stays_so(client, editor, monkeypatch, data):
+    monkeypatch.setitem(MANIFEST["keys"], "newList", WEB)
+    monkeypatch.setitem(MANIFEST["entityKinds"], "newEntity", WEB)
+    monkeypatch.setitem(MANIFEST["drawKinds"], "newDrawing", WEB)
+    monkeypatch.setitem(BOARD_KIND_SINCE, "newBoard", WEB)
+    inc, rev = await _seeded(client, editor, DATA_VERSION_ON)
+    r = await client.put(
+        f"/api/incidents/{inc}/workspace", json={"workspace": {"schemaVersion": WEB, **data}, "base_rev": rev}
+    )
+    assert r.status_code == 200, r.text
+    phone = {"schemaVersion": DATA_VERSION_ON, "trupps": []}
+    r = await client.put(f"/api/incidents/{inc}/workspace", json={"workspace": phone, "base_rev": rev + 1})
+    _refused(r, WEB)
+    # the web takes the data away again: the stamp does not go back down
+    r = await client.put(
+        f"/api/incidents/{inc}/workspace", json={"workspace": {"schemaVersion": WEB}, "base_rev": rev + 1}
+    )
+    assert r.status_code == 200, r.text
+    assert (await _stored(client, inc))["workspace"]["schemaVersion"] == WEB
