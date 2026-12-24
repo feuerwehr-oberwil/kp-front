@@ -174,11 +174,13 @@ final class AppUITests: XCTestCase {
             sleep(2)
             if !seen() { wrong.append("\(name): not on the lock screen (\(answer))") }
             shot("clock-\(name)-lock")
+            // iOS asks once, on the lock screen, whether the clocks may stay
+            if board.buttons["Allow"].exists { board.buttons["Allow"].tap(); sleep(1) }
         }
         look("Frisch", 60, after: true)
         look("Danach", 36 * 60, after: false)
         look("Alt", 36 * 60, after: true)
-        look("Bald", 280, after: true, wait: 60)
+        look("Bald", 280, after: true, wait: 200)
         XCTAssertEqual(wrong, [])
     }
 
