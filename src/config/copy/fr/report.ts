@@ -54,6 +54,8 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
       mittelConfirmedNone: 'Matériel «aucun»', erfasser: 'Saisi par', krokiPrint: 'Extrait du croquis',
       kontaktpersonNone: 'Personne de contact', rueckmeldungNone: 'Retour à la centrale',
       verursacher: 'Responsable', verursacherTelefon: 'Téléphone du responsable', verursacherNone: 'Responsable',
+      uebergabeAn: 'Remis à', uebergabeTelefon: 'Téléphone du destinataire', uebergabeAt: 'Heure de la remise',
+      uebergabeZustand: 'État et dangers restants',
     } as Record<string, string>,
     erfasser: 'Saisi par',
     gerettete: 'Sauvés',
@@ -367,6 +369,12 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     geojsonStand: 'État de cet appareil – y compris les modifications pas encore envoyées',
     pdfOfflineShort: 'PDF en ligne',
     pdfOffline: 'Le PDF du rapport nécessite une connexion. Tu peux modifier le rapport hors ligne.',
+    // site handover (24.12.2026): the section between the times and the follow-up
+    sectionUebergabe: 'Remise du lieu d’intervention',
+    uebergabeAnLabel: 'Remis à',
+    uebergabeTelefon: 'Téléphone du destinataire',
+    uebergabeAtLabel: 'Heure de la remise',
+    uebergabeZustandLabel: 'État et dangers restants',
   },
   printRelay: {
     send: 'Imprimer',

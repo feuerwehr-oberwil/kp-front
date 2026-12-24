@@ -542,6 +542,52 @@ describe('ReportPreflight · opening the Rapport', () => {
   })
 })
 
+// Übergabe Einsatzort (24.12.2026): a section of the form between «Zeiten» and «Nachbearbeitung»,
+// each field its own Rapport key; nothing of it is a step of the close.
+describe('ReportPreflight · Übergabe Einsatzort', () => {
+  const sheet = (onSaveMeta: SaveReportMeta, extra: Partial<Parameters<typeof ReportPreflight>[0]> = {}) => (
+    <ReportPreflight
+      incident={{ ...incident, id: 'handover' }} reportMeta={{}} events={[]} canEdit
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1}
+      onSaveMeta={onSaveMeta} {...extra}
+    />
+  )
+  /** the blob a write hands over (the form writes a whole next blob) */
+  const lastWrite = (spy: ReturnType<typeof vi.fn>) => spy.mock.calls[spy.mock.calls.length - 1][0] as ReportMeta
+
+  it('stands between «Zeiten» and «Nachbearbeitung» and writes each field as its own key', async () => {
+    const onSaveMeta = vi.fn()
+    render(sheet(onSaveMeta))
+    await act(async () => {})
+    const heads = [...document.querySelectorAll('.rp-col-main h3, .report-fieldset h3')].map((h) => h.textContent)
+    const at = heads.indexOf(P.sectionUebergabe)
+    expect(heads[at - 1]).toBe(P.sectionZeiten)
+    expect(heads[at + 1]).toContain(P.sectionNachbearbeitung)
+
+    // a Return in the receiver is a space: one value, however many lines it wraps to
+    fireEvent.change(screen.getByRole('textbox', { name: P.uebergabeAnLabel }), { target: { value: 'Verwaltung Musterdorf AG,\nFrau Muster' } })
+    expect(lastWrite(onSaveMeta).uebergabeAn).toBe('Verwaltung Musterdorf AG, Frau Muster')
+    fireEvent.change(screen.getByRole('textbox', { name: P.uebergabeTelefon }), { target: { value: '061 555 01 42' } })
+    expect(lastWrite(onSaveMeta).uebergabeTelefon).toBe('061 555 01 42')
+    fireEvent.change(screen.getByRole('textbox', { name: P.uebergabeZustandLabel }), { target: { value: 'Brand gelöscht.\n\n1. Dach nicht betreten.' } })
+    expect(lastWrite(onSaveMeta).uebergabeZustand).toBe('Brand gelöscht.\n\n1. Dach nicht betreten.')
+    // «Jetzt» of the handover is its own time, not the Einsatzende
+    const section = screen.getByText(P.sectionUebergabe).closest('section')!
+    fireEvent.click(within(section).getByRole('button', { name: P.now }))
+    expect(lastWrite(onSaveMeta).uebergabeAt).toMatch(/^\d{4}-\d\d-\d\dT/)
+    expect(lastWrite(onSaveMeta).endedAt).toBeUndefined()
+  })
+
+  it('reads on a closed Einsatz, and an empty handover opens no step of the close', async () => {
+    render(sheet(vi.fn(), { closed: true, incident: { ...incident, id: 'handover-closed', is_archived: true, closed_at: '2026-09-14T10:00:00.000Z' }, reportMeta: { uebergabeAn: 'Frau Muster', uebergabeTelefon: '061 555 01 42' } }))
+    await act(async () => {})
+    const section = screen.getByText(P.sectionUebergabe).closest('section')!
+    expect(within(section).queryByRole('textbox')).toBeNull()
+    expect(section.textContent).toContain('Frau Muster · 061 555 01 42')
+    expect(section.querySelector('[data-step]')).toBeNull()
+  })
+})
+
 describe('ReportPreflight · the framing of the printed Lage', () => {
   it('is kept on a closed Rapport too, whose form writes nothing', async () => {
     const view = { center: [7.55, 47.51] as [number, number], zoom: 17.5, bearing: 0 }

@@ -26,6 +26,11 @@ export type ReportForm = {
   kontaktTel: string
   verursacher: string
   verursacherTel: string
+  /** Übergabe Einsatzort: the receiver, their phone, the time (a full ISO) and the one text */
+  uebergabeAn: string
+  uebergabeTel: string
+  uebergabeAt: string
+  uebergabeZustand: string
   einsatzleiter: string
   endedAt: string
   ausgerueckt: string
@@ -49,6 +54,10 @@ export function remoteForm(reportMeta: ReportMeta, sceneEntities: Entity[] | und
     kontaktTel: reportMeta.kontaktpersonTelefon ?? '',
     verursacher: reportMeta.verursacher ?? '',
     verursacherTel: reportMeta.verursacherTelefon ?? '',
+    uebergabeAn: reportMeta.uebergabeAn ?? '',
+    uebergabeTel: reportMeta.uebergabeTelefon ?? '',
+    uebergabeAt: reportMeta.uebergabeAt ?? '',
+    uebergabeZustand: reportMeta.uebergabeZustand ?? '',
     // ⚠️ The Kroki fallback belongs in here, not beside it: it is what an EMPTY blob shows, so a
     // field sitting on the seeded name is in agreement with the blob and must not count as an
     // edit this device has to defend. It is never stored on open (ReportPreflight · «writes nothing»).
@@ -101,6 +110,10 @@ export function formToMeta(f: ReportForm): Partial<ReportMeta> {
     kontaktpersonTelefon: f.kontaktTel.trim() || undefined,
     verursacher: f.verursacher.trim() || undefined,
     verursacherTelefon: f.verursacherTel.trim() || undefined,
+    uebergabeAn: f.uebergabeAn.trim() || undefined,
+    uebergabeTelefon: f.uebergabeTel.trim() || undefined,
+    uebergabeAt: f.uebergabeAt || undefined,
+    uebergabeZustand: f.uebergabeZustand.trim() || undefined,
     einsatzleiter: f.einsatzleiter.trim() || undefined,
     endedAt: f.endedAt || undefined,
     ausgeruecktAt: deriveAusgerueckt(f.fahrzeuge) ?? (f.ausgerueckt || undefined),
@@ -121,6 +134,10 @@ const SOURCES: [keyof ReportMeta, (keyof ReportForm)[]][] = [
   ['kontaktpersonTelefon', ['kontaktTel']],
   ['verursacher', ['verursacher']],
   ['verursacherTelefon', ['verursacherTel']],
+  ['uebergabeAn', ['uebergabeAn']],
+  ['uebergabeTelefon', ['uebergabeTel']],
+  ['uebergabeAt', ['uebergabeAt']],
+  ['uebergabeZustand', ['uebergabeZustand']],
   ['einsatzleiter', ['einsatzleiter']],
   ['endedAt', ['endedAt']],
   ['ausgeruecktAt', ['ausgerueckt', 'fahrzeuge']],

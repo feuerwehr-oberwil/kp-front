@@ -1221,11 +1221,11 @@ const META_QUIET = new Set(['erfasser', 'krokiPrint', 'linksDone', 'printJob'])
  *  so those report only THAT they were written (see `_prose`). */
 const META_SHORT = new Set([
   'einsatzleiter', 'kontaktperson', 'kontaktpersonTelefon', 'verursacher', 'verursacherTelefon', 'kommandant', 'endedAt',
-  'ausgeruecktAt', 'alarmiertAt',
+  'ausgeruecktAt', 'alarmiertAt', 'uebergabeAn', 'uebergabeTelefon', 'uebergabeAt',
 ])
 
 /** Free-text fields: say what happened to them, never what they now say. */
-const META_PROSE = new Set(['summary', 'remarks', 'lehren'])
+const META_PROSE = new Set(['summary', 'remarks', 'lehren', 'uebergabeZustand'])
 
 const _hasText = (v: unknown) => typeof v === 'string' && v.trim().length > 0
 

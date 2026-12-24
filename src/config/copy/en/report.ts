@@ -54,6 +54,8 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
       mittelConfirmedNone: 'Material «none»', erfasser: 'Recorded by', krokiPrint: 'Sketch section',
       kontaktpersonNone: 'Contact person', rueckmeldungNone: 'Report back to dispatch',
       verursacher: 'Party responsible', verursacherTelefon: 'Party responsible phone', verursacherNone: 'Party responsible',
+      uebergabeAn: 'Handed over to', uebergabeTelefon: 'Receiver phone', uebergabeAt: 'Time of handover',
+      uebergabeZustand: 'Condition and remaining hazards',
     } as Record<string, string>,
     erfasser: 'Recorded by',
     gerettete: 'Rescued',
@@ -366,6 +368,12 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     geojsonStand: 'State of this device – including changes not yet sent',
     pdfOfflineShort: 'PDF needs internet',
     pdfOffline: 'The report PDF needs an internet connection. You can edit the report offline.',
+    // site handover (24.12.2026): the section between the times and the follow-up
+    sectionUebergabe: 'Site handover',
+    uebergabeAnLabel: 'Handed over to',
+    uebergabeTelefon: 'Receiver phone',
+    uebergabeAtLabel: 'Time of handover',
+    uebergabeZustandLabel: 'Condition and remaining hazards',
   },
   printRelay: {
     send: 'Print',

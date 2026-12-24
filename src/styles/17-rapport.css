@@ -154,6 +154,12 @@
 .rz-kontakt-tel > .ip-btn, .rz-none > .rz-call { flex: none; display: inline-flex; align-items: center;
   justify-content: center; min-height: var(--tap); min-width: var(--tap);
   border-radius: var(--r-ctl); }
+/* Übergabe Einsatzort (ReportHandover): the receiver over their phone – one fact in two fields,
+   so they sit closer than two fields of the section. The name is a textarea as tall as its text:
+   no grip (its height is not the user's), and one line of the typed field when it is empty. */
+.rz-uebergabe-an { display: grid; gap: var(--sp-2); min-width: 0; }
+.rz-uebergabe-an .ip-textarea, [data-sync="uebergabeZustand"] .ip-textarea { resize: none; overflow: hidden; }
+.rz-uebergabe-an .ci-input { min-height: var(--tap); }
 /* «Entfällt» at the end of the NAME line, the way the Kontaktperson has it — PersonField draws
    its own label, so the trailing button goes beside the combo INSIDE the field, never next to
    the label block (which would centre it against both rows). */

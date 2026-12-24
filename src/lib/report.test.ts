@@ -863,6 +863,18 @@ describe('changedReportMetaFields (what the Verlauf row says)', () => {
     expect(changedReportMetaFields(base, { ...base, einsatzleiter: '' })).toEqual(['Einsatzleiter entfernt'])
   })
 
+  it('the handover names its receiver, phone and time, and only says that its text was written', () => {
+    const handed = { ...base, uebergabeAn: 'Verwaltung Musterdorf AG', uebergabeTelefon: '061 555 01 42', uebergabeAt: '2026-12-24T01:40:00Z', uebergabeZustand: 'Dach nicht betreten.' }
+    const out = changedReportMetaFields(base, handed)
+    expect(out).toContain('Übergeben an «Verwaltung Musterdorf AG»')
+    expect(out).toContain('Telefon Empfänger «061 555 01 42»')
+    expect(out.find((l) => l.startsWith('Zeit der Übergabe «'))).toMatch(/24\.12\.2026/)
+    expect(out).toContain('Zustand und offene Gefahren geschrieben')
+    expect(out).toHaveLength(4)
+    expect(changedReportMetaFields(handed, { ...handed, uebergabeZustand: 'Dach gesperrt.' })).toEqual(['Zustand und offene Gefahren überarbeitet'])
+    expect(changedReportMetaFields(handed, { ...handed, uebergabeAn: '' })).toEqual(['Übergeben an entfernt'])
+  })
+
   it('stays silent when nothing worth a line moved', () => {
     expect(changedReportMetaFields(base, { ...base })).toEqual([])
     // bookkeeping about the rapport itself is not a statement about the Einsatz

@@ -59,6 +59,8 @@ export const reportCopy = {
       mittelConfirmedNone: 'Material «keine»', erfasser: 'Erfasser', krokiPrint: 'Kroki-Ausschnitt',
       kontaktpersonNone: 'Kontaktperson', rueckmeldungNone: 'Rückmeldung ELZ',
       verursacher: 'Verursacher', verursacherTelefon: 'Telefon Verursacher', verursacherNone: 'Verursacher',
+      uebergabeAn: 'Übergeben an', uebergabeTelefon: 'Telefon Empfänger', uebergabeAt: 'Zeit der Übergabe',
+      uebergabeZustand: 'Zustand und offene Gefahren',
     } as Record<string, string>,
     erfasser: 'Erfasst durch',
     // print view chrome
@@ -580,6 +582,14 @@ export const reportCopy = {
     geojsonStand: 'Stand dieses Geräts – auch noch nicht gesendete Änderungen',
     pdfOfflineShort: 'PDF nur mit Netz',
     pdfOffline: 'Rapport-PDF nur mit Netz – der Rapport kann offline bearbeitet werden.',
+    // Übergabe Einsatzort (24.12.2026, owner): der Abschnitt zwischen «Zeiten» und «Nachbearbeitung»,
+    // freiwillig. «Übergabe», nie «Übernahme» (die Trupps-Tafel); «offene Gefahren», nie
+    // «Sicherheit» (die Lehren der Mannschaft). Das Telefon nimmt Platzhalter und ✕ der Kontaktperson.
+    sectionUebergabe: 'Übergabe Einsatzort',
+    uebergabeAnLabel: 'Übergeben an',
+    uebergabeTelefon: 'Telefon Empfänger',
+    uebergabeAtLabel: 'Zeit der Übergabe',
+    uebergabeZustandLabel: 'Zustand und offene Gefahren',
   },
   // Station print relay — «Drucken» (preflight + capture)
   printRelay: {

@@ -80,6 +80,7 @@ import { Menu, Popover } from '../lib/overlays'
 import { CheckRow, StatusMark } from './ReportCheckRow'
 import { dirtyFormMeta, formToMeta, geretteteMeta, numOrU, partnerFilled, partnersMeta, remoteForm, rueckMeta, type ReportForm } from './reportForm'
 import { normCount, normIso, normList, normPartners, normText, useBlurTick, useSyncedField } from './useSyncedField'
+import { ReportHandover } from './ReportHandover'
 import { ReportSignatures } from './ReportSignatures'
 import { signaturesToPrint, useSignatureLock } from './useReportSignatures'
 import { useAuditProof } from './useAuditProof'
@@ -552,6 +553,11 @@ export function ReportPreflight({
   const [kontaktTel, setKontaktTel, kontaktTelDirty] = useSyncedField('kontaktTel', remote.kontaktTel, normText, blurTick)
   const [verursacher, setVerursacher, verursacherDirty] = useSyncedField('verursacher', remote.verursacher, normText, blurTick)
   const [verursacherTel, setVerursacherTel, verursacherTelDirty] = useSyncedField('verursacherTel', remote.verursacherTel, normText, blurTick)
+  // Übergabe Einsatzort (<ReportHandover>): the receiver, their phone, the time, the one text
+  const [uebergabeAn, setUebergabeAn, uebergabeAnDirty] = useSyncedField('uebergabeAn', remote.uebergabeAn, normText, blurTick)
+  const [uebergabeTel, setUebergabeTel, uebergabeTelDirty] = useSyncedField('uebergabeTel', remote.uebergabeTel, normText, blurTick)
+  const [uebergabeAt, setUebergabeAt, uebergabeAtDirty] = useSyncedField('uebergabeAt', remote.uebergabeAt, normIso, blurTick)
+  const [uebergabeZustand, setUebergabeZustand, uebergabeZustandDirty] = useSyncedField('uebergabeZustand', remote.uebergabeZustand, normText, blurTick)
   // Seeded from the Kroki when the Rapport has none of its own: the EL was already named on the
   // map (Einsatzleiter glyph / KP Front), so typing it a second time is pure duplication. A
   // pre-fill only — SHOWN, not stored (see «writes nothing» below); the picker stays editable
@@ -638,6 +644,7 @@ export function ReportPreflight({
   const form: ReportForm = {
     summary, kontaktperson, kontaktTel, verursacher, verursacherTel, einsatzleiter, endedAt, ausgerueckt, remarks, lehren,
     gruppen, fahrzeuge, geretteteP, geretteteT, rueckName, rueckAt,
+    uebergabeAn, uebergabeTel, uebergabeAt, uebergabeZustand,
   }
   /** The form AS IT STANDS ON SCREEN (reportForm · formToMeta), for everything that reads the
    *  rapport rather than writes it. It is not what gets SAVED: that is `dirtyMeta`. */
@@ -655,6 +662,7 @@ export function ReportPreflight({
       einsatzleiter: einsatzleiterDirty(), endedAt: endedAtDirty(), ausgerueckt: ausgeruecktDirty(),
       remarks: remarksDirty(), lehren: lehrenDirty(), gruppen: gruppenDirty(), fahrzeuge: fahrzeugeDirty(),
       geretteteP: gerettetePDirty(), geretteteT: geretteteTDirty(), rueckName: rueckNameDirty(), rueckAt: rueckAtDirty(),
+      uebergabeAn: uebergabeAnDirty(), uebergabeTel: uebergabeTelDirty(), uebergabeAt: uebergabeAtDirty(), uebergabeZustand: uebergabeZustandDirty(),
     }),
     ...(partnersDirty() ? partnersMeta(partners) : {}),
   })
@@ -1927,6 +1935,18 @@ export function ReportPreflight({
                 Everything left here is the Alarmierung, which is filled in from the other end of
                 the Einsatz.) */}
           </section>
+
+          {/* Übergabe Einsatzort (24.12.2026): between the times and the Nachbearbeitung, where the
+              handover happens in the Einsatz – after the work, before the crew writes up */}
+          <ReportHandover
+            canEdit={canEdit} days={zeitDays}
+            an={uebergabeAn} tel={uebergabeTel} at={uebergabeAt} zustand={uebergabeZustand}
+            onAn={(v) => { setUebergabeAn(v); persist({ uebergabeAn: v.trim() || undefined }) }}
+            onTel={(v) => { setUebergabeTel(v); persist({ uebergabeTelefon: v.trim() || undefined }) }}
+            onAt={(iso) => { setUebergabeAt(iso); persist({ uebergabeAt: iso || undefined }) }}
+            onZustand={(v) => { setUebergabeZustand(v); persist({ uebergabeZustand: v.trim() || undefined }) }}
+            readOut={(value) => <ReadOut value={value} />} whenOf={whenOf}
+          />
 
           <section className="report-pre-section report-pre-meta" data-tab="bericht">
             <h3 className="rp-marked">{P.sectionNachbearbeitung}<StatusMark done={sectionDone(['zeiten', 'rueckmeldung'])} /></h3>

@@ -68,6 +68,18 @@ export interface ReportMeta {
   /** «Entfällt» for the Verursacher — there is none to name (a Brandmeldeanlage, a lightning
    *  strike). Same meaning as `kontaktpersonNone`. */
   verursacherNone?: boolean
+  /** Übergabe Einsatzort (24.12.2026, owner) — the handover of the site to its receiver: to whom
+   *  (name, firm; with a phone), when, and ONE free text on the state and the dangers that stay.
+   *  Flat keys like the Kontaktperson, so each merges, undoes and writes its Verlauf row by
+   *  itself. OPTIONAL: no Abschluss step, no «Entfällt». It prints above the signatures, so it is
+   *  part of what the Einsatzleiter and the Kommandant sign. The receiver's own signature is a
+   *  record of its own (lib/handoverSignature). */
+  uebergabeAn?: string
+  uebergabeTelefon?: string
+  /** its own time — the crew often stays after the handover, so it is not the Einsatzende */
+  uebergabeAt?: string
+  /** «Zustand und offene Gefahren» */
+  uebergabeZustand?: string
   /** Einsatzleiter — picked from the Mannschaft roster (free text allowed) */
   einsatzleiter?: string
   /** Alarmierungszeit (prefilled from the Divera alarm / incident start) */
