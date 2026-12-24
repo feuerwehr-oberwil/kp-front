@@ -90,7 +90,9 @@ function policy(platform: 'ios' | 'android'): Plugin {
       const inline = [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)]
         .map(([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`)
       const policy = `script-src ${scripts} 'wasm-unsafe-eval' ${inline.join(' ')}; worker-src ${workers} blob:; frame-src 'none'; object-src 'none'; base-uri 'self'`
-      return html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`)
+      const out = html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`)
+      if (out === html) throw new Error('kp-app-csp: index.html has no charset tag to put the policy behind')
+      return out
     } },
   }
 }

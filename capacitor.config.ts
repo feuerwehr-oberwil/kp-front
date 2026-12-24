@@ -5,8 +5,10 @@
 import { existsSync } from 'node:fs'
 import type { CapacitorConfig } from '@capacitor/cli'
 
-/** `cap sync ios` names the platform it is for */
+/** `cap sync ios` names the platform it is for: each has its own web build, and the other one's does not start. */
 const ios = process.argv.includes('ios')
+if (!ios && !process.argv.includes('android') && ['sync', 'copy', 'update'].some((command) => process.argv.includes(command)))
+  throw new Error('Name the platform: `cap sync android` or `cap sync ios`')
 
 const plugins = ['@capacitor/app', '@capacitor/filesystem', '@capacitor/share']
 
@@ -14,7 +16,6 @@ export default {
   appId: 'ch.kpfront.app',
   appName: 'KP Front',
   webDir: ios ? 'dist-app' : 'dist-android',
-  includePlugins: plugins,
   // FirebaseMessaging.getInstance() throws on an unconfigured APK. Keep keyless builds usable.
   android: { loggingBehavior: 'none', minWebViewVersion: 111, includePlugins: existsSync('android/app/google-services.json') ? [...plugins, '@capacitor/push-notifications'] : plugins },
   plugins: { PushNotifications: { presentationOptions: ['alert', 'sound'] } },

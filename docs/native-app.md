@@ -29,7 +29,8 @@ answer is never shown as a document, and the page's policy lets scripts come fro
 and `/api` is refused. A station needs HTTPS with a certificate the phone trusts.
 
 «Station wechseln» signs out and deletes what the app holds of the station: databases, cookies,
-caches, alarms, shared files that nobody took yet and the plan PDFs the app put into the folder. The
+caches, alarms, shared files that nobody took yet and the plan PDFs the app put into the folder it uses
+now. PDFs in a folder that was chosen before, or that the phone no longer lets the app write to, stay. The
 web view's part goes at the restart that follows (`StationWipe`), and no station can be chosen before.
 
 ### What Android adds
@@ -57,6 +58,7 @@ A new permission belongs here, in
 | `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` | voice notes, dictation |
 | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | the place of a photo, the own position on the map, «Standort teilen»; only while the app is open |
 | `POST_NOTIFICATIONS` | the alarm and the clock of the Überwachung, alarms by push |
+| `POST_PROMOTED_NOTIFICATIONS` | the running clock as a live update, Android 16 and later |
 | `SCHEDULE_EXACT_ALARM` | the alarm at überfällig: Android delays other alarms by up to an hour in deep sleep. Android has no dialog for it, the app opens the page «Wecker und Erinnerungen» once. |
 | `RECEIVE_BOOT_COMPLETED` | set the alarms again after a restart of the phone |
 
