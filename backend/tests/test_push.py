@@ -10,6 +10,7 @@ alarm would have.
 import asyncio
 import base64
 import json
+import threading
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -1530,9 +1531,12 @@ async def test_testalarm_goes_to_the_callers_own_registration_only(client, edito
     monkeypatch.setattr(api_push, "push_enabled", lambda: True)
     sent: list[tuple[dict, dict]] = []
 
+    provider = threading.Event()  # the push service answers when the test lets it
+
     def fake_send(row, payload, **kw):
         sent.append((row, kw))
         bodies.append(json.loads(payload)["body"])
+        provider.wait(10)
         return "accepted"
 
     bodies: list[str] = []
@@ -1550,7 +1554,8 @@ async def test_testalarm_goes_to_the_callers_own_registration_only(client, edito
     # the answer comes before the push: the person locks the phone in between (owner, 24.12.2026)
     r = await client.post("/api/push/test", json={"endpoint": sub["endpoint"]})
     assert r.status_code == 200 and r.json() == {"ok": True, "outcome": "scheduled", "delay_seconds": 0.05}
-    assert sent == [] and await result(sub["endpoint"]) == "scheduled"
+    assert await result(sub["endpoint"]) == "scheduled"
+    provider.set()
     await sent_out()
     assert await result(sub["endpoint"]) == "accepted"
     assert sent[0][0]["endpoint"] == sub["endpoint"] and sent[0][1] == {"urgency": "high"}
@@ -1572,6 +1577,13 @@ async def test_testalarm_goes_to_the_callers_own_registration_only(client, edito
     assert (await client.post("/api/push/test", json={"endpoint": sub2["endpoint"]})).status_code == 200
     await sent_out()
     assert bodies[-1] == "Dieses Gerät bekommt Atemschutz-Alarme von KP Front – keinen «Neuer Einsatz»."
+
+    # signed out (or switched off) while it waited: nothing is sent to this device any more
+    api_push._tests.clear()
+    assert (await client.post("/api/push/test", json={"endpoint": sub2["endpoint"]})).status_code == 200
+    assert (await client.request("DELETE", "/api/push/subscriptions", json=sub2)).status_code == 204
+    await sent_out()
+    assert await result(sub2["endpoint"]) == "none" and len(sent) == 2
 
 
 async def test_testalarm_prunes_a_dead_registration(client, db_session, editor, monkeypatch):

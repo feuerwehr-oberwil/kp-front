@@ -162,6 +162,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
         testSent: 'Test sent – check for the notification on this device',
         testSentPhone: 'Test alarm sent. No sound? On silent, the notification comes without a sound.',
         testWait: 'No test alarm sent – please wait a minute',
+        testUnknown: 'Did the test alarm arrive? The server did not answer.',
         testUnregistered: 'Device not registered – check notification permission and subscription',
         testFailed: 'The test alarm could not be sent',
         optOut: 'Turn off notifications',

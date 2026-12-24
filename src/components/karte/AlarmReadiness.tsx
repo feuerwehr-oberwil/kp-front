@@ -61,9 +61,8 @@ function useFixes(refresh: () => void) {
     setTesting(true)
     const r = await sendTestPush((n) => toast(fillTemplate(phone ? A.testLock : A.testSoon, { n: String(n) }), { icon: 'bell', duration: n * 1000, kind: 'alarm-test' }))
     setTesting(false)
-    if (r === 'unknown') { refresh(); return }
-    const text = r === 'sent' ? (phone ? A.testSentPhone : A.testSent) : r === 'wait' ? A.testWait : r === 'unavailable' ? A.unavailable : r === 'unregistered' ? A.testUnregistered : A.testFailed
-    toast(text, { kind: 'alarm-test', ...(r === 'sent' ? { icon: 'bell' } : { icon: 'warn', tone: r === 'wait' || r === 'unregistered' ? 'warn' : 'fail' }) })
+    const text = r === 'sent' ? (phone ? A.testSentPhone : A.testSent) : r === 'wait' ? A.testWait : r === 'unknown' ? A.testUnknown : r === 'unavailable' ? A.unavailable : r === 'unregistered' ? A.testUnregistered : A.testFailed
+    toast(text, { kind: 'alarm-test', ...(r === 'sent' ? { icon: 'bell' } : { icon: 'warn', tone: r === 'failed' || r === 'unavailable' ? 'fail' : 'warn' }) })
     refresh()
   }
   const optIn = async () => {

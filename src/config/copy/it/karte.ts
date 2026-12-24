@@ -162,6 +162,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
         testSent: 'Prova inviata – verificare la ricezione su questo dispositivo',
         testSentPhone: 'Allarme di prova inviato. Nessun suono? In modalità silenziosa la notifica arriva senza suono.',
         testWait: 'Nessun allarme di prova inviato – attendere un minuto',
+        testUnknown: 'L’allarme di prova è arrivato? Il server non ha risposto.',
         testUnregistered: 'Dispositivo non registrato – verificare le notifiche e l’abbonamento',
         testFailed: 'L’allarme di prova non è stato inviato',
         optOut: 'Disattiva notifiche',

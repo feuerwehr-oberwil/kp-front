@@ -14,7 +14,6 @@ import asyncio
 import hmac
 import json
 import uuid
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -24,7 +23,7 @@ import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request
 from jwt import InvalidTokenError
 from pydantic import BaseModel, Field
-from sqlalchemy import Delete, delete, select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from .. import fcm
@@ -68,7 +67,7 @@ TEST_PUSH_DELAY_SECONDS = 10
 class _TestPush:
     at: float
     """event-loop time of the tap"""
-    outcome: Literal["scheduled"] | SendOutcome = "scheduled"
+    outcome: Literal["scheduled", "none"] | SendOutcome = "scheduled"
 
 
 #: The last Testalarm per endpoint. In memory: a restart loses one that still waits, and
@@ -261,6 +260,19 @@ class TestPushIn(BaseModel):
     endpoint: str = Field(max_length=MAX_ENDPOINT_CHARS)
 
 
+async def _registration(
+    db: AsyncSession, endpoint: str, user_id: uuid.UUID
+) -> NativePushToken | PushSubscription | None:
+    """The caller's own registration of this device: a browser's endpoint, or ``native:<token>``."""
+    if endpoint.startswith("native:"):
+        return await db.scalar(
+            select(NativePushToken).where(NativePushToken.token == endpoint[7:], NativePushToken.user_id == user_id)
+        )
+    return await db.scalar(
+        select(PushSubscription).where(PushSubscription.endpoint == endpoint, PushSubscription.user_id == user_id)
+    )
+
+
 @router.post("/test")
 async def test_push(body: TestPushIn, user: CurrentUser, db: AsyncSession = Depends(get_db)) -> dict:
     """«Testalarm senden»: one push to THIS browser's registration, so the person sees with their
@@ -274,20 +286,12 @@ async def test_push(body: TestPushIn, user: CurrentUser, db: AsyncSession = Depe
     429 inside the per-endpoint minute, 404 for a registration this login does not hold.
     """
     endpoint = body.endpoint.strip()
-    native = endpoint.startswith("native:")
-    if native:
+    if endpoint.startswith("native:"):
         if not settings.fcm_service_account_file:
             raise HTTPException(status_code=409, detail="Native Push-Nachrichten sind nicht eingerichtet.")
-        row = await db.scalar(
-            select(NativePushToken).where(NativePushToken.token == endpoint[7:], NativePushToken.user_id == user.id)
-        )
-    else:
-        if not push_enabled():
-            raise HTTPException(status_code=409, detail="Alarm-Benachrichtigungen sind hier nicht verfügbar.")
-        row = await db.scalar(
-            select(PushSubscription).where(PushSubscription.endpoint == endpoint, PushSubscription.user_id == user.id)
-        )
-    if row is None:
+    elif not push_enabled():
+        raise HTTPException(status_code=409, detail="Alarm-Benachrichtigungen sind hier nicht verfügbar.")
+    if await _registration(db, endpoint, user.id) is None:
         raise HTTPException(status_code=404, detail="Dieses Gerät ist nicht für Alarme registriert.")
     now = asyncio.get_running_loop().time()
     last = _tests.get(endpoint)
@@ -301,38 +305,43 @@ async def test_push(body: TestPushIn, user: CurrentUser, db: AsyncSession = Depe
         if user.role in NEW_ALARM_ROLES
         else "Dieses Gerät bekommt Atemschutz-Alarme von KP Front – keinen «Neuer Einsatz»."
     )
-    payload = json.dumps({"title": "Testalarm", "body": body_text, "tag": "kp-test", "target": None})
-    if isinstance(row, NativePushToken):
-        send = partial(fcm.send, row.token, fcm.Message("Testalarm", body_text, "kp-test", None, 120, True))
-        prune = delete(NativePushToken).where(NativePushToken.token == row.token)
-    else:
-        sub = {"endpoint": row.endpoint, "p256dh": row.p256dh, "auth": row.auth}
-        send = partial(_send_one, sub, payload, urgency="high")
-        prune = delete(PushSubscription).where(PushSubscription.endpoint == row.endpoint)
-    task = asyncio.create_task(_send_test(test, send, prune, async_sessionmaker(db.bind, class_=AsyncSession)))
+    factory = async_sessionmaker(db.bind, class_=AsyncSession, expire_on_commit=False)
+    task = asyncio.create_task(_send_test(test, endpoint, user.id, body_text, factory))
     _test_tasks.add(task)
     task.add_done_callback(_test_tasks.discard)
     return {"ok": True, "outcome": test.outcome, "delay_seconds": TEST_PUSH_DELAY_SECONDS}
 
 
 async def _send_test(
-    test: _TestPush, send: Callable[[], SendOutcome], prune: Delete, factory: async_sessionmaker[AsyncSession]
+    test: _TestPush, endpoint: str, user_id: uuid.UUID, body: str, factory: async_sessionmaker[AsyncSession]
 ) -> None:
     """The waiting half of ``test_push``. A ``gone`` registration is pruned like in a sweep."""
     await asyncio.sleep(TEST_PUSH_DELAY_SECONDS)
-    outcome = await asyncio.to_thread(send)
-    if outcome == "gone":
+    # read again: somebody may have signed out or switched the notifications off in the meantime
+    async with factory() as db:
+        row = await _registration(db, endpoint, user_id)
+    if row is None:
+        test.outcome = "none"
+        return
+    if isinstance(row, NativePushToken):
+        send = partial(fcm.send, row.token, fcm.Message("Testalarm", body, "kp-test", None, 120, True))
+    else:
+        payload = json.dumps({"title": "Testalarm", "body": body, "tag": "kp-test", "target": None})
+        sub = {"endpoint": row.endpoint, "p256dh": row.p256dh, "auth": row.auth}
+        send = partial(_send_one, sub, payload, urgency="high")
+    test.outcome = await asyncio.to_thread(send)
+    if test.outcome == "gone":
         async with factory() as db, db.begin():
-            await db.execute(prune)
-    test.outcome = outcome
+            await db.delete(row)
 
 
 @router.post("/test/result")
 async def test_push_result(body: TestPushIn, _user: CurrentUser) -> dict:
     """What became of this device's last Testalarm: ``scheduled`` while it waits, then the push
     service's answer, not the phone's: ``accepted`` means it took the message, ``gone`` that this
-    registration is dead. ``none``: this server knows of no test (it restarted). No owner check: the
-    endpoint is a capability only that device holds, and the answer says nothing else.
+    registration is dead. ``none``: nothing was sent (this server restarted, or the device signed
+    out meanwhile). No owner check: the endpoint is a capability only that device holds, and the
+    answer says nothing else.
     """
     test = _tests.get(body.endpoint.strip())
     return {"outcome": test.outcome if test else "none"}

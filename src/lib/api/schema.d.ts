@@ -3526,8 +3526,9 @@ export interface paths {
          * Test Push Result
          * @description What became of this device's last Testalarm: ``scheduled`` while it waits, then the push
          *     service's answer, not the phone's: ``accepted`` means it took the message, ``gone`` that this
-         *     registration is dead. ``none``: this server knows of no test (it restarted). No owner check: the
-         *     endpoint is a capability only that device holds, and the answer says nothing else.
+         *     registration is dead. ``none``: nothing was sent (this server restarted, or the device signed
+         *     out meanwhile). No owner check: the endpoint is a capability only that device holds, and the
+         *     answer says nothing else.
          */
         post: operations["test_push_result_api_push_test_result_post"];
         delete?: never;

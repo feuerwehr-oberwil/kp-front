@@ -162,6 +162,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
         testSent: 'Test envoyé – vérifiez sa réception sur cet appareil',
         testSentPhone: 'Alarme test envoyée. Pas de son ? En mode silencieux, la notification arrive sans son.',
         testWait: 'Aucune alarme test envoyée – patienter une minute',
+        testUnknown: 'L’alarme test est-elle arrivée ? Le serveur n’a pas répondu.',
         testUnregistered: 'Appareil non enregistré – vérifiez les notifications et l’abonnement',
         testFailed: 'L’alarme test n’a pas pu être envoyée',
         optOut: 'Désactiver les notifications',

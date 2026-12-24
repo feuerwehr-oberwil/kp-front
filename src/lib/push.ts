@@ -180,11 +180,11 @@ const inFront = () => new Promise<void>((done) => {
 })
 
 /** How a Testalarm that waited on the server went – asked once it is due AND somebody looks at this
- *  page again (a locked phone runs no timer and shows no toast). A few tries: the push service may
- *  still be answering, and a phone that was just unlocked may have no network for a moment. */
+ *  page again (a locked phone runs no timer and shows no toast). Asked for 15 s: the server gives the
+ *  push service ten, and a phone that was just unlocked may have no network for a moment. */
 async function testOutcome(endpoint: string, delaySeconds: number): Promise<string> {
   await new Promise((done) => setTimeout(done, delaySeconds * 1000))
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 10; i++) {
     await new Promise((done) => setTimeout(done, 1500))
     await inFront()
     try {
@@ -210,7 +210,14 @@ async function retireRegistration(endpoint: string, gone: boolean): Promise<bool
 
 /** Test this browser only. Repair a missing registration or a dead endpoint at most once.
  *  The server sends it some seconds later: `onScheduled` tells the person to lock the phone now. */
-export async function sendTestPush(onScheduled: (delaySeconds: number) => void = () => {}): Promise<TestPushOutcome> {
+export function sendTestPush(onScheduled: (delaySeconds: number) => void = () => {}): Promise<TestPushOutcome> {
+  // one at a time on this page: closing and opening «Einstellungen» again joins the one under way
+  running ??= runTestPush(onScheduled).finally(() => { running = null })
+  return running
+}
+let running: Promise<TestPushOutcome> | null = null
+
+async function runTestPush(onScheduled: (delaySeconds: number) => void): Promise<TestPushOutcome> {
   if (linkPageOwnsSession() || readReadinessStore().optedOut) return 'unregistered'
   let sub = await currentSubscription()
   if (!sub && (await ensurePushSubscription(true))) sub = await currentSubscription()

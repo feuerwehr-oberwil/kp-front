@@ -201,6 +201,7 @@ export const karteCopy = {
         testSent: 'Testalarm gesendet – Empfang auf diesem Gerät prüfen',
         testSentPhone: 'Testalarm gesendet. Kein Ton? Auf «Lautlos» kommt die Mitteilung ohne Ton.',
         testWait: 'Kein Testalarm gesendet – bitte eine Minute warten',
+        testUnknown: 'Kam der Testalarm an? Der Server hat nicht geantwortet.',
         testUnregistered: 'Gerät nicht registriert – Benachrichtigung und Alarm-Abo prüfen',
         testFailed: 'Testalarm liess sich nicht senden',
         optOut: 'Mitteilungen ausschalten',
