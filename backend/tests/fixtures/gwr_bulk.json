@@ -1,0 +1,227 @@
+{
+  "eingang_entree_entrata": [
+    {
+      "EGID": "390001",
+      "DKODE": "2612545.329",
+      "DKODN": "1259160.636",
+      "STRNAME": "Im Aeschfeld",
+      "DEINR": "1",
+      "DPLZ4": "4147",
+      "DPLZNAME": "Aesch BL"
+    },
+    {
+      "EGID": "390002",
+      "DKODE": "2612543.273",
+      "DKODN": "1259189.297",
+      "STRNAME": "Im Aeschfeld",
+      "DEINR": "2",
+      "DPLZ4": "4147",
+      "DPLZNAME": "Aesch BL"
+    },
+    {
+      "EGID": "409424",
+      "DKODE": "2608775.395",
+      "DKODN": "1262461.821",
+      "STRNAME": "Mühlegasse",
+      "DEINR": "5",
+      "DPLZ4": "4104",
+      "DPLZNAME": "Oberwil BL"
+    },
+    {
+      "EGID": "245059863",
+      "DKODE": "2608780.369",
+      "DKODN": "1262472.123",
+      "STRNAME": "Mühlegasse",
+      "DEINR": "5",
+      "DPLZ4": "4104",
+      "DPLZNAME": "Oberwil BL"
+    }
+  ],
+  "gebaeude_batiment_edificio": [
+    {
+      "EGID": "390001",
+      "GGDENR": "2761",
+      "GASTW": "3",
+      "GANZWHG": "1",
+      "GBAUJ": "1981",
+      "GBAUP": "8016",
+      "GSCHUTZR": "1",
+      "GSTAT": "1004",
+      "GKLAS": "1110",
+      "GEXPDAT": "2026-12-05",
+      "GENH1": "7520",
+      "GENH2": "7500",
+      "GENW1": "7520",
+      "GENW2": "7500",
+      "GWAERDATH1": "2022-06-29",
+      "GWAERZH1": "7430",
+      "GWAERZH2": "7400",
+      "GWAERZW1": "7630",
+      "GWAERZW2": "7600"
+    },
+    {
+      "EGID": "390002",
+      "GGDENR": "2761",
+      "GASTW": "3",
+      "GANZWHG": "1",
+      "GBAUJ": "1980",
+      "GBAUP": "8015",
+      "GSCHUTZR": "1",
+      "GSTAT": "1004",
+      "GKLAS": "1110",
+      "GEXPDAT": "2026-12-05",
+      "GENH1": "7520",
+      "GENH2": "7500",
+      "GENW1": "7520",
+      "GENW2": "7500",
+      "GWAERDATH1": "2022-06-29",
+      "GWAERZH1": "7430",
+      "GWAERZH2": "7400",
+      "GWAERZW1": "7630",
+      "GWAERZW2": "7600"
+    },
+    {
+      "EGID": "409424",
+      "GGDENR": "2771",
+      "GASTW": "3",
+      "GANZWHG": "1",
+      "GBAUJ": "1800",
+      "GBAUP": "8011",
+      "GSCHUTZR": "0",
+      "GSTAT": "1007",
+      "GKLAS": "1110",
+      "GEXPDAT": "2026-12-05",
+      "GENH1": "7540",
+      "GENH2": "7500",
+      "GENW1": "7540",
+      "GENW2": "7500",
+      "GWAERDATH1": "2021-08-02",
+      "GWAERZH1": "7430",
+      "GWAERZH2": "7400",
+      "GWAERZW1": "7630",
+      "GWAERZW2": "7600"
+    },
+    {
+      "EGID": "245059863",
+      "GGDENR": "2771",
+      "GASTW": "3",
+      "GANZWHG": "6",
+      "GBAUJ": "2013",
+      "GBAUP": "8022",
+      "GSCHUTZR": "0",
+      "GSTAT": "1004",
+      "GKLAS": "1122",
+      "GEXPDAT": "2026-12-05",
+      "GENH1": "7510",
+      "GENH2": "7500",
+      "GENW1": "7510",
+      "GENW2": "7500",
+      "GWAERDATH1": "2022-06-29",
+      "GWAERZH1": "7410",
+      "GWAERZH2": "7400",
+      "GWAERZW1": "7610",
+      "GWAERZW2": "7600"
+    }
+  ],
+  "wohnung_logement_abitazione": [
+    {
+      "EGID": "390001",
+      "WSTWK": "3100",
+      "WSTAT": "3004",
+      "WMEHRG": "1",
+      "WAZIM": "6"
+    },
+    {
+      "EGID": "390002",
+      "WSTWK": "3100",
+      "WSTAT": "3004",
+      "WMEHRG": "1",
+      "WAZIM": "5"
+    }
+  ],
+  "ElectricityProductionPlant": [
+    {
+      "EGID": "390001",
+      "SubCategory": "subcat_2",
+      "TotalPower": "10.24",
+      "BeginningOfOperation": "2024-07-08"
+    }
+  ],
+  "SubCategoryCatalogue": [
+    {
+      "Catalogue_id": "subcat_2",
+      "de": "Photovoltaik",
+      "en": "Photovoltaic",
+      "it": "Energia fotovoltaica",
+      "fr": "Photovoltaïque"
+    }
+  ],
+  "identify": [
+    {
+      "egid": "390001",
+      "ggdenr": 2761,
+      "gexpdat": "04.12.2026",
+      "gstat": 1004,
+      "gklas": 1110,
+      "gbauj": 1981,
+      "gbaup": 8016,
+      "gastw": 3,
+      "ganzwhg": 1,
+      "gschutzr": 1,
+      "gwaerzh1": 7430,
+      "genh1": 7520,
+      "gwaerdath1": "29.06.2022",
+      "gwaerzh2": 7400,
+      "genh2": 7500,
+      "gwaerzw1": 7630,
+      "genw1": 7520,
+      "gwaerzw2": 7600,
+      "genw2": 7500,
+      "wstwk": [
+        3100
+      ],
+      "wmehrg": [
+        1
+      ],
+      "wstat": [
+        3004
+      ],
+      "wazim": [
+        6
+      ]
+    },
+    {
+      "egid": "390002",
+      "ggdenr": 2761,
+      "gexpdat": "04.12.2026",
+      "gstat": 1004,
+      "gklas": 1110,
+      "gbauj": 1980,
+      "gbaup": 8015,
+      "gastw": 3,
+      "ganzwhg": 1,
+      "gschutzr": 1,
+      "gwaerzh1": 7430,
+      "genh1": 7520,
+      "gwaerdath1": "29.06.2022",
+      "gwaerzh2": 7400,
+      "genh2": 7500,
+      "gwaerzw1": 7630,
+      "genw1": 7520,
+      "gwaerzw2": 7600,
+      "genw2": 7500,
+      "wstwk": [
+        3100
+      ],
+      "wmehrg": [
+        1
+      ],
+      "wstat": [
+        3004
+      ],
+      "wazim": [
+        5
+      ]
+    }
+  ]
+}

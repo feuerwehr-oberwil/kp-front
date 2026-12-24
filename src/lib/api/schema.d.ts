@@ -857,6 +857,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/incidents/{incident_id}/offline-attachment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach Offline Original
+         * @description File the original of an offline Einsatz as a Beilage of this Einsatz.
+         *
+         *     The Einsatz gets one system Verlauf row that links a PDF and a ZIP of the original. Nothing
+         *     else changes. The same original again gets the same answer and no second Beilage.
+         *
+         *     Refusals: 403 another editor's original · 409 `stale_match` (the target closed, disappeared
+         *     or no longer matches, and `matches` names the current ones) · 409
+         *     `offline_attached` / `offline_published` (the original is filed or published already;
+         *     `incident_id` names where) · 413 too large · 415 a file type no upload may have · 422
+         *     incomplete or invalid. Only `offline_not_filed` with both ids or `stale_match` releases an unanswered upload for editing.
+         */
+        post: operations["attach_offline_original_api_incidents__incident_id__offline_attachment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/incidents/{incident_id}/view-link": {
         parameters: {
             query?: never;
@@ -2587,6 +2616,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reference/plans/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plan Manifest
+         * @description List the current object-plan PDFs for offline download.
+         */
+        get: operations["plan_manifest_api_reference_plans_manifest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reference/{dataset_id}": {
         parameters: {
             query?: never;
@@ -3410,6 +3459,27 @@ export interface paths {
          */
         post: operations["renew_api_push_subscriptions_renew_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/push/native": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register Native
+         * @description Register only when user_id matches this session; an absent or different account returns 409.
+         */
+        post: operations["register_native_api_push_native_post"];
+        /** Unregister Native */
+        delete: operations["unregister_native_api_push_native_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6080,6 +6150,8 @@ export interface components {
             lat?: number | null;
             /** Lng */
             lng?: number | null;
+            /** Id */
+            id?: string | null;
             /** Title */
             title: string;
             /** Started At */
@@ -6412,6 +6484,41 @@ export interface components {
             /** Pin */
             pin: string;
         };
+        /** ManifestPlan */
+        ManifestPlan: {
+            /** Dataset Id */
+            dataset_id: string;
+            /**
+             * Object Id
+             * Format: uuid
+             */
+            object_id: string;
+            /** Object Name */
+            object_name: string;
+            /** Object Address */
+            object_address: string | null;
+            /** Module */
+            module: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+            /** Sha256 */
+            sha256: string | null;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Content Type */
+            content_type: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Path */
+            path: string;
+            /** Url */
+            url: string;
+        };
         /** MapConfig */
         MapConfig: {
             defaultView?: components["schemas"]["MapDefaultView"];
@@ -6642,6 +6749,19 @@ export interface components {
              * @default false
              */
             hideWhenGebaeude?: boolean;
+        };
+        /** NativeTokenIn */
+        NativeTokenIn: {
+            /** Token */
+            token: string;
+            /**
+             * Platform
+             * @default android
+             * @constant
+             */
+            platform?: "android";
+            /** User Id */
+            user_id?: string | null;
         };
         /**
          * ObjectCategoryConfig
@@ -7393,6 +7513,22 @@ export interface components {
             address_match?: boolean | null;
         };
         /**
+         * OfflineAttachmentOut
+         * @description The acknowledgement: the offline Einsatz and the Einsatz that holds its Beilage.
+         */
+        OfflineAttachmentOut: {
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+        };
+        /**
          * OrganizerCatalogueOut
          * @description ``GET /object-visits/catalogue``: the field catalogue (``canCapture`` false) plus the map key.
          */
@@ -7726,6 +7862,20 @@ export interface components {
             lat: number;
             /** Lng */
             lng: number;
+        };
+        /** PlanManifest */
+        PlanManifest: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Count */
+            count: number;
+            /** Total Bytes */
+            total_bytes: number;
+            /** Plans */
+            plans: components["schemas"]["ManifestPlan"][];
         };
         /**
          * PlanPoint
@@ -10142,7 +10292,13 @@ export interface operations {
     create_incident_api_incidents_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "x-create-owner"?: string | null;
+                /** @description The Einsatz was opened offline: hold it while a running Einsatz may be the same event. */
+                "x-create-offline"?: boolean;
+                /** @description Comma-separated ids of the matches the operator compared before publishing separately. */
+                "x-create-reviewed"?: string | null;
+            };
             path?: never;
             cookie?: {
                 access_token?: string | null;
@@ -10560,6 +10716,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IncidentFull"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    attach_offline_original_api_incidents__incident_id__offline_attachment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description JSON: {source: IncidentCreate with id, owner, started_at, workspace, journal, audit, media: [{rowId, kind, filename, createdAt, …}], lines: [{id, at, text}], kroki} */
+                    payload: string;
+                    /** @description One file per `media` entry, in that order. */
+                    files?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineAttachmentOut"];
                 };
             };
             /** @description Validation Error */
@@ -13819,6 +14017,38 @@ export interface operations {
             };
         };
     };
+    plan_manifest_api_reference_plans_manifest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanManifest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     download_reference_api_reference__dataset_id__get: {
         parameters: {
             query?: {
@@ -15301,6 +15531,76 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_native_api_push_native_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NativeTokenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unregister_native_api_push_native_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NativeTokenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

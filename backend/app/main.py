@@ -714,6 +714,7 @@ def _register_optional_routers() -> None:
         ("app.api.plan_scales", "router"),
         ("app.api.branding", "router"),
         ("app.api.incidents", "router"),
+        ("app.api.offline_attachment", "router"),
         ("app.api.incident_link", "incidents_router"),
         ("app.api.person_positions", "router"),
         ("app.api.presentation", "router"),

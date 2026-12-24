@@ -89,6 +89,7 @@ PIN-kiosk flow issuing JWTs as **httpOnly cookies** (single-origin, so no tokens
 | `/api/incidents/{id}/positions` | «Standort teilen»: `POST` reports the caller's own position (one row per person, overwritten), `DELETE …/{person_id}` stops sharing, `GET` is the command post's list. Ephemeral, never on the record; off in demo mode | auth · the alarm link may `POST` and `DELETE` its own, never `GET` · editor (remove somebody else's) |
 | `/api/incidents/{id}/building` | the Gebäude card of an Einsatz: GWR and BFE register facts, the Einsatzobjekt's Sofortmassnahmen and Bemerkungen, its last Objektbesuch ([`building-card.md`](building-card.md)) | auth |
 | `/api/incidents/{id}/view-link`, `…/atemschutz-link`, `…/einsatz-link` | read, mint and revoke the per-Einsatz links an editor shares ([`roles-and-access.md`](roles-and-access.md)) | editor |
+| `/api/incidents/{id}/offline-attachment` | `POST` [the original of an offline Einsatz](#offline-original) to its running match | editor who opened the offline Einsatz |
 | `/api/incidents/{id}/atemschutz-link/confirmation` | `GET` reads the handover time. `POST` confirms the handover. A retry returns the first confirmation time. | current Atemschutz QR for this Einsatz only |
 | `/api/incidents/{id}/media.zip` | every photo and recording of one Einsatz as a ZIP | auth |
 | `/api/incidents/{id}/presentation` | the Präsentationsmodus: `GET` the live poll (`client`, `known`, `since`, `wait=1`), `POST` start, `DELETE` end, `POST …/signal` join · leave · view · pointer – in memory, never stored ([`presentation.md`](presentation.md)) | auth (poll, signal – the view and alarm links too) · editor (start, end) |
@@ -117,6 +118,30 @@ offer – a container runtime, a monitor, or the browser itself:
 | `GET /health` | liveness, static by design. Returns `status`, `service`, `version` **plus `commit` and `built_at`** – the build, not just the release, so a from-source `main` is distinguishable from a three-day-old published image (`Settings.build`) |
 | `GET /ready` | readiness: probes the database *and* the storage volume. Point container and platform healthchecks here – `/health` reports ok with an unreachable database |
 | `GET /manifest.webmanifest` | the PWA manifest, **generated per deployment** rather than served from `dist/`: the build-time file is the base and the station's `identity.appName`, `locale`, `accentColor` and app icons are overlaid on it. Never 500s (any garbage degrades to the built manifest), never cached, never authenticated |
+
+## Offline original
+
+After [the operator confirms a match](sync-and-offline.md#the-model), send one multipart request.
+The `payload` field holds up to 16 MiB of JSON.
+Include `source` with its original `id`, `owner`, `started_at`, `journal`, `media` and `lines`.
+The server also accepts `workspace`, `audit` and `kroki`.
+Send one `files` part per `media` entry, in order, with its actual content type.
+The files together and the finished ZIP must each fit within 100 MiB.
+
+| Response | Meaning |
+| --- | --- |
+| 201 | The server returns `source_id` and `incident_id`. An exact retry returns the same pair even after closure. |
+| 409 `stale_match` | The target disappeared or no longer matches. Review the current `matches`, which can be empty. |
+| 409 `offline_attached` or `offline_published` | The source id already belongs to a different submission. `incident_id` identifies the Einsatz. |
+| 413, 415 or 422 | Check the size, file types and completeness of the original. |
+
+After a lost reply, keep the destination until the server confirms the original or returns a definitive refusal.
+Only `stale_match` or `offline_not_filed` with the same `source_id` and `incident_id` restores editing.
+The server checks for a concurrent receipt before it returns either refusal, including after a PDF failure.
+
+The ZIP holds `original.json`, numbered files under `dateien/` and `manifest.json`.
+The manifest pairs each file with its metadata, byte count and SHA-256 digest.
+The PDF uses `lines` and `kroki` for display. These two fields do not affect the receipt.
 
 ## Integration credentials – `/api/integrations/*`
 

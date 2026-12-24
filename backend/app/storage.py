@@ -266,6 +266,11 @@ def _file_guard(name: str, *, exclusive: bool = False, blocking: bool = True) ->
                 fcntl.flock(fh, fcntl.LOCK_UN)
 
 
+def register_import_guard() -> contextlib.AbstractContextManager[bool]:
+    """Skip overlapping CLI and scheduled register imports on this storage volume."""
+    return _file_guard("register-import.lock", exclusive=True, blocking=False)
+
+
 @contextlib.contextmanager
 def backup_guard(*, exclusive: bool = False, blocking: bool = True) -> Iterator[bool]:
     """Shared backup/publication lock; exclusive deletion never waits on a backup."""
