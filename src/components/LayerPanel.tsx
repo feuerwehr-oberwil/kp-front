@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useRef } from 'react'
 import type { LayerDef } from '../types'
+import { bulkFetchAllowed, offlineBase } from '../lib/offlineTiles'
+import { useNetworkLink } from '../lib/useOnline'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { Chip } from './Chip'
@@ -124,11 +126,13 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
   const standardWhy = (l: LayerDef) => category && l.autoActivate?.includes(category)
     ? fillTemplate(L.standardFor, { kategorie: appConfig.copy.intake.kategorienLabels[category] ?? category })
     : null
+  const online = useNetworkLink()
   const bases = layers.filter((l) => l.base)
+  const shownBase = online ? bases.find(b => b.visible) : offlineBase(bases)
   // What the map on screen is made of, credited: every VISIBLE layer's attribution, split at its
   // commas so «© OpenStreetMap-Mitwirkende» from two layers is named once. On a phone this is
   // the only place the credits show – the map's own ⓘ is hidden there (15-mobile.css).
-  const credits = [...new Set([...layers.filter((l) => l.visible && l.attribution).map((l) => l.attribution!),
+  const credits = [...new Set([...layers.filter((l) => (l.base ? l === shownBase : l.visible) && l.attribution).map((l) => l.attribution!),
     ...(weather?.visible ? [weather.attribution] : [])]
     .flatMap((a) => a.split(/,\s*/)).map((c) => c.trim()).filter(Boolean))]
     // …and a «©» never ends a line on its own: it is glued to the name it belongs to
@@ -237,15 +241,17 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
                 <button
                   key={b.id}
                   type="button"
-                  className={`lbase ${b.visible ? 'on' : ''}`}
+                  className={`lbase ${b === shownBase ? 'on' : ''}`}
                   role="radio"
-                  aria-checked={b.visible}
+                  aria-checked={b === shownBase}
                   /* the full name stays reachable for anyone who doesn't know the short one */
+                  disabled={!online && b.tiles?.some(t => !bulkFetchAllowed(t))}
                   title={b.label}
                   onClick={() => onToggle(b.id)}
                 >
                   <span className="lbase-ic"><Icon id={b.icon} /></span>
                   <span className="lbase-t">{b.shortLabel ?? b.label}</span>
+                  {b.tiles?.some(t => !bulkFetchAllowed(t)) && <small>{appConfig.copy.offline.onlineOnly}</small>}
                 </button>
               ))}
             </div>
