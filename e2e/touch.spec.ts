@@ -1,4 +1,4 @@
-import { test, expect, login, ensureIncidentOpen, expectNoCrash } from './helpers'
+import { test, expect, login, ensureIncidentOpen, expectNoCrash, OFFLINE_FETCH_FAILURE } from './helpers'
 
 // Runs in real coarse-pointer browser contexts at phone and tablet sizes. Writes only on
 // explicitly opted-in disposable stacks, like workspace-flows.spec.ts.
@@ -123,40 +123,27 @@ test('composer one row: I · A · S, «Pendenz» and the clip on one line, each 
   await expectNoCrash(page, 'composer one row')
 })
 
-// Offline, a staged Beilage makes «Erfassen» refuse – and on an iPhone with the keyboard up the
-// refusal and its «Ohne Datei erfassen» were below the visible part of the scroller, so the save
-// seemed to do nothing (Sol review, PR #704). The warning is scrolled into view inside `.jc-body`.
-test('composer: an offline refusal shows its warning inside the visible sheet at 390×250', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'touch-phone', 'the short phone sheet')
-  await login(page)
-  await ensureIncidentOpen(page)
-  await page.locator('.fab-entry').tap()
-  const sheet = page.locator('.journal-composer')
-  await sheet.getByRole('textbox').fill('Eigentümer schickt den Plan')
-  await sheet.locator('input[type=file]:not([capture])').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
-  await expect(sheet.locator('.jc-file')).toBeVisible()
-  // the room an iPhone's keyboard leaves
-  await page.setViewportSize({ width: 390, height: 250 })
-  // offline as the composer reads it (`navigator.onLine`), without cutting the network the rest
-  // of the workspace polls on
-  await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }))
-  await sheet.getByRole('button', { name: 'Erfassen' }).tap()
-  const skip = sheet.locator('.jc-attach-warn').getByRole('button', { name: 'Ohne Datei erfassen' })
-  await expect(skip).toBeVisible()
-  await expect.poll(() => sheet.evaluate((card) => {
-    const [b, t, a] = ['.jc-body', '.jc-attach-warn .form-warn-text', '.jc-attach-warn .form-warn-act']
-      .map((sel) => card.querySelector(sel)?.getBoundingClientRect())
-    if (!b || !t || !a) return false
-    // the action whole, and the reason beside it on screen too (the line is taller than the room)
-    return a.top >= b.top - 1 && a.bottom <= b.bottom + 1 && t.bottom > b.top + 8
-  }), 'the warning\'s action whole inside the visible scroller, its reason showing').toBe(true)
-  // …its whole 44px TAP area too, not only the 36px face (Sol review round 2): the last pixel row
-  // of the hit, just inside its bottom edge, still lands on the button
-  await expect.poll(() => skip.evaluate((btn) => {
-    const r = btn.getBoundingClientRect()
-    const y = r.top + r.height / 2 + 21.5
-    return btn.contains(document.elementFromPoint(r.left + r.width / 2, y))
-  }), 'the bottom of the 44px hit area is still the button').toBe(true)
-  await page.setViewportSize({ width: 390, height: 844 })
-  await expectNoCrash(page, 'composer offline refusal')
+test.describe('offline journal', () => {
+  test.use({ expectedClientErrors: [OFFLINE_FETCH_FAILURE] })
+
+  // A phone can file the whole journal entry, including its document, without a connection.
+  test('composer: a document stays with the entry offline', async ({ page, context }, testInfo) => {
+    test.skip(testInfo.project.name !== 'touch-phone', 'the short phone sheet')
+    await login(page)
+    await ensureIncidentOpen(page)
+    await page.locator('.fab-entry').tap()
+    const sheet = page.locator('.journal-composer')
+    await sheet.getByRole('textbox').fill('Eigentümer schickt den Plan')
+    await sheet.locator('input[type=file]:not([capture])').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
+    await expect(sheet.locator('.jc-file')).toBeVisible()
+    await context.setOffline(true)
+    try {
+      await sheet.getByRole('button', { name: 'Erfassen' }).tap()
+      await expect(sheet).toBeHidden()
+      await page.getByRole('button', { name: /^Verlauf/ }).first().tap()
+      await expect(page.getByRole('link', { name: /^Datei herunterladen: plan\.pdf$/ }).last()).toHaveAttribute('href', /^blob:/)
+    } finally {
+      await context.setOffline(false)
+    }
+  })
 })
