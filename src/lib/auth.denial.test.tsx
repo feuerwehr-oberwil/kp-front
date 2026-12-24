@@ -192,11 +192,13 @@ describe('sw-media-cache — a denial converges across tabs', () => {
     // Station reference data (symbols/geojson) is not owner-scoped, so an explicit denial must
     // purge it too — otherwise a revoked device keeps reading it. Seed it as Workbox would.
     stores.set('reference-data', new Map([['https://kp.test/api/reference/symbols', new Response('ref')]]))
+    stores.set('station-geodata', new Map([['https://kp.test/api/reference/geo:test', new Response('geo')]]))
 
     // tab A is the one whose request 401s → the whole device loses the cache and every grant
     await message('tab-a', { type: 'kp-media-auth', kind: 'logged-out' })
     expect(stores.has('incident-media')).toBe(false)
     expect(stores.has('reference-data')).toBe(false) // …the reference cache is gone as well
+    expect(stores.has('station-geodata')).toBe(false)
     expect(await media('tab-b')).toBe('network-2')
     expect(await media('tab-b')).toBe('network-3') // …and nothing is being cached for it either
   })
