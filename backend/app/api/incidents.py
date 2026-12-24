@@ -299,6 +299,11 @@ async def create_incident(
     # Other tabs share the session cookie. A queued create belongs to the original editor.
     if x_create_owner is not None and x_create_owner != user.id:
         raise HTTPException(status_code=403, detail="Eine andere Person ist angemeldet.")
+    # …and its own id is what makes a retry safe: an offline create without either is refused, not guessed.
+    if x_create_offline and (x_create_owner is None or body.id is None):
+        raise HTTPException(
+            status_code=422, detail="Ein offline eröffneter Einsatz braucht seine ID und X-Create-Owner"
+        )
     reviewed = _reviewed_ids(x_create_reviewed)
     # The public demo is a single living incident everyone edits — block spawning new ones
     # server-side (the UI already hides the action). Editing the existing incident stays open.
