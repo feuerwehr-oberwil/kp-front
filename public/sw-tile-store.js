@@ -18,7 +18,7 @@ const KP_TILE_KINDS = {
   // `tiles-a…d.` is CARTO's vector host: the street names drawn over its unlabelled raster.
   map: {
     max: 4000, maxAge: 30 * KP_TILE_DAY, legacy: 'map-tiles', fetchOptions: { cache: 'no-cache' },
-    match: (url) => /^https:\/\/([a-d]\.|tiles-[a-d]\.)?(basemaps\.cartocdn\.com|tile\.openstreetmap\.org|[a-c]\.tile\.opentopomap\.org|server\.arcgisonline\.com|wmts\.geo\.admin\.ch|geowms\.bl\.ch)\//.test(url.href),
+    match: (url) => /^https:\/\/([a-d]\.|tiles-[a-d]\.)?(basemaps\.cartocdn\.com|tile\.openstreetmap\.org|[a-c]\.tile\.opentopomap\.org|server\.arcgisonline\.com|(wmts|vectortiles)\.geo\.admin\.ch|geowms\.bl\.ch)\//.test(url.href),
   },
   // A plan TILE (backend · app/plan_tiles): the revision is part of the path, so cache-first for
   // good. A dense A1 is ~1 500 tiles, prefetched per Einsatzobjekt (lib/planTilePrefetch).

@@ -456,8 +456,9 @@ export default defineConfig(({ mode }) => {
               // megabytes, kept on the device in IndexedDB (lib/api/stationReference ·
               // loadOutlineSet), which also asks with the set it holds. A second copy in the
               // 50-entry `reference-data` cache below would only evict the symbols and serve an
-              // old set stale-first. ⚠️ Before the generic reference rule.
-              urlPattern: /\/api\/reference\/(?:underground|houses|addresses|gwr)(?:\?|$)/,
+              // old set stale-first. The phone apps' maps (backend app/offline_map) likewise: they are
+              // unpacked into the tile store. ⚠️ Before the generic reference rule.
+              urlPattern: /\/api\/reference\/(?:underground|houses|addresses|gwr|map(?::|%3A)(?:base|photo))(?:\?|$)/i,
               handler: 'NetworkOnly',
             },
             {

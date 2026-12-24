@@ -249,10 +249,10 @@ final class KpProxy: NSObject, @unchecked Sendable {
         let key = "https://" + address, cache = KpRules.mapTiles, wish = request.header("X-Kp-Tile")
         var out = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         out.httpShouldHandleCookies = false
-        // the map servers see what the browser shows them: which site asks (CARTO's key belongs to
-        // the station's address) and that it is a web view
-        if let station { out.setValue(station.absoluteString + "/", forHTTPHeaderField: "Referer") }
-        if let agent = request.header("User-Agent") { out.setValue(agent, forHTTPHeaderField: "User-Agent") }
+        // the map servers see that KP Front asks. Only CARTO also sees the station's address: its key
+        // belongs to that address
+        if let station, host.hasSuffix(".cartocdn.com") { out.setValue(station.absoluteString + "/", forHTTPHeaderField: "Referer") }
+        if let agent = request.header("User-Agent") { out.setValue(agent + " KPFront", forHTTPHeaderField: "User-Agent") }
         if wish == "only" { return send(Call(job: job, request: out, keep: nil, retries: [], visit: visit)) }
         var copy = store.entry(cache.name, key)
         if copy == nil, let area = store.entry(KpRules.stationTiles, key) {

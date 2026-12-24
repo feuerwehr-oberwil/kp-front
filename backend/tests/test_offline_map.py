@@ -1,5 +1,6 @@
 """The station's slice of the two offline maps, read in parts from small local archives."""
 
+import gzip
 import io
 import json
 import sqlite3
@@ -15,6 +16,10 @@ from app.models import DeploymentConfig, ReferenceDataset
 BOX = (47.51, 7.54, 47.52, 7.56)
 
 
+def _tile(z: int, x: int, y: int) -> bytes:
+    return f"{z}/{x}/{y}".encode() * 9000
+
+
 def _mbtiles(path) -> bytes:
     with sqlite3.connect(path) as db:
         db.executescript(
@@ -22,7 +27,7 @@ def _mbtiles(path) -> bytes:
         )
         for z, x, y in offline_map.tiles(BOX, offline_map.ZOOMS[offline_map.BASE]):
             db.execute("INSERT INTO map VALUES (?, ?, ?, ?)", (z, x, (1 << z) - 1 - y, f"{z}/{x}/{y}"))
-            db.execute("INSERT INTO images VALUES (?, ?)", (f"{z}/{x}/{y}".encode() * 9000, f"{z}/{x}/{y}"))
+            db.execute("INSERT INTO images VALUES (?, ?)", (gzip.compress(_tile(z, x, y), 0), f"{z}/{x}/{y}"))
     db.close()
     return path.read_bytes()
 

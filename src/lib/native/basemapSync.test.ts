@@ -1,122 +1,107 @@
-// Station bounds, exact URL coverage, interruption and key changes on the shared tile database.
+// The station's maps on the device: unpacked under the addresses the map asks for, loaded again
+// only when they changed or a tile is gone, and honest about every other end.
 import 'fake-indexeddb/auto'
-import { afterEach, expect, it, vi } from 'vitest'
-import { seedTiles } from '../tileStore.test-utils'
-import { tileUrls } from '../tileStore'
-import { idbSet, idbGet } from '../idb'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { clearTiles, tileUrls } from '../tileStore'
+import { idbDel } from '../idb'
 import { areaSnapshot, publishArea } from '../stationRasterStatus'
-import { emptyArea, extendArea, margin, planArea } from './basemapArea'
 import { adoptSessionConfig } from '../deploymentConfig'
-import { copyArea, syncBasemap } from './basemapSync'
+import { stationTile, storeStationTile } from './stationTileStore'
+import { syncBasemap } from './basemapSync'
 
+// the app build's twin (scripts/native-build)
+vi.mock('../swissMap', () => import('../../native/swissMap'))
+
+const BASE = 'https://vectortiles.geo.admin.ch/tiles/ch.swisstopo.base.vt/v1.0.0/14/8531/5723.pbf'
+const PHOTO = 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/17/68250/45790.jpeg'
+
+/** One map file as the server packs it. */
+function pack(...tiles: [z: number, x: number, y: number, body: string][]): Uint8Array<ArrayBuffer> {
+  const bytes = (s: string) => new TextEncoder().encode(s)
+  const head = bytes(JSON.stringify({ tiles: tiles.map(([z, x, y, body]) => [z, x, y, bytes(body).length]) }))
+  const out = [new Uint8Array(4), head, ...tiles.map(([, , , body]) => bytes(body))]
+  new DataView(out[0].buffer).setUint32(0, head.length)
+  return new Uint8Array(out.flatMap((part) => [...part]))
+}
+
+let files: Record<string, { etag: string; body: Uint8Array<ArrayBuffer> } | undefined>
+let asked: { path: string; etag: string | null }[]
+const sync = () => syncBasemap(new AbortController().signal)
+
+beforeEach(async () => {
+  files = {
+    'map:base': { etag: 'W/"b1"', body: pack([14, 8531, 5723, 'streets']) },
+    'map:photo': { etag: 'W/"p1"', body: pack([17, 68250, 45790, 'photo']) },
+  }
+  asked = []
+  vi.stubGlobal('navigator', { onLine: true, connection: { metered: false } })
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const path = url.split('/').pop() ?? ''
+    const etag = new Headers(init?.headers).get('if-none-match')
+    asked.push({ path, etag })
+    const file = files[path]
+    if (!file) return new Response(null, { status: 404 })
+    return etag === file.etag ? new Response(null, { status: 304 }) : new Response(file.body, { headers: { etag: file.etag } })
+  })
+  adoptSessionConfig({})
+  publishArea({ count: 0, total: 0, bytes: 0, last: 0 })
+  await Promise.all([clearTiles(), idbDel('native-station-maps'), idbDel('native-station-raster-check')])
+})
 afterEach(() => vi.unstubAllGlobals())
 
-it('includes geometry collections, excludes properties and covers every zoom through z17', () => {
-  const b = emptyArea()
-  extendArea(b, { features: [{ properties: { coordinates: [0, 0] }, geometry: { geometries: [
-    { coordinates: [[[7.5, 47.5], [7.51, 47.51]]] },
-  ] } }] })
-  expect(b).toEqual({ west: 7.5, east: 7.51, north: 47.51, south: 47.5 })
-  const plan = planArea(margin(b), [['https://a.test/{z}/{x}/{y}@2x.png?key=sample']])
-  expect(plan.maxZoom).toBe(17)
-  expect(new Set(plan.urls).size).toBe(plan.urls.length)
-  expect(plan.urls.every(u => u.endsWith('@2x.png?key=sample'))).toBe(true)
-  expect(planArea({ west: 7, east: 10, south: 45, north: 48 }, [['{z}/{x}/{y}']]).estimatedBytes).toBeLessThan(180_000_000)
+it('keeps every tile under the address the map asks for, and asks again without loading', async () => {
+  await storeStationTile('https://a.basemaps.cartocdn.com/old.png', new Blob(['old']), 1)
+  await sync()
+  expect((await stationTile(BASE))?.bytes).toBe('streets'.length)
+  expect(await tileUrls('station')).toEqual([BASE, PHOTO])
+  expect(areaSnapshot()).toMatchObject({ phase: 'complete', count: 2, total: 2, bytes: 12, changed: 2 })
+  await sync()
+  expect(asked.slice(2)).toEqual([{ path: 'map:base', etag: 'W/"b1"' }, { path: 'map:photo', etag: 'W/"p1"' }])
+  expect(areaSnapshot()).toMatchObject({ phase: 'complete', count: 2, changed: 0, loadedBytes: 0 })
 })
 
-it('resumes missing tiles, rekeys the station, preserves incident-owned tiles', async () => {
-  const incident = 'https://example.test/incident'
-  const old = 'https://example.test/1?key=old'
-  const air = 'https://example.test/air'
-  const next = old.replace('old', 'new')
-  await seedTiles('map', [incident], Date.now)
-  const fetcher = vi.fn().mockImplementation(async () => new Response('image', { headers: { 'content-type': 'image/png' } }))
-  vi.stubGlobal('fetch', fetcher)
-  let attempts = 0
-  await copyArea([old, air], async () => ++attempts === 1)
-  expect(areaSnapshot().count).toBe(1)
-  await copyArea([old, air], async () => true)
-  await copyArea([next, air], async () => true)
-  expect(fetcher.mock.calls.map(c => c[0])).toEqual([old, air, next])
-  expect(areaSnapshot()).toMatchObject({ count: 2, total: 2, bytes: 10, changed: 1, loadedBytes: 5, checked: expect.any(Number) })
-  await copyArea([next, air], async () => true)
-  expect(areaSnapshot()).toMatchObject({ changed: 0, loadedBytes: 0 })
-  expect(await tileUrls('station')).toEqual([air, next])
-  expect(await tileUrls('map')).toEqual([incident])
+it('a new version replaces the tiles of its map, a lost tile loads its map again', async () => {
+  await sync()
+  files['map:photo'] = { etag: 'W/"p2"', body: pack([17, 1, 2, 'new photo']) }
+  await sync()
+  expect(await tileUrls('station')).toEqual([BASE, PHOTO.replace('68250/45790', '1/2')])
+  await clearTiles()
+  await sync()
+  expect(asked.slice(-2).map((a) => a.etag)).toEqual([null, null])
+  expect(areaSnapshot()).toMatchObject({ phase: 'complete', count: 2 })
 })
 
-it.each([1_000_000_000, 8_000_000_000])('preserves the storage floor on repeated passes (quota %i)', async quota => {
-  const reserve = Math.max(500_000_000, quota * 0.1)
-  let free = reserve + 5
-  vi.stubGlobal('navigator', { storage: { estimate: async () => ({ quota, usage: quota - free }) } })
-  vi.stubGlobal('fetch', async () => new Response('image', { headers: { 'content-type': 'image/png' } }))
-  const urls = ['one', 'two', 'three'].map(tile => quota + tile)
-  await copyArea(urls, async () => true)
-  expect(areaSnapshot().count).toBe(1)
-  free -= 5
-  await copyArea(urls, async () => true)
-  expect(areaSnapshot().count).toBe(1)
+it('a server without the maps, no network, and a paid connection each say so and keep what is there', async () => {
+  await sync()
+  files = {}
+  await sync()
+  expect(areaSnapshot()).toMatchObject({ phase: 'unavailable', count: 2, incomplete: true })
+  vi.stubGlobal('navigator', { onLine: false })
+  await sync()
+  expect(areaSnapshot()).toMatchObject({ phase: 'offline', count: 2 })
+  asked = []
+  vi.stubGlobal('navigator', { onLine: true, connection: { metered: true } })
+  await sync()
+  expect(asked).toEqual([])
+  expect(areaSnapshot()).toMatchObject({ phase: 'complete', count: 2 })
 })
 
-it('refreshes authenticated config on the next pass and counts only current CARTO URLs', async () => {
-  adoptSessionConfig({ integrations: { cartoBasemapKey: 'old' } })
-  vi.stubGlobal('navigator', { onLine: true, connection: { metered: false } })
-  let key = 'old'
-  const fetcher = vi.fn(async (url: string) => {
-    if (url.endsWith('/api/config')) return Response.json({
-      integrations: { cartoBasemapKey: key }, map: { serviceArea: { municipalities: [1] } },
-    })
-    if (url.includes('geometryFormat')) return Response.json({ feature: { coordinates: [7, 47] } })
-    if (url.includes('key=new')) return new Response(null, { status: 503 })
-    return new Response('image', { headers: { 'content-type': 'image/png' } })
-  })
-  vi.stubGlobal('fetch', fetcher)
-  const signal = new AbortController().signal
-  await syncBasemap(signal)
-  expect(areaSnapshot().count).toBeGreaterThan(0)
-  expect(areaSnapshot().count).toBe(areaSnapshot().total)
-  key = 'new'
-  await syncBasemap(signal)
-  expect(fetcher.mock.calls.some(([url]) => url.includes('key=new'))).toBe(true)
-  expect(await tileUrls('station')).not.toContainEqual(expect.stringContaining('key=old'))
-  expect(areaSnapshot().count).toBeLessThan(areaSnapshot().total)
+it('a cut-off file is an error and leaves the last map standing', async () => {
+  await sync()
+  const lastSuccess = areaSnapshot().lastSuccess
+  files['map:base'] = { etag: 'W/"b2"', body: pack([14, 1, 1, 'streets']).slice(0, -2) }
+  await expect(sync()).rejects.toThrow('incomplete')
+  expect(areaSnapshot()).toMatchObject({ phase: 'failed', count: 2, lastSuccess })
+  expect(await tileUrls('station')).toEqual([BASE, PHOTO])
 })
 
-it('records a refused bounds check without losing ready tiles or reusing the prior result', async () => {
-  const previous = { checked: 1234, lastSuccess: 1234, changed: 4, loadedBytes: 20, incomplete: false }
-  await idbSet('native-station-raster-check', previous)
-  publishArea({ ...previous, count: 4, total: 4, bytes: 20, last: 1234 })
-  vi.stubGlobal('navigator', { onLine: true, connection: { metered: false } })
-  vi.stubGlobal('fetch', async (url: string) => url.endsWith('/api/config')
-    ? Response.json({ map: { serviceArea: { municipalities: [1] } } }) : new Response(null, { status: 403 }))
-  await expect(syncBasemap(new AbortController().signal)).rejects.toThrow('municipality')
-  const { checked } = areaSnapshot()
-  expect(checked).toBeGreaterThan(previous.checked)
-  const failed = { checked, lastSuccess: 1234, changed: 0, loadedBytes: 0, incomplete: true }
-  expect(areaSnapshot()).toMatchObject({ ...failed, count: 4, total: 4, phase: 'failed' })
-  expect(await idbGet('native-station-raster-check')).toMatchObject(failed)
-})
-
-it('a catalogue answered from the device copy fails the check instead of confirming the area', async () => {
-  const previous = { checked: 1234, lastSuccess: 1234, changed: 0, loadedBytes: 0, incomplete: false }
-  await idbSet('native-station-raster-check', previous)
-  await idbSet('kp-front-station-objects', { generatedAt: '2026-12-06T00:00:00Z', canCapture: false, objects: [] })
-  publishArea({ ...previous, count: 4, total: 4, bytes: 20, last: 1234 })
-  vi.stubGlobal('navigator', { onLine: true, connection: { metered: false } })
-  vi.stubGlobal('fetch', async (url: string) => url.endsWith('/api/config') ? Response.json({ map: {} }) : new Response(null, { status: 503 }))
-  await expect(syncBasemap(new AbortController().signal)).rejects.toThrow('catalogue')
-  expect(areaSnapshot()).toMatchObject({ lastSuccess: 1234, incomplete: true, count: 4, total: 4, phase: 'failed' })
-})
-
-it('a run from the device copy of the area that fetched nothing keeps the last real check', async () => {
-  const url = 'https://example.test/fresh'
-  const previous = { checked: 1234, lastSuccess: 1234, changed: 0, loadedBytes: 0, incomplete: false }
-  publishArea({ ...areaSnapshot(), ...previous })
-  vi.stubGlobal('fetch', async () => new Response(new Blob(['x'], { type: 'image/png' }), { headers: { 'content-type': 'image/png' } }))
-  await copyArea([url], async () => true)
-  const fresh = areaSnapshot().checked
-  expect(fresh).toBeGreaterThan(1234)
-  publishArea({ ...areaSnapshot(), ...previous })
-  await copyArea([url], async () => false, undefined, false)
-  expect(areaSnapshot()).toMatchObject({ ...previous, count: 1, total: 1, phase: 'complete' })
+it('nothing is loaded into a nearly full device, and a station abroad has no such map', async () => {
+  vi.stubGlobal('navigator', { onLine: true, connection: { metered: false }, storage: { estimate: async () => ({ quota: 2e9, usage: 1.8e9 }) } })
+  await sync()
+  expect(areaSnapshot()).toMatchObject({ phase: 'partial', count: 0 })
+  asked = []
+  adoptSessionConfig({ map: { defaultView: { center: [11.58, 48.14] } } })
+  await sync()
+  expect(asked).toEqual([])
+  expect(areaSnapshot().phase).toBe('unavailable')
 })

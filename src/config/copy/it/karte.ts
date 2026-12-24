@@ -273,6 +273,8 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       paused: 'in pausa',
       pending: 'Verifica',
       partial: 'parziale',
+      unavailable: 'non disponibile',
+      noMap: 'Il server della caserma non ha ancora una mappa da scaricare',
       pause: 'Pausa',
       details: 'Dettagli',
       setup: 'Preparare il dispositivo',

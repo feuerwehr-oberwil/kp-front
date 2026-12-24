@@ -25,12 +25,13 @@ export const MAP_MAX_ZOOM = 21
  *  Einsatz keeps MAP_MAX_ZOOM for precise placement). The rasters are 256 px tiles on MapLibre's
  *  512 px zoom grid (MapLayers · tileSize), so a base's LAST tile level `maxzoom` is drawn 1:1 at map
  *  zoom `maxzoom − 1`; one step further would stretch it twice over (CARTO 20 → 19, swissimage 20 →
- *  19, OSM 19 → 18). A base without a `maxzoom` keeps the map's ceiling. */
-export const baseMaxMapZoom = (base: { maxzoom?: number } | null | undefined): number =>
-  base?.maxzoom != null ? Math.min(MAP_MAX_ZOOM, base.maxzoom - 1) : MAP_MAX_ZOOM
+ *  19, OSM 19 → 18). A base without a `maxzoom` keeps the map's ceiling, and so does a vector base,
+ *  which is drawn sharp at every zoom. */
+export const baseMaxMapZoom = (base: { maxzoom?: number; vector?: boolean } | null | undefined): number =>
+  base?.maxzoom != null && !base.vector ? Math.min(MAP_MAX_ZOOM, base.maxzoom - 1) : MAP_MAX_ZOOM
 /** MapView's `maxZoom`: the base's sharp limit where the surface asks for it (`zoomCapAtBase`,
  *  the Karte), else the map's own ceiling (the Einsatz). */
-export const mapMaxZoom = (base: { maxzoom?: number } | null | undefined, capAtBase = false): number =>
+export const mapMaxZoom = (base: Parameters<typeof baseMaxMapZoom>[0], capAtBase = false): number =>
   capAtBase ? baseMaxMapZoom(base) : MAP_MAX_ZOOM
 
 export const vis = (on: boolean) => ({ visibility: (on ? 'visible' : 'none') as 'visible' | 'none' })

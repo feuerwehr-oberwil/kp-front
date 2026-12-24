@@ -6,8 +6,13 @@ import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
 
+/** Both apps: swisstopo's map in the place of CARTO's. */
+const TWINS = {
+  'src/lib/swissMap.ts': 'src/native/swissMap.ts',
+}
 /** iPhone: its web view has no service worker, so these four speak to the app's own proxy. */
 const IOS_TWINS = {
+  ...TWINS,
   'src/lib/tileStore.ts': 'src/native/tileStore.ts',
   'src/lib/tileEvictBatch.ts': 'src/native/tileEvictBatch.ts',
   'src/lib/native/stationTileStore.ts': 'src/native/stationTileStore.ts',
@@ -15,6 +20,7 @@ const IOS_TWINS = {
 }
 /** Android: the page runs at the station's own address with a real service worker (Station.kt). */
 const ANDROID_TWINS = {
+  ...TWINS,
   'src/native/browserParts.ts': 'src/native/android/browserParts.ts',
   'src/native/station.ts': 'src/native/android/station.ts',
 }

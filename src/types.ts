@@ -24,7 +24,8 @@ export interface LayerDef {
   base?: boolean        // part of the radio base-layer group
   visible: boolean
   opacity?: number      // 0..100, only for overlay layers (plan)
-  tiles?: string[]      // raster tile template(s) for base layers
+  tiles?: string[]      // tile template(s) for base layers: raster, or vector with `vector`
+  vector?: boolean      // the tiles are vector tiles drawn by lib/swissMap (the phone apps' street base)
   nightTiles?: string[] // optional dark-theme raster to swap to in night mode (e.g. Dark Matter)
   labels?: boolean      // the raster is unlabelled; draw CARTO's names on top as vector text (lib/basemapLabels)
   dark?: boolean        // base is already dark (skip the night dim)

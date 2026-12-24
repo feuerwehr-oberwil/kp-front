@@ -145,7 +145,7 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose, take
   const mapWord = mapOffline ? c.offline : mapFailed ? (summary.mapReady ? c.notChecked : c.failed) : summary.mapReady ? c.readyWord : area.phase && area.phase !== 'complete' ? c[area.phase] : area.total ? c.partial : c.pending
   const mapRow = <StatusRow title={c.serviceArea} word={mapWord} check={area} checking={!mapOffline && area.phase === 'running'} offline={mapOffline} ready={summary.mapReady} history={mapHistory}
     sub={join(!!area.total && (summary.mapReady ? fmtFileSize(area.bytes) : coverage(c.tiles, area.count, area.total)), mapOffline ? offlineStand(area.lastSuccess)
-      : mapFailed && area.checked ? fillTemplate(c.failedAt, { t: checkTime(area.checked) }) : last(area.checked || area.last))} />
+      : area.phase === 'unavailable' ? c.noMap : mapFailed && area.checked ? fillTemplate(c.failedAt, { t: checkTime(area.checked) }) : last(area.checked || area.last))} />
   const verdict = deviceVerdict(online ? poll.state : 'down', alarm.deviceReady, summary, plan)
   const registersOpen = !summary.registersReady || !!fold
   const planBytes = plan.installedBytes ?? (plan.total > 0 || plan.phase === 'complete' ? plan.bytes : undefined)

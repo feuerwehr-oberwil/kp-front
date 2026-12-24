@@ -29,7 +29,7 @@ enum KpRules {
     static let stationTiles = "tile:station"
 
     /// The map hosts the app may ask, and nothing else outside the station.
-    private static let mapHost = expression(#"^([a-d]\.|tiles-[a-d]\.)?(basemaps\.cartocdn\.com|tile\.openstreetmap\.org|[a-c]\.tile\.opentopomap\.org|server\.arcgisonline\.com|wmts\.geo\.admin\.ch|geowms\.bl\.ch)$"#)
+    private static let mapHost = expression(#"^([a-d]\.|tiles-[a-d]\.)?(basemaps\.cartocdn\.com|tile\.openstreetmap\.org|[a-c]\.tile\.opentopomap\.org|server\.arcgisonline\.com|(wmts|vectortiles)\.geo\.admin\.ch|geowms\.bl\.ch)$"#)
     static func isMapHost(_ host: String) -> Bool { matches(mapHost, host) }
 
     /// «/api/…» as the station will read it: no way out by «..», an empty part or a backslash.
@@ -57,6 +57,8 @@ enum KpRules {
         (#"^/api/reference/[^/?]+/tiles/\d+/\d+/\d+/\d+/\d+$"#, .copyFirst(KpCache(name: "tile:plan", max: 12_000, maxAge: 90 * day))),
         (#"^/api/reference/[^/?]+/tiles\?"#, .networkFirst(KpCache(name: "tile:manifest", max: 400, maxAge: 90 * day), wait: 3)),
         (#"^/api/reference/(?:objects|building)(?:\?|$)"#, .network(keep: false)),
+        // the maps for the device: the page unpacks them into `tile:station`, a second copy helps nobody
+        (#"^/api/reference/map(?:%3[Aa]|:)(?:base|photo)(?:\?|$)"#, .network(keep: false)),
         (#"^/api/reference/[^/?]+/alignments(?:\?|$)"#, .network(keep: false)),
         (#"^/api/reference/(?:underground|houses|addresses|gwr)(?:\?|$)"#, .network(keep: true)),
         (#"^/api/reference/plan(?:%3[Aa]|:)[^?]*\?(?:[^#]*&)?v=\d+"#, .copyFirst(KpCache(name: "reference-plans", max: 60))),

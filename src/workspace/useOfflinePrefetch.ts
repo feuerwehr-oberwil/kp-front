@@ -12,7 +12,7 @@ import { fillTemplate, fmtFileSize } from '../lib/format'
 import { isStorageDegraded } from '../lib/idb'
 import { isNativeApp } from '../lib/nativePlatform'
 import { isStandalone } from '../lib/installPrompt'
-import { OFFLINE_RASTER_MAX_ZOOM, bulkFetchAllowed, fillTileTemplate, offlineBase, predownloadArea, tileRequestUrl, tilesForBounds } from '../lib/offlineTiles'
+import { OFFLINE_RASTER_MAX_ZOOM, bulkFetchAllowed, offlineMaxZoom, fillTileTemplate, offlineBase, predownloadArea, tileRequestUrl, tilesForBounds } from '../lib/offlineTiles'
 import { useNightTheme } from '../lib/useNightTheme'
 import { WARM_BYTES, estimateStorage, fittedTileCap, prefetchFit, tileBytesFor } from '../lib/storageBudget'
 import { confirmDialog, toast } from '../lib/ui'
@@ -141,12 +141,14 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDoc
     // silently starting a doomed one. An unknown budget is never treated as a full one.
     const HARD_CAP = 1200
     const coverageTileCount = Math.min(tilesForBounds(bounds, 14, OFFLINE_RASTER_MAX_ZOOM).length, HARD_CAP)
-    const rasterSourceCount = 1 + rasterOverlays.length
+    // a vector base (the phone apps) is a handful of z14 tiles beside the pictures: not counted
+    const pictures = [templates, ...rasterOverlays].filter((t) => offlineMaxZoom(t) === OFFLINE_RASTER_MAX_ZOOM)
+    const rasterSourceCount = pictures.length || 1
     const tileCount = coverageTileCount * rasterSourceCount
     // a retina base costs ~3× per tile (lib/storageBudget · tileBytesFor): the mean over the stack
     // priced as fetched: a `{ratio}` template is the @2x tile on a retina screen (offlineTiles)
     const asFetched = (t: string[]) => t.map((u) => fillTileTemplate(u, 0, 0, 0, window.devicePixelRatio))
-    const bytesPerTile = [templates, ...rasterOverlays].reduce((sum, t) => sum + tileBytesFor(asFetched(t)), 0) / rasterSourceCount
+    const bytesPerTile = pictures.reduce((sum, t) => sum + tileBytesFor(asFetched(t)), 0) / rasterSourceCount
     const extraBytes = (warmUrls.length - labelUrls.length) * WARM_BYTES + labelUrls.length * LABEL_WARM_BYTES
     const budget = await estimateStorage()
     const fit = prefetchFit(budget, tileCount, extraBytes, bytesPerTile)
@@ -284,7 +286,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDoc
     // the only one the worker serves; a copy under another host is no offline map.
     let tiles: string[] = []
     if (tpls.length) {
-      const z = 16
+      const z = Math.min(16, offlineMaxZoom(tpls))
       const [lng, lat] = center
       const x = Math.floor(((lng + 180) / 360) * 2 ** z)
       const r = (lat * Math.PI) / 180

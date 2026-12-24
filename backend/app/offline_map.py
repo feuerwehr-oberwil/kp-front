@@ -5,11 +5,13 @@ general terms 2.3). The files hold the whole country (1 GB and 230 GB), so only 
 station's tiles are read, with HTTP range requests: about 13 MB and 23 MB for a small station.
 
 One reference dataset per map (`map:base`, `map:photo`): 4 bytes big-endian length, a JSON index
-`{"tiles": [[z, x, y, size], …]}`, then the tiles one after the other, as the file holds them (a vector tile
-is gzipped). The app unpacks it into its own tile store (src/lib/native/basemapSync.ts). Run `python -m app.offline_map` for a manual refresh.
+`{"tiles": [[z, x, y, size], …]}`, then the tiles one after the other (a vector tile without its gzip: the
+older web views have no way to undo it). The app unpacks it into its own tile store
+(src/lib/native/basemapSync.ts). Run `python -m app.offline_map` for a manual refresh.
 """
 
 import asyncio
+import gzip
 import json
 import logging
 import math
@@ -145,7 +147,7 @@ def read_mbtiles(file: RemoteFile, wanted: list[Tile]) -> Iterator[tuple[Tile, b
                 " (SELECT tile_id FROM map WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?)",
                 (z, x, (1 << z) - 1 - y),  # MBTiles count the rows from the south
             ):
-                yield (z, x, y), data
+                yield (z, x, y), gzip.decompress(data)
 
 
 def read_pmtiles(file: RemoteFile, wanted: list[Tile]) -> Iterator[tuple[Tile, bytes]]:

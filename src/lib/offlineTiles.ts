@@ -7,6 +7,12 @@ import { eitherSignal, timeoutSignal } from './api'
 import type { LayerDef } from '../types'
 
 export const OFFLINE_RASTER_MAX_ZOOM = 17
+/** A vector tile's last own zoom: every closer view is drawn sharp from it. */
+export const VECTOR_TILE_MAX_ZOOM = 14
+
+/** The deepest tiles worth keeping for a base or overlay with these templates. */
+export const offlineMaxZoom = (templates: readonly string[]) =>
+  templates.some((t) => /\.(?:pbf|mvt)(?:\?|$)/.test(t)) ? VECTOR_TILE_MAX_ZOOM : OFFLINE_RASTER_MAX_ZOOM
 
 export interface LngLatBounds {
   west: number
@@ -166,7 +172,7 @@ export async function predownloadArea(opts: PredownloadOpts): Promise<Predownloa
   const capped = tiles.length > cap
   const use = capped ? tiles.slice(0, cap) : tiles
 
-  const urlsFor = (templates: string[]) => use.map((t) => tileRequestUrl(templates, t.z, t.x, t.y))
+  const urlsFor = (templates: string[]) => use.filter((t) => t.z <= offlineMaxZoom(templates)).map((t) => tileRequestUrl(templates, t.z, t.x, t.y))
   const tileUrls = [
     ...urlsFor(opts.templates),
     ...(opts.overlayTemplates ?? []).flatMap((templates) => templates.length ? urlsFor(templates) : []),

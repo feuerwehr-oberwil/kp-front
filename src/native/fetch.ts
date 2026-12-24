@@ -1,5 +1,5 @@
 // `fetch` for the app's own page and MapLibre's worker.
-const MAP_TILE = /^https:\/\/((?:(?:[a-d]|tiles-[a-d])\.)?(?:basemaps\.cartocdn\.com|tile\.openstreetmap\.org|[a-c]\.tile\.opentopomap\.org|server\.arcgisonline\.com|wmts\.geo\.admin\.ch|geowms\.bl\.ch)\/.*)$/
+const MAP_TILE = /^https:\/\/((?:(?:[a-d]|tiles-[a-d])\.)?(?:basemaps\.cartocdn\.com|tile\.openstreetmap\.org|[a-c]\.tile\.opentopomap\.org|server\.arcgisonline\.com|(?:wmts|vectortiles)\.geo\.admin\.ch|geowms\.bl\.ch)\/.*)$/
 
 /**
  * · A map tile goes through the app's proxy, which keeps it (KpRules · mapTiles). The request's

@@ -1,4 +1,5 @@
 import { appConfig } from '../config/appConfig'
+import { streetBase } from '../lib/swissMap'
 import type { Incident, LayerDef, LngLat, PlanDocument } from '../types'
 
 // ---------------------------------------------------------------------------
@@ -42,7 +43,8 @@ export function builtinLayers(): LayerDef[] {
     // The swisstopo farbig/grau, Esri-satellite, and OpenTopoMap variants were dropped — the
     // long radio list made the Ebenen panel unnavigable. A workspace that had a removed base
     // selected falls back to Carto in deriveInitial (workspace.ts).
-    { id: 'base-carto', group: 'Basis', label: 'Carto', icon: 'map', base: true, visible: true, opacity: 100, tiles: carto('rastertiles/voyager_nolabels'), nightTiles: CARTO_DARK, labels: true, maxzoom: 20, attribution: '© CARTO, © OpenStreetMap-Mitwirkende' },
+    // …and the phone apps draw swisstopo in Carto's place, under the same id (lib/swissMap)
+    streetBase({ id: 'base-carto', group: 'Basis', label: 'Carto', icon: 'map', base: true, visible: true, opacity: 100, tiles: carto('rastertiles/voyager_nolabels'), nightTiles: CARTO_DARK, labels: true, maxzoom: 20, attribution: '© CARTO, © OpenStreetMap-Mitwirkende' }),
     { id: 'base-osm', group: 'Basis', label: 'OpenStreetMap', shortLabel: 'OSM', icon: 'map', base: true, visible: false, opacity: 100, tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], maxzoom: 19, attribution: '© OpenStreetMap-Mitwirkende' },
     // swissimage has real z20 tiles (10 cm imagery; checked 17.10.2026, z21 answers 400): at 19
     // the closest zoom stretched z19 four times over and the satellite was the blurriest base

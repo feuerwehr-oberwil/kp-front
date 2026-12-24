@@ -316,6 +316,8 @@ export const karteCopy = {
       paused: 'pausiert',
       pending: 'Wird geprüft',
       partial: 'teilweise',
+      unavailable: 'nicht vorhanden',
+      noMap: 'Der Server der Station hat noch keine Karte zum Laden',
       pause: 'Pausieren',
       details: 'Details',
       setup: 'Gerät bereit machen',

@@ -1137,6 +1137,16 @@ What the browser and installed PWA show offline:
 - **The offline base map** uses the configured Carto layer when the operator selects OpenStreetMap.
   The download, availability check and map share the same day or night tiles, labels and zoom limit (17).
   The map restores the selection on reconnect. The switch leaves the saved layer preferences unchanged.
+- **The phone apps draw swisstopo instead of Carto** (`src/native/swissMap.ts` takes the place of
+  `lib/swissMap`, see `scripts/native-build.ts`): vector tiles with our own few layers and colours,
+  under the same layer id. Levels end at z14 and stay sharp at every zoom, so an Einsatz keeps a
+  handful of tiles instead of a thousand. Outside Switzerland and Liechtenstein the map is an empty area; a
+  station abroad keeps Carto. Paper keeps the browser's map (`krokiPayload` · `paperBase`).
+- **The station's area in the phone apps** is no tile download: swisstopo's terms point to its files.
+  The server cuts the area out of them (`app/offline_map`, datasets `map:base` and `map:photo`,
+  checked by the scheduler), the app takes the two files from its station when their ETag changed
+  and stores the tiles one by one (`lib/native/basemapSync`). Without them the
+  readiness screen says «Der Server der Station hat noch keine Karte zum Laden».
 - **Missing coverage:** where the device holds neither a tile nor a parent MapLibre could scale up (4
   levels), the viewer HATCHES the tile (a `polygons` overlay with `hatch`, the Schraffur pattern),
   so a blank area reads as «no map stored» and objects stay on top. Probed only while offline or

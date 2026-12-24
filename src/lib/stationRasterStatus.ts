@@ -8,7 +8,7 @@ export interface SyncCheck {
   incomplete?: boolean
   work?: { items: number; done: number; total: number }
 }
-export interface AreaStatus extends SyncCheck { lastSuccess?: number; phase?: 'offline' | 'running' | 'partial' | 'failed' | 'complete'; count: number; total: number; bytes: number; last: number }
+export interface AreaStatus extends SyncCheck { lastSuccess?: number; phase?: 'offline' | 'running' | 'partial' | 'failed' | 'complete' | 'unavailable'; count: number; total: number; bytes: number; last: number }
 let state: AreaStatus = { count: 0, total: 0, bytes: 0, last: 0 }
 const listeners = new Set<() => void>()
 export const areaSnapshot = () => state

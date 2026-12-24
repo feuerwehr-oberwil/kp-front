@@ -32,6 +32,7 @@ import { krokiStandLabel, type KrokiView } from '../lib/report'
 import { anyPlacardUn } from '../lib/placard'
 import { useHazardData } from '../lib/useHazardData'
 import { cartoRasterTiles, withCartoLabelsBaked } from '../lib/carto'
+import { pickerBaseStyle } from '../lib/pickerBaseStyle'
 
 // WYSIWYG framing of the printed Kroki: the auto-fit (or the last chosen crop) is just the
 // STARTING point — the operator pans/zooms and exactly this crop becomes the printed Kroki.
@@ -183,9 +184,10 @@ export function KrokiFramingPanel({ scene, initial, atMs = null, atBusy = false,
   /** a hand (or an animation) is moving the crop: the legend below is a moment behind */
   const [panning, setPanning] = useState(false)
 
-  // same base-layer pick as buildKrokiPayload, so the preview shows the printed basemap
+  // same base-layer pick as buildKrokiPayload, so the preview shows the printed basemap – but for
+  // a vector base, where the server prints its own (lib/krokiPayload · paperBase): same place, same crop
   const base = scene.layers.find((l) => l.base && l.visible && l.tiles?.length) ?? scene.layers.find((l) => l.base && l.tiles?.length)
-  const style = useMemo(() => ({
+  const style = useMemo(() => base?.vector ? pickerBaseStyle(false) : ({
     version: 8 as const,
     sources: { base: { type: 'raster' as const, tiles: base?.tiles?.length ? [withCartoLabelsBaked(base.tiles[0])] : cartoRasterTiles(CARTO_FALLBACK_STYLE, ['a']), tileSize: 256, maxzoom: base?.maxzoom } },
     layers: [{ id: 'base', type: 'raster' as const, source: 'base' }],
