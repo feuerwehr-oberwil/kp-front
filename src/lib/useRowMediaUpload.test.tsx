@@ -24,7 +24,7 @@ function setup(rows: ReportAttachment[]) {
   const hook = renderHook(() => {
     const [attachments, setAttachments] = useState(rows)
     const api = useRowMediaUpload({
-      canWriteRecord: true, media: media as never, attachments, setAttachments, emit,
+      incidentId: 'inc', canWriteRecord: true, media: media as never, attachments, setAttachments, emit,
       rememberOneShotRef: rememberOneShotRef as never, lastCaptionStepRef,
     })
     return { attachments, ...api }

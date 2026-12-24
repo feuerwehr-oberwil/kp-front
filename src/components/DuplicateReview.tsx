@@ -37,8 +37,8 @@ export function DuplicateReview({ activeId, onOpenIncident, onPublished }: {
   activeId: string | null
   /** «Zuordnung prüfen»: open the server's Einsatz */
   onOpenIncident: (incident: IncidentMeta) => void
-  /** a separate Einsatz reached the server: the list has a new row */
-  onPublished: () => void
+  /** the review is over: `separate` is the Einsatz the server now has, whose entries still wait here */
+  onPublished: (separate?: string) => void
 }) {
   const held = useSyncExternalStore(subscribeCreates, heldCreates)
   // the row's «Klären» picks a sheet by hand; `closed` changes outside React, hence the repaint
@@ -95,7 +95,7 @@ function ReviewSheet({ held, here, activeId, onClose, onOpenIncident, onPublishe
   here: string
   onClose: () => void
   onOpenIncident: (match: DuplicateMatch) => void
-  onPublished: () => void
+  onPublished: (separate?: string) => void
 }) {
   const C = appConfig.copy.duplicateReview
   const { incident, matches } = held
@@ -129,7 +129,7 @@ function ReviewSheet({ held, here, activeId, onClose, onOpenIncident, onPublishe
     setSeparating(false)
     if (outcome === 'published') {
       toast(C.separateDone, { icon: 'check' })
-      onPublished()
+      onPublished(incident.id)
     } else if (outcome !== 'held') {
       // the act leads, a transport failure's reason goes into it in brackets (lib/actFailed)
       const failed = fillTemplate(C.separateFailed, { here })

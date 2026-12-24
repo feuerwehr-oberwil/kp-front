@@ -98,7 +98,7 @@ it('offers the original only on the open server Einsatz and retries an unanswere
   fireEvent.click(retry)
   await waitFor(() => expect(sheet()).toBeNull())
   expect(heldCreates()).toHaveLength(0)
-  expect(onPublished).toHaveBeenCalledTimes(1)
+  expect(onPublished.mock.calls).toEqual([[]]) // filed on the open Einsatz: nothing to open
 })
 
 it('keeps the decision open without offering a closed Einsatz when the last match disappears', async () => {
@@ -127,7 +127,7 @@ it('«Als eigenen Einsatz synchronisieren» consents to the matches on screen an
 
   // the button wears its busy word until the answer is in: wait for its name before the next tap
   fireEvent.click(await screen.findByRole('button', { name: 'Als eigenen Einsatz synchronisieren' }))
-  await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(onPublished.mock.calls).toEqual([[incidentId]])) // App opens it, so its entries go
   expect(fetch.mock.calls.map(([, init]) => new Headers(init?.headers).get('X-Create-Reviewed'))).toEqual([null, 'm1', 'm1,m2'])
   expect(sheet()).toBeNull()
   expect(document.querySelector('.ml-title')).toBeNull()

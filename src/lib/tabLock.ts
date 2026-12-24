@@ -55,6 +55,37 @@ async function anotherClientHolds(locks: LocksAPI, name: string): Promise<boolea
 /** The lock name of Einsatz `id` – one per Einsatz, shared by every tab of the browser. */
 export const incidentLockName = (id: string) => `kp-front-incident-${id}`
 
+const captureLockName = (id: string) => `kp-front-capture-${id}`
+
+/** The captures under way in this page, per Einsatz: one shared lock from the first to the last. */
+const capturing = new Map<string, { n: number; end: () => void }>()
+
+/** Run `work`, which takes a capture of Einsatz `id` from the pick into the media queue. A large photo
+ *  can still be on its way after its Einsatz was left, so whoever reads the whole queue asks
+ *  `capturesQueued`. A capture inside another one joins it. */
+export async function holdCapture<T>(id: string, work: () => Promise<T>): Promise<T> {
+  let held = capturing.get(id)
+  if (!held) {
+    let end = () => {}
+    const all = new Promise<void>((done) => { end = done })
+    void defaultLocks()?.request(captureLockName(id), { mode: 'shared' }, () => all).catch(() => {})
+    held = { n: 0, end }
+    capturing.set(id, held)
+  }
+  held.n++
+  try { return await work() } finally {
+    if (!--held.n) { capturing.delete(id); held.end() }
+  }
+}
+
+/** Every capture of Einsatz `id` has reached the queue, from any tab. False: one still runs after 15 s. */
+export async function capturesQueued(id: string): Promise<boolean> {
+  try {
+    await defaultLocks()?.request(captureLockName(id), { signal: AbortSignal.timeout(15_000) }, () => {})
+    return true
+  } catch { return false }
+}
+
 /**
  * This tab's edit-lock answers per Einsatz, for the writers that must not write behind another tab
  * (WorkspaceSync, useMediaQueue – docs/sync-and-offline.md › Two tabs). One per tab: the module's

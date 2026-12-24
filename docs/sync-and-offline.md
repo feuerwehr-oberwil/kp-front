@@ -26,7 +26,8 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   every edit on the device as before. «Ist das derselbe Einsatz?» (`components/DuplicateReview`)
   shows both Einsätze. «Zuordnung prüfen» opens the server's Einsatz. «Als eigenen Einsatz
   synchronisieren» sends the ids on screen as `X-Create-Reviewed`. The server publishes only when
-  that list names every current match, and records the list in the create event. «Später
+  that list names every current match, and records the list in the create event. The app then
+  opens that Einsatz, because only the open Einsatz sends its waiting entries. «Später
   klären» closes the sheet. A Meldeleiste row stands until the decision. ⚠️ A match is a
   question: place and time do not prove one event. Nothing merges, re-keys or drops a record.
   The server does not check an online create. ⚠️ The alarm path takes no lock: an alarm that
@@ -41,7 +42,8 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   with «Zuordnung prüfen». In that Einsatz, choose «Klären» and then «Original als Beilage sichern».
   The server adds [one row to the Verlauf](verlauf-coverage.md#there-are-two-records-not-one).
   It leaves the active workspace, Trupps and timers unchanged. This record has no undo.
-  The tablet takes the offline Einsatz's edit lock. It checks the owner of each queue.
+  The tablet takes the offline Einsatz's edit lock. It waits up to 15 s for photos and recordings
+  that are still on their way into the queue (`lib/tabLock` · `capturesQueued`). It checks the owner of each queue.
   Before sending, it records the chosen destination and removes the draft from the editable list.
   A lost reply leaves that destination in place across restarts.
   Other tabs check the shared receipt before publishing. A late duplicate warning preserves the destination.
