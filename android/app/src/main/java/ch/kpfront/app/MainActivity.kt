@@ -17,6 +17,10 @@ import org.json.JSONObject
 class MainActivity : BridgeActivity() {
     private val origin by lazy { StationAddress.chosen(this) ?: StationAddress.NONE }
     private var painted = false
+    companion object {
+        /** the person looks at the app: the page says what is due (Notices.kt) */
+        var inFront = false; private set
+    }
 
     override fun onCreate(state: Bundle?) {
         // Android's start picture stays until the page is painted. Without this the window is empty for
@@ -24,7 +28,7 @@ class MainActivity : BridgeActivity() {
         val until = SystemClock.uptimeMillis() + 5_000
         installSplashScreen().setKeepOnScreenCondition { !painted && SystemClock.uptimeMillis() < until }
         listOf(Station::class.java, PlanFolder::class.java, AreaNetwork::class.java, TruppWatch::class.java, Capture::class.java,
-            Inbox::class.java, PhoneSettings::class.java, Feel::class.java).forEach(::registerPlugin)
+            Inbox::class.java, PhoneSettings::class.java, Feel::class.java, Notices::class.java).forEach(::registerPlugin)
         if (Dictates.on(this)) registerPlugin(Dictates::class.java)
         if (Scans.on(this)) registerPlugin(Scans::class.java)
         config = pageConfig()
@@ -62,7 +66,13 @@ class MainActivity : BridgeActivity() {
      *  back with the session it had before the login or its renewal, and the station refuses that one. */
     override fun onPause() {
         super.onPause()
+        inFront = false
         CookieManager.getInstance().flush()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        inFront = true
     }
 
     override fun onNewIntent(intent: Intent) {

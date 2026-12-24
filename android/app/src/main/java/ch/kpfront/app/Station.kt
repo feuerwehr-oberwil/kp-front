@@ -179,6 +179,7 @@ class Station : Plugin() {
     @PluginMethod fun leave(call: PluginCall) {
         StationAddress.leave(context)
         TruppWatch.clear(context)
+        Notices.clear(context)
         Inbox.clear(context)
         NotificationManagerCompat.from(context).cancelAll()
         PlanFolder.forget(context)

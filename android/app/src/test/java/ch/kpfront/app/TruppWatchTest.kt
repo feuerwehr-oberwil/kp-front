@@ -6,7 +6,10 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.media.MediaPlayer
+import android.os.Looper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -17,6 +20,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowMediaPlayer
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 class TruppWatchTest {
@@ -26,7 +31,8 @@ class TruppWatchTest {
     private val now = System.currentTimeMillis()
     private fun alarm(trupp: String, minutes: Int) = Alarm(trupp, now + minutes * 60_000L, "Trupp $trupp")
     private fun clock(minutesAgo: Int) = (now - minutesAgo * 60_000L).let { Clock("1", "Trupp 1", "Brand", it, it + 300_000, 2) }
-    private fun rings() = alarms.scheduledAlarms.filter { it.alarmClockInfo != null }
+    private fun planned(action: String) = alarms.scheduledAlarms.filter { shadowOf(it.operation).savedIntent.action == action }
+    private fun rings() = planned(TruppWatch.RING).onEach { assertNotNull(it.alarmClockInfo) }
     private fun ringing(trupp: String) = shown.getNotification(trupp, 71)
 
     @Before fun mayRing() {
@@ -57,6 +63,31 @@ class TruppWatchTest {
         assertNotNull(ringing("1"))
         TruppWatch.apply(context, Watch(listOf(alarm("1", 6)), null))
         assertNull(ringing("1"))
+    }
+
+    @Test fun `where the notification is mute the app sounds until somebody answers`() {
+        val late = alarm("1", 0)
+        var player: MediaPlayer? = null
+        ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(60_000, 0) }
+        ShadowMediaPlayer.setCreateListener { made, _ -> player = made }
+        fun pass(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+        fun sounds() = player?.let { shadowOf(it).state } == ShadowMediaPlayer.State.STARTED
+        TruppWatch.apply(context, Watch(listOf(late), null))
+        WatchReceiver().onReceive(context, Intent(TruppWatch.RING).putExtra(TruppWatch.TRUPP, "1").putExtra(TruppWatch.AT, late.at))
+        pass(2)
+        assertTrue(sounds())
+        assertEquals("the next round is set while this one sounds", 1, planned(TruppWatch.LISTEN).size)
+        pass(20)
+        assertFalse(sounds())
+        WatchReceiver().onReceive(context, Intent(TruppWatch.LISTEN))
+        pass(2)
+        assertTrue(sounds())
+        TruppWatch.quiet(context, "1")
+        pass(1)
+        assertFalse("«Ton aus» ends it at once", sounds())
+        WatchReceiver().onReceive(context, Intent(TruppWatch.LISTEN))
+        pass(2)
+        assertFalse("and nothing starts it again", sounds())
     }
 
     @Test fun `a refused session ends the alarms with one sound and a word`() {
