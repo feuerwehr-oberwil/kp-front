@@ -2,6 +2,8 @@
 // link boards while no Notfall runs; the question belongs to the QR of one Einsatz, the note about
 // the screen to both boards.
 import { appConfig } from '../config/appConfig'
+import { ensureNotifyPermission } from '../lib/alarm'
+import { isDemoMode } from '../lib/deploymentConfig'
 import { Icon } from '../lib/icons'
 import { usePhoneHandover } from '../lib/useLinkHandover'
 import { useMeldung } from '../lib/useMeldung'
@@ -14,6 +16,12 @@ function Handover({ incidentId, screenMaySleep }: { incidentId: string; screenMa
   const { taken, known, failed, sending, confirm } = usePhoneHandover(incidentId)
   const keepOpen = screenMaySleep ? az.screenMaySleep : undefined
   const asks = known && !taken
+  const accept = () => {
+    // often the first tap on this phone, and the strip lies outside the board, whose own first tap
+    // asks for the notifications (AtemschutzView · primeOnFirstTap)
+    if (!isDemoMode()) void ensureNotifyPermission()
+    void confirm()
+  }
   useMeldung(asks ? {
     id: 'handover',
     kind: 'handover',
@@ -24,7 +32,7 @@ function Handover({ incidentId, screenMaySleep }: { incidentId: string; screenMa
     sub: failed ? az.handoverFailed : keepOpen ?? az.handoverHint,
     sub2: failed ? keepOpen : undefined,
     wrap: true,
-    actions: [{ label: az.handoverConfirm, primary: true, busy: sending, disabled: sending, onClick: () => void confirm() }],
+    actions: [{ label: az.handoverConfirm, primary: true, busy: sending, disabled: sending, onClick: accept }],
   } : null)
   return screenMaySleep && !asks ? <SleepNote /> : null
 }
