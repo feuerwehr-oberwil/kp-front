@@ -117,7 +117,7 @@ class MainActivity : BridgeActivity() {
     override fun onStop() {
         super.onStop()
         // a new page in the same place is not left
-        if (!isChangingConfigurations) Unsent.left(this, closed = isFinishing)
+        if (!isChangingConfigurations) Unsent.left(this)
     }
 
     override fun onResume() {

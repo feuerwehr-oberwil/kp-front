@@ -10,7 +10,6 @@ import android.net.NetworkCapabilities
 import android.util.Base64
 import android.webkit.CookieManager
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -46,6 +45,7 @@ class UnsentTest {
     private fun timeIsUp() = UnsentReceiver().onReceive(app, Intent())
 
     @Before fun signedIn() {
+        Unsent.back(app)
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         StationAddress.save(app, "https://kp.example.ch", null)
@@ -53,71 +53,61 @@ class UnsentTest {
         network(false)
     }
 
+    /** The app is left with [count] entries unsent, and its page stops. */
+    private fun leaveWith(count: Int) { Unsent.left(app); Unsent.apply(app, work(count)); timeIsUp() }
+
     @Test fun `it comes when the page of the left app stops, and goes when the person is back`() {
+        Unsent.left(app)
         Unsent.apply(app, work(3))
-        assertTrue("nothing while the app is open", alarms.isEmpty())
-        Unsent.left(app, closed = false)
+        val at = alarms.single().triggerAtMs
+        Thread.sleep(5)
+        Unsent.apply(app, work(2))
+        assertEquals("the page says it every 2 s", at, alarms.single().triggerAtMs)
         assertNull(shown)
-        assertEquals(1, alarms.size)
         timeIsUp()
-        assertEquals("3 Einträge sind noch nicht gesendet", shown.extras.getString("android.title"))
+        assertEquals("2 Einträge sind noch nicht gesendet", shown.extras.getString("android.title"))
         assertEquals(listOf(1), jobs)
         Unsent.back(app)
         assertNull(shown)
         assertTrue(jobs.isEmpty())
+        Unsent.left(app)
+        assertTrue("the last absence says nothing about this one", alarms.isEmpty())
     }
 
-    @Test fun `all sent in the last minute says nothing`() {
+    @Test fun `the page may say it before the app counts as left`() {
         Unsent.apply(app, work(3))
-        Unsent.left(app, closed = false)
+        assertTrue(alarms.isEmpty())
+        Unsent.left(app)
+        assertEquals(1, alarms.size)
+    }
+
+    @Test fun `all sent in the last minute says nothing, an entry stored late still counts`() {
+        Unsent.left(app)
+        Unsent.apply(app, work(3))
         Unsent.apply(app, null)
         assertTrue(alarms.isEmpty())
-        timeIsUp()
-        assertNull(shown)
-    }
-
-    @Test fun `a closed app says it at once`() {
         Unsent.apply(app, work(1))
-        Unsent.left(app, closed = true)
-        assertNotNull(shown)
+        assertEquals(1, alarms.size)
     }
 
-    @Test fun `it comes again once with the network, with a sound`() {
-        Unsent.apply(app, work(2))
-        Unsent.left(app, closed = true)
+    @Test fun `it comes again once with the network`() {
+        leaveWith(2)
         app.getSystemService(NotificationManager::class.java).cancelAll()
-        Unsent.online(app)
+        Unsent.show(app)
         assertNotNull(shown)
-        assertFalse(quiet())
     }
 
     @Test fun `with a network there is no second one`() {
         network(true)
-        Unsent.apply(app, work(2))
-        Unsent.left(app, closed = true)
+        leaveWith(2)
         assertNotNull(shown)
         assertTrue(jobs.isEmpty())
     }
 
-    @Test fun `the same work makes one sound, more work another`() {
-        fun leaveWith(count: Int) { Unsent.apply(app, work(count)); Unsent.left(app, closed = true) }
-        leaveWith(2)
-        assertFalse(quiet())
-        Unsent.back(app)
-        leaveWith(2)
-        assertTrue(quiet())
-        Unsent.back(app)
-        leaveWith(3)
-        assertFalse(quiet())
-    }
-    /** how NotificationCompat marks a silent notice */
-    private fun quiet() = shown.group == "silent"
-
     @Test fun `somebody else does not see it`() {
-        Unsent.apply(app, work(2))
-        Unsent.left(app, closed = true)
+        leaveWith(2)
         signIn("beat")
-        Unsent.online(app)
+        Unsent.show(app)
         assertNull(shown)
         assertTrue(jobs.isEmpty())
     }

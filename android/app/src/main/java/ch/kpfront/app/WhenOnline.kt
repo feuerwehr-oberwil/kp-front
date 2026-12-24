@@ -43,7 +43,7 @@ enum class WhenOnline(private val id: Int) {
 /** Only the system starts it. */
 class OnlineJob : JobService() {
     override fun onStartJob(job: JobParameters): Boolean = when (WhenOnline.of(job.jobId)) {
-        WhenOnline.UNSENT -> { Unsent.online(this); false }
+        WhenOnline.UNSENT -> { Unsent.show(this); false }
         // not done: Android tries again later, each time after a longer wait
         WhenOnline.PUSH_TOKEN -> { PushToken.settle(this) { done -> jobFinished(job, !done) }; true }
         null -> false
