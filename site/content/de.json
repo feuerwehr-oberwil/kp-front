@@ -394,5 +394,67 @@
     "intro": "Bevor es losgeht",
     "ueberblick": "Der Überblick",
     "gefahrgut": "Gefahrgut"
+  },
+  "appPrivacy": {
+    "pageTitle": "Datenschutz der App KP Front",
+    "title": "Datenschutz der App KP Front",
+    "date": "Gültig für die Apps für iPhone, iPad und Android. Stand: 24.12.2026",
+    "lead": "<strong>Kurz gesagt:</strong> Die App spricht mit dem Server deiner Feuerwehr. Es gibt kein Konto beim Hersteller, keine Werbung und kein Tracking.",
+    "sections": [
+      {
+        "h": "Wer verantwortlich ist",
+        "p": [
+          "Herausgegeben wird die App von der Feuerwehr Oberwil BL. Kontakt: <a href=\"mailto:bastian.eichenberger@feuerwehr-oberwil.ch\">bastian.eichenberger@feuerwehr-oberwil.ch</a>.",
+          "Für die Daten in der App ist deine eigene Feuerwehr verantwortlich. Sie betreibt den Server mit Einsätzen, Personal, Fotos, Verlauf und Rapport. Sie erstellt und löscht die Konten. Willst du etwas berichtigen oder löschen lassen, frag deine Feuerwehr."
+        ],
+        "list": false
+      },
+      {
+        "h": "Was die App auf dem Telefon benutzt",
+        "p": [
+          "Die App fragt erst, wenn du eine Funktion zum ersten Mal brauchst. Lehnst du ab, läuft der Rest weiter."
+        ],
+        "list": {
+          "items": [
+            "<strong>Kamera:</strong> für Fotos, für Dokumente und für den QR-Code deiner Station. Ein Foto geht an den Server deiner Feuerwehr, wenn du es einem Einsatz hinzufügst.",
+            "<strong>Standort:</strong> für den Ort eines Fotos, für deine Position auf der Karte und für «Standort teilen». Mit «Standort teilen» sieht die Einsatzleitung, wo du bist. Du schaltest es bei jedem Einsatz selbst ein, und es läuft nur, solange die App offen ist.",
+            "<strong>Mikrofon:</strong> Sprachnotizen gehen an den Server deiner Feuerwehr. Das Diktat läuft auf dem Telefon: Kein Ton verlässt das Gerät, nur der Text, den du speicherst.",
+            "<strong>Mitteilungen und Alarme:</strong> für die Atemschutz-Überwachung, für Wiedervorlagen und für Einträge, die noch nicht gesendet sind. Das Telefon erzeugt sie selbst. Der Name des Trupps, der Einsatz und der Text einer Wiedervorlage stehen auch auf dem Sperrbildschirm.",
+            "<strong>Gesicht, Finger oder Gerätecode:</strong> nur, wenn du es in den Einstellungen der App einschaltest. Das Telefon prüft und sagt der App ja oder nein. Die App sieht weder Gesicht noch Finger noch Code.",
+            "<strong>Dokumente scannen:</strong> Auf dem iPhone ist der Scanner ein Teil von iOS. Auf Android ist er ein Teil der Google-Play-Dienste. Die Bilder bleiben auf dem Telefon. Google erhält Angaben zu Gerät und App, eine Nummer der Installation und Nutzungs- und Fehlerdaten des Scanners.",
+            "<strong>Geteilte Dateien:</strong> Sie warten im Ordner der App, bis du einen Einsatz wählst oder sie verwirfst."
+          ]
+        }
+      },
+      {
+        "h": "Was sonst noch hinausgeht",
+        "p": [],
+        "list": {
+          "items": [
+            "<strong>Karte:</strong> Die App lädt den Kartenausschnitt, den du ansiehst, bei swisstopo – oder bei OpenStreetMap, wenn du diese Karte wählst. Die Anfrage nennt dich nicht. Auf Android enthält sie die Adresse deiner Station. Die Karte des ganzen Einsatzgebiets für den Betrieb ohne Netz kommt vom Server deiner Feuerwehr.",
+            "<strong>Höhenprofil:</strong> Misst du eine Strecke, gehen ihre Punkte an swisstopo.",
+            "<strong>Fehlerberichte:</strong> Stürzt etwas ab, geht ein kurzer Bericht an den Server deiner Feuerwehr, nicht an den Hersteller.",
+            "<strong>Links deiner Feuerwehr:</strong> Öffnest du ein verlinktes Formular, kann der Link Angaben aus dem Einsatz enthalten.",
+            "<strong>Öffentliche Demo:</strong> Sie enthält erfundene Daten und beginnt zweimal am Tag neu. Alle Besucher teilen sie: Schreib dort keine echten Namen. Sie zählt pro Tag, welche Bereiche geöffnet werden, ohne Kennung."
+          ]
+        }
+      },
+      {
+        "h": "Was auf dem Telefon bleibt",
+        "p": [
+          "Die App hält eine Kopie der Einsatzdaten, damit sie ohne Netz läuft. «Station wechseln» löscht sie. Löschst du die App, ist die Kopie auch weg.",
+          "Auf Android löschst du Einsatzpläne in zwei Fällen selbst: nach dem Löschen der App und in einem Ordner, den du vor dem jetzigen gewählt hattest.",
+          "Alle Verbindungen zwischen der App und dem Server sind verschlüsselt (HTTPS)."
+        ],
+        "list": false
+      },
+      {
+        "h": "Fragen und Löschung",
+        "p": [
+          "Schreib an <a href=\"mailto:bastian.eichenberger@feuerwehr-oberwil.ch\">bastian.eichenberger@feuerwehr-oberwil.ch</a>. Für die Demo gilt dieselbe Adresse. Daten deiner Feuerwehr löscht deine Feuerwehr."
+        ],
+        "list": false
+      }
+    ]
   }
 }

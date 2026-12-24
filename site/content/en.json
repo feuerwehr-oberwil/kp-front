@@ -373,5 +373,67 @@
     "intro": "Before you start",
     "ueberblick": "The overview",
     "gefahrgut": "Hazardous goods"
+  },
+  "appPrivacy": {
+    "pageTitle": "Privacy of the KP Front app",
+    "title": "Privacy of the KP Front app",
+    "date": "For the apps for iPhone, iPad and Android. As of 24.12.2026",
+    "lead": "<strong>In short:</strong> the app talks to the server of your own fire department. There is no account with the publisher, no advertising and no tracking.",
+    "sections": [
+      {
+        "h": "Who is responsible",
+        "p": [
+          "The app is published by Feuerwehr Oberwil BL (fire department of Oberwil, Switzerland). Contact: <a href=\"mailto:bastian.eichenberger@feuerwehr-oberwil.ch\">bastian.eichenberger@feuerwehr-oberwil.ch</a>.",
+          "Your own fire department is responsible for the data in the app. It runs the server with incidents, crew, photos, journal and report. It creates and deletes the accounts. To correct or delete something, ask your fire department."
+        ],
+        "list": false
+      },
+      {
+        "h": "What the app uses on the phone",
+        "p": [
+          "The app asks when you need a function for the first time. If you say no, everything else keeps working."
+        ],
+        "list": {
+          "items": [
+            "<strong>Camera:</strong> for photos, for documents and for the QR code of your station. A photo goes to the server of your fire department when you add it to an incident.",
+            "<strong>Location:</strong> for the place of a photo, for your position on the map and for “Standort teilen” (share location). With it, the command post sees where you are. You switch it on yourself at every incident, and it runs only while the app is open.",
+            "<strong>Microphone:</strong> voice notes go to the server of your fire department. Dictation runs on the phone: no sound leaves it, only the text that you save.",
+            "<strong>Notifications and alarms:</strong> for the breathing-apparatus monitoring, for follow-ups and for entries that are not sent yet. The phone makes them itself. The name of the team, the incident and the text of a follow-up also stand on the lock screen.",
+            "<strong>Face, finger or device code:</strong> only if you switch it on in the settings of the app. The phone checks it and tells the app yes or no. The app never sees your face, finger or code.",
+            "<strong>Document scanner:</strong> on the iPhone it is a part of iOS. On Android it is a part of the Google Play services. The pictures stay on the phone. Google receives device and app details, an installation number and usage and error data of the scanner.",
+            "<strong>Shared files:</strong> they wait in the folder of the app until you choose an incident or discard them."
+          ]
+        }
+      },
+      {
+        "h": "What else leaves the phone",
+        "p": [],
+        "list": {
+          "items": [
+            "<strong>Map:</strong> the app loads the part of the map that you look at from swisstopo – or from OpenStreetMap, if you choose that map. The request does not name you. On Android it contains the address of your station. The map of the whole area for use without a network comes from the server of your fire department.",
+            "<strong>Height profile:</strong> if you measure a distance, its points go to swisstopo.",
+            "<strong>Error reports:</strong> if something crashes, a short report goes to the server of your fire department, not to the publisher.",
+            "<strong>Links of your fire department:</strong> if you open a linked form, the link can contain details of the incident.",
+            "<strong>Public demo:</strong> it holds invented data and starts again twice a day. All visitors share it: do not write real names there. It counts per day which sections are opened, without an identifier."
+          ]
+        }
+      },
+      {
+        "h": "What stays on the phone",
+        "p": [
+          "The app keeps a copy of the incident data so that it works without a network. “Station wechseln” (change station) deletes it. If you delete the app, the copy is gone too.",
+          "On Android you delete plan PDFs yourself in two cases: after you delete the app, and in a folder that you had chosen before the present one.",
+          "All connections between the app and the server are encrypted (HTTPS)."
+        ],
+        "list": false
+      },
+      {
+        "h": "Questions and deletion",
+        "p": [
+          "Write to <a href=\"mailto:bastian.eichenberger@feuerwehr-oberwil.ch\">bastian.eichenberger@feuerwehr-oberwil.ch</a>. The same address applies to the demo. Data of your fire department is deleted by your fire department."
+        ],
+        "list": false
+      }
+    ]
   }
 }

@@ -1,0 +1,55 @@
+<!doctype html>
+<!--@template
+  This file is the TEMPLATE of the privacy page of the phone apps. Both stores link to it. The
+  served pages (app-datenschutz/index.html, en/app-datenschutz/index.html, …) are built from it by
+  build.mjs («Side pages»). Text belongs in content/<language>.json under `appPrivacy`.
+
+  It says the same as «The apps for Android and iPhone» in PRIVACY.md: change both together, and
+  the privacy answers in both stores with them (docs/native-release.md).
+-->
+<html lang="{{lang}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>
+{{themeScript}}
+</script>
+<title>{{appPrivacy.pageTitle}}</title>
+<link rel="canonical" href="{{canonical}}">
+<link rel="icon" type="image/svg+xml" href="{{base}}favicon.svg">
+<link rel="apple-touch-icon" href="{{base}}apple-touch-icon.png">
+<link rel="stylesheet" href="{{base}}landing.css">
+<style>
+  .doc { max-width: 720px; margin: 0 auto; padding: 40px 24px 72px; color: var(--ink); font-size: 16px; line-height: 1.6; }
+  .doc section { margin: 0; padding: 0; }
+  .doc h1 { font-size: 30px; line-height: 1.2; margin: 28px 0 8px; }
+  .doc h2 { font-size: 20px; line-height: 1.3; margin: 36px 0 8px; }
+  .doc p, .doc ul { margin: 0 0 14px; }
+  .doc ul { padding-left: 20px; }
+  .doc li { margin: 0 0 10px; }
+  .doc a { color: var(--red-text); }
+  .doc .doc-date { color: var(--ink-faint); font-size: 14px; }
+</style>
+
+<main class="doc">
+  <a href="{{home}}">KP Front</a>
+  <h1>{{appPrivacy.title}}</h1>
+  <p class="doc-date">{{appPrivacy.date}}</p>
+  <p>{{appPrivacy.lead}}</p>
+  {{#appPrivacy.sections}}
+  <section>
+    <h2>{{h}}</h2>
+    {{#p}}
+    <p>{{.}}</p>
+    {{/p}}
+    {{#list}}
+    <ul>
+      {{#items}}
+      <li>{{.}}</li>
+      {{/items}}
+    </ul>
+    {{/list}}
+  </section>
+  {{/appPrivacy.sections}}
+</main>
+</html>
