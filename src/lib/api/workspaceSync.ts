@@ -14,7 +14,7 @@
  * the new engine’s cache, view and retry state alone.
  */
 import { localIncident, subscribeCreates } from './localIncidents'
-import { ApiError, isDenial, isUnverifiable } from '../api'
+import { ApiError, createFirst, isDenial, isUnverifiable } from '../api'
 import { idbDel, idbGet, idbKeys, idbRead, idbSet, idbUpdate, type IdbRead } from '../idb'
 import { serverNow } from '../serverClock'
 import { withTileEviction } from '../tileEvict'
@@ -1400,7 +1400,7 @@ export class WorkspaceSync {
    * for the next open (15.11.2026). */
   flushKeepalive(): void {
     const { workspace, base, baseRev } = this.entry
-    const beacon = this.entry.dirty && this.sessionActive && !this.followed
+    const beacon = this.entry.dirty && this.sessionActive && !this.followed && !localIncident(this.incidentId)
       ? this.opts.slice ?? (onlyTruppsChanged(base, workspace) ? 'trupps' : null)
       : null
     const save = beacon ? this.noteSent(base ?? {}, workspace).id : undefined // no answer by design: the cache says that it left
@@ -1468,6 +1468,13 @@ export class WorkspaceSync {
   // saveSeq), in which case the newest content stays dirty and we re-arm a flush so it
   // isn't silently marked synced-but-never-sent. Throws on 409/other for the caller.
   private async pushCurrent(): Promise<void> {
+    // An Einsatz this device opened without a network: until the server has it no save leaves, so
+    // none is noted – a note that cannot have landed would push out the one that did (keptNotes).
+    const created = createFirst(`/api/incidents/${this.incidentId}/workspace`, { method: 'PUT' })
+    if (created) {
+      await created
+      if (!this.sessionActive) return
+    }
     const seqAtStart = this.saveSeq
     const pushed = this.entry.workspace
     const serverHad = this.entry.base ?? {}
