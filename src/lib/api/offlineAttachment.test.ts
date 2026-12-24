@@ -5,6 +5,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, expect, it, vi } from 'vitest'
 import { __resetIdbForTests, idbGet, idbSet } from '../idb'
 import { journalSlot } from '../journalSlots'
+import { holdCapture } from '../tabLock'
 import { attachOriginal, createOrKeep, flushCreates, heldCreates, localIncidentList, publishSeparately, setCreateOwner } from './localIncidents'
 
 const owner = 'editor'
@@ -139,6 +140,29 @@ it('keeps the draft editable while still offline and ignores a late reply after 
   await localIncidentList()
   expect(heldCreates()[0].attachingTo).toBe('m1')
   expect(await idbGet(slot)).toEqual(journal)
+})
+
+it('reads the original only after every capture under way has reached its queue', async () => {
+  const { id, slot, ack } = await held()
+  const running = new Map<string, Promise<unknown>>()
+  const request = async (name: string, opts: LockOptions, work: (lock: object) => unknown) => {
+    if (opts.mode !== 'shared') await running.get(name)
+    const job = Promise.resolve(work({}))
+    if (opts.mode === 'shared') running.set(name, job)
+    return job
+  }
+  vi.stubGlobal('navigator', { onLine: true, locks: { request } })
+  // the operator left the Einsatz while a photo was still being made smaller. A journal row stands
+  // in for the photo: this fake IndexedDB keeps no Blob.
+  const late = { ...journal, outbox: [...journal.outbox, { ...row, id: 'late', text: 'Foto' }] }
+  void holdCapture(id, async () => {
+    await new Promise(done => setTimeout(done, 50))
+    await idbSet(slot, late)
+  })
+  fetch.mockResolvedValueOnce(ack())
+  expect(await attachOriginal(id, 'm1')).toBe('attached')
+  const sent = JSON.parse(String((fetch.mock.calls[0][1].body as FormData).get('payload')))
+  expect(sent.journal).toEqual(late.outbox)
 })
 
 it('leaves every slot intact when a writer lands during the upload', async () => {

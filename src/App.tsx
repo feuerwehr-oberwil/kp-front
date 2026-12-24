@@ -1179,7 +1179,13 @@ function IncidentApp() {
             if (screen === 'visits') leaveObjectVisits('/')
             void openIncident(m.id, { meta: m })
           }}
-          onPublished={() => void refreshList()}
+          // only the open Einsatz sends its waiting entries (docs/sync-and-offline.md)
+          onPublished={(separate) => {
+            void refreshList()
+            if (!separate || separate === activeId) return
+            if (screen === 'visits') leaveObjectVisits('/')
+            void openIncident(separate)
+          }}
         />
       )}
       {freshIncident && shownAlarms(poolAlarms, dismissedAlarms).length === 0 && (

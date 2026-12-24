@@ -667,7 +667,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       <label ref={titleRef} className="ip-field"><span>{ix.titleLabel} *</span>
         {/* no autofocus — the EL usually sets the location (address / object / map) first, so
             opening with the keyboard up over the Stichwort field would be in the way */}
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={ix.titlePlaceholder} />
+        {/* both limits are the server's: an Einsatz opened offline could not be sent with more */}
+        <input value={title} maxLength={1000} onChange={(e) => setTitle(e.target.value)} placeholder={ix.titlePlaceholder} />
       </label>
       <AlarmNew field={alarmNew('title')} value={title} onTake={setTitle} />
       <div className="ip-field"><span>{ix.categoryLabel}</span>
@@ -701,7 +702,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       <label className="ip-field"><span>{ix.alarmMessage}</span>
         {/* editing: disabled while the existing Meldungstext could not be read — editing it
             would mean typing over something invisible, and saving would blank it */}
-        <textarea className="ip-textarea" rows={edit ? 3 : 2} value={text} disabled={!textReady}
+        <textarea className="ip-textarea" rows={edit ? 3 : 2} value={text} maxLength={10_000} disabled={!textReady}
           onChange={(e) => { textTouched.current = true; setText(e.target.value) }}
           placeholder={textFailed ? ix.alarmTextUnavailable : ix.detailsPlaceholder} />
       </label>

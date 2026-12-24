@@ -26,6 +26,7 @@ import {
   MAX_AUDIO_UPLOAD_MB,
   MAX_FILE_UPLOAD_MB,
   MEDIA_IMPORT_ACCEPT,
+  bytesFit,
   classifyPick,
   formatAudioDuration,
   probeAudioDuration,
@@ -410,7 +411,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // recording (PDF vom Eigentümer, Stoffdatenblatt, Liste). ⚠️ Deliberately NOT in `KeptRest`,
   // for the same reason the imported memo is not: these hold a File, which no draft store can
   // hand back across an unmount. Filing the row hands these bytes to the media queue.
-  const [files, setFiles] = useState<{ file: File; name: string; contentType: string }[]>([])
+  const [files, setFiles] = useState<{ file: File; name: string; contentType: string; fits: Promise<boolean> }[]>([])
   // imported external voice memo (Voice Memos → Files → picker); mutually exclusive with `clip`
   const [imported, setImported] = useState<{
     file: File; url: string; name: string; durationSec: number | null; contentType: string
@@ -679,7 +680,14 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       sayAttach(v.reason === 'size' ? fillTemplate(C.attachTooLarge, { max: MAX_FILE_UPLOAD_MB }) : C.attachUnsupported)
       return
     }
-    setFiles((list) => [...list, { file: f, name: f.name || 'Beilage', contentType: v.contentType }])
+    const entry = { file: f, name: f.name || 'Beilage', contentType: v.contentType, fits: bytesFit(f, v.contentType) }
+    setFiles((list) => [...list, entry])
+    // the chip stands meanwhile: a cloud provider may load the file for its first bytes
+    void entry.fits.then((fits) => {
+      if (fits || !alive.current) return
+      setFiles((list) => list.filter((e) => e !== entry))
+      sayAttach(C.attachUnsupported)
+    })
   }
 
   /** ONE upload button, three destinations: a picture joins the photo list, a recording becomes
@@ -738,7 +746,13 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     file.type === contentType && file.name === name ? file : new File([file], name, { type: contentType })) : undefined
 
   const fileDraft = async (draft: JournalDraft) => {
-    if (draft.files?.length) setSavingFiles(true)
+    if (draft.files?.length) {
+      setSavingFiles(true)
+      // one that does not fit is off the sheet by then, with the reason (attachFile)
+      const fit = (await Promise.all(files.map((f) => f.fits))).every(Boolean)
+      // …and one taken off or added meanwhile is another entry than the one this press meant
+      if (!fit || !alive.current || filesRef.current.length !== files.length) { setSavingFiles(false); setUploading(false); return }
+    }
     try {
       // one row per share, also when the app ended before the share was taken out of the phone's box
       const saved = onSubmit(sharedId ? { ...draft, rowId: sharedRowId(sharedId) } : draft)
