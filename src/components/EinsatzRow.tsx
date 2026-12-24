@@ -32,6 +32,7 @@ export interface EinsatzRowFacts {
    *  kpRueckRef, mock pick kpf-05 A) */
   source?: string
   source_number?: string | null
+  kp_rueck_numbers?: string[]
 }
 
 /** The hatched «Übung» tag – the one Übung mark (13-incident · `.ip-badge-exercise`). */

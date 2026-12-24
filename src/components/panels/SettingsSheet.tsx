@@ -58,7 +58,7 @@ function ScaleRow({ surface, label, sub, value, onChange }: {
  *     Standort – local cookie) – the settings come first (owner, 13.11.2026: «the settings should
  *     be the settings and not just some info»);
  *   · «Gerät auf Standard zurücksetzen»;
- *   · «Dieses Gerät» FOLDED (`DeviceSection`): one summary row «Alarm ✓ · Offline ✓ · App
+ *   · «Dieses Gerät» FOLDED (`DeviceSection`): one summary row «Mitteilungen ✓ · Offline ✓ · App
  *     installiert» over the Alarm line (AlarmReadinessRows) and the caller's `readiness` block –
  *     the Einsatz's OfflineReadiness or home's KarteDeviceRows. It opens by itself for an opener
  *     that points at it (`focus="offline"`: home's Offline chip, «Keine Basiskarte», the close's
@@ -316,7 +316,7 @@ function SumPart({ state, word }: { state: DevicePartState | null; word: string 
 }
 
 /** «Dieses Gerät» as ONE folded section of the Einstellungen (round 2b, owner's pick 13.11.2026):
- *  the summary row «Alarm ✓ · Offline ✓ · App installiert» – a part that is not green in its
+ *  the summary row «Mitteilungen ✓ · Offline ✓ · App installiert» – a part that is not green in its
  *  state's colour – opens the full rows. The body stays MOUNTED while folded (`hidden`): the
  *  Offline block probes the device to know its own state and reports it up (panels/deviceState),
  *  which is what the summary and the self-opening read. A tap decides for good, once made. */
@@ -327,7 +327,7 @@ function DeviceSection({ readiness, focus }: { readiness?: ReactNode; focus?: 'o
   const report = useCallback((v: DevicePartState) => setOffline(v), [])
   const installed = rows.find((r) => r.key === 'installed')
   const alarm: DevicePartState | null = linkSession ? null
-    : available === false || store.optedOut ? 'warn'
+    : !available || store.optedOut ? 'warn'
       : readinessSummary(rows.filter((r) => r.key !== 'installed')).state
   const needs = alarm === 'red' || offline === 'red'
   const [chosen, setChosen] = useState<boolean | null>(null)
@@ -354,8 +354,8 @@ function DeviceSection({ readiness, focus }: { readiness?: ReactNode; focus?: 'o
           end={<Icon id="chevron-down" className="chev" />} data-device-summary="" />
       </ListCard>
       <div className="set-device-body" hidden={!open}>
-        {/* «Alarm auf diesem Gerät» (3am sweep §1, 23.10.2026): would a «Neuer Einsatz» wake this
-            device? One line that opens (sweep 28.10.2026, 17A) */}
+        {/* «Alarm auf diesem Gerät» (3am sweep §1, 23.10.2026): notification setup on this device.
+            One line that opens (sweep 28.10.2026, 17A) */}
         <AlarmReadinessRows className="set-alarm" />
         {readiness && (
           <OfflineStateContext.Provider value={report}>

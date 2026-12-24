@@ -135,12 +135,12 @@ export const helpCopy = {
       {
         id: 'alarme', title: 'Alarme auf diesem Gerät', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: 'Ein neuer Alarm weckt jedes Gerät, das mit einem **Bearbeiter**-Konto angemeldet ist und Alarme erlaubt – als «Neuer Einsatz», auch wenn die App zu ist.' },
+          { kind: 'lead', text: '**Alarmabruf aktiv** bedeutet, dass die offene App den Server kürzlich erreicht hat.' },
           { kind: 'list', items: [
-            'Ob dieses Gerät bereit ist, sagt **Einstellungen › Dieses Gerät** mit **Alarm bereit**: als App installiert, Benachrichtigung erlaubt, Alarm-Abo, Anmeldung. Was fehlt, steht offen da, mit dem Knopf dazu; **Testalarm** prüft den ganzen Weg.',
-            'Konten für **Einsatzleiter** und **Betrachter** weckt «Neuer Einsatz» nicht – unter «Alarm bereit» sagt es die Zeile **Konto**.',
+            'Unter **Einstellungen › Dieses Gerät** siehst du, ob die Mitteilungen eingerichtet sind. Sende einen **Testalarm** und prüfe, ob die Mitteilung auf diesem Gerät erscheint.',
+            '«Neuer Einsatz» geht an **Bearbeiter**. Die Zeile **Konto** zeigt Einschränkungen für **Einsatzleiter** und **Betrachter**.',
             '**Atemschutz**-Alarme (überfällig, Alarmdruck, Notfall) klingen auf jedem Gerät, das den Einsatz offen hat, mit jedem Konto.',
-            '**Keine Alarme auf diesem Gerät** schaltet sie hier ab; **Einschalten** wieder an.',
+            '**Mitteilungen ausschalten** stoppt sie auf diesem Gerät. Alarme in der offenen App bleiben aktiv.',
           ] },
         ],
       },

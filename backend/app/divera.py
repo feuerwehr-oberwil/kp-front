@@ -654,13 +654,7 @@ async def _take_in(db: AsyncSession, alarm: DiveraWebhookPayload) -> bool:
     if em is None:
         return False
     inc = await maybe_auto_open(db, em)
-    await notify_new_alarm(
-        db,
-        tag=f"divera-{alarm.id}",
-        title=alarm.title,
-        address=alarm.address,
-        target=None if inc else "divera",
-    )
+    await notify_new_alarm(db, tag=f"divera-{alarm.id}", target=None if inc else "divera")
     return True
 
 

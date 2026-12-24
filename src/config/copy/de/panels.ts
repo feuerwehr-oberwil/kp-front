@@ -184,7 +184,7 @@ export const panelsCopy = {
     // the folded readiness section (round 2b, owner 13.11.2026: «the settings should be the
     // settings and not just some info»): its title and the parts of its one summary row
     deviceGroup: 'Dieses Gerät',
-    deviceSumAlarm: 'Alarm',
+    deviceSumAlarm: 'Mitteilungen',
     deviceSumOffline: 'Offline',
     deviceSumApp: 'App installiert',
     deviceSumNoApp: 'Nicht installiert',

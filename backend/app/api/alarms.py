@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import alarm_update, audit
 from ..alarms import (
+    HANDOVER_ROW_PREFIX,
     create_incident_from_alarm,
     find_by_source_ref,
     free_pool_row_or_holder,
@@ -177,13 +178,7 @@ async def intake(
             source="divera",
             payload={"divera_id": claim.divera_id, "opened": True},
         )
-    await notify_new_alarm(
-        db,
-        tag=f"alarm-{payload.source}-{payload.source_id}",
-        title=inc.title,
-        address=inc.address,
-        target=None,
-    )
+    await notify_new_alarm(db, tag=f"alarm-{payload.source}-{payload.source_id}", target=None)
     return AlarmOut(incident_id=inc.id, created=True)
 
 
@@ -288,7 +283,7 @@ def _handover_row_id(payload: AlarmIn) -> str:
     )
     # length-prefixed, like lock_alarm_identity: ("ab", "c") and ("a", "bc") stay apart
     key = "".join(f"{len(p)}:{p}" for p in parts)
-    return "syshandover" + hashlib.sha256(key.encode()).hexdigest()[:24]
+    return HANDOVER_ROW_PREFIX + hashlib.sha256(key.encode()).hexdigest()[:24]
 
 
 async def _note_handover(db: AsyncSession, incident_id: uuid.UUID, payload: AlarmIn) -> None:
@@ -301,7 +296,14 @@ async def _note_handover(db: AsyncSession, incident_id: uuid.UUID, payload: Alar
     from .journal import append_system_row
 
     text = f"Von {_sender_name(payload)} übergeben" + (f" (Einsatz {payload.number})" if payload.number else "")
-    await append_system_row(db, incident_id, icon="arrow", text=text, row_id=_handover_row_id(payload))
+    await append_system_row(
+        db,
+        incident_id,
+        icon="arrow",
+        text=text,
+        row_id=_handover_row_id(payload),
+        kp_rueck_number=payload.number if payload.source == "kp-rueck" else None,
+    )
 
 
 # --- Milestone enrichment --------------------------------------------------------------

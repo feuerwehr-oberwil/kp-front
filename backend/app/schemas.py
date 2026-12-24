@@ -312,6 +312,8 @@ class IncidentMeta(BaseModel):
     source_ref: str | None = None
     #: the sender's Einsatz number (models · Incident.source_number)
     source_number: str | None = None
+    #: The list includes KP Rück cards that joined this Einsatz, even when another source opened it.
+    kp_rueck_numbers: list[str] = Field(default_factory=list)
     auto_opened: bool = False
     started_at: datetime
     closed_at: datetime | None = None
@@ -809,7 +811,7 @@ class AlarmIn(BaseModel):
     # Without it there is nothing to dedupe on, so a redelivery creates a second incident;
     # that is the sender's trade to make, and it is the same trade KP Rück offers.
     source_id: str | None = Field(default=None, min_length=1, max_length=128)
-    # Bounded: these flow into the incident, push notifications and the printed Rapport.
+    # Bounded: these flow into the incident and the printed Rapport.
     # Title is NOT 255 — the conformance corpus pins «title longer than 255 → accept» as a
     # recorded divergence from KP Rück, so tightening to 255 is a coordinated corpus change,
     # not a one-sided edit. 1000 still stops megabyte-scale garbage. Text is real dispatch

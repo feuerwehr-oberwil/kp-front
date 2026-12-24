@@ -12,12 +12,11 @@ import pytest
 from sqlalchemy import select
 
 from app import divera as divera_mod
-from app import divera_responses
+from app import divera_responses, push
 from app.api import divera as divera_api
 from app.config import settings
 from app.models import DiveraEmergency, Incident, JournalEntry
 from app.schemas import ALARM_TEXT_MAX
-from app.transaction_hooks import after_commit
 
 NOW = int(datetime.now(UTC).timestamp())
 
@@ -49,12 +48,14 @@ async def test_one_faulty_alarm_does_not_stop_the_others(session_factory, divera
         {"id": 2, "title": "faulty", "ts_create": NOW - 1},
         {"id": 3, "title": "Ölspur", "ts_create": NOW - 2},
     )
-    pushed: list[str] = []
+    pushed: list[tuple[str, str | None, str, str]] = []
 
-    async def notify(db, *, tag, **_kw):
-        after_commit(db, lambda: pushed.append(tag))
+    async def capture(_factory, *, tag, target, title, body, **_kw):
+        pushed.append((tag, target, title, body))
 
-    monkeypatch.setattr(divera_mod, "notify_new_alarm", notify)
+    # Capture after commit, before the sender opens a second session on SQLite's single connection.
+    monkeypatch.setattr(push, "push_enabled", lambda: True)
+    monkeypatch.setattr(push, "_broadcast_committed", capture)
     open_it = divera_mod.maybe_auto_open
 
     async def faulty(db, em):
@@ -68,11 +69,15 @@ async def test_one_faulty_alarm_does_not_stop_the_others(session_factory, divera
         with pytest.raises(ValueError, match="cannot be opened"):  # the System card shows it
             await divera_mod.fetch_and_upsert(db)
         await db.rollback()  # what the scheduler does with a failed poll
+    await asyncio.gather(*tuple(push._inflight))
 
     async with session_factory() as db:
         rows = (await db.execute(select(DiveraEmergency).order_by(DiveraEmergency.divera_id))).scalars().all()
         assert [(r.divera_id, r.is_taken) for r in rows] == [(1, True), (3, False)]
-    assert sorted(pushed) == ["divera-1", "divera-3"]
+    assert sorted(pushed) == [
+        ("divera-1", None, "Neuer Einsatz", ""),
+        ("divera-3", "divera", "Neuer Einsatz", ""),
+    ]
 
 
 async def test_a_text_past_the_limit_is_cut_and_the_alarm_still_opens(
