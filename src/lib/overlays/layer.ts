@@ -27,7 +27,8 @@
  *
  * Only the TOPMOST hand-rolled layer answers a tap or a key – a second one open under it waits for
  * its own turn. A press on something that opened ABOVE it (a sheet, a confirm, a toast) is not
- * «outside»: that surface owns it.
+ * «outside»: that surface owns it. Under a page that covers the whole app the layer is deaf: the
+ * first tap there would only close a card that nobody sees.
  */
 
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
@@ -249,7 +250,9 @@ export function useLayer({ open, onClose, inside, returnFocus, suspended = false
     if (!open || suspended) return
     const layer: HandLayer = { inside: (t) => latest.current.inside.some((r) => !!r.current?.contains(t)) }
     handStack.push(layer)
-    const top = () => handStack[handStack.length - 1] === layer
+    // under a page that covers the app (karte/OfflineHost makes the rest `inert`) the layer waits
+    const covered = () => latest.current.inside.some((r) => !!r.current?.closest('[inert]'))
+    const top = () => handStack[handStack.length - 1] === layer && !covered()
     const onDown = (e: PointerEvent) => {
       const t = e.target instanceof Element ? e.target : null
       if (!outside || !t || !top() || layer.inside(t)) return
