@@ -88,6 +88,15 @@ class ReportMetaIn(BaseModel):
     verursacher: str | None = None
     verursacherTelefon: str | None = None
     verursacherNone: bool = False
+    #: Übergabe Einsatzort (24.12.2026, owner): to whom the site was handed over, their phone, when
+    #: (display-formatted by the client) and ONE text on its state and the dangers that stay. It
+    #: prints above «Unterschriften» (report/handover), so it is part of the signed part.
+    #: ⚠️ Left out of the dump while unset, like `alarmMessage`: a `null` would make every Rapport
+    #: printed before these fields existed look new to the Einsatz-Ablage on a reprint.
+    uebergabeAn: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    uebergabeTelefon: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    uebergabeAt: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    uebergabeZustand: str | None = Field(default=None, exclude_if=lambda v: v is None)
     einsatzleiter: str | None = None
     kommandant: str | None = None  # station Kdt from the deployment config (identity.kommandant)
     alarmiertAt: str | None = None

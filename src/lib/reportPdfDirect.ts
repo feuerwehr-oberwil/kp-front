@@ -45,6 +45,7 @@ import type { JournalLink } from './journalLinks'
 import { TAFEL_ID, findForms, formForPdf, pageStamp, pageTitles } from './boardForm'
 import { namedSurface } from './navRail'
 import { onPaper } from './demoLocale'
+import { handoverPrinted } from './handover'
 import { problemView, type ProblemSource } from './problemLink'
 import { PHOTO_KIND, tafelKindPrints, tafelPrintKinds } from './tafelPicks'
 import { isPhotoPage, photoMedia, photoOf, photoSheetId } from './tafelPhoto'
@@ -674,6 +675,8 @@ function composePayload(args: DirectReportArgs): Record<string, unknown> {
       alarmText: meta.alarmText, alarmMessage: printedAlarm(meta.alarmText), summary: meta.summary, lehren: meta.lehren, remarks: meta.remarks,
       kontaktperson: meta.kontaktperson, kontaktpersonTelefon: meta.kontaktpersonTelefon,
       verursacher: meta.verursacher, verursacherTelefon: meta.verursacherTelefon,
+      // Übergabe Einsatzort: above the signatures on the paper, so in the signed part
+      ...handoverPrinted(meta),
       // …the succession when the Einsatzleitung rotated («A (bis 14:20), B (ab 14:20)»),
       // the plain name when it never did — see einsatzleiterForPdf above
       einsatzleiter: einsatzleiterForPdf(

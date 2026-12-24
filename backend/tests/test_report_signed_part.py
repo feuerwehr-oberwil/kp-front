@@ -31,6 +31,25 @@ def test_the_hash_is_the_one_the_app_makes(example):
     assert signed_part_hash(example["payload"]) == example["sha256"]
 
 
+def test_the_handover_is_part_of_what_the_einsatzleiter_signs():
+    """Übergabe Einsatzort prints above the signatures: a change of any of its fields is another
+    signed part, so the Einsatzleiter's and the Kommandant's signatures no longer hold."""
+    base = {"incident": {"title": "Brand", "id": "i1"}, "meta": {"summary": "gelöscht"}}
+    handed = {
+        **base,
+        "meta": {**base["meta"], "uebergabeAn": "Verwaltung Musterdorf", "uebergabeZustand": "Dach gesperrt"},
+    }
+    hashes = {signed_part_hash(json.dumps(p)) for p in (base, handed)}
+    for key, value in (
+        ("uebergabeAn", "Polizei Musterdorf"),
+        ("uebergabeTelefon", "061 555 01 42"),
+        ("uebergabeAt", "24.12.2026 02:40"),
+        ("uebergabeZustand", "Dach frei"),
+    ):
+        hashes.add(signed_part_hash(json.dumps({**handed, "meta": {**handed["meta"], key: value}})))
+    assert len(hashes) == 6
+
+
 ALARM = "Rauch im 2. OG, Person vermisst\nLift steht.\nAusrückeordnung: 1. TLF"
 
 

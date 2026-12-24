@@ -127,6 +127,14 @@ L = {
     # ⚠️ Not «Digital unterschrieben»: that reads as a qualified e-signature (ZertES), and a drawn
     # signature on a shared station login is a simple one – the same trust as a pen (19.10.2026)
     "sigOnScreen": "Am Bildschirm unterschrieben {at} · Prüfsumme {sum}",
+    # Übergabe Einsatzort (24.12.2026, report/handover): the handover of the site to its receiver.
+    # ⚠️ «Übergabe», never «Übernahme» (the Atemschutz board's word); «offene Gefahren», never
+    # «Sicherheit» (the lessons of the crew, below the signatures).
+    "handover": "Übergabe Einsatzort",
+    "handoverTo": "Übergeben an",
+    "handoverAt": "Zeit der Übergabe",
+    "handoverState": "Zustand und offene Gefahren",
+    "handoverReceiver": "Empfänger",
     "generatedAt": "Erstellt",
     "mittel": "Material",
     # «Gerettet», not «Gerettete»: the box is a form label followed by what was rescued

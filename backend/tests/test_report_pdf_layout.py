@@ -1326,6 +1326,65 @@ def test_the_lehren_print_below_the_signatures():
     assert text.count("Zugang Hinterhof") == 1
 
 
+_HANDOVER = {
+    "uebergabeAn": "Immobilien-Treuhand Musterdorf AG, Bewirtschaftung Wohnliegenschaften, Sabine Muster-Beispiel",
+    "uebergabeTelefon": "061 555 01 42",
+    "uebergabeAt": "24.12.2026 02:40",
+    "uebergabeZustand": "Brand gelöscht, Wohnung 2. OG links nicht bewohnbar.\n\n"
+    "1. PV-Anlage unter Spannung. Dach nicht betreten.\n2. Decke im 2. OG durchnässt.",
+}
+
+
+def _handover_payload(**meta):
+    payload = _signature_payload([])
+    return payload.model_copy(update={"meta": payload.meta.model_copy(update=meta)})
+
+
+def test_the_handover_block_stands_above_the_signatures_with_a_line_for_the_receiver():
+    """Übergabe Einsatzort (24.12.2026): the receiver with the phone, the time and the one text,
+    then the receiver's own line – all above «Unterschriften», so the Einsatzleiter and the
+    Kommandant sign it. The text keeps its writer's line breaks; the receiver's long name wraps."""
+    pdf = compose_report_pdf(_handover_payload(**_HANDOVER), {})
+    doc = pdfium.PdfDocument(pdf)
+    text = "".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
+    order = [
+        text.index(t)
+        for t in (
+            "Partnerorganisationen",
+            "Übergabe Einsatzort",
+            "Übergeben an:",
+            "Zustand und offene Gefahren:",
+            "Brand gelöscht",
+            "Empfänger:",
+            "Unterschriften",
+            "Kommandant:",
+        )
+    ]
+    assert order == sorted(order)
+    for said in ("Sabine Muster-Beispiel", "061 555 01 42", "Zeit der Übergabe: 24.12.2026 02:40"):
+        assert said in text
+    lines = [ln.strip() for ln in text.splitlines()]
+    assert any(ln.startswith("1. PV-Anlage") for ln in lines) and any(ln.startswith("2. Decke") for ln in lines)
+    # three Visum lines now: the receiver's (empty, for a pen), the Einsatzleiter's, the Kommandant's
+    assert sum("Ort, Datum" in ln for ln in lines) == 3
+    assert "Am Bildschirm unterschrieben" not in text
+    # the block and the signatures that cover it share a sheet
+    assert "Übergabe Einsatzort" in _signoff_page(pdf).get_textpage().get_text_range()
+
+
+def test_a_rapport_without_a_handover_prints_no_block_and_one_with_a_receiver_only_asks_for_the_rest():
+    """The handover is optional: no record, no block – the sheet is the one it was. A handover with
+    only its receiver prints write-in lines for the text, as every empty field of the form does."""
+    bare = _signoff_page(compose_report_pdf(_signature_payload([]), {})).get_textpage().get_text_range()
+    assert "Übergabe Einsatzort" not in bare and "Empfänger" not in bare
+    # …and nothing of it goes into the stored payload of an Einsatz that has none
+    assert not [k for k in _signature_payload([]).meta.model_dump() if k.startswith("uebergabe")]
+
+    some = _signoff_page(compose_report_pdf(_handover_payload(uebergabeAn="Polizei Musterdorf"), {}))
+    text = some.get_textpage().get_text_range()
+    assert "Übergeben an: Polizei Musterdorf" in text and "Zustand und offene Gefahren:" in text
+
+
 def test_an_unsigned_rapport_prints_no_signature_line():
     page = _signoff_page(compose_report_pdf(_signature_payload([]), {}))
     assert "Am Bildschirm unterschrieben" not in page.get_textpage().get_text_range()

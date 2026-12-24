@@ -604,6 +604,22 @@ describe('buildDirectReportPayload · Verursacher and the EL\'s Ort, Datum', () 
     expect(out.meta).toMatchObject({ verursacher: 'Max Muster', verursacherTelefon: '076 555 11 22' })
     expect(signatureScope(build('2026-11-25T11:00:00.000Z'))).not.toContain('verursacher')
   })
+
+  // Übergabe Einsatzort (24.12.2026): above the signatures, so signed – and absent, it changes nothing
+  it('carries the handover with its time as the paper writes it, and every field of it is signed', () => {
+    const handed = { uebergabeAn: 'Verwaltung Musterdorf AG', uebergabeTelefon: '061 555 01 42', uebergabeAt: '2026-11-25T09:40:00.000Z', uebergabeZustand: 'Brand gelöscht.\n1. Dach nicht betreten.' }
+    const out = build('2026-11-25T11:00:00.000Z', handed)
+    expect(out.meta).toMatchObject({ ...handed, uebergabeAt: formatDateTime(handed.uebergabeAt) })
+    const scopes = new Set([signatureScope(out), ...Object.keys(handed).map((k) =>
+      signatureScope(build('2026-11-25T11:00:00.000Z', { ...handed, [k]: k === 'uebergabeAt' ? '2026-11-25T09:45:00.000Z' : 'anders' })))])
+    expect(scopes.size).toBe(5)
+  })
+
+  it('an Einsatz without a handover hashes as it did before the handover existed', () => {
+    const bare = build('2026-11-25T11:00:00.000Z', { summary: 'Ölspur gebunden' })
+    expect(signatureScope(bare)).not.toContain('uebergabe')
+    expect(Object.keys(JSON.parse(JSON.stringify(bare.meta)) as object).filter((k) => k.startsWith('uebergabe'))).toEqual([])
+  })
 })
 
 // The line under the heading «Kroki» names who prints (owner pick, 24.12.2026): the login's

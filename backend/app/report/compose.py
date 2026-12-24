@@ -28,6 +28,7 @@ from reportlab.platypus import (
 )
 
 from .auswertung import _auswertung_story
+from .handover import handover_story
 from .kroki_view import _KROKI_PX, _KROKI_PX_PORTRAIT, _kroki_view
 from .labels import _LINE_STUB, _WRITE_DASH, L
 from .messungen import _messungen_story
@@ -493,7 +494,10 @@ def compose_report_pdf(
         # so the pitch only has to keep the two Visum rows from crowding each other.
         pitch=11.5 * mm,
     )
-    story.append(KeepTogether([*head(L["signoff"]), sig]))
+    # Übergabe Einsatzort (24.12.2026): the last block ABOVE the signatures, so the Einsatzleiter
+    # and the Kommandant sign it with the rest – and on the SAME sheet as their lines while it fits
+    # one (a block taller than a sheet splits as any other). Nothing when no handover was recorded.
+    story.append(KeepTogether([*handover_story(m, inner_w, st, head, write_lines), *head(L["signoff"]), sig]))
 
     # Below the signatures, because they do not cover it (report_signed_part.json · metaNotSigned):
     # the Lehren can still change after the signing (owner, 23.12.2026).
