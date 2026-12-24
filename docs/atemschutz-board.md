@@ -212,6 +212,20 @@ questions, and what the record keeps (`components/AtemschutzView`; the card and 
 
 ## The Atemschutz-Link board (the handed-over phone board, `lite && compact`)
 
+**Handover (21.12.2026).** A tap on «Übernahme bestätigen» tells the KP when someone took the board.
+The board works immediately. Opening it or recording a Kontakt leaves the handover pending.
+The first tap records the server time for this QR. An unsuccessful request needs a deliberate retry.
+«Übernimmst du die Tafel?» is the strip's first message, one question at a time (owner pick
+23.12.2026). «Kein Sicherungstrupp bereit» stands under it as one line, and a tap on the line opens
+the same choice as «Bestimmen». After the tap the question goes and the full row returns.
+The open «Trupps teilen» sheet checks every five seconds. It shows the time, without implying that anyone still watches.
+Closing the Einsatz or revoking the QR ends the confirmation. The fixed station URL has no handover.
+
+When the screen can sleep, the question says so. After it, and on the station link, one small line
+under the head says it. During a Notfall the emergency controls take priority.
+An offline reload waits for connectivity and asks the server to validate the QR again.
+See [roles and access](roles-and-access.md) for the access checks.
+
 Redesigned 30.10.2026 (sweep #20/#21/#24, owner pick R1 on AB after three mock rounds: «r1 is
 good but we don't need the triangle thing. red and notfall is already enough»):
 

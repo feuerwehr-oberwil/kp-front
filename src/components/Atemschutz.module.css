@@ -1544,6 +1544,11 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
   .head.headCompact .headActs > :is(.orderBtn, .muteBtn):not(.muteOn, .muteBlocked):hover:not(:disabled, [data-popup-open]) { background-color: var(--hover-strong); }
 }
 .bodyFocus { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+/* «Bildschirm offen halten …» under the head (LinkHandover · SleepNote): one quiet line on the
+   page's ground, never a box – the board below keeps its height */
+.sleepNote { flex: none; display: flex; align-items: flex-start; gap: var(--sp-2); margin: 0; padding: var(--sp-2) var(--page-x) 0;
+  font: var(--fw-medium) var(--fs-1)/1.35 var(--body); color: var(--amber-strong); }
+.sleepNote :global(.i) { flex: none; width: 16px; height: 16px; }
 /* the port: the body's height under the head and the Notfall strips. (Its 6–10px padding — 05.09.
    and 09.09., which kept a card's coloured edge off the head's hairline — went with the card on
    30.10.2026: the page is flat. Its layout is under «NO CARD» below.) */

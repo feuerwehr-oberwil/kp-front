@@ -1,4 +1,4 @@
-import { request as apiRequest, type Browser, type Page } from '@playwright/test'
+import { request as apiRequest, type Browser, type Page, type Request } from '@playwright/test'
 import { expect, test } from './helpers'
 import { guardClientErrors, type ClientErrorSink } from './guard'
 import type { Prefs } from '../src/lib/prefs'
@@ -271,11 +271,19 @@ test('trupps-link-offline-phone', async ({ browser, baseURL, clientErrorSink }) 
   const page = await context.newPage()
   try {
     await context.addCookies([{ name: 'kp-front-prefs', url: baseURL, value: encodeURIComponent(JSON.stringify({ theme: 'day' })) }])
+    // the long polls are left out: they end with the cut, not with an answer
+    const unanswered = new Set<Request>()
+    page.on('request', (r) => { if (r.url().includes('/api/') && !r.url().includes('wait=1')) unanswered.add(r) })
+    page.on('requestfinished', (r) => { unanswered.delete(r) })
+    page.on('requestfailed', (r) => { unanswered.delete(r) })
     await startClock(page)
     await page.goto(`/l/${token}`)
     await page.locator('.az-syncline .az-sync-quiet').waitFor({ timeout: 60_000 })
     await settled(page)
+    await page.getByRole('button', { name: 'Übernahme bestätigen' }).waitFor()
     await page.route('**/api/**', (route) => route.abort('internetdisconnected'))
+    // an answer that lands after the cut reads as «online» again (lib/connectivity)
+    await expect.poll(() => unanswered.size).toBe(0)
     await context.setOffline(true)
     // the network's «Offline», not a failed save's «… auf diesem Gerät gespeichert»
     await expect(page.locator('.az-syncline .ip-offline-chip')).toHaveAttribute('title', 'Offline · Synchronisiert um 19:05')

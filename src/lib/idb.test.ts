@@ -27,6 +27,25 @@ describe('idb key-value store (IndexedDB backend)', () => {
     expect(await idbGet('k')).toBe(2)
   })
 
+  it('keeps the latest offline entry when the page leaves before the put callback', async () => {
+    await idbSet('journal', ['first'])
+    const put = IDBObjectStore.prototype.put
+    const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(function (this: IDBObjectStore, value, key) {
+      const request = put.call(this, value, key)
+      // Model teardown after this task. Only a transaction already committing survives the abort.
+      queueMicrotask(() => {
+        try { this.transaction.abort() } catch (error) {
+          if (!(error instanceof DOMException && error.name === 'InvalidStateError')) throw error
+        }
+      })
+      return request
+    })
+    try {
+      await idbSet('journal', ['first', 'last'])
+      expect(await idbGet('journal')).toEqual(['first', 'last'])
+    } finally { spy.mockRestore() }
+  })
+
   it('serializes concurrent recovery updates and only removes the acknowledged value', async () => {
     const add = (id: string) => idbUpdate<string[]>('rescued', (rows) => [...(rows ?? []), id])
     expect(await Promise.all([add('one'), add('two')])).toEqual([true, true])
