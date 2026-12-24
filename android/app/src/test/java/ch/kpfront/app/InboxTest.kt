@@ -2,6 +2,7 @@ package ch.kpfront.app
 
 import android.net.Uri
 import android.util.Base64
+import android.webkit.CookieManager
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -47,6 +48,16 @@ class InboxTest {
         assertNull(Account.named("incident_link=${token("guest")}"))
         assertNull(Account.named("access_token=broken"))
         assertNull(Account.named(null))
+    }
+
+    @Test fun `signed out without a network, the cookies name nobody any more`() {
+        StationAddress.save(context, "https://kp.example.ch", null)
+        CookieManager.getInstance().setCookie("https://kp.example.ch", "access_token=e30.${Base64.encodeToString("{\"sub\":\"anna\"}".toByteArray(), Base64.URL_SAFE or Base64.NO_WRAP)}.x")
+        assertEquals("anna", Account.current(context))
+        StationAddress.signedOut(context, true)
+        assertNull(Account.current(context))
+        StationAddress.signedOut(context, false)
+        assertEquals("anna", Account.current(context))
     }
 
     @Test fun `a text alone is a share too`() {

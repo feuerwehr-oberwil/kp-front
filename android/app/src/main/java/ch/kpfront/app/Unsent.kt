@@ -43,8 +43,7 @@ class Unsent : Plugin() {
 
     /** A tap on the notice, also when it started the app. */
     override fun handleOnNewIntent(intent: Intent) {
-        val incident = intent.getStringExtra(INCIDENT) ?: return
-        intent.removeExtra(INCIDENT)
+        val incident = OwnTap.take(context, intent, INCIDENT) ?: return
         notifyListeners("open", JSObject().put("incident", incident), true)
     }
 
@@ -55,6 +54,7 @@ class Unsent : Plugin() {
         private const val PAGE_STOPS_MS = 61_000L
         /** when the app was left; null in the open app, and once the notice was due */
         private var leftAt: Long? = null
+        private var planned = false
         private const val FIXED = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
         private fun prefs(context: Context) = context.getSharedPreferences("unsent", Context.MODE_PRIVATE)
@@ -78,6 +78,7 @@ class Unsent : Plugin() {
         /** The app is out of sight. The page says what waits just before this or just after. */
         @Synchronized fun left(context: Context) {
             leftAt = System.currentTimeMillis()
+            planned = false
             if (kept(context) != null) plan(context)
         }
 
@@ -87,9 +88,11 @@ class Unsent : Plugin() {
             clear(context)
         }
 
-        /** Every call of one absence sets the same time. */
+        /** Once per absence: set again near its time, an alarm moves to 5 s from then, and so on with every call. */
         private fun plan(context: Context) {
             val at = (leftAt ?: return) + PAGE_STOPS_MS
+            if (planned) return
+            planned = true
             val alarms = context.getSystemService(AlarmManager::class.java)
             // without «Wecker und Erinnerungen» it can come some minutes late
             if (TruppWatch.mayRing(context)) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, dueIntent(context))
@@ -97,6 +100,7 @@ class Unsent : Plugin() {
         }
 
         private fun quiet(context: Context) {
+            planned = false
             context.getSystemService(AlarmManager::class.java).cancel(dueIntent(context))
             WhenOnline.UNSENT.cancel(context)
             NotificationManagerCompat.from(context).cancel(ID)
@@ -116,7 +120,7 @@ class Unsent : Plugin() {
             if (Build.VERSION.SDK_INT >= 26) context.getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, context.getString(R.string.unsent_channel), NotificationManager.IMPORTANCE_LOW))
             // the data keeps it apart from the app's other intents
-            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
+            val open = PendingIntent.getActivity(context, 0, OwnTap.sign(context, Intent(context, MainActivity::class.java)).setAction(Intent.ACTION_VIEW)
                 .setData(Uri.fromParts("unsent", waiting.incident.orEmpty(), null)).putExtra(INCIDENT, waiting.incident).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FIXED)
             NotificationManagerCompat.from(context).notify(ID, NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_kp).setColor(ContextCompat.getColor(context, R.color.kp_red))

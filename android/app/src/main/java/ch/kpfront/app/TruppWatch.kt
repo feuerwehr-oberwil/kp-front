@@ -142,8 +142,7 @@ class TruppWatch : Plugin() {
     private fun noClock(call: PluginCall) = call.reject("The clock is off in the settings", "clock")
 
     override fun handleOnNewIntent(intent: Intent) {
-        val trupp = intent.getStringExtra(TRUPP) ?: return
-        intent.removeExtra(TRUPP)
+        val trupp = OwnTap.take(context, intent, TRUPP) ?: return
         NotificationManagerCompat.from(context).cancel(trupp, ALARM_ID)
         notifyListeners("open", JSObject().put("trupp", trupp), true)
     }
@@ -327,7 +326,7 @@ class TruppWatch : Plugin() {
         private fun open(context: Context, trupp: String): PendingIntent {
             val intent = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
                 .setData(Uri.fromParts("trupp", trupp, null)).putExtra(TRUPP, trupp).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            return PendingIntent.getActivity(context, 0, intent, FIXED)
+            return PendingIntent.getActivity(context, 0, OwnTap.sign(context, intent), FIXED)
         }
 
         private fun channels(context: Context) {

@@ -1,5 +1,7 @@
 package ch.kpfront.app
 
+import android.webkit.WebView
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
@@ -23,6 +25,26 @@ class StationTest {
         assertFalse(StationWipe.finished(app))
         StationAddress.left(app)
         assertTrue(StationWipe.finished(app))
+    }
+
+    @Test fun `killed while it leaves, the next start still clears alarms and shares`() {
+        val app = RuntimeEnvironment.getApplication()
+        StationAddress.save(app, "https://front.example.ch", "Musterdorf")
+        val at = System.currentTimeMillis() + 60_000
+        TruppWatch.apply(app, Watch(listOf(Alarm("1", at, "Trupp 1")), null))
+        Inbox.take(app, emptyList(), null, "Notiz")
+        StationAddress.leave(app)
+        StationWipe.start(app, WebView(app))
+        assertFalse(TruppWatch.due(app, "1", at))
+        assertFalse(File(app.filesDir, "inbox").exists())
+    }
+
+    @Test fun `another server on the station's host opens outside the app`() {
+        val o = "https://front.example.ch:8443"
+        listOf("https://front.example.ch/", "https://front.example.ch:9000/x", "http://front.example.ch:8443/", "https://FRONT.example.ch:9000/")
+            .forEach { assertTrue(it, StationRoutes.neighbour(o, it)) }
+        // the app's own page, and what Capacitor decides
+        listOf("$o/", "$o/api/media/1", "https://www.example.ch/", "blob:$o/1", "tel:118").forEach { assertFalse(it, StationRoutes.neighbour(o, it)) }
     }
 
     @Test fun `a sleeping station gets 45 seconds to wake`() {

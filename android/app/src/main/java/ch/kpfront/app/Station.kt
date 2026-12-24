@@ -11,6 +11,7 @@
 package ch.kpfront.app
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.AssetManager
 import android.net.Uri
 import android.os.SystemClock
@@ -51,6 +52,9 @@ object StationAddress {
     fun name(context: Context): String? = prefs(context).getString("name", null)
     fun save(context: Context, url: String?, name: String?) =
         prefs(context).edit().putString("url", url).putString("name", name).commit()
+    /** What the page says, over what the cookies say (Account.kt). A new station starts without it. */
+    fun signedOut(context: Context) = prefs(context).getBoolean("signedOut", false)
+    fun signedOut(context: Context, yes: Boolean) = prefs(context).edit().putBoolean("signedOut", yes).commit()
     /** From here on no station is chosen, whatever happens to the app before the data is gone. */
     fun leave(context: Context) = prefs(context).edit().clear().putBoolean("leaving", true).commit()
     fun leaving(context: Context) = prefs(context).getBoolean("leaving", false)
@@ -70,6 +74,11 @@ object StationAddress {
 enum class Source { NETWORK, CAPACITOR, SHELL, FILE, REFUSED }
 
 object StationRoutes {
+    /** Another server on the station's host. Capacitor does not compare the port and would open it in the app. */
+    fun neighbour(origin: String, url: String) = source(origin, url, true) == Source.NETWORK && Uri.parse(url).let {
+        it.scheme in listOf("http", "https") && it.host.equals(Uri.parse(origin).host, true)
+    }
+
     /**
      * [document]: the page itself or a frame would show the answer. The station's API never does
      * that here: a document from the network would run at the page's own origin.
@@ -148,8 +157,13 @@ class StationWebViewClient(
         super.onRenderProcessGone(view, detail) || onGone()
 
     /** A link to an API answer would replace the app by an empty page. */
-    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
-        StationRoutes.source(origin, request.url.toString(), true) == Source.REFUSED || bridge.launchIntent(request.url)
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        val url = request.url
+        if (StationRoutes.source(origin, url.toString(), true) == Source.REFUSED) return true
+        if (!StationRoutes.neighbour(origin, url.toString())) return bridge.launchIntent(url)
+        runCatching { bridge.activity.startActivity(Intent(Intent.ACTION_VIEW, url)) }
+        return true
+    }
 }
 
 /** The way in and out for the page (src/native/android/station.ts). */
@@ -180,17 +194,18 @@ class Station : Plugin() {
         }
     }
 
+    /** The page knows who is signed in: `yes` = somebody is. Only once it is sure, not while it still asks. */
+    @PluginMethod fun signedIn(call: PluginCall) {
+        val yes = call.getBoolean("yes") ?: return call.reject("yes is missing")
+        StationAddress.signedOut(context, !yes)
+        call.resolve()
+    }
+
     /** Drop everything of the station on this device: what the page does not use now, the rest at the
      *  restart (StationWipe). The app is at the choice again. */
     @PluginMethod fun leave(call: PluginCall) {
         StationAddress.leave(context)
-        TruppWatch.clear(context)
-        Notices.clear(context)
-        Unsent.clear(context)
-        AppLock.clear(context)
-        Inbox.clear(context)
-        NotificationManagerCompat.from(context).cancelAll()
-        PlanFolder.forget(context)
+        StationWipe.ownData(context)
         call.resolve()
         restart()
     }
@@ -239,14 +254,23 @@ internal fun <T> whileItWakes(clock: () -> Long = SystemClock::elapsedRealtime, 
 object StationWipe {
     private var done = CountDownLatch(0)
 
+    /** Alarms, notices, shares and the plan folder. Whether all of it is gone; one that fails does not stop the others. */
+    fun ownData(context: Context) = listOf<(Context) -> Unit>(
+        { check(TruppWatch.clear(it)) }, { Notices.clear(it) }, { Unsent.clear(it) }, { AppLock.clear(it) }, { PlanFolder.forget(it) },
+        { check(Inbox.clear(it)) }, { NotificationManagerCompat.from(it).cancelAll() },
+    ).map { runCatching { it(context) }.isSuccess }.all { it }
+
     /** On the main thread, once the web view exists. */
     fun start(context: Context, web: WebView) {
         if (!StationAddress.leaving(context)) return
         val latch = CountDownLatch(1).also { done = it }
+        // `leave` did this, unless the app was killed in between
+        val clean = ownData(context)
         // the web view's own cache goes with its data below
         context.cacheDir.listFiles()?.filterNot { it.name.contains("webview", ignoreCase = true) }?.forEach { it.deleteRecursively() }
         context.getExternalFilesDir(null)?.listFiles()?.forEach { it.deleteRecursively() }
-        val gone = { StationAddress.left(context); latch.countDown() }
+        // not clean: the next start does it again, and until then no station can be taken
+        val gone = { if (clean) StationAddress.left(context); latch.countDown() }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
             WebStorageCompat.deleteBrowsingData(WebStorage.getInstance(), context.mainExecutorCompat(), gone)
         } else {

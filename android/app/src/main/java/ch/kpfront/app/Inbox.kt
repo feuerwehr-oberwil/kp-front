@@ -54,7 +54,8 @@ class Inbox : Plugin() {
         private val ID = Regex("""\d{13}""")
         private const val LIMIT = 100_000_000L // the server's own limit (media.py)
         private fun folder(context: Context) = File(context.filesDir, "inbox")
-        fun clear(context: Context) { folder(context).deleteRecursively() }
+        /** Whether nothing is left. */
+        fun clear(context: Context) = folder(context).deleteRecursively()
         private fun boxes(context: Context) = folder(context).listFiles().orEmpty().filter { it.isDirectory && ID.matches(it.name) }.sortedBy { it.name }
         /** To the account that was signed in when it was shared; to whoever signs in next if nobody was. */
         fun belongs(box: File, account: String?) =
