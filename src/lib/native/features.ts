@@ -86,6 +86,15 @@ export interface NoticesPlugin {
   set(o: { items: { id: string; at: number; title: string; text: string }[] }): Promise<void>
 }
 
+/** What this account has not sent yet from this phone, told while the app is left (useUnsentNotice).
+ *  `sending`: the page still sends, so the phone gives it the time it has. `count` 0: no notice, and
+ *  one that shows goes away. */
+export interface UnsentPlugin {
+  set(now: { count: number; sending: boolean; incident?: string; notice?: { title: string; text: string } }): Promise<void>
+  /** a tap on the notice, also when it started the app */
+  addListener(event: 'open', listener: (o: { incident: string }) => void): Promise<PluginListenerHandle>
+}
+
 /** `can`: the phone has a code at all; `kind`: what opens it. `phone` is Android's: it does not say which. */
 export interface AppLockState { can: boolean; on: boolean; kind: 'face' | 'touch' | 'code' | 'phone' }
 /** A cover over the app until its person is there. It is no sign-in. */
@@ -105,8 +114,9 @@ const parts = {
   PhoneSettings: registerPlugin<PhoneSettingsPlugin>('PhoneSettings'),
   Notices: registerPlugin<NoticesPlugin>('Notices'),
   AppLock: registerPlugin<AppLockPlugin>('AppLock'),
+  Unsent: registerPlugin<UnsentPlugin>('Unsent'),
 }
-export const { TruppWatch, Capture, Inbox, PhoneSettings, Notices, AppLock } = parts
+export const { TruppWatch, Capture, Inbox, PhoneSettings, Notices, AppLock, Unsent } = parts
 export const has = (part: keyof typeof parts) => Capacitor.isNativePlatform() && Capacitor.isPluginAvailable(part)
 /** Android has these only on some phones (Capture.kt · Dictates, Scans). */
 const onThisPhone = (part: string) => has('Capture') && (Capacitor.getPlatform() !== 'android' || Capacitor.isPluginAvailable(part))

@@ -55,6 +55,10 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     logoutUnsyncedOne: '1 entry has not been synced yet. It stays on this device and is synced as soon as you sign in again.',
     logoutUnsyncedMany: '{n} entries have not been synced yet. They stay on this device and are synced as soon as you sign in again.',
     logoutUnsyncedChanges: 'Changes have not been synced yet. They stay on this device and are synced as soon as you sign in again.',
+    unsentOne: '1 entry has not been sent yet',
+    unsentMany: '{n} entries have not been sent yet',
+    unsentChanges: 'Changes have not been sent yet',
+    unsentText: 'Open KP Front with a network, then everything goes out.',
     appVersion: 'App version (build)',
 
     editMeta: 'Edit incident details',

@@ -88,6 +88,11 @@ export const incidentCopy = {
     logoutUnsyncedMany: '{n} Einträge sind noch nicht synchronisiert. Sie bleiben auf diesem Gerät und werden synchronisiert, sobald du dich wieder anmeldest.',
     // …where only the Einsatz itself (Karte, Pläne, lists) is still unsent, no countable entry
     logoutUnsyncedChanges: 'Änderungen sind noch nicht synchronisiert. Sie bleiben auf diesem Gerät und werden synchronisiert, sobald du dich wieder anmeldest.',
+    // die Mitteilung des Telefons, wenn die App mit Ungesendetem verlassen wird (lib/native/useUnsentNotice)
+    unsentOne: '1 Eintrag ist noch nicht gesendet',
+    unsentMany: '{n} Einträge sind noch nicht gesendet',
+    unsentChanges: 'Änderungen sind noch nicht gesendet',
+    unsentText: 'Öffne KP Front mit Netz, dann geht alles raus.',
     appVersion: 'App-Version (Build)',
     // «Nur ansehen» in the pill's status slot (M6 A, 13.11.2026), the reason in the opened card
     viewOnly: 'Nur ansehen',

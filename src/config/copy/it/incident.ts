@@ -40,6 +40,10 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     logoutUnsyncedOne: '1 voce non è ancora stata sincronizzata. Resta su questo dispositivo e sarà sincronizzata appena accedi di nuovo.',
     logoutUnsyncedMany: '{n} voci non sono ancora state sincronizzate. Restano su questo dispositivo e saranno sincronizzate appena accedi di nuovo.',
     logoutUnsyncedChanges: 'Alcune modifiche non sono ancora state sincronizzate. Restano su questo dispositivo e saranno sincronizzate appena accedi di nuovo.',
+    unsentOne: '1 voce non è ancora stata inviata',
+    unsentMany: '{n} voci non sono ancora state inviate',
+    unsentChanges: 'Alcune modifiche non sono ancora state inviate',
+    unsentText: 'Apri KP Front con la rete, poi parte tutto.',
     appVersion: 'Versione app (build)',
 
     startedRow: '{t} · {d}',

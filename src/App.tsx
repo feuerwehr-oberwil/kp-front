@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { useLauncherShortcuts } from './lib/native/shortcuts'
 import { useSharedWaiting } from './lib/native/useSharedIn'
 import { truppAlarmsSet, useNoTruppWatch, useTruppWatchLost, useTruppWatchOpened } from './lib/native/useTruppWatch'
+import { useUnsentNotice } from './lib/native/useUnsentNotice'
 import { hasOfflineScreen, openOfflineScreen } from './lib/openOfflineScreen'
 import { OfflineHost } from './components/karte/OfflineHost'
 import './app.css'
@@ -805,6 +806,7 @@ function IncidentApp() {
     if (einsatzBehind) uncoverEinsatz()
     window.dispatchEvent(new Event('kp-notify-target'))
   })
+  useUnsentNotice(linkScoped ? null : user?.id ?? null, bootDecided && !bootOpening, (incidentId) => { if (incidentId !== activeId) void openIncident(incidentId) })
   useSharedWaiting(noEinsatz)
   // A new alarm row sounds once on the Karte home, not inside an Einsatz (owner pick UX journeys
   // B3·7, 25.11.2026 – lib/useArrivalTone). The key is the row the strip shows: the untaken

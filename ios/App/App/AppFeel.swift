@@ -6,18 +6,20 @@ import WebKit
 
 class AppController: CAPBridgeViewController {
     override func capacitorDidLoad() {
-        for part in [NoHttp(), NoCookies(), NoWebView(), AppFiles(), ShareSheet(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox(), Notices(), AppLock()] as [CAPPlugin] {
+        for part in [NoHttp(), NoCookies(), NoWebView(), AppFiles(), ShareSheet(), PlanFolder(), AreaNetwork(), Feel(), PhoneSettings(), TruppWatch(), Capture(), Inbox(), Notices(), Unsent(), AppLock()] as [CAPPlugin] {
             bridge?.registerPluginInstance(part)
         }
         KpProxy.shared.onLeave = {
             TruppWatch.clear()
             Notices.clear()
+            Unsent.clear()
             AppLock.clear()
             ShareBox.clear()
         }
         // signed out, or somebody else signed in. The alarms of the Trupps are the page's: it says so when they end.
         KpProxy.shared.onAccount = { account in
             Notices.clear()
+            Unsent.clear()
             Capture.clear()
             AppFiles.clear()
             ShareBox.target = nil
