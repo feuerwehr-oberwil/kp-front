@@ -23,3 +23,11 @@
 /* …and the text the receiver signs. Its own scroll box of
    a few lines – the pad below stays on the screen of a phone */
 .signedText { margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); max-height: 7.5lh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink); border: 1px solid var(--border); border-radius: var(--r-xs); }
+/* an end that hides more of the text fades, as the confirm card's list (08-toasts · `.confirm-body`) */
+.signedText:global(.more-bottom):not(:global(.more-top)) { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent); }
+.signedText:global(.more-top):not(:global(.more-bottom)) { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px);
+  mask-image: linear-gradient(180deg, transparent, #000 28px); }
+.signedText:global(.more-top):global(.more-bottom) { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.signedText:focus-visible { -webkit-mask-image: none; mask-image: none; }

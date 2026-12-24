@@ -41,6 +41,18 @@ describe('HandoverSignSheet · «Übergabe unterschreiben»', () => {
     expect(nameField().value).toBe('Frau Muster')
   })
 
+  it('marks the end of the text that hides more', () => {
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(120)
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(300)
+    render(sheet())
+    const text = screen.getByLabelText(appConfig.copy.preflight.uebergabeZustandLabel)
+    expect(text.classList.contains('more-bottom')).toBe(true)
+    text.scrollTop = 180
+    fireEvent.scroll(text)
+    expect(text.classList.contains('more-bottom')).toBe(false)
+    vi.restoreAllMocks()
+  })
+
   it('hands over the name as written and the strokes, then closes', async () => {
     const onSign = vi.fn(async () => true)
     const onClose = vi.fn()

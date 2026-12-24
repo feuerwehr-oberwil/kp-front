@@ -12,10 +12,12 @@
 
 import { useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
+import { cx } from '../lib/cx'
 import { clearDraft, keepDraft, readDraft } from '../lib/draftKeep'
 import { stripUnprintable } from '../lib/format'
 import { handoverOfScope } from '../lib/handover'
 import { Sheet, SheetClose } from '../lib/overlays'
+import { useScrollEdges } from '../lib/overlays/useScrollEdges'
 import { pointAtField } from '../lib/pointAtField'
 import { isBlank, type SignatureStrokes } from '../lib/reportSignature'
 import { useIsPhone } from '../lib/useIsPhone'
@@ -34,6 +36,14 @@ export interface HandoverSignSubmit {
   part: string
 }
 
+/** The text the receiver signs, in a box that scrolls. An end that hides more of it fades: nobody
+ *  signs a danger they did not know was there. Mounted with its text, so the ends are measured anew. */
+function SignedText({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null)
+  const edges = useScrollEdges(ref)
+  return <p ref={ref} className={cx(s.signedText, edges)} tabIndex={0} aria-label={appConfig.copy.preflight.uebergabeZustandLabel}>{text}</p>
+}
+
 export function HandoverSignSheet({ open, onClose, part, placeDate, onSign }: {
   open: boolean
   onClose: () => void
@@ -43,7 +53,6 @@ export function HandoverSignSheet({ open, onClose, part, placeDate, onSign }: {
   onSign: (v: HandoverSignSubmit) => Promise<boolean>
 }) {
   const S = appConfig.copy.signature
-  const P = appConfig.copy.preflight
   const { uebergabeAn: an = '', uebergabeTelefon: tel, uebergabeAt: when, uebergabeZustand: zustand } = handoverOfScope(part)
   const [kept] = useState(() => {
     const d = readDraft<InkDraft | null>(INK_KEY, null)
@@ -99,7 +108,7 @@ export function HandoverSignSheet({ open, onClose, part, placeDate, onSign }: {
           <span>{[tel, when].filter(Boolean).join(' · ')}</span>
         </span>
       </div>
-      {zustand && <p className={s.signedText} tabIndex={0} aria-label={P.uebergabeZustandLabel}>{zustand}</p>}
+      {zustand && <SignedText key={zustand} text={zustand} />}
       <label className={s.field}>
         <span className={s.label}>{S.name}</span>
         <input ref={nameRef} className="ip-input" value={name} autoComplete="off"
