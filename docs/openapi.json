@@ -12198,6 +12198,74 @@
         }
       }
     },
+    "/api/incidents/{incident_id}/handover/pdf": {
+      "post": {
+        "tags": [
+          "report"
+        ],
+        "summary": "Handover Pdf",
+        "description": "The sheet «Übergabeprotokoll» (24.12.2026): the receiver's copy of «Übergabe Einsatzort»,\none page for somebody outside the station (report/handover · compose_handover_pdf). The\nsessions of the Rapport-PDF; an Einsatz-Link is refused (auth/incident_link: not on its list).\nThe receiver's signature prints only as the Einsatz's own record holds it for exactly this\nhandover; one that was asked for and does not hold is named in `LEFT_OFF_HEADER`, and its\nline prints empty. A download only: no print job, nothing kept in the Einsatz-Ablage.",
+        "operationId": "handover_pdf_api_incidents__incident_id__handover_pdf_post",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_handover_pdf_api_incidents__incident_id__handover_pdf_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/incidents/{incident_id}/tafel/pdf": {
       "post": {
         "tags": [
@@ -17296,6 +17364,19 @@
           "file"
         ],
         "title": "Body_capture_upload_media_api_capture_incidents__incident_id__media_post"
+      },
+      "Body_handover_pdf_api_incidents__incident_id__handover_pdf_post": {
+        "properties": {
+          "payload": {
+            "type": "string",
+            "title": "Payload"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "title": "Body_handover_pdf_api_incidents__incident_id__handover_pdf_post"
       },
       "Body_import_csv_api_personnel_import_csv_post": {
         "properties": {

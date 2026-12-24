@@ -131,8 +131,9 @@ const BASELINE: Record<string, Counts> = {
   'src/components/ReadingParts.tsx': { field: 1 },
   'src/components/ReportCheckRow.tsx': { row: 1 },
   'src/components/ReportPreflight.tsx': { pressed: 1, row: 1, ipBtn: 17 },
-  'src/components/ReportSignatures.tsx': { row: 1 },
   'src/components/SelectionBar.tsx': { pressed: 2 },
+  // the «ungültig» line, one tap signs anew (24.12.2026: moved here from ReportSignatures, shared with the handover)
+  'src/components/SignatureRow.tsx': { row: 1 },
   'src/components/Splash.tsx': { ipBtn: 1 },
   'src/components/Stepper.tsx': { field: 1 },
   'src/components/SurfaceBoundary.tsx': { ipBtn: 2 },

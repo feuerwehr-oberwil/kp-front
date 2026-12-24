@@ -30,8 +30,9 @@ from ..incident_archive import keep_report_safely
 from ..incident_service import get_incident_or_404
 from ..models import DiveraEmergency, Incident, Media, PlanRevision, ReferenceDataset
 from ..report import ReportPayload, TafelPrintPayload, compose_report_pdf, compose_tafel_pdf
-from ..report.schema import MAX_PHOTO_PAGES, PlanPhotoIn
-from ..report.signed_part import held_signatures
+from ..report.handover import compose_handover_pdf, handover_filled
+from ..report.schema import MAX_PHOTO_PAGES, HandoverSheetPayload, HandoverSignatureIn, PlanPhotoIn
+from ..report.signed_part import held_handover_signature, held_signatures
 from ..schichtplan_pdf import compose_schichtplan_pdf
 from ..zeitplan_pdf import ZeitplanPayload, compose_zeitplan_pdf
 from .media import ensure_page_rendition, page_key
@@ -385,10 +386,24 @@ async def _alarm_ref(db: AsyncSession, incident_id: str) -> str | None:
     ).scalar_one_or_none()
 
 
-async def _stored_signatures(db: AsyncSession, incident_id: uuid.UUID) -> object:
+async def _stored_signatures(db: AsyncSession, incident_id: uuid.UUID, key: str = "reportSignatures") -> object:
+    """The Einsatz's own signature records: the Rapport's, or (`key`) the handover receiver's."""
     return (
-        await db.execute(select(Incident.map_workspace_json["reportSignatures"]).where(Incident.id == incident_id))
+        await db.execute(select(Incident.map_workspace_json[key]).where(Incident.id == incident_id))
     ).scalar_one_or_none()
+
+
+#: what `LEFT_OFF_HEADER` calls the handover receiver's signature (the Rapport's go by their role)
+HANDOVER_LEFT_OFF = "handover"
+
+
+async def held_handover(
+    db: AsyncSession, incident_id: uuid.UUID, payload: str, sent: HandoverSignatureIn
+) -> HandoverSignatureIn | None:
+    """The receiver's signature a paper of this Einsatz may carry: the stored one, if it was made
+    for the handover of `payload` (report/signed_part · held_handover_signature). For the Rapport
+    and the sheet «Übergabeprotokoll» alike."""
+    return held_handover_signature(payload, sent, await _stored_signatures(db, incident_id, "handoverSignatures"))
 
 
 async def compose_report_from_payload(
@@ -407,10 +422,15 @@ async def compose_report_from_payload(
     """
     data = parse_report_payload(payload)
     sent = data.signatures
-    if sent and scope is not None and not scope.signatures:
+    if (sent or data.handoverSignature) and scope is not None and not scope.signatures:
         raise _out_of_scope()
     data.signatures = held_signatures(payload, sent, await _stored_signatures(db, incident_id) if sent else None)
     data.signaturesLeftOff = sorted({s.role for s in sent} - {s.role for s in data.signatures})
+    # the receiver's signature of the handover: the same question, of its own record
+    if data.handoverSignature is not None:
+        data.handoverSignature = await held_handover(db, incident_id, payload, data.handoverSignature)
+        if data.handoverSignature is None:
+            data.signaturesLeftOff.append(HANDOVER_LEFT_OFF)
     figs = figs if figs is not None else {}
     data.incident.alarmRef = await _alarm_ref(db, data.incident.id)
     plan_pdfs = await resolve_report_assets(db, data, figs, scope)
@@ -488,6 +508,48 @@ async def report_pdf(
         content=pdf,
         media_type="application/pdf",
         headers=attachment_headers(report_filename(inc.title)) | {LEFT_OFF_HEADER: ",".join(data.signaturesLeftOff)},
+    )
+
+
+def handover_filename(title: str) -> str:
+    safe = "".join(c for c in title if c.isalnum() or c in " -_").strip().replace(" ", "_")[:60] or "Einsatz"
+    return f"Übergabeprotokoll_{safe}.pdf"
+
+
+@router.post("/incidents/{incident_id}/handover/pdf")
+async def handover_pdf(
+    incident_id: uuid.UUID,
+    _user: CurrentUser,
+    payload: str = Form(...),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """The sheet «Übergabeprotokoll» (24.12.2026): the receiver's copy of «Übergabe Einsatzort»,
+    one page for somebody outside the station (report/handover · compose_handover_pdf). The
+    sessions of the Rapport-PDF; an Einsatz-Link is refused (auth/incident_link: not on its list).
+    The receiver's signature prints only as the Einsatz's own record holds it for exactly this
+    handover; one that was asked for and does not hold is named in `LEFT_OFF_HEADER`, and its
+    line prints empty. A download only: no print job, nothing kept in the Einsatz-Ablage."""
+    inc = await get_incident_or_404(db, incident_id)
+    try:
+        data = HandoverSheetPayload.model_validate_json(payload)
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail="Ungültige Übergabe-Daten") from e
+    if not handover_filled(data.meta):
+        raise HTTPException(status_code=422, detail="Keine Übergabe erfasst.")
+    left_off: list[str] = []
+    if data.handoverSignature is not None:
+        data.handoverSignature = await held_handover(db, inc.id, payload, data.handoverSignature)
+        if data.handoverSignature is None:
+            left_off.append(HANDOVER_LEFT_OFF)
+    logo = await _resolve_logo_bytes(db)
+    try:
+        pdf = await anyio.to_thread.run_sync(compose_handover_pdf, data, logo)
+    except Exception as e:  # never a silent 500
+        raise HTTPException(status_code=500, detail="Übergabeprotokoll konnte nicht erstellt werden.") from e
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers=attachment_headers(handover_filename(inc.title)) | {LEFT_OFF_HEADER: ",".join(left_off)},
     )
 
 

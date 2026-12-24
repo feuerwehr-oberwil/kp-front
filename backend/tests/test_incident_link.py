@@ -412,6 +412,7 @@ async def test_explicitly_excluded_routes_are_refused(client, link_key, incident
         ("POST", f"/api/incidents/{inc}/report/pdf"),
         ("POST", f"/api/incidents/{inc}/zeitplan/pdf"),
         ("POST", f"/api/incidents/{inc}/tafel/pdf"),
+        ("POST", f"/api/incidents/{inc}/handover/pdf"),
         ("POST", f"/api/incidents/{inc}/report/print"),
         ("POST", f"/api/incidents/{inc}/zeitplan/print"),
         ("DELETE", f"/api/print-jobs/{job}"),

@@ -17,6 +17,7 @@ import { useHazardData } from '../lib/useHazardData'
 import { DEFAULT_ERG_RING_MODE } from '../lib/ergRings'
 import { UnHazardSection } from './UnHazardSection'
 import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
+import { useFieldDraft } from '../lib/useFieldDraft'
 import { Combo } from './Combo'
 import { ClearableInput } from './ClearableInput'
 import { Stepper } from './Stepper'
@@ -24,6 +25,7 @@ import { Segmented } from './Segmented'
 import { Button, IconButton } from './Button'
 import { compositeSpec } from '../lib/symbolRender'
 import { bareBlack } from '../lib/glyphTile'
+import { countsPersons } from '../lib/personsOverview'
 import { UN_CAPABLE, countFieldValue, isFigureValue, isMeasuredSymbol, symbolFieldKind } from '../lib/symbols'
 import { MeasuredField, ReadingAgain, ReadingHistory, ReadingInfo, ReadingOverHead } from './ReadingParts'
 import { sanitizeSvg } from '../lib/sanitizeSvg'
@@ -474,6 +476,34 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
     // From now on the field shows that text.
     else setTitle(entity.label ?? '')
   }
+  /** A «Rettung» or a counted collection point: its «Bezeichnung» names its row in the
+   *  «Personenübersicht» («Klasse 3a», lib/personsOverview), so its card offers the field. */
+  const namesPersons = countsPersons(entity.symbol)
+  /** the symbol's own name, for the header of everything that is NOT user-labelled */
+  const symbolName = entity.symbol ? formatSymbolName(entity.symbol) : ''
+  /** What the «Bezeichnung» field shows for a label. A symbol of the «Personenübersicht» is
+   *  placed with its own name as label (lib/symbols · seedSymbolProps), which is no Bezeichnung
+   *  (customLabel): the field shows it empty. A Fahrzeug's label is its name as it stands. */
+  const shownLabel = (label: string) => (namesPersons && label === symbolName ? '' : label)
+  /** Writes the «Bezeichnung»: the keystroke and its commit in one, so the write is ONE ↶ step
+   *  and one audit event (the surface's `typing` / `commit` pair). An emptied field of a symbol
+   *  of the «Personenübersicht» stores the symbol's own name again, as a newly placed one has it
+   *  – the Verlauf and the «Bedienung» note read the label. */
+  const storeLabel = (raw: string) => {
+    const v = changeTitle(namesPersons && !raw ? symbolName : raw)
+    liveEdited.current = false
+    commit({ label: v })
+  }
+  // …typed into the one-line field (no station list): written when the field is left, however it
+  // is left, and only a Bezeichnung that changed
+  /** What a typed Bezeichnung stores as: no emoji, no spaces around it, and the symbol's own name
+   *  is none. ONE rule for the write (a blur, or the card closing on the field) and for what the
+   *  field shows after it. */
+  const typedLabel = (typed: string) => shownLabel(stripUnprintable(typed).trim())
+  const labelDraft = useFieldDraft(shownLabel(entity.label ?? ''), (typed) => {
+    const v = typedLabel(typed)
+    if (v !== shownLabel(entity.label ?? '')) storeLabel(v)
+  })
   // Committed against a ref, not `entity.notes`: the unmount commit below re-runs blurNotes
   // after a normal blur→close, when the entity prop may not have caught up yet — the ref keeps
   // that second call a no-op instead of a duplicate undo step + audit emit.
@@ -674,16 +704,15 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
   // glyph to rotate, no preset fields, and its own text already IS the free-text field — a second
   // "Notizen" box inside a note would be a riddle. So the details block is suppressed outright
   // and the Notiz section below is all a note gets.
-  /** A symbol whose LABEL is its identity — today exactly the generic Fahrzeug, recognised by the
-   *  fact that the station configured a title list for it. Those keep an editable name (as a
-   *  «Bezeichnung» field below); every other symbol's header is its own name and read-only. */
-  const labelled = !isNote && !!titleOptions?.length
+  /** A symbol whose LABEL is its identity — the generic Fahrzeug, recognised by the fact that the
+   *  station configured a title list for it — or names its row in the «Personenübersicht». Those
+   *  keep an editable name (as a «Bezeichnung» field below); every other symbol's header is its
+   *  own name and read-only. */
+  const labelled = !isNote && (!!titleOptions?.length || namesPersons)
   /** «Anzahl Verwundete», not «Anzahl». On the symbols where the number IS the message, the bare
    *  word makes a reader ask what is being counted — and the Kroki prints the label, so the paper
    *  inherits the question. Falls back to the plain word for everything else. */
   const countLabel = (entity.symbol && C.countBySymbol[entity.symbol]) || C.count
-  /** the symbol's own name, for the header of everything that is NOT user-labelled */
-  const symbolName = entity.symbol ? formatSymbolName(entity.symbol) : ''
   // a live vehicle's Fahrer / Herkunft count as details too – a read-only sheet with no other row hid them
   const showDetails = !isNote && (showFloorRange || showCount || showRotate || showSpread || showAirflow || offersNotes || rows.length > 0 || showUnHazard || !readOnly || !!driver || !!origin || vehicleTimes.length > 0)
 
@@ -803,7 +832,9 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
               ⚠️ …and its header says the TYPE too («Fahrzeug», or the pack's name), like every
               other symbol (29.09.2026, sweep K12). It showed «TLF» as an underlined button that
               jumped to the field: one value in two places, and the underline read as a second
-              field. The name lives in «Bezeichnung» only. */}
+              field. The name lives in «Bezeichnung» only.
+              …and a «Rettung» or a counted collection point has the same field (24.12.2026): its
+              name is the row of the «Personenübersicht». Its header stays the type as well. */}
           {/* soft hyphens at a compound's seams (lib/symbolWrap): «Unverletzten-sammelstelle»
               breaks where the eye completes it, never under the ✕ (design pass D5, 18.11.2026) */}
           <span className="ctx-title-input ctx-title-ro">
@@ -1056,17 +1087,34 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
           )}
 
           {/* The generic Fahrzeug's own name. It used to be the header input; here it reads like
-              every other field, keeps its type list, and leaves the header free to be dragged. */}
+              every other field, keeps its type list, and leaves the header free to be dragged.
+              …and the name of a «Rettung» or a counted collection point (24.12.2026): the same
+              row. With no station list it is the one-line field of every list-less row
+              (FieldControl), which writes when it is left (`labelDraft`). */}
           {labelled && (readOnly ? (
-            <div className="field"><span>{C.labelField}</span><b className="kv-val-ro">{title || '–'}</b></div>
+            <div className="field"><span>{C.labelField}</span><b className="kv-val-ro">{shownLabel(title) || '–'}</b></div>
           ) : (
             <label className="field">
               <span>{C.labelField}</span>
-              <Combo
-                value={title} options={titleOptions ?? []} placeholder={C.titlePlaceholder}
-                allowCustom
-                onChange={(raw) => { const v = changeTitle(raw); liveEdited.current = false; commit({ label: v }) }}
-              />
+              {titleOptions?.length ? (
+                <Combo
+                  value={shownLabel(title)} options={titleOptions} placeholder={C.titlePlaceholder}
+                  allowCustom
+                  onChange={storeLabel}
+                />
+              ) : (
+                <ClearableInput className="kv-val" value={labelDraft.value} placeholder={C.titlePlaceholder}
+                  onChange={labelDraft.change}
+                  onCommit={(typed) => {
+                    // the field shows what gets stored: spaces alone or the symbol's own name are
+                    // no Bezeichnung, and a name loses the spaces around it. `typed` and not the
+                    // draft: the ✕ of a field without focus hands its '' in the same tick. An
+                    // edit only – a focus and a blur of an untouched field write nothing
+                    const shown = typedLabel(typed)
+                    if (typed !== shownLabel(entity.label ?? '') && shown !== typed) labelDraft.change(shown)
+                    labelDraft.commit()
+                  }} />
+              )}
             </label>
           ))}
           {/* …and the double it makes beside the GPS vehicle of that name: THE amber form warning,

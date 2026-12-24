@@ -54,6 +54,8 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
       mittelConfirmedNone: 'Material «none»', erfasser: 'Recorded by', krokiPrint: 'Sketch section',
       kontaktpersonNone: 'Contact person', rueckmeldungNone: 'Report back to dispatch',
       verursacher: 'Party responsible', verursacherTelefon: 'Party responsible phone', verursacherNone: 'Party responsible',
+      uebergabeAn: 'Handed over to', uebergabeTelefon: 'Receiver phone', uebergabeAt: 'Time of handover',
+      uebergabeZustand: 'Condition and remaining hazards',
     } as Record<string, string>,
     erfasser: 'Recorded by',
     gerettete: 'Rescued',
@@ -145,6 +147,11 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     // an open Rapport signed without an Einsatzende: the close writes one and voids the signature (owner, 14.11.2026)
     endMissing: 'Incident end missing – the close sets it, which voids the signature.',
     endNow: 'Set to now',
+    handoverLine: 'Signature',
+    roleReceiver: 'Receiver',
+    handoverSheetTitle: 'Sign the handover',
+    handoverLogSigned: 'Site handover signed: receiver {name} (checksum {sum})',
+    handoverChanged: 'The handover has changed – please read it again and sign.',
   },
   preflight: {
     pdfFull: 'Incident report (PDF)',
@@ -367,6 +374,13 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     geojsonStand: 'State of this device – including changes not yet sent',
     pdfOfflineShort: 'PDF needs internet',
     pdfOffline: 'The report PDF needs an internet connection. You can edit the report offline.',
+    // site handover (24.12.2026): the section between the times and the follow-up
+    sectionUebergabe: 'Site handover',
+    uebergabeAnLabel: 'Handed over to',
+    uebergabeTelefon: 'Receiver phone',
+    uebergabeAtLabel: 'Time of handover',
+    uebergabeZustandLabel: 'Condition and remaining hazards',
+    handoverSheetPdf: 'Handover record (PDF)',
   },
   printRelay: {
     send: 'Print',

@@ -4,7 +4,8 @@ import { render, screen, cleanup, createEvent, fireEvent, within } from '@testin
 import { ContextPanel, type PatchPhase, type SymbolPatch, type SymbolView } from './ContextPanel'
 import type { SymbolControl } from '../types'
 import { appConfig } from '../config/appConfig'
-import { fillTemplate, stripUnprintable } from '../lib/format'
+import { fillTemplate, formatSymbolName, stripUnprintable } from '../lib/format'
+import { personsOverview } from '../lib/personsOverview'
 // The ADR/ERG datasets are fetched static assets now (lib/staticData) — inject them the
 // way the boot prefetch would, so the autofill/readout under test sees the real tables.
 import unData from '../../public/un-hazard.json'
@@ -131,6 +132,58 @@ describe('ContextPanel — basic wiring', () => {
     fireEvent.click(screen.getByRole('button', { name: /«TLF 🔥»/ }))
     expect(p.onTitle).toHaveBeenCalledExactlyOnceWith(stripUnprintable('TLF 🔥'))
     expect(stripUnprintable('TLF 🔥')).not.toContain('🔥')
+  })
+
+  // The «Personenübersicht» names a row by the symbol's Bezeichnung (lib/personsOverview): the
+  // card of a «Rettung» and of a counted collection point offers the field, the vehicle's row.
+  it('the card of a «Rettung» writes its Bezeichnung, and the overview names the row by it', () => {
+    const own = formatSymbolName(appConfig.symbols.rescueName)
+    const entity = { id: 'r1', kind: 'symbol' as const, layer: 'taktisch', coord: [7.6, 47.5] as [number, number], symbol: appConfig.symbols.rescueName, label: own, count: 22 }
+    const rowName = (label: string) =>
+      personsOverview([{ id: 'r1', entity: { ...entity, label } }], { plan: (id) => id, storey: String, karte: 'Karte' }).groups[0].rows[0].label
+    const p = setup({ entity })
+    // placed with its own name, which is no Bezeichnung: the field is empty, and leaving it writes nothing
+    const field = screen.getByPlaceholderText(appConfig.copy.contextPanel.titlePlaceholder)
+    expect((field as HTMLInputElement).value).toBe('')
+    fireEvent.blur(field)
+    expect(p.onPatch).not.toHaveBeenCalled()
+    // spaces alone, or the symbol's own name, are no Bezeichnung: nothing is written, the field is empty again
+    for (const value of ['   ', own]) {
+      fireEvent.change(field, { target: { value } })
+      fireEvent.blur(field)
+      expect((field as HTMLInputElement).value).toBe('')
+    }
+    expect(p.onTitle).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: 'Klasse 3a' } })
+    fireEvent.blur(field)
+    expect(p.onTitle).toHaveBeenCalledExactlyOnceWith('Klasse 3a')
+    expect(rowName(p.onTitle.mock.calls[0][0])).toBe('Klasse 3a')
+    // emptied: the symbol's own name stands again, and the row has no name – also when the stored
+    // name has spaces around it (an older record), which the ✕ must not write back trimmed
+    cleanup()
+    const named = setup({ entity: { ...entity, label: ' Klasse 3a ' } })
+    // untouched, a focus and a blur write nothing
+    fireEvent.blur(screen.getByPlaceholderText(appConfig.copy.contextPanel.titlePlaceholder))
+    expect(named.onTitle).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByLabelText(appConfig.copy.clear))
+    expect(named.onTitle).toHaveBeenCalledExactlyOnceWith(own)
+    expect(rowName(own)).toBe('')
+    // the card closes on the field while it holds the symbol's own name: no write either
+    cleanup()
+    const closed = setup({ entity })
+    fireEvent.change(screen.getByPlaceholderText(appConfig.copy.contextPanel.titlePlaceholder), { target: { value: own } })
+    cleanup()
+    expect(closed.onTitle).not.toHaveBeenCalled()
+  })
+
+  it('offers the Bezeichnung on the five counted collection points, and on no other symbol', () => {
+    for (const symbol of ['VKF Patientensammelstelle', 'VKF Sanitaetshilfsstelle', 'FW Verwundetennest', 'VKF Sammelstelle', 'VKF Totensammelstelle']) {
+      setup({ entity: { id: 'p1', symbol, label: 'Turnhalle' } })
+      expect(screen.getByDisplayValue('Turnhalle'), symbol).toBeTruthy()
+      cleanup()
+    }
+    setup({ entity: { id: 's1', symbol: 'VKF Feuer', label: 'Brand' } })
+    expect(screen.queryByText('Bezeichnung')).toBeNull()
   })
 
   // sweep K12 (29.09.2026): the head showed «TLF» as an underlined button AND the field said «TLF»

@@ -2375,7 +2375,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
     --rp-pt: 16px; --rp-lead: 0px; /* the press wash's top, below */
   }
   .report-preflight-body .rp-check { padding-top: 4px; --rp-pt: 4px; --rp-lead: var(--sp-4); } /* + the title row's own 12px = 16 */
-  .report-preflight-body .rp-col-form > .report-fieldset > [data-tab]:not([data-tab] ~ :where([data-tab])) { border-top: 0; padding-top: 0; --rp-pt: 0px; }
+  .report-preflight-body .rp-col-form > .report-fieldset:first-child > [data-tab]:not([data-tab] ~ :where([data-tab])) { border-top: 0; padding-top: 0; --rp-pt: 0px; }
   /* a round-up row is a row of the page now: no card inset — the title row keeps its --tap
      height, the body stays under the label (at the page's inset: the ring follows the label) */
   .report-preflight-body .rp-check-main { padding-inline: 0; }

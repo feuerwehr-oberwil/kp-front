@@ -1,0 +1,76 @@
+/* «Personen» + its card, the «Personenübersicht» (PersonsChip). The chip is the floating family's
+   (09-whiteboard · .wb-scale-chip, a tile on a phone); the anchor, the dock over the row and the
+   place tag are the «Messungen» list's (ReadingsChip.module.css · .anchor, .pop, .where – both
+   classes stand on the element). This file adds the chip's number, the card's size and its head
+   over ONE scroll body, and the Status heads. */
+
+/* the chip's number: the persons not yet rescued. Amber while there is one, quiet at 0 – the tone
+   is never the only carrier, the number says it */
+.badge { flex: none; min-width: 12px; padding: 0 var(--sp-1); border-radius: var(--r-xs); background: var(--amber); color: var(--on-amber);
+  font: var(--fw-heavy) var(--fs-1)/20px var(--body); font-variant-numeric: tabular-nums; text-align: center; }
+.badge.none { background: var(--hover); color: inherit; }
+/* on a phone's tile the number IS the glyph band (09-whiteboard · .wb-tile: 22px over the word) */
+@media (--phone) { .anchor :global(.wb-tile) > .badge { align-self: center; justify-self: center; font-size: var(--fs-1); line-height: 18px; } }
+
+/* The card: wider than the «Messungen» list (a Beschriftung needs the room), and it grows up to
+   the top bar – a school has 14 rows. Its foot is the row's (16px) + the chip + the gap, counted
+   from the bottom, as the Gebäude card's (BuildingFloat.module.css · .pop). While it is open the
+   ROW stands over the phone's wind chip, as for that card. */
+:global(.wb-botleft):has(> .anchor > .card) { z-index: var(--z-map-card); }
+.anchor > .card { --pop-top: calc(92px + env(safe-area-inset-top));
+  display: flex; flex-direction: column; overflow: hidden; padding: var(--sp-2) var(--sp-2) 0;
+  max-height: calc(100dvh - var(--pop-top) - 16px - var(--line-h) - var(--float-gap)); }
+@media (--not-phone) { .anchor > .card { width: min(384px, calc(100vw - var(--rail-w, 0px) - 44px)); } }
+/* an upright tablet: with «Messungen» before the chip the card would end outside the window, so it
+   docks at the ROW's left edge, not at its chip's (on a phone the card is fixed anyway) */
+@media (max-width: 900px) { :global(.wb-botleft) > .anchor { position: static; } }
+/* the Meldeleiste stands (08-toasts · .ml): the card ends one gap under it */
+:global(:root:has(.ml)) .anchor > .card { --pop-top: calc(92px + var(--ml-h, 0px) + var(--float-gap) + env(safe-area-inset-top)); }
+@media (--phone) {
+  .anchor > .card { --pop-top: var(--under-bar);
+    max-height: calc(100dvh - var(--pop-top) - var(--float-bottom) - var(--line-h) - var(--float-gap)); }
+  :global(:root:has(.ml)) .anchor > .card { --pop-top: calc(var(--msg-top) + var(--ml-h, 0px) + var(--float-gap)); }
+}
+
+/* the head never scrolls: the title and where the numbers come from */
+.title { flex: none; display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-3); }
+.title > b { font: var(--sheet-title); color: var(--ink); }
+.title > span { font: var(--fw-medium) var(--fs-micro)/1.3 var(--body); color: var(--ink-dim); }
+/* …and ONE body scrolls under it; an end that hides more of the lists fades, as the confirm
+   card's body does (08-toasts · .confirm-body, lib/overlays/useScrollEdges) – not over a focus ring */
+.scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: var(--sp-3); }
+.scroll::-webkit-scrollbar { display: none; }
+.scroll:global(.more-bottom):not(:global(.more-top)) { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent); }
+.scroll:global(.more-top):not(:global(.more-bottom)) { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px);
+  mask-image: linear-gradient(180deg, transparent, #000 28px); }
+.scroll:global(.more-top):global(.more-bottom) { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.scroll:has(:focus-visible) { -webkit-mask-image: none; mask-image: none; }
+
+/* the two lists: THE ListGroup with rail rows (LISTS.8). The label line's end carries the one
+   number no head says («15 noch nicht gerettet»), in the ink */
+.scroll :global(.list-group) { gap: 2px; }
+.scroll :global(.list-group + .list-group) { margin-top: var(--sp-3); }
+.scroll :global(.list-group-end) { font-size: var(--fs-1); color: var(--ink); white-space: nowrap; }
+@media (--phone) { .scroll :global(.list-card-rail > .list-row) { padding-block: 4px; } }
+/* a row's lead and a head's sum: the number of persons, right-aligned in one column */
+.n { min-width: 36px; text-align: right; font: var(--fw-heavy) var(--fs-4)/1 var(--body); font-variant-numeric: tabular-nums; color: var(--ink); }
+/* a symbol with no Beschriftung reads its own name, one step back */
+.unnamed :global(.list-row-title) { font-weight: var(--fw-medium); color: var(--ink-dim); }
+
+/* A Status head: sum · Status · «4 Symbole» · ⌃/⌄. No src/components piece folds a list – a
+   ListGroup's label is no button, a ListRow opens something – so this is a local button in the
+   rail rows' size and corner, on the hover plate so it reads as a head of the rows under it. */
+.head { display: flex; align-items: center; gap: var(--sp-3); width: 100%; box-sizing: border-box; min-height: var(--tap); margin: var(--sp-1) 0 0; padding: 0 var(--sp-2);
+  border: 0; border-radius: var(--r-ctl); background-color: var(--hover); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.head:first-child { margin-top: 0; }
+.head:active { background-image: linear-gradient(var(--press), var(--press)); }
+.status { flex: 1 1 auto; min-width: 0; font: var(--fw-heavy) var(--fs-2)/1.3 var(--body); overflow-wrap: break-word; }
+.symbols { flex: none; font: var(--fw-medium) var(--fs-1)/1.3 var(--body); color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.head > :global(.i) { flex: none; width: 14px; height: 14px; color: var(--ink-dim); }
+/* «gerettet»: the head and its rows one step back – the eye stays on who is still in there */
+.done .n, .head.done .status, .done :global(.list-row-title) { color: var(--ink-dim); }
+
+/* the one warning of the card, under both lists */
+.foot { margin: var(--sp-3) var(--sp-2) 0; font: var(--fw-medium) var(--fs-micro)/1.35 var(--body); color: var(--ink-dim); }

@@ -88,6 +88,15 @@ class ReportMetaIn(BaseModel):
     verursacher: str | None = None
     verursacherTelefon: str | None = None
     verursacherNone: bool = False
+    #: Übergabe Einsatzort (24.12.2026, owner): to whom the site was handed over, their phone, when
+    #: (display-formatted by the client) and ONE text on its state and the dangers that stay. It
+    #: prints above «Unterschriften» (report/handover), so it is part of the signed part.
+    #: ⚠️ Left out of the dump while unset, like `alarmMessage`: a `null` would make every Rapport
+    #: printed before these fields existed look new to the Einsatz-Ablage on a reprint.
+    uebergabeAn: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    uebergabeTelefon: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    uebergabeAt: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    uebergabeZustand: str | None = Field(default=None, exclude_if=lambda v: v is None)
     einsatzleiter: str | None = None
     kommandant: str | None = None  # station Kdt from the deployment config (identity.kommandant)
     alarmiertAt: str | None = None
@@ -820,6 +829,46 @@ class SignatureIn(BaseModel):
     strokes: SignatureStrokesIn
 
 
+class HandoverSignatureIn(BaseModel):
+    """The receiver's signature under «Übergabe Einsatzort», if it still holds. The same rule as
+    `SignatureIn`: the client sends it only while it matches the handover, and the server checks it
+    again and prints the stored one (report/signed_part · held_handover_signature)."""
+
+    name: str = ""
+    placeDate: str = ""
+    at: str = ""
+    checksum: str = ""
+    strokes: SignatureStrokesIn
+
+
+class HandoverSheetMeta(BaseModel):
+    """What the sheet «Übergabeprotokoll» reads of the Rapport's `meta` – the same keys, formatted
+    by the client exactly as the Rapport's payload carries them (so the receiver's signature
+    answers for both papers). Nothing else of the Rapport is on the sheet."""
+
+    alarmiertAt: str | None = None
+    einsatzleiter: str | None = None
+    uebergabeAn: str | None = None
+    uebergabeTelefon: str | None = None
+    uebergabeAt: str | None = None
+    uebergabeZustand: str | None = None
+
+
+class HandoverSheetPayload(BaseModel):
+    """The receiver's copy of the handover (24.12.2026): ONE page for somebody outside the station.
+    No Personal, no crew names, no Lehren, no Alarmmeldung – the model has no field for them."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _composed_text(cls, data: object) -> object:
+        return _nfc(data)
+
+    incident: IncidentFacts
+    generatedAt: str  # client-formatted
+    meta: HandoverSheetMeta = HandoverSheetMeta()
+    handoverSignature: HandoverSignatureIn | None = None
+
+
 def _nfc(v: object) -> object:
     """Every string of a payload in composed form (NFC). Text pasted from another app can spell
     «ü» as «u» + a combining diaeresis; Helvetica has no glyph for the combining mark and printed
@@ -886,6 +935,10 @@ class ReportPayload(BaseModel):
     #: Roles whose signature was sent and did not hold (report/signed_part). Filled server-side in
     #: ``api.report.compose_report_from_payload``, like ``alarmRef``.
     signaturesLeftOff: list[str] = []
+    #: the receiver's drawn signature on the handover's line (24.12.2026, report/handover). Replaced
+    #: by the stored one, or dropped, in ``api.report.compose_report_from_payload``.
+    #: ⚠️ Left out of the dump while unset, like `ReportMetaIn.alarmMessage` (the Einsatz-Ablage).
+    handoverSignature: HandoverSignatureIn | None = Field(default=None, exclude_if=lambda v: v is None)
     #: «Oberwil, 25.11.2026» — the Einsatzleiter's «Ort, Datum» when the line is signed by pen:
     #: the station's place and the day of printing (25.11.2026, owner). Not part of the signed
     #: scope (lib/reportSignature).

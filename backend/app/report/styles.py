@@ -46,6 +46,8 @@ class _NumberedCanvas(_canvas.Canvas):
     does not say which Einsatz it belongs to cannot be put back."""
 
     footer_label = ""
+    #: how the page count reads – the Rapport's «2 / 5»; a sheet for an outsider spells it out
+    page_label = "{n} / {total}"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -62,7 +64,7 @@ class _NumberedCanvas(_canvas.Canvas):
             w = self._pagesize[0]
             self.setFont("Helvetica", 8)
             self.setFillColor(colors.HexColor("#8a94a3"))
-            self.drawRightString(w - 14 * mm, 8 * mm, f"{self._pageNumber} / {total}")
+            self.drawRightString(w - 14 * mm, 8 * mm, self.page_label.format(n=self._pageNumber, total=total))
             if self.footer_label:
                 self.drawString(14 * mm, 8 * mm, _fit_text(self, self.footer_label, w - 40 * mm, size=8))
             _canvas.Canvas.showPage(self)

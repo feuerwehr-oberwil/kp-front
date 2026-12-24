@@ -54,6 +54,8 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
       mittelConfirmedNone: 'Materiale «nessuno»', erfasser: 'Registrato da', krokiPrint: 'Estratto dello schizzo',
       kontaktpersonNone: 'Persona di contatto', rueckmeldungNone: 'Rapporto alla centrale',
       verursacher: 'Responsabile', verursacherTelefon: 'Telefono responsabile', verursacherNone: 'Responsabile',
+      uebergabeAn: 'Consegnato a', uebergabeTelefon: 'Telefono del destinatario', uebergabeAt: 'Ora della consegna',
+      uebergabeZustand: 'Stato e pericoli residui',
     } as Record<string, string>,
     erfasser: 'Registrato da',
     gerettete: 'Salvati',
@@ -145,6 +147,11 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     // an open Rapport signed without an Einsatzende: the close writes one and voids the signature (owner, 14.11.2026)
     endMissing: 'Fine intervento mancante – la chiusura la imposta e la firma non è più valida.',
     endNow: 'Adesso',
+    handoverLine: 'Firma',
+    roleReceiver: 'Destinatario',
+    handoverSheetTitle: 'Firmare la consegna',
+    handoverLogSigned: 'Consegna del luogo d’intervento firmata: destinatario {name} (checksum {sum})',
+    handoverChanged: 'La consegna è stata modificata – rileggere e firmare.',
   },
   preflight: {
     pdfFull: 'Rapporto d’intervento (PDF)',
@@ -368,6 +375,13 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     geojsonStand: 'Stato di questo dispositivo – incluse le modifiche non ancora inviate',
     pdfOfflineShort: 'PDF solo online',
     pdfOffline: 'Il PDF del rapporto richiede una connessione. Puoi modificare il rapporto offline.',
+    // site handover (24.12.2026): the section between the times and the follow-up
+    sectionUebergabe: 'Consegna del luogo d’intervento',
+    uebergabeAnLabel: 'Consegnato a',
+    uebergabeTelefon: 'Telefono del destinatario',
+    uebergabeAtLabel: 'Ora della consegna',
+    uebergabeZustandLabel: 'Stato e pericoli residui',
+    handoverSheetPdf: 'Verbale di consegna (PDF)',
   },
   printRelay: {
     send: 'Stampa',

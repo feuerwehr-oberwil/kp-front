@@ -1,5 +1,6 @@
 import { MERGE_POLICY, splitDuplicateTruppIds, type LocalKey } from './mergeWorkspace'
 import { nextTruppNo } from './placedTrupps'
+import type { HandoverSignature } from './handover'
 import type { ReportSignature } from './reportSignature'
 import { ghostCounterNames } from './truppTrails'
 import type { TruppTrail } from './truppTrails'
@@ -68,6 +69,18 @@ export interface ReportMeta {
   /** «Entfällt» for the Verursacher — there is none to name (a Brandmeldeanlage, a lightning
    *  strike). Same meaning as `kontaktpersonNone`. */
   verursacherNone?: boolean
+  /** Übergabe Einsatzort (24.12.2026, owner) — the handover of the site to its receiver: to whom
+   *  (name, firm; with a phone), when, and ONE free text on the state and the dangers that stay.
+   *  Flat keys like the Kontaktperson, so each merges, undoes and writes its Verlauf row by
+   *  itself. OPTIONAL: no Abschluss step, no «Entfällt». It prints above the signatures, so it is
+   *  part of what the Einsatzleiter and the Kommandant sign. The receiver's own signature is a
+   *  record of its own (lib/handoverSignature). */
+  uebergabeAn?: string
+  uebergabeTelefon?: string
+  /** its own time — the crew often stays after the handover, so it is not the Einsatzende */
+  uebergabeAt?: string
+  /** «Zustand und offene Gefahren» */
+  uebergabeZustand?: string
   /** Einsatzleiter — picked from the Mannschaft roster (free text allowed) */
   einsatzleiter?: string
   /** Alarmierungszeit (prefilled from the Divera alarm / incident start) */
@@ -276,6 +289,9 @@ export type Saved = {
   /** the Rapport's digital signatures (lib/reportSignature): appended, only ever voided, never
    *  deleted — a RECORD key, so it is accepted on a closed Einsatz, where signing happens */
   reportSignatures?: ReportSignature[]
+  /** the receiver's signature under «Übergabe Einsatzort» (lib/handover): appended, only ever
+   *  voided — a RECORD key like the Rapport's signatures, its own because an outsider signs it */
+  handoverSignatures?: HandoverSignature[]
   /** the exact plan sheets this incident opened — dataset revision + approved fit, frozen at
    *  first open so a later station replacement/approval never moves an operational backdrop
    *  (lib/incidentPlanBindings). First binding per sheet wins; corrections ride `override`. */
@@ -349,7 +365,11 @@ export const normalizeBoard = (board?: BoardDoc): BoardDoc => {
 // v3 (10.10.2026): Tafel pages (board kind `form`). A v2 build cannot keep what it cannot read in
 // every path, so the SERVER keeps a v3 kind for it: a save stamped below the version a stored
 // object's kind came with never removes that object (backend · workspace_kinds).
-export const WORKSPACE_SCHEMA_VERSION = 3
+// v4 (24.12.2026): `handoverSignatures`, the receiver's signature under «Übergabe Einsatzort». A
+// v3 build does not know the key and would save the blob without it, so the server refuses its
+// save on a blob stamped 4 and it reads that Einsatz read-only until it reloads into this build
+// (docs/sync-and-offline.md · «a build OLDER than the blob writes nothing to it»).
+export const WORKSPACE_SCHEMA_VERSION = 4
 
 /** Result of the load gate: the sanitized blob plus an honest account of what happened. */
 export interface WorkspaceGate {
@@ -454,6 +474,10 @@ const isTrailPt = (v: unknown): v is TrailPoint => isObj(v) && num(v.x) && num(v
 /** a signature that can be shown and printed: its role, signer, scope hash and strokes are there */
 const isReportSignature = (v: unknown): v is ReportSignature =>
   hasId(v) && (v.role === 'el' || v.role === 'kdt') && typeof v.name === 'string' && typeof v.at === 'string'
+  && typeof v.scope === 'string' && isObj(v.strokes) && Array.isArray((v.strokes as { d?: unknown }).d)
+/** the receiver's signature of a handover: its signer, scope hash and strokes are there */
+const isHandoverSignature = (v: unknown): v is HandoverSignature =>
+  hasId(v) && typeof v.name === 'string' && typeof v.at === 'string'
   && typeof v.scope === 'string' && isObj(v.strokes) && Array.isArray((v.strokes as { d?: unknown }).d)
 const isTruppTrail = (v: unknown): v is TruppTrail =>
   hasId(v) && typeof v.sourceId === 'string' && (Array.isArray(v.points) || Array.isArray(v.geo))
@@ -756,6 +780,7 @@ export function sanitizeWorkspace(raw: unknown): WorkspaceGate {
     reportMeta: rec<ReportMeta>(raw.reportMeta),
     attachments: arr(raw.attachments, isAttachmentRow),
     reportSignatures: arr(raw.reportSignatures, isReportSignature),
+    handoverSignatures: arr(raw.handoverSignatures, isHandoverSignature),
     planBindings: arr(raw.planBindings, isIncidentPlanBinding),
     settings,
     intakeReviewedAt: str(raw.intakeReviewedAt),
@@ -779,6 +804,7 @@ export interface InitialState {
   trails: TruppTrail[]
   attachments: ReportAttachment[]
   reportSignatures: ReportSignature[]
+  handoverSignatures: HandoverSignature[]
   planScale: PlanScales
   reportMeta: ReportMeta
   settings: IncidentSettings
@@ -810,7 +836,7 @@ type AppliedKey = Exclude<keyof InitialState, NotApplied>
  *  append and its render. A plain set queued behind it wiped it — the Verlauf row and the audit
  *  event of the signature arrived, the Rapport showed none, and no later save carried it. Each
  *  merges by its own `MERGE_POLICY` row; their setter takes an updater (applyInitialState). */
-type MergedOnApply = 'attachments' | 'reportSignatures'
+type MergedOnApply = 'attachments' | 'reportSignatures' | 'handoverSignatures'
 
 export type WorkspaceAppliers =
   & { [K in Exclude<AppliedKey, MergedOnApply>]: (value: InitialState[K]) => void }
@@ -897,6 +923,7 @@ export function applyInitialState(next: InitialState, live: LiveSlices, set: Wor
     if (k === 'timeline') set.timeline(next.timeline)
     else if (k === 'attachments') merged(live.attachments, take(k, live.attachments), set.attachments, MERGE_POLICY.attachments)
     else if (k === 'reportSignatures') merged(live.reportSignatures, take(k, live.reportSignatures), set.reportSignatures, MERGE_POLICY.reportSignatures)
+    else if (k === 'handoverSignatures') merged(live.handoverSignatures, take(k, live.handoverSignatures), set.handoverSignatures, MERGE_POLICY.handoverSignatures)
     else one(k, live[k])
   }
   return { next: out, held }
@@ -1126,6 +1153,7 @@ export function deriveInitial(
     trails: ws?.trails ?? [],
     attachments: ws?.attachments ?? [],
     reportSignatures: ws?.reportSignatures ?? [],
+    handoverSignatures: ws?.handoverSignatures ?? [],
     planScale: ws?.planScale ?? {},
     reportMeta: ws?.reportMeta ?? {},
     settings: ws?.settings ?? {},
