@@ -275,6 +275,8 @@ test('trupps-link-offline-phone', async ({ browser, baseURL, clientErrorSink }) 
     await page.goto(`/l/${token}`)
     await page.locator('.az-syncline .az-sync-quiet').waitFor({ timeout: 60_000 })
     await settled(page)
+    // every answer of the opening is in: one that lands after the cut reads as «online» again
+    await page.waitForLoadState('networkidle')
     await page.route('**/api/**', (route) => route.abort('internetdisconnected'))
     await context.setOffline(true)
     // the network's «Offline», not a failed save's «… auf diesem Gerät gespeichert»
