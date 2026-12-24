@@ -716,6 +716,19 @@ describe('ReportPreflight · Übergabe Einsatzort', () => {
     expect(vi.mocked(downloadDirectReportPdf)).not.toHaveBeenCalled()
   })
 
+  it('offers no «Übergabeprotokoll (PDF)» without a connection: the server makes it', async () => {
+    render(sheet(vi.fn(), { incident: { ...incident, id: 'handover-offline' }, reportMeta: handed }))
+    const item = () => screen.getByRole('menuitem', { name: P.handoverSheetPdf })
+    try {
+      await act(async () => { window.dispatchEvent(new Event('offline')) })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.printMenu })) })
+      expect(item().getAttribute('aria-disabled')).toBe('true')
+    } finally {
+      await act(async () => { window.dispatchEvent(new Event('online')) })
+    }
+    expect(item().getAttribute('aria-disabled')).not.toBe('true')
+  })
+
   it('a signature that holds goes on the paper – the Rapport\'s own lines are not asked for it', async () => {
     const receiver: HandoverSignature = { id: 'h1', name: 'Frau Muster', place: 'Musterdorf', at: '2026-09-14T09:45:00.000Z',
       scope: await sha256Hex(handoverPartOf(handed)), strokes: { w: 100, h: 40, d: [[1, 1, 50, 30]] } }

@@ -1478,8 +1478,9 @@ export function ReportPreflight({
               },
               // the receiver's copy of «Übergabe Einsatzort»: one page, no crew data (lib/reportPdfDirect
               // · downloadHandoverSheetPdf). Only once a receiver is named – before, there is nobody
-              // to hand a copy to, and the menu stays as short as it was.
-              ...(uebergabeAn.trim() ? [{ label: P.handoverSheetPdf, disabled: pdfBusy, onClick: () => { void downloadHandover() } }] : []),
+              // to hand a copy to, and the menu stays as short as it was. The server makes it, so it
+              // needs a connection, as the Rapport-PDF beside it does.
+              ...(uebergabeAn.trim() ? [{ label: P.handoverSheetPdf, disabled: pdfBusy || !online, onClick: () => { void downloadHandover() } }] : []),
               // the Karte as GeoJSON for Zivilschutz, Polizei, Kanton (lib/lageGeojson): built on
               // this device from what the Karte shows now – the live Lage, not the Kroki's Stand –
               // so it works offline. An empty Karte is an empty FeatureCollection, still a valid file.
