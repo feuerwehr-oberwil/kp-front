@@ -86,12 +86,14 @@ def area_note(municipalities: set[str], box: Box | None, cantons: Iterable[str] 
     return f"{','.join(sorted(cantons))}#{digest}"
 
 
-def is_current(row: ReferenceDataset | None, now: datetime, municipalities: set[str], box: Box | None) -> bool:
-    """Whether a stored register can stay: under a week old and cut from today's station area."""
+def is_current(
+    row: ReferenceDataset | None, now: datetime, municipalities: set[str], box: Box | None, *, days: int = 7
+) -> bool:
+    """Whether a stored slice can stay: under `days` old and cut from today's station area."""
     return (
         row is not None
         and (row.source_note or "").endswith(area_note(municipalities, box))
-        and now - row.updated_at.replace(tzinfo=UTC) < timedelta(days=7)
+        and now - row.updated_at.replace(tzinfo=UTC) < timedelta(days=days)
     )
 
 
@@ -174,23 +176,27 @@ async def refresh(db: AsyncSession, path: Path | None = None, *, force: bool = F
     if not rows:
         raise ValueError("Station register contains no addresses")
     note = area_note(municipalities, box, cantons)
-    await publish(db, ID, row, {"generatedAt": now.isoformat(), "rows": rows}, len(rows), now, note)
+    body = await asyncio.to_thread(json_body, {"generatedAt": now.isoformat(), "rows": rows})
+    await publish(db, ID, row, body, len(rows), now, note)
+
+
+def json_body(payload: dict) -> bytes:
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str).encode()
 
 
 async def publish(
     db: AsyncSession,
     dataset_id: str,
     row: ReferenceDataset | None,
-    payload: dict,
+    body: bytes,
     count: int,
     now: datetime,
     note: str,
+    *,
+    content_type: str = "application/json",
 ) -> None:
     """Replace one complete station register. The row lock is taken here, after the download,
     never across it; a concurrent import that already published something newer wins."""
-    body = (
-        await asyncio.to_thread(json.dumps, payload, ensure_ascii=False, separators=(",", ":"), default=str)
-    ).encode()
     # Concurrent first imports must have a row to lock before either writes a blob.
     if row is None:
         await db.execute(
@@ -208,12 +214,12 @@ async def publish(
     ).one()
     if row.current_version and row.updated_at.replace(tzinfo=UTC) >= now:
         return
-    key = storage.new_key("reference", ".json")
+    key = storage.new_key("reference", ".json" if content_type == "application/json" else ".bin")
     await storage.aput_bytes(key, body)
     storage.replaced_in_transaction(db, new_key=key, old_key=row.storage_key)
     row.source_note = note
     row.storage_key = key
-    row.content_type = "application/json"
+    row.content_type = content_type
     row.source_digest = hashlib.sha256(body).hexdigest()
     row.feature_count = count
     row.size_bytes = len(body)

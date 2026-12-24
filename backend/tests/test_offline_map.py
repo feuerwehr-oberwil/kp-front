@@ -1,0 +1,112 @@
+"""The station's slice of the two offline maps, read in parts from small local archives."""
+
+import io
+import json
+import sqlite3
+
+import httpx
+import pytest
+from pmtiles.tile import Compression, TileType, zxy_to_tileid
+from pmtiles.writer import Writer
+
+from app import offline_map, storage
+from app.models import DeploymentConfig, ReferenceDataset
+
+BOX = (47.51, 7.54, 47.52, 7.56)
+
+
+def _mbtiles(path) -> bytes:
+    with sqlite3.connect(path) as db:
+        db.executescript(
+            "CREATE TABLE map (zoom_level, tile_column, tile_row, tile_id); CREATE TABLE images (tile_data, tile_id)"
+        )
+        for z, x, y in offline_map.tiles(BOX, offline_map.ZOOMS[offline_map.BASE]):
+            db.execute("INSERT INTO map VALUES (?, ?, ?, ?)", (z, x, (1 << z) - 1 - y, f"{z}/{x}/{y}"))
+            db.execute("INSERT INTO images VALUES (?, ?)", (f"{z}/{x}/{y}".encode() * 9000, f"{z}/{x}/{y}"))
+    db.close()
+    return path.read_bytes()
+
+
+def _pmtiles() -> bytes:
+    out = io.BytesIO()
+    writer = Writer(out)
+    wanted = offline_map.tiles(BOX, offline_map.ZOOMS[offline_map.PHOTO])
+    for z, x, y in sorted(wanted, key=lambda t: zxy_to_tileid(*t)):
+        writer.write_tile(zxy_to_tileid(z, x, y), f"{z}/{x}/{y}".encode())
+    writer.finalize({"tile_type": TileType.JPEG, "tile_compression": Compression.NONE}, {})
+    return out.getvalue()
+
+
+@pytest.fixture
+def web(tmp_path, monkeypatch):
+    """swisstopo's server with both files; `files` can be changed, `asked` lists the parts."""
+    files = {
+        offline_map.URLS[offline_map.BASE]: _mbtiles(tmp_path / "base.mbtiles"),
+        offline_map.URLS[offline_map.PHOTO]: _pmtiles(),
+    }
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        body = files[str(request.url)]
+        headers = {"etag": f'"{len(body)}"', "content-length": str(len(body))}
+        if request.method == "HEAD":
+            return httpx.Response(200, headers=headers)
+        asked.append(request.headers["range"])
+        start, end = map(int, request.headers["range"].removeprefix("bytes=").split("-"))
+        return httpx.Response(206, content=body[start : end + 1], headers={"etag": headers["etag"]})
+
+    client = httpx.Client
+    monkeypatch.setattr(offline_map.httpx, "Client", lambda **_: client(transport=httpx.MockTransport(answer)))
+    monkeypatch.setattr(storage, "_ROOT", str(tmp_path / "storage"))
+    return files, asked
+
+
+def _unpack(blob: bytes) -> dict[tuple[int, int, int], bytes]:
+    end = 4 + int.from_bytes(blob[:4])
+    found = {}
+    for z, x, y, size in json.loads(blob[4:end])["tiles"]:
+        found[z, x, y] = blob[end : end + size]
+        end += size
+    assert end == len(blob)
+    return found
+
+
+async def test_station_slice_and_download(client, viewer, db_session, web):
+    db_session.add(DeploymentConfig(id=1, config_json={"map": {"serviceArea": {"municipalities": [2768]}}}))
+    await db_session.commit()
+    await offline_map.refresh(db_session)
+    assert await db_session.get(ReferenceDataset, offline_map.BASE) is None  # no addresses yet, so no extent
+    key = await storage.aput_bytes("reference/a.json", json.dumps({"rows": [["", "", "", "", 47.515, 7.55]]}).encode())
+    db_session.add(ReferenceDataset(id="addresses", kind="addresses", storage_key=key))
+    await db_session.commit()
+
+    await offline_map.refresh(db_session)
+    asked = len(web[1])
+    await offline_map.refresh(db_session)
+    assert len(web[1]) == asked  # current for a month
+
+    login = await client.post("/api/auth/login", json={"user_id": str(viewer.id), "pin": "135790"})
+    assert login.status_code == 200
+    for dataset_id, repeat in ((offline_map.BASE, 9000), (offline_map.PHOTO, 1)):
+        response = await client.get(f"/api/reference/{dataset_id}")
+        found = _unpack(response.content)
+        assert (17 if repeat == 1 else 14) in {z for z, _, _ in found}
+        assert all(data == f"{z}/{x}/{y}".encode() * repeat for (z, x, y), data in found.items())
+        again = await client.get(f"/api/reference/{dataset_id}", headers={"If-None-Match": response.headers["ETag"]})
+        assert again.status_code == 304
+
+
+def test_a_file_replaced_during_the_read_is_refused(web):
+    files, _ = web
+    with offline_map.httpx.Client() as http:
+        remote = offline_map.RemoteFile(http, offline_map.URLS[offline_map.PHOTO])
+        files[offline_map.URLS[offline_map.PHOTO]] += b"new"
+        with pytest.raises(ValueError, match="changed"):
+            remote.read(0, 127)
+
+
+def test_a_wide_area_gets_whole_coarser_levels():
+    wide = (46.8, 6.9, 47.6, 8.4)
+    found = offline_map.tiles(wide, offline_map.ZOOMS[offline_map.PHOTO])
+    assert len(found) <= offline_map.MAX_TILES
+    assert max(z for z, _, _ in found) < 17

@@ -186,19 +186,18 @@ async def _refresh(folder: Path | None, force: bool) -> None:
         note = addresses.area_note(municipalities, box)
         cantons = (addr.source_note or "").partition("#")[0]
         if not cantons or (not municipalities and not box):
-            await addresses.publish(
-                db,
-                "gwr",
-                row,
-                {"generatedAt": now.date(), "plantsAt": None, "maxDistance": MAX_DISTANCE_M, "rows": {}},
-                0,
-                now,
-                note,
-            )
+            empty: dict[str, object] = {
+                "generatedAt": now.date(),
+                "plantsAt": None,
+                "maxDistance": MAX_DISTANCE_M,
+                "rows": {},
+            }
+            await addresses.publish(db, "gwr", row, addresses.json_body(empty), 0, now, note)
             return
         with tempfile.TemporaryDirectory() as tmp:
             payload = await asyncio.to_thread(build, folder or Path(tmp), set(cantons.split(",")), municipalities, box)
-        await addresses.publish(db, "gwr", row, payload, len(payload["rows"]), now, note)
+        body = await asyncio.to_thread(addresses.json_body, payload)
+        await addresses.publish(db, "gwr", row, body, len(payload["rows"]), now, note)
 
 
 if __name__ == "__main__":
