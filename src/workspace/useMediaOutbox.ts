@@ -110,9 +110,10 @@ export function useMediaOutbox({
     return journalStatus() === 'synced'
   }, [rows, journalStatus, rowShown, swapRowMedia, swapAttachmentMedia, sync])
 
+  const rowGone = useCallback((rowId: string) => !rows.some((r) => r.id === rowId) && rowShown(rowId) === false, [rows, rowShown])
   const media = useMediaQueue({
     owner, incidentId: incidentMeta.id, readOnly: !canWriteRecord,
-    onUploaded: linkUploaded, onRestore: swapRowMedia,
+    onUploaded: linkUploaded, onRestore: swapRowMedia, rowGone,
   })
   // Every change of the Verlauf may be the one a receipt waits for (its row loaded, its patch
   // delivered), and so may the records' status turning (a Beilage's workspace save landing).

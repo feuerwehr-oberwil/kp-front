@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { appConfig } from '../config/appConfig'
+import { overDecodeLimit } from '../lib/imagePrep'
 import { useOnline } from '../lib/useOnline'
 import { usePhotoLoad, type PhotoBackground } from '../lib/tafelPhoto'
 import s from './PhotoViewport.module.css'
@@ -24,18 +25,24 @@ export function PhotoViewport({ bg, onAspect }: { bg: PhotoBackground; onAspect:
   // Keep the mounted local image beneath the rendition until its load event.
   const [held, setHeld] = useState(blob)
   if (blob && !held) setHeld(blob)
-  // A queued picture that this browser cannot decode: the page waits for the server's rendition.
+  // A queued picture that this browser cannot decode, or that is over the pixel limit (lib/imagePrep):
+  // the page waits for the server's rendition.
   const [unreadable, setUnreadable] = useState<Blob | null>(null)
   const local = held === unreadable ? null : held
   const attachLocal = useCallback((node: HTMLImageElement | null) => {
     if (!node || !local) return
-    const url = URL.createObjectURL(local)
-    node.src = url
-    return () => URL.revokeObjectURL(url)
+    let url: string | undefined
+    let alive = true
+    void overDecodeLimit(local).then((tooLarge) => {
+      if (!alive) return
+      if (tooLarge) setUnreadable(local)
+      else node.src = url = URL.createObjectURL(local)
+    })
+    return () => { alive = false; if (url) URL.revokeObjectURL(url) }
   }, [local])
   const load = usePhotoLoad(src, useOnline())
   const words = 'state' in bg ? (bg.state === 'failed' ? T.photoFailed : bg.state === 'missing' ? T.photoMissing : T.photoPending)
-    : 'blob' in bg ? T.photoPending : load.broken ? (load.offline ? T.photoOffline : T.photoLoadFailed) : null
+    : 'blob' in bg ? (bg.failed ? T.photoFailed : T.photoPending) : load.broken ? (load.offline ? T.photoOffline : T.photoLoadFailed) : null
   return (
     <>
       {local && <img className={s.photo} ref={attachLocal} alt="" draggable={false}

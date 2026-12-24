@@ -15,6 +15,7 @@ import { isOvPath, leaveAppEntries, navigateTo, OV_BASE, ovHref, showsObjectVisi
 import { isKartePath, KARTE_BASE, useKarteRoute } from './lib/karte/route'
 import { appScreen, bootPlan } from './lib/karte/home'
 import { heldCreates, localIncident } from './lib/api/localIncidents'
+import { useLeavePinnedOriginal } from './lib/useLeavePinnedOriginal'
 import { startOutboxRunner } from './objectVisits/outbox'
 import { fillTemplate } from './lib/format'
 import { Overlays, toast, confirmDialog } from './lib/ui'
@@ -413,6 +414,7 @@ function IncidentApp() {
     savePrefs({ ...loadPrefs(), incidentId: undefined, ...(landedAt && { landedAt }) })
     leave()
   }, [syncRef, leave])
+  useLeavePinnedOriginal(activeId, leaveEinsatz)
   // closed or reopened on another device, and this device's own close/reopen markers
   // (lib/useIncidentLifecycle — the actions are `useCloseReopen`, below selectIncident)
   const { lifecycleElsewhere, markOpened, closingLocallyRef, reopeningLocallyRef } = useIncidentLifecycle({

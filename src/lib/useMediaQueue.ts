@@ -49,6 +49,10 @@ export function mediaSyncStatus(items: MediaQueueItem[], durable: boolean): Sync
   return items.some((i) => i.status === 'failed') ? 'error' : 'pending'
 }
 
+/** The entries that still count: all but the refused captures of a row that is gone (Opts · rowGone). */
+const owed = (items: MediaQueueItem[], rowGone: Opts['rowGone']): MediaQueueItem[] =>
+  items.filter((i) => !(i.status === 'failed' && !i.target && rowGone?.(i.rowId)))
+
 /** The queue with each row's pictures in their captured order (mediaQueue · slot), rows in the
  *  order they first appear. Working a row in this order is what makes `placeOf` exact. */
 function inSlotOrder<T extends MediaQueueItem>(items: readonly T[]): T[] {
@@ -82,6 +86,10 @@ interface Opts {
   /** a queued (not-yet-uploaded) capture was found — reattach it to its row for display, at
    *  `place` (verlauf · swapUrl) when its old URL is gone */
   onRestore: (rowId: string, kind: MediaKind, localUrl: string, replaces?: string, target?: MediaTarget, place?: PhotoSlot, filename?: string) => void
+  /** the Verlauf shows this row no longer (retracted). A capture of it that the server refused then
+   *  counts for nothing: removing the entry is the way out of a file that can never be sent. Its
+   *  bytes stay queued, so ↶ brings the row and its warning back. */
+  rowGone?: (rowId: string) => boolean
 }
 
 export interface MediaQueueApi {
@@ -107,7 +115,7 @@ export interface MediaQueueApi {
   getStatus: () => SyncStatus
 }
 
-export function useMediaQueue({ incidentId, owner = null, readOnly, onUploaded, onRestore }: Opts): MediaQueueApi {
+export function useMediaQueue({ incidentId, owner = null, readOnly, onUploaded, onRestore, rowGone }: Opts): MediaQueueApi {
   const [items, setItems] = useState<MediaQueueItem[]>([])
   const [durable, setDurable] = useState(true)
   const [reconnected, setReconnected] = useState(0)
@@ -115,15 +123,15 @@ export function useMediaQueue({ incidentId, owner = null, readOnly, onUploaded, 
   const [earlyAt, setEarlyAt] = useState<number>()
   const status = useRef<SyncStatus>('synced')
   // keep callbacks in refs so the window/online listeners always call the fresh versions
-  const cb = useRef({ onUploaded, onRestore })
-  cb.current = { onUploaded, onRestore }
+  const cb = useRef({ onUploaded, onRestore, rowGone })
+  cb.current = { onUploaded, onRestore, rowGone }
   // object URLs we minted for restored rows, so we can revoke them once uploaded/cleared
   const restoredUrls = useRef(new Map<string, string>())
 
   const refresh = useCallback(async () => {
     const next = await listMediaQueue(incidentId, owner)
     const stored = isMediaQueueDurable(incidentId)
-    status.current = mediaSyncStatus(next, stored)
+    status.current = mediaSyncStatus(owed(next, cb.current.rowGone), stored)
     setDurable(stored)
     // IDENTITY-PRESERVING when nothing changed (the common case: empty queue, no uploads).
     // setItems(fresh array) unconditionally was one half of an App-wide re-render loop:
@@ -212,7 +220,7 @@ export function useMediaQueue({ incidentId, owner = null, readOnly, onUploaded, 
         cb.current.onRestore(item.rowId, item.kind, url, item.localUrl, item.target, placeOf(item, q), item.filename)
       }
       done()
-      status.current = mediaSyncStatus(q, isMediaQueueDurable(incidentId))
+      status.current = mediaSyncStatus(owed(q, cb.current.rowGone), isMediaQueueDurable(incidentId))
       setDurable(isMediaQueueDurable(incidentId))
       setItems(q)
       void flush()
@@ -286,14 +294,15 @@ export function useMediaQueue({ incidentId, owner = null, readOnly, onUploaded, 
     const item = items.find(i => i.incidentId === incidentId && i.rowId === rowId && i.kind === 'photo' && !i.target)
     return item && !isReceipt(item) && item.blob instanceof Blob ? item.blob : undefined
   }, [items, incidentId])
-  const receiptCount = items.filter(isReceipt).length
-  const pendingCount = items.length - receiptCount
+  const counted = useMemo(() => owed(items, rowGone), [items, rowGone])
+  const receiptCount = counted.filter(isReceipt).length
+  const pendingCount = counted.length - receiptCount
 
   // stable API object — consumers hang effects off `media`, and a fresh object per render
   // (the other half of the re-render loop above) re-fired them on every commit
   // A read-only tab uploads nothing and re-lists nothing: the tab that owns the incident reports
   // the queue, and a watcher repeating its stale copy would only contradict it.
-  const syncStatus: SyncStatus = readOnly ? 'synced' : mediaSyncStatus(items, durable)
+  const syncStatus: SyncStatus = readOnly ? 'synced' : mediaSyncStatus(counted, durable)
   const getStatus = useCallback((): SyncStatus => (readOnly ? 'synced' : status.current), [readOnly])
   return useMemo(() => ({ photoBlob, statusOf, pendingCount, receiptCount, replayReceipts, enqueue, enqueueFiles, flush, syncStatus, getStatus }),
     [photoBlob, statusOf, pendingCount, receiptCount, replayReceipts, enqueue, enqueueFiles, flush, syncStatus, getStatus])

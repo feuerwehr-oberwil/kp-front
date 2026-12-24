@@ -38,6 +38,8 @@ describe('a Tafel photo page', () => {
     const image = new Blob(['prepared'])
     expect(photoPageSrc({ row: 'j1' }, [], none, () => image)).toEqual({ blob: image })
     expect(photoPageSrc({ row: 'j1', media: M1 }, [], none, () => image)).toEqual({ src: `/api/media/${M1}/page` })
+    // refused by the server: this device still shows it, and knows what to say if it cannot
+    expect(photoPageSrc({ row: 'j1' }, [], () => 'failed', () => image)).toEqual({ blob: image, failed: true })
   })
 
   it('says why there is no picture yet: uploading, the upload gave up, the row holds none', () => {
