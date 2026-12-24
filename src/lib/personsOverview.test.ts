@@ -60,6 +60,17 @@ describe('personsOverview — the «Personenübersicht»', () => {
     ])
   })
 
+  it('the storey the card sets: «Von / Bis Geschoss» – one end, both the same, or a span, sorted by its top', () => {
+    const o = personsOverview([
+      onMap(ent('von', { floorFrom: 1 })), onMap(ent('bis', { floorTo: 3 })), onMap(ent('span', { floorFrom: 2, floorTo: -1 })),
+      onMap(ent('same', { floorFrom: 0, floorTo: 0 })), onSheet('modul2', anno('modul', { floorFrom: 4 })),
+      onSheet('gebaeude', anno('tile', { floor: 5, floorFrom: 1 })),
+    ], names)
+    expect(o.groups[0].rows.map((r) => [r.id, r.where])).toEqual([
+      ['tile', 'S5'], ['modul', 'S4'], ['bis', 'S3'], ['span', 'S-1–S2'], ['von', 'S1'], ['same', 'S0'],
+    ])
+  })
+
   it('a row: the persons, the Beschriftung, the place – an unset count is 1, no Beschriftung is empty', () => {
     const o = personsOverview(school, names)
     expect(o.groups[1].rows[0]).toEqual({ id: 'e1', symbol: RESCUE, n: 1, label: '', where: 'S1', at: { surface: 'map' } })

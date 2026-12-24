@@ -33,7 +33,8 @@ export interface PersonsRow {
   n: number
   /** the symbol's «Beschriftung», '' when it has none */
   label: string
-  /** the «Geschoss» («1. OG»); without one «Karte», or the plan's code on a Modul sheet */
+  /** the «Geschoss» («1. OG», a span «EG–2. OG»); without one «Karte», or the plan's code on a
+   *  Modul sheet */
   where: string
   /** where a tap on the row goes (the «Messungen» rows' anchor) */
   at: MeasuredAt
@@ -64,14 +65,15 @@ export interface PersonsOverview {
  *
  * Read off the tactical STORE like the «Messungen» list (lib/readingsList): one object is one row
  * however many surfaces draw it, so a symbol near a linked plan counts once. Inside a head the
- * rows go by «Geschoss» from the top, a symbol without one last; a tie keeps store order.
+ * rows go by «Geschoss» from the top (a span by its top end), a symbol without one last; a tie
+ * keeps store order.
  */
 export function personsOverview(
   objects: readonly TacticalObject[],
   names: { plan: (planId: string) => string; storey: (floor: number) => string; karte: string },
 ): PersonsOverview {
   const rescue = appConfig.symbols.rescueName
-  const byStatus = new Map<string, { status: string; rows: (PersonsRow & { floor?: number })[] }>()
+  const byStatus = new Map<string, { status: string; rows: (PersonsRow & { top?: number })[] }>()
   const points: PersonsRow[] = []
   for (const o of objects) {
     const sheet = o.sheet
@@ -79,11 +81,16 @@ export function personsOverview(
     if (!props || props.kind !== 'symbol' || !props.symbol) continue
     const isRescue = props.symbol === rescue
     if (!isRescue && !POINT_SYMBOLS.includes(props.symbol)) continue
-    // the storey: the tile on the Gebäude, the badge on a Modul sheet and on the Karte
-    const floor = !sheet ? o.entity?.floor : sheet.planId === GEBAEUDE_PLAN_ID ? sheet.anno.floor ?? 0 : sheet.anno.storey
+    // The storey. On the Gebäude it is the tile. Elsewhere it is what the symbol's card sets:
+    // «Von / Bis Geschoss» (one end or both), or the single badge of an older symbol.
+    const tile = sheet?.planId === GEBAEUDE_PLAN_ID ? sheet.anno.floor ?? 0 : undefined
+    const badge = sheet ? sheet.anno.storey : o.entity?.floor
+    const ends = [tile ?? props.floorFrom ?? props.floorTo ?? badge, tile ?? props.floorTo ?? props.floorFrom ?? badge].filter((f) => f != null)
+    const [low, top] = ends.length ? [Math.min(...ends), Math.max(...ends)] : []
     const row = {
       id: o.id, symbol: props.symbol, n: props.count ?? 1, label: customLabel(props) ?? '',
-      where: floor != null ? names.storey(floor) : sheet ? names.plan(sheet.planId) : names.karte,
+      where: low == null || top == null ? (sheet ? names.plan(sheet.planId) : names.karte)
+        : low === top ? names.storey(top) : `${names.storey(low)}–${names.storey(top)}`,
       at: sheet
         ? { surface: 'plan' as const, planId: sheet.planId, x: sheet.anno.x ?? 0.5, y: sheet.anno.y ?? 0.5, floor: sheet.anno.floor ?? 0 }
         : { surface: 'map' as const },
@@ -93,7 +100,7 @@ export function personsOverview(
     // «Gerettet» typed by hand is the head «gerettet»: one head per word, whatever its capitals
     const key = status.toLocaleLowerCase('de')
     const group = byStatus.get(key) ?? { status, rows: [] }
-    group.rows.push({ ...row, floor })
+    group.rows.push({ ...row, top })
     byStatus.set(key, group)
   }
   const rank = (key: string) => {
@@ -105,7 +112,7 @@ export function personsOverview(
     status: g.status,
     rescued: key === RESCUED,
     n: g.rows.reduce((sum, r) => sum + r.n, 0),
-    rows: g.rows.sort((a, b) => (a.floor == null ? Number(b.floor != null) : b.floor == null ? -1 : b.floor - a.floor)).map(({ floor: _floor, ...r }) => r),
+    rows: g.rows.sort((a, b) => (a.top == null ? Number(b.top != null) : b.top == null ? -1 : b.top - a.top)).map(({ top: _top, ...r }) => r),
   }))
   return {
     groups,
