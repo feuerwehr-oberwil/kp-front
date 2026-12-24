@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 const SCRIPT = fileURLToPath(new URL('./tree-stamp.sh', import.meta.url))
 const PRE_PUSH = fileURLToPath(new URL('../.githooks/pre-push', import.meta.url))
+const JUSTFILE = fileURLToPath(new URL('../justfile', import.meta.url))
 
 // Every test works in a scratch repository. Its git reads no config and no GIT_* variable of the
 // caller: a test that a git hook started must not write into the repository of that hook. The
@@ -144,6 +145,76 @@ describe('tree-stamp', () => {
     for (const stamp of readdirSync(stamps)) utimesSync(join(stamps, stamp), sevenDaysAgo, sevenDaysAgo)
     gate()
     expect(runs()).toBe(2)
+  })
+
+  it('runs nothing in a probe: it passes with a stamp and stops without one', () => {
+    const probe = (extra) => gate(undefined, { TREE_STAMP: 'probe', ...extra })
+    const cold = probe()
+    expect(cold.status).toBe(3)
+    expect(cold.stdout).toContain('would run')
+    expect(probe().status).toBe(3) // the first probe left no stamp
+    expect(runs()).toBe(0)
+    gate()
+    const warm = probe()
+    expect(warm.status).toBe(0)
+    expect(warm.stdout).toContain('skipped')
+    expect(probe({ CI: 'true' }).status).toBe(3) // with CI set the command would run
+    write('a.txt', 'edit\n')
+    expect(probe().status).toBe(3)
+    expect(runs()).toBe(1)
+  })
+})
+
+describe('just gate', () => {
+  /**
+   * The `gate` recipe of this repository, run in the scratch repository. The `just ci-static` it
+   * starts finds the justfile of the scratch repository: one gate behind a stamp, then a light step
+   * without one, which fails when LIGHT_FAILS is set. A `flock` on the PATH takes no lock and
+   * leaves a line, so the test neither waits for the lock of this machine nor holds it.
+   */
+  function justGate(extra = {}, ...more) {
+    const bin = scratch()
+    writeFileSync(join(bin, 'flock'), '#!/bin/sh\necho lock >> "$LOG.lock"\n', { mode: 0o755 })
+    const light = 'test -z "${LIGHT_FAILS:-}"'
+    write('justfile', `ci-static:\n    '${SCRIPT}' ci-static sh -c 'echo run >> "$LOG"'\n    ${light}\n\nbuild:\n    true\n`)
+    return spawnSync('just', ['--justfile', JUSTFILE, '--working-directory', repo, 'gate', 'ci-static', ...more], {
+      cwd: repo,
+      env: { ...env, LOG: log, PATH: `${bin}:${env.PATH}`, ...extra },
+      encoding: 'utf8',
+    })
+  }
+  /** How often the recipe took the lock. */
+  const locks = () => (existsSync(`${log}.lock`) ? readFileSync(`${log}.lock`, 'utf8').split('\n').length - 1 : 0)
+
+  it('takes the lock when a gate must run, and none when every gate passed on this tree', () => {
+    const first = justGate()
+    expect(first.status).toBe(0)
+    expect(first.stdout).toContain('waited')
+    expect([runs(), locks()]).toEqual([1, 1])
+
+    const again = justGate()
+    expect(again.status).toBe(0)
+    expect(again.stdout).toContain('took no lock')
+    expect([runs(), locks()]).toEqual([1, 1])
+
+    write('a.txt', 'edit\n')
+    expect(justGate().stdout).toContain('waited')
+    expect([runs(), locks()]).toEqual([2, 2])
+
+    // TREE_STAMP=off asks for a run of every gate: the stamp of this tree must not keep the lock away.
+    expect(justGate({ TREE_STAMP: 'off' }).stdout).toContain('waited')
+    expect([runs(), locks()]).toEqual([3, 3])
+
+    // `just` takes a second word as a second recipe. It has no stamp, so it must not run without the lock.
+    expect(justGate({}, 'build').stdout).toContain('waited')
+    expect([runs(), locks()]).toEqual([3, 4])
+
+    // A light step without a stamp runs in the question too. When it fails there, the full run
+    // behind the lock gives the result: only that run tries again after a crashed node.
+    const failed = justGate({ LIGHT_FAILS: '1' })
+    expect(failed.status).toBe(1)
+    expect(failed.stdout).toContain('waited')
+    expect([runs(), locks()]).toEqual([3, 5])
   })
 })
 
