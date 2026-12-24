@@ -84,6 +84,8 @@ function HeldMeldung({ held, here, onReview }: { held: HeldCreate; here: string;
     sub: held.uploading ? held.incident.title : pending ? fillTemplate(C.retryNotice, { title: pending.title })
       : fillTemplate(C.rowSub, { title: held.incident.title, here }),
     wrap: true,
+    // put aside, it comes back when the server names another Einsatz
+    facts: held.matches.map(m => m.id),
     actions: held.uploading ? [] : [{ label: C.rowAction, primary: true, onClick: onReview }],
   })
   return null
