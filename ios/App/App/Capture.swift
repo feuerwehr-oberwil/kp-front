@@ -77,6 +77,8 @@ class Capture: CAPPlugin, CAPBridgedPlugin {
         try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
         let file = place.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-"))
         try data.write(to: file)
+        // somebody else signed in meanwhile: the folder may have been emptied before this file was there
+        guard account == KpProxy.shared.account else { try? FileManager.default.removeItem(at: place); throw CocoaError(.userCancelled) }
         return ["path": file.path, "name": file.lastPathComponent, "mime": mime]
     }
 }

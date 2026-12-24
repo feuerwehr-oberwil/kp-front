@@ -89,8 +89,9 @@ final class AppUITests: XCTestCase {
     }
 
     /// Pictures for the store, from the demo's invented Einsatz.
-    func testStore() {
-        enter()
+    func testStore() throws {
+        // a station with the demo's invented data and without its yellow band
+        if ProcessInfo.processInfo.environment["KP_STATION"] == nil { enter() } else { try enterStation(as: "Führungsunterstützung", pin: "000000", own: "Zimmerbrand") }
         XCTAssert(tap("Ebenen", 40))
         sleep(1)
         XCTAssert(tapMenu("Satellit", 5))   // a radio button: no button for iOS either
@@ -102,14 +103,24 @@ final class AppUITests: XCTestCase {
         XCTAssert(tap("Trupps", 10))
         sleep(2)
         shot("store-trupps"); tree("store-trupps")
-        tap("Pläne", 10)
-        XCTAssert(tapMenu("Modul 2/3"))
+        if !tap("Modul 2/3", 1) {   // an iPad has the plans in the rail
+            tap("Pläne", 10)
+            XCTAssert(tapMenu("Modul 2/3"))
+        }
         sleep(5); shot("store-plan")
         for surface in ["Checkliste", "Rapport", "Verlauf"] {
             XCTAssert(tap(surface, 10))
             sleep(3)
             shot("store-" + surface.lowercased())
         }
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        for surface in ["Karte", "Trupps", "Rapport"] {
+            XCTAssert(tap(surface, 10))
+            sleep(4)
+            shot("store-wide-" + surface.lowercased())
+        }
+        XCUIDevice.shared.orientation = .portrait
     }
 
     /// The bell on the Trupps board: this phone rings, and the clock runs on the lock screen.
@@ -173,8 +184,8 @@ final class AppUITests: XCTestCase {
     // MARK: A test station (TEST_RUNNER_KP_STATION with TEST_RUNNER_KP_PIN), in the tester's own Übung
 
     /// Into «Prüfung iPhone-App» with the test login.
-    private func enterStation() throws {
-        guard let pin = ProcessInfo.processInfo.environment["KP_PIN"], !pin.isEmpty else { throw XCTSkip("needs a test station") }
+    private func enterStation(as person: String = "Prüfung (Agent)", pin: String? = ProcessInfo.processInfo.environment["KP_PIN"], own: String = "Prüfung iPhone-App") throws {
+        guard let pin, !pin.isEmpty else { throw XCTSkip("needs a test station") }
         app.launch()
         if app.staticTexts["Mit deiner Feuerwehr verbinden"].waitForExistence(timeout: 15) {
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Adresse eingeben'")).firstMatch.tap()
@@ -186,20 +197,21 @@ final class AppUITests: XCTestCase {
             XCTAssert(app.buttons["Verbinden"].waitForExistence(timeout: 30))
             app.buttons["Verbinden"].tap()
         }
-        let who = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Prüfung (Agent)'")).firstMatch
+        let who = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS %@", person)).firstMatch
         if who.waitForExistence(timeout: 20) {
             who.tap()
             sleep(1)
             for digit in pin { app.webViews.firstMatch.buttons[String(digit)].tap() }
             tap("Anmelden", 2)
-            sleep(6)
+            // the map asks for the position; an unanswered question would be refused by the next tap
+            if XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.waitForExistence(timeout: 8) { allow() }
+            sleep(2)
         }
         // what a phone is asked at its first start
         for later in ["Später", "Los geht"] { tap(later, 3) }
-        tap("Fertig", 10)
+        if tap("Fertig", 10) { tap("Zurück", 4) }   // «Fertig» leads to «Offline & Abgleich»
         sleep(2)
         shot("station"); tree("station")
-        let own = "Prüfung iPhone-App"
         let head = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Einsatzdauer'")).firstMatch
         if head.waitForExistence(timeout: 20), !head.label.contains(own) {
             head.tap()
@@ -221,9 +233,10 @@ final class AppUITests: XCTestCase {
         try enterStation()
         func stand(_ step: Double) { XCUIDevice.shared.location = XCUILocation(location: CLLocation(coordinate: CLLocationCoordinate2D(latitude: 47.5137 + step * 0.0004, longitude: 7.5553), altitude: 300, horizontalAccuracy: 8, verticalAccuracy: 8, timestamp: Date())) }
         stand(0)
-        XCTAssert(tap("Ansichten", 10))
+        XCTAssert(tapMenu("Ansichten", 10))
         sleep(1)
-        XCTAssert(tap("Standort teilen", 5))
+        tree("views")
+        XCTAssert(tapAny("Standort teilen", 5))
         sleep(1)
         shot("position-ask")
         XCTAssert(tap("Standort teilen", 5))   // the yes of the question has the same words
@@ -296,14 +309,14 @@ final class AppUITests: XCTestCase {
         }
 
         // a voice note, heard again
-        if tap("Eintrag", 10), tapMenu("Anhang", 6), tap("Aufnehmen", 4) {
+        if tap("Eintrag", 10), tapMenu("Anhang", 6), tapAny("Aufnehmen", 4) {
             sleep(2); allow(); sleep(1); allow()
             let stop = tap("Aufnahme stoppen", 8)
             if !stop { tree("voice") }
             sleep(2)
             check("voice-note", stop && button("Abspielen").waitForExistence(timeout: 6))
             // a picture from the library
-            if tapMenu("Anhang", 4), tap("Datei anhängen", 4) {
+            if tapMenu("Anhang", 4), tapAny("Datei anhängen", 4) {
                 sleep(2)
                 shot("pick"); tree("pick")
                 for word in ["Photo Library", "Fotomediathek"] where app.buttons[word].exists { app.buttons[word].tap() }
@@ -325,20 +338,20 @@ final class AppUITests: XCTestCase {
         // the own position on the map
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 47.5137, longitude: 7.5553))
         tap("Karte", 5); sleep(1)
-        if tap("Ansichten", 5) { sleep(1); tree("views"); _ = tap("Mein Standort", 4) || tapMenu("Mein Standort", 1); sleep(2); allow(); sleep(4) }
+        if tapMenu("Ansichten", 5) { sleep(1); tree("views"); tapAny("Mein Standort", 4); sleep(2); allow(); sleep(4) }
         check("own-position", web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Mein Standort'")).firstMatch.exists)
         tap("Schliessen", 2)
 
         // the Rapport as PDF
-        check("report-pdf", tap("Rapport", 10) && { sleep(2); return tap("Einsatzrapport (PDF)", 6) }() && shared())
+        check("report-pdf", tap("Rapport", 10) && { sleep(2); return tapAny("Einsatzrapport (PDF)", 6) }() && shared())
         // the Einsatz as a link
-        if tapHead() { check("link", tap("Einsatz teilen", 5) && { sleep(2); tree("share"); _ = tap("Link erstellen", 6); sleep(3); shot("share-made"); tree("share-made"); return tap("Senden", 6) }() && shared()) }
+        if tapHead() { check("link", tapAny("Einsatz teilen", 5) && { sleep(2); tree("share"); _ = tap("Link erstellen", 6); sleep(3); shot("share-made"); tree("share-made"); return tap("Senden", 6) }() && shared()) }
         for _ in 0..<2 { tap("Schliessen", 2) }
 
         // sign-out: the login comes back, and no notification is left
         if tapHead() {
             web.swipeUp()
-            let out = tap("Abmelden", 5)
+            let out = tapAny("Abmelden", 5)
             sleep(1)
             shot("sign-out-ask")
             tap("Abmelden", 2)
@@ -462,6 +475,11 @@ final class AppUITests: XCTestCase {
         guard found.waitForExistence(timeout: wait) else { return false }
         found.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         return true
+    }
+
+    /// Taps the row of a menu, which is a button, a switch or a group for iOS, depending on what it does.
+    @discardableResult private func tapAny(_ label: String, _ wait: TimeInterval = 4) -> Bool {
+        tap(label, wait) || tapMenu(label, 1)
     }
 
     /// iOS asks for a permission.
