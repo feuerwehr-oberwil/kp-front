@@ -54,6 +54,7 @@ import { useMeasure } from './lib/useMeasure'
 import { useCoordPicker, type CoordPicker } from './lib/useCoordPicker'
 import { useObjectStore } from './lib/useObjectStore'
 import { useShownStack } from './lib/useShownStack'
+import { useStoreysComing } from './lib/useStoreysComing'
 import { recordKey, type RecordedField, type RecordKey } from './lib/undoKeys'
 import { useGpsFollow } from './lib/useGpsFollow'
 import { freshBefore, gpsReleaseRow, gpsRevertWords, routingPatch, useGpsNotices, type GpsEnd } from './lib/gpsReturn'
@@ -1225,6 +1226,10 @@ function IncidentWorkspaceView({
   // the Plan would show the first module there, and file what is drawn on it under «Gebäude».
   const openPlanId = activePlanId === gebaeudeDoc.id && !effBuilding ? BUILDING_PICK_ID : activePlanId
   activePlanIdRef.current = openPlanId
+  /** A tile of the rail opens its plan. Without storeys «Gebäude» wears the Umrisse's id, but it is
+   *  opened as the Gebäude: its storeys then show the moment they are there. The Umrisse themselves
+   *  are the step back from storeys (PlansSurface · onBuildingFace). */
+  const openRailPlan = (id: string) => setActivePlanId(id === BUILDING_PICK_ID && !effBuilding ? gebaeudeDoc.id : id)
   // …and the LEISTE's version of it, where «Umrisse» and «Gebäude» are one tile that morphs
   // (23.08.). Two tiles for one building was the mechanism showing through: you picked on the
   // first and worked on the second, and the first stayed in the rail forever afterwards doing
@@ -1290,7 +1295,7 @@ function IncidentWorkspaceView({
     // (Defined further down; this only ever runs from a key, never at render time, same as
     // enterReplay.)
     if (next.mode !== mode) clearMapUi()
-    if (next.mode === 'plans') { setMode('plans'); setActivePlanId(next.planId) }
+    if (next.mode === 'plans') { setMode('plans'); openRailPlan(next.planId) }
     else setMode(next.mode)
   }
   // if the open plan vanished, fall back to the first available plan: the Plan surface shows
@@ -1373,7 +1378,8 @@ function IncidentWorkspaceView({
   const presentation = usePresentation({
     incidentId: incidentMeta.id, enabled: running && !replayActive && !asLink, canPresent: canShareLink, isLink: linkScoped,
     mode, setMode, activePlanId, setActivePlanId, mapRef, setPlanFocus,
-    hasPlan: (id) => planDocs.some((d) => d.id === id), selectedId, setSelectedId, journalOpen, setJournalOpen,
+    // («Gebäude» is there also without storeys – openPlanId)
+    hasPlan: (id) => id === gebaeudeDoc.id || planDocs.some((d) => d.id === id), selectedId, setSelectedId, journalOpen, setJournalOpen,
   })
   // «zeigen» on the Lage (flashDrawingId, declared with the undo timeline above): cleared on a timer
   useEffect(() => {
@@ -1563,7 +1569,10 @@ function IncidentWorkspaceView({
     setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects: liveStoredObjects, boardRef, boardOf, rebaseObjects, replaceObjects,
     setPlanHistory, lastReportStepRef: lastReportStep, lastCaptionStepRef: lastCaptionStep,
     objects: storedObjects, recent,
-    activePlanId, pickedObjectId, building: storedBuilding, vehicleOverrides, checklists, allTrupps, attendance, mittel,
+    // «Gebäude» without storeys is saved as the Umrisse: a build from before 24.12.2026 shows the first
+    // module there and files what is drawn on it under «Gebäude»
+    activePlanId: activePlanId === gebaeudeDoc.id && !storedBuilding ? BUILDING_PICK_ID : activePlanId,
+    pickedObjectId, building: storedBuilding, vehicleOverrides, checklists, allTrupps, attendance, mittel,
     shifts, bands, cameraViews, trails, planScale, reportMeta, attachments, reportSignatures, incidentSettings, planBindings,
     intakeReviewedAt, layers,
   })
@@ -2032,12 +2041,15 @@ function IncidentWorkspaceView({
   // --- Georeferenz: which plans are tied to the ground, and how — lib/useGeorefFits -------------
   // ⚠️ Called HERE, where the block stood: its effects must keep their place after the store's and
   // the hydrate's. `log` is declared below and reaches it through `histSide` (assigned under it).
+  const canSeedStack = canWriteBlob || stackFollows
   const georefFits = useGeorefFits({
     planDocs, planScale, building, seedStack, planBindings, activeObjectId, shownBuilding, board, objects, rebake,
-    planFitsRef, fitsVersion, setFitsVersion, stepLabelRef: stepLabel, histSide, readOnly, canSeed: canWriteBlob || stackFollows, tacticalLocked, replayActive,
+    planFitsRef, fitsVersion, setFitsVersion, stepLabelRef: stepLabel, histSide, readOnly, canSeed: canSeedStack, tacticalLocked, replayActive,
     twinLayers, twinLayerOpacity, activePlanId: openPlanId, liveVehicles, livePeople, isVisible, mapEntities,
   })
-  const { linkedPlans, georefPlanRasters } = georefFits
+  const { linkedPlans, georefPlanRasters, floorPack } = georefFits
+  const storeysComing = useStoreysComing(canSeedStack && !building && !replayActive
+    && (objectPlans.storeysUnknown || !!(floorPack?.floors.length && floorPack.aspect)))
 
   // The journal is append-only: every action pushes a row, and nothing ever edits
   // or removes one — undo/redo log their own lines. So the stream stays a faithful
@@ -2470,7 +2482,7 @@ function IncidentWorkspaceView({
   } = useJournalWriters({
     building, setJournalOpen, setMode, setPanel, setActivePlanId, setPlanFocus, flyToMapVisible,
     focusEntity, incidentMeta, incidentView, doc, tacticalLocked, replayActive, stepLabelRef: stepLabel, commit, emit,
-    log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef: composerOpenedAt, activePlanId,
+    log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef: composerOpenedAt, activePlanId: openPlanId,
     uploadPhotoForRow, uploadAudioForRow, setComposerOpen, setNoteOn, player, timeline, running, undoHist, journal,
     live: journalLive,
   })
@@ -3556,7 +3568,7 @@ function IncidentWorkspaceView({
         openCount={canEditRapport ? abschlussMissing.length : 0}
         mittelCount={mittelLineCount(mittel)}
         activePlanId={railPlanId}
-        onSelectPlan={(id) => { if (mode !== 'plans') clearMapUi(); setMode('plans'); setActivePlanId(id) }}
+        onSelectPlan={(id) => { if (mode !== 'plans') clearMapUi(); setMode('plans'); openRailPlan(id) }}
         azSeverity={azAlarm.peak}
       />
 
@@ -3604,7 +3616,7 @@ function IncidentWorkspaceView({
         mode, vehicleOverrides, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
         linkScoped, activePlanId: openPlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
         setPickerOpen, symbolScale, symbolCaptions, georefFits, mapActions,
-        replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, keepStack, stackOpen, gebaeude, logPlan,
+        replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, storeysComing, keepStack, stackOpen, gebaeude, logPlan,
         roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
         azAlarm: pictureAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel, tafelPhotos,
         truppFinder: { open: () => setFindTruppOpen(true), disabled: placed.length === 0 },

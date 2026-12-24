@@ -609,5 +609,9 @@ export function useObjectPlans(
   const activeObjectNearby = manualObject || !autoInfo.nearby ? null : { ...autoInfo.nearby, objectId: autoInfo.id ?? '' }
   const plansSettled = autoSettled && (!pickedObjectId || manualObject?.id === pickedObjectId || manualSettledFor === pickedObjectId)
   const shownBuilding: ShownBuilding = activeObjectId ?? (plansSettled && autoInfo.none ? null : undefined)
-  return { plansSettled, shownBuilding, backendPlans, resolvedPlanDocs, effectiveBindings, manualObject, activeObjectId, activeObjectName, activeObjectAddress, activeObjectNearby, pickObject, resetObject }
+  /** nobody knows yet whether this building has storeys: it is not known itself, or not every sheet
+   *  of it is bound (a binding carries its sheet's floors) */
+  const storeysUnknown = !plansSettled || (!!activeObjectId && Object.keys(backendDatasets)
+    .some((planId) => !effectiveBindings.some((b) => b.id === objectPlanGeorefKey(activeObjectId, planId))))
+  return { plansSettled, storeysUnknown, shownBuilding, backendPlans, resolvedPlanDocs, effectiveBindings, manualObject, activeObjectId, activeObjectName, activeObjectAddress, activeObjectNearby, pickObject, resetObject }
 }
