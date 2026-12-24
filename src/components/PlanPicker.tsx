@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useMemo, useRef, useState, type PointerEvent } from 'react'
 import Map, { Marker, type MapRef } from 'react-map-gl/maplibre'
 import { QuietAttributionControl } from './MapAttribution'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -13,12 +13,12 @@ import { LoadingStatus } from './ShellLoader'
 import { ListCard, ListRow } from './ListRow'
 import { cx } from '../lib/cx'
 import { defuseAutofill, typingFieldProps } from '../lib/typingField'
-import { objectPicklistSub, sortObjects } from '../lib/karte/places'
-import { matchesAnyQuery, searchQuery } from '../lib/search'
+import { objectPicklistSub } from '../lib/karte/places'
+import { pickerObjects, usePickerObjects } from '../lib/karte/usePickerObjects'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { fmtDistance } from '../lib/geo'
-import { listObjects, type ObjectWithPlans } from '../lib/incidents'
+import type { ObjectWithPlans } from '../lib/incidents'
 import { Overlay } from '../lib/overlays'
 import type { LngLat } from '../types'
 import { PICKER_BASE_SOURCE, pickerBaseStyle } from '../lib/pickerBaseStyle'
@@ -60,9 +60,8 @@ export function PlanPicker({ center, activeObjectId, onSelect, onReset, onClose 
   const night = useNightTheme()
   const style = useMemo(() => pickerBaseStyle(night), [night])
   const [q, setQ] = useState('')
-  const [objects, setObjects] = useState<ObjectWithPlans[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
+  const { data, error } = usePickerObjects(true, center)
+  const loading = !data && !error
   const [hoverId, setHoverId] = useState<string | null>(null)
   // the row ↔ pin link is the MOUSE's (design pass A5, as KartePanel's Nearby): a finger's
   // pointerenter would leave the row and its pin lit after the tap, until the next tap elsewhere
@@ -98,25 +97,7 @@ export function PlanPicker({ center, activeObjectId, onSelect, onReset, onClose 
     setBaseFailed(false)
   })
 
-  // load near the incident so distance_m comes back ranked; the text filter is applied
-  // client-side so typing is instant (the 155-object list is small).
-  useEffect(() => {
-    let alive = true
-    setLoading(true)
-    listObjects(undefined, `${center[0]},${center[1]}`)
-      .then((objs) => { if (alive) { setObjects(objs); setError(false) } })
-      .catch(() => { if (alive) setError(true) })
-      .finally(() => { if (alive) setLoading(false) })
-    return () => { alive = false }
-  }, [center])
-
-  const filtered = useMemo(() => {
-    // the same tolerance as the roster pickers (lib/search): «Schlossgasse» still finds
-    // Schlossgasse with a letter out of place, and umlauts match either spelling
-    // …in THE object order (lib/karte/places · sortObjects, LISTS.7): a name hit first, then nearest
-    const needle = searchQuery(q)
-    return sortObjects(needle ? objects.filter((o) => matchesAnyQuery(needle, o.name, o.address)) : objects, needle)
-  }, [objects, q])
+  const filtered = useMemo(() => pickerObjects(data, q, center, true), [data, q, center])
 
   const withCoords = useMemo(() => filtered.filter((o) => o.lat != null && o.lng != null), [filtered])
 
@@ -149,6 +130,7 @@ export function PlanPicker({ center, activeObjectId, onSelect, onReset, onClose 
               <ListRow className="pp-reset" chevron={false} lead={<Icon id="undo" />} title={appConfig.copy.whiteboard.objectReset}
                 sub={pp.autoNextObject} onClick={() => { onReset(); onClose() }} />
             )}
+            {data?.source === 'device' && <div className="ip-ac-note">{appConfig.copy.karte.deviceObjects}</div>}
             {loading && <div className="pp-empty"><LoadingStatus size="surface">{pp.loading}</LoadingStatus></div>}
             {!loading && error && <div className="form-warn form-warn-compact"><Icon id="warn" /><span className="form-warn-text">{pp.loadFailed}</span></div>}
             {!loading && !error && filtered.length === 0 && (

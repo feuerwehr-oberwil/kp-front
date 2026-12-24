@@ -90,6 +90,7 @@ export const buildingCopy: Localizable<Pick<Copy, 'building'>> = {
     },
     srcGwr: 'REA {a} · stato {d}',
     srcGwrNoAddr: 'REA stato {d}',
+    srcGwrDay: 'REA {d}',
     srcHeating: 'riscaldamento registrato {d}',
     srcPv: 'UFE consultato {d}',
     srcCached: 'salvato {d}',
@@ -109,5 +110,7 @@ export const buildingCopy: Localizable<Pick<Copy, 'building'>> = {
     readingsChipLabel: 'Mostra tutti i punti di misura',
     readingsOnMap: 'Mappa',
     chipTitleShort: 'Info',
+    srcPvBulk: 'UFE · stato al {d}',
+    pvUnknown: 'FV sconosciuto',
   },
 }
