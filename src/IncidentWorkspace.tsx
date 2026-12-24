@@ -3196,7 +3196,10 @@ function IncidentWorkspaceView({
       focusTruppOnPlan={focusTruppOnPlan}
       recordContact={recordContact}
       recordPressure={recordPressure}
-      setTruppStatus={setTruppStatus}
+      setTruppStatus={(id, status, ...rest) => {
+        setTruppStatus(id, status, ...rest)
+        if (status === 'aktiv') truppWatch?.offer()
+      }}
       // the Atemschutznotfall (F1, 08.10.2026) — the same slice an Atemschutz-Link writes
       triggerNotfall={triggerNotfall}
       endNotfall={endNotfall}

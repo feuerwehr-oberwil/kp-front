@@ -256,6 +256,8 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     watchNote: 'For the device that monitors: rings on silent too, with a clock on the lock screen.',
     watchAlarm: '{name}: contact overdue',
     watchDenied: 'The alarm is not allowed for KP Front.',
+    watchDeniedClock: 'The alarm is not allowed for KP Front. This device shows the clock only.',
+    watchOffer: 'Do you monitor with this device? Then it rings when locked too.',
     watchLostTitle: 'Alarm ended: KP Front is signed out',
     watchLostText: 'This device no longer rings for overdue teams. Please sign in again.',
     watchClockOnly: 'This device rings only while the app is open. The clock runs on the lock screen.',
