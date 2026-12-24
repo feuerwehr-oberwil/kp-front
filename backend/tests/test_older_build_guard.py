@@ -114,3 +114,31 @@ async def test_the_record_slice_takes_the_same_rule(client, editor):
     assert r.status_code == 200, r.text
     stored = (await _stored(client, inc))["workspace"]
     assert stored["schemaVersion"] == NEWER  # a slice never re-stamps the blob
+
+
+async def test_a_build_from_before_the_handover_cannot_delete_the_receiver_s_signature(client, editor):
+    """Schema 4 (24.12.2026) added `handoverSignatures`. A v3 build rebuilds the blob from the keys
+    it knows, so its save holds no such key: full or record slice, it is refused and the signature
+    stays. The current build's own saves go through."""
+    receiver = {"id": "h1", "name": "Muster Sabine", "at": "2026-12-24T01:40:00.000Z", "scope": "a" * 64}
+    r = await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
+    assert r.status_code == 200
+    inc = (await client.post("/api/incidents", json={"title": "Brand"})).json()["id"]
+    v4 = {"schemaVersion": 4, "reportMeta": {"uebergabeAn": "Frau Muster"}, "handoverSignatures": [receiver]}
+    r = await client.put(f"/api/incidents/{inc}/workspace", json={"workspace": v4, "base_rev": 0})
+    assert r.status_code == 200, r.text
+    rev = r.json()["workspace_rev"]
+    # what a v3 build sends: the blob as its load gate kept it, without the key
+    v3 = {"schemaVersion": 3, "reportMeta": {"uebergabeAn": "Frau Muster", "summary": "ergänzt"}}
+    _refused(await client.put(f"/api/incidents/{inc}/workspace", json={"workspace": v3, "base_rev": rev}), 4)
+    for record in (v3, {"reportMeta": v3["reportMeta"]}):  # its record slice, stamped or from before 30.10.2026
+        r = await client.put(f"/api/incidents/{inc}/workspace/record", json={"workspace": record, "base_rev": rev})
+        _refused(r, 4)
+    after = await _stored(client, inc)
+    assert after["workspace_rev"] == rev and after["workspace"]["handoverSignatures"] == [receiver]
+    # the current build signs anew through the record slice
+    second = {**receiver, "id": "h2", "at": "2026-12-24T01:50:00.000Z"}
+    record = {"schemaVersion": 4, "handoverSignatures": [{**receiver, "voidedAt": second["at"]}, second]}
+    r = await client.put(f"/api/incidents/{inc}/workspace/record", json={"workspace": record, "base_rev": rev})
+    assert r.status_code == 200, r.text
+    assert [s["id"] for s in (await _stored(client, inc))["workspace"]["handoverSignatures"]] == ["h1", "h2"]

@@ -30,8 +30,8 @@ from ..incident_archive import keep_report_safely
 from ..incident_service import get_incident_or_404
 from ..models import DiveraEmergency, Incident, Media, PlanRevision, ReferenceDataset
 from ..report import ReportPayload, TafelPrintPayload, compose_report_pdf, compose_tafel_pdf
-from ..report.schema import MAX_PHOTO_PAGES, PlanPhotoIn
-from ..report.signed_part import held_signatures
+from ..report.schema import MAX_PHOTO_PAGES, HandoverSignatureIn, PlanPhotoIn
+from ..report.signed_part import held_handover_signature, held_signatures
 from ..schichtplan_pdf import compose_schichtplan_pdf
 from ..zeitplan_pdf import ZeitplanPayload, compose_zeitplan_pdf
 from .media import ensure_page_rendition, page_key
@@ -385,10 +385,24 @@ async def _alarm_ref(db: AsyncSession, incident_id: str) -> str | None:
     ).scalar_one_or_none()
 
 
-async def _stored_signatures(db: AsyncSession, incident_id: uuid.UUID) -> object:
+async def _stored_signatures(db: AsyncSession, incident_id: uuid.UUID, key: str = "reportSignatures") -> object:
+    """The Einsatz's own signature records: the Rapport's, or (`key`) the handover receiver's."""
     return (
-        await db.execute(select(Incident.map_workspace_json["reportSignatures"]).where(Incident.id == incident_id))
+        await db.execute(select(Incident.map_workspace_json[key]).where(Incident.id == incident_id))
     ).scalar_one_or_none()
+
+
+#: what `LEFT_OFF_HEADER` calls the handover receiver's signature (the Rapport's go by their role)
+HANDOVER_LEFT_OFF = "handover"
+
+
+async def held_handover(
+    db: AsyncSession, incident_id: uuid.UUID, payload: str, sent: HandoverSignatureIn
+) -> HandoverSignatureIn | None:
+    """The receiver's signature a paper of this Einsatz may carry: the stored one, if it was made
+    for the handover of `payload` (report/signed_part · held_handover_signature). For the Rapport
+    and the sheet «Übergabeprotokoll» alike."""
+    return held_handover_signature(payload, sent, await _stored_signatures(db, incident_id, "handoverSignatures"))
 
 
 async def compose_report_from_payload(
@@ -407,10 +421,15 @@ async def compose_report_from_payload(
     """
     data = parse_report_payload(payload)
     sent = data.signatures
-    if sent and scope is not None and not scope.signatures:
+    if (sent or data.handoverSignature) and scope is not None and not scope.signatures:
         raise _out_of_scope()
     data.signatures = held_signatures(payload, sent, await _stored_signatures(db, incident_id) if sent else None)
     data.signaturesLeftOff = sorted({s.role for s in sent} - {s.role for s in data.signatures})
+    # the receiver's signature of the handover: the same question, of its own record
+    if data.handoverSignature is not None:
+        data.handoverSignature = await held_handover(db, incident_id, payload, data.handoverSignature)
+        if data.handoverSignature is None:
+            data.signaturesLeftOff.append(HANDOVER_LEFT_OFF)
     figs = figs if figs is not None else {}
     data.incident.alarmRef = await _alarm_ref(db, data.incident.id)
     plan_pdfs = await resolve_report_assets(db, data, figs, scope)

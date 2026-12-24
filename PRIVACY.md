@@ -136,6 +136,14 @@ hard the line was drawn, so it holds no biometric data. The signature is stored 
 on your own server, with the signer's name and the time, and printed on the Rapport. It is never
 sent anywhere else.
 
+The same holds for the signature under «Übergabe Einsatzort»: the person who takes the site back
+(an owner, a Verwaltung, the police) signs on the station's tablet. That person is not a member of
+the station. What is kept of them is what the handover names – the name as written, the phone
+number if one was entered – and the shape of their signature, with the time. It is stored with
+the Einsatz, printed on the Rapport and on the «Übergabeprotokoll», kept and deleted with the
+Einsatz, and never sent anywhere else. A signature that was replaced stays in the record as
+history, marked as no longer valid.
+
 ## The short version
 
 | | Diagnostics export («Diagnose-Datei») |

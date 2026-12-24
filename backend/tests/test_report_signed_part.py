@@ -12,8 +12,14 @@ import pytest
 from app import report
 from app.config import settings
 from app.models import Incident
-from app.report.schema import SignatureIn
-from app.report.signed_part import alarm_is_signed, held_signatures, signed_part_hash
+from app.report.schema import HandoverSignatureIn, SignatureIn
+from app.report.signed_part import (
+    alarm_is_signed,
+    handover_hash,
+    held_handover_signature,
+    held_signatures,
+    signed_part_hash,
+)
 
 RULES = json.loads((Path(report.__file__).parents[1] / "data" / "report_signed_part.json").read_text("utf-8"))
 STROKES = {"w": 1000, "h": 300, "d": [[10, 200, 60, 120, 120, 210, 200, 150]]}
@@ -199,3 +205,115 @@ async def test_an_unknown_role_is_refused_before_the_paper_is_made(signed, clien
     inc, _, _ = signed
     r = await client.post(f"/api/incidents/{inc}/report/pdf", data={"payload": _payload(inc, roles=("č",))})
     assert r.status_code == 422, r.text[:200]
+
+
+# ── the receiver's signature under «Übergabe Einsatzort» ─────────────────────────────────────
+
+HANDOVER = {
+    "uebergabeAn": "Verwaltung Musterdorf AG, Frau Muster",
+    "uebergabeTelefon": "061 555 01 42",
+    "uebergabeAt": "15.10.2026 04:05",
+    "uebergabeZustand": "Brand gelöscht.\n1. Dach gesperrt",
+}
+RECEIVER = {**SENT, "name": "Muster Sabine"}
+
+
+def _handover(inc: str, *, ask: bool = True, **over: str) -> str:
+    body = json.loads(_payload(inc, roles=()))
+    body["meta"] |= {**HANDOVER, **over}
+    return json.dumps(body | ({"handoverSignature": RECEIVER} if ask else {}))
+
+
+def _receiver(scope: str, **over) -> dict:
+    return {"id": "h1", "name": "Muster Sabine", "at": "2026-10-15T02:12:00.000Z", "scope": scope, **over} | (
+        {} if "strokes" in over else {"strokes": STROKES}
+    )
+
+
+@pytest.mark.parametrize("example", RULES["handoverExamples"], ids=lambda e: e["name"])
+def test_the_handover_hash_is_the_one_the_app_makes(example):
+    assert handover_hash(example["payload"]) == example["sha256"]
+
+
+def test_the_receiver_signs_the_handover_and_nothing_else_of_the_rapport():
+    """Four values of `meta`. The Rapport around them may still be written after the receiver left."""
+    base = handover_hash(_handover("i"))
+    assert handover_hash(_handover("i", summary="Nachtrag: Keller ausgepumpt")) == base
+    assert handover_hash(_handover("i", ask=False)) == base
+    for key in HANDOVER:
+        assert handover_hash(_handover("i", **{key: "anders"})) != base, key
+
+
+def test_the_receiver_s_strokes_do_not_void_the_einsatzleiter():
+    assert signed_part_hash(_handover("i")) == signed_part_hash(_handover("i", ask=False))
+
+
+@pytest.fixture
+async def handed_over(signed, db_session):
+    """`signed`, with the receiver's records in place of the Rapport's."""
+    inc, _, _ = signed
+
+    async def store(records) -> None:
+        row = await db_session.get(Incident, uuid.UUID(inc))
+        row.map_workspace_json = {"handoverSignatures": records(handover_hash(_handover(inc)))}
+        await db_session.commit()
+
+    return inc, store
+
+
+async def _paper(client, inc: str, **over) -> tuple[str, str]:
+    r = await client.post(f"/api/incidents/{inc}/report/pdf", data={"payload": _handover(inc, **over)})
+    assert r.status_code == 200, r.text
+    doc = pdfium.PdfDocument(r.content)
+    return "\n".join(p.get_textpage().get_text_range() for p in doc), r.headers["x-signatures-left-off"]
+
+
+async def test_the_receiver_s_signature_prints_as_it_is_stored(handed_over, client):
+    inc, store = handed_over
+    await store(lambda scope: [_receiver(scope, place="Musterdorf")])
+    text, left_off = await _paper(client, inc)
+    assert "Am Bildschirm unterschrieben 15.10.2026 04:12" in text and "Musterdorf, 15.10.2026" in text
+    assert "Muster Sabine" in text and "01.01.2020" not in text
+    assert left_off == ""
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        lambda scope: [_receiver("0" * 64)],  # signed, and the handover changed since
+        lambda scope: [],  # not saved yet, or never signed
+        lambda scope: [_receiver(scope, voidedAt="2026-10-15T03:00:00.000Z", voidReason="replaced")],
+        lambda scope: [_receiver(scope), _receiver("0" * 64, id="h2", at="2026-10-15T03:00:00.000Z")],
+        lambda scope: [_receiver(scope, strokes="?")],
+        lambda scope: "not a list",
+    ],
+)
+async def test_any_other_receiver_signature_leaves_the_line_empty_for_a_pen(handed_over, client, records):
+    inc, store = handed_over
+    await store(records)
+    text, left_off = await _paper(client, inc)
+    assert "Übergabe Einsatzort" in text and "Am Bildschirm unterschrieben" not in text
+    assert left_off == "handover"
+
+
+async def test_a_changed_handover_loses_the_receiver_s_signature(handed_over, client):
+    inc, store = handed_over
+    await store(lambda scope: [_receiver(scope)])
+    text, left_off = await _paper(client, inc, uebergabeZustand="Brand gelöscht. Dach frei.")
+    assert "Dach frei" in text and "Am Bildschirm unterschrieben" not in text
+    assert left_off == "handover"
+
+
+async def test_a_rapport_that_asks_for_no_receiver_signature_names_none_as_left_off(handed_over, client):
+    inc, store = handed_over
+    await store(lambda scope: [_receiver(scope)])
+    text, left_off = await _paper(client, inc, ask=False)
+    assert "Am Bildschirm unterschrieben" not in text and left_off == ""
+
+
+def test_the_request_only_asks_the_strokes_are_the_stored_ones():
+    payload = _handover("i")
+    held = held_handover_signature(
+        payload, HandoverSignatureIn(**RECEIVER), [_receiver(handover_hash(payload), name="Muster S.")]
+    )
+    assert held is not None and (held.name, held.strokes.d) == ("Muster S.", STROKES["d"])

@@ -829,6 +829,18 @@ class SignatureIn(BaseModel):
     strokes: SignatureStrokesIn
 
 
+class HandoverSignatureIn(BaseModel):
+    """The receiver's signature under «Übergabe Einsatzort», if it still holds. The same rule as
+    `SignatureIn`: the client sends it only while it matches the handover, and the server checks it
+    again and prints the stored one (report/signed_part · held_handover_signature)."""
+
+    name: str = ""
+    placeDate: str = ""
+    at: str = ""
+    checksum: str = ""
+    strokes: SignatureStrokesIn
+
+
 def _nfc(v: object) -> object:
     """Every string of a payload in composed form (NFC). Text pasted from another app can spell
     «ü» as «u» + a combining diaeresis; Helvetica has no glyph for the combining mark and printed
@@ -895,6 +907,10 @@ class ReportPayload(BaseModel):
     #: Roles whose signature was sent and did not hold (report/signed_part). Filled server-side in
     #: ``api.report.compose_report_from_payload``, like ``alarmRef``.
     signaturesLeftOff: list[str] = []
+    #: the receiver's drawn signature on the handover's line (24.12.2026, report/handover). Replaced
+    #: by the stored one, or dropped, in ``api.report.compose_report_from_payload``.
+    #: ⚠️ Left out of the dump while unset, like `ReportMetaIn.alarmMessage` (the Einsatz-Ablage).
+    handoverSignature: HandoverSignatureIn | None = Field(default=None, exclude_if=lambda v: v is None)
     #: «Oberwil, 25.11.2026» — the Einsatzleiter's «Ort, Datum» when the line is signed by pen:
     #: the station's place and the day of printing (25.11.2026, owner). Not part of the signed
     #: scope (lib/reportSignature).

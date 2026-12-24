@@ -19,7 +19,8 @@ import { cx } from '../lib/cx'
 import { parseAlarmText } from '../lib/alarmText'
 import { lastDispatchText, readDispatchText } from '../lib/dispatchText'
 import { confirmDialog, openPhoto, toast, type ToastAction } from '../lib/ui'
-import { krokiWarmupOf, signedPartOf, signPlace, signPlaceDate, usedStackFloors, type DirectReportArgs } from '../lib/reportPdfDirect'
+import { handoverPartOf, krokiWarmupOf, signedPartOf, signPlace, signPlaceDate, usedStackFloors, type DirectReportArgs } from '../lib/reportPdfDirect'
+import { liveHandoverSignature, type HandoverSignature } from '../lib/handover'
 import { activeSignatures, sha256Hex, SIGNATURE_ROLES, signedRoster, type ReportSignature } from '../lib/reportSignature'
 import { newId } from '../lib/ids'
 import { serverNowIso } from '../lib/serverClock'
@@ -82,7 +83,8 @@ import { dirtyFormMeta, formToMeta, geretteteMeta, numOrU, partnerFilled, partne
 import { normCount, normIso, normList, normPartners, normText, useBlurTick, useSyncedField } from './useSyncedField'
 import { ReportHandover } from './ReportHandover'
 import { ReportSignatures } from './ReportSignatures'
-import { signaturesToPrint, useSignatureLock } from './useReportSignatures'
+import { handoverSignatureToPrint, signaturesToPrint, useHandoverSignatureState, useSignatureLock } from './useReportSignatures'
+import type { HandoverSignSubmit } from './HandoverSignSheet'
 import { useAuditProof } from './useAuditProof'
 import { initialKrokiAt, useKrokiMoment } from './useKrokiMoment'
 import { PHONE_TABS, STEP_TAB, rapportKept, useReportPlace, type PhoneTab } from './useReportPlace'
@@ -266,7 +268,7 @@ function RpStrip({ lead, count, title, icon, done = false, busy = false, onGo, o
 
 export function ReportPreflight({
   incident, reportMeta, personnel = [], presentIds = NO_IDS, onRolePicked, onAddGuest, events, annotatedPlanCount, truppCount, attendanceCount, mittelCount, mittel = [], mapContentCount = 1, pendingMediaCount = 0, attendance = {}, trupps = [], contactIntervalMin, contactGraceSec, checklists, plans = [], scene, board, building, captureUsage, canEdit: canEditIn = true, canShare = canEditIn, attachments = [], attachmentStatus, onAddAttachments, onCaptionAttachment, onRemoveAttachment, onSaveMeta, onEditDispatch, onOpenAnwesenheit, onOpenMittel, onResolveConflict, onComplete, onFixTranscripts, onShowEntry,
-  closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign, saveNow, loginName,
+  closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign, saveNow, loginName, handoverSignatures, onSignHandover,
 }: {
   incident: IncidentMeta
   reportMeta: ReportMeta
@@ -380,6 +382,10 @@ export function ReportPreflight({
   reportSignatures?: ReportSignature[]
   /** append a signature; omit where this session may not sign */
   onSign?: (sig: ReportSignature) => void
+  /** the receiver's signatures of «Übergabe Einsatzort», voided ones included (lib/handover) */
+  handoverSignatures?: HandoverSignature[]
+  /** store a made receiver's signature; absent = this session takes none (as `onSign`) */
+  onSignHandover?: (sig: HandoverSignature) => void
   /** send what this device has not saved yet, before a signed paper (useReportOutput) */
   saveNow?: () => Promise<void>
   /** the Anzeigename of this session's login: the printed Kroki names it, with this device's name */
@@ -846,6 +852,22 @@ export function ReportPreflight({
       return false
     }
   }
+  // ── the receiver's signature of «Übergabe Einsatzort» (24.12.2026, lib/handover) ──────────
+  // Its own record and its own hash: the handover as THIS render prints it. Taken by the sessions
+  // that take the Rapport's signatures, open or closed. It locks nothing.
+  const liveHandover = useMemo(() => liveHandoverSignature(handoverSignatures), [handoverSignatures])
+  const handoverState = useHandoverSignatureState(liveHandover, liveHandover ? handoverPartOf(meta) : '')
+  const doSignHandover = async ({ name, strokes }: HandoverSignSubmit): Promise<boolean> => {
+    if (!onSignHandover) return false
+    try {
+      const scope = await sha256Hex(handoverPartOf(meta))
+      onSignHandover({ id: newId('hsig'), name, ...(place ? { place } : {}), at: serverNowIso(), scope, strokes })
+      return true
+    } catch {
+      toast(appConfig.copy.signature.failed, { icon: 'warn', tone: 'fail' })
+      return false
+    }
+  }
   /** The one step left after the paper exists, offered beside the fact rather than demanded:
    *  the Einsatz is still open, and nobody archives one unless they know they have to.
    *  ⚠️ `undefined` while ANY Mindestangabe is missing — printing a half-filled sheet to finish
@@ -863,7 +885,10 @@ export function ReportPreflight({
     const vocab = journalVocabulary(personnel, attendance, undefined, trupps)
     // who prints, read at the press: the line under «Kroki» names the login and this device
     const printedBy = { login: loginName, device: deviceName() }
-    return (async () => ({ ...pdfArgs(draft), vocab, printedBy, signatures: await signaturesFor(draft) }))()
+    return (async () => ({
+      ...pdfArgs(draft), vocab, printedBy, signatures: await signaturesFor(draft),
+      handoverSignature: await handoverSignatureToPrint(liveHandover, handoverPartOf(draft.meta)),
+    }))()
   }
   /** The record as the paper of this render says it. The paper prints the SCREEN, and a field there
    *  can still be behind the record: the caret holds another device's text off it (useSyncedField).
@@ -1946,6 +1971,8 @@ export function ReportPreflight({
             onAt={(iso) => { setUebergabeAt(iso); persist({ uebergabeAt: iso || undefined }) }}
             onZustand={(v) => { setUebergabeZustand(v); persist({ uebergabeZustand: v.trim() || undefined }) }}
             readOut={(value) => <ReadOut value={value} />} whenOf={whenOf}
+            signature={liveHandover} signatureState={handoverState}
+            placeDate={signPlaceDate(serverNowIso())} onSign={canEditIn && onSignHandover ? doSignHandover : undefined}
           />
 
           <section className="report-pre-section report-pre-meta" data-tab="bericht">

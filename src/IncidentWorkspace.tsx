@@ -42,6 +42,7 @@ import { newRowId } from './lib/ids'
 import { atemschutzDoctrine, getDeploymentConfig, deploymentDefaultCenter, isDemoMode } from './lib/deploymentConfig'
 import { countSurface } from './lib/visitBeacon'
 import { fillTemplate, formatTime } from './lib/format'
+import { addHandoverSignature, type HandoverSignature } from './lib/handover'
 import { addSignature, shortChecksum, type ReportSignature } from './lib/reportSignature'
 import { drawingExtent } from './lib/geo'
 import { relabel } from './lib/gpsTwin'
@@ -731,7 +732,7 @@ function IncidentWorkspaceView({
   // is a view of the tactical store above.
   const {
     incidentSettings, setIncidentSettings, checklists, setChecklists,
-    trupps: allTrupps, setTrupps, attendance, setAttendance, mittel, setMittel, shifts, setShifts, bands, setBands, cameraViews, setCameraViews, trails, setTrails, attachments, setAttachments, reportSignatures, setReportSignatures,
+    trupps: allTrupps, setTrupps, attendance, setAttendance, mittel, setMittel, shifts, setShifts, bands, setBands, cameraViews, setCameraViews, trails, setTrails, attachments, setAttachments, reportSignatures, setReportSignatures, handoverSignatures, setHandoverSignatures,
     planScale, setPlanScale, reportMeta, setReportMeta, building: storedBuilding, setBuilding,
     planBindings, setPlanBindings,
     activePlanId, setActivePlanId, pickedObjectId, setPickedObjectId,
@@ -748,7 +749,7 @@ function IncidentWorkspaceView({
   // (typed against undoKeys · RecordedField: a recorded slice missing here fails tsc — the objects
   // are the one exception, read live from the store)
   const liveSlices: Record<Exclude<RecordedField, 'objects'>, unknown> = {
-    trupps: allTrupps, mittel, shifts, bands, cameraViews, trails, attachments, reportSignatures, vehicleOverrides, checklists,
+    trupps: allTrupps, mittel, shifts, bands, cameraViews, trails, attachments, reportSignatures, handoverSignatures, vehicleOverrides, checklists,
     attendance, planScale, settings: incidentSettings, reportMeta, planBindings, building: storedBuilding, pickedObjectId, intakeReviewedAt,
   }
   liveWs.current = liveSlices
@@ -1583,12 +1584,12 @@ function IncidentWorkspaceView({
   const { buildPayload, applyWorkspace, echoOfPull, ghostReseedRef, sliceRebase } = useWorkspaceBlob({
     bootGate, olderBuild, setOlderBuild, incidentMeta, setLayers, journal, setRecent, setBuilding, setVehicleOverrides, setChecklists,
     setTrupps, setAttendance, setMittel, setShifts, setBands, setCameraViews, setTrails, setPlanScale,
-    setReportMeta, setAttachments, setReportSignatures, setIncidentSettings, setPlanBindings, setPickedObjectId,
+    setReportMeta, setAttachments, setReportSignatures, setHandoverSignatures, setIncidentSettings, setPlanBindings, setPickedObjectId,
     setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects: liveStoredObjects, boardRef, boardOf, rebaseObjects, replaceObjects,
     setPlanHistory, lastReportStepRef: lastReportStep, lastCaptionStepRef: lastCaptionStep,
     objects: storedObjects, recent,
     activePlanId: keptPlanId, pickedObjectId, building: storedBuilding, vehicleOverrides, checklists, allTrupps, attendance, mittel,
-    shifts, bands, cameraViews, trails, planScale, reportMeta, attachments, reportSignatures, incidentSettings, planBindings,
+    shifts, bands, cameraViews, trails, planScale, reportMeta, attachments, reportSignatures, handoverSignatures, incidentSettings, planBindings,
     intakeReviewedAt, layers,
   })
 
@@ -2115,6 +2116,13 @@ function IncidentWorkspaceView({
     setReportSignatures((list) => addSignature(list, sig))
     emit('report.signature.add', { id: sig.id, role: sig.role, name: sig.name, scope: sig.scope })
     pushEvent({ icon: 'check', text: fillTemplate(S.logSigned, { role: sig.role === 'el' ? S.roleEl : S.roleKdt, name: sig.name, sum: shortChecksum(sig.scope) }) })
+  }
+  // The receiver's signature under «Übergabe Einsatzort» (24.12.2026, lib/handover): the same
+  // record rules – appended, not through undo, a Verlauf row and an audit event each.
+  const signHandover = (sig: HandoverSignature) => {
+    setHandoverSignatures((list) => addHandoverSignature(list, sig))
+    emit('report.handover.sign', { id: sig.id, name: sig.name, scope: sig.scope })
+    pushEvent({ icon: 'check', text: fillTemplate(appConfig.copy.signature.handoverLogSigned, { name: sig.name, sum: shortChecksum(sig.scope) }) })
   }
   // …and now that both exist, hand them to the timeline's entries (see `histSide` far above:
   // an entry is pushed long before this line runs and pressed long after it).
@@ -3716,10 +3724,12 @@ function IncidentWorkspaceView({
         attachments, canEditRapport, addAttachments, captionAttachment, removeAttachment, canShareLink,
         running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
         setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly,
-        confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures,
+        confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, handoverSignatures,
         canSignRapport, onReactivateActive, replayActive, saveNow: syncWorkspaceNow, loginName: user?.display_name,
         // open or closed alike (owner, 14.11.2026)
         signRapport: canEditRapport || canSignRapport ? signRapport : undefined,
+        // the same sessions take the receiver's signature of the handover, by the same rule
+        signHandover: canEditRapport || canSignRapport ? signHandover : undefined,
       }} />
       <JournalLayer {...{
         journalOpen, guarded, journal, auditDelivery, closedRefusedTotal, workspaceRoleParked, exportEntries, journalVocab,

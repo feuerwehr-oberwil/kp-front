@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
     from reportlab.lib.styles import ParagraphStyle
 
-    from .schema import ReportMetaIn
+    from .schema import HandoverSignatureIn, ReportMetaIn
 
 
 def handover_filled(m: ReportMetaIn) -> bool:
@@ -49,14 +49,21 @@ def state_text(text: str, body: ParagraphStyle) -> Paragraph:
     return Paragraph(_esc(text).replace("\n", "<br/>"), body)
 
 
-def receiver_line(inner_w: float) -> _FormRows:
-    """The receiver's Visum line – the look of the Rapport's own: «Ort, Datum» and the line to sign on."""
+def receiver_line(inner_w: float, sig: HandoverSignatureIn | None) -> _FormRows:
+    """The receiver's Visum line – the look of the Rapport's own: «Ort, Datum» and the line to sign
+    on. Signed on the screen (`sig`, already checked against the stored record): the name, the
+    strokes and «Am Bildschirm unterschrieben …». Else both rules stay empty, for a pen."""
+    signed = (
+        {"value": sig.name or None, "ink": sig.strokes, "foot": L["sigOnScreen"].format(at=sig.at, sum=sig.checksum)}
+        if sig
+        else {"value": None}
+    )
     return _FormRows(
         inner_w,
         [
             [
-                {"label": L["sigOrtDatum"], "w": 0.4, "value": None},
-                {"label": L["handoverReceiver"], "w": 0.6, "value": None, "sign": True},
+                {"label": L["sigOrtDatum"], "w": 0.4, "value": (sig.placeDate or None) if sig else None},
+                {"label": L["handoverReceiver"], "w": 0.6, "sign": True, **signed},
             ]
         ],
         pitch=11.5 * mm,
@@ -65,6 +72,7 @@ def receiver_line(inner_w: float) -> _FormRows:
 
 def handover_story(
     m: ReportMetaIn,
+    sig: HandoverSignatureIn | None,
     inner_w: float,
     st: dict[str, ParagraphStyle],
     head: Callable[[str], list[Flowable]],
@@ -83,5 +91,5 @@ def handover_story(
         Spacer(1, 1 * mm),
         text,
         # the line belongs to the text it confirms: never alone at the top of the next sheet
-        KeepTogether([Spacer(1, 2 * mm), receiver_line(inner_w), Spacer(1, 3 * mm)]),
+        KeepTogether([Spacer(1, 2 * mm), receiver_line(inner_w, sig), Spacer(1, 3 * mm)]),
     ]

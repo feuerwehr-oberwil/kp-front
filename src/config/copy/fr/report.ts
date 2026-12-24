@@ -146,6 +146,10 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     // an open Rapport signed without an Einsatzende: the close writes one and voids the signature (owner, 14.11.2026)
     endMissing: 'Fin d’intervention manquante – la clôture la fixe, ce qui annule la signature.',
     endNow: 'Maintenant',
+    handoverLine: 'Signature',
+    roleReceiver: 'Destinataire',
+    handoverSheetTitle: 'Signer la remise',
+    handoverLogSigned: 'Remise du lieu d’intervention signée : destinataire {name} (somme de contrôle {sum})',
   },
   preflight: {
     pdfFull: 'Rapport d’intervention (PDF)',

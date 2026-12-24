@@ -182,6 +182,11 @@ export const reportCopy = {
     // an open Rapport signed without an Einsatzende: the close writes one and voids the signature (owner, 14.11.2026)
     endMissing: 'Einsatzende fehlt – beim Abschluss wird es gesetzt, die Unterschrift wird dann ungültig.',
     endNow: 'Jetzt eintragen',
+    // Übergabe Einsatzort: the receiver's own line (components/ReportHandover) and its Verlauf row
+    handoverLine: 'Unterschrift',
+    roleReceiver: 'Empfänger',
+    handoverSheetTitle: 'Übergabe unterschreiben',
+    handoverLogSigned: 'Übergabe Einsatzort unterschrieben: Empfänger {name} (Prüfsumme {sum})',
   },
   preflight: {
     pdfFull: 'Einsatzrapport (PDF)',

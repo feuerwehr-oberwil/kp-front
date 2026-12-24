@@ -146,6 +146,10 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     // an open Rapport signed without an Einsatzende: the close writes one and voids the signature (owner, 14.11.2026)
     endMissing: 'Fine intervento mancante – la chiusura la imposta e la firma non è più valida.',
     endNow: 'Adesso',
+    handoverLine: 'Firma',
+    roleReceiver: 'Destinatario',
+    handoverSheetTitle: 'Firmare la consegna',
+    handoverLogSigned: 'Consegna del luogo d’intervento firmata: destinatario {name} (checksum {sum})',
   },
   preflight: {
     pdfFull: 'Rapporto d’intervento (PDF)',

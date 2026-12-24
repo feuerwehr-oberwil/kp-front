@@ -337,7 +337,7 @@ function onlyTruppsChanged(base: Workspace | undefined, ws: Workspace): boolean 
  *  are tested against (backend/app/data/record_slice_keys.json, lib/api/recordSliceKeys.test.ts);
  *  anything else would be silently dropped there, so sending it would only fake a successful
  *  save. Absent keys mean «no change». */
-export const RECORD_SLICE_KEYS = ['attendance', 'shifts', 'bands', 'mittel', 'checklists', 'reportMeta', 'attachments', 'reportSignatures'] as const satisfies readonly (keyof typeof MERGE_POLICY)[]
+export const RECORD_SLICE_KEYS = ['attendance', 'shifts', 'bands', 'mittel', 'checklists', 'reportMeta', 'attachments', 'reportSignatures', 'handoverSignatures'] as const satisfies readonly (keyof typeof MERGE_POLICY)[]
 
 /** The crew filing's markers riding the record slice (22.10.2026, RBAC audit S4) — mirrors the
  *  server's `RECORD_CREW_FILED_KEY`. `trupps[].crewFiled` says whom the ANWESENHEIT was told

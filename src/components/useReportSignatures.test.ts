@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { sha256Hex, type ReportSignature } from '../lib/reportSignature'
-import { printedSignatures, signaturesToPrint, useSignatureLock } from './useReportSignatures'
+import type { HandoverSignature } from '../lib/handover'
+import { handoverSignatureToPrint, printedSignatures, signaturesToPrint, useHandoverSignatureState, useSignatureLock } from './useReportSignatures'
 
 const sig = (over: Partial<ReportSignature>): ReportSignature => ({
   id: 's1', role: 'el', name: 'Muster Hans', place: 'Oberwil', at: '2026-10-24T22:10:00.000Z',
@@ -53,5 +54,36 @@ describe('useSignatureLock', () => {
     expect((await signaturesToPrint(scoped, 'x')).map((p) => p.role)).toEqual(['el'])
     expect(await signaturesToPrint(scoped, 'y')).toEqual([])
     expect(await signaturesToPrint({}, 'x')).toEqual([])
+  })
+})
+
+describe('the receiver\'s signature of the handover', () => {
+  const receiver = (scope: string): HandoverSignature =>
+    ({ id: 'h1', name: 'Muster Sabine', place: 'Musterdorf', at: '2026-12-24T01:40:00.000Z', scope, strokes: { w: 100, h: 40, d: [] } })
+
+  it('holds for the handover it was made for and is «ungültig» after a change – never valid on an earlier hash', async () => {
+    const part = '{"uebergabeAn":"Frau Muster"}'
+    const live = receiver(await sha256Hex(part))
+    const { result, rerender } = renderHook(({ p }) => useHandoverSignatureState(live, p), { initialProps: { p: part } })
+    expect(result.current).toBe('pending')
+    await waitFor(() => expect(result.current).toBe('valid'))
+    rerender({ p: '{"uebergabeAn":"Herr Muster"}' })
+    expect(result.current).toBe('pending')
+    await waitFor(() => expect(result.current).toBe('stale'))
+  })
+
+  it('no signature, no state', () => {
+    expect(renderHook(() => useHandoverSignatureState(undefined, '')).result.current).toBeUndefined()
+  })
+
+  it('prints with «Ort, Datum» and a short checksum while it holds, else not at all', async () => {
+    const part = '{"uebergabeAn":"Frau Muster"}'
+    const live = receiver(await sha256Hex(part))
+    const printed = await handoverSignatureToPrint(live, part)
+    expect(printed).toMatchObject({ name: 'Muster Sabine', strokes: live.strokes })
+    expect(printed?.placeDate).toMatch(/^Musterdorf, \d{2}\.\d{2}\.\d{4}$/)
+    expect(printed?.checksum.length).toBeLessThan(64)
+    expect(await handoverSignatureToPrint(live, '{"uebergabeAn":"Herr Muster"}')).toBeUndefined()
+    expect(await handoverSignatureToPrint(undefined, part)).toBeUndefined()
   })
 })

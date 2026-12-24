@@ -4,7 +4,8 @@ import { afterAll, afterEach, describe, it, expect } from 'vitest'
 import { adoptSessionConfig } from './deploymentConfig'
 import { signatureScope } from './reportSignature'
 import { closeTimeOf } from './api/incidents'
-import { buildDirectReportPayload, einsatzleiterForPdf, floorStackPages, forPaper, krokiWarmupOf, planAnnosForPdf, usedStackFloors } from './reportPdfDirect'
+import { buildDirectReportPayload, einsatzleiterForPdf, floorStackPages, forPaper, handoverPartOf, krokiWarmupOf, planAnnosForPdf, signedPartOf, usedStackFloors } from './reportPdfDirect'
+import { handoverScope } from './handover'
 import { FAT_PRESETS, fatIncident } from './fatIncident'
 import { TILE_AR } from './whiteboard'
 import { appConfig } from '../config/appConfig'
@@ -613,6 +614,25 @@ describe('buildDirectReportPayload · Verursacher and the EL\'s Ort, Datum', () 
     const scopes = new Set([signatureScope(out), ...Object.keys(handed).map((k) =>
       signatureScope(build('2026-11-25T11:00:00.000Z', { ...handed, [k]: k === 'uebergabeAt' ? '2026-11-25T09:45:00.000Z' : 'anders' })))])
     expect(scopes.size).toBe(5)
+  })
+
+  // the receiver's own signature (lib/handover): its strokes travel beside the Rapport's, outside
+  // the signed part, and what it covers is the handover exactly as this payload carries it
+  it('carries the receiver\'s signature outside the signed part, and its scope is the payload\'s own handover', () => {
+    const handed = { uebergabeAn: 'Verwaltung Musterdorf AG', uebergabeAt: '2026-11-25T09:40:00.000Z', uebergabeZustand: 'Wasser abgestellt → Sanitär aufbieten' }
+    const receiver = { name: 'Muster Sabine', placeDate: 'Musterdorf, 25.11.2026', at: '25.11.2026 10:41', checksum: '0000 0000 0000', strokes: { w: 100, h: 40, d: [[1, 1, 5, 5]] } }
+    const args = {
+      incident: { id: 'i1', title: 'Ölspur', started_at: '2026-11-25T08:00:00.000Z' } as never,
+      draft: { meta: handed, generatedAt: '2026-11-25T11:00:00.000Z', proof: {}, options: {} } as never,
+      trupps: [], attendance: {}, events: [], plans: [],
+    }
+    const out = buildDirectReportPayload({ ...args, handoverSignature: receiver }) as { meta: Record<string, unknown>; handoverSignature?: unknown }
+    expect(out.handoverSignature).toEqual(receiver)
+    expect(signatureScope(out)).toBe(signatureScope(buildDirectReportPayload(args)))
+    // «→» is «->» on paper: the receiver signs what prints, as the server reads it from the request
+    expect(out.meta.uebergabeZustand).toBe('Wasser abgestellt -> Sanitär aufbieten')
+    expect(handoverPartOf(handed)).toBe(handoverScope(JSON.parse(JSON.stringify(out.meta)) as Record<string, unknown>))
+    expect(signedPartOf({ ...args, handoverSignature: receiver })).toBe(signedPartOf(args))
   })
 
   it('an Einsatz without a handover hashes as it did before the handover existed', () => {

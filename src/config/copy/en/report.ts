@@ -146,6 +146,10 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     // an open Rapport signed without an Einsatzende: the close writes one and voids the signature (owner, 14.11.2026)
     endMissing: 'Incident end missing – the close sets it, which voids the signature.',
     endNow: 'Set to now',
+    handoverLine: 'Signature',
+    roleReceiver: 'Receiver',
+    handoverSheetTitle: 'Sign the handover',
+    handoverLogSigned: 'Site handover signed: receiver {name} (checksum {sum})',
   },
   preflight: {
     pdfFull: 'Incident report (PDF)',

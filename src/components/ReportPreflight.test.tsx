@@ -6,8 +6,9 @@ import { ReportPreflight } from './ReportPreflight'
 import { Overlays } from '../lib/ui'
 import { appConfig } from '../config/appConfig'
 import type { IncidentMeta } from '../lib/incidents'
-import { downloadDirectReportPdf, signedPartOf } from '../lib/reportPdfDirect'
-import { sha256Hex, type ReportSignature } from '../lib/reportSignature'
+import { downloadDirectReportPdf, handoverPartOf, signedPartOf } from '../lib/reportPdfDirect'
+import { sha256Hex, type ReportSignature, type SignatureStrokes } from '../lib/reportSignature'
+import type { HandoverSignature } from '../lib/handover'
 import { fetchPrintStatus } from '../lib/printRelay'
 import { getIncidentMeta } from '../lib/incidents'
 import { setDeviceName } from '../lib/deviceName'
@@ -29,6 +30,14 @@ vi.mock('../lib/reportPdfDirect', async (orig) => {
 // no station printer here: the relay answers «not configured», so the head carries the PDF only
 // the live crop is a MapLibre map, which jsdom cannot draw
 vi.mock('./KrokiFramingPanel', () => ({ KrokiFramingPanel: () => null }))
+// the pad draws on a canvas jsdom cannot press: a button stands in for one stroke (the drawn
+// signatures of the lines stay the real <SignatureImage>)
+vi.mock('./SignaturePad', async (orig) => ({
+  ...(await orig<typeof import('./SignaturePad')>()),
+  SignaturePad: ({ onChange }: { onChange: (s: SignatureStrokes) => void }) => (
+    <button data-testid="pad" onClick={() => onChange({ w: 100, h: 40, d: [[0, 0, 10, 10]] })} />
+  ),
+}))
 vi.mock('../lib/printRelay', async (orig) => ({
   ...(await orig<typeof import('../lib/printRelay')>()),
   fetchPrintStatus: vi.fn(async () => null),
@@ -585,6 +594,94 @@ describe('ReportPreflight · Übergabe Einsatzort', () => {
     expect(within(section).queryByRole('textbox')).toBeNull()
     expect(section.textContent).toContain('Frau Muster · 061 555 01 42')
     expect(section.querySelector('[data-step]')).toBeNull()
+  })
+
+  // ── the receiver's own signature (lib/handover) ──
+  const S = appConfig.copy.signature
+  const handed: ReportMeta = { summary: 'Küche', uebergabeAn: 'Frau Muster', uebergabeAt: '2026-09-14T09:40:00.000Z', uebergabeZustand: 'Brand gelöscht.' }
+  const section = () => screen.getByText(P.sectionUebergabe).closest('section')!
+
+  it('the receiver signs the handover as it stands: name, strokes, and the hash of the four values', async () => {
+    const onSignHandover = vi.fn()
+    render(<><Overlays />{sheet(vi.fn(), { reportMeta: handed, onSignHandover })}</>)
+    await act(async () => {})
+    expect(section().textContent).toContain(S.handoverLine + S.roleReceiver + 'Frau Muster')
+    fireEvent.click(within(section()).getByRole('button', { name: S.sign }))
+    const dialog = screen.getByRole('dialog', { name: S.handoverSheetTitle })
+    fireEvent.click(within(dialog).getByTestId('pad'))
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: S.confirm })) })
+    await waitFor(() => expect(onSignHandover).toHaveBeenCalledOnce())
+    expect(onSignHandover.mock.calls[0][0]).toMatchObject({
+      name: 'Frau Muster', scope: await sha256Hex(handoverPartOf(handed)), strokes: { d: [[0, 0, 10, 10]] },
+    })
+    expect(onSignHandover.mock.calls[0][0]).not.toHaveProperty('role')
+  })
+
+  it('is signed on a closed Einsatz too, and not offered without a receiver or to a session that takes no signature', async () => {
+    const closedInc = { ...incident, id: 'handover-closed-sign', is_archived: true, closed_at: '2026-09-14T10:00:00.000Z' }
+    const view = render(sheet(vi.fn(), { closed: true, incident: closedInc, reportMeta: handed, onSignHandover: vi.fn() }))
+    await act(async () => {})
+    expect(within(section()).getByRole('button', { name: S.sign })).toBeTruthy()
+    view.unmount()
+    // no receiver yet: nobody to sign
+    const none = render(sheet(vi.fn(), { reportMeta: { uebergabeZustand: 'Brand gelöscht.' }, onSignHandover: vi.fn() }))
+    await act(async () => {})
+    expect(section().textContent).not.toContain(S.handoverLine)
+    none.unmount()
+    // a session that takes no signature (a viewer): no empty line
+    render(sheet(vi.fn(), { reportMeta: handed, canEdit: false }))
+    await act(async () => {})
+    expect(section().textContent).not.toContain(S.handoverLine)
+  })
+
+  it('a changed handover field voids the Einsatzleiter\'s signature, shows the receiver\'s as «ungültig», and the paper carries neither', async () => {
+    const at = '2026-09-14T09:45:00.000Z'
+    const strokes = { w: 100, h: 40, d: [[1, 1, 50, 30]] }
+    const el = (scope: string): ReportSignature => ({ id: 'g1', role: 'el', name: 'Beispiel Céline', at, scope, strokes })
+    const receiver = (scope: string): HandoverSignature => ({ id: 'h1', name: 'Frau Muster', at, scope, strokes })
+    const signedSheet = (elScope: string, handoverScope: string) => (<>
+      <Overlays />
+      {sheet(vi.fn(), { incident: { ...incident, id: 'handover-signed' }, reportMeta: handed, onSign: () => {}, onSignHandover: () => {},
+        reportSignatures: [el(elScope)], handoverSignatures: [receiver(handoverScope)] })}
+    </>)
+    const view = render(signedSheet('0'.repeat(64), '0'.repeat(64)))
+    await waitFor(() => expect(within(section()).getByText(S.invalid)).toBeTruthy())
+    // sign both exactly as the content stands
+    const results = vi.mocked(signedPartOf).mock.results
+    const elScope = await sha256Hex(results[results.length - 1].value as string)
+    view.rerender(signedSheet(elScope, await sha256Hex(handoverPartOf(handed))))
+    await waitFor(() => expect(screen.queryByText(S.invalid)).toBeNull())
+    // the receiver's line reads its strokes and the time, no button
+    expect(within(section()).queryByRole('button', { name: S.sign })).toBeNull()
+    expect(section().querySelector('.rp-sign-img')).toBeTruthy()
+
+    // the section stays open: one more danger is written after both signed
+    fireEvent.change(screen.getByRole('textbox', { name: P.uebergabeZustandLabel }), { target: { value: 'Brand gelöscht. Dach nicht betreten.' } })
+    await waitFor(() => expect(within(section()).getByRole('button', { name: `${S.roleReceiver} – ${S.resign}` })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('button', { name: `${S.roleEl} – ${S.resign}` })).toBeTruthy())
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    const ask = screen.queryByRole('alertdialog')
+    if (ask) await act(async () => { fireEvent.click(within(ask).getByRole('button', { name: P.pdfFull })) })
+    const calls = vi.mocked(downloadDirectReportPdf).mock.calls
+    await waitFor(() => expect(calls.length).toBe(1)) // the paper's hashes are WebCrypto: a later task
+    expect(calls[calls.length - 1][0].signatures).toEqual([])
+    expect(calls[calls.length - 1][0].handoverSignature).toBeUndefined()
+  })
+
+  it('a signature that holds goes on the paper – the Rapport\'s own lines are not asked for it', async () => {
+    const receiver: HandoverSignature = { id: 'h1', name: 'Frau Muster', place: 'Musterdorf', at: '2026-09-14T09:45:00.000Z',
+      scope: await sha256Hex(handoverPartOf(handed)), strokes: { w: 100, h: 40, d: [[1, 1, 50, 30]] } }
+    render(<><Overlays />{sheet(vi.fn(), { incident: { ...incident, id: 'handover-paper' }, reportMeta: handed, onSignHandover: () => {}, handoverSignatures: [receiver] })}</>)
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    const ask = screen.queryByRole('alertdialog')
+    if (ask) await act(async () => { fireEvent.click(within(ask).getByRole('button', { name: P.pdfFull })) })
+    const calls = vi.mocked(downloadDirectReportPdf).mock.calls
+    await waitFor(() => expect(calls.length).toBe(1)) // the paper's hashes are WebCrypto: a later task
+    expect(calls[calls.length - 1][0].handoverSignature).toMatchObject({ name: 'Frau Muster', strokes: receiver.strokes })
+    expect(calls[calls.length - 1][0].handoverSignature?.placeDate).toMatch(/^Musterdorf, /)
+    expect(calls[calls.length - 1][0].signatures).toEqual([])
   })
 })
 

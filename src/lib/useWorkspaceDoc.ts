@@ -31,6 +31,7 @@ export function useWorkspaceDoc(init: InitialState) {
   const [reportMeta, setReportMeta] = useState(init.reportMeta)
   const [attachments, setAttachments] = useState(init.attachments)
   const [reportSignatures, setReportSignatures] = useState(init.reportSignatures)
+  const [handoverSignatures, setHandoverSignatures] = useState(init.handoverSignatures)
   const [building, setBuilding] = useState(init.building)
   const [planBindings, setPlanBindings] = useState(init.planBindings)
   // the Umrisse without a stack are the Gebäude still without storeys (IncidentWorkspace · keptPlanId)
@@ -51,6 +52,7 @@ export function useWorkspaceDoc(init: InitialState) {
     reportMeta, setReportMeta,
     attachments, setAttachments,
     reportSignatures, setReportSignatures,
+    handoverSignatures, setHandoverSignatures,
     building, setBuilding,
     planBindings, setPlanBindings,
     activePlanId, setActivePlanId,

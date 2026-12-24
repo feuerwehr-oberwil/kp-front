@@ -8,5 +8,5 @@
     "decision with a doc change attached (docs/API.md · roles). Checked by",
     "src/lib/api/recordSliceKeys.test.ts and backend/tests/test_el_role.py."
   ],
-  "keys": ["attendance", "shifts", "bands", "mittel", "checklists", "reportMeta", "attachments", "reportSignatures"]
+  "keys": ["attendance", "shifts", "bands", "mittel", "checklists", "reportMeta", "attachments", "reportSignatures", "handoverSignatures"]
 }

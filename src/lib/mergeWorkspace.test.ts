@@ -1246,7 +1246,7 @@ describe('mergeWorkspace — every field of the blob has a declared merge policy
     board: true, activePlanId: true, activeModule: true, pickedObjectId: true, planScale: true,
     building: true, vehicleOverrides: true, checklists: true, trupps: true, attendance: true,
     mittel: true, shifts: true, bands: true, cameraViews: true, trails: true, reportMeta: true,
-    attachments: true, reportSignatures: true, planBindings: true, settings: true, intakeReviewedAt: true, weather: true,
+    attachments: true, reportSignatures: true, handoverSignatures: true, planBindings: true, settings: true, intakeReviewedAt: true, weather: true,
     schemaVersion: true,
   }
   const keys = Object.keys(FIELDS) as (keyof Saved)[]
@@ -1332,6 +1332,14 @@ describe('mergeWorkspace — a change survives the merge on every synced field',
       theirs: [o('sig1', { name: 'A', voidedAt: at(9) })],
       mine: [o('sig1', { name: 'A', voidedAt: at(10) })],
       both: [o('sig1', { name: 'A', voidedAt: at(9) })],
+    },
+    // …and the receiver's signature of the handover by the same rule: a newer one voided the old
+    // one on both devices, the earlier void stands
+    handoverSignatures: {
+      base: [o('h1', { name: 'A' })],
+      theirs: [o('h1', { name: 'A', voidedAt: at(9) })],
+      mine: [o('h1', { name: 'A', voidedAt: at(10) })],
+      both: [o('h1', { name: 'A', voidedAt: at(9) })],
     },
     // per vehicle, per field: the Fahrer on one device and the Herkunft on the other both stand
     vehicleOverrides: {

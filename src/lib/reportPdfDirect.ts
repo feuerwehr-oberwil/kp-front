@@ -45,13 +45,13 @@ import type { JournalLink } from './journalLinks'
 import { TAFEL_ID, findForms, formForPdf, pageStamp, pageTitles } from './boardForm'
 import { namedSurface } from './navRail'
 import { onPaper } from './demoLocale'
-import { handoverPrinted } from './handover'
+import { handoverPrinted, handoverScope } from './handover'
 import { problemView, type ProblemSource } from './problemLink'
 import { PHOTO_KIND, tafelKindPrints, tafelPrintKinds } from './tafelPicks'
 import { isPhotoPage, photoMedia, photoOf, photoSheetId } from './tafelPhoto'
 import type { LiveSection } from './boardTemplate'
 import { isPendenzenPage, pendenzenForPdf } from './pendenzenPage'
-import { isDrawnBoardKind } from './workspace'
+import { isDrawnBoardKind, type ReportMeta } from './workspace'
 import { signatureScope, type SignatureRole, type SignatureStrokes } from './reportSignature'
 import { readyLinePumps } from './linePumps'
 
@@ -362,6 +362,8 @@ export interface DirectReportArgs {
    *  decides validity — a signature that no longer holds is simply not passed, and its line prints
    *  empty, as if nobody had signed. */
   signatures?: PrintedSignature[]
+  /** the receiver's signature of the handover, if it still holds (lib/handover) – the same rule */
+  handoverSignature?: PrintedHandoverSignature
   /** build only what a signature covers (signedPartOf): skips the Journal and Pendenzen, which
    *  are Beilagen and the costly part of a fat Einsatz */
   scopeOnly?: boolean
@@ -382,6 +384,9 @@ export interface PrintedSignature {
   checksum: string
   strokes: SignatureStrokes
 }
+
+/** The receiver's signature of the handover, ready to print on its line (lib/handover) */
+export type PrintedHandoverSignature = Omit<PrintedSignature, 'role'>
 
 /**
  * The symbols marked «Gelöscht / erledigt», worded for the Auswertung's milestone lane — «Feuer
@@ -827,6 +832,7 @@ function composePayload(args: DirectReportArgs): Record<string, unknown> {
         }))),
     })),
     signatures: args.signatures ?? [],
+    handoverSignature: args.handoverSignature,
     journal: draft.options.journal ? journal : [],
     journalDay: draft.options.journal ? journalDay : undefined,
     pendenzen: draft.options.pendenzen ? pendenzen : [],
@@ -870,7 +876,7 @@ export function signedPartOf(args: DirectReportArgs): string {
     ...o, kroki: false, annotatedPlans: false, allPlans: false, gebaeude: false, tafel: false,
     atemschutz: false, journal: false, pendenzen: false, attachments: false, auswertung: false,
   }
-  return signatureScope(buildDirectReportPayload({ ...args, scene: undefined, board: undefined, building: null, signatures: undefined, scopeOnly: true, draft: { ...args.draft, options } }))
+  return signatureScope(buildDirectReportPayload({ ...args, scene: undefined, board: undefined, building: null, signatures: undefined, handoverSignature: undefined, scopeOnly: true, draft: { ...args.draft, options } }))
 }
 
 /**
@@ -890,6 +896,12 @@ export function krokiWarmupOf(args: DirectReportArgs): Record<string, unknown> {
     atemschutz: false, journal: false, pendenzen: false, attachments: false, auswertung: false,
   }
   return buildDirectReportPayload({ ...args, board: undefined, building: null, signatures: undefined, vocab: undefined, scopeOnly: true, draft: { ...args.draft, options } })
+}
+
+/** What the receiver's signature of the handover covers, as canonical JSON: the four values exactly
+ *  as the papers' payloads carry them (lib/handover · handoverScope). */
+export function handoverPartOf(meta: ReportMeta): string {
+  return handoverScope(forPaper(onPaper(() => handoverPrinted(meta))) as Record<string, unknown>)
 }
 
 /**

@@ -204,6 +204,30 @@ async def test_the_el_role_keeps_its_record_slice_after_the_close(client, editor
     assert r.status_code == 200, r.text
 
 
+async def test_the_receiver_signs_the_handover_after_the_close(client, editor, db_session):
+    """«Übergabe Einsatzort» is part of the record: its receiver's signature (`handoverSignatures`)
+    is taken on a closed Einsatz by the sessions that keep the Rapport – an `el` through the record
+    slice, an editor's full save without it counting as an operation."""
+    receiver = {"id": "h1", "name": "Muster Sabine", "at": "2026-12-24T01:40:00.000Z", "scope": "a" * 64}
+    el = await _make_user(db_session, username="el-handover", role="el")
+    await _login(client, editor)
+    inc, rev = await _seeded(client)
+    await _login(client, el)
+    r = await client.put(
+        f"/api/incidents/{inc}/workspace/record",
+        json={"workspace": {"handoverSignatures": [receiver]}, "base_rev": rev},
+    )
+    assert r.status_code == 200, r.text
+    await _login(client, editor)
+    stored = (await client.get(f"/api/incidents/{inc}/workspace")).json()
+    assert stored["workspace"]["handoverSignatures"] == [receiver]
+    again = {**stored["workspace"], "handoverSignatures": [receiver, {**receiver, "id": "h2"}]}
+    r = await client.put(
+        f"/api/incidents/{inc}/workspace", json={"workspace": again, "base_rev": stored["workspace_rev"]}
+    )
+    assert r.status_code == 200, r.text
+
+
 async def test_reopening_makes_the_live_writes_land_again(client, editor):
     await _login(client, editor)
     inc, rev = await _seeded(client)
