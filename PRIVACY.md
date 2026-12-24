@@ -102,7 +102,7 @@ nowhere else. Beyond that, the rules are deliberately narrow.
 |---|---|
 | Who decides | The person holding the phone. Nobody can switch it on for somebody else. |
 | How | Switched on by hand at every Einsatz: agree, pick your own name from the roster. It never starts by itself. |
-| When | Only while an Einsatz is open. In a browser and in the Android app only while the app is in the foreground: a locked phone reports nothing; the last position simply ages, and the command post sees how old it is. The iPhone app goes on while the phone is locked, until you stop it, the Einsatz ends or you sign out, at most 12 hours. iOS shows its location sign all that time. |
+| When | Only while an Einsatz is open. And only while the app is in the foreground: a locked phone reports nothing; the last position simply ages, and the command post sees how old it is. |
 | Who sees it | Signed-in editor and viewer accounts — the command post. Someone who merely tapped the Einsatz-Link on their own phone can *send* their position and can read **nobody else's**. This is enforced server-side, not in the UI. |
 | What is stored | One row per person per Einsatz: name, coordinates, accuracy, time. It is overwritten on every update, so no track of anyone's movements is ever built. |
 | How long | Until the Einsatz is closed, which deletes it. A position that goes untouched is swept anyway (`POSITION_TTL_HOURS`, default 6). Stopping deletes it at once. |
@@ -121,7 +121,7 @@ no advertising and no tracking. What the phone adds stays between the phone and 
 | | |
 |---|---|
 | Camera | Photos you take for an Einsatz, and the QR code of your station. A photo goes to your own server when you add it to an Einsatz. |
-| Location | The place of such a photo, your position on the map, and [«Standort teilen»](#sharing-your-own-location-during-an-einsatz). Only while the app is open – except «Standort teilen» on the iPhone, which goes on while the phone is locked until you stop it. |
+| Location | The place of such a photo, your position on the map, and [«Standort teilen»](#sharing-your-own-location-during-an-einsatz). Only while the app is open. |
 | Microphone | Voice notes, which go to your own server. Dictation runs on the phone: no sound leaves it, only the text you save. |
 | Notifications | The alarm and the running clock of the Atemschutz-Überwachung, and open Wiedervorlagen when their time comes. The phone makes them itself. They show the Trupp's name, the Einsatz and the text of a Wiedervorlage on the lock screen. |
 | Face, finger or phone code | Only if you switch it on in the app's settings: it uncovers the app. The phone checks it and tells the app yes or no; the app never sees your face, finger or code. |

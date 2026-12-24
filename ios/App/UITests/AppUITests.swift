@@ -265,7 +265,8 @@ final class AppUITests: XCTestCase {
         shot("own")
     }
 
-    /// «Standort teilen» goes on while the phone is locked. The proof is at the station: a report every 20 s.
+    /// «Standort teilen» with the app open; a locked phone reports nothing and goes on once the app is back.
+    /// The proof is at the station: a report every 20 s, none in between.
     @available(iOS 16.4, *)
     func testPosition() throws {
         try enterStation()
@@ -286,16 +287,14 @@ final class AppUITests: XCTestCase {
         shot("position-permission")
         allow()
         sleep(8)
-        stand(1)
-        sleep(8)
+        for step in 1...3 { stand(Double(step)); sleep(8) }
         shot("position-on")
         XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
-        for step in 2...9 { stand(Double(step)); sleep(10) }
+        for step in 4...6 { stand(Double(step)); sleep(10) }
         XCUIDevice.shared.press(.home)
         sleep(2)
-        shot("position-locked")
         app.activate()
-        sleep(3)
+        for step in 7...8 { stand(Double(step)); sleep(8) }
         shot("position-back"); tree("position-back")
     }
 
