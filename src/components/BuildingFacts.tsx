@@ -94,12 +94,13 @@ function Head({ children, end }: { children: ReactNode; end?: ReactNode }) {
  *  out of a tooltip (owner, 20.10.2026 · s17, on the Einsatz's Gebäude card). The label and what
  *  it opens are two pieces, because the label sits in a head row and the body stands under it.
  *  Each surface hands in its own classes and keeps its own rhythm; the markup, the copy and the
- *  aria contract are ONE. */
+ *  aria contract are ONE. `stand`: the facts come from the register on this device – then the label
+ *  is that register's day, which stays in view. */
 export function RegisterHintButton({ open, onToggle, className, stand }: { stand?: string | null; open: boolean; onToggle: () => void; className?: string }) {
   const C = appConfig.copy.building
   return (
     <button type="button" className={className} aria-expanded={open} onClick={onToggle}>
-      <Icon id="info" />{C.hint}{stand && ` · ${fillTemplate(appConfig.copy.karte.device.catalogueStand, { d: fmtDay(stand) })}`}<Icon id="chevron-down" className="chev" />
+      <Icon id="info" />{stand ? fillTemplate(C.srcGwrNoAddr, { d: fmtDay(stand) }) : C.hint}<Icon id="chevron-down" className="chev" />
     </button>
   )
 }

@@ -49,7 +49,9 @@ function rankToken(tok: string, names: string[], others: string[]): number | nul
   if (/^\d+$/.test(tok)) {
     const number = new RegExp(`(?:^|[^0-9])${tok}(?![0-9])`)
     if (names.some(n => number.test(n))) return 2
-    return others.some(o => number.test(o)) ? 3 : null
+    if (others.some(o => number.test(o))) return 3
+    // a number still being typed: «Schlossgasse 9» lists number 90 too, after number 9
+    return [...names, ...others].some(n => n.includes(tok)) ? 5 : null
   }
   if (names.some(n => n.startsWith(tok))) return 1
   if (names.some(n => words(n).some(w => w.startsWith(tok)))) return 2

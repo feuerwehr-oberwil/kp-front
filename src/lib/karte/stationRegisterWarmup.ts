@@ -1,5 +1,6 @@
 // Warm the device registers on account sign-in, including direct incident launches.
 import { useEffect } from 'react'
+import { onReachable } from '../connectivity'
 import { onLinkPage } from '../linkMode'
 import { loadAddresses } from './stationAddresses'
 import { loadBuildings } from './stationBuildings'
@@ -12,7 +13,7 @@ export function useRegisterWarmup(account: string | null) {
       if (navigator.onLine) void Promise.allSettled([loadAddresses(), loadBuildings()])
     }
     prepare()
-    window.addEventListener('online', prepare)
-    return () => window.removeEventListener('online', prepare)
+    // …and again each time the server answers after it could not be reached
+    return onReachable(prepare)
   }, [account])
 }

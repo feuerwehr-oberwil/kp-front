@@ -493,9 +493,9 @@ describe('objectPicklistSub – the picker row never shows a «—» placeholder
   })
 })
 
-it('matches a street prefix but requires the complete house number', () => {
-  const objects = [SCHLOSS, obj({ id: '90', name: 'Depot', address: 'Schlossgasse 90' })]
+it('puts the complete house number first and keeps the longer ones', () => {
+  const objects = [obj({ id: '90', name: 'Depot', address: 'Schlossgasse 90' }), SCHLOSS]
   for (const query of ['Schlossgasse 9', 'Schlossg 9', '9']) {
-    expect(searchObjects(objects, query).map(hit => hit.obj.id)).toEqual([SCHLOSS.id])
+    expect(searchObjects(objects, query).map(hit => hit.obj.id)).toEqual([SCHLOSS.id, '90'])
   }
 })
