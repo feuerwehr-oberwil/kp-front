@@ -66,11 +66,11 @@ class Notices : Plugin() {
             JSONObject().put("id", it.id).put("at", it.at).put("title", it.title).put("text", it.text).put("said", it.said)
         }).toString()).putString("account", Account.current(context)).commit()
 
-        /** The app leaves its station: none is left. */
+        /** The app leaves its station: none is left. Whether that is written. */
         fun clear(context: Context) = apply(context, emptyList())
 
         /** Exactly these from now on. What the phone already shows stays while its Wiedervorlage is open. */
-        @Synchronized fun apply(context: Context, now: List<Notice>) {
+        @Synchronized fun apply(context: Context, now: List<Notice>): Boolean {
             val time = System.currentTimeMillis()
             val alarms = context.getSystemService(AlarmManager::class.java)
             val stay = now.map { it.id to it.at }.toSet()
@@ -82,8 +82,9 @@ class Notices : Plugin() {
             // a time that is over: the open page says it. One the phone still had to say (without the exact
             // time it can be late) comes now.
             val waits = before.filter { !it.said }.map { it.id }.toSet()
-            keep(context, now.sortedBy { it.at }.map { it.copy(said = it.at <= time && (MainActivity.inFront || it.id !in waits)) })
+            val written = keep(context, now.sortedBy { it.at }.map { it.copy(said = it.at <= time && (MainActivity.inFront || it.id !in waits)) })
             catchUp(context, time)
+            return written
         }
 
         /** After a restart of the phone: the alarms again, and what came due while it was off. */
@@ -109,7 +110,7 @@ class Notices : Plugin() {
             val items = kept(context)
             val item = items.firstOrNull { it.id == id && !it.said } ?: return
             // they belong to one person: signed out, or somebody else is there
-            if (prefs(context).getString("account", null) != Account.current(context)) return clear(context)
+            if (prefs(context).getString("account", null) != Account.current(context)) { clear(context); return }
             keep(context, items.map { if (it.id == id) it.copy(said = true) else it })
             if (MainActivity.inFront || !TruppWatch.mayShow(context)) return
             if (Build.VERSION.SDK_INT >= 26) context.getSystemService(NotificationManager::class.java).createNotificationChannel(

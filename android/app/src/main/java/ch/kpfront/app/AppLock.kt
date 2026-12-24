@@ -133,7 +133,7 @@ class AppLock : Plugin() {
 
         private fun prefs(context: Context) = context.getSharedPreferences("lock", Context.MODE_PRIVATE)
         private fun on(context: Context) = prefs(context).contains("reason")
-        /** Switched off, or the app leaves its station. */
-        fun clear(context: Context) = prefs(context).edit().clear().apply()
+        /** Switched off, or the app leaves its station. Whether that is written. */
+        fun clear(context: Context) = prefs(context).edit().clear().commit()
     }
 }

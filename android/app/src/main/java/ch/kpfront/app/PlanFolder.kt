@@ -26,12 +26,13 @@ class PlanFolder : Plugin() {
     private val resolver get() = context.contentResolver
     private val prefs get() = context.getSharedPreferences("plan-folder", 0)
     companion object {
-        /** The station's folder is no longer this app's to read. */
-        fun forget(context: Context) {
-            context.contentResolver.persistedUriPermissions.forEach {
-                runCatching { context.contentResolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        /** The station's folder is no longer this app's to read. Whether that is so now. */
+        fun forget(context: Context): Boolean {
+            val resolver = context.contentResolver
+            resolver.persistedUriPermissions.toList().forEach {
+                runCatching { resolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
             }
-            context.getSharedPreferences("plan-folder", 0).edit().clear().commit()
+            return context.getSharedPreferences("plan-folder", 0).edit().clear().commit() && resolver.persistedUriPermissions.isEmpty()
         }
     }
     private fun grant(): Uri? = resolver.persistedUriPermissions.firstOrNull {
