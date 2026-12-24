@@ -178,7 +178,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
 
         func network(_ keep: KpCache?, fresh: Bool, failed: ((Error) -> Void)? = nil, for asker: Job? = job, done: (() -> Void)? = nil) {
             out.cachePolicy = fresh ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy
-            send(Call(job: asker, request: out, keep: keep.map { ($0, request.path) }, retries: retries, visit: visit, personal: true, identity: identity, failed: failed, done: done))
+            send(Call(job: asker, request: out, keep: keep.map { ($0, request.path) }, retries: retries, visit: visit, personal: !KpRules.isForAll(request.path), identity: identity, failed: failed, done: done))
         }
 
         switch rule {
