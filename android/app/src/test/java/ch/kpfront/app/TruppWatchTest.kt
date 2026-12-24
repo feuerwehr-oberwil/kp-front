@@ -187,4 +187,15 @@ class TruppWatchTest {
         TruppWatch.clear(context)
         assertNull(shown.getNotification(72))
     }
+
+    @Test fun `a first picture with a Trupp long overdue shows the amber clock at once and sounds nothing`() {
+        TruppWatch.apply(context, Watch(listOf(alarm("1", -30)), clock(36)))
+        val running = shown.getNotification(72)
+        assertEquals("Trupp 1 – Kontakt fällig", running.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals(context.getColor(R.color.kp_amber), running.color)
+        assertEquals(clock(36).contact, running.`when`)
+        assertTrue(running.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+        assertNull(ringing("1"))
+        assertTrue(alarms.scheduledAlarms.isEmpty())
+    }
 }
