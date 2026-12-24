@@ -3,6 +3,7 @@ name: Native tablet builds
 on:
   pull_request:
     paths:
+      - 'ios/**'
       - 'android/**'
       - 'capacitor.config.ts'
       - 'src/lib/native/**'
@@ -38,3 +39,14 @@ jobs:
         with:
           name: kp-front-debug.apk
           path: kp-front-debug.apk
+
+  ios:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/node-deps
+      - run: pnpm exec vite build --mode app
+      - run: npx cap sync ios
+      - run: >-
+          xcodebuild -project ios/App/App.xcodeproj -scheme App
+          -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
