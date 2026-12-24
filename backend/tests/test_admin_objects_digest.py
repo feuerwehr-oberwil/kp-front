@@ -68,3 +68,22 @@ def test_the_shipped_demo_manifest_pins_every_plan(tmp_path: Path):
     assert plans, "the demo manifest lists no plans"
     assert all(p.sha256 for p in plans), "every demo plan must pin its digest"
     assert _validate_files(mp, objects) == len(plans)
+
+
+async def test_reloaded_plan_keeps_pinned_download(client, viewer, db_session, session_factory, monkeypatch, tmp_path):
+    from app import admin_objects, storage
+    from app.models import PlanRevision
+
+    monkeypatch.setattr(storage, "_ROOT", str(tmp_path / "blobs"))
+    monkeypatch.setattr(admin_objects, "async_session_maker", session_factory)
+    mp = _manifest(tmp_path, sha=None)
+    objects = _read_manifest(mp)
+    dataset_id = f"plan:{objects[0].object_id}:modul1"
+    for data in (PDF, OTHER):
+        (tmp_path / "plans" / "modul1.pdf").write_bytes(data)
+        await admin_objects._load(mp, objects)
+
+    for version in (1, 2):
+        assert await db_session.get(PlanRevision, (dataset_id, version)) is not None
+    assert (await client.post("/api/auth/login", json={"user_id": str(viewer.id), "pin": "135790"})).is_success
+    assert (await client.get(f"/api/reference/{dataset_id}?v=1")).content == PDF
