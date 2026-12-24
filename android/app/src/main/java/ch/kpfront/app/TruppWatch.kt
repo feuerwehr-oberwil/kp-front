@@ -31,7 +31,6 @@ import android.provider.Settings
 import android.view.View
 import android.widget.RemoteViews
 import androidx.activity.result.ActivityResult
-import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -424,7 +423,7 @@ object AlarmSound {
         poll(HEAR_MS, { sounding(context) > 0 }) { if (it) heard() else play() }
     }
     /** How many sounds play at the alarm volume now, of all apps. */
-    @RequiresApi(26) private fun sounding(context: Context) = context.getSystemService(AudioManager::class.java)
+    private fun sounding(context: Context) = if (Build.VERSION.SDK_INT < 26) 0 else context.getSystemService(AudioManager::class.java)
         .activePlaybackConfigurations.count { it.audioAttributes.usage == AudioAttributes.USAGE_ALARM }
     private fun player(context: Context) = MediaPlayer.create(context, R.raw.kp_alarm, TruppWatch.LOUD, AudioManager.AUDIO_SESSION_ID_GENERATE)
 
