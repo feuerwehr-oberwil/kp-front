@@ -146,6 +146,40 @@ final class AppUITests: XCTestCase {
         shot("lock-screen"); tree("lock-screen", XCUIApplication(bundleIdentifier: "com.apple.springboard"))
     }
 
+    /// The clock on the home and the lock screen, set as the page sets it: for a Trupp with a fresh Kontakt, for one
+    /// that is long overdue (as the first one, and after another), and for one that becomes due while it runs.
+    func testClock() {
+        var wrong: [String] = []
+        func look(_ name: String, _ ago: Int, after nothing: Bool, wait: UInt32 = 0) {
+            app.launchEnvironment["KP_PROBE"] = """
+            const set = (status) => Capacitor.Plugins.TruppWatch.set({ alarms: [], status }).then(() => 'ok', (e) => e.message), contact = Date.now() - \(ago) * 1000
+            const none = \(nothing) ? await set(null) : ''
+            return none + ' ' + await set({ trupp: '\(name)', name: '\(name) · Muster', incident: 'Übung', started: contact, contact, due: contact + 300000, others: 1 })
+            """
+            app.launch()
+            let said = app.staticTexts["probe"]
+            XCTAssert(said.waitForExistence(timeout: 60))
+            let answer = said.label
+            XCUIDevice.shared.press(.home)
+            sleep(3 + wait)
+            let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            func seen() -> Bool { board.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch.waitForExistence(timeout: 5) }
+            if !seen() { wrong.append("\(name): not on the home screen (\(answer))") }
+            shot("clock-\(name)-home")
+            XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+            sleep(2)
+            XCUIDevice.shared.press(.home)
+            sleep(2)
+            if !seen() { wrong.append("\(name): not on the lock screen (\(answer))") }
+            shot("clock-\(name)-lock")
+        }
+        look("Frisch", 60, after: true)
+        look("Danach", 36 * 60, after: false)
+        look("Alt", 36 * 60, after: true)
+        look("Bald", 280, after: true, wait: 25)
+        XCTAssertEqual(wrong, [])
+    }
+
     /// The keyboard goes first (lib/overlays/fieldFirst): the first ✕ puts it away, the second closes the sheet.
     func testEntryClose() {
         enter()
