@@ -103,7 +103,8 @@ describe('sw-tile-store', () => {
     await expect(w.get(MAP(1))).rejects.toThrow('Load failed')
   })
 
-  it('claims a station hit for an explicit incident prefetch before station pruning', async () => {
+  it('claims a station hit for an Einsatz’s prefetch in the phone apps before station pruning', async () => {
+    vi.stubGlobal('window', { Capacitor: { isNativePlatform: () => true } })
     const w = worker()
     await storeStationTile(MAP(1), new Blob(['station']), Date.now())
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => new Response(await w.get(url, init)))
