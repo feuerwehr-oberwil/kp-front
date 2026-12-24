@@ -18,7 +18,7 @@ import { onPaper } from './demoLocale'
 import { pendenzenForPdf } from './pendenzenPage'
 import { isOnline } from './connectivity'
 import { ApiError } from './api'
-import { downloadPdf } from './download'
+import { downloadPdf, NotSaved } from './download'
 import { buildKrokiPayload } from './krokiPayload'
 import { anyPlacardUn } from './placard'
 import { ensureUnHazard } from './unHazard'
@@ -81,6 +81,7 @@ export async function printTafelPages(
   try {
     await downloadPdf(`/api/incidents/${encodeURIComponent(incident.id)}/tafel/pdf`, form, filenameOf(incident.title))
   } catch (e) {
+    if (e instanceof NotSaved && e.why === 'cancelled') return // the phone's share sheet was closed
     // no answer at all — a dead connection the browser had not noticed yet
     if (e instanceof ApiError && e.status === 0) throw new TafelPrintOffline()
     throw e

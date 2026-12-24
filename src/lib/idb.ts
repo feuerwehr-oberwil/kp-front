@@ -228,13 +228,28 @@ function txOnce<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDB
 
 const isInvalidState = (e: unknown) => (e as { name?: unknown } | null)?.name === 'InvalidStateError'
 
+let activeWrites = 0
+
+/** Includes transactions waiting for the database to open or reconnect. */
+export function hasUnsettledLocalWrite(): boolean {
+  return activeWrites > 0 || isStorageDegraded()
+}
+
 /** One transaction, reopening the database ONCE when the cached connection turned out to be
  *  closed (see forgetConnection). Any other failure is the caller's to handle. */
 function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return txOnce(mode, run).catch((e) => {
+  const write = mode === 'readwrite'
+  if (write) activeWrites++
+  const transaction = txOnce(mode, run).catch((e) => {
     if (!isInvalidState(e) || idbUnavailable) throw e
     return txOnce(mode, run)
   })
+  if (write) {
+    // Observe settlement without inserting another microtask before the fallback write.
+    const settled = () => { activeWrites-- }
+    void transaction.then(settled, settled)
+  }
+  return transaction
 }
 
 // --- localStorage fallback (JSON, since localStorage is string-only) -----------------
@@ -542,22 +557,22 @@ export async function readThrough<T>(
   key: string,
   fetcher: () => Promise<T>,
   { validate, fallback, shouldFallback = isUnverifiable }: ReadThroughOptions<T> = {},
-): Promise<{ value: T; source: ReadThroughSource }> {
-  const stale = async (rethrow: () => never): Promise<{ value: T; source: ReadThroughSource }> => {
+): Promise<{ value: T; source: ReadThroughSource; error?: unknown }> {
+  const stale = async (error: unknown): Promise<{ value: T; source: ReadThroughSource; error?: unknown }> => {
     const cached = await idbGet<unknown>(key)
-    if (cached != null && (validate ? validate(cached) : true)) return { value: cached as T, source: 'cache' }
-    if (fallback) return { value: fallback(), source: 'fallback' }
-    rethrow()
+    if (cached != null && (validate ? validate(cached) : true)) return { value: cached as T, source: 'cache', error }
+    if (fallback) return { value: fallback(), source: 'fallback', error }
+    throw error
   }
   let fetched: T
   try {
     fetched = await fetcher()
   } catch (e) {
     if (!shouldFallback(e)) throw e
-    return stale(() => { throw e })
+    return stale(e)
   }
   if (validate && !validate(fetched)) {
-    return stale(() => { throw new Error(`readThrough(${key}): fetched value failed validation`) })
+    return stale(new Error(`readThrough(${key}): fetched value failed validation`))
   }
   // fire-and-forget: the caller is waiting on the VALUE, and `idbSet` can sit behind a wedged
   // database open for seconds. A cache that could not be written costs nothing right now.

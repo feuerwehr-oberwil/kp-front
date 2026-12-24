@@ -50,10 +50,10 @@ describe('ManualReader', () => {
 
 describe('Checkliste picker · Anleitungen', () => {
   const noop = () => {}
-  const mount = async (templates: ChecklistTemplate[]) => {
-    vi.mocked(useMediaQuery).mockReturnValue(false)
+  const mount = async (templates: ChecklistTemplate[], narrow = false) => {
+    vi.mocked(useMediaQuery).mockReturnValue(narrow)
     vi.mocked(warmTemplates).mockReturnValue({ list: Promise.resolve(templates), newer: null })
-    const view = render(<ChecklistsView checklists={{}} canTick onTick={noop} onBranch={noop} onAction={noop} />)
+    const view = render(<ChecklistsView scrollKey={narrow ? 'manual-phone' : ''} checklists={{}} canTick onTick={noop} onBranch={noop} onAction={noop} />)
     await act(async () => {})
     return view
   }
@@ -84,6 +84,15 @@ describe('Checkliste picker · Anleitungen', () => {
     fireEvent.change(screen.getByLabelText(appConfig.copy.checklists.searchAria), { target: { value: 'kva' } })
     expect(screen.queryByRole('button', { name: /Aufgaben FU/ })).toBeNull()
     expect(screen.getByRole('button', { name: /Stromerzeuger 8 kVA/ })).toBeTruthy()
+  })
+
+  it('returns from a manual chapter to its device on one Android Back press', async () => {
+    await mount([FU, CHAPTER(1), CHAPTER(2)], true)
+    fireEvent.click(screen.getByRole('button', { name: /Motorspritze/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Kapitel-Titel 1/ }))
+    expect(screen.getByText('Schritt aus 1')).toBeTruthy()
+    expect(fireEvent(window, new Event('kp-native-back', { cancelable: true }))).toBe(false)
+    expect(screen.getByRole('list', { name: 'Motorspritze' })).toBeTruthy()
   })
 
   it('opens a device page, a chapter with «Kapitel k von n», and the next chapter from its foot', async () => {

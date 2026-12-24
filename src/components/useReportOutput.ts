@@ -9,6 +9,7 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { withTimeout } from '../lib/withTimeout'
+import { NotSaved } from '../lib/download'
 import { afterPaint } from '../lib/idle'
 import { confirmDialog, toast, type ToastAction } from '../lib/ui'
 import { downloadDirectReportPdf, downloadHandoverSheetPdf, readyDirectReportPayload, type DirectReportArgs } from '../lib/reportPdfDirect'
@@ -123,7 +124,11 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
       // The PDF is the proof; the next step («Einsatz abschliessen») is the green head tile, which
       // `reportMadeAt` turns on once nothing is open. No toast beside it (owner #31, 30.10.2026).
       stampReportMade(text)
-    } catch {
+    } catch (e) {
+      if (e instanceof NotSaved) {
+        toast(appConfig.copy.report.pdfNotSaved, { icon: 'warn', tone: e.why === 'failed' ? 'fail' : 'warn' })
+        return
+      }
       toast(appConfig.copy.report.pdfFailed, { icon: 'warn', tone: 'fail' })
     } finally {
       setPdfBusy(false)

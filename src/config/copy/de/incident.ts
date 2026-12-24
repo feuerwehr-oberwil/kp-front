@@ -82,11 +82,17 @@ export const incidentCopy = {
     // costs on top — one ask, not a second dialog model for the expensive case.
     logoutTitle: 'Abmelden?',
     logoutMsg: 'Danach öffnet dieses Gerät Einsätze erst wieder nach einer Anmeldung mit PIN.',
+    logoutAlarm: 'Dieses Gerät klingelt dann auch nicht mehr, wenn ein Trupp überfällig ist.',
     logoutOffline: 'Eine neue Anmeldung ist erst wieder mit Netz möglich – bis dahin öffnet dieses Gerät keinen Einsatz.',
     logoutUnsyncedOne: '1 Eintrag ist noch nicht synchronisiert. Er bleibt auf diesem Gerät und wird synchronisiert, sobald du dich wieder anmeldest.',
     logoutUnsyncedMany: '{n} Einträge sind noch nicht synchronisiert. Sie bleiben auf diesem Gerät und werden synchronisiert, sobald du dich wieder anmeldest.',
     // …where only the Einsatz itself (Karte, Pläne, lists) is still unsent, no countable entry
     logoutUnsyncedChanges: 'Änderungen sind noch nicht synchronisiert. Sie bleiben auf diesem Gerät und werden synchronisiert, sobald du dich wieder anmeldest.',
+    // die Mitteilung des Telefons, wenn die App mit Ungesendetem verlassen wird (lib/native/useUnsentNotice)
+    unsentOne: '1 Eintrag ist noch nicht gesendet',
+    unsentMany: '{n} Einträge sind noch nicht gesendet',
+    unsentChanges: 'Änderungen sind noch nicht gesendet',
+    unsentText: 'Öffne KP Front mit Netz, dann geht alles raus.',
     appVersion: 'App-Version (Build)',
     // «Nur ansehen» in the pill's status slot (M6 A, 13.11.2026), the reason in the opened card
     viewOnly: 'Nur ansehen',

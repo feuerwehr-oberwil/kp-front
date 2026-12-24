@@ -43,7 +43,7 @@
    the ink and the edge stay, so a state (the amber or red bell) still reads under the pointer. A
    tile with a fill of its own keeps it, an open trigger keeps THE open look. `background-color`:
    the shorthand would reset the press wash. */
-@media (hover: hover) { .headTile:hover:not(:disabled, [data-popup-open], .newBtn, .muteBlocked, .shareOn, .overdueBadge) { background-color: var(--hover-strong); } }
+@media (hover: hover) { .headTile:hover:not(:disabled, [data-popup-open], .newBtn, .muteBlocked, .watchOn, .shareOn, .overdueBadge) { background-color: var(--hover-strong); } }
 /* OPEN while its menu is up (Base UI's `data-popup-open`): THE open look of every menu trigger –
    the blue wash and a `--blue-strong` glyph (docs/ui-conventions.md · Small roles (6), button
    sweep HEADS.5, 17.11.2026; it was an `--ink-faint` edge of its own) */
@@ -58,6 +58,9 @@
 /* (folded it is the bell OVER its word on every device – 13-incident · «fold», owner pick 24a,
    17.11.2026; the 20px bare bell a tablet's fold drew is gone with the bare glyph) */
 .muteOn { color: var(--amber-strong); border-color: var(--amber-45); }
+/* the phone app: this device rings for the Trupps – a running, healthy state, green as `.shareOn` */
+.watchOn { color: var(--green-strong); border-color: var(--green-45);
+  background: color-mix(in srgb, var(--green) 12%, var(--surface)); }
 /* the browser has not released audio: the bell is on, and it cannot make a sound. Red, because
    this is the one bell state that needs a tap — see AtemschutzView · bellLabel. */
 .muteBlocked { color: var(--red-strong); border-color: var(--red-45);
@@ -1537,11 +1540,11 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
 .headTitle2 :global(.az-sync-quiet) { font-size: inherit; gap: 4px; }
 /* ↶ ↷ 🔔 without frames on this head (R1): three framed squares beside a two-line title read as a
    toolbar of their own. A bell that is muted or blocked keeps its tint — that state needs eyes. */
-.head.headCompact .headActs > :is(.orderBtn, .muteBtn):not(.muteOn, .muteBlocked) { background-color: transparent; border-color: transparent; }
+.head.headCompact .headActs > :is(.orderBtn, .muteBtn):not(.muteOn, .muteBlocked, .watchOn) { background-color: transparent; border-color: transparent; }
 /* …and under a pointer they take THE head-tile hover like every other head tile (the rule above
    outranks `.headTile:hover`) */
 @media (hover: hover) {
-  .head.headCompact .headActs > :is(.orderBtn, .muteBtn):not(.muteOn, .muteBlocked):hover:not(:disabled, [data-popup-open]) { background-color: var(--hover-strong); }
+  .head.headCompact .headActs > :is(.orderBtn, .muteBtn):not(.muteOn, .muteBlocked, .watchOn):hover:not(:disabled, [data-popup-open]) { background-color: var(--hover-strong); }
 }
 .bodyFocus { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 /* «Bildschirm offen halten …» under the head (LinkHandover · SleepNote): one quiet line on the

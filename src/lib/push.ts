@@ -1,3 +1,6 @@
+import { onNativeResume } from './onNativeResume'
+import { setPushSession } from './nativePushSession'
+import { isNativeApp } from './nativePlatform'
 import { apiGet, apiPost, ApiError, timeoutSignal } from './api'
 import { linkPageOwnsSession, linkSessionHeaders } from './linkMode'
 import { patchReadinessStore, readReadinessStore } from './alarmReadiness'
@@ -45,13 +48,32 @@ async function pushKey(): Promise<string | null> {
   return enabled ? key : null
 }
 
-/** Does this deployment push at all (a VAPID pair is configured)? Cached per page life. */
+/** Does this deployment push at all (a VAPID pair, for the phone app Firebase)? Cached per page life. */
 let available: Promise<boolean | null> | null = null
 export function pushAvailable(): Promise<boolean | null> {
+  if (isNativeApp()) return available ??= import('./native/push').then(m => m.supported() && stationRings()).catch(() => { available = null; return null })
   available ??= pushKey()
     .then(Boolean)
     .catch(() => { available = null; return null })
   return available
+}
+
+/** Can the station ring this phone (Firebase is configured)? Without an answer the phone's own word stands. */
+async function stationRings(): Promise<boolean> {
+  return (await apiGet<{ native?: boolean }>('/api/push/vapid-key', { timeoutMs: 3000 }).catch(() => { available = null; return null }))?.native !== false
+}
+
+/** Register for the signed-in account. Native also reconfirms after a reconnect or return from settings. */
+export function watchPushRegistration(account: string) {
+  const register = () => { void ensurePushSubscription(false, account) }
+  register()
+  if (!isNativeApp()) return
+  const stopResume = onNativeResume(register)
+  window.addEventListener('online', register)
+  return () => {
+    stopResume()
+    window.removeEventListener('online', register)
+  }
 }
 
 /** Date a registration that went through – unless «Mitteilungen ausschalten» was tapped while it was under way:
@@ -63,12 +85,13 @@ function stampRegistered(): boolean {
 }
 
 /** Idempotent per session; call after login and again after a permission grant. */
-export async function ensurePushSubscription(force = false): Promise<boolean> {
+export async function ensurePushSubscription(force = false, account?: string): Promise<boolean> {
   // ⚠️ Not from a page whose own link session answers (the Atemschutz-Link, the terminal): the
   // push routes are on no link allowlist, and each Trupp-Formular's permission ask
   // (alarm · ensureNotifyPermission) re-ran this as a 403 (RBAC audit §3, 22.10.2026). The
   // Atemschutz alarm still rings there – tone and the page's own notification.
   if (linkPageOwnsSession()) return false
+  if (isNativeApp()) return import('./native/push').then(m => m.register(account)).catch(() => false)
   if (attempted && !force) return false
   attempted = true
   if (readReadinessStore().optedOut) return false
@@ -101,6 +124,7 @@ export async function ensurePushSubscription(force = false): Promise<boolean> {
  *  are the credential (api/push · renew). For a device whose login lapsed — the server would
  *  otherwise drop the registration at 180 d and the next alarm would find nobody. */
 export async function renewPushSubscription(): Promise<boolean> {
+  if (isNativeApp()) return false // native renewal requires the signed-in POST already attempted by the row
   const sub = await currentSubscription()
   if (!sub) return false
   try {
@@ -113,17 +137,19 @@ export async function renewPushSubscription(): Promise<boolean> {
  *  remember the choice so no boot re-subscribes. Reversible: `enablePush`. The registration's date
  *  goes with it: kept, a later «einschalten» that the browser refuses left the «Alarm-Abo» row
  *  green over a device that gets no alarm. */
-export function disablePush(): Promise<void> {
+export async function disablePush(): Promise<void> {
   patchReadinessStore({ optedOut: true, laterUntil: null, subscribedAt: null })
-  optingOut = forgetPushRegistration(OPT_OUT_TIMEOUT_MS)
-  return optingOut
+  optingOut = isNativeApp()
+    ? import('./native/push').then((m) => m.unregister(true))
+    : forgetPushRegistration(OPT_OUT_TIMEOUT_MS)
+  await optingOut
 }
 /** How long the opt-out's DELETE may take: an «einschalten» waits behind it. */
 const OPT_OUT_TIMEOUT_MS = 3_000
 
 /** The last opt-out, until its round trips are through: an «einschalten» right after it (its ↶)
  *  registers behind it, or the opt-out would end the registration that was just dated. */
-let optingOut: Promise<void> = Promise.resolve()
+let optingOut: Promise<unknown> = Promise.resolve()
 
 /** «Abmelden» (and the round trips of «Mitteilungen ausschalten»): drop THIS browser's registration – first the browser's subscription, then the
  *  server's row of that endpoint (api/push · unsubscribe; the account's other devices keep
@@ -133,10 +159,15 @@ let optingOut: Promise<void> = Promise.resolve()
  *  refused (the logout landed first) or not reached (offline) leaves only a row whose endpoint is
  *  dead – the sender prunes it at the next alarm (push · `_send_one` answers 404/410 as «gone»).
  *  On its own no opt-out (`disablePush`): the next sign-in's App mount registers again – and until one
- *  succeeds, the readiness record says this device is not registered. */
-export async function forgetPushRegistration(timeoutMs: number): Promise<void> {
+ *  succeeds, the readiness record says this device is not registered. A phone app resolves to its
+ *  token instead: the logout carries it to the server. */
+export async function forgetPushRegistration(timeoutMs: number): Promise<string | undefined> {
   attempted = false
   try {
+    if (isNativeApp()) {
+      setPushSession(null)
+      return (await import('./native/push')).unregister()
+    }
     // getRegistration, not `.ready`: no worker means no subscription, and `.ready` would wait forever
     const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription()
     const json = sub?.toJSON()
@@ -208,7 +239,30 @@ async function retireRegistration(endpoint: string, gone: boolean): Promise<bool
   } catch { return false }
 }
 
-/** Test this browser only. Repair a missing registration or a dead endpoint at most once.
+/** The test names this installation's registered token, including after a resume. */
+async function testNativePush(onScheduled: (delaySeconds: number) => void): Promise<TestPushOutcome> {
+  try {
+    const native = await import('./native/push')
+    if (!await ensurePushSubscription(true)) return 'unregistered'
+    const token = native.registeredToken()
+    if (!token) return 'unregistered'
+    const endpoint = 'native:' + token
+    const { delay_seconds: delay } = await apiPost<{ delay_seconds: number }>('/api/push/test', { endpoint })
+    onScheduled(delay)
+    const outcome = await testOutcome(endpoint, delay)
+    if (token !== native.registeredToken()) return 'unregistered'
+    if (outcome === 'gone') {
+      patchReadinessStore({ subscribedAt: null, lastTest: null, lastCheck: null })
+      return 'unregistered'
+    }
+    if (outcome === 'unknown') return 'unknown'
+    if (outcome !== 'accepted') return 'failed'
+    patchReadinessStore({ lastTest: Date.now(), lastCheck: Date.now() })
+    return 'sent'
+  } catch (e) { return e instanceof ApiError && e.status === 429 ? 'wait' : 'failed' }
+}
+
+/** Test this device only. Repair a missing web registration or a dead endpoint at most once.
  *  The server sends it some seconds later: `onScheduled` tells the person to lock the phone now. */
 export async function sendTestPush(onScheduled: (delaySeconds: number) => void = () => {}): Promise<TestPushOutcome> {
   setTestRunning(true)
@@ -225,6 +279,7 @@ const setTestRunning = (on: boolean) => { testRunning = on; for (const l of test
 
 async function runTestPush(onScheduled: (delaySeconds: number) => void): Promise<TestPushOutcome> {
   if (linkPageOwnsSession() || readReadinessStore().optedOut) return 'unregistered'
+  if (isNativeApp()) return testNativePush(onScheduled)
   let sub = await currentSubscription()
   if (!sub && (await ensurePushSubscription(true))) sub = await currentSubscription()
   for (let attempt = 0; sub && attempt < 2; attempt++) {

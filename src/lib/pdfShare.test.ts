@@ -33,6 +33,13 @@ describe('sharePdf · «Öffnen in …»', () => {
     expect(await sharePdf('/x.pdf', 'P', nav({ share: vi.fn(async () => { throw denied }), canShare: () => true }))).toBe('downloaded')
   })
 
+  it('reports the native share result when the browser has no file sheet', async () => {
+    vi.mocked(downloadBlob).mockResolvedValueOnce('cancelled').mockResolvedValueOnce('failed').mockResolvedValueOnce('saved')
+    expect(await sharePdf('/plan.pdf', 'Plan', nav({}))).toBe('cancelled')
+    await expect(sharePdf('/plan.pdf', 'Plan', nav({}))).rejects.toThrow()
+    expect(await sharePdf('/plan.pdf', 'Plan', nav({}))).toBe('shared')
+  })
+
   it('names the file safely', () => {
     expect(pdfFileName('Schloss / Musterdorf: EG.pdf')).toBe('Schloss Musterdorf EG.pdf')
     expect(pdfFileName(undefined)).toBe('Plan.pdf')

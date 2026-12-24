@@ -133,6 +133,7 @@ export const reportCopy = {
     // the export for «Kroki», found a column full of «Lage», and concluded the entries were
     // gone. The word people look for wins over the taxonomy.
     areaLage: 'Kroki',
+    pdfNotSaved: 'PDF nicht gespeichert',
     // die Zeile unter «Kroki» mit dem Login und dem Gerät, die drucken («Führungsunterstützung, Tablet 2»)
     krokiStateBy: '{title} · Stand {at} · erstellt von {by}',
   },

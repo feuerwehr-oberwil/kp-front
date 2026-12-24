@@ -40,6 +40,8 @@ export async function sharePdf(url: string, name: string | undefined, nav: Navig
       if ((err as { name?: string } | null)?.name === 'AbortError') return 'cancelled'
     }
   }
-  downloadBlob(file, fileName)
-  return 'downloaded'
+  const outcome = await downloadBlob(file, fileName)
+  if (outcome === 'failed') throw new Error('PDF export failed')
+  if (outcome === 'cancelled') return 'cancelled'
+  return outcome === 'saved' ? 'shared' : 'downloaded'
 }

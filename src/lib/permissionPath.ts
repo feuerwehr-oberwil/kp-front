@@ -2,8 +2,9 @@
 // RECOVERY.5 / ENTRY.6). «In den Browser-Einstellungen erlauben» names a place an installed iPhone
 // app has no way to: the switch lives somewhere else on every platform, and the app knows which
 // one it runs on – the split the InstallGuide and the readiness card already make
-// (lib/installPolicy · InstallPlatform, lib/installPrompt · isStandalone). Four places: the
-// installed iPhone app, a Safari tab, Android (Chrome, tab or app), and a desktop browser.
+// (lib/installPolicy · InstallPlatform, lib/installPrompt · isStandalone). Six places: the
+// installed iPhone app, a Safari tab, Android (Chrome, tab or app), a desktop browser, and the two
+// phone apps, whose switches stand on their own page of the phone's settings.
 // The OS menu names are copy (copy.toast.permissionPath) – checked against the docs, not on
 // every device; a renamed menu is a copy fix. Settings paths, not buttons: Safari's «aA» is a
 // glyph on current iOS, and a desktop browser's «lock» is not a lock any more (round 2,
@@ -14,12 +15,14 @@ import { appConfig } from '../config/appConfig'
 import { deploymentName } from './deploymentConfig'
 import { fillTemplate } from './format'
 import { getInstallPlatform, isStandalone } from './installPrompt'
+import { isNativeApp } from './nativePlatform'
 import type { InstallPlatform } from './installPolicy'
 
 export type PermissionKind = 'location' | 'microphone' | 'notifications'
-export type PermissionPlace = 'iosApp' | 'iosSafari' | 'android' | 'desktop'
+export type PermissionPlace = 'iosApp' | 'iosSafari' | 'android' | 'desktop' | 'iosNative' | 'androidNative'
 
-export function permissionPlace(platform: InstallPlatform, standalone: boolean): PermissionPlace {
+export function permissionPlace(platform: InstallPlatform, standalone: boolean, native = isNativeApp()): PermissionPlace {
+  if (native) return platform === 'ios' ? 'iosNative' : 'androidNative'
   if (platform === 'ios') return standalone ? 'iosApp' : 'iosSafari'
   return platform === 'android' ? 'android' : 'desktop'
 }

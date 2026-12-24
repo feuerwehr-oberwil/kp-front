@@ -75,7 +75,7 @@ async function downloadWorkbook(): Promise<void> {
   })
   if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`)
   const today = new Date().toISOString().slice(0, 10)
-  downloadBlob(await res.blob(), `stationsdaten-${today}.xlsx`)
+  void downloadBlob(await res.blob(), `stationsdaten-${today}.xlsx`)
 }
 
 export function StationWorkbookView() {

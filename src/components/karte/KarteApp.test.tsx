@@ -91,6 +91,12 @@ vi.mock('../../lib/swUpdate', () => ({
   consumeJustUpdated: () => { const v = sw.landed; sw.landed = false; return v },
 }))
 vi.mock('../../lib/installPrompt', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/installPrompt')>()), getInstallPlatform: () => sw.platform }))
+// the native shell as a switch. ⚠️ Not a stub of `window.Capacitor`: the Capacitor runtime, on its
+// first import, replaces `isNativePlatform` on whatever object that global holds. A lazy native
+// module brings the runtime in, so the first native test lost its stub whenever that import
+// landed before the click.
+const shell = vi.hoisted(() => ({ native: false }))
+vi.mock('../../lib/nativePlatform', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/nativePlatform')>()), isNativeApp: () => shell.native }))
 vi.mock('../../lib/useVehicleLayer', () => ({ useVehicleLayer: () => ({ liveVehicles: [] }) }))
 // the Einsatz's plan reader (Whiteboard, lazy) as a prop recorder: what the Karte hands it IS the
 // proof that it can write nothing
@@ -133,6 +139,7 @@ beforeEach(() => {
   rec.extraLayers = []
   brand.mark = null; brand.short = null
   sw.announce = null; sw.landed = false; sw.apply.mockClear(); sw.platform = 'android'
+  shell.native = false
   localStorage.clear(); sessionStorage.clear()
   window.history.replaceState(null, '', '/karte')
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })))
@@ -675,6 +682,33 @@ describe('KarteApp', () => {
     expect(screen.queryByRole('dialog', { name: 'Menü' })).toBeNull()
   })
 
+  it.each([['chip', true], ['basemap', true], ['chip', false], ['basemap', false]] as const)('routes the offline %s shortcut (native %s)', async (door, native) => {
+    shell.native = native
+    const open = vi.fn()
+    window.addEventListener('kp-open-offline', open)
+    try {
+      mount()
+      render(<Meldeleiste />)
+      act(() => { window.dispatchEvent(new Event('offline')) })
+      if (door === 'basemap') {
+        const { onBasemapUnavailable } = rec.map[rec.map.length - 1]
+        if (typeof onBasemapUnavailable !== 'function') throw new Error('missing basemap handler')
+        act(() => { onBasemapUnavailable() })
+      }
+      fireEvent.click(await screen.findByRole('button', { name: door === 'chip' ? appConfig.copy.karte.offlineChipTitle : appConfig.copy.karte.basemapAction }))
+      if (native) {
+        expect(open).toHaveBeenCalledOnce()
+        expect(screen.queryByRole('dialog', { name: appConfig.copy.settings.sheetTitle })).toBeNull()
+      } else {
+        expect(await screen.findByRole('dialog', { name: appConfig.copy.settings.sheetTitle })).toBeTruthy()
+        expect(open).not.toHaveBeenCalled()
+      }
+    } finally {
+      window.removeEventListener('kp-open-offline', open)
+      act(() => { window.dispatchEvent(new Event('online')) })
+    }
+  })
+
   // the app menu's «Dieses Gerät» row on home opens the viewer's own (with what it holds offline)
   it('hands the sheet a door to «Dieses Gerät», which shuts the sheet and opens it', async () => {
     mount({ einsaetze: { badge: 0, render: (_close, onDevice) => <button type="button" onClick={onDevice}>Gerät</button> } })
@@ -830,7 +864,7 @@ describe('KarteApp', () => {
 
   // owner-4 (17.10.2026): on a phone the plans are rows in the object's sheet — the bar has no
   // «Pläne» tab — and an open plan goes back to the map with its «Zurück» chip
-  it('on a phone: no Pläne tab, the plan opens from the sheet and goes back to it', async () => {
+  it.each(['button', 'android'])('on a phone the plan opens from the sheet and returns with %s back', async via => {
     rec.phone = true
     mount()
     const nav = await screen.findByRole('navigation', { name: 'Karte & Objekte' })
@@ -840,9 +874,20 @@ describe('KarteApp', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Modul 1 · Übersicht' }))
     expect(await screen.findByTestId('pdf')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Schloss Musterdorf' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /Zurück/ }))
+    if (via === 'button') fireEvent.click(screen.getByRole('button', { name: /Zurück/ }))
+    else fireEvent(window, new Event('kp-native-back', { cancelable: true }))
     expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
     expect(screen.queryByTestId('pdf')).toBeNull()
+  })
+
+  it('on a phone Android back puts an armed Messen away, once', async () => {
+    rec.phone = true
+    mount()
+    const nav = await screen.findByRole('navigation', { name: 'Karte & Objekte' })
+    fireEvent.click(within(nav).getByRole('button', { name: 'Messen' }))
+    expect(await screen.findByRole('button', { name: 'Abbrechen' })).toBeTruthy()
+    fireEvent(window, new Event('kp-native-back', { cancelable: true }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Abbrechen' })).toBeNull())
   })
 
   // button round 17.11.2026 (CHROME.10): Ebenen OPENS a panel – open it is expanded (the open wash),

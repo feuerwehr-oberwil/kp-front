@@ -266,6 +266,13 @@ export function paperTagWho(d: Drawing, trupps: Trupp[]): string | undefined {
   return [t ? truppTagText(t) : undefined, endTagPerson(d)].filter(Boolean).join(' · ') || undefined
 }
 
+/** The base map the server prints under the Kroki: the one on screen. It draws pictures only, so in
+ *  the phone apps, whose street base is vector tiles, the paper keeps the web's map. */
+export function paperBase(layers: readonly LayerDef[]): LayerDef | undefined {
+  const base = layers.find((l) => l.base && l.visible && l.tiles?.length) ?? layers.find((l) => l.base && l.tiles?.length)
+  return base?.vector ? { ...base, tiles: ['https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png'], maxzoom: 20, attribution: undefined } : base
+}
+
 export function buildKrokiPayload(args: {
   entities: Entity[]
   drawings: Drawing[]
@@ -283,7 +290,7 @@ export function buildKrokiPayload(args: {
   const { entities, drawings: storedDrawings, layers, byName, center, trupps = [], captionMode = 'auto' } = args
   const drawings = resolveMapDrawings(storedDrawings, entities)
   const visible = (id: string) => layers.find((l) => l.id === id)?.visible ?? true
-  const base = layers.find((l) => l.base && l.visible && l.tiles?.length) ?? layers.find((l) => l.base && l.tiles?.length)
+  const base = paperBase(layers)
   if (!base?.tiles?.length) return null
   // ⚠️ Only an end that really SITS on its object names it: the server couples a named end to the
   // glyph as printed, and a live-GPS end the guard holds on site (paused — the TLF drove off) would

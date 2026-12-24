@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { appConfig } from '../../config/appConfig'
 import { patchReadinessStore } from '../../lib/alarmReadiness'
 
@@ -20,9 +20,10 @@ vi.mock('../../lib/push', () => ({
   testPushRunning: () => testPush.running,
   subscribeTestPush: (l: () => void) => { testPush.changed = l; return () => { testPush.changed = () => {} } },
 }))
+vi.mock('../../lib/native/push', () => ({ alarmPermission: async () => 'granted' }))
 vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }))
 vi.mock('../../lib/installPrompt', () => ({
-  isStandalone: () => true, getInstallPlatform: () => 'ios', onInstallStateChange: () => () => {},
+  isStandalone: vi.fn(() => true), getInstallPlatform: () => 'ios', onInstallStateChange: () => () => {},
 }))
 vi.mock('../InstallGuide', () => ({ InstallGuide: () => null }))
 
@@ -92,4 +93,37 @@ describe('«Alarmabruf aktiv» in the Karte head', () => {
     act(() => markAlarmPoll(false))
     expect(screen.getByRole('button', { name: A.pillDown })).toBeTruthy()
   })
+})
+
+it('omits browser installation instructions in native readiness', async () => {
+  const { isStandalone } = await import('../../lib/installPrompt')
+  const { useAlarmReadiness } = await import('./useAlarmReadiness')
+  const actual = await vi.importActual<typeof import('../../lib/installPrompt')>('../../lib/installPrompt')
+  vi.mocked(isStandalone).mockImplementation(actual.isStandalone)
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+  try {
+    const { result } = renderHook(useAlarmReadiness)
+    await vi.waitFor(() => expect(result.current.available).toBe(true))
+    expect(result.current.rows.some(row => row.key === 'installed')).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+    vi.mocked(isStandalone).mockReturnValue(true)
+  }
+})
+
+it('keeps the alarm indicator usable when the first native plan chunk is unavailable', async () => {
+  const attempted = vi.fn()
+  vi.doMock('./NativePlanPill', () => { attempted(); throw new TypeError('offline') })
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+  try {
+    const { AlarmReadyPill } = await import('./AlarmReadiness')
+    const { markAlarmPoll } = await import('../../lib/alarmPollHealth')
+    act(() => markAlarmPoll(false))
+    render(<AlarmReadyPill phone />)
+    await vi.waitFor(() => expect(attempted).toHaveBeenCalled())
+    expect(screen.getByRole('button', { name: A.pillDown })).toBeTruthy()
+  } finally {
+    vi.doUnmock('./NativePlanPill')
+    vi.unstubAllGlobals()
+  }
 })

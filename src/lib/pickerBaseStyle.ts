@@ -4,6 +4,7 @@
 import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, labelLayers } from './basemapLabels'
 import { cartoRasterTiles, withCartoLabelsBaked } from './carto'
 import { MAP_GLYPHS } from './mapView'
+import { vectorBaseStyle } from './swissMap'
 import { defaultLayers } from './workspace'
 
 /** the one raster source in the mini-map's style — named, because the tile events below
@@ -34,6 +35,9 @@ export interface PickerStyleOptions {
 export const pickerBaseStyle = (night: boolean, { vectorNames = false }: PickerStyleOptions = {}) => {
   const bases = defaultLayers().filter((l) => l.base)
   const base = bases.find((l) => l.visible) ?? bases[0]
+  // the phone apps' vector base brings its night colours and its names itself
+  const vector = vectorBaseStyle(base, PICKER_BASE_SOURCE, night)
+  if (vector) return vector
   // the Karte's own names over the unlabelled raster where the base has them (lib/basemapLabels);
   // otherwise a plain raster style: the labelled twin of the base (lib/carto)
   const names = vectorNames && !!base?.labels

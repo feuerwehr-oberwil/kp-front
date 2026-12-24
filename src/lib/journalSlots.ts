@@ -24,6 +24,8 @@ export interface UnsentJournal {
   incidentId: string
   /** the newest waiting row's `at` in ms; 0 when none carries a readable one */
   at: number
+  /** the Verlauf rows with a waiting entry; a later correction counts for its row */
+  rows: string[]
 }
 
 /**
@@ -41,11 +43,11 @@ export async function unsentJournals(): Promise<UnsentJournal[]> {
     // `<incident>:<user id>:<link kind | login>` (IncidentWorkspace · the journal's owner key)
     const [incidentId, owner, kind, ...rest] = key.slice(prefix.length).split(':')
     if (!incidentId || !owner || kind !== 'login' || rest.length) return null
-    const read = await idbRead<{ outbox?: { at?: string }[] }>(key)
+    const read = await idbRead<{ outbox?: { id: string; patchOf?: string; at?: string }[] }>(key)
     const outbox = read.ok ? (read.value?.outbox ?? []) : []
     if (!outbox.length) return null
     const at = Math.max(0, ...outbox.map((r) => Date.parse(r.at ?? '')).filter(Number.isFinite))
-    return { owner, incidentId, at }
+    return { owner, incidentId, at, rows: outbox.map((r) => r.patchOf ?? r.id) }
   }))
   return found.filter((u) => u !== null)
 }

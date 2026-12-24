@@ -8,18 +8,21 @@ import { getDeploymentConfig, isDemoMode } from '../../lib/deploymentConfig'
 import { demoInTranslation } from '../../lib/demoLocale'
 import { DemoLanguagePicker } from '../DemoLanguage'
 import { loadRoster } from '../../lib/usePersonnel'
+import { AppLockRow } from './AppLockRow'
 import { Modal } from './_shared'
 import { OnOff, Segmented } from '../Segmented'
 import { Slider } from '../Slider'
 import { Button } from '../Button'
 import { ShellLoader } from '../ShellLoader'
 import { compareText } from '../../lib/format'
+import { hasOfflineScreen, openOfflineScreen } from '../../lib/openOfflineScreen'
 import { AlarmReadinessRows } from '../karte/AlarmReadiness'
 import { useAlarmReadiness } from '../karte/useAlarmReadiness'
 import { readinessSummary } from '../../lib/alarmReadiness'
 import { ListCard, ListRow } from '../ListRow'
 import { OfflineStateContext, type DevicePartState } from './deviceState'
 import { onDevicePrefsReset, resetDevicePrefs, useDevicePrefs } from '../../lib/useDevicePrefs'
+import { BUILD_TIME, GIT_SHA } from '../../lib/buildInfo'
 import { DeviceNameField } from '../DeviceName'
 
 /** Percent for a symbol multiplier — «110 %» is a size anyone reads at a glance, «1.1» is not.
@@ -222,6 +225,7 @@ export function SettingsSheet({
               <span className="set-row-l">{cp.keepScreenOn}<small>{cp.keepScreenOnSub}</small></span>
               <OnOff ariaLabel={cp.keepScreenOn} value={keepScreenOn} onChange={onKeepScreenOn} />
             </div>
+            <AppLockRow />
             {onPhotoPosition && (
               <div className="set-row">
                 <span className="set-row-l">{appConfig.copy.photoGeo.settingsLabel}<small>{appConfig.copy.photoGeo.settingsHint}</small></span>
@@ -274,7 +278,10 @@ export function SettingsSheet({
           </div>
         </div>
 
-        <DeviceSection readiness={readiness} focus={focus} />
+        {hasOfflineScreen() ? <ListCard>
+          <ListRow title={appConfig.copy.karte.offlineScreen.title} onClick={() => { onClose(); openOfflineScreen() }} />
+          <ListRow title={appConfig.copy.incidentSwitcher.appVersion} sub={[GIT_SHA, BUILD_TIME].filter(Boolean).join(' · ')} />
+        </ListCard> : <DeviceSection readiness={readiness} focus={focus} />}
 
         {/* The «Einsatz» group (Funkkontakt-Intervall, Nachfrist, Funkkanal) left this sheet
             28.08.: station doctrine belongs in /admin, where whoever set it up changes it — not

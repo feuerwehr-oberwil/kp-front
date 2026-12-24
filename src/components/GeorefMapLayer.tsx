@@ -5,7 +5,7 @@
  *  The plan half is GeorefMode.tsx; the shared state is lib/georefMode.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Layer, Marker, Source } from 'react-map-gl/maplibre'
+import { Layer, Map as BaseMap, Marker, Source } from 'react-map-gl/maplibre'
 import type { Map as MlMap } from 'maplibre-gl'
 import type { LayerDef, LayerId } from '../types'
 import { appConfig } from '../config/appConfig'
@@ -15,6 +15,8 @@ import { GeorefPopoverCard } from './GeorefMode'
 import { fitSimilarity } from '../lib/georef'
 import { motionDuration } from '../lib/reducedMotion'
 import { uiBlue } from '../lib/themeToken'
+import { vectorBaseStyle } from '../lib/swissMap'
+import { tileSrc } from '../lib/appOrigin'
 import { useIsPhone } from '../lib/useIsPhone'
 import s from './GeorefMode.module.css'
 
@@ -384,7 +386,8 @@ function liveBaseSource(map: MlMap | null): LoupeSource | null {
 /**
  * The map-side magnifier.
  *
- * ⚠️ NOT a second MapLibre instance. This app's map is assembled from React `<Source>/`<Layer>`
+ * ⚠️ NOT a second MapLibre instance (except over the phone apps' vector base, one style by
+ * itself). This app's map is assembled from React `<Source>/`<Layer>`
  * children over an EMPTY style, so a second instance would have to rebuild the whole stack —
  * a second WebGL context, a second set of tile requests, and a second copy of every overlay,
  * for a 148px circle. Instead the loupe re-uses the visible BASE raster's own tile template:
@@ -430,7 +433,7 @@ export function GeorefMapLoupe({ map, layers, isVisible, night, atRef }: {
   // ⚠️ It renders only when what it draws moved – the aim, the zoom, the bearing (as the plan's
   // loupe does, GeorefMode · PlanLoupe). It rendered on every frame, also with the finger and the
   // map at rest, for the whole of the map's turn (perf sweep 2, 29.11.2026).
-  const [, tick] = useState(0)
+  const [view, setView] = useState<{ longitude: number; latitude: number; zoom: number; bearing: number } | null>(null)
   useEffect(() => {
     if (!map) return
     let raf = 0, last = ''
@@ -440,7 +443,7 @@ export function GeorefMapLoupe({ map, layers, isVisible, night, atRef }: {
       const key = `${a.lng},${a.lat},${map.getZoom()},${map.getBearing()}`
       if (key === last) return
       last = key
-      tick((n) => n + 1)
+      setView({ longitude: a.lng, latitude: a.lat, zoom: map.getZoom() + LOUPE_ZOOM_UP, bearing: map.getBearing() })
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
@@ -450,7 +453,11 @@ export function GeorefMapLoupe({ map, layers, isVisible, night, atRef }: {
   // so a template that is simply unreachable disqualifies itself after its first tile — see the
   // `alive` check below, which hides the loupe rather than leaving an empty circle on screen.
   const [dead, setDead] = useState<Record<string, true>>({})
+  // the phone apps' vector base has no pictures to magnify: there the loupe is a small map of it
+  const vector = layers.find((l) => l.base && l.vector && isVisible(l.id))
+  const vectorStyle = useMemo(() => vectorBaseStyle(vector, 'base', night), [vector, night])
   const base = useMemo(() => {
+    if (vector) return null
     // what the map is really drawing, first…
     const live = liveBaseSource(map)
     if (live) return live
@@ -468,9 +475,17 @@ export function GeorefMapLoupe({ map, layers, isVisible, night, atRef }: {
         ? { brightnessMax: 0.6, saturation: -0.1, contrast: 0.1 }
         : {}
     return tiles.length ? { tpl: tiles[0], maxzoom: b.maxzoom ?? 19, paint } : null
-  }, [map, layers, isVisible, night])
+  }, [map, layers, isVisible, night, vector])
 
-  if (mode.check || !map || !base) return null
+  if (mode.check || !map) return null
+  if (vectorStyle) return view && (
+    <div className={`${s.loupe} ${phone ? s.loupeCorner : ''}`} aria-hidden>
+      <BaseMap {...view} mapStyle={vectorStyle} interactive={false} attributionControl={false} />
+      <span className={s.xh} />
+      <span className={s.ring} />
+    </div>
+  )
+  if (!base) return null
   // ⚠️ The magnifier is up for the WHOLE of the map's turn, and it opens by itself on the map's
   // centre. Waiting for a pointer position meant waiting for a hover — which a touch screen never
   // sends, so on the one device this mode is built for the map loupe simply never appeared: you
@@ -519,7 +534,7 @@ export function GeorefMapLoupe({ map, layers, isVisible, night, atRef }: {
         }}
       >
         {alive.map((t) => (
-          <img key={t.key} src={t.url} alt="" style={{ left: t.left, top: t.top }} draggable={false}
+          <img key={t.key} src={tileSrc(t.url)} alt="" style={{ left: t.left, top: t.top }} draggable={false}
             onError={() => setDead((d) => (d[t.url] ? d : { ...d, [t.url]: true }))} />
         ))}
       </div>

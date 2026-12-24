@@ -9,7 +9,7 @@ import { shiftsFor, sortBands } from './shifts'
 import { rankAbbr, rankLabel } from './rank'
 import { intervalsOf } from './attendanceIntervals'
 import { editorPrintTransport, enqueuePrint } from './printRelay'
-import { downloadPdf } from './download'
+import { downloadPdf, NotSaved } from './download'
 
 const BASE = import.meta.env.VITE_KP_RUECK_URL ?? ''
 
@@ -101,7 +101,9 @@ export async function downloadZeitplanPdf(incidentId: string, payload: ZeitplanP
   // named after the SHEET: two downloads on one name means the second silently replaces the
   // first in a Downloads folder somebody is about to print from
   const filename = payload.sheet === 'schichtplan' ? 'Schichtplan.pdf' : 'Verfuegbarkeiten.pdf'
-  await downloadPdf(`/api/incidents/${encodeURIComponent(incidentId)}/zeitplan/pdf`, form, filename)
+  await downloadPdf(`/api/incidents/${encodeURIComponent(incidentId)}/zeitplan/pdf`, form, filename).catch((e: unknown) => {
+    if (!(e instanceof NotSaved && e.why === 'cancelled')) throw e // the phone's share sheet was closed: nothing failed
+  })
 }
 
 /** Queue the sheet on the station printer; resolves to the job id (for the live toast). */

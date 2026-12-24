@@ -4,6 +4,7 @@
 // and remembers the banner dismissal per device. Installed (standalone) the whole surface is
 // invisible. UI: InstallBanner (the nudge) + InstallGuide (the platform-detected steps);
 // pure decision rules live in installPolicy.ts (unit-tested).
+import { isNativeApp } from './nativePlatform'
 import { detectInstallPlatform, shouldShowInstallBanner, type InstallPlatform } from './installPolicy'
 
 // tiny per-device flag → localStorage by convention (like theme prefs / migration flags)
@@ -35,10 +36,10 @@ export function initInstallPrompt() {
   })
 }
 
-/** Already running as the installed app? (display-mode via manifest, or iOS's legacy flag) */
+/** Detect an installed native shell, standalone PWA or iOS home-screen app. */
 export function isStandalone(): boolean {
   try {
-    return window.matchMedia('(display-mode: standalone)').matches
+    return isNativeApp() || window.matchMedia('(display-mode: standalone)').matches
       || (navigator as { standalone?: boolean }).standalone === true
   } catch { return false }
 }

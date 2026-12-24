@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
+import { NotSaved } from '../lib/download'
 import { confirmDialog, toast } from '../lib/ui'
 import { enqueuePrint, fetchJobStatus } from '../lib/printRelay'
 import { trackPrintJob } from '../lib/printJobToast'
@@ -61,6 +62,18 @@ beforeEach(() => vi.clearAllMocks())
 afterEach(() => vi.useRealTimers())
 
 describe('useReportOutput · the PDF', () => {
+  it.each(['saved', 'cancelled', 'failed'] as const)('records native PDF outcome %s correctly', async (outcome) => {
+    if (outcome !== 'saved') vi.mocked(downloadDirectReportPdf).mockRejectedValueOnce(new NotSaved(outcome))
+    const { result, onSaveMeta } = setup()
+    await act(() => result.current.downloadPdf())
+    if (outcome === 'saved') {
+      expect(onSaveMeta).toHaveBeenCalledWith(expect.objectContaining({ reportMadeAt: expect.any(String) }))
+    } else {
+      expect(onSaveMeta).not.toHaveBeenCalled()
+      expect(toast).toHaveBeenCalledWith(appConfig.copy.report.pdfNotSaved, expect.anything())
+    }
+  })
+
   it('says a draft that cannot be built and frees «PDF» for the next press', async () => {
     // ReportPreflight · paperOf builds the draft at the press, so its throw is synchronous
     const paper = vi.fn<() => Promise<DirectReportArgs>>()

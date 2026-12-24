@@ -177,5 +177,5 @@ export function lageGeojson({ entities, drawings, layers, incident, exportedAt }
 export function downloadLageGeojson(args: LageGeojsonArgs): void {
   const { title, address, startedAt } = args.incident
   const blob = new Blob([JSON.stringify(lageGeojson(args), null, 1)], { type: 'application/geo+json' })
-  downloadBlob(blob, `Karte_${reportFilenameHint({ title, address, startedAt }) || 'Einsatz'}.geojson`)
+  void downloadBlob(blob, `Karte_${reportFilenameHint({ title, address, startedAt }) || 'Einsatz'}.geojson`)
 }

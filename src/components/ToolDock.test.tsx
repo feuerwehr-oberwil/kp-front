@@ -32,6 +32,15 @@ const lineDock = (commit = vi.fn()): DockItem[][] => [
 const lineWords = ['Freihand', 'Punkte', appConfig.copy.done, appConfig.copy.toolDock.infoWord, appConfig.copy.cancel]
 
 describe('ToolDock', () => {
+  it('takes Android Back as its ✕: one press disarms, the screen stays', () => {
+    const close = vi.fn()
+    render(<ToolDock groups={[[{ type: 'close', onClick: close }]]} />)
+    const back = new Event('kp-native-back', { cancelable: true })
+    window.dispatchEvent(back)
+    expect(close).toHaveBeenCalledTimes(1)
+    expect(back.defaultPrevented).toBe(true)
+  })
+
   it('commits on «Fertig», and keeps the ✕ last', () => {
     const commit = vi.fn()
     const { container } = render(<ToolDock groups={lineDock(commit)} />)

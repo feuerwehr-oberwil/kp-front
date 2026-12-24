@@ -4,6 +4,7 @@
 // Both outputs need explicit confirmation, even when the printer is one tap away.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useScreenBack } from '../lib/useScreenBack'
 import { appConfig } from '../config/appConfig'
 import { applyCaptureConfig, getDeploymentConfig } from '../lib/deploymentConfig'
 import { scrollBehavior } from '../lib/reducedMotion'
@@ -727,6 +728,8 @@ function CaptureForm({ token, incident, ws, setWs, roster, skewLine, onBack }: {
     return run({ kind: 'setMeta', patch: { rueckmeldungElz: next.name || next.at ? next : undefined } })
   }
   const saving = busy || uploading || metaWrites > 0 || Object.keys(matPending).length > 0 || Object.keys(gerettetePending).length > 0
+  // Android's back key does what «zurück» does, and nothing while a save is under way
+  useScreenBack(useCallback(() => { if (!saving) onBack() }, [saving, onBack]))
   const countLabel = fillTemplate(C.missingHead, { n: shownMissing.length })
   const checklist = (
     <div className={cx('cv-missing', shownMissing.length > 0 && 'pending')}>

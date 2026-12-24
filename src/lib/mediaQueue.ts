@@ -40,7 +40,7 @@
 
 import type { JournalOwner } from './journalStore'
 import { ApiError } from './api'
-import { idbDel, idbRead, idbSet } from './idb'
+import { idbDel, idbKeys, idbRead, idbSet } from './idb'
 import { newId } from './ids'
 import { serialQueue } from './serialQueue'
 import { withTileEviction } from './tileEvict'
@@ -255,6 +255,15 @@ function readable(item: MediaQueueItem, owner?: JournalOwner | null) {
 
 export async function listMediaQueue(incidentId: string, owner?: JournalOwner | null): Promise<MediaQueueItem[]> {
   return (await readQueue(incidentId)).items.filter(item => readable(item, owner))
+}
+
+/** The Verlauf rows whose photo, recording or document from `owner` (JournalOwner · key) nobody else
+ *  sees yet, over every Einsatz: not uploaded, or uploaded with its link still owed (a receipt). Read
+ *  off the stored queues; an unreadable one lists nothing. */
+export async function waitingCaptures(owner: string): Promise<{ incidentId: string; rowId: string; at: number }[]> {
+  const keys = await idbKeys(PREFIX)
+  const lists = await Promise.all((keys.ok ? keys.value ?? [] : []).map((key) => listMediaQueue(key.slice(PREFIX.length), { key: owner, adoptsLegacy: true })))
+  return lists.flat().map(({ incidentId, rowId, createdAt }) => ({ incidentId, rowId, at: Date.parse(createdAt) || 0 }))
 }
 
 /** Drop the whole queue for an incident (called when an incident is archived/closed). */

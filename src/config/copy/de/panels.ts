@@ -156,6 +156,12 @@ export const panelsCopy = {
     captionsAll: 'Alle',
     keepScreenOn: 'Bildschirm eingeschaltet lassen',
     keepScreenOnSub: 'Verhindert das Abdunkeln während des Einsatzes',
+    // the phone app only (AppLockRow); reason and button are the phone's own question and the cover
+    appLock: 'Mit {id} öffnen',
+    appLockWith: { face: 'Face ID', touch: 'Touch ID', code: 'Gerätecode', phone: 'Fingerabdruck oder Code' },
+    appLockSub: 'Nach einer Minute im Hintergrund. Die Anmeldung mit PIN bleibt gleich.',
+    appLockReason: 'KP Front öffnen',
+    appLockButton: 'Entsperren',
     // No «Führungsansicht» row any more (05.10.2026): it is the login's, set in the admin's
     // Benutzer (admin · members · elViewDefault), not a per-device switch.
     deviceFoot: 'Gilt nur auf diesem Gerät.',

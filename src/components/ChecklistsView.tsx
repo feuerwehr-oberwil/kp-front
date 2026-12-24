@@ -7,6 +7,7 @@ import { allEntries, warmTemplates, warmTemplatesNow, matchEntries, searchEntrie
 import { chapterOf, isTickable, manualGroups } from '../lib/checklists'
 import { ChecklistRunner } from './ChecklistRunner'
 import { useRememberedScroll } from '../lib/rememberedScroll'
+import { useScreenBack } from '../lib/useScreenBack'
 import { useHistoryTrail } from '../lib/historyTrail'
 import { ChecklistEntryReader } from './ChecklistReference'
 import { ManualReader } from './ManualReader'
@@ -172,6 +173,8 @@ export function ChecklistsView({
   const activeEntry = sel?.kind === 'entry' ? entries.find((e) => e.id === sel.id) ?? null : null
   const activeDevice = sel?.kind === 'device' ? devices.find((g) => g.device === sel.id) ?? null : null
   const chapter = activeManual ? chapterOf(devices, activeManual.id) : null
+  const backToDevice = chapter ? () => setSel({ kind: 'device', id: chapter.group.device }) : undefined
+  useScreenBack(railNarrow && railOpen ? undefined : backToDevice)
   // the device whose row is lit: the open device, or the device of the open chapter
   const litDevice = activeDevice?.device ?? (activeManual && devices.find((g) => g.manuals.includes(activeManual))?.device)
   // the reference template that owns the open entry — drives its diagram asset URLs
@@ -305,7 +308,7 @@ export function ChecklistsView({
             <>
             {/* a chapter's way back names its device («‹ TLF») – the same row as the Karte's
                 Checkliste (ChecklistLibrary), owner 19.10.2026 */}
-            {chapter && <BackRow className={s['cl-doc-back']} label={chapter.group.device} onClick={() => setSel({ kind: 'device', id: chapter.group.device })} />}
+            {chapter && backToDevice && <BackRow className={s['cl-doc-back']} label={chapter.group.device} onClick={backToDevice} />}
             <ManualReader
               manual={activeManual}
               chapter={chapter && {

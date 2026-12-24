@@ -18,6 +18,7 @@ import { VitePWA, type VitePWAOptions } from 'vite-plugin-pwa'
 import { resolveCustomMedia } from './src/lib/breakpoints.ts'
 import { gradientPngs, splashGradients, startupImages } from './scripts/startup-images.mjs'
 import { precompress } from './scripts/precompress.mjs'
+import { browserOnly } from './scripts/browser-build.ts'
 
 type RuntimeCache = NonNullable<NonNullable<VitePWAOptions['workbox']>['runtimeCaching']>[number]
 type RuntimePlugin = NonNullable<NonNullable<RuntimeCache['options']>['plugins']>[number]
@@ -279,6 +280,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       inlineSnailLoader(),
       iosStartupImages(),
+      browserOnly(),
       buildStampMeta(),
       customMediaResolved(),
       react(),
@@ -443,13 +445,14 @@ export default defineConfig(({ mode }) => {
             },
             {
               // The region's outline sets — its underground buildings («Unterirdische Bauten»,
-              // backend app/underground) and its houses (app/houses, a Karte building tap):
+              // backend app/underground), houses, address and building registers:
               // megabytes, kept on the device in IndexedDB (lib/api/stationReference ·
               // loadOutlineSet), which also asks with the set it holds. A second copy in the
               // 50-entry `reference-data` cache below would only evict the symbols and serve an
               // old set stale-first. The station's address and building registers are the same case
-              // (lib/karte/stationAddresses, stationBuildings). ⚠️ Before the generic reference rule.
-              urlPattern: /\/api\/reference\/(?:underground|houses|addresses|gwr)(?:\?|$)/,
+              // (lib/karte/stationAddresses, stationBuildings), and the phone apps' maps (backend
+              // app/offline_map), which are unpacked into the tile store. ⚠️ Before the generic reference rule.
+              urlPattern: /\/api\/reference\/(?:underground|houses|addresses|gwr|map(?::|%3A)(?:base|photo))(?:\?|$)/i,
               handler: 'NetworkOnly',
             },
             {
@@ -495,6 +498,11 @@ export default defineConfig(({ mode }) => {
                 cacheableResponse: { statuses: [200] },
                 expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 180, purgeOnQuotaError: true },
               },
+            },
+            {
+              // A stale plan manifest could remove PDFs from the tablet's public folder.
+              urlPattern: /\/api\/reference\/plans\/manifest(?:\?|$)/,
+              handler: 'NetworkOnly',
             },
             {
               // A whole station layer (`geo:<id>`, what the Karte draws). An Einsatz asks for the same
