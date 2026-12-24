@@ -3,7 +3,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { apiPost } from '../api'
 import { idbSet } from '../idb'
-import { createOrKeep, createStatus, flushCreates, heldCreates, localIncidentList, publishSeparately, setCreateOwner } from './localIncidents'
+import { createOrKeep, createStatus, flushCreates, heldCreates, localIncidentList, publishSeparately, setCreateOwner, subscribeCreates } from './localIncidents'
 import { noteAnswered, isOnline } from '../connectivity'
 import { setWorkspaceCacheOwner, WorkspaceSync } from './workspaceSync'
 
@@ -179,4 +179,40 @@ it('reads a create slot that is not a list as holding no receipt', async () => {
   setCreateOwner('corrupt-operator')
   expect(await localIncidentList()).toEqual([])
   expect(heldCreates()).toEqual([])
+})
+
+it('keeps one start time for every try when the first POST got no answer', async () => {
+  const fetch = vi.fn((_path: string, _init?: RequestInit) => Promise.resolve(Response.json({})))
+  fetch.mockRejectedValueOnce(new TypeError('no route'))
+  vi.stubGlobal('fetch', fetch)
+  setCreateOwner('dead-link-operator')
+  const inc = await createOrKeep({ title: 'Probe' })
+  await flushCreates()
+  const bodies = fetch.mock.calls.map(([, init]) => init?.body)
+  expect(bodies).toEqual([bodies[0], bodies[0]])
+  expect(JSON.parse(String(bodies[0])).started_at).toBe(inc.started_at)
+})
+
+it('drops a queued write when the operator signs out while its create is on the way', async () => {
+  const { fetch, journal } = await offlineEinsatz('leaving-operator')
+  let answer = (_: Response) => {}
+  fetch.mockReturnValueOnce(new Promise<Response>(resolve => { answer = resolve }))
+  const write = apiPost(journal, {})
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+  setCreateOwner('next-operator')
+  answer(Response.json({}))
+  await expect(write).rejects.toMatchObject({ status: 0 })
+  expect(fetch).toHaveBeenCalledOnce()
+})
+
+it('follows a publish that another tab made', async () => {
+  const { inc } = await offlineEinsatz('two-tabs-operator')
+  const published = vi.fn()
+  const off = subscribeCreates(published)
+  await idbSet('kp-front-create-two-tabs-operator', [])
+  const otherTab = new BroadcastChannel('kp-front-creates')
+  otherTab.postMessage(inc.id)
+  await vi.waitFor(() => expect(published).toHaveBeenCalledWith(inc.id))
+  expect(await localIncidentList()).toEqual([])
+  otherTab.close(); off()
 })

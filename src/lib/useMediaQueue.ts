@@ -266,13 +266,13 @@ export function useMediaQueue({ incidentId, owner = null, readOnly, onUploaded, 
   }, [incidentId, owner, refresh])
 
   const enqueueFiles = useCallback(async (rowId: string, files: JournalFile[], createdAt: string) => {
-    if (!await enqueueJournalFiles(incidentId, rowId, files, createdAt, owner?.key)) return false
     for (const { url } of files) {
       localFileDownloads.add(url)
       restoredUrls.current.set(mediaQueueId(rowId, 'file', url), url)
     }
+    const stored = await enqueueJournalFiles(incidentId, rowId, files, createdAt, owner?.key)
     void refresh()
-    return true
+    return stored
   }, [incidentId, owner, refresh])
 
   const statusOf = useCallback((rowId: string): MediaStatus | undefined => {

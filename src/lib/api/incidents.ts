@@ -88,13 +88,16 @@ export async function readCachedIncidentList(): Promise<IncidentMeta[]> {
  *  timeout, or a gateway in front of a restarting server — api · isUnverifiable) fall back to
  *  the cache. A real refusal (401, 500, …) still throws: that is an answer, not silence. */
 export async function listIncidentsResilient(): Promise<{ list: IncidentMeta[]; offline: boolean }> {
-  await flushCreates()
+  // The creates go out beside the list: a slow one must not hold it. Read what waits here first,
+  // so that an Einsatz published meanwhile stays in this answer.
+  const local = await localIncidentList()
+  void flushCreates()
   const { source, value } = await readThrough<IncidentMeta[]>(INCIDENT_LIST_CACHE, () => listIncidents(false), {
     validate: isIncidentList,
     fallback: () => [],
   })
   const offline = source !== 'network'
-  return { list: await includeLocal(offline ? asOfflineList(value) : value), offline }
+  return { list: withLocal(offline ? asOfflineList(value) : value, local), offline }
 }
 /** ⚠️ A cached list's alarm tiers are as old as the cache: offline, nothing is known about the
  *  other Einsätze' Trupps, and a mark from hours ago must not stand as if it were now. */
@@ -102,13 +105,11 @@ const asOfflineList = (list: IncidentMeta[]): IncidentMeta[] => list.map(({ atem
 /** The device's copy of the list as an offline answer gives it — for the boot that stopped
  *  waiting for the server (lib/bootWait). */
 export async function readOfflineIncidentList(): Promise<IncidentMeta[]> {
-  return includeLocal(asOfflineList(await readCachedIncidentList()))
+  return withLocal(asOfflineList(await readCachedIncidentList()), await localIncidentList())
 }
 
-async function includeLocal(list: IncidentMeta[]) {
-  const local = await localIncidentList()
-  return [...local.filter(i => !list.some(other => i.id === other.id)), ...list]
-}
+const withLocal = (list: IncidentMeta[], local: IncidentMeta[]) =>
+  [...local.filter(i => !list.some(other => i.id === other.id)), ...list]
 /** `listIncidentsResilient` for the callers that ask at the same moment: the boot list and the
  *  watch's first round start in one commit and used to send two identical requests. While a
  *  round is in flight every caller gets its answer; nothing is kept once it has landed.

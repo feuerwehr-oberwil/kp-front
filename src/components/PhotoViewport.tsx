@@ -24,25 +24,29 @@ export function PhotoViewport({ bg, onAspect }: { bg: PhotoBackground; onAspect:
   // Keep the mounted local image beneath the rendition until its load event.
   const [held, setHeld] = useState(blob)
   if (blob && !held) setHeld(blob)
+  // A queued picture that this browser cannot decode: the page waits for the server's rendition.
+  const [unreadable, setUnreadable] = useState<Blob | null>(null)
+  const local = held === unreadable ? null : held
   const attachLocal = useCallback((node: HTMLImageElement | null) => {
-    if (!node || !held) return
-    const url = URL.createObjectURL(held)
+    if (!node || !local) return
+    const url = URL.createObjectURL(local)
     node.src = url
     return () => URL.revokeObjectURL(url)
-  }, [held])
+  }, [local])
   const load = usePhotoLoad(src, useOnline())
   const words = 'state' in bg ? (bg.state === 'failed' ? T.photoFailed : bg.state === 'missing' ? T.photoMissing : T.photoPending)
-    : load.broken ? (load.offline ? T.photoOffline : T.photoLoadFailed) : null
+    : 'blob' in bg ? T.photoPending : load.broken ? (load.offline ? T.photoOffline : T.photoLoadFailed) : null
   return (
     <>
-      {held && <img className={s.photo} ref={attachLocal} alt="" draggable={false}
-        onLoad={e => { const i = e.currentTarget; if (i.naturalWidth) onAspect(i.naturalHeight / i.naturalWidth, null) }} />}
+      {local && <img className={s.photo} ref={attachLocal} alt="" draggable={false}
+        onLoad={e => { const i = e.currentTarget; if (i.naturalWidth) onAspect(i.naturalHeight / i.naturalWidth, null) }}
+        onError={() => setUnreadable(local)} />}
       {src && !load.broken && (
-        <img key={load.key} className={s.photo} src={src} style={held ? { visibility: 'hidden' } : undefined} alt="" draggable={false}
+        <img key={load.key} className={s.photo} src={src} style={local ? { visibility: 'hidden' } : undefined} alt="" draggable={false}
           onLoad={(e) => { load.onLoad(); setHeld(null); const i = e.currentTarget; if (i.naturalWidth > 0) onAspect(i.naturalHeight / i.naturalWidth, src) }}
           onError={load.onError} />
       )}
-      {words && !held && <div className="wb-blank-hint" data-testid="tafel-photo-state">{words}</div>}
+      {words && !local && <div className="wb-blank-hint" data-testid="tafel-photo-state">{words}</div>}
     </>
   )
 }

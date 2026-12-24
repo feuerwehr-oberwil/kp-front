@@ -209,10 +209,6 @@ export function useJournalWriters({
         }
         : undefined
     const files = d.files?.map(file => ({ file, url: URL.createObjectURL(file) }))
-    if (files?.length && !await queueFiles(rowId, files)) {
-      for (const { url } of files) URL.revokeObjectURL(url)
-      throw new Error('Journal document storage failed')
-    }
     pushEvent({
       // «Wer» and «Art» are composed INTO the text (lib/journalEntry): `text` is the record —
       // Verlauf, Rapport and the hash chain all read this one string, and a row whose meaning
@@ -246,6 +242,9 @@ export function useJournalWriters({
         }
       })
     }
+    // The row is written first: an upload without its row would never be linked. A document that
+    // the device cannot store waits in memory, like a photo, and the save status says so.
+    const queued = files?.length ? queueFiles(rowId, files) : null
     // one queued upload per picture, with its place in the row; each swaps ITS OWN blob: URL for
     // the server URL when it lands
     const captures = photoUrls.map((url, slot) => uploadPhotoForRow(rowId, url, slot, picked?.[slot]))
@@ -274,6 +273,8 @@ export function useJournalWriters({
     }
     // The Tafel opens the page when this resolves. It needs the queued bytes for an offline reload.
     if (picked) await Promise.all(captures)
+    // The composer closes when this resolves: the documents are on this device by then.
+    await queued
     return rowId
   }
 

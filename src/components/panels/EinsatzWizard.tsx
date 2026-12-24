@@ -610,7 +610,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
         <div className="ip-ac-input-wrap">
           <input
             {...typingFieldProps('search', 'einsatz-address')}
-            aria-labelledby="einsatz-address-label" value={address}
+            aria-labelledby="einsatz-address-label" value={address} maxLength={255 /* the server's limit */}
             placeholder={defuseAutofill(ix.addressPlaceholder)}
             onChange={(e) => { setLookupAddress(null); setAddress(e.target.value); setMenu((m) => (m === 'closed' ? 'typing' : m)) }}
             onFocus={() => setMenu((m) => (m === 'closed' ? 'typing' : m))}
