@@ -376,8 +376,9 @@ final class AppUITests: XCTestCase {
         add(text)
     }
 
-    /// The Einsatz in the top bar opens the menu.
+    /// The Einsatz in the top bar opens the menu. After a sheet from the menu it is open again by itself.
     private func tapHead() -> Bool {
+        if button("Alle Einsätze").exists { return true }
         let head = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Einsatzdauer'")).firstMatch
         guard head.waitForExistence(timeout: 8) else { return false }
         head.tap()
