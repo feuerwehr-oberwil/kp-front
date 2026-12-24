@@ -97,7 +97,7 @@ class _RemoteDatabase(apsw.VFS):
     def xOpen(self, name, flags):  # noqa: N802
         return _RemoteDatabaseFile(self.file)
 
-    def xAccess(self, pathname, flags):  # noqa: N802
+    def xAccess(self, _path, flags):  # noqa: N802
         return False
 
     def xFullPathname(self, name):  # noqa: N802
@@ -117,7 +117,7 @@ class _RemoteDatabaseFile:
     def xDeviceCharacteristics(self):  # noqa: N802
         return apsw.SQLITE_IOCAP_IMMUTABLE
 
-    def xFileControl(self, op, ptr):  # noqa: N802
+    def xFileControl(self, op, _pointer):  # noqa: N802
         return False
 
     def xCheckReservedLock(self):  # noqa: N802
