@@ -15,8 +15,8 @@ change against the merge base with `origin/main` (committed, staged, unstaged, u
 prints which stack runs and the file that pulled it in:
 
 - A stack runs for its own files (`backend/` and `docker-compose.dev.yml` for the backend;
-  `src/`, `public/`, `site/`, `e2e/`, `tools/`, `scripts/` and the root frontend configs for the
-  frontend), and for any file its code or tests read by path – the backend tests read
+  `src/`, `public/`, `site/`, `e2e/`, `tools/`, `scripts/`, `sim/` and the root frontend configs for
+  the frontend), and for any file its code or tests read by path – the backend tests read
   `src/data/boardTemplates`, `src/lib/prefs.ts`, `CHANGELOG.md` and `package.json`, the frontend
   tests read backend JSON and Python. Comments and docstrings don't count, nor does a path in
   the middle of a string.
@@ -32,14 +32,17 @@ in parallel, and `just ci-no-backend` runs all but the backend:
 
 - `just ci-frontend`: lint (the app, the e2e specs, the build configs and `scripts/`),
   browser-spec types and inventory, build-config types (`tsconfig.node.json`: `vite.config.ts`,
-  `vitest.mutation.config.ts`), production build (including app types), hidden sourcemaps, bundle/site checks, vulnerability and license audits.
+  `vitest.mutation.config.ts`), the types of the sync harness (`tsconfig.sim.json`: `sim/`),
+  production build (including app types), hidden sourcemaps, bundle/site checks, vulnerability and license audits.
 - `just ci-lint-typed`: the type-aware lint of `src/` (`pnpm lint:typed`, `eslint.typed.config.js`),
   today one rule, `no-floating-promises`. CI's Frontend job runs it after `ci-frontend`. It is not
   part of `ci-frontend`, so the pre-push hook skips it: with the untyped rules in one process eslint
   ran out of heap (26.11.2026).
 - `just ci-unit`: the whole frontend suite with its unchanged global coverage floor. It uses
   four workers so it can coexist with TypeScript and pytest on a developer machine, eight
-  under `ci-no-backend`, where no pytest runs beside it.
+  under `ci-no-backend`, where no pytest runs beside it. The plain tests of the sync harness
+  (`sim/repro/`) are part of it. The merge properties, the engine simulator and its campaign
+  are long by design and run by hand only ([`sim/README.md`](../../sim/README.md)).
 - `just ci-backend`: migration/model drift, PostgreSQL tests, Ruff, mypy and dependency audits
   (`just ci-backend-checks` – CI's «Backend» job – on a throwaway database).
 - `just ci-static-analysis`: duplicates (jscpd), dead backend code (vulture), unused and missing

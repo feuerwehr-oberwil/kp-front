@@ -15,7 +15,7 @@ const OWNERS = [
   // The gates themselves, the cross-repo contract, and the scripts both stacks' tests run.
   ['both', /^justfile$|^shared\/|^scripts\/.*\.(?:py|sh)$/],
   ['backend', /^backend\/|^docker-compose\.dev\.yml$/],
-  ['frontend', /^(?:src|public|site|e2e|tools|scripts)\/|^(?:package\.json|pnpm-[\w-]+\.yaml|index\.html|[\w.-]+\.config\.[jt]s|tsconfig[\w.-]*\.json)$/],
+  ['frontend', /^(?:src|public|site|e2e|tools|scripts|sim)\/|^(?:package\.json|pnpm-[\w-]+\.yaml|index\.html|[\w.-]+\.config\.[jt]s|tsconfig[\w.-]*\.json)$/],
   ['named', /./],
 ]
 

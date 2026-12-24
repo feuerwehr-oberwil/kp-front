@@ -1,0 +1,23 @@
+{
+  // The sync harness (sim/README.md) runs in Node and reads the engine and the merge of src/.
+  // It is type-checked on its own (`just check`, ci-frontend), as the Playwright specs are:
+  // the app's tsconfig.json covers src/ only and keeps Node's globals out of it.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "node_modules/.cache/typescript/sim.tsbuildinfo",
+    "isolatedModules": true,
+    // the engine's imports reach modules of src/ that read import.meta.env and .tsx files
+    "jsx": "react-jsx",
+    "types": ["node", "vite/client"]
+  },
+  "include": ["sim/**/*.ts"]
+}
