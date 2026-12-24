@@ -129,9 +129,10 @@ final class KpProxy: NSObject, @unchecked Sendable {
     }
 
     /// A request to the station with the session, for a file that is loaded beside the page (PlanFolder).
-    /// Its file may only be used while `current` still knows the visit.
+    /// Its file may only be used while `current` still knows the visit. None once nobody is signed in:
+    /// the station would refuse every plan that is left.
     func request(_ path: String) -> (request: URLRequest, visit: Int)? {
-        queue.sync { stationRequest(path).map { ($0, visit) } }
+        queue.sync { signedIn.user == nil ? nil : stationRequest(path).map { ($0, visit) } }
     }
     func current(_ asked: Int) -> Bool { queue.sync { asked == visit } }
 
