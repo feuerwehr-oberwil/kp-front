@@ -825,6 +825,19 @@ branding-push slot file *args:
 tool script *args:
     cd tools && uv run python {{script}} {{args}}
 
+# Copy the web assets and register the pinned plugins on both tablet platforms.
+native-sync:
+    pnpm android:web
+    pnpm exec cap sync android
+    pnpm ios:web
+    pnpm exec cap sync ios
+
+# Open the iPhone and iPad project in Xcode (macOS).
+native-open-ios:
+    pnpm ios:web
+    pnpm exec cap sync ios
+    pnpm exec cap open ios
+
 # Build a locally installable Android debug APK.
 native-apk: (_android "assembleDebug")
 
