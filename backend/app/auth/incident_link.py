@@ -284,7 +284,8 @@ class _Denied(HTTPException):
 #
 # Everything here is a genuine read. Deliberate exclusions, each for a stated reason:
 #   report/pdf, zeitplan/pdf,       — generate documents containing attendance + names
-#   tafel/pdf                         (the Tafel's pages carry names, Funk, Absprachen too)
+#   tafel/pdf, handover/pdf           (the Tafel's pages carry names, Funk, Absprachen too; the
+#                                     «Übergabeprotokoll» names the receiver, with their signature)
 #   report/print, zeitplan/print    — make the station printer print, from a forwarded URL
 #   print-jobs DELETE               — cancels another person's job
 #   push/subscriptions              — writes rows tied to a user

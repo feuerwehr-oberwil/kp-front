@@ -285,6 +285,7 @@ export const WORKSPACE_RECORDS = {
   trails: listById('trails'),
   attachments: listById('attachments'),
   reportSignatures: listById('reportSignatures'),
+  handoverSignatures: listById('handoverSignatures'),
   vehicleOverrides: recordByKey('vehicleOverrides'),
   checklists: recordByKey('checklists'),
   attendance: recordByKey('attendance'),

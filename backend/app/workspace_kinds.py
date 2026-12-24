@@ -120,3 +120,23 @@ def refuse_older_build(stored: dict[str, Any] | None, version: int) -> None:
                 "your_version": version,
             },
         )
+
+
+#: record-slice key → the workspace schema version it arrived with; a key not listed is as old as 1
+RECORD_KEY_SINCE: dict[str, int] = json.loads(
+    (Path(__file__).parent / "data" / "record_slice_keys.json").read_text(encoding="utf-8")
+)["since"]
+
+
+def record_slice_stamp(sent: dict[str, Any], stored: dict[str, Any]) -> int | None:
+    """The `schemaVersion` the blob needs after a record slice, or None to leave the stored stamp as
+    it is.
+
+    A slice replaces its own keys and does not speak for the rest of the blob, so it does not
+    re-stamp it – except when it brings DATA of a key newer than the stored stamp: a build at the
+    stored version would then pass `refuse_older_build` and delete that key with its next full
+    save. An empty list is no data (every current build's slice carries one). The stamp is the version
+    the key arrived with, never the number the client sent: a wrong one would shut every build out."""
+    have = schema_version_of(stored.get("schemaVersion"), 1)
+    newest = max((since for key, since in RECORD_KEY_SINCE.items() if sent.get(key)), default=1)
+    return newest if newest > have else None

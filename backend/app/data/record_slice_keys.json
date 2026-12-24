@@ -6,7 +6,11 @@
     "(src/lib/api/workspaceSync.ts · RECORD_SLICE_KEYS): a key the server does not allow is dropped",
     "there, so sending it would only fake a successful save. Widening the set is a deliberate",
     "decision with a doc change attached (docs/API.md · roles). Checked by",
-    "src/lib/api/recordSliceKeys.test.ts and backend/tests/test_el_role.py."
+    "src/lib/api/recordSliceKeys.test.ts and backend/tests/test_el_role.py.",
+    "`since`: the workspace schemaVersion a key arrived with, for every key newer than 1 (the same",
+    "numbers as src/lib/workspaceManifest.json). A slice that brings data of such a key raises the",
+    "stored blob's stamp (app/workspace_kinds.py · record_slice_stamp)."
   ],
-  "keys": ["attendance", "shifts", "bands", "mittel", "checklists", "reportMeta", "attachments", "reportSignatures"]
+  "keys": ["attendance", "shifts", "bands", "mittel", "checklists", "reportMeta", "attachments", "reportSignatures", "handoverSignatures"],
+  "since": { "reportSignatures": 3, "handoverSignatures": 4 }
 }

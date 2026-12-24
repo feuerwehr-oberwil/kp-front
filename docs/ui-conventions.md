@@ -676,7 +676,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     amber ⚠ — never an outline (the Massstab chip wore a blue ring beside its green lamp); «open /
     armed» is LIT – the `--here-fill` plate in `--on-here` ink (`.wb-scale-chip.arm`, owner pick M4 B,
     18.11.2026: the blue wash it wore until then read as «still standing there» on the iPhone), and a
-    chip that toggles a card above it (Gebäude-Info, Messungen) adds ⌄ in its corner. «Not yet» is GREY (29.09.2026): a plan with no
+    chip that toggles a card above it (Gebäude-Info, Messungen, Personen) adds ⌄ in its corner. «Not yet» is GREY (29.09.2026): a plan with no
     scale and no link shows a grey lamp, never red (red = danger, act now; an unlinked plan read
     as a picture is not an emergency). **A chip's trailing cue says its job** (duck sweep ELEM.3,
     17.11.2026): a lamp = opens the Plan sheet, a › = goes somewhere (the object picker, a

@@ -264,7 +264,7 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   `schemaVersion` is older than a kind (`backend/app/data/board_kinds.json`, read as
   `app/workspace_kinds.py` · `BOARD_KIND_SINCE`) gets the stored objects of that kind put back
   (`keep_newer_board_kinds`). A new board kind → bump `WORKSPACE_SCHEMA_VERSION`
-  (`src/lib/workspace.ts`, now 3) and give it its row in `board_kinds.json`;
+  (`src/lib/workspace.ts`, now 4) and give it its row in `board_kinds.json`;
   `src/lib/boardKinds.test.ts` fails on a `BoardKind` without one.
   ⚠️ **…and a build OLDER than the blob writes nothing to it** (sweep 30.10.2026 #19). The kind
   guard covers board objects only, and an old build loses more than those: its full save lacks
@@ -275,8 +275,19 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
     refuse_older_build`, checked in `apply_workspace_put` after the revision, so a refused save
     always sits on the current blob). The full PUT reads the blob's own stamp (none = 1); the
     `…/trupps` and `…/record` slices send `schemaVersion` since 30.10.2026, and one without it
-    counts as 3 (`UNVERSIONED_SLICE_VERSION`) — so builds already in the field stay current
-    until a blob is stamped 4. Not guarded: the capture page (a fresh read and a pure change on
+    counts as 3 (`UNVERSIONED_SLICE_VERSION`) — so builds already in the field stayed current
+    until a blob was stamped 4. **Schema 4 is here (24.12.2026)**: it adds the synced key
+    `handoverSignatures` (the receiver's signature of «Übergabe Einsatzort»,
+    [`rapport.md`](rapport.md)). No stored data is migrated: a blob without the key loads as
+    before. The first save of a v4 build stamps the Einsatz 4; from then on every v3 build is
+    read-only on THAT Einsatz until it has updated – its load gate drops the key, so its save
+    would delete a signature, and the server refuses it (`tests/test_older_build_guard.py`).
+    A slice does not re-stamp the blob – it speaks for its own keys only – with one exception: a
+    record slice that brings DATA of a key newer than the stored stamp raises the stamp in the
+    same write (`workspace_kinds · record_slice_stamp`, the versions in
+    `backend/app/data/record_slice_keys.json · since`). Without it the first signature of an `el`
+    phone on an Einsatz a v3 build saved last stayed deletable by that build's next full save.
+    Not guarded: the capture page (a fresh read and a pure change on
     the raw blob per tap — it never skipped anything) and the server's own writers. Data safety
     over an old phone's convenience (lead call 30.10.2026): an older build's Rapport correction on
     a closed Einsatz is refused too, where the kind guard used to let it through;

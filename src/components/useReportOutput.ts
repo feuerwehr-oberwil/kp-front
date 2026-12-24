@@ -11,7 +11,7 @@ import { fillTemplate } from '../lib/format'
 import { withTimeout } from '../lib/withTimeout'
 import { afterPaint } from '../lib/idle'
 import { confirmDialog, toast, type ToastAction } from '../lib/ui'
-import { downloadDirectReportPdf, readyDirectReportPayload, type DirectReportArgs } from '../lib/reportPdfDirect'
+import { downloadDirectReportPdf, downloadHandoverSheetPdf, readyDirectReportPayload, type DirectReportArgs } from '../lib/reportPdfDirect'
 import { cancelPrint, editorPrintTransport, enqueuePrint, fetchJobStatus, fetchPrintStatus, type PrintJobStatus, type PrintRelayStatus } from '../lib/printRelay'
 import { sayPrintFailed, trackPrintJob } from '../lib/printJobToast'
 import { reportKey } from '../lib/reportUndo'
@@ -99,7 +99,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
    *  nothing up: the server prints the signatures it has, and says which it has not. */
   const savedPaper = async (also: Partial<ReportMeta>) => {
     const args = await paper(also)
-    if (args.signatures?.length && saveNow) await withTimeout(saveNow(), SAVE_WAIT_MS).catch(() => {})
+    if ((args.signatures?.length || args.handoverSignature) && saveNow) await withTimeout(saveNow(), SAVE_WAIT_MS).catch(() => {})
     return args
   }
   /** A signature this device calls valid is not on the paper: the line is empty, and whoever
@@ -107,7 +107,9 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
   const sayLeftOff = (roles: string[]) => {
     if (!roles.length) return
     const S = appConfig.copy.signature
-    toast(fillTemplate(S.leftOff, { roles: roles.map((r) => (r === 'kdt' ? S.roleKdt : S.roleEl)).join(', ') }), { icon: 'warn', tone: 'warn' })
+    // the server's names: the Rapport's two roles, and `handover` for the receiver of the site
+    const label = (r: string) => (r === 'kdt' ? S.roleKdt : r === 'handover' ? S.roleReceiver : S.roleEl)
+    toast(fillTemplate(S.leftOff, { roles: roles.map(label).join(', ') }), { icon: 'warn', tone: 'warn' })
   }
   // ONE button (decided 2026-07-18): the server composes the complete rapport — map
   // render included (app/kroki.py) — from pure data. No Druckansicht detour anymore.
@@ -121,6 +123,18 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
       // The PDF is the proof; the next step («Einsatz abschliessen») is the green head tile, which
       // `reportMadeAt` turns on once nothing is open. No toast beside it (owner #31, 30.10.2026).
       stampReportMade(text)
+    } catch {
+      toast(appConfig.copy.report.pdfFailed, { icon: 'warn', tone: 'fail' })
+    } finally {
+      setPdfBusy(false)
+    }
+  }
+  /** The sheet «Übergabeprotokoll», the receiver's copy of the handover: a download and nothing
+   *  else – it is not the Rapport, so no «Rapport erstellt» stamp, no print job, no Ablage. */
+  const downloadHandover = async () => {
+    setPdfBusy(true)
+    try {
+      sayLeftOff(await downloadHandoverSheetPdf(await savedPaper({})))
     } catch {
       toast(appConfig.copy.report.pdfFailed, { icon: 'warn', tone: 'fail' })
     } finally {
@@ -262,5 +276,5 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     toast(R.undoTooLate, { icon: 'warn', tone: 'warn' })
   }
 
-  return { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, sendToPrinter, checkPrintJob, dropPrintJob }
+  return { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, downloadHandover, sendToPrinter, checkPrintJob, dropPrintJob }
 }

@@ -18,11 +18,12 @@ from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
-from .schema import _ALARM_MAX, SignatureIn, SignatureStrokesIn, _nfc
+from .schema import _ALARM_MAX, HandoverSignatureIn, SignatureIn, SignatureStrokesIn, _nfc
 
 _RULES = json.loads((Path(__file__).parents[1] / "data" / "report_signed_part.json").read_text("utf-8"))
 _NOT_SIGNED = frozenset(_RULES["notSigned"])
 _META_NOT_SIGNED = frozenset(_RULES["metaNotSigned"])
+_HANDOVER_SIGNED = tuple(_RULES["handoverSigned"])
 
 _TZ = ZoneInfo("Europe/Zurich")
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
@@ -113,8 +114,9 @@ def _age(record: dict) -> tuple[str, str]:
     return str(record.get("at") or ""), str(record.get("id") or "")
 
 
-def _printed(record: dict) -> SignatureIn | None:
-    """A stored signature as the paper shows it (`useReportSignatures.ts · printedSignatures`)."""
+def _printed_fields(record: dict) -> dict[str, Any] | None:
+    """What the paper shows of a stored signature, the Rapport's or the handover receiver's:
+    the name, «Ort, Datum», the moment, the checksum and the strokes."""
     try:
         at = datetime.fromisoformat(str(record.get("at")).replace("Z", "+00:00"))
         at = (at if at.tzinfo else at.replace(tzinfo=UTC)).astimezone(_TZ)
@@ -122,14 +124,19 @@ def _printed(record: dict) -> SignatureIn | None:
     except (ValueError, ValidationError):
         return None
     scope = str(record["scope"])
-    return SignatureIn(
-        role=record["role"],
-        name=str(_nfc(record.get("name") or "")),
-        placeDate=", ".join(filter(None, [str(_nfc(record.get("place") or "")), f"{at:%d.%m.%Y}"])),
-        at=f"{at:%d.%m.%Y %H:%M}",
-        checksum=" ".join(scope[i : i + 4] for i in range(0, 12, 4)),
-        strokes=strokes,
-    )
+    return {
+        "name": str(_nfc(record.get("name") or "")),
+        "placeDate": ", ".join(filter(None, [str(_nfc(record.get("place") or "")), f"{at:%d.%m.%Y}"])),
+        "at": f"{at:%d.%m.%Y %H:%M}",
+        "checksum": " ".join(scope[i : i + 4] for i in range(0, 12, 4)),
+        "strokes": strokes,
+    }
+
+
+def _printed(record: dict) -> SignatureIn | None:
+    """A stored signature as the paper shows it (`useReportSignatures.ts · printedSignatures`)."""
+    fields = _printed_fields(record)
+    return SignatureIn(role=record["role"], **fields) if fields else None
 
 
 def held_signatures(payload: str, sent: list[SignatureIn], stored: Any) -> list[SignatureIn]:
@@ -144,3 +151,31 @@ def held_signatures(payload: str, sent: list[SignatureIn], stored: Any) -> list[
         live[role] for role in dict.fromkeys(s.role for s in sent) if role in live and live[role].get("scope") == now
     ]
     return [p for r in held if (p := _printed(r))]
+
+
+# ── the receiver's signature under «Übergabe Einsatzort» (24.12.2026) ────────────────────────
+# A record of its own (the workspace's `handoverSignatures`, src/lib/handover.ts): an outsider signs
+# it, and it covers the handover alone – the receiver, the phone, the time, the text – not the
+# Rapport. The question is the same: was the STORED signature made for exactly this handover?
+
+
+def handover_hash(payload: str) -> str:
+    """The SHA-256 the app gives the handover of this request (`handover.ts · handoverScope`): the
+    four values of `meta` as they arrived, from the raw JSON."""
+    meta = json.loads(payload, parse_int=_Number, parse_float=_Number).get("meta")
+    signed = {k: meta[k] for k in _HANDOVER_SIGNED if k in meta} if isinstance(meta, dict) else {}
+    return hashlib.sha256(_canonical(signed).encode("utf-8")).hexdigest()
+
+
+def held_handover_signature(payload: str, sent: HandoverSignatureIn | None, stored: Any) -> HandoverSignatureIn | None:
+    """The receiver's signature this paper may carry, read from the Einsatz's own record (`stored` =
+    the workspace's `handoverSignatures`): the newest one that was not voided, made for exactly
+    this handover. Else the line prints empty, for a pen."""
+    if sent is None:
+        return None
+    records = [r for r in stored if isinstance(r, dict) and not r.get("voidedAt")] if isinstance(stored, list) else []
+    live = max(records, key=_age, default=None)
+    if live is None or live.get("scope") != handover_hash(payload):
+        return None
+    fields = _printed_fields(live)
+    return HandoverSignatureIn(**fields) if fields else None

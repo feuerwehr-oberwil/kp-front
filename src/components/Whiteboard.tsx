@@ -392,8 +392,9 @@ interface Props {
   /** the Gebäude-Steckbrief (lib/api/building) — its chip joins this row beside the Objekt chip,
    *  the same chip the Karte's row carries (BuildingFloat, Lage ↔ Plan) */
   buildingInfo?: BuildingInfo | null
-  /** the «Messungen» chip (components/ReadingsChip), built by the workspace: it lists the Karte's
-   *  points too, and a row may leave this sheet. Joins the bottom-left row after the Gebäude chips. */
+  /** the «Messungen» and «Personen» chips (components/ReadingsChip, PersonsChip), built by the
+   *  workspace: they list the Karte's symbols too, and a row may leave this sheet. They join the
+   *  bottom-left row after the Gebäude chips. */
   readingsChip?: ReactNode
   /** the Einsatz the banner's dismissal is remembered for, and the address it contrasts with */
   incidentId?: string

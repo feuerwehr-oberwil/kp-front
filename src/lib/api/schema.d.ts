@@ -3560,6 +3560,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/incidents/{incident_id}/handover/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Handover Pdf
+         * @description The sheet «Übergabeprotokoll» (24.12.2026): the receiver's copy of «Übergabe Einsatzort»,
+         *     one page for somebody outside the station (report/handover · compose_handover_pdf). The
+         *     sessions of the Rapport-PDF; an Einsatz-Link is refused (auth/incident_link: not on its list).
+         *     The receiver's signature prints only as the Einsatz's own record holds it for exactly this
+         *     handover; one that was asked for and does not hold is named in `LEFT_OFF_HEADER`, and its
+         *     line prints empty. A download only: no print job, nothing kept in the Einsatz-Ablage.
+         */
+        post: operations["handover_pdf_api_incidents__incident_id__handover_pdf_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/incidents/{incident_id}/tafel/pdf": {
         parameters: {
             query?: never;
@@ -5049,6 +5074,11 @@ export interface components {
         Body_capture_upload_media_api_capture_incidents__incident_id__media_post: {
             /** File */
             file: string;
+        };
+        /** Body_handover_pdf_api_incidents__incident_id__handover_pdf_post */
+        Body_handover_pdf_api_incidents__incident_id__handover_pdf_post: {
+            /** Payload */
+            payload: string;
         };
         /** Body_import_csv_api_personnel_import_csv_post */
         Body_import_csv_api_personnel_import_csv_post: {
@@ -15756,6 +15786,43 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": components["schemas"]["Body_report_pdf_api_incidents__incident_id__report_pdf_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    handover_pdf_api_incidents__incident_id__handover_pdf_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["Body_handover_pdf_api_incidents__incident_id__handover_pdf_post"];
             };
         };
         responses: {

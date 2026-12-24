@@ -125,5 +125,20 @@ export const buildingCopy = {
     chipTitleShort: 'Info',
     srcPvBulk: 'BFE · Stand {d}',
     pvUnknown: 'PV unbekannt',
+    // the «Personen» chip and its card «Personenübersicht» (PersonsChip): the «Rettung» symbols by
+    // Status and the counted collection points, read off the picture (lib/personsOverview).
+    // personsChipLabel = the chip's title and name ({n} = persons on a «Rettung» that is not
+    // «gerettet»); personsNoStatus = the head of the symbols with no Status
+    personsChip: 'Personen',
+    personsChipLabel: 'Personenübersicht zeigen – {n} noch nicht gerettet',
+    personsTitle: 'Personenübersicht',
+    personsSource: 'Abgeleitet von der Karte',
+    personsRescues: 'Rettungen – wo gefunden',
+    personsOpen: '{n} noch nicht gerettet',
+    personsPoints: 'Sammelstellen – wo sie jetzt sind',
+    personsNoStatus: 'ohne Status',
+    personsSymbolsOne: '1 Symbol',
+    personsSymbols: '{n} Symbole',
+    personsFoot: 'Die beiden Listen nicht zusammenzählen: dieselbe Person kann in beiden stehen.',
   },
 } as const

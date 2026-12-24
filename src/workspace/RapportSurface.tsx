@@ -15,6 +15,7 @@ import type { AssignableRole } from '../lib/roleAssignment'
 import type { useMediaQueue } from '../lib/useMediaQueue'
 import type { useSymbols } from '../lib/useSymbols'
 import type { ReportMeta, SaveReportMeta } from '../lib/workspace'
+import type { HandoverSignature } from '../lib/handover'
 import type { ReportSignature } from '../lib/reportSignature'
 import type { Person, TimelineEvent, Trupp, AttendanceState, MittelEntry, Entity, Drawing, PlanDocument, LayerDef, Incident, MapCamera, BoardDoc, BuildingDoc, ReportAttachment, CaptionMode, ReactivateResult } from '../types'
 import { useLiveValue, type LiveValue } from '../lib/liveValue'
@@ -81,6 +82,9 @@ export interface RapportSurfaceProps {
   showVerlaufRow: (rowId: string) => void
   reportSignatures: ReportSignature[]
   signRapport?: (sig: ReportSignature) => void
+  /** the receiver's signatures under «Übergabe Einsatzort» (lib/handover), history included */
+  handoverSignatures: HandoverSignature[]
+  signHandover?: (sig: HandoverSignature) => void
   /** send what this device has not saved yet (useIncidentSync · syncNow) */
   saveNow: () => Promise<void>
   /** the Anzeigename of this session's login, for the line under «Kroki» on the print */
@@ -94,7 +98,7 @@ export function RapportSurface({
   attachments, canEditRapport, canSignRapport, onReactivateActive, addAttachments, captionAttachment, removeAttachment, canShareLink,
   running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
   setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly, replayActive,
-  confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, signRapport, saveNow, loginName,
+  confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, signRapport, handoverSignatures, signHandover, saveNow, loginName,
 }: RapportSurfaceProps) {
   const view = useLiveValue(camera)
   return (
@@ -154,6 +158,8 @@ export function RapportSurface({
           onReopen={onReactivateActive}
           reportSignatures={reportSignatures}
           onSign={signRapport}
+          handoverSignatures={handoverSignatures}
+          onSignHandover={signHandover}
           saveNow={saveNow}
           loginName={loginName}
           onRolePicked={assignRole}

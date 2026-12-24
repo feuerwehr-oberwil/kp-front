@@ -845,6 +845,16 @@ export function mergeChecklists(b: unknown, m: unknown, t: unknown): Record<stri
   return out
 }
 
+/** A list of signatures (the Rapport's, the handover receiver's): appended, never deleted; the
+ *  only edit is a void, and two devices voiding the same one keep the EARLIER moment it stopped
+ *  counting (lib/reportSignature, lib/handover). */
+function mergeSignatures(b: unknown, m: unknown, t: unknown): unknown[] {
+  return mergeById(asList(b), asList(m), asList(t), (_a, mi, th) => {
+    const mv = (mi as { voidedAt?: string }).voidedAt, tv = (th as { voidedAt?: string }).voidedAt
+    return !tv || (mv && mv <= tv) ? mi : th
+  })
+}
+
 /** Every field of the blob and how it merges (see FieldPolicy). The functions run in this order,
  *  which is also the order their keys are appended to the merged blob. */
 export const MERGE_POLICY = {
@@ -882,12 +892,10 @@ export const MERGE_POLICY = {
   // Rapport-Beilagen (document/damage photos) — merge by id like any other collection: two
   // devices each adding one keeps both, and a delete beats a concurrent caption edit.
   attachments: byId,
-  // digital signatures: appended, never deleted; the only edit is a void, and two devices voiding
-  // the same one keep the EARLIER moment it stopped counting (lib/reportSignature)
-  reportSignatures: (b, m, t) => mergeById(asList(b), asList(m), asList(t), (_a, mi, th) => {
-    const mv = (mi as { voidedAt?: string }).voidedAt, tv = (th as { voidedAt?: string }).voidedAt
-    return !tv || (mv && mv <= tv) ? mi : th
-  }),
+  // digital signatures: appended, never deleted, only ever voided (mergeSignatures)
+  reportSignatures: mergeSignatures,
+  // the receiver's signature under «Übergabe Einsatzort» (lib/handover): the same record rules
+  handoverSignatures: mergeSignatures,
   board: (_b, _m, _t, cx) => cx.views.board,
   // by entity id — and PER FIELD when both sides changed one vehicle's override: the Fahrer named
   // on the tablet and the Herkunft set on the phone in the same second both stand (05.11.2026).

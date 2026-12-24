@@ -507,8 +507,8 @@ export function readingRows(props: SymbolProps): Reading[] {
 
 /** A label worth printing: operator-entered text, NOT the auto-formatted symbol name (which the
  *  glyph already conveys). The user-named vehicle's title ("TLF 1") passes; a plain "Hydrant"
- *  does not. */
-function customLabel(props: SymbolProps): string | undefined {
+ *  does not. Also the name of a row in the «Personenübersicht» (lib/personsOverview). */
+export function customLabel(props: SymbolProps): string | undefined {
   const l = props.label?.trim()
   if (!l) return undefined
   if (props.symbol && l === formatSymbolName(props.symbol)) return undefined

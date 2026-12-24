@@ -37,7 +37,8 @@
     "objects": 2,
     "planBindings": 2,
     "trails": 2,
-    "reportSignatures": 3
+    "reportSignatures": 3,
+    "handoverSignatures": 4
   },
   "entityKinds": {
     "symbol": 1,
@@ -56,11 +57,13 @@
   "shipped": {
     "1": "a80d358e068e897e",
     "2": "803973fab9a2afba",
-    "3": "4c352986c95e2c9b"
+    "3": "4c352986c95e2c9b",
+    "4": "c20c7f5e531ef590"
   },
   "shippedDrawKinds": {
     "1": "ddbbf428bda2fee0",
     "2": "ddbbf428bda2fee0",
-    "3": "ddbbf428bda2fee0"
+    "3": "ddbbf428bda2fee0",
+    "4": "ddbbf428bda2fee0"
   }
 }
