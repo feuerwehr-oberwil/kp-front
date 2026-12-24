@@ -500,7 +500,8 @@ test-changed:
 # retries an attempt only when it segfaulted – exit 139, or a crash line in its output, because
 # `pnpm exec` turns a crashed node into exit 1 (this box crashes node at random). Every attempt is
 # appended to one log under tmp/gate/; the tail is printed. Runs in the foreground; never send it
-# to the background.)
+# to the background. `ci-static` and its three gates are asked first, without the lock: when each
+# gate passed on this tree already, nothing heavy is left to run and no lock is taken.)
 # Run a heavy recipe under the shared lock – `just gate ci`, `just gate visual -g trupps`.
 [group('Quality')]
 [positional-arguments]
@@ -511,9 +512,28 @@ gate recipe *args:
     log=$(mktemp "tmp/gate/$1-$(date +%H%M%S)-XXXX.log") || exit 1
     attempt=
     trap 'rm -f "$attempt"' EXIT
+    # These four recipes do their heavy steps behind a tree stamp, and nothing else that is heavy.
+    # So they are asked first, without the lock: `TREE_STAMP=probe` runs no such step and stops at
+    # the first one that has no stamp for this tree (scripts/tree-stamp.sh). Their steps without a
+    # stamp (ci-scope, the audit, the baseline guard) are light and run here as in every run, so a
+    # pass includes them. A pass means that nothing heavy is left, and a wait for the lock would be
+    # for nothing. Every other result goes on to the lock and the full run, also a light step that
+    # failed: only the full run tries again after a crashed node. A heavy step without a stamp
+    # does not belong in these four.
+    # Only a recipe that stands alone is asked: `just` takes more words as more recipes
+    # (`just gate ci-backend-static build`), and those would run without the lock.
+    case "$1" in ci-static | ci-frontend | ci-backend-static | ci-static-analysis)
+      if [ $# -eq 1 ] && [ "${TREE_STAMP:-on}" = on ] && TREE_STAMP=probe just "$1" >"$log" 2>&1; then
+        tail -n 40 "$log"
+        echo "gate: $1 took no lock: no gate has to run on this tree – full log: $log"
+        exit 0
+      fi
+      : >"$log" ;;
+    esac
     # Hold the lock on fd 9 for all attempts; the recipe gets fd 9 closed, so a daemon it starts
     # (a stack's server) cannot keep the lock after the gate ends.
     exec 9>/tmp/kp-front-heavy.lock || exit 1
+    SECONDS=0
     flock -E 75 -w 540 9
     lock=$?
     if [ "$lock" -eq 75 ]; then
@@ -523,7 +543,8 @@ gate recipe *args:
       echo "gate: could not take the heavy lock (flock exit $lock)"
       exit "$lock"
     fi
-    # The wait for the lock, apart from the run: bash counts SECONDS from the start of this script.
+    # The wait for the lock, apart from the question above and the run: bash counts SECONDS from
+    # the line that set it to 0.
     echo "gate: waited $SECONDS s for the heavy lock"
     # The crash lines of pnpm (it pads the code with thin spaces), bash («<script>: line N: <pid>
     # Segmentation fault») and just, anchored – not output that merely quotes them.

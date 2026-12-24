@@ -13,6 +13,9 @@
 # runs with no stamp at all: a check can be stricter there, and a stamp from a run without it must
 # not speak for that.
 #
+# `TREE_STAMP=probe` asks only and runs nothing: exit 0 when the stamp is there, exit 3 when the
+# command would run. `just gate` asks this way before it waits for the heavy lock.
+#
 # Not in the key: what git ignores (installed packages, build output, a local `.env`), the tools on
 # the machine and the variables of the shell. After a change there with no tracked change, run the
 # gate once with `TREE_STAMP=off`.
@@ -25,9 +28,18 @@ set -euo pipefail
 name=${1:?usage: tree-stamp.sh <name> <command> [args…]}
 shift
 [ $# -gt 0 ] || { echo "tree-stamp: no command for $name" >&2; exit 2; }
-if [ -n "${CI:-}" ]; then exec "$@"; fi
+
+# Stands in front of each place that runs the command. In a probe it says why the command would
+# run now, and stops with exit 3.
+would_run() {
+  [ "${TREE_STAMP:-on}" = probe ] || return 0
+  echo "tree-stamp: $name would run ($1) – a probe runs nothing"
+  exit 3
+}
+
+if [ -n "${CI:-}" ]; then would_run 'CI is set'; exec "$@"; fi
 # No key without a repository (an unpacked archive): the command runs.
-root=$(git rev-parse --show-toplevel 2>/dev/null) || exec "$@"
+root=$(git rev-parse --show-toplevel 2>/dev/null) || { would_run 'no repository'; exec "$@"; }
 stamps=$root/tmp/stamps
 
 # Prints the key for this name, command and tree. `ls-files` names every file git tracks and every
@@ -47,6 +59,7 @@ key() {
 
 find "$stamps" -type f -mtime +6 -delete 2>/dev/null || true # 7 days and older
 if ! before=$(key "$@"); then
+  would_run 'the tree cannot be read'
   echo "tree-stamp: cannot read the tree – $name runs" >&2
   "$@"
   exit
@@ -59,6 +72,7 @@ elif [ -f "$stamp" ]; then
   echo "tree-stamp: $name passed on this tree at $(cat "$stamp") – skipped (TREE_STAMP=off runs it)"
   exit 0
 fi
+would_run 'no stamp for this tree'
 
 "$@"
 
