@@ -86,6 +86,7 @@ vi.mock('../../lib/ui', async (importOriginal) => ({ ...(await importOriginal<ty
 // subscription, the way swUpdate · onNeedRefresh does; `landed` is the boot-time «update landed» stamp
 const sw = vi.hoisted(() => ({ announce: null as null | ((a: boolean) => void), landed: false, apply: vi.fn(), platform: 'android' }))
 vi.mock('../../lib/swUpdate', () => ({
+  updateIsInStore: () => false,
   applyUpdateNow: () => sw.apply(),
   onUpdateAvailable: (cb: (a: boolean) => void) => { sw.announce = cb; return () => { if (sw.announce === cb) sw.announce = null } },
   consumeJustUpdated: () => { const v = sw.landed; sw.landed = false; return v },
