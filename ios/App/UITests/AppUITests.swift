@@ -204,7 +204,7 @@ final class AppUITests: XCTestCase {
             for digit in pin { app.webViews.firstMatch.buttons[String(digit)].tap() }
             tap("Anmelden", 2)
             // the map asks for the position; an unanswered question would be refused by the next tap
-            if XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.waitForExistence(timeout: 8) { allow() }
+            if XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.waitForExistence(timeout: 8) { sleep(2); allow() }   // iOS takes no tap at once
             sleep(2)
         }
         // what a phone is asked at its first start
@@ -233,6 +233,7 @@ final class AppUITests: XCTestCase {
         try enterStation()
         func stand(_ step: Double) { XCUIDevice.shared.location = XCUILocation(location: CLLocation(coordinate: CLLocationCoordinate2D(latitude: 47.5137 + step * 0.0004, longitude: 7.5553), altitude: 300, horizontalAccuracy: 8, verticalAccuracy: 8, timestamp: Date())) }
         stand(0)
+        tap("Karte", 5)
         XCTAssert(tapMenu("Ansichten", 10))
         sleep(1)
         tree("views")
@@ -343,14 +344,22 @@ final class AppUITests: XCTestCase {
         tap("Schliessen", 2)
 
         // the Rapport as PDF
-        check("report-pdf", tap("Rapport", 10) && { sleep(2); return tapAny("Einsatzrapport (PDF)", 6) }() && shared())
+        tap("Rapport", 10)
+        if !button("Einsatzrapport (PDF)").waitForExistence(timeout: 5) {   // it opened on «Anwesenheit»: once more for the list
+            tap("Rapport", 2); sleep(1); tree("rapport-list")
+            let rows = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Rapport'")).allElementsBoundByIndex
+            rows.max { $0.frame.width < $1.frame.width }?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            sleep(2)
+        }
+        check("report-pdf", tapAny("Einsatzrapport (PDF)", 6) && shared())
         // the Einsatz as a link
         if tapHead() { check("link", tapAny("Einsatz teilen", 5) && { sleep(2); tree("share"); _ = tap("Link erstellen", 6); sleep(3); shot("share-made"); tree("share-made"); return tap("Senden", 6) }() && shared()) }
         for _ in 0..<2 { tap("Schliessen", 2) }
 
         // sign-out: the login comes back, and no notification is left
         if tapHead() {
-            web.swipeUp()
+            web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 0.05, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+            sleep(1)
             let out = tapAny("Abmelden", 5)
             sleep(1)
             shot("sign-out-ask")
