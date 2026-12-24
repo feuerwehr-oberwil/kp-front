@@ -27,6 +27,7 @@ from .config import settings
 from .database import async_session_maker, engine, execute_dml
 from .models import INCIDENT_ACTIVE_STATUSES
 from .offline_buildings import run as refresh_registers
+from .offline_map import run as refresh_map
 
 logger = logging.getLogger(__name__)
 
@@ -874,6 +875,16 @@ def _start_scheduler_jobs() -> None:
         coalesce=True,
     )
     jobs.append("station address and building registers (daily check, weekly refresh)")
+    _scheduler.add_job(
+        refresh_map,
+        "interval",
+        hours=24,
+        next_run_time=datetime.now(UTC) + timedelta(minutes=15),
+        id="offline-map",
+        max_instances=1,
+        coalesce=True,
+    )
+    jobs.append("station map for offline use (daily check, monthly refresh)")
     # ⚠️ EVERY CREDENTIAL-DRIVEN JOB BELOW IS REGISTERED UNCONDITIONALLY, and each no-ops on a
     # tick where its credential is missing. They used to be gated here, at boot, off `settings`
     # — which is exactly why none of these integrations could be connected from a browser: the
