@@ -187,13 +187,20 @@ export function walkBack(n: number, landed?: () => void): void {
     walking--
     lastWalkPop = e
     landed?.()
-    if (!walking) onSettled.splice(0).forEach((f) => f())
+    // one at a time: a callback that walks leaves the rest waiting for its landing – they read
+    // the depth, and it still says the old one until then
+    while (!walking) {
+      const f = onSettled.shift()
+      if (!f) break
+      f()
+    }
   }
   window.addEventListener('popstate', onPop)
   window.history.go(-n)
 }
 
-/** Run `f` now when no walk is under way, else once the last one has landed. */
+/** Run `f` now when no walk is under way. During a walk it waits for the landing: who waits runs
+ *  then in the order asked for, and a walk that one of them starts holds the ones behind it. */
 export function whenSettled(f: () => void): void {
   if (walking) onSettled.push(f)
   else f()
