@@ -333,7 +333,7 @@
     "h2": "Selbst ausprobieren.",
     "p": "Die Demo läuft ohne Login. Wollt ihr KP Front bei euch einsetzen, oder fehlt etwas? Meldet euch – wir lesen alles.",
     "demoNote": "<strong>Öffentliche Demo:</strong> Keine echten Einsatz-, Personen-, Standort- oder Organisationsdaten eingeben. Alle Besucher teilen dieselbe Demo. Die eingegebenen Daten bleiben bis zum nächsten automatischen Reset gespeichert.",
-    "alt": "Für Fragen und offene Ideen gibt es die\n          <a href=\"https://github.com/feuerwehr-oberwil/kp-front/discussions\" target=\"_blank\" rel=\"noopener\">GitHub-Diskussionen</a>.",
+    "alt": "Für Fragen und offene Ideen gibt es die\n          <a href=\"https://github.com/feuerwehr-oberwil/kp-front/discussions\" target=\"_blank\" rel=\"noopener\">GitHub-Diskussionen</a>. E-Mail: <a href=\"mailto:bastian.eichenberger@feuerwehr-oberwil.ch\">bastian.eichenberger@feuerwehr-oberwil.ch</a>.",
     "bug": {
       "t": "Fehler melden",
       "s": "Was ist passiert, was hättet ihr erwartet? Screenshots zieht ihr direkt ins Formular."
