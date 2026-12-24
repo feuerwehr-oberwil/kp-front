@@ -86,8 +86,9 @@ const keptOnlyPresent = incidentSlot<boolean>('kp-front-anwesenheit-present-only
 
 
 /** a block's duration for the card head — nothing (not «NaN min») when an end is unparseable. Whole
- *  minutes, cut like the Rapport's (attendanceIntervals · totalMinutes): 35:30 reads «35 min» on both */
-const spanOrNothing = (ms: number) => (Number.isFinite(ms) ? fmtSpanShort(Math.floor(ms / 60_000) * 60_000) : undefined)
+ *  minutes (fmtSpanShort cuts), like the Rapport's (attendanceIntervals · totalMinutes): 35:30 reads
+ *  «35 min» on both */
+const spanOrNothing = (ms: number) => (Number.isFinite(ms) ? fmtSpanShort(ms) : undefined)
 
 /**
  * Every recorded block of one person, opened from the row's «+».
