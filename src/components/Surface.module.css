@@ -57,7 +57,7 @@
    ⚠️ `+ --vv-foot` at the bottom (30.09.2026): with a keyboard up the page ends ON it — the
    bottom of the band the screen still shows (lib/useViewportPan); 0 without one. */
 :where(.shell) {
-  position: absolute; inset: calc(88px + var(--ml-push, 0px)) 16px calc(16px + var(--vv-foot, 0px)) calc(var(--rail-w) + 28px); z-index: var(--z-surface);
+  position: absolute; inset: calc(88px + env(safe-area-inset-top) + var(--ml-push, 0px)) 16px calc(16px + var(--vv-foot, 0px)) calc(var(--rail-w) + 28px); z-index: var(--z-surface);
   display: flex;
   background: var(--app-bg); border-radius: var(--r-surface); overflow: hidden; box-shadow: var(--e4);
 }
