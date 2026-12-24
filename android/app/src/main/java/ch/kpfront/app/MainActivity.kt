@@ -2,23 +2,40 @@ package ch.kpfront.app
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
+import android.webkit.CookieManager
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
 import android.webkit.WebResourceRequest
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.CapConfig
+import com.getcapacitor.ServerPath
 import java.net.CookieHandler
 import org.json.JSONObject
 
 class MainActivity : BridgeActivity() {
     private val origin by lazy { StationAddress.chosen(this) ?: StationAddress.NONE }
+    private var painted = false
+    companion object {
+        /** the person looks at the app: the page says what is due (Notices.kt) */
+        var inFront = false; private set
+    }
 
     override fun onCreate(state: Bundle?) {
+        // Android's start picture stays until the page is painted. Without this the window is empty for
+        // 2–3 s on a slow phone, black in dark mode. At most 5 s: the page has its own word for a stuck start.
+        val until = SystemClock.uptimeMillis() + 5_000
+        installSplashScreen().setKeepOnScreenCondition { !painted && SystemClock.uptimeMillis() < until }
         listOf(Station::class.java, PlanFolder::class.java, AreaNetwork::class.java, TruppWatch::class.java, Capture::class.java,
-            Inbox::class.java, PhoneSettings::class.java, Feel::class.java).forEach(::registerPlugin)
+            Inbox::class.java, PhoneSettings::class.java, Feel::class.java, Notices::class.java, AppLock::class.java).forEach(::registerPlugin)
         if (Dictates.on(this)) registerPlugin(Dictates::class.java)
         if (Scans.on(this)) registerPlugin(Scans::class.java)
         config = pageConfig()
+        // ⚠️ Without a path Capacitor loads the page inside its constructor, before load() below has set
+        // who answers: its own server then hands out the page with the placeholder address in its
+        // policy, and no script runs. With a path it loads in a later turn of this thread.
+        bridgeBuilder.setServerPath(ServerPath(ServerPath.PathType.ASSET_PATH, "public"))
         super.onCreate(state)
     }
 
@@ -31,7 +48,7 @@ class MainActivity : BridgeActivity() {
         @Suppress("DEPRECATION") return CapConfig(assets, file)
     }
 
-    /** Right after the bridge exists and before its first request leaves this thread's turn. */
+    /** Between the bridge and its first request (see onCreate). */
     override fun load() {
         super.load()
         // Capacitor puts every answer's cookies into the web view, for whatever host the answer names.
@@ -39,10 +56,23 @@ class MainActivity : BridgeActivity() {
         CookieHandler.setDefault(null)
         StationWipe.start(this, bridge.webView)
         val files = StationFiles(assets, origin) { bridge.localServer.shouldInterceptRequest(it) }
-        bridge.webViewClient = StationWebViewClient(bridge, origin, files)
+        bridge.webViewClient = StationWebViewClient(bridge, origin, files) { painted = true }
         ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
             override fun shouldInterceptRequest(request: WebResourceRequest) = files.answer(request)
         })
+    }
+
+    /** The web view writes its cookies to the disk only every 30 s. Closed before that, the app would come
+     *  back with the session it had before the login or its renewal, and the station refuses that one. */
+    override fun onPause() {
+        super.onPause()
+        inFront = false
+        CookieManager.getInstance().flush()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        inFront = true
     }
 
     override fun onNewIntent(intent: Intent) {

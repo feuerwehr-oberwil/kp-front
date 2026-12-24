@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the running clock of the Überwachung, open: with the Einsatz and the other Trupps (TruppWatch.kt) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:id="@+id/clock_incident" style="@style/ClockLine" android:layout_width="0dp" android:layout_weight="1" />
+        <Chronometer android:id="@+id/clock_started" style="@style/ClockLine" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/clock_name" style="@style/ClockName" />
+            <TextView android:id="@+id/clock_label" style="@style/ClockLine" />
+        </LinearLayout>
+        <Chronometer android:id="@+id/clock_time" style="@style/ClockTime" android:textSize="40sp" />
+    </LinearLayout>
+    <TextView android:id="@+id/clock_others" style="@style/ClockLine" />
+</LinearLayout>

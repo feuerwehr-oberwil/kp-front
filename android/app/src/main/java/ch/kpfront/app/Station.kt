@@ -13,6 +13,7 @@ package ch.kpfront.app
 import android.content.Context
 import android.content.res.AssetManager
 import android.net.Uri
+import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
 import android.webkit.WebResourceRequest
@@ -130,7 +131,14 @@ class StationFiles(private val assets: AssetManager, private val origin: String,
     }
 }
 
-class StationWebViewClient(private val bridge: Bridge, private val origin: String, private val files: StationFiles) : BridgeWebViewClient(bridge) {
+class StationWebViewClient(
+    private val bridge: Bridge, private val origin: String, private val files: StationFiles, private val onPainted: () -> Unit,
+) : BridgeWebViewClient(bridge) {
+    override fun onPageCommitVisible(view: WebView, url: String) {
+        super.onPageCommitVisible(view, url)
+        onPainted()
+    }
+
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = files.answer(request)
 
     /** A link to an API answer would replace the app by an empty page. */
@@ -150,7 +158,7 @@ class Station : Plugin() {
             ?: return call.resolve(JSObject().put("ok", false).put("reason", "address"))
         // not on the thread all plugins share: an answer can take a minute
         background.execute {
-            val name = try { stationName(url) } catch (e: Exception) {
+            val name = try { whileItWakes { stationName(url) } } catch (e: Exception) {
                 val reason = if (e is JSONException || e is NotKpFront) "other" else "unreachable"
                 return@execute call.resolve(JSObject().put("ok", false).put("reason", reason))
             }
@@ -171,6 +179,8 @@ class Station : Plugin() {
     @PluginMethod fun leave(call: PluginCall) {
         StationAddress.leave(context)
         TruppWatch.clear(context)
+        Notices.clear(context)
+        AppLock.clear(context)
         Inbox.clear(context)
         NotificationManagerCompat.from(context).cancelAll()
         PlanFolder.forget(context)
@@ -185,18 +195,34 @@ class Station : Plugin() {
         val connection = URL("$url/api/config").openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000
-            // the public demo sleeps when nobody uses it and needs up to half a minute to wake
             connection.readTimeout = 45_000
             connection.instanceFollowRedirects = false
             connection.useCaches = false
             connection.setRequestProperty("Accept", "application/json")
-            if (connection.responseCode != 200) throw NotKpFront()
+            when (connection.responseCode) {
+                200 -> Unit
+                in 500..599 -> throw Asleep()
+                else -> throw NotKpFront()
+            }
             val body = connection.inputStream.use { it.readUpTo(4_000_000) }
             return JSONObject(String(body, Charsets.UTF_8)).getJSONObject("identity").optString("appName").ifBlank { null }
         } finally { connection.disconnect() }
     }
 
     private fun restart() = activity.runOnUiThread { activity.window.decorView.post { activity.recreate() } }
+}
+
+/** A server error: the station does not run yet, or its database does not. */
+internal class Asleep : IOException()
+
+/** Asks again every 3 s for 45 s: the public demo sleeps when nobody uses it, and it answers
+ *  with a server error (500) until its database runs. */
+internal fun <T> whileItWakes(clock: () -> Long = SystemClock::elapsedRealtime, pause: (Long) -> Unit = Thread::sleep, ask: () -> T): T {
+    val until = clock() + 45_000
+    while (true) {
+        try { return ask() } catch (e: Asleep) { if (clock() >= until) throw e }
+        pause(3_000)
+    }
 }
 
 /**

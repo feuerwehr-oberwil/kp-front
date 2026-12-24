@@ -19,9 +19,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.View
+import android.widget.RemoteViews
 import androidx.activity.result.ActivityResult
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -39,7 +46,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class Alarm(val trupp: String, val at: Long, val title: String)
-data class Clock(val trupp: String, val name: String, val incident: String, val contact: Long, val due: Long, val others: Int)
+data class Clock(val trupp: String, val name: String, val incident: String, val contact: Long, val due: Long, val others: Int, val started: Long = 0)
 
 /** What the page last said, as kept. */
 data class Watch(val alarms: List<Alarm>, val clock: Clock?) {
@@ -50,7 +57,7 @@ data class Watch(val alarms: List<Alarm>, val clock: Clock?) {
             return Watch(
                 (0 until alarms.length()).map { alarms.getJSONObject(it) }.map { Alarm(it.getString("trupp"), it.getLong("at"), it.getString("title")) },
                 json.optJSONObject("status")?.let {
-                    Clock(it.getString("trupp"), it.getString("name"), it.optString("incident"), it.getLong("contact"), it.getLong("due"), it.optInt("others"))
+                    Clock(it.getString("trupp"), it.getString("name"), it.optString("incident"), it.getLong("contact"), it.getLong("due"), it.optInt("others"), it.optLong("started"))
                 },
             )
         }
@@ -110,7 +117,8 @@ class TruppWatch : Plugin() {
             apply(context, watch.copy(alarms = emptyList()))
             return call.reject("Alarms are not allowed", "denied")
         }
-        apply(context, watch)
+        val lost = call.getObject("lost")
+        if (lost != null) end(context, lost.optString("title"), lost.optString("text")) else apply(context, watch)
         call.resolve()
     }
 
@@ -128,6 +136,7 @@ class TruppWatch : Plugin() {
         const val CLOCK = "ueberwachung-uhr"
         private const val ALARM_ID = 71
         private const val CLOCK_ID = 72
+        private const val LOST_ID = 73
         /** a clock nobody renewed for this long says nothing any more */
         private const val CLOCK_MS = 8 * 3600_000L
 
@@ -145,6 +154,28 @@ class TruppWatch : Plugin() {
         }
 
         fun clear(context: Context) = apply(context, Watch.NOTHING)
+
+        /** The alarms end without anybody asking for it (the station ended the session): one sound at the
+         *  alarm volume, if there was an alarm to lose. */
+        @SuppressLint("MissingPermission") fun end(context: Context, title: String, text: String) {
+            val had = kept(context).alarms.isNotEmpty()
+            apply(context, Watch.NOTHING)
+            if (!had || !mayShow(context)) return
+            channels(context)
+            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FIXED)
+            NotificationManagerCompat.from(context).notify(LOST_ID, alarmNote(context, title, text).setContentIntent(open)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text)).build())
+            AlarmSound.once(context)
+        }
+
+        /** Loud also on silent, readable on the lock screen. */
+        private fun alarmNote(context: Context, title: String, text: String) = NotificationCompat.Builder(context, ALARM)
+            .setSmallIcon(R.drawable.ic_stat_kp).setColor(ContextCompat.getColor(context, R.color.kp_red))
+            .setContentTitle(title).setContentText(text)
+            .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setSound(sound(context), AudioManager.STREAM_ALARM).setVibrate(BUZZ)
+            .setAutoCancel(true)
         /** After a restart of the phone or a changed permission: set again what the page last said. */
         fun restore(context: Context) = apply(context, kept(context), restarted = true)
 
@@ -157,12 +188,14 @@ class TruppWatch : Plugin() {
             val shown = NotificationManagerCompat.from(context)
             before.alarms.forEach { alarms.cancel(ringIntent(context, it)) }
             plan.quiet.forEach { shown.cancel(it, ALARM_ID) }
+            if (now.alarms.isNotEmpty()) shown.cancel(LOST_ID)
             prefs(context).edit().putString("watch", json(now)).putString("rung", JSONObject(rang.filterKeys { it !in plan.quiet }).toString()).commit()
             // «Wecker»: rings on time also in the phone's deep sleep
             if (mayRing(context)) plan.set.forEach {
                 alarms.setAlarmClock(AlarmManager.AlarmClockInfo(it.at, open(context, it.trupp)), ringIntent(context, it))
             }
             plan.ringNow.forEach { ring(context, it) }
+            if (plan.ringNow.isNotEmpty()) listen(context, 0)
             showClock(context, now.clock, time)
         }
 
@@ -170,35 +203,39 @@ class TruppWatch : Plugin() {
             .put("alarms", JSONArray(watch.alarms.map { JSONObject().put("trupp", it.trupp).put("at", it.at).put("title", it.title) }))
             .put("status", watch.clock?.let {
                 JSONObject().put("trupp", it.trupp).put("name", it.name).put("incident", it.incident).put("contact", it.contact)
-                    .put("due", it.due).put("others", it.others)
+                    .put("due", it.due).put("others", it.others).put("started", it.started)
             }).toString()
 
-        /** The alarm's time came: only if the page still wants exactly this one. */
-        fun due(context: Context, trupp: String, at: Long) {
-            kept(context).alarms.firstOrNull { it.trupp == trupp && it.at == at }?.let { ring(context, it) }
-        }
+        /** The alarm's time came: only if the page still wants exactly this one. Does it ring? */
+        fun due(context: Context, trupp: String, at: Long) =
+            kept(context).alarms.firstOrNull { it.trupp == trupp && it.at == at }?.let { ring(context, it) } ?: false
+
         /** The next Kontakt is due: the clock turns amber. */
         fun clockDue(context: Context) = showClock(context, kept(context).clock, System.currentTimeMillis())
 
-        @SuppressLint("MissingPermission") private fun ring(context: Context, alarm: Alarm) {
-            if (!mayShow(context)) return
+        @SuppressLint("MissingPermission") private fun ring(context: Context, alarm: Alarm): Boolean {
+            if (!mayShow(context)) return false
             channels(context)
             prefs(context).edit().putString("rung", JSONObject(rung(context) + (alarm.trupp to alarm.at)).toString()).commit()
             val open = open(context, alarm.trupp)
-            val note = NotificationCompat.Builder(context, ALARM)
-                .setSmallIcon(R.drawable.ic_stat_kp).setColor(ContextCompat.getColor(context, R.color.kp_red))
-                .setContentTitle(alarm.title).setContentText(context.getString(R.string.watch_overdue))
-                .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setSound(sound(context), android.media.AudioManager.STREAM_ALARM).setVibrate(BUZZ)
+            val note = alarmNote(context, alarm.title, context.getString(R.string.watch_overdue))
                 .setWhen(alarm.at).setShowWhen(true).setUsesChronometer(true)
-                .setContentIntent(open).setAutoCancel(true)
+                .setContentIntent(open)
                 .addAction(0, context.getString(R.string.watch_open), open)
                 .addAction(0, context.getString(R.string.watch_quiet), broadcast(context, QUIET, alarm))
                 .build()
             // rings until somebody answers it
             note.flags = note.flags or Notification.FLAG_INSISTENT
             NotificationManagerCompat.from(context).notify(alarm.trupp, ALARM_ID, note)
+            return true
+        }
+        /** Is an alarm still waiting for an answer? */
+        fun standing(context: Context) = context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == ALARM_ID }
+        /** Has `AlarmSound` look in [ms] (Android: 5 s at least) whether the alarm is heard. */
+        fun listen(context: Context, ms: Long) {
+            if (!mayRing(context)) return
+            val again = PendingIntent.getBroadcast(context, 0, Intent(context, WatchReceiver::class.java).setAction(LISTEN), FIXED)
+            context.getSystemService(AlarmManager::class.java).setAlarmClock(AlarmManager.AlarmClockInfo(System.currentTimeMillis() + ms, null), again)
         }
         fun quiet(context: Context, trupp: String) = NotificationManagerCompat.from(context).cancel(trupp, ALARM_ID)
 
@@ -220,12 +257,33 @@ class TruppWatch : Plugin() {
                 .setWhen(clock.contact).setShowWhen(true).setUsesChronometer(true)
                 .setTimeoutAfter(CLOCK_MS - (now - clock.contact))
                 .setContentIntent(open(context, clock.trupp))
-                .build()
-            shown.notify(CLOCK_ID, note)
+                // Android 16: a chip with the running time in the status bar, first on the lock screen
+                .setRequestPromotedOngoing(true)
+            // Android promotes only its own layout; before 16 ours has the big time
+            if (Build.VERSION.SDK_INT < 36) note.setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(clockView(context, R.layout.watch_clock, clock, late, now))
+                .setCustomBigContentView(clockView(context, R.layout.watch_clock_big, clock, late, now).apply {
+                    setTextViewText(R.id.clock_incident, clock.incident)
+                    if (clock.started > 0) setChronometer(R.id.clock_started, onSince(clock.started, now), null, true)
+                    else setViewVisibility(R.id.clock_started, View.GONE)
+                    if (others == null) setViewVisibility(R.id.clock_others, View.GONE) else setTextViewText(R.id.clock_others, others)
+                })
+            shown.notify(CLOCK_ID, note.build())
             if (!late && mayRing(context)) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, clock.due, turn)
         }
 
+        /** The name and one big time since the last Kontakt, as on the iPhone's lock screen. */
+        private fun clockView(context: Context, layout: Int, clock: Clock, late: Boolean, now: Long) = RemoteViews(context.packageName, layout).apply {
+            setTextViewText(R.id.clock_name, clock.name)
+            setTextViewText(R.id.clock_label, context.getString(if (late) R.string.watch_label_due else R.string.watch_label))
+            setChronometer(R.id.clock_time, onSince(clock.contact, now), null, true)
+            if (late) for (part in intArrayOf(R.id.clock_time, R.id.clock_label)) setTextColor(part, ContextCompat.getColor(context, R.color.kp_amber))
+        }
+        /** A time of day on the clock that runs since the phone started, which `Chronometer` counts from. */
+        private fun onSince(at: Long, now: Long) = SystemClock.elapsedRealtime() - (now - at)
+
         private const val FIXED = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val LOUD: AudioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
         private val BUZZ = longArrayOf(0, 800, 400, 800, 400, 800, 1200)
         private fun sound(context: Context) = Uri.parse("android.resource://${context.packageName}/raw/kp_alarm")
 
@@ -248,7 +306,7 @@ class TruppWatch : Plugin() {
             manager.createNotificationChannel(NotificationChannel(ALARM, context.getString(R.string.watch_channel), NotificationManager.IMPORTANCE_HIGH).apply {
                 description = context.getString(R.string.watch_channel_text)
                 // the alarm volume, not the ringer: silent does not silence it
-                setSound(sound(context), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                setSound(sound(context), LOUD)
                 enableVibration(true)
                 vibrationPattern = BUZZ
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -262,6 +320,7 @@ class TruppWatch : Plugin() {
         const val RING = "ch.kpfront.app.RING"
         const val QUIET = "ch.kpfront.app.QUIET"
         const val CLOCK_DUE = "ch.kpfront.app.CLOCK_DUE"
+        const val LISTEN = "ch.kpfront.app.LISTEN"
     }
 }
 
@@ -270,11 +329,60 @@ class WatchReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val trupp = intent.getStringExtra(TruppWatch.TRUPP)
         when (intent.action) {
-            TruppWatch.RING -> trupp?.let { TruppWatch.due(context, it, intent.getLongExtra(TruppWatch.AT, 0)) }
+            // Android shows the notice a moment later: `standing` does not know it yet
+            TruppWatch.RING -> if (trupp != null && TruppWatch.due(context, trupp, intent.getLongExtra(TruppWatch.AT, 0))) sound(context)
             TruppWatch.QUIET -> trupp?.let { TruppWatch.quiet(context, it) }
             TruppWatch.CLOCK_DUE -> TruppWatch.clockDue(context)
+            TruppWatch.LISTEN -> if (TruppWatch.standing(context)) sound(context)
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> TruppWatch.restore(context)
         }
+    }
+
+    private fun sound(context: Context) {
+        val hold = goAsync()
+        AlarmSound.untilAnswered(context) { hold?.finish() }
+    }
+}
+
+/**
+ * The alarm's sound where the notification has none: a Xiaomi on «Lautlos» only vibrates, although
+ * the channel plays at the alarm volume (Redmi Note 11, 24.12.2026). So first listen whether anything
+ * plays at that volume, and play it here only if not. No foreground service: the broadcast that
+ * called may run for a minute, so it sounds for [ROUND_MS] and an alarm of the system starts the next round.
+ */
+object AlarmSound {
+    private const val HEAR_MS = 1000L
+    private const val ROUND_MS = 20_000L
+    private const val STEP_MS = 100L
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Sounds in rounds until no alarm stands any more. [done] ends the broadcast. */
+    fun untilAnswered(context: Context, done: () -> Unit) = ifUnheard(context, done) {
+        // not into somebody's ear during a phone call: that round stays silent
+        val call = context.getSystemService(AudioManager::class.java).mode != AudioManager.MODE_NORMAL
+        val player = if (call) null else player(context)?.apply { isLooping = true; start() }
+        // set at the start: Android runs no alarm sooner than 5 s ahead. After this round, or it would hear it.
+        TruppWatch.listen(context, ROUND_MS + 500)
+        poll(ROUND_MS, { !TruppWatch.standing(context) }) {
+            player?.release()
+            done()
+        }
+    }
+    /** One sound, for a notice that wants no answer. */
+    fun once(context: Context) = ifUnheard(context, {}) {
+        player(context)?.apply { setOnCompletionListener { it.release() }; start() }
+    }
+
+    private fun ifUnheard(context: Context, heard: () -> Unit, play: () -> Unit) {
+        val audio = context.getSystemService(AudioManager::class.java)
+        if (Build.VERSION.SDK_INT < 26) return heard()
+        poll(HEAR_MS, { audio.activePlaybackConfigurations.any { it.audioAttributes.usage == AudioAttributes.USAGE_ALARM } }) { if (it) heard() else play() }
+    }
+    private fun player(context: Context) = MediaPlayer.create(context, R.raw.kp_alarm, TruppWatch.LOUD, AudioManager.AUDIO_SESSION_ID_GENERATE)
+
+    /** Asks [until] on the main thread for [ms] at most; [then] hears whether it came true. */
+    private fun poll(ms: Long, until: () -> Boolean, then: (Boolean) -> Unit) {
+        if (until()) then(true) else if (ms <= 0) then(false) else main.postDelayed({ poll(ms - STEP_MS, until, then) }, STEP_MS)
     }
 }

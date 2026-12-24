@@ -3,7 +3,9 @@ package ch.kpfront.app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,6 +23,19 @@ class StationTest {
         assertFalse(StationWipe.finished(app))
         StationAddress.left(app)
         assertTrue(StationWipe.finished(app))
+    }
+
+    @Test fun `a sleeping station gets 45 seconds to wake`() {
+        var now = 0L
+        var asked = 0
+        val answer = whileItWakes({ now }, { now += it }) { if (++asked < 4) throw Asleep() else "Musterdorf" }
+        assertEquals("Musterdorf", answer)
+        assertEquals(9_000L, now)
+        now = 0
+        assertThrows(Asleep::class.java) { whileItWakes({ now }, { now += it }) { throw Asleep() } }
+        assertEquals(45_000L, now)
+        // any other answer counts at once
+        assertThrows(IllegalStateException::class.java) { whileItWakes({ now }, { fail() }) { error("not KP Front") } }
     }
 
     @Test fun `a station is an https origin and nothing else`() {

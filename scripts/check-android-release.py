@@ -27,6 +27,7 @@ PERMISSIONS = {
     "android.permission.ACCESS_COARSE_LOCATION",
     "android.permission.ACCESS_FINE_LOCATION",
     "android.permission.POST_NOTIFICATIONS",
+    "android.permission.POST_PROMOTED_NOTIFICATIONS",
     "android.permission.SCHEDULE_EXACT_ALARM",
     "android.permission.RECEIVE_BOOT_COMPLETED",
     # androidx.core: receivers registered at run time stay closed to other apps
@@ -93,6 +94,8 @@ def check_files(archive: Path, assets: str) -> None:
         expect(not [n for n in names if n.endswith((".map", ".gz", ".br"))], f"{archive.name}: source maps or compressed twins inside")
         native = [n for n in names if n.endswith(".so")]
         expect(not native, f"{archive.name}: native libraries need 16 KB pages, check them: {', '.join(native[:4])}")
+        # named only as text (TruppWatch.kt): resource shrinking drops it, and the alarm is silent
+        expect(any(n.endswith(".wav") for n in names), f"{archive.name}: the alarm sound is missing")
 
         config = json.loads(z.read(f"{assets}capacitor.config.json"))
         expect("server" not in config, f"{archive.name}: capacitor.config.json names a server")

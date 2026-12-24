@@ -35,9 +35,6 @@ importers:
       '@capacitor/core':
         specifier: 8.6.3
         version: 8.6.3
-      '@capacitor/file-transfer':
-        specifier: 2.0.7
-        version: 2.0.7(@capacitor/core@8.6.3)
       '@capacitor/filesystem':
         specifier: 8.1.6
         version: 8.1.6(@capacitor/core@8.6.3)
@@ -50,9 +47,6 @@ importers:
       '@capacitor/share':
         specifier: 8.0.3
         version: 8.0.3(@capacitor/core@8.6.3)
-      '@capawesome-team/capacitor-file-opener':
-        specifier: 8.1.1
-        version: 8.1.1(@capacitor/core@8.6.3)
       '@fontsource-variable/sora':
         specifier: ^5.3.0
         version: 5.3.0
@@ -988,11 +982,6 @@ packages:
   '@capacitor/core@8.6.3':
     resolution: {integrity: sha512-WJ/DM2OTriEED5sI4jUyJU0NL3QJ/YenS2+SepW/nghMA5ixFJhm8NqGWdqDYYg+eRtJkjD8PcXtIxy4zTP0PA==}
 
-  '@capacitor/file-transfer@2.0.7':
-    resolution: {integrity: sha512-rb5Lp6FJlngYKC8d6ip+YBT+ciPwa5Ogk/HxOtSvX7euNgibIu7I0dZEV3V5AYv7BRwhs/ye5UDDB9vvafITcA==}
-    peerDependencies:
-      '@capacitor/core': '>=8.0.0'
-
   '@capacitor/filesystem@8.1.6':
     resolution: {integrity: sha512-gDSaxJB85Q4Iy0Ot4Qd/i8bCFK+qkT6RDQdr1Mv51UgWvHJQHXw+kzGP8wniBklakOor4Gh/6r4rEEFd0U+6Ww==}
     peerDependencies:
@@ -1015,11 +1004,6 @@ packages:
 
   '@capacitor/synapse@1.0.4':
     resolution: {integrity: sha512-/C1FUo8/OkKuAT4nCIu/34ny9siNHr9qtFezu4kxm6GY1wNFxrCFWjfYx5C1tUhVGz3fxBABegupkpjXvjCHrw==}
-
-  '@capawesome-team/capacitor-file-opener@8.1.1':
-    resolution: {integrity: sha512-EEkKcaL6VeFOcypoyLGP3/03pLdQUfoheGkZ49gHoN8mQ7HjfZ5jHilCC2ZAm2DdXMut5USvuoS3FSlJKMURhA==}
-    peerDependencies:
-      '@capacitor/core': '>=8.0.0'
 
   '@csstools/color-helpers@6.1.0':
     resolution: {integrity: sha512-064IFJdjTfUqnjpCVpMOdbr8FLQBhinbZj6yRv2An2E41O/pLEXqfFRWqGq/SxlE5PEUYTlvWsG2r8MswAVvkg==}
@@ -5792,11 +5776,6 @@ snapshots:
     dependencies:
       tslib: 2.9.1
 
-  '@capacitor/file-transfer@2.0.7(@capacitor/core@8.6.3)':
-    dependencies:
-      '@capacitor/core': 8.6.3
-      '@capacitor/synapse': 1.0.4
-
   '@capacitor/filesystem@8.1.6(@capacitor/core@8.6.3)':
     dependencies:
       '@capacitor/core': 8.6.3
@@ -5815,10 +5794,6 @@ snapshots:
       '@capacitor/core': 8.6.3
 
   '@capacitor/synapse@1.0.4': {}
-
-  '@capawesome-team/capacitor-file-opener@8.1.1(@capacitor/core@8.6.3)':
-    dependencies:
-      '@capacitor/core': 8.6.3
 
   '@csstools/color-helpers@6.1.0': {}
 

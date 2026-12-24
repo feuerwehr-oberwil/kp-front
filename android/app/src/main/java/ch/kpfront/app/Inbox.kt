@@ -23,19 +23,23 @@ import kotlin.concurrent.thread
 
 @CapacitorPlugin(name = "Inbox")
 class Inbox : Plugin() {
-    /** One item per share, oldest first: its files, and what was shared as text. */
+    /** One item per share, oldest first: its files, and what was shared as text. `others`: how many wait for somebody else. */
     @PluginMethod fun list(call: PluginCall) {
-        val items = folder(context).listFiles().orEmpty().filter { it.isDirectory && ID.matches(it.name) }.sortedBy { it.name }.map { box ->
+        val account = Account.current(context)
+        val (own, others) = boxes(context).partition { belongs(it, account) }
+        val items = own.map { box ->
             val files = File(box, "files").listFiles().orEmpty().sortedBy { it.name }.flatMap { it.listFiles().orEmpty().toList() }
                 .map { JSObject().put("path", it.absolutePath).put("name", it.name).put("mime", mimeOf(it.name)) }
             JSObject().put("id", box.name).put("at", box.name.toLong()).put("files", JSArray(files))
                 .apply { File(box, "note").takeIf { it.isFile }?.let { put("note", it.readText()) } }
         }
-        call.resolve(JSObject().put("items", JSArray(items)))
+        call.resolve(JSObject().put("items", JSArray(items)).put("others", others.size))
     }
 
     @PluginMethod fun remove(call: PluginCall) {
-        call.getArray("ids")?.toList<Any>().orEmpty().map { it.toString() }.filter(ID::matches).forEach { File(folder(context), it).deleteRecursively() }
+        val ids = call.getArray("ids")?.toList<Any>().orEmpty().map { it.toString() }
+        val account = Account.current(context)
+        boxes(context).filter { it.name in ids && belongs(it, account) }.forEach { it.deleteRecursively() }
         call.resolve()
     }
 
@@ -49,17 +53,22 @@ class Inbox : Plugin() {
         private const val LIMIT = 100_000_000L // the server's own limit (media.py)
         private fun folder(context: Context) = File(context.filesDir, "inbox")
         fun clear(context: Context) { folder(context).deleteRecursively() }
+        private fun boxes(context: Context) = folder(context).listFiles().orEmpty().filter { it.isDirectory && ID.matches(it.name) }.sortedBy { it.name }
+        /** To the account that was signed in when it was shared; to whoever signs in next if nobody was. */
+        fun belongs(box: File, account: String?) =
+            account != null && File(box, "account").let { !it.isFile || it.readText() == account }
         private fun mimeOf(name: String) =
             MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
 
         /** Takes over one share. The answer: how many of its files are here. Nothing of it is nothing. */
-        fun take(context: Context, uris: List<Uri>, type: String?, note: String?): Int {
+        fun take(context: Context, uris: List<Uri>, type: String?, note: String?, account: String? = null): Int {
             var at = System.currentTimeMillis()
             while (File(folder(context), "$at").exists()) at++
             // «.part» until all of it is there: `list` never shows half a share
             val part = File(folder(context), "$at.part").apply { mkdirs() }
             val taken = uris.withIndex().count { (i, uri) -> takeFile(context, uri, type, File(part, "files/%03d".format(i))) }
             note?.take(100_000)?.let { File(part, "note").writeText(it) }
+            account?.let { File(part, "account").writeText(it) }
             if (taken == 0 && note == null || !part.renameTo(File(folder(context), "$at"))) part.deleteRecursively()
             return taken
         }
@@ -93,8 +102,9 @@ class ShareActivity : Activity() {
             else -> emptyList()
         }.take(20)
         val note = intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+        val account = Account.current(this)
         thread {
-            val taken = Inbox.take(applicationContext, uris, intent.type, note)
+            val taken = Inbox.take(applicationContext, uris, intent.type, note, account)
             runOnUiThread {
                 if (taken < uris.size || uris.isEmpty() && note == null) Toast.makeText(this, getString(R.string.share_partly, taken, uris.size), Toast.LENGTH_LONG).show()
                 if (taken > 0 || note != null) startActivity(Intent(this, MainActivity::class.java).setAction(Inbox.SHARED).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
