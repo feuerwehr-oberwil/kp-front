@@ -24,6 +24,15 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     shareLink: 'Condividi squadre',
     shareLinkShort: 'Condividi',
     shareLinkOn: 'Condividi squadre – un link è attivo',
+    handoverAsk: 'Prendi in consegna il tabellone?',
+    handoverHint: 'Il posto di comando vedrà la tua conferma e l’ora.',
+    handoverConfirm: 'Conferma la presa in consegna',
+    handoverAt: 'Presa in consegna confermata · {time}',
+    handoverStatus: 'Conferma tramite il link delle squadre. Lo stato dello schermo del telefono è sconosciuto.',
+    handoverWaiting: 'In attesa di conferma',
+    handoverFailed: 'Conferma incerta – riprova',
+    screenMaySleep: 'Tieni lo schermo acceso – se il telefono è bloccato, l’allarme potrebbe non suonare.',
+    handoverUnavailable: 'Conferma non disponibile – nuovo controllo alla prossima sincronizzazione',
     linkReentryHint: 'Il link riporta qui – se la pagina viene chiusa per errore, basta aprire di nuovo il codice QR.',
     /** the «+ Trupp» tab on the handed-over phone board (AtemschutzView · focusMode) */
     /** the three-section stack on ANY phone (TruppForm · stack, 04.09.) – replaces the two-step
@@ -334,6 +343,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       noSafetySub: '{n} squadre dentro',
       noSafetyGo: 'Alle squadre',
       noSafetySubOne: '1 squadra dentro',
+      noSafetyShort: '{n} dentro',
       logAlarm: 'Allarme autoprotezione (emergenza): squadra {name} – {status}',
       logAlarmCleared: 'Allarme autoprotezione (emergenza) terminato: squadra {name} – {reason}',
     },

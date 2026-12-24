@@ -1,13 +1,7 @@
-// Einsatz-Link (/l/<token>) — the token exchange behind the login-less, read-only session an
-// external alerting system links to from the alert it sends out. A responder taps it on a
-// personal phone, in the dark, once every few months; the whole surface is one screen and it
-// has to be right the first time.
-//
-// Everything decidable lives HERE rather than in the screen: what each HTTP status means to the
-// person holding the phone, and the retry policy for the one failure that may fix itself on its
-// own. The screen is then a pure render of one state. Reading the token out of the address and
-// telling the three kinds of link apart is lib/linkMode's — every request asks that same module
-// which session this page speaks with, so the two can never disagree.
+// Exchange an Einsatz-Link (/l/<token>) for a session without changing the phone owner's login.
+// This module interprets server replies and briefly retries an alarm that precedes its Einsatz.
+// LinkApp handles connectivity changes, assignment and reopening. lib/linkMode selects the
+// session for every request.
 
 import { ApiError, apiPost } from './api'
 import { isIncidentClosedRefusal, refusalClosedAt } from './incidentClosed'
@@ -48,8 +42,7 @@ export type LinkExchange =
   | { ok: false; reason: 'awaiting'; candidates: LinkCandidate[]; original: string }
 
 /**
- * Trade the link token for the httpOnly session cookie. One attempt, no retry — the retry
- * policy belongs to `openIncidentLink`, because only one of these failures is worth retrying.
+ * Trade the link token for the httpOnly session cookie in one attempt.
  */
 export async function exchangeLinkToken(token: string, incidentId?: string): Promise<LinkExchange> {
   try {
@@ -75,11 +68,8 @@ export async function exchangeLinkToken(token: string, incidentId?: string): Pro
 /** How often a phone waiting for the EL's assignment asks again. */
 export const LINK_AWAITING_POLL_MS = 5_000
 
-// A 404 is the one failure that may fix itself while the responder is looking at the screen:
-// the alert reaches the phone over the alerting system's own path, which can beat kp-front's
-// ingest of the same Einsatz by a few seconds. So retry a handful of times behind a visible
-// "noch nicht verfügbar" state before settling — but keep it short enough that a genuinely
-// closed incident doesn't leave someone staring at a spinner in the rain.
+// The alert can reach the phone a few seconds before KP Front receives the Einsatz.
+// Limit retries on 404 because a closed Einsatz can give the same answer.
 export const LINK_NOT_READY_ATTEMPTS = 4
 export const LINK_NOT_READY_DELAY_MS = 4_000
 

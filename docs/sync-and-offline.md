@@ -23,6 +23,9 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   only tiny device flags (update banners, install prompts, once-per-device hints) and migration
   flags. UI copy/locale/defaults live in `src/config/appConfig.ts`; the neutral
   fallback incident is `src/data/demoIncident.ts`.
+- **Request the commit with the write.** A reload just after «Erfassen» can prevent IndexedDB from starting its automatic commit.
+  For standalone writes, `putValue` requests a commit as soon as it queues the value on browsers that support it.
+  Only the transaction's completion confirms local storage. The server still has to acknowledge delivery.
 - **A half-typed form is a draft, not a record** (`src/lib/draftKeep.ts`): kept in memory across
   a surface switch or an outside tap, dropped on send, on «Abbrechen» and on an Einsatz switch.
   Two of them also survive a reload (owner call C2, 17.11.2026 – iOS drops a backgrounded PWA):

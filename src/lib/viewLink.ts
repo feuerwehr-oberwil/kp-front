@@ -64,6 +64,8 @@ export interface ShareLink {
   enabled: boolean
   /** the `/l/<token>` path segment; null whenever `enabled` is false */
   token: string | null
+  /** The first explicit handover on the current Trupps QR. No statement about presence. */
+  confirmed_at?: string | null
 }
 
 /** The one endpoint each kind lives on. Same shape, same verbs, editor-gated alike. */
@@ -74,6 +76,15 @@ const ENDPOINT: Record<ShareLinkKind, string> = {
 
 const linkUrl = (incidentId: string, kind: ShareLinkKind) =>
   `/api/incidents/${incidentId}/${ENDPOINT[kind]}`
+
+/** On the phone, only a tap may write the receipt. Neither response carries a secret. */
+export function readHandover(incidentId: string) {
+  return apiGet<{ confirmed_at: string | null }>(`${linkUrl(incidentId, 'atemschutz')}/confirmation`)
+}
+
+export function confirmHandover(incidentId: string) {
+  return apiPost<{ confirmed_at: string }>(`${linkUrl(incidentId, 'atemschutz')}/confirmation`, {})
+}
 
 /** The full address to hand over. Empty string when there is no link — callers render the
  *  «noch keiner» state off `enabled`, never off a half-built URL. Both kinds share the door,

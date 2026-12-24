@@ -1,14 +1,4 @@
-import { useEffect } from 'react'
-
-// Minimal typing for the Screen Wake Lock API — TS lib.dom may lack it depending
-// on target, and we want to compile without DOM-lib churn.
-interface WakeLockSentinelLike {
-  released: boolean
-  release: () => Promise<void>
-}
-interface WakeLockLike {
-  request: (type: 'screen') => Promise<WakeLockSentinelLike>
-}
+import { useEffect, useState } from 'react'
 
 /**
  * Keep the screen awake while `active` is true (e.g. during a live incident on a
@@ -19,21 +9,26 @@ interface WakeLockLike {
  *  - The OS silently drops the lock whenever the tab is hidden/backgrounded, so we
  *    re-acquire on `visibilitychange` when the page becomes visible again.
  *  - Releases on unmount or when `active` flips to false.
- *  - No-ops (and never throws) on browsers without the API — it's a progressive
- *    enhancement, not a hard dependency.
+ *  - Returns true when the screen can sleep. The link phone needs that warning
+ *    even if a device preference disabled the lock.
  */
 export function useWakeLock(active: boolean) {
+  const [unavailable, setUnavailable] = useState(false)
+  const wakeLock = typeof navigator === 'undefined' ? undefined : navigator.wakeLock
   useEffect(() => {
-    if (!active) return
-    const wakeLock = (navigator as Navigator & { wakeLock?: WakeLockLike }).wakeLock
-    if (!wakeLock) return // API unavailable (older browsers, insecure context)
+    if (!active || !wakeLock) return
 
-    let sentinel: WakeLockSentinelLike | null = null
+    let sentinel: WakeLockSentinel | null = null
     let cancelled = false
+    let requesting = false
+    const released = () => {
+      if (!cancelled && sentinel?.released && document.visibilityState === 'visible') setUnavailable(true)
+    }
 
     const acquire = async () => {
       // Only meaningful while the page is visible — a hidden tab can't hold the lock.
-      if (document.visibilityState !== 'visible') return
+      if (requesting || document.visibilityState !== 'visible') return
+      requesting = true
       try {
         const s = await wakeLock.request('screen')
         if (cancelled) {
@@ -42,8 +37,12 @@ export function useWakeLock(active: boolean) {
           return
         }
         sentinel = s
+        s.addEventListener('release', released, { once: true })
+        setUnavailable(s.released)
       } catch {
-        // request can reject (e.g. low battery, denied) — fail quiet, try again next visibility
+        if (!cancelled) setUnavailable(true)
+      } finally {
+        requesting = false
       }
     }
 
@@ -60,8 +59,10 @@ export function useWakeLock(active: boolean) {
     return () => {
       cancelled = true
       document.removeEventListener('visibilitychange', onVisibility)
+      sentinel?.removeEventListener('release', released)
       if (sentinel && !sentinel.released) void sentinel.release().catch(() => {})
       sentinel = null
     }
-  }, [active])
+  }, [active, wakeLock])
+  return !active || !wakeLock || unavailable
 }

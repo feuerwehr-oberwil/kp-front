@@ -18,7 +18,8 @@ import type { Trupp } from '../types'
 // opens the board's own choice «Sicherungstrupp bestimmen» (lib/safetyPick – the Notfall banner's
 // candidates, Bereit · Drin · Draussen, then a new Trupp). A pick brings the board forward and the
 // board answers it. Only where this session may write the Trupps (`canPick`, the Link included);
-// a viewer keeps «Zu den Trupps».
+// a viewer keeps «Zu den Trupps». Under the link's open handover question the row is ONE line,
+// «Kein Sicherungstrupp bereit · 3 drin ›» (Meldeleiste · `asLine`).
 export function SafetyMissingMeldung({ trupps, onGoToBoard, canPick = false }: {
   trupps: readonly Trupp[]
   /** brings the board forward – absent where it is already in front (it, or the Link, IS the
@@ -38,6 +39,7 @@ export function SafetyMissingMeldung({ trupps, onGoToBoard, canPick = false }: {
     icon: 'warn',
     title: nf.noSafetyHint,
     sub,
+    lineEnd: fillTemplate(nf.noSafetyShort, { n: inside.length }),
     actions: canPick ? [{ label: appConfig.copy.atemschutz.safetyPick, menu: pickMenu }]
       : onGoToBoard ? [{ label: nf.noSafetyGo, onClick: onGoToBoard }] : undefined,
   } : null)

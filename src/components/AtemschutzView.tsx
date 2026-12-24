@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { BoardClockContext, BoardNow, liveBoardClock, stoppedClock, truppClockRuns, useClockNow } from '../lib/boardClock'
 import { Icon } from '../lib/icons'
 import { EmptyState } from './EmptyState'
+import { LinkHandover } from './LinkHandover'
 import { SpokenWarning } from './SpokenWarning'
 import { appConfig } from '../config/appConfig'
 import { getCopyGeneration, subscribeCopy } from '../config/copy'
@@ -344,6 +345,8 @@ export function AtemschutzView({
    */
   lite?: {
     subtitle: string
+    screenMaySleep?: boolean
+    handoverIncidentId?: string
     /** The two halves `subtitle` is joined out of. The one-row head (09.09.) cuts the joined
      *  line and hands the whole thing to the detail popover behind it, which prints them apart
      *  — «Stichwort · Adresse» wrapped mid-address reads as one long broken string. Optional:
@@ -2026,6 +2029,9 @@ export function AtemschutzView({
             sections, on every board; the choice only where this session may write */}
         <DoubleAssignmentBanner trupps={trupps} personnel={personnel}
           onKeep={canEdit && frozenAt == null && keepInOneTrupp ? (keepId, personId) => { freezeOrder(); keepInOneTrupp(keepId, personId) } : undefined} />
+        {lite && canEdit && notfallTrupps.length === 0 && (
+          <LinkHandover key={lite.handoverIncidentId} incidentId={lite.handoverIncidentId} screenMaySleep={lite.screenMaySleep} />
+        )}
         {trupps.length === 0 ? (
           /* the shared EmptyState (duck sweep LISTS.5, 17.11.2026): the board's own glyph – the
              stopwatch of its rail door, never ⚠, which is this board's ALARM glyph – a title, and

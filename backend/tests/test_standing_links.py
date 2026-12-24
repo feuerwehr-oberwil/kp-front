@@ -129,6 +129,9 @@ async def test_standing_as_binds_and_reports_its_kind(client, standing_as_key, i
     assert r.json() == {"status": "ok", "incident_id": str(incident.id)}
     me = (await client.get("/api/auth/me")).json()
     assert me["link_kind"] == "atemschutz-standing"
+    receipt = f"/api/incidents/{incident.id}/atemschutz-link/confirmation"
+    assert (await client.get(receipt)).status_code == 403
+    assert (await client.post(receipt)).status_code == 403
 
 
 async def test_no_open_einsatz_answers_idle(client, terminal_key, standing_as_key):

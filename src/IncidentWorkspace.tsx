@@ -952,10 +952,8 @@ function IncidentWorkspaceView({
    *  does, or it offers an address that never worked. Same guard the «Einsatz abschliessen» row
    *  uses further down. */
   const canShareLive = canShareLink && !incidentMeta.is_archived
-  /** Is there an Atemschutz-Link on this Einsatz right now? ONE request per incident, and
-   *  deliberately never polled: the QR in the Atemschutz header only claims that a link EXISTS,
-   *  and the only thing that changes that is minting or revoking one — which happens in the
-   *  sheet, on this device, and reports straight back through its `onState`. */
+  /** The QR button indicates that a link exists. Only the open share sheet follows the
+   *  confirmation and reports any change to the link through `onState`. */
   const [atemschutzLinkOn, setAtemschutzLinkOn] = useState(false)
   useEffect(() => {
     if (!canShareLink) return // nobody who could see the button — asking would only 403
@@ -1679,8 +1677,8 @@ function IncidentWorkspaceView({
   // Keep the screen awake while an incident workspace is open (this component only mounts for an
   // open incident) — so the map never dims/sleeps mid-operation on a station/vehicle tablet.
   // Default on, but a per-device toggle (Einstellungen) lets a personal/background device opt out
-  // and save battery. No-ops on browsers without the Wake Lock API.
-  useWakeLock(keepScreenOn)
+  // and save battery. The link board shows when the screen can sleep.
+  const screenMaySleep = useWakeLock(keepScreenOn)
 
   // (The Einstellungen sheet no longer writes the Atemschutz safety values — 28.08., they are
   // /admin doctrine now. `incidentSettings` overrides already stored in workspaces keep applying;
@@ -3238,6 +3236,8 @@ function IncidentWorkspaceView({
       // …and the two halves apart as well: the phone's one-row head cuts the joined line and
       // prints these two whole in the popover behind the title (AtemschutzView · headDetail).
       lite={asLink ? {
+        screenMaySleep,
+        handoverIncidentId: user?.link_kind === 'atemschutz' ? incidentMeta.id : undefined,
         subtitle: [incidentMeta.title, incidentMeta.address].filter(Boolean).join(' · '),
         title: incidentMeta.title || undefined,
         address: incidentMeta.address || undefined,

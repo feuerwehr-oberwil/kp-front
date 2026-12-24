@@ -45,7 +45,7 @@ THE THIRD KIND OF LINK (2026-09-01)
 colleague at the Eingang who keeps the Atemschutzüberwachung. Same door, same secret-is-the-
 credential lookup, same per-incident revocation as the view link; the lifetime is the alarm
 link's instead (the Einsatz closes, the link dies), and it is the one kind that may write.
-What it may write is three routes and two content rules, all in auth/incident_link.
+It can also acknowledge the handover. Opening the QR alone never acknowledges it.
 
 THE ALARM LINK, MINTED IN THE APP (2026-09-02)
 ----------------------------------------------
@@ -82,6 +82,7 @@ Both standing keys revoke the vk way, checked on every request: rotate/delete th
 every printed QR, every enrolled device and every open session dies at once.
 """
 
+import datetime
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -97,7 +98,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import audit
 from ..alarms import ParkedAlarm, open_pooled_alarm
 from ..auth.cookies import TERMINAL_COOKIE, set_link_cookie, set_terminal_cookie
-from ..auth.dependencies import CurrentAdmin, CurrentEditor
+from ..auth.dependencies import CurrentAdmin, CurrentAtemschutzWriter, CurrentEditor
 from ..auth.incident_link import (
     LINK_TOKEN_TYPE,
     ClosedForLink,
@@ -110,12 +111,13 @@ from ..auth.incident_link import (
     incident_closed_at,
     key_fingerprint,
     read_terminal_device_fingerprint,
+    require_handover_qr,
 )
 from ..auth.secret_token import secret_matches
 from ..database import get_db
 from ..deployment_config import config_row
 from ..incident_service import get_incident_or_404
-from ..models import INCIDENT_ACTIVE_STATUSES, DeploymentConfig, Incident
+from ..models import INCIDENT_ACTIVE_STATUSES, DeploymentConfig, Incident, IncidentEvent
 from ..schemas import ViewLinkOut
 
 router = APIRouter(prefix="/incident-link", tags=["incident-link"])
@@ -656,7 +658,7 @@ class _StoredLink:
         return self.out(inc)
 
     async def revoke(self, db: AsyncSession, incident_id: uuid.UUID, user_id: uuid.UUID) -> ViewLinkOut:
-        inc = await get_incident_or_404(db, incident_id)
+        inc = await get_incident_or_404(db, incident_id, lock=True)
         if getattr(inc, self.column):
             setattr(inc, self.column, None)
             await db.flush()
@@ -699,14 +701,67 @@ async def revoke_view_link(
     return await VIEW_LINK.revoke(db, incident_id, user.id)
 
 
-@incidents_router.get("/{incident_id}/atemschutz-link", response_model=ViewLinkOut)
+async def _handover_time(db: AsyncSession, inc: Incident) -> datetime.datetime | None:
+    """Read the latest handover, link change or close in server order. Any close ends the handover."""
+    if not inc.atemschutz_link_key or not inc.is_open:
+        return None
+    # A status-only close has no last_closed_at. The audit also covers this path and
+    # gives a revoke followed by a new mint an unambiguous order without storing the QR.
+    link_event = (IncidentEvent.source == ATEMSCHUTZ_LINK.source) & IncidentEvent.op_type.in_(
+        ("meta.change", "link.handover")
+    )
+    closes = (
+        (IncidentEvent.source == "status")
+        & (IncidentEvent.op_type == "status.change")
+        & (
+            IncidentEvent.payload_json["archived"].as_boolean().is_(True)
+            | IncidentEvent.payload_json["to"].as_string().not_in(INCIDENT_ACTIVE_STATUSES)
+        )
+    )
+    event = await db.scalar(
+        select(IncidentEvent)
+        .where(IncidentEvent.incident_id == inc.id, link_event | closes)
+        .order_by(IncidentEvent.seq.desc())
+        .limit(1)
+    )
+    return event.occurred_at if event and event.op_type == "link.handover" else None
+
+
+class AtemschutzLinkOut(ViewLinkOut):
+    confirmed_at: datetime.datetime | None = None
+
+
+@incidents_router.get(
+    "/{incident_id}/atemschutz-link", response_model=AtemschutzLinkOut, response_model_exclude_unset=True
+)
 async def get_atemschutz_link(
     incident_id: uuid.UUID, _user: CurrentEditor, db: AsyncSession = Depends(get_db)
-) -> ViewLinkOut:
+) -> AtemschutzLinkOut:
     """The live link, or that there is none. Readable on a closed Einsatz too — the QR panel
     has to be able to show that a link is still standing, which is what makes revoking it a
     deliberate act rather than something forgotten."""
-    return await ATEMSCHUTZ_LINK.read(db, incident_id)
+    inc = await get_incident_or_404(db, incident_id, metadata_only=True)
+    link = AtemschutzLinkOut(**ATEMSCHUTZ_LINK.out(inc).model_dump())
+    if confirmed_at := await _handover_time(db, inc):
+        link.confirmed_at = confirmed_at
+    return link
+
+
+@incidents_router.get("/{incident_id}/atemschutz-link/confirmation")
+@incidents_router.post("/{incident_id}/atemschutz-link/confirmation")
+async def atemschutz_handover(
+    incident_id: uuid.UUID, request: Request, _user: CurrentAtemschutzWriter, db: AsyncSession = Depends(get_db)
+) -> dict[str, datetime.datetime | None]:
+    """A QR can read or confirm its own handover. A retry returns the original server time."""
+    confirming = request.method == "POST"
+    inc = await get_incident_or_404(db, incident_id, lock=confirming, metadata_only=True)
+    # A revoke, replacement or close can win the lock after the request passed the allowlist.
+    require_handover_qr(request, inc.id, inc.atemschutz_link_key if inc.is_open else None)
+    at = await _handover_time(db, inc)
+    if confirming and at is None:
+        event = await audit.append_event(db, incident_id=inc.id, op_type="link.handover", source=ATEMSCHUTZ_LINK.source)
+        at = event.occurred_at
+    return {"confirmed_at": at}
 
 
 @incidents_router.post("/{incident_id}/atemschutz-link", response_model=ViewLinkOut)

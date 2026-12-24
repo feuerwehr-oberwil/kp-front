@@ -24,9 +24,10 @@ test('the lazy views open offline, and the Durchhören chunk answers from the pr
 
   // two moments: the Verlauf's time strip, where «Wiedergabe starten» stands, needs both
   const field = page.getByPlaceholder('Was ist passiert? Meldung, Beobachtung, Entscheid …')
-  for (const n of [1, 2]) {
+  const entries = [1, 2].map((n) => `E2E lazy offline ${n} ${Date.now()}`)
+  for (const text of entries) {
     await page.getByRole('button', { name: 'Eintrag', exact: true }).click()
-    await field.fill(`E2E lazy offline ${n} ${Date.now()}`)
+    await field.fill(text)
     await page.getByRole('button', { name: 'Erfassen', exact: true }).click()
     await expect(field, 'the composer closes once the row is filed').toBeHidden()
   }
@@ -46,6 +47,9 @@ test('the lazy views open offline, and the Durchhören chunk answers from the pr
     await expect(page.getByRole('dialog', { name: 'Was kann KP Front?' })).toBeVisible()
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Verlauf', exact: true }).click()
+    // Older rows may already enable replay. Both freshly filed entries must survive the reload.
+    const journal = page.getByRole('dialog', { name: 'Verlauf' })
+    for (const text of entries) await expect(journal.getByText(text, { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Wiedergabe starten' }).click()
     await expect(page.getByRole('region', { name: 'Verlauf-Wiedergabe' })).toBeVisible()
     const notPrecached = await page.evaluate(async (url) => {

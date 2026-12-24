@@ -214,8 +214,7 @@ async def get_atemschutz_writer(
     access_token: Annotated[str | None, Cookie()] = None,
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    """An editor, OR an Atemschutz-link session — the door on the three routes that link may
-    write (auth/incident_link · ``ATEMSCHUTZ_LINK_ALLOWED``).
+    """An editor or an Atemschutz-link session. The handover handler also checks the QR.
 
     This is the FIRST of two gates and the weaker one: it only says «this caller may write
     something here». Which routes, which journal rows and which op_types is the allowlist's

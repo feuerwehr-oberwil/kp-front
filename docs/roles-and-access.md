@@ -66,10 +66,12 @@ wording unchanged.
   **fail-closed** – unset `ADMIN_SECRET` → admin endpoints 403, never the editor PIN. Incident
   endpoints stay on `CurrentEditor`, with ONE exception: the Atemschutz-Link (a QR minted from a
   running Einsatz that lets a non-FU operate only the Atemschutzüberwachung) writes through
-  `CurrentAtemschutzWriter` on exactly three routes – `PUT …/workspace/trupps`, `POST …/journal`
+  `CurrentAtemschutzWriter` on three board routes – `PUT …/workspace/trupps`, `POST …/journal`
   (`kind: 'team'` rows only, a `patchOf` only onto its own rows) and `POST …/events`
-  (`atemschutz.*` only); the allowlist and the
-  liveness rules live in `backend/app/auth/incident_link.py`. ⚠️ Every link kind may also
+  (`atemschutz.*` only). Only the per-incident QR can read or confirm its handover at
+  `GET` or `POST …/atemschutz-link/confirmation`. The server records one `link.handover` audit event
+  without a name or token. The editor sees its time through `GET …/atemschutz-link`.
+  See `backend/app/auth/incident_link.py` for the allowlist and liveness checks. ⚠️ Every link kind may also
   `POST /api/diag/client-error` (24.09.2026), even with a dead session (liveness-exempt). The
   route needs no session and is throttled per source in its own handler. Without it, a crash on
   a responder's phone got a 403 and never reached the log. Its read half, `GET /api/diag/export`,
