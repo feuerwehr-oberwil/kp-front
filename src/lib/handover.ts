@@ -41,6 +41,12 @@ export function handoverScope(printedMeta: Record<string, unknown>): string {
   return canonicalJson(Object.fromEntries(HANDOVER_SIGNED.map((k) => [k, printedMeta[k]])))
 }
 
+/** The four values back out of a `handoverScope` – so the signing sheet shows the very string it
+ *  signs, and nothing that could differ from it. */
+export function handoverOfScope(scope: string): Partial<Record<(typeof HANDOVER_SIGNED)[number], string>> {
+  return JSON.parse(scope) as Partial<Record<(typeof HANDOVER_SIGNED)[number], string>>
+}
+
 /** The receiver's signature: who signed for the receiver, where and when, the hash of the handover
  *  as it stood, and the SHAPE of the strokes (no timing, no pressure – PRIVACY.md). */
 export interface HandoverSignature {

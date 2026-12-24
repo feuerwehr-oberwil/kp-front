@@ -187,6 +187,7 @@ export const reportCopy = {
     roleReceiver: 'Empfänger',
     handoverSheetTitle: 'Übergabe unterschreiben',
     handoverLogSigned: 'Übergabe Einsatzort unterschrieben: Empfänger {name} (Prüfsumme {sum})',
+    handoverChanged: 'Die Übergabe wurde geändert – bitte neu lesen und unterschreiben.',
   },
   preflight: {
     pdfFull: 'Einsatzrapport (PDF)',

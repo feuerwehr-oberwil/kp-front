@@ -72,7 +72,7 @@ function GrowingTextarea(props: ComponentProps<'textarea'>) {
  *  (the parent trims for the blob); `readOut` draws a recorded value for a session that cannot
  *  change it; `whenOf` says a stored instant as the form's other times read. `onSign` makes the
  *  receiver's signature of the handover as it stands (absent = this session takes none). */
-export function ReportHandover({ canEdit, an, tel, at, zustand, days, onAn, onTel, onAt, onZustand, readOut, whenOf, signature, signatureState, placeDate, onSign }: {
+export function ReportHandover({ canEdit, an, tel, at, zustand, days, onAn, onTel, onAt, onZustand, readOut, whenOf, signature, signatureState, signedPart, placeDate, onSign }: {
   canEdit: boolean
   an: string
   tel: string
@@ -89,6 +89,8 @@ export function ReportHandover({ canEdit, an, tel, at, zustand, days, onAn, onTe
   /** the receiver's live signature, and whether it still holds for the handover on screen */
   signature: HandoverSignature | undefined
   signatureState: SignatureState | undefined
+  /** the handover as a signature made now covers it (reportPdfDirect · handoverPartOf) */
+  signedPart: string
   /** «Ort, Datum» under the pad, as the line will print it */
   placeDate: string
   onSign?: (v: HandoverSignSubmit) => Promise<boolean>
@@ -146,8 +148,7 @@ export function ReportHandover({ canEdit, an, tel, at, zustand, days, onAn, onTe
       )}
       {/* a portalled sheet: where it sits in the tree changes nothing on screen */}
       {signing && onSign && (
-        <HandoverSignSheet open onClose={() => setSigning(false)} an={an.trim()} when={whenOf(at)} zustand={zustand}
-          placeDate={placeDate} onSign={onSign} />
+        <HandoverSignSheet open onClose={() => setSigning(false)} part={signedPart} placeDate={placeDate} onSign={onSign} />
       )}
     </section>
   )

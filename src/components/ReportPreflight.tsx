@@ -856,11 +856,14 @@ export function ReportPreflight({
   // Its own record and its own hash: the handover as THIS render prints it. Taken by the sessions
   // that take the Rapport's signatures, open or closed. It locks nothing.
   const liveHandover = useMemo(() => liveHandoverSignature(handoverSignatures), [handoverSignatures])
-  const handoverState = useHandoverSignatureState(liveHandover, liveHandover ? handoverPartOf(meta) : '')
-  const doSignHandover = async ({ name, strokes }: HandoverSignSubmit): Promise<boolean> => {
+  const handoverPart = handoverPartOf(meta)
+  const handoverState = useHandoverSignatureState(liveHandover, liveHandover ? handoverPart : '')
+  // `part` is the handover as the SHEET showed it, not this render's: a change that lands with the
+  // tap leaves the signature on the text its signer read, and the line says «ungültig»
+  const doSignHandover = async ({ name, strokes, part }: HandoverSignSubmit): Promise<boolean> => {
     if (!onSignHandover) return false
     try {
-      const scope = await sha256Hex(handoverPartOf(meta))
+      const scope = await sha256Hex(part)
       onSignHandover({ id: newId('hsig'), name, ...(place ? { place } : {}), at: serverNowIso(), scope, strokes })
       return true
     } catch {
@@ -1975,7 +1978,7 @@ export function ReportPreflight({
             onAt={(iso) => { setUebergabeAt(iso); persist({ uebergabeAt: iso || undefined }) }}
             onZustand={(v) => { setUebergabeZustand(v); persist({ uebergabeZustand: v.trim() || undefined }) }}
             readOut={(value) => <ReadOut value={value} />} whenOf={whenOf}
-            signature={liveHandover} signatureState={handoverState}
+            signature={liveHandover} signatureState={handoverState} signedPart={handoverPart}
             placeDate={signPlaceDate(serverNowIso())} onSign={canEditIn && onSignHandover ? doSignHandover : undefined}
           />
 

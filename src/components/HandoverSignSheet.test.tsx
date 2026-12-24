@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { HandoverSignSheet } from './HandoverSignSheet'
 import { appConfig } from '../config/appConfig'
 import { clearAllDrafts } from '../lib/draftKeep'
+import { handoverScope } from '../lib/handover'
 import type { SignatureStrokes } from '../lib/reportSignature'
 
 // the pad draws on a canvas jsdom cannot press: one button stands in for a stroke (SignatureSheet.test)
@@ -17,8 +18,12 @@ vi.mock('./SignaturePad', () => ({
 afterEach(() => { cleanup(); clearAllDrafts() })
 
 const S = appConfig.copy.signature
+/** the handover as it is hashed – with `over` for one that somebody changed */
+const part = (over: Record<string, string> = {}) => handoverScope({
+  uebergabeAn: 'Frau Muster', uebergabeTelefon: '061 555 01 42', uebergabeAt: '24.12.2026 02:40', uebergabeZustand: 'Brand gelöscht.\n1. Dach nicht betreten.', ...over,
+})
 const sheet = (over: Partial<Parameters<typeof HandoverSignSheet>[0]> = {}) => (
-  <HandoverSignSheet open onClose={() => {}} an="Frau Muster" when="24.12. 02:40" zustand={'Brand gelöscht.\n1. Dach nicht betreten.'}
+  <HandoverSignSheet open onClose={() => {}} part={part()}
     placeDate="Musterdorf, 24.12.2026" onSign={async () => true} {...over} />
 )
 const strokes = () => Number(screen.getByTestId('pad').getAttribute('data-strokes'))
@@ -30,7 +35,8 @@ describe('HandoverSignSheet · «Übergabe unterschreiben»', () => {
   it('shows what is signed and offers the receiver as the signer', () => {
     render(sheet())
     const dialog = screen.getByRole('dialog', { name: S.handoverSheetTitle })
-    expect(dialog.textContent).toContain('24.12. 02:40')
+    expect(dialog.textContent).toContain('061 555 01 42')
+    expect(dialog.textContent).toContain('24.12.2026 02:40')
     expect(dialog.textContent).toContain('1. Dach nicht betreten.')
     expect(nameField().value).toBe('Frau Muster')
   })
@@ -43,7 +49,7 @@ describe('HandoverSignSheet · «Übergabe unterschreiben»', () => {
     draw()
     confirm()
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
-    expect(onSign).toHaveBeenCalledWith({ name: 'Muster Sabine', strokes: STROKE })
+    expect(onSign).toHaveBeenCalledWith({ name: 'Muster Sabine', strokes: STROKE, part: part() })
   })
 
   it('makes no signature without ink or without a name', () => {
@@ -97,8 +103,49 @@ describe('HandoverSignSheet · the drawn ink', () => {
 
     draw()
     view.unmount()
-    render(sheet({ an: 'Polizei Musterdorf' }))
+    render(sheet({ part: part({ uebergabeAn: 'Polizei Musterdorf' }) }))
     expect(strokes()).toBe(0)
+    expect(nameField().value).toBe('Polizei Musterdorf')
+  })
+})
+
+// the strokes confirm what stood above them: they never sign another text
+describe('HandoverSignSheet · the ink belongs to the handover it was drawn for', () => {
+  it.each([
+    ['phone', { uebergabeTelefon: '061 555 01 43' }],
+    ['time', { uebergabeAt: '24.12.2026 02:55' }],
+    ['text', { uebergabeZustand: 'Brand gelöscht.\n1. Dach frei.' }],
+  ])('kept ink is not offered again once the %s changed', (_, over) => {
+    const first = render(sheet())
+    draw()
+    first.unmount()
+    render(sheet({ part: part(over) }))
+    expect(strokes()).toBe(0)
+  })
+
+  it('a change under the open sheet shows the new text, clears the ink and says so – and a new stroke signs the new text', async () => {
+    const onSign = vi.fn(async () => true)
+    const view = render(sheet({ onSign }))
+    expect(screen.queryByText(S.handoverChanged)).toBeNull()
+    fireEvent.change(nameField(), { target: { value: 'Muster Sabine' } })
+    draw()
+    const next = part({ uebergabeZustand: 'Brand gelöscht. Einsturzgefahr im 2. OG.' })
+    view.rerender(sheet({ onSign, part: next }))
+    expect(screen.getByRole('dialog').textContent).toContain('Einsturzgefahr im 2. OG.')
+    expect(screen.getByText(S.handoverChanged)).toBeTruthy()
+    expect(strokes()).toBe(0)
+    confirm() // no ink for this text yet
+    expect(onSign).not.toHaveBeenCalled()
+    expect(nameField().value).toBe('Muster Sabine') // the same receiver: the name stands
+    draw()
+    confirm()
+    await waitFor(() => expect(onSign).toHaveBeenCalledWith({ name: 'Muster Sabine', strokes: STROKE, part: next }))
+  })
+
+  it('another receiver under the open sheet is offered as the signer', () => {
+    const view = render(sheet())
+    fireEvent.change(nameField(), { target: { value: 'Muster Sabine' } })
+    view.rerender(sheet({ part: part({ uebergabeAn: 'Polizei Musterdorf' }) }))
     expect(nameField().value).toBe('Polizei Musterdorf')
   })
 })

@@ -150,6 +150,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     roleReceiver: 'Destinataire',
     handoverSheetTitle: 'Signer la remise',
     handoverLogSigned: 'Remise du lieu d’intervention signée : destinataire {name} (somme de contrôle {sum})',
+    handoverChanged: 'La remise a été modifiée – veuillez relire et signer.',
   },
   preflight: {
     pdfFull: 'Rapport d’intervention (PDF)',

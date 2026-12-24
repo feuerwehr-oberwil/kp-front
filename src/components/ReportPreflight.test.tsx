@@ -617,6 +617,28 @@ describe('ReportPreflight · Übergabe Einsatzort', () => {
     expect(onSignHandover.mock.calls[0][0]).not.toHaveProperty('role')
   })
 
+  // another device writes a danger while the tablet is in the receiver's hands
+  it('a handover that changes under the open sheet: the stored signature covers what the sheet showed last', async () => {
+    const onSignHandover = vi.fn()
+    const at = (meta: ReportMeta) => <><Overlays />{sheet(vi.fn(), { incident: { ...incident, id: 'handover-under' }, reportMeta: meta, onSignHandover })}</>
+    const view = render(at(handed))
+    await act(async () => {})
+    fireEvent.click(within(section()).getByRole('button', { name: S.sign }))
+    const dialog = screen.getByRole('dialog', { name: S.handoverSheetTitle })
+    fireEvent.click(within(dialog).getByTestId('pad'))
+    const corrected = { ...handed, uebergabeZustand: 'Brand gelöscht. Einsturzgefahr im 2. OG.' }
+    view.rerender(at(corrected))
+    await act(async () => {})
+    expect(dialog.textContent).toContain('Einsturzgefahr im 2. OG.')
+    // the strokes were made for the old text: they sign nothing
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: S.confirm })) })
+    expect(onSignHandover).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByTestId('pad'))
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: S.confirm })) })
+    await waitFor(() => expect(onSignHandover).toHaveBeenCalledOnce())
+    expect(onSignHandover.mock.calls[0][0].scope).toBe(await sha256Hex(handoverPartOf(corrected)))
+  })
+
   it('is signed on a closed Einsatz too, and not offered without a receiver or to a session that takes no signature', async () => {
     const closedInc = { ...incident, id: 'handover-closed-sign', is_archived: true, closed_at: '2026-09-14T10:00:00.000Z' }
     const view = render(sheet(vi.fn(), { closed: true, incident: closedInc, reportMeta: handed, onSignHandover: vi.fn() }))

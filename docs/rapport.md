@@ -324,7 +324,9 @@ One handover per Einsatz, one receiver.
 - **The receiver signs alone**, with a finger, on the tablet: the line «Unterschrift» ·
   «Empfänger» · name · «Unterschreiben» under the fields, shown once a receiver is named. The
   sheet «Übergabe unterschreiben» (`components/HandoverSignSheet`) shows what is signed (to
-  whom, when, the text), the signer's name (the receiver's, changeable) and the pad. The
+  whom, the phone, when, the text), the signer's name (the receiver's, changeable) and the pad.
+  What it shows, the ink it keeps and the hash it signs are ONE string: a handover that changes
+  under the open sheet clears the ink and says so. The
   Einsatzleiter does not sign the handover itself: the Rapport's signature covers it.
 - **The receiver's signature is a record of its own** (`lib/handover · HandoverSignature`, the
   workspace key `handoverSignatures`), not a third role of the Rapport's signatures: an outsider

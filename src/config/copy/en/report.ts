@@ -150,6 +150,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     roleReceiver: 'Receiver',
     handoverSheetTitle: 'Sign the handover',
     handoverLogSigned: 'Site handover signed: receiver {name} (checksum {sum})',
+    handoverChanged: 'The handover has changed – please read it again and sign.',
   },
   preflight: {
     pdfFull: 'Incident report (PDF)',
