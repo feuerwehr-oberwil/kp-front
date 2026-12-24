@@ -1,6 +1,6 @@
 import { ShellLoader } from './ShellLoader'
 import { Button } from './Button'
-import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { getMeldeleisteHost, subscribeMeldeleisteHost } from '../lib/meldeleisteHost'
 import { readsDock, stripHeight, useReaderRef } from '../lib/laneVars'
@@ -8,7 +8,7 @@ import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { Menu } from '../lib/overlays'
 import { appConfig } from '../config/appConfig'
-import { rankMeldungen, type Meldung, type MeldungText } from '../lib/meldungen'
+import { rankMeldungen, type Meldung, type MeldungAction, type MeldungText } from '../lib/meldungen'
 import { getMeldungen, liveMeldung, subscribeMeldungen } from '../lib/useMeldung'
 
 // ══ Die Meldeleiste ══════════════════════════════════════════════════════════════════════
@@ -46,7 +46,8 @@ import { getMeldungen, liveMeldung, subscribeMeldungen } from '../lib/useMeldung
 // urgent row and a COUNT that opens the rest (08-toasts · `.az-tafel`). And every full page — not
 // only the Tafel (staging r4, W1: an alarm row over the Anwesenheit's tabs) — moves down by the
 // strip's height instead of being painted over; the strip publishes it as `--ml-h` onto what
-// reads it (lib/laneVars).
+// reads it (lib/laneVars). On the handed-over Tafel the missing Sicherungstrupp stays visible
+// under the handover question, as one line (`asLine`).
 //
 // A message that has a PLACE stays out of here: ShiftConflictNotice sits inside the Zeitplan it
 // is about, CaptureUsageChip inside the capture surface. Both are uncoverable by construction —
@@ -84,15 +85,18 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   // unconditionally straightened the right edge but left every row of a strip that carries no
   // dismissible message ending 44px short of its own border — empty space with nothing in it.
   const anyDismiss = rows.some((m) => m.dismiss != null)
+  const line = asLine(rows)
+  // what the Tafel folds away: every row but the first, and but the one that stands as a line
+  const folded = rows.length - (line ? 2 : 1)
 
   const strip = (
     // ONE live region for the whole layer, and a polite one: the strip is persistent content that
     // stays until it is handled, not an event that flies past. Four assertive regions talking
     // over each other is what this replaces.
     <div ref={attachBox} className={all ? 'ml ml-all' : 'ml'} data-msg-lane="" role="status" aria-live="polite" aria-label={C.region}>
-      {rows.map((m) => (
-        <div key={m.id} className={`ml-row t-${m.tone}${m.wrap ? ' wrap' : ''}${m.subLines === 2 ? ' sub2' : ''}${m.quote ? ' quote' : ''}`}>
-          <Icon id={m.icon} className="ml-ic" />
+      {rows.map((m) => m === line?.m ? <MeldungLine key={m.id} {...line} /> : (
+        <div key={m.id} className={`ml-row t-${m.tone}${m.wrap ? ' wrap' : ''}${m.subLines === 2 ? ' sub2' : ''}${m.quote ? ' quote' : ''}${m.kind === 'handover' ? ' ask' : ''}`}>
+          {m.icon && <Icon id={m.icon} className="ml-ic" />}
           <span className="ml-txt">
             <MeldungTitle m={m} />
             {m.sub && <span className="ml-sub"><MeldungSpans text={m.sub} /></span>}
@@ -110,14 +114,46 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
         </div>
       ))}
       {/* the count the Tafel folds the rest into — drawn only there (08-toasts · .ml-more) */}
-      {rows.length > 1 && (
+      {folded > 0 && (
         <button type="button" className="ml-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>
-          {all ? C.less : fillTemplate(rows.length - 1 === 1 ? C.more : C.moreMany, { n: String(rows.length - 1) })}
+          {all ? C.less : fillTemplate(folded === 1 ? C.more : C.moreMany, { n: String(folded) })}
         </button>
       )}
     </div>
   )
   return host ? createPortal(strip, host) : strip
+}
+
+/** «Kein Sicherungstrupp bereit» right under the open handover question («Übernimmst du die Tafel?»)
+ *  stands as ONE line, its whole width opening the choice «Bestimmen» opens: the question keeps the
+ *  strip's only button, and the warning never leaves the screen (owner pick 23.12.2026, #1060). */
+const asLine = ([first, m]: readonly Meldung[]): { m: Meldung; a: MeldungAction } | null => {
+  const a = m?.actions?.[0]
+  return first?.kind === 'handover' && m?.kind === 'safety' && a?.menu ? { m, a } : null
+}
+
+function MeldungLine({ m, a }: { m: Meldung; a: MeldungAction }) {
+  return (
+    <ActionMenu m={m} a={a} trigger={
+      <button type="button" className={`ml-line t-${m.tone}`} aria-label={[m.title, m.lineEnd, a.label].filter(Boolean).join(' · ')}>
+        {m.icon && <Icon id={m.icon} className="ml-ic" />}
+        <span className="ml-title">{m.title}</span>
+        <span className="ml-line-end">{m.lineEnd}</span>
+        <Icon id="chevron" className="ml-line-go" />
+      </button>
+    } />
+  )
+}
+
+/** A button that opens the row's own choice (MeldungAction · menu) – the app's menu skin. */
+function ActionMenu({ m, a, trigger }: { m: Meldung; a: MeldungAction; trigger: ReactElement }) {
+  return (
+    <Menu trigger={trigger} popupClassName="rp-print-menu" itemClassName={() => 'rp-print-menu-item'}
+      items={(a.menu ?? []).map((it, k) => ('onClick' in it ? { ...it, onClick: tap(m, (x) => {
+        const live = x.actions?.find((b) => b.label === a.label)?.menu?.[k]
+        return live && 'onClick' in live ? live.onClick : undefined
+      }) } : it))} />
+  )
 }
 
 /** A tap on a painted row runs the handler of the row as its publisher LAST wrote it (useMeldung ·
@@ -187,14 +223,7 @@ function MeldungActions({ m }: { m: Meldung }) {
             {a.label}
           </Button>
         )
-        // a button that opens the row's own choice (MeldungAction · menu) – the app's menu skin
-        return a.menu
-          ? <Menu key={a.label} trigger={btn} popupClassName="rp-print-menu" itemClassName={() => 'rp-print-menu-item'}
-              items={a.menu.map((it, k) => ('onClick' in it ? { ...it, onClick: tap(m, (x) => {
-                const live = x.actions?.find((b) => b.label === a.label)?.menu?.[k]
-                return live && 'onClick' in live ? live.onClick : undefined
-              }) } : it))} />
-          : btn
+        return a.menu ? <ActionMenu key={a.label} m={m} a={a} trigger={btn} /> : btn
       })}
     </span>
   )

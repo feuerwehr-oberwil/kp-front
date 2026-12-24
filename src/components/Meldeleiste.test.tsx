@@ -190,6 +190,15 @@ describe('the count the Tafel folds the rest into', () => {
     expect(screen.getByRole('button', { name: 'Weniger anzeigen' }).getAttribute('aria-expanded')).toBe('true')
   })
 
+  it('does not count the missing Sicherungstrupp that stands as a line under the handover question', () => {
+    const ask: Meldung = { id: 'handover', kind: 'handover', tone: 'info', title: 'Übernimmst du die Tafel?' }
+    const safety: Meldung = { id: 'safety', kind: 'safety', tone: 'warn', icon: 'warn', title: 'Kein Sicherungstrupp bereit', actions: [{ label: 'Bestimmen', menu: [] }] }
+    render(<Host items={[update, safety, ask]} />)
+    expect(rows().map((r) => r.querySelector('.ml-title')!.textContent)).toEqual([ask.title, update.title])
+    expect(document.querySelectorAll('.ml .ml-line')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: '+1 weitere Meldung' })).toBeTruthy()
+  })
+
   it('is not there for a single row, and the strip publishes its height while it stands', () => {
     // onto what reads it (lib/laneVars) – never onto <html>, where it restyled the whole page
     const page = document.createElement('div')

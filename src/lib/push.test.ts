@@ -98,6 +98,90 @@ describe('this browser’s registration', () => {
     expect(unsubscribe).toHaveBeenCalled() // the row's endpoint is dead: pruned at the next alarm
   })
 
+  it('«Mitteilungen ausschalten» wins over a registration still under way: no date is set after it', async () => {
+    browserWithSubscription()
+    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
+    let registered = (_: { ok: boolean }) => {}
+    vi.mocked(apiPost).mockImplementationOnce(() => new Promise((r) => { registered = r }) as never)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })))
+    const under = ensurePushSubscription(true)
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalled())
+    await disablePush()
+    registered({ ok: true })
+    expect(await under).toBe(false)
+    expect(readReadinessStore()).toMatchObject({ optedOut: true, subscribedAt: null })
+  })
+
+  it('«Mitteilungen ausschalten» while the first registration still waits for the key: what it registers goes too', async () => {
+    const { pushManager } = browserWithSubscription()
+    await (await pushManager.getSubscription())?.unsubscribe() // nothing registered yet
+    let answer = (_: { key: string; enabled: boolean }) => {}
+    vi.mocked(apiGet).mockImplementationOnce(() => new Promise((r) => { answer = r }) as never)
+    vi.mocked(apiPost).mockResolvedValue({ ok: true })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })))
+    const under = ensurePushSubscription(true)
+    await disablePush()
+    answer({ key: 'AAAA', enabled: true })
+    vi.mocked(apiPost).mockClear()
+    expect(await under).toBe(false)
+    expect(apiPost).not.toHaveBeenCalled()
+    expect(await pushManager.getSubscription()).toBeNull()
+    expect(fetch).toHaveBeenCalledWith('/api/push/subscriptions', expect.objectContaining({ method: 'DELETE', body: JSON.stringify({ ...SUB, endpoint: SUB.endpoint + '-fresh' }) }))
+  })
+
+  it('«Mitteilungen ausschalten» is through even where no service worker runs, so «einschalten» never waits for it', async () => {
+    vi.stubGlobal('PushManager', function PushManager() {})
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: new Promise(() => {}), getRegistration: async () => undefined } })
+    await expect(disablePush()).resolves.toBeUndefined()
+    expect(await enablePush()).toBe(false)
+  })
+
+  it('drops the server\'s row even when the browser refuses to unsubscribe', async () => {
+    const { unsubscribe } = browserWithSubscription()
+    unsubscribe.mockRejectedValueOnce(new DOMException('no', 'AbortError'))
+    const fetch = vi.fn(async () => new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetch)
+    await disablePush()
+    expect(fetch).toHaveBeenCalledWith('/api/push/subscriptions', expect.objectContaining({ method: 'DELETE' }))
+  })
+
+  it('«einschalten» right after «Mitteilungen ausschalten» registers behind it: the date stands for a subscription that is there', async () => {
+    const { pushManager } = browserWithSubscription()
+    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
+    vi.mocked(apiPost).mockResolvedValue({ ok: true })
+    await ensurePushSubscription(true)
+    let dropped = (_: Response) => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { dropped = r })))
+    const out = disablePush()
+    const on = enablePush()
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+    dropped(new Response(null, { status: 204 }))
+    await out
+    expect(await on).toBe(true)
+    expect(readReadinessStore().subscribedAt).not.toBeNull()
+    expect(await pushManager.getSubscription()).not.toBeNull()
+  })
+
+  // «Mitteilungen ausschalten» drops the registration too, so a later «einschalten» that the browser refuses
+  // must not find the date of the old one and stay green.
+  it('«Mitteilungen ausschalten» forgets the registration date; only a real registration sets it again', async () => {
+    const { pushManager } = browserWithSubscription()
+    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
+    vi.mocked(apiPost).mockResolvedValue({ ok: true })
+    await ensurePushSubscription(true)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })))
+
+    await disablePush()
+    expect(readReadinessStore()).toMatchObject({ optedOut: true, subscribedAt: null })
+
+    pushManager.subscribe.mockRejectedValueOnce(new DOMException('not allowed', 'NotAllowedError'))
+    expect(await enablePush()).toBe(false)
+    expect(readReadinessStore()).toMatchObject({ optedOut: false, subscribedAt: null }) // «Alarm-Abo» red
+
+    expect(await enablePush()).toBe(true)
+    expect(readReadinessStore().subscribedAt).not.toBeNull()
+  })
+
   it('keeps an unreachable sender distinct from a disabled sender and asks again', async () => {
     vi.mocked(apiGet).mockRejectedValueOnce(new TypeError('offline'))
     expect(await pushAvailable()).toBeNull()
@@ -161,89 +245,5 @@ describe('this browser’s registration', () => {
     patchReadinessStore({ optedOut: true })
     expect(await sendTestPush()).toBe('unregistered')
     expect(apiPost).not.toHaveBeenCalled()
-  })
-
-  it('«Keine Alarme» wins over a registration still under way: no date is set after it', async () => {
-    browserWithSubscription()
-    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
-    let registered = (_: { ok: boolean }) => {}
-    vi.mocked(apiPost).mockImplementationOnce(() => new Promise((r) => { registered = r }) as never)
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })))
-    const under = ensurePushSubscription(true)
-    await vi.waitFor(() => expect(apiPost).toHaveBeenCalled())
-    await disablePush()
-    registered({ ok: true })
-    expect(await under).toBe(false)
-    expect(readReadinessStore()).toMatchObject({ optedOut: true, subscribedAt: null })
-  })
-
-  it('«Keine Alarme» while the first registration still waits for the key: what it registers goes too', async () => {
-    const { pushManager } = browserWithSubscription()
-    await (await pushManager.getSubscription())?.unsubscribe() // nothing registered yet
-    let answer = (_: { key: string; enabled: boolean }) => {}
-    vi.mocked(apiGet).mockImplementationOnce(() => new Promise((r) => { answer = r }) as never)
-    vi.mocked(apiPost).mockResolvedValue({ ok: true })
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })))
-    const under = ensurePushSubscription(true)
-    await disablePush()
-    answer({ key: 'AAAA', enabled: true })
-    vi.mocked(apiPost).mockClear()
-    expect(await under).toBe(false)
-    expect(apiPost).not.toHaveBeenCalled()
-    expect(await pushManager.getSubscription()).toBeNull()
-    expect(fetch).toHaveBeenCalledWith('/api/push/subscriptions', expect.objectContaining({ method: 'DELETE', body: JSON.stringify({ ...SUB, endpoint: SUB.endpoint + '-fresh' }) }))
-  })
-
-  it('«Keine Alarme» is through even where no service worker runs, so «einschalten» never waits for it', async () => {
-    vi.stubGlobal('PushManager', function PushManager() {})
-    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: new Promise(() => {}), getRegistration: async () => undefined } })
-    await expect(disablePush()).resolves.toBeUndefined()
-    expect(await enablePush()).toBe(false)
-  })
-
-  it('drops the server\'s row even when the browser refuses to unsubscribe', async () => {
-    const { unsubscribe } = browserWithSubscription()
-    unsubscribe.mockRejectedValueOnce(new DOMException('no', 'AbortError'))
-    const fetch = vi.fn(async () => new Response(null, { status: 204 }))
-    vi.stubGlobal('fetch', fetch)
-    await disablePush()
-    expect(fetch).toHaveBeenCalledWith('/api/push/subscriptions', expect.objectContaining({ method: 'DELETE' }))
-  })
-
-  it('«einschalten» right after «Keine Alarme» registers behind it: the date stands for a subscription that is there', async () => {
-    const { pushManager } = browserWithSubscription()
-    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
-    vi.mocked(apiPost).mockResolvedValue({ ok: true })
-    await ensurePushSubscription(true)
-    let dropped = (_: Response) => {}
-    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { dropped = r })))
-    const out = disablePush()
-    const on = enablePush()
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
-    dropped(new Response(null, { status: 204 }))
-    await out
-    expect(await on).toBe(true)
-    expect(readReadinessStore().subscribedAt).not.toBeNull()
-    expect(await pushManager.getSubscription()).not.toBeNull()
-  })
-
-  // «Keine Alarme» drops the registration too, so a later «einschalten» that the browser refuses
-  // must not find the date of the old one and stay green.
-  it('«Keine Alarme» forgets the registration date; only a real registration sets it again', async () => {
-    const { pushManager } = browserWithSubscription()
-    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
-    vi.mocked(apiPost).mockResolvedValue({ ok: true })
-    await ensurePushSubscription(true)
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })))
-
-    await disablePush()
-    expect(readReadinessStore()).toMatchObject({ optedOut: true, subscribedAt: null })
-
-    pushManager.subscribe.mockRejectedValueOnce(new DOMException('not allowed', 'NotAllowedError'))
-    expect(await enablePush()).toBe(false)
-    expect(readReadinessStore()).toMatchObject({ optedOut: false, subscribedAt: null }) // «Alarm-Abo» red
-
-    expect(await enablePush()).toBe(true)
-    expect(readReadinessStore().subscribedAt).not.toBeNull()
   })
 })

@@ -56,8 +56,7 @@ export const atemschutzCopy = {
     handoverStatus: 'Bestätigung über den Trupps-Link. Der Bildschirmstatus des Handys ist unbekannt.',
     handoverWaiting: 'Bestätigung ausstehend',
     handoverFailed: 'Bestätigung unklar – nochmals versuchen',
-    screenMaySleep: 'Bildschirm kann ausgehen',
-    screenMaySleepHint: 'Tafel offen halten. Bei gesperrtem Handy kann der Alarm ausbleiben.',
+    screenMaySleep: 'Bildschirm offen halten – gesperrt kann der Alarm ausbleiben.',
     handoverUnavailable: 'Bestätigung nicht abrufbar – KP Front prüft erneut.',
     // Shown ONCE per device on the handed-over «Tafel pur» (AtemschutzView, field feedback
     // 02.09.: ein versehentliches Schliessen im Browser brauchte danach wieder den Zugang).
@@ -555,10 +554,13 @@ export const atemschutzCopy = {
     // GERADE gilt, und nennt seine Reichweite – die Beschriftung war früher die Handlung
     // («Alarmton ausschalten», also ist er an), ein Versprechen, das der Knopf nicht halten
     // konnte: ohne freigegebenen Ton meldete er «an» über einem stummen AudioContext.
-    alarmArmed: 'Alarmton in der offenen App an. Antippen schaltet stumm.',
-    alarmMuted: 'Alarm stumm auf diesem Gerät. Antippen oder ein neuer Notfall schaltet ihn wieder ein.',
-    alarmBlocked: 'Ton nicht freigegeben – antippen aktiviert ihn. Benachrichtigungen brauchen eine eigene Freigabe.',
-    // Some browsers have no notification support even when the operator wants to allow it.
+    alarmArmed: 'Alarm an – Ton und Benachrichtigung. Antippen schaltet stumm.',
+    alarmMuted: 'Alarm stumm – Ton und Benachrichtigung, bis zum Ende dieses Einsatzes. Antippen schaltet ein.',
+    alarmBlocked: 'Ton nicht freigegeben – der Browser hat die Freigabe verweigert. Antippen, sonst meldet nur die Benachrichtigung.',
+    // …und wo selbst DIE Benachrichtigung nicht existiert (notificationsSupported() false – ein
+    // gewöhnlicher Safari-Tab auf iOS kennt keine Web Notifications): das obige Versprechen wäre
+    // hier eine falsche Beruhigung, also sagt der Knopf ehrlich, dass antippen die einzige
+    // Reichweite ist, die es überhaupt geben kann.
     alarmBlockedNoFallback: 'Ton nicht freigegeben – antippen aktiviert ihn. Dieser Browser kann keine Benachrichtigung anzeigen.',
     // Appended to the bell's label on the public DEMO only (isDemoMode, AtemschutzView ·
     // bellLabel): the demo deliberately mutes tone + notification (useAtemschutzAlarm's `demo`
@@ -913,6 +915,8 @@ export const atemschutzCopy = {
       noSafetySub: '{n} Trupps drin',
       noSafetyGo: 'Zu den Trupps',
       noSafetySubOne: '1 Trupp drin',
+      // …and the count as the end of a single line, under «Übernimmst du die Tafel?» (Meldeleiste · asLine)
+      noSafetyShort: '{n} drin',
       // the contact deadline passed DURING the Notfall – an alarm line of its own
       // (useAtemschutzAlarm · prevClock), worded apart so the Verlauf never folds it into the
       // plain alarm's line beside it (verlauf · repeatRuns)

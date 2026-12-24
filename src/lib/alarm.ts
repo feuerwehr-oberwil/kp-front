@@ -191,8 +191,10 @@ export function notificationsAllowed(): boolean {
  * Whether this browser can EVER show an OS notification, permission aside — false on iOS/iPadOS
  * Safari unless the page has been added to the Home Screen (the `Notification` global does not
  * exist in a plain Safari tab there at all, iOS 16.4+ included). Distinct from
- * `notificationsAllowed`. The bell can rule out a fallback on unsupported browsers.
- * Other browsers still require permission (AtemschutzView · bellLabel).
+ * `notificationsAllowed` (permission not yet decided still answers true here): a bell showing
+ * «Ton nicht freigegeben, sonst meldet die Benachrichtigung» is only honest where a
+ * notification could fire at all — on an unsupported browser NOTHING will alert until the tone
+ * itself is unlocked, and the bell has to say exactly that instead (AtemschutzView · bellLabel).
  */
 export function notificationsSupported(): boolean {
   return typeof Notification !== 'undefined'
