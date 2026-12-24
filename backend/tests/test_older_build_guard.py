@@ -230,6 +230,7 @@ async def test_a_newer_web_build_leaves_the_phone_apps_writing(client, editor):
     "data",
     [
         {"newList": [{"id": "n1"}]},
+        {"newList": False},  # «off» is a decision too
         {"entities": [{"id": "e1", "kind": "newEntity"}]},
         {"drawings": [{"id": "d1", "kind": "newDrawing"}]},
         {"board": {"tafel": [{"id": "b1", "kind": "newBoard"}]}},

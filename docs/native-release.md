@@ -131,6 +131,10 @@ So a new synced key or kind goes out in this order:
 2. Both app versions are in the stores at 100 %, and the log shows no older ones at the station.
 3. Raise `on` in `backend/app/data/workspace_manifest.json` to 5, in a pull request of its own. With that server the
    function is there on every device. It cannot go back: an Einsatz that holds the new data stays closed to older apps.
+   A device that is running shows the function at its next start or sign-in.
+
+⚠️ A station updates its server before its phones take a new app. An app with a newer data version on a server from
+before this switch makes that station's browsers read-only.
 
 Everything else in the web goes out at once, as before.
 
