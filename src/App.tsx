@@ -8,6 +8,7 @@ import { isDemoMode, objectVisitsConfig, getDeploymentConfig } from './lib/deplo
 import { isOvPath, leaveAppEntries, navigateTo, OV_BASE, ovHref, showsObjectVisits, useOvRoute } from './objectVisits/route'
 import { isKartePath, KARTE_BASE, useKarteRoute } from './lib/karte/route'
 import { appScreen, bootPlan } from './lib/karte/home'
+import { heldCreates, localIncident } from './lib/api/localIncidents'
 import { startOutboxRunner } from './objectVisits/outbox'
 import { fillTemplate } from './lib/format'
 import { Overlays, toast, confirmDialog } from './lib/ui'
@@ -36,6 +37,7 @@ import { MediaPendingMeldung, type ClosedMediaPending } from './components/Media
 import { ClosedReceiptMeldung, type ClosedReceipt } from './components/ClosedReceiptMeldung'
 import { clearAppBadge, ensurePushSubscription } from './lib/push'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { DuplicateReview } from './components/DuplicateReview'
 import { isAtemschutzLinkKind, useAuth } from './lib/auth'
 import { IncidentWorkspace } from './IncidentWorkspace'
 import {
@@ -405,6 +407,11 @@ function IncidentApp() {
     // lived here since 2026-08). A boot auto-open still leaves the bell honestly saying «Ton nicht
     // freigegeben» until the first tap (see useAtemschutzMute).
     if (!isSessionCurrent()) return
+    // The switcher can still hold the draft until its next list refresh. Reopening it
+    // while a Beilage awaits confirmation could change the original between attempts.
+    const held = heldCreates().find(h => h.incident.id === id && h.attachingTo)
+    const target = held?.matches.find(m => m.id === held.attachingTo)
+    if (target) throw new ApiError(409, fillTemplate(appConfig.copy.duplicateReview.retryNotice, { title: target.title }))
     const selected = await syncRef.open(id, opts.meta, {
       debounceMs: appConfig.sync.saveDebounceMs,
       // An Atemschutz-Link session may write the Überwachungstafel and nothing else — the full
@@ -607,7 +614,7 @@ function IncidentApp() {
 
   const openCreated = useCallback(async (inc: IncidentFull) => {
     setOverlay(null)
-    await refreshList()
+    if (!localIncident(inc.id)) await refreshList()
     await selectIncident(inc.id, { meta: inc })
   }, [refreshList, selectIncident])
 
@@ -644,7 +651,7 @@ function IncidentApp() {
       list = await undoTakenIncident(syncRef, id, () => syncRef.generation === selection, refreshList)
     } catch (e) {
       if (!isSessionCurrent()) return
-      toast(e instanceof ApiError ? e.detail : appConfig.copy.intake.undoTakeFailed, { icon: 'warn', tone: 'fail' })
+      toast(e instanceof ApiError && e.status !== 0 ? e.detail : appConfig.copy.intake.undoTakeFailed, { icon: 'warn', tone: 'fail' })
       setTakeUndo({ id, back }) // not undone: the row offers it again, for a retry once online
       return
     } finally {
@@ -1116,6 +1123,18 @@ function IncidentApp() {
             savePrefs({ ...loadPrefs(), mode: 'rapport', modeIncidentId: id })
             void openIncident(id, { readOnly: true })
           }}
+        />
+      )}
+      {/* an Einsatz opened offline that the server holds for a possible duplicate: its row on
+          every screen and its review sheet (components/DuplicateReview) */}
+      {isEditor && !linkScoped && (
+        <DuplicateReview
+          activeId={screen === 'einsatz' ? activeId : null}
+          onOpenIncident={(m) => {
+            if (screen === 'visits') leaveObjectVisits('/')
+            void openIncident(m.id, { meta: m })
+          }}
+          onPublished={() => void refreshList()}
         />
       )}
       {freshIncident && shownAlarms(poolAlarms, dismissedAlarms).length === 0 && (

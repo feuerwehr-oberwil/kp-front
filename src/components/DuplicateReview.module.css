@@ -1,0 +1,33 @@
+/* «Ist das derselbe Einsatz?» (components/DuplicateReview): the two Einsätze one under the other,
+   so a phone compares them line by line – tag and time, name, place, what the record holds. */
+
+/* The section label and question share one accessible name. */
+.kicker { display: block; margin-bottom: var(--sp-1); font: var(--fw-bold) var(--fs-micro)/1 var(--body);
+  letter-spacing: .07em; text-transform: uppercase; color: var(--ink-dim); }
+
+/* a sheet's lede is a read value: --fs-2 (docs/ui-conventions.md · «Text sizes have floors») */
+.lede { margin: 0; font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink-dim); }
+
+/* No `ListRow`: a card here is read, never tapped, and carries a tag and a time over its title. */
+.cards { display: flex; flex-direction: column; }
+.card { padding: var(--sp-3) 0; }
+.card:where(:not(:first-child)) { border-top: 1px solid var(--border); }
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+/* the tag recipe with a glyph: sentence case, because «Nur auf diesem Tablet» is a phrase */
+.cardHead :global(.ip-badge) { display: inline-flex; align-items: center; gap: var(--sp-1); text-transform: none; }
+.cardHead :global(.ip-badge) svg { width: 14px; height: 14px; flex: none; }
+.time { flex: none; font: var(--fw-bold) var(--fs-2)/1 var(--body); font-variant-numeric: tabular-nums; color: var(--ink-dim); }
+.name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0 0;
+  font: var(--fw-bold) var(--fs-3)/var(--lh-3) var(--body); color: var(--ink); }
+.place { margin: 0; font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink-dim); }
+.fact { composes: ip-hint from global; margin-top: var(--sp-1); }
+.openOne { margin-top: var(--sp-2); }
+
+.notice { display: flex; gap: var(--sp-2); margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-sm);
+  background: var(--amber-12); box-shadow: inset 0 0 0 1px var(--amber-28);
+  font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body); color: var(--amber-strong); }
+.notice svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+
+/* three stacked answers, the primary first: on a phone each is one thumb-wide target */
+.actions { display: grid; gap: var(--sp-2); }
+.actions svg { width: 18px; height: 18px; flex: none; }

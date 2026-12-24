@@ -27,10 +27,10 @@
  * A WLAN that routes nowhere, a backend restart, or a reload while offline never fires `online`.
  * So the fetch wrapper reports what it saw (`lib/connectivity`). Any FRESH successful answer
  * (`serverClock · isFreshSampleSource`, never a service-worker cache hit) to a request sent after
- * the last `offline` event turns `useOnline` back on. Only the `offline` event turns it off: a
- * failed request never does, so it cannot flap. The first such answer after a failure to reach
- * the server (status 0 or 502/503/504, or an `offline` event) fires `onReachable`, and the
- * workspace and audit outboxes flush on it as on `online`.
+ * the last `offline` event turns `useOnline` back on while the browser reports a link. Only the
+ * `offline` event turns it off: a failed request never does, so it cannot flap. The first such
+ * answer after a failure to reach the server (status 0 or 502/503/504, or an `offline` event)
+ * fires `onReachable`, and the workspace and audit outboxes flush on it as on `online`.
  * A flush REQUESTED while an outbox attempt is in flight gets one more attempt if that attempt
  * failed to reach the server. Workspace and audit do this through the public `flush()`; the
  * journal has its own copy. The stores' own timers go through `run()` and request nothing. It is
@@ -78,7 +78,7 @@ export function offlineMark(): number {
 /** A fresh, successful answer from our own server (api · rawFetch). `mark` is the
  *  `offlineMark()` of its request; an answer from before the last `offline` event is ignored. */
 export function noteAnswered(mark = drops): void {
-  if (mark !== drops) return
+  if (mark !== drops || (typeof navigator !== 'undefined' && navigator.onLine === false)) return
   const recovered = unreached || !online
   unreached = false
   setOnline(true)
