@@ -2944,8 +2944,8 @@ class DeploymentConfigOut(DeploymentConfigIn):
     # winning. See app/api/config · put_config. NOT part of the document; `DeploymentConfigIn`
     # ignores extras, so echoing this response straight back as a body is harmless.
     version: str | None = None
-    # The oldest phone app that is still good (api/config · APPS_MIN). Read by the apps only.
-    appsMin: str | None = None
+    # Per store the oldest phone app that is still good (api/config · APPS_MIN). Read by the apps only.
+    appsMin: dict[str, str] | None = None
     # Advisory notes about the document that was just written: keys the schema DROPPED
     # («identitiy — did you mean identity?») and reference layers whose source cannot resolve.
     # A warning is not a refusal — the write happened — but until now the only feedback a

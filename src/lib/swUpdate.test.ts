@@ -500,15 +500,18 @@ describe('swUpdate — a phone app, whose next version is in its store', () => {
 
   it('shows the update row only when this version is older than the oldest good one', async () => {
     const { mod, heard } = await phone()
-    for (const min of [undefined, null, '1.0.0', '1.9', '1.9.0', '1.8.12']) mod.noteOldestApp(min)
+    for (const android of ['', '1.0.0', '1.9', '1.9.0', '1.8.12']) mod.noteOldestApp({ android, ios: '2.0.0' })
+    mod.noteOldestApp(null)
     expect(heard).toEqual([])
-    mod.noteOldestApp('1.10.0')
+    mod.noteOldestApp({ android: '1.10.0', ios: '1.0.0' })
     expect(heard).toEqual([true])
+    mod.noteOldestApp({ android: '1.9.0', ios: '1.0.0' })
+    expect(heard, 'the server took it back').toEqual([true, false])
   })
 
   it('opens the store, and the row can be tapped again', async () => {
     const { mod, heard, open } = await phone()
-    mod.noteOldestApp('2.0.0')
+    mod.noteOldestApp({ android: '2.0.0' })
     await mod.applyUpdateNow()
     mod.updateForNewerData()
     expect(open.mock.calls).toEqual([[PAGE, '_blank'], [PAGE, '_blank']])
@@ -526,7 +529,7 @@ describe('swUpdate — a phone app, whose next version is in its store', () => {
 
   it('a browser never hears of it', async () => {
     const { mod, heard } = await boot()
-    mod.noteOldestApp('99.0.0')
+    mod.noteOldestApp({ ios: '99.0.0', android: '99.0.0' })
     expect(heard).toEqual([])
   })
 })
