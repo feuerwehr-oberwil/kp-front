@@ -418,8 +418,8 @@ export function useObjectPlans(
   // «Unknown» is not «none»: when the answer is unreachable and uncached, the sheet stays
   // unbound this round and is asked again rather than frozen without its approval.
   const boundIdsKey = effectiveBindings.map((b) => b.id).join('|')
-  /** the sheets whose floors this session has asked for, by binding or by the pass below it */
-  const floorsAsked = useRef(new Set<string>())
+  /** the bindings whose sheet this session has had an answer for, floors or none */
+  const [floorsKnown, setFloorsKnown] = useState<ReadonlySet<string>>(() => new Set())
   // The retry for a binding pass that found the station document unknown: only a DEFERRED pass
   // asks to be woken, so an ordinary change of the document never re-runs the binding.
   const [stationRev, setStationRev] = useState(0)
@@ -448,6 +448,7 @@ export function useObjectPlans(
       // ⚠️ Each sheet's binding is decided when they all bind, below, not when its answer lands:
       // a slow answer for one sheet leaves time to mark another, and that ink keeps its legacy fit
       const out: (() => IncidentPlanBinding)[] = []
+      const answered: string[] = []
       const inked = (planId: string) => {
         const now = bindingRef.current ?? opts
         return now.legacyPlanIds.has(planId) || !!now.preserveLegacy
@@ -473,7 +474,7 @@ export function useObjectPlans(
           const metadata = await getApprovedPlanAlignments(ds.id, ds.version)
           // a floor pack's ONE fit may sit on any of its floor pages (the EG page by default)
           const floors = floorsOf(planId, metadata)
-          floorsAsked.current.add(sheet.id)
+          answered.push(sheet.id)
           const approved = metadata.alignments.find((a) => a.page === 0 && a.aspect > 0)
             ?? (floors ? metadata.alignments.find((a) => a.aspect > 0) : undefined)
           out.push(() => inheritPlanBinding(sheet, approved ?? undefined, georefForPlan(sheet.id), inked(planId), floors, metadata.page_count))
@@ -482,6 +483,7 @@ export function useObjectPlans(
       if (alive && out.length) {
         const bindings = out.map((bind) => bind())
         setProposed((prev) => addPlanBindings(prev, bindings))
+        setFloorsKnown((prev) => new Set([...prev, ...answered]))
         bindingRef.current?.onBind(bindings)
       }
     })()
@@ -491,28 +493,26 @@ export function useObjectPlans(
   // …and a sheet bound WITHOUT floors asks once per session whether its revision has them by now
   // (lib/incidentPlanBindings · fillBindingFloors): bound before the station published the pack,
   // or by a device holding an older answer. Only the revision it froze – a newer one is not its.
-  const [askingFloors, setAskingFloors] = useState(false)
-  const floorlessKey = effectiveBindings.filter((b) => b.objectId === activeObjectId && !b.floors?.length && b.source !== 'legacy')
-    .map((b) => b.id).join('|')
+  // Modul 1 never has any (floorsOf).
+  const floorless = effectiveBindings.filter((b) => b.objectId === activeObjectId && b.planId !== 'modul1'
+    && !b.floors?.length && b.source !== 'legacy' && !floorsKnown.has(b.id)
+    && backendDatasets[b.planId]?.id === b.datasetId && backendDatasets[b.planId]?.version === b.planVersion)
+  const floorlessKey = floorless.map((b) => b.id).join('|')
   useEffect(() => {
-    if (!bindingRef.current || !floorlessKey) return
-    const ids = new Set(floorlessKey.split('|'))
-    const targets = effectiveBindings.filter((b) => ids.has(b.id) && !floorsAsked.current.has(b.id)
-      && backendDatasets[b.planId]?.id === b.datasetId && backendDatasets[b.planId]?.version === b.planVersion)
-    if (!targets.length) return
+    if (!bindingRef.current || !floorless.length) return
     let alive = true
     void (async () => {
-      setAskingFloors(true)
       const out: IncidentPlanBinding[] = []
-      for (const b of targets) {
-        floorsAsked.current.add(b.id)
+      const answered: string[] = []
+      for (const b of floorless) {
         try {
           const metadata = await getApprovedPlanAlignments(b.datasetId, b.planVersion)
           const floors = floorsOf(b.planId, metadata)
+          answered.push(b.id)
           if (floors) out.push({ ...b, floors })
-        } catch { floorsAsked.current.delete(b.id) /* unreachable and uncached – ask again next time */ }
+        } catch { /* unreachable and uncached – ask again next time */ }
       }
-      if (alive) setAskingFloors(false)
+      if (alive && answered.length) setFloorsKnown((prev) => new Set([...prev, ...answered]))
       if (alive && out.length) {
         setProposed((prev) => fillBindingFloors(addPlanBindings(prev, out), out))
         bindingRef.current?.onBind(out)
@@ -616,7 +616,7 @@ export function useObjectPlans(
   const shownBuilding: ShownBuilding = activeObjectId ?? (plansSettled && autoInfo.none ? null : undefined)
   /** nobody knows yet whether this building has storeys: the Einsatzort is still being looked up, or
    *  not every sheet is bound (a binding carries its floors), or a sheet bound without is asked again */
-  const storeysUnknown = !plansSettled || (!manualObject && answeredFor !== where) || askingFloors || (!!activeObjectId && Object.keys(backendDatasets)
-    .some((planId) => !effectiveBindings.some((b) => b.id === objectPlanGeorefKey(activeObjectId, planId))))
+  const storeysUnknown = !plansSettled || (!manualObject && answeredFor !== where) || !!floorless.length || (!!activeObjectId && Object.keys(backendDatasets)
+    .some((planId) => planId !== 'modul1' && !effectiveBindings.some((b) => b.id === objectPlanGeorefKey(activeObjectId, planId))))
   return { plansSettled, storeysUnknown, shownBuilding, backendPlans, resolvedPlanDocs, effectiveBindings, manualObject, activeObjectId, activeObjectName, activeObjectAddress, activeObjectNearby, pickObject, resetObject }
 }

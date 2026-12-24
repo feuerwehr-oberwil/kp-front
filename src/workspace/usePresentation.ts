@@ -289,6 +289,13 @@ export function usePresentation({
     }
   }, [incidentId, mapRef, setActivePlanId, setMode, setPlanFocus, setSelectedId, setJournalOpen, settleScroll])
 
+  // a plan that was not here yet when the presenter opened it (its storeys were still coming) is
+  // followed as soon as it is: `applyView` left it out, and the next view may be long in coming
+  useEffect(() => {
+    const v = latestView.current
+    if (follow.kind === 'following' && v?.mode === 'plans' && expected.current?.planId !== v.plan_id) applyView(v)
+  })
+
   // a surface switched, a symbol opened, a Checkliste picked or the Verlauf opened by hand while
   // following → detached
   const [pick, setPick] = useState(() => checklistPick(incidentId))

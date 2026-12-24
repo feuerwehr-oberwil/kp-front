@@ -116,6 +116,27 @@ describe('a follower on the «Gebäude»', () => {
   })
 })
 
+describe('a plan the follower does not have yet', () => {
+  afterEach(() => { resetPresentationMarkers(); vi.clearAllMocks() })
+
+  it('is opened when it comes, without another view from the presenter', async () => {
+    const view = { mode: 'plans', plan_id: 'gebaeude', page: null, map: null, plan: null, scroll: null, detail: null, checklist: null, journal: false, journal_scroll: null }
+    api.pollPresentation.mockImplementation(async () => ({ ...running, view }))
+    const setActivePlanId = vi.fn()
+    const h = renderHook(({ here }: { here: string[] }) => usePresentation({
+      incidentId: 'inc-4', enabled: true, canPresent: false, isLink: false, mode: 'plans', setMode: () => {},
+      activePlanId: 'osm', setActivePlanId, hasPlan: (id) => here.includes(id), mapRef: { current: null }, setPlanFocus: () => {},
+    }), { initialProps: { here: ['osm'] } })
+    act(() => setPresentationMarker('inc-4', 'p1'))
+    await waitFor(() => expect(h.result.current.follow.kind).toBe('invited'), { timeout: 1000 })
+    act(() => h.result.current.followNow())
+    expect(setActivePlanId).not.toHaveBeenCalled()
+    h.rerender({ here: ['osm', 'gebaeude'] })
+    expect(setActivePlanId).toHaveBeenCalledWith('gebaeude')
+    h.unmount()
+  })
+})
+
 describe('presenting the Karte', () => {
   afterEach(() => { vi.useRealTimers(); resetPresentationMarkers(); vi.clearAllMocks() })
 
