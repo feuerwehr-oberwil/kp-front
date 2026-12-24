@@ -13,6 +13,8 @@ export const commonCopy = {
   hoseHint: '~{n} Schläuche',
   symbolSearchPlaceholder: 'Suchen …',
   closeDialog: 'Schliessen',
+  // the phone's settings, when a permission was refused (lib/native)
+  openSettings: 'Einstellungen öffnen',
   sheetGrip: 'Detailhöhe anpassen',
   edit: 'Bearbeiten',
   primarySymbol: { id: 'symbol', icon: 'plus-bold', label: 'Symbol' },

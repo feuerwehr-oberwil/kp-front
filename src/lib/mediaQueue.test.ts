@@ -9,6 +9,7 @@ import {
   clearIncidentMedia,
   clearUploadedMedia,
   enqueueMedia,
+  enqueueJournalFiles,
   flushMediaQueue,
   isMediaQueueDurable,
   isReceipt,
@@ -27,6 +28,7 @@ const blob = (s = 'x') => new Blob([s], { type: 'text/plain' })
 /** the entry as a capture (bytes aboard) — fails the test on a receipt */
 const capture = (item: MediaQueueItem): MediaCapture => {
   if (isReceipt(item)) throw new Error(`expected a capture, got the receipt for ${item.url}`)
+  if (!item.blob) throw new Error('expected captured bytes')
   return item
 }
 
@@ -51,6 +53,15 @@ describe('mediaQueue', () => {
     const q = await listMediaQueue(INC)
     expect(q).toHaveLength(1)
     expect(q[0]).toMatchObject({ id: mediaQueueId('e1', 'photo'), rowId: 'e1', kind: 'photo', status: 'pending', attempts: 0 })
+  })
+
+  it('retains a failed row across reload when the capture could not be read', async () => {
+    await enqueueMedia(INC, 'e1', 'photo', null, 'photo-e1', '2026-12-06T10:00:00Z')
+    __resetMediaQueueForTests()
+    const upload = vi.fn()
+    await flushMediaQueue(INC, upload, { retry: true })
+    expect(upload).not.toHaveBeenCalled()
+    expect(await listMediaQueue(INC)).toMatchObject([{ rowId: 'e1', status: 'failed', blob: null }])
   })
 
   it('keeps an attachment target through persistence and successful upload', async () => {
@@ -149,15 +160,27 @@ describe('mediaQueue', () => {
     expect(await listMediaQueue(INC)).toEqual([])
   })
 
-  it('keeps an item pending on a network failure without burning an attempt', async () => {
+  it.each([0, 401])('keeps an item pending on status %i without burning an attempt', async (status) => {
     await enqueueMedia(INC, 'e1', 'photo', blob(), 'p', '2026-07-01T10:00:00Z')
-    const upload: MediaUploader = vi.fn(async () => { throw new ApiError(0, 'Netzwerkfehler') })
+    const upload: MediaUploader = vi.fn(async () => { throw new ApiError(status, 'Unavailable') })
 
     const out = await flushMediaQueue(INC, upload)
 
     expect(out.uploaded).toHaveLength(0)
     const q = await listMediaQueue(INC)
     expect(q[0]).toMatchObject({ status: 'pending', attempts: 0 })
+  })
+
+  it('keeps documents queued for the account that filed them after a session refusal', async () => {
+    const owner = { key: 'first:login', adoptsLegacy: true }
+    const other = { key: 'second:login', adoptsLegacy: true }
+    await enqueueMedia(INC, 'row', 'file', blob(), 'plan.pdf', '', 'blob:plan', undefined, undefined, 0, owner.key)
+    const upload = vi.fn(async () => ({ url: '/api/media/plan' }))
+    expect(await listMediaQueue(INC, other)).toEqual([])
+    await flushMediaQueue(INC, upload, { owner: other })
+    expect(upload).not.toHaveBeenCalled()
+    await flushMediaQueue(INC, upload, { owner })
+    expect(upload).toHaveBeenCalledOnce()
   })
 
   it('offline navigator keeps items pending even if the uploader throws a non-network error', async () => {
@@ -655,4 +678,20 @@ describe('mediaQueue · no answer at all', () => {
     // unlimited early tries: 121 (every poll); one early try per capture: 7; one a minute: 14
     expect(upload).toHaveBeenCalledTimes(14)
   })
+})
+
+it('keeps the documents of one row together, in memory while the device cannot store them', async () => {
+  const files = ['one', 'two'].map(name => ({ file: new File([name], name), url: 'blob:' + name }))
+  const write = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+    throw new DOMException('No space', 'QuotaExceededError')
+  })
+  const queued = async () => (await listMediaQueue(INC)).map(i => [i.rowId, i.owner, i.filename, i.slot])
+  expect(await enqueueJournalFiles(INC, 'first', files, '', 'editor')).toBe(false)
+  expect(await queued()).toEqual([['first', 'editor', 'one', 0], ['first', 'editor', 'two', 1]])
+  write.mockRestore()
+  expect(await enqueueJournalFiles(INC, 'second', files.slice(0, 1), '', 'editor')).toBe(true)
+  __resetMediaQueueForTests()
+  expect(await queued()).toEqual([
+    ['first', 'editor', 'one', 0], ['first', 'editor', 'two', 1], ['second', 'editor', 'one', 0],
+  ])
 })

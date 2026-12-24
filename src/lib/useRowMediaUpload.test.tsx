@@ -111,6 +111,24 @@ describe('useRowMediaUpload · Beilagen', () => {
 // the bytes used to reach the queue only once the upload had failed, so a tab killed during a slow
 // upload kept the row without its picture or voice memo.
 describe('useRowMediaUpload · Verlauf captures', () => {
+  it('queues the picked file offline even when its preview URL cannot be fetched', async () => {
+    const fetch = vi.fn().mockRejectedValue(new TypeError('offline'))
+    vi.stubGlobal('fetch', fetch)
+    const { hook, media } = setup([])
+    const file = new File(['PNG'], 'plan.png', { type: 'image/png' })
+    await hook.result.current.uploadPhotoForRow('r1', 'blob:shot', 0, file)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(media.enqueue).toHaveBeenCalledWith('r1', 'photo', expect.objectContaining({ size: file.size, type: file.type }),
+      'photo-r1', expect.any(String), 'blob:shot', undefined, undefined, 0)
+  })
+
+  it('records a failed capture when the draft URL is unreadable', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('unreadable')))
+    const { hook, media } = setup([])
+    await hook.result.current.uploadPhotoForRow('r1', 'blob:gone', 0)
+    expect(media.enqueue).toHaveBeenCalledWith('r1', 'photo', null, 'photo-r1', expect.any(String), 'blob:gone', undefined, undefined, 0)
+  })
+
   it.each([
     ['photo', (api: ReturnType<typeof useRowMediaUpload>) => api.uploadPhotoForRow('r1', 'blob:shot', 1), ['r1', 'photo', expect.any(Blob), 'photo-r1', expect.any(String), 'blob:shot', undefined, undefined, 1]],
     ['voice memo', (api: ReturnType<typeof useRowMediaUpload>) => api.uploadAudioForRow('r1', 'blob:memo'), ['r1', 'audio', expect.any(Blob), 'audio-r1', expect.any(String), undefined, undefined, undefined, undefined]],
