@@ -9,6 +9,8 @@ on:
       - 'src/lib/native/**'
       - 'scripts/native-build.ts'
       - 'src/native/**'
+      - 'scripts/check-ios-release.py'
+      - 'justfile'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - '.github/workflows/native.yml'
