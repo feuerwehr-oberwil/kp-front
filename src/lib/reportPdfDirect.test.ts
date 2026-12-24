@@ -1,6 +1,6 @@
 import { defaultReportOptions, formatDateTime } from './report'
 import { fillTemplate, formatTime } from './format'
-import { afterEach, describe, it, expect } from 'vitest'
+import { afterAll, afterEach, describe, it, expect } from 'vitest'
 import { adoptSessionConfig } from './deploymentConfig'
 import { signatureScope } from './reportSignature'
 import { closeTimeOf } from './api/incidents'
@@ -9,6 +9,12 @@ import { FAT_PRESETS, fatIncident } from './fatIncident'
 import { TILE_AR } from './whiteboard'
 import { appConfig } from '../config/appConfig'
 import type { BoardAnno, BuildingDoc, PlanDocument, TimelineEvent, Trupp } from '../types'
+
+// The Rapport prints days and times on the station's wall clock, which is Zurich; the suite pins
+// it for this file. Without the pin «Oberwil, 25.11.2026» was the 26th on a machine at UTC+14.
+const tz = process.env.TZ
+process.env.TZ = 'Europe/Zurich'
+afterAll(() => { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz })
 
 describe('planAnnosForPdf', () => {
   it('resolves a plan shape to a client-rendered svg glyph with its plan-relative size', () => {
