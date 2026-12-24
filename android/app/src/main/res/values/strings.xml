@@ -27,10 +27,17 @@
     </plurals>
     <!-- Wiedervorlagen (Notices.kt) -->
     <string name="notice_channel">Wiedervorlage</string>
+    <!-- Arbeit, die noch auf dem Gerät ist (Unsent.kt) -->
+    <string name="unsent_channel">Nicht gesendete Einträge</string>
     <!-- Diktat und Teilen (Capture.kt, Inbox.kt) -->
     <string name="dictation_language">Deutsch ist auf diesem Gerät noch nicht für das Diktat geladen.</string>
     <string name="dictation_failed">Das Diktat wurde unterbrochen.</string>
     <string name="share_partly">%1$d von %2$d übernommen</string>
+    <!-- Start auf einem alten Gerät (MainActivity.kt) -->
+    <string name="old_view">Das Gerät braucht ein Update</string>
+    <string name="old_view_text">«Android System WebView» ist zu alt. In KP Front fehlen deshalb einzelne Knöpfe.</string>
+    <string name="old_view_update">Aktualisieren</string>
+    <string name="old_view_later">Später</string>
     <!-- Widget (DoorWidget.kt) -->
     <string name="door_text">Karte oder Einsatz mit einem Tippen öffnen.</string>
 </resources>

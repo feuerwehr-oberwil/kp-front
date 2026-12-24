@@ -65,6 +65,9 @@ dependencies {
     implementation "androidx.webkit:webkit:$androidxWebkitVersion"
     // the document scanner's door into the Google Play services (Capture.kt)
     implementation "com.google.android.gms:play-services-mlkit-document-scanner:16.0.0"
+    // the web view's list of stores (StoreGuard.kt); Android 13's own SQLite cannot read it
+    implementation "androidx.sqlite:sqlite-bundled:2.7.1"
+    testImplementation "androidx.sqlite:sqlite-bundled-jvm:2.7.1"
     testImplementation "junit:junit:$junitVersion"
     testImplementation "org.robolectric:robolectric:4.18.1"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

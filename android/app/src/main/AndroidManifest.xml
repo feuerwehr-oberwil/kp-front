@@ -74,6 +74,9 @@
             </intent-filter>
         </receiver>
 
+        <!-- «Ton aus» of such an alarm; only the app's own notice starts it -->
+        <service android:name=".WatchQuiet" android:exported="false" />
+
         <!-- Wiedervorlagen at their time (Notices.kt); only the system calls it -->
         <receiver android:name=".NoticeReceiver" android:exported="false">
             <intent-filter>
@@ -82,6 +85,10 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- the notice for work that is not sent (Unsent.kt), and what waits for a network (WhenOnline.kt) -->
+        <receiver android:name=".UnsentReceiver" android:exported="false" />
+        <service android:name=".OnlineJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver android:name=".DoorWidget" android:exported="false">
             <intent-filter>
