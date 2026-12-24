@@ -15,8 +15,8 @@ import { fmtDay } from '../../lib/buildingCard'
 import { isStandalone } from '../../lib/installPrompt'
 import { isNativeApp } from '../../lib/nativePlatform'
 import { estimateStorage } from '../../lib/storageBudget'
-import { storedBuildings } from '../../lib/karte/stationBuildings'
-import { storedAddresses } from '../../lib/karte/stationAddresses'
+import { loadBuildings, storedBuildings } from '../../lib/karte/stationBuildings'
+import { loadAddresses, storedAddresses } from '../../lib/karte/stationAddresses'
 import { storedBuildingCount, storedStationObjects, type StationObject } from '../../lib/api/stationReference'
 import { cacheProbeable, deviceRows, planKey, planLamp, type DeviceFacts, type Lamp } from '../../lib/karte/availability'
 import { heldPlanPages } from './useKarteOffline'
@@ -55,7 +55,7 @@ export function KarteDeviceRows({ offline, objects, map }: {
   const [facts, setFacts] = useState<Omit<DeviceFacts, 'offline' | 'map'> | null>(null)
   useEffect(() => {
     let alive = true
-    void (async () => {
+    const probe = async () => {
       const [stored, buildings, plans, budget, register, gwr] = await Promise.all([
         storedStationObjects(), storedBuildingCount(), heldPlanCount(objects), estimateStorage(), storedAddresses(), storedBuildings(),
       ])
@@ -68,9 +68,15 @@ export function KarteDeviceRows({ offline, objects, map }: {
         plans,
         storageFree: budget?.free ?? null,
       })
-    })()
+    }
+    // …and once more when the registers have come: right after a login they are still on their way
+    void probe().then(async () => {
+      if (offline) return
+      await Promise.allSettled([loadAddresses(), loadBuildings()])
+      if (alive) await probe()
+    })
     return () => { alive = false }
-  }, [objects])
+  }, [objects, offline])
   const rows = facts ? deviceRows({ ...facts, offline, map }, C, { day: fmtDay, size: fmtFileSize }) : null
   // the Einstellungen' summary (panels/deviceState): no catalogue on the device = nothing to find
   // offline, the operator is needed; a browser tab or low storage is a hint

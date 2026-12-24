@@ -29,3 +29,12 @@ it('ignores a demolished Mühlegasse 5 in an older device register and marks abs
   }, entrance[0], entrance[1], entrance[2], 'de')
   expect(card).toMatchObject({ egid: '245059863', gwr: { heating: ['geothermal'] }, pv_status: 'error' })
 })
+
+it('passes over a broken entry on the device and answers with the next building', () => {
+  const gwr = { stand: '2026-12-05', floors: 2, flats: 1, year: 1980, period: null, heating: [], heating_date: null, hot_water: [], shelter: null, status: null }
+  const rows = {
+    '1': { gwr: {}, entrances: [[47, 7, 'Weg 1', 'Dorf']], plants: [] }, '2': null,
+    '3': { gwr, entrances: [[47.0002, 7, 'Weg 3', 'Dorf']], plants: [] },
+  } as unknown as Parameters<typeof pickBuilding>[0]['rows']
+  expect(pickBuilding({ generatedAt: gwr.stand, plantsAt: null, maxDistance: 60, rows }, 47, 7, 'Weg 1', 'de')?.egid).toBe('3')
+})

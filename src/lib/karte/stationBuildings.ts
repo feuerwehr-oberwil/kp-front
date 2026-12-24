@@ -35,6 +35,10 @@ export async function loadBuildings() {
   return pending
 }
 
+/** One bad entry on the device (a broken write, an older format) is passed over, not drawn. */
+const usable = (e: Partial<Entry> | null | undefined): e is Entry =>
+  [e?.entrances, e?.plants, e?.gwr?.heating, e?.gwr?.hot_water].every(Array.isArray)
+
 const streetKey = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g, '')
 
 /** Same pick as the server: an address part matching an entrance within 60 m wins, else nearest. */
@@ -42,6 +46,7 @@ export function pickBuilding(register: Register, lat: number, lng: number, addre
   const parts = new Set((address ?? '').split(',').map(streetKey).filter(Boolean))
   let best: { egid: string; entry: Entry; label: string; distance: number } | undefined
   search: for (const [egid, entry] of Object.entries(register.rows)) {
+    if (!usable(entry)) continue
     // Older device registers also contain records omitted by the current public layer.
     if (entry.gwr.status && !['planned', 'approved', 'under_construction'].includes(entry.gwr.status)) continue
     for (const [y, x, street, locality] of entry.entrances) {
