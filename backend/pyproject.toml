@@ -180,7 +180,8 @@ ignore_decorators = [
     "@model_validator",
     "@event.listens_for",
 ]
-ignore_names = ["model_config"]
+# x…: the callbacks SQLite calls by name (app/offline_map.py, over apsw)
+ignore_names = ["model_config", "x[A-Z]*"]
 
 # Unused and missing dependencies (deptry): `uv run deptry .` – also in the static-analysis job.
 [tool.deptry]

@@ -197,6 +197,7 @@ async def publish(
 ) -> None:
     """Replace one complete station register. The row lock is taken here, after the download,
     never across it; a concurrent import that already published something newer wins."""
+    digest = await asyncio.to_thread(lambda: hashlib.sha256(body).hexdigest())
     # Concurrent first imports must have a row to lock before either writes a blob.
     if row is None:
         await db.execute(
@@ -220,7 +221,7 @@ async def publish(
     row.source_note = note
     row.storage_key = key
     row.content_type = content_type
-    row.source_digest = hashlib.sha256(body).hexdigest()
+    row.source_digest = digest
     row.feature_count = count
     row.size_bytes = len(body)
     row.current_version += 1

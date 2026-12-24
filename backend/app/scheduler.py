@@ -879,7 +879,7 @@ def _start_scheduler_jobs() -> None:
         refresh_map,
         "interval",
         hours=24,
-        next_run_time=datetime.now(UTC) + timedelta(minutes=15),  # after the addresses, whose extent it cuts
+        next_run_time=datetime.now(UTC) + timedelta(minutes=15),
         id="offline-map",
         max_instances=1,
         coalesce=True,

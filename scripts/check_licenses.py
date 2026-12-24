@@ -47,6 +47,8 @@ OVERRIDES = {
     "pypdfium2": "BSD-3-Clause (PDFium) + Apache-2.0 (wrapper) — both permissive",
     # resvg is MPL-2.0 (weak copyleft, AGPL-compatible); the Python binding ships no metadata.
     "resvg_py": "MPL-2.0 (resvg); Python binding carries no license metadata",
+    # zlib-style terms, «alternatively any OSI approved license»; "any-OSI" is no SPDX name we parse.
+    "apsw": "zlib-style permissive, or any OSI license of our choice",
 }
 
 

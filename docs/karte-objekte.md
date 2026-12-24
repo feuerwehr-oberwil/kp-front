@@ -1150,11 +1150,14 @@ What the browser and installed PWA show offline:
   under the same layer id. Levels end at z14 and stay sharp at every zoom, so an Einsatz keeps a
   handful of tiles instead of a thousand. Outside Switzerland and Liechtenstein the map is an empty area; a
   station abroad keeps Carto. Paper keeps the browser's map (`krokiPayload` · `paperBase`).
-- **The station's area in the phone apps** is no tile download: swisstopo's terms point to its files.
-  The server cuts the area out of them (`app/offline_map`, datasets `map:base` and `map:photo`,
-  checked by the scheduler), the app takes the two files from its station when their ETag changed
-  and stores the tiles one by one (`lib/native/basemapSync`). Without them the
-  readiness screen says «Der Server der Station hat noch keine Karte zum Laden».
+- **The station's area of swisstopo's maps** (`app/offline_map`, for the phone apps; no browser asks for it):
+  swisstopo's terms send offline users to its download files, not to its tile services. The server reads
+  only the parts of those files with the station's tiles (about 6 MB of base map and 13 MB of air photo for one
+  municipality) and keeps them as the datasets `map:base` and `map:photo`. The scheduler checks daily and takes a
+  new copy once a month, or when the Einsatzgebiet changed. `python -m app.offline_map` does it at once.
+  The app takes the two files from its station when their ETag changed and stores the tiles one by one
+  (`lib/native/basemapSync`). Without them the readiness screen says «Der Server der Station hat noch keine
+  Karte zum Laden».
 - **Missing coverage:** where the device holds neither a tile nor a parent MapLibre could scale up (4
   levels), the viewer HATCHES the tile (a `polygons` overlay with `hatch`, the Schraffur pattern),
   so a blank area reads as «no map stored» and objects stay on top. Probed only while offline or
