@@ -568,7 +568,7 @@ describe('ReportPreflight · Übergabe Einsatzort', () => {
     const onSaveMeta = vi.fn()
     render(sheet(onSaveMeta))
     await act(async () => {})
-    const heads = [...document.querySelectorAll('.rp-col-main h3, .report-fieldset h3')].map((h) => h.textContent)
+    const heads = [...document.querySelectorAll('.rp-col-form h3')].map((h) => h.textContent)
     const at = heads.indexOf(P.sectionUebergabe)
     expect(heads[at - 1]).toBe(P.sectionZeiten)
     expect(heads[at + 1]).toContain(P.sectionNachbearbeitung)
@@ -643,7 +643,11 @@ describe('ReportPreflight · Übergabe Einsatzort', () => {
     const closedInc = { ...incident, id: 'handover-closed-sign', is_archived: true, closed_at: '2026-09-14T10:00:00.000Z' }
     const view = render(sheet(vi.fn(), { closed: true, incident: closedInc, reportMeta: handed, onSignHandover: vi.fn() }))
     await act(async () => {})
-    expect(within(section()).getByRole('button', { name: S.sign })).toBeTruthy()
+    const button = within(section()).getByRole('button', { name: S.sign })
+    expect(button.matches(':disabled')).toBe(false) // a button in the locked form's fieldset exists too, and opens nothing
+    fireEvent.click(button)
+    expect(screen.getByRole('dialog', { name: S.handoverSheetTitle })).toBeTruthy()
+    expect(within(section()).queryByRole('textbox')).toBeNull()
     view.unmount()
     // no receiver yet: nobody to sign
     const none = render(sheet(vi.fn(), { reportMeta: { uebergabeZustand: 'Brand gelöscht.' }, onSignHandover: vi.fn() }))

@@ -1969,8 +1969,11 @@ export function ReportPreflight({
                 the Einsatz.) */}
           </section>
 
+          </fieldset>
           {/* Übergabe Einsatzort (24.12.2026): between the times and the Nachbearbeitung, where the
-              handover happens in the Einsatz – after the work, before the crew writes up */}
+              handover happens in the Einsatz – after the work, before the crew writes up.
+              ⚠️ Outside the disabled fieldset, which would disable «Unterschreiben» too: the receiver
+              also signs on a closed Einsatz. Without `canEdit` its fields are read-outs by themselves. */}
           <ReportHandover
             canEdit={canEdit} days={zeitDays}
             an={uebergabeAn} tel={uebergabeTel} at={uebergabeAt} zustand={uebergabeZustand}
@@ -1982,6 +1985,7 @@ export function ReportPreflight({
             signature={liveHandover} signatureState={handoverState} signedPart={handoverPart}
             placeDate={signPlaceDate(serverNowIso())} onSign={canEditIn && onSignHandover ? doSignHandover : undefined}
           />
+          <fieldset className="report-fieldset" disabled={!canEdit}>
 
           <section className="report-pre-section report-pre-meta" data-tab="bericht">
             <h3 className="rp-marked">{P.sectionNachbearbeitung}<StatusMark done={sectionDone(['zeiten', 'rueckmeldung'])} /></h3>
