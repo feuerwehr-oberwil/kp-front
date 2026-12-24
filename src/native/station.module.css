@@ -18,8 +18,8 @@
 .station span { font: var(--fs-1) var(--mono); color: var(--ink-dim); overflow-wrap: anywhere; }
 
 .privacy { align-self: center; display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-3); font-size: var(--fs-1); color: var(--ink-dim); text-decoration: underline; text-underline-offset: 3px; }
-/* under «Verbinden»: the rules both stores want accepted before somebody writes */
-.rules { margin: 0; text-align: center; font-size: var(--fs-1); line-height: var(--lh-2); color: var(--ink-dim); text-wrap: balance; }
+/* above «Verbinden»: the rules both stores want accepted before somebody writes */
+.rules { margin: 0; font-size: var(--fs-1); line-height: var(--lh-2); color: var(--ink-dim); }
 .rules a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .licenses { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--fs-1)/1.5 var(--mono); color: var(--ink-dim); user-select: text; }
 /* on the login screen, under the accounts */
