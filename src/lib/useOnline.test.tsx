@@ -51,6 +51,24 @@ describe('useOnline', () => {
     expect(isOnline()).toBe(false)
   })
 
+  it('an answer that was on its way when the link dropped does not end «Offline»; the next one does', async () => {
+    const heard = vi.fn()
+    const off = onReachable(heard)
+    let land = (_: Response) => {}
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { land = resolve }))
+    const early = apiGet('/api/incidents')
+    goOffline()
+    land(ok())
+    await early
+    expect(isOnline()).toBe(false)
+    expect(heard).not.toHaveBeenCalled() // the outboxes do not try a link that is gone
+    fetchMock.mockResolvedValueOnce(ok())
+    await apiGet('/api/incidents')
+    expect(isOnline()).toBe(true)
+    expect(heard).toHaveBeenCalledTimes(1)
+    off()
+  })
+
   it('a failed request never says «offline» by itself — it does not flap', async () => {
     const { result } = renderHook(() => useOnline())
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
