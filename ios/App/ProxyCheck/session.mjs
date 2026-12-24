@@ -51,6 +51,11 @@ try {
   assert.equal((await (await ask('/__kp/station')).json()).url, taken[0].url)
   if (taken[0].url.endsWith(String(OTHER))) { await fetch(`${app}/__kp/station`, { method: 'DELETE' }); await ask('/__kp/station', { url: `http://127.0.0.1:${STATION}`, take: true }) }
 
+  // beside a station the page cannot have another server asked
+  const asked = got.length
+  assert.equal(await status(ask('/__kp/station', { url: `http://127.0.0.1:${OTHER}`, take: false })), 400)
+  assert.equal(got.length, asked, 'the other server heard nothing')
+
   // two sign-ins at once: one after the other, and the cookie is the last one's
   go = hold('/api/auth/login')
   const a = login('a'); await pause(50)

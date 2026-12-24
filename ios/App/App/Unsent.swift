@@ -13,17 +13,32 @@ class Unsent: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
     private static let id = "unsent"
     /// Back within a minute (a call, a look at the map): no notice.
     private static let quiet: TimeInterval = 60
-    /// the extra time iOS gives a page that still sends, about 30 s; on the main thread only
+    /// the extra time iOS gives an app that was left, about 30 s: until the page has counted, and while
+    /// it still sends; on the main thread only
     private static var task = UIBackgroundTaskIdentifier.invalid
     /// when the app was left; on the main thread only
-    private static var left = Date()
+    private static var left: Date?
     /// the last word of the page; on the main thread only
     private static var asked = 0
 
+    private static weak var current: Unsent?
+    /// the tap that was passed on last: iOS can report the one that started the app twice
+    private static var told: Date?
+
     override func load() {
+        Self.current = self
         bridge?.notificationRouter.localNotificationHandler = self
-        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in Self.left = Date() }
-        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in Self.clear() }
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                Self.left = Date()
+                // signed out, the page has nothing to count and never answers
+                if KpProxy.shared.account != nil { Self.hold() }
+            }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Self.left = nil }
+            Self.clear()
+        }
     }
 
     /// `count`, `sending`, `incident`, `notice` (title, text).
@@ -39,7 +54,7 @@ class Unsent: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
             guard count > 0, let account, account == KpProxy.shared.account, UIApplication.shared.applicationState != .active,
                   let title = notice?["title"] as? String else { return Self.clear() }
             if sending { Self.hold() } else { Self.release() }
-            let wait = Self.left.addingTimeInterval(Self.quiet).timeIntervalSinceNow
+            let wait = (Self.left ?? Date()).addingTimeInterval(Self.quiet).timeIntervalSinceNow
             guard wait > 0 else { return }
             let content = UNMutableNotificationContent()
             content.title = title
@@ -71,12 +86,12 @@ class Unsent: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
         }
     }
 
-    private static func hold() {
+    @MainActor private static func hold() {
         guard task == .invalid else { return }
-        task = UIApplication.shared.beginBackgroundTask(withName: id) { release() }
+        task = UIApplication.shared.beginBackgroundTask(withName: id) { MainActor.assumeIsolated { release() } }
     }
 
-    private static func release() {
+    @MainActor private static func release() {
         guard task != .invalid else { return }
         UIApplication.shared.endBackgroundTask(task)
         task = .invalid
@@ -86,9 +101,17 @@ class Unsent: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
 
     func willPresent(notification: UNNotification) -> UNNotificationPresentationOptions { [] }
 
-    func didReceive(response: UNNotificationResponse) {
-        guard response.notification.request.identifier == Self.id, response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-              let incident = response.notification.request.content.userInfo["incident"] as? String else { return }
-        notifyListeners("open", data: ["incident": incident], retainUntilConsumed: true)
+    func didReceive(response: UNNotificationResponse) { Self.tapped(response) }
+
+    /// Also the tap that started the app (SceneDelegate). Kept until the page listens.
+    static func tapped(_ response: UNNotificationResponse) {
+        let notification = response.notification
+        guard notification.request.identifier == id, response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              let incident = notification.request.content.userInfo["incident"] as? String else { return }
+        DispatchQueue.main.async {
+            guard told != notification.date else { return }
+            told = notification.date
+            current?.notifyListeners("open", data: ["incident": incident], retainUntilConsumed: true)
+        }
     }
 }

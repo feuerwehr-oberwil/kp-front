@@ -33,7 +33,9 @@ final class KpSchemeHandler: NSObject, WKURLSchemeHandler {
             answer.job = proxy.start(request, answer)
             return
         }
-        // an upload: read beside the web view's thread, and sent whole or not at all
+        // an upload: read beside the web view's thread, and sent whole or not at all – and only in the visit
+        // it was written in
+        request.visit = proxy.now
         DispatchQueue.global(qos: .userInitiated).async {
             let body = Self.read(stream)
             DispatchQueue.main.async {

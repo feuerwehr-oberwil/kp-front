@@ -10,6 +10,7 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
     private let save = UIButton(configuration: .filled())
     private var files: [(data: Data, name: String)] = []
     private var missing = 0
+    private var reading = true
     private let now = ShareBox.Now()
 
     override func viewDidLoad() {
@@ -74,10 +75,10 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
 
     func textViewDidChange(_ textView: UITextView) { settle() }
 
-    /// «Sichern» works once there is something to save.
+    /// «Sichern» works once everything is read and there is something to save.
     private func settle() {
         empty.isHidden = !text.text.isEmpty
-        save.isEnabled = !files.isEmpty || !text.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        save.isEnabled = !reading && (!files.isEmpty || !text.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     @MainActor private func read() async {
@@ -93,6 +94,7 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
         if !words.isEmpty { text.text = (words + [text.text]).filter { !$0.isEmpty }.joined(separator: "\n") }
         let count = files.count == 1 ? files[0].name : files.isEmpty ? "Text" : "\(files.count) Dateien"
         what.text = missing == 0 ? count : "\(count) – \(missing) nicht lesbar"
+        reading = false
         settle()
     }
 

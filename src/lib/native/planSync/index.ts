@@ -303,7 +303,9 @@ async function run() {
           work.items--
           work.total -= plan.size_bytes
         } else {
-          const preserve = !previous || indexedPaths.has(pathKey(alt))
+          // somebody's own file moves aside for good. A copy of ours too, where Android would move it to a name
+          // that another plan of the station has and that is free at the moment
+          const preserve = !previous || inventory.saf === true && indexedPaths.has(pathKey(alt)) && !onDisk.has(pathKey(alt))
           publish({ work: { ...work } })
           journal.installing = [...others, plan]
           if (inventory.saf && !preserve && onDisk.has(pathKey(plan.path)) && !onDisk.has(pathKey(alt))) journal.backups = made = [...made, alt]

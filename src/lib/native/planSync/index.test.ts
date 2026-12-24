@@ -263,6 +263,16 @@ it('without a digest from the server, somebody’s own file of the same size sta
   expect(io.download.mock.calls).toEqual([[manifest[0], true, expect.any(Function)]])
 })
 
+it('keeps no unnoted old copy on the iPhone when the station has a plan with the backup’s name', async () => {
+  const [a] = plans
+  const alt = { ...plans[1], path: 'H/0 (alt).pdf' }
+  setupInventory([a, alt], [{ ...a, version: 2 }, alt])
+  io.download.mockResolvedValue('new')
+  io.folder.inventory.mockResolvedValue({ paths: [a.path, alt.path] })
+  await sync()
+  expect(io.download.mock.calls).toEqual([[expect.objectContaining({ version: 2 }), false, expect.any(Function)]])
+})
+
 it('never puts back or removes somebody’s own «(alt)» file, only the copy this run moved aside', async () => {
   const [a, b] = plans
   const own = 'H/0 (alt).pdf'

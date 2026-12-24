@@ -13,8 +13,18 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
     let jsName = "TruppWatch"
     let pluginMethods: [CAPPluginMethod] = ["allow", "set"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
     private static weak var current: TruppWatch?
-    /// one picture after the other: two overlapping ones could each set the same alarm
-    private var last: Task<Void, Never>?
+    /// one picture after the other, the empty one of a leave too: two overlapping ones could each set the same alarm
+    private static var last: Task<Void, Never>?
+    private static let order = NSLock()
+    private static func next(_ work: @escaping () async -> Void) {
+        order.lock()
+        defer { order.unlock() }
+        let before = last
+        last = Task {
+            await before?.value
+            await work()
+        }
+    }
 
     override func load() {
         Self.current = self
@@ -39,16 +49,17 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func set(_ call: CAPPluginCall) {
-        let alarms = (call.getArray("alarms") ?? []).compactMap { $0 as? JSObject }.compactMap(Due.init)
+        let asked = (call.getArray("alarms") ?? []).compactMap { $0 as? JSObject }.compactMap(Due.init)
         let status = call.getObject("status")
         let lost = call.getObject("lost")?["title"] as? String
-        let before = last
-        last = Task {
-            await before?.value
-            if #available(iOS 26.1, *) { await Self.schedule(alarms, lost: lost) }
-            var clock: Error?
+        Self.next {
+            // a last word of the page after «Station wechseln» sets nothing
+            let alarms = KpProxy.shared.chosen ? asked : []
+            var taken = true, clock: Error?
+            if #available(iOS 26.1, *) { taken = await Self.schedule(alarms, lost: lost) }
             if #available(iOS 16.2, *) { do { try await Self.show(status) } catch { clock = error } }
             if #available(iOS 26.1, *), !alarms.isEmpty, AlarmManager.shared.authorizationState != .authorized { return call.reject("Alarm not allowed", "denied") }
+            if !taken { return call.reject("iOS did not take every alarm", "failed") }
             if let clock {
                 NSLog("KP clock: %@", String(describing: clock))
                 var off = false
@@ -62,8 +73,8 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
     /// The app leaves its station: no alarm, no clock.
     static func clear() {
         UserDefaults.standard.removeObject(forKey: "watch.opened")
-        Task {
-            if #available(iOS 26.1, *) { await schedule([]); cancelLost() }
+        next {
+            if #available(iOS 26.1, *) { _ = await schedule([]); cancelLost() }
             if #available(iOS 16.2, *) { try? await show(nil) }
         }
     }
@@ -96,18 +107,22 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
 
     /// `lost`: the station refused this phone's sign-in, so its alarms go (owner, 23.12.2026: the phone must
     /// say so). Said only where at least one was planned. An empty picture that follows leaves it alone.
+    /// False when iOS did not take an alarm (it has a limit); the others still count.
     @available(iOS 26.1, *)
-    private static func schedule(_ wanted: [Due], lost: String? = nil) async {
-        let had = !Scheduled.all.isEmpty
+    private static func schedule(_ wanted: [Due], lost: String? = nil) async -> Bool {
+        let before = Scheduled.all, now = Date()
         if !wanted.isEmpty { cancelLost() }
         var kept: [Scheduled] = []
-        for alarm in Scheduled.all {
-            if wanted.contains(alarm.due) { kept.append(alarm) }
+        for alarm in before {
+            let due = wanted.first { $0.trupp == alarm.due.trupp }
+            // It rang and its Trupp is still overdue: the same alarm, also when the station's clock moved the
+            // time by some seconds or the name changed.
+            if due == alarm.due || alarm.due.at <= now && due.map({ $0.at <= now }) == true { kept.append(alarm) }
             else { try? AlarmManager.shared.cancel(id: alarm.id); try? AlarmManager.shared.stop(id: alarm.id) }
         }
         Scheduled.all = kept
-        guard AlarmManager.shared.authorizationState == .authorized else { return }
-        if had, wanted.isEmpty, let lost {
+        guard AlarmManager.shared.authorizationState == .authorized else { return true }
+        if !before.isEmpty, wanted.isEmpty, let lost {
             cancelLost()
             let id = UUID()
             UserDefaults.standard.set(id.uuidString, forKey: lostKey)
@@ -115,12 +130,22 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
             do { try await ring(id, at: Date().addingTimeInterval(2), title: lost) }
             catch { UserDefaults.standard.removeObject(forKey: lostKey) }
         }
-        for due in wanted where due.at > Date() && !kept.contains(where: { $0.due == due }) {
+        var taken = true
+        for due in wanted where !kept.contains(where: { $0.due.trupp == due.trupp }) {
+            // Overdue already: it rings now where an alarm still waited for it (a shorter interval). Otherwise
+            // somebody has the app open and sees it (as on Android · planAlarms).
+            guard due.at > now || before.contains(where: { $0.due.trupp == due.trupp }) else { continue }
             let id = UUID()
             // noted first: the tap on «Öffnen» must find its Trupp
             Scheduled.all += [Scheduled(id: id, due: due)]
-            do { try await ring(id, at: due.at, title: due.title) } catch { Scheduled.all.removeAll { $0.id == id } }
+            do { try await ring(id, at: max(due.at, Date().addingTimeInterval(2)), title: due.title) }
+            catch {
+                NSLog("KP alarm: %@", String(describing: error))
+                Scheduled.all.removeAll { $0.id == id }
+                taken = false
+            }
         }
+        return taken
     }
 
     @available(iOS 26.1, *)

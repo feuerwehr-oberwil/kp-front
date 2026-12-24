@@ -32,6 +32,8 @@ struct KpRequest {
     var fresh = false
     /// only while this account is signed in (what the phone sends without the page)
     var account: String?
+    /// only in this visit (an upload whose bytes were read beside the page)
+    var visit: Int?
     /// seconds without a sign of the station until it counts as no answer
     var limit: TimeInterval?
 
@@ -135,6 +137,9 @@ final class KpProxy: NSObject, @unchecked Sendable {
         queue.sync { signedIn.user == nil ? nil : stationRequest(path).map { ($0, visit) } }
     }
     func current(_ asked: Int) -> Bool { queue.sync { asked == visit } }
+    var chosen: Bool { queue.sync { station != nil } }
+    /// The visit that runs now.
+    var now: Int { queue.sync { visit } }
 
     func start(_ request: KpRequest, _ sink: KpSink) -> Job {
         let job = Job()
@@ -149,6 +154,7 @@ final class KpProxy: NSObject, @unchecked Sendable {
 
     private func route(_ request: KpRequest, _ job: Job) {
         if let account = request.account, account != signedIn.user?.id { return fail(job, URLError(.cancelled)) }
+        if let asked = request.visit, asked != visit { return fail(job, URLError(.cancelled)) }
         if request.path.hasPrefix("/__kp/t/") { mapTile(request, job) }
         else if request.path.hasPrefix("/__kp/") { control(request, job) }
         else if request.path.hasPrefix("/api/") { station(request, job) }
@@ -308,17 +314,17 @@ final class KpProxy: NSObject, @unchecked Sendable {
     /// Asks whether a KP Front answers there, without cookies; `take` makes it the app's station.
     /// The public demo sleeps between visits. While a server wakes, it answers with an error of its
     /// own (the demo: 500, until its database is up) or of its gateway: asked again for 45 seconds.
-    /// Another station can only be taken after `forget`.
+    /// Only without a station (or after `forget`): the page cannot ask another server beside it.
     private func choose(_ text: String, take: Bool, _ job: Job) {
         guard let url = address(text) else { return answer(job, 400, ["reason": "address"]) }
-        guard let probe = URL(string: url.absoluteString + "/api/config"), !take || station == nil else { return answer(job, 400, ["reason": "address"]) }
+        guard let probe = URL(string: url.absoluteString + "/api/config"), station == nil else { return answer(job, 400, ["reason": "address"]) }
         let asked = visit
         var ask = URLRequest(url: probe, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45)
         ask.httpShouldHandleCookies = false
         let collector = Collector { status, body in
             self.queue.async {
                 // the page is gone, or it chose otherwise meanwhile
-                guard asked == self.visit, job.sink != nil, !take || self.station == nil else { return self.fail(job, URLError(.cancelled)) }
+                guard asked == self.visit, job.sink != nil, self.station == nil else { return self.fail(job, URLError(.cancelled)) }
                 guard let status, !Self.serverErrors.contains(status) else { return self.answer(job, 200, ["ok": false, "reason": "unreachable"]) }
                 let config = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
                 guard status == 200, let config, let identity = config["identity"] as? [String: Any] else {
