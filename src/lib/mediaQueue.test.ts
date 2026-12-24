@@ -680,17 +680,18 @@ describe('mediaQueue · no answer at all', () => {
   })
 })
 
-it('commits every document together and leaves a refused draft out of the upload queue', async () => {
+it('keeps the documents of one row together, in memory while the device cannot store them', async () => {
   const files = ['one', 'two'].map(name => ({ file: new File([name], name), url: 'blob:' + name }))
   const write = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
     throw new DOMException('No space', 'QuotaExceededError')
   })
+  const queued = async () => (await listMediaQueue(INC)).map(i => [i.rowId, i.owner, i.filename, i.slot])
   expect(await enqueueJournalFiles(INC, 'first', files, '', 'editor')).toBe(false)
-  expect(await listMediaQueue(INC)).toEqual([])
+  expect(await queued()).toEqual([['first', 'editor', 'one', 0], ['first', 'editor', 'two', 1]])
   write.mockRestore()
-  expect(await enqueueJournalFiles(INC, 'retry', files, '', 'editor')).toBe(true)
+  expect(await enqueueJournalFiles(INC, 'second', files.slice(0, 1), '', 'editor')).toBe(true)
   __resetMediaQueueForTests()
-  expect((await listMediaQueue(INC)).map(i => [i.rowId, i.owner, i.filename, i.slot])).toEqual([
-    ['retry', 'editor', 'one', 0], ['retry', 'editor', 'two', 1],
+  expect(await queued()).toEqual([
+    ['first', 'editor', 'one', 0], ['first', 'editor', 'two', 1], ['second', 'editor', 'one', 0],
   ])
 })
