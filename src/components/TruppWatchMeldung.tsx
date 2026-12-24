@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 import { appConfig } from '../config/appConfig'
 import { PhoneSettings } from '../lib/native/features'
 import type { TruppWatchSwitch } from '../lib/native/useTruppWatch'
@@ -21,7 +22,7 @@ export function TruppWatchMeldung({ watch, canEdit }: {
     icon: 'bell',
     ...(ask === 'ring'
       ? { title: az.watchAsk, sub: az.watchAskSub, actions: [{ label: az.watchWord, primary: true, onClick: () => void watch.turn(true) }] }
-      : { title: az.watchNoClock, sub: az.watchNoClockSub, actions: [{ label: appConfig.copy.openSettings, onClick: () => void PhoneSettings.open() }] }),
+      : { title: az.watchNoClock, sub: Capacitor.getPlatform() === 'android' ? az.watchNoClockSubAndroid : az.watchNoClockSub, actions: [{ label: appConfig.copy.openSettings, onClick: () => void PhoneSettings.open() }] }),
     subLines: 2,
     dismiss: { label: az.watchLater, onClick: watch.notNow },
   })

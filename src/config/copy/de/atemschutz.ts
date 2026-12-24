@@ -590,6 +590,7 @@ export const atemschutzCopy = {
     watchLater: 'Nicht auf diesem Gerät',
     watchNoClock: 'Keine Uhr auf dem Sperrbildschirm',
     watchNoClockSub: '«Live-Aktivitäten» sind für KP Front ausgeschaltet.',
+    watchNoClockSubAndroid: '«Benachrichtigungen» sind für KP Front ausgeschaltet.',
     // the server ended the session: the phone says it, the app is on the login screen by then
     watchLostTitle: 'Alarm beendet: KP Front ist abgemeldet',
     watchLostText: 'Dieses Gerät klingelt nicht mehr für überfällige Trupps. Bitte neu anmelden.',

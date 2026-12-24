@@ -261,6 +261,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     watchLater: 'Not on this device',
     watchNoClock: 'No clock on the lock screen',
     watchNoClockSub: '«Live Activities» are turned off for KP Front.',
+    watchNoClockSubAndroid: '«Notifications» are turned off for KP Front.',
     watchLostTitle: 'Alarm ended: KP Front is signed out',
     watchLostText: 'This device no longer rings for overdue teams. Please sign in again.',
     watchClockOnly: 'This device rings only while the app is open. The clock runs on the lock screen.',

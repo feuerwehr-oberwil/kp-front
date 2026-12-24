@@ -249,6 +249,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     watchLater: 'Non su questo dispositivo',
     watchNoClock: 'Nessun orologio sulla schermata di blocco',
     watchNoClockSub: 'Le «Attività in tempo reale» sono disattivate per KP Front.',
+    watchNoClockSubAndroid: 'Le «Notifiche» sono disattivate per KP Front.',
     watchLostTitle: 'Allarme terminato: KP Front è disconnesso',
     watchLostText: 'Questo dispositivo non suona più per le squadre in ritardo. Accedi di nuovo.',
     watchClockOnly: 'Questo dispositivo suona solo con l’app aperta. L’orologio scorre sulla schermata di blocco.',
