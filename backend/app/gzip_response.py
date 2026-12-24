@@ -16,8 +16,17 @@ from starlette.datastructures import Headers
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-#: Content types whose bytes are compressed already. `image/svg+xml` is text and stays in.
-ALREADY_COMPRESSED = ("image/", "audio/", "video/", "application/pdf", "application/zip", "font/woff")
+#: Content types whose bytes are compressed already. `image/svg+xml` is text and stays in;
+#: `application/octet-stream` is a file of unknown kind or the station's map (offline_map, mostly JPEG).
+ALREADY_COMPRESSED = (
+    "image/",
+    "audio/",
+    "video/",
+    "application/pdf",
+    "application/zip",
+    "application/octet-stream",
+    "font/woff",
+)
 COMPRESS_LEVEL = 6
 
 

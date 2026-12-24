@@ -58,7 +58,8 @@ def web(tmp_path, monkeypatch):
             return httpx.Response(200, headers=headers)
         asked.append(request.headers["range"])
         start, end = map(int, request.headers["range"].removeprefix("bytes=").split("-"))
-        return httpx.Response(206, content=body[start : end + 1], headers={"etag": headers["etag"]})
+        part = {"etag": headers["etag"], "content-range": f"bytes {start}-{end}/{len(body)}"}
+        return httpx.Response(206, content=body[start : end + 1], headers=part)
 
     client = httpx.Client
     monkeypatch.setattr(offline_map.httpx, "Client", lambda **_: client(transport=httpx.MockTransport(answer)))
@@ -77,18 +78,17 @@ def _unpack(blob: bytes) -> dict[tuple[int, int, int], bytes]:
 
 
 async def test_station_slice_and_download(client, viewer, db_session, web, monkeypatch):
-    borders: list = []
+    borders: dict[int, list] = {2768: [[[(7.548, 47.514), (7.552, 47.514), (7.552, 47.516), (7.548, 47.514)]]]}
 
     async def boundary(_client, number):
-        assert number == 2768
-        return borders
+        return borders.get(number, [])
 
     monkeypatch.setattr(offline_map.underground, "municipality_boundary", boundary)
-    db_session.add(DeploymentConfig(id=1, config_json={"map": {"serviceArea": {"municipalities": [2768]}}}))
+    db_session.add(DeploymentConfig(id=1, config_json={"map": {"serviceArea": {"municipalities": [2768, 2769]}}}))
     await db_session.commit()
     await offline_map.refresh(db_session)
-    assert await db_session.get(ReferenceDataset, offline_map.BASE) is None  # no border, so no extent
-    borders.append([[(7.548, 47.514), (7.552, 47.514), (7.552, 47.516), (7.548, 47.514)]])
+    assert await db_session.get(ReferenceDataset, offline_map.BASE) is None  # half the area is not the area
+    borders[2769] = borders[2768]
 
     await offline_map.refresh(db_session)
     asked = len(web[1])

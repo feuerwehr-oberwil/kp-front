@@ -15,6 +15,7 @@ import gzip
 import json
 import logging
 import math
+import zlib
 from collections.abc import Iterator
 from contextlib import closing
 from datetime import UTC, datetime
@@ -48,6 +49,8 @@ BLOCK = 1 << 16
 MAX_BLOCKS, MAX_PART = 512, 1 << 23
 type Tile = tuple[int, int, int]
 
+logger = logging.getLogger(__name__)
+
 
 class RemoteFile:
     """Random access to one file on the web; the last blocks are kept. A file replaced during the read is an error."""
@@ -60,9 +63,10 @@ class RemoteFile:
 
     def _part(self, start: int, end: int) -> bytes:
         # The answer is judged by its headers: a server that ignores the range would send the whole file.
+        expected = (self.etag, f"bytes {start}-{end}/{self.size}", str(end - start + 1))
         with self.client.stream("GET", self.url, headers={"Range": f"bytes={start}-{end}"}) as part:
-            size = part.headers.get("content-length")
-            if part.status_code != 206 or part.headers.get("etag") != self.etag or size != str(end - start + 1):
+            got = tuple(part.headers.get(name) for name in ("etag", "content-range", "content-length"))
+            if part.status_code != 206 or got != expected:
                 raise ValueError(f"Map file changed or refused a part: HTTP {part.status_code}")
             return part.read()
 
@@ -165,7 +169,7 @@ def read_mbtiles(file: RemoteFile, wanted: list[Tile]) -> Iterator[tuple[Tile, b
 def read_pmtiles(file: RemoteFile, wanted: list[Tile]) -> Iterator[tuple[Tile, bytes]]:
     header = deserialize_header(file.read(0, 127))
 
-    @lru_cache(maxsize=64)
+    @lru_cache(maxsize=8)  # a station's tiles lie in one or two directories per zoom level
     def directory(offset: int, length: int):
         return deserialize_directory(file.read(offset, length))
 
@@ -185,7 +189,8 @@ def read_pmtiles(file: RemoteFile, wanted: list[Tile]) -> Iterator[tuple[Tile, b
 def cut(dataset_id: str, box: addresses.Box) -> tuple[bytes, int]:
     """One map's slice as the bytes of its dataset, and its number of tiles."""
     index, body = [], bytearray()
-    with httpx.Client(timeout=30) as http:
+    # `identity`: a compressed answer would have another length than the parts are checked for
+    with httpx.Client(timeout=30, headers={"Accept-Encoding": "identity"}) as http:
         read = read_mbtiles if dataset_id == BASE else read_pmtiles
         for (z, x, y), data in read(RemoteFile(http, URLS[dataset_id]), tiles(box, ZOOMS[dataset_id])):
             index.append([z, x, y, len(data)])
@@ -204,25 +209,34 @@ async def station_box(municipalities: set[str], extent: addresses.Box | None) ->
         return extent
     async with httpx.AsyncClient(timeout=30) as client:
         borders = [await underground.municipality_boundary(client, int(number)) for number in sorted(municipalities)]
+    if not all(borders):
+        raise ValueError("A municipality of the station area has no border")  # never a part of the area as the whole
     return bbox_of([point for polygons in borders for rings in polygons for ring in rings for point in ring], MARGIN_M)
 
 
 async def refresh(db: AsyncSession, *, force: bool = False) -> None:
     """Import each map that is a month old or was cut for another area; one that fails keeps its last slice."""
     municipalities, extent = await addresses.area(db)
-    for dataset_id in (BASE, PHOTO):
-        row, now = await db.get(ReferenceDataset, dataset_id), datetime.now(UTC)
-        if not force and addresses.is_current(row, now, municipalities, extent, days=MAX_AGE_DAYS):
-            continue
+    note, now = addresses.area_note(municipalities, extent), datetime.now(UTC)
+    rows = {dataset_id: await db.get(ReferenceDataset, dataset_id) for dataset_id in (BASE, PHOTO)}
+    due = {
+        dataset_id: row
+        for dataset_id, row in rows.items()
+        if force or not addresses.is_current(row, now, municipalities, extent, days=MAX_AGE_DAYS)
+    }
+    try:
+        box = await station_box(municipalities, extent) if due else None
+    except (httpx.HTTPError, RuntimeError, ValueError):
+        logger.warning("Offline map: no station area", exc_info=True)
+        return
+    if box is None:
+        return
+    for dataset_id, row in due.items():
         try:
-            box = await station_box(municipalities, extent)
-            if box is None:
-                return
             body, count = await asyncio.to_thread(cut, dataset_id, box)
-        except (httpx.HTTPError, OSError, RuntimeError, ValueError, KeyError, apsw.Error):
-            logging.getLogger(__name__).warning("Offline map %s unavailable", dataset_id, exc_info=True)
+        except (httpx.HTTPError, OSError, EOFError, ValueError, KeyError, zlib.error, apsw.Error):
+            logger.warning("Offline map %s unavailable", dataset_id, exc_info=True)
             continue
-        note = addresses.area_note(municipalities, extent)
         await addresses.publish(db, dataset_id, row, body, count, now, note, content_type="application/octet-stream")
 
 
