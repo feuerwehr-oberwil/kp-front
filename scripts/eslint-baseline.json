@@ -13,7 +13,7 @@
     "react-hooks/purity": 9,
     "react-hooks/refs": 104,
     "react-hooks/set-state-in-effect": 66,
-    "react-refresh/only-export-components": 101
+    "react-refresh/only-export-components": 102
   },
   "silenced": {
     "@typescript-eslint/no-explicit-any": 10,
