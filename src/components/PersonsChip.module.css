@@ -21,6 +21,9 @@
   display: flex; flex-direction: column; overflow: hidden; padding: var(--sp-2) var(--sp-2) 0;
   max-height: calc(100dvh - var(--pop-top) - 16px - var(--line-h) - var(--float-gap)); }
 @media (--not-phone) { .anchor > .card { width: min(384px, calc(100vw - var(--rail-w, 0px) - 44px)); } }
+/* an upright tablet: with «Messungen» before the chip the card would end outside the window, so it
+   docks at the ROW's left edge, not at its chip's (on a phone the card is fixed anyway) */
+@media (max-width: 900px) { :global(.wb-botleft) > .anchor { position: static; } }
 /* the Meldeleiste stands (08-toasts · .ml): the card ends one gap under it */
 :global(:root:has(.ml)) .anchor > .card { --pop-top: calc(92px + var(--ml-h, 0px) + var(--float-gap) + env(safe-area-inset-top)); }
 @media (--phone) {
