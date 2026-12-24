@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { appHistoryDepth, isWalkPop, leaveAppEntries, navigateTo, pushAppEntry, walkBack } from './route'
+import { appHistoryDepth, isWalkPop, leaveAppEntries, navigateTo, pushAppEntry, walkBack, whenSettled } from './route'
 
 // iOS offers its edge-swipe back exactly when there is an entry to go back to (route · the ⚠️
 // above `appHistoryDepth`). Leaving the Objektbesuche must therefore leave NOTHING behind the
@@ -102,5 +102,38 @@ describe('two leaves in a row', () => {
     } finally {
       go.mockRestore()
     }
+  })
+
+  it('two leaves behind a walk that is still under way walk one time, by the depth it landed on', async () => {
+    window.history.replaceState(null, '', '/')
+    navigateTo('/besuche')
+    navigateTo('/besuche/v1')
+    const go = vi.spyOn(window.history, 'go')
+    const then = vi.fn()
+    try {
+      walkBack(1) // e.g. a closed layer takes its entry away
+      leaveAppEntries('/', then)
+      leaveAppEntries('/', then)
+      await vi.waitFor(() => expect(then).toHaveBeenCalledTimes(2))
+      // the walk that was under way, then the first leave over the one entry that is left
+      expect(go.mock.calls).toEqual([[-1], [-1]])
+      expect(window.location.pathname).toBe('/')
+      expect(appHistoryDepth()).toBe(0)
+    } finally {
+      go.mockRestore()
+    }
+  })
+
+  // the rule behind it, for everyone who waits (a leave, a trail's clean-up, a layer's entry)
+  it('who waits behind a callback that walks runs when that walk has landed', async () => {
+    window.history.replaceState(null, '', '/')
+    navigateTo('/besuche')
+    navigateTo('/besuche/v1')
+    const depths: number[] = []
+    walkBack(1)
+    whenSettled(() => walkBack(1))
+    whenSettled(() => depths.push(appHistoryDepth()))
+    await vi.waitFor(() => expect(depths).toHaveLength(1))
+    expect(depths).toEqual([0])
   })
 })
