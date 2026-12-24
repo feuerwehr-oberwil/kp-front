@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { appConfig } from '../config/appConfig'
+import { ensureNotifyPermission } from '../lib/alarm'
 import { useSafetyPickAnswer } from '../lib/safetyPick'
 import { confirmHandover, readHandover } from '../lib/viewLink'
 import type { Trupp } from '../types'
@@ -9,6 +10,7 @@ import { LinkHandover } from './LinkHandover'
 import { Meldeleiste } from './Meldeleiste'
 import { SafetyMissingMeldung } from './SafetyMissingMeldung'
 
+vi.mock('../lib/alarm', async (load) => ({ ...await load<typeof import('../lib/alarm')>(), ensureNotifyPermission: vi.fn(async () => true) }))
 vi.mock('../lib/viewLink', () => ({ readHandover: vi.fn(), confirmHandover: vi.fn() }))
 afterEach(() => { cleanup(); vi.resetAllMocks(); vi.useRealTimers() })
 
@@ -21,6 +23,8 @@ it('does not queue a failed confirmation or take the question away before an exp
   vi.mocked(confirmHandover).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(stamp)
   render(<><LinkHandover incidentId="incident" /><Meldeleiste /></>)
   fireEvent.click(await tap())
+  // the first tap on a handed-over phone: the board's own ask never sees it
+  expect(ensureNotifyPermission).toHaveBeenCalledOnce()
   expect(await screen.findByText(az.handoverFailed)).toBeTruthy()
   await act(async () => { window.dispatchEvent(new Event('online')) })
   expect(confirmHandover).toHaveBeenCalledTimes(1)

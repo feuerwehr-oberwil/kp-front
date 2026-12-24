@@ -148,7 +148,8 @@ function LinkBoot({ token }: { token: string }) {
     return () => { alive = false }
   }, [token, attempt])
 
-  const retry = () => { setState({ phase: 'opening' }); setAttempt((n) => n + 1) }
+  // a board that never opened frees the choice: the next answer can be «awaiting» again
+  const retry = () => { picking.current = false; setState({ phase: 'opening' }); setAttempt((n) => n + 1) }
 
   // ⚠️ A CLOSED Einsatz is FOLLOWED, not given up on (staging r6, F2). The Atemschutz page
   // reloaded after the close used to land on «eben erst eingetroffen» → «nicht abrufbar» and
