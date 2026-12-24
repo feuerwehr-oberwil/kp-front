@@ -1,13 +1,16 @@
 package ch.kpfront.app
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
 import android.webkit.WebResourceRequest
+import androidx.appcompat.app.AlertDialog
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.webkit.WebViewCompat
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.CapConfig
 import com.getcapacitor.ServerPath
@@ -63,6 +66,18 @@ class MainActivity : BridgeActivity() {
         ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
             override fun shouldInterceptRequest(request: WebResourceRequest) = files.answer(request)
         })
+        if (!bridge.isMinimumWebViewInstalled) sayOld()
+    }
+
+    /** The app looks right from WebView 111 on (color-mix); 98 runs, but hides buttons. It says so at each start
+     *  and never blocks: in an Einsatz a page with missing buttons is better than none. */
+    private fun sayOld() {
+        val view = WebViewCompat.getCurrentWebViewPackage(this)?.packageName ?: "com.google.android.webview"
+        AlertDialog.Builder(this).setTitle(R.string.old_view).setMessage(R.string.old_view_text)
+            .setPositiveButton(R.string.old_view_update) { _, _ ->
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$view"))) }
+            }
+            .setNegativeButton(R.string.old_view_later, null).show()
     }
 
     /** The page lost its process: start it again in a new web view. What it wrote is on the disk, as after
