@@ -1075,7 +1075,8 @@ for that layer:
 
 ## Offline
 
-Account sign-in and reconnect refresh the station registers. Shared links skip this download.
+Account sign-in and reconnect fetch the station registers, each at most once a day
+(`lib/karte/stationRegisterWarmup`). Shared links skip this download.
 The viewer checks what the device holds before it reports availability.
 See `src/lib/karte/availability.ts`, `components/karte/useKarteOffline.ts` and `KarteDevice.tsx · KarteDeviceRows`.
 The viewer leaves the choice of plan and map downloads to the operator.

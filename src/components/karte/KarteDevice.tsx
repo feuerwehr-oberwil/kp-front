@@ -8,8 +8,9 @@
 
 import { useEffect, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
-import { loadBuildings, storedBuildings } from '../../lib/karte/stationBuildings'
-import { loadAddresses, storedAddresses } from '../../lib/karte/stationAddresses'
+import { storedBuildings } from '../../lib/karte/stationBuildings'
+import { storedAddresses } from '../../lib/karte/stationAddresses'
+import { warmRegisters } from '../../lib/karte/stationRegisterWarmup'
 import { cx } from '../../lib/cx'
 import { fmtFileSize } from '../../lib/format'
 import { fmtDay } from '../../lib/buildingCard'
@@ -63,7 +64,7 @@ export function KarteDeviceRows({ offline, objects, map }: {
     // …and once more when the registers have come: right after a login they are still on their way
     void probe().then(async () => {
       if (offline) return
-      await Promise.allSettled([loadAddresses(), loadBuildings()])
+      await warmRegisters()
       if (alive) await probe()
     })
     return () => { alive = false }
