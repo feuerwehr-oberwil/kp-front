@@ -3,7 +3,7 @@
 /*
  * **The precache is the field app; `/admin` is online-only** (2026-09-23). Every device used to
  * install the AdminApp chunk (~250 KB JS + ~90 KB CSS) and its lazy map/alignment chunks with
- * every deploy. `vite.config · outsideFieldPrecache` takes out what is reachable from
+ * every deploy. `vite.config · adminOutsidePrecache` takes out what is reachable from
  * `src/admin/AdminApp.tsx` but not from the field entry (computed from the chunk graph, so a
  * chunk both import stays), and `navigateFallbackDenylist` sends an `/admin` navigation to the
  * network – a precached old shell would import an AdminApp hash the server no longer has.
@@ -173,24 +173,24 @@ function dropManifestFromPrecache(): Plugin {
 //
 // Deliberately LOUD like the plugin above: no AdminApp chunk, or no AdminApp entry in the
 // precache list to take out, fails the build rather than silently precaching the admin again.
-function outsideFieldPrecache(): { plugin: Plugin; isExcluded: (url: string) => boolean } {
-  const excluded = new Set<string>()
+function adminOutsidePrecache(): { plugin: Plugin; isAdminOnly: (url: string) => boolean } {
+  const adminOnly = new Set<string>()
   const plugin: Plugin = {
     name: 'kp-admin-outside-precache',
     apply: 'build',
     generateBundle(_options, bundle) {
-      excluded.clear()
+      adminOnly.clear()
       const chunks = Object.values(bundle).filter((o): o is Rollup.OutputChunk => o.type === 'chunk')
       const byFile = new Map(chunks.map((c) => [c.fileName, c]))
       const admin = chunks.find((c) => c.facadeModuleId?.replaceAll('\\', '/').endsWith('/src/admin/AdminApp.tsx'))
       if (!admin) throw new Error('kp-admin-outside-precache: no chunk for src/admin/AdminApp.tsx — did it move? Fix the path here.')
       /** every file (chunk, its CSS, its assets) reachable from `from`, never walking into `stop` */
-      const reach = (from: Rollup.OutputChunk[], stop: Rollup.OutputChunk[] = []) => {
+      const reach = (from: Rollup.OutputChunk[], stop?: Rollup.OutputChunk) => {
         const seen = new Set<string>()
         const todo = [...from]
         while (todo.length) {
           const c = todo.pop()!
-          if (stop.includes(c) || seen.has(c.fileName)) continue
+          if (c === stop || seen.has(c.fileName)) continue
           seen.add(c.fileName)
           for (const f of c.viteMetadata?.importedCss ?? []) seen.add(f)
           for (const f of c.viteMetadata?.importedAssets ?? []) seen.add(f)
@@ -201,11 +201,11 @@ function outsideFieldPrecache(): { plugin: Plugin; isExcluded: (url: string) => 
         }
         return seen
       }
-      const field = reach(chunks.filter((c) => c.isEntry), [admin])
-      for (const f of reach([admin])) if (!field.has(f)) excluded.add(f)
+      const field = reach(chunks.filter((c) => c.isEntry), admin)
+      for (const f of reach([admin])) if (!field.has(f)) adminOnly.add(f)
     },
   }
-  return { plugin, isExcluded: (url) => excluded.has(url) }
+  return { plugin, isAdminOnly: (url) => adminOnly.has(url) }
 }
 
 // `@media (--phone)` → the query `lib/breakpoints` holds for the JS side too (07.10.2026). A
@@ -253,7 +253,7 @@ function customMediaResolved(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
-  const fieldPrecache = outsideFieldPrecache()
+  const adminPrecache = adminOutsidePrecache()
   // the web code inside the phone apps (scripts/native-build.ts); every other mode is the PWA.
   // Android's web view keeps the service worker, so its build is the PWA with another start.
   const app = mode === 'app'
@@ -387,12 +387,12 @@ export default defineConfig(({ mode }) => {
           navigateFallback: '/index.html',
           // never let the SPA fallback shadow the API or health probe — nor /admin, whose chunks
           // are not precached: its shell has to come from the deploy that serves them
-          // (outsideFieldPrecache above).
+          // (adminOutsidePrecache above).
           navigateFallbackDenylist: [/^\/api\//, /^\/health/, /^\/admin/],
-          // /admin's own chunks leave the precache list (outsideFieldPrecache above).
+          // /admin's own chunks leave the precache list (adminOutsidePrecache above).
           manifestTransforms: [
             (entries) => {
-              const manifest = entries.filter((e) => !fieldPrecache.isExcluded(e.url))
+              const manifest = entries.filter((e) => !adminPrecache.isAdminOnly(e.url))
               if (manifest.length === entries.length) {
                 throw new Error('kp-admin-outside-precache: no AdminApp file in the precache list — '
                   + 'the manifest shape changed; do NOT ship a worker that installs /admin on every device.')
@@ -556,7 +556,7 @@ export default defineConfig(({ mode }) => {
         devOptions: { enabled: false },
       }),
       ...(app ? [] : [
-        fieldPrecache.plugin,
+        adminPrecache.plugin,
         // MUST stay after VitePWA — it rewrites the sw.js that plugin has just written.
         dropManifestFromPrecache(),
         ...(android ? [] : [precompress()]), // last: .br/.gz copies of the finished files (scripts/precompress.mjs)
