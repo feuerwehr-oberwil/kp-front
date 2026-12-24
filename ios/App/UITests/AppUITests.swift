@@ -195,7 +195,9 @@ final class AppUITests: XCTestCase {
             sleep(6)
         }
         // what a phone is asked at its first start
-        for later in ["Später", "Los geht", "Fertig"] { tap(later, 3) }
+        for later in ["Später", "Los geht"] { tap(later, 3) }
+        tap("Fertig", 10)
+        sleep(2)
         shot("station"); tree("station")
         let own = "Prüfung iPhone-App"
         let head = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Einsatzdauer'")).firstMatch
@@ -207,6 +209,7 @@ final class AppUITests: XCTestCase {
             row.tap()
             sleep(4)
         }
+        tap("Fertig", 2)
         tap("Schliessen", 3)
         sleep(1)
         shot("own")
@@ -269,6 +272,91 @@ final class AppUITests: XCTestCase {
         let notice = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Prüfung Wiedervorlage'")).firstMatch
         XCTAssert(notice.waitForExistence(timeout: 640), "no notification")
         shot("reminder-came")
+    }
+
+    /// What only a phone shows: voice note, picture from the library, own position, PDF and link to the share
+    /// sheet, sign-out. One run answers for all of them; «tree-checks» holds the answers.
+    @available(iOS 16.4, *)
+    func testFunctions() throws {
+        try enterStation()
+        continueAfterFailure = true
+        var said: [String] = []
+        func check(_ name: String, _ ok: Bool) { said.append("\(ok ? "yes" : "NO ")  \(name)"); shot("fn-" + name); XCTAssert(ok, name) }
+        let web = app.webViews.firstMatch
+        /// iOS's share sheet, closed again
+        func shared() -> Bool {
+            let sheet = app.otherElements["ActivityListView"]
+            guard sheet.waitForExistence(timeout: 40) else { return false }
+            sleep(1)
+            shot("share-sheet"); tree("share-sheet")
+            let close = app.buttons.matching(NSPredicate(format: "label IN {'Close', 'Schliessen', 'Schließen'} OR identifier == 'header.closeButton'")).firstMatch
+            if close.exists { close.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap() }
+            sleep(2)
+            return true
+        }
+
+        // a voice note, heard again
+        if tap("Eintrag", 10), tapMenu("Anhang", 6), tap("Aufnehmen", 4) {
+            sleep(2); allow(); sleep(1); allow()
+            let stop = tap("Aufnahme stoppen", 8)
+            if !stop { tree("voice") }
+            sleep(2)
+            check("voice-note", stop && button("Abspielen").waitForExistence(timeout: 6))
+            // a picture from the library
+            if tapMenu("Anhang", 4), tap("Datei anhängen", 4) {
+                sleep(2)
+                shot("pick"); tree("pick")
+                for word in ["Photo Library", "Fotomediathek"] where app.buttons[word].exists { app.buttons[word].tap() }
+                sleep(4)
+                shot("library"); tree("library")
+                app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo' OR label BEGINSWITH 'Foto'")).firstMatch.tap()
+                sleep(1)
+                for word in ["Add", "Hinzufügen", "Done", "Fertig"] where app.buttons[word].exists { app.buttons[word].tap(); break }
+                sleep(3)
+                check("picture-from-library", button("Foto entfernen").exists || button("Foto verwerfen").exists || button("Bild verwerfen").exists)
+                tree("picked")
+            }
+            if let field = Optional(web.textViews.firstMatch), field.exists { field.tap(); field.typeText("Prüfung Sprachnotiz und Bild") }
+            tap("Schliessen", 1)   // the keyboard goes first
+            check("entry-filed", tap("Erfassen", 4))
+            sleep(3)
+        } else { check("voice-note", false) }
+
+        // the own position on the map
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 47.5137, longitude: 7.5553))
+        tap("Karte", 5); sleep(1)
+        if tap("Ansichten", 5) { sleep(1); tree("views"); _ = tap("Mein Standort", 4) || tapMenu("Mein Standort", 1); sleep(2); allow(); sleep(4) }
+        check("own-position", web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Mein Standort'")).firstMatch.exists)
+        tap("Schliessen", 2)
+
+        // the Rapport as PDF
+        check("report-pdf", tap("Rapport", 10) && { sleep(2); return tap("Einsatzrapport (PDF)", 6) }() && shared())
+        // the Einsatz as a link
+        if tapHead() { check("link", tap("Einsatz teilen", 5) && { sleep(2); tree("share"); _ = tap("Link erstellen", 6); sleep(3); shot("share-made"); tree("share-made"); return tap("Senden", 6) }() && shared()) }
+        for _ in 0..<2 { tap("Schliessen", 2) }
+
+        // sign-out: the login comes back, and no notification is left
+        if tapHead() {
+            web.swipeUp()
+            let out = tap("Abmelden", 5)
+            sleep(1)
+            shot("sign-out-ask")
+            tap("Abmelden", 2)
+            check("sign-out", out && web.buttons.matching(NSPredicate(format: "label CONTAINS 'Prüfung (Agent)'")).firstMatch.waitForExistence(timeout: 20))
+        }
+        let text = XCTAttachment(string: said.joined(separator: "\n"))
+        text.name = "tree-checks"
+        text.lifetime = .keepAlways
+        add(text)
+    }
+
+    /// The Einsatz in the top bar opens the menu.
+    private func tapHead() -> Bool {
+        let head = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Einsatzdauer'")).firstMatch
+        guard head.waitForExistence(timeout: 8) else { return false }
+        head.tap()
+        sleep(1)
+        return true
     }
 
     /// Two shares wait: the one for this account opens in «Neuer Eintrag» with its file, the other one stays hidden.

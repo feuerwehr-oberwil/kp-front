@@ -279,7 +279,7 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
   }, [incidentId])
 
   useEffect(() => {
-    if (!active || !has('SharePosition')) return
+    if (!active || !incidentId || !pref || !has('SharePosition')) return
     let alive = true
     clearTimeout(ending)
     const listener = SharePosition.addListener('position', ({ state, at }) => {
@@ -289,8 +289,8 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
       if (state !== 'imprecise') setWatch(state)
     })
     void SharePosition.start({
-      path: reportPath(incidentId!),
-      person: { person_id: pref!.personId, display_name: pref!.displayName ?? '', device_id: pref!.deviceId },
+      path: reportPath(incidentId),
+      person: { person_id: pref.personId, display_name: pref.displayName ?? '', device_id: pref.deviceId },
       headers: linkSessionHeaders(),
       sendMs: cfg.sendMs, minMoveM: cfg.minMoveM, maxAccuracyM: cfg.maxAccuracyM,
     }).catch(() => { if (alive) setWatch('failing') })
@@ -313,14 +313,14 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
   }, [active])
 
   useEffect(() => {
-    if (!active || has('SharePosition') || !hasGeolocation()) return
+    if (!active || !incidentId || !pref || has('SharePosition') || !hasGeolocation()) return
     let alive = true
 
     const send = async (coord: LngLat, accuracyM: number | null, at: number) => {
       const body = {
-        person_id: pref!.personId,
-        display_name: pref!.displayName ?? '',
-        device_id: pref!.deviceId,
+        person_id: pref.personId,
+        display_name: pref.displayName ?? '',
+        device_id: pref.deviceId,
         lat: coord[1],
         lng: coord[0],
         accuracy_m: accuracyM,
@@ -328,7 +328,7 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
       }
       // Bare `fetch` because a 409 is an ANSWER here, not an error to be thrown (see below) —
       // so the session-mode header rides by hand, as it must on every /api call (api · rawFetch).
-      const res = await fetch(reportPath(incidentId!), {
+      const res = await fetch(reportPath(incidentId), {
         method: 'POST',
         headers: { ...linkSessionHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
