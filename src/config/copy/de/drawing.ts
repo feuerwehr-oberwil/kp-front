@@ -111,6 +111,7 @@ export const drawingCopy = {
     lowInlet: 'Pumpe {n}: Eingangsdruck unter {min} bar',
     noInlet: 'Pumpe {n}: kein Druck',
     stuck: 'Rechnung abgebrochen – eine Pumpe gibt zu wenig Druck',
+    offline: 'Wassertransport nur mit Netz',
   },
   shapes: {
     sectionTitle: 'Formen',

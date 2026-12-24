@@ -9,6 +9,8 @@ import { isStorageDegraded, onStorageDegraded } from '../../lib/idb'
 import { getInstallPlatform, isStandalone } from '../../lib/installPrompt'
 import { installOffered } from '../../lib/installPolicy'
 import { estimateStorage } from '../../lib/storageBudget'
+import { storedAddresses } from '../../lib/karte/stationAddresses'
+import { storedStationObjects } from '../../lib/api/stationReference'
 import { hasTile } from '../../lib/tileStore'
 import { InstallSteps } from '../InstallGuide'
 import { useReportOfflineState } from './deviceState'
@@ -19,7 +21,7 @@ import { useReportOfflineState } from './deviceState'
 // field-critical data this device has offline. Honest by construction: bundled data (symbols, Gefahrgut) is always ready;
 // runtime-cached data (map tiles, plans, Leitungen) is PROBED against the SW Cache so we
 // never claim "bereit" for something that isn't actually stored; network-only data
-// (Wetter, Mannschaft, Objektsuche) is labelled "nur online" so it's clear it WON'T be
+// (Wetter, an address list not loaded yet) is labelled "nur online" so it's clear it WON'T be
 // there at 3am offline. The "Alles laden" action warms everything that can be cached.
 type ReadyState = 'ready' | 'online' | 'missing' | 'unknown'
 
@@ -155,6 +157,20 @@ export function OfflineReadiness({
     // Cache Storage after the fetch answered, so the probe at the end of the bar can miss the last one
   }, [probeUrls.tiles.join(','), planKey, referenceKey, loading, progress?.done, loadedAt])
 
+  // The catalogue can contain large footprints. Probe it once per download, outside tile progress.
+  const [addressNote, setAddressNote] = useState<string | null>()
+  const [objectsHeld, setObjectsHeld] = useState<boolean>()
+  useEffect(() => {
+    if (browserOnly || loading) return
+    let active = true
+    void storedAddresses().then(register => {
+      if (active) setAddressNote(register?.rows.length
+        ? fillTemplate(appConfig.copy.karte.device.addressCountShort, { n: register.rows.length }) : null)
+    })
+    void storedStationObjects().then(catalogue => { if (active) setObjectsHeld(!!catalogue) })
+    return () => { active = false }
+  }, [browserOnly, loading])
+
   // Free space is itself a readiness fact, and the one nothing used to report: a full device
   // caches NOTHING for offline no matter how green every other row is. Re-probed after a load so
   // the figure reflects what «Alles laden» just consumed.
@@ -175,6 +191,7 @@ export function OfflineReadiness({
   const probed = (v: boolean | undefined, readyNote: string): { s: ReadyState; n: string } =>
     v === undefined ? { s: 'unknown', n: o.checking } : v ? { s: 'ready', n: readyNote } : { s: 'missing', n: o.notLoaded }
 
+  const objectSearch = probed(objectsHeld, o.ready)
   const tile = probed(probe.tile, o.ready)
   /** all cached → bereit, some → "X/N geladen", none → nicht geladen */
   const covered = (c: Coverage | undefined): { s: ReadyState; n: string } =>
@@ -273,7 +290,9 @@ export function OfflineReadiness({
         <ReadyRow label={o.rowLeitung} state={geo.s} note={geo.n} />
         <ReadyRow label={o.rowWeather} state={weatherError ? 'missing' : weatherOk ? 'online' : 'unknown'} note={weatherError ? o.weatherUnreachable : weatherOk ? o.onlineOnly : o.loading} />
         <ReadyRow label={o.rowPersonnel} state={personnelCount > 0 ? 'ready' : 'missing'} note={personnelCount > 0 ? fillTemplate(o.personnelCount, { n: personnelCount }) : o.notLoaded} />
-        <ReadyRow label={o.rowObjectSearch} state="online" note={o.onlineOnly} />
+        <ReadyRow label={o.rowObjectSearch} state={objectSearch.s} note={objectSearch.n} />
+        <ReadyRow label={appConfig.copy.karte.device.address} state={addressNote ? 'ready' : addressNote === null ? 'online' : 'unknown'}
+          note={addressNote ?? (addressNote === null ? o.onlineOnly : o.checking)} />
         {/* Device storage: 'missing' whenever a write has actually been refused — that outranks
             a healthy-looking free figure, since it's the observed fact rather than an estimate. */}
         <ReadyRow

@@ -433,7 +433,7 @@ The rules that are easy to break:
   from a preview standing in for the full bake or a deep-zoom refine pass not yet landed. The chip
   stands top centre under the bar, never takes a tap, and shows only after 300 ms of «not sharp»
   (a quick load never flashes): «Schärfere Ansicht wird geladen …» with the Shell trail, «Schärfere
-  Ansicht nur mit Netz» when a tile could not be had offline, «Schärfere Ansicht konnte nicht
+  Ansicht nur mit Netz» while detail is pending or missing offline, «Schärfere Ansicht konnte nicht
   geladen werden» online. Once the view is sharp and the device online, the reader fetches the
   tiles a 2× zoom of the SAME area would ask for (at most 48, low priority, each once — never a
   whole plan), so a quick zoom is sharp sooner; the service worker keeps them (its tile store). The
@@ -1091,6 +1091,7 @@ The viewer leaves the choice of plan and map downloads to the operator.
 | plan tiles | the service worker's tile store, IndexedDB `kp-tiles` (kinds `manifest` + `plan`), per revision | opening a tiled plan once online (the reader fetches the whole pyramid, `lib/planTilePrefetch`) |
 | Gebäude storeys, aligned plan | the plan's pages (PDF or tiles) + the revision's alignment metadata (IndexedDB, `lib/api/reference`) | opening Gebäude / the aligned plan once online |
 | base map | the service worker's tile store, IndexedDB `kp-tiles` (kind `map`) | looking at the area, or an Einsatz's Offline-Vorbereitung |
+| the station's own layers, whole | the service worker's `station-geodata` cache (an Einsatz's cut-outs stay in `reference-data`) | opening the Karte once online |
 | Unterirdische Bauten | IndexedDB `kp-front-station-underground` (one entry, ~250 KB for FWO) | opening the Karte or an Einsatz once online with the row on (the default) |
 | the houses a building tap selects | IndexedDB `kp-front-station-houses` (one entry, ~1.5 MB for FWO) | opening the Karte once online |
 | Gefahrgut (UN/ADR) | bundled with the app | — |

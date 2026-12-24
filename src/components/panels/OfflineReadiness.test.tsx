@@ -13,6 +13,9 @@ vi.mock('../../lib/installPrompt', () => ({ isStandalone: () => true, getInstall
 vi.mock('../../lib/storageBudget', () => ({ estimateStorage: async () => null }))
 const { hasTile } = vi.hoisted(() => ({ hasTile: vi.fn(async (_u: string) => false) }))
 vi.mock('../../lib/tileStore', () => ({ hasTile }))
+const held = vi.hoisted(() => ({ addresses: vi.fn<() => Promise<unknown>>(async () => null), objects: vi.fn<() => Promise<unknown>>(async () => null) }))
+vi.mock('../../lib/karte/stationAddresses', () => ({ storedAddresses: held.addresses }))
+vi.mock('../../lib/api/stationReference', () => ({ storedStationObjects: held.objects }))
 
 const base = {
   probeUrls: { tiles: [], plans: [], references: [] },
@@ -45,6 +48,24 @@ describe('OfflineReadiness · Abbrechen', () => {
     render(<OfflineReadiness {...base} loading={false} progress={null} />)
     expect(screen.queryByRole('button', { name: appConfig.copy.offline.cancel })).toBeNull()
     expect(screen.getByRole('button', { name: new RegExp(appConfig.copy.offline.loadAll) })).toBeTruthy()
+  })
+})
+
+describe('OfflineReadiness · the search', () => {
+  const o = appConfig.copy.offline
+  const rows = () => [o.rowObjectSearch, appConfig.copy.karte.device.address]
+    .map((label) => screen.getByText(label).closest('.or-row')?.querySelector('.or-note')?.textContent)
+
+  it('says what is on the device', async () => {
+    held.addresses.mockResolvedValueOnce({ generatedAt: '2026-12-24', rows: [[], [], []] })
+    held.objects.mockResolvedValueOnce({ objects: [] }) // a station without objects still has its list
+    render(<OfflineReadiness {...base} loading={false} progress={null} />)
+    await waitFor(() => expect(rows()).toEqual([o.ready, '3 Adressen']))
+  })
+
+  it('says what is missing', async () => {
+    render(<OfflineReadiness {...base} loading={false} progress={null} />)
+    await waitFor(() => expect(rows()).toEqual([o.notLoaded, o.onlineOnly]))
   })
 })
 
