@@ -159,6 +159,8 @@
    no grip (its height is not the user's), and one line of the typed field when it is empty. */
 .rz-uebergabe-an { display: grid; gap: var(--sp-2); min-width: 0; }
 .rz-uebergabe-an .ip-textarea, [data-sync="uebergabeZustand"] .ip-textarea { resize: none; overflow: hidden; }
+/* in its own wrapper a textarea keeps the browser's 20 columns: as wide as the phone under it */
+.rz-uebergabe-an .ip-textarea { display: block; width: 100%; }
 .rz-uebergabe-an .ci-input { min-height: var(--tap); }
 /* «Entfällt» at the end of the NAME line, the way the Kontaktperson has it — PersonField draws
    its own label, so the trailing button goes beside the combo INSIDE the field, never next to
