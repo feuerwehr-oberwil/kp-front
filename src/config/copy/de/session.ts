@@ -200,10 +200,8 @@ export const sessionCopy = {
     more: '+{n} weitere Meldung',
     moreMany: '+{n} weitere Meldungen',
     less: 'Weniger anzeigen',
-    // the strip's arrow, and the sign in the top bar that takes every message of this device
+    // the strip's arrow: every message of this device goes into the sign in the top bar
     fold: 'Meldungen verkleinern',
-    showOne: 'Meldung anzeigen',
-    show: '{n} Meldungen anzeigen',
   },
   // single-editor tab lock: a second browser tab on the SAME incident is read-only
   // the session cookie expired mid-Einsatz (api.ts · SESSION_EXPIRED_EVENT): every request 401s

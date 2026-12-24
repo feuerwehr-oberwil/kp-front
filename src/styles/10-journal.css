@@ -942,17 +942,14 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
 .topbar:is(.fit-7, [data-tiles], [data-bare]) .tb-rem-n { display: inline; }
 
 /* ── the messages put aside on this device (components/MeldungenSign) ── a button like «Verlauf»
-   while something is open: tinted in the tone of the most important message, its glyph, and how many
-   there are. In the row it says that message («Kein Sicherungstrupp»), cut before it takes the room
-   of the Einsatz; as a tile the word is «Meldungen», the same for every message. Red without the
-   chip's pulse: the operator has seen this alarm. */
+   while something is open: tinted in the tone of the most important message, its glyph, «Meldungen»
+   for every message, and how many there are. Red without the chip's pulse: the operator has seen
+   this alarm. */
 .tb-sign { flex: none; }
 .tb-sign.t-warn { background: var(--amber-16); color: var(--amber-strong); }
 .tb-sign.t-alarm { background: var(--red-16); color: var(--red-strong); }
 .tb-sign.t-alarm .tb-rem-count { background: var(--red-fill); color: var(--on-fill); }
 .tb-sign:is(.t-info, .t-calm) .tb-rem-count { background: var(--ink-fill); color: var(--on-accent-ink); }
-.tb-sign-what { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.topbar:is(.fit-7, [data-tiles]) .tb-sign-what, .topbar:not(.fit-7, [data-tiles]) .tb-sign-word { display: none; }
 @media (hover: hover) {
   .tb-sign.t-warn:hover { background: var(--amber-28); color: var(--amber-strong); }
   .tb-sign.t-alarm:hover { background: var(--red-28); color: var(--red-strong); }
