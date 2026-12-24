@@ -182,9 +182,12 @@ const sameDoc = (a: Doc, b: Doc): boolean => same(a as unknown as Json, b as unk
 
 /** How many saves without an answer a device keeps: the first one, then the newest (D11). */
 const SENT_KEPT = 4
-/** A save is noted. The same state again is the same save: it keeps its id. */
+/** A save is noted. The same state again is the same save: it keeps its id and is the newest now
+ *  (the first one keeps its place). */
 function noteSent(sent: readonly Noted[], note: Noted): readonly Noted[] {
-  if (sent.some((n) => sameDoc(n.state, note.state))) return sent
+  const at = sent.findIndex((n) => sameDoc(n.state, note.state))
+  if (at === 0) return sent
+  if (at > 0) return [...sent.slice(0, at), ...sent.slice(at + 1), sent[at]]
   return [...(sent.length < SENT_KEPT ? sent : [sent[0], ...sent.slice(2)]), note]
 }
 /** The ancestor of a merge with the server's copy: the noted save that made the revision after
