@@ -1,0 +1,249 @@
+# KP Front as an app for Android and iPhone
+
+Two Capacitor 8 apps carry the same web code as the browser: `android/` and `ios/`. The web code is
+inside the app, so the app starts without a server and an app store can review it. The first screen
+(`src/native/StationDoor.tsx`) asks for the station: a QR code, an address or the public demo. After
+that the app shows the station's own login. The server needs no change for the app.
+
+A web release reaches the browser at once and the app with its next store version. An Einsatz that
+a newer web build saved opens read-only in an older app («Neuere App-Version nötig»,
+`src/lib/swUpdate.ts`). A release that changes the saved format needs an app release first.
+
+## How the web code differs in the app
+
+`scripts/native-build.ts` makes three changes in `vite build --mode app` (iPhone, `dist-app/`) and
+`--mode android` (`dist-android/`): the app starts at `src/native/main.tsx`, a few modules have a
+twin, and the page brings the backend's Content-Security-Policy as a meta tag. Code for the apps only
+stands behind `PHONE_APP` (`lib/appOrigin.ts`) or `has(…)` (`lib/native/features.ts`); a browser build
+drops the first and never runs the second. A permission is asked at the first use of its function.
+
+## Android: how the app talks to its station
+
+The page runs at the station's own HTTPS address, and `Station.kt` answers every request for a file
+from the app's assets. Only `/api` goes to the network. Cookies, the origin check, live updates,
+uploads, the service worker and the database are therefore the browser's own.
+
+No code comes from the server: a path without a file answers with the bundled page or 404, an `/api`
+answer is never shown as a document, and the page's policy lets scripts come from the app's own
+`/assets/` only. ⚠️ A script or worker anywhere else needs its place in `policy()`. Without a station the page runs at `https://localhost`
+and `/api` is refused. A station needs HTTPS with a certificate the phone trusts.
+
+«Station wechseln» signs out and deletes what the app holds of the station: databases, cookies,
+caches, alarms, shared files that nobody took yet and the plan PDFs the app put into the folder it uses
+now. PDFs in a folder that was chosen before, or that the phone no longer lets the app write to, stay. The
+web view's part goes at the restart that follows (`StationWipe`), and no station can be chosen before.
+
+### What Android adds
+
+| Part | Android |
+| --- | --- |
+| Alarm in the Atemschutz-Überwachung | `TruppWatch.kt`: this phone rings at überfällig with the alarm volume, also locked, silent and offline, with «Öffnen» and «Ton aus». The alarms survive a restart of the phone. |
+| Running clock | an ongoing notification with the most urgent Trupp |
+| Photo with place | the phone's camera app; no direction, because Android's camera app does not pass one on |
+| Entries that are not sent | `Unsent.kt`: when the app is left with entries that are still only on this phone, a notification says how many, and once more when the network is back |
+| Dictation | on the phone only, Android 12 and later with Google's German speech pack; without it the button is absent |
+| Scan papers to PDF | the scanner of the Google Play services; its first use needs a network; without Play services the button is absent |
+| «Teilen» into the app | `Inbox.kt` copies the files, the app asks which Einsatz they belong to |
+| Widget and launcher shortcuts | ways into the app; they show no data |
+| Light vibration | follows the phone's own setting |
+
+### Permissions
+
+A new permission belongs here, in
+`scripts/check-android-release.py` and in the store's declarations.
+
+| Permission | Why |
+| --- | --- |
+| `CAMERA` | photos of an Einsatz, the QR code of a station |
+| `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` | voice notes, dictation |
+| `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | the place of a photo, the own position on the map, «Standort teilen»; only while the app is open |
+| `POST_NOTIFICATIONS` | the alarm and the clock of the Überwachung, alarms by push |
+| `POST_PROMOTED_NOTIFICATIONS` | the running clock as a live update, Android 16 and later |
+| `SCHEDULE_EXACT_ALARM` | the alarm at überfällig: Android delays other alarms by up to an hour in deep sleep. Android has no dialog for it, the app opens the page «Wecker und Erinnerungen» once. |
+| `RECEIVE_BOOT_COMPLETED` | set the alarms again after a restart of the phone |
+
+There is no location in the background, no foreground service, no full-screen alarm and no access to
+the photo library: files come through the system's picker.
+
+## iPhone: how the app talks to its station
+
+The page is `capacitor://localhost`. `ios/App/App/Station` answers two kinds of addresses, all
+others come out of the app:
+
+- `/api/*` goes to the chosen station over `URLSession` (`KpProxy`). HTTPS only, that one origin
+  only, no redirects followed.
+- `/__kp/*` is the app itself: the station, the kept copies, map tiles from the known map servers.
+
+**Login.** The station's sign-in and its origin gate (`enforce_request_origin`) are unchanged. The
+app holds the session itself (`KpSession`, in the file of the copies, outside the backup), not in the
+system's cookie storage: `Set-Cookie` never reaches the page, and `Cookie`, `Origin`, `Referer` and
+`Sec-*` from the page never reach the station, which therefore sees one more client that is not a
+browser. There is no CORS entry and no token in the page. The app learns who is signed in from the
+station's own answers and takes its cookies in the same step; the page can only end a session.
+Sign-in, renewal and sign-out go one after the other. Signing out ends the session in the app at once,
+also without a network; an answer that comes later brings no cookie back and does not reach the page.
+The station hears of a sign-out also when the page has stopped waiting for it.
+Another account finds no copies of the one before. The shared position, the reminders on the lock
+screen and what other apps shared into this one belong to the account too (`KpProxy.onAccount`).
+
+An answer of the station is data, never a page: it comes with `Content-Security-Policy: sandbox` and
+`nosniff`, and HTML or script as plain text. Capacitor's own `CapacitorHttp`, `CapacitorCookies`
+and `WebView` are switched off (`AppFeel.swift`), so the page has no second way out and no other
+folder can become the page. Capacitor's `Filesystem` and `Share` are replaced by `AppFiles.swift`: the
+page writes only downloads and plans, and only a download reaches the share sheet. Downloads and
+photos go at the next start and with the account. `KpSchemeHandler`
+gives the page by path only what was photographed, or shared for the account signed in.
+
+«Station wechseln» (login screen, app menu) signs out, stops every call and deletes the session, the
+copies, the plan PDFs the app put into «Dateien», files that were shared but not filed, the alarms
+and the page's own data. Only then does the app take another station.
+
+**Copies.** WebKit gives an app's page no service worker and no Cache Storage. `KpRules` keeps the
+same answers under the same rules as `public/sw-media-cache.js`, in one SQLite file outside the
+backup. `src/native/browserParts.ts` gives the page stand-ins for `fetch`, `caches` and
+`navigator.serviceWorker`, so the web code is the same in both places. ⚠️ A new cache rule in the
+service worker needs its twin in `KpRules.swift`.
+
+**The build.** `pnpm ios:web` builds `dist-app/` (`scripts/native-build.ts`: entry
+`src/native/main.tsx`, four module twins, a Content-Security-Policy tag). Then `cap sync ios`.
+Code for the phone apps only stands behind `PHONE_APP` (`lib/appOrigin.ts`) or `has(…)`
+(`lib/native/features.ts`); a browser build drops the first and never runs the second.
+
+**Tests.** `ios/App/ProxyCheck` runs the same proxy without a phone: `swift run ProxyCheck <port>
+<dist-app> <data folder>`, on Linux too. `VITE_API_PROXY=http://localhost:<port> pnpm dev --mode app`
+puts the dev server in front of it. `node ios/App/ProxyCheck/session.mjs <ProxyCheck>` asks it the
+hard questions about the session: two sign-ins at once, late answers. The `AppUITests` scheme walks through the demo on a simulator.
+
+### What the iPhone adds
+
+| Function | Where | Without the app |
+| --- | --- | --- |
+| Overdue alarm that rings locked and silent (iOS 26.1), clock on the lock screen and in the Dynamic Island | the clock starts by itself on every device that has the Einsatz open while a Trupp is inside. The alarm is a choice per device and Einsatz (`useTruppWatch`): a row asks for it until it is answered (`TruppWatchMeldung`), and the bell on the Trupps board changes it later. The clock runs without the alarm's permission too. | tone in the open app |
+| Wiedervorlage as a notification, also with the app closed | the phone gets the list of all open ones (`lib/native/notices`) | tone in the open app |
+| Entries that are not sent, as a silent notification a minute after the app is left | the page says the number while it still runs (`lib/native/useUnsentNotice`); a tap opens the Einsatz | the sync sign in the open app |
+| The app opens with Face ID, Touch ID or the phone's code | a switch in «Einstellungen», off at first (`AppLockRow`); it covers the app after a minute in the background and is no sign-in | – |
+| Photo with place and direction | «Foto» in a new entry | the browser's camera, no direction |
+| Paper as PDF | «Anhang» → «Dokument scannen» | photo |
+| Dictation on the device | microphone in the text field | the keyboard's own |
+| Files from other apps | share sheet → KP Front, filed in the open Einsatz (`useSharedIn`) | «Anhang» |
+| Way into the app on the home screen and in Control Center | widget, control; they show no data | – |
+| Plans in «Dateien» | copied on their own (below) | – |
+
+A permission is asked at the first use of its function. After a refusal the message leads to the
+settings page.
+
+## Build and install
+
+Install the frontend dependencies with `pnpm install --frozen-lockfile`. Android needs JDK 21 and
+the Android SDK Platform 36 with `ANDROID_HOME` set; iOS needs macOS with Xcode 26 or later.
+
+- `just native-apk` builds the web code and a debug APK:
+  `android/app/build/outputs/apk/debug/app-debug.apk`.
+- `just native-sync` builds the web code for both apps and runs Capacitor sync.
+- `just native-open-ios` does the same for iOS and opens the Xcode project. Debug builds are
+  «KP Vorschau» (`ch.kpfront.vorschau`) and can stand beside the store app (`ch.kpfront.app`).
+- The **Native tablet builds** workflow builds an unsigned iOS simulator target and uploads the
+  Android debug build as **kp-front-debug.apk**. Each hosted runner signs with its own temporary
+  key, so such a build does not install over another one.
+
+The apps use PIN sign-in. Microsoft sign-in needs a hand-over from the system browser and is not
+built.
+
+## Release (Android)
+
+`just native-release` runs the unit tests and Android's lint, builds the bundle for Google Play and
+the same build as an APK, and ends with `scripts/check-android-release.py`. That script reads the
+built files: not debuggable, no HTTP, no server address or source maps inside, only the permissions
+above, no native libraries, not signed with the debug key.
+
+- **Version.** Raise `versionCode` in `android/app/build.gradle` for every upload. Google Play
+  accepts each number once.
+- **Upload key.** Gradle reads `~/.config/kp-front-android/keystore.properties` (`storeFile`,
+  `storePassword`, `keyAlias`, `keyPassword`), or the file that `KP_ANDROID_KEYSTORE` names. Without
+  it the release comes out unsigned. The key never belongs in the repository. Google Play holds the
+  app signing key and replaces a lost upload key on request.
+- **Signatures.** Google Play signs again with its own key. An APK from this build, a build from
+  Google Play and a debug build therefore do not install over each other: uninstall first.
+- **R8** is off. A comparison build made the APK 5.7 MB instead of 8.2 MB. It needs one rule for a
+  class that the app leaves out (`-dontwarn com.google.android.gms.cloudmessaging.**`). It also
+  dropped the alarm sound `raw/kp_alarm`, which the app names only as text (add a `tools:keep`). R8
+  renames classes that Capacitor finds by name, so test every phone part on a phone before you turn it on.
+
+## Push
+
+1. In the trial Firebase project, register the Android app `ch.kpfront.app` and enable the Firebase Cloud Messaging API (HTTP v1).
+2. Put the downloaded client configuration in `android/app/google-services.json` and build again. A build without it has no push plugin, and the app says so in «Gerät bereit machen» and in «Offline & Abgleich».
+3. Give the backend service account the Firebase Cloud Messaging API Admin role on this project. Mount its JSON as a read-only secret and set `FCM_SERVICE_ACCOUNT_FILE` to its path. Restart the backend with the database migration applied. An unset path disables native delivery.
+4. Sign in on the device and allow notifications under **Gerät bereit machen → Alarm auf diesem Gerät**. Send **Testalarm**, lock the device, and verify sound, vibration and tap navigation. Check a new dispatch and a reminder with the app in the background.
+
+For new dispatches, the Android notification shows only **Neuer Einsatz**.
+The sender omits the incident title and address from the Firebase message.
+Web Push also shows only **Neuer Einsatz** for a dispatch. Open KP Front to read the details.
+
+New dispatches and test alarms use the high-importance **Alarm** channel with vibration and public lock-screen notifications. Its original tone, `res/raw/kp_alarm.wav`, is three synthesized sine pulses at 660, 880 and 1100 Hz, recorded as mono PCM at 22050 Hz. The recording contains no third-party samples and is distributed under the repository license. Other pushes, including Atemschutz and reminders, use **Hinweise** at default importance. Android controls lock-screen display and Do Not Disturb.
+
+Each station deploying the open-source app needs its own Firebase project and matching Android client configuration.
+The station keeps the sender's service-account key on its backend.
+A distribution using a shared push relay can replace the sender at `app.fcm.send`.
+For iOS, register the future iOS client in the same project and provision APNs separately.
+
+## Offline and shared files
+
+The app starts without a network from its first launch. An Einsatz, the map and the registers are
+there offline once the app loaded them online (Android: the service worker; iPhone and iPad: the
+proxy's copies, above). Cold launch with the network off is a physical-device acceptance check.
+
+The native app copies the manifest's PDFs into **Files → On My iPad → KP Front → Einsatzpläne**.
+On Samsung, tap **Ordner wählen** and choose or create **Documents → Einsatzpläne** under internal
+storage. Android remembers the folder grant. **Anderen Ordner wählen** changes it between sync runs. If access is revoked, choose the folder again.
+**In Dateien zeigen** opens the system folder picker at the copy where the OS supports it.
+
+The copy runs on launch, after sign-in, on resume, every six hours in the foreground and
+on **Jetzt abgleichen**. Each transfer uses its own cache file. Before publishing a PDF,
+the app checks the response's plan version, byte count and any manifest SHA-256 digest.
+Both platforms hash on disk in chunks, including files over 4 MiB.
+
+Android keeps the displaced PDF visible as `<name> (alt).pdf` during replacement. Before the
+next manifest request the app tries to restore each missing indexed file from its backup. It
+cleans up replacement backups after verifying the main files. An unindexed file at a manifest
+path is adopted if its size and any supplied SHA-256 match. Otherwise the app keeps a separate
+visible copy before installing the plan.
+
+Only indexed paths qualify for retirement. If the number of obsolete paths exceeds the greater
+of three and 10% of indexed datasets, all old paths stay in place and the device screen reports the retained files.
+Downloads continue. A move releases the old path after the new file is verified.
+A plan whose destination still belongs to another plan waits for a later run. A complete run writes
+`_STAND YYYY-MM-DD HHMM.txt` with the plan count, bytes and server. The PDFs open in the system
+file manager with the app closed and the tablet offline.
+
+Open **Offline & Abgleich** from the home or Einsatz menu, the device settings, or **Details**
+in the Karte readiness sheet. The screen shows verified PDF progress, station tile coverage,
+local register counts and the available WebView storage quota. Its verdict and the Karte sheet
+check the alarm connection first, then device alarm readiness, then the offline data. Plan readiness counts the distinct
+dataset IDs from the last valid manifest with a journalled PDF present in the folder, including
+during a routine sync. The progress bar measures bytes of changed PDFs or the number of pending tiles. Each completed
+check records its time, updated items and downloaded payload bytes. Removed plans are counted separately.
+A manual refresh checks plans, map and registers in parallel. Address and building registers compare
+publication dates. The object catalogue compares its object list because every response gets a fresh timestamp.
+The home map can show the last dated weather reading for its current area offline.
+New readings need a connection. **Speicher & Abgleich** lists the space used by plan files,
+tile payloads, cached station GeoJSON and serialized registers. **mind.** marks an incomplete total. **Pausieren** stops the current PDF run at a file boundary.
+The first native launch shows the folder, download, alarm and offline-check steps. **Gerät bereit
+machen** in **Speicher & Abgleich** opens them again. **Bereit – offline und für Alarme** requires
+a healthy alarm, a complete plan copy, full station raster coverage and the configured registers.
+
+## Release checklist
+
+- [ ] Raise the version, run `just native-release` (Android) or archive in Xcode (iOS).
+- [ ] Install the signed build on a phone and a tablet. Sign in online, restart, confirm that the
+  session survives. Close the app, switch on airplane mode, open it and open the last Einsatz. Open
+  a copied PDF from the system's file app while the app is closed.
+- [ ] Set the alarm in the Überwachung, lock the phone on silent and let a Trupp get überfällig.
+- [ ] Check the store's data and permission answers against this page and
+  [`PRIVACY.md`](../PRIVACY.md).
+- [ ] Give the reviewer the public demo: it needs no account. It only plays the shared position.
+- [ ] **Owner, iPhone and iPad** – enrol in the Apple Developer Program, register `ch.kpfront.app`,
+  its two extensions (`.share`, `.widgets`) and the app group `group.ch.kpfront.app`, configure
+  signing in Xcode and create the App Store Connect record. Increment the build number (the same in
+  all three targets), archive for a physical device and upload. Complete the privacy disclosures and
+  submit for review. The app is public in the store: any fire station with its own server can use it.
