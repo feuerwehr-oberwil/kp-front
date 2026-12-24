@@ -528,6 +528,62 @@ describe('IncidentSwitcher · who is here', () => {
   })
 })
 
+// owner picks 24.12.2026: the time of the next Rapport – in words in the Einsatz card on every
+// device, and on a phone as glyph and time on the pill's clock line
+describe('IncidentSwitcher · the next Rapport', () => {
+  const cp = appConfig.copy.incidentSwitcher
+  const active = {
+    id: 'inc-1', title: 'Zimmerbrand', address: 'Schlossgasse 9', started_at: new Date(Date.now() - 600_000).toISOString(),
+    status: 'offen', is_archived: false, is_exercise: false,
+  } as unknown as IncidentMeta
+  const rapport = { time: '02:30', due: 0, writtenAt: null, page: 'Rapport', passed: false }
+  const pill = () => screen.getByRole('button', { name: (n) => n.startsWith('Schlossgasse 9') })
+  const renderShut = (extra: Partial<Parameters<typeof IncidentSwitcher>[0]>) => render(
+    <IncidentSwitcher active={active} incidents={[active]} isEditor={false} syncStatus="synced" lastSyncedAt={null}
+      user={{ display_name: 'Betrachter', color: null, role: 'viewer' }} onSwitch={() => {}} onDivera={() => {}}
+      onHelp={() => {}} onSyncNow={() => {}} viewOnly="link" {...extra} />,
+  )
+  const cardPill = () => document.querySelector<HTMLElement>('.ip-card-rapport')
+
+  it('the card says «Nächster Rapport 02:30 Uhr» and where it comes from; the tablet pill carries no time', () => {
+    renderShut({ nextRapport: rapport })
+    expect(pill().querySelector('.ip-switch-rapport')).toBeNull()
+    fireEvent.click(pill())
+    expect(cardPill()?.textContent).toBe('Nächster Rapport 02:30 Uhr')
+    expect(cardPill()?.title).toBe('Tafel › Rapport')
+    expect(cardPill()?.dataset.passed).toBeUndefined()
+  })
+
+  it('a passed time stays in the card, marked for the grey', () => {
+    renderShut({ nextRapport: { ...rapport, passed: true } })
+    fireEvent.click(pill())
+    expect(cardPill()?.textContent).toBe('Nächster Rapport 02:30 Uhr')
+    expect(cardPill()?.dataset.passed).toBe('true')
+  })
+
+  it('no time set: no pill in the card and nothing on the phone\'s line', () => {
+    stubMatchMedia(() => true)
+    try {
+      renderShut({})
+      expect(pill().querySelector('.ip-switch-rapport')).toBeNull()
+      fireEvent.click(pill())
+      expect(cardPill()).toBeNull()
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('on a phone the time stands between the Einsatzuhr and «Nur ansehen», and the pill\'s name says it', () => {
+    stubMatchMedia(() => true)
+    try {
+      renderShut({ nextRapport: rapport, startedAt: active.started_at })
+      const line = [...pill().querySelector('.ip-switch-clock')!.children].map((c) => c.className.toString().split(' ').pop() || c.tagName)
+      expect(line.slice(-3)).toEqual(['B', 'ip-switch-rapport', 'ip-viewonly-chip'])
+      expect(pill().querySelector('.ip-switch-rapport')?.textContent).toBe('02:30')
+      expect(pill().getAttribute('aria-label')).toContain(`${cp.viewOnly}, `)
+      expect(pill().getAttribute('aria-label')).toContain('Nächster Rapport 02:30 Uhr')
+    } finally { vi.unstubAllGlobals() }
+  })
+})
+
 // An Übung wears the hatched tag in the head, on the card and in the other running rows (M2,
 // back on 14.11.2026 after the «Übung ·» prefix read as «almost invisible»), and the head's
 // accessible name says «Übung» – the aria-label replaces the tag's own text.

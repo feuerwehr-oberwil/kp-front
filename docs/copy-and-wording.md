@@ -184,7 +184,10 @@ follow with their own word for each idea.
 - **A time of day ends on «Uhr», a duration never** (owner pick UX journeys B2·43, 25.11.2026: a
   walker read the Notfall banner's «00:15» as the Einsatz clock's «5:00»): «Notfall seit 00:15 Uhr»,
   «drin seit 00:15 Uhr», «letzter Kontakt 22:10 Uhr» – «5:00», «drin 10:00 min» stay bare. The
-  heads stay wordless (the Einsatz clock's ⌛ and the save stamp «✓ 22:09», 13.11.2026). A bare
+  heads stay wordless (the Einsatz clock's ⌛, the save stamp «✓ 22:09», 13.11.2026, and the time
+  of the next Rapport behind its two-persons glyph, 24.12.2026); the card and the tap say
+  «Nächster Rapport 02:30 Uhr». Its words are «Nächster Rapport», never «Rapport»
+  alone, which is the Einsatzrapport. A bare
   clock that stands alone in a line takes `lib/format · timeOfDay` («22:10 Uhr»: the bell's due
   time `dueClock`, the alarm banners' «Adresse · 00:15 Uhr»); a template that frames the time says
   «{t} Uhr» in its own words. Outside the Trupps that is the Verlauf rows' «Korrigiert 22:10 Uhr»,

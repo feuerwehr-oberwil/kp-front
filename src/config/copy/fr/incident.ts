@@ -5,7 +5,7 @@ import type { Copy, Localizable } from '../index'
 
 type Keys =
   | 'incidentSwitcher' | 'archived' | 'duplicateReview' | 'history' | 'abschluss' | 'personnelSync'
-  | 'planPicker' | 'replay'
+  | 'planPicker' | 'replay' | 'nextRapport'
 
 export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
   incidentSwitcher: {
@@ -297,5 +297,11 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     captionOpen: 'dans le journal',
     laneEntries: '{n} entrées',
     captionNone: 'Aucune entrée à cet instant',
+  },
+  nextRapport: {
+    label: 'Rapport suivant {t}',
+    tap: 'Rapport suivant · {t}',
+    source: 'Tableau › {page}',
+    sourceAt: 'Tableau › {page} · saisi à {at}',
   },
 }

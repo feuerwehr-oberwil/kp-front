@@ -21,6 +21,7 @@ import { AppMenuRows, type AppMenuAlarms, type FoldedMenuRow } from './AppMenuRo
 import { pillDot } from '../../lib/foreignAlarm'
 import { runningOthers } from '../../lib/switcherLists'
 import type { ViewOnlyReason } from '../../workspace/access'
+import { rapportWords, type ShownRapport } from '../../lib/nextRapport'
 
 /** how long «pending» may last before the head says so (IncidentSwitcher · pendingLate) */
 const PENDING_GRACE_MS = 10_000
@@ -73,7 +74,7 @@ function CardWarning({ lines: [head, ...rest] }: { lines: string[] }) {
  *  something new. */
 export const IncidentSwitcher = memo(function IncidentSwitcher({
   active, incidents, isEditor, syncStatus, lastSyncedAt, lageFrom = null, user, startedAt, endedAt, onSettings, onSwitch, onHistory, onObjectVisits, onInventory, onKarte, onDivera, onEditMeta, onArchive, onShare, archiveOpenCount = 0, onHelp, onInstall, onSyncNow, onLogout, onLogin, onPresent, alarms, folded, navKey, sheetOpen = false, syncDetail,
-  onBackFromArchive, onReactivate, viewOnly = null, reviewPending = false,
+  onBackFromArchive, onReactivate, viewOnly = null, nextRapport = null, reviewPending = false,
 }: {
   active: IncidentMeta | null
   incidents: IncidentMeta[]
@@ -157,6 +158,9 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   /** this session writes nothing on the surface on screen, and why (workspace/access ·
    *  viewOnlyReason) — «Nur ansehen» takes the ✓'s place */
   viewOnly?: ViewOnlyReason | null
+  /** the time of the next Rapport (lib/nextRapport): the card's pill «Nächster Rapport 02:30 Uhr»,
+   *  and on a phone the glyph and the time on the pill's clock line while the bar has room */
+  nextRapport?: ShownRapport | null
 }) {
   useLateText()
   const cp = appConfig.copy.incidentSwitcher
@@ -207,6 +211,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   const uhr = useEinsatzuhr(startedAt, endedAt, !isPhone)
   const U = appConfig.copy.einsatzuhr
   const twoLine = isPhone && !!active
+  const rapport = active && nextRapport ? { ...nextRapport, ...rapportWords(nextRapport) } : null
   const headName = active ? einsatzHeadName(active.title, active.address) : cp.noIncident
   // the card's Einsatzbeginn/-dauer pill (phones hide the TopBar clocks, so the times live here)
   // — tick while open so the Dauer stays current
@@ -364,23 +369,32 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
         // what the pill says, then the Einsatz's own name where that is not it. This label hides the
         // children's names, so it repeats the word of the chip that shows (storage, offline, error)
         aria-label={active
-          ? [headName, headName === active.title.trim() ? '' : active.title, active.is_exercise ? appConfig.copy.exerciseBadge : '', closed ? C.title : '', shown === 'storage' ? cp.storageShort : shown === 'offline' ? cp.offlineShort : shown === 'error' ? cp.errorShort : '', viewOnlyMark ? cp.viewOnly : '', twoLine && uhr ? `${U.label} ${uhr}` : '', dotWord].filter(Boolean).join(', ')
+          ? [headName, headName === active.title.trim() ? '' : active.title, active.is_exercise ? appConfig.copy.exerciseBadge : '', closed ? C.title : '', shown === 'storage' ? cp.storageShort : shown === 'offline' ? cp.offlineShort : shown === 'error' ? cp.errorShort : '', viewOnlyMark ? cp.viewOnly : '', twoLine && uhr ? `${U.label} ${uhr}` : '', twoLine && rapport ? rapport.label : '', dotWord].filter(Boolean).join(', ')
           : [cp.noIncident, dotWord].filter(Boolean).join(', ')}
         aria-expanded={open && !sheetOpen}>
         {twoLine ? (
           <span className="ip-switch-lines">
             <span className="ip-switch-title">{headName}</span>
-            {(uhr || viewOnlyMark || offlineMark) && (
+            {(uhr || rapport || viewOnlyMark || offlineMark) && (
               // hourglass + digits, no label (round 2b, owner 13.11.2026: «less text»); the tap
               // opens the card, whose «🕓 14:02 · 1 h 54» row says when it began. «Nur ansehen» (M6)
               // and «Offline» (owner, 22.12.2026) ride on the same line: in the title row they cut
-              // the Einsatz name
-              <span className="ip-switch-clock">{uhr && <><Icon id="hourglass" /><b>{uhr}</b></>}{offlineMark || viewOnlyMark}</span>
+              // the Einsatz name. Between them the time of the next Rapport (owner pick 24.12.2026):
+              // the first thing the bar folds (lib/useHeadFit · 'next-rapport'), the card has it in words
+              <span className="ip-switch-clock">
+                {uhr && <><Icon id="hourglass" /><b>{uhr}</b></>}
+                {rapport && (
+                  <span className="ip-switch-rapport" data-passed={rapport.passed || undefined}>
+                    <Icon id="people" /><b>{rapport.time}</b>
+                  </span>
+                )}
+                {offlineMark || viewOnlyMark}
+              </span>
             )}
           </span>
         ) : (
           <>
-            {/* a narrow TABLET bar's last step (fit-9): the title gives way to a doc glyph; the full
+            {/* a narrow TABLET bar's last step (fit-10): the title gives way to a doc glyph; the full
                 title heads the dropdown instead */}
             <span className="ip-switch-glyph" aria-hidden><Icon id="doc" /></span>
             <span className="ip-switch-title">{headName}</span>
@@ -475,6 +489,13 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
                   const body = <><Icon id="clock" /><span>{fillTemplate(cp.startedRow, { t: fmtClock(Date.parse(active.started_at)), d: fmtSpanShort(until - Date.parse(active.started_at)) })}</span></>
                   return <span className="ip-card-pill" title={title}>{body}</span>
                 })()}
+                {/* «Nächster Rapport 02:30 Uhr», in words on every device (owner pick 24.12.2026): the
+                    head shows the time only while it has room. Its title says where it comes from. */}
+                {rapport && (
+                  <span className="ip-card-pill ip-card-rapport" title={rapport.source} data-passed={rapport.passed || undefined}>
+                    <Icon id="people" /><span>{rapport.label}</span>
+                  </span>
+                )}
               </div>
               {/* Offline – the device, or a sync that found no server – whatever else the pill
                   says: how old the station's data is and whether the login has run out (mock pick

@@ -153,6 +153,12 @@ unchanged.
   label (round 2b, 13.11.2026; the tablet bar's clock names itself on a tap, «Einsatzdauer · seit
   14:02»). An Übung adds the hatched «Ü». Tablet: the same street (no clock line), beside the
   «ÜBUNG» tag.
+- *The time of the next Rapport rides the clock line while there is room* (owner picks
+  24.12.2026): a two-persons glyph and «02:30 Uhr» between the Einsatzuhr and «Nur ansehen», on a
+  tablet beside the Einsatzuhr. It is the FIRST step of the bar's ladder (`lib/useHeadFit` ·
+  'next-rapport'): it stands only in the room that is left once everything else is whole, never
+  as a glyph alone. The Einsatz card says it in words on every device, «Nächster Rapport 02:30
+  Uhr». A passed time stays, in grey; no time set shows nothing (`lib/nextRapport`).
 - *The top bar's actions are tiles on a phone* (button sweep audit, owner pick 24a, 17.11.2026):
   ↶ over «Rückgängig», the Verlauf glyph over «Verlauf», «Standort» under its glyph in the row under
   the bar (TopBar · `data-tiles`, 10-journal · «the fold») – the tablet bar's fold, worn from the

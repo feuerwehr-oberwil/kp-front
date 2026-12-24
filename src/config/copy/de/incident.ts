@@ -411,4 +411,15 @@ export const incidentCopy = {
     laneEntries: '{n} Einträge',
     captionNone: 'Kein Eintrag zu diesem Zeitpunkt',
   },
+  // The time of the next Rapport (Tafel page «Rapport», box «Zeit») in the head and in the Einsatz
+  // card (lib/nextRapport, owner picks 24.12.2026). «Nächster Rapport», never «Rapport» alone:
+  // that is the Einsatzrapport.
+  nextRapport: {
+    // the card's pill, and the head item's name
+    label: 'Nächster Rapport {t} Uhr',
+    // a tap on the tablet's head item: the words, then where the value comes from
+    tap: 'Nächster Rapport · {t} Uhr',
+    source: 'Tafel › {page}',
+    sourceAt: 'Tafel › {page} · eingetragen {at} Uhr',
+  },
 } as const
