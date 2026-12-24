@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { OfflineReadiness } from './OfflineReadiness'
 import { appConfig } from '../../config/appConfig'
+import { noteAnswered, noteUnreached } from '../../lib/connectivity'
 import { fillTemplate } from '../../lib/format'
 
 // The one thing pinned here: a running download has a way out. «Abbrechen» stands beside the
@@ -16,7 +17,8 @@ vi.mock('../../lib/tileStore', () => ({ hasTile }))
 const held = vi.hoisted(() => ({ addresses: vi.fn<() => Promise<unknown>>(async () => null), objects: vi.fn<() => Promise<unknown>>(async () => null), load: vi.fn<() => Promise<unknown>>(async () => null) }))
 const link = vi.hoisted(() => ({ page: false }))
 vi.mock('../../lib/linkMode', () => ({ onLinkPage: () => link.page }))
-vi.mock('../../lib/karte/stationAddresses', () => ({ storedAddresses: held.addresses, loadAddresses: held.load }))
+vi.mock('../../lib/karte/stationAddresses', () => ({ storedAddresses: held.addresses }))
+vi.mock('../../lib/karte/stationRegisterWarmup', () => ({ warmRegisters: held.load }))
 vi.mock('../../lib/api/stationReference', () => ({ storedStationObjects: held.objects }))
 
 const base = {
@@ -75,6 +77,14 @@ describe('OfflineReadiness · the search', () => {
     held.load.mockImplementation(async () => { held.addresses.mockResolvedValue({ rows: [[]] }) })
     render(<OfflineReadiness {...base} loading={false} progress={null} />)
     await waitFor(() => expect(rows()[1]).toBe('1 Adressen'))
+  })
+
+  it('finds addresses that come after a gap in the network', async () => {
+    render(<OfflineReadiness {...base} loading={false} progress={null} />)
+    await waitFor(() => expect(rows()[1]).toBe(o.onlineOnly))
+    held.load.mockImplementation(async () => { held.addresses.mockResolvedValue({ rows: [[], []] }) })
+    noteUnreached(); noteAnswered()
+    await waitFor(() => expect(rows()[1]).toBe('2 Adressen'))
   })
 
   it('promises nothing on a link page: it does not search the station lists', async () => {
