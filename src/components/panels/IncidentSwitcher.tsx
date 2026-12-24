@@ -73,13 +73,15 @@ function CardWarning({ lines: [head, ...rest] }: { lines: string[] }) {
  *  something new. */
 export const IncidentSwitcher = memo(function IncidentSwitcher({
   active, incidents, isEditor, syncStatus, lastSyncedAt, lageFrom = null, user, startedAt, endedAt, onSettings, onSwitch, onHistory, onObjectVisits, onInventory, onKarte, onDivera, onEditMeta, onArchive, onShare, archiveOpenCount = 0, onHelp, onInstall, onSyncNow, onLogout, onLogin, onPresent, alarms, folded, navKey, sheetOpen = false, syncDetail,
-  onBackFromArchive, onReactivate, viewOnly = null, nextRapport = null,
+  onBackFromArchive, onReactivate, viewOnly = null, nextRapport = null, reviewPending = false,
 }: {
   active: IncidentMeta | null
   incidents: IncidentMeta[]
   isEditor: boolean
   syncStatus: SyncStatus
   syncDetail?: string
+  /** The operator must compare possible duplicates before the first send. */
+  reviewPending?: boolean
   lastSyncedAt: number | null
   /** the reads of this Einsatz keep failing: when its Lage last came from the server (saveStatus) */
   lageFrom?: number | null
@@ -163,8 +165,8 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   const cp = appConfig.copy.incidentSwitcher
   // «Jetzt synchronisieren» reports what it did on the button itself: Shell trail runs for the
   // round trip, then gives way to a tick. Success needs no words — a toast for «alles
-  // synchronisiert» was a sentence to read for the most boring outcome there is. Offline and
-  // failure still get one, because those change what the operator should do next.
+  // synchronisiert» was a sentence to read for the most boring outcome there is. A failed
+  // sync still gets a toast. The Offline chip covers a link lost during the round trip.
   const [syncPhase, setSyncPhase] = useState<'idle' | 'busy' | 'done'>('idle')
   // offline the button is not drawn at all (see `syncButton`), and a saved Einsatz shows «Offline» (`shown`)
   const online = useOnline()
@@ -179,7 +181,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
     const floor = new Promise((r) => setTimeout(r, 420))
     try {
       await Promise.all([onSyncNow(), floor])
-      if (!navigator.onLine) { setSyncPhase('idle'); toast(cp.syncOfflineToast, { icon: 'warn', tone: 'warn' }); return }
+      if (!navigator.onLine) { setSyncPhase('idle'); toast(cp.syncOfflineToast, { icon: 'warn', tone: 'warn', passiveConnectivity: true }); return }
       setSyncPhase('done')
       // 2.5s, not the ~1.5s that feels right when you already know it is coming: the tick is
       // the only confirmation there is now, and someone who taps and then looks up must still
@@ -187,7 +189,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
       doneTimer.current = setTimeout(() => setSyncPhase('idle'), 2500)
     } catch {
       setSyncPhase('idle')
-      toast(cp.syncErrorToast, { icon: 'warn', tone: 'fail' })
+      toast(cp.syncErrorToast, { icon: 'warn', tone: 'fail', passiveConnectivity: true })
     }
   }
   const badgeTitle: Record<Exclude<SyncStatus, 'synced'>, string> = {
@@ -238,15 +240,19 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   // «Offline»; every other engine status – unsent edits above all – shows as it is. `data-sync`
   // and the pending grace keep the engine's own status. Its words are «Offline» alone, never
   // «… auf diesem Gerät gespeichert»: nothing waits to be sent, and the title keeps the last sync.
-  const netOffline = syncStatus === 'synced' && !online
-  const shown = netOffline ? 'offline' : syncStatus
+  // Child writes wait behind a held create. Only the network can tell us whether
+  // this device is offline then. A storage or delivery error still takes priority.
+  const held = reviewPending && syncStatus !== 'storage' && syncStatus !== 'error'
+  const netOffline = syncStatus === 'synced' && !online && !held
+  const shown = held ? (online ? 'pending' : 'offline') : netOffline ? 'offline' : syncStatus
   // Sync state surfaced two ways: a FIXED-WIDTH coloured mark in the header (so the constant
   // saving↔saved flip never shifts the title/chevron — no inline time/label), and the full
   // text + save time in the dropdown the user taps open (hover tooltips don't fire on a tablet).
   const syncedText = lastSyncedAt != null ? fillTemplate(cp.savedAt, { t: fmtClock(lastSyncedAt) }) : cp.saved
-  const savedText = netOffline ? `${cp.offlineShort} · ${syncedText}`
-    : shown === 'synced' ? syncedText
-      : syncDetail ?? badgeTitle[shown]
+  const savedText = held && online ? appConfig.copy.duplicateReview.status
+    : netOffline ? `${cp.offlineShort} · ${syncedText}`
+      : shown === 'synced' ? syncedText
+        : syncDetail ?? badgeTitle[shown]
   // The CARD's pill says «Gespeichert» without the time (27.09.2026, slim sweep · decision D1):
   // one wording for one fact, the same the Trupps head shows; the time stays in the title (it
   // was «Gespeichert um 23:16»). The other states keep their words — they are warnings.
@@ -344,7 +350,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
    * «Immer noch offline», and the queue pushes by itself the moment the link is back. The
    * «● Offline» chip says why it is gone.
    */
-  const syncButton = online && (
+  const syncButton = online && !reviewPending && (
     <button className={`ip-card-sync sync-${syncPhase}`} disabled={syncPhase === 'busy'}
       aria-busy={syncPhase === 'busy'} onClick={() => { void runSyncNow() }}
       aria-label={cp.syncNow} title={cp.syncNow}>

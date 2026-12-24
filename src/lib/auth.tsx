@@ -6,6 +6,7 @@ import { ensureSessionConfig, hasStationConfig, isDemoMode, loadDeploymentConfig
 import { notifyAccountKnown } from './accountKnown'
 import { USER_CACHE } from './userCache'
 import { syncMediaCacheAuth } from './authMediaCache'
+import { setCreateOwner } from './api/localIncidents'
 import { denyWorkspaceCache, setWorkspaceCacheOwner } from './api/workspaceCacheOwner'
 import { noteSessionUntil } from './offlineFacts'
 import { linkPageOwnsSession } from './linkMode'
@@ -135,6 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    *  effect: App mounts INSIDE this provider, so its own effects (opening the boot Einsatz off
    *  the cache) run before ours would, and would read against a stale owner. */
   const adoptUser = useCallback((u: AuthUser | null) => {
+    setCreateOwner(u?.role === 'editor' && !u.link_scoped ? u.id : null)
     setWorkspaceCacheOwner(u?.id ?? null)
     noteSessionUntil(u?.session_until)
     setUser(u)
@@ -153,9 +155,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    *  WHILE the probe is in flight must win, so the offline-fallback restore cannot resurrect the
    *  very session that was just ended (SEC-10 — denial resurrection). */
   const denialEpoch = useRef(0)
-  /** Bumped by every successful sign-in (PIN, demo). A session check (`/me` after
-   *  `kp:session-expired`) sent BEFORE it asked about the old session: its refusal must not
-   *  end the new one. */
+  /** Bumped by every successful sign-in (PIN, demo) and every sign-out by hand. A `/me` sent BEFORE
+   *  it (the boot probe, the check after `kp:session-expired`) asked about the old session: its
+   *  refusal must not end the new one, and its 200 must not open a session that was signed out. */
   const signInEpoch = useRef(0)
 
   /** The local half of a denial: lock the workspace cache, drop the view to the kiosk login, and
@@ -241,6 +243,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // below (this tab, or a broadcast from another) bumps it, and the offline restore must lose
       // to it — see the isUnverifiable branch.
       const denialEpochAtStart = denialEpoch.current
+      const signInAtStart = signInEpoch.current
       const cached = await readCachedUser()
       // At once only on a device that also holds the station's config (the boot seeded it from
       // the offline copy). One that holds the public parts alone waits for the read below.
@@ -252,6 +255,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const probe = () => apiGet<AuthUser>('/api/auth/me', cached ? { timeoutMs: CACHED_PROBE_TIMEOUT_MS } : undefined)
       try {
         const u: AuthUser = await probe()
+        // signed out (or in as somebody else) in the app that opened on the cached user meanwhile
+        if (signInEpoch.current !== signInAtStart) return
         // A live 200 lifts a denial that landed BEFORE it; one that lands while the config is
         // read below (a logout in another tab) wins, as it does for a login (see `login`).
         const epochAtAnswer = denialEpoch.current
@@ -282,7 +287,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (denialEpoch.current !== epochAtAnswer) return
         if (alive) { adoptUser(u); writeCachedUser(u) }
       } catch (e) {
-        if (!alive) return
+        if (!alive || signInEpoch.current !== signInAtStart) return
         if (isUnverifiable(e)) {
           // A logout/deny that fired while this probe was awaiting must WIN: restoring `cached`
           // here re-adopts the user and clears the denial (adoptUser → setWorkspaceCacheOwner),
@@ -421,6 +426,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const logout = async () => {
+    signInEpoch.current++
     // This browser stops receiving alarms for the account it leaves. Beside the logout, not
     // awaited: the POST leaves at once with the cookies of the session being ended, as always.
     void forgetPushRegistration(PUSH_CLEANUP_TIMEOUT_MS)
