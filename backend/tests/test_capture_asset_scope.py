@@ -15,6 +15,8 @@ Contract under test:
 - reference plans are refused outright: the poster has no map and no Pläne by design
   (`CAPTURE_WORKSPACE_KEYS`), so a plan reference can only have been typed by a caller
   reaching past its own surface;
+- signatures are refused outright too: the poster never reads the stored ones, and a hand-made
+  payload that matches the signed Rapport would otherwise come out with them;
 - a payload naming a different `incident.id` from the route is refused before anything is
   resolved — the route's authorisation is the authority, not the body;
 - the print-queue twin shares the resolver and therefore shares the policy, and a refused
@@ -254,6 +256,19 @@ async def test_capture_print_applies_the_same_policy(client, capture_secret, rel
     assert r.status_code == 403, f"the print queue composed what the download refuses: {r.text[:200]}"
     assert r.json()["detail"] == OUT_OF_SCOPE_DETAIL
     # …and nothing is left on the station printer's queue for an agent to pick up
+    assert list((await db_session.execute(select(PrintJob))).scalars()) == []
+
+
+@pytest.mark.parametrize("route", ["report/pdf", "report/print"])
+async def test_capture_never_prints_a_signature(client, capture_secret, relay_secret, db_session, route):
+    inc = await _incident(db_session)
+    signature = {"role": "el", "name": "Beispiel Céline", "strokes": {"w": 1000, "h": 300, "d": [[1, 1, 2, 2]]}}
+    r = await client.post(
+        f"/api/capture/incidents/{inc.id}/{route}",
+        headers=CH,
+        data={"payload": _payload(inc.id, signatures=[signature])},
+    )
+    assert r.status_code == 403, r.text[:200]
     assert list((await db_session.execute(select(PrintJob))).scalars()) == []
 
 

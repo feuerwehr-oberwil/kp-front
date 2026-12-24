@@ -807,7 +807,9 @@ class SignatureIn(BaseModel):
     matches the Rapport is simply not sent — its line prints empty), and the server checks it again
     and prints the stored one (report/signed_part · held_signatures)."""
 
-    role: str  # "el" | "kdt"
+    #: another role is refused before anything is composed: it prints on no line, and it went into a
+    #: response header (api/report · LEFT_OFF_HEADER), where a letter outside Latin-1 made a 500
+    role: Literal["el", "kdt"]
     name: str = ""
     #: «Oberwil, 15.10.2026» — printed as the value of the row's «Ort, Datum»
     placeDate: str = ""
