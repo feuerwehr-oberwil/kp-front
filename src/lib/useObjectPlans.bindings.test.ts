@@ -162,6 +162,75 @@ describe('object plans bind before field use', () => {
 
 // A one-page floor pack bakes its symbols through its storey drawings (floorPackBinding ·
 // joinedDrawings), and only the revision's page count says that it has one page.
+// 24.12.2026: while this is open «Gebäude» offers no outline – picked now, it would keep the storeys out
+describe('whether the building has storeys', () => {
+  /** an answer that comes when the test says so */
+  const later = <T,>() => { let come = (_: T) => {}; return { answer: new Promise<T>((done) => { come = done }), come: (v: T) => act(async () => come(v)) } }
+
+  it('is open again while a corrected Einsatzort is looked up', async () => {
+    near.mockResolvedValue({ objects: [], fresh: true })
+    const hook = renderHook((address: string) => useObjectPlans({ ...incident, address }, center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds: new Set() }), { initialProps: 'Feldweg 1' })
+    await waitFor(() => expect(hook.result.current.storeysUnknown).toBe(false))
+    const next = later<{ objects: ObjectWithPlans[]; fresh: boolean }>()
+    near.mockReturnValue(next.answer)
+    hook.rerender('Feldweg 2')
+    expect(hook.result.current.storeysUnknown).toBe(true)
+    await next.come({ objects: [], fresh: true })
+    expect(hook.result.current.storeysUnknown).toBe(false)
+    hook.unmount()
+  })
+
+  it('is open while a sheet that was bound without floors is asked again, and that once', async () => {
+    const bindings = [inheritPlanBinding({ id: 'object:house:plan:modul2', objectId: 'house', planId: 'modul2', datasetId: 'plan:house:modul2', planVersion: 4, title: 'Modul 2' }, undefined, null, false)]
+    const asked = later<unknown>()
+    metadata.mockReturnValue(asked.answer)
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings, onBind, legacyPlanIds: new Set() }))
+    await waitFor(() => expect(metadata).toHaveBeenCalled())
+    expect(hook.result.current.storeysUnknown).toBe(true)
+    await asked.come({ alignments: [], floors: [{ page: 0, index: 0, name: 'EG' }], page_count: 1 })
+    expect(hook.result.current.storeysUnknown).toBe(false)
+    expect(hook.result.current.effectiveBindings[0].floors).toHaveLength(1)
+    hook.unmount()
+  })
+
+  // another tablet's binding, without floors, arrives while this one still asks for its other sheets:
+  // the pass starts over, and its answer must not count as heard
+  it('is open until a sheet bound elsewhere meanwhile has been asked here', async () => {
+    const [plan] = object.plans
+    near.mockResolvedValue({ objects: [{ ...object, plans: [plan, { ...plan, id: 'plan:house:modul6', module: 'modul6', title: 'Modul 6' }] }], fresh: true })
+    const second = later<unknown>()
+    metadata.mockImplementation((id: string) => (id === 'plan:house:modul6' ? second.answer : Promise.resolve({ alignments: [], floors: [{ page: 0, index: 0, name: 'EG' }], page_count: 1 })))
+    const legacyPlanIds = new Set<string>()
+    const elsewhere = [inheritPlanBinding({ id: 'object:house:plan:modul2', objectId: 'house', planId: 'modul2', datasetId: 'plan:house:modul2', planVersion: 4, title: 'Modul 2' }, undefined, null, false)]
+    const hook = renderHook((bindings: IncidentPlanBinding[]) => useObjectPlans(incident, center, noop, undefined, noop, { bindings, onBind, legacyPlanIds }), { initialProps: noBindings })
+    await waitFor(() => expect(metadata).toHaveBeenCalledTimes(2))
+    hook.rerender(elsewhere)
+    expect(hook.result.current.storeysUnknown).toBe(true)
+    await waitFor(() => expect(hook.result.current.effectiveBindings.find((b) => b.planId === 'modul2')?.floors).toHaveLength(1))
+    await second.come({ alignments: [], floors: [], page_count: 1 })
+    await waitFor(() => expect(hook.result.current.storeysUnknown).toBe(false))
+    hook.unmount()
+  })
+
+  it('is not held open by Modul 1, which never has any', async () => {
+    near.mockResolvedValue({ objects: [{ ...object, plans: [{ ...object.plans[0], id: 'plan:house:modul1', module: 'modul1', title: 'Modul 1' }] }], fresh: true })
+    metadata.mockReturnValue(new Promise(() => {}))
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds: new Set() }))
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    await waitFor(() => expect(hook.result.current.storeysUnknown).toBe(false))
+    hook.unmount()
+  })
+
+  it('a sheet that binds with its answer is not asked a second time', async () => {
+    metadata.mockResolvedValue({ alignments: [], floors: [], page_count: 1 })
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds: new Set() }))
+    await waitFor(() => expect(hook.result.current.storeysUnknown).toBe(false))
+    await act(async () => {})
+    expect(metadata).toHaveBeenCalledTimes(1)
+    hook.unmount()
+  })
+})
+
 describe('the page count of a floor pack', () => {
   const floors = [{ page: 0, index: 0, name: 'EG' }, { page: 0, index: 1, name: '1. OG' }]
   const approval = { id: 1, page: 0, aspect: 1.6, approved_at: '2026-12-01', pairs: knownLegacy.pairs }

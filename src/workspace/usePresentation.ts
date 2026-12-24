@@ -138,7 +138,7 @@ function surfaceScroller(where: 'surface' | 'journal', mode: string): HTMLElemen
 const round = (v: number, d: number) => Math.round(v * 10 ** d) / 10 ** d
 
 export function usePresentation({
-  incidentId, enabled, canPresent, isLink, mode, setMode, activePlanId, setActivePlanId, hasPlan, mapRef, setPlanFocus,
+  incidentId, enabled, canPresent, isLink, mode, setMode, activePlanId, openPlanId = activePlanId, setActivePlanId, hasPlan, mapRef, setPlanFocus,
   selectedId = null, setSelectedId, journalOpen = false, setJournalOpen,
 }: {
   incidentId: string
@@ -150,7 +150,12 @@ export function usePresentation({
   isLink: boolean
   mode: WorkspaceMode
   setMode: (m: WorkspaceMode) => void
+  /** the plan chosen here: what is presented and followed. The Gebäude stays the Gebäude while its
+   *  storeys are away or still coming */
   activePlanId: string
+  /** the sheet on screen, which «Zeigen» marks belong to: without storeys the Gebäude's is the
+   *  Umrisse */
+  openPlanId?: string
   setActivePlanId: (id: string) => void
   /** does this device have that plan (a link sees fewer Objektpläne)? A plan it lacks is not
    *  followed – the follower stays where it is */
@@ -622,9 +627,9 @@ export function usePresentation({
   const mapRings = useMemo(() => (onMap ? ringsOn(rings, { surface: 'map' }) : []), [onMap, rings])
   const mapStrokes = useMemo(() => (onMap ? strokesOn(strokes, { surface: 'map' }) : []), [onMap, strokes])
   const presenter = snap?.active ? snap.presenter?.client ?? null : null
-  const pageHere = activePlanId === TAFEL_ID ? tafelPage : null
-  const onPage = { surface: 'page' as const, planId: activePlanId, page: pageHere ?? SKIZZE }
-  const onPlan = { surface: 'plan' as const, planId: activePlanId, page: pageHere }
+  const pageHere = openPlanId === TAFEL_ID ? tafelPage : null
+  const onPage = { surface: 'page' as const, planId: openPlanId, page: pageHere ?? SKIZZE }
+  const onPlan = { surface: 'plan' as const, planId: openPlanId, page: pageHere }
 
   const board: BoardPresentation | undefined = available && joined ? {
     rings: ringsOn(shown, onPlan),
@@ -634,18 +639,18 @@ export function usePresentation({
     presenter,
     pointing,
     onPoint: ({ x, y, floor }) => point({
-      surface: 'plan', plan_id: activePlanId, page: pageHere, x, y, floor, lng: null, lat: null, anchor: null,
+      surface: 'plan', plan_id: openPlanId, page: pageHere, x, y, floor, lng: null, lat: null, anchor: null,
     }),
     draw: {
-      start: ({ x, y, floor }) => beginLine({ surface: 'plan', plan_id: activePlanId, page: pageHere, floor, anchor: null }, [round(x, 4), round(y, 4)]),
+      start: ({ x, y, floor }) => beginLine({ surface: 'plan', plan_id: openPlanId, page: pageHere, floor, anchor: null }, [round(x, 4), round(y, 4)]),
       add: ([x, y]) => addToLine([round(x, 4), round(y, 4)]),
       end: endLine,
     },
     onPagePoint: (anchor) => point({
-      surface: 'page', plan_id: activePlanId, page: pageHere ?? SKIZZE, anchor, x: null, y: null, floor: null, lng: null, lat: null,
+      surface: 'page', plan_id: openPlanId, page: pageHere ?? SKIZZE, anchor, x: null, y: null, floor: null, lng: null, lat: null,
     }),
     pageDraw: {
-      start: (anchor) => beginLine({ surface: 'page', plan_id: activePlanId, page: pageHere ?? SKIZZE, floor: null, anchor }, [0, 0]),
+      start: (anchor) => beginLine({ surface: 'page', plan_id: openPlanId, page: pageHere ?? SKIZZE, floor: null, anchor }, [0, 0]),
       add: ([dx, dy]) => addToLine([round(dx, 4), round(dy, 4)]),
       end: endLine,
     },

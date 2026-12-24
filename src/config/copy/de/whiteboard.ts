@@ -308,6 +308,8 @@ export const whiteboardCopy = {
     teamNameTaken: '{name} ist schon vergeben – der Name bleibt',
     textPlaceholder: 'Notiz …',
     blankHint: 'Leeres Blatt – mit Linie, Fläche, Notiz, Symbol oder Trupp beschriften',
+    // «Gebäude» geöffnet, bevor die Geschosse aus dem Plan da sind
+    storeysLoading: 'Geschosse werden geladen …',
     osmLoading: 'Gebäudeumrisse werden geladen …',
     osmError: 'Gebäudeumrisse (OSM) nicht erreichbar',
     osmEmpty: 'Keine Gebäude in diesem Bereich',

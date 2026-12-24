@@ -119,7 +119,7 @@ const aBuilding: BuildingDoc = {
   ring: [[0, 0], [1, 0], [1, 1], [0, 1]], ringAspect: 1, floors: [0],
 }
 
-const renderBoard = (activeId: string, annos: BoardAnno[] = [], readOnly = false, building: BuildingDoc | null = null, objectAddress?: string) => {
+const renderBoard = (activeId: string, annos: BoardAnno[] = [], readOnly = false, building: BuildingDoc | null = null, objectAddress?: string, storeysComing = false) => {
   const onSelectBuilding = vi.fn()
   const onBuildingFace = vi.fn()
   // what the board would SAVE — the only way to read an edit that the DOM does not show
@@ -130,6 +130,7 @@ const renderBoard = (activeId: string, annos: BoardAnno[] = [], readOnly = false
     annos={annos}
     onChange={onChange}
     building={building}
+    storeysComing={storeysComing}
     onSelectBuilding={onSelectBuilding}
     onBuildingFace={onBuildingFace}
     onAddFloor={() => {}}
@@ -181,6 +182,13 @@ describe('the Umrisse surface', () => {
   it('does not pick for a locked/viewer session — that pick would rewrite the Gebäude', () => {
     renderBoard('osm', [], true)
     expect(lastArmed()).toBe(false)
+  })
+
+  // 24.12.2026: «Übernehmen» in the first seconds put a bare outline in the place of the station's plan
+  it('offers no outline while the storeys may still come up by themselves', () => {
+    renderBoard('osm', [], false, null, undefined, true)
+    expect(screen.queryByRole('button', { name: 'Umriss' })).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('Geschosse werden geladen …')
   })
 
   it('still renders what was drawn here before the rule — the board is a synced document', () => {
