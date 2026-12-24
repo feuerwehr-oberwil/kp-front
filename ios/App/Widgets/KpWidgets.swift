@@ -30,7 +30,8 @@ struct TruppLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.trailing) { ContactClock(context: context, size: 40).padding(.trailing, 4) }
                 DynamicIslandExpandedRegion(.bottom) { Progress(context: context).padding(.horizontal, 4) }
             } compactLeading: {
-                Text(context.state.name).font(.system(size: 15, weight: .bold)).lineLimit(1)
+                // «Trupp 2 · Schmid Peter» does not fit beside the camera: its number, or the name alone
+                Text(context.state.name.components(separatedBy: " · ")[0]).font(.system(size: 15, weight: .bold)).lineLimit(1)
             } compactTrailing: {
                 ContactClock(context: context, size: 15).frame(maxWidth: 52)
             } minimal: {
