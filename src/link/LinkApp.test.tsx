@@ -154,6 +154,19 @@ describe('an alarm link while Einsätze run', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(LINK_AWAITING_POLL_MS) })
     expect(await screen.findByTestId('the-board')).toBeTruthy()
   })
+
+  it('takes a second choice when the network dropped right after the first', async () => {
+    answers.next = [awaiting]
+    render(<LinkApp />)
+    answers.probeOffline = true
+    answers.next = [{ ok: true, incidentId: 'b' }, awaiting]
+    fireEvent.click(await screen.findByRole('button', { name: /Ölspur/ }))
+    fireEvent.click(await screen.findByRole('button', { name: C.retry }))
+    answers.probeOffline = false
+    answers.next = [{ ok: true, incidentId: 'b' }]
+    fireEvent.click(await screen.findByRole('button', { name: /Ölspur/ }))
+    expect(await screen.findByTestId('the-board')).toBeTruthy()
+  })
 })
 
 
