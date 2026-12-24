@@ -73,6 +73,22 @@ describe('AuthProvider — «Abmelden» and this browser’s push registration',
     await waitFor(() => expect(noteSignedIn.mock.calls).toEqual([[true], [false]]))
   })
 
+  it('tells the phone app nothing when the server could not be asked who is signed in', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+    noteSignedIn.mockClear()
+    apiGet.mockRejectedValue(new ApiError(0, 'no network'))
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await waitFor(() => expect(result.current).toMatchObject({ loading: false, probeUnreachable: true }))
+    await act(async () => undefined)
+    expect(noteSignedIn).not.toHaveBeenCalled()
+    // the person signs in and out again: now it is sure, although the first question stays open
+    apiPost.mockResolvedValue(EDITOR_USER)
+    vi.spyOn(deploymentConfig, 'loadDeploymentConfig').mockResolvedValue({})
+    await act(() => result.current.login('ed-1', '123456'))
+    await act(() => result.current.logout())
+    await waitFor(() => expect(noteSignedIn.mock.calls).toEqual([[true], [false]]))
+  })
+
   it('a cleanup that hangs does not hold the logout back', async () => {
     forgetPushRegistration.mockReturnValue(new Promise(() => { /* never answers */ }))
     const app = await signedIn()

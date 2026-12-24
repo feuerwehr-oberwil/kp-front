@@ -404,8 +404,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (loading) return
     syncMediaCacheAuth(user)
-    if (isNativeApp()) void import('../native/station').then((m) => m.noteSignedIn(!!user && !user.link_scoped))
-  }, [loading, user])
+    // a server that could not be asked has not said that nobody is signed in; a sign-out or a refusal has
+    if (isNativeApp() && (user || !probeUnreachable || denialEpoch.current > 0)) void import('../native/station').then((m) => m.noteSignedIn(!!user && !user.link_scoped))
+  }, [loading, user, probeUnreachable])
 
   // Throws ApiError on a bad PIN (401) or cooldown (429) so LoginScreen can show
   // the backend's German `detail` (and disable the pad on a Retry-After).
