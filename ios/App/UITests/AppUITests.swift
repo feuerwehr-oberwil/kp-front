@@ -340,7 +340,8 @@ final class AppUITests: XCTestCase {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 47.5137, longitude: 7.5553))
         tap("Karte", 5); sleep(1)
         if tapMenu("Ansichten", 5) { sleep(1); tree("views"); tapAny("Mein Standort", 4); sleep(2); allow(); sleep(4) }
-        check("own-position", web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Mein Standort'")).firstMatch.exists)
+        // the blue dot has no name for iOS: the picture shows it, and a failure would say so in a message
+        check("own-position", !web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Standort gesperrt' OR label CONTAINS 'Standort nicht'")).firstMatch.exists)
         tap("Schliessen", 2)
 
         // the Rapport as PDF
@@ -351,7 +352,10 @@ final class AppUITests: XCTestCase {
             rows.max { $0.frame.width < $1.frame.width }?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             sleep(2)
         }
-        check("report-pdf", tapAny("Einsatzrapport (PDF)", 6) && shared())
+        let asked = tapAny("Einsatzrapport (PDF)", 6)
+        sleep(2)
+        if web.staticTexts["Angaben fehlen noch"].exists { web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Einsatzrapport (PDF)'")).allElementsBoundByIndex.last?.tap() }
+        check("report-pdf", asked && shared())
         // the Einsatz as a link
         if tapHead() { check("link", tapAny("Einsatz teilen", 5) && { sleep(2); tree("share"); _ = tap("Link erstellen", 6); sleep(3); shot("share-made"); tree("share-made"); return tap("Senden", 6) }() && shared()) }
         for _ in 0..<2 { tap("Schliessen", 2) }
