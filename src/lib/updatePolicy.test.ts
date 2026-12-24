@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { autoApplyBudgetLeft, AUTO_APPLY_WINDOW_MS, BOOT_APPLY_WINDOW_MS, canApplyInPlace, MAX_AUTO_APPLY_ATTEMPTS, recordAutoApply, shouldAutoApply, type AutoApplyRecord } from './updatePolicy'
+import { autoApplyBudgetLeft, AUTO_APPLY_WINDOW_MS, BOOT_APPLY_WINDOW_MS, canApplyInPlace, MAX_AUTO_APPLY_ATTEMPTS, recordAutoApply, shouldAutoApply, shouldCheckNativeResume, type AutoApplyRecord } from './updatePolicy'
+
+it('checks native resumes starting at 30 seconds in the background', () => {
+  expect(shouldCheckNativeResume(29_999)).toBe(false)
+  expect(shouldCheckNativeResume(30_000)).toBe(true)
+})
+
+it('offers a manual apply in native iOS when silent apply is blocked', () => {
+  expect(canApplyInPlace('ios', true)).toBe(true)
+})
 
 describe('shouldAutoApply', () => {
   it('applies silently right after boot, untouched, first time', () => {

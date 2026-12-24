@@ -10,6 +10,14 @@ const NOW = Date.UTC(2026, 9, 23, 3, 0)
 const green: ReadinessFacts = { now: NOW, standalone: true, platform: 'ios', permission: 'granted', subscribedAt: NOW - 10 * DAY, sessionUntil: NOW + 80 * DAY, role: 'editor' }
 const byKey = (f: ReadinessFacts) => Object.fromEntries(readinessRows(f).map((r) => [r.key, r]))
 
+it('native readiness needs permission and a recently confirmed token without browser install or session rows', () => {
+  const facts = { ...green, native: true, standalone: false, sessionUntil: NOW - DAY }
+  expect(readinessRows(facts).map(row => row.key)).toEqual(['permission', 'subscription'])
+  expect(alarmReady(readinessRows(facts))).toBe(true)
+  expect(alarmReady(readinessRows({ ...facts, permission: 'denied' }))).toBe(false)
+  expect(alarmReady(readinessRows({ ...facts, subscribedAt: NOW - (SUBSCRIPTION_STALE_DAYS + 1) * DAY }))).toBe(false)
+})
+
 describe('the four rows', () => {
   it('a device that would wake is green on every row', () => {
     const rows = readinessRows(green)

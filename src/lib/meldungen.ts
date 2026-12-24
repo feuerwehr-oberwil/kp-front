@@ -56,41 +56,46 @@ export const MELDUNG_RANK = {
    *  components/SafetyMissingMeldung): a standing fact about the people inside, so above every
    *  row about the Einsatz's content; below the alarms, a dispatch and what loses work. */
   safety: 7,
+  /** the phone apps: a Trupp is inside and this phone does not ring for it, or cannot show its clock
+   *  (components/TruppWatchMeldung) – a question about this device, so below the people's own rows */
+  watch: 8,
   /** a Wiedervorlage that has come due — persists until erledigt, never expires silently */
-  reminder: 8,
+  reminder: 9,
   /** the wind has turned (≥ 45° at ≥ 10 km/h, held over two readings) — the server observed it
    *  and wrote the Verlauf row; this is that row, once per device (24.09.2026, D2). Above the
    *  GPS-follow row: a Lüfter blowing the wrong way is about the crew inside. */
-  wind: 9,
+  wind: 10,
   /** a vehicle a drawn Leitung is attached to has driven off; its anchor is off-screen */
-  gps: 10,
+  gps: 11,
   /** the alarm source's guesses have not been checked yet */
-  review: 11,
+  review: 12,
   /** the Einsatz's saved data came from a NEWER build, or had entries the load gate skipped
    *  (useWorkspaceBlob, S3 20.10.2026) — true for as long as this build reads that blob */
-  workspace: 12,
+  workspace: 13,
   /** a closed Einsatz's Fotos / Sprachnotizen are still only on this device (useIncidentLifecycle · completeRapport,
    *  S3 20.10.2026) — stands while the queue holds them */
-  media: 13,
+  media: 14,
   /** THIS device just closed an Einsatz — the receipt: «Einsatz abgeschlossen», its Einsatzende,
    *  its Rapport, «Rapport öffnen» (owner pick UX journeys B2·13, 25.11.2026; components/
    *  ClosedReceiptMeldung). Stands until «Ausblenden», under what still waits on this device. */
-  closed: 14,
+  closed: 15,
   /** another tab of this browser holds the edit lock */
-  tabLock: 15,
+  tabLock: 16,
   /** the tactical symbol pack failed to load — Karte and Kroki run without glyphs */
-  symbols: 16,
+  symbols: 17,
   /** offline with no cached basemap for this view — the map is a flat colour */
-  basemap: 17,
+  basemap: 18,
   /** the session cookie expired — the sync is standing still until the operator signs in again.
    *  Also the row about ANOTHER account's unsent edits parked on this device
    *  (ForeignUnsentMeldung, sweep 09.11.2026 UX.2): the same subject — work that waits for a
-   *  sign-in — and the same standing, below everything about the Einsatz itself. */
-  session: 18,
+   *  sign-in — and the same standing, below everything about the Einsatz itself. And the row of
+   *  an Einsatz opened offline that waits for «Ist das derselbe Einsatz?» (DuplicateReview,
+   *  21.12.2026): unsent work again, waiting for a decision. */
+  session: 19,
   /** a new build is waiting for the next app start */
-  update: 19,
+  update: 20,
   /** «KP Front als App installieren» */
-  install: 20,
+  install: 21,
 } as const
 
 export type MeldungKind = keyof typeof MELDUNG_RANK

@@ -5,7 +5,7 @@
 // shared symbol pack), the plan pages (pdfium) and loads journal photos from its own media
 // store; nothing is captured or uploaded from the browser anymore.
 
-import { downloadBlob, downloadPdf } from './download'
+import { downloadBlob, downloadPdf, NotSaved } from './download'
 import { pad2 } from './format'
 import { linkSessionHeaders } from './linkMode'
 
@@ -46,7 +46,8 @@ export async function downloadReportPdf(
     body: form,
   })
   if (!res.ok) throw new Error(`Rapport-PDF fehlgeschlagen (${res.status})`)
-  downloadBlob(await res.blob(), filename)
+  const saved = await downloadBlob(await res.blob(), filename)
+  if (saved === 'cancelled' || saved === 'failed') throw new NotSaved(saved)
   return leftOff(res.headers)
 }
 

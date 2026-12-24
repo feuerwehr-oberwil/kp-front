@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { deviceFree } from './native/areaNetwork'
 import { PREFETCH_BUDGET_SHARE, RETINA_TILE_BYTES, TILE_BYTES, estimateStorage, fittedTileCap, prefetchFit, tileBytesFor } from './storageBudget'
+
+vi.mock('./native/areaNetwork', () => ({ deviceFree: vi.fn(async () => undefined) }))
 
 // Guards «Alles für offline laden» from filling the bucket the incident record has to write into.
 // The important asymmetry: a device that WON'T report its quota must still be allowed to try —
@@ -56,6 +59,11 @@ describe('estimateStorage', () => {
   it('returns usage/quota/free when supported', async () => {
     expect(await withNavigator({ estimate: async () => ({ usage: 400, quota: 1000 }) }))
       .toEqual({ usage: 400, quota: 1000, free: 600 })
+  })
+
+  it('takes what the phone itself has free when that is less', async () => {
+    vi.mocked(deviceFree).mockResolvedValueOnce(50)
+    expect((await withNavigator({ estimate: async () => ({ usage: 400, quota: 1000 }) }))?.free).toBe(50)
   })
 
   it('floors free at 0 when usage somehow exceeds quota', async () => {

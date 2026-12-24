@@ -1,0 +1,35 @@
+/* The app's first screen (StationDoor), in the login card's frame (12-login.css). */
+.head { display: flex; gap: var(--sp-4); align-items: flex-start; }
+.title { margin: 0; font-size: var(--fs-4); font-weight: var(--fw-bold); line-height: 1.25; color: var(--ink); text-wrap: balance; }
+.text { margin: var(--sp-2) 0 0; font-size: var(--fs-2); line-height: var(--lh-2); color: var(--ink-dim); }
+.doors, .form { display: flex; flex-direction: column; gap: var(--sp-3); }
+.door {
+  display: grid; grid-template-columns: 24px 1fr 16px; gap: var(--sp-3); align-items: center; min-height: 64px;
+  padding: var(--sp-3) var(--sp-4); border: 0; border-radius: var(--r-sm); background: var(--ink-8); color: var(--ink);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.door:active { background: var(--ink-12); }
+.door span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.door strong { font-size: var(--fs-2); font-weight: var(--fw-bold); }
+.door small { font-size: var(--fs-1); color: var(--ink-dim); }
+.door > :last-child { width: 16px; height: 16px; color: var(--ink-faint); }
+.station { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-4); border-radius: var(--r-sm); background: var(--ink-8); }
+.station strong { font-size: var(--fs-3); }
+.station span { font: var(--fs-1) var(--mono); color: var(--ink-dim); overflow-wrap: anywhere; }
+
+.privacy { align-self: center; display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-3); font-size: var(--fs-1); color: var(--ink-dim); text-decoration: underline; text-underline-offset: 3px; }
+/* on the login screen, under the accounts */
+.line { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); align-items: center; justify-content: space-between; margin: 0; padding-top: var(--sp-3); border-top: 1px solid var(--glass-edge); font-size: var(--fs-2); color: var(--ink-dim); }
+.line span { min-width: 0; overflow-wrap: anywhere; }
+.quiet { min-height: 44px; padding: 0 var(--sp-2); margin-right: calc(-1 * var(--sp-2)); border: 0; background: none; color: var(--ink); font: inherit; font-weight: var(--fw-bold); cursor: pointer; }
+
+.scan { position: fixed; inset: 0; display: flex; flex-direction: column; background: #000; }
+.scanHead {
+  display: flex; align-items: center; gap: var(--sp-3); background: var(--surface);
+  padding: calc(env(safe-area-inset-top) + var(--sp-3)) max(var(--sp-4), env(safe-area-inset-right)) var(--sp-3) max(var(--sp-4), env(safe-area-inset-left));
+}
+.video { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+.scanText {
+  margin: 0; background: var(--surface); color: var(--ink); font: var(--msg-text); text-align: center;
+  padding: var(--sp-4) var(--sp-4) calc(env(safe-area-inset-bottom) + var(--sp-4));
+}

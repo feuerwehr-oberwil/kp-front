@@ -16,6 +16,11 @@ describe('permissionPath', () => {
     for (const p of ['desktop-chromium', 'mac-safari', 'unsupported'] as const) expect(permissionPlace(p, false)).toBe('desktop')
   })
 
+  it('sends a phone app to its own page in the settings, never to Safari or Chrome', () => {
+    expect(permissionPath('location', permissionPlace('ios', true, true))).toBe('iPhone-Einstellungen › Apps › KP Front › Standort')
+    expect(permissionPath('microphone', permissionPlace('android', true, true))).toBe('Android-Einstellungen › Apps › KP Front › Berechtigungen › Mikrofon')
+  })
+
   it('names the app where the OS lists it by name', () => {
     expect(permissionPath('notifications', 'iosApp')).toContain('KP Front')
     expect(permissionPath('notifications', 'iosApp')).not.toContain('{app}')

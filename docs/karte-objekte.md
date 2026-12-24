@@ -1096,7 +1096,11 @@ The viewer leaves the choice of plan and map downloads to the operator.
 | the houses a building tap selects | IndexedDB `kp-front-station-houses` (one entry, ~1.5 MB for FWO) | opening the Karte once online |
 | Gefahrgut (UN/ADR) | bundled with the app | — |
 
-What the surface shows offline:
+In the native field app, the readiness dot opens **Dieses Gerät** with the connection, offline data, alarm status and a **Details**
+link to **Offline & Abgleich**. Both app menus and device settings also open this screen.
+See [the native device guide](native-app.md) for storage measurements and first-start setup.
+
+What the browser and installed PWA show offline:
 
 - **«Einstellungen» › «Dieses Gerät» › «Alarm auf diesem Gerät»** (3am sweep §1, 23.10.2026;
   one sheet with the Einstellungen since 13.11.2026, M9 – it was «Auf diesem Gerät» on home; since
@@ -1140,6 +1144,14 @@ What the surface shows offline:
   storey's pages are fully (PDF or every tile), ◐ when some storeys are, or only as underlay (the
   stack then says some are missing). «Objektplan auf der Karte» is offered offline
   only when the aligned plan's PDF and metadata are both stored.
+- **The phone apps draw swisstopo instead of Carto** (`src/native/swissMap.ts` takes the place of
+  `lib/swissMap`, see `scripts/native-build.ts`): vector tiles with our own few layers and colours,
+  under the same layer id. Levels end at z14 and stay sharp at every zoom, so an Einsatz keeps a
+  handful of tiles instead of a thousand. Outside Switzerland and Liechtenstein the map is an empty area; a
+  station abroad keeps Carto. Paper keeps the browser's map (`krokiPayload` · `paperBase`).
+- **The phone apps keep the station's area of that map** (`lib/native/basemapSync`): they take the datasets
+  `map:base` and `map:photo` from their station when the ETag changed and store the tiles one by one. Without
+  them the readiness screen says «Der Server der Station hat noch keine Karte zum Laden».
 - **The offline base map** uses the configured Carto layer when the operator selects OpenStreetMap.
   The download, availability check and map share the same day or night tiles, labels and zoom limit (17).
   The map restores the selection on reconnect. The switch leaves the saved layer preferences unchanged.

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { apiGet, apiPost, ApiError, isDenial, isUnverifiable, SESSION_EXPIRED_EVENT, SESSION_RESTORED_EVENT } from './api'
+import { apiGet, apiPost, ApiError, isDenial, isUnverifiable, SESSION_EXPIRED_EVENT, SESSION_REFUSED_EVENT, SESSION_RESTORED_EVENT } from './api'
 import { onReachable } from './connectivity'
 import { idbGet, idbSet, idbDel } from './idb'
 import { ensureSessionConfig, hasStationConfig, isDemoMode, loadDeploymentConfig } from './deploymentConfig'
@@ -10,6 +10,8 @@ import { setCreateOwner } from './api/localIncidents'
 import { denyWorkspaceCache, setWorkspaceCacheOwner } from './api/workspaceCacheOwner'
 import { noteSessionUntil } from './offlineFacts'
 import { linkPageOwnsSession } from './linkMode'
+import { isNativeApp } from './nativePlatform'
+import { setPushSession } from './nativePushSession'
 import { forgetPushRegistration } from './push'
 import { withAuthLock } from './authLock'
 import { appConfig } from '../config/appConfig'
@@ -180,6 +182,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     denialChannel.current?.postMessage('denied')
   }, [denyLocally])
 
+  /** …and the app is told first, while it is still mounted. A sign-out by hand is not a refusal. */
+  const refuseSession = useCallback(() => {
+    window.dispatchEvent(new Event(SESSION_REFUSED_EVENT))
+    denySession()
+  }, [denySession])
+
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return // e.g. an old WebView: falls back to next-401 convergence
     const channel = new BroadcastChannel('kp-auth-denial')
@@ -303,7 +311,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // would restore a login the server has already rejected (SEC-10). Only a 401 means
           // «not logged in», so only it lets the demo auto-sign-in; a 403 just lands on the login.
           // The app already open on the cached user is locked like a session refused mid-use.
-          if (cached) denySession()
+          if (cached) refuseSession()
           else writeCachedUser(null)
           if (e instanceof ApiError && e.status === 401) {
             const demoUser = await tryDemoAutoLogin() // demo → straight in; real stations → login screen
@@ -322,7 +330,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })()
     return () => { alive = false }
-  }, [adoptUser, denySession]) // stable: the boot probe runs once per mount
+  }, [adoptUser, refuseSession]) // stable: the boot probe runs once per mount
 
   // The one listener for a session that died mid-use — and the one place that decides what that
   // MEANS. `kp:session-expired` fires when the refresh was REFUSED (api · tryRefresh tells a
@@ -361,7 +369,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           writeCachedUser(u)
           withdraw()
         } catch (e) {
-          if (current() && isDenial(e)) { standing = false; denySession() }
+          if (current() && isDenial(e)) { standing = false; refuseSession() }
         } finally {
           if (askingFor === signInAtAsk) askingFor = null
         }
@@ -381,7 +389,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
       window.removeEventListener(SESSION_RESTORED_EVENT, withdraw)
     }
-  }, [adoptUser, denySession]) // stable: one listener for the page's life
+  }, [adoptUser, refuseSession]) // stable: one listener for the page's life
 
   // Whoever needs the session to load something says so through lib/accountKnown.
   const userId = user?.id
@@ -394,8 +402,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // probe settles, logout/session expiry clears media, a user change changes cache ownership,
   // and an Einsatz-Link becomes network-only without consuming the station cache.
   useEffect(() => {
-    if (!loading) syncMediaCacheAuth(user)
-  }, [loading, user])
+    if (loading) return
+    syncMediaCacheAuth(user)
+    // a server that could not be asked has not said that nobody is signed in; a sign-out or a refusal has
+    if (isNativeApp() && (user || !probeUnreachable || denialEpoch.current > 0)) void import('../native/station').then((m) => m.noteSignedIn(!!user && !user.link_scoped))
+  }, [loading, user, probeUnreachable])
 
   // Throws ApiError on a bad PIN (401) or cooldown (429) so LoginScreen can show
   // the backend's German `detail` (and disable the pad on a Retry-After).
@@ -419,6 +430,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (denialEpoch.current !== epoch) throw new ApiError(401, appConfig.copy.login.loginFailed)
     // The account is back: this is what lifts a denial and hands the offline cache — including
     // any edit that never reached the server — to the user who left it there.
+    if (isNativeApp()) setPushSession(u.id)
     adoptUser(u)
     setSessionExpired(false)
     setSignOutOpen(false)
@@ -429,9 +441,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signInEpoch.current++
     // This browser stops receiving alarms for the account it leaves. Beside the logout, not
     // awaited: the POST leaves at once with the cookies of the session being ended, as always.
-    void forgetPushRegistration(PUSH_CLEANUP_TIMEOUT_MS)
+    // A phone app awaits it: the logout ends its token in the same transaction.
+    const cleanup = forgetPushRegistration(PUSH_CLEANUP_TIMEOUT_MS)
+    const token = isNativeApp() ? await cleanup : undefined
     let open = false
-    try { await withAuthLock(() => apiPost('/api/auth/logout')) }
+    try { await withAuthLock(() => apiPost('/api/auth/logout', token ? { token } : undefined)) }
     catch (e) { open = !(e instanceof ApiError && e.status === 401) } // clear locally regardless; a 401 says there is no session left to end
     // Signing out is a refusal the operator asked for: the caches close behind it exactly as
     // they do on a server-side revocation, and unsynced edits wait for the same user's return.

@@ -15,6 +15,8 @@ vi.mock('./authMediaCache', () => ({ syncMediaCacheAuth: vi.fn() }))
 vi.mock('./api/workspaceCacheOwner', () => ({ denyWorkspaceCache: vi.fn(), setWorkspaceCacheOwner: vi.fn() }))
 const { forgetPushRegistration } = vi.hoisted(() => ({ forgetPushRegistration: vi.fn() }))
 vi.mock('./push', () => ({ forgetPushRegistration }))
+const { noteSignedIn } = vi.hoisted(() => ({ noteSignedIn: vi.fn(async () => undefined) }))
+vi.mock('../native/station', () => ({ noteSignedIn }))
 
 import * as deploymentConfig from './deploymentConfig'
 import { ApiError } from './api'
@@ -41,18 +43,50 @@ beforeEach(() => {
   vi.spyOn(deploymentConfig, 'ensureSessionConfig').mockResolvedValue()
   vi.spyOn(deploymentConfig, 'hasStationConfig').mockReturnValue(true)
 })
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 describe('AuthProvider — «Abmelden» and this browser’s push registration', () => {
-  it('drops it beside the logout', async () => {
-    forgetPushRegistration.mockImplementation(async () => { sent.push('push cleanup') })
+  it.each([false, true])('sends the native token only for native logout (%s)', async native => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => native })
+    forgetPushRegistration.mockImplementation(async () => { sent.push('push cleanup'); return 'phone' })
     const app = await signedIn()
 
     await act(() => app.current.logout())
 
     expect(sent).toEqual(['push cleanup', 'POST /api/auth/logout'])
-    expect(forgetPushRegistration).toHaveBeenCalledWith(3_000)
+    expect(apiPost).toHaveBeenCalledWith('/api/auth/logout', native ? { token: 'phone' } : undefined)
     expect(app.current.user).toBeNull()
+  })
+
+  it('tells the phone app who is signed in only once it is sure, and after a sign-out without a network that nobody is', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+    noteSignedIn.mockClear()
+    let answer = (_user: typeof EDITOR_USER) => {}
+    apiGet.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await act(async () => undefined)
+    expect(noteSignedIn).not.toHaveBeenCalled()
+    await act(async () => answer(EDITOR_USER))
+    await waitFor(() => expect(noteSignedIn.mock.calls).toEqual([[true]]))
+    apiPost.mockRejectedValue(new TypeError('no network'))
+    await act(() => result.current.logout())
+    await waitFor(() => expect(noteSignedIn.mock.calls).toEqual([[true], [false]]))
+  })
+
+  it('tells the phone app nothing when the server could not be asked who is signed in', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+    noteSignedIn.mockClear()
+    apiGet.mockRejectedValue(new ApiError(0, 'no network'))
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await waitFor(() => expect(result.current).toMatchObject({ loading: false, probeUnreachable: true }))
+    await act(async () => undefined)
+    expect(noteSignedIn).not.toHaveBeenCalled()
+    // the person signs in and out again: now it is sure, although the first question stays open
+    apiPost.mockResolvedValue(EDITOR_USER)
+    vi.spyOn(deploymentConfig, 'loadDeploymentConfig').mockResolvedValue({})
+    await act(() => result.current.login('ed-1', '123456'))
+    await act(() => result.current.logout())
+    await waitFor(() => expect(noteSignedIn.mock.calls).toEqual([[true], [false]]))
   })
 
   it('a cleanup that hangs does not hold the logout back', async () => {

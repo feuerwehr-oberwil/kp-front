@@ -58,6 +58,18 @@ describe('useLayer', () => {
     expect(under).not.toHaveBeenCalled()
   })
 
+  it('under a page that covers the app it waits: the first tap and Esc there are the page’s', () => {
+    const done = vi.fn()
+    render(<><div inert data-covered><Card name="Gebäude" /></div><main><button onClick={done}>Fertig</button></main></>)
+    const finish = screen.getByRole('button', { name: 'Fertig' })
+    fireEvent.pointerDown(finish)
+    fireEvent.pointerUp(finish)
+    fireEvent.click(finish)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(done).toHaveBeenCalledOnce()
+    expect(screen.getByRole('dialog', { hidden: true })).toBeTruthy()
+  })
+
   it('a press inside the layer is its own', () => {
     render(<Card name="Gebäude" />)
     fireEvent.pointerDown(screen.getByRole('textbox'))

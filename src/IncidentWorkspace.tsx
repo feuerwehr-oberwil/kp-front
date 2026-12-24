@@ -6,6 +6,7 @@
 // Rules: every mutation joins the one timeline (docs/undo.md); synced state and the record:
 // docs/sync-and-offline.md.
 
+import { useScreenBack } from './lib/useScreenBack'
 import type { AppMenuAlarms, FoldedMenuRow } from './components/panels/AppMenuRows'
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
@@ -79,6 +80,7 @@ import { onDevicePrefsReset, useDevicePrefs } from './lib/useDevicePrefs'
 import { useSheets } from './lib/useSheets'
 import { muteAtemschutzFor, useAtemschutzMute } from './lib/useAtemschutzMute'
 import { useSharedIn } from './lib/native/useSharedIn'
+import { useTruppWatch } from './lib/native/useTruppWatch'
 import { useTacticalSelection } from './lib/useTacticalSelection'
 import { useWorkspaceDoc } from './lib/useWorkspaceDoc'
 import { addPlanBindings, fillBindingFloors, hasLegacyAlignmentContext } from './lib/incidentPlanBindings'
@@ -194,6 +196,7 @@ import { JournalLayer } from './workspace/JournalLayer'
 import { MapToolDocks } from './workspace/MapToolDocks'
 import { MapDetailPanels } from './workspace/MapDetailPanels'
 import { SafetyMissingMeldung } from './components/SafetyMissingMeldung'
+import { TruppWatchMeldung } from './components/TruppWatchMeldung'
 import { RapportSurface } from './workspace/RapportSurface'
 import { PlansSurface } from './workspace/PlansSurface'
 import { MapControls } from './workspace/MapControls'
@@ -1372,14 +1375,19 @@ function IncidentWorkspaceView({
         if (truppId) setTruppFocus({ id: truppId, nonce: Date.now() })
       } else if (target === 'journal') setJournalOpen(true)
     }
-    route(claimBootNotifyTarget(['atemschutz', 'journal']))
+    const claim = () => route(claimBootNotifyTarget(['atemschutz', 'journal']))
+    claim()
+    // the phone apps: «Öffnen» on an alarm of this Einsatz while it is open (App · useTruppWatchOpened)
+    window.addEventListener('kp-notify-target', claim)
     const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined
-    if (!sw) return
     const onMsg = (e: MessageEvent) => {
       if (e.data?.type === 'kp-notification-click') route(e.data.target)
     }
-    sw.addEventListener('message', onMsg)
-    return () => sw.removeEventListener('message', onMsg)
+    sw?.addEventListener('message', onMsg)
+    return () => {
+      window.removeEventListener('kp-notify-target', claim)
+      sw?.removeEventListener('message', onMsg)
+    }
   }, [exitReplay, atTap])
   const [composerOpen, setComposerOpen] = useState(false)
   // the phone's floating chip rows (the Karte's and the plan's) stand on the lowest FREE line —
@@ -1867,6 +1875,11 @@ function IncidentWorkspaceView({
   // moment this device saw the Einsatz run (useReopenBoundary).
   const reopened = useReopenBoundary(running, lifecycleBoundary)
   const alarmTrupps = useMemo(() => clocksAfterReopen(trupps, reopened), [trupps, reopened])
+  // the phone apps: the clock on the lock screen, and the alarm of the phone that monitors
+  const truppWatch = useTruppWatch({
+    incidentId: incidentMeta.id, incident: incidentMeta.title, startedAt: incidentMeta.started_at,
+    trupps: alarmTrupps, active: azMonitoring, intervalMin: azIntervalMin, graceSec: azGraceSec,
+  })
   // …and a replayed PICTURE (the Karte's and the Plan's hose tags, drawn off `effTrupps`) is not
   // tinted by it: those are the past's Trupps, the alarm is about the live ones
   const pictureAlarm = replayActive ? NO_AZ_ALARM : azAlarm
@@ -3153,6 +3166,8 @@ function IncidentWorkspaceView({
    * rail, top bar and Meldeleiste keep working, and «Zur Karte» is the way out. The alarm host
    * stays OUTSIDE every one of them (both layouts), and the per-incident ErrorBoundary in App
    * remains the last line. `toMap` false = no such button (the map itself, the handed-over board). */
+  // Android Back on another tab (Pläne, Checkliste, Trupps, Rapport) returns to the Karte, as the bar does
+  useScreenBack(mode !== 'map' && !replayActive ? () => { clearMapUi(); setMode('map') } : undefined, { root: true })
   const crashToMap = () => { if (mode !== 'map') clearMapUi(); setJournalOpen(false); setPanel(null); setMode('map') }
   const guarded = (surface: string, node: ReactNode, toMap = true) => (
     <SurfaceBoundary surface={surface} onToMap={toMap ? crashToMap : undefined}>{node}</SurfaceBoundary>
@@ -3241,6 +3256,7 @@ function IncidentWorkspaceView({
       onToggleMuted={toggleAtemschutzMuted}
       audioBlocked={atemschutzAudioBlocked}
       onUnlockAudio={unlockAtemschutzAudio}
+      watch={truppWatch}
       order={atemschutzOrder}
       onOrder={setAtemschutzOrder}
       onMove={canEditIncident && !readOnly ? moveTrupp : undefined}
@@ -3361,6 +3377,7 @@ function IncidentWorkspaceView({
           />
         )}
         {azMonitoring && <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps} onGoToBoard={toBoard} />}
+        <TruppWatchMeldung watch={truppWatch} canEdit={canEditTrupps} />
       </>
     )
   }
@@ -3564,6 +3581,7 @@ function IncidentWorkspaceView({
           09.11.2026, UX.2): one dismissible row; a link page has no account of its own to tell */}
       {!linkScoped && <ForeignUnsentMeldungen sync={sync} incidentId={incidentMeta.id} viewerId={user?.id ?? null} />}
 
+      <TruppWatchMeldung watch={truppWatch} canEdit={canEditTrupps} />
       <WorkspaceMeldungen {...{
         reminders, setJournalOpen, setJournalLandOn, sym, symbolsRowHidden, setSymbolsRowHidden, noBasemap,
         setNoBasemap, setOfflineReadyOpen, trupps, azAlarm, canEditTrupps, azIntervalMin, azGraceSec, mode,

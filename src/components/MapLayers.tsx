@@ -4,6 +4,7 @@ import type { LayerDef, LayerId, PreparedMapOverlay } from '../types'
 import type { LayerData } from '../lib/layerData'
 import { circlePolygon } from '../lib/geo'
 import { vis, lineFeat } from '../lib/mapView'
+import { isNativeApp } from '../lib/nativePlatform'
 import { OFFLINE_RASTER_MAX_ZOOM, offlineBase } from '../lib/offlineTiles'
 import { useNetworkLink } from '../lib/useOnline'
 import { useNightTheme } from '../lib/useNightTheme'
@@ -12,6 +13,7 @@ import { POINT_ICON_SIZE_STOPS } from '../lib/mapImages'
 import { prefersReducedMotion } from '../lib/reducedMotion'
 import { loadLayerData, useLayerData } from '../lib/layerData'
 import { LABEL_ATTRIBUTION, LABEL_MAXZOOM, LABEL_TILES, labelLayers } from '../lib/basemapLabels'
+import { vectorBaseLayers } from '../lib/swissMap'
 
 // Night mode dims the basemap so it's mostly dark without losing detail (buildings/roads stay
 // visible) — a gentle dim, NOT a full dark/black swap. Applied to the BASE raster only, so the
@@ -159,6 +161,19 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Pro
       {baseLayers.map((b) => {
         const hasNight = !!b.nightTiles // a purpose-built dark raster beats dimming
         const visible = b === shownBase
+        // a vector base (the phone apps) has its own night colours and is sharp from one zoom level,
+        // with or without a network: one stable source, the colour of the area abroad below it
+        if (b.vector) {
+          const [abroad, ...drawn] = vectorBaseLayers(`s-${b.id}`, `l-${b.id}`, night)
+          return (
+            <Fragment key={b.id}>
+              <Layer {...abroad} layout={vis(visible)} />
+              <Source id={`s-${b.id}`} type="vector" tiles={b.tiles} maxzoom={b.maxzoom} attribution={b.attribution}>
+                {drawn.map((l) => <Layer key={l.id} {...l} layout={{ ...l.layout, ...vis(visible) }} />)}
+              </Source>
+            </Fragment>
+          )
+        }
         // a base WITH a dark variant renders BOTH rasters as STABLE sources and just toggles
         // their visibility on theme change — NEVER remounting the base source. Re-keying it
         // (the old approach) made react-map-gl re-add the base layer ON TOP of the drawings,
@@ -203,7 +218,7 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Pro
       {/* overlay raster layers (e.g. canton WMS) — above base, below zones/markers */}
       {layers.filter((l) => !l.base && l.tiles).map((o) => (
         <Source key={o.id} id={`s-${o.id}`} type="raster" tiles={o.tiles} tileSize={256} maxzoom={o.maxzoom} attribution={o.attribution}>
-          <Layer id={`l-${o.id}`} type="raster" layout={vis(isVisible(o.id))} paint={{ 'raster-opacity': (o.opacity ?? 100) / 100 }} />
+          <Layer id={`l-${o.id}`} type="raster" layout={vis(isVisible(o.id) && (online || !isNativeApp()))} paint={{ 'raster-opacity': (o.opacity ?? 100) / 100 }} />
         </Source>
       ))}
 

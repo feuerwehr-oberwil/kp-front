@@ -25,6 +25,7 @@
 
 import { appConfig } from '../config/appConfig'
 import { apiDelete, apiGet, apiPost } from './api'
+import { appOrigin } from './appOrigin'
 
 /** Which of the Einsatz's two links a call is about — both have a secret on the incident row,
  *  and are therefore both readable back and revocable. */
@@ -89,7 +90,7 @@ export function confirmHandover(incidentId: string) {
 /** The full address to hand over. Empty string when there is no link — callers render the
  *  «noch keiner» state off `enabled`, never off a half-built URL. Both kinds share the door,
  *  so this stays one function. */
-export function viewLinkUrl(link: ShareLink, origin = window.location.origin): string {
+export function viewLinkUrl(link: ShareLink, origin = appOrigin()): string {
   return link.token ? `${origin}/l/${link.token}` : ''
 }
 

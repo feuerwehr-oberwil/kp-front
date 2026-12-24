@@ -257,6 +257,16 @@ describe('AuthProvider — a server that could not be asked', () => {
   // front of a restarting server — a Railway deploy during a launch — bounced a logged-in
   // tablet to the PIN pad although its cookie was fine. Silence and a gateway error are one
   // situation to the operator (api · isUnverifiable); a real 401 still logs out.
+  it('opens the cached account after its session deadline when offline', async () => {
+    const expired = { ...EDITOR_USER, session_until: new Date(Date.now() - 1000).toISOString() }
+    vi.mocked(idbGet).mockResolvedValueOnce(expired)
+    apiGet.mockRejectedValue(new ApiError(0, 'Offline'))
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.user).toEqual(expired)
+    expect(result.current.sessionExpired).toBe(false)
+  })
+
   it('restores the cached user on a gateway error, probing with the short bound', async () => {
     vi.spyOn(deploymentConfig, 'isDemoMode').mockReturnValue(false)
     vi.mocked(idbGet).mockResolvedValueOnce(EDITOR_USER)

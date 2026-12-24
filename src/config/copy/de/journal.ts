@@ -68,6 +68,7 @@ export const journalCopy = {
     dictateStop: 'Diktat beenden',
     dictateNotAllowed: 'Mikrofon oder Spracherkennung sind für KP Front nicht erlaubt.',
     dictateFailed: 'Das Diktat konnte nicht starten.',
+    dictateNothing: 'Nichts verstanden. Bitte nochmals diktieren.',
     // shared into the phone app from another one (lib/native/useSharedIn)
     sharedIn: 'Geteiltes ist im Verlauf.',
     sharedFailed: 'Geteiltes konnte nicht gelesen werden.',

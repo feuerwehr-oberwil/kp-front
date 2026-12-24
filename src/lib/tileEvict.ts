@@ -10,7 +10,7 @@
 // the only store holding purely derivative data — plan PDFs, reference geodata and incident
 // media are all station or incident records.
 
-import { deleteTiles, LEGACY_TILE_CACHES, tileUrls } from './tileStore'
+import { dropTileBatch } from './tileEvictBatch'
 
 /** How many tiles to drop per attempt. Big enough that one pass frees real space (≈ 15 MB at
  *  30 KB/tile, ≈ 45 MB of a retina screen's 2× tiles), small enough that an operator who prefetched an area doesn't lose all of it. */
@@ -23,7 +23,8 @@ export const EVICT_MIN_GAP_MS = 30_000
 let lastEvictAt = -Infinity
 
 /**
- * Delete up to `batch` of the OLDEST stored map tiles. Returns how many were removed (0 when
+ * Delete up to `batch` of the OLDEST stored map tiles (the phone apps' station map first, lib/tileEvictBatch).
+ * Returns how many were removed (0 when
  * nothing is stored, the store is unavailable, or an eviction ran less than EVICT_MIN_GAP_MS ago).
  * Oldest = least recently STORED (the worker's `at`), so an older area goes before the one just
  * downloaded. A legacy `map-tiles` cache not moved over yet (lib/tileStore) is older than all of
@@ -34,17 +35,10 @@ export async function evictOldTiles(batch = EVICT_BATCH): Promise<number> {
   if (now - lastEvictAt < EVICT_MIN_GAP_MS) return 0 // rate-limited: reads as «nothing to evict»
   lastEvictAt = now
   try {
-    return await dropLegacyTiles() || await deleteTiles((await tileUrls('map'))?.slice(0, batch) ?? [])
+    return await dropTileBatch(batch)
   } catch {
     return 0 // eviction is a best-effort rescue; never let it become its own failure
   }
-}
-
-/** Delete the legacy map-tile cache; how many tiles it held (0 without one). */
-async function dropLegacyTiles(): Promise<number> {
-  if (typeof caches === 'undefined' || !(await caches.has(LEGACY_TILE_CACHES.map))) return 0
-  const held = (await (await caches.open(LEGACY_TILE_CACHES.map)).keys()).length
-  return (await caches.delete(LEGACY_TILE_CACHES.map)) ? held : 0
 }
 
 /**

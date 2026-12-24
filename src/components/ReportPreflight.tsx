@@ -1474,7 +1474,7 @@ export function ReportPreflight({
               {
                 label: P.archiveZip,
                 disabled: !hasStoredMedia,
-                onClick: () => { downloadUrl(`/api/incidents/${incident.id}/media.zip`) },
+                onClick: () => { void downloadUrl(`/api/incidents/${incident.id}/media.zip`) },
               },
               // the receiver's copy of «Übergabe Einsatzort»: one page, no crew data (lib/reportPdfDirect
               // · downloadHandoverSheetPdf). Only once a receiver is named – before, there is nobody

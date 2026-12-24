@@ -21,16 +21,18 @@ export interface LogoutContext {
   unsyncedEntries: number
   /** the Einsatz itself has unsent changes that are not counted as entries (Karte, Pläne, lists) */
   unsyncedOther?: boolean
+  /** this phone rings for overdue Trupps, and signing out ends that */
+  alarmsSet?: boolean
 }
 
 /** What the card says — pure, so the wording per situation is tested without a dialog. */
-export function logoutAsk({ online, unsyncedEntries, unsyncedOther }: LogoutContext) {
+export function logoutAsk({ online, unsyncedEntries, unsyncedOther, alarmsSet }: LogoutContext) {
   const C = appConfig.copy.incidentSwitcher
   const pending = unsyncedEntries === 1 ? C.logoutUnsyncedOne
     : unsyncedEntries > 1 ? fillTemplate(C.logoutUnsyncedMany, { n: unsyncedEntries })
       : unsyncedOther ? C.logoutUnsyncedChanges
         : ''
-  const note = [online ? '' : C.logoutOffline, pending].filter(Boolean).join(' ')
+  const note = [alarmsSet ? C.logoutAlarm : '', online ? '' : C.logoutOffline, pending].filter(Boolean).join(' ')
   return {
     title: C.logoutTitle,
     message: C.logoutMsg,

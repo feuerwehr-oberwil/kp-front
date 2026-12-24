@@ -25,10 +25,17 @@ function headLine(doc: VisitDoc): string {
   return [place.label, place.address, `LV95 ${fmtLV95(place.lng, place.lat)}`, `WGS84 ${fmtWGS(place.lng, place.lat)}`].filter(Boolean).join(' · ')
 }
 
+/** Keep cancellation quiet. The visit page already reports a failed file transfer. */
+async function saveFile(blob: Blob, filename: string) {
+  const outcome = await downloadBlob(blob, filename)
+  if (outcome === 'failed') throw new Error('Visit export failed')
+  return outcome !== 'cancelled'
+}
+
 /** Fetch the report of a revision (latest by default) and save it. Throws on failure. */
 export async function downloadReport(doc: VisitDoc, revision?: number | null): Promise<void> {
   const blob = await fetchBlob(OV_ROUTES.report(doc.id, revision))
-  downloadBlob(blob, `${visitFileStem(doc)}${revision != null ? ` r${revision}` : ''}.pdf`)
+  await saveFile(blob, `${visitFileStem(doc)}${revision != null ? ` r${revision}` : ''}.pdf`)
 }
 
 /** The photo's name inside the export: «01 Deckel klemmt (1a2b).jpg» (the delivery's own shape). */
@@ -58,9 +65,9 @@ export function visitText(doc: VisitDoc, words: { check: Record<string, string>;
  * Everything this device holds of one visit, as one ZIP: `besuch.json` (the device record — the
  * document plus what the server last said), `besuch.txt`, and every photo whose bytes are here
  * (memory holdings included — that is the point when storage refused them) or can still be
- * fetched. Returns how many photos could not be included.
+ * fetched. Returns the missing photo count or null if the operator cancels.
  */
-export async function exportVisitFile(rec: LocalVisit, text: string): Promise<{ missingPhotos: number }> {
+export async function exportVisitFile(rec: LocalVisit, text: string) {
   const doc = rec.doc
   const entries: ZipEntry[] = [
     { name: 'besuch.json', data: JSON.stringify({ exportedAt: new Date().toISOString(), record: rec }, null, 2) },
@@ -76,6 +83,6 @@ export async function exportVisitFile(rec: LocalVisit, text: string): Promise<{ 
     if (!blob) { missingPhotos++; continue }
     entries.push({ name: `fotos/${photoFileName(i, p.caption, p.id, p.type)}`, data: new Uint8Array(await blob.arrayBuffer()) })
   }
-  downloadBlob(buildZip(entries), `${visitFileStem(doc)} (${doc.id.slice(-4)}).zip`)
-  return { missingPhotos }
+  const saved = await saveFile(buildZip(entries), `${visitFileStem(doc)} (${doc.id.slice(-4)}).zip`)
+  return saved ? { missingPhotos } : null
 }

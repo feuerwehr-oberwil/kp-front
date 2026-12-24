@@ -116,6 +116,8 @@ async def vapid_key(_user: CurrentUser, db: AsyncSession = Depends(get_db)) -> d
     return {
         "key": credential("vapid_public_key") or None,
         "enabled": push_enabled(),
+        # the Android app's own way (Firebase)
+        "native": bool(settings.fcm_service_account_file),
     }
 
 

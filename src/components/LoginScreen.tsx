@@ -1,5 +1,5 @@
 import { LoadingStatus } from './ShellLoader'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { apiGet, ApiError } from '../lib/api'
 import { useAuth, type RosterEntry } from '../lib/auth'
 import { Brand } from './Brand'
@@ -11,11 +11,17 @@ import { fillTemplate, initials, roleLabel } from '../lib/format'
 import { appConfig } from '../config/appConfig'
 import { isValidPin, PinPad } from './PinPad'
 import { Button } from './Button'
+import { useScreenBack } from '../lib/useScreenBack'
+import { isNativeApp } from '../lib/nativePlatform'
+import { PHONE_APP } from '../lib/appOrigin'
 import { cx } from '../lib/cx'
 import { FIRST_READS_MAX_MS } from '../lib/firstReads'
 import { useLate } from '../lib/useLate'
 import { cacheRoster, readCachedRoster, unsentAccounts, unsentLines, type UnsentAccount } from '../lib/unsentAccounts'
 import s from './LoginScreen.module.css'
+
+const NativeLoginUpdate = lazy(() => import('./NativeLoginUpdate'))
+const StationLine = PHONE_APP ? lazy(() => import('../native/StationLine')) : null
 
 const NEUTRAL_COLOR = '#6c7686' // --ink-faint, for roster tiles without an assigned colour
 
@@ -84,6 +90,7 @@ export function LoginScreen({ onRosterAnswered }: { onRosterAnswered?: () => voi
   return (
     <div className="login login-gate">
       <IconSprite />
+      {isNativeApp() && <Suspense fallback={null}><NativeLoginUpdate /></Suspense>}
       <div className="login-card">
         <Brand sub={selected ? appConfig.copy.login.pinEnter : appConfig.copy.login.subtitle} />
 
@@ -119,6 +126,7 @@ export function LoginScreen({ onRosterAnswered }: { onRosterAnswered?: () => voi
         {/* below the roster, so not before the roster's height is known – but a way in of its own, so
             it does not wait for a roster that hangs */}
         {!selected && belowRoster && <MicrosoftLogin error={msError} />}
+        {!selected && belowRoster && StationLine && <Suspense fallback={null}><StationLine /></Suspense>}
 
         {/* before the login, like KP Rück's: a picker behind a login you cannot read is none */}
         {!selected && belowRoster && isDemoMode() && <div className="login-lang"><DemoLanguagePicker /></div>}
@@ -139,10 +147,10 @@ function takeMicrosoftError(): MicrosoftError | null {
 }
 
 /** «Mit Microsoft anmelden» — a second door onto the same named accounts, drawn ONLY when the
- *  station set it up (`integrations.microsoftLoginConfigured`) and the device is online: it is a
+ *  browser is in use, the station set it up (`integrations.microsoftLoginConfigured`) and the device is online: it is a
  *  round trip to Microsoft, and offline it could only fail. The PIN tiles stay the way in. */
 function MicrosoftLogin({ error }: { error: MicrosoftError | null }) {
-  if (!getDeploymentConfig().integrations?.microsoftLoginConfigured || !navigator.onLine) return null
+  if (isNativeApp() || !getDeploymentConfig().integrations?.microsoftLoginConfigured || !navigator.onLine) return null
   const C = appConfig.copy.login
   return (
     <div className="login-ms">
@@ -309,6 +317,7 @@ function LoginPinPad({ user, onLogin, onBack }: {
   onLogin: (userId: string, pin: string) => Promise<void>
   onBack: () => void
 }) {
+  useScreenBack(onBack)
   const [pin, setPin] = useState('')
   const [error, setError] = useState<string | null>(null)
   // a wrong PIN was typed on this visit to the pad: from then on the pad says who resets one

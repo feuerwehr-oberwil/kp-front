@@ -103,6 +103,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     pdfBusy: 'Création du PDF …',
     pdfFailed: 'PDF non créé – réessayer',
     lehren: 'Enseignements / sécurité',
+    pdfNotSaved: 'PDF non enregistré',
     krokiStateBy: '{title} · état {at} · établi par {by}',
   },
   wheel: {

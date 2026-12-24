@@ -149,6 +149,8 @@ export const sessionCopy = {
     manualIntro: 'Oder manuell:',
     installed: 'Installiert – KP Front ab jetzt über das App-Symbol starten.',
     alreadyStandalone: 'KP Front läuft bereits als installierte App.',
+    /** the phone app, once it is in the store (appConfig.stores) */
+    store: 'Oder die App aus dem App Store laden',
     ios: {
       intro: 'Auf iPad/iPhone:',
       steps: [

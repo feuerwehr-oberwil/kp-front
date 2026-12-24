@@ -6,6 +6,7 @@ import { useIsPhone } from '../lib/useIsPhone'
 import { useRailLabels } from '../lib/useDevicePrefs'
 import type { ArmedReadout } from '../lib/armedTool'
 import { dockWidth } from '../lib/laneVars'
+import { useScreenBack } from '../lib/useScreenBack'
 
 /**
  * One declarative description of every control that can sit in a tool dock. The Lage map and the
@@ -98,9 +99,11 @@ function ArmedTile({ armed, worded }: { armed: ArmedReadout; worded: boolean }) 
 export function ToolDock({ groups, armed = null }: { groups: DockItem[][]; armed?: ArmedReadout | null }) {
   // the ✕ leaves its group for the dock's end (see DockItem · close); it carries its own group gap.
   // A standing ⓘ card draws no tile, so it leaves its group too (no stray gap where it would be).
-  const isClose = (item: DockItem) => item.type === 'close'
+  const isClose = (item: DockItem): item is Extract<DockItem, { type: 'close' }> => item.type === 'close'
   const isStanding = (item: DockItem) => item.type === 'info' && item.open !== undefined
   const close = groups.flat().filter(isClose)
+  // Android Back (native app) is the dock's ✕: it disarms the tool, never leaves the screen
+  useScreenBack(close[0]?.onClick)
   const standing = groups.flat().filter(isStanding)
   const visible = groups.map((g) => g.filter((item) => !isClose(item) && !isStanding(item))).filter((g) => g.length)
   const ref = useRef<HTMLDivElement>(null)

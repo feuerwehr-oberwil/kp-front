@@ -39,6 +39,9 @@
  * A4 is the seconds of white column that read as «it is loading again». `evictPlan` («Erneut
  * laden») drops bytes, pages and bitmaps together.
  */
+import { isOwnAddress } from './appOrigin'
+import { isNativeApp } from './nativePlatform'
+import { onLinkPage } from './linkMode'
 import { ByteBudgetCache } from './byteBudgetCache'
 import { smallMemoryDevice } from './pdfRenderBudget'
 
@@ -83,18 +86,41 @@ export function loadPdfBytes(url: string): Promise<Uint8Array<ArrayBuffer>> {
   const key = pdfBytesKey(url)
   const held = bytesCache.get(key)
   if (held) return held
+  let allowFallback = true
   const promise = fetch(key, { credentials: 'same-origin', cache: pdfFetchCacheMode(key) }).then(async (res) => {
-    if (!res.ok) throw new Error(`pdf fetch ${res.status}`)
-    return new Uint8Array(await res.arrayBuffer())
+    if (!res.ok) {
+      allowFallback = res.status >= 500
+      throw new Error(`pdf fetch ${res.status}`)
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    staleDates.delete(key)
+    return bytes
+  }).catch(async (error: unknown) => {
+    if (!allowFallback || !isNativeApp() || onLinkPage()) throw error
+    const address = new URL(key, location.origin)
+    const match = /^\/api\/reference\/([^/]+)$/.exec(address.pathname)
+    if (!isOwnAddress(address) || !match) throw error
+    const version = pinnedPdfVersion(key)
+    const { readPlan } = await import('./native/planSync')
+    const copy = await readPlan(decodeURIComponent(match[1]), version)
+    if (!copy) throw error
+    if (version !== null && copy.version !== version) {
+      staleDates.set(key, new Date(copy.date).toLocaleDateString())
+    }
+    return copy.bytes
   })
   bytesCache.set(key, promise)
   return promise
 }
+
+const staleDates = new Map<string, string>()
+export const stalePdfDate = (url: string) => staleDates.get(pdfBytesKey(url))
 
 /** A private copy for pdf.js, which transfers (and thereby detaches) what it is given. */
 export const pdfDataCopy = (bytes: Uint8Array): Uint8Array => bytes.slice()
 
 /** Forget one document's bytes — the «Erneut laden» path, which must start from a real fetch. */
 export function dropPdfBytes(url: string): void {
+  staleDates.delete(pdfBytesKey(url))
   bytesCache.delete(pdfBytesKey(url))
 }

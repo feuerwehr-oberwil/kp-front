@@ -16,9 +16,10 @@ const KP_TILE_KINDS = {
   // renders with no signal; a miss is fetched past the browser's HTTP cache (lib/tilePurge: CARTO
   // serves its tiles `immutable`, a purged tile would otherwise come back in the old look).
   // `tiles-a…d.` is CARTO's vector host: the street names drawn over its unlabelled raster.
+  // `vectortiles.geo.admin.ch` is the phone apps' base map; no browser asks it.
   map: {
     max: 4000, maxAge: 30 * KP_TILE_DAY, legacy: 'map-tiles', fetchOptions: { cache: 'no-cache' },
-    match: (url) => /^https:\/\/([a-d]\.|tiles-[a-d]\.)?(basemaps\.cartocdn\.com|tile\.openstreetmap\.org|[a-c]\.tile\.opentopomap\.org|server\.arcgisonline\.com|wmts\.geo\.admin\.ch|geowms\.bl\.ch)\//.test(url.href),
+    match: (url) => /^https:\/\/([a-d]\.|tiles-[a-d]\.)?(basemaps\.cartocdn\.com|tile\.openstreetmap\.org|[a-c]\.tile\.opentopomap\.org|server\.arcgisonline\.com|(wmts|vectortiles)\.geo\.admin\.ch|geowms\.bl\.ch)\//.test(url.href),
   },
   // A plan TILE (backend · app/plan_tiles): the revision is part of the path, so cache-first for
   // good. A dense A1 is ~1 500 tiles, prefetched per Einsatzobjekt (lib/planTilePrefetch).
@@ -149,7 +150,12 @@ async function kpWriteTile(url, kind, response, epoch, kept = false) {
 /** The stored copy of `url` (or the legacy cache's), and whether it is past its kind's maxAge. */
 async function kpReadTile(event, url, kind, epoch) {
   const rec = await kpTileTx('readonly', (store) => store.get(url))
-  if (rec && rec.kind === kind) {
+  // Explicit incident prefetch (offlineTiles): claim a station hit before reporting success. Its
+  // place in the map's queue starts now, or the next trim could drop the tile just claimed.
+  if (rec?.kind === 'station' && kind === 'map' && event.request.cache === 'reload') {
+    if (!await kpPutTiles('map', [{ ...rec, url, at: Date.now() }], epoch)) throw new Error('Tile storage failed')
+  }
+  if (rec && (rec.kind === kind || (kind === 'map' && rec.kind === 'station'))) {
     return {
       response: new Response(rec.body, { headers: { 'content-type': rec.type } }),
       expired: Date.now() - rec.at > KP_TILE_KINDS[kind].maxAge,
@@ -203,7 +209,10 @@ self.addEventListener('fetch', (event) => {
   const kind = Object.keys(KP_TILE_KINDS).find((k) => KP_TILE_KINDS[k].match(url))
   if (!kind) return
   event.stopImmediatePropagation()
-  event.respondWith(kpServeTile(event, kind))
+  // Native downloads commit verified image bodies directly under the station kind.
+  if (kind === 'map' && event.request.cache === 'no-store' && event.request.credentials === 'omit'
+      && event.request.redirect === 'error') event.respondWith(fetch(event.request))
+  else event.respondWith(kpServeTile(event, kind))
 })
 
 let kpMigrating = null

@@ -9,7 +9,7 @@
 // «Einsatz verlassen», «Alle Einsätze», «Einsatz eröffnen»),
 // the «App» group (Objektbesuche, «Geräte», «Dieses Gerät», Hilfe, «Videoanleitungen» – a link to the
 // Lern-Clips site in a new tab, absent when the station switched it off (lib/lernen) –,
-// Installieren), who is signed in with
+// Installieren, in the phone apps «Station wechseln»), who is signed in with
 // «Abmelden» – or «Anmelden» for a view-link guest without a login –, the build label and a
 // waiting update. Every row is drawn only when its handler is
 // handed in — a door the session cannot go through is not drawn (docs/roles-and-access.md) — and
@@ -22,6 +22,8 @@ import { Icon } from '../../lib/icons'
 import { initials, roleLabel, fillTemplate, fmtSpanShort } from '../../lib/format'
 import { buildLabel } from '../../lib/buildInfo'
 import { applyUpdateNow, onUpdateAvailable } from '../../lib/swUpdate'
+import { hasOfflineScreen } from '../../lib/openOfflineScreen'
+import { isNativeApp } from '../../lib/nativePlatform'
 import { canApplyInPlace } from '../../lib/updatePolicy'
 import { getInstallPlatform } from '../../lib/installPrompt'
 import { appConfig } from '../../config/appConfig'
@@ -31,6 +33,8 @@ import { foreignMark } from '../../lib/foreignAlarm'
 import { loadKarteView } from '../../lib/karte/session'
 import { useDeviceName } from '../../lib/deviceName'
 import { clipsBase, clipsHref } from '../../lib/lernen'
+import { PHONE_APP } from '../../lib/appOrigin'
+import { PRIVACY_URL, stationCopy } from '../../config/copy/de/station'
 import { useInventory } from '../../lib/inventory'
 import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
 import { loadHelpOverlay, prefetchOn } from '../../workspace/lazySurfaces'
@@ -91,7 +95,7 @@ function InventoryRow({ onOpen }: { onOpen: () => void }) {
 
 export function AppMenuRows({
   activeId, incidents, isEditor, user, opening = null, alarms, listNote = null, onSwitch, onLeave, onHistory, onCreate,
-  onObjectVisits, onInventory, onDevice, onHelp, onInstall, onLogout, onLogin, folded = [],
+  onObjectVisits, onInventory, onDevice, onOffline, onHelp, onInstall, onLogout, onLogin, folded = [],
 }: {
   /** the Einsatz the menu's card names (IncidentSwitcher); null on home's sheet, which has no card
    *  — so the Einsatz a «Karte & Objekte» covers is listed there as a row, the way back into it */
@@ -122,6 +126,7 @@ export function AppMenuRows({
   /** «Dieses Gerät» (SettingsSheet) — ONE row and ONE word in both menus (M9, 13.11.2026): the
    *  Einsatz menu used to say «Einstellungen» + «Offline-Bereitschaft», home «Einstellungen» +
    *  «Auf diesem Gerät». */
+  onOffline?: () => void
   onDevice?: () => void
   onHelp: () => void
   onInstall?: () => void
@@ -145,7 +150,7 @@ export function AppMenuRows({
   const [updateWaiting, setUpdateWaiting] = useState(false)
   const [applyingUpdate, setApplyingUpdate] = useState(false)
   useEffect(() => onUpdateAvailable(setUpdateWaiting), [])
-  const updateReady = updateWaiting && canApplyInPlace(getInstallPlatform())
+  const updateReady = updateWaiting && canApplyInPlace(getInstallPlatform(), isNativeApp())
   // the laufende Zeit on each row — mounted only while the menu is open, so tick only then
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -259,6 +264,7 @@ export function AppMenuRows({
         </button>
       )}
       {onInventory && <InventoryRow onOpen={onInventory} />}
+      {hasOfflineScreen() && onOffline && <button type="button" className="ip-menu-act" onClick={onOffline}><Icon id="rotate" /><ActLabel>{appConfig.copy.karte.offlineScreen.title}</ActLabel></button>}
       {onDevice && <button type="button" className="ip-menu-act" onClick={onDevice}><Icon id="gear" /><ActLabel>{appConfig.copy.settings.sheetTitle}</ActLabel></button>}
       <button type="button" className="ip-menu-act" {...prefetchOn(loadHelpOverlay)} onClick={onHelp}><Icon id="info" /><ActLabel>{appConfig.copy.help.menu}</ActLabel></button>
       {clips && (
@@ -267,6 +273,13 @@ export function AppMenuRows({
         </a>
       )}
       {onInstall && <button type="button" className="ip-menu-act" onClick={onInstall}><Icon id="share-ios" /><ActLabel>{appConfig.copy.install.menu}</ActLabel></button>}
+      {/* the phone apps only: which station's server the app speaks to. Not for a link session (no
+          `onLogout`): it is bound to its Einsatz. */}
+      {PHONE_APP && onLogout && (
+        <button type="button" className="ip-menu-act" onClick={() => void import('../../native/changeStation').then((m) => m.changeStation())}>
+          <Icon id="swap" /><ActLabel>{stationCopy.change}</ActLabel>
+        </button>
+      )}
       {/* ONE hairline in this menu, above the identity row (22.09.2026): the small-caps label
           heads «App» on its own, but the row under the actions is not an action — it is who
           is signed in, and the rule is what says «the list ends here». */}
@@ -286,6 +299,7 @@ export function AppMenuRows({
             actually waiting: the menu is where somebody looks when an app feels stale, which
             is exactly the state a dismissed banner leaves behind (16.09.2026). */}
         <span className="ip-menu-ver" title={cp.appVersion}>{buildLabel()}</span>
+        {PHONE_APP && <a className="ip-menu-ver ip-menu-privacy" href={PRIVACY_URL} target="_blank" rel="noopener">{stationCopy.privacy}</a>}
         {updateReady && (
           <button type="button" className="ip-menu-update" disabled={applyingUpdate}
             onClick={() => { setApplyingUpdate(true); void applyUpdateNow() }}>

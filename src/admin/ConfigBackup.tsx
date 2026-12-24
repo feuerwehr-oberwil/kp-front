@@ -94,7 +94,7 @@ export function ConfigBackup({ config, onImported }: {
   const exportConfig = (filename: string) => {
     const { integrations: _ignore, ...payload } = config as DeploymentConfig & { integrations?: unknown }
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-    downloadBlob(blob, filename)
+    void downloadBlob(blob, filename)
   }
 
   const onExport = () => exportConfig('kp-front-config.json')

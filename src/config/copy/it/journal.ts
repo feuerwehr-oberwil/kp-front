@@ -52,6 +52,7 @@ export const journalCopy: Localizable<Pick<Copy, 'journal' | 'tafelPendenzen' | 
     dictateStop: 'Termina dettatura',
     dictateNotAllowed: 'Microfono o riconoscimento vocale non sono consentiti per KP Front.',
     dictateFailed: 'Impossibile avviare la dettatura.',
+    dictateNothing: 'Non ho capito nulla. Dettare di nuovo.',
     sharedIn: 'Gli elementi condivisi sono nel giornale.',
     sharedFailed: 'Impossibile leggere gli elementi condivisi.',
     sharedKept: 'Gli elementi condivisi restano su questo dispositivo.',

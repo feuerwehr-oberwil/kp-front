@@ -49,6 +49,7 @@ import { ShellLoader } from '../components/ShellLoader'
 import { apiGet } from '../lib/api'
 import { appConfig } from './adminAppConfig'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
+import { appOrigin } from '../lib/appOrigin'
 import { useFirstRead } from '../lib/firstReads'
 import { InfoTip } from './InfoTip'
 import {
@@ -57,12 +58,11 @@ import {
 } from './ui'
 import './links.css'
 
-const origin = () => window.location.origin
 const appName = () => getDeploymentConfig().identity?.appName ?? 'KP Front'
 
-const captureUrl = (token: string) => `${origin()}/e/${token}`
-const terminalEnrollUrl = (token: string) => `${origin()}/l/t${token}`
-const standingAsUrl = (token: string) => `${origin()}/l/s${token}`
+const captureUrl = (token: string) => `${appOrigin()}/e/${token}`
+const terminalEnrollUrl = (token: string) => `${appOrigin()}/l/t${token}`
+const standingAsUrl = (token: string) => `${appOrigin()}/l/s${token}`
 
 /** Everything one card says. Assembled at the call site from the surface's OWN copy namespace
  *  (admin.erfassung / admin.einsatzlink / admin.terminal / admin.atemschutzUrl /
@@ -396,7 +396,7 @@ function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
           // all, and the token authenticates against it as a header (admin.statistik.hint says
           // which). Two labelled rows rather than a curl line the card would ellipsise to nothing.
           lines={(t) => [
-            { label: L.addressLabel, value: `${origin()}/api/stats/incidents?year=${new Date().getFullYear()}` },
+            { label: L.addressLabel, value: `${appOrigin()}/api/stats/incidents?year=${new Date().getFullYear()}` },
             { label: L.keyLabel, value: t },
           ]}
           docsUrl={`${D.repo}${D.statsExport}`}
@@ -404,14 +404,14 @@ function LinkCards({ onNavigate }: { onNavigate?: (id: string) => void }) {
         <AlarmCard
           name={DA.genericLabel}
           purpose={L.purposeAlarm}
-          address={`${origin()}/api/alarms`}
+          address={`${appOrigin()}/api/alarms`}
           keySet={alarmKeySet}
           onNavigate={onNavigate}
         />
         <AlarmCard
           name={DA.firehubLabel}
           purpose={L.purposeFirehub}
-          address={`${origin()}/api/firehub/webhook`}
+          address={`${appOrigin()}/api/firehub/webhook`}
           keySet={alarmKeySet}
           onNavigate={onNavigate}
         />

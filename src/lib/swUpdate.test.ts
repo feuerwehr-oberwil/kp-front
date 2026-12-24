@@ -332,6 +332,44 @@ describe('swUpdate — applyUpdateNow (the operator’s own tap)', () => {
   })
 })
 
+describe('swUpdate — native resume', () => {
+  const native = () => Object.assign(win, { Capacitor: { isNativePlatform: () => true } })
+  const resume = () => {
+    doc.visibilityState = 'hidden'
+    doc.dispatchEvent(new Event('visibilitychange'))
+    vi.setSystemTime(Date.now() + 30_000)
+    doc.visibilityState = 'visible'
+    doc.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  it('keeps the manual offer when a waiting worker has spent the device budget', async () => {
+    native()
+    exhaustBudget()
+    const { mod, heard } = await boot({ waitingAtBoot: true })
+    resume()
+    await vi.waitFor(() => expect(heard.length).toBeGreaterThan(0))
+    expect(heard).toContain(true)
+    expect(pwa.updateSW).not.toHaveBeenCalled()
+    await mod.applyUpdateNow()
+    expect(pwa.updateSW).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps an open editor through resume, then applies on the next idle resume', async () => {
+    native()
+    const { registration, heard } = await boot()
+    await import('./native/swResume') // native registration hooks have attached
+    Object.assign(registration, { waiting })
+    Object.assign(doc, { activeElement: { tagName: 'TEXTAREA' } })
+    resume()
+    await vi.waitFor(() => expect(heard.length).toBeGreaterThan(0))
+    expect(heard).toContain(true)
+    expect(pwa.updateSW).not.toHaveBeenCalled()
+    Object.assign(doc, { activeElement: null })
+    resume()
+    await vi.waitFor(() => expect(pwa.updateSW).toHaveBeenCalledTimes(1))
+  }, 20_000) // the first import of the sync code, on a busy machine
+})
+
 describe('swUpdate — deploy discovery', () => {
   it('polls every 5 minutes, and not while an apply is in flight', async () => {
     const { mod, registration } = await boot({ waitingAtBoot: true })

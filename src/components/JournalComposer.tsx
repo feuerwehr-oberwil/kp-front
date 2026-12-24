@@ -264,6 +264,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // the phone apps: speak the sentence instead of typing it. The app's names (vocabulary) are what
   // the phone listens for; the browser has the keyboard's own microphone.
   const dictation = useDictation({
+    field: textRef,
     words: () => (vocab ?? []).map((v) => v.name).slice(0, 100),
     text, caret: selection.end,
     onText: (next, caret) => { const v = stripUnprintable(next); setText(v); setSelection({ start: caret, end: caret }); setTyped(v.trim().length > 0) },
