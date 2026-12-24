@@ -86,6 +86,15 @@ it('a server without the maps, no network, and a paid connection each say so and
   expect(areaSnapshot()).toMatchObject({ phase: 'complete', count: 2 })
 })
 
+it('one of the two maps alone is not the whole map, also without a network later', async () => {
+  files = { 'map:base': files['map:base'] }
+  await sync()
+  expect(areaSnapshot()).toMatchObject({ phase: 'unavailable', count: 1, total: 2 })
+  vi.stubGlobal('navigator', { onLine: false })
+  await sync()
+  expect(areaSnapshot()).toMatchObject({ phase: 'offline', count: 1, total: 2 })
+})
+
 it('a cut-off file is an error and leaves the last map standing', async () => {
   await sync()
   const lastSuccess = areaSnapshot().lastSuccess

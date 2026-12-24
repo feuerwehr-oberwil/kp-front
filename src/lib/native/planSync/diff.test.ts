@@ -1,6 +1,6 @@
 // The delete floor counts retired plans; a moved plan's old path is never held back by it.
 import { expect, it } from 'vitest'
-import { backups, diff, pathKey, type Plan } from './diff'
+import { diff, displaced, pathKey, type Plan } from './diff'
 
 const plans: Plan[] = Array.from({ length: 10 }, (_, i) => ({
   dataset_id: String(i), path: 'House/' + i + '.pdf', version: 1, size_bytes: 5,
@@ -32,10 +32,11 @@ it('folds canonical and case variants but keeps dotless i distinct', () => {
   expect(pathKey('Hällé')).toBe(pathKey('HÄLLÉ'.normalize('NFD')))
 })
 
-it('recognises both crash points and leaves a separately indexed (alt) plan alone', () => {
+it('finds the displaced copy of an empty place, never somebody’s own (alt) file or an indexed (alt) plan', () => {
   const plan = plans[0]
   const backup = plan.path.replace('.pdf', ' (alt).pdf')
-  expect(backups([plan], [backup])).toMatchObject([{ path: plan.path, backup, missing: true }])
-  expect(backups([plan], [backup, plan.path])).toMatchObject([{ missing: false }])
-  expect(backups([plan, { ...plans[1], path: backup }], [backup])).toEqual([])
+  expect(displaced([plan], [backup], [backup])).toEqual([{ path: plan.path, backup }])
+  expect(displaced([plan], [backup, plan.path], [backup])).toEqual([])
+  expect(displaced([plan], [backup], [])).toEqual([])
+  expect(displaced([plan, { ...plans[1], path: backup }], [backup], [backup])).toEqual([])
 })

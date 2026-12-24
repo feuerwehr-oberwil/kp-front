@@ -48,14 +48,19 @@ async function pushKey(): Promise<string | null> {
   return enabled ? key : null
 }
 
-/** Does this deployment push at all (a VAPID pair is configured)? Cached per page life. */
+/** Does this deployment push at all (a VAPID pair, for the phone app Firebase)? Cached per page life. */
 let available: Promise<boolean | null> | null = null
 export function pushAvailable(): Promise<boolean | null> {
-  if (isNativeApp()) return import('./native/push').then(m => m.supported()).catch(() => null)
+  if (isNativeApp()) return available ??= import('./native/push').then(m => m.supported() && stationRings()).catch(() => { available = null; return null })
   available ??= pushKey()
     .then(Boolean)
     .catch(() => { available = null; return null })
   return available
+}
+
+/** Can the station ring this phone (Firebase is configured)? Without an answer the phone's own word stands. */
+async function stationRings(): Promise<boolean> {
+  return (await apiGet<{ native?: boolean }>('/api/push/vapid-key', { timeoutMs: 3000 }).catch(() => { available = null; return null }))?.native !== false
 }
 
 /** Register for the signed-in account. Native also reconfirms after a reconnect or return from settings. */

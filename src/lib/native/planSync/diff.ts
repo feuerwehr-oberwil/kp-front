@@ -34,15 +34,15 @@ export function diff(local: Installed[], plans: Plan[]) {
   return { floor, unchanged, downloads, deletes: floor ? deletes.filter(p => active.has(p.dataset_id)) : deletes }
 }
 
-/** Android displaces an indexed PDF to a visible sibling during replacement. */
-export function backups(installed: Installed[], paths: string[]) {
+/** Plans whose place is empty while their displaced copy is there: Android moves an indexed PDF to a
+ *  visible sibling during a replacement. `made` = the siblings the journal says it made; any other
+ *  file with such a name is somebody's own. */
+export function displaced(installed: Installed[], paths: string[], made: string[]) {
   const present = new Set(paths.map(pathKey))
   const owned = new Set(installed.map(p => pathKey(p.path)))
-  return installed.flatMap(plan => {
-    const backup = backupPath(plan.path)
-    return present.has(pathKey(backup)) && !owned.has(pathKey(backup))
-      ? [{ path: plan.path, backup, missing: !present.has(pathKey(plan.path)) }] : []
-  })
+  const ours = new Set(made.map(pathKey))
+  return installed.map(plan => ({ path: plan.path, backup: backupPath(plan.path) })).filter(({ path, backup }) =>
+    !present.has(pathKey(path)) && present.has(pathKey(backup)) && ours.has(pathKey(backup)) && !owned.has(pathKey(backup)))
 }
 
 export const pathKey = (path: string) => path.normalize().toLowerCase()

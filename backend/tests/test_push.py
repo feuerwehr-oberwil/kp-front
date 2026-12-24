@@ -650,6 +650,7 @@ async def test_subscription_endpoints(client, editor, viewer, monkeypatch):
     r = await client.get("/api/push/vapid-key")
     assert r.status_code == 200
     assert r.json()["enabled"] is False  # no VAPID keys in the test env
+    assert r.json()["native"] is False  # and no Firebase account
 
     assert (await client.request("DELETE", "/api/push/subscriptions", json=sub)).status_code == 204
 

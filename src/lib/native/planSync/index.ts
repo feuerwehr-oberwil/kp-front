@@ -2,7 +2,7 @@
 import { apiGet, ApiError } from '../../api'
 import { appOrigin, isOwnAddress } from '../../appOrigin'
 import { idbRead, idbSet } from '../../idb'
-import { backupPath, backups, diff, pathKey, type Installed, type Plan } from './diff'
+import { backupPath, diff, displaced, pathKey, type Installed, type Plan } from './diff'
 import { download, folder, readInstalled, prepareTransfers, writeStamp } from './files'
 
 import type { SyncCheck } from '../../stationRasterStatus'
@@ -31,6 +31,9 @@ interface Journal {
   pendingStamp?: string
   /** plans being put in the folder: there without a row in `installed` when the app ends between the two */
   installing?: Plan[]
+  /** the old PDFs a replacement moves aside («… (alt).pdf», Android), noted before it does: only these
+   *  are ever put back or tidied away */
+  backups?: string[]
   status: Status
 }
 const initial: Status = { phase: 'pending', reason: 'manifest', held: 0, count: 0, total: 0, bytes: 0, last: 0 }
@@ -148,14 +151,11 @@ export async function forgetPlans() {
   const key = 'native-plan-copy:' + id
   const read = await idbRead<Journal>(key)
   if (!read.ok || !read.value) return
-  const { installed, installing, stamp, pendingStamp } = read.value
-  for (const { path } of installed) {
-    await folder.remove({ path })
-    await folder.remove({ path: backupPath(path) })
-  }
-  // the files of an interrupted run, unless one is somebody else's under the same name
+  const { installed, installing, backups, stamp, pendingStamp } = read.value
+  for (const path of [...installed.map(row => row.path), ...(backups ?? [])]) await folder.remove({ path })
+  // the files of an interrupted run – only with a checksum: name and size alone could be somebody else's
   for (const plan of installing ?? []) {
-    if (await matches(plan, plan.sha256).catch(() => false)) await folder.remove({ path: plan.path })
+    if (plan.sha256 && await matches(plan, plan.sha256).catch(() => false)) await folder.remove({ path: plan.path })
   }
   for (const path of [stamp, pendingStamp]) if (path) await folder.remove({ path })
   await idbSet(key, { installed: [], stamp: '', status: initial })
@@ -213,9 +213,9 @@ async function run() {
     const held = covered(journal, present).size
     inventoried = true
     publish({ held, count: held })
-    const siblings = backups(journal.installed, inventory.paths)
-    for (const item of siblings) {
-      if (!inventory.saf || !item.missing) continue
+    let made = journal.backups?.filter(path => present.has(pathKey(path))) ?? []
+    const isMade = (path: string) => made.some(other => pathKey(other) === pathKey(path))
+    for (const item of displaced(journal.installed, inventory.paths, made)) {
       // a restored PDF is unverified until the unchanged loop checks its digest – the flag is saved
       // BEFORE the rename, so an interrupted run never counts it from its path alone
       const rows = journal.installed.filter(row => pathKey(row.path) === pathKey(item.path))
@@ -223,10 +223,12 @@ async function run() {
       try { await save() } catch { rows.forEach(row => { delete row.unverified }); continue }
       try {
         await folder.restore({ path: item.path })
-        // the backup stays in `present`: the unchanged loop below verifies a restored PDF's digest
         present.add(pathKey(item.path))
+        present.delete(pathKey(item.backup))
+        made = made.filter(path => pathKey(path) !== pathKey(item.backup))
       } catch (error) { console.warn('Plan backup restore failed', item.path, error) }
     }
+    journal.backups = made
     const presentRows = journal.installed.filter(row => present.has(pathKey(row.path)))
     const installedSizes = new Map(presentRows.map(row => [pathKey(row.path), row.size_bytes]))
     let installedBytes = [...installedSizes.values()].reduce((sum, size) => sum + size, 0)
@@ -249,12 +251,11 @@ async function run() {
     await save()
     reason = 'file'
     const verified = new Map<string, string>()
-    const cleanup = new Set<string>()
     const indexedPaths = new Set(journal.installed.map(p => pathKey(p.path)))
     for (const plan of unchanged) {
       if (pauseRequested) return await savePause()
       const alt = backupPath(plan.path)
-      const hasBackup = inventory.saf && present.has(pathKey(alt)) && !indexedPaths.has(pathKey(alt))
+      const hasBackup = isMade(alt) && !indexedPaths.has(pathKey(alt))
       const old = journal.installed.find(row => row.path === plan.path)
       const expected = hasBackup || old?.unverified ? plan.sha256 ?? old?.digest : null
       // an unverified copy clears only on a KNOWN digest; without one it is fetched again
@@ -268,7 +269,6 @@ async function run() {
       } else {
         if (old) delete old.unverified
         if (old && plan.updated_at) old.updated_at = plan.updated_at
-        if (hasBackup) cleanup.add(alt)
         verified.set(plan.dataset_id, plan.path)
         heldIds.add(plan.dataset_id)
         publish({ held: heldIds.size, count: status.count + 1, bytes: status.bytes + plan.size_bytes })
@@ -305,11 +305,11 @@ async function run() {
           const preserve = !previous || indexedPaths.has(pathKey(alt))
           publish({ work: { ...work } })
           journal.installing = [...others, plan]
+          if (inventory.saf && !preserve && !present.has(pathKey(alt)) && !isMade(alt)) journal.backups = made = [...made, alt]
           await save()
           digest = await download(plan, preserve, bytes => { loadedBytes += bytes })
           changed++
           work.done += plan.size_bytes
-          if (inventory.saf && !preserve) cleanup.add(alt)
         }
       } catch {
         // the installer may already have moved the old file away: count neither until a run verifies them
@@ -349,7 +349,9 @@ async function run() {
       await save()
     }
     if (!floor) {
-      for (const path of cleanup) await folder.remove({ path })
+      const plans = new Set(journal.installed.map(row => pathKey(row.path)))
+      for (const path of made) if (!plans.has(pathKey(path))) await folder.remove({ path })
+      journal.backups = made = []
     }
     const now = new Date()
     const pad = (n: number) => String(n).padStart(2, '0')

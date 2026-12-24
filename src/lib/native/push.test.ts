@@ -4,15 +4,15 @@ import { renderHook, cleanup, act } from '@testing-library/react'
 import { readinessTone } from '../alarmPollHealth'
 import { alarmReady, readinessRows, readReadinessStore } from '../alarmReadiness'
 
-const { plugin, post, status, deleteToken } = vi.hoisted(() => ({
+const { plugin, post, station, status, deleteToken } = vi.hoisted(() => ({
   plugin: { listChannels: vi.fn(), checkPermissions: vi.fn(), requestPermissions: vi.fn(), register: vi.fn(), createChannel: vi.fn(), addListener: vi.fn() },
-  post: vi.fn(), status: vi.fn(), deleteToken: vi.fn(),
+  post: vi.fn(), station: vi.fn(), status: vi.fn(), deleteToken: vi.fn(),
 }))
 vi.mock('../nativePlatform', () => ({ isNativeApp: () => true }))
 vi.mock('./areaNetwork', () => ({ network: { notificationStatus: status, deletePushToken: deleteToken } }))
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true } }))
 vi.mock('@capacitor/push-notifications', () => ({ PushNotifications: plugin }))
-vi.mock('../api', () => ({ ApiError: class extends Error { constructor(readonly status: number, message: string) { super(message) } }, apiPost: post, timeoutSignal: (ms: number) => AbortSignal.timeout(ms) }))
+vi.mock('../api', () => ({ ApiError: class extends Error { constructor(readonly status: number, message: string) { super(message) } }, apiPost: post, apiGet: station, timeoutSignal: (ms: number) => AbortSignal.timeout(ms) }))
 
 const { appListener } = vi.hoisted(() => ({ appListener: vi.fn<(event: string, listener: () => void) => Promise<{ remove: () => Promise<void> }>>() }))
 vi.mock('@capacitor/app', () => ({ App: { addListener: appListener } }))
@@ -24,6 +24,7 @@ beforeEach(() => {
   appListener.mockResolvedValue({ remove: vi.fn() })
   plugin.listChannels.mockResolvedValue({ channels: [{ id: 'alarm', importance: 4 }] })
   post.mockResolvedValue({ ok: true })
+  station.mockResolvedValue({ native: true })
   token = 'token'
   plugin.checkPermissions.mockResolvedValue({ receive: 'granted' })
   plugin.addListener.mockImplementation((event, listener) => { if (event === 'registration') emit = listener })
@@ -154,6 +155,14 @@ async function connectedDot() {
   }
   return { stop, result, resume }
 }
+
+it('has no alarm to set up at a station without Firebase, and takes one it cannot ask at its word', async () => {
+  const { pushAvailable } = await import('../push')
+  station.mockRejectedValueOnce(new Error('offline'))
+  expect(await pushAvailable()).toBe(true)
+  station.mockResolvedValue({ native: false })
+  expect(await pushAvailable()).toBe(false)
+})
 
 it('turns the connected dot amber when resume rejects a server-pruned token', async () => {
   const { ApiError } = await import('../api')

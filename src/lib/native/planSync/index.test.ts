@@ -120,7 +120,7 @@ it('keeps occupied paths and releases a previous owner only after its move is ve
 it('restores a matching backup before an offline manifest request', async () => {
   const path = 'House/A.pdf'
   const backup = 'House/A (alt).pdf'
-  io.read.mockResolvedValue({ ok: true, value: { installed: [{ path, digest: 'abc' }], stamp: '', status: snapshot() } })
+  io.read.mockResolvedValue({ ok: true, value: { installed: [{ path, digest: 'abc' }], backups: [backup], stamp: '', status: snapshot() } })
   io.folder.root.mockResolvedValue({ id: 'docs' })
   io.folder.inventory.mockResolvedValue({ saf: true, paths: [backup] })
   io.folder.digest.mockResolvedValue({ hex: 'abc' })
@@ -133,7 +133,7 @@ it('restores a matching backup before an offline manifest request', async () => 
 it('verifies a restored backup by its digest and fetches it again when it does not match', async () => {
   vi.stubGlobal('location', { origin: 'https://station.test' })
   const a: Plan = { dataset_id: 'a', version: 1, size_bytes: 3, path: 'House/A.pdf', url: '/api/reference/a', sha256: null }
-  io.read.mockResolvedValue({ ok: true, value: { installed: [{ ...a, digest: 'abc' }], stamp: '', status: snapshot() } })
+  io.read.mockResolvedValue({ ok: true, value: { installed: [{ ...a, digest: 'abc' }], backups: ['House/A (alt).pdf'], stamp: '', status: snapshot() } })
   io.save.mockReturnValue(true)
   io.folder.root.mockResolvedValue({ id: 'docs' })
   io.folder.inventory.mockResolvedValue({ saf: true, paths: ['House/A (alt).pdf'] })
@@ -172,9 +172,15 @@ it('offline, retired PDFs the delete floor kept do not push the count past the t
   expect(snapshot()).toMatchObject({ count: 2, total: 2 })
 })
 
-function setupInventory(installed: Plan[], plans: Plan[]) {
+/** The app ended while a replacement had this plan's old file moved aside. */
+let interrupted: (plan: Plan, paths: string[]) => void
+function setupInventory(installed: Plan[], plans: Plan[], backups: string[] = []) {
   vi.stubGlobal('location', { origin: 'https://station.test' })
-  let journal = { installed, stamp: '', status: snapshot() }
+  let journal = { installed, backups, stamp: '', status: snapshot() }
+  interrupted = (plan, paths) => {
+    journal = { ...journal, backups: [backupPath(plan.path)] }
+    io.folder.inventory.mockResolvedValue({ saf: true, paths: [backupPath(plan.path), ...paths] })
+  }
   io.read.mockImplementation(() => ({ ok: true, value: structuredClone(journal) }))
   io.save.mockImplementation((_key, value) => { journal = structuredClone(value); return true })
   io.folder.root.mockResolvedValue({ id: 'docs' })
@@ -257,6 +263,35 @@ it('without a digest from the server, somebody’s own file of the same size sta
   expect(io.download.mock.calls).toEqual([[manifest[0], true, expect.any(Function)]])
 })
 
+it('never puts back or removes somebody’s own «(alt)» file, only the copy this run moved aside', async () => {
+  const [a, b] = plans
+  const own = 'H/0 (alt).pdf'
+  setupInventory([a, b], [a, { ...b, version: 2 }])
+  io.download.mockResolvedValue('new')
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: [a.path, own, b.path] })
+  await sync()
+  expect(snapshot().phase).toBe('complete')
+  expect(io.folder.remove.mock.calls).toEqual([[{ path: 'H/1 (alt).pdf' }]])
+  // its plan is gone, or replaced: the file is still no copy of ours
+  io.folder.remove.mockClear()
+  io.api.mockResolvedValue({ plans: [{ ...a, version: 2 }, { ...b, version: 2 }], count: 2, total_bytes: 6 })
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: [own, b.path] })
+  await sync()
+  expect(io.folder.restore).not.toHaveBeenCalled()
+  expect(io.folder.remove).not.toHaveBeenCalled()
+  await forgetPlans()
+  expect(io.folder.remove.mock.calls.map(([file]) => file.path)).not.toContain(own)
+})
+
+it('leaving the station after an interrupted run keeps a file that has no checksum to know it by', async () => {
+  setupInventory([], [plans[0]])
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: [] })
+  io.download.mockRejectedValueOnce(new Error('ended'))
+  await sync()
+  await forgetPlans()
+  expect(io.folder.remove).not.toHaveBeenCalledWith({ path: plans[0].path })
+})
+
 it('opens the other copy of a moved plan when the file of the pinned one is gone', async () => {
   const row = (version: number, path: string) => ({ dataset_id: 'a', version, size_bytes: 3, path })
   io.folder.root.mockResolvedValue({ id: 'docs' })
@@ -271,10 +306,9 @@ it('opens the other copy of a moved plan when the file of the pinned one is gone
 })
 
 it('continues restoring missing files after one failure and deletes nothing before the manifest', async () => {
-  setupInventory(plans.slice(0, 3), [])
-  io.folder.inventory.mockResolvedValue({ saf: true, paths: [
-    ...plans.slice(0, 3).map(plan => plan.path.replace('.pdf', ' (alt).pdf')), plans[2].path,
-  ] })
+  const moved = plans.slice(0, 3).map(plan => plan.path.replace('.pdf', ' (alt).pdf'))
+  setupInventory(plans.slice(0, 3), [], moved)
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: [...moved, plans[2].path] })
   io.folder.restore.mockRejectedValueOnce(new Error('provider'))
   io.api.mockRejectedValueOnce(new Error('offline'))
   await sync()
@@ -373,7 +407,7 @@ it('offline, a backup restored before any digest check does not count as held', 
   const batch = plans.slice(0, 2)
   setupInventory(batch, batch)
   await sync()
-  io.folder.inventory.mockResolvedValue({ saf: true, paths: [backupPath(batch[0].path), batch[1].path] })
+  interrupted(batch[0], [batch[1].path])
   io.api.mockRejectedValueOnce(new Error('offline'))
   await sync()
   expect(io.folder.restore).toHaveBeenCalledWith({ path: batch[0].path })
@@ -397,7 +431,7 @@ it('a restored backup stays uncounted on the next offline run too, until a diges
   const batch = plans.slice(0, 2)
   setupInventory(batch, batch)
   await sync()
-  io.folder.inventory.mockResolvedValue({ saf: true, paths: [backupPath(batch[0].path), batch[1].path] })
+  interrupted(batch[0], [batch[1].path])
   io.api.mockRejectedValueOnce(new Error('offline'))
   await sync()
   io.folder.inventory.mockResolvedValue({ saf: true, paths: batch.map(p => p.path) })
@@ -425,7 +459,7 @@ it('without any known digest a restored backup is fetched again, never cleared b
   setupInventory(batch, batch)
   await sync()
   io.download.mockClear().mockResolvedValue('fresh')
-  io.folder.inventory.mockResolvedValue({ saf: true, paths: [backupPath(batch[0].path), batch[1].path] })
+  interrupted(batch[0], [batch[1].path])
   await sync()
   expect(io.download.mock.calls.map(([p]) => p.dataset_id)).toEqual([batch[0].dataset_id])
   expect(plansUsable(snapshot())).toBe(true)
@@ -436,7 +470,7 @@ it('no restore when the unverified mark cannot be saved first', async () => {
   setupInventory(batch, batch)
   await sync()
   io.folder.restore.mockClear()
-  io.folder.inventory.mockResolvedValue({ saf: true, paths: [backupPath(batch[0].path), batch[1].path] })
+  interrupted(batch[0], [batch[1].path])
   io.save.mockImplementationOnce(() => false)
   io.api.mockRejectedValueOnce(new Error('offline'))
   await sync()
@@ -459,7 +493,7 @@ it('shows the folder count before the backup restores run', async () => {
   const batch = plans.slice(0, 2)
   setupInventory(batch, batch)
   await sync()
-  io.folder.inventory.mockResolvedValue({ saf: true, paths: [batch[0].path, backupPath(batch[1].path)] })
+  interrupted(batch[1], [batch[0].path])
   const seen: number[] = []
   io.folder.restore.mockImplementationOnce(async () => { seen.push(snapshot().held) })
   io.api.mockRejectedValueOnce(new Error('offline'))

@@ -65,7 +65,12 @@ export async function syncBasemap(signal: AbortSignal) {
   const held: Held = Object.fromEntries(wanted.flatMap(({ id }) => { const one = kept.ok && kept.value?.[id]; return one ? [[id, one]] : [] }))
   const urls = () => Object.values(held).flatMap((map) => map?.urls ?? [])
   let last: Check = (check.ok && check.value) || {}
-  let status = await count(urls())
+  /** A map the device has not got yet is missing like a tile: one map alone never counts as whole. */
+  const measure = async () => {
+    const found = await count(urls())
+    return { ...found, total: found.total && found.total + wanted.filter(({ id }) => !held[id]).length }
+  }
+  let status = await measure()
   const publish = (phase: AreaStatus['phase'], work?: AreaStatus['work']) => { if (!signal.aborted) publishArea({ ...last, ...status, phase, work }) }
   if (!wanted.length) return publish('unavailable')
   if (linkOffline()) return publish('offline')
@@ -102,7 +107,7 @@ export async function syncBasemap(signal: AbortSignal) {
       const at = Date.now()
       for (const [i, tile] of tiles.entries()) {
         if (signal.aborted) return
-        if (!await storeStationTile(tile.url, tile.body, at)) { status = await count(urls()); return await finish('partial') }
+        if (!await storeStationTile(tile.url, tile.body, at)) { status = await measure(); return await finish('partial') }
         run.changed++
         if (i % 32 === 0) publish('running', { items: tiles.length, done: i, total: tiles.length })
       }
@@ -110,7 +115,7 @@ export async function syncBasemap(signal: AbortSignal) {
       await idbSet(HELD_KEY, held)
     }
     await pruneStationTiles(new Set(urls()))
-    status = await count(urls())
+    status = await measure()
     await finish(missing ? 'unavailable' : status.count === status.total ? 'complete' : 'partial')
   } catch (error) {
     await finish(linkOffline() || (error instanceof ApiError && error.status === 0 && error.timedOut === false) ? 'offline' : 'failed')
