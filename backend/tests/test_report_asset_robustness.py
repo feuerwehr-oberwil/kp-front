@@ -47,5 +47,7 @@ async def test_a_malformed_media_url_does_not_500_the_scope_check(db_session):
     import uuid
 
     incident_id = uuid.uuid4()
-    scope = ReportAssetScope(incident_id=incident_id, media_incident_ids=frozenset(), plan_dataset_ids=frozenset())
+    scope = ReportAssetScope(
+        incident_id=incident_id, media_incident_ids=frozenset(), plan_dataset_ids=frozenset(), signatures=False
+    )
     await _check_asset_scope(db_session, _payload(BAD_MEDIA_URL, str(incident_id)), scope)  # must not raise

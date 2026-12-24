@@ -119,6 +119,8 @@ describe('useReportOutput · a signed paper', () => {
     await act(() => result.current.sendToPrinter())
     expect(vi.mocked(toast).mock.calls.map(([text]) => text)).toEqual(
       [S.roleKdt, `${S.roleEl}, ${S.roleKdt}`].map((roles) => fillTemplate(S.leftOff, { roles })))
+    // the job's pill first: past the cap it sends out the oldest timed one (lib/ui · MAX_TOASTS)
+    expect(vi.mocked(trackPrintJob).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(toast).mock.invocationCallOrder[1])
   })
 
   it('does not wait for a save that hangs', async () => {

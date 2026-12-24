@@ -142,6 +142,9 @@ class ReportAssetScope:
     media_incident_ids: frozenset[uuid.UUID]
     #: Reference datasets whose plan PDFs may be printed. Empty = no plans at all, None = any.
     plan_dataset_ids: frozenset[str] | None
+    #: Whether the Einsatz's stored signatures may print. The poster reads none of them, so its
+    #: payload may not ask for one either (`compose_report_from_payload`).
+    signatures: bool
 
 
 def _out_of_scope() -> HTTPException:
@@ -404,6 +407,8 @@ async def compose_report_from_payload(
     """
     data = parse_report_payload(payload)
     sent = data.signatures
+    if sent and scope is not None and not scope.signatures:
+        raise _out_of_scope()
     data.signatures = held_signatures(payload, sent, await _stored_signatures(db, incident_id) if sent else None)
     data.signaturesLeftOff = sorted({s.role for s in sent} - {s.role for s in data.signatures})
     figs = figs if figs is not None else {}
@@ -468,7 +473,9 @@ async def report_pdf(
 
     # A viewer's rapport embeds its own Einsatz's media only (ReportAssetScope says why).
     scope = (
-        ReportAssetScope(incident_id=inc.id, media_incident_ids=frozenset({inc.id}), plan_dataset_ids=None)
+        ReportAssetScope(
+            incident_id=inc.id, media_incident_ids=frozenset({inc.id}), plan_dataset_ids=None, signatures=True
+        )
         if is_viewer(user)
         else None
     )

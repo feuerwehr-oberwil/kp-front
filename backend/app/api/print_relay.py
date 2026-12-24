@@ -294,7 +294,9 @@ async def report_print(
     inc = await get_incident_or_404(db, incident_id)
     # A viewer's rapport embeds its own Einsatz's media only — the same scope as report/pdf.
     scope = (
-        ReportAssetScope(incident_id=inc.id, media_incident_ids=frozenset({inc.id}), plan_dataset_ids=None)
+        ReportAssetScope(
+            incident_id=inc.id, media_incident_ids=frozenset({inc.id}), plan_dataset_ids=None, signatures=True
+        )
         if is_viewer(user)
         else None
     )
