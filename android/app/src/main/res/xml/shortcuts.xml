@@ -1,0 +1,29 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="karte"
+        android:icon="@drawable/shortcut_karte"
+        android:shortcutShortLabel="@string/shortcut_karte_short"
+        android:shortcutLongLabel="@string/shortcut_karte_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="ch.kpfront.app"
+            android:targetClass="ch.kpfront.app.MainActivity"
+            android:data="ch.kpfront.app://shortcut/karte" />
+    </shortcut>
+    <shortcut android:shortcutId="offline"
+        android:icon="@drawable/shortcut_offline"
+        android:shortcutShortLabel="@string/shortcut_offline_short"
+        android:shortcutLongLabel="@string/shortcut_offline_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="ch.kpfront.app"
+            android:targetClass="ch.kpfront.app.MainActivity"
+            android:data="ch.kpfront.app://shortcut/offline" />
+    </shortcut>
+    <shortcut android:shortcutId="einsatz"
+        android:icon="@drawable/shortcut_einsatz"
+        android:shortcutShortLabel="@string/shortcut_einsatz_short"
+        android:shortcutLongLabel="@string/shortcut_einsatz_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="ch.kpfront.app"
+            android:targetClass="ch.kpfront.app.MainActivity"
+            android:data="ch.kpfront.app://shortcut/einsatz" />
+    </shortcut>
+</shortcuts>

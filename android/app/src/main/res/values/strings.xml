@@ -1,0 +1,43 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">KP Front</string>
+    <string name="title_activity_main">KP Front</string>
+    <string name="package_name">ch.kpfront.app</string>
+    <string name="custom_url_scheme">ch.kpfront.app</string>
+    <string name="shortcut_karte_short">Karte</string>
+    <string name="shortcut_karte_long">@string/shortcut_karte_short</string>
+    <string name="shortcut_offline_short">Offline &amp; Abgleich</string>
+    <string name="shortcut_offline_long">@string/shortcut_offline_short</string>
+    <string name="shortcut_einsatz_short">Einsatz eröffnen</string>
+    <string name="shortcut_einsatz_long">@string/shortcut_einsatz_short</string>
+    <!-- Atemschutz-Überwachung (TruppWatch.kt) -->
+    <string name="watch_channel">Überwachung: Alarm</string>
+    <string name="watch_channel_text">Klingelt, wenn ein Trupp überfällig ist – auch wenn das Telefon stumm ist.</string>
+    <string name="watch_clock_channel">Überwachung: laufende Uhr</string>
+    <string name="watch_overdue">Kontakt überfällig</string>
+    <string name="watch_open">Öffnen</string>
+    <string name="watch_quiet">Ton aus</string>
+    <string name="watch_clock">%1$s – seit Kontakt</string>
+    <string name="watch_clock_due">%1$s – Kontakt fällig</string>
+    <string name="watch_label">Seit Kontakt</string>
+    <string name="watch_label_due">Kontakt fällig</string>
+    <plurals name="watch_others">
+        <item quantity="one">+ %1$d Trupp im Einsatz</item>
+        <item quantity="other">+ %1$d Trupps im Einsatz</item>
+    </plurals>
+    <!-- Wiedervorlagen (Notices.kt) -->
+    <string name="notice_channel">Wiedervorlage</string>
+    <!-- Arbeit, die noch auf dem Gerät ist (Unsent.kt) -->
+    <string name="unsent_channel">Nicht gesendete Einträge</string>
+    <!-- Diktat und Teilen (Capture.kt, Inbox.kt) -->
+    <string name="dictation_language">Deutsch ist auf diesem Gerät noch nicht für das Diktat geladen.</string>
+    <string name="dictation_failed">Das Diktat wurde unterbrochen.</string>
+    <string name="share_partly">%1$d von %2$d übernommen</string>
+    <!-- Start auf einem alten Gerät (MainActivity.kt) -->
+    <string name="old_view">Das Gerät braucht ein Update</string>
+    <string name="old_view_text">«Android System WebView» ist zu alt. In KP Front fehlen deshalb einzelne Knöpfe.</string>
+    <string name="old_view_update">Aktualisieren</string>
+    <string name="old_view_later">Später</string>
+    <!-- Widget (DoorWidget.kt) -->
+    <string name="door_text">Karte oder Einsatz mit einem Tippen öffnen.</string>
+</resources>

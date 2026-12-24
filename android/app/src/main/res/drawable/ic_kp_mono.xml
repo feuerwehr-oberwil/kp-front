@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One colour, for themed icons: the pin is cut out of the plan. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.16" android:scaleY="0.16" android:translateX="12.88" android:translateY="11.04">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M96,222 L160,205.7 C164,262 190,300 198,314 L198,392 L96,418 Z M316,314 C326,296 350,262 354,212 L418,196 L418,392 L316,418 Z M208,330 L257,400 L306,330 L306,418 L208,392 Z" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M257,372 C214,308 172,266 172,204 A85,85 0 1 1 342,204 C342,266 300,308 257,372 Z M223,200 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0 Z" />
+    </group>
+</vector>
