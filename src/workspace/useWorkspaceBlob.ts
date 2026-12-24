@@ -14,14 +14,13 @@ import { fillTemplate } from '../lib/format'
 import type { IncidentPlanBinding } from '../lib/incidentPlanBindings'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import { saveLayerPrefs } from '../lib/layerPrefs'
-import { type TacticalObject, type PlanFit, viewsOf } from '../lib/tacticalObjects'
+import { type TacticalObject, viewsOf } from '../lib/tacticalObjects'
 import type { TruppTrail } from '../lib/truppTrails'
 import { NEWER_BUILD_MELDUNG_ID } from '../lib/meldungen'
 import { useMeldung } from '../lib/useMeldung'
 import { carryUndoThroughMerge, workspaceChanges, planViewChanges } from '../lib/undoKeys'
 import type { UndoEntry, UndoTimeline } from '../lib/undoTimeline'
 import type { useJournal } from '../lib/useJournal'
-import { boardViewOf } from '../lib/useObjectStore'
 import { onNewerBuildMissing, requireNewerBuild, updateForNewerData } from '../lib/swUpdate'
 import type { VehicleOverrides } from '../lib/useVehicleLayer'
 import { type WorkspaceGate, type PlanScales, type ReportMeta, type IncidentSettings, type Saved, type EverySavedKey, type InitialState, type LiveSlices, gateReport, sanitizeWorkspace, deriveInitial, applyInitialState, WORKSPACE_SCHEMA_VERSION } from '../lib/workspace'
@@ -63,9 +62,11 @@ export interface UseWorkspaceBlobInputs {
   /** a merge leaves word that ↶'s step is gone, for the next ↶ press to say (IncidentWorkspace · pressHistory) */
   setUndoTopLost: (lost: UndoTopLost) => void
   liveWs: RefObject<Partial<Record<keyof Saved, unknown>>>
+  /** the store as it is SAVED (useObjectStore · storedObjects): a merge knows no shown building */
   liveObjects: () => TacticalObject[]
   boardRef: RefObject<BoardDoc>
-  getFits: () => Map<string, PlanFit>
+  /** what every sheet would draw of these stored objects (planViewChanges) */
+  boardOf: (objects: TacticalObject[]) => BoardDoc
   rebaseObjects: (objects: TacticalObject[], keep: (step: string) => boolean) => void
   replaceObjects: (objects: TacticalObject[]) => void
   setPlanHistory: Dispatch<SetStateAction<BoardHistory>>
@@ -102,7 +103,7 @@ export function useWorkspaceBlob({
   bootGate, olderBuild, setOlderBuild, incidentMeta, setLayers, journal, setRecent, setBuilding, setVehicleOverrides,
   setChecklists, setTrupps, setAttendance, setMittel, setShifts, setBands, setCameraViews, setTrails,
   setPlanScale, setReportMeta, setAttachments, setReportSignatures, setIncidentSettings, setPlanBindings, setPickedObjectId,
-  setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects, boardRef, getFits, rebaseObjects, replaceObjects,
+  setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects, boardRef, boardOf, rebaseObjects, replaceObjects,
   setPlanHistory, lastReportStepRef, lastCaptionStepRef,
   objects, recent, activePlanId, pickedObjectId, building, vehicleOverrides,
   checklists, allTrupps, attendance, mittel, shifts, bands, cameraViews, trails, planScale, reportMeta,
@@ -220,7 +221,7 @@ export function useWorkspaceBlob({
      * applies — the whole timeline and every history go — and the merged state still lands. */
     carryUndoThroughMerge(undoHist, () => {
       const changed = workspaceChanges({ ...liveWs.current, objects: liveObjects() }, next)
-      for (const k of planViewChanges(boardRef.current, () => boardViewOf(next.objects, getFits()), changed)) changed.add(k)
+      for (const k of planViewChanges(boardRef.current, () => boardOf(next.objects), changed)) changed.add(k)
       return changed
     }, [
       // the whole store swaps in — the Karte AND every sheet, they are one collection now

@@ -37,8 +37,10 @@ export interface TacticalObject {
   entity?: Entity
   /** the map body — path kinds (line/area/circle). Mutually exclusive with `entity`. */
   drawing?: Drawing
-  /** the sheet body; its presence makes the object SHEET-anchored */
-  sheet?: { planId: string; anno: BoardAnno }
+  /** the sheet body; its presence makes the object SHEET-anchored. `objectId` = the building whose
+   *  module sheet it is (lib/sheetHome); absent on the Einsatz's own sheets (Tafel, Gebäude) and on
+   *  marks from before 23.12.2026 */
+  sheet?: { planId: string; objectId?: string; anno: BoardAnno }
 }
 
 /** The three legacy collections, as views — every consumer keeps speaking these shapes. */

@@ -38,6 +38,8 @@ export interface TruppActionDeps {
   /** raw Lage-doc setter (no undo snapshot — placement mirrors the plan chip's setBoard) */
   setDocRaw: ObjectStore['setDocRaw']
   building: BuildingDoc | null
+  /** before a chip goes on the Gebäude (lib/useShownStack) */
+  keepStack?: () => void
   /** `rowId` mints the Verlauf row under a CALLER-CHOSEN id instead of a fresh one. Only for
    *  rows a fact can produce more than once — the same Atemschutz-Alarm evaluated on three
    *  tablets is one alarm, and the server skips a row id it already holds (backend ·

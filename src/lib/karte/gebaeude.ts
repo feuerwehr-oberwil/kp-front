@@ -11,13 +11,10 @@
 
 import type { PlanAlignmentMetadata } from '../api/reference'
 import type { StationObject } from '../api/stationReference'
-import { inheritPlanBinding, type IncidentPlanBinding } from '../incidentPlanBindings'
+import { floorsOf, inheritPlanBinding, type IncidentPlanBinding } from '../incidentPlanBindings'
+import { objectPlanGeorefKey } from '../sheetHome'
 import { planKey } from './availability'
 import { planDocId } from './plans'
-
-/** The id an Einsatz binds this sheet under (lib/useObjectPlans · objectPlanGeorefKey — spelt
- *  here so a pure module does not pull the Einsatz's hook in; gebaeude.test pins the two equal). */
-export const sheetBindingId = (objectId: string, planId: string) => `object:${objectId}:plan:${planId}`
 
 /**
  * The binding an Einsatz would freeze for this object's floor pack, from each plan revision's
@@ -36,12 +33,12 @@ export function objectFloorBinding(
 ): IncidentPlanBinding | null {
   for (const p of obj.plans) {
     const meta = metas.get(planKey(p))
-    const floors = meta?.floors?.length ? meta.floors : undefined
+    const planId = planDocId(p)
+    const floors = meta && floorsOf(planId, meta)
     if (!meta || !floors) continue
     const approved = meta.alignments.find((a) => a.page === 0 && a.aspect > 0) ?? meta.alignments.find((a) => a.aspect > 0)
-    const planId = planDocId(p)
     const b = inheritPlanBinding({
-      id: sheetBindingId(obj.id, planId), objectId: obj.id, planId,
+      id: objectPlanGeorefKey(obj.id, planId), objectId: obj.id, planId,
       datasetId: p.id, planVersion: p.version, title: p.title ?? planId,
     }, approved, null, false, floors)
     if (b.aspect) return b

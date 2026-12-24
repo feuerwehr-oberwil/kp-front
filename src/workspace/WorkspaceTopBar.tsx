@@ -21,7 +21,9 @@ import { appConfig } from '../config/appConfig'
 import { type AtemschutzAlarmState, azChipRedundant } from '../lib/atemschutz'
 import type { AuthUser } from '../lib/auth'
 import { closeTimeOf, type IncidentMeta } from '../lib/incidents'
-import { useSaveStatus, type SaveStatusStore } from '../lib/saveStatus'
+import { headWarning, useSaveStatus, type SaveStatusStore } from '../lib/saveStatus'
+import { useOnline } from '../lib/useOnline'
+import { SpokenWarning } from '../components/SpokenWarning'
 import { installOffered } from '../lib/installPolicy'
 import { isStandalone, getInstallPlatform } from '../lib/installPrompt'
 import { confirmLogout } from '../lib/logoutConfirm'
@@ -154,7 +156,13 @@ function SavedSwitcher({ save, ...props }: Omit<ComponentProps<typeof IncidentSw
   const s = useSaveStatus(save)
   const syncDetail = s.deliveryFailed && s.badge !== 'storage' ? appConfig.copy.journal.delivery.short
     : s.closedRefusedUnexported && s.base === 'synced' ? appConfig.copy.journal.delivery.closedShort : undefined
-  return <IncidentSwitcher {...props} syncStatus={s.badge} syncDetail={syncDetail} lastSyncedAt={s.lastSyncedAt} lageFrom={s.lageFrom} />
+  const cp = appConfig.copy.incidentSwitcher
+  const warning = headWarning(s, useOnline())
+  const spoken = { offline: cp.offlineShort, error: syncDetail ?? cp.errorShort, storage: cp.storageShort }
+  return <>
+    <IncidentSwitcher {...props} syncStatus={s.badge} syncDetail={syncDetail} lastSyncedAt={s.lastSyncedAt} lageFrom={s.lageFrom} />
+    <SpokenWarning word={props.active ? warning && spoken[warning] : ''} />
+  </>
 }
 
 /** The workspace's top bar. `memo`: it renders when one of its props changes, so every prop is a

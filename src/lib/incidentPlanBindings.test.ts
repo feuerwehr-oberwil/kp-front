@@ -82,6 +82,15 @@ describe('incident plan snapshots', () => {
     expect(isIncidentPlanBinding({ ...known, pageCount: 0 })).toBe(false)
   })
 
+  it('a side that names the building is still the same backdrop as one that does not (an older build)', () => {
+    const override = { pairs: [] }
+    const older = inheritPlanBinding(sheet, approval, null, false)
+    const named = inheritPlanBinding({ ...sheet, buildingName: 'Bahnhofstrasse 6' }, approval, null, false)
+    expect(mergeIncidentPlanBindings([], [{ ...named, override }], [older])[0].override).toEqual(override)
+    expect(mergeIncidentPlanBindings([], [{ ...older, override }], [named])[0]).toMatchObject({ override, buildingName: 'Bahnhofstrasse 6' })
+    expect(isIncidentPlanBinding(serverRoundTrip(named))).toBe(true)
+  })
+
   it('records the exact approval event when a proposal has been published more than once', () => {
     expect(inheritPlanBinding(sheet, { ...approval, approval_id: 32 }, null, false).approvalId).toBe(32)
   })

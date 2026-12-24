@@ -52,6 +52,8 @@ so this file – not the log – is the record of what shipped up to that point.
   phone its warnings are one row across the head, and a removed Trupp no longer squeezes the Einsatz title
   to one letter per line. The page of a closed Einsatz notices when its link was
   revoked. The Verwaltung says «Link erneuern», not «Token rotieren».
+- **A screen reader says when the connection fails.** «Offline», «Nicht synchronisiert» and «Server antwortet
+  nicht» were only to be seen: in the head of an Einsatz, on the Karte and on the handed-over Atemschutz board.
 
 ## [0.13.0] – 2026-11-19
 

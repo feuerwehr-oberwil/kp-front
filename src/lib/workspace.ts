@@ -18,6 +18,7 @@ import { jsonEqual } from './jsonEqual'
 import { isFormData } from './boardForm'
 import type { ChecklistState } from './checklists'
 import { objectsFromLegacy, viewsOf, type TacticalObject } from './tacticalObjects'
+import { nameBuildings } from './sheetHome'
 import { bearing360 } from './planProjection'
 import { isIncidentPlanBinding, type IncidentPlanBinding } from './incidentPlanBindings'
 import type { KrokiView } from './report'
@@ -710,10 +711,11 @@ export function sanitizeWorkspace(raw: unknown): WorkspaceGate {
         const s = v.sheet as Record<string, unknown>
         if (!isObj(s) || typeof s.planId !== 'string') { dropped++; return undefined }
         // a passenger is kept exactly as it came (isPassengerAnno) — no fix-up, no migration
-        if (isPassengerAnno(s.anno)) return { planId: s.planId, anno: s.anno as BoardAnno }
+        const on = { planId: s.planId, ...(typeof s.objectId === 'string' ? { objectId: s.objectId } : {}) }
+        if (isPassengerAnno(s.anno)) return { ...on, anno: s.anno as BoardAnno }
         if (!isBoardAnno(s.anno)) { dropped++; return undefined }
         const anno = migrateRauchCloud(fixDrawProps(s.anno.trail == null ? s.anno : { ...s.anno, trail: arr(s.anno.trail, isTrailPt) }))
-        return { planId: s.planId, anno }
+        return { ...on, anno }
       })()
       if (!entity && !drawing && !sheet) { dropped++; continue }
       out.push({ id: v.id, entity, drawing, sheet })
@@ -1078,7 +1080,7 @@ export function deriveInitial(
   // The unified store is authoritative from schema 2 on; a legacy blob (or a v2 blob
   // re-saved by an un-updated device, which drops `objects`) unifies from its collections.
   // `doc` and `board` below are its VIEWS — phase 1 renders them exactly as before.
-  const objects = ws?.objects ?? objectsFromLegacy(ws?.entities, ws?.drawings, normalizeBoard(ws?.board))
+  const objects = nameBuildings(ws?.objects ?? objectsFromLegacy(ws?.entities, ws?.drawings, normalizeBoard(ws?.board)), ws?.planBindings)
   const { entities, drawings, board } = viewsOf(objects)
   const allLayers = builtinAndConfigLayers()
   /* Which Ebenen to open with is a DEVICE question (lib/layerPrefs): what this tablet was last

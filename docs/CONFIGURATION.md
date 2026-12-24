@@ -1170,7 +1170,9 @@ manual flow and the admin page says so.
 that module's tile in an Einsatz whose object carries a floor pack (Objektpläne › Plan-Ausrichtung
 › Geschosse) – the Gebäude stack then shows the pack's pages. Default off, because the original
 sheet keeps what the stack drops (sections, legend, title block); Oberwil sets it on `modul6`.
-An object without a pack shows the module as before. Resolved like `viewer` (exact entry, numbered
+An object without a pack shows the module as before, and so does one whose storeys the stack does
+not show (it came up from another object before a switch or a corrected address, or somebody
+picked an outline by hand). Resolved like `viewer` (exact entry, numbered
 sibling, family).
 
 ### 4a. `"divera"` – auto-sync
