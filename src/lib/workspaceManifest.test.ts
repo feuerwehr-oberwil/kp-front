@@ -13,10 +13,11 @@ import { DRAW_KINDS, ENTITY_KINDS, WORKSPACE_SCHEMA_VERSION } from './workspace'
 // The server reads the table too (app/workspace_kinds.py), so it lies there; read from disk, not
 // imported, because the image's frontend stage holds `src/` alone (boardKinds.test.ts).
 const read = (file: string) => JSON.parse(readFileSync(new URL(`../../backend/app/data/${file}`, import.meta.url), 'utf-8'))
-const { on, keys, entityKinds: kinds, drawKinds, shipped, shippedDrawKinds }: {
+const { on, keys, entityKinds: kinds, drawKinds, shipped, shippedDrawKinds, shippedBoardKinds }: {
   on: number; keys: Record<string, number>; entityKinds: Record<string, number>; drawKinds: Record<string, number>
-  shipped: Record<string, string>; shippedDrawKinds: Record<string, string>
+  shipped: Record<string, string>; shippedDrawKinds: Record<string, string>; shippedBoardKinds: Record<string, string>
 } = read('workspace_manifest.json')
+const boardKinds: Record<string, number> = read('board_kinds.json').since
 
 /** The entries of one section a build at version `v` knows, one line each. */
 const known = (section: Record<string, number>, tag: string, v: number) =>
@@ -49,21 +50,23 @@ describe('workspace manifest (backend/app/data/workspace_manifest.json)', () => 
   it('changes no shipped version: a new key or kind needs the next version and a bump', () => {
     const versions = Array.from({ length: WORKSPACE_SCHEMA_VERSION }, (_, i) => i + 1)
     const hint = `builds in the field know this set, so a new key or kind needs "since": ${WORKSPACE_SCHEMA_VERSION + 1} `
-      + `and WORKSPACE_SCHEMA_VERSION ${WORKSPACE_SCHEMA_VERSION + 1}. A new version adds its line to "shipped" and `
-      + `"shippedDrawKinds"; a shipped line is never edited.`
+      + `and WORKSPACE_SCHEMA_VERSION ${WORKSPACE_SCHEMA_VERSION + 1}. A new version adds its line to "shipped", `
+      + `"shippedDrawKinds" and "shippedBoardKinds"; a shipped line is never edited.`
     for (const v of versions) {
       expect(fingerprint([...known(keys, 'key', v), ...known(kinds, 'kind', v)]), `version ${v}: ${hint}`).toBe(shipped[v])
       expect(fingerprint(known(drawKinds, 'draw', v)), `version ${v} (drawing kinds): ${hint}`).toBe(shippedDrawKinds[v])
+      expect(fingerprint(known(boardKinds, 'board', v)), `version ${v} (kinds on the sheets): ${hint}`).toBe(shippedBoardKinds[v])
     }
     expect(Object.keys(shipped).map(Number)).toEqual(versions)
     expect(Object.keys(shippedDrawKinds).map(Number)).toEqual(versions)
+    expect(Object.keys(shippedBoardKinds).map(Number)).toEqual(versions)
   })
 
   // The phone apps bring their own build: on an Einsatz with data they do not know they are
   // read-only until the person updates. So its function waits behind the switch (owner, 24.12.2026).
   it('hides what writes data that the apps in the stores do not know', () => {
     expect(on).toBeLessThanOrEqual(WORKSPACE_SCHEMA_VERSION)
-    const versions = [keys, kinds, drawKinds, read('board_kinds.json').since as Record<string, number>].flatMap(Object.values<number>)
+    const versions = [keys, kinds, drawKinds, boardKinds].flatMap(Object.values<number>)
     const newer = [...new Set(versions)].filter((since) => since > on)
     const src = fileURLToPath(new URL('..', import.meta.url))
     const code = newer.length ? readdirSync(src, { recursive: true, encoding: 'utf-8' })
