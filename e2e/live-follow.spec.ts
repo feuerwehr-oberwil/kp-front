@@ -168,7 +168,9 @@ test('two devices on one login: each gets the other\'s Kontakt and Notfall promp
   at = Date.now()
   const before = await (await station.get(`/api/incidents/${seeded.id}/workspace`)).json()
   const raised = before.workspace.trupps.map((t: { name: string }) => (t.name === t3 ? { ...t, notfallAt: new Date().toISOString() } : t))
-  const put = await station.put(`/api/incidents/${seeded.id}/workspace/trupps`, { data: { trupps: raised, base_rev: before.workspace_rev } })
+  // with the version of the blob it was cut from, as every client sends it (api/workspace · putWorkspaceTrupps):
+  // without one the server takes the save for an older build's and refuses it
+  const put = await station.put(`/api/incidents/${seeded.id}/workspace/trupps`, { data: { trupps: raised, base_rev: before.workspace_rev, schemaVersion: before.workspace.schemaVersion } })
   expect(put.ok(), `Notfall PUT: HTTP ${put.status()} ${await put.text()}`).toBeTruthy()
   expect(before.workspace_rev, 'the Notfall was not the next revision after A\'s own save').toBe(saved.workspace_rev)
   for (const device of [a, b]) {
