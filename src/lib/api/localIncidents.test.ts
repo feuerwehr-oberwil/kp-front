@@ -5,6 +5,8 @@ import { apiPost } from '../api'
 import { idbSet } from '../idb'
 import { createOrKeep, createStatus, flushCreates, heldCreates, localIncidentList, publishSeparately, setCreateOwner, subscribeCreates } from './localIncidents'
 import { noteAnswered, isOnline } from '../connectivity'
+import { editorPrintTransport, enqueuePrint } from '../printRelay'
+import { listIncidentsShared } from './incidents'
 import { setWorkspaceCacheOwner, WorkspaceSync } from './workspaceSync'
 
 /** The server's hold: running Einsätze that may be the same event (backend app/incident_duplicates). */
@@ -215,4 +217,25 @@ it('follows a publish that another tab made', async () => {
   await vi.waitFor(() => expect(published).toHaveBeenCalledWith(inc.id))
   expect(await localIncidentList()).toEqual([])
   otherTab.close(); off()
+})
+
+it('shows the drafts of the editor who is signed in when a slow list lands, not of the one before', async () => {
+  const { inc, fetch } = await offlineEinsatz('first-editor')
+  let answer: ((r: Response) => void) | undefined
+  fetch.mockImplementation((_path, init) => init?.method === 'POST'
+    ? Promise.reject(new TypeError('no route')) : new Promise<Response>(resolve => { answer = resolve }))
+  const boot = listIncidentsShared()
+  await vi.waitFor(() => expect(answer).toBeDefined())
+  expect(await localIncidentList()).toEqual([inc])
+  setCreateOwner('second-editor')
+  answer?.(Response.json([]))
+  expect((await boot).list).toEqual([])
+})
+
+it('sends no Rapport to the station printer while the Einsatz waits for the operator', async () => {
+  const { inc, fetch } = await offlineEinsatz('printing-operator')
+  fetch.mockResolvedValueOnce(held('m1'))
+  await flushCreates()
+  await expect(enqueuePrint(editorPrintTransport(), inc.id, {})).rejects.toMatchObject({ status: 0 })
+  expect(fetch).toHaveBeenCalledOnce()
 })

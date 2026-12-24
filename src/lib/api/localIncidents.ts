@@ -86,6 +86,9 @@ export function setCreateOwner(next: string | null) {
   }) : Promise.resolve()
 }
 
+/** Whose creates these are: the signed-in editor, `null` without one. */
+export const createOwner = () => owner
+
 export function localIncident(id: string) {
   return receipts.find(r => r.meta.id === id && !r.review?.attachingTo)?.meta
 }
