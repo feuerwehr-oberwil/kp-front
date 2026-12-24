@@ -40,6 +40,7 @@ import { appConfig } from '../../config/appConfig'
 import { getLocaleId } from '../../config/copy'
 import { Icon, IconSprite } from '../../lib/icons'
 import { MapPin } from '../MapPin'
+import { SpokenWarning } from '../SpokenWarning'
 import { cx } from '../../lib/cx'
 import { fillTemplate } from '../../lib/format'
 import { useAuth } from '../../lib/auth'
@@ -590,6 +591,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
     <>
       <div data-karte="" ref={attachRoot} className={cx('app mode-map', s.root, phone && s.phone, phone && 'phone-tools', onLibrary && s.onLibrary)}>
         <IconSprite />
+        <SpokenWarning word={online ? '' : C.offlineChip} />
         {/* the name tag's off-screen twin: what a tag measures before it is placed */}
         <span ref={measureRef} className={cx(s.tagMk, s.measure)} aria-hidden />
         {tip && <div ref={tipRef} className={s.hoverTip} role="tooltip" data-karte-hover="">{tip}</div>}
