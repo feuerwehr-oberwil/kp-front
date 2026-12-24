@@ -1,5 +1,6 @@
 import { appConfig } from '../config/appConfig'
 import { micFailedText } from './permissionPath'
+import { microphoneInUse } from './soundOnSilent'
 import { toast } from './ui'
 
 /** A finished recording, as a session `blob:` URL. */
@@ -27,14 +28,19 @@ export interface MicTake {
  * Null = no recording: refused or failed (a toast says which), or no longer wanted.
  */
 export async function recordMic(wanted: () => boolean): Promise<MicTake | null> {
+  const givenBack = microphoneInUse()
   let stream: MediaStream
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true })
   } catch (e) {
+    givenBack()
     if (wanted()) toast(micFailedText(e), { icon: 'mic', tone: 'fail' })
     return null
   }
-  const release = () => stream.getTracks().forEach((t) => t.stop())
+  const release = () => {
+    stream.getTracks().forEach((t) => t.stop())
+    givenBack()
+  }
   if (!wanted()) { release(); return null }
   try {
     const rec = new MediaRecorder(stream)
