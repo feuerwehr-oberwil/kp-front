@@ -12,8 +12,6 @@
 //   SIM_LINKS     how many of them are link sessions that write only Trupps (default 1)
 //   SIM_STOP_STEPS  stop rule of the campaign: command steps without a new failure class (default 2,000,000)
 //   SIM_COMMANDS  most commands in one run (default 40)
-//   SIM_KNOWN     the filter for the known limit (sim/README.md); unset = everything is tested:
-//                 `unanswered-create` = no delete of a record whose creation is not answered
 //   SIM_OUT       folder for `seeds.tsv`, `counters.json` and one file per failure
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -34,10 +32,10 @@ vi.mock('../src/lib/idb', async (importOriginal) => ({
 }))
 vi.mock('../src/lib/api/workspace', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/api/workspace')>()),
-  getWorkspace: (id: string) => W.transport.getWorkspace(id),
-  putWorkspace: (id: string, ws: W.Blob, baseRev: number) => W.transport.putWorkspace(id, ws, baseRev),
-  putWorkspaceTrupps: (id: string, trupps: unknown[], baseRev: number) => W.transport.putWorkspaceTrupps(id, trupps, baseRev),
-  putWorkspaceTruppsBeacon: (id: string, trupps: unknown[], baseRev: number) => W.transport.putWorkspaceTruppsBeacon(id, trupps, baseRev),
+  getWorkspace: (id: string, after?: number) => W.transport.getWorkspace(id, after),
+  putWorkspace: (id: string, ws: W.Blob, baseRev: number, _at?: string, _writer?: string, save?: string) => W.transport.putWorkspace(id, ws, baseRev, save),
+  putWorkspaceTrupps: (id: string, trupps: unknown[], baseRev: number, _at?: string, _writer?: string, _version?: number, save?: string) => W.transport.putWorkspaceTrupps(id, trupps, baseRev, save),
+  putWorkspaceTruppsBeacon: (id: string, trupps: unknown[], baseRev: number, _at?: string, _version?: number, save?: string) => W.transport.putWorkspaceTruppsBeacon(id, trupps, baseRev, save),
   putWorkspaceRecord: () => W.transport.putWorkspaceRecord(),
   putWorkspaceRecordBeacon: () => W.transport.putWorkspaceRecordBeacon(),
 }))
@@ -53,8 +51,6 @@ const LINKS = env('SIM_LINKS', 1)
 /** SIM_STOP_STEPS: the campaign stops after this many command steps without a new failure class. */
 const STOP_STEPS = env('SIM_STOP_STEPS', 2_000_000)
 const OUT = process.env.SIM_OUT
-/** SIM_KNOWN: the filters that are on, comma-separated (sim/README.md). */
-const KNOWN = new Set((process.env.SIM_KNOWN ?? '').split(',').filter(Boolean))
 const Engine = WorkspaceSync as unknown as W.EngineClass
 
 // ── the commands ─────────────────────────────────────────────────────────────────────────────
@@ -128,7 +124,7 @@ async function simulate(seed: number, runs: number): Promise<Outcome> {
   const seen: Details[] = []
   const digest = createHash('sha256')
   const property = fc.asyncProperty(fc.integer({ min: 0, max: 2 ** 31 - 1 }), fc.scheduler(), commands, async (rng, s, cmds) => {
-    const w = new W.World(Engine, s, rng, CLIENTS, KNOWN, LINKS)
+    const w = new W.World(Engine, s, rng, CLIENTS, LINKS)
     await oneRun(w, cmds)
     digest.update(w.digest())
   })

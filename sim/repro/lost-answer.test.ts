@@ -297,6 +297,26 @@ describe('a server that does not name the save', () => {
   })
 })
 
+// A device keeps four saves without an answer (docs/sync-and-offline.md, case 10).
+describe('the limit: a fifth save without an answer', () => {
+  it.fails('the second of five states landed and is not kept: a new symbol of it that is deleted stays deleted', async () => {
+    const device = await open()
+    try {
+      for (const [lost, id] of [['request', 's2'], ['answer', 's3'], ['request', 's4'], ['request', 's5'], ['request', 's6']] as const) {
+        device.edit(add(id))
+        server.lose = [lost]
+        await device.sync.flush()
+      }
+      expect(server.saves).toBe(1)
+      device.edit(remove('s3'))
+      await device.sync.flush()
+      expect(ids(server.ws)).not.toContain('s3')
+    } finally {
+      device.sync.dispose()
+    }
+  })
+})
+
 describe('a save that gets no answer by design', () => {
   it('the page reloads after the take-back: the cache still names the save, the symbol stays deleted', async () => {
     const device = await open()
