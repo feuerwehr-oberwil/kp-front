@@ -89,8 +89,9 @@ final class AppUITests: XCTestCase {
     }
 
     /// Pictures for the store, from the demo's invented Einsatz.
-    func testStore() {
-        enter()
+    func testStore() throws {
+        // a station with the demo's invented data and without its yellow band
+        if ProcessInfo.processInfo.environment["KP_STATION"] == nil { enter() } else { try enterStation(as: "Führungsunterstützung", pin: "000000", own: "Zimmerbrand") }
         XCTAssert(tap("Ebenen", 40))
         sleep(1)
         XCTAssert(tapMenu("Satellit", 5))   // a radio button: no button for iOS either
@@ -173,8 +174,8 @@ final class AppUITests: XCTestCase {
     // MARK: A test station (TEST_RUNNER_KP_STATION with TEST_RUNNER_KP_PIN), in the tester's own Übung
 
     /// Into «Prüfung iPhone-App» with the test login.
-    private func enterStation() throws {
-        guard let pin = ProcessInfo.processInfo.environment["KP_PIN"], !pin.isEmpty else { throw XCTSkip("needs a test station") }
+    private func enterStation(as person: String = "Prüfung (Agent)", pin: String? = ProcessInfo.processInfo.environment["KP_PIN"], own: String = "Prüfung iPhone-App") throws {
+        guard let pin, !pin.isEmpty else { throw XCTSkip("needs a test station") }
         app.launch()
         if app.staticTexts["Mit deiner Feuerwehr verbinden"].waitForExistence(timeout: 15) {
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Adresse eingeben'")).firstMatch.tap()
@@ -186,7 +187,7 @@ final class AppUITests: XCTestCase {
             XCTAssert(app.buttons["Verbinden"].waitForExistence(timeout: 30))
             app.buttons["Verbinden"].tap()
         }
-        let who = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Prüfung (Agent)'")).firstMatch
+        let who = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS %@", person)).firstMatch
         if who.waitForExistence(timeout: 20) {
             who.tap()
             sleep(1)
@@ -199,7 +200,6 @@ final class AppUITests: XCTestCase {
         tap("Fertig", 10)
         sleep(2)
         shot("station"); tree("station")
-        let own = "Prüfung iPhone-App"
         let head = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Einsatzdauer'")).firstMatch
         if head.waitForExistence(timeout: 20), !head.label.contains(own) {
             head.tap()
