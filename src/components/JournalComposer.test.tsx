@@ -1421,9 +1421,21 @@ describe('JournalComposer · something shared into the phone app', () => {
     const { onSubmit } = setup({ shared, onSharedSettled })
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Schlüssel beim Hauswart, 2. OG')
     send()
-    await waitFor(() => expect(onSharedSettled).toHaveBeenLastCalledWith(true))
+    await waitFor(() => expect(onSharedSettled).toHaveBeenLastCalledWith(true, 's1'))
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'Schlüssel beim Hauswart, 2. OG', files: [{ name: 'Plan.pdf' }] })
-    expect(onSharedSettled.mock.calls).toEqual([[false], [true]])
+    expect(onSharedSettled.mock.calls).toEqual([[false], [true, 's1']])
+  })
+
+  it('settles the share it wrote, not one that came in during the save', async () => {
+    const onSharedSettled = vi.fn()
+    let written!: () => void
+    const saved = new Promise<void>((resolve) => { written = resolve })
+    const props = { onSubmit: vi.fn(() => saved), onClose: vi.fn(), onSharedSettled }
+    const { rerender } = render(<JournalComposer {...props} shared={{ ...shared, files: [] }} />)
+    send()
+    rerender(<JournalComposer {...props} shared={{ id: 's2', note: 'Zweites', files: [] }} />)
+    await act(async () => written())
+    expect(onSharedSettled.mock.calls).toEqual([[true, 's1'], [false]])
   })
 
   it('waits for «Eintrag»: a Meldung on a Pendenz neither takes nor settles it', async () => {
