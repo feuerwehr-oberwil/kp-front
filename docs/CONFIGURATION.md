@@ -134,7 +134,7 @@ unchanged):
   rejected, §3b).
 - **Coordinates are WGS84 `[lng, lat]` wherever the map renders.** LV95 only at the edges via
   `src/lib/geo.ts` (`wgs84ToLV95` / `lv95ToWgs84` / `fmtLV95`), the `centerLv95` config option,
-  and the geocoder bbox.
+  the geocoder bbox, and typed coordinates in a search field (`src/lib/coordParse.ts`).
 
 ---
 

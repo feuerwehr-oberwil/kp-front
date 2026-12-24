@@ -85,12 +85,12 @@ export const helpCopy = {
           { kind: 'lead', text: 'Ohne offenen Einsatz landet KP Front hier: die Karte der Wehr mit allen Objekten, zum Nachschlagen und Vorbereiten. Das ist kein Einsatz – gemessen, markiert und nachgeschaut wird nur auf diesem Gerät, und gespeichert wird nichts davon.' },
           { kind: 'sub', text: 'Suchen & Objekte' },
           { kind: 'list', items: [
-            'Das Feld oben sucht **Adressen und Objekte**. Ein Treffer öffnet seine Angaben: Gefahren, Hydranten in der Nähe und die **Objektpläne**.',
+            'Das Feld oben sucht **Adressen und Objekte**. Ein Treffer öffnet seine Angaben: Gefahren, Hydranten in der Nähe und die **Objektpläne**. Getippte Koordinaten (LV95, LV03 oder WGS84) setzen dort einen Punkt.',
             'Jedes Objekt ist mit seinen Gebäuden auf der Karte umrandet und trägt seinen Namen; antippen öffnet es. Ein anderes Gebäude antippen zeigt, was das Register darüber weiss.',
             'Die Pläne des gewählten Objekts stehen in der linken Leiste und öffnen sich im selben Planleser wie im Einsatz – nur zum Lesen. Der Knopf unten links führt zurück zum Objekt.',
           ], only: 'wide' },
           { kind: 'list', items: [
-            'Die Suche oben rechts findet **Adressen und Objekte**. Ein Treffer öffnet seine Angaben: Gefahren, Hydranten in der Nähe und die **Objektpläne**.',
+            'Die Suche oben rechts findet **Adressen und Objekte**. Ein Treffer öffnet seine Angaben: Gefahren, Hydranten in der Nähe und die **Objektpläne**. Getippte Koordinaten (LV95, LV03 oder WGS84) setzen dort einen Punkt.',
             'Jedes Objekt ist mit seinen Gebäuden auf der Karte umrandet und trägt seinen Namen; antippen öffnet es. Ein anderes Gebäude antippen zeigt, was das Register darüber weiss.',
             'Die Pläne stehen als Zeilen in den Angaben des Objekts und öffnen sich im selben Planleser wie im Einsatz – nur zum Lesen. «Zurück» unten führt zur Karte.',
           ], only: 'phone' },
@@ -119,7 +119,7 @@ export const helpCopy = {
             'Zuoberst der offene Einsatz: **Ändern** (die Einsatzdaten), **Teilen**, **Präsentieren** und **Abschliessen** – die Zahl daran nennt die Pflichtangaben, die im Rapport noch fehlen.',
             'Darunter die anderen laufenden Einsätze – antippen wechselt. Laufen mehrere, zeigt der Einsatz oben auf «Karte & Objekte» ein **+N**; im Einsatz trägt der Menüknopf einen roten Punkt, wenn daneben ein weiterer Ernstfall läuft, ein neuer Alarm wartet oder ein anderer Einsatz einen Atemschutz-Alarm hat.',
             '**Neuer Alarm** – ein eingegangener Alarm, der noch kein Einsatz ist: **Öffnen** eröffnet ihn. Das **✕** blendet nur die Meldung auf diesem Gerät aus; in **Einsätze** bleibt er mit der Glocke stehen, bis ihn jemand öffnet. Ein ausgeblendetes **Alarm aktualisiert** holt **Zeigen** im Einsatzmenü zurück.',
-            '**Einsatz eröffnen** – ein Einsatz von Hand, ohne Alarm. Die erste Frage ist **Ernstfall | Übung**, danach Ort (Objekt, Adresse oder auf der Karte) und Stichwort. Halb Getipptes bleibt stehen, auch wenn die App neu lädt.',
+            '**Einsatz eröffnen** – ein Einsatz von Hand, ohne Alarm. Die erste Frage ist **Ernstfall | Übung**, danach Ort (Objekt, Adresse, Koordinaten oder auf der Karte) und Stichwort. Halb Getipptes bleibt stehen, auch wenn die App neu lädt.',
             '**Alle Einsätze** – auch die abgeschlossenen: antippen öffnet zum Lesen, **Wieder öffnen** zum Ergänzen.',
             '**Einsatz verlassen** – zurück zur Karte; der Einsatz läuft weiter.',
             '**Abschliessen** schliesst den laufenden Einsatz ab – derselbe Dialog wie im Rapport, mit derselben Liste dessen, was noch offen ist. Gibt es weder ein PDF noch einen fertigen Druck, steht **Rapport noch nicht erstellt** darin; stammt der Rapport von vor einem Nachtrag, **Rapport von … – vor dem Nachtrag**. **Trotzdem abschliessen** geht.',
