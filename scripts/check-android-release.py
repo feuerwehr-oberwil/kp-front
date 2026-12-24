@@ -45,6 +45,9 @@ EXPORTED = {"ch.kpfront.app.MainActivity", "ch.kpfront.app.ShareActivity"}
 # The app's own SQLite: Android 13's cannot read the web view's list of stores (StoreGuard.kt).
 NATIVE = {"libsqliteJni.so"}
 
+# Above this, Google Play wants the code optimised with R8 from 15.02.2027 on (answer/18852573). It is off here.
+DEX_LIMIT = 10_000_000
+
 problems: list[str] = []
 
 
@@ -64,7 +67,8 @@ def tool(name: str, *args: str) -> str:
     return run.stdout
 
 
-def check_manifest(apk: Path) -> None:
+def check_manifest(apk: Path) -> str:
+    """Its problems, and the version it names."""
     badging = tool("aapt2", "dump", "badging", str(apk))
     tree = tool("aapt2", "dump", "xmltree", "--file", "AndroidManifest.xml", str(apk))
     expect("application-debuggable" not in badging, "the app is debuggable")
@@ -102,6 +106,8 @@ def check_manifest(apk: Path) -> None:
         tool("zipalign", "-c", "-P", "16", "4", str(apk))
     except SystemExit:
         expect(False, f"{apk.name}: the libraries do not lie at 16 KB (zipalign -c -P 16 4)")
+    name, code = (re.search(rf"{key}='([^']*)'", badging)[1] for key in ("versionName", "versionCode"))
+    return f"{name} (versionCode {code})"
 
 
 def page_size(elf: bytes) -> int:
@@ -117,6 +123,8 @@ def page_size(elf: bytes) -> int:
 def check_files(archive: Path, assets: str) -> None:
     with zipfile.ZipFile(archive) as z:
         names = z.namelist()
+        dex = sum(i.file_size for i in z.infolist() if i.filename.endswith(".dex"))
+        expect(dex < DEX_LIMIT, f"{archive.name}: {dex / 1e6:.1f} MB of DEX code, over Google Play's limit without R8")
         web = f"{assets}public/"
         expect(f"{web}index.html" in names, f"{archive.name}: no web code inside")
         expect(f"{web}sw.js" in names, f"{archive.name}: no service worker inside")
@@ -143,7 +151,7 @@ def main() -> None:
     for path in (aab, apk):
         if not path.exists():
             sys.exit(f"{path} missing – without the upload key Gradle writes app-release-unsigned.apk (docs/native-app.md › Release)")
-    check_manifest(apk)
+    version = check_manifest(apk)
     check_files(apk, "assets/")
     check_files(aab, "base/assets/")
     signer = tool("apksigner", "verify", "--print-certs", str(apk))
@@ -156,7 +164,7 @@ def main() -> None:
         print(f"✗ {problem}")
     if problems:
         sys.exit(1)
-    print(f"✓ {aab.name} {aab.stat().st_size / 1e6:.1f} MB · {apk.name} {apk.stat().st_size / 1e6:.1f} MB")
+    print(f"✓ {version} · {aab.name} {aab.stat().st_size / 1e6:.1f} MB · {apk.name} {apk.stat().st_size / 1e6:.1f} MB")
 
 
 main()
