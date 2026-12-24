@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useState, useEffect, type ReactNode } from 'react'
 import { Icon } from '../../lib/icons'
 import { toast, undoToast } from '../../lib/ui'
 import { loadPrefs, savePrefs, applyTheme, resolveTheme, SYMBOL_SCALE, type ThemeMode, type RailLabels, type SymbolSurface } from '../../lib/prefs'
@@ -24,6 +24,9 @@ import { OfflineStateContext, type DevicePartState } from './deviceState'
 import { onDevicePrefsReset, resetDevicePrefs, useDevicePrefs } from '../../lib/useDevicePrefs'
 import { buildLabel } from '../../lib/buildInfo'
 import { DeviceNameField } from '../DeviceName'
+import { PHONE_APP } from '../../lib/appOrigin'
+
+const LicensesRow = PHONE_APP ? lazy(() => import('../../native/LicensesRow')) : null
 
 /** Percent for a symbol multiplier — «110 %» is a size anyone reads at a glance, «1.1» is not.
  *  No-break space before the sign, so the number and its unit never split across a line. */
@@ -281,6 +284,7 @@ export function SettingsSheet({
         {hasOfflineScreen() ? <ListCard>
           <ListRow title={appConfig.copy.karte.offlineScreen.title} onClick={() => { onClose(); openOfflineScreen() }} />
           <ListRow title={appConfig.copy.incidentSwitcher.appVersion} sub={buildLabel()} />
+          {LicensesRow && <Suspense><LicensesRow /></Suspense>}
         </ListCard> : <DeviceSection readiness={readiness} focus={focus} />}
 
         {/* The «Einsatz» group (Funkkontakt-Intervall, Nachfrist, Funkkanal) left this sheet

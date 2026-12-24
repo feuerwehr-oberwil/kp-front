@@ -300,6 +300,7 @@ export function AppMenuRows({
             is exactly the state a dismissed banner leaves behind (16.09.2026). */}
         <span className="ip-menu-ver" title={cp.appVersion}>{buildLabel()}</span>
         {PHONE_APP && <a className="ip-menu-ver ip-menu-privacy" href={PRIVACY_URL} target="_blank" rel="noopener">{stationCopy.privacy}</a>}
+        {PHONE_APP && <button type="button" className="ip-menu-ver ip-menu-privacy" onClick={() => void import('../../native/reportMail').then((m) => { location.href = m.reportHref() })}>{stationCopy.report}</button>}
         {updateReady && (
           <button type="button" className="ip-menu-update" disabled={applyingUpdate}
             onClick={() => { setApplyingUpdate(true); void applyUpdateNow() }}>
