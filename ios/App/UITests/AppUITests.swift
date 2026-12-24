@@ -114,6 +114,7 @@ final class AppUITests: XCTestCase {
             shot("store-" + surface.lowercased())
         }
         guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        tap("Schliessen", 3)   // the Verlauf lies over the rail
         XCUIDevice.shared.orientation = .landscapeLeft
         for surface in ["Karte", "Trupps", "Rapport"] {
             XCTAssert(tap(surface, 10))
