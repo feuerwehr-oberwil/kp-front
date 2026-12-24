@@ -140,15 +140,13 @@ describe('Rapport · Formulare & Links', () => {
       open.mockRestore()
     })
 
-    it('⚠️ never claims a blocked popup was opened', () => {
-      // window.open returning null and the app saying «geöffnet» anyway would let the checklist
-      // record a form that never came up.
+    it('⚠️ comes also when the browser answers null, as every one does with «noopener»', () => {
       const open = vi.spyOn(window, 'open').mockReturnValue(null)
       setup()
       fireEvent.click(oeffnen())
+      expect(document.querySelector('.toast')).toBeNull()
       returnToApp()
-      expect(screen.queryByRole('button', { name: 'Erledigt' })).toBeNull()
-      expect(screen.getByText(/blockiert/)).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Erledigt' })).toBeTruthy()
       open.mockRestore()
     })
   })
