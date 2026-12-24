@@ -98,7 +98,7 @@ const LEAVE_EASE = 'cubic-bezier(.32, .72, 0, 1)'
  *  (a parent that asks first): it comes back up instead of hanging off-screen. */
 const STAYED_MS = 60
 
-type Sample = { t: number; y: number }
+export type Sample = { t: number; y: number }
 
 type Drag = {
   id: number
@@ -149,7 +149,7 @@ function isRestingHeadField(field: Element): boolean {
  *  tap: swallow it once, in the capture phase, before the row hears it. Only a click inside the
  *  sheet, and only until the next press — a deliberate tap right after a snap-back is a tap. The
  *  sheet says so too (`data-swipe-pulled`) for a touchend handler that would take it for a tap. */
-function swallowNextClick(sheet: HTMLElement) {
+export function swallowNextClick(sheet: HTMLElement) {
   const swallow = (e: MouseEvent) => {
     if (!(e.target instanceof Node) || !sheet.contains(e.target)) return
     e.preventDefault(); e.stopPropagation(); done()

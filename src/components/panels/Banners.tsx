@@ -90,9 +90,11 @@ export function IncomingAlarmBanner({ alarms, dismissed, taking, attachFirst, on
 // App), which makes it pending again (backend alarm_update · show). All four are the server's
 // (Verlauf row included) and need a connection: no outbox, because the Einsatzdaten they change
 // have none either; a failure says so and the row stays.
-export function AlarmUpdateBanner({ meta, onChanged, onEdit }: {
+export function AlarmUpdateBanner({ meta, withheld = false, onChanged, onEdit }: {
   /** the open Einsatz as the list poll last served it – `alarm_update` set */
   meta: IncidentMeta
+  /** another screen lies over this Einsatz (Meldung · withheld) */
+  withheld?: boolean
   /** the incident as the server now has it (App · reflectMeta) */
   onChanged: (inc: IncidentFull) => void
   onEdit: () => void
@@ -125,6 +127,9 @@ export function AlarmUpdateBanner({ meta, onChanged, onEdit }: {
     sub: row.sub,
     sub2: row.sub2,
     subLines: 2,
+    // the next update under the same id is news
+    facts: [update?.at ?? ''],
+    withheld,
     actions: [
       { label: appConfig.copy.edit, disabled: busy, onClick: onEdit },
       ...(row.takeLabel ? [{ label: row.takeLabel, primary: true, busy, disabled: busy, onClick: () => void run(() => acceptAlarmUpdate(meta.id), C.taken) }] : []),
@@ -199,9 +204,10 @@ export function ReviewBanner({ meta, onEdit, onDone, onUndo }: {
   // Einsatz's data while looking at another's. The alarm owns the moment; this comes back the
   // instant the alarm is taken or waved away. Same rule NewIncidentBanner already follows.
   const alarmPending = useMeldungKindPending('alarm')
-  useMeldung(alarmPending ? null : {
+  useMeldung({
     id: `review:${meta.id}`,
     kind: 'review',
+    withheld: alarmPending,
     tone: hasLoc ? 'info' : 'warn',
     icon: hasLoc ? 'flag' : 'warn',
     title: ix.reviewTitle,

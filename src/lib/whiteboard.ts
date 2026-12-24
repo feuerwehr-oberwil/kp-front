@@ -141,7 +141,7 @@ const MIN_REST = 0.6
 export const STRIP_GAP = 8
 /**
  * «Eingepasst» while the message strip stands (owner, 24.12.2026: the sheet opened behind the bar
- * and behind «Kein Sicherungstrupp bereit»): the sheet whole and centred in what the strip leaves.
+ * and behind «Kein Sicherungstrupp»): the sheet whole and centred in what the strip leaves.
  *
  * ⚠️ It is a VIEW of the fitted board (a scale and a shift down), never another fit: a message that
  * comes or goes must not move a sheet somebody has zoomed, and every remembered or shared view is

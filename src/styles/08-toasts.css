@@ -214,6 +214,14 @@
 /* the house cross (`.ip-x svg`): at the button's 1em it was 13px, a size of its own beside the
    toast's ✕ right under it */
 .ml-x .i { width: 18px; height: 18px; }
+/* the arrow that puts the strip aside: the ✕'s box in the first row, one step darker – it is on every
+   strip, and the way to an empty screen */
+.ml-fold { color: var(--ink-dim); }
+/* a short title and one short button (Meldung.short): side by side on a phone too, where every other
+   row's buttons drop to a line of their own (below) – 67px instead of 105 */
+.ml-row.short { flex-wrap: nowrap; padding-block: var(--sp-1); }
+.ml-row.short .ml-act { order: 0; flex: none; }
+.ml-row.short .ml-act .ml-btn { flex: none; }
 /* ── On the Trupp-Tafel: one row, a count, and the Tafel BELOW the strip (staging r3) ─────────
    Two rows («wieder geöffnet» + «abgesucht?») took 207px at 360 and sat on the first crew's
    contact clock; at 820 a single row covered the page title. On the Tafel — and nowhere else, the

@@ -155,8 +155,17 @@ export interface Meldung {
    *  `label` is the full sentence («In Verlauf öffnen»): the visible title says what the message
    *  is about, never what following it does, so the accessible name has to carry both. */
   onOpen?: { label: string; onClick: () => void }
+  /** What this row stands for right now, one string per thing: the Trupps inside, the Trupps overdue.
+   *  Never shown. A row the operator put aside comes back when one is added (lib/meldungenFold); set
+   *  it only where ONE row can get worse under the same `id`. */
+  facts?: readonly string[]
+  /** Published, but not on the strip: the surface in front says it itself (the Trupps board names its
+   *  own alarm). The row keeps its place among those put aside, so it does not come back in full
+   *  each time the operator leaves that surface. */
+  withheld?: boolean
   /** the ✕. Present only where waving the message away is legitimate: a due Wiedervorlage can
-   *  be erledigt or verschoben, never dismissed. */
+   *  be erledigt or verschoben, never dismissed. Every row can be put ASIDE (lib/meldungenFold);
+   *  the ✕ ends it. */
   dismiss?: { label: string; onClick: () => void }
   /** Title and sub-line WRAP instead of ellipsizing — for a row whose whole sentence is the
    *  message and whose point sits at its end («… abgeschlossen (14:45)»): cut at 360px it read
@@ -168,6 +177,9 @@ export interface Meldung {
    *  keeps one (20.10.2026, UX sweep S2: «Rückmeldung Strom an EBL: Hauptschalter …» lost the
    *  part that says what to do). The title still opens the whole text in the Verlauf. */
   subLines?: 2
+  /** A short title and ONE short button: on a phone they stand side by side instead of the button on
+   *  a line of its own – 67px instead of 105 (owner pick 24.12.2026). */
+  short?: boolean
   /** A text from outside to READ in full, under the title and sub-line: `head` bold, `text` as
    *  sent – both at the read-out step (08-toasts · .ml-quote), wrapped, never clamped, never
    *  highlighted. The «Einsatzdaten prüfen» row
@@ -199,7 +211,7 @@ export const NEWER_BUILD_MELDUNG_ID = 'workspace:newer'
  *  both `lifecycle`), another tab holding the lock, a dead session — and the two Atemschutz alarm
  *  kinds, which step aside on the board anyway (`onBoard`) but must never be filtered by accident.
  *  Plus what the board would otherwise only have said in a toast the link does not show
- *  (FEEDBACK.1, 17.11.2026): a refused act, and «Kein Sicherungstrupp bereit» – a sentence that
+ *  (FEEDBACK.1, 17.11.2026): a refused act, and «Kein Sicherungstrupp» – a sentence that
  *  refuses or warns about safety never rides on a toast alone. And the link's own question, the
  *  handover. */
 const LINK_KINDS: ReadonlySet<MeldungKind> = new Set(['notfall', 'atemschutz', 'lifecycle', 'tabLock', 'session', 'refused', 'handover', 'safety'])

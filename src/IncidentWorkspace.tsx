@@ -1641,10 +1641,10 @@ function IncidentWorkspaceView({
   // ⚠️ Not over the Rapport (V3): the strip lay over its head and the «Einsatzrapport (PDF)»
   // button at 820 and 1180, and the Rapport of a closed Einsatz says it itself (its own line).
   const closedMeldung = lifecycleElsewhere != null
-    && mode !== 'rapport'
     && (lifecycleElsewhere.event === 'closed') === !running
     && lifecycleHiddenAt !== lifecycleElsewhere.at && (
     <IncidentClosedMeldung
+      withheld={mode === 'rapport'}
       // the Link holder cannot reopen anything: its row says what the board still does
       forLink={asLink}
       // …and says only what this session can still do (RBAC audit 22.10.2026)
@@ -3295,7 +3295,7 @@ function IncidentWorkspaceView({
    * breathing-apparatus timer is the one failure we can't have at 3am). So the SAME alarm host
    * runs (tone, vibration via the OS notification, the Verlauf rows), and the SAME rows stand in
    * the Meldeleiste over the surface in front: overdue / Alarmdruck / Rückzug per Trupp, the
-   * Notfall and «Kein Sicherungstrupp bereit». Their «Zum Trupp» (the safety row's pick) brings
+   * Notfall and «Kein Sicherungstrupp». Their «Zum Trupp» (the safety row's pick) brings
    * this Einsatz back, on the Atemschutz board (at that card). The reminder clock keeps running
    * too. AFTER every hook, like the link shell below. */
   if (covered) {
@@ -3383,7 +3383,7 @@ function IncidentWorkspaceView({
         {/* …and the Notfall's row obeys the same contract: withheld on the board, whose banner
             stands in its place (AtemschutzNotfall) */}
         <AtemschutzNotfallMeldungen trupps={trupps} onBoard onGoToTrupp={(id) => setTruppFocus({ id, nonce: Date.now() })} />
-        {/* «Kein Sicherungstrupp bereit» – the person at the door is who most needs it (FEEDBACK.1) */}
+        {/* «Kein Sicherungstrupp» – the person at the door is who most needs it (FEEDBACK.1) */}
         {azMonitoring && <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps} />}
       </div>
     )
