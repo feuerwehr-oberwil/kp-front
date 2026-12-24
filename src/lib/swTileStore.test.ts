@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearTiles, hasTile, readTile, tileUrls } from './tileStore'
+import { clearTiles, hasTile, readTile, tileTransaction, tileUrls } from './tileStore'
 import { predownloadArea } from './offlineTiles'
 import { pruneStationTiles, storeStationTile } from './native/stationTileStore'
 import { seedTiles } from './tileStore.test-utils'
@@ -106,12 +106,15 @@ describe('sw-tile-store', () => {
   it('claims a station hit for an Einsatz’s prefetch in the phone apps before station pruning', async () => {
     vi.stubGlobal('window', { Capacitor: { isNativePlatform: () => true } })
     const w = worker()
-    await storeStationTile(MAP(1), new Blob(['station']), Date.now())
+    await storeStationTile(MAP(1), new Blob(['station']), Date.now() - 20 * 24 * 3600 * 1000)
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => new Response(await w.get(url, init)))
     const bounds = { west: 7, east: 7, south: 47, north: 47 }
     expect(await predownloadArea({ templates: [MAP(1)], bounds, minZoom: 0, maxZoom: 0 })).toMatchObject({ fetched: 1 })
     await pruneStationTiles(new Set())
     expect(await tileUrls('map')).toEqual([MAP(1)])
+    // the newest of its kind: a full store trims the oldest first
+    const { at } = await tileTransaction<{ at: number }>('readonly', (store) => store.get(MAP(1))) ?? { at: 0 }
+    expect(Date.now() - at).toBeLessThan(60_000)
     expect(w.fetchMock).not.toHaveBeenCalled()
   })
 

@@ -165,7 +165,7 @@ it.each(['complete', 'failed'] as const)('shows offline readiness for a full fol
 })
 
 it('keeps the guide at the alarm step when a routine sync starts on a complete device', async () => {
-  data.phase = 'complete'; data.allRegisters = true; data.held = 5
+  data.phase = 'complete'; data.allRegisters = true; data.held = 5; data.channelOff = true
   publishArea({ count: 4, total: 4, bytes: 2400, last: 0 })
   const guide = () => <OfflineScreen setup onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />
   try {
@@ -176,7 +176,17 @@ it('keeps the guide at the alarm step when a routine sync starts on a complete d
     view.rerender(guide())
     expect(screen.queryByRole('progressbar', { name: c.planCopy.plans })).toBeNull()
     expect(alarm.closest('li')?.getAttribute('aria-current')).toBe('step')
-  } finally { data.count = 2; data.held = 2; data.allRegisters = false; data.work = { items: 2, total: 100, done: 40 } }
+  } finally { data.count = 2; data.held = 2; data.allRegisters = false; data.channelOff = false; data.work = { items: 2, total: 100, done: 40 } }
+})
+
+it('goes on to the flight-mode check in a build without push', async () => {
+  data.phase = 'complete'; data.allRegisters = true; data.held = 5
+  publishArea({ count: 4, total: 4, bytes: 2400, last: 0 })
+  try {
+    render(<OfflineScreen setup onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+    const verify = await screen.findByRole('heading', { name: c.offlineScreen.verify })
+    await waitFor(() => expect(verify.closest('li')?.getAttribute('aria-current')).toBe('step'))
+  } finally { data.count = 2; data.held = 2; data.allRegisters = false }
 })
 
 it('announces completed steps and hides their decorative checks', async () => {

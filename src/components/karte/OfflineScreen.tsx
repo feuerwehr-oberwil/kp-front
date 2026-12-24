@@ -58,7 +58,8 @@ function Guide({ folderName, pick, downloads, actions, ready, registers, registe
   const p = appConfig.copy.karte.planCopy
   const a = appConfig.copy.karte.device.alarm
   const { rows, store, available } = useAlarmReadiness()
-  const alarmsReady = available === true && !store.optedOut && alarmReady(rows)
+  // a build without push has nothing to set up here (its step says so), so the guide goes on
+  const alarmsReady = available === false || (available === true && !store.optedOut && alarmReady(rows))
   const [expanded, setExpanded] = useState(false)
   const [registersOpen, setRegistersOpen] = useState(false)
   const current = setupStep(!!folderName, ready, alarmsReady)

@@ -91,11 +91,17 @@ export async function readPlan(dataset: string, version: number | null) {
   if (!id) return null
   const journal = await idbRead<Journal>('native-plan-copy:' + id)
   if (!journal.ok || !journal.value) return null
+  // the pinned revision first, then the newest; a copy whose file is gone leaves it to the next
   const rows = journal.value.installed.filter(row => row.dataset_id === dataset)
-  const plan = rows.find(row => row.version === version) ?? rows.sort((a, b) => b.version - a.version)[0]
-  if (!plan) return null
-  return { bytes: await readInstalled(plan), version: plan.version,
-    date: plan.updated_at ?? journal.value.status.last }
+    .sort((a, b) => Number(b.version === version) - Number(a.version === version) || b.version - a.version)
+  let missing: unknown
+  for (const plan of rows) {
+    try {
+      return { bytes: await readInstalled(plan), version: plan.version, date: plan.updated_at ?? journal.value.status.last }
+    } catch (error) { missing ??= error }
+  }
+  if (missing) throw missing
+  return null
 }
 
 /** Dataset ids this folder's index holds AND whose file is still in the folder (someone can move
@@ -290,8 +296,9 @@ async function run() {
       let digest: string | undefined
       try {
         const unowned = !previous && present.has(pathKey(plan.path))
-        if (unowned && await matches(plan, plan.sha256)) {
-          digest = plan.sha256?.toLowerCase()
+        // same size alone is no proof: it could be somebody's own file, and an adopted one is tidied away later
+        if (unowned && plan.sha256 && await matches(plan, plan.sha256)) {
+          digest = plan.sha256.toLowerCase()
           work.items--
           work.total -= plan.size_bytes
         } else {

@@ -122,7 +122,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDoc
       ? layers.filter(l => l.base).flatMap(l => [l.tiles, l.nightTiles])
       : layers.filter(l => !l.base).map(l => l.tiles)
     const rasterOverlays = extras.filter((group): group is string[] =>
-      !!group?.length && group !== templates && group.every(bulkFetchAllowed))
+      !!group?.length && (!native || (group !== templates && group.every(bulkFetchAllowed))))
     const bounds = incidentBounds
     // warm: the Einsatz's plan PDFs (pinned revisions) and the geojson overlays cropped to the
     // box. NOT the symbol library — it is a bundled asset (Workbox precaches every .json in the

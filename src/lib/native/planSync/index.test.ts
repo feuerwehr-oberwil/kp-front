@@ -4,12 +4,13 @@ import { ApiError } from '../../api'
 import { backupPath, type Plan } from './diff'
 const io = vi.hoisted(() => ({
   api: vi.fn(), read: vi.fn(), save: vi.fn(), download: vi.fn(), stamp: vi.fn(),
+  installed: vi.fn(),
   folder: { pick: vi.fn(), restore: vi.fn(), digest: vi.fn(), inventory: vi.fn().mockResolvedValue({ paths: [] }), root: vi.fn(), size: vi.fn(), remove: vi.fn() },
 }))
 vi.mock('../../api', async original => ({ ...await original<typeof import('../../api')>(), apiGet: io.api }))
 vi.mock('../../idb', () => ({ idbRead: io.read, idbSet: io.save }))
-vi.mock('./files', () => ({ download: io.download, prepareTransfers: vi.fn(), folder: io.folder, writeStamp: io.stamp }))
-import { choosePlanFolder, forgetPlans, heldDatasets, pausePlans, plansUsable, snapshot, sync } from './index'
+vi.mock('./files', () => ({ download: io.download, prepareTransfers: vi.fn(), folder: io.folder, readInstalled: io.installed, writeStamp: io.stamp }))
+import { choosePlanFolder, forgetPlans, heldDatasets, pausePlans, plansUsable, readPlan, snapshot, sync } from './index'
 
 beforeEach(() => { vi.clearAllMocks() })
 
@@ -246,6 +247,27 @@ it('adopts a matching crash leftover, preserves a mismatched one and ignores unr
   expect(io.download.mock.calls).toEqual([[manifest[1], true, expect.any(Function)]])
   expect(installed()).toHaveLength(2)
   expect(io.folder.remove).not.toHaveBeenCalled()
+})
+
+it('without a digest from the server, somebody’s own file of the same size stays beside the plan', async () => {
+  const manifest = [{ ...plans[0], sha256: null }]
+  setupInventory([], manifest)
+  io.folder.inventory.mockResolvedValue({ paths: [plans[0].path] })
+  await sync()
+  expect(io.download.mock.calls).toEqual([[manifest[0], true, expect.any(Function)]])
+})
+
+it('opens the other copy of a moved plan when the file of the pinned one is gone', async () => {
+  const row = (version: number, path: string) => ({ dataset_id: 'a', version, size_bytes: 3, path })
+  io.folder.root.mockResolvedValue({ id: 'docs' })
+  io.read.mockResolvedValue({ ok: true, value: { installed: [row(1, 'H/old.pdf'), row(2, 'H/new.pdf')], stamp: '', status: snapshot() } })
+  io.installed.mockImplementation(async ({ path }: { path: string }) => {
+    if (path === 'H/new.pdf') throw new Error('gone')
+    return new Uint8Array(3)
+  })
+  expect(await readPlan('a', 2)).toMatchObject({ version: 1 })
+  io.installed.mockRejectedValue(new Error('gone'))
+  await expect(readPlan('a', 2)).rejects.toThrow('gone')
 })
 
 it('continues restoring missing files after one failure and deletes nothing before the manifest', async () => {
