@@ -1,5 +1,5 @@
 import { LoadingStatus, ShellLoader } from '../components/ShellLoader'
-import { Children, createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { Children, createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactElement, type ReactNode } from 'react'
 import { apiDelete, apiGet, apiPost } from '../lib/api'
 import { Icon } from '../lib/icons'
 import { Menu } from '../lib/overlays'
@@ -7,6 +7,7 @@ import { InfoTip } from './InfoTip'
 import { useCellLabels } from './useCellLabels'
 import { appConfig } from './adminAppConfig'
 import { fillTemplate, localeDate, localeDateTime } from '../lib/format'
+import { FirstReads, useFirstRead, useFirstReads } from '../lib/firstReads'
 import { apiErrorText } from './apiErrors'
 
 // Shared admin presentational primitives. One source of truth for the card, field,
@@ -541,6 +542,25 @@ export function EmptyState({ message, hint, action, tone, loading = false }: {
   )
 }
 
+/** A card whose data is not there: still being read, or the read failed – then it says so and
+ *  offers the read again, and the cards around it stay. Never «nicht gesetzt»: that is an answer. */
+export function NotLoaded({ failed, message, onRetry }: { failed: boolean; message?: string; onRetry: () => Promise<void> }) {
+  const C = appConfig.copy.admin.common
+  if (!failed) return <EmptyState loading message={C.configLoading} />
+  return <EmptyState tone="err" message={message ?? C.loadFailed} action={<RetryButton onRetry={onRetry} />} />
+}
+
+/** «Erneut versuchen» for a failed read; waits on its own press. */
+export function RetryButton({ onRetry }: { onRetry: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <button type="button" className="btn adm-int-btn" disabled={busy} aria-busy={busy || undefined}
+      onClick={() => { setBusy(true); void onRetry().finally(() => setBusy(false)) }}>
+      {busy && <ShellLoader />}{appConfig.copy.admin.common.retry}
+    </button>
+  )
+}
+
 /**
  * A tinted inline panel that names a CONSEQUENCE and puts the fix right next to it.
  *
@@ -641,27 +661,33 @@ export function CopyChip({ value, display }: { value: string; display?: string }
   )
 }
 
+/** What ConfirmButton shows before the question: its words, or an icon and the name it goes by. */
+type ConfirmTrigger =
+  | { label: string; ariaLabel?: undefined }
+  | { label: ReactElement; ariaLabel: string }
+
 /** Two-step inline confirm — replaces native window.confirm in the admin shell. First
- *  click swaps the button for the QUESTION plus explicit yes/cancel; auto-reverts after
- *  8 s untouched, so a stray click never leaves an armed destructive button behind.
+ *  click swaps the button for the QUESTION plus the act by name («Löschen») and cancel;
+ *  auto-reverts after 8 s untouched, so a stray click never leaves an armed destructive button
+ *  behind. The act's name is the trigger's own words unless `confirmLabel` shortens them.
  *
  *  `className` + `ariaLabel` exist for the icon-only bins in the config editors
  *  (ConfigSections · `.adm-formlink-x`): same two-step, but the trigger has to keep the row's
  *  own shape and its accessible name, because there is no visible label to read. */
-export function ConfirmButton({ label, question, danger, primary, disabled, className, ariaLabel, onConfirm }: {
-  label: ReactNode
-  /** one short sentence naming the consequence (shown next to the yes/no pair) */
+export function ConfirmButton({ confirmLabel, question, danger, primary, disabled, className, onConfirm, ...trigger }: ConfirmTrigger & {
+  /** the act by name; without it the button says what the trigger said */
+  confirmLabel?: string
+  /** one short sentence naming the consequence (shown next to the pair of buttons) */
   question: string
   danger?: boolean
   primary?: boolean
   disabled?: boolean
   /** replaces the default button classes — for triggers that are not a `.btn` */
   className?: string
-  /** the trigger's accessible name; required whenever `label` is an icon */
-  ariaLabel?: string
   onConfirm: () => void
 }) {
   const [armed, setArmed] = useState(false)
+  const { label, ariaLabel } = trigger
   if (!armed) {
     return (
       <button type="button" disabled={disabled} onClick={() => setArmed(true)}
@@ -672,15 +698,19 @@ export function ConfirmButton({ label, question, danger, primary, disabled, clas
     )
   }
   return <ConfirmPrompt question={question} danger={danger}
+    confirmLabel={confirmLabel ?? (trigger.ariaLabel === undefined ? trigger.label : trigger.ariaLabel)}
     onConfirm={() => { setArmed(false); onConfirm() }} onCancel={() => setArmed(false)} />
 }
 
-/** The armed half of ConfirmButton: the question and the Ja/Abbrechen pair, calling `onCancel`
+/** The armed half of ConfirmButton: the question, the act by name and Abbrechen, calling `onCancel`
  *  by itself after 8 s so a forgotten prompt does not sit there armed. Exported for the one
  *  caller whose trigger is not a button of its own – an action picked from a ⋯ menu, which has
  *  closed by the time the question is asked (LinksView). */
-export function ConfirmPrompt({ question, danger, onConfirm, onCancel }: {
+export function ConfirmPrompt({ question, confirmLabel, danger, onConfirm, onCancel }: {
   question: string
+  /** the act by name, in the words of what was tapped («Deaktivieren») – never «Ja, …»
+   *  (docs/copy-and-wording.md) */
+  confirmLabel: string
   danger?: boolean
   onConfirm: () => void
   onCancel: () => void
@@ -696,7 +726,7 @@ export function ConfirmPrompt({ question, danger, onConfirm, onCancel }: {
     <span className="adm-confirm" role="alertdialog" aria-label={question}>
       <span className="adm-confirm-q">{question}</span>
       <button type="button" className={`btn ${danger ? 'adm-danger-btn' : 'adm-save-btn'}`}
-        onClick={onConfirm}>{C.confirmYes}</button>
+        onClick={onConfirm}>{confirmLabel}</button>
       <button type="button" className="btn adm-int-btn" onClick={onCancel}>{C.confirmNo}</button>
     </span>
   )
@@ -939,8 +969,12 @@ export function NameCombo({ value, onChange, options, placeholder, ariaLabel }: 
 export interface SecretState { configured: boolean; token?: string | null }
 
 export interface SecretApi {
-  /** null while the first read is in flight — the card renders nothing until then */
+  /** null until the server has answered; `failed` says whether it is still being asked */
   state: SecretState | null
+  /** the last read did not get through: whether there is a secret is UNKNOWN. A card must not say
+   *  «off» then, nor offer to enable it – that mints a new key over one that may be in use. */
+  failed: boolean
+  reload: () => Promise<void>
   busy: boolean
   result: { tone: 'ok' | 'err'; text: string } | null
   clearResult: () => void
@@ -952,25 +986,44 @@ export interface SecretApi {
 }
 
 /**
+ * For a page of independent cards that each read their own data and cannot say beforehand how
+ * tall they will be. Shown as each answer landed, a card that filled up pushed every card under
+ * it – and the button in it – down the page. Here the cards mount at once (so all reads run in
+ * parallel) and stand together once each one's FIRST read is over (lib/firstReads – bounded, and
+ * how a card registers its read); until then the page is one loading line. A later reload never
+ * hides them again.
+ */
+export function ReadTogether({ children }: { children: ReactNode }) {
+  const { ready, register } = useFirstReads()
+  return (
+    <FirstReads value={register}>
+      {!ready && <Card><EmptyState loading message={appConfig.copy.admin.common.configLoading} /></Card>}
+      <div className="adm-editor" hidden={!ready}>{children}</div>
+    </FirstReads>
+  )
+}
+
+/**
  * The get / rotate / disable trio behind a secret-token card.
  *
  * `basePath` is the backend resource — `/api/stats/secret`, with `POST <basePath>/rotate` and
  * `DELETE <basePath>`. `said` is the caller's own copy: a rotated poster and a rotated export
  * token are not the same sentence, so nothing here holds a string.
  *
- * A failed READ reports «not configured» rather than an error: that is what the surface does
- * with a missing secret anyway, and an admin card showing «fehlgeschlagen» for a secret nobody
- * has set yet reads as a broken deployment.
+ * A secret nobody has set yet is an ANSWER (`configured: false`, 200). A failed read is none, and
+ * is kept apart (`failed`): until 22.12.2026 it read as «not configured» and offered «Aktivieren».
  */
 export function useSecret(basePath: string, said: { rotated: string; disabled: string; failed: string }): SecretApi {
   const [state, setState] = useState<SecretState | null>(null)
+  const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
 
   const reload = useCallback(async () => {
-    try { setState(await apiGet<SecretState>(basePath)) } catch { setState({ configured: false }) }
+    try { setState(await apiGet<SecretState>(basePath)); setFailed(false) } catch { setFailed(true) }
   }, [basePath])
-  useEffect(() => { void reload() }, [reload])
+  const firstRead = useFirstRead()
+  useEffect(() => { firstRead(reload()) }, [firstRead, reload])
 
   const rotate = async () => {
     setBusy(true)
@@ -990,7 +1043,7 @@ export function useSecret(basePath: string, said: { rotated: string; disabled: s
   }
 
   return {
-    state, busy, result,
+    state, failed, reload, busy, result,
     clearResult: () => setResult(null),
     report: (tone, text) => setResult({ tone, text }),
     rotate,

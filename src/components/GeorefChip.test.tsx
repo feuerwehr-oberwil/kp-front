@@ -76,16 +76,16 @@ const pair = (x: number, y: number, lng: number, lat: number): GeorefPair =>
 /** two references ~130 m apart — a solvable fit that is still «aus 2 Punkten» */
 const TWO = [pair(0.2, 0.2, 7.5, 47.5), pair(0.8, 0.8, 7.5015, 47.4991)]
 
-const renderBoard = (activeId = 'modul2', readOnly = false) =>
-  render(<>
+const board = (activeId = 'modul2', readOnly = false, replay = false) => <>
     <Whiteboard
       plans={[modul, modul3, tafel]} activeId={activeId} annos={[]} onChange={() => {}}
       building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
       readOnly={readOnly} slimTools sym={sym} onRecent={() => {}} log={() => {}}
-      hist={{}} setHist={() => {}} focus={null}
+      hist={{}} setHist={() => {}} focus={null} replay={replay}
     />
     <Overlays />
-  </>)
+  </>
+const renderBoard = (activeId = 'modul2', readOnly = false) => render(board(activeId, readOnly))
 
 /** the Gebäude floor-stack, optionally carrying a calibration somebody typed in by hand */
 const renderStack = (planScale: Record<string, { mPerU: number; refM: number; ar: number }> = {}) =>
@@ -106,6 +106,17 @@ const sheet = () => screen.getByRole('group', { name: 'Plan · Modul 2' })
 const fact = (name: RegExp) => within(sheet()).getByRole('region', { name })
 
 describe('the Plan sheet behind the Objekt chip', () => {
+  it('closes when the Wiedergabe starts, and stays closed after it', () => {
+    store.pairs = TWO
+    const { rerender } = renderBoard()
+    openSheet()
+    expect(sheet()).toBeTruthy()
+    rerender(board('modul2', true, true))
+    rerender(board())
+    expect(objectChip()).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Plan · Modul 2' })).toBeNull()
+  })
+
   it('is the bar\'s only chip: no Massstab or Karte pills beside it, one lamp', () => {
     store.pairs = TWO
     const { container } = renderBoard()

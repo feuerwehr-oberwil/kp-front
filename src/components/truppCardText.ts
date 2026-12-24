@@ -8,6 +8,7 @@ import { formatTime } from '../lib/format'
 import { fmtClock, fmtElapsedFull, isAtemschutzTrupp, truppNeverDeployed, truppRegisteredAt, type TruppAlarm, type TruppLive } from '../lib/atemschutz'
 import { truppStatusLabel } from '../lib/report'
 import type { Trupp } from '../types'
+import { truppPhase } from '../lib/truppPhase'
 
 /** What a Trupp's clock says — the phone row, every card's first line (RowLine) and the
  *  focus-strip tab all read it here, so no two views of one Trupp ever disagree: a crew inside ticks its own clock (Kontakt under PA, Einsatzzeit on a work
@@ -60,9 +61,9 @@ export function fmtTime(iso: string): string {
 export interface TabState { word: string; clock: string; tone: 'ready' | 'rueckzug' | 'clock' }
 export function tabState(t: Trupp, live: TruppLive): TabState {
   const az = appConfig.copy.atemschutz
-  if (t.status === 'angemeldet') return { word: az.phoneSectionReady, clock: '', tone: 'ready' }
+  if (truppPhase(t) === 'angemeldet') return { word: az.phoneSectionReady, clock: '', tone: 'ready' }
   const clock = collapsedClock(t, live).val
-  return t.status === 'rueckzug' ? { word: az.status.rueckzug, clock, tone: 'rueckzug' } : { word: '', clock, tone: 'clock' }
+  return truppPhase(t) === 'rueckzug' ? { word: az.status.rueckzug, clock, tone: 'rueckzug' } : { word: '', clock, tone: 'clock' }
 }
 
 /** Non-AS Trupp wording — APP ONLY (09.09., field ask). A work squad reports a task done, not a

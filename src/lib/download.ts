@@ -4,6 +4,11 @@ import { isNativeApp } from './nativePlatform'
 
 export type DownloadResult = 'saved' | 'cancelled' | 'failed'
 
+/** The PDF was made, but the phone app's share sheet was closed or did not take it. */
+export class NotSaved extends Error {
+  constructor(readonly why: 'cancelled' | 'failed') { super(`PDF ${why}`) }
+}
+
 // Trigger a browser "save file" for an in-memory Blob. The object URL is revoked on a short
 // delay (not immediately) so large blobs — e.g. a server-rendered PDF — stay alive long enough
 // for the download to start in every browser.
@@ -40,10 +45,13 @@ export function downloadUrl(url: string): void | Promise<DownloadResult> {
  * answer as `filename`. Through the API client, so the request is bounded, renews an expired
  * session once and carries the link-mode header like every other call; a refusal throws
  * `ApiError` with the server's own words, no answer at all throws `ApiError(0, …)`.
- * A render takes far longer than a JSON call, hence the long bound.
+ * A render takes far longer than a JSON call, hence the long bound. Resolves to the answer's headers;
+ * throws `NotSaved` when a phone app got the PDF and did not save it.
  */
-export async function downloadPdf(path: string, form: FormData, filename: string) {
+export async function downloadPdf(path: string, form: FormData, filename: string): Promise<Headers> {
   const res = await apiRequestRaw(path, { method: 'POST', body: form }, CONNECTOR_TIMEOUT_MS)
   if (!res.ok) return throwResponseError(res)
-  return downloadBlob(await res.blob(), filename)
+  const saved = await downloadBlob(await res.blob(), filename)
+  if (saved === 'cancelled' || saved === 'failed') throw new NotSaved(saved)
+  return res.headers
 }

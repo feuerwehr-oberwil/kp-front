@@ -7,8 +7,10 @@
 // Every endpoint here already existed and had no caller: `POST/PUT /api/objects`,
 // `PUT /api/objects/{id}/plans/{module}`, `PUT /api/reference/{id}` and
 // `POST /api/reference/checklists/prune`.
-import { apiGet, apiPost, apiPut, apiUpload } from '../lib/api'
+import { apiDelete, apiGet, apiPost, apiPut, apiUpload } from '../lib/api'
 import type { ObjectWithPlans, ReferenceDataset } from '../lib/incidents'
+import type { VehicleInventory } from '../lib/inventory'
+import type { ParsedVehicle } from './inventoryImport'
 
 // ─── Einsatzobjekt ids ─────────────────────────────────────────────────────────
 
@@ -312,4 +314,23 @@ export async function deleteBoardTemplates(ids: string[]): Promise<{ pruned: str
   const fresh = await listReferenceDatasets()
   const keep = fresh.filter((d) => isBoardTemplateDataset(d.id) && !doomed.has(d.id)).map((d) => d.id)
   return apiPost<{ pruned: string[] }>('/api/reference/tafel/prune', keep)
+}
+
+// ─── «Geräte»: tool lists and vehicle photos (lib/inventory) ──────────────────────
+
+export const saveInventory = (list: VehicleInventory) =>
+  uploadChecklistFile(`inventory:${list.id}`, new Blob([JSON.stringify(list)], { type: 'application/json' }), `${list.id}.json`, { title: list.label })
+
+/** Store a photo under an id of its own, before the list that shows it (lib/inventory · photoUrl). */
+export const saveVehiclePhoto = (vehicle: string, id: string, photo: Blob) =>
+  uploadChecklistFile(`inventory:${vehicle}:${id}`, photo, `${id}.jpg`)
+
+/** Delete a vehicle's list with every photo of it. */
+export const deleteInventory = (vehicle: string) => apiDelete(`/api/reference/inventory/${vehicle}`)
+
+/** Read the station's Excel; writes nothing. */
+export function parseInventoryFile(file: File): Promise<ParsedVehicle[]> {
+  const form = new FormData()
+  form.append('file', file)
+  return apiUpload<ParsedVehicle[]>('/api/station-workbook/inventory', form)
 }

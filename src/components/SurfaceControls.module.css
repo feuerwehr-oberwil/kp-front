@@ -47,14 +47,9 @@
 .iconBtn:disabled { opacity: var(--disabled); cursor: default; }
 .iconBtn svg { width: 16px; height: 16px; }
 /* a filter that is ON must never look like a filter that is off: the list underneath is a SUBSET
-   of the whole, and mistaking it for the whole thing is the one costly error here */
+   of the whole, and mistaking it for the whole thing is the one costly error here. So it has no
+   hover look either: a paler fill under the mouse left the white glyph on almost nothing. */
 .iconBtnOn { border-color: var(--sel); background: var(--sel); color: var(--on-sel); }
-@media (hover: hover) {
-  .iconBtnOn:hover {
-    border-color: var(--blue-62);
-    background: var(--blue-22);
-  }
-}
 /* ONE channel for «filter is on» ON THE BUTTON (29.09.2026, owner pick A): the choice fill above. A
    blue dot rode on it until then — designed for the old tinted ON state, it had become blue-on-blue
    and said the same bit twice. WHAT is filtered is never printed on the button (its width stays):

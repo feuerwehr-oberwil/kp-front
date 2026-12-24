@@ -6,11 +6,16 @@ exactly once, downloads the composed PDF, and reports done/failed; the app can c
 only while it is still queued (the Rückgängig toast).
 """
 
+import asyncio
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import update
 
+from app.api import print_relay
 from app.config import settings
+from app.models import PrintJob
 
 pytestmark = pytest.mark.asyncio
 
@@ -149,6 +154,28 @@ async def test_failed_status_records_error(client, editor, relay_secret):
     )
     assert r.status_code == 200
     assert r.json()["status"] == "failed"
+
+
+async def test_a_report_and_the_sweep_do_not_both_end_a_job(client, editor, relay_secret, db_session, session_factory):
+    """The report arrives while the sweep's «failed» is written but not committed: it waits, and
+    does not put «done» over it."""
+    if db_session.bind.dialect.name != "postgresql":
+        pytest.skip("SQLite has one writer: the two cannot overlap")
+    await _login(client, editor)
+    job_id = await _enqueue(client, await _create_incident(client))
+    await client.post("/api/print-agent/claim", headers=H)
+    async with session_factory() as sweep:
+        await sweep.execute(update(PrintJob).values(claimed_at=datetime.now(UTC) - timedelta(minutes=36)))
+        await sweep.commit()
+        assert await print_relay.fail_lost_print_jobs(sweep) == 1
+        report = asyncio.create_task(
+            client.post(f"/api/print-agent/jobs/{job_id}/status", headers=H, json={"status": "done"})
+        )
+        await asyncio.sleep(0.3)
+        assert not report.done()
+        await sweep.commit()
+    assert (await report).status_code == 409
+    assert (await client.get(f"/api/print-jobs/{job_id}")).json()["status"] == "failed"
 
 
 async def test_client_reads_job_lifecycle(client, editor, relay_secret):

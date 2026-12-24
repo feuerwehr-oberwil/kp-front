@@ -21,6 +21,7 @@ export const incidentCopy = {
     offlineShort: 'Offline',
     errorShort: 'Nicht synchronisiert',
     storageShort: 'Speicher voll',
+    staleShort: 'Server antwortet nicht',
     // …and its Meldeleiste row (S1, 20.10.2026): the state that loses work says so where messages stand
     storageMeldung: 'Speicher voll – Änderungen nicht auf diesem Gerät gespeichert',
     storageMeldungSub: 'App offen lassen und Einträge herunterladen – beim Schliessen gehen sie sonst verloren.',
@@ -98,6 +99,8 @@ export const incidentCopy = {
     login: 'Anmelden',
     // …or (C10, 17.11.2026) simply another REAL Einsatz running – an Übung alone never lights it
     otherEinsatzDot: 'Weiterer Einsatz läuft',
+    // the menu card while reads keep failing on a device with a network (lib/staleRead): «01:12», «26.11. 23:50» on another day
+    lageStale: 'Lage vom {time} – Server antwortet nicht',
   },
   // Persistentes Band, solange ein abgeschlossener Einsatz nur-lesend offen ist (ArchivedBanner).
   // ⚠️ EIN WORTPAAR für den ganzen Lebenslauf: abschliessen / wieder öffnen. «Archiviert» und

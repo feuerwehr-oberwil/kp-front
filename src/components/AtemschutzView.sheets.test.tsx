@@ -106,6 +106,26 @@ describe('the mini sheets', () => {
     expect(editTrupp).toHaveBeenCalledWith('tr1', expect.objectContaining({ lineNo: 3 }))
   })
 
+  it('writes only its own fields after that question, and takes only the Leitung it asked about', async () => {
+    render(<Overlays />)
+    const editTrupp = vi.fn(), unlinkTruppLine = vi.fn()
+    const plain: Trupp = { ...withFacts(), kind: 'einfach' }, other: Trupp = { ...aktivTrupp(), id: 'tr2', name: 'Other Olga', lineNo: 3 }
+    const props = propsFor({ trupps: [plain, other], editTrupp, unlinkTruppLine, leitungOptions: () => [{ no: 3, onPlan: false, takenBy: 'Other Olga' }] })
+    const view = render(<AtemschutzView {...props} />)
+    fireEvent.click(screen.getAllByRole('button', { name: /^Löschen/ })[0])
+    const sheet = screen.getByRole('dialog', { name: new RegExp(`^${az.editFieldLabels.auftrag}`) })
+    fireEvent.click(within(sheet).getByRole('button', { name: new RegExp(`^${fillTemplate(az.lineChip, { n: 3 })}`) }))
+    fireEvent.click(within(sheet).getByRole('button', { name: az.save }))
+    const ask = await screen.findByRole('alertdialog')
+    // meanwhile, on another device: this crew went under PA, and the other one moved to Leitung 4
+    view.rerender(<AtemschutzView {...props} trupps={[withFacts(), { ...other, lineNo: 4 }]} />)
+    fireEvent.click(within(ask).getByRole('button', { name: fillTemplate(az.lineTakeConfirm, { n: '3', to: 'Steiner' }) }))
+    await waitFor(() => expect(editTrupp).toHaveBeenCalledTimes(1))
+    expect(editTrupp.mock.calls[0][1]).toMatchObject({ lineNo: 3 })
+    expect(editTrupp.mock.calls[0][1].kind).toBeUndefined() // absent = unter Atemschutz: the watch stays on
+    expect(unlinkTruppLine).not.toHaveBeenCalled()
+  })
+
   /* ③ — the opened PHONE card's facts are chips (TruppCard · facts): each a door, the ⋯ last, the
    * missing Auftrag a dashed «+ Auftrag», and nothing for a missing Leitung. The crew is no chip
    * since 05.11.2026 (owner pick A3): its own line under the name, still the Trupp sheet's door. */
@@ -362,14 +382,78 @@ describe('the handed-over board on a phone (focus mode)', () => {
       expect(line().textContent).toBe('18:05')
       act(() => { vi.advanceTimersByTime(10_000) })
       expect(line().querySelector('.ip-error-chip')?.textContent).toBe(`${appConfig.copy.incidentSwitcher.errorShort} · 18:05`)
-      // …on a line of its own under the address, no «·» before it
-      expect(line().parentElement!.className).toContain(s.headTitleSyncLoud)
-      expect(line().parentElement!.textContent).not.toMatch(/^·/)
+      fireEvent.click(screen.getByRole('button', { name: az.headDetailOpen }))
+      expect(document.querySelector('.az-hd-sync')!.textContent).toBe(appConfig.copy.incidentSwitcher.badgeError)
+      // …in one row across the head, outside the title's door
+      expect(line().parentElement!.className).toContain(s.headBand)
+      expect(line().closest('button')).toBeNull()
       // the save lands: the new Stand, quiet again
       rerender(<AtemschutzView {...props} syncStatus="synced" lastSyncedAt={Date.parse('2026-09-09T18:06:00')} />)
       expect(line().querySelector('.ip-error-chip')).toBeNull()
       expect(line().textContent).toBe('18:06')
     } finally { vi.useRealTimers() }
+  })
+
+  // the Einsatz card's «Lage vom … – Server antwortet nicht» (lib/staleRead): on a WLAN that leads
+  // nowhere the board stayed «✓ Synchronisiert» while no other device's Trupps arrived
+  it('says «Server antwortet nicht» with the time of the last answer', () => {
+    const props = propsFor({
+      lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()],
+      syncStatus: 'synced', lastSyncedAt: Date.parse('2026-09-09T18:05:00'), lageFrom: Date.parse('2026-09-09T18:12:00'),
+    })
+    const { rerender } = render(<AtemschutzView {...props} />)
+    const cp = appConfig.copy.incidentSwitcher
+    const chip = document.querySelector('.az-syncline .ip-offline-chip')!
+    expect(chip.classList.contains('ip-error-chip')).toBe(false)
+    expect(chip.textContent).toBe(`${cp.staleShort} · 18:12`)
+    expect(chip.getAttribute('title')).toContain('Server antwortet nicht')
+    rerender(<AtemschutzView {...props} lageFrom={null} />)
+    expect(document.querySelector('.az-syncline .ip-offline-chip')).toBeNull()
+    expect(document.querySelector('.az-syncline .az-sync-quiet')).toBeTruthy()
+  })
+
+  it('…but never over «Offline» or over a save that is stuck', () => {
+    vi.useFakeTimers()
+    try {
+      const cp = appConfig.copy.incidentSwitcher
+      const props = propsFor({
+        lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()],
+        syncStatus: 'pending', lastSyncedAt: Date.parse('2026-09-09T18:05:00'), lageFrom: Date.parse('2026-09-09T18:12:00'),
+      })
+      const { rerender } = render(<AtemschutzView {...props} />)
+      const line = () => document.querySelector('.az-syncline')!.textContent
+      expect(line()).toBe(`${cp.staleShort} · 18:12`)
+      act(() => { vi.advanceTimersByTime(10_000) })
+      expect(line()).toBe(`${cp.errorShort} · 18:05`)
+      // …and with the link gone too, nothing waiting to be sent
+      rerender(<AtemschutzView {...props} syncStatus="synced" />)
+      expect(line()).toBe(`${cp.staleShort} · 18:12`)
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+      act(() => { window.dispatchEvent(new Event('offline')) })
+      expect(line()).toBe(`${cp.offlineShort} · 18:05`)
+      rerender(<AtemschutzView {...props} />) // a new edit does not bring it back
+      expect(line()).not.toContain(cp.staleShort)
+    } finally { vi.useRealTimers(); vi.restoreAllMocks(); window.dispatchEvent(new Event('online')) }
+  })
+
+  // on the phone a save on its way reads «✓ 18:05»: without a network that would hide the warning
+  it('says «Offline» on the phone when the network goes while a save is on its way', () => {
+    vi.mocked(useIsPhone).mockReturnValue(true)
+    const cp = appConfig.copy.incidentSwitcher
+    mount({
+      lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()],
+      syncStatus: 'pending', lastSyncedAt: Date.parse('2026-09-09T18:05:00'), lageFrom: Date.parse('2026-09-09T18:12:00'),
+    })
+    const band = () => document.querySelector(`.${s.headBand}`)?.textContent
+    expect(band()).toBe(`${cp.staleShort} · 18:12`)
+    try {
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+      act(() => { window.dispatchEvent(new Event('offline')) })
+      expect(band()).toBe(`${cp.offlineShort} · 18:05`)
+      // …and the details behind the title say the same, without claiming the save is done
+      fireEvent.click(screen.getByRole('button', { name: az.headDetailOpen }))
+      expect(document.querySelector('.az-hd-sync')!.textContent).toBe(`${cp.offlineShort} · ${fillTemplate(cp.savedAt, { t: '18:05' })}`)
+    } finally { vi.restoreAllMocks(); act(() => { window.dispatchEvent(new Event('online')) }) }
   })
 
   // sweep 03.12.2026 (block 14): the engine says `offline` only when a save fails, so a link
@@ -394,10 +478,11 @@ describe('the handed-over board on a phone (focus mode)', () => {
 
   // owner pick UX journeys M·18 (25.11.2026): ↶ ↷ are glyphs on the link phone head, so the
   // Einsatz title keeps its room – their words broke «Brand Wohnhaus» into «Wohnha / us»
-  it('draws ↶ ↷ without words on the link phone head, the words staying their names', () => {
+  // («Entfernte Trupps» too, 23.12.2026: its word left the title one letter per line)
+  it('draws ↶ ↷ and «Entfernte Trupps» without words on the link phone head, the words staying their names', () => {
     vi.mocked(useIsPhone).mockReturnValue(true)
-    mount({ lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()], onUndo: noop, onRedo: noop, canUndo: true, canRedo: false })
-    for (const btn of [screen.getByRole('button', { name: /^Rückgängig/ }), screen.getByRole('button', { name: /^Wiederherstellen/ })]) {
+    mount({ lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()], removedTrupps: [{ ...aktivTrupp(), id: 'removed' }], onUndo: noop, onRedo: noop, canUndo: true, canRedo: false })
+    for (const btn of [screen.getByRole('button', { name: /^Rückgängig/ }), screen.getByRole('button', { name: /^Wiederherstellen/ }), screen.getByRole('button', { name: az.restoreMenu })]) {
       expect(btn.textContent).toBe('')
       expect(btn.hasAttribute('data-fold')).toBe(false)
     }

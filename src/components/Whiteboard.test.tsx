@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock }
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useEffect, useRef, useState } from 'react'
 import type { BoardAnno, BuildingDoc, PlanDocument, Trupp } from '../types'
+import { saveHiddenFloors } from '../lib/floorPrefs'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import type { SymbolsApi } from '../lib/useSymbols'
@@ -73,6 +74,7 @@ import { replayEmits } from '../lib/replay.test-utils'
 import { endingOf } from '../lib/drawingEdit'
 import { beginZielPick, endZielPick } from '../lib/zielPick'
 import { clearDraft, readDraft } from '../lib/draftKeep'
+import { resetGeorefMode, startGeorefMode } from '../lib/georefMode'
 
 class RO { observe() {} unobserve() {} disconnect() {} }
 
@@ -584,6 +586,68 @@ describe('the Plan rail and its drafts', () => {
     expect(committed.map((a) => a.kind).sort()).toEqual(['area', 'draw'])
   })
 
+  it.each([[true, 'Speichern'], [false, 'Weiterzeichnen']] as const)('answered after another building came up in the slot, it goes to the sheet it was drawn on (%s: %s)', async (picked, _label) => {
+    ui.hold = true
+    const castle = { ...tafel, georefKey: 'object:castle:plan:modul2' }, school = { ...tafel, georefKey: 'object:school:plan:modul2' }
+    const onSchool = vi.fn()
+    const { container, onChange, rerender } = renderPlan([line], { plans: [castle], activeId: castle.id })
+    drawAreaDraft(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Auswahl' }))
+    rerender(<Whiteboard
+      plans={[school]} activeId={school.id} annos={[]} onChange={onSchool}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+    />)
+    await act(async () => { ui.release!(picked); await Promise.resolve() })
+    expect(onSchool).not.toHaveBeenCalled()
+    expect((onChange.mock.calls[onChange.mock.calls.length - 1][0] as BoardAnno[]).map((a) => a.kind)).toEqual(['draw', 'area'])
+    expect(ui.toasts).toHaveLength(1)
+  })
+
+  it('a Gebäude that shows another building’s stack is another sheet: the open drawing stays with the old one', () => {
+    const stackOf = (objectId: string) => ({ ring: [], ringAspect: 1, floors: [0], pack: { aspect: 1, bindingId: `object:${objectId}:plan:modul6` } })
+    const onSchool = vi.fn()
+    const { container, onChange, rerender } = renderPlan([], { plans: [gebaeudeDoc], activeId: 'gebaeude', building: stackOf('castle') })
+    drawAreaDraft(container)
+    rerender(<Whiteboard
+      plans={[gebaeudeDoc]} activeId="gebaeude" annos={[]} onChange={onSchool}
+      building={stackOf('school')} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+    />)
+    expect(onSchool).not.toHaveBeenCalled()
+    expect((onChange.mock.calls[0][0] as BoardAnno[]).map((a) => a.kind)).toEqual(['area'])
+  })
+
+  it('another footprint picked on another device ends the open drawing – also of the same outline, one house further', () => {
+    const house = (lng: number): BuildingDoc => ({ ...aBuilding, src: [aBuilding.ring], geo: { origin: [lng, 47.5], spanM: 20 } })
+    const onNext = vi.fn()
+    const { container, onChange, rerender } = renderPlan([], { plans: [gebaeudeDoc], activeId: 'gebaeude', building: house(7.5), sheetOpen: () => false })
+    drawAreaDraft(container)
+    rerender(<Whiteboard
+      plans={[gebaeudeDoc]} activeId="gebaeude" annos={[]} onChange={onNext}
+      building={house(7.6)} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+    />)
+    expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onNext).not.toHaveBeenCalled()
+  })
+
+  it('«Speichern» on a Gebäude another device replaced meanwhile writes nothing and says so', async () => {
+    ui.hold = true
+    let open = true
+    const log = vi.fn()
+    const { container, onChange } = renderPlan([], { sheetOpen: () => open, log })
+    drawAreaDraft(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Auswahl' }))
+    open = false
+    await act(async () => { ui.release!(true); await Promise.resolve() })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(log).not.toHaveBeenCalled()
+    expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+  })
+
   it('«Weiterzeichnen» hands the drawing back under its re-armed tool; «Verwerfen» drops it', async () => {
     const { container, onChange } = renderPlan([])
     drawAreaDraft(container)
@@ -689,6 +753,95 @@ describe('the Plan rail and its drafts', () => {
     expect(container.querySelector('.wb-ink')).toBeNull()
   })
 
+  // State audit 22.12.2026: a Notiz armed on the Plan stayed armed under the Wiedergabe. Its dock
+  // was gone, the capture layer was not: a tap wrote a Verlauf row for an object that does not
+  // exist and laid an undo step holding the RECORDED sheet – the next ↶ put that over the live one.
+  describe('a lock while something is in the hand', () => {
+    /** the board, re-rendered with the lock (`locked`) or only parked (`readOnly` alone) */
+    const lockable = () => {
+      const spies = { onChange: vi.fn(), log: vi.fn(), emit: vi.fn(), setHist: vi.fn(), onCheckpoint: vi.fn() }
+      const other: PlanDocument = { ...tafel, id: 'tafel2', title: 'Zweites Blatt' }
+      const board = (p: { locked?: boolean; readOnly?: boolean; annos?: BoardAnno[]; activeId?: string } = {}) => <Whiteboard
+        plans={[tafel, other]} activeId={p.activeId ?? 'tafel'} annos={p.annos ?? []} readOnly={p.locked || p.readOnly} locked={p.locked} slimTools={!p.locked}
+        building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+        sym={sym} onRecent={() => {}} hist={{}} focus={null} planScale={{ tafel: { mPerU: 100, refM: 10, ar: 1.414 } }} {...spies} />
+      const { container, rerender } = render(board())
+      return { container, ...spies, show: (p?: Parameters<typeof board>[0]) => rerender(board(p)) }
+    }
+
+    it.each(['Notiz', 'Linie', 'Fläche', 'Trupp'])('puts «%s» down, and it is not back after the lock', (tool) => {
+      const b = lockable()
+      fireEvent.click(screen.getByRole('button', { name: tool }))
+      expect(ink(b.container)).not.toBeNull()
+      b.show({ locked: true, annos: [line] }) // the Wiedergabe: another sheet than the live one
+      expect(ink(b.container)).toBeNull()
+      tapAt(b.container.querySelector('.wb-canvas')!, 200, 200)
+      for (const wrote of [b.onChange, b.log, b.emit, b.setHist, b.onCheckpoint]) expect(wrote).not.toHaveBeenCalled()
+      b.show()
+      expect(ink(b.container)).toBeNull()
+    })
+
+    it('drops an open drawing and says so – nobody is asked what could not be saved', () => {
+      const b = lockable()
+      drawAreaDraft(b.container)
+      b.show({ locked: true })
+      expect(ui.confirms).toHaveLength(0)
+      expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+      expect(b.onChange).not.toHaveBeenCalled()
+      expect(screen.queryByRole('button', { name: W.dragVertex })).toBeNull()
+    })
+
+    it('drops it too when the lock takes the sheet away in the same step', () => {
+      const b = lockable()
+      drawAreaDraft(b.container)
+      b.show({ locked: true, activeId: 'tafel2' }) // the Wiedergabe has no page for this photo yet
+      expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+      for (const wrote of [b.onChange, b.log, b.emit, b.setHist, b.onCheckpoint]) expect(wrote).not.toHaveBeenCalled()
+    })
+
+    it.each([[true, 'Speichern'], [false, 'Weiterzeichnen']] as const)('…and when it came while «noch offen» was asked (%s: %s)', async (picked, _label) => {
+      ui.hold = true
+      const b = lockable()
+      drawAreaDraft(b.container)
+      fireEvent.click(screen.getByRole('button', { name: 'Auswahl' }))
+      b.show({ locked: true })
+      await act(async () => { ui.release!(picked); await Promise.resolve() })
+      expect(ui.toasts.map((t) => t.text)).toEqual([T.draftDiscarded])
+      for (const wrote of [b.onChange, b.log, b.emit, b.setHist, b.onCheckpoint]) expect(wrote).not.toHaveBeenCalled()
+      expect(ink(b.container)).toBeNull()
+    })
+
+    it('a plan that is only parked takes no taps, and gives the drawing back', () => {
+      const b = lockable()
+      drawAreaDraft(b.container)
+      b.show({ readOnly: true }) // the phone's Verlauf sheet over the plan
+      expect(ink(b.container)).toBeNull()
+      b.show()
+      expect(ink(b.container)).not.toBeNull()
+      expect(screen.getAllByRole('button', { name: W.dragVertex })).toHaveLength(3)
+      expect(ui.confirms).toHaveLength(0)
+    })
+
+    it('forgets the finger that was on the sheet: the next one places again, it is not a pinch', () => {
+      const b = lockable()
+      fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+      fireEvent.pointerDown(ink(b.container)!, { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 200 })
+      b.show({ locked: true }) // its release lands on the sheet, not on the layer
+      b.show()
+      fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+      for (const type of ['pointerDown', 'pointerUp'] as const)
+        fireEvent[type](ink(b.container)!, { pointerId: 2, pointerType: 'touch', clientX: 300, clientY: 200 })
+      expect(b.onChange).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves Messen in the hand: it writes nothing', () => {
+      const b = lockable()
+      fireEvent.click(screen.getByRole('button', { name: 'Messen' }))
+      b.show({ locked: true })
+      expect(ink(b.container)).not.toBeNull()
+    })
+  })
+
   it('Escape is a leave like any other — it asks too', async () => {
     const { container, onChange } = renderPlan([])
     drawAreaDraft(container)
@@ -696,6 +849,17 @@ describe('the Plan rail and its drafts', () => {
     expect(ui.confirms).toHaveLength(1)
     expect(onChange).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: W.dragVertex })).toBeNull()
+  })
+
+  // 23.12.2026: `Trupp.planId` names the module, which every building fills – on the school's Modul 1
+  // a Trupp whose chip stands on the castle's was greyed out as «already here»
+  it('the Trupp tool greys out a Trupp only where its chip stands, not on another building’s sheet of that module', () => {
+    const at = TRUPPS.map((t) => ({ ...t, planId: 'modul1', annoId: t.id === 't1' ? 'c1' : 'elsewhere' }) as Trupp)
+    const { container } = renderPlan([chip], { plans: [{ ...tafel, id: 'modul1' }], activeId: 'modul1', trupps: at })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Trupp' })[0])
+    tapAt(ink(container), 100, 100)
+    const option = (name: string) => screen.getByText(name, { selector: '.wb-trupp-opt b' }).closest('button')!
+    expect([option('Trupp 1').disabled, option('Trupp 2').disabled]).toEqual([true, false])
   })
 
   it('shows no floating ✕ on a selected symbol — Löschen lives in its panel', () => {
@@ -1409,6 +1573,45 @@ describe('the plan’s selection bar', () => {
   }
   const out = (onChange: ReturnType<typeof vi.fn>) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as BoardAnno[]
 
+  // a letter under «Ziel» armed the Notiz unseen, and it stood there once the Ziel was answered (22.12.2026)
+  it('a key arms on a parked plan only what its rail offers', () => {
+    const keysRef: Keys = { current: null }
+    const props = { keysRef, readOnly: true, slimTools: false }
+    const { container, remoteWrite } = renderPlan([], props)
+    const inked = (cmd: 'note' | 'measure') => { act(() => { keysRef.current!.pickTool(cmd) }); return !!container.querySelector('.wb-ink') }
+    // behind the phone's Verlauf: no rail, no tool
+    expect(inked('note')).toBe(false)
+    expect(inked('measure')).toBe(false)
+    // the slim rail of the Führungsansicht: Messen, which writes nothing
+    props.slimTools = true; remoteWrite([])
+    expect(inked('note')).toBe(false)
+    expect(inked('measure')).toBe(true)
+    act(() => { keysRef.current!.pickTool('select') })
+    // free again: nothing pressed meanwhile stands armed, and a key works
+    props.readOnly = false; remoteWrite([])
+    expect(container.querySelector('.wb-ink')).toBeNull()
+    expect(inked('note')).toBe(true)
+  })
+
+  it('no key arms a tool while the plan is being georeferenced', () => {
+    const { container, keysRef } = withKeys([])
+    act(() => { startGeorefMode('tafel', 1.4) })
+    act(() => { keysRef.current!.pickTool('line') })
+    expect(container.querySelector('.wb-ink')).toBeNull()
+    act(() => { resetGeorefMode() })
+    act(() => { keysRef.current!.pickTool('line') })
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+  })
+
+  it('the tool picked by key after «Symbol» closes the palette', () => {
+    const { keysRef } = withKeys([], { sym: { ...sym, ready: true } })
+    const palette = () => screen.queryByRole('textbox', { name: appConfig.copy.symbolSearchPlaceholder })
+    act(() => { keysRef.current!.pickTool('symbol') })
+    expect(palette()).not.toBeNull()
+    act(() => { keysRef.current!.pickTool('line') })
+    expect(palette()).toBeNull()
+  })
+
   it('duplicates the one selected object a visible nudge away, and selects the copy', () => {
     const { container, onChange, keysRef, log } = withKeys([line])
     mouseDown(hitShape(container))
@@ -1841,6 +2044,20 @@ describe('ein Geschoss ausblenden', () => {
     fireEvent.click(strip)
     expect(tiles()).toHaveLength(3)
     expect(document.querySelector('.wb-floor-folded')).toBeNull()
+  })
+
+  // no height to spare for them above and below (lib/whiteboard · besideInsets)
+  it('stands «+ OG» and «+ UG» beside the stack on a phone held sideways, not in the Wiedergabe', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false }))
+    const adds = (extra: Partial<React.ComponentProps<typeof Whiteboard>>) => {
+      const { container, unmount } = renderPlan([], { plans: [gebaeudeDoc], activeId: 'gebaeude', building: { ...aBuilding, floors: [0, 1] }, ...extra })
+      const seen = [...container.querySelectorAll('.wb-floor-add')].map((b) => b.classList.contains('wb-floor-beside'))
+      unmount()
+      return seen
+    }
+    const seen = { sideways: adds({ planHead: true }), replay: adds({ planHead: true, replay: true }) }
+    vi.unstubAllGlobals()
+    expect(seen).toEqual({ sideways: [true, true], replay: [false, false] })
   })
 
   // ⚠️ the guard: a stack with no tile has nothing left to tap, and the way back would be gone
@@ -2825,6 +3042,55 @@ describe('a single Objekt plan on a phone', () => {
       hist={{}} setHist={() => {}} focus={null} objectAddress="Schlossgasse 9" buildingInfo={info} />)
     const row = container.querySelector('.wb-botleft')!
     expect(within(row as HTMLElement).getByRole('button', { name: /^Gebäude/ })).toBeTruthy()
+  })
+})
+
+// the scrubber stands on the plan's bottom row (Backlog L261): the chips give way, as on the Karte
+describe('the bottom row in the Wiedergabe', () => {
+  const eg: PlanDocument = { id: 'eg', code: 'EG', title: 'Erdgeschoss', subtitle: '', imageUrl: '/eg.png', orientation: 'landscape' }
+  const rowOf = (extra: Partial<React.ComponentProps<typeof Whiteboard>>) => {
+    const { container, unmount } = renderPlan([], { objectAddress: 'Schlossgasse 9', readOnly: true, ...extra })
+    const row = container.querySelector('.wb-botleft')
+    const seen = { row: !!row, object: !!row?.querySelector('.wb-object'), pages: !!row?.querySelector('[data-testid="tafel-strip"]') }
+    unmount()
+    return seen
+  }
+
+  it('drops the object chips and the row with them, and keeps the Tafel pages', () => {
+    const plan = { plans: [eg], activeId: 'eg' }
+    expect(rowOf(plan)).toEqual({ row: true, object: true, pages: false })
+    expect(rowOf({ ...plan, replay: true })).toEqual({ row: false, object: false, pages: false })
+    expect(rowOf({ tafel: { seed: () => ({}) }, incidentId: 'inc', replay: true })).toEqual({ row: true, object: false, pages: true })
+  })
+
+  // a phone held sideways: the bar stands left of the plan (ReplayBar.module.css), so the canvas
+  // ends at the nav bar – 312px down on 844×390, under a head of 62px
+  it('gives the sheet the whole height beside the bar, and keeps the row of a Tafel free', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false }))
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(460)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(312)
+    saveHiddenFloors('folded', [0])
+    const heightOf = (extra: Partial<React.ComponentProps<typeof Whiteboard>>) => {
+      const { container, unmount } = renderPlan([], { planHead: true, readOnly: true, replay: true, ...extra })
+      const h = container.querySelector<HTMLElement>('.wb-board')?.style.height
+      unmount()
+      return h
+    }
+    const seen = {
+      plan: heightOf({ plans: [eg], activeId: 'eg' }),
+      stack: heightOf({ plans: [gebaeudeDoc], activeId: 'gebaeude', building: { ...aBuilding, floors: [0, 1, 2] } }),
+      folded: heightOf({ plans: [gebaeudeDoc], activeId: 'gebaeude', building: { ...aBuilding, floors: [0, 1, 2] }, incidentId: 'folded' }),
+      tafel: heightOf({ tafel: { seed: () => ({}) }, incidentId: 'inc' }),
+    }
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    expect(seen).toEqual({ plan: '250px', stack: '238px', folded: '202px', tafel: '184px' })
+  })
+
+  it('keeps the way from the picker back to the stack', () => {
+    renderPlan([], { plans: [umrisse], activeId: 'osm', building: aBuilding, onBuildingFace: () => {}, objectAddress: 'Schlossgasse 9', readOnly: true, replay: true })
+    expect(screen.getByRole('button', { name: appConfig.copy.whiteboard.backToBuilding })).toBeTruthy()
+    expect(document.querySelector('.wb-object')).toBeNull()
   })
 })
 

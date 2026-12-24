@@ -2260,6 +2260,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/station-workbook/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Inventory
+         * @description Read the station's inventory Excel (one sheet per vehicle) for /admin › Fahrzeugfotos.
+         *
+         *     Writes nothing. It is the station's own file, not this module's workbook: the page compares it
+         *     with the stored tool lists, shows what would change, and saves each list on its own
+         *     (``PUT /reference/inventory:<vehicle>``, app/services/vehicle_inventory).
+         */
+        post: operations["read_inventory_api_station_workbook_inventory_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/station-workbook/import": {
         parameters: {
             query?: never;
@@ -2750,6 +2774,26 @@ export interface paths {
          */
         post: operations["prune_checklists_api_reference_checklists_prune_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reference/inventory/{vehicle}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Inventory
+         * @description Delete one vehicle's tool list with every photo of it (/admin › Fahrzeugfotos).
+         */
+        delete: operations["delete_inventory_api_reference_inventory__vehicle__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4999,6 +5043,11 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_read_inventory_api_station_workbook_inventory_post */
+        Body_read_inventory_api_station_workbook_inventory_post: {
+            /** File */
+            file: string;
+        };
         /** Body_replace_reference_api_reference__dataset_id__put */
         Body_replace_reference_api_reference__dataset_id__put: {
             /** File */
@@ -5292,6 +5341,20 @@ export interface components {
             display_name: string;
             /** Rank */
             rank?: string | null;
+        };
+        /**
+         * CaptureWorkspaceOut
+         * @description Only a poster checking its own operation receives a receipt. No history is exposed.
+         */
+        CaptureWorkspaceOut: {
+            /** Workspace */
+            workspace?: {
+                [key: string]: unknown;
+            } | null;
+            /** Workspace Rev */
+            workspace_rev: number;
+            /** Receipt */
+            receipt?: ("current" | "superseded" | "missing") | null;
         };
         /**
          * ClientError
@@ -6339,6 +6402,21 @@ export interface components {
             report_done_at?: string | null;
             /** Address Pin */
             address_pin?: "guess" | null;
+        };
+        /** InventoryItem */
+        InventoryItem: {
+            /** Label */
+            label: string;
+            /**
+             * Qty
+             * @default
+             */
+            qty?: string;
+            /** At */
+            at?: [
+                number,
+                number
+            ] | null;
         };
         /**
          * JournalAppendIn
@@ -7616,6 +7694,23 @@ export interface components {
             done: {
                 [key: string]: components["schemas"]["ObjectVisitPriorDoneOut"];
             };
+        };
+        /** ParsedPlace */
+        ParsedPlace: {
+            /** Label */
+            label: string;
+            /** Items */
+            items: components["schemas"]["InventoryItem"][];
+        };
+        /**
+         * ParsedVehicle
+         * @description One sheet of the workbook = one vehicle.
+         */
+        ParsedVehicle: {
+            /** Title */
+            title: string;
+            /** Places */
+            places: components["schemas"]["ParsedPlace"][];
         };
         /**
          * PersonnelCreate
@@ -12156,6 +12251,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Capture-Op"?: string | null;
                 "x-capture-token"?: string | null;
             };
             path: {
@@ -12171,7 +12267,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceOut"];
+                    "application/json": components["schemas"]["CaptureWorkspaceOut"];
                 };
             };
             /** @description Validation Error */
@@ -12189,6 +12285,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Capture-Op"?: string | null;
                 "x-capture-token"?: string | null;
             };
             path: {
@@ -13299,6 +13396,41 @@ export interface operations {
             };
         };
     };
+    read_inventory_api_station_workbook_inventory_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                admin_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_read_inventory_api_station_workbook_inventory_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParsedVehicle"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     import_workbook_api_station_workbook_import_post: {
         parameters: {
             query?: never;
@@ -14168,6 +14300,37 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_inventory_api_reference_inventory__vehicle__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vehicle: string;
+            };
+            cookie?: {
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -14,6 +14,7 @@
  */
 
 import { appConfig } from '../config/appConfig'
+import { recordCopies } from '../config/copy'
 import { fillTemplate, formatLocale, formatTime } from './format'
 import { doneName, donePlace } from './objectDone'
 import { compareReadings, isMeasuredSymbol, lastReading, measuredOf, readingRows, readingScale, readingState, recordReading, stateLevel, symbolReading, worstGas, type ReadingState } from './symbols'
@@ -86,8 +87,10 @@ export function readingAct(
  *  act's sentence but not its icon, so a `history` row is matched by the sentence's lead-in. */
 export function isReadingRow(e: Pick<TimelineEvent, 'icon' | 'text' | 'kind'>): boolean {
   if (e.icon === READING_ICON) return true
-  const lead = appConfig.copy.readingLog.row.split('{name}')[0]
-  return e.kind === 'history' && !!lead.trim() && e.text.startsWith(lead)
+  return e.kind === 'history' && recordCopies().some((c) => {
+    const lead = c.readingLog.row.split('{name}')[0]
+    return !!lead.trim() && e.text.startsWith(lead)
+  })
 }
 
 /** One printed reading: the worst gas of that moment in its own columns, the others beside it. */

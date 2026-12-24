@@ -81,7 +81,7 @@ export function TruppFinder({ trupps, onPick, onClose }: {
           {hits.map((t, i) => (
             <ListRow
               key={t.key} role="option" aria-selected={i === cursor}
-              className={cx(i === cursor && s.rowOn, t.status === 'raus' && s.rowRaus)}
+              className={cx(i === cursor && s.rowOn, t.out && s.rowRaus)}
               onMouseEnter={() => setCursor(i)}
               onClick={() => pick(t)}
               // the colour this Trupp wears out there — the same cap the plan chip and the map
@@ -97,12 +97,12 @@ export function TruppFinder({ trupps, onPick, onClose }: {
               // «raus» beside it. ⚠️ Only for a chip that HAS a Trupp: `isAtemschutzTrupp` reads an
               // absent `kind` as «unter Atemschutz», which on a loose «Team 2» marker is a claim
               // nobody made.
-              end={(!!t.truppId && isAtemschutzTrupp(t)) || t.status === 'raus' ? (
+              end={(!!t.truppId && isAtemschutzTrupp(t)) || t.out ? (
                 <span className={s.tags}>
                   {!!t.truppId && isAtemschutzTrupp(t) && (
                     <span className="ip-badge ip-badge-arch" title={appConfig.copy.atemschutz.kindAtemschutz}>{appConfig.copy.atemschutz.asMark}</span>
                   )}
-                  {t.status === 'raus' && <span className="ip-badge ip-badge-arch">{C.raus}</span>}
+                  {t.out && <span className="ip-badge ip-badge-arch">{C.raus}</span>}
                 </span>
               ) : undefined}
             />

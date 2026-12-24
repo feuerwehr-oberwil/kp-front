@@ -344,7 +344,7 @@ export const panelsCopy = {
     dlNone: 'Nichts geladen – kein Netz. Die Karte ist am Einsatzort nicht verfügbar.',
     // alles 404, nichts angekommen: die Quelle HAT geantwortet – «kein Netz» wäre die falsche
     // Diagnose. Bewusst ohne «Nochmals»: dieselben 404 kämen wieder.
-    dlNoCoverage: 'Nichts geladen – die Kartenquelle kennt dieses Gebiet nicht. Kartenebene bzw. Kachel-URL prüfen.',
+    dlNoCoverage: 'Nichts geladen – die Kartenquelle kennt dieses Gebiet nicht. Der Verwaltung melden.',
     dlContinue: 'Weiterladen',
     dlRetry: 'Erneut versuchen',
     dlFailed: 'Karte nicht für offline geladen – erneut versuchen',
@@ -361,7 +361,6 @@ export const panelsCopy = {
     // deploymentConfig · alarmProviderName().
     bodyEditor: 'Eröffne einen Einsatz.',
     bodyEditorAlarm: 'Eröffne einen Einsatz oder übernimm einen {provider}-Alarm.',
-    history: 'Verlauf',
   },
   // «Neuer Einsatz» banner — announces an Einsatz that appeared mid-session (auto-open, a
   // generic incoming alarm, or a take on another device); never switches automatically.

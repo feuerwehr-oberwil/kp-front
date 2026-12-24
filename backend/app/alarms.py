@@ -25,7 +25,7 @@ from weakref import WeakValueDictionary
 from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import audit, live_wait
+from . import audit, incident_archive, live_wait
 from .config import settings
 from .deployment_config import read_config
 from .geocode import geocode
@@ -69,6 +69,22 @@ async def lock_alarm_identity(db: AsyncSession, source: str, source_ref: str) ->
         lock.release()
 
     after_completion(db, release)
+
+
+async def lock_alarm_opening(db: AsyncSession) -> None:
+    """One alarm at a time decides whether it becomes an Einsatz, until this transaction completes.
+
+    The split-dispatch guard reads «is an Einsatz running?» and the Einsatz is inserted a geocoder
+    call later, so two alarms arriving together (webhook, poll, Einsatz-Link, another alerting
+    system) both read «no» and opened two. Every path that opens an Einsatz from an alarm takes
+    this lock, the EL's take from the pool too, and the second one then sees the Einsatz of the first. A Divera alarm
+    waits in the pool then; a generic or FireHub alarm has no pool and opens its own Einsatz beside
+    a running one, whatever the order (docs/ALARM-INTEGRATIONS.md).
+
+    ⚠️ Order: the sender's own identity, then this lock, then a Divera alarm's identity or pool
+    row, then an Einsatz. Taken later it deadlocks: a poll holds it and wants the next alarm's
+    identity, while a webhook holds that identity and wants this lock."""
+    await lock_alarm_identity(db, "alarm-opening", "")
 
 
 async def get_alarms_config(db: AsyncSession) -> AlarmsConfig:
@@ -142,6 +158,16 @@ async def open_pooled_alarm(
 
     from .divera import open_emergency, running_real_incidents  # lazy — avoids an import cycle
 
+    # Only a tap that could OPEN the alarm waits for the lock, and only one that holds it opens: a
+    # crew taps its link all at once, and the alarm before it may hold the lock through an address
+    # lookup.
+    pooled = select(DiveraEmergency.taken_incident_id.is_(None)).where(DiveraEmergency.divera_id == divera_id)
+    free = (await db.execute(pooled)).scalar_one_or_none()
+    if free is None:
+        return None
+    opens = free and may_open
+    if opens:
+        await lock_alarm_opening(db)
     em, holder = await free_pool_row_or_holder(db, divera_id)
     if holder is not None:
         # Already open — or ATTACHED to a running Einsatz (split dispatch), in which case the
@@ -169,8 +195,10 @@ async def open_pooled_alarm(
     if running:
         logger.info("Einsatz-Link für Divera %s: wartet auf Zuordnung (%d laufend)", em.divera_id, len(running))
         return ParkedAlarm(running)
-    if not may_open:
-        return None  # a pick made on a list that has since emptied opens nothing of its own
+    if not opens:
+        # a pick made on a list that has since emptied opens nothing of its own – and an alarm its
+        # Einsatz let go of in this very instant is opened by the next tap
+        return None
 
     return await open_emergency(db, em)
 
@@ -227,6 +255,22 @@ async def incident_for_divera_alarm(db: AsyncSession, divera_id: int) -> Inciden
     return inc
 
 
+#: Seconds an alarm's address lookup may take in all (its requests are bounded one by one only).
+#: Every other alarm waits meanwhile (lock_alarm_opening); past it the Einsatz opens without a pin,
+#: as when the address is not found.
+ALARM_GEOCODE_TIMEOUT = 10.0
+
+
+async def geocode_alarm(address: str) -> tuple[float, float] | None:
+    """The address lookup of a path that holds `lock_alarm_opening`."""
+    try:
+        async with asyncio.timeout(ALARM_GEOCODE_TIMEOUT):
+            return await geocode(address)
+    except TimeoutError:
+        logger.warning("Alarm geocode took over %s s – opening without a pin", ALARM_GEOCODE_TIMEOUT)
+        return None
+
+
 async def create_incident_from_alarm(
     db: AsyncSession,
     *,
@@ -266,7 +310,7 @@ async def create_incident_from_alarm(
         lat = lng = None
     address_pin = None
     if (lat is None or lng is None) and address:
-        coords = await geocode(address)
+        coords = await geocode_alarm(address)
         if coords:
             lat, lng = coords
             address_pin = "guess"  # our first hit – the alarm source may still say none fits
@@ -348,7 +392,8 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
     The first two count from `_news_at`: a KP Rück hand-over from our receipt, not the card's age.
 
     All archive REVERSIBLY (Wieder öffnen) and none stamps ``report_done_at``: the Rapport
-    was not finished, and the record must never claim otherwise. Each carries its own Verlauf
+    was not finished, and the record must never claim otherwise. The third one owes the
+    Einsatz-Ablage a copy, like a close by hand. Each carries its own Verlauf
     row saying which clock ran out — an Einsatz that vanishes off the list without a word is
     the failure mode this whole sweep must not have.
     """
@@ -382,6 +427,7 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
                 False,
             )
         )
+    stale = f"Einsatz automatisch archiviert ({cfg.staleIncidentDays} Tage ohne Bearbeitung)"
     if cfg.staleIncidentDays > 0:
         # `updated_at`, not `started_at`: the question is when anybody last did anything with
         # this Einsatz, not how long ago it was alarmed. A month-old Einsatz that somebody
@@ -389,7 +435,7 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
         cut = now - timedelta(days=cfg.staleIncidentDays)
         clocks.append(
             (
-                f"Einsatz automatisch archiviert ({cfg.staleIncidentDays} Tage ohne Bearbeitung)",
+                stale,
                 cut,
                 lambda i, cut: _aware(i.updated_at) < cut,
                 Incident.updated_at < cut,
@@ -441,10 +487,10 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
         if why is None:
             continue
         archived += 1
-        inc.is_archived = True
-        if inc.closed_at is None:
-            inc.closed_at = now
-        inc.last_closed_at = now
+        inc.close(now)
+        if why == stale and incident_archive.is_filed(inc):
+            # the other two clocks take what was never used and Übungen (docs/incident-archive.md)
+            await incident_archive.enqueue(db, inc.id, now=now)
         await audit.append_event(
             db,
             incident_id=inc.id,

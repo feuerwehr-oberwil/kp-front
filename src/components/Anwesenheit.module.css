@@ -108,7 +108,7 @@
 }
 .personMain:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .personMain:disabled { cursor: default; }
-.personMain svg { width: 15px; height: 15px; flex: none; color: var(--amber-strong); margin-left: auto; }
+.personMain svg { width: 15px; height: 15px; flex: none; color: var(--ink-dim); margin-left: auto; }
 
 /* anwesend = the green TINT and nothing else (29.09.2026, owner pick B). A green dot, the tint and
    a green border said it three times on every row — twenty green slabs on one screen. The edge

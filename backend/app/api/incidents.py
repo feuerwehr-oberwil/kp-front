@@ -59,7 +59,7 @@ from ..incident_service import (
     resolved_lifecycle,
     workspace_revision_conflict,
 )
-from ..models import INCIDENT_ACTIVE_STATUSES, Incident, IncidentEvent, lifecycle_open
+from ..models import INCIDENT_ACTIVE_STATUSES, Incident, IncidentEvent
 from ..push import due_trupps
 from ..schemas import (
     AlarmUpdateAccept,
@@ -758,10 +758,6 @@ async def patch_incident(
     data = body.model_dump(exclude_unset=True)
     # Serialize the before/after decision with another close, reopen or pending alarm correction.
     inc = await get_incident_or_404(db, incident_id, lock=True)
-    if data.get("is_archived") is True and inc.is_archived and inc.report_done_at and data.get("report_done_at"):
-        # A repeated combined close (lost response or two tablets) acknowledges the first stamp.
-        # A deliberate standalone Rapport correction retains its normal journal semantics.
-        del data["report_done_at"]
     # An ``el`` session corrects the Einsatzdaten and closes or reopens the Einsatz, nothing else
     # (the two sets above); every other field answers with the plain editor refusal, so probing
     # this route tells an el session no more than it tells a viewer.
@@ -773,6 +769,21 @@ async def patch_incident(
     # a coordinate: a legacy half pair must not block an unrelated correction.
     if ("lat" in data or "lng" in data) and (data.get("lat", inc.lat) is None) != (data.get("lng", inc.lng) is None):
         raise HTTPException(status_code=422, detail="lat und lng müssen beide oder keine gesetzt sein")
+    # Does this patch close or reopen the Einsatz? Decided here, once, and carried out by
+    # `Incident.close` / `Incident.reopen`. The STATUS counts like the button, both ways: a closing
+    # one used to leave a closed Einsatz with no Einsatzende, no Verlauf row and no copy in the
+    # Ablage, which every place that asks for `is_archived` alone still took for running
+    # (22.12.2026). A reopen reopens whatever had closed it (hunt 24.11.2026, data-consistency F4).
+    archive = data.pop("is_archived", None)
+    was_active = inc.status in INCIDENT_ACTIVE_STATUSES
+    now_active = (data.get("status") or inc.status) in INCIDENT_ACTIVE_STATUSES
+    closes = not inc.is_archived and (archive is True or (was_active and not now_active))
+    reopens = not inc.is_open and (archive is False or (archive is None and now_active and not was_active))
+    repeated = inc.is_archived and (archive is True or ("status" in data and not now_active))
+    if repeated and inc.report_done_at and data.get("report_done_at"):
+        # A repeated combined close (lost response or two tablets) acknowledges the first stamp.
+        # A deliberate standalone Rapport correction retains its normal journal semantics.
+        del data["report_done_at"]
     # The public demo has exactly one prepared running incident and one prepared archive.
     # Visitors may edit their contents, but changing either lifecycle leaves the next magazine
     # reader with no promised entry point (or two running incidents) until the reset. The client
@@ -780,23 +791,16 @@ async def patch_incident(
     # calls and older clients.
     if await is_demo_deployment(db):
         lifecycle_change = (
-            ("is_archived" in data and data["is_archived"] != inc.is_archived)
+            closes
+            or reopens
             or ("report_done_at" in data and data["report_done_at"] != inc.report_done_at)
-            or ("status" in data and data["status"] != inc.status and data["status"] not in INCIDENT_ACTIVE_STATUSES)
             or ("is_exercise" in data and data["is_exercise"] != inc.is_exercise)
         )
         if lifecycle_change:
             raise HTTPException(status_code=403, detail="In der Demo kann der Einsatz nicht abgeschlossen werden.")
-    # «Wieder öffnen» on an Einsatz that was ALSO closed by its status (abgeschlossen) answered 200
-    # and wrote «wiedereröffnet», but the status kept it closed and read-only (hunt 24.11.2026,
-    # data-consistency F4). A reopen reopens: the status goes back to «in Arbeit» with it, and is
-    # recorded like any other status change below. The same for an Einsatz closed by its status
-    # ALONE (Sol review): «Wieder öffnen» sends is_archived=false, which changed nothing there.
-    reopen = (
-        data.get("is_archived") is False and "status" not in data and not lifecycle_open(inc.is_archived, inc.status)
-    )
-    if reopen and inc.status not in INCIDENT_ACTIVE_STATUSES:
-        data["status"] = "in_arbeit"
+    if reopens:
+        data.pop("report_done_at", None)  # the reopen clears it, below
+    open_before = inc.is_open
     status_before = inc.status
     archived_before = inc.is_archived
     exercise_before = inc.is_exercise
@@ -878,57 +882,53 @@ async def patch_incident(
 
             # A re-completion after late corrections self-documents: the journal shows when
             # each Rapport version was declared complete.
-            # (a reopen clears report_done_at — see below — so an earlier close is what says
-            # «again»: closed_at keeps the first Einsatzende across «Wieder öffnen»)
+            # (a reopen clears report_done_at, so an earlier close is what says «again» – not
+            # `closed_at`, which FireHub's reported end stamps on a running Einsatz)
             # ⚠️ «ersetzt frühere Version» only when a NEW paper exists (owner pick UX journeys
             # B3·18, 25.11.2026): a walker re-closed over the PDF of before the Nachtrag, and this
             # row claimed a version that was never made.
-            again = report_done_before is not None or inc.closed_at is not None
+            again = report_done_before is not None or inc.last_closed_at is not None
             text = (
                 "Rapport abgeschlossen"
                 if not again
                 else "Rapport erneut abgeschlossen (ersetzt frühere Version)"
-                if _paper_since(inc, inc.last_closed_at or inc.closed_at or report_done_before)
+                if _paper_since(inc, inc.last_closed_at or report_done_before)
                 else "Rapport erneut abgeschlossen"
             )
             await append_system_row(db, inc.id, icon="check", text=text)
-    if "status" in data and data["status"] != status_before:
+    # Only now: the Rapport row above asks for the close BEFORE this one, and written after the
+    # Einsatzende it would print as a Nachtrag.
+    if closes:
+        inc.close(datetime.now(UTC))
+    elif reopens:
+        inc.reopen()
+    if inc.status != status_before:
         await audit.append_event(
             db,
             incident_id=inc.id,
             op_type="status.change",
             source="status",
             user_id=user.id,
-            payload={"from": status_before, "to": data["status"]},
+            payload={"from": status_before, "to": inc.status},
         )
-    if "is_archived" in data and data["is_archived"] != archived_before:
+    if inc.is_archived != archived_before:
         await audit.append_event(
             db,
             incident_id=inc.id,
             op_type="status.change",
             source="status",
             user_id=user.id,
-            payload={"archived": data["is_archived"]},
+            payload={"archived": inc.is_archived},
         )
-        # Archive = the end of the incident (§6 record model): the FIRST archive stamps the
-        # Einsatzende; a reopen (the correction path) keeps it — rows after closed_at render
-        # as Nachträge. Both transitions self-document in the journal so a record read weeks
-        # later explains its own gap.
+    # Both transitions self-document in the journal, so a record read weeks later explains its own
+    # gap; the devices read the reopen row to restart the Atemschutz clocks (lib/reopenClocks).
+    if closes or reopens:
         from .journal import append_system_row
 
-        if data["is_archived"]:
-            now = datetime.now(UTC)
-            if inc.closed_at is None:
-                inc.closed_at = now
-            inc.last_closed_at = now
+        if closes:
             await append_system_row(db, inc.id, icon="flag", text="Einsatz abgeschlossen", lifecycle="closed")
         else:
-            # A RUNNING Einsatz carries no «Rapport fertig» (staging r3, F3): the reopen is the
-            # Rapport becoming unfinished again, and every device read the stamp as «done». The
-            # close stays in the record — the status.change event above and the Verlauf rows —
-            # and `closed_at` stays too: it is the first Einsatzende, which marks the Nachträge.
-            if inc.report_done_at is not None and "report_done_at" not in data:
-                inc.report_done_at = None
+            if report_done_before is not None:
                 await audit.append_event(
                     db,
                     incident_id=inc.id,
@@ -940,12 +940,6 @@ async def patch_incident(
             await append_system_row(
                 db, inc.id, icon="undo", text="Einsatz wiedereröffnet (Nachtrag)", lifecycle="reopened"
             )
-    elif reopen:
-        # a status-only close reopened: the same boundary row as the archive path, which the
-        # devices read to restart the Atemschutz clocks (lib/reopenClocks)
-        from .journal import append_system_row
-
-        await append_system_row(db, inc.id, icon="undo", text="Einsatz wiedereröffnet (Nachtrag)", lifecycle="reopened")
     # Self-reported crew positions live exactly as long as the Einsatz does — the promise
     # made on the phone when someone opted in. The link session that fed them is already
     # dead at this point (`_incident_still_open`), so the rows would only sit there going
@@ -965,7 +959,7 @@ async def patch_incident(
     # A close (or a reopen) does not move the workspace revision, so wake the devices parked on
     # it: their poll answers with the lifecycle (`_lifecycle_headers`), and that is how the OTHER
     # phone and the tablet learn within a second that this Einsatz is over (N3, 25.09.2026).
-    if inc.is_open != lifecycle_open(archived_before, status_before):
+    if inc.is_open != open_before:
         live_wait.notify_after_commit(db, live_wait.workspace_topic(inc.id))
     await db.flush()
     await db.refresh(inc)

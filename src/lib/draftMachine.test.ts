@@ -56,6 +56,7 @@ describe('releaseDraft (leaving an open drawing)', () => {
 
   it('drops a Freihand remnant silently — it dies with its tool', () => {
     expect(releaseDraft({ from: 'line', lineMode: 'freehand', count: 7 })).toEqual({ type: 'drop' })
+    expect(releaseDraft({ from: 'area', lineMode: 'nodes', areaMode: 'freehand', count: 7 })).toEqual({ type: 'drop' })
   })
 
   it('keeps a draft that is not the left tool\'s — «Weiterzeichnen» re-arming its tool is no leave', () => {
@@ -68,11 +69,21 @@ describe('askOpenDraft', () => {
 
   it('names the drawing and maps the three buttons; dismissing is «Weiterzeichnen»', async () => {
     answer.next = true
-    expect(await askOpenDraft('Wand')).toBe('save')
+    const free = { current: false }
+    expect(await askOpenDraft('Wand', free)).toBe('save')
     expect(answer.asked[0]).toMatchObject({ title: C.openTitle.replace('{name}', 'Wand'), confirmLabel: C.openSave, altLabel: C.openDiscard, cancelLabel: C.openContinue })
     answer.next = 'alt'
-    expect(await askOpenDraft('Linie')).toBe('discard')
+    expect(await askOpenDraft('Linie', free)).toBe('discard')
     answer.next = false
-    expect(await askOpenDraft('Linie')).toBe('continue')
+    expect(await askOpenDraft('Linie', free)).toBe('continue')
+  })
+
+  // State audit 22.12.2026: the question asks an unlocked surface and can be answered on a locked one
+  it.each([true, false, 'alt'] as const)('locked while it stood open: every answer is «locked» (%s)', async (next) => {
+    answer.next = next
+    const lock = { current: false }
+    const asked = askOpenDraft('Wand', lock)
+    lock.current = true
+    expect(await asked).toBe('locked')
   })
 })

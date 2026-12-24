@@ -469,6 +469,17 @@ describe('Journal · correcting a line\'s time', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  it('Esc in the time picker gives the focus back to «Zeit korrigieren»', async () => {
+    setup({ onEditTime: vi.fn() })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    const button = screen.getByRole('button', { name: 'Zeit korrigieren' })
+    fireEvent.click(button)
+    await screen.findByRole('dialog', { name: 'Geschehen um' })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Geschehen um' })).toBeNull()
+    expect(document.activeElement).toBe(button)
+  })
+
   it('patches the time from the row\'s detail sheet', async () => {
     const onEditTime = vi.fn()
     setup({ onEditTime })

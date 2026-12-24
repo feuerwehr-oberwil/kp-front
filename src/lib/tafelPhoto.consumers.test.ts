@@ -40,7 +40,7 @@ describe('a photo page’s sheet is found by id, never listed as a plan', () => 
   it('a Verlauf row on it keeps its chevron: the sheet and its ink are live targets', () => {
     const t = liveTargets([], docs, board)
     expect(t.plan(photoSheetId(uploaded.id))).toBe(true)
-    expect(t.anno(photoSheetId(uploaded.id), 'i1')).toBe(true)
+    expect(t.anno(photoSheetId(uploaded.id), 'i1')).toBe(photoSheetId(uploaded.id))
   })
 
   it('a Trupp placed on it stands «Tafel · Foto» – and nowhere once its page is taken off', () => {

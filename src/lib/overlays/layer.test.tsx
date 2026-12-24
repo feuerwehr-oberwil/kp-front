@@ -103,4 +103,13 @@ describe('useLayer', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect((window.history.state as Record<string, unknown> | null)?.kpLayer).toBeUndefined()
   })
+
+  it('a page that is gone when the last layer’s entry is due leaves it alone', async () => {
+    render(<Card name="Gebäude" />)
+    await tick()
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    cleanup() // the last layer closes: its entry is walked back a task later
+    vi.stubGlobal('window', undefined)
+    try { expect(() => vi.runAllTimers()).not.toThrow() } finally { vi.unstubAllGlobals(); vi.useRealTimers() }
+  })
 })

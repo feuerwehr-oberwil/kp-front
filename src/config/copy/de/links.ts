@@ -38,6 +38,8 @@ export const linksCopy = {
     // the Einsatz could not be loaded after opening the link (signal gone) – the landing page
     // says so instead of showing an empty incident list
     unavailable: 'Dieser Einsatz ist gerade nicht abrufbar. Seite neu laden, sobald du wieder Netz hast.',
+    // «Teilen» made this link (view, Trupps): the next one comes from the KP, not from an alarm
+    invalidHintShared: 'Beim KP einen neuen Link verlangen.',
   },
   // Standing links (Stations-Terminal /terminal + fixe Atemschutz-URL /l/s…): the states such
   // a page can be in besides «the app» — src/link/StandingApp renders them. Both bind to

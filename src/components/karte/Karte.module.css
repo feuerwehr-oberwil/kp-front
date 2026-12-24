@@ -14,8 +14,10 @@
 .einsaetze:global(.ip-switch-btn) { position: relative; min-height: var(--tap); max-width: none; flex: none;
   background-color: transparent; box-shadow: none; }
 /* the menu button's face (review round 5): the station's mark (an uploaded logo, any aspect, fitted
-   into the glyph's row height) and/or its short name (≤ 8, identity.shortName) — never wraps */
-.menuMark { height: 24px; width: auto; max-width: 48px; object-fit: contain; flex: none; }
+   into the glyph's row height) and/or its short name (≤ 8, identity.shortName) — never wraps.
+   Square until it has loaded, as most marks are: at `auto` alone it stood 0 wide and pushed the
+   whole bar along when the picture arrived (22.12.2026) */
+.menuMark { height: 24px; width: auto; min-width: 24px; max-width: 48px; object-fit: contain; flex: none; }
 /* ⚠️ optically centred, not box-centred (owner, review round 7: «FWO didn't feel perfectly
    centered»). A short name is all caps, and a line box reserves descender room the word never
    uses — Sora left 1px of slack above the caps and 2.4px below, so centring the BOX put the word
@@ -91,7 +93,8 @@
    item never shrinks below its content, and a long title ran off the screen's edge instead of
    ending in «…» (owner, 22.10.2026) */
 .runningStrip { position: absolute; top: calc(88px + env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right));
-  z-index: var(--z-topbar); display: flex; }
+  /* the Meldeleiste stands in the same place: an alarm goes first */
+  z-index: calc(var(--z-messages) - 1); display: flex; }
 .runningStrip .running { max-width: none; min-width: 0; flex: 1; }
 /* …and on the phone's Karte it is IN the bar (owner's pick 6, 23.10.2026: «move phone one into
    the top bar too»), between the menu button and the search: it takes what the two leave, the
@@ -233,6 +236,12 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .headSkeleton { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1) 0 2px; }
 .skTitle { height: 20px; width: 62%; }
 .skSub { height: 12px; width: 40%; }
+/* a bar as tall as the line it stands for (BuildingFacts · .lines, .quietLine), a list row's in its row */
+.skLines .skeleton { height: calc(var(--fs-2) * 1.4); }
+.skQuiet { height: calc(var(--fs-1) * 1.4); width: 60%; }
+.skLines .skeleton, .skQuiet { border-block: 3px solid transparent; background-clip: padding-box; }
+/* a length, not a share: the row's title box is as wide as what is in it, so a share of it is 0 */
+.skRow { display: block; width: 12em; }
 
 /* ── phone: the panel is the Ebenen sheet (R2, 17.10.2026) ──────────────────────────────────────
    KartePanel wears `.layers-card` on a phone, so the frame IS Ebenen's (15-mobile · flush with the
@@ -364,7 +373,10 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .keySheet .keyBody { overscroll-behavior: none; touch-action: pan-y; }
 /* the search: its full height from the first frame — a result list that grows or shrinks under the
    typing never lifts or drops the field (Ebenen's cap; on the keys, the room above them) */
-.keySheet.fill { height: min(72dvh, calc(100dvh - 84px - env(safe-area-inset-top))); }
+.keySheet.fill { height: min(72dvh, calc(100dvh - 84px - env(safe-area-inset-top)));
+  /* the top bar opens it, so it stands over the Meldeleiste (lib/meldeleisteHost): on the keys it
+     reaches up to where the strip stands, and an alarm lay over the field being typed in */
+  z-index: var(--z-fab); }
 .keySheet.fill[data-kb] { height: min(72dvh, var(--ks-max, 72dvh)); }
 .resultsIn { display: flex; flex-direction: column; gap: var(--sp-1); }
 .keySheet[data-kb] { bottom: var(--ks-bottom, 0px); max-height: min(72dvh, var(--ks-max, 72dvh));
@@ -503,6 +515,12 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 /* the bar's chip IS the switcher's offline pill (13-incident · .ip-offline-chip); here a button at
    tap size, with the bar's corner */
 .offChip.offChip { min-height: var(--tap); padding: 0 var(--sp-3); gap: var(--sp-2); border: none; border-radius: var(--r-sm); cursor: pointer; }
+/* …on a wide bar over the weather, in its room, whatever the last reading was (KarteApp) */
+.offSlot { display: grid; align-self: stretch; }
+.offSlot > * { grid-area: 1 / 1; }
+.offSlot > .offChip { justify-content: center; }
+.offRoom { display: flex; }
+.offRoom[inert] { visibility: hidden; }
 @media (hover: hover) { .offChip:hover { background: var(--amber-22); } }
 .offChip:active { background: var(--amber-22); background-image: linear-gradient(var(--press), var(--press)); }
 .offDot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }

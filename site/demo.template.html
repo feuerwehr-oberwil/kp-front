@@ -43,14 +43,14 @@
   <div class="wake-fail" id="wake-fail" hidden>
     <p>{{wake.failText}}</p>
     <button class="btn btn-primary" type="button" id="wake-retry">{{wake.retry}}</button>
-    <a href="{{product.demoApp}}">{{wake.direct}}</a>
+    <a href="{{product.demoApp}}{{wake.query}}">{{wake.direct}}</a>
   </div>
 </main>
 <noscript>
   <main class="wake">
     <img class="wake-logo" src="{{base}}favicon.svg" width="56" height="56" alt="">
     <p class="wake-note">{{wake.noscript}}</p>
-    <a class="btn btn-primary" href="{{product.demoApp}}">{{wake.direct}}</a>
+    <a class="btn btn-primary" href="{{product.demoApp}}{{wake.query}}">{{wake.direct}}</a>
   </main>
 </noscript>
 
@@ -84,7 +84,7 @@
 
     var elapsed = function () { return (performance.now() - started) / 1000 }
     var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms) }) }
-    var open = function () { location.replace(app) }
+    var open = function () { location.replace(app + '{{wake.query}}') } // the French page opens the French demo
 
     // A sleeping demo may hold the request while it boots or answer 502 without CORS headers –
     // both are «not yet», never an error the visitor sees.

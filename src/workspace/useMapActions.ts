@@ -20,7 +20,7 @@ import { georefDispatch, useGeorefMode } from '../lib/georefMode'
 import { routeEscape, routeHotkey } from '../lib/hotkeyRoute'
 import { resolveHotkey, isTypingTarget, keyOwnedElsewhere, KEY_ZOOM_MS, type ToolCmd } from '../lib/hotkeys'
 import { newId } from '../lib/ids'
-import { applyRouting, detachDrawings, linesOnObjects, moveLineBody, objectAttachment, wireFreed, withDetach } from '../lib/lineAttachments'
+import { applyRouting, detachDrawings, linesOnObjects, moveLineBody, objectAttachment, redockOntoVehicle, wireFreed, withDetach } from '../lib/lineAttachments'
 import { moduleNumbers } from '../lib/navRail'
 import { autoNoteWPx } from '../lib/notes'
 import { doneAct, donePlace } from '../lib/objectDone'
@@ -39,6 +39,7 @@ import { askJoinedLines, removedText, withLinesText } from '../lib/removal'
 import { recordKey, type RecordKey } from '../lib/undoKeys'
 import type { Dropper, UndoDomain } from '../lib/undoTimeline'
 import { useCoordPicker } from '../lib/useCoordPicker'
+import { useLatest } from '../lib/useLatest'
 import { useMeasure } from '../lib/useMeasure'
 import { useNotePanelClosing } from '../lib/useNotePanelClosing'
 import { useShareMyPosition } from '../lib/useShareMyPosition'
@@ -60,10 +61,10 @@ export interface UseMapActionsInputs {
   clearMapUi: (keep?: 'selection') => void
   setPaletteOpen: Dispatch<SetStateAction<boolean>>
   tool: MapTool
-  setTool: Dispatch<SetStateAction<MapTool>>
+  setTool: (tool: MapTool) => void
   /** arm a symbol, `label` = the name it is placed with (lib/useTacticalSelection · usePlacement) */
   setPending: (symbol: string | null, label?: string) => void
-  setPendingShape: Dispatch<SetStateAction<ShapeKind | null>>
+  setPendingShape: (kind: ShapeKind | null) => void
   setSelectedId: Dispatch<SetStateAction<string | null>>
   setSelectedDrawingId: Dispatch<SetStateAction<string | null>>
   setSelectedDrawIds: Dispatch<SetStateAction<string[]>>
@@ -731,8 +732,10 @@ export function useMapActions({
    * the targets and every Leitung hanging on them. Taken before the «Leitungen» card opens and
    * again after it is answered – the card may have stood open while a ↶ or another device's merge
    * changed them, and a removal computed before it would then write a false row, delete events
-   * for what is gone, and line ends from the old state (UX sweep 29.11.2026). Unequal = no write.
+   * for what is gone, and line ends from the old state (UX sweep 29.11.2026). Unequal = no write –
+   * and none on a Karte that was locked meanwhile (`lockedNow`: a Wiedergabe, a closed Einsatz).
    */
+  const lockedNow = useLatest(tacticalLocked)
   const removalReads = (ents: string[], ids: string[]) => {
     const now = viewsOf(liveObjects())
     return JSON.stringify([now.entities.filter((e) => ents.includes(e.id)), now.drawings.filter((d) => ids.includes(d.id)), linesOnObjects(now.drawings, ents, ids)])
@@ -758,7 +761,7 @@ export function useMapActions({
       const lone = gone === 1 ? entities.find((e) => e.id === ents[0]) : undefined
       const asked = removalReads(ents, ids)
       const answer = await askJoinedLines(lone ? entityRemovalName(lone) : C.group, joined.length, !lone)
-      if (!answer || removalReads(ents, ids) !== asked) return
+      if (!answer || lockedNow.current || removalReads(ents, ids) !== asked) return
       if (answer === 'with') {
         row = withLinesText(lone ? entityRemovalName(lone) : fillTemplate(C.groupN, { n: gone }), joined.length)
         ids = [...ids, ...joined.map((d) => d.id)]
@@ -867,24 +870,25 @@ export function useMapActions({
    * «Stattdessen GPS-TLF hier festhalten» (owner picks UX journeys B3·33/34, 25.11.2026): a placed
    * Fahrzeug named like the GPS vehicle beside it (lib/gpsTwin) goes, and the GPS vehicle is held
    * at the symbol's spot – «Festhalten» is the ONE vehicle behaviour (copy · editors · pinGps).
-   * ONE ↶ step brings the symbol back and gives the vehicle back to where it was (its feed, or
-   * its earlier hand position). The removal is `deleteEntity`'s, Leitungen question included; the
-   * hold writes the «… festgehalten» row like the sheet's «Festhalten».
+   * The Leitungen on the symbol dock onto the vehicle in the same step, so nothing asks about them
+   * (backlog 22.12.2026: before, they came off). ONE ↶ step brings the symbol back with its
+   * Leitungen and gives the vehicle back to where it was (its feed, or its earlier hand position).
+   * The hold writes the «… festgehalten» row like the sheet's «Festhalten».
    */
   const holdGpsInstead = (symbolId: string, vehicleId: string, name: string) => {
     const ent = doc.entities.find((e) => e.id === symbolId)
     if (tacticalLocked || !ent) return
     const was = positionOverride(vehicleOverrides[vehicleId])
-    const at: VehiclePosition = { coord: ent.coord }
+    const at: VehiclePosition = { ...was, coord: ent.coord } // a heading turned by hand stays, also through ↷
     const put = (p: VehiclePosition | null) => setVehicleOverrides((m) => withVehiclePosition(m, vehicleId, p))
     const label = fillTemplate(appConfig.copy.contextPanel.gpsTwinStep, { name })
     const end = historyGroup()
-    void deleteEntity(symbolId, label).then((gone) => {
-      if (!gone) return
+    try {
+      removeEntity(ent, redockOntoVehicle(drawings, symbolId, vehicleId, ent.coord), label)
       placeVehicle(vehicleId, at)
       rememberOneShotRef.current('karte', label, () => put(was), () => put(at), () => [recordKey('vehicleOverrides', vehicleId)], 'silent')
       log('truck', fillTemplate(appConfig.copy.contextPanel.logPinned, { name }), 'symbol', undefined, vehicleId)
-    }).finally(end)
+    } finally { end() }
   }
   /**
    * «Sind zwei – Hinweis ausblenden» (owner sign-off note on B3·33/34, 25.11.2026: «two TLFs can
@@ -1063,7 +1067,7 @@ export function useMapActions({
       const name = ent.kind === 'note' ? appConfig.copy.removedToast.noteWhat : entityRemovalName(ent)
       const asked = removalReads([id], [])
       const answer = await askJoinedLines(name, connected.length)
-      if (!answer || removalReads([id], []) !== asked) return false
+      if (!answer || lockedNow.current || removalReads([id], []) !== asked) return false
       if (answer === 'with') {
         removeObjects(connected.map((d) => d.id), [id], withLinesText(name, connected.length))
         if (selectedId === id) setSelectedId(null)
@@ -1071,19 +1075,27 @@ export function useMapActions({
         return true
       }
     }
-    const emptyNote = ent.kind === 'note' && !(ent.label ?? '').trim()
     const what = ent.kind === 'note' ? appConfig.copy.removedToast.note : removalRowText([], [ent])
-    // every Leitung end on the symbol lets go where it stood, so the line does not jump — one patch
-    // per line, applied here and sent as ONE draw.edit below (lib/lineAttachments · detachDrawings)
+    // every Leitung end on the symbol lets go where it stood, so the line does not jump
     const released = detachDrawings(connected, (_, __, a) => (a.target.kind === 'object' && a.target.id === ent.id ? ent.coord : null))
+    removeEntity(ent, released, text ?? removedText(what, released.size))
+    return true
+  }
+  /**
+   * A Karte object going, as ONE store step named `label`, with its Verlauf row and audit events.
+   * `lines` is what its Leitungen become – one patch per line, applied here and sent as ONE
+   * draw.edit: let go (`deleteEntity`) or docked onto another vehicle (`holdGpsInstead`).
+   */
+  function removeEntity(ent: Entity, lines: ReadonlyMap<string, Partial<Drawing>>, label: string) {
+    const { id } = ent
     // the ↶ names the act (FLOW.3), not «Änderung auf der Karte»
-    stepLabelRef.current = text ?? removedText(what, released.size)
+    stepLabelRef.current = label
     commit((d) => ({
       ...d,
       // …and a deleted host releases its angedockte Gefahrentafel (the placard stays — it is
       // still a record of the substance — it just stops following a ghost)
       entities: d.entities.filter((e) => e.id !== id).map((e) => (e.dockedTo === id ? { ...e, dockedTo: undefined } : e)),
-      drawings: d.drawings.map((dr) => withDetach(dr, released)),
+      drawings: d.drawings.map((dr) => withDetach(dr, lines)),
     }))
     if (selectedId === id) setSelectedId(null)
     if (editNoteId === id) setEditNoteId(null)
@@ -1091,13 +1103,12 @@ export function useMapActions({
     // fallback name and the Verlauf printed a bare «gelöscht» — a row that names nothing, about a
     // note that said nothing: a note with no text is a placement being taken back, not a record.
     // Rows already written stay: the journal is append-only, this only stops writing a new one.
-    if (!emptyNote) {
+    if (ent.kind !== 'note' || (ent.label ?? '').trim()) {
       log('close', fillTemplate(appConfig.copy.log.objectDeleted, { name: ent.label ?? appConfig.copy.entities.fallbackObjectName }),
         undefined, undefined, undefined, { subjectId: id })
     }
     emit('entity.delete', { id })
-    released.forEach((patch, lineId) => emit('draw.edit', { id: lineId, patch: wireFreed(patch) }))
-    return true
+    lines.forEach((patch, lineId) => emit('draw.edit', { id: lineId, patch: wireFreed(patch) }))
   }
   /**
    * «Gelöscht / erledigt» on the Karte (review item 21b, lib/objectDone). A PROP edit — one undo

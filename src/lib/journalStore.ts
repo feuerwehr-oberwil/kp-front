@@ -87,6 +87,9 @@ export interface JournalView {
   /** see `unsentRowIds`; the same Set until its content changes */
   unsentIds: ReadonlySet<string>
   blobTimeline: TimelineEvent[]
+  /** something to show, or a first pull that is over, answered or not: a device that holds the
+   *  Verlauf already does not wait for the network to say so */
+  loaded: boolean
 }
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((id) => b.has(id))
@@ -279,6 +282,8 @@ export class JournalStore {
   private readFailed = false
   /** the server has answered a pull since this store was made (see rowShown) */
   private pulled = false
+  /** …or it has failed once (see JournalView · loaded) */
+  private pullFailed = false
   private rereadTimer: ReturnType<typeof setTimeout> | null = null
   /** bumped when the legacy set or the session overlay changes – both feed `display` (see view) */
   private legacyGen = 0
@@ -658,6 +663,7 @@ export class JournalStore {
       return 'new'
     } catch {
       /* offline (or the round was aborted) — the cached copy stands */
+      if (!this.disposed && !this.pulled && !this.pullFailed) { this.pullFailed = true; this.emit() }
       return 'failed'
     }
   }
@@ -724,8 +730,10 @@ export class JournalStore {
     if (this.readFailed) return 'storage'
     if (!this.pendingCount && !this.rejectedCount) return 'synced'
     if (!this.cacheDurable) return 'storage'
-    if (this.persisting) return 'pending'
+    // before `persisting`: a refused row stays refused while another one is being written, and
+    // «Erneut versuchen» must not leave the screen under the finger for those few milliseconds
     if (this.rejectedCount) return 'error'
+    if (this.persisting) return 'pending'
     return this.deliveryFailure ?? 'pending'
   }
 
@@ -864,6 +872,8 @@ export class JournalStore {
     const next: JournalView = {
       rowsKey, syncStatus: this.syncStatus, pendingCount: this.pendingCount, rejectedCount: this.rejectedCount,
       refusedCount: this.refusedCount, unsentIds, blobTimeline: this.blobEcho,
+      loaded: this.pulled || this.pullFailed
+        || this.state.rows.length + this.state.outbox.length + (this.state.sent?.length ?? 0) > 0,
     }
     if (prev && (Object.keys(next) as (keyof JournalView)[]).every((k) => prev[k] === next[k])) return prev
     this.lastView = next

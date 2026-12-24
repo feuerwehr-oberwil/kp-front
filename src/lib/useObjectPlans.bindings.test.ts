@@ -5,9 +5,10 @@ import { hasLegacyAlignmentContext, inheritPlanBinding, type IncidentPlanBinding
 import { sanitizeWorkspace } from './workspace'
 import { useObjectPlans } from './useObjectPlans'
 import type { ObjectWithPlans } from './api/objects'
-import type { LngLat } from '../types'
+import type { BuildingDoc, LngLat } from '../types'
 import { createUndoTimeline } from './undoTimeline'
 import { georefSnapshot, startGeorefMode } from './georefMode'
+import { noteAnswered, noteUnreached } from './connectivity'
 import { appConfig } from '../config/appConfig'
 
 const { near, getObject, metadata, legacy, onBind, loaded, load, subscribe } = vi.hoisted(() => ({
@@ -23,6 +24,7 @@ vi.mock('./stationPlanScale', () => ({
 }))
 
 const center: LngLat = [7.5, 47.5]
+const incident = { id: 'incident', address: 'Schlossgasse 9', lat: 47.5, lng: 7.5 }
 const noBindings: IncidentPlanBinding[] = []
 const noop = () => {}
 const knownLegacy = { pairs: [
@@ -39,7 +41,7 @@ const object: ObjectWithPlans = {
   }],
 }
 beforeEach(() => {
-  vi.clearAllMocks(); near.mockResolvedValue([object]); legacy.mockReturnValue(null)
+  vi.clearAllMocks(); near.mockResolvedValue({ objects: [object], fresh: true }); legacy.mockReturnValue(null)
   loaded.mockReturnValue(true); load.mockResolvedValue({}); subscribe.mockReturnValue(() => {})
 })
 
@@ -48,11 +50,21 @@ describe('object plans bind before field use', () => {
     legacy.mockReturnValue(knownLegacy)
     metadata.mockRejectedValue(new Error('offline'))
     const legacyPlanIds = new Set(['modul2'])
-    const hook = renderHook(() => useObjectPlans('incident', center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds }))
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds }))
     await waitFor(() => expect(onBind).toHaveBeenCalled())
     expect(hook.result.current.effectiveBindings[0]).toMatchObject({ planVersion: 4, source: 'legacy', georef: knownLegacy })
     expect(hook.result.current.effectiveBindings[0].approvalId).toBeUndefined()
     expect(metadata).not.toHaveBeenCalled()
+    hook.unmount()
+  })
+
+  // the station's sheets are titled «Übersicht» and «Gebäudepläne»: once another building is shown,
+  // the title does not say whose they are
+  it.each([['Bahnhofstrasse 6', 'Bahnhofstrasse 6'], [null, 'House']])('a sheet binds with what its building is called (address %s)', async (address, buildingName) => {
+    near.mockResolvedValue({ objects: [{ ...object, address }], fresh: true })
+    metadata.mockResolvedValue({ alignments: [], floors: [], page_count: 1 })
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds: new Set() }))
+    await waitFor(() => expect(onBind).toHaveBeenCalledWith([expect.objectContaining({ title: 'Modul 2', buildingName })]))
     hook.unmount()
   })
 
@@ -62,7 +74,7 @@ describe('object plans bind before field use', () => {
       datasetId: 'plan:house:modul2', planVersion: 3, title: 'Modul 2',
     }, { id: 1, aspect: 1.6, approved_at: '2026-09-08', pairs: knownLegacy.pairs }, null, false)]
     const legacyPlanIds = new Set<string>()
-    const hook = renderHook(() => useObjectPlans('incident', center, noop, undefined, noop, { bindings, onBind, legacyPlanIds }))
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings, onBind, legacyPlanIds }))
     await waitFor(() => expect(hook.result.current.resolvedPlanDocs.some((plan) => plan.id === 'modul2')).toBe(true))
     const plan = hook.result.current.resolvedPlanDocs.find((candidate) => candidate.id === 'modul2')
     expect(plan).toMatchObject({ imageUrl: '/api/reference/plan%3Ahouse%3Amodul2?v=3', georefAspect: 1.6 })
@@ -76,7 +88,7 @@ describe('object plans bind before field use', () => {
     expect(hasLegacyAlignmentContext(sanitizeWorkspace({ entities: [], drawings: [] }).ws)).toBe(false)
     legacy.mockReturnValue(knownLegacy)
     const legacyPlanIds = new Set<string>()
-    const hook = renderHook(() => useObjectPlans('incident', center, noop, undefined, noop, {
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, {
       bindings: noBindings, onBind, legacyPlanIds, preserveLegacy: hasLegacyAlignmentContext(existing),
     }))
     await waitFor(() => expect(onBind).toHaveBeenCalled())
@@ -91,7 +103,7 @@ describe('object plans bind before field use', () => {
     load.mockImplementation(async () => { landed = true; return {} })
     legacy.mockImplementation(() => (landed ? knownLegacy : null))
     metadata.mockResolvedValue({ alignments: [] })
-    const hook = renderHook(() => useObjectPlans('incident', center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds: new Set() }))
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds: new Set() }))
     await waitFor(() => expect(onBind).toHaveBeenCalled())
     expect(load).toHaveBeenCalled()
     expect(hook.result.current.effectiveBindings[0]).toMatchObject({ source: 'legacy', georef: knownLegacy })
@@ -106,7 +118,7 @@ describe('object plans bind before field use', () => {
     subscribe.mockImplementation((fn: () => void) => { notify = fn; return () => {} })
     legacy.mockImplementation(() => (landed ? knownLegacy : null))
     metadata.mockResolvedValue({ alignments: [] })
-    const hook = renderHook(() => useObjectPlans('incident', center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds: new Set() }))
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds: new Set() }))
     await waitFor(() => expect(load).toHaveBeenCalled())
     expect(onBind).not.toHaveBeenCalled()
     landed = true
@@ -120,12 +132,69 @@ describe('object plans bind before field use', () => {
     let answer = (_: unknown) => {}
     metadata.mockImplementation(() => new Promise((r) => { answer = r }))
     const props = { legacyPlanIds: new Set<string>() }
-    const hook = renderHook(({ legacyPlanIds }) => useObjectPlans('incident', center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds }), { initialProps: props })
+    const hook = renderHook(({ legacyPlanIds }) => useObjectPlans(incident, center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds }), { initialProps: props })
     await waitFor(() => expect(metadata).toHaveBeenCalled())
     hook.rerender({ legacyPlanIds: new Set(['modul2']) }) // somebody draws on Modul 2 meanwhile
     answer({ alignments: [{ id: 9, page: 0, aspect: 1.6, approved_at: '2026-09-08', pairs: [] }] })
     await waitFor(() => expect(onBind).toHaveBeenCalled())
     expect(hook.result.current.effectiveBindings[0]).toMatchObject({ source: 'legacy', georef: knownLegacy })
+    hook.unmount()
+  })
+  it('…also when its own answer was in and another sheet\'s was still out', async () => {
+    legacy.mockReturnValue(knownLegacy)
+    near.mockResolvedValue({ objects: [{ ...object, plans: [object.plans[0], { ...object.plans[0], id: 'plan:house:modul6', module: 'modul6', title: 'Modul 6' }] }], fresh: true })
+    const floors = [{ page: 0, index: 0, name: 'EG' }]
+    const approved = { alignments: [{ id: 9, page: 0, aspect: 1.6, approved_at: '2026-09-08', pairs: [] }], floors, page_count: 1 }
+    let late = (_: unknown) => {}
+    metadata.mockImplementation((id: string) => (id === 'plan:house:modul2' ? Promise.resolve(approved) : new Promise((r) => { late = r })))
+    const hook = renderHook(({ legacyPlanIds }) => useObjectPlans(incident, center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds }), { initialProps: { legacyPlanIds: new Set<string>() } })
+    await waitFor(() => expect(metadata).toHaveBeenCalledWith('plan:house:modul6', 4))
+    hook.rerender({ legacyPlanIds: new Set(['modul2']) })
+    late(approved)
+    await waitFor(() => expect(onBind).toHaveBeenCalled())
+    const [m2, m6] = ['modul2', 'modul6'].map((id) => hook.result.current.effectiveBindings.find((b) => b.planId === id))
+    expect(m2).toMatchObject({ source: 'legacy', georef: knownLegacy, floors })
+    expect(m2).not.toHaveProperty('pageCount')
+    expect(m6).toMatchObject({ source: 'approved', pageCount: 1 })
+    hook.unmount()
+  })
+})
+
+// A one-page floor pack bakes its symbols through its storey drawings (floorPackBinding ·
+// joinedDrawings), and only the revision's page count says that it has one page.
+describe('the page count of a floor pack', () => {
+  const floors = [{ page: 0, index: 0, name: 'EG' }, { page: 0, index: 1, name: '1. OG' }]
+  const approval = { id: 1, page: 0, aspect: 1.6, approved_at: '2026-12-01', pairs: knownLegacy.pairs }
+
+  it('is frozen with the floors when the sheet binds', async () => {
+    metadata.mockResolvedValue({ alignments: [approval], floors, page_count: 1 })
+    const legacyPlanIds = new Set<string>()
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds }))
+    await waitFor(() => expect(onBind).toHaveBeenCalled())
+    expect(onBind.mock.calls[0][0][0]).toMatchObject({ planId: 'modul2', floors, pageCount: 1 })
+    hook.unmount()
+  })
+
+  it('is never Modul 1’s: that is the overview, whatever its PDF is tagged with', async () => {
+    metadata.mockResolvedValue({ alignments: [approval], floors, page_count: 1 })
+    near.mockResolvedValue({ objects: [{ ...object, plans: ['modul1', 'modul6'].map((module) => ({ ...object.plans[0], id: `plan:house:${module}`, module, title: module })) }], fresh: true })
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: noBindings, onBind, legacyPlanIds: new Set() }))
+    await waitFor(() => expect(hook.result.current.effectiveBindings).toHaveLength(2))
+    await act(async () => {}) // …nor asked for again once it is bound without
+    expect(hook.result.current.effectiveBindings.filter((b) => b.floors).map((b) => b.planId)).toEqual(['modul6'])
+    hook.unmount()
+  })
+
+  it('stays away from a sheet that was bound before the station published its floors', async () => {
+    metadata.mockResolvedValue({ alignments: [approval], floors, page_count: 1 })
+    const bindings = [inheritPlanBinding({
+      id: 'object:house:plan:modul2', objectId: 'house', planId: 'modul2', datasetId: 'plan:house:modul2', planVersion: 4, title: 'Modul 2',
+    }, approval, null, false)]
+    const legacyPlanIds = new Set<string>()
+    const hook = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings, onBind, legacyPlanIds }))
+    await waitFor(() => expect(onBind).toHaveBeenCalled())
+    expect(onBind.mock.calls[0][0][0]).toMatchObject({ planId: 'modul2', floors })
+    expect(onBind.mock.calls[0][0][0]).not.toHaveProperty('pageCount')
     hook.unmount()
   })
 })
@@ -139,14 +208,27 @@ describe('a module the catalogue hides behind the Gebäude', () => {
     const approval = { id: 1, aspect: 1.6, approved_at: '2026-09-14', pairs: knownLegacy.pairs }
     const withPack = [inheritPlanBinding(sheet, approval, null, false, [{ page: 0, index: 0, name: null }])]
     const withoutPack = [inheritPlanBinding(sheet, approval, null, false)]
-    const a = renderHook(() => useObjectPlans('incident', center, noop, undefined, noop, { bindings: withPack, onBind, legacyPlanIds: new Set<string>() }))
+    const a = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: withPack, onBind, legacyPlanIds: new Set<string>() }))
     await waitFor(() => expect(a.result.current.resolvedPlanDocs.some((p) => p.id === 'osm' || p.id === 'tafel')).toBe(true))
     await waitFor(() => expect(a.result.current.activeObjectId).toBe('house'))
     expect(a.result.current.resolvedPlanDocs.some((p) => p.id === 'modul2')).toBe(false)
     a.unmount()
-    const b = renderHook(() => useObjectPlans('incident', center, noop, undefined, noop, { bindings: withoutPack, onBind, legacyPlanIds: new Set<string>() }))
+    const b = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: withoutPack, onBind, legacyPlanIds: new Set<string>() }))
     await waitFor(() => expect(b.result.current.resolvedPlanDocs.some((p) => p.id === 'modul2')).toBe(true))
     b.unmount()
+    // the stack still shows the storeys of the building before the Einsatzort was corrected
+    const castle = inheritPlanBinding({ ...sheet, id: 'object:castle:plan:modul2', objectId: 'castle', datasetId: 'plan:castle:modul2' }, approval, null, false, [{ page: 0, index: 0, name: null }])
+    const building: BuildingDoc = { ring: [], ringAspect: 1.6, floors: [0], pack: { bindingId: castle.id, aspect: 1.6 } }
+    const c = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: [...withPack, castle], onBind, legacyPlanIds: new Set<string>(), building }))
+    await waitFor(() => expect(c.result.current.activeObjectId).toBe('house'))
+    expect(c.result.current.resolvedPlanDocs.some((p) => p.id === 'modul2')).toBe(true)
+    c.unmount()
+    // …or an outline somebody picked before
+    const outline: BuildingDoc = { ring: [], ringAspect: 1, floors: [0] }
+    const d = renderHook(() => useObjectPlans(incident, center, noop, undefined, noop, { bindings: withPack, onBind, legacyPlanIds: new Set<string>(), building: outline }))
+    await waitFor(() => expect(d.result.current.activeObjectId).toBe('house'))
+    expect(d.result.current.resolvedPlanDocs.some((p) => p.id === 'modul2')).toBe(true)
+    d.unmount()
     vi.unstubAllGlobals()
   })
 })
@@ -160,7 +242,7 @@ describe('a picked object that fails to load', () => {
       plans: [{ ...object.plans[0], id: 'plan:a:modul1', object_id: 'a', module: 'modul1', title: 'Modul 1' }],
     }
     getObject.mockImplementation(async (id: string) => { if (id === 'a') return picked; throw new Error('unreachable') })
-    const hook = renderHook(({ pick }) => useObjectPlans('incident', center, noop, pick, noop), { initialProps: { pick: 'a' } })
+    const hook = renderHook(({ pick }) => useObjectPlans(incident, center, noop, pick, noop), { initialProps: { pick: 'a' } })
     await waitFor(() => expect(hook.result.current.activeObjectId).toBe('a'))
     expect(hook.result.current.backendPlans.modul1).toBeTruthy()
     hook.rerender({ pick: 'b' })
@@ -183,7 +265,7 @@ describe('an object switch on the ↶ timeline', () => {
     const history = createUndoTimeline()
     const onPick = vi.fn()
     const onActivePlan = vi.fn()
-    const hook = renderHook(({ pick }) => useObjectPlans('incident', center, onActivePlan, pick, onPick, undefined, history),
+    const hook = renderHook(({ pick }) => useObjectPlans(incident, center, onActivePlan, pick, onPick, undefined, history),
       { initialProps: { pick: undefined as string | undefined } })
     // the parent's synced slice follows each pick, as IncidentWorkspace's does
     onPick.mockImplementation((id?: string) => hook.rerender({ pick: id }))
@@ -305,6 +387,90 @@ describe('an object switch on the ↶ timeline', () => {
     onPick.mockClear()
     act(() => { history.undo() })
     expect(onPick).not.toHaveBeenCalled()
+    hook.unmount()
+  })
+})
+
+// 23.12.2026: the pin moved to the corrected address, the plans stayed those of the old building
+describe('a corrected Einsatzort', () => {
+  const school: ObjectWithPlans = { ...object, id: 'school', name: 'School', plans: object.plans.map((p) => ({ ...p, id: 'plan:school:modul6', module: 'modul6', title: 'Modul 6' })) }
+  const mount = (picked?: string) => renderHook(({ at }) => useObjectPlans(at, center, noop, picked, noop), { initialProps: { at: incident } })
+
+  it('surfaces the plans of the new building and ends a pairing of the old sheets', async () => {
+    const hook = mount()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    startGeorefMode('modul2', 1.4, { storageKey: 'object:house:plan:modul2' })
+    hook.rerender({ at: { ...incident } }) // another fact of the Einsatz changed
+    expect(near).toHaveBeenCalledTimes(1)
+    near.mockResolvedValue({ objects: [school], fresh: true })
+    hook.rerender({ at: { ...incident, address: 'Schulweg 2' } })
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('school'))
+    expect(Object.keys(hook.result.current.backendPlans)).toEqual(['modul6'])
+    expect(georefSnapshot().planId).toBeNull()
+    hook.unmount()
+  })
+
+  it('without an answer of the server: asks again once it is back, and then no more', async () => {
+    const backAgain = () => act(async () => { noteUnreached(); noteAnswered() })
+    const hook = mount()
+    await backAgain() // another request failed while the first lookup runs
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    expect(near).toHaveBeenCalledTimes(1)
+    near.mockResolvedValue({ objects: [], fresh: false })
+    hook.rerender({ at: { ...incident, address: 'Schulweg 2' } })
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBeUndefined())
+    near.mockResolvedValue({ objects: [school], fresh: true })
+    await backAgain()
+    expect(hook.result.current.activeObjectId).toBe('school')
+    expect(near).toHaveBeenCalledTimes(3)
+    await backAgain()
+    expect(near).toHaveBeenCalledTimes(3)
+    hook.unmount()
+  })
+
+  it('…and as long as there is none, the old building stays out of it', async () => {
+    const hook = mount()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    near.mockResolvedValue({ objects: [], fresh: false })
+    hook.rerender({ at: { ...incident, address: 'Schulweg 2' } })
+    await waitFor(() => expect(hook.result.current.shownBuilding).toBeNull())
+    await act(async () => { noteUnreached(); noteAnswered() })
+    expect(near).toHaveBeenCalledTimes(3)
+    expect(hook.result.current.shownBuilding).toBeNull()
+    hook.unmount()
+  })
+
+  it('refused by the server: no plans rather than the old building\'s', async () => {
+    const hook = mount()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    near.mockRejectedValueOnce(new Error('500'))
+    hook.rerender({ at: { ...incident, address: 'Schulweg 2' } })
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBeUndefined())
+    hook.unmount()
+  })
+
+  it('the server came back while the lookup still read the cache: asks once more', async () => {
+    let cached = (_: unknown) => {}
+    near.mockReturnValueOnce(new Promise((r) => { cached = r }))
+    const hook = mount()
+    noteUnreached(); noteAnswered()
+    await act(async () => { cached({ objects: [], fresh: false }) })
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    expect(near).toHaveBeenCalledTimes(2)
+    hook.unmount()
+  })
+
+  it('leaves the object picked by hand, and its pairing', async () => {
+    getObject.mockResolvedValue({ ...object, id: 'picked', name: 'Picked' })
+    const hook = mount('picked')
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('picked'))
+    startGeorefMode('modul2', 1.4, { storageKey: 'object:picked:plan:modul2' })
+    near.mockResolvedValue({ objects: [school], fresh: true })
+    hook.rerender({ at: { ...incident, address: 'Schulweg 2' } })
+    await waitFor(() => expect(near).toHaveBeenCalledTimes(2))
+    await act(async () => {})
+    expect(hook.result.current.activeObjectId).toBe('picked')
+    expect(georefSnapshot().planId).toBe('modul2')
     hook.unmount()
   })
 })

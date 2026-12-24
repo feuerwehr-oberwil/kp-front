@@ -290,7 +290,8 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   // no trace is worth saying — until then this line is noise.
 
   return (
-    <div className={s.replay} role="region" aria-label={rp.region}>
+    // `data-replay-bar`: a plan on a phone held sideways makes room beside it (15-mobile)
+    <div className={s.replay} data-replay-bar role="region" aria-label={rp.region}>
       <div className={s['replay-banner']}>
         <span className={s['replay-dot']} />
         <b>{rp.banner}</b>
@@ -340,7 +341,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
           {/* the track + its end labels share a column; the current time rides ABOVE the
               handle as a bubble so it never crowds the track or the start label */}
           <div className={s['replay-scrub']}>
-            <div className={s['replay-time']} style={{ left: `${Math.max(7, Math.min(93, frac * 100))}%` }}>{fmtClock(tMs)}</div>
+            <div className={s['replay-time']} style={{ left: `clamp(36px, ${frac * 100}%, calc(100% - 36px))` }}>{fmtClock(tMs)}</div>
             <div
               ref={trackRef}
               className={s['replay-track']}

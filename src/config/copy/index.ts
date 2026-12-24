@@ -14,7 +14,8 @@
 //   • Locale is a PER-DEPLOYMENT setting (one brigade = one language), resolved ONCE at boot
 //     from the deployment config's `identity.locale`, falling back to 'de-CH'. main.tsx calls
 //     applyLocale() after the deployment config loads. It is set in the admin config editor
-//     (Station › Identität › Sprache), not per device.
+//     (Station › Identität › Sprache), not per device. The one exception is the public demo,
+//     where a device may pick Deutsch or Français before boot resolves it (lib/demoLocale).
 //
 //   • The /admin texts are NOT in `Copy`: they are a part of their own (./admin.ts), imported
 //     by the admin only, so the field app's start files and precache never carry them. The
@@ -106,6 +107,11 @@ function resolveLocaleId(deploymentLocale?: string | null): string {
 // see the boot sequence) — the getter is therefore correct by the time anything renders.
 let activeId = resolveLocaleId()
 let active: Copy = de
+/** The catalogue on screen; `active` leaves it only inside `inGerman`. */
+let onScreen: Copy = de
+/** What `loadRecordCopy` added, and the whole list `recordCopies` hands out. */
+let alsoWritten: readonly Copy[] = []
+let written: readonly Copy[] = [de]
 /** The registry key of the catalogue actually shown ('de' after a fallback) – `localizePart`
  *  follows it, so a part never shows another language than the rest of the screen. */
 let shownKey = normalizeKey(DEFAULT_LOCALE)
@@ -133,6 +139,8 @@ export async function applyLocale(deploymentLocale?: string | null): Promise<voi
   if (activeId !== requested) return
   const changed = catalogue !== active
   active = catalogue
+  onScreen = catalogue
+  written = [...new Set([de, onScreen, ...alsoWritten])]
   shownKey = normalizeKey(language)
   if (typeof document !== 'undefined') document.documentElement.lang = language
   if (!changed) return
@@ -174,6 +182,38 @@ export function subscribeCopy(listener: () => void): () => void {
  *  read site is localized; returns the same reference until applyLocale() rebuilds it. */
 export function getCopy(): Copy {
   return active
+}
+
+/** Runs `fn` with the German catalogue and formats, then puts the shown language back: for texts
+ *  that go onto paper the server prints in German (lib/demoLocale · onPaper). Synchronous only –
+ *  after an `await` the screen's language would be the German one. */
+export function inGerman<T>(fn: () => T): T {
+  const shownId = activeId
+  active = de
+  activeId = DEFAULT_LOCALE
+  try { return fn() } finally { active = onScreen; activeId = shownId }
+}
+
+/** The catalogues a stored Verlauf row may have been written in: German, the one on screen, and
+ *  what `loadRecordCopy` added. Code that recognises a row by its words asks ALL of them; what is
+ *  SHOWN always comes from `getCopy`. On a German station this is the German catalogue alone. */
+export function recordCopies(): readonly Copy[] {
+  return written
+}
+
+/** Lets this device recognise rows written in `locale` too: the public demo, whose visitors write
+ *  one shared Verlauf in two languages (lib/demoLocale). Without its chunk those rows stay plain. */
+export async function loadRecordCopy(locale: string): Promise<void> {
+  const key = normalizeKey(locale)
+  const load = LOCALE_LOADERS[key]
+  if (!load) return
+  try {
+    const overlay = loadedOverlays[key] ?? (loadedOverlays[key] = await load())
+    alsoWritten = [deepMerge(de, overlay)]
+    written = [...new Set([de, onScreen, ...alsoWritten])]
+    copyGeneration++
+    copyListeners.forEach((l) => l())
+  } catch { /* offline before it was cached: the next start asks again */ }
 }
 
 /** The active locale id as resolved (e.g. 'de-CH', 'en'), for the picker's current-state. */

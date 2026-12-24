@@ -109,14 +109,14 @@ export function PlanCompass({ deg, controls, northUnknown = false, variant, onFi
  *  ring, needle a dart in ink. No ring circle: the chip's own round glass edge IS the ring. */
 function FloatDial({ deg, northUnknown }: { deg: number; northUnknown: boolean }) {
   return northUnknown ? (
-    <svg viewBox="-25 -25 50 50" aria-hidden>
+    <svg className={s.dial} viewBox="-25 -25 50 50" aria-hidden>
       <g className={s.unknown} style={{ transform: `rotate(${deg}deg)`, transformOrigin: '0px 0px' }}>
         <path d="M-11 -3 A11 11 0 1 1 -6 8" fill="none" strokeWidth="3.4" strokeLinecap="round" />
         <path d="M-11 -9 L-11 -2 L-4.5 -2 Z" />
       </g>
     </svg>
   ) : (
-    <svg viewBox="-25 -25 50 50" aria-hidden>
+    <svg className={s.dial} viewBox="-25 -25 50 50" aria-hidden>
       <g style={{ transform: `rotate(${deg}deg)`, transformOrigin: '0px 0px' }}>
         <text y="-13" className={s.n}>{appConfig.copy.whiteboard.northLabel}</text>
         <path d="M0 -8 L10 16 L0 7 L-10 16 Z" className={s.needle} />

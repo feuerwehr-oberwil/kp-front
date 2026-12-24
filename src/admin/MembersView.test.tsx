@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // What this pins is the reason the Rolle stopped being a dropdown: it defaulted to «Betrachter»,
@@ -161,14 +161,14 @@ describe('Mitglied bearbeiten — dort EXISTIERT der Wert', () => {
     expect(viewerCard.getAttribute('aria-checked')).toBe('true')
 
     // switching to Bearbeiter and saving asks first — a new role signs the person out, through
-    // this door as through the ⋯ menu's (sweep 09.11.2026) — and patches the role after «Ja»
+    // this door as through the ⋯ menu's (sweep 09.11.2026) — and patches the role after the answer
     fireEvent.click(screen.getByRole('radio', { name: new RegExp(appConfig.copy.roles.editor) }))
     apiPatch.mockResolvedValue({})
     fireEvent.click(screen.getByRole('button', { name: Cc.save }))
     expect(apiPatch).not.toHaveBeenCalled()
     expect(screen.getByRole('alertdialog').textContent)
       .toContain('Kunz Bea zu «Bearbeiter» machen? Die Person wird auf ihren Geräten abgemeldet.')
-    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common.confirmYes }))
+    fireEvent.click(screen.getByRole('button', { name: Cc.save }))
     await waitFor(() => expect(apiPatch).toHaveBeenCalled())
     expect((apiPatch.mock.calls[0][1] as { role: string }).role).toBe('editor')
   })
@@ -215,7 +215,7 @@ describe('«Deaktivieren» und der Rollenwechsel im ⋯-Menü', () => {
   it.each([
     ['Deaktivieren', C.deactivate, { is_active: false }],
     ['Rollenwechsel', C.toViewer, { role: 'viewer' }],
-  ])('%s fragt zuerst und schreibt erst nach «Ja»', async (_name, label, patch) => {
+  ])('%s fragt zuerst und schreibt erst nach der Antwort', async (_name, label, patch) => {
     await pick(label)
     expect(apiPatch).not.toHaveBeenCalled()
     const ask = screen.getByRole('alertdialog')
@@ -224,7 +224,7 @@ describe('«Deaktivieren» und der Rollenwechsel im ⋯-Menü', () => {
     const askRow = ask.closest('tr')
     expect(askRow?.querySelector('td')?.colSpan).toBe(6)
     expect(askRow?.previousElementSibling?.textContent).toContain('kunz')
-    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common.confirmYes }))
+    fireEvent.click(within(ask).getByRole('button', { name: label }))
     await waitFor(() => expect(apiPatch).toHaveBeenCalledWith('/api/auth/users/u2', patch))
   })
 

@@ -29,6 +29,7 @@ import { buildKrokiPayload, circleSvgString, shapeSvgString } from './krokiPaylo
 import { symbolLegendText } from './symbols'
 import { doneBadge, doneOf, doneWord } from './objectDone'
 import { auswertungForPdf, computeAuswertung, servedUnderPa } from './auswertung'
+import { parseAlarmText } from './alarmText'
 import { fahrzeugRows } from './alarmzeiten'
 import type { ChecklistState, ChecklistTemplate } from './checklists'
 import { formatSymbolName } from './format'
@@ -42,6 +43,8 @@ import { downloadReportPdf, reportFilenameHint } from './reportPdf'
 import { resolvePlanAnnos } from './lineAttachments'
 import type { JournalLink } from './journalLinks'
 import { TAFEL_ID, findForms, formForPdf, pageStamp, pageTitles } from './boardForm'
+import { namedSurface } from './navRail'
+import { onPaper } from './demoLocale'
 import { problemView, type ProblemSource } from './problemLink'
 import { PHOTO_KIND, tafelKindPrints, tafelPrintKinds } from './tafelPicks'
 import { isPhotoPage, photoMedia, photoOf, photoSheetId } from './tafelPhoto'
@@ -528,9 +531,22 @@ export function signPlaceDate(iso: string): string {
   return [signPlace(), formatDateTime(iso).split(' ')[0]].filter(Boolean).join(', ')
 }
 
+/** The Alarmmeldung as the paper prints it: no empty line, one blank between two words – else a
+ *  run of blanks takes the room of the words after it. Cut where the server cuts it too (backend
+ *  report/schema.py · _ALARM_MAX), by character, so that an emoji is never cut in half. */
+const printedAlarm = (alarmText: string | undefined): string | undefined => {
+  const written = parseAlarmText(alarmText).message.split('\n').map((line) => line.trim().replace(/\s+/g, ' '))
+  const chars = [...written.filter(Boolean).join('\n')]
+  return (chars.length > 2000 ? `${chars.slice(0, 1999).join('').trimEnd()}…` : chars.join('')) || undefined
+}
+
 /** The ONE payload builder — shared by the PDF download and the station-printer enqueue
  *  (src/lib/printRelay.ts), so both always produce the identical document. */
 export function buildDirectReportPayload(args: DirectReportArgs): Record<string, unknown> {
+  return onPaper(() => composePayload({ ...args, plans: args.plans.map(namedSurface) }))
+}
+
+function composePayload(args: DirectReportArgs): Record<string, unknown> {
   const { incident, draft, trupps, attendance, plans, mittel = [], roster = [], attachments = [], scene, board, building } = args
   // ⚠️ The Verlauf as it READS (journalStore · foldJournalRows), whoever hands it over: the
   // QR-Erfassung passed the raw server rows and printed corrected and withdrawn statements (hunt
@@ -646,7 +662,8 @@ export function buildDirectReportPayload(args: DirectReportArgs): Record<string,
       isExercise: incident.is_exercise,
     },
     meta: {
-      alarmText: meta.alarmText, summary: meta.summary, lehren: meta.lehren, remarks: meta.remarks,
+      // the paper prints the message only; the whole text is what a signature has always covered
+      alarmText: meta.alarmText, alarmMessage: printedAlarm(meta.alarmText), summary: meta.summary, lehren: meta.lehren, remarks: meta.remarks,
       kontaktperson: meta.kontaktperson, kontaktpersonTelefon: meta.kontaktpersonTelefon,
       verursacher: meta.verursacher, verursacherTelefon: meta.verursacherTelefon,
       // …the succession when the Einsatzleitung rotated («A (bis 14:20), B (ab 14:20)»),
@@ -696,7 +713,8 @@ export function buildDirectReportPayload(args: DirectReportArgs): Record<string,
       // No Einsatzende → no block can be totalled, so there are no hours to state. The sheet
       // then prints the headcount alone rather than «0:00» twice with a paragraph explaining
       // that both zeros mean «unknown» — which is what a running Einsatz produced.
-      const totalled = !!bounds.endedAt && s.minutes > 0
+      // A total of 0:00 that WAS counted (the only person stayed 45 seconds) is a statement and prints.
+      const totalled = !!bounds.endedAt && s.present > s.unresolved
       return {
         present: s.present,
         hours: totalled ? fmtHours(s.minutes) : '',
@@ -900,7 +918,8 @@ export async function readyDirectReportPayload(args: DirectReportArgs): Promise<
   return buildDirectReportPayload(args)
 }
 
-export async function downloadDirectReportPdf(args: DirectReportArgs) {
+/** …and save it as a PDF; resolves to the roles whose signature the server left off */
+export async function downloadDirectReportPdf(args: DirectReportArgs): Promise<string[]> {
   const payload = await readyDirectReportPayload(args)
   const { incident, draft } = args
   const name = reportFilenameHint({ title: incident.title, address: incident.address, startedAt: draft.meta.startedAt ?? incident.started_at })

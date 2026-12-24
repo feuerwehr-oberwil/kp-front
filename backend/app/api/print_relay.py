@@ -18,7 +18,7 @@ import contextlib
 import io
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import anyio
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Response, status
@@ -223,8 +223,9 @@ async def enqueue_print_job(
     requested_by: uuid.UUID | None,
     scope: ReportAssetScope | None = None,
     archive: bool = False,
-) -> PrintJob:
-    """Compose the Rapport-PDF (same path as the download endpoints) and queue it.
+) -> tuple[PrintJob, list[str]]:
+    """Compose the Rapport-PDF (same path as the download endpoints) and queue it. Also returns the
+    roles whose signature did not hold and is not on the paper (`ReportPayload.signaturesLeftOff`).
 
     `scope` is the download's own narrowing (`ReportAssetScope`): paper may reach no more than
     the PDF the same caller could download. `archive` hands the composed PDF – in reading order,
@@ -232,7 +233,7 @@ async def enqueue_print_job(
     if not relay_available():
         raise HTTPException(status_code=403, detail="Stationsdrucker nicht konfiguriert")
     await refuse_when_backed_up(db, inc.id)
-    pdf, data = await compose_report_from_payload(db, payload, scope=scope)
+    pdf, data = await compose_report_from_payload(db, inc.id, payload, scope=scope)
     if archive:
         await keep_report_safely(db, inc, data, pdf)
     # the PRINTER gets the stack it can deliver in order; the downloaded PDF stays as it reads
@@ -253,7 +254,7 @@ async def enqueue_print_job(
     # Wake a long-polling agent. Set before this request commits: the claim's re-check window
     # (CLAIM_RECHECK_SEC) covers the brief gap until the row is visible to its own session.
     _job_event().set()
-    return job
+    return job, data.signaturesLeftOff
 
 
 async def cancel_print_job(db: AsyncSession, job_id: uuid.UUID) -> dict:
@@ -297,10 +298,10 @@ async def report_print(
         if is_viewer(user)
         else None
     )
-    job = await enqueue_print_job(
+    job, left_off = await enqueue_print_job(
         db, inc, payload, kind="report", requested_by=user.id, scope=scope, archive=user.role in ARCHIVE_ROLES
     )
-    return {"job_id": str(job.id), "status": job.status}
+    return {"job_id": str(job.id), "status": job.status, "signatures_left_off": left_off}
 
 
 @router.post("/incidents/{incident_id}/zeitplan/print")
@@ -421,6 +422,29 @@ async def _try_claim(db: AsyncSession) -> dict | None:
     return None
 
 
+#: How long a claimed job may stay without a report. The agent waits up to 30 min for a printer that
+#: is off (its `cups_timeout_sec`), after a download of at most 2 min, and then reports either way.
+PRINT_REPORT_TIMEOUT = timedelta(minutes=35)
+
+
+async def fail_lost_print_jobs(db: AsyncSession) -> int:
+    """End the claimed jobs whose agent never reported (it died, or its report got lost). Failed,
+    never queued again: the paper may have come out, and a second Rapport in the tray is worse
+    than a look at the printer. Returns the number of jobs ended (scheduler · _print_jobs_sweep)."""
+    now = datetime.now(UTC)
+    res = await execute_dml(
+        db,
+        update(PrintJob)
+        .where(PrintJob.status == "printing", PrintJob.claimed_at < now - PRINT_REPORT_TIMEOUT)
+        .values(
+            status="failed",
+            error="Druck-Agent hat sich nicht mehr gemeldet – am Drucker nachsehen, ob das Papier da ist",
+            finished_at=now,
+        ),
+    )
+    return res.rowcount
+
+
 @router.post("/print-agent/claim")
 async def agent_claim(
     x_print_agent_secret: str | None = Header(default=None),
@@ -479,13 +503,16 @@ async def agent_job_status(
     _mark_seen()
     if body.status not in {"done", "failed"}:
         raise HTTPException(status_code=422, detail="status muss 'done' oder 'failed' sein")
-    job = (await db.execute(select(PrintJob).where(PrintJob.id == job_id))).scalar_one_or_none()
-    if job is None:
-        raise HTTPException(status_code=404, detail="Druckauftrag nicht gefunden")
-    if job.status != "printing":
-        raise HTTPException(status_code=409, detail=f"Druckauftrag ist '{job.status}', nicht 'printing'")
-    job.status = body.status
-    job.error = (body.error or "").strip()[:2000] or None
-    job.finished_at = datetime.now(UTC)
-    await db.flush()
-    return {"job_id": str(job.id), "status": job.status}
+    # one conditional write, so a report and the sweep (fail_lost_print_jobs) cannot both end the job
+    ended = await execute_dml(
+        db,
+        update(PrintJob)
+        .where(PrintJob.id == job_id, PrintJob.status == "printing")
+        .values(status=body.status, error=(body.error or "").strip()[:2000] or None, finished_at=datetime.now(UTC)),
+    )
+    if not ended.rowcount:
+        current = (await db.execute(select(PrintJob.status).where(PrintJob.id == job_id))).scalar_one_or_none()
+        if current is None:
+            raise HTTPException(status_code=404, detail="Druckauftrag nicht gefunden")
+        raise HTTPException(status_code=409, detail=f"Druckauftrag ist '{current}', nicht 'printing'")
+    return {"job_id": str(job_id), "status": body.status}

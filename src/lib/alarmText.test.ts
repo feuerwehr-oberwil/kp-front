@@ -57,6 +57,18 @@ describe('parseAlarmText', () => {
     expect(p.plan?.measures).toEqual(['Hauptschalter Keller', 'Lift sperren'])
   })
 
+  // A bare CR kept the whole text on one line, so the marching order and the link stood in the
+  // printed message (Sol on the Rapport's Alarmmeldung, 23.12.2026).
+  it.each([['LF', '\n'], ['CRLF', '\r\n'], ['bare CR', '\r']])('reads %s line ends alike', (_, nl) => {
+    const p = parseAlarmText(
+      ['Rauch im 2. OG', 'Person vermisst', 'Ausrückeordnung: 1. TLF', '', 'Einsatzplan Grenzweg 1', 'Bemerkungen:', '  Tor 3', `Lage & Pläne: ${LINK}`].join(nl),
+    )
+    expect(p).toEqual({
+      message: 'Rauch im 2. OG\nPerson vermisst', vehicleOrder: '1. TLF',
+      plan: { header: 'Grenzweg 1', measures: [], notes: ['Tor 3'] }, link: LINK, machineOnly: false,
+    })
+  })
+
   it('passes an unrecognised text through untouched', () => {
     // A station whose gateway composes differently must keep seeing its whole text rather
     // than having it quietly eaten by a parser written for ours.

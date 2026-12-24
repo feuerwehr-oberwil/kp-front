@@ -38,6 +38,8 @@ export interface TruppActionDeps {
   /** raw Lage-doc setter (no undo snapshot — placement mirrors the plan chip's setBoard) */
   setDocRaw: ObjectStore['setDocRaw']
   building: BuildingDoc | null
+  /** before a chip goes on the Gebäude (lib/useShownStack) */
+  keepStack?: () => void
   /** `rowId` mints the Verlauf row under a CALLER-CHOSEN id instead of a fresh one. Only for
    *  rows a fact can produce more than once — the same Atemschutz-Alarm evaluated on three
    *  tablets is one alarm, and the server skips a row id it already holds (backend ·
@@ -130,9 +132,6 @@ export const crewRow = (t: Pick<Trupp, 'name' | 'members' | 'lastPressureBar' | 
  */
 export const hasEntryPressure = (t: { kind?: Trupp['kind'] }, bar: number | undefined): boolean =>
   isAtemschutzTrupp(t) && typeof bar === 'number' && bar > 0
-
-/** a Trupp that is already out keeps whatever it recorded — the takeover only touches the live ones */
-export const isOutTrupp = (t: Trupp) => t.status === 'raus' || !!t.exitTime
 
 /**
  * The undo plumbing the families share, plus the one plain writer (`updateTrupp`). Built once per

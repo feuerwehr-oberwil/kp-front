@@ -73,6 +73,12 @@ describe('a guest can be opened and removed like anybody else', () => {
     expect(screen.getByRole('button', { name: new RegExp(A.removeGuest) })).toBeTruthy()
   })
 
+  it('cuts a block to whole minutes, as the Rapport counts it', () => {
+    mount({ attendance: { g1: { ...withGuest.g1, status: 'left', intervals: [{ from: '2026-08-07T10:00:00.000Z', to: '2026-08-07T10:35:30.000Z' }] } } as AttendanceState })
+    fireEvent.click(screen.getByRole('button', { name: A.openBlocks.replace('{name}', 'Muster Felix') }))
+    expect(screen.getByText('35 min')).toBeTruthy()
+  })
+
   it('removes the guest through it', () => {
     const onClear = vi.fn()
     mount({ attendance: withGuest, onClear })

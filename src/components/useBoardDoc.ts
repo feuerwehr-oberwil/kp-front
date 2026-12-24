@@ -99,6 +99,11 @@ interface BoardDocDeps {
    *  the Tafel. The per-plan stacks above stay the thing that answers the step itself. */
   onCheckpoint?: (planId: string, step: string) => void
   onStepEnd?: () => void
+  /** the session may not write now (a running Wiedergabe, another tab's lock, a closed Einsatz):
+   *  a mutation that still arrives lays no undo step and writes nothing. `annos` is then not the
+   *  live sheet – in a Wiedergabe it is the RECORDED one, and a step holding it put that old sheet
+   *  over the live plan at the next ↶. */
+  locked?: boolean
   /** a ↶ / ↷ just put `to` in place of `from` — the Tafel goes to the page the step changed */
   onRestore?: (from: BoardAnno[], to: BoardAnno[]) => void
 }
@@ -115,7 +120,7 @@ interface BoardDocDeps {
  * drag is one step. The functions stay byte-for-byte equivalent to their former inline selves; the
  * gesture handlers in Whiteboard call the returned pushPast/commit/patchCommit/… as before.
  */
-export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, editId, setEditId, historyRef, hist, setHist, onCheckpoint, onStepEnd, onRestore }: BoardDocDeps) {
+export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, editId, setEditId, historyRef, hist, setHist, onCheckpoint, onStepEnd, onRestore, locked = false }: BoardDocDeps) {
   // Per-document undo/redo, mirroring the map's history model. Every discrete
   // mutation checkpoints the previous annotation array; a continuous gesture
   // (chip drag) checkpoints once, on first movement, so a whole drag is one step.
@@ -127,6 +132,7 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
   const openStep = useRef<string | null>(null)
   const seenStep = useRef<string | null>(null)
   const pushPast = () => {
+    if (locked) return
     const step = newPlanStep()
     openStep.current = step
     setHist((m) => pushBoardPast(m, activeId, annos, step)); onCheckpoint?.(activeId, step)
@@ -153,7 +159,7 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
     if (standing) seenStep.current = open
     else if (seenStep.current === open) pushPast()
   }
-  const commit = (next: BoardAnno[]) => { pushPast(); onChange(next); onStepEnd?.() }   // checkpoint + write
+  const commit = (next: BoardAnno[]) => { if (locked) return; pushPast(); onChange(next); onStepEnd?.() }   // checkpoint + write
   // plan mutations now feed the hash-chained audit trail too (board.* ops) — previously
   // the whole Plan surface was invisible to replay/audit. Replay ignores these (it
   // reconstructs the board from snapshots), so they're audit-only and safe to add.

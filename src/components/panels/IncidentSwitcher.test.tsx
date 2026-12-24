@@ -6,6 +6,7 @@ import { appConfig } from '../../config/appConfig'
 import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
 import { einsatzHeadName } from '../../lib/format'
 import { Overlays } from '../../lib/ui'
+import { stubMatchMedia } from '../../test/dom.test-utils'
 
 afterEach(cleanup)
 
@@ -291,6 +292,20 @@ describe('IncidentSwitcher · card acts', () => {
     }
   })
 
+  // polish sweep 22.12.2026: a network, but no answer to the reads. «Synchronisiert» stays – it is
+  // about this device's entries – and the card adds how old the picture is
+  it('says «Lage vom …» while the reads fail, and leaves the place to the offline lines', () => {
+    const lageFrom = new Date().setHours(1, 12, 0, 0)
+    const line = () => document.querySelector('.ip-card-age')?.textContent
+    renderActive({ active, lageFrom })
+    expect(line()).toBe('Lage vom 01:12 – Server antwortet nicht')
+    expect(screen.getAllByText(cp.saved).length).toBeGreaterThan(0)
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    expect(line() ?? '').not.toContain('Lage vom')
+    act(() => { window.dispatchEvent(new Event('online')) })
+    expect(line()).toContain('Lage vom')
+  })
+
   it('says the data age offline with unsaved edits too (the pill then says «pending»)', async () => {
     const { noteStationData } = await import('../../lib/offlineFacts')
     try {
@@ -365,6 +380,7 @@ describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
       renderShut(editor)
       act(() => { window.dispatchEvent(new Event('offline')) })
       expect(pill().querySelector('.ip-sync-word')?.textContent).toBe(cp.offlineShort)
+      expect(pill().dataset.offline).toBe('')
       expect(pill().dataset.sync).toBe('synced')
       fireEvent.click(pill())
       expect(cardPill()?.className).toContain('ip-status-offline')
@@ -393,6 +409,16 @@ describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
       renderShut({ reviewPending: true, syncStatus: 'storage', user: editor })
       expect(pill().getAttribute('aria-label')).toContain(cp.storageShort)
     } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
+  // owner, 22.12.2026: under the name on a phone too – beside it, it pushed the bar's buttons
+  it('says «Offline» on a phone under the name, on the clock\'s line', () => {
+    stubMatchMedia(() => true)
+    try {
+      renderShut({ syncStatus: 'offline' })
+      expect(pill().querySelector('.ip-switch-clock .ip-sync-word')?.textContent).toBe(cp.offlineShort)
+      expect(pill().querySelectorAll('.ip-sync-word')).toHaveLength(1)
+    } finally { vi.unstubAllGlobals() }
   })
 
   // the pill's own aria-label replaces its children's names, so the «Offline» chip is silent to a

@@ -261,12 +261,12 @@ async def test_push(body: TestPushIn, user: CurrentUser, db: AsyncSession = Depe
         )
     else:
         if not push_enabled():
-            raise HTTPException(status_code=409, detail="Push ist auf dieser Installation nicht eingerichtet.")
+            raise HTTPException(status_code=409, detail="Alarm-Benachrichtigungen sind hier nicht verfügbar.")
         row = await db.scalar(
             select(PushSubscription).where(PushSubscription.endpoint == endpoint, PushSubscription.user_id == user.id)
         )
     if row is None:
-        raise HTTPException(status_code=404, detail="Dieses Gerät ist nicht für Push registriert.")
+        raise HTTPException(status_code=404, detail="Dieses Gerät ist nicht für Alarme registriert.")
     now = asyncio.get_running_loop().time()
     last = _last_test.get(endpoint)
     if last is not None and now - last < TEST_PUSH_INTERVAL_SECONDS:

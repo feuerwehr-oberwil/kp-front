@@ -5,7 +5,7 @@
 // Messen offers NO «Als Linie übernehmen», a plan opens in the Einsatz's reader read-only, and
 // nothing the viewer does writes anything but its own view keys. Synthetic Musterdorf data.
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubMatchMedia } from '../../test/dom.test-utils'
 import type { ReactNode } from 'react'
@@ -116,8 +116,8 @@ import { __setUnHazardData, type UnHazardEntry } from '../../lib/unHazard'
 import adr from '../../../public/un-hazard.json'
 import { loadPrefs, savePrefs } from '../../lib/prefs'
 import { LONG_PRESS_MS } from '../../lib/useLongPress'
-import { resetLayers } from '../../lib/overlays/layer'
-import { whenSettled } from '../../objectVisits/route'
+import { resetLayers, useBackLayer } from '../../lib/overlays/layer'
+import { appHistoryDepth, navigateTo, whenSettled } from '../../objectVisits/route'
 
 class RO { observe() {} unobserve() {} disconnect() {} }
 beforeAll(() => {
@@ -725,6 +725,20 @@ describe('KarteApp', () => {
     expect(only.querySelector('.ip-badge-exercise')?.textContent).toBe(appConfig.copy.exerciseBadge)
   })
 
+  // owner, 22.12.2026: the bar turns amber and nothing in it moves – «Offline» stands where the
+  // weather was: in its room on a wide bar, on a phone in the corner under the bar
+  it.each([['wide', false], ['phone', true]] as const)('says «Offline» in the weather\'s place on a %s bar', (_, phone) => {
+    rec.phone = phone
+    mount()
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    try {
+      const chip = screen.getByRole('button', { name: appConfig.copy.karte.offlineChipTitle })
+      expect(document.querySelector('.topbar[data-offline]')).toBeTruthy()
+      if (phone) expect(chip.closest('.phone-wx')).toBeTruthy()
+      else expect(chip.parentElement!.querySelector('[inert] .tb-weather-wrap')).toBeTruthy()
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
   // round 2b (owner's pick «Same chip says it», 13.11.2026): a live Einsatz's Atemschutz alarm is
   // said by the running chip itself, and a tap lands on the most urgent Trupp; an Übung's alarm
   // never changes the chip
@@ -1308,14 +1322,22 @@ describe('KarteApp', () => {
   // owner, Karte Haus round 2: «when tapping the closest hydrant, the hydrant ebene should be activated»
   it('a tap on a hydrant row of In der Nähe switches the Hydranten Ebene on', async () => {
     rec.extraLayers = [{ id: 'hydranten', group: 'Referenz', label: 'Hydranten', icon: 'drop', visible: false, geojson: '/hydranten.geojson', vectorKind: 'point' }]
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('hydranten')
-      ? new Response(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [7.5703, 47.5239] } }] }), { headers: { 'content-type': 'application/json' } })
-      : new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } }))))
+    let answer = () => {}
+    const answered = new Promise<void>((resolve) => { answer = resolve })
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!String(url).includes('hydranten')) return new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })
+      await answered
+      return new Response(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [7.5703, 47.5239] } }] }), { headers: { 'content-type': 'application/json' } })
+    }))
     mount()
     const hydrantsOn = () => (lastMap() as unknown as { layers: LayerDef[] }).layers.find((l) => l.id === 'hydranten')?.visible
     fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
     const near = await waitFor(() => document.querySelector('[data-section="nearby"]') as HTMLElement)
+    // until the layer has answered the list says neither «none» nor half of what it will hold
+    expect(within(near).getByTestId('nearby-loading')).toBeTruthy()
+    answer()
     const row = await within(near).findByRole('button', { name: /Hydrant/ })
+    expect(within(near).queryByTestId('nearby-loading')).toBeNull()
     expect(hydrantsOn()).toBe(false)
     fireEvent.click(row)
     await waitFor(() => expect(hydrantsOn()).toBe(true))
@@ -1378,7 +1400,9 @@ describe('KarteApp', () => {
     const U = appConfig.copy.update
     expect(screen.queryByText(U.available)).toBeNull()
     act(() => sw.announce?.(true))
-    expect(await screen.findByText(U.available)).toBeTruthy()
+    // inside the Karte, not at App root: only there do the bar's menu and the search open over the
+    // strip (lib/meldeleisteHost)
+    expect((await screen.findByText(U.available)).closest('.app[data-karte]')).toBeTruthy()
     expect(screen.getByText(U.hintApply)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: U.dismiss }))
     await waitFor(() => expect(screen.queryByText(U.available)).toBeNull())
@@ -1457,6 +1481,78 @@ describe('KarteApp · the way out', () => {
     await tick()
     key('Escape')
     await waitFor(() => expect(window.location.search).toBe(''))
+  })
+
+  // backlog 22.12.2026: Android's back gesture left the page instead of closing the plan or the sheet
+  describe('the native back', () => {
+    const settle = () => act(async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)) })
+    const back = async (n = 1) => { act(() => window.history.go(-n)); await settle() }
+    const heading = () => screen.queryByRole('heading', { name: 'Schloss Musterdorf' })
+    const openObject = async () => { fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ })); await settle() }
+    const openPlan = async () => {
+      fireEvent.click(within(await screen.findByRole('region', { name: 'Karte & Objekte' })).getByRole('button', { name: 'Modul 1 · Übersicht' }))
+      await screen.findByTestId('pdf'); await settle()
+    }
+
+    it('on a phone: closes the plan, then the sheet, and nothing is left behind the map', async () => {
+      rec.phone = true
+      mount()
+      await openObject()
+      await openPlan()
+      expect(appHistoryDepth()).toBe(2)
+      await back()
+      expect(screen.queryByTestId('pdf')).toBeNull()
+      expect(heading()).toBeTruthy()
+      await back()
+      expect(heading()).toBeNull()
+      expect([appHistoryDepth(), window.location.pathname + window.location.search]).toEqual([0, '/karte?objekt=schloss']) // the place stays, as after ✕
+    })
+
+    it('two quick ones close both; on a tablet the closed panel is the deselect', async () => {
+      mount()
+      await openObject()
+      await openPlan()
+      await back(2)
+      expect(screen.queryByTestId('pdf')).toBeNull()
+      expect(heading()).toBeNull()
+      expect([appHistoryDepth(), window.location.search]).toEqual([0, ''])
+    })
+
+    it('a sheet closed by hand takes its entry along', async () => {
+      rec.phone = true
+      mount()
+      await openObject()
+      expect(appHistoryDepth()).toBe(1)
+      key('Escape')
+      await settle()
+      expect(appHistoryDepth()).toBe(0)
+    })
+
+    // Sol review: the address set right under an open prompt left the prompt's entry behind
+    it('a deep link with extras, under an open prompt, leaves one step and no dead one', async () => {
+      window.history.replaceState(null, '', '/karte?objekt=schloss&ref=share')
+      const prompt = renderHook(({ open }) => useBackLayer(open, () => {}), { initialProps: { open: true } })
+      await settle()
+      mount()
+      await screen.findByRole('heading', { name: 'Schloss Musterdorf' })
+      await settle()
+      prompt.rerender({ open: false })
+      await settle()
+      expect([appHistoryDepth(), window.location.search]).toEqual([1, '?objekt=schloss'])
+      await back()
+      expect([heading(), appHistoryDepth()]).toEqual([null, 0])
+    })
+
+    it('after the native back out of an Objektbesuch one press closes the sheet again', async () => {
+      window.history.replaceState(null, '', '/karte?objekt=schloss')
+      navigateTo('/karte?objekt=schloss') // the entry of the sheet the visit was opened from
+      mount()
+      await screen.findByRole('heading', { name: 'Schloss Musterdorf' })
+      await settle()
+      expect(appHistoryDepth()).toBe(1)
+      await back()
+      expect([heading(), appHistoryDepth()]).toEqual([null, 0])
+    })
   })
 
   // as every search (SearchField, UX pattern sweep 29.11.2026): Esc with text empties, the next closes

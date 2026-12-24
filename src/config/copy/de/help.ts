@@ -402,6 +402,7 @@ export const helpCopy = {
           { kind: 'lead', text: 'Was eingesetzt wurde – aus dem Katalog der Wehr oder frei erfasst. Der Rapport druckt daraus die Materialliste.' },
           { kind: 'list', items: [
             'Der **Katalog** stammt aus der Verwaltung und enthält Einheit und Bestand, beispielsweise «auf dem TLF» oder «Pio». Mit **+** wird die Menge erhöht; die Zeile bleibt bestehen.',
+            'Die **Suche** zeigt auch, **wo ein Gerät liegt**: das Fahrzeug, das Fach und ein Foto davon – beispielsweise «Ziehfix». Dieselbe Suche steht im Menü unter **Geräte**, auch ohne Einsatz. Beides erscheint, sobald die Feuerwehr ihre Inventarliste geladen hat.',
             '**Anderes Material** erfasst etwas, das der Katalog nicht kennt – Bezeichnung und Menge genügen.',
             'Steht auf der Karte oder auf einem Plan ein Symbol für Material, das noch nicht erfasst ist, erscheint über der Liste der Hinweis **«Gesetzt, aber nicht erfasst»**. Mit **Übernehmen** wird das fehlende Material mit der Quelle aus dem Bestand erfasst. Gibt es mehrere Möglichkeiten, heisst die Schaltfläche **Erfassen …** und öffnet eine Auswahl.',
             'Eine Menge auf **0** zu setzen entfernt die Zeile nicht aus dem Protokoll – der Rapport zeigt, was eingesetzt und was zurückgenommen wurde.',
@@ -502,8 +503,10 @@ export const helpCopy = {
         blocks: [
           { kind: 'lead', text: 'Ist die Erfassung in der Verwaltung unter **Links & Zugänge** aktiviert, öffnet ein QR-Poster im Magazin die Erfassungsansicht ohne Login. Sie ist für Personen vorgesehen, die keinen Zugriff auf das KP-Tablet haben.' },
           { kind: 'list', items: [
-            'Ausgewählt wird ein laufender Einsatz oder ein Einsatz mit noch offenem Rapport. Auf dem eigenen Telefon lassen sich Anwesenheit, Material, Zeiten, Angaben, Partnerorganisationen und Fotos erfassen.',
-            'Ein Name wird durch Antippen weitergeschaltet: **nicht anwesend → Magazin → Vor Ort → gegangen**. Das **ⓘ** neben der Suche sagt es nochmals, samt der Bedeutung der Zeit daneben (von = Ankunft, bis = Weggang).',
+            'Den Einsatz wählen. **Anwesenheit**, **Material**, **Rapport** und **Abschluss** stehen unten am Handy oder links auf dem Tablet.',
+            'Neben dem Namen **Magazin** oder **Vor Ort** wählen. Die erste Ankunft zählt ab Alarmzeit. Zum Ändern die Zeit antippen.',
+            'Für einen Ortswechsel oder **Gegangen** den Namen antippen. **Wieder da** beginnt einen weiteren Zeitblock. Der Pfeil neben der Anzahl nimmt die letzte Änderung zurück.',
+            'Unter **Rapport** stehen auch der Kurzbericht, Alarmierung und Ausrücken, Partnerorganisationen und Fotos. Unter **Abschluss** führt jede offene Angabe zum Feld. Drucken ist auch mit Lücken möglich.',
             'Die Angaben werden in denselben Einsatz wie auf dem KP-Tablet übernommen und zusammengeführt. Bei Abweichungen erscheint ein Hinweis zur Prüfung.',
             'Als Rückfall gibt es das **leere Erfassungsblatt (PDF)** zum Ausdrucken und Nachtragen von Hand.',
           ] },

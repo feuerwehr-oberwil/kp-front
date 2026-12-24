@@ -23,3 +23,28 @@ describe('usePlacement · «Mehrere platzieren»', () => {
     expect(result.current.placeLock).toBe(true)
   })
 })
+
+// the readiness of one tool outlived it (Rechteck ready under Linie) and took the next Esc, 22.12.2026
+describe('usePlacement · one thing in the hand', () => {
+  const hook = () => renderHook(() => usePlacement<'pan' | 'line' | 'symbol' | 'shape'>('pan')).result
+  const hand = (r: ReturnType<typeof hook>) => [r.current.tool, r.current.pending, r.current.pendingShape]
+
+  it('another tool puts down what was ready', () => {
+    const r = hook()
+    act(() => { r.current.setPendingShape('square') })
+    expect(hand(r)).toEqual(['shape', null, 'square'])
+    act(() => { r.current.setTool('line') })
+    expect(hand(r)).toEqual(['line', null, null])
+    act(() => { r.current.setTool('symbol') })
+    expect(hand(r)).toEqual(['symbol', null, null])
+  })
+
+  it('a symbol and a Form replace each other, whatever order the tool is armed in', () => {
+    const r = hook()
+    act(() => { r.current.setPendingShape('square'); r.current.setPending('Feuer', 'TLF'); r.current.setTool('symbol') })
+    expect(hand(r)).toEqual(['symbol', 'Feuer', null])
+    expect(r.current.pendingLabel).toBe('TLF')
+    act(() => { r.current.setTool('shape'); r.current.setPending(null); r.current.setPendingShape('arrow') })
+    expect(hand(r)).toEqual(['shape', null, 'arrow'])
+  })
+})

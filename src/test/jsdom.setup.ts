@@ -1,8 +1,26 @@
-// Vitest setup (vite.config.ts · test.setupFiles): runs before every test file. jsdom implements
-// no `matchMedia`, and every surface that asks `useIsPhone` or the pointer type calls it – so a
-// jsdom file starts with one that matches no query at all, not even `(pointer: fine)`. A test
-// that needs a query to match calls `stubMatchMedia` (./dom.test-utils). Node-environment files
-// have no window and get nothing.
+// Vitest setup (vite.config.ts · test.setupFiles): runs before every test file. Node-environment
+// files have no window and get nothing. A jsdom file gets:
+// - `matchMedia`, which jsdom does not implement and every surface that asks `useIsPhone` or the
+//   pointer type calls: one that matches no query at all, not even `(pointer: fine)`. A test that
+//   needs a query to match calls `stubMatchMedia` (./dom.test-utils).
+// - 4 s instead of 1 s for Testing Library's `findBy…` / `waitFor`: they still answer at once, but
+//   on a busy CI runner a dialog's answer took more than the default (22.12.2026).
+// - an unmount of what its last test left on the page, then a few empty tasks. A hook that is still
+//   mounted answers a late read after jsdom is gone, and the final unmount closes the open layers,
+//   whose history entry is taken back a task later (lib/overlays/layer · scheduleSync, then the
+//   walk's own popstate) – both threw «window is not defined» into the whole run.
+import { cleanup, configure } from '@testing-library/react'
+import { afterAll } from 'vitest'
 import { staticMediaList } from './mediaList'
 
-if (typeof window !== 'undefined') window.matchMedia = (query: string) => staticMediaList(query, false)
+// the real clock, whatever a test file leaves faked
+const later = setTimeout
+
+if (typeof window !== 'undefined') {
+  window.matchMedia = (query: string) => staticMediaList(query, false)
+  configure({ asyncUtilTimeout: 4000 })
+  afterAll(async () => {
+    cleanup()
+    for (let task = 0; task < 5; task++) await new Promise((done) => { later(done, 0) })
+  })
+}

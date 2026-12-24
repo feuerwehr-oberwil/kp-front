@@ -26,6 +26,7 @@ from ..alarms import (
     free_pool_row_or_holder,
     incident_for_divera_alarm,
     lock_alarm_identity,
+    lock_alarm_opening,
 )
 from ..auth.secret_token import SecretGate
 from ..credentials import get as credential
@@ -79,6 +80,7 @@ async def intake(
     own = (payload.source, payload.source_id) if payload.source_id is not None else None
     if own is not None:
         await lock_alarm_identity(db, *own)
+    await lock_alarm_opening(db)
     # ⚠️ The upstream alarm's lock is NOT taken (Sol r2 S1): a Divera poll holds that alarm's lock
     # and the Einsatz it updates, and a hand-over holding it while it writes its row to that
     # Einsatz could deadlock with it. A hand-over that would OPEN an Einsatz claims the Divera

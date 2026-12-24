@@ -212,7 +212,7 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: 'Tramite **Livelli** mostri i dati delle condotte e dei pericoli – ordinati per tipo.' },
           { kind: 'list', items: [
-            '**Inhalte** – Taktische Zeichen, Fahrzeuge, Fahrzeugspuren, Personen (live), Skizzen & Notizen: i contenuti dell’intervento. Se Taktische Zeichen, Fahrzeuge o Skizzen & Notizen sono nascosti, il pulsante **Livelli** porta un punto.',
+            '**Contenuti** – Segni convenzionali, Veicoli, Tracce dei veicoli, Persone (in diretta), Schizzi e note: i contenuti dell’intervento. Se Segni convenzionali, Veicoli o Schizzi e note sono nascosti, il pulsante **Livelli** porta un punto.',
             '**Corpo** – costruzioni sotterranee (autorimesse, rifugi, gallerie) dalla misurazione ufficiale, tratteggiate dallo zoom strada; visibili per impostazione predefinita.',
             'Quali livelli esistono dipende dai geodati di questo corpo – nulla è incluso di serie. Di solito:',
             '**Acque reflue** – acque nere/miste, acque chiare/meteoriche, pozzetti / caditoie.',
@@ -378,6 +378,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'Che cosa è stato impiegato – dal catalogo del corpo o registrato liberamente. Il rapporto ne stampa la lista del materiale.' },
           { kind: 'list', items: [
             'Il **catalogo** viene dall’amministrazione, con unità e scorta («sul TLF», «Pio»). **+** aumenta la quantità, la riga resta.',
+            'La **ricerca** mostra anche **dove si trova un attrezzo**: il veicolo, il vano e una foto. La stessa ricerca è nel menu sotto **Attrezzi**, anche senza intervento. Entrambe compaiono non appena il corpo ha caricato la lista d’inventario.',
             '**Altro materiale** registra ciò che il catalogo non conosce – bastano denominazione e quantità.',
             'Se sulla mappa o sul piano c’è un simbolo per un materiale (ventilatore, assorbente) non ancora registrato, lo dice una **barra sopra la lista**: «Posato, ma non registrato». **Registra** registra tutto ciò che manca con la provenienza dalla scorta – un tocco, invece di registrare due volte la stessa cosa. Se c’è più di una possibilità, il pulsante si chiama **Registra …** e chiede.',
             'Portare una quantità a **0** non toglie la riga dal verbale – il rapporto mostra che cosa è stato impiegato e che cosa è stato ritirato.',
@@ -390,7 +391,7 @@ export const helpCopy: Localizable<HelpCopy> = {
           { kind: 'lead', text: 'La seconda e la terza vista della presenza: non «chi c’è» ma **chi è disponibile quando** – per un intervento che dura più di un turno.' },
           { kind: 'list', items: [
             'Nella **Pianificazione** ogni persona ha la sua riga; trascinando (o con la matita) si pianifica una finestra di disponibilità. È un **piano**, non un verbale: non scrive alcuna presenza – quella nasce solo quando qualcuno tocca davvero.',
-            '**Disponibile** (pieno chiaro) o **assegnato** (contorno) — la differenza tra «potrebbe venire» e «è previsto». Chi c’era davvero sta sotto in **verde pieno**, dalla presenza.',
+            '**Disponibile** (pieno chiaro) o **assegnato** (contorno) – la differenza tra «potrebbe venire» e «è previsto». Chi c’era davvero sta sotto in **verde pieno**, dalla presenza.',
             'Il **Periodo** in alto decide quante ore si vedono insieme.',
             'In **Turni** le stesse finestre sono raggruppate in bande con un nome («notte 22–06»): creare una banda non scrive alcun turno, e cancellarne una riga non cancella alcuna disponibilità.',
             'Entrambe le viste si stampano: **Su carta** (la stampante nell’intestazione) – **Disponibilità**, e appena ci sono bande **Piano dei turni**; come PDF o direttamente sulla stampante di caserma.',
@@ -478,8 +479,10 @@ export const helpCopy: Localizable<HelpCopy> = {
         blocks: [
           { kind: 'lead', text: 'Dove un corpo ha attivato il rilevamento (Amministrazione › «Link e accessi»), un **poster QR** in rimessa apre la vista di rilevamento – senza login, per tutti quelli senza accesso a un tablet.' },
           { kind: 'list', items: [
-            'Si sceglie un intervento in corso o uno il cui rapporto è ancora aperto; dal proprio telefono si rilevano **presenze**, **materiale**, orari, dati, organizzazioni partner e foto.',
-            'Un nome avanza toccandolo: **non presente → rimessa → sul posto → partito**. La **ⓘ** accanto alla ricerca lo ripete, compreso il significato dell’ora accanto (da = arrivo, a = partenza).',
+            'Scegliere l’intervento. **Presenze**, **Materiale**, **Rapporto** e **Chiusura** si trovano in basso sul telefono o a sinistra sul tablet.',
+            'Scegliere **Rimessa** o **Sul posto** accanto al nome. Il primo arrivo corrisponde all’ora dell’allarme. Toccare l’ora per correggerla.',
+            'Toccare il nome per cambiare luogo o scegliere **Partito**. **Di ritorno** inizia un nuovo periodo. La freccia accanto al conteggio annulla l’ultima modifica.',
+            '**Rapporto** comprende anche il resoconto, gli orari di allarme e partenza, i partner e le foto. In **Chiusura** ogni dato mancante porta al campo da compilare. È possibile stampare anche con campi vuoti.',
             'I dati confluiscono nello **stesso intervento** del tablet del posto comando e vengono uniti (con un avviso da controllare in caso di scostamento).',
             'Come ripiego c’è il **foglio di registrazione vuoto (PDF)** da stampare e completare a mano.',
           ] },

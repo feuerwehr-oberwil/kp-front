@@ -89,6 +89,12 @@ export default tseslint.config(
     ignores: TESTS,
     rules: { 'kp/blur-commit-draft': 'warn' },
   },
+  // Where a Trupp stands is asked in one place. The merge weighs two versions of the raw fields.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/lib/truppPhase.ts', 'src/lib/mergeWorkspace.ts', ...TESTS],
+    rules: { 'kp/trupp-phase': 'error' },
+  },
   // test files run under node + vitest globals
   {
     files: ['**/*.test.{ts,tsx}'],

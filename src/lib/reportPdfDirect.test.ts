@@ -476,6 +476,18 @@ describe('buildDirectReportPayload · the close on paper', () => {
     expect(personal).not.toContain(clock('2026-09-25T22:07:00.000Z'))
   })
 
+  it('prints the hours line for a total of 0:00 that was counted, and none for one nobody could count', () => {
+    const summary = (from: string, to: string) => buildDirectReportPayload({
+      incident,
+      draft: { meta: {}, generatedAt: '2026-09-25T22:20:00.000Z', proof: {}, options: { attendance: true } } as never,
+      trupps: [], events: [], plans: [],
+      roster: [{ id: 'p1', name: 'Tst Emil' }],
+      attendance: { p1: { status: 'left', displayNameSnapshot: 'Tst Emil', intervals: [{ from, to }] } } as never,
+    }).personalSummary
+    expect(summary('2026-09-25T21:40:00.000Z', '2026-09-25T21:40:45.000Z')).toMatchObject({ present: 1, hours: '0:00', hoursRounded: '0:00' })
+    expect(summary('2026-09-25T21:40:00.000Z', '2026-09-25T21:30:00.000Z')).toMatchObject({ present: 1, hours: '', hoursRounded: '' })
+  })
+
   // #227 × #235: a crew still inside at the close ends at the SECOND close, like the Anwesenheit
   it('ends a crew\'s sortie still open at the close («beim Abschluss noch drin») at the SECOND close', () => {
     const t: Trupp = {
@@ -515,8 +527,8 @@ describe('buildDirectReportPayload · Auswertung', () => {
     expect(out.options.auswertung).toBe(true)
     // total = alarm (started_at) to the close
     expect(out.auswertung!.figures[4].value).toBe('1 h 00')
-    // the Lehren stay on page 1; the sheet only points there
-    expect((out.auswertung as { lehrenNote?: string }).lehrenNote).toBe(appConfig.copy.auswertung.lehrenSeePage1)
+    // the Lehren print below the signatures; the sheet only points there
+    expect((out.auswertung as { lehrenNote?: string }).lehrenNote).toBe(appConfig.copy.auswertung.lehrenSeeSignoff)
     expect(out.auswertung!.timeline!.milestones.map((m) => m.label)).toEqual([`Feuer ${appConfig.copy.objectDone.word.fire.inline}`])
   })
 

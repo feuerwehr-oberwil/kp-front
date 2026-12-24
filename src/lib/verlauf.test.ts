@@ -428,6 +428,15 @@ describe('rowTarget', () => {
     expect(rowTarget({ ...removed, surface: 'plan', planId: 'p1', kind: 'symbol' }, live)).toBeNull()
     expect(rowTarget({ ...removed, surface: 'map' }, live)).toBeNull()
   })
+  // 23.12.2026: after a corrected address the slot shows the school's sheet, the castle's is its own document
+  it('follows an object to the sheet of the building it was drawn on, while that sheet stands', () => {
+    const castle = 'object:castle:plan:modul1', board = { [castle]: [{ id: 'a1' } as BoardAnno], modul1: [{ id: 's1' } as BoardAnno] }
+    const e = { ...base, surface: 'plan' as const, planId: 'modul1', annoId: 'a1' }
+    const both = liveTargets([], [{ id: 'modul1' }, { id: castle }], board)
+    expect(rowTarget(e, both)).toBe('plan')
+    expect([both.anno('modul1', 'a1'), both.anno('modul1', 's1'), both.anno('modul2', 'a1')]).toEqual([castle, 'modul1', undefined])
+    expect(rowTarget(e, liveTargets([], [{ id: 'modul1' }], board))).toBeNull()
+  })
   it('offers none to an object that has since gone, but keeps a place that outlived it', () => {
     expect(rowTarget({ ...base, entityId: 'gone' }, live)).toBeNull()
     expect(rowTarget({ ...base, entityId: 'gone', coord: [7.5, 47.5] }, live)).toBe('map-pin')

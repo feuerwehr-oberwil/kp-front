@@ -63,6 +63,7 @@ interface Props {
   pos: { x: number; y: number }
   vw: number
   vh: number
+  /** the sheet's shape, h/w – told again when this function changes, so pass a STABLE one */
   onAspect: (a: number) => void
   /** the pages the sheet shows, sized, in board order – told on every SUCCESSFUL load (the tile
    *  manifest, or the pdf.js bake), so a load that failed and came back through «Erneut laden»
@@ -183,7 +184,7 @@ function PdfJsViewport({ url, fitW, fitH, scale, pos, vw, vh, onAspect, onPages 
         void diagnosePdfFailure(err, pdfWorkerUrl()).then((f) => { if (!cancelled) setFail(f) })
       })
     return () => { cancelled = true }
-  }, [url, vw, vh, attempt]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [url, vw, vh, attempt, onAspect]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // refine — visible region at full zoom resolution, on settle, only when zoomed deep (single-page
   // plans only; a stitched multi-page plan stays on its base bitmap)

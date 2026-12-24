@@ -96,7 +96,7 @@ describe('Fahrzeuge — what reaches the config document', () => {
     expect(apiPut).not.toHaveBeenCalled()
     expect(screen.getByText(C.vehicleRemoveConfirm)).toBeTruthy()
 
-    await act(async () => { screen.getByText(appConfig.copy.admin.common.confirmYes).click() })
+    await act(async () => { screen.getByRole('button', { name: C.vehicleRemove }).click() })
     await settle()
     expect(sentVehicles()).toEqual([])
   })

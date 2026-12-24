@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
@@ -45,6 +46,7 @@ from .schema import (
     _trupp_heading,
 )
 from .styles import (
+    _ALARM_MAX_LINES,
     _DERIVED,
     _DIM_INK,
     _LABEL,
@@ -268,6 +270,9 @@ def compose_report_pdf(
 
     kontakt_row = person_row(L["kontaktperson"], m.kontaktperson, m.kontaktpersonTelefon, m.kontaktpersonNone)
     verursacher_row = person_row(L["verursacher"], m.verursacher, m.verursacherTelefon, m.verursacherNone)
+    # one text line per written line (LF, CRLF or CR, as src/lib/alarmText reads them), blank ones dropped
+    written = re.split(r"\r\n|\r|\n", m.alarmMessage or "")
+    alarm = "\n".join(" ".join(ln.split()) for ln in written if ln.strip())
     half = 0.5
     story.append(
         _FormRows(
@@ -289,6 +294,12 @@ def compose_report_pdf(
                 kontakt_row,
                 verursacher_row,
                 [{"label": L["rueckmeldungElz"], "w": 1.0, "value": rueckmeldung}],
+                # the ELZ's own words, so no write-in rule: without a message there is no row
+                *(
+                    [[{"label": L["alarmMessage"], "w": 1.0, "value": alarm, "lines": _ALARM_MAX_LINES}]]
+                    if alarm
+                    else []
+                ),
             ],
             boxed=True,
         )
@@ -370,9 +381,6 @@ def compose_report_pdf(
     if m.remarks:
         story.extend(head(L["remarks"]))
         story.append(Paragraph(_esc(m.remarks), st["body"]))
-    if m.lehren:
-        story.extend(head(L["lehren"]))
-        story.append(Paragraph(_esc(m.lehren), st["body"]))
 
     # --- Anwesenheit · Material · Partnerorganisationen, in THAT order -------------------
     # The same order the Rapport dialog asks for them on screen, so filling in and checking the
@@ -485,6 +493,13 @@ def compose_report_pdf(
         pitch=11.5 * mm,
     )
     story.append(KeepTogether([*head(L["signoff"]), sig]))
+
+    # Below the signatures, because they do not cover it (report_signed_part.json · metaNotSigned):
+    # the Lehren can still change after the signing (owner, 23.12.2026).
+    if m.lehren:
+        story.append(Spacer(1, 4 * mm))  # the pen signs on the line above
+        story.extend(head(L["lehren"]))
+        story.append(Paragraph(_esc(m.lehren), st["body"]))
 
     # --- Einsatzjournal (Beilage) — only when there are entries; an empty journal table
     # would just cost paper on the blank form -----------------------------------------------

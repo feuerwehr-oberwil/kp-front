@@ -151,9 +151,18 @@ def is_filed(inc: Incident) -> bool:
 
 async def enqueue(db: AsyncSession, incident_id: uuid.UUID, *, now: datetime | None = None) -> int:
     """Owe every active destination a pass over this Einsatz (creating its row). In the caller's
-    transaction; never talks to Graph. Returns how many destinations were told."""
+    transaction; never talks to Graph. Returns how many destinations were told.
+
+    A destination that is switched off or gone from the config gets no new row, but a row it
+    already has is owed again: it waits as ``paused`` and resumes with the destination
+    (``housekeeping``). Left alone it would keep saying «delivered» over a photo it never got."""
     dests = active(await archive_config(db))
     now = now or datetime.now(UTC)
+    await db.execute(
+        update(T)
+        .where(T.incident_id == incident_id, T.destination.not_in([d.id for d in dests]))
+        .values(state="paused", wanted=T.wanted + 1, updated_at=now)
+    )
     for dest in dests:
         stmt = insert(T).values(
             id=uuid.uuid4(),
@@ -184,9 +193,10 @@ async def enqueue(db: AsyncSession, incident_id: uuid.UUID, *, now: datetime | N
 
 
 def report_content_sha(data: ReportPayload) -> str:
-    """What the Rapport SAYS – the payload without its print time, so the same Rapport printed
-    twice is one version and a Nachtrag, a signature or another Beilage is a new one."""
-    return hashlib.sha256(data.model_dump_json(exclude={"generatedAt"}).encode()).hexdigest()
+    """What the Rapport SAYS – the payload without its print time (and without the answer to the app
+    about its signatures), so the same Rapport printed twice is one version and a Nachtrag, a
+    signature or another Beilage is a new one."""
+    return hashlib.sha256(data.model_dump_json(exclude={"generatedAt", "signaturesLeftOff"}).encode()).hexdigest()
 
 
 async def keep_report(db: AsyncSession, inc: Incident, data: ReportPayload, pdf: bytes) -> bool:
@@ -702,7 +712,13 @@ async def finish_error(
         "updated_at": now,
     }
     if is_actionable(error):
-        values.update(state="failed", failed_fingerprint=fingerprint(dest), next_attempt_at=None)
+        # something was enqueued during the pass: it gets its own try before the row stands still
+        again = T.wanted != c.wanted
+        values.update(
+            state=case((again, "pending"), else_="failed"),
+            failed_fingerprint=case((again, None), else_=fingerprint(dest)),
+            next_attempt_at=case((again, now), else_=None),
+        )
     else:
         values.update(next_attempt_at=now + backoff(c.attempts))
     await db.execute(update(T).where(T.id == c.id, T.lease_owner == c.lease).values(**values))

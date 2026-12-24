@@ -6,6 +6,7 @@ import { fillTemplate, formatTime } from './format'
 import { atemschutzDoctrine, isDemoMode } from './deploymentConfig'
 import { serverNow } from './serverClock'
 import { alarmRowId, openAlarmLines } from './atemschutzAlarmRows'
+import { truppOut } from './truppPhase'
 import type { TimelineEvent, Trupp, TruppReading } from '../types'
 
 const SILENT: AtemschutzAlarmState = { peak: 0, urgent: null, severities: {} }
@@ -379,7 +380,7 @@ export function useAtemschutzAlarm({
       const { sev, reason, line } = truppAlarm(t, l, intervalMin, graceSec, { alarmBar, alarmBarRueckzug })
       recoverLines(t, sev)
       // a Trupp in a Notfall is never «out» for the alarm, whatever its status says (F1)
-      if ((l.status ?? t.status) === 'raus' && !truppInNotfall(t)) {
+      if (truppOut(t) && !truppInNotfall(t)) {
         // …the Austritt included: a crew standing outside is the strongest answer an alarm can
         // get, and it is the one the record used to swallow (Fabich, 03.09. 06:50).
         closeAlarm(t)
@@ -421,7 +422,10 @@ export function useAtemschutzAlarm({
       // the Verlauf already carries the pressure crossing from recordPressure (logPressureAlarm),
       // so only the contact crossing is recorded here — otherwise one reading writes two lines
       const turnus = t.lastContactTime ?? t.entryTime ?? ''
-      const owed = sev >= 2 && owedFor.current.get(t.id) === turnus
+      // …held for this clock, or for this device's own reopen time (lib/useReopenBoundary) that the
+      // server's reopen row has replaced since: still overdue, so the line goes to the clock that stands
+      const owes = (held: Map<string, string>) => held.has(t.id) && (held.get(t.id) === turnus || t.contactRestartedAt === turnus)
+      const owed = sev >= 2 && owes(owedFor.current)
       if (!demo && (justCrossed || owed) && !lowPressure && !notfall && !openedHere(t.id, turnus, false)) {
         if (logAlarm || !logHeld) {
           owedFor.current.delete(t.id)
@@ -438,7 +442,7 @@ export function useAtemschutzAlarm({
       if (sev < 2) { closeAlarm(t); owedFor.current.delete(t.id) }
       // the Notfall line (see prevClock): the contact clock as it would stand without the Notfall —
       // an Alarmdruck still answers first and hides «Überfällig», with or without one (owner, 05.12.)
-      const clock = notfall ? truppAlarm({ status: t.status }, l, intervalMin, graceSec, { alarmBar, alarmBarRueckzug }) : { sev, reason }
+      const clock = notfall ? truppAlarm({ status: t.status, exitTime: t.exitTime }, l, intervalMin, graceSec, { alarmBar, alarmBarRueckzug }) : { sev, reason }
       // a setting end held by a replay is void once the contact deadline is overdue again
       if (clock.sev >= 2 && clock.reason === 'contact') heldSetting.current.delete(t.id)
       // it ends when the clock leaves tier 2, or the clock now counts from a LATER contact (an end
@@ -453,7 +457,7 @@ export function useAtemschutzAlarm({
       const deadline = since + (intervalMin * 60 + graceSec) * 1000
       const clockCrossed = notfall && Date.parse(t.notfallAt ?? '') <= deadline
         && prevClock.current.has(t.id) && clock.sev >= 2 && (prevClock.current.get(t.id) ?? 0) < 2
-      if (!demo && (clockCrossed || (clock.sev >= 2 && nfOwed.current.get(t.id) === turnus)) && clock.reason === 'contact'
+      if (!demo && (clockCrossed || (clock.sev >= 2 && owes(nfOwed.current))) && clock.reason === 'contact'
         && !openedHere(t.id, turnus, true) && !openedHere(t.id, turnus, false)) {
         // open only what is WRITTEN: a session without a writer never ends a line nobody wrote
         if (logAlarm) {

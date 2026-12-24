@@ -34,7 +34,7 @@ function fixture(board: BoardDoc, open: string) {
     const stacks = usePlanStacks({
       undoHist, histStep: (moved) => moved, beginSheetStep: () => {}, endSheetStep: () => {}, setBoard,
       boardRef: { get current() { return store.board } }, activePlanIdRef: ref(open), planLabelRef: ref(() => 'Tafel'),
-      planStepLabelRef: ref(null), stepLabelRef: ref(null), planStepLinkRef: ref(null),
+      planStepLabelRef: ref(null), stepLabelRef: ref(null), planStepLinkRef: ref(null), shownBuilding: null,
     })
     const tafel = store.board[TAFEL_ID] ?? []
     const pages = usePlanTafelPages({

@@ -1,6 +1,6 @@
 /*
  * **The Auswertung is a Beilage of the PDF, not a screen** (F7, 09.10.2026 — owner: «maybe just
- * on the pdf export?»). Key figures + a swimlane timeline + the Lehren, printed on its own
+ * on the pdf export?»). Key figures + a swimlane timeline, printed on its own
  * landscape sheet at the END of the Rapport (backend · app/report · `_auswertung_story`), so the
  * Kader copy carries it and the signed part handed to a Gemeinde can be stapled without it.
  * Switched by `ReportOptions.auswertung` (on for the Rapport sheet, off for the QR-Erfassung's own
@@ -23,6 +23,7 @@ import type { ChecklistState, ChecklistTemplate } from './checklists'
 import { isAtemschutzTrupp } from './atemschutz'
 import { eventIso, spanAwareClock } from './report'
 import { appConfig } from '../config/appConfig'
+import { recordCopies } from '../config/copy'
 import { fillTemplate, fmtSpanShort } from './format'
 import { closedPauses } from './reopenClocks'
 
@@ -262,7 +263,7 @@ function truppLabel(t: Trupp): string {
  *  «Meilenstein zurückgenommen: …» row took back (lib/useChecklistActions · milestoneRow). The
  *  latest tick wins when one was ticked twice. */
 export function verlaufMilestones(events: TimelineEvent[], fallbackDate?: string): Milestone[] {
-  const [pre, post = ''] = appConfig.copy.checklists.milestoneUndone.split('{text}')
+  const undone = recordCopies().map((c) => c.checklists.milestoneUndone.split('{text}'))
   const rows = events
     .map((e) => ({ e, at: ms(eventIso(e, fallbackDate)) }))
     .filter((x): x is { e: TimelineEvent; at: number } => x.at != null)
@@ -271,7 +272,10 @@ export function verlaufMilestones(events: TimelineEvent[], fallbackDate?: string
   for (const { e, at } of rows) {
     const text = e.text.trim()
     if (text.startsWith('☑')) standing.set(text.replace(/^☑\s*/, ''), at)
-    else if (pre && text.startsWith(pre) && text.endsWith(post)) standing.delete(text.slice(pre.length, text.length - post.length).trim())
+    else {
+      const [pre, post = ''] = undone.find(([a, z = '']) => a && text.startsWith(a) && text.endsWith(z)) ?? []
+      if (pre) standing.delete(text.slice(pre.length, text.length - post.length).trim())
+    }
   }
   return [...standing].map(([label, at]) => ({ label, at }))
 }
@@ -526,8 +530,8 @@ export function auswertungForPdf(a: Auswertung, input: Pick<AuswertungInput, 'co
       milestone: C.legendMilestone, phase: C.legendPhase,
     },
     footnotesHead: C.footnotesHead,
-    // ⚠️ A pointer, not the text (review of #303): the Lehren print on page 1 with the signed
-    // record, and a second copy here would be two places to read one answer from
-    lehrenNote: lehren?.trim() ? C.lehrenSeePage1 : undefined,
+    // ⚠️ A pointer, not the text (review of #303): the Lehren print below the signatures,
+    // and a second copy here would be two places to read one answer from
+    lehrenNote: lehren?.trim() ? C.lehrenSeeSignoff : undefined,
   }
 }

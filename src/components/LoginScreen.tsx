@@ -3,7 +3,9 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { apiGet, ApiError } from '../lib/api'
 import { useAuth, type RosterEntry } from '../lib/auth'
 import { Brand } from './Brand'
-import { demoNote, getDeploymentConfig } from '../lib/deploymentConfig'
+import { demoNote, getDeploymentConfig, isDemoMode } from '../lib/deploymentConfig'
+import { demoInTranslation } from '../lib/demoLocale'
+import { DemoLanguagePicker } from './DemoLanguage'
 import { IconSprite, Icon } from '../lib/icons'
 import { fillTemplate, initials, roleLabel } from '../lib/format'
 import { appConfig } from '../config/appConfig'
@@ -13,6 +15,8 @@ import { useScreenBack } from '../lib/useScreenBack'
 import { isNativeApp } from '../lib/nativePlatform'
 import { PHONE_APP } from '../lib/appOrigin'
 import { cx } from '../lib/cx'
+import { FIRST_READS_MAX_MS } from '../lib/firstReads'
+import { useLate } from '../lib/useLate'
 import { cacheRoster, readCachedRoster, unsentAccounts, unsentLines, type UnsentAccount } from '../lib/unsentAccounts'
 import s from './LoginScreen.module.css'
 
@@ -26,7 +30,7 @@ const NEUTRAL_COLOR = '#6c7686' // --ink-faint, for roster tiles without an assi
 // Matches the "Karte Minimal" dark tactical language.
 // `onRosterAnswered`: the accounts are in, or could not be loaded – what waits for that starts now.
 export function LoginScreen({ onRosterAnswered }: { onRosterAnswered?: () => void }) {
-  const { login } = useAuth()
+  const { login, signOutOpen } = useAuth()
   const [roster, setRoster] = useState<RosterEntry[] | null>(null)
   // The whole error, not just its headline: what happened, what to do about it, and the raw
   // status for whoever ends up on the phone to the person running the server.
@@ -67,31 +71,65 @@ export function LoginScreen({ onRosterAnswered }: { onRosterAnswered?: () => voi
     return () => { alive = false }
   }, [attempt, onRosterAnswered])
 
+  const answered = !!(roster || rosterError)
+  const rosterLate = useLate(!answered, FIRST_READS_MAX_MS)
+  const expected = unsent?.cached.length ? unsent.cached : null
+  const belowRoster = answered || !!expected || rosterLate
+  const step = (people: RosterEntry[] | null, error: RosterError | null) => (
+    <>
+      {unsent && <UnsentBanner accounts={unsent.accounts} roster={people} cached={unsent.cached} onPick={setSelected} />}
+      <Roster roster={people} error={error} onPick={setSelected} onRetry={() => setAttempt((n) => n + 1)} />
+    </>
+  )
+
   // («Sitzung zurücksetzen» stood here until 02.09.: a dead Einsatz-Link cookie made the roster
   // answer 403, and the only way past it was shedding that cookie from this screen. The login
   // screen now tells the server it is not a link page — lib/linkMode — so a link cookie cannot
   // reach this request at all, and the rescue had nothing left to rescue.)
 
   return (
-    <div className="login">
+    <div className="login login-gate">
       <IconSprite />
       {isNativeApp() && <Suspense fallback={null}><NativeLoginUpdate /></Suspense>}
       <div className="login-card">
         <Brand sub={selected ? appConfig.copy.login.pinEnter : appConfig.copy.login.subtitle} />
 
-        {demoNote() && <p className="login-demo-note">{demoNote()}</p>}
+        {/* the demo note is the deployment's own text (German); a translated demo adds that its
+            fire-service terms are not checked yet, where every visitor reads it before signing in */}
+        {(demoNote() || demoInTranslation()) && (
+          <p className="login-demo-note">
+            {demoNote() && <span>{demoNote()}</span>}
+            {demoInTranslation() && <span className="login-demo-unverified">{appConfig.copy.demo.unverified}</span>}
+          </p>
+        )}
 
-        {/* once the roster has answered either way, so the lines do not gain their buttons late */}
-        {!selected && unsent && (roster || rosterError) && (
-          <UnsentBanner accounts={unsent.accounts} roster={roster} cached={unsent.cached} onPick={setSelected} />
+        {!selected && signOutOpen && (
+          <p className="form-warn form-warn-amber" role="status">
+            <Icon id="warn" />
+            <span className="form-warn-text"><b>{appConfig.copy.login.signOutOpenTitle}</b> {appConfig.copy.login.signOutOpenBody}</span>
+          </p>
         )}
 
         {selected
           ? <LoginPinPad user={selected} onLogin={login} onBack={() => setSelected(null)} />
-          : <Roster roster={roster} error={rosterError} onPick={setSelected} onRetry={() => setAttempt((n) => n + 1)} />}
+          : answered
+            // the lines wait for the answer too, so they do not gain their buttons late
+            ? step(roster, rosterError)
+            : (
+              <div className={cx('login-state', expected && 'expecting')}>
+                <LoadingStatus>{appConfig.copy.login.loadingRoster}</LoadingStatus>
+                {/* what this device last showed here, unseen: it holds the space of what is coming */}
+                {expected && <div className="login-expected" aria-hidden inert>{step(expected, null)}</div>}
+              </div>
+            )}
 
-        {!selected && <MicrosoftLogin error={msError} />}
-        {!selected && StationLine && <Suspense fallback={null}><StationLine /></Suspense>}
+        {/* below the roster, so not before the roster's height is known – but a way in of its own, so
+            it does not wait for a roster that hangs */}
+        {!selected && belowRoster && <MicrosoftLogin error={msError} />}
+        {!selected && belowRoster && StationLine && <Suspense fallback={null}><StationLine /></Suspense>}
+
+        {/* before the login, like KP Rück's: a picker behind a login you cannot read is none */}
+        {!selected && belowRoster && isDemoMode() && <div className="login-lang"><DemoLanguagePicker /></div>}
       </div>
     </div>
   )
@@ -211,10 +249,7 @@ function Roster({ roster, error, onPick, onRetry }: {
       </div>
     )
   }
-  if (!roster) {
-    return <div className="login-state"><LoadingStatus>{appConfig.copy.login.loadingRoster}</LoadingStatus></div>
-  }
-  if (roster.length === 0) {
+  if (!roster?.length) {
     return <div className="login-state">{appConfig.copy.login.noUsers}</div>
   }
   // A single registered user gets one prominent, centred tile (not a lonely cell in a
@@ -235,7 +270,8 @@ function Roster({ roster, error, onPick, onRetry }: {
                 {initials(r.display_name)}
               </span>
               <span className="roster-meta">
-                <span className="roster-name">{r.display_name}</span>
+                {/* demo data stays German: without `lang` a French page breaks «Führungsunterstützun-g» */}
+                <span className="roster-name" lang={demoInTranslation() ? 'de' : undefined}>{r.display_name}</span>
                 {!sameAsName && <span className={`roster-role ${r.role}`}>{role}</span>}
               </span>
               <span className="roster-go" aria-hidden><Icon id="chevron" /></span>

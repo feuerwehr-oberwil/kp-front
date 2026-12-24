@@ -7,20 +7,20 @@
       "lat": 47.52371857249871,
       "lng": 7.570345444795164,
       "sourceNote": "Demo-Objekt (öffentliches Wahrzeichen, synthetische Pläne)",
-      "measures": "Pizza bestellen\nPrinzessin befreien",
+      "measures": "Haupteingang über die Brücke\nSchlüssel beim Kastellan",
       "measuresSource": "Modul 1",
       "plans": [
         {
           "module": "modul1",
           "file": "plans/schloss-musterdorf/modul1.pdf",
           "title": "Schloss Musterdorf – Übersicht",
-          "sha256": "7c6121d8a3f33c9c2ab57ddd6ce789959c9b5bb728f6d29f5c188526d5ce1d06"
+          "sha256": "2b5577d7348390eedecf7cd1d27899fdae94a26caa5d310929ea5b6114004e89"
         },
         {
           "module": "modul2-3",
           "file": "plans/schloss-musterdorf/modul2-3.pdf",
           "title": "Schloss Musterdorf – Zugang & Objekt",
-          "sha256": "716ecf110102a40b6b74c1401ab0a0f1f6e42bcdda3541bd4206dffae2aec90c"
+          "sha256": "1899fdb8d542c25244b2d5cf453cc275e8ec49d27cd548e37793042a15d5ff38"
         }
       ]
     }

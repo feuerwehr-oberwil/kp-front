@@ -8,6 +8,7 @@ import type { DeploymentConfig } from '../lib/deploymentConfig'
 import type { MittelEntry } from '../types'
 import type { MittelDraft } from './MittelView'
 import { clearAllDrafts } from '../lib/draftKeep'
+import type { VehicleInventory } from '../lib/inventory'
 
 // MittelView reads the deployment catalogue through the getDeploymentConfig() singleton — mock
 // just that accessor so each test can put its own catalogue/sources under the component.
@@ -16,10 +17,12 @@ vi.mock('../lib/deploymentConfig', async () => {
   const actual = await vi.importActual<typeof import('../lib/deploymentConfig')>('../lib/deploymentConfig')
   return { ...actual, getDeploymentConfig: () => cfg.current }
 })
+const tools: { current: VehicleInventory[] } = { current: [] }
+vi.mock('../lib/inventory', async () => ({ ...(await vi.importActual<typeof import('../lib/inventory')>('../lib/inventory')), useInventory: () => tools.current }))
 const { MittelView } = await import('./MittelView')
 
 afterEach(cleanup)
-beforeEach(() => { cfg.current = {} })
+beforeEach(() => { cfg.current = {}; tools.current = [] })
 
 const M = appConfig.copy.mittel
 const sources = [{ id: 'tlf', label: 'TLF Oberwil' }, { id: 'mag', label: 'Magazin' }]
@@ -74,6 +77,17 @@ describe('«In Verwendung» — the tick filter stays put while active', () => {
     expect(screen.getByRole('button', { name: M.viewBySource })).toBe(btn)
     expect(btn.getAttribute('aria-pressed')).toBe('false')
     expect(onSave).not.toHaveBeenCalled()
+  })
+
+  // the filter before it left the row in the source view, and the tick slid 132px (22.12.2026)
+  it('keeps the category filter in the row, switched off', () => {
+    cfg.current = { mittel: { catalogue: [{ ...tauchpumpe, category: 'Pumpen' }, { ...oelbinder, category: 'Binder' }], sources } }
+    mount({ entries: [{ id: 'e1', materialId: 'tp', label: 'Tauchpumpe', unit: 'Stk.', sourceId: 'tlf', sourceLabel: 'TLF Oberwil', menge: 1, at: new Date().toISOString() }] })
+    const filter = screen.getByRole('button', { name: M.categoryFilterLabel }) as HTMLButtonElement
+    expect(filter.disabled).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: M.viewBySource }))
+    expect(screen.getByRole('button', { name: M.categoryFilterLabel })).toBe(filter)
+    expect(filter.disabled).toBe(true)
   })
 })
 
@@ -404,5 +418,48 @@ describe('«+ Anderes Material» in the head', () => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByText(M.composerTitle)).toBeNull())
     await waitFor(() => expect(document.activeElement).toBe(trigger))
+  })
+})
+
+describe('«Auf den Fahrzeugen» — the search also says where a tool lies', () => {
+  const tlf: VehicleInventory = {
+    schema: 'vehicle-inventory/1', id: 'tlf', label: 'TLF', sides: [],
+    places: [{ label: 'Heck', items: [{ label: 'Kiste mit: Ziehfix / Keile' }, { label: 'Tauchpumpe klein' }] }],
+  }
+  beforeEach(() => { cfg.current = { mittel: { catalogue: [tauchpumpe], sources } }; tools.current = [tlf]; clearAllDrafts() })
+  const search = (q: string) => fireEvent.change(screen.getByPlaceholderText(M.searchPlaceholder), { target: { value: q } })
+
+  it('lists them under the catalogue, and instead of «nichts gefunden»', () => {
+    mount()
+    expect(screen.queryByText('Heck')).toBeNull()
+    search('pumpe')
+    expect(screen.getByText('Tauchpumpe')).toBeTruthy()
+    expect(screen.getByText('Tauchpumpe klein')).toBeTruthy()
+    search('ziehf')
+    expect(screen.getByText('Ziehfix')).toBeTruthy()
+    expect(document.querySelector('.no-hits')).toBeNull()
+  })
+  it('can be searched on a station whose own Material list is empty', () => {
+    cfg.current = { mittel: { catalogue: [], sources } }
+    mount()
+    expect(screen.getByText(M.emptyTitle)).toBeTruthy()
+    search('ziehf')
+    expect(screen.getByText('Ziehfix')).toBeTruthy()
+  })
+  it('answers under «In Verwendung» too', () => {
+    mount({ entries: [{ id: 'e1', materialId: 'tp', label: 'Tauchpumpe', unit: 'Stk.', menge: 1, at: new Date().toISOString() }] })
+    fireEvent.click(screen.getByRole('button', { name: M.viewBySource }))
+    search('ziehf')
+    expect(screen.getByText('Ziehfix')).toBeTruthy()
+    search('tauchp')
+    expect(screen.getAllByText(/^Tauchpumpe/)).toHaveLength(2) // the one in use, and where the others lie
+  })
+  it('records a tool with its vehicle as the source', async () => {
+    const onSave = mount()
+    search('ziehf')
+    fireEvent.click(screen.getByText('Ziehfix'))
+    fireEvent.click(await screen.findByRole('button', { name: appConfig.copy.inventory.record }, { timeout: 5_000 }))
+    fireEvent.click(await screen.findByRole('button', { name: M.save }))
+    expect(onSave.mock.calls[0][0]).toMatchObject({ label: 'Ziehfix', sourceId: 'tlf', sourceLabel: sources[0].label, menge: 1 })
   })
 })

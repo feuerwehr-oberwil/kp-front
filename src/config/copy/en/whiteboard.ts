@@ -260,6 +260,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
     replaceBuilding: 'Choose another building',
     backToBuilding: 'Back to the building',
     railBuilding: 'Building',
+    otherBuildingPlan: '{plan} · other building',
     otherObject: 'Other object',
     objectLabel: 'Object',
     objectNone: 'No object',
@@ -309,6 +310,8 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
     joinShort: 'Team',
   },
   tafel: {
+    name: 'Tafel',
+    blank: 'Blank sheet',
     strip: 'Board pages',
     skizze: 'Sketch',
     addPage: 'Page',

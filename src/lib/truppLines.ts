@@ -20,6 +20,7 @@
 import type { LineAttachment, Trupp } from '../types'
 import { abbreviateName } from './personnel'
 import { truppInNotfall } from './atemschutz'
+import { truppOut } from './truppPhase'
 
 /** As much of a drawn line as the link cares about — the shape the Lage `Drawing` and the Plan
  *  `BoardAnno` already share. */
@@ -67,11 +68,9 @@ export function truppLineNo(t: Trupp): number | undefined {
   return Number.isFinite(n) && n > 0 ? n : undefined
 }
 
-/** Is this Trupp still working? (`raus` = out; the tag then goes muted rather than disappearing) */
-const isOut = (t: Trupp) => t.status === 'raus' || !!t.exitTime
 /** The same question for the surfaces that draw a linked Trupp somewhere else (the line editor's
  *  «Gehört zu Trupp …»): out ⇒ named, but as the record of who WAS on this Leitung. */
-export const truppIsOut = (t?: Trupp): boolean => !!t && isOut(t)
+export const truppIsOut = (t?: Trupp): boolean => !!t && truppOut(t)
 
 /**
  * The Trupp a drawn line belongs to — the anchor first, then the Leitung number.
@@ -90,7 +89,7 @@ export function truppForLine(line: LinkableLine, trupps: Trupp[]): Trupp | undef
 function best(cands: Trupp[]): Trupp | undefined {
   if (!cands.length) return undefined
   return [...cands].sort((a, b) =>
-    Number(isOut(a)) - Number(isOut(b))
+    Number(truppOut(a)) - Number(truppOut(b))
     || (b.entryTime ?? '').localeCompare(a.entryTime ?? '')
     || a.id.localeCompare(b.id))[0]
 }
@@ -241,7 +240,7 @@ export function teamLineBadges(
  * second; that was a measured battery drain).
  */
 export function truppLineTone(t: Trupp, severity: 0 | 1 | 2 = 0): LineTone {
-  if (isOut(t)) return 'muted'
+  if (truppOut(t)) return 'muted'
   if (severity >= 2) return 'crit'
   if (severity >= 1) return 'warn'
   return 'idle'
@@ -302,7 +301,7 @@ export function leitungOptions(
   mapLines.forEach((l) => add(l, false))
   planLines.forEach((l) => add(l, true))
   for (const opt of byNo.values()) {
-    const holder = trupps.find((t) => t.id !== exceptTruppId && !isOut(t) && truppLineNo(t) === opt.no)
+    const holder = trupps.find((t) => t.id !== exceptTruppId && !truppOut(t) && truppLineNo(t) === opt.no)
     if (holder) opt.takenBy = holder.name
   }
   return [...byNo.values()].sort((a, b) => a.no - b.no)
