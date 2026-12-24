@@ -9,6 +9,7 @@
 import { appConfig } from '../config/appConfig'
 import type { SymbolProps } from '../types'
 import type { MeasuredAt } from './readingsList'
+import { stackRange } from './stackFloors'
 import { customLabel } from './symbols'
 import type { TacticalObject } from './tacticalObjects'
 import { GEBAEUDE_PLAN_ID } from './whiteboard'
@@ -87,11 +88,12 @@ export function personsOverview(
     if (!props || props.kind !== 'symbol' || !props.symbol) continue
     if (!countsPersons(props.symbol)) continue
     const isRescue = props.symbol === rescue
-    // The storey. On the Gebäude it is the tile. Elsewhere it is what the symbol's card sets:
-    // «Von / Bis Geschoss» (one end or both), or the single badge of an older symbol.
-    const tile = sheet?.planId === GEBAEUDE_PLAN_ID ? sheet.anno.floor ?? 0 : undefined
+    // The storey. On the Gebäude it is the tiles the symbol is drawn on (lib/stackFloors): its
+    // range, or its home tile. Elsewhere it is what the symbol's card sets: «Von / Bis Geschoss»
+    // (one end or both), or the single badge of an older symbol.
+    const stack = sheet?.planId === GEBAEUDE_PLAN_ID ? stackRange(sheet.anno) : undefined
     const badge = sheet ? sheet.anno.storey : o.entity?.floor
-    const ends = [tile ?? props.floorFrom ?? props.floorTo ?? badge, tile ?? props.floorTo ?? props.floorFrom ?? badge].filter((f) => f != null)
+    const ends = (stack ? [stack.from, stack.to] : [props.floorFrom ?? props.floorTo ?? badge, props.floorTo ?? props.floorFrom ?? badge]).filter((f) => f != null)
     const [low, top] = ends.length ? [Math.min(...ends), Math.max(...ends)] : []
     const row = {
       id: o.id, symbol: props.symbol, n: props.count ?? 1, label: customLabel(props) ?? '',

@@ -31,6 +31,8 @@ export function PersonsChip({ overview, compact = false, onGo }: {
   const [open, setOpen] = useState(false)
   const worded = useRailLabels() === 'short'
   const counted = overview.groups.length + overview.points.length > 0
+  // the last counted symbol went: the card is shut, so it does not open by itself when one returns
+  if (open && !counted) setOpen(false)
   const shown = open && counted
   useOnlyOpenCard(shown, () => setOpen(false))
   const anchor = useRef<HTMLSpanElement>(null)

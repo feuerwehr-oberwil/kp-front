@@ -1100,7 +1100,14 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                 />
               ) : (
                 <ClearableInput className="kv-val" value={labelDraft.value} placeholder={C.titlePlaceholder}
-                  onChange={labelDraft.change} onCommit={labelDraft.commit} />
+                  onChange={labelDraft.change}
+                  onCommit={() => {
+                    // the field shows what gets stored: spaces alone or the symbol's own name are
+                    // no Bezeichnung, and a name loses the spaces around it
+                    const shown = shownLabel(stripUnprintable(labelDraft.value).trim())
+                    if (shown !== labelDraft.value) labelDraft.change(shown)
+                    labelDraft.commit()
+                  }} />
               )}
             </label>
           ))}

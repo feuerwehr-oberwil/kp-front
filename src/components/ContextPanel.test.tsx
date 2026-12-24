@@ -147,6 +147,13 @@ describe('ContextPanel — basic wiring', () => {
     expect((field as HTMLInputElement).value).toBe('')
     fireEvent.blur(field)
     expect(p.onPatch).not.toHaveBeenCalled()
+    // spaces alone, or the symbol's own name, are no Bezeichnung: nothing is written, the field is empty again
+    for (const value of ['   ', own]) {
+      fireEvent.change(field, { target: { value } })
+      fireEvent.blur(field)
+      expect((field as HTMLInputElement).value).toBe('')
+    }
+    expect(p.onTitle).not.toHaveBeenCalled()
     fireEvent.change(field, { target: { value: 'Klasse 3a' } })
     fireEvent.blur(field)
     expect(p.onTitle).toHaveBeenCalledExactlyOnceWith('Klasse 3a')

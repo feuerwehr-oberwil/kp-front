@@ -60,14 +60,14 @@ describe('personsOverview — the «Personenübersicht»', () => {
     ])
   })
 
-  it('the storey the card sets: «Von / Bis Geschoss» – one end, both the same, or a span, sorted by its top', () => {
+  it('the storey the card sets: «Von / Bis Geschoss» – one end, both the same, or a span, sorted by its top; on the Gebäude the tiles it is drawn on', () => {
     const o = personsOverview([
       onMap(ent('von', { floorFrom: 1 })), onMap(ent('bis', { floorTo: 3 })), onMap(ent('span', { floorFrom: 2, floorTo: -1 })),
       onMap(ent('same', { floorFrom: 0, floorTo: 0 })), onSheet('modul2', anno('modul', { floorFrom: 4 })),
-      onSheet('gebaeude', anno('tile', { floor: 5, floorFrom: 1 })),
+      onSheet('gebaeude', anno('tile', { floor: 5 })), onSheet('gebaeude', anno('stack', { floor: 6, floorFrom: 6, floorTo: 8 })),
     ], names)
     expect(o.groups[0].rows.map((r) => [r.id, r.where])).toEqual([
-      ['tile', 'S5'], ['modul', 'S4'], ['bis', 'S3'], ['span', 'S-1–S2'], ['von', 'S1'], ['same', 'S0'],
+      ['stack', 'S6–S8'], ['tile', 'S5'], ['modul', 'S4'], ['bis', 'S3'], ['span', 'S-1–S2'], ['von', 'S1'], ['same', 'S0'],
     ])
   })
 
