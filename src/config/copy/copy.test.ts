@@ -174,6 +174,9 @@ describe('the Verlauf, the Rapport and the banners say «Uhr» after a time of d
       'drawingEditor.gpsFollowingHead': c.drawingEditor.gpsFollowingHead,
       'log.gpsReverted': c.log.gpsReverted,
       'log.gpsRevertedBare': c.log.gpsRevertedBare,
+      'nextRapport.label': c.nextRapport.label,
+      'nextRapport.tap': c.nextRapport.tap,
+      'nextRapport.sourceAt': c.nextRapport.sourceAt,
     }
     const bare = Object.entries(framed).filter(([, s]) => !/\{(t|time|at|from)\} Uhr/.test(s) || /\{(t|time|at|from|to)\}(?! Uhr)/.test(s))
     expect(bare.map(([k]) => k)).toEqual([])

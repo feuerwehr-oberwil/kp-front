@@ -38,6 +38,7 @@ import type { Incident, MapCamera, WeatherData, ReactivateResult } from '../type
 import type { LiveValue } from '../lib/liveValue'
 import type { WorkspaceMode } from './types'
 import type { ViewOnlyReason } from './access'
+import type { ShownRapport } from '../lib/nextRapport'
 
 export interface WorkspaceTopBarProps {
   incidentView: Incident
@@ -136,6 +137,9 @@ export interface WorkspaceTopBarProps {
    *  follow), for the menu's own «Präsentieren», which starts it (F15, pick 29) */
   canStartPresentation: boolean
   startPresentation: Presentation['start']
+  /** the time of the next Rapport for the head and the Einsatz card (lib/nextRapport ·
+   *  useNextRapport: the same object while nothing it says changes) */
+  nextRapport: ShownRapport | null
 }
 
 /** Tells `changed` when the page turns into (or out of) the installed app's window – desktop
@@ -179,7 +183,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
   onOpenDivera, menuAlarms, menuFolded, confirmAndComplete, archiveOpenCount, canShareLink, setShareLink,
   setHelpOpen, setInstallGuideOpen, syncNow, logout, settingsOpen,
   helpOpen, installGuideOpen, offlineReadyOpen, shareLink,
-  menuCloseKey, viewOnly, canStartPresentation, startPresentation,
+  menuCloseKey, viewOnly, canStartPresentation, startPresentation, nextRapport,
 }: WorkspaceTopBarProps) {
   // the bar's own words below (the phone's «Einpassen») follow a late catalogue
   useLateText()
@@ -306,10 +310,11 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
       navKey={navKey}
       sheetOpen={sheetOpen}
       viewOnly={viewOnly}
+      nextRapport={nextRapport}
     />
   ), [incidentMeta, incidents, isEditor, saveStatus, endedAt, switcherUser, bar, onSwitchIncident,
     linkScoped, onOpenHistory, onOpenInventory, onOpenKarte, canEditMeta, onEditMeta, onOpenDivera, menuAlarms, menuFolded, archiveOpenCount,
-    syncNow, onBackFromArchive, onReactivateActive, navKey, sheetOpen, viewOnly])
+    syncNow, onBackFromArchive, onReactivateActive, navKey, sheetOpen, viewOnly, nextRapport])
   // On EVERY surface, unlike the GPS caveat: this says what the device in your hand
   // is doing, which does not stop being true because you switched to the Plan.
   const shareSlot = useMemo(() => <SharePositionPill share={share} onChangeName={onShareChangeName} />, [share, onShareChangeName])
@@ -334,6 +339,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
         // every device. The Rapport's own Einsatzende still stops it — that is a stated fact.
         // …and the CURRENT close, not the first, once it is closed again (D2)
         endedAt={endedAt}
+        nextRapport={nextRapport}
         recording={recording}
         recStartedAt={recStartedAt}
         journalOpen={journalOpen}

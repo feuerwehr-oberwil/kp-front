@@ -149,6 +149,7 @@ import { rosterWithGuests } from './lib/guests'
 import type { Item } from './lib/checklists'
 import { warmTemplates } from './lib/checklists'
 import { TAFEL_ID, findForms } from './lib/boardForm'
+import { useNextRapport } from './lib/nextRapport'
 import { isPhotoSheet, photoPageSrc, placeableSheet, uploadedPhotos, usePhotoPlanDocs, withoutGonePhotoSheets } from './lib/tafelPhoto'
 import { useTafelPhotoCache } from './lib/useTafelPhotoCache'
 import { hasProblems, type TickWrite } from './lib/problemLink'
@@ -1162,6 +1163,10 @@ function IncidentWorkspaceView({
   if (shownBuilding !== objectPlans.shownBuilding) setShownBuilding(objectPlans.shownBuilding)
   const replayBoard = useMemo(() => recordedBoard && seatBoard(recordedBoard, [...storedObjects, ...(replayWs?.objects ?? [])], shownBuilding),
     [recordedBoard, storedObjects, replayWs, shownBuilding])
+  // The time of the next Rapport for the head and the Einsatz card (lib/nextRapport): read off the
+  // board each session already has, so a link session gets it though it draws no Tafel pages.
+  // Nothing on a closed Einsatz; a replay shows the replayed value against its own instant.
+  const nextRapport = useNextRapport(replayActive ? replayBoard?.[TAFEL_ID] : running ? board[TAFEL_ID] : undefined, replayAt)
 
   // The Gebäude-Steckbrief (KP Front F5) — a chip in the Karte's and the plan's bottom-left chip
   // row (BuildingFloat): fetched with the Einsatz so it is cached for offline before anybody taps it. Only the operator's MANUAL pick is passed — without
@@ -3517,7 +3522,7 @@ function IncidentWorkspaceView({
         activeObjectId, canEditMeta, menuAlarms, canShareLink, setShareLink,
         setHelpOpen, setInstallGuideOpen, settingsOpen,
         helpOpen, installGuideOpen, offlineReadyOpen, shareLink,
-        menuCloseKey, viewOnly,
+        menuCloseKey, viewOnly, nextRapport,
       }}
         recording={voice.recording} recStartedAt={voice.recStartedAt} reminderCount={reminders.openCount}
         share={sharePill} archiveOpenCount={abschlussMissing.length}

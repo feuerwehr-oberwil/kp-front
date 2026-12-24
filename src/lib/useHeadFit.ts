@@ -1,7 +1,7 @@
 /*
  * What leaves the TOP BAR when it runs out of room is MEASURED, not ruled per breakpoint
  * (`lib/useHeadFit`, 25.09.2026): one `fit-N` step at a time until it fits, lowest priority
- * first — weather, Einsatzdauer, ↷, the gaps, the actions' words (ALL of them at once, to glyph
+ * first — the next Rapport's time, weather, Einsatzdauer, ↷, the gaps, the actions' words (ALL of them at once, to glyph
  * OVER word – `'action-words'`, pick 24a 17.11.2026), the alarm's name, the Einsatz title (the
  * pill stays: glyph + ÜBUNG), and last the «1?» count. The Einsatz pill never
  * gives: squeezed below a readable width counts as «does not fit». A chip NEVER loses its icon —
@@ -24,7 +24,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 
  * Abschluss and the other Einsätze.
  *
  * So the bar is MEASURED: from nothing collapsed, one step at a time, until it fits. The order is
- * the priority, lowest first — the weather, the Einsatzdauer, ↷ (grey and rarely wanted), the
+ * the priority, lowest first — the next Rapport's time (below), the weather, the Einsatzdauer, ↷
+ * (grey and rarely wanted), the
  * gaps, the actions' words, the «vermisst» words, the alarm's name, the Einsatz title (the pill
  * stays, as its glyph and marker, a closed Einsatz's lock among them), and last the «1?» count
  * (the «?» stays). The pill is never the thing that gives: a pill squeezed below a readable width
@@ -37,10 +38,15 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 
  * ⚠️ A chip NEVER loses its icon (final walk-through, R1): at 360 px a bare red «5» said nothing
  * about five of what, while ↷ still held its 44 px. Every chip keeps its glyph and its number,
  * and is at least a tap wide (10-journal.css).
+ * ⚠️ The time of the next Rapport (lib/nextRapport) is the FIRST thing to go, whole (owner,
+ * 24.12.2026: «not constantly shown unless enough space, Einsatzdaten are higher prio»): it stands
+ * only in the room that is left once everything else is whole, and never as a glyph alone. On a
+ * phone it rides the pill's clock line, so a clock line that is cut counts as «does not fit» too.
+ * It stays one tap away, in the Einsatz card.
  * Each step is a class `fit-N` on the bar (10-journal.css); a higher step keeps the lower ones.
  */
 export const HEAD_FIT_STEPS = [
-  'weather-compact', 'weather', 'einsatzdauer', 'redo', 'gaps', 'action-words',
+  'next-rapport', 'weather-compact', 'weather', 'einsatzdauer', 'redo', 'gaps', 'action-words',
   'vermisst-words', 'alarm-name', 'title', 'ask-count',
 ] as const
 
@@ -58,6 +64,11 @@ const TITLE_FLOOR = 112
  * actions' words, the alarm's name or ↶ with it. ↶ and Verlauf are not on this part of the ladder.
  */
 export const STREET_BEFORE_STEP = HEAD_FIT_STEPS.indexOf('redo') + 1
+
+/** The tablet's title before the next Rapport's time: while that time stands in the bar, a title
+ *  that ellipsises at all counts as «does not fit» – the time takes no room from the Einsatzdaten,
+ *  also not the part of the title above its 112px floor. Past this step the floor rules again. */
+const TITLE_BEFORE_STEP = HEAD_FIT_STEPS.indexOf('next-rapport') + 1
 
 /**
  * Run `measure` with every chip that is still arriving shown at its settled width, then put the
@@ -103,6 +114,8 @@ function crowdedNow(bar: HTMLElement, step: number): boolean {
   const cut = wanted > title.clientWidth + 1
   // the phone's name: whole before ↷ and the weather (STREET_BEFORE_STEP)
   if (cut && step < STREET_BEFORE_STEP && btn.classList.contains('ip-switch-two')) return true
+  // the tablet's title: whole before the next Rapport's time (TITLE_BEFORE_STEP)
+  if (cut && step < TITLE_BEFORE_STEP && bar.querySelector('.tb-rapport')) return true
   if (cut && title.clientWidth < Math.min(wanted, TITLE_FLOOR)) return true
   return false
 }

@@ -79,7 +79,8 @@
    know which incident you are standing in; you do not know how long the Trupp has been inside. */
 /* ── The bar's priority ladder (lib/useHeadFit · HEAD_FIT_STEPS) ──
    Measured from nothing collapsed, one step at a time, until the bar fits; a step keeps every
-   step below it. Lowest priority first: the weather, the Einsatzdauer, ↷, the gaps, the actions'
+   step below it. Lowest priority first: the next Rapport's time (it shows only in the room that is
+   left over, owner 24.12.2026), the weather, the Einsatzdauer, ↷, the gaps, the actions'
    words (all at once – «the fold» below), the Suche's words, the alarm's name, the Einsatz title
    (the pill stays — glyph and ÜBUNG marker), and last the «1?» count (the «?» stays). The pill
    itself never gives: squeezed below a readable width counts as «does not fit».
@@ -87,46 +88,47 @@
    PHONE (08.10.2026): the pill's street counts as «does not fit» whenever it ellipsises, up to and
    including the ↷ step — the weather and ↷ only come back with the room left once it is whole
    (useHeadFit · STREET_BEFORE_STEP); past that step the 112px floor rules again. */
-.topbar.fit-1 :is(.tb-weather-cond, .tb-weather-temp) { display: none; }
-.topbar.fit-2 .tb-weather-wrap { display: none; }
-.topbar.fit-3 .tb-einsatzuhr { display: none; }
-.topbar.fit-4 .tb-act-redo { display: none; }
-.topbar.fit-5 { gap: var(--sp-1); padding-inline: var(--bar-pad); }
-.topbar.fit-5 :is(.tb-actions, .tb-history) { gap: 0; }
-.topbar.fit-5 :is(.tb-az, .ip-switch-btn) { padding-inline: var(--sp-2); }
+.topbar.fit-1 :is(.tb-rapport, .ip-switch-rapport) { display: none; }
+.topbar.fit-2 :is(.tb-weather-cond, .tb-weather-temp) { display: none; }
+.topbar.fit-3 .tb-weather-wrap { display: none; }
+.topbar.fit-4 .tb-einsatzuhr { display: none; }
+.topbar.fit-5 .tb-act-redo { display: none; }
+.topbar.fit-6 { gap: var(--sp-1); padding-inline: var(--bar-pad); }
+.topbar.fit-6 :is(.tb-actions, .tb-history) { gap: 0; }
+.topbar.fit-6 :is(.tb-az, .ip-switch-btn) { padding-inline: var(--sp-2); }
 /* ── the fold (button sweep audit, owner pick 24a, 17.11.2026) ── the bar's actions fold
    TOGETHER and keep their words: ↶ «Rückgängig», ↷, «Verlauf», «Eintrag», «Standort» turn into
    tiles, glyph OVER word at 11/700 – the phone's page-head and nav-bar tile (13-incident · «fold»).
    It used to be «Verlauf» bare at this step and «Eintrag» bare at the last, one glyph at a time,
    beside an ↶ ↷ that never had a word. A phone wears the tiles from the start (TopBar ·
    `data-tiles`). The reminder count stays the corner badge, a number is not a word. */
-.topbar:is(.fit-6, [data-tiles]) .tb-act { flex-direction: column; gap: var(--sp-1); padding: var(--sp-1); min-width: var(--tap);
+.topbar:is(.fit-7, [data-tiles]) .tb-act { flex-direction: column; gap: var(--sp-1); padding: var(--sp-1); min-width: var(--tap);
   font: var(--fw-bold) var(--fs-micro)/1 var(--body); letter-spacing: -.02em; }
-.topbar:is(.fit-6, [data-tiles]) .tb-act .i { width: 18px; height: 18px; }
-.topbar:is(.fit-6, [data-tiles]) .tb-act-history .i { transform: none; }
-/* (a bare bar keeps its letters at fit-6: its tiles have no word to fold, below) */
-.topbar:is(.fit-6:not([data-bare]), [data-tiles]) .tb-key { display: none; }
+.topbar:is(.fit-7, [data-tiles]) .tb-act .i { width: 18px; height: 18px; }
+.topbar:is(.fit-7, [data-tiles]) .tb-act-history .i { transform: none; }
+/* (a bare bar keeps its letters at fit-7: its tiles have no word to fold, below) */
+.topbar:is(.fit-7:not([data-bare]), [data-tiles]) .tb-key { display: none; }
 /* ── bare (Üben feedback, owner 27.11.2026) ── «Beschriftung der Werkzeugleisten: Aus» takes the
    actions' words as it takes the rails' (TopBar · `data-bare`, the word is not rendered): each
    action is its glyph in a tap-wide tile, the rails' tile size, the shortcut letter in the corner
-   where a rail tile wears it (04b-rail · .rail-key). The ladder's word step (fit-6) has nothing
+   where a rail tile wears it (04b-rail · .rail-key). The ladder's word step (fit-7) has nothing
    left to fold. */
 .topbar[data-bare] .tb-act { min-width: var(--tap); padding: var(--sp-1); }
 .topbar[data-bare] .tb-act .i { width: 18px; height: 18px; }
 .topbar[data-bare] .tb-act-history .i { transform: none; }
 .topbar[data-bare] .tb-act .tb-key { position: absolute; top: 3px; left: 4px; }
-.topbar.fit-8 .tb-az-name { display: none; }
-.topbar.fit-9 .ip-switch-title { display: none; }
-.topbar.fit-9 .ip-switch-glyph { display: grid; }
+.topbar.fit-9 .tb-az-name { display: none; }
+.topbar.fit-10 .ip-switch-title { display: none; }
+.topbar.fit-10 .ip-switch-glyph { display: grid; }
 /* …and «Offline» under it goes without its cloud, in the middle: the pill is only as wide as the
    bare word there («Hors ligne» fills it) */
-.topbar.fit-9 .ip-switch-btn:not(.ip-switch-two) .ip-sync-word { inset-inline: 0; justify-content: center; }
-.topbar.fit-9 .ip-switch-btn:not(.ip-switch-two) .ip-sync-word svg { display: none; }
-.topbar.fit-9:has(.ip-switch-btn > .ip-badge-exercise) .ip-switch-glyph { display: none; }
+.topbar.fit-10 .ip-switch-btn:not(.ip-switch-two) .ip-sync-word { inset-inline: 0; justify-content: center; }
+.topbar.fit-10 .ip-switch-btn:not(.ip-switch-two) .ip-sync-word svg { display: none; }
+.topbar.fit-10:has(.ip-switch-btn > .ip-badge-exercise) .ip-switch-glyph { display: none; }
 /* ── Verlauf (J) and Eintrag (E) wear their shortcut letter (TopBar · keyHint, S6 06.11.2026):
    the rails' `.rail-key` – same face, size and colour (04b-rail.css), the same pref and the same
    hover + fine-pointer gate – but IN THE ROW after the word, where a menu prints its shortcut: a
-   corner of a 42px-tall button is its glyph's. It leaves when the actions fold to tiles (fit-6,
+   corner of a 42px-tall button is its glyph's. It leaves when the actions fold to tiles (fit-7,
    above) and while the Eintrag is an ✕ or recording. */
 .tb-act .tb-key { position: relative; top: auto; left: auto; z-index: 1; }
 .tb-act-add.cancelling .tb-key { display: none; }
@@ -207,7 +209,7 @@
 /* the weather answers after the first paint: the chip grows into the bar (260ms, width with
    opacity) instead of landing in one frame and shoving the bar's right edge out (owner,
    20.10.2026). clip-path keeps the chip inside its growing box without an overflow rule that
-   would outlive the animation; a bar re-fit (.fit-2) that brings the chip back plays it again,
+   would outlive the animation; a bar re-fit (.fit-3) that brings the chip back plays it again,
    which is the same arrival. Reduced motion: 03-map's global rule. */
 .topbar .tb-weather-wrap { animation: tb-chip-in .26s var(--ease); }
 @keyframes tb-chip-in { from { opacity: 0; max-width: 0; clip-path: inset(0); } to { opacity: 1; max-width: 240px; clip-path: inset(0); } }
@@ -928,15 +930,15 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
   border-radius: var(--r-xs); background: var(--amber); color: var(--on-amber); line-height: 18px; text-align: center;
   font: var(--fw-heavy) var(--fs-micro) var(--body); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tb-rem-n { display: none; }
-/* Folded to tiles (fit-6, a phone's `data-tiles`) or bare (`data-bare`) the tile has no row for a word: the bare number in
+/* Folded to tiles (fit-7, a phone's `data-tiles`) or bare (`data-bare`) the tile has no row for a word: the bare number in
    the corner, as before 25.11.2026. ⚠️ Inside the bar's plate (05.11.2026, hill climb r13): at -5px
    it stood 2px under the bar's top edge, where the bar's corner seemed to clip it; at -1px it sits
    6px in, and a 2px ring in the bar's own glass cuts it off the button's corner instead of the bar's
    edge (day and night). */
-.topbar:is(.fit-6, [data-tiles], [data-bare]) .tb-rem-count { position: absolute; top: -1px; right: -1px; height: 16px; padding: 0 4px;
+.topbar:is(.fit-7, [data-tiles], [data-bare]) .tb-rem-count { position: absolute; top: -1px; right: -1px; height: 16px; padding: 0 4px;
   line-height: 16px; box-shadow: 0 0 0 2px var(--glass); }
-.topbar:is(.fit-6, [data-tiles], [data-bare]) .tb-rem-word { display: none; }
-.topbar:is(.fit-6, [data-tiles], [data-bare]) .tb-rem-n { display: inline; }
+.topbar:is(.fit-7, [data-tiles], [data-bare]) .tb-rem-word { display: none; }
+.topbar:is(.fit-7, [data-tiles], [data-bare]) .tb-rem-n { display: inline; }
 
 /* ⚠️ TOMBSTONE, 23.08. — the whole banner layer that stood here is gone.
    Removed: `.reminder-banner` + 9 `rb-*` rules (the due Wiedervorlage, a 440px card at z-45 that

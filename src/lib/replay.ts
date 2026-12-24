@@ -594,7 +594,7 @@ function applyEvent(ws: Saved, e: ReplayEvent): void {
           [planId]: (ws.board?.[planId] ?? []).map((a) => {
             if (a.id !== id || a.kind !== 'form' || !isFormData(a.form)) return a
             if (fp.removed === true) return { ...a, form: { ...a.form, removedAt: Date.parse(e.occurred_at) || 0 } }
-            return Array.isArray(fp.delta) ? { ...a, form: applyFormDelta(a.form, fp.delta as { k: string; new?: string }[]) } : a
+            return Array.isArray(fp.delta) ? { ...a, form: applyFormDelta(a.form, fp.delta as { k: string; new?: string }[], Date.parse(e.occurred_at) || undefined) } : a
           }),
         }
         break

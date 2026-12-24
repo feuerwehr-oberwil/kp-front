@@ -207,6 +207,12 @@ their offline copy already lives in IndexedDB (`lib/api/stationReference`).
   for the objects this Einsatz surfaced, other reference datasets only as furniture (geodata,
   symbols, Checklisten, Tafel templates – not the vehicles' tool lists and photos), no `/api/objects` register list, no inactive personnel.
 
+- **The time of the next Rapport** (24.12.2026) is the one Tafel value a link session draws: the
+  Tafel pages stay undrawn for it, but the head and the Einsatz card read the «Zeit» of the page
+  «Rapport» from the workspace the link already loads (`lib/nextRapport`). No route and no
+  allowlist entry was added. The two Trupps links have no head and show none; a closed Einsatz
+  shows none on any session.
+
 ## The record surfaces for a session that cannot write them (22.10.2026)
 
 The door rule above, applied to the Rapport, Anwesenheit and lifecycle (RBAC audit, round 2):

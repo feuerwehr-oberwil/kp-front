@@ -516,11 +516,11 @@
   .topbar .ip-switch-two { max-width: 100%; gap: 6px; padding-block: 4px; }
   .ip-switch-lines { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; flex: 0 1 auto;
     line-height: 1.1; text-align: left; }
-  /* ⚠️ also past the bar's ladder: its title step (fit-9) is the TABLET's last resort and hides
+  /* ⚠️ also past the bar's ladder: its title step (fit-10) is the TABLET's last resort and hides
      `.ip-switch-title`; here the title is what the pill is for and never goes. ONE text that
      ellipsises (13-incident · `.ip-switch-title`); the bar's ladder gives ↷ and the weather first
      (lib/useHeadFit · STREET_BEFORE_STEP). */
-  .ip-switch-two .ip-switch-title, .topbar.fit-9 .ip-switch-two .ip-switch-title {
+  .ip-switch-two .ip-switch-title, .topbar.fit-10 .ip-switch-two .ip-switch-title {
     display: block; max-width: 100%; font-size: var(--fs-2); font-weight: var(--fw-bold); }
   /* ⚠️ the clock is a FIGURE you read at a glance, not a caption (hill climb r18, Opus 4): at mono
      --fs-1 in --ink-dim it was the smallest, faintest text in the bar, where the tablet's and the
@@ -535,6 +535,10 @@
      was a hairline beside the bold mono time (hill climb r11); the heavier stroke keeps it level
      with the 700 figures beside it (r18) */
   .ip-switch-btn .ip-switch-clock svg { width: 14px; height: 14px; stroke-width: 2.2; }
+  /* the time of the next Rapport on the same line, between the Einsatzuhr and «Nur ansehen» (owner
+     pick 24.12.2026): its glyph and figure as the clock's, 8px clear of it. The bar's ladder takes
+     it away first (10-journal · fit-1); 18-audio · .tb-rapport holds its passed grey */
+  .ip-switch-rapport { display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: var(--sp-2); }
   .topbar .ip-switch-two .ip-status { display: inline-flex; }
   /* the Übung marker in this pill is ONE letter («Ü», copy.exerciseInitial) in a hatched square (amber until M2, 13.11.2026)
      (08.10.2026, owner): the word ellipsised to «ÜBU…» and cost the street its last letters. A

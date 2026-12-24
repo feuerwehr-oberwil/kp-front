@@ -357,6 +357,13 @@ Einsatz-Link session cannot print it (the pages carry names, like the Rapport).
      server refuses anything else.
    - `/admin › Tafel-Vorlagen` does the same for one file.
 
+⚠️ **Three ids are read by code** (24.12.2026): the page `rapport`, its section
+`naechster-rapport` and the field `zeit`. The head and the Einsatz card show that field as the
+time of the next Rapport, on every session with a head, link sessions too (`lib/nextRapport`). A
+station copy that renames one of the three shows no time there; the page itself works as before.
+Of several «Rapport» pages the «Zeit» that was written last counts, and a cleared one means «no
+time». «Datum» is not read.
+
 ⚠️ **A station set replaces the bundled one.** As soon as one `tafel:*` dataset is stored, only
 the station's templates are offered, and «Erste Führung» comes back only if the station copy
 contains it. Removing the last station template brings back the bundled set.

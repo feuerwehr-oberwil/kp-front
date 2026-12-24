@@ -181,6 +181,16 @@ describe('the top bar · the phone street before ↷ (headCrowded)', () => {
     expect(headCrowded(bar(128, 146, false), 0)).toBe(false)
     expect(headCrowded(bar(100, 146, false), 0)).toBe(true)
   })
+  it('the tablet\'s title is whole before the next Rapport\'s time stands beside it', () => {
+    const withRapport = (shown: number) => {
+      const el = bar(shown, 146, false)
+      el.append(Object.assign(document.createElement('button'), { className: 'tb-rapport' }))
+      return el
+    }
+    expect(headCrowded(withRapport(128), 0)).toBe(true) // cut, above the floor: the time goes first
+    expect(headCrowded(withRapport(128), 1)).toBe(false) // the time is folded: the floor rules again
+    expect(headCrowded(withRapport(146), 0)).toBe(false) // whole: the time may stay
+  })
   it('reads a cut part of «Stichwort · street» as a cut name (12.11.2026)', () => {
     // the parts ellipsise inside a title that itself never overflows
     const el = bar(160, 160)
@@ -218,5 +228,36 @@ describe('the top bar · the phone street before ↷ (headCrowded)', () => {
   it('fitHead hands the step to the judge: a cut street stops the climb right after ↷', () => {
     const el = bar(128, 146)
     expect(fitHead(el)).toBe(STREET_BEFORE_STEP)
+  })
+})
+
+// owner, 24.12.2026: «not constantly shown unless enough space, Einsatzdaten are higher prio» – the
+// time of the next Rapport is the first thing the bar folds, whole, and nothing else gives for it
+describe('the top bar · the next Rapport gives way first', () => {
+  const PARTS = {
+    rapport: '.tb-rapport', phoneRapport: '.ip-switch-rapport', weather: '.tb-weather-cond',
+    uhr: '.tb-einsatzuhr:not(.tb-rapport)', redo: '.tb-act-redo', title: '.ip-switch-title',
+  }
+
+  it('is the ladder\'s first step: only the time goes there, and it stays gone while the Einsatzdaten go after it', () => {
+    expect(HEAD_FIT_STEPS[0]).toBe('next-rapport')
+    addStyles(...appStylesheets())
+    const bar = head(`<button class="ip-switch-btn"><span class="ip-switch-title">Schlossgasse 9</span>
+      <span class="ip-switch-clock"><b>1:05</b><span class="ip-switch-rapport"><b>02:30</b></span></span></button>
+      <button class="stat tb-einsatzuhr"><b>1:05</b></button><button class="stat tb-einsatzuhr tb-rapport"><b>02:30</b></button>
+      <div class="tb-actions"><button class="tb-act tb-act-history tb-act-redo">Wiederherstellen</button>
+      <div class="tb-weather-wrap"><span class="tb-weather-cond"></span></div></div>`)
+    bar.classList.add('topbar')
+    /** which parts are gone (`display: none`) when the ladder stops at `step` */
+    const goneAt = (step: number) => {
+      let n = 0
+      fitHead(bar, () => n++ < step)
+      return Object.entries(PARTS).filter(([, sel]) => getComputedStyle(bar.querySelector(sel)!).display === 'none').map(([k]) => k)
+    }
+    expect(goneAt(0)).toEqual([])
+    expect(goneAt(1)).toEqual(['rapport', 'phoneRapport'])
+    expect(goneAt(HEAD_FIT_STEPS.indexOf('weather-compact') + 1)).toEqual(['rapport', 'phoneRapport', 'weather'])
+    expect(goneAt(HEAD_FIT_STEPS.length)).toEqual(Object.keys(PARTS))
+    bar.remove()
   })
 })
