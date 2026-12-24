@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formAnno, newFormPage, putField, type BoardFormData } from './boardForm'
+import { applyFormDelta, formAnno, newFormPage, putField, type BoardFormData } from './boardForm'
 import { BUNDLED_TEMPLATES } from './boardTemplates'
 import { nextRapport, rapportPassed } from './nextRapport'
 
@@ -37,6 +37,15 @@ describe('the time of the next Rapport, read off the Tafel', () => {
     // the first page's time is corrected after the second page was written: it counts again
     const corrected = { ...first, form: zeit(first.form, '03:15', at(2, 50)) }
     expect(nextRapport([corrected, second], 'de')).toMatchObject({ time: '03:15', page: 'Rapport' })
+  })
+
+  it('a replayed edit counts by when it happened: the audit row stamps the cell it writes', () => {
+    const first = formAnno(zeit(blank(1, 0), '02:30', at(1, 13)))
+    const second = formAnno(zeit(blank(2, 40), '04:00', at(2, 45)))
+    const edit = (value: string) => ({ ...first, form: applyFormDelta(first.form, [{ k: 'f|naechster-rapport|zeit', new: value }], at(2, 50)) })
+    expect(nextRapport([edit('03:15'), second], 'de')).toMatchObject({ time: '03:15', page: 'Rapport', writtenAt: at(2, 50) })
+    // …and a replayed clear of that cell means «no time», though the second page still holds one
+    expect(nextRapport([edit(''), second])).toBeNull()
   })
 
   it('keeps the value when a new empty «Rapport 2» is added', () => {

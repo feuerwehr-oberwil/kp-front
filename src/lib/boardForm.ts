@@ -446,9 +446,11 @@ export function formDelta(a: BoardFormData, b: BoardFormData): { k: string; old?
  * the Replay scrubber folds so it shows the page as it was at that moment (re-review of #338).
  * Through the same writers an edit uses; a row's atoms go in together, so a new row is made
  * with all its cells at once. A row or line the page did not have yet goes after the last one
- * (the audit names cells, not rulings).
+ * (the audit names cells, not rulings). `at` is when the audit row happened: each cell it writes
+ * gets that edit time, as a live edit stamps it – a reader that asks which cell was written last
+ * (lib/nextRapport) then gets the same answer in a replay.
  */
-export function applyFormDelta(d: BoardFormData, delta: readonly { k: string; old?: string; new?: string }[]): BoardFormData {
+export function applyFormDelta(d: BoardFormData, delta: readonly { k: string; old?: string; new?: string }[], at?: number): BoardFormData {
   let out = d
   const rows = new Map<string, { sec: string; row: string; cells: Record<string, string>; done?: boolean }>()
   /** order keys: set once the entries they belong to exist */
@@ -457,13 +459,13 @@ export function applyFormDelta(d: BoardFormData, delta: readonly { k: string; ol
     if (!c || typeof c.k !== 'string') continue
     const [kind, a, b, x, y] = c.k.split('|')
     const v = typeof c.new === 'string' ? c.new : ''
-    if (kind === 'h' && a) out = putHead(out, a as keyof FormHead, v)
-    else if (kind === 'f' && a && b) out = putField(out, a, b, v)
+    if (kind === 'h' && a) out = putHead(out, a as keyof FormHead, v, at)
+    else if (kind === 'f' && a && b) out = putField(out, a, b, v, at)
     else if (kind === 'l' && a && b && x && y === '#ord') { if (isOrderKey(v)) ords.push({ sec: a, box: b, id: x, ord: v }) }
     else if (kind === 'l' && a && b && x) {
       let line: Partial<FormLine> = { text: '', tag: '' }
       if (v) { try { line = { tag: '', ...(JSON.parse(v) as Partial<FormLine>) } } catch { continue } }
-      out = putLine(out, a, b, x, { text: line.text ?? '', tag: line.tag ?? '', trend: line.trend })
+      out = putLine(out, a, b, x, { text: line.text ?? '', tag: line.tag ?? '', trend: line.trend }, at)
     } else if (kind === 'r' && a && b && x === '#ord') { if (isOrderKey(v)) ords.push({ sec: a, id: b, ord: v }) }
     else if (kind === 'r' && a && b && x) {
       const key = `${a}|${b}`
@@ -473,7 +475,7 @@ export function applyFormDelta(d: BoardFormData, delta: readonly { k: string; ol
       rows.set(key, r)
     }
   }
-  for (const r of rows.values()) out = putRow(out, r.sec, r.row, { cells: r.cells, ...(r.done !== undefined ? { done: r.done } : {}) })
+  for (const r of rows.values()) out = putRow(out, r.sec, r.row, { cells: r.cells, ...(r.done !== undefined ? { done: r.done } : {}) }, at)
   for (const o of ords) {
     const v = out.values[o.sec]
     if (!v) continue
