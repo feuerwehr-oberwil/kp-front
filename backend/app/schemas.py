@@ -370,6 +370,18 @@ class WorkspaceOut(BaseModel):
     workspace_rev: int
 
 
+class WorkspaceRead(WorkspaceOut):
+    """What the plain workspace read answers (api/incidents · get_workspace).
+
+    `next_save` is in the answer only when the caller asked with `after`: the id of the save that
+    made revision `after + 1` (WorkspacePut.save), or null when that revision came from a save
+    with no id. A device whose save got no answer reads from it whether that save is in the
+    history of this blob (incident_service · save_that_made).
+    """
+
+    next_save: str | None = None
+
+
 #: Colours a saved drawing may carry.
 #:
 #: ⚠️ A colour is written into an SVG ATTRIBUTE by both renderers and by the print path
@@ -502,6 +514,10 @@ class WorkspacePut(BaseModel):
     #: Einsatz takes a save made before its close (incident_service · `happened_after_close`).
     #: Absent (an older client) → judged by arrival.
     edited_at: datetime | None = None
+    #: The id the saving device gave this save (lib/api/workspaceSync · noteSent). It is kept with
+    #: the audit event of the save, so a device that got no answer can ask whether the save landed
+    #: (get_workspace · `after`). Absent (an older client, capture) → no id is kept.
+    save: str | None = None
 
     @model_validator(mode="after")
     def _validate_workspace(self) -> "WorkspacePut":
@@ -548,6 +564,8 @@ class TruppsPut(BaseModel):
     #: The saving build's workspace schema version (since 30.10.2026). Absent → an older build,
     #: taken as workspace_kinds · UNVERSIONED_SLICE_VERSION; refused onto a newer stored blob.
     schemaVersion: int | None = None
+    #: see WorkspacePut.save
+    save: str | None = None
 
     @model_validator(mode="after")
     def _validate_trupps(self) -> "TruppsPut":

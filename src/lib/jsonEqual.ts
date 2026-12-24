@@ -63,46 +63,6 @@ export function jsonEqual(a: unknown, b: unknown): boolean {
   return false
 }
 
-/** A list of records by `id`. `null` for any other value, and for a list that holds an id twice:
- *  that one is read as a whole. */
-function rowsById(list: unknown): Map<unknown, Record<string, unknown>> | null {
-  if (!Array.isArray(list) || !list.every((row): row is Record<string, unknown> => isObj(row) && !dropped(row.id))) return null
-  const rows = new Map(list.map((row) => [row.id, row]))
-  return rows.size === list.length ? rows : null
-}
-
-/**
- * Does `holder` carry each change that leads from `base` to `changed`? Every value that `changed`
- * wrote is in it, and every record or key that `changed` dropped is gone from it. What else
- * `holder` changed does not count against it. A list of records is read by `id` and a record key
- * by key, at each depth. Every other value is one fact, and so is a list that `changed` put into
- * another order: `holder` must have it as `changed` has it.
- *
- * ⚠️ That a record or a key is there is a fact of its own. Only a missing `base` reads as an empty
- * one (`changed` added it). A key that `changed` dropped must be gone from `holder`, whatever
- * `holder` holds under it; a key that `changed` wrote must be there, also with an empty value.
- *
- * ⚠️ Read on the JSON, never through a merge. A merge rule that lets the holder's value win a
- * clash (a Tafel cell with the later stamp) says «merging it in changes nothing» for a change
- * that the holder does not have (workspaceSync · ancestorOf).
- */
-export function carriesChanges(base: unknown, changed: unknown, holder: unknown): boolean {
-  if (jsonEqual(base, changed) || jsonEqual(changed, holder)) return true
-  // `holder` differs from `changed` here: what `changed` dropped is still there, or what it
-  // wrote is not
-  if (changed == null || holder == null) return false
-  const b = base == null ? new Map<unknown, undefined>() : rowsById(base)
-  const [c, h] = [rowsById(changed), rowsById(holder)]
-  if (b && c && h) {
-    const shared = (rows: Map<unknown, unknown>, other: Map<unknown, unknown>) => [...rows.keys()].filter((id) => other.has(id))
-    if (!jsonEqual(shared(b, c), shared(c, b))) return false
-    return [...new Set([...b.keys(), ...c.keys()])].every((id) => carriesChanges(b.get(id), c.get(id), h.get(id)))
-  }
-  const from = base ?? {}
-  if (!isObj(from) || !isObj(changed) || !isObj(holder)) return false
-  return Object.keys({ ...from, ...changed }).every((k) => carriesChanges(from[k], changed[k], holder[k]))
-}
-
 /**
  * JSON.stringify with every object's keys SORTED — one string per value, whatever order its keys
  * were built or stored in. For identities derived from a value (a divergence's signature, which
