@@ -1224,7 +1224,8 @@ function IncidentWorkspaceView({
   // The sheet on screen. «Gebäude» without storeys – the address was corrected and the new building
   // has none, or its plans are still coming – is its other face, the Umrisse, which take no ink:
   // the Plan would show the first module there, and file what is drawn on it under «Gebäude».
-  const openPlanId = activePlanId === gebaeudeDoc.id && !effBuilding ? BUILDING_PICK_ID : activePlanId
+  const sheetOf = (id: string) => (id === gebaeudeDoc.id && !effBuilding ? BUILDING_PICK_ID : id)
+  const openPlanId = sheetOf(activePlanId)
   activePlanIdRef.current = openPlanId
   /** …as it is saved, on this device and with the Einsatz: a build from before 24.12.2026 shows the
    *  first module under «Gebäude» without storeys and files what is drawn on it there. Read back as
@@ -1381,9 +1382,8 @@ function IncidentWorkspaceView({
   // the Präsentationsmodus (workspace/usePresentation): follow / present / point, never stored
   const presentation = usePresentation({
     incidentId: incidentMeta.id, enabled: running && !replayActive && !asLink, canPresent: canShareLink, isLink: linkScoped,
-    // the sheet on screen, so a «Zeigen» mark never lands on the other face of the Gebäude
-    mode, setMode, activePlanId: openPlanId, setActivePlanId, mapRef, setPlanFocus,
-    hasPlan: (id) => planDocs.some((d) => d.id === id), selectedId, setSelectedId, journalOpen, setJournalOpen,
+    mode, setMode, activePlanId, openPlanId, setActivePlanId, mapRef, setPlanFocus,
+    hasPlan: (id) => planDocs.some((d) => d.id === sheetOf(id)), selectedId, setSelectedId, journalOpen, setJournalOpen,
   })
   // «zeigen» on the Lage (flashDrawingId, declared with the undo timeline above): cleared on a timer
   useEffect(() => {
@@ -2050,7 +2050,7 @@ function IncidentWorkspaceView({
   })
   const { linkedPlans, georefPlanRasters, floorPack } = georefFits
   const storeysComing = useStoreysComing(canSeedStack && !building && !replayActive
-    && (objectPlans.storeysUnknown || !!(floorPack?.floors.length && floorPack.aspect)))
+    && (objectPlans.storeysUnknown || !!(floorPack?.floors.length && floorPack.aspect)), objectPlans.lookedUp)
 
   // The journal is append-only: every action pushes a row, and nothing ever edits
   // or removes one — undo/redo log their own lines. So the stream stays a faithful

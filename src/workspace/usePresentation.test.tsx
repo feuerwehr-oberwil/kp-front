@@ -95,44 +95,25 @@ describe('a follower follows more than the map', () => {
   })
 })
 
-describe('a follower on the «Gebäude»', () => {
+describe('the Gebäude while its storeys are away', () => {
   afterEach(() => { resetPresentationMarkers(); vi.clearAllMocks() })
 
-  // 24.12.2026: opened by hand before, it goes to the storeys by itself – ahead of a presenter whose
-  // storeys are still coming, that read as a move away and ended the follow
-  it('is put on the presenter\'s sheet also when that one is on screen already', async () => {
-    const view = { mode: 'plans', plan_id: 'osm', page: null, map: null, plan: null, scroll: null, detail: null, checklist: null, journal: false, journal_scroll: null }
+  // a corrected address takes the old storeys off before the new ones come (24.12.2026): the sheet
+  // on screen changes, and nobody moved
+  it('keeps the follower, and «Zeigen» marks go on the sheet on screen', async () => {
+    const view = { mode: 'plans', plan_id: 'gebaeude', page: null, map: null, plan: null, scroll: null, detail: null, checklist: null, journal: false, journal_scroll: null }
     api.pollPresentation.mockImplementation(async () => ({ ...running, view }))
-    const setActivePlanId = vi.fn()
-    const h = renderHook(() => usePresentation({
+    const h = renderHook(({ openPlanId }) => usePresentation({
       incidentId: 'inc-3', enabled: true, canPresent: false, isLink: false, mode: 'plans', setMode: () => {},
-      activePlanId: 'osm', setActivePlanId, mapRef: { current: null }, setPlanFocus: () => {},
-    }))
+      activePlanId: 'gebaeude', openPlanId, setActivePlanId: () => {}, mapRef: { current: null }, setPlanFocus: () => {},
+    }), { initialProps: { openPlanId: 'gebaeude' } })
     act(() => setPresentationMarker('inc-3', 'p1'))
     await waitFor(() => expect(h.result.current.follow.kind).toBe('invited'), { timeout: 1000 })
     act(() => h.result.current.followNow())
-    await waitFor(() => expect(setActivePlanId).toHaveBeenCalledWith('osm'), { timeout: 4000 })
-    h.unmount()
-  })
-})
-
-describe('a plan the follower does not have yet', () => {
-  afterEach(() => { resetPresentationMarkers(); vi.clearAllMocks() })
-
-  it('is opened when it comes, without another view from the presenter', async () => {
-    const view = { mode: 'plans', plan_id: 'gebaeude', page: null, map: null, plan: null, scroll: null, detail: null, checklist: null, journal: false, journal_scroll: null }
-    api.pollPresentation.mockImplementation(async () => ({ ...running, view }))
-    const setActivePlanId = vi.fn()
-    const h = renderHook(({ here }: { here: string[] }) => usePresentation({
-      incidentId: 'inc-4', enabled: true, canPresent: false, isLink: false, mode: 'plans', setMode: () => {},
-      activePlanId: 'osm', setActivePlanId, hasPlan: (id) => here.includes(id), mapRef: { current: null }, setPlanFocus: () => {},
-    }), { initialProps: { here: ['osm'] } })
-    act(() => setPresentationMarker('inc-4', 'p1'))
-    await waitFor(() => expect(h.result.current.follow.kind).toBe('invited'), { timeout: 1000 })
-    act(() => h.result.current.followNow())
-    expect(setActivePlanId).not.toHaveBeenCalled()
-    h.rerender({ here: ['osm', 'gebaeude'] })
-    expect(setActivePlanId).toHaveBeenCalledWith('gebaeude')
+    h.rerender({ openPlanId: 'osm' })
+    expect(h.result.current.follow.kind).toBe('following')
+    act(() => h.result.current.board?.onPoint({ x: 0.5, y: 0.5, floor: 0 }))
+    expect(api.sendPresentationSignal).toHaveBeenLastCalledWith('inc-3', expect.objectContaining({ kind: 'pointer', at: expect.objectContaining({ plan_id: 'osm' }) }))
     h.unmount()
   })
 })

@@ -505,6 +505,7 @@ export function useObjectPlans(
       const out: IncidentPlanBinding[] = []
       const answered: string[] = []
       for (const b of floorless) {
+        if (!alive) return
         try {
           const metadata = await getApprovedPlanAlignments(b.datasetId, b.planVersion)
           const floors = floorsOf(b.planId, metadata)
@@ -618,5 +619,7 @@ export function useObjectPlans(
    *  not every sheet is bound (a binding carries its floors), or a sheet bound without is asked again */
   const storeysUnknown = !plansSettled || (!manualObject && answeredFor !== where) || !!floorless.length || (!!activeObjectId && Object.keys(backendDatasets)
     .some((planId) => planId !== 'modul1' && !effectiveBindings.some((b) => b.id === objectPlanGeorefKey(activeObjectId, planId))))
-  return { plansSettled, storeysUnknown, shownBuilding, backendPlans, resolvedPlanDocs, effectiveBindings, manualObject, activeObjectId, activeObjectName, activeObjectAddress, activeObjectNearby, pickObject, resetObject }
+  /** what the plans are looked up for: the building picked by hand, or else the Einsatzort */
+  const lookedUp = pickedObjectId ?? where
+  return { plansSettled, storeysUnknown, lookedUp, shownBuilding, backendPlans, resolvedPlanDocs, effectiveBindings, manualObject, activeObjectId, activeObjectName, activeObjectAddress, activeObjectNearby, pickObject, resetObject }
 }
