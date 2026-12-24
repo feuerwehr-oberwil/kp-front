@@ -355,7 +355,8 @@ One handover per Einsatz, one receiver.
   «Übergabeprotokoll (PDF)» in the Rapport's PDF menu, shown once «Übergeben an» is filled. A
   download only: no station-printer job, no copy in the Einsatz-Ablage, no share sheet, no link.
   The sessions of the Rapport-PDF; an Einsatz-Link is refused. A text longer than the sheet runs
-  on to a second one; it is never cut.
+  on to a second one; it is never cut and the download never refused. Each page says «Seite n von
+  m», and the last lines of the text stay on the page the receiver signs.
 - **On paper it says «Am Bildschirm unterschrieben … · Prüfsumme …»**, never «digital» – the
   legal standing is the Rapport signature's (above). The strokes of the receiver:
   [`PRIVACY.md`](../PRIVACY.md).

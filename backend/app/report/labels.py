@@ -139,6 +139,7 @@ L = {
     "handoverSheet": "Übergabeprotokoll",
     "handoverEinsatz": "Einsatz",
     "handoverSignature": "Unterschrift",
+    "handoverPage": "Seite {n} von {total}",
     "handoverConfirm": "Der Empfänger bestätigt: Der Einsatzort ist in diesem Zustand übergeben, "
     "die offenen Gefahren sind bekannt.",
     "generatedAt": "Erstellt",

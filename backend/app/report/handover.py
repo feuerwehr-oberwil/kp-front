@@ -59,10 +59,19 @@ def receiver_rows(m: ReportMetaIn | HandoverSheetMeta, inner_w: float) -> _FormR
     )
 
 
-def state_text(text: str, body: ParagraphStyle) -> Paragraph:
+#: the lines of the text that stay with the receiver's line when the page breaks between them
+_TAIL_LINES = 4
+
+
+def state_text(text: str, body: ParagraphStyle, inner_w: float) -> tuple[list[Flowable], list[Flowable]]:
     """The ONE text of the handover, with the line breaks its writer made: a numbered danger stays
-    on a line of its own."""
-    return Paragraph(_esc(text).replace("\n", "<br/>"), body)
+    on a line of its own. In two parts that print as one: the text down to its last lines, and
+    those last lines – the caller keeps them with the line the receiver signs, which would else
+    stand on a page that says nothing of what it confirms."""
+    p = Paragraph(_esc(text.strip()).replace("\n", "<br/>"), body)
+    _, height = p.wrap(inner_w, 0)
+    parts = p.split(inner_w, height - _TAIL_LINES * body.leading) if height > _TAIL_LINES * body.leading else []
+    return ([parts[0]], parts[1:]) if len(parts) > 1 else ([], [p])
 
 
 def receiver_line(inner_w: float, sig: HandoverSignatureIn | None) -> _FormRows:
@@ -98,16 +107,16 @@ def handover_story(
     ABOVE «Unterschriften»: the Einsatzleiter and the Kommandant sign it with the rest."""
     if not handover_filled(m):
         return []
-    text: Flowable = state_text(m.uebergabeZustand, st["body"]) if m.uebergabeZustand else write_lines(3)
+    text, tail = state_text(m.uebergabeZustand, st["body"], inner_w) if m.uebergabeZustand else ([], [write_lines(3)])
     return [
         *head(L["handover"]),
         receiver_rows(m, inner_w),
         Spacer(1, 4 * mm),
         Paragraph(f"{_esc(L['handoverState'])}:", st["muted"]),
         Spacer(1, 1 * mm),
-        text,
+        *text,
         # the line belongs to the text it confirms: never alone at the top of the next sheet
-        KeepTogether([Spacer(1, 2 * mm), receiver_line(inner_w, sig), Spacer(1, 3 * mm)]),
+        KeepTogether([*tail, Spacer(1, 2 * mm), receiver_line(inner_w, sig), Spacer(1, 3 * mm)]),
     ]
 
 
@@ -209,11 +218,14 @@ def compose_handover_pdf(payload: HandoverSheetPayload, logo: bytes | None = Non
     )
     story.append(Spacer(1, 2))
     story += head(L["handoverState"])
-    story.append(state_text(m.uebergabeZustand, st["body"]) if m.uebergabeZustand else write_lines(6))
-    # the confirmation and the line stay together: nobody signs a line whose sentence is overleaf
+    text, tail = state_text(m.uebergabeZustand, st["body"], inner_w) if m.uebergabeZustand else ([], [write_lines(6)])
+    story += text
+    # the end of the text, the confirmation and the line stay together: nobody signs a page that
+    # does not say what for
     story.append(
         KeepTogether(
             [
+                *tail,
                 *head(L["handoverSignature"]),
                 Paragraph(_esc(L["handoverConfirm"]), st["body"]),
                 Spacer(1, 4 * mm),
@@ -224,6 +236,7 @@ def compose_handover_pdf(payload: HandoverSheetPayload, logo: bytes | None = Non
 
     class _Stamped(_NumberedCanvas):
         footer_label = " · ".join(x for x in (inc.title, m.alarmiertAt or payload.generatedAt) if x)
+        page_label = L["handoverPage"]  # a lost page shows: the receiver has no staple and no app
 
     doc.build(story, canvasmaker=_Stamped)
     return buf.getvalue()

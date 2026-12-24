@@ -11,6 +11,7 @@ import json
 import uuid
 
 import pypdfium2 as pdfium
+import pytest
 
 from app.models import Incident
 from app.report.handover import compose_handover_pdf
@@ -73,7 +74,7 @@ def test_one_page_with_the_einsatz_the_receiver_the_time_and_the_text():
     ):
         assert said in text, said
     assert "Am Bildschirm unterschrieben" not in text  # nobody signed on the screen: a line for a pen
-    assert "Zimmerbrand · 24.12.2026 00:14" in text and "1 / 1" in text
+    assert "Zimmerbrand · 24.12.2026 00:14" in text and "Seite 1 von 1" in text
 
 
 def test_nothing_else_of_the_rapport_can_be_on_the_sheet():
@@ -97,13 +98,22 @@ def test_a_value_that_was_not_recorded_is_a_line_for_a_pen():
     assert "Telefon:" in pages[0] and "Zeit der Übergabe:" in pages[0] and "Zustand und offene Gefahren" in pages[0]
 
 
-def test_a_text_longer_than_the_sheet_runs_on_and_is_never_cut():
-    long = "\n".join(f"{i}. Gefahr Nummer {i} bleibt bestehen bis zur Freigabe." for i in range(1, 80))
+@pytest.mark.parametrize("dangers", [28, 30, 32, 34, 36, 38, 40, 60, 79])
+def test_a_text_longer_than_the_sheet_runs_on_and_the_line_to_sign_keeps_its_end(dangers):
+    """Never cut, never refused. Wherever the page breaks: every page says which of how many it
+    is, and the page with the receiver's line also says the last dangers."""
+    long = "\n".join(f"{i}. Gefahr Nummer {i} bleibt bestehen bis zur Freigabe." for i in range(1, dangers + 1))
     pages = _compose(uebergabeZustand=long)
-    assert len(pages) > 1
     text = "\n".join(pages)
-    assert all(f"{i}. Gefahr Nummer {i} " in text for i in range(1, 80))
+    assert [text.count(f"{i}. Gefahr Nummer {i} ") for i in range(1, dangers + 1)] == [1] * dangers
+    assert [f"Seite {n} von {len(pages)}" in page for n, page in enumerate(pages, 1)] == [True] * len(pages)
     assert "Der Empfänger bestätigt" in pages[-1] and "Empfänger:" in pages[-1]
+    assert f"{dangers}. Gefahr Nummer {dangers} " in pages[-1] and f"{dangers - 3}. Gefahr" in pages[-1]
+
+
+def test_two_pages_for_a_long_handover():
+    long = "\n".join(f"{i}. Gefahr Nummer {i} bleibt bestehen bis zur Freigabe." for i in range(1, 46))
+    assert len(_compose(uebergabeZustand=long)) == 2
 
 
 async def _login(client, user) -> None:
