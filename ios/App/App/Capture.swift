@@ -105,6 +105,7 @@ private final class PlacedCamera: NSObject, UIImagePickerControllerDelegate, UIN
         places.startUpdatingHeading()
         let picker = UIImagePickerController()
         picker.sourceType = .camera
+        picker.modalPresentationStyle = .fullScreen // an iPad would show it as a sheet that a swipe closes without an answer
         picker.delegate = self
         host.present(picker, animated: true)
     }

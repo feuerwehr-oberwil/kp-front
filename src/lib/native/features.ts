@@ -4,8 +4,9 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 
 /** Why a call was refused (`error.code`): `cancelled` = the person closed it, `denied` = not
- *  allowed in the phone's settings, `old` = this system version has no such thing. */
-export type Refusal = 'cancelled' | 'denied' | 'old' | 'failed'
+ *  allowed in the phone's settings, `clock` = only the Trupp clock is not, `old` = this system
+ *  version has no such thing. */
+export type Refusal = 'cancelled' | 'denied' | 'clock' | 'old' | 'failed'
 /** A file the phone made or got, in the app's own folder. Read it with `nativeFile`. */
 export interface PhoneFile { path: string; name: string; mime: string }
 
@@ -32,7 +33,8 @@ export interface TruppWatchPlugin {
   /** Asks for the permission if it was never asked. */
   allow(): Promise<{ alarm: 'ok' | Refusal; status: 'ok' | Refusal }>
   /** The whole picture, every time it changes: exactly these alarms are set, this clock is shown.
-   *  Refused with `denied` when alarms are set without the permission; the clock still runs. */
+   *  Refused with `denied` when alarms are set without the permission; the clock still runs. Refused
+   *  with `clock` when the phone's settings keep the clock off. */
   set(now: {
     alarms: TruppAlarm[]; status: TruppStatus | null
     /** Why the alarms end without anybody asking for it. The phone says it once, at the alarm volume,
@@ -76,17 +78,6 @@ export interface InboxPlugin {
   addListener(event: 'shared', listener: () => void): Promise<PluginListenerHandle>
 }
 
-/** «Standort teilen» done by the phone itself, also locked (iOS). The web says once where to report,
- *  as whom and how often (config · personGps); the phone sends with the station's session. */
-export interface SharePositionPlugin {
-  start(o: { path: string; person: Record<string, unknown>; headers: Record<string, string>; sendMs: number; minMoveM: number; maxAccuracyM: number }): Promise<void>
-  stop(): Promise<void>
-  /** where it reports right now: iOS can restart the page behind a locked screen */
-  current(): Promise<{ path?: string }>
-  /** `at`: the last report the station took (epoch ms). Said again whenever the app is back in front. */
-  addListener(event: 'position', listener: (o: { state: 'on' | 'imprecise' | 'failing' | 'taken' | 'denied' | 'paused'; at?: number }) => void): Promise<PluginListenerHandle>
-}
-
 /** Wiedervorlagen as the phone's own notifications: they come with the app closed and no network. */
 export interface NoticesPlugin {
   /** the system's question, once – only from a tap that sets a time */
@@ -112,11 +103,10 @@ const parts = {
   Capture: registerPlugin<CapturePlugin>('Capture'),
   Inbox: registerPlugin<InboxPlugin>('Inbox'),
   PhoneSettings: registerPlugin<PhoneSettingsPlugin>('PhoneSettings'),
-  SharePosition: registerPlugin<SharePositionPlugin>('SharePosition'),
   Notices: registerPlugin<NoticesPlugin>('Notices'),
   AppLock: registerPlugin<AppLockPlugin>('AppLock'),
 }
-export const { TruppWatch, Capture, Inbox, PhoneSettings, SharePosition, Notices, AppLock } = parts
+export const { TruppWatch, Capture, Inbox, PhoneSettings, Notices, AppLock } = parts
 export const has = (part: keyof typeof parts) => Capacitor.isNativePlatform() && Capacitor.isPluginAvailable(part)
 /** Android has these only on some phones (Capture.kt · Dictates, Scans). */
 const onThisPhone = (part: string) => has('Capture') && (Capacitor.getPlatform() !== 'android' || Capacitor.isPluginAvailable(part))
@@ -130,5 +120,5 @@ export async function nativeFile({ path, name, mime }: PhoneFile): Promise<File>
 }
 export const refusal = (error: unknown): Refusal => {
   const code = (error as { code?: string } | null)?.code
-  return code === 'cancelled' || code === 'denied' || code === 'old' ? code : 'failed'
+  return code === 'cancelled' || code === 'denied' || code === 'clock' || code === 'old' ? code : 'failed'
 }

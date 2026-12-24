@@ -21,6 +21,7 @@ OFFLINE = {"X-Create-Offline": "1"}
 async def _login(client, user) -> None:
     r = await client.post("/api/auth/login", json={"user_id": str(user.id), "pin": "135790"})
     assert r.status_code == 200
+    client.headers["X-Create-Owner"] = str(user.id)  # as the tablet sends it with every create
 
 
 async def _alarm(db, **over) -> Incident:
@@ -193,3 +194,11 @@ async def test_malformed_reviewed_list_and_foreign_owner_are_refused(client, edi
     )
     assert foreign.status_code == 403
     assert await _ids(db_session) == {str(alarm.id)}
+
+
+async def test_offline_create_without_its_owner_or_id_is_refused(client, editor, db_session):
+    await _login(client, editor)
+    assert (await _publish(client, _offline(id=None))).status_code == 422
+    del client.headers["X-Create-Owner"]
+    assert (await _publish(client, _offline())).status_code == 422
+    assert await _ids(db_session) == set()

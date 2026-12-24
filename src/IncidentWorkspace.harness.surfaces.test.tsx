@@ -6,6 +6,7 @@ import { useState } from 'react'
 import type { BoardAnno, Entity, MittelEntry } from './types'
 import { AUTH, SYM, rec, registerHarnessHooks, lastMap, lastBoard, meta, truck, workspaceTree, settle, mount, key, mode, openPlan, boardIds, type WsProps } from './IncidentWorkspace.harness.setup'
 import { beginZielPick, endZielPick } from './lib/zielPick'
+import { JournalStore } from './lib/journalStore'
 import * as layerPoints from './lib/layerPoints'
 import { readDraft } from './lib/draftKeep'
 import { georefDispatch } from './lib/georefMode'
@@ -390,6 +391,41 @@ it('«Gebäude» without storeys after a corrected Einsatzort is the Umrisse, ne
   await waitFor(() => expect(lastBoard()?.activeId).toBe('gebaeude'))
 })
 
+// 24.12.2026: the tile was tapped in the first seconds of an Einsatz, and the outlines stayed on
+// screen after the storeys had come
+it('«Gebäude» tapped before its storeys are there waits, and shows them when they come', async () => {
+  let publish = (_: Response) => {}
+  let near = building('castle', ['modul6'])
+  const floors = new Promise<Response>((done) => { publish = done })
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input instanceof Request ? input.url : input)
+    if (url.endsWith('/objects')) return json(near)
+    if (url.includes('/alignments')) return url.includes('school') ? new Promise<Response>(() => {}) : floors
+    return url.includes('plan-scales') ? json({}) : json({}, 404)
+  }))
+  const m = meta(), sync = new WorkspaceSync(m.id), save = vi.spyOn(sync, 'save')
+  const view = render(workspaceTree(m, { sync }).tree)
+  await settle()
+  fireEvent.click(screen.getByRole('button', { name: 'Gebäude' }))
+  await waitFor(() => expect(lastBoard()).toMatchObject({ activeId: 'osm', storeysComing: true }), { timeout: 10_000 })
+  // an older build shows the first module under a saved «gebaeude» without storeys
+  await waitFor(() => expect(save.mock.lastCall?.[0]).toMatchObject({ activePlanId: 'osm', building: null }))
+  await act(async () => publish(json({
+    dataset_id: 'plan:castle:modul6', plan_version: 1, revision_url: '', page_count: 1,
+    floors: [{ page: 0, index: 0, name: 'EG' }], alignments: [{ id: 1, page: 0, aspect: 1.4, approved_at: '2026-12-24', pairs: [] }],
+  })))
+  await waitFor(() => expect(lastBoard()).toMatchObject({ activeId: 'gebaeude', storeysComing: false }), { timeout: 10_000 })
+  await waitFor(() => expect(save.mock.lastCall?.[0]).toMatchObject({ activePlanId: 'gebaeude', building: { floors: [0] } }))
+  // …and the step back to the outlines, by hand, stays
+  act(() => (lastBoard()!.onBuildingFace as (face: 'pick' | 'stack') => void)('pick'))
+  expect(lastBoard()?.activeId).toBe('osm')
+  // also while the storeys of a corrected address are coming: the outlines are what was asked for
+  near = building('school', ['modul6'])
+  view.rerender(workspaceTree({ ...m, address: 'Schulweg 2' }, { sync }).tree)
+  await waitFor(() => expect(lastBoard()).toMatchObject({ activeId: 'osm', building: null, storeysComing: false }))
+})
+
 describe('(d) the render budget', () => {
   // Recorded 23.09.2026 on the code before the split: 4 on every one of repeated runs (mount, the
   // IndexedDB hydrate, the 404s settling). A hook extraction must not RAISE it: an added state, a changed effect
@@ -399,7 +435,13 @@ describe('(d) the render budget', () => {
   it('mount + idle stays within the recorded number of commits', async () => {
     let commits = 0
     const { tree } = workspaceTree(meta(), {}, () => { commits++ })
-    render(tree)
+    // Keep counting from mount, but let the journal finish reading IndexedDB in one act.
+    // A fixed wait can split the same work across two idle samples on a slow runner.
+    const init = vi.spyOn(JournalStore.prototype, 'init')
+    try {
+      render(tree)
+      await act(async () => { await init.mock.results[0].value })
+    } finally { init.mockRestore() }
     await settle(60); await settle(60); await settle(60)
     expect(commits).toBeLessThanOrEqual(MOUNT_IDLE_COMMITS)
   })

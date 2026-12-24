@@ -50,6 +50,7 @@ export interface WorkspaceMeldungenProps {
   azGraceSec: number
   mode: WorkspaceMode
   setAzRowsShown: Dispatch<SetStateAction<string[]>>
+  muteAtemschutz: () => void
   setMode: Dispatch<SetStateAction<WorkspaceMode>>
   setPanel: Dispatch<SetStateAction<'layers' | null>>
   setTruppFocus: Dispatch<SetStateAction<{ id: string; nonce: number } | null>>
@@ -96,7 +97,7 @@ const badgeIsStorage = (s: SaveState) => s.badge === 'storage'
 export function WorkspaceMeldungen({
   reminders, setJournalOpen, setJournalLandOn, sym, symbolsRowHidden, setSymbolsRowHidden, noBasemap,
   setNoBasemap, setOfflineReadyOpen, trupps, azAlarm, canEditTrupps, azIntervalMin, azGraceSec, mode,
-  setAzRowsShown, setMode, setPanel, setTruppFocus, mapUI, tacticalLocked, gpsMeld,
+  setAzRowsShown, muteAtemschutz, setMode, setPanel, setTruppFocus, mapUI, tacticalLocked, gpsMeld,
   releaseOnSite, revertAll, followAll, replayActive, exitReplay, canEndAzAlarm, incidentMeta, journal, rapportReturn,
   setRapportReturn, openRapport, tabLockLost, followingPresentation, user, onTakeOverTab, reviewShown,
   readOnly, onEditMeta, onReviewDone, onUndoTake, azAlarmActive, truppPlace, setTruppStatus,
@@ -156,6 +157,9 @@ export function WorkspaceMeldungen({
         // strip only covered its controls (see AtemschutzAlarmMeldung's header)
         onBoard={onLiveBoard}
         onShown={setAzRowsShown}
+        // Reaching the named card is acknowledgement enough to stop the room's tone and tray
+        // re-notifications. The row itself stays until a real contact/pressure event clears it.
+        onAcknowledge={muteAtemschutz}
         onGoToTrupp={toLiveTrupp}
         live={replayActive}
       />
@@ -169,6 +173,7 @@ export function WorkspaceMeldungen({
           canEdit={canEditTrupps}
           canEnd={canEndAzAlarm}
           onBoard={onLiveBoard}
+          onAcknowledge={muteAtemschutz}
           onGoToTrupp={toLiveTrupp}
           live={replayActive}
           onDeploySafety={(id) => setTruppStatus(id, 'aktiv')}

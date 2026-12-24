@@ -282,8 +282,26 @@ async def get_device_user(
     refresh_token: Annotated[str | None, Cookie()] = None,
     db: AsyncSession = Depends(get_db),
 ) -> User | None:
-    """Station config can use an unexpired refresh cookie on cold start, without consuming it.
-    Only the ordinary app (link mode off) may fall back to the device account.
+    """The account this DEVICE is signed in as, for a read that never answers 401: the access
+    cookie's user, else the user of a refresh cookie that is still good. None otherwise.
+
+    The access cookie lives 8 h, so a tablet's first requests of the day carry only the refresh
+    cookie. A route with a 401 gets its session renewed by the client and is asked again;
+    ``GET /api/config`` answers everybody, so nothing renews before it. Read as «nobody», such a
+    device would get the short public config in place of its station's — and a bundle from
+    before 20.11.2026 stores that answer over its offline copy.
+
+    The refresh cookie is only CHECKED here, with the conditions ``POST /auth/refresh`` sets —
+    a refresh token, not revoked or already rotated, the account active, its session generation
+    current — and never consumed: this mints nothing and rotates nothing. Whoever holds it can
+    mint an access token with it anyway, so a read it allows is no wider than the token.
+
+    ⚠️ Only for a page that says it is the ordinary app (``LINK_MODE_HEADER`` = "off": the
+    field app, /admin, the login screen and the capture poster send it, lib/linkMode). A link page
+    sends "use" or nothing, and its session is the link's or nobody's: before its exchange a link
+    page asks as nobody, and once the link cookie exists `/api/auth/me` answers as the link's
+    guest — so this must never answer as the account whose refresh cookie lies beside it. A
+    script sends no header either and signs in instead.
     """
     return await device_session_user(request, access_token, refresh_token, db)
 

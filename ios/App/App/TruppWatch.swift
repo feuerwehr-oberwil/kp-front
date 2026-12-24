@@ -46,8 +46,15 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
         last = Task {
             await before?.value
             if #available(iOS 26.1, *) { await Self.schedule(alarms, lost: lost) }
-            if #available(iOS 16.2, *) { await Self.show(status) }
+            var clock: Error?
+            if #available(iOS 16.2, *) { do { try await Self.show(status) } catch { clock = error } }
             if #available(iOS 26.1, *), !alarms.isEmpty, AlarmManager.shared.authorizationState != .authorized { return call.reject("Alarm not allowed", "denied") }
+            if let clock {
+                NSLog("KP clock: %@", String(describing: clock))
+                var off = false
+                if #available(iOS 16.2, *) { off = !ActivityAuthorizationInfo().areActivitiesEnabled }
+                return call.reject("No clock: \(clock)", off ? "clock" : "failed")
+            }
             call.resolve()
         }
     }
@@ -57,7 +64,7 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
         UserDefaults.standard.removeObject(forKey: "watch.opened")
         Task {
             if #available(iOS 26.1, *) { await schedule([]); cancelLost() }
-            if #available(iOS 16.2, *) { await show(nil) }
+            if #available(iOS 16.2, *) { try? await show(nil) }
         }
     }
 
@@ -138,7 +145,7 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
     // MARK: The clock on the lock screen
 
     @available(iOS 16.2, *)
-    private static func show(_ said: JSObject?) async {
+    private static func show(_ said: JSObject?) async throws {
         let running = Activity<TruppActivity>.activities
         func date(_ name: String) -> Date { Date(timeIntervalSince1970: ((said?[name] as? NSNumber)?.doubleValue ?? 0) / 1000) }
         guard let said, let trupp = said["trupp"] as? String else {
@@ -148,7 +155,8 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
         let state = TruppActivity.ContentState(trupp: trupp, name: said["name"] as? String ?? "", contact: date("contact"), due: date("due"),
                                                others: (said["others"] as? NSNumber)?.intValue ?? 0)
         let incident = TruppActivity(incident: said["incident"] as? String ?? "", started: date("started"))
-        let content = ActivityContent(state: state, staleDate: state.due)
+        // iOS takes a clock that starts out of date without an error, and shows it nowhere (AppUITests · testClock)
+        let content = ActivityContent(state: state, staleDate: state.due > Date() ? state.due : nil)
         var shown = false
         for activity in running {
             if !shown, activity.attributes.incident == incident.incident, activity.activityState == .active || activity.activityState == .stale {
@@ -156,7 +164,7 @@ class TruppWatch: CAPPlugin, CAPBridgedPlugin {
                 if activity.content.state != state { await activity.update(content) }
             } else { await activity.end(nil, dismissalPolicy: .immediate) }
         }
-        if !shown { _ = try? Activity.request(attributes: incident, content: content) }
+        if !shown { _ = try Activity.request(attributes: incident, content: content) }
     }
 
     // MARK: Back into the app

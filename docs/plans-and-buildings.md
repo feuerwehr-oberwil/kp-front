@@ -62,6 +62,11 @@ the slot shows another building's PDF, so a mark needs more than the slot (`lib/
   While the new building's storeys are missing or still coming, «Gebäude» is the Umrisse, which take
   no ink (`IncidentWorkspace · openPlanId`): the Plan showed its first module there and filed the ink
   under «Gebäude».
+  A tap on the rail's tile opens the Gebäude itself (`openRailPlan`), so its storeys replace the
+  Umrisse the moment they are there. While they may still come – the building is not known, a sheet
+  is not bound, the pages are being measured – the view says «Geschosse werden geladen …» and offers
+  no outline (`lib/useStoreysComing`, at most 8 s): «Übernehmen» there would put a bare outline in the
+  place of the station's plan.
   **Modul 1 is never the Gebäude** (owner, 23.12.2026): it is the overview map, the view after the
   Karte. Its storeys are dropped even when its PDF carries `§` tags (`incidentPlanBindings · floorsOf`,
   shared by the Einsatz and «Karte & Objekte»), and an untouched stack an older build took from it is not shown.

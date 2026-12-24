@@ -76,6 +76,11 @@ private struct TruppName: View {
     }
 }
 
+private extension ActivityViewContext<TruppActivity> {
+    /// The Kontakt is due: while the clock runs the system says so (the staleDate), and one that starts late knows it.
+    var tint: Color { isStale || state.due <= .now ? amber : .white }
+}
+
 /// Counts up on its own. White while running, amber once the Kontakt is due: the system redraws
 /// the view at the staleDate, the only change of colour a locked phone can make without a push.
 private struct ContactClock: View {
@@ -84,7 +89,7 @@ private struct ContactClock: View {
     var body: some View {
         Text(timerInterval: context.state.contact...context.state.contact.addingTimeInterval(8 * 3600), countsDown: false, showsHours: false)
             .font(.system(size: size, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-            .multilineTextAlignment(.trailing).foregroundStyle(context.isStale ? amber : .white)
+            .multilineTextAlignment(.trailing).foregroundStyle(context.tint)
     }
 }
 
@@ -93,7 +98,7 @@ private struct Progress: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ProgressView(timerInterval: context.state.contact...context.state.due, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() })
-                .tint(context.isStale ? amber : .white)
+                .tint(context.tint)
             if context.state.others > 0 {
                 Text("+ \(context.state.others) \(context.state.others == 1 ? "Trupp" : "Trupps") im Einsatz")
                     .font(.system(size: 13)).foregroundStyle(.white.opacity(0.75))

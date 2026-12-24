@@ -2,7 +2,6 @@ import { memo, useMemo, useState } from 'react'
 import { appConfig } from '../config/appConfig'
 import { Icon } from '../lib/icons'
 import { fillTemplate, formatTime, compareText } from '../lib/format'
-import { has } from '../lib/native/features'
 import { permissionPath } from '../lib/permissionPath'
 import { rankAbbr, rankOrder } from '../lib/rank'
 import { matchesQuery, searchQuery } from '../lib/search'
@@ -46,7 +45,7 @@ function hintFor(state: Exclude<ShareState, 'off'>, imprecise: boolean): string 
   if (state === 'starting') return imprecise ? C.impreciseHint : null
   // blocked: where the switch is on THIS platform (lib/permissionPath)
   const denied = fillTemplate(C.deniedHint, { path: permissionPath('location') })
-  return { on: null, starting: null, paused: has('SharePosition') ? C.pausedHintPhone : C.pausedHint, denied, taken: C.takenHint, failing: C.failingHint }[state]
+  return { on: null, starting: null, paused: C.pausedHint, denied, taken: C.takenHint, failing: C.failingHint }[state]
 }
 
 /**
@@ -97,9 +96,7 @@ export function SharePositionSheet({ roster, onPick, onClose, pickOnly, lastPers
           <ul className={s.facts}>
             <li><Icon id="eye" /><span>{C.askWho}</span></li>
             <li><Icon id="flag" /><span>{C.askHowLong}</span></li>
-            {has('SharePosition')
-              ? <li><Icon id="lock" /><span>{C.askBackgroundPhone}</span></li>
-              : <li><Icon id="warn" /><span>{C.askBackground}</span></li>}
+            <li><Icon id="warn" /><span>{C.askBackground}</span></li>
           </ul>
           <p className={s.note}>{C.askAgain}</p>
           <div className={s.actions}>

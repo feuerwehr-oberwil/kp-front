@@ -190,6 +190,15 @@ describe('the count the Tafel folds the rest into', () => {
     expect(screen.getByRole('button', { name: 'Weniger anzeigen' }).getAttribute('aria-expanded')).toBe('true')
   })
 
+  it('does not count the missing Sicherungstrupp that stands as a line under the handover question', () => {
+    const ask: Meldung = { id: 'handover', kind: 'handover', tone: 'info', title: 'Übernimmst du die Tafel?' }
+    const safety: Meldung = { id: 'safety', kind: 'safety', tone: 'warn', icon: 'warn', title: 'Kein Sicherungstrupp bereit', actions: [{ label: 'Bestimmen', menu: [] }] }
+    render(<Host items={[update, safety, ask]} />)
+    expect(rows().map((r) => r.querySelector('.ml-title')!.textContent)).toEqual([ask.title, update.title])
+    expect(document.querySelectorAll('.ml .ml-line')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: '+1 weitere Meldung' })).toBeTruthy()
+  })
+
   it('is not there for a single row, and the strip publishes its height while it stands', () => {
     // onto what reads it (lib/laneVars) – never onto <html>, where it restyled the whole page
     const page = document.createElement('div')
@@ -211,11 +220,15 @@ describe('the count the Tafel folds the rest into', () => {
  * geometry itself is the browser's; what is pinned here is that no shell rule forgets the push. */
 describe('the pages stand below the strip', () => {
   const css = (path: string) => readFileSync(`${process.cwd()}/${path}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-  it('every inset of the shared shell includes --ml-push', () => {
+  it('every inset of the shared shell includes --ml-push and the status bar', () => {
     const insets = [...css('src/components/Surface.module.css').matchAll(/:where\(\.shell\)\s*\{([^}]*)\}/g)]
       .map(([, body]) => body).filter((b) => /\binset\s*:/.test(b))
     expect(insets.length).toBeGreaterThanOrEqual(2) // the tablet one and the phone one
-    for (const b of insets) expect(b).toContain('var(--ml-push')
+    for (const b of insets) {
+      expect(b).toContain('var(--ml-push')
+      // an iPad's status bar moves the top bar down, and the page with it (--under-bar holds it on a phone)
+      expect(b).toMatch(/inset: calc\((88px \+ env\(safe-area-inset-top\)|var\(--under-bar\))/)
+    }
   })
 
   it('the push is derived from the strip\'s measured height, and only while a strip stands', () => {

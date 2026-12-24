@@ -156,17 +156,26 @@ function kindCopy(kind: ShareLinkKind) {
 
 /** What stands once there is a link: the QR and address, and what it hands over. `address=""` is its
  *  size only, for the wait (ShareIncident · linkComing). */
-function LiveLink({ kind, address, busy, onRevoke, handover }: {
-  kind: ShareLinkKind; address: string; busy: boolean; onRevoke: () => void
-  /** the Trupps link's receipt: whether the other phone confirmed */
-  handover: ReactNode
+function LiveLink({ kind, address, busy, onRevoke, time, unreachable }: {
+  kind: ShareLinkKind
+  address: string
+  busy: boolean
+  onRevoke: () => void
+  time?: string
+  unreachable?: boolean
 }) {
+  const az = appConfig.copy.atemschutz
   const C = appConfig.copy.preflight
   const kc = kindCopy(kind)
   return (
     <>
       <p className="esh-lede">{kc.liveLede}</p>
-      {handover}
+      {kind === 'atemschutz' && (
+        <div className="esh-handover" role="status">
+          {time && <strong><Icon id="check" />{fillTemplate(az.handoverAt, { time })}</strong>}
+          {unreachable ? az.handoverUnavailable : time ? az.handoverStatus : az.handoverWaiting}
+        </div>
+      )}
       <ShareLinkCode key={address} url={address}>
         <button type="button" className="ip-btn esh-revoke" disabled={busy}
           onClick={() => void confirmDialog({
@@ -337,8 +346,6 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
   }, [autoCreate, incidentId, initialKind, kind, links, failed, busy])
 
   const kc = kindCopy(kind)
-  const az = appConfig.copy.atemschutz
-  const time = hhmm(link?.confirmed_at)
 
   /* ONE LINE per segment (27.09.2026, slim sweep 4b): «Einsatz · lesen» · «Trupps · bedienen».
      It was two lines — «Ganzer Einsatz» over «nur lesen» — the app's only stacked segment; what
@@ -366,13 +373,6 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
     </>
   )
 
-  const handover = kind === 'atemschutz' && (
-    <div className="esh-handover" role="status">
-      {time && <strong><Icon id="check" />{fillTemplate(az.handoverAt, { time })}</strong>}
-      {unreachable ? az.handoverUnavailable : time ? az.handoverStatus : az.handoverWaiting}
-    </div>
-  )
-
   const revoke = () => void run(() => revokeShareLink(incidentId, kind), C.shareRevokeFailed)
 
   /* ⚠️ Nothing to press until the answer is in. Drawing the «Link erstellen» layout for a link
@@ -392,7 +392,7 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
           <p className="esh-lede esh-pending" aria-busy="true">
             <ShellLoader />{C.shareLoading}
           </p>
-          <div className="esh" aria-hidden inert>{linkComing ? <LiveLink kind={kind} address="" busy={busy} onRevoke={revoke} handover={handover} /> : create}</div>
+          <div className="esh" aria-hidden inert>{linkComing ? <LiveLink kind={kind} address="" busy={busy} onRevoke={revoke} /> : create}</div>
         </div>
       </>,
       linkComing ? null : <span className="ip-btn esh-later" aria-hidden />,
@@ -433,7 +433,7 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
   return frame(
     <>
       {picker}
-      <LiveLink kind={kind} address={url} busy={busy} onRevoke={revoke} handover={handover} />
+      <LiveLink kind={kind} address={url} busy={busy} onRevoke={revoke} time={hhmm(link?.confirmed_at)} unreachable={unreachable} />
     </>,
     null,
   )

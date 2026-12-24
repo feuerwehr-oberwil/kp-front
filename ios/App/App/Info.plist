@@ -29,15 +29,11 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>KP Front öffnet sich mit Face ID, wenn du das in den Einstellungen der App einschaltest.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Dein Standort erscheint auf der Karte, und ein Foto bekommt Ort und Richtung der Aufnahme. Mit «Standort teilen» sieht die Einsatzleitung, wo du bist – auch mit gesperrtem iPhone, bis du es beendest.</string>
+	<string>Dein Standort erscheint auf der Karte, und ein Foto bekommt Ort und Richtung der Aufnahme. Mit «Standort teilen» sieht die Einsatzleitung, wo du bist, solange die App offen ist.</string>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Der Alarm klingelt, wenn der Kontakt zu einem Trupp überfällig ist – auch wenn das iPhone stumm ist.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Aus deiner Stimme wird der Text eines Eintrags.</string>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>location</string>
-	</array>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>LSRequiresIPhoneOS</key>

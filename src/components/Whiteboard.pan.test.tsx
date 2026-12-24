@@ -131,3 +131,25 @@ describe('an annotation still renders when what it shows changes', () => {
     expect(el().innerHTML).toContain('>33<')
   })
 })
+
+// a follower whose presenter is zoomed into a storey before the follower has the storeys
+it('a place on the Gebäude asked for while its storeys are coming is gone to when they come', async () => {
+  const umrisse: PlanDocument = { ...tafel, id: 'osm', osm: { center: [7.55, 47.51], radiusM: 200 } }
+  const focus = { x: 0.2, y: 0.5, floor: 2, scale: 3, nonce: 1 }
+  const board = (here: boolean) => <Whiteboard
+    plans={[umrisse, gebaeude]} activeId={here ? 'gebaeude' : 'osm'} annos={[]} onChange={() => {}}
+    building={here ? building : null} storeysComing={!here} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+    sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={focus}
+  />
+  const shown = async (first: boolean) => {
+    const { rerender, unmount } = render(board(first))
+    const frame = () => act(() => new Promise<void>((done) => { requestAnimationFrame(() => done()) }))
+    await frame()
+    rerender(board(true))
+    await frame()
+    const css = document.querySelector<HTMLElement>('.wb-board')!.style.cssText
+    unmount()
+    return css
+  }
+  expect(await shown(false)).toBe(await shown(true))
+})

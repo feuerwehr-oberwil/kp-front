@@ -199,6 +199,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
     teamNameTaken: '{name} est déjà attribué – le nom reste',
     textPlaceholder: 'Note …',
     blankHint: 'Feuille vierge – annote avec ligne, surface, note, symbole ou équipe',
+    storeysLoading: 'Chargement des étages …',
     osmLoading: 'Chargement des contours de bâtiment …',
     osmError: 'Contours de bâtiment (OSM) injoignables',
     osmEmpty: 'Aucun bâtiment dans cette zone',

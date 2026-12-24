@@ -120,6 +120,8 @@ const BASELINE: Record<string, Counts> = {
   'src/components/MapView.tsx': { ipBtn: 1 },
   'src/components/MapViewsMenu.tsx': { pressed: 3, row: 5, field: 1 },
   'src/components/MeasurePanel.tsx': { row: 1 },
+  // the warning under the open handover question (24.12.2026): a Meldung drawn as one line of the strip, not a list row
+  'src/components/Meldeleiste.tsx': { row: 1 },
   'src/components/MittelView.tsx': { pressed: 1, row: 3, ipBtn: 8, disabledPrimary: 1 },
   'src/components/NoteField.tsx': { field: 1 },
   'src/components/PersonnelSyncDialog.tsx': { ipBtn: 2, disabledPrimary: 1 },

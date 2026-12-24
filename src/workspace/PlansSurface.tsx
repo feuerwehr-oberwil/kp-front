@@ -80,6 +80,8 @@ export interface PlansSurfaceProps {
   deleteGhostTrail: (id: string) => Promise<void>
   armTrailDrop: (sourceId: string, on: boolean) => void
   building: BuildingDoc | null
+  /** the Gebäude's storeys may still come up by themselves (lib/useStoreysComing) */
+  storeysComing: boolean
   /** before a mark goes on the Gebäude, and may an open drawing still go there (lib/useShownStack) */
   keepStack: () => void
   stackOpen: () => boolean
@@ -123,7 +125,7 @@ export function PlansSurface({
   mode, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
   linkScoped, activePlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
   setPickerOpen, symbolScale, symbolCaptions, readingsChip, georefFits, mapActions,
-  replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, keepStack, stackOpen, gebaeude, logPlan,
+  replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, storeysComing, keepStack, stackOpen, gebaeude, logPlan,
   roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
   azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan, historyGroup, undoGroup, tafel, tafelPhotos, truppFinder, presentation,
   vehicleOverrides,
@@ -220,6 +222,7 @@ export function PlansSurface({
           sheetOpen={() => activePlanId !== gebaeudeDoc.id || stackOpen()}
           sheetNow={replayActive ? undefined : () => store.sheetNow(sheet)}
           building={replayActive ? replayBuilding : building}
+          storeysComing={storeysComing}
           floorPack={floorPack}
           sheetFloors={sheetFloors}
           // ⚠️ Every writer below that changes the shared blob is wired WITH the lock (RBAC audit

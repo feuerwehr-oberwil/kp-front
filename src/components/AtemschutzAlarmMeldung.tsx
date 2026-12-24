@@ -48,7 +48,9 @@ import type { Trupp } from '../types'
 //    sideways the row goes compact instead: glyph, title and «Zum Trupp» on one line, no sub-line
 //    (08-toasts · the compact alarm row), so it fits the strip's short cap.
 //  · NO ✕. A Trupp that is überfällig cannot be waved away with nothing done. «Zum Trupp» is
-//    the one dismissal. It hides the row and opens the Trupp. Only the bell can mute the device.
+//    the one dismissal (28.08., field feedback): it acknowledges, silences the device AND takes
+//    the row down — the operator is now standing on the very board that shows the alarm in
+//    full, and the strip was covering the controls they need next (the mute bell among them).
 //    The row returns the moment a NEW emergency starts: the tier clearing and re-crossing, or
 //    the reason changing (a Trupp out of contact whose air then also runs out).
 //    ⚠️ One exception, for a device that CANNOT end the alarm (`canEdit` false: a viewer, the
@@ -58,8 +60,11 @@ import type { Trupp } from '../types'
 //    sub-line says «nur lesend» so nobody mistakes the acknowledgement for a Funkkontakt.
 //  · Only tier 2 — the tier that sounds. The amber «Kontakt fällig» lead is silent and
 //    board-only by doctrine, and a row for it would make the strip nag before anything is wrong.
-//    The board shows the alarm in full. It hides the rows to keep the controls accessible.
-//    Leaving the board brings back any rows the operator has yet to visit.
+//    That keeps the invariant this file exists for: tone ⇔ row — with ONE deliberate exception:
+//    while the operator is STANDING on the Atemschutz board (`onBoard`), the rows are withheld.
+//    The board shows the alarm in full and the strip only covered its controls (the same reason
+//    «Zum Trupp» dismisses). The tone logic is untouched by this — the device still sounds until
+//    acknowledged, and the withheld rows return the moment the operator leaves the board.
 //  · The TopBar chip steps aside for a row that names ITS alarm (29.09.2026, sweep 3 T1): the chip
 //    and the row were two red doors to the same card, one right above the other. `onShown`
 //    reports which Trupps the strip names right now (lib/atemschutz · `alarmRowKey`), and
@@ -141,16 +146,21 @@ export function atemschutzAlarmRows(
  * Publish one Meldeleiste row per alarm REASON, naming the Trupps in it. Renders nothing itself
  * (the strip paints) — mount it wherever the alarm state lives, beside the other publishers.
  */
-export function AtemschutzAlarmMeldungen({ trupps, severities, intervalMin, graceSec, onGoToTrupp, onBoard = false, canEdit = true, onShown, live = false }: {
+export function AtemschutzAlarmMeldungen({ trupps, severities, intervalMin, graceSec, onAcknowledge, onGoToTrupp, onBoard = false, canEdit = true, onShown, live = false }: {
   trupps: readonly Trupp[]
   /** per-Trupp tier from the alarm fold; only `2` is published (see the header) */
   severities: Record<string, 1 | 2>
   /** per-incident Funkkontakt-Intervall (min) + Nachfrist (sec) */
   intervalMin: number
   graceSec: number
+  /** silence this device's audible/OS alarm before navigating */
+  onAcknowledge?: () => void
   /** open the Atemschutz board with this Trupp's card pointed at */
   onGoToTrupp: (id: string) => void
-  /** The active board hides the rows without marking them as visited. */
+  /** the Atemschutz board is the active surface — withhold the rows while it is (see the
+   *  header's tone ⇔ row exception). Withhold ONLY: `visited` keeps its bookkeeping so leaving
+   *  the board mid-alarm brings the rows straight back, and nothing here acknowledges (that
+   *  would mute the device behind the operator's back). */
   onBoard?: boolean
   /** this device can enter the Funkkontakt / Druckmeldung that ends the alarm. False for a
    *  viewer / the Führungsansicht: the row gains «Zur Kenntnis genommen» (see the header). */
@@ -204,7 +214,7 @@ export function AtemschutzAlarmMeldungen({ trupps, severities, intervalMin, grac
   const markVisited = (g: AtemschutzAlarmGroup) =>
     setVisited((v) => ({ ...v, ...Object.fromEntries(g.rows.map((r) => [r.id, r.reason])) }))
   return <>{groups.map((g) => (
-    <AtemschutzAlarmMeldung key={g.reason} group={g} live={live}
+    <AtemschutzAlarmMeldung key={g.reason} group={g} live={live} onAcknowledge={onAcknowledge}
       onGo={(id) => { markVisited(g); onGoToTrupp(id) }}
       // a device that cannot end the alarm may at least stop being shouted at by it — the SAME
       // per-Trupp, per-reason bookkeeping, so a new emergency on a Trupp brings the row back
@@ -212,9 +222,10 @@ export function AtemschutzAlarmMeldungen({ trupps, severities, intervalMin, grac
   ))}</>
 }
 
-function AtemschutzAlarmMeldung({ group, live, onGo, onAck }: {
+function AtemschutzAlarmMeldung({ group, live, onAcknowledge, onGo, onAck }: {
   group: AtemschutzAlarmGroup
   live: boolean
+  onAcknowledge?: () => void
   onGo: (id: string) => void
   /** present only on a device that cannot edit Trupps — «Zur Kenntnis genommen» */
   onAck?: () => void
@@ -231,7 +242,7 @@ function AtemschutzAlarmMeldung({ group, live, onGo, onAck }: {
   const name = many
     ? group.rows.map((r) => (pressure && r.bar != null ? `${leader(r)} ${r.bar} bar` : leader(r))).join(' · ')
     : [leader(row), ...(row.members ?? [])].filter(Boolean).join(' / ')
-  const go = () => onGo(group.focusId)
+  const go = () => { onAcknowledge?.(); onGo(group.focusId) }
   const sub = pressure
     ? many ? az.alarmRowPressureManySub : fillTemplate(az.alarmRowPressureSub, { bar: row.bar ?? '', line: row.line ?? '' })
     : az.alarmRowOverdueSub
@@ -256,7 +267,7 @@ function AtemschutzAlarmMeldung({ group, live, onGo, onAck }: {
     // entered, i.e. where this row is actually ended. The read-only device's second button is
     // secondary and hides the row here only.
     actions: [
-      ...(onAck ? [{ label: az.alarmRowAck, onClick: onAck }] : []),
+      ...(onAck ? [{ label: az.alarmRowAck, onClick: () => { onAcknowledge?.(); onAck() } }] : []),
       // no glyph (29.09.2026, T13): the row already LEADS with the gauge / Manometer, and two
       // reasons stacked two identical «⌚ Zum Trupp» under two copies of it
       { label: az.alarmRowGo, primary: true, onClick: go },
@@ -278,7 +289,7 @@ function AtemschutzAlarmMeldung({ group, live, onGo, onAck }: {
  * Ernstfall itself (FLOW.1, 13.11.2026 — which Einsätze qualify is lib/foreignAlarm ·
  * loudForeignAlarms). The rows are the known ones with the Einsatz's name in front, one per
  * Einsatz and reason, and the tone sounds while one stands that is not muted FOR THAT Einsatz (the
- * mute stays per Einsatz, useAtemschutzMute). «Zum Trupp» switches to that Einsatz,
+ * mute stays per Einsatz, useAtemschutzMute). «Zum Trupp» mutes that Einsatz and switches to it,
  * ON the Trupp (`onGo`). The tiers come from the incident list (`atemschutz_due`, the server's
  * push computation), so they are as fresh as its 30 s poll — and gone while offline.
  * No OS notification of its own: the server's push already carries the same alarm.
@@ -286,7 +297,7 @@ function AtemschutzAlarmMeldung({ group, live, onGo, onAck }: {
 export function ForeignAtemschutzMeldungen({ incidents, onGo }: {
   /** the Einsätze loudForeignAlarms picked — empty silences everything */
   incidents: readonly IncidentMeta[]
-  /** switch to that Einsatz and focus this Trupp */
+  /** mute that Einsatz, switch to it, focus this Trupp */
   onGo: (incident: IncidentMeta, truppId: string) => void
 }) {
   const sounding = incidents.some((i) => !atemschutzMutedFor(i.id))

@@ -71,7 +71,7 @@ export function watchPushRegistration(account: string) {
   }
 }
 
-/** Date a registration that went through – unless «Keine Alarme» was tapped while it was under way:
+/** Date a registration that went through – unless «Mitteilungen ausschalten» was tapped while it was under way:
  *  the subscription is dropped then, and a date would keep the «Alarm-Abo» row green. */
 function stampRegistered(): boolean {
   if (readReadinessStore().optedOut) return false
@@ -102,7 +102,7 @@ export async function ensurePushSubscription(force = false, account?: string): P
         userVisibleOnly: true,
         applicationServerKey: b64ToUint8(key).buffer as ArrayBuffer,
       }))
-    if (readReadinessStore().optedOut) return false // «Keine Alarme» meanwhile: never even posted
+    if (readReadinessStore().optedOut) return false // «Mitteilungen ausschalten» meanwhile: never even posted
     const json = sub.toJSON()
     if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return false
     await apiPost('/api/push/subscriptions', { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } })
@@ -110,7 +110,7 @@ export async function ensurePushSubscription(force = false, account?: string): P
   } catch {
     return false // never let push plumbing break the app
   } finally {
-    // «Keine Alarme» tapped while this ran found nothing to drop yet: what was registered since goes too
+    // «Mitteilungen ausschalten» tapped while this ran found nothing to drop yet: what was registered since goes too
     if (readReadinessStore().optedOut) await disablePush()
   }
 }
@@ -146,7 +146,7 @@ const OPT_OUT_TIMEOUT_MS = 3_000
  *  registers behind it, or the opt-out would end the registration that was just dated. */
 let optingOut: Promise<unknown> = Promise.resolve()
 
-/** «Abmelden» (and the round trips of «Keine Alarme»): drop THIS browser's registration – first the browser's subscription, then the
+/** «Abmelden» (and the round trips of «Mitteilungen ausschalten»): drop THIS browser's registration – first the browser's subscription, then the
  *  server's row of that endpoint (api/push · unsubscribe; the account's other devices keep
  *  theirs). Best effort, never rejects; lib/auth starts it beside the logout POST, and the DELETE
  *  gives up after `timeoutMs`. The browser goes first: a sign-in in this or another tab then

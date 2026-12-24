@@ -51,7 +51,7 @@
    incident's canvas under the chrome (rail, top bar, Meldeleiste all stay live), padded so the
    card centres in the area a surface actually occupies, and washed so it reads over a busy map. */
 .sb-wrap { position: absolute; inset: 0; z-index: var(--z-surface); display: grid; place-items: center;
-  padding: 88px 16px 16px calc(var(--rail-w) + 28px);
+  padding: calc(88px + env(safe-area-inset-top)) 16px 16px calc(var(--rail-w) + 28px);
   background: color-mix(in srgb, var(--app-bg) 72%, transparent); }
 .sb-wrap .eb-card { animation: none; }
 @media (--phone) {

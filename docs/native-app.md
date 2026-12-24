@@ -115,9 +115,8 @@ hard questions about the session: two sign-ins at once, late answers. The `AppUI
 
 | Function | Where | Without the app |
 | --- | --- | --- |
-| Overdue alarm that rings locked and silent (iOS 26.1), clock on the lock screen and in the Dynamic Island | bell on the Trupps board, one device per Einsatz (`useTruppWatch`); offered once when this device sends a Trupp in. The clock runs without the alarm's permission too. | tone in the open app |
+| Overdue alarm that rings locked and silent (iOS 26.1), clock on the lock screen and in the Dynamic Island | the clock starts by itself on every device that has the Einsatz open while a Trupp is inside. The alarm is a choice per device and Einsatz (`useTruppWatch`): a row asks for it until it is answered (`TruppWatchMeldung`), and the bell on the Trupps board changes it later. The clock runs without the alarm's permission too. | tone in the open app |
 | Wiedervorlage as a notification, also with the app closed | the phone gets the list of all open ones (`lib/native/notices`) | tone in the open app |
-| «Standort teilen» with the phone locked | `SharePosition.swift` reports with the station's session (`useShareMyPosition`); it ends with «nicht mehr teilen», the Einsatz, the sign-out or after 12 hours | only while the page is in front |
 | The app opens with Face ID, Touch ID or the phone's code | a switch in «Einstellungen», off at first (`AppLockRow`); it covers the app after a minute in the background and is no sign-in | – |
 | Photo with place and direction | «Foto» in a new entry | the browser's camera, no direction |
 | Paper as PDF | «Anhang» → «Dokument scannen» | photo |
@@ -238,9 +237,7 @@ a healthy alarm, a complete plan copy, full station raster coverage and the conf
 - [ ] Set the alarm in the Überwachung, lock the phone on silent and let a Trupp get überfällig.
 - [ ] Check the store's data and permission answers against this page and
   [`PRIVACY.md`](../PRIVACY.md).
-- [ ] Give the reviewer the public demo: it needs no account. It only plays the shared position, so the
-  iPhone's reporting with the phone locked needs a film in the review notes, or a test station with
-  invented data and its PIN.
+- [ ] Give the reviewer the public demo: it needs no account. It only plays the shared position.
 - [ ] **Owner, iPhone and iPad** – enrol in the Apple Developer Program, register `ch.kpfront.app`,
   its two extensions (`.share`, `.widgets`) and the app group `group.ch.kpfront.app`, configure
   signing in Xcode and create the App Store Connect record. Increment the build number (the same in

@@ -114,6 +114,7 @@ final class AppUITests: XCTestCase {
             shot("store-" + surface.lowercased())
         }
         guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        tap("Schliessen", 3)   // the Verlauf lies over the rail
         XCUIDevice.shared.orientation = .landscapeLeft
         for surface in ["Karte", "Trupps", "Rapport"] {
             XCTAssert(tap(surface, 10))
@@ -139,11 +140,49 @@ final class AppUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         sleep(3)
         shot("home-screen"); tree("home-screen", XCUIApplication(bundleIdentifier: "com.apple.springboard"))
+        // whatever the state of the demo's Trupps: the most urgent one has its clock
+        XCTAssert(XCUIApplication(bundleIdentifier: "com.apple.springboard").staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Trupp '")).firstMatch.exists, "no clock")
         XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
         sleep(2)
         XCUIDevice.shared.press(.home)
         sleep(2)
         shot("lock-screen"); tree("lock-screen", XCUIApplication(bundleIdentifier: "com.apple.springboard"))
+    }
+
+    /// The clock on the home and the lock screen, set as the page sets it: for a Trupp with a fresh Kontakt, for one
+    /// that is long overdue (as the first one, and after another), and for one that becomes due while it runs.
+    func testClock() {
+        var wrong: [String] = []
+        func look(_ name: String, _ ago: Int, after nothing: Bool, wait: UInt32 = 0) {
+            app.launchEnvironment["KP_PROBE"] = """
+            const set = (status) => Capacitor.Plugins.TruppWatch.set({ alarms: [], status }).then(() => 'ok', (e) => e.message), contact = Date.now() - \(ago) * 1000
+            const none = \(nothing) ? await set(null) : ''
+            return none + ' ' + await set({ trupp: '\(name)', name: '\(name) · Muster', incident: 'Übung', started: contact, contact, due: contact + 300000, others: 1 })
+            """
+            app.launch()
+            let said = app.staticTexts["probe"]
+            XCTAssert(said.waitForExistence(timeout: 60))
+            let answer = said.label
+            XCUIDevice.shared.press(.home)
+            sleep(3 + wait)
+            let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            func seen() -> Bool { board.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch.waitForExistence(timeout: 5) }
+            if !seen() { wrong.append("\(name): not on the home screen (\(answer))") }
+            shot("clock-\(name)-home")
+            XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+            sleep(2)
+            XCUIDevice.shared.press(.home)
+            sleep(2)
+            if !seen() { wrong.append("\(name): not on the lock screen (\(answer))") }
+            shot("clock-\(name)-lock")
+            // iOS asks once, on the lock screen, whether the clocks may stay
+            if board.buttons["Allow"].exists { board.buttons["Allow"].tap(); sleep(1) }
+        }
+        look("Frisch", 60, after: true)
+        look("Danach", 36 * 60, after: false)
+        look("Alt", 36 * 60, after: true)
+        look("Bald", 280, after: true, wait: 200)
+        XCTAssertEqual(wrong, [])
     }
 
     /// The keyboard goes first (lib/overlays/fieldFirst): the first ✕ puts it away, the second closes the sheet.
@@ -204,7 +243,7 @@ final class AppUITests: XCTestCase {
             for digit in pin { app.webViews.firstMatch.buttons[String(digit)].tap() }
             tap("Anmelden", 2)
             // the map asks for the position; an unanswered question would be refused by the next tap
-            if XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.waitForExistence(timeout: 8) { allow() }
+            if XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.waitForExistence(timeout: 8) { sleep(2); allow() }   // iOS takes no tap at once
             sleep(2)
         }
         // what a phone is asked at its first start
@@ -227,12 +266,14 @@ final class AppUITests: XCTestCase {
         shot("own")
     }
 
-    /// «Standort teilen» goes on while the phone is locked. The proof is at the station: a report every 20 s.
+    /// «Standort teilen» with the app open; a locked phone reports nothing and goes on once the app is back.
+    /// The proof is at the station: a report every 20 s, none in between.
     @available(iOS 16.4, *)
     func testPosition() throws {
         try enterStation()
         func stand(_ step: Double) { XCUIDevice.shared.location = XCUILocation(location: CLLocation(coordinate: CLLocationCoordinate2D(latitude: 47.5137 + step * 0.0004, longitude: 7.5553), altitude: 300, horizontalAccuracy: 8, verticalAccuracy: 8, timestamp: Date())) }
         stand(0)
+        tap("Karte", 5)
         XCTAssert(tapMenu("Ansichten", 10))
         sleep(1)
         tree("views")
@@ -247,16 +288,14 @@ final class AppUITests: XCTestCase {
         shot("position-permission")
         allow()
         sleep(8)
-        stand(1)
-        sleep(8)
+        for step in 1...3 { stand(Double(step)); sleep(8) }
         shot("position-on")
         XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
-        for step in 2...9 { stand(Double(step)); sleep(10) }
+        for step in 4...6 { stand(Double(step)); sleep(10) }
         XCUIDevice.shared.press(.home)
         sleep(2)
-        shot("position-locked")
         app.activate()
-        sleep(3)
+        for step in 7...8 { stand(Double(step)); sleep(8) }
         shot("position-back"); tree("position-back")
     }
 
@@ -339,18 +378,30 @@ final class AppUITests: XCTestCase {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 47.5137, longitude: 7.5553))
         tap("Karte", 5); sleep(1)
         if tapMenu("Ansichten", 5) { sleep(1); tree("views"); tapAny("Mein Standort", 4); sleep(2); allow(); sleep(4) }
-        check("own-position", web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Mein Standort'")).firstMatch.exists)
+        // the blue dot has no name for iOS: the picture shows it, and a failure would say so in a message
+        check("own-position", !web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Standort gesperrt' OR label CONTAINS 'Standort nicht'")).firstMatch.exists)
         tap("Schliessen", 2)
 
         // the Rapport as PDF
-        check("report-pdf", tap("Rapport", 10) && { sleep(2); return tapAny("Einsatzrapport (PDF)", 6) }() && shared())
+        tap("Rapport", 10)
+        if !button("Einsatzrapport (PDF)").waitForExistence(timeout: 5) {   // it opened on «Anwesenheit»: once more for the list
+            tap("Rapport", 2); sleep(1); tree("rapport-list")
+            let rows = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Rapport'")).allElementsBoundByIndex
+            rows.max { $0.frame.width < $1.frame.width }?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            sleep(2)
+        }
+        let asked = tapAny("Einsatzrapport (PDF)", 6)
+        sleep(2)
+        if web.staticTexts["Angaben fehlen noch"].exists { web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Einsatzrapport (PDF)'")).allElementsBoundByIndex.last?.tap() }
+        check("report-pdf", asked && shared())
         // the Einsatz as a link
         if tapHead() { check("link", tapAny("Einsatz teilen", 5) && { sleep(2); tree("share"); _ = tap("Link erstellen", 6); sleep(3); shot("share-made"); tree("share-made"); return tap("Senden", 6) }() && shared()) }
         for _ in 0..<2 { tap("Schliessen", 2) }
 
         // sign-out: the login comes back, and no notification is left
         if tapHead() {
-            web.swipeUp()
+            web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 0.05, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+            sleep(1)
             let out = tapAny("Abmelden", 5)
             sleep(1)
             shot("sign-out-ask")
@@ -363,8 +414,9 @@ final class AppUITests: XCTestCase {
         add(text)
     }
 
-    /// The Einsatz in the top bar opens the menu.
+    /// The Einsatz in the top bar opens the menu. After a sheet from the menu it is open again by itself.
     private func tapHead() -> Bool {
+        if button("Alle Einsätze").exists { return true }
         let head = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Einsatzdauer'")).firstMatch
         guard head.waitForExistence(timeout: 8) else { return false }
         head.tap()
@@ -374,11 +426,13 @@ final class AppUITests: XCTestCase {
 
     /// Two shares wait: the one for this account opens in «Neuer Eintrag» with its file, the other one stays hidden.
     func testShared() {
-        app.launchEnvironment["KP_SHARE"] = "1"
         enter()
+        // the shared item opens its entry over the running Einsatz, so it comes with a second start
+        app.launchEnvironment["KP_SHARE"] = "1"
+        app.launch()
         let web = app.webViews.firstMatch
         let words = web.textViews.matching(NSPredicate(format: "value CONTAINS 'Geteilt für dich'")).firstMatch
-        XCTAssert(words.waitForExistence(timeout: 30))
+        XCTAssert(words.waitForExistence(timeout: 60))
         sleep(2)
         shot("shared"); tree("shared")
         XCTAssert(web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Probe.pdf'")).firstMatch.exists, "the file did not come along")
