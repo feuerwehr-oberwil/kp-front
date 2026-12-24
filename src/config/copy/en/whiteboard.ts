@@ -200,6 +200,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
     teamNameTaken: '{name} is already taken – the name stays',
     textPlaceholder: 'Note ...',
     blankHint: 'Blank sheet – annotate with line, area, note, symbol or team',
+    storeysLoading: 'Loading storeys …',
     osmLoading: 'Loading building outlines …',
     osmError: 'Building outlines (OSM) unreachable',
     osmEmpty: 'No buildings in this area',

@@ -35,6 +35,7 @@ import { TafelPhotoPicker } from './TafelPhotoPicker'
 import { prewarmPlans } from '../lib/pdfRaster'
 import { PdfScroller } from './PdfScroller'
 import { OsmOutline } from './OsmOutline'
+import { LoadingStatus } from './ShellLoader'
 import { appConfig } from '../config/appConfig'
 import { useWbVertexEdit, type PlanEndpointDrag } from './useWbVertexEdit'
 import { CHIP_SEL_SCALE, useWbChipSizes } from './useWbChipSizes'
@@ -197,6 +198,9 @@ interface Props {
    *  Gebäude than the one this render shows (lib/useShownStack · stackOpen) */
   sheetOpen?: () => boolean
   building: BuildingDoc | null
+  /** the storeys of the building may still come up by themselves: the Umrisse say so and offer no
+   *  pick meanwhile (lib/useStoreysComing) */
+  storeysComing?: boolean
   /** the active object's floor pack – the PDF page each storey tile draws underneath, and the
    *  pack's shared map fit that places it (lib/floorPackBinding) */
   floorPack?: FloorPackView | null
@@ -504,7 +508,7 @@ function withDragPatch(a: BoardAnno, p: Partial<BoardAnno> | undefined): BoardAn
 // timestamp updates each time they are moved. All annotation coordinates are
 // normalized 0..1 in plan-image space so they stick across zoom/pan.
 
-export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, sheetOpen, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, locked = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, planHead = false, railLabels, tafel, tafelPhotos, presentation, replay = false }: Props) {
+export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, sheetOpen, building, storeysComing = false, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, locked = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, planHead = false, railLabels, tafel, tafelPhotos, presentation, replay = false }: Props) {
   // ⚠️ RIDERS: what lives on a sheet but is not drawn ON it — the Tafel's pages (kind `form`,
   // lib/boardForm) and any board object this build does not understand (lib/workspace ·
   // isPassengerAnno). Nothing positional may see them: every drawing path below reads `annos` —
@@ -2048,14 +2052,15 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // a Verlauf row asked to revisit a plan point. Apply once per request (tracked
   // by nonce); if it arrives mid mode-switch before the stage is measured, the
   // fit deps re-run this once fit lands. Declared after the activeId reset effect
-  // so it wins when both fire in the same render.
+  // so it wins when both fire in the same render. While the storeys are still coming there is
+  // nothing to go to yet: it waits for them (a follower's presenter may be zoomed in already).
   const appliedFocus = useRef(0)
   // `focus.flash` asks to SHOW an anno rather than open it: outlined for a few seconds, nothing
   // selected. «Leitung zeigen» on an Atemschutz card uses it — the operator wants to know where
   // the hose is, not to edit it, and a selected line puts draggable nodes under their finger.
   const [flashId, setFlashId] = useState<string | null>(null)
   useEffect(() => {
-    if (!focus || focus.nonce === appliedFocus.current || !fit.w || !fit.h) return
+    if (!focus || focus.nonce === appliedFocus.current || !fit.w || !fit.h || storeysComing) return
     setTool('pan')
     // …and the flash ends an earlier selection, as the Lage's «Leitung zeigen» does
     // (IncidentWorkspace · focusMapDrawing): shown, not opened, and nothing else left open
@@ -2074,7 +2079,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       centerOnPoint(focus.x, focus.y, focus.floor, at == null ? undefined : clampScale(at))
     })
     appliedFocus.current = focus.nonce
-  }, [focus, fit.w, fit.h]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [focus, fit.w, fit.h, storeysComing]) // eslint-disable-line react-hooks/exhaustive-deps
   // the outline fades out on its own — it is a pointing gesture, not a state
   useEffect(() => {
     if (!flashId) return
@@ -2992,6 +2997,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
                 </div>
               ))}
               </>
+            ) : osm && storeysComing ? (
+              <div className="wb-blank-hint"><LoadingStatus size="surface">{appConfig.copy.whiteboard.storeysLoading}</LoadingStatus></div>
             ) : osm ? (
               /* the ONE interaction this surface has. Gated on the ROLE's read-only (viewer / EL /
                  locked / replay) — NOT on `readOnly`, which is true here for everybody by design
