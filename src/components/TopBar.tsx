@@ -19,6 +19,7 @@ import { HoldChargeRing, HoldTargets } from './HoldTargets'
 import { useHeadFit } from '../lib/useHeadFit'
 import { parseWeatherTime } from '../lib/weatherTime'
 import { readsStrip, useReaderRef } from '../lib/laneVars'
+import { rapportWords, type ShownRapport } from '../lib/nextRapport'
 
 /* ── Weather helpers ───────────────────────────────────────────────────────────────────────────
  * The wind/condition maths, kept beside its only reader. It used to live in a `WindBadge`
@@ -73,6 +74,9 @@ interface Props {
   /** ISO end of the Einsatz (declared Einsatzende, else the server's closure). Present ⇒ the
    *  Einsatzdauer is FINAL and stops there instead of counting on from `now`. */
   endedAt?: string | null
+  /** the time of the next Rapport (lib/nextRapport), beside the Einsatzuhr while the bar has room
+   *  left for it; null: no time is set, or the Einsatz is closed */
+  nextRapport?: ShownRapport | null
   recording: boolean
   recStartedAt: number | null
   journalOpen: boolean
@@ -154,7 +158,7 @@ function SecondsSince({ since, format }: { since: number; format: (sec: number) 
 // state: the Einsatzuhr renders it once a minute, and the two second-clocks (the voice memo, the
 // Atemschutz chip) are `SecondsSince` leaves. `memo`: it renders when a prop changes – its parent
 // hands it steady handlers and slots (workspace/WorkspaceTopBar).
-export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, journalOpen, onToggleJournal, reminderCount = 0, onAddEntry, onHoldStart, onHoldEnd, onHoldPhoto, titleSlot, onUndo, onRedo, canUndo, canRedo, undoLabel, redoLabel, showHistory, mapNav, weather, onOpenWeather, camera, azAlarm, azChipHidden = false, onOpenAtemschutz, gpsStale, gpsAgeMs, shareSlot }: Props) {
+export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, nextRapport = null, recording, recStartedAt, journalOpen, onToggleJournal, reminderCount = 0, onAddEntry, onHoldStart, onHoldEnd, onHoldPhoto, titleSlot, onUndo, onRedo, canUndo, canRedo, undoLabel, redoLabel, showHistory, mapNav, weather, onOpenWeather, camera, azAlarm, azChipHidden = false, onOpenAtemschutz, gpsStale, gpsAgeMs, shareSlot }: Props) {
   useLateText()
   const hasWind = weather?.wind_dir_deg != null
   // ⚠️ The pair's word IS its promise. Both buttons are icon-only, so the app-wide hold-tooltip
@@ -210,8 +214,9 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
     const bar = barRef.current?.getBoundingClientRect(), chip = gpsRef.current?.getBoundingClientRect()
     return bar && chip ? bar.bottom - chip.bottom + OVERLAY_GAP : BAR_POP_OFFSET
   }
+  const rapport = nextRapport && rapportWords(nextRapport)
   useHeadFit(barRef, [
-    incident.title, incident.address, clockText.length, hasWind, gpsStale ? 1 : 0,
+    incident.title, incident.address, clockText.length, rapport?.label ?? '', hasWind, gpsStale ? 1 : 0,
     azAlarm?.urgent && !azChipHidden ? `${azAlarm.peak}:${azAlarm.urgent.reason}` : '', recording ? 1 : 0, reminderCount,
     worded ? 1 : 0,
   ].join('|'))
@@ -223,7 +228,7 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
 
   return (
     // `data-tiles`: a phone's actions are always tiles, glyph OVER word – the tablet's fold
-    // (`fit-6`, lib/useHeadFit · 'action-words') worn from the start (10-journal · «the fold»).
+    // (`fit-7`, lib/useHeadFit · 'action-words') worn from the start (10-journal · «the fold»).
     // An attribute, not a class: the ladder owns the bar's `fit-N` classes on the DOM.
     <div className="topbar" data-tiles={isPhone || undefined} data-bare={!worded || undefined} ref={barRef}>
       {titleSlot ?? (
@@ -246,6 +251,23 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
           }
         >
           <p className="tb-gps-hint">{fillTemplate(E.tap, { t: timeOfDay(formatTime(new Date(startedAt))) })}</p>
+        </Popover>
+      )}
+      {/* The time of the next Rapport (owner picks 24.12.2026): the two-persons glyph and «02:30
+          Uhr» – «Uhr» also here, a bare figure beside the Einsatzuhr reads as a duration. A value
+          only: a tap says what it is and where it comes from, and opens nothing else. It is the
+          FIRST thing the bar's ladder folds (lib/useHeadFit · 'next-rapport'); the Einsatz card
+          always has it in words. Passed, it stays in grey (18-audio · .tb-rapport). Not on a
+          phone: there it rides the pill's clock line (panels/IncidentSwitcher). */}
+      {nextRapport && rapport && !isPhone && (
+        <Popover side="bottom" align="start" popupClassName="tb-gps-pop" ariaLabel={rapport.label} zIndex={201} sideOffset={BAR_POP_OFFSET}
+          trigger={
+            <button type="button" className="stat tb-einsatzuhr tb-rapport" aria-label={rapport.label} data-passed={nextRapport.passed || undefined}>
+              <Icon id="people" /><b>{nextRapport.time}</b>{rapport.unit && <span className="tb-rapport-unit">{rapport.unit}</span>}
+            </button>
+          }
+        >
+          <p className="tb-gps-hint">{rapport.tap}<small className="tb-rapport-src">{rapport.source}</small></p>
         </Popover>
       )}
 
@@ -283,7 +305,7 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
           <Icon id="verlauf" />{worded && <span>{appConfig.copy.journal.open}</span>}{keyHint(PANEL_KEY.journal)}
           {/* «1 offen», the Pendenzen box's own words, in the row after «Verlauf» (owner pick UX
               journeys B2·35, 25.11.2026 – a bare «1» in the corner read as «not logged» on 7 walks).
-              Folded to tiles (fit-6, a phone) or bare (words off) it is the bare number in the corner
+              Folded to tiles (fit-7, a phone) or bare (words off) it is the bare number in the corner
               again: a tile has no row for a word (10-journal · .tb-rem-count). */}
           {reminderCount > 0 && (
             <span className="tb-rem-count">

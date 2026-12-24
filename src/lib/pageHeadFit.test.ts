@@ -220,3 +220,34 @@ describe('the top bar · the phone street before ↷ (headCrowded)', () => {
     expect(fitHead(el)).toBe(STREET_BEFORE_STEP)
   })
 })
+
+// owner, 24.12.2026: «not constantly shown unless enough space, Einsatzdaten are higher prio» – the
+// time of the next Rapport is the first thing the bar folds, whole, and nothing else gives for it
+describe('the top bar · the next Rapport gives way first', () => {
+  const PARTS = {
+    rapport: '.tb-rapport', phoneRapport: '.ip-switch-rapport', weather: '.tb-weather-cond',
+    uhr: '.tb-einsatzuhr:not(.tb-rapport)', redo: '.tb-act-redo', title: '.ip-switch-title',
+  }
+
+  it('is the ladder\'s first step: only the time goes there, and it stays gone while the Einsatzdaten go after it', () => {
+    expect(HEAD_FIT_STEPS[0]).toBe('next-rapport')
+    addStyles(...appStylesheets())
+    const bar = head(`<button class="ip-switch-btn"><span class="ip-switch-title">Schlossgasse 9</span>
+      <span class="ip-switch-clock"><b>1:05</b><span class="ip-switch-rapport"><b>02:30</b></span></span></button>
+      <button class="stat tb-einsatzuhr"><b>1:05</b></button><button class="stat tb-einsatzuhr tb-rapport"><b>02:30</b></button>
+      <div class="tb-actions"><button class="tb-act tb-act-history tb-act-redo">Wiederherstellen</button>
+      <div class="tb-weather-wrap"><span class="tb-weather-cond"></span></div></div>`)
+    bar.classList.add('topbar')
+    /** which parts are gone (`display: none`) when the ladder stops at `step` */
+    const goneAt = (step: number) => {
+      let n = 0
+      fitHead(bar, () => n++ < step)
+      return Object.entries(PARTS).filter(([, sel]) => getComputedStyle(bar.querySelector(sel)!).display === 'none').map(([k]) => k)
+    }
+    expect(goneAt(0)).toEqual([])
+    expect(goneAt(1)).toEqual(['rapport', 'phoneRapport'])
+    expect(goneAt(HEAD_FIT_STEPS.indexOf('weather-compact') + 1)).toEqual(['rapport', 'phoneRapport', 'weather'])
+    expect(goneAt(HEAD_FIT_STEPS.length)).toEqual(Object.keys(PARTS))
+    bar.remove()
+  })
+})

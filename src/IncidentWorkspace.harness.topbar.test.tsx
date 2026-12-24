@@ -8,6 +8,8 @@ import type { Saved } from './lib/workspace'
 import { WorkspaceSync } from './lib/api/workspaceSync'
 import { JournalStore } from './lib/journalStore'
 import { applyLocale, getCopy } from './config/copy'
+import { formAnno, newFormPage, putField } from './lib/boardForm'
+import { BUNDLED_TEMPLATES } from './lib/boardTemplates'
 
 /*
  * The workspace harness (shared setup: IncidentWorkspace.harness.setup.tsx) — the top bar group
@@ -321,6 +323,26 @@ describe('(u) the top bar still follows its data', () => {
       act(() => { standalone = true; changed.forEach((l) => l()) })
       expect(row()).toBeNull()
     } finally { ua.mockRestore() }
+  })
+
+  // owner picks 24.12.2026: the time of the next Rapport is read off the board the session has
+  // (lib/nextRapport); a closed Einsatz shows none
+  it('the next Rapport\'s time reaches the bar and the card, and goes when the Einsatz is closed', async () => {
+    const FKS = BUNDLED_TEMPLATES[0]
+    const page = formAnno(putField(newFormPage(FKS, FKS.pages.find((p) => p.id === 'rapport')!), 'naechster-rapport', 'zeit', '23:45', Date.now()))
+    const m = meta()
+    const sync = new WorkspaceSync(m.id)
+    const workspace = { entities: [truck], board: { tafel: [page] } } as unknown as Saved
+    const utils = render(workspaceTree(m, { sync, workspace }).tree)
+    await settle()
+    expect(one('.tb-rapport').textContent).toBe('23:45Uhr')
+    fireEvent.click(switcher()); await settle()
+    expect(one('.ip-card-rapport').textContent).toBe('Nächster Rapport 23:45 Uhr')
+    const closed = { ...m, status: 'abgeschlossen', is_archived: true, closed_at: new Date().toISOString() }
+    utils.rerender(workspaceTree(closed, { sync, workspace, incidents: [closed] }).tree)
+    await settle()
+    expect(document.querySelector('.ip-card')).toBeTruthy()
+    expect(document.querySelector('.tb-rapport, .ip-card-rapport')).toBeNull()
   })
 
   it('a surface that turns read-only takes the ↶ ↷ pair away', async () => {

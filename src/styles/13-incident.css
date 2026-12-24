@@ -66,13 +66,13 @@
    (15-mobile). The Atemschutz board's line and the Karte keep the pill.
    The pill is never narrower than the longest word («Hors ligne»), with a connection too: a name
    of two letters must not change its width when the connection goes. */
-.topbar:not(.fit-9) .ip-switch-btn:not(.ip-switch-two):has(> .ip-switch-title) { min-width: 100px; }
+.topbar:not(.fit-10) .ip-switch-btn:not(.ip-switch-two):has(> .ip-switch-title) { min-width: 100px; }
 .ip-offline-chip.ip-sync-word { padding: 0; background: none; color: var(--ink); font: var(--fw-bold) var(--fs-micro)/13px var(--body); white-space: nowrap; }
 .ip-switch-btn .ip-sync-word svg { width: 12px; height: 12px; opacity: 1; }
 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) { position: relative; }
 .ip-switch-btn:not(.ip-switch-two) .ip-sync-word { position: absolute; left: var(--sp-3); bottom: var(--sp-1); }
 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) > :is(.ip-switch-title, .ip-switch-glyph) { transform: translateY(-7px); }
-.topbar.fit-9 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) > .ip-badge { transform: translateY(-7px); }
+.topbar.fit-10 .ip-switch-btn:not(.ip-switch-two):has(.ip-sync-word) > .ip-badge { transform: translateY(-7px); }
 /* sync-error variant of the chip — red-on-tint with the warn glyph, same slot/behaviour */
 .ip-error-chip { color: var(--red-strong); background: var(--red-16);
 }
@@ -196,6 +196,8 @@
    neutral grey tag «Archiv» wears in the list (M2, owner's pick A, 13.11.2026 – it was amber) */
 .ip-card-pill.ip-card-closed { color: var(--ink-dim); background: var(--fill-soft); }
 .ip-card-pill.ip-card-viewonly { color: var(--ink); background: var(--ink-12); }
+/* «Nächster Rapport 02:30 Uhr» is the plain tag; a passed time stays, in the faint ink (18-audio · .tb-rapport) */
+.ip-card-pill.ip-card-rapport[data-passed] { color: var(--ink-faint); }
 /* the Einsatz's Alarmmeldung, read-only, under the pills (owner pick UX journeys B3·4, 25.11.2026 ·
    IncidentSwitcher · CardAlarmMessage): its home after «Passt» retired the review row. A white
    box inside the ink tile, the text as sent – wrapped, never clamped, nothing in it picked out */
