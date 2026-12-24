@@ -180,6 +180,7 @@ class Station : Plugin() {
         StationAddress.leave(context)
         TruppWatch.clear(context)
         Notices.clear(context)
+        AppLock.clear(context)
         Inbox.clear(context)
         NotificationManagerCompat.from(context).cancelAll()
         PlanFolder.forget(context)

@@ -8,10 +8,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
 /** `cap sync ios` names the platform it is for */
 const ios = process.argv.includes('ios')
 
-const plugins = [
-  '@capacitor/app', '@capacitor/filesystem', '@capacitor/file-transfer', '@capacitor/share',
-  '@capawesome-team/capacitor-file-opener',
-]
+const plugins = ['@capacitor/app', '@capacitor/filesystem', '@capacitor/share']
 
 export default {
   appId: 'ch.kpfront.app',

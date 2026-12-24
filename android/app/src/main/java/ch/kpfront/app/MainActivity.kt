@@ -28,7 +28,7 @@ class MainActivity : BridgeActivity() {
         val until = SystemClock.uptimeMillis() + 5_000
         installSplashScreen().setKeepOnScreenCondition { !painted && SystemClock.uptimeMillis() < until }
         listOf(Station::class.java, PlanFolder::class.java, AreaNetwork::class.java, TruppWatch::class.java, Capture::class.java,
-            Inbox::class.java, PhoneSettings::class.java, Feel::class.java, Notices::class.java).forEach(::registerPlugin)
+            Inbox::class.java, PhoneSettings::class.java, Feel::class.java, Notices::class.java, AppLock::class.java).forEach(::registerPlugin)
         if (Dictates.on(this)) registerPlugin(Dictates::class.java)
         if (Scans.on(this)) registerPlugin(Scans::class.java)
         config = pageConfig()

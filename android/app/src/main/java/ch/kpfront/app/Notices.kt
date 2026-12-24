@@ -43,7 +43,8 @@ class Notices : Plugin() {
 
     @PluginMethod fun set(call: PluginCall) {
         val items = try { read(call.getArray("items") ?: JSONArray()) } catch (e: Exception) { return call.reject("Not a list", "failed", e) }
-        apply(context, items)
+        // the page is still there for a moment after the sign-out
+        apply(context, if (Account.current(context) == null) emptyList() else items)
         call.resolve()
     }
 
@@ -63,7 +64,7 @@ class Notices : Plugin() {
         }
         private fun keep(context: Context, items: List<Notice>) = prefs(context).edit().putString("items", JSONArray(items.map {
             JSONObject().put("id", it.id).put("at", it.at).put("title", it.title).put("text", it.text).put("said", it.said)
-        }).toString()).commit()
+        }).toString()).putString("account", Account.current(context)).commit()
 
         /** The app leaves its station: none is left. */
         fun clear(context: Context) = apply(context, emptyList())
@@ -101,6 +102,8 @@ class Notices : Plugin() {
         @Synchronized @SuppressLint("MissingPermission") fun due(context: Context, id: String) {
             val items = kept(context)
             val item = items.firstOrNull { it.id == id && !it.said } ?: return
+            // they belong to one person: signed out, or somebody else is there
+            if (prefs(context).getString("account", null) != Account.current(context)) return clear(context)
             keep(context, items.map { if (it.id == id) it.copy(said = true) else it })
             if (MainActivity.inFront || !TruppWatch.mayShow(context)) return
             if (Build.VERSION.SDK_INT >= 26) context.getSystemService(NotificationManager::class.java).createNotificationChannel(

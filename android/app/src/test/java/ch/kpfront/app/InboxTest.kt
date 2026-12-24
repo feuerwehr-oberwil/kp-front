@@ -1,8 +1,10 @@
 package ch.kpfront.app
 
 import android.net.Uri
+import android.util.Base64
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,6 +30,23 @@ class InboxTest {
             "content://0@ch.kpfront.app.fileprovider/plan_cache/a.pdf").map { Uri.parse(it) }
         assertEquals(0, Inbox.take(context, own, null, null))
         assertTrue(File(context.filesDir, "inbox").listFiles()!!.isEmpty())
+    }
+
+    @Test fun `a share belongs to the account that was signed in`() {
+        Inbox.take(context, emptyList(), null, "für Anna", "anna")
+        Inbox.take(context, emptyList(), null, "für alle")
+        val (annas, open) = File(context.filesDir, "inbox").listFiles()!!.sortedBy { it.name }
+        assertEquals(listOf(true, false, false), listOf("anna", "beat", null).map { Inbox.belongs(annas, it) })
+        assertEquals(listOf(true, true, false), listOf("anna", "beat", null).map { Inbox.belongs(open, it) })
+    }
+
+    @Test fun `the account comes from the session's cookies`() {
+        fun token(sub: String) = "e30." + Base64.encodeToString("{\"sub\":\"$sub\",\"n\":\"ä?~\"}".toByteArray(), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING) + ".x"
+        assertEquals("anna", Account.named("kp-front-prefs=a%3D; access_token=${token("anna")}; refresh_token=${token("anna")}"))
+        assertEquals("the first one ends after minutes", "anna", Account.named("refresh_token=${token("anna")}"))
+        assertNull(Account.named("incident_link=${token("guest")}"))
+        assertNull(Account.named("access_token=broken"))
+        assertNull(Account.named(null))
     }
 
     @Test fun `a text alone is a share too`() {

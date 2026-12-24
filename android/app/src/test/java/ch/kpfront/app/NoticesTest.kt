@@ -5,9 +5,12 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
+import android.util.Base64
+import android.webkit.CookieManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,6 +51,21 @@ class NoticesTest {
         assertNotNull(shown("a"))
         Notices.apply(context, listOf(notice("c", 20)))
         assertNull(shown("a"))
+    }
+
+    @Test fun `it comes only for the account it was made for`() {
+        fun signIn(sub: String) = CookieManager.getInstance().setCookie("https://kp.example.ch",
+            "access_token=e30.${Base64.encodeToString("{\"sub\":\"$sub\"}".toByteArray(), Base64.URL_SAFE or Base64.NO_WRAP)}.x")
+        StationAddress.save(context, "https://kp.example.ch", null)
+        signIn("anna")
+        Notices.apply(context, listOf(notice("a", 5), notice("b", 9)))
+        Notices.due(context, "a")
+        assertNotNull(shown("a"))
+        signIn("beat")
+        Notices.due(context, "b")
+        assertNull(shown("b"))
+        assertNull("Anna's goes too", shown("a"))
+        assertTrue(alarms.isEmpty())
     }
 
     @Test fun `what came due while the phone was off is shown once after the start`() {
