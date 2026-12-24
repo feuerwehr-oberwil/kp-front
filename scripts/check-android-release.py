@@ -88,9 +88,20 @@ def check_manifest(apk: Path) -> None:
     # both are always open: not seen here = aapt2 prints it differently, and the check above sees nothing
     expect(found >= EXPORTED, f"the check does not see the open doors: {', '.join(sorted(EXPORTED - found))}")
 
-    network = tool("aapt2", "dump", "xmltree", "--file", "res/xml/network_security_config.xml", str(apk)) \
-        if "res/xml/network_security_config.xml" in zipfile.ZipFile(apk).namelist() else ""
-    expect('cleartextTrafficPermitted="true"' not in network, "the network rules allow HTTP")
+    # resource shrinking renames the file (res/8G.xml): the manifest's id leads to it
+    rules = re.search(r":networkSecurityConfig\([^)]*\)=@(0x[0-9a-f]+)", tree)
+    file = rules and re.search(rf"resource {rules[1]} .*\n\s+\(\) \(file\) (\S+)", tool("aapt2", "dump", "resources", str(apk)))
+    network = tool("aapt2", "dump", "xmltree", "--file", file[1], str(apk)) if file else ""
+    # `true` or `"true"`, by the version of the build tools
+    http = re.findall(r'cleartextTrafficPermitted(?:\([^)]*\))?="?(\w+)', network)
+    expect(http, "the check does not see the network rules")
+    expect(set(http) <= {"false"}, "the network rules allow HTTP")
+
+    # not unpacked at the install, a library is loaded out of the APK: it must lie there at 16 KB too
+    try:
+        tool("zipalign", "-c", "-P", "16", "4", str(apk))
+    except SystemExit:
+        expect(False, f"{apk.name}: the libraries do not lie at 16 KB (zipalign -c -P 16 4)")
 
 
 def page_size(elf: bytes) -> int:

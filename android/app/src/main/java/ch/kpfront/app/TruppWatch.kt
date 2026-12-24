@@ -366,6 +366,8 @@ class WatchQuiet : Service() {
 /** The system's half: an alarm's time, a restarted phone, a changed permission. */
 class WatchReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // killed while it left its station: that one's alarms neither ring nor come back
+        if (StationAddress.leaving(context)) { TruppWatch.clear(context); return }
         val trupp = intent.getStringExtra(TruppWatch.TRUPP)
         when (intent.action) {
             // Android shows the notice a moment later: `standing` does not know it yet

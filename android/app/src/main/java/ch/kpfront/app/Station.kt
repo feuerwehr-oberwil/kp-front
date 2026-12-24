@@ -255,20 +255,21 @@ object StationWipe {
     private var done = CountDownLatch(0)
 
     /** Alarms, notices, shares and the plan folder. Whether all of it is gone; one that fails does not stop the others. */
-    fun ownData(context: Context) = listOf<(Context) -> Unit>(
-        { check(TruppWatch.clear(it)) }, { Notices.clear(it) }, { Unsent.clear(it) }, { AppLock.clear(it) }, { PlanFolder.forget(it) },
-        { check(Inbox.clear(it)) }, { NotificationManagerCompat.from(it).cancelAll() },
-    ).map { runCatching { it(context) }.isSuccess }.all { it }
+    fun ownData(context: Context) = listOf(
+        TruppWatch::clear, Notices::clear, Unsent::clear, AppLock::clear, PlanFolder::forget, Inbox::clear,
+        { NotificationManagerCompat.from(it).cancelAll(); true },
+    ).map { runCatching { it(context) }.getOrDefault(false) }.all { it }
 
     /** On the main thread, once the web view exists. */
     fun start(context: Context, web: WebView) {
         if (!StationAddress.leaving(context)) return
         val latch = CountDownLatch(1).also { done = it }
         // `leave` did this, unless the app was killed in between
-        val clean = ownData(context)
+        val own = ownData(context)
         // the web view's own cache goes with its data below
-        context.cacheDir.listFiles()?.filterNot { it.name.contains("webview", ignoreCase = true) }?.forEach { it.deleteRecursively() }
-        context.getExternalFilesDir(null)?.listFiles()?.forEach { it.deleteRecursively() }
+        val files = context.cacheDir.listFiles().orEmpty().filterNot { it.name.contains("webview", ignoreCase = true) } +
+            context.getExternalFilesDir(null)?.listFiles().orEmpty()
+        val clean = files.map { it.deleteRecursively() }.all { it } && own
         // not clean: the next start does it again, and until then no station can be taken
         val gone = { if (clean) StationAddress.left(context); latch.countDown() }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {

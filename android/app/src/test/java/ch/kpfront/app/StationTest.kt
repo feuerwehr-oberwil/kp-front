@@ -1,5 +1,12 @@
 package ch.kpfront.app
 
+import android.app.AlarmManager
+import android.app.Application
+import android.app.NotificationManager
+import android.content.ContentResolver
+import android.content.Intent
+import android.net.Uri
+import android.os.Looper
 import android.webkit.WebView
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -12,6 +19,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowContentResolver
 
 @RunWith(RobolectricTestRunner::class)
 class StationTest {
@@ -37,6 +50,45 @@ class StationTest {
         StationWipe.start(app, WebView(app))
         assertFalse(TruppWatch.due(app, "1", at))
         assertFalse(File(app.filesDir, "inbox").exists())
+    }
+
+    @Test fun `killed while it leaves, no alarm rings or comes back before the next start`() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        val alarms = shadowOf(app.getSystemService(AlarmManager::class.java))
+        val shown = shadowOf(app.getSystemService(NotificationManager::class.java))
+        val at = System.currentTimeMillis() + 60_000
+        for (sent in listOf(Intent(TruppWatch.RING).putExtra(TruppWatch.TRUPP, "1").putExtra(TruppWatch.AT, at), Intent(Intent.ACTION_BOOT_COMPLETED))) {
+            StationAddress.save(app, "https://front.example.ch", "Musterdorf")
+            TruppWatch.apply(app, Watch(listOf(Alarm("1", at, "Trupp 1")), null))
+            assertEquals(1, alarms.scheduledAlarms.size)
+            StationAddress.leave(app)
+            WatchReceiver().onReceive(app, sent)
+            assertEquals(sent.action, 0, shown.size())
+            assertEquals(sent.action, 0, alarms.scheduledAlarms.size)
+            StationAddress.left(app)
+        }
+    }
+
+    @Test fun `the station's folder is given back before another station can be taken`() {
+        val app = RuntimeEnvironment.getApplication()
+        leaveWithFolder(app)
+        assertTrue(app.contentResolver.persistedUriPermissions.isEmpty())
+        assertTrue(StationWipe.finished(app))
+    }
+
+    @Test @Config(shadows = [KeepsGrants::class]) fun `a folder that stays holds the next station back`() {
+        val app = RuntimeEnvironment.getApplication()
+        leaveWithFolder(app)
+        assertFalse(StationWipe.finished(app))
+    }
+    private fun leaveWithFolder(app: Application) {
+        app.contentResolver.takePersistableUriPermission(Uri.parse("content://com.android.externalstorage.documents/tree/primary%3APl%C3%A4ne"),
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        StationAddress.leave(app)
+        StationWipe.start(app, WebView(app))
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     @Test fun `another server on the station's host opens outside the app`() {
@@ -98,4 +150,10 @@ class StationTest {
         assertEquals("x", safeFileName(null, "x"))
         assertEquals(120, safeFileName("ä".repeat(300) + ".pdf", "x").length)
     }
+}
+
+/** Android refuses to give a folder back. */
+@Implements(ContentResolver::class)
+class KeepsGrants : ShadowContentResolver() {
+    @Implementation override fun releasePersistableUriPermission(uri: Uri, modeFlags: Int) = throw SecurityException("no")
 }

@@ -63,13 +63,14 @@ class Unsent : Plugin() {
             ?.takeIf { prefs(context).getString("account", null) == Account.current(context) }
             ?.let(::JSONObject)?.let { Waiting(it.optString("incident").ifEmpty { null }, it.getInt("count"), it.getString("title"), it.getString("text")) }
 
-        fun clear(context: Context) = apply(context, null)
+        /** Nothing waits any more. Whether that is written. */
+        @Synchronized fun clear(context: Context): Boolean {
+            quiet(context)
+            return prefs(context).edit().clear().commit()
+        }
 
         @Synchronized fun apply(context: Context, now: Waiting?) {
-            if (now == null) {
-                prefs(context).edit().clear().apply()
-                return quiet(context)
-            }
+            if (now == null) { clear(context); return }
             prefs(context).edit().putString("waiting", JSONObject().put("incident", now.incident).put("count", now.count)
                 .put("title", now.title).put("text", now.text).toString()).putString("account", Account.current(context)).apply()
             plan(context)
@@ -115,7 +116,7 @@ class Unsent : Plugin() {
         }
 
         @SuppressLint("MissingPermission") @Synchronized fun show(context: Context) {
-            val waiting = kept(context) ?: return clear(context)
+            val waiting = kept(context) ?: run { clear(context); return }
             if (MainActivity.inFront || !TruppWatch.mayShow(context)) return
             if (Build.VERSION.SDK_INT >= 26) context.getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, context.getString(R.string.unsent_channel), NotificationManager.IMPORTANCE_LOW))
