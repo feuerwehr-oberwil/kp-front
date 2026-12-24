@@ -1,7 +1,7 @@
 // The map and incident form share one address lookup and the same device fallback.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { LngLat } from '../../types'
-import { ApiError, isDenial } from '../api'
+import { isDenial } from '../api'
 import { geocodeSearch, type GeoHit } from '../incidents'
 import { onLinkPage } from '../linkMode'
 import { hasCachedUser } from '../userCache'
@@ -21,8 +21,9 @@ export function useAddressSearch(query: string, online: boolean, center: LngLat 
       if (!online) return await hasCachedUser() ? storedAddresses() : null
       return loadAddresses()
     }
-    const pending = read().catch((error: unknown) => {
-      if (register.current === pending && error instanceof ApiError && error.status === 404) retryAt.current = Date.now() + 60_000
+    const pending = read().catch(() => {
+      // nothing came and nothing is held: a later search asks again, at most once a minute
+      if (register.current === pending) retryAt.current = Date.now() + 60_000
       return null
     })
     register.current = pending

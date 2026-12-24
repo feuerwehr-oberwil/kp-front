@@ -101,8 +101,8 @@ describe('the one list under the address field', () => {
     expect(warning()).toBeNull()
   })
 
-  it('retries a missing register on the next search after the cooldown', async () => {
-    vi.mocked(loadAddresses).mockClear().mockRejectedValueOnce(new ApiError(404, 'missing')).mockResolvedValueOnce({
+  it.each([404, 503])('retries a register that did not come (%i) on the next search after the cooldown', async (status) => {
+    vi.mocked(loadAddresses).mockClear().mockRejectedValueOnce(new ApiError(status, 'missing')).mockResolvedValueOnce({
       generatedAt: '2026-12-06', rows: [['Mühleweg', '12', '9999', 'Musterdorf', 47, 8]],
     })
     render(<EinsatzWizard onClose={() => {}} onCreated={() => {}} />)

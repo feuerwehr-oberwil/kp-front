@@ -1,11 +1,13 @@
 // Warm the device registers on account sign-in, including direct incident launches.
 import { useEffect } from 'react'
+import { onLinkPage } from '../linkMode'
 import { loadAddresses } from './stationAddresses'
 import { loadBuildings } from './stationBuildings'
 
 export function useRegisterWarmup(account: string | null) {
   useEffect(() => {
-    if (!account) return
+    // an Einsatz-Link opened on a signed-in device is the link's page: it stores no register
+    if (!account || onLinkPage()) return
     const prepare = () => {
       if (navigator.onLine) void Promise.allSettled([loadAddresses(), loadBuildings()])
     }

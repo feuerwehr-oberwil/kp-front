@@ -29,3 +29,13 @@ it('warms both registers at session start and reconnect, sharing concurrent requ
   window.dispatchEvent(new Event('online'))
   expect(apiGet).toHaveBeenCalledTimes(4)
 })
+
+it('stores nothing on an Einsatz-Link that was opened on a signed-in device', () => {
+  vi.mocked(apiGet).mockClear()
+  history.pushState(null, '', '/l/abcdefgh.ijklmnop')
+  try {
+    const { unmount } = renderHook(() => useRegisterWarmup('account'))
+    expect(apiGet).not.toHaveBeenCalled()
+    unmount()
+  } finally { history.pushState(null, '', '/') }
+})

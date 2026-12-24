@@ -59,6 +59,11 @@ describe('KartePanel', () => {
     expect(screen.getByText(/Ein Objekt in der Nähe gehört nicht unbedingt zu diesem Gebäude/)).toBeTruthy()
   })
 
+  it('says the day of the station register when the facts come from the device', () => {
+    panel({ register: { state: 'ok', info: { ...INFO, areaRegister: true }, cached: true } })
+    expect(screen.getByRole('button', { name: /Register-Hinweis · Stand 07.10.2026/ })).toBeTruthy()
+  })
+
   it('draws the capture door only for a capture role, and says why otherwise', () => {
     panel()
     expect(screen.getByRole('button', { name: /Objektbesuch/ })).toBeTruthy()
