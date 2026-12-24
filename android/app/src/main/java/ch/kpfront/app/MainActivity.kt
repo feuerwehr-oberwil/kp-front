@@ -10,6 +10,7 @@ import android.webkit.ServiceWorkerController
 import android.webkit.WebResourceRequest
 import androidx.appcompat.app.AlertDialog
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
 import androidx.webkit.WebViewCompat
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.CapConfig
@@ -20,6 +21,8 @@ import org.json.JSONObject
 class MainActivity : BridgeActivity() {
     private val origin by lazy { StationAddress.chosen(this) ?: StationAddress.NONE }
     private var painted = false
+    /** the page lost its process while nobody looked */
+    private var gone = false
     companion object {
         /** the person looks at the app: the page says what is due (Notices.kt) */
         @Volatile var inFront = false; private set
@@ -81,13 +84,21 @@ class MainActivity : BridgeActivity() {
     }
 
     /** The page lost its process: start it again in a new web view. What it wrote is on the disk, as after
-     *  a reload. False when that happens twice at once: a page that always crashes must not run in a circle. */
+     *  a reload. False when that happens twice at once: a page that always crashes must not run in a circle.
+     *  Behind the lock screen it waits for the person: a page that starts there may open another Einsatz,
+     *  and its first word would end the alarms the phone holds (TruppWatch.kt). */
     private fun freshPage(): Boolean {
         val now = SystemClock.uptimeMillis()
         val again = goneAt != 0L && now - goneAt < AGAIN_MS
         goneAt = now
-        if (!again) recreate()
-        return !again
+        if (again) return false
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) recreate() else gone = true
+        return true
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (gone) recreate()
     }
 
     /** The web view writes its cookies to the disk only every 30 s. Closed before that, the app would come

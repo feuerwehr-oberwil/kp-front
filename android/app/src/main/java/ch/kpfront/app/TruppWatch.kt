@@ -195,7 +195,10 @@ class TruppWatch : Plugin() {
             before.alarms.forEach { alarms.cancel(ringIntent(context, it)) }
             plan.quiet.forEach { shown.cancel(it, ALARM_ID) }
             if (now.alarms.isNotEmpty()) shown.cancel(LOST_ID)
-            prefs(context).edit().putString("watch", json(now)).putString("rung", JSONObject(now.alarms.filter { it.trupp in rang && it.trupp !in plan.quiet }.associate { it.trupp to it.at }).toString()).commit()
+            // Overdue and not to ring now: somebody knows of it already, an answer or the page itself. Without this
+            // the next picture would take it for an alarm that never came. `ring` notes the others.
+            val settled = now.alarms.filter { it.trupp !in plan.quiet && (it.trupp in rang || it.at <= time && it !in plan.ringNow) }
+            prefs(context).edit().putString("watch", json(now)).putString("rung", JSONObject(settled.associate { it.trupp to it.at }).toString()).commit()
             // «Wecker»: rings on time also in the phone's deep sleep
             if (mayRing(context)) plan.set.forEach {
                 alarms.setAlarmClock(AlarmManager.AlarmClockInfo(it.at, open(context, it.trupp)), ringIntent(context, it))

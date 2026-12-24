@@ -134,6 +134,19 @@ class TruppWatchTest {
         assertNull(ringing("1"))
     }
 
+    @Test fun `an answered alarm stays quiet when the Einsatz is opened again`() {
+        val late = Watch(listOf(alarm("1", -1), alarm("2", 5)), null)
+        TruppWatch.apply(context, Watch.NOTHING)
+        TruppWatch.apply(context, late)
+        // any change of another Trupp brings the next picture
+        TruppWatch.apply(context, late.copy(alarms = listOf(alarm("1", -1), alarm("2", 6))))
+        assertNull(ringing("1"))
+        // a Kontakt starts it anew
+        TruppWatch.apply(context, Watch(listOf(alarm("1", 5)), null))
+        TruppWatch.apply(context, Watch(listOf(alarm("1", 0)), null))
+        assertNotNull(ringing("1"))
+    }
+
     @Test fun `an alarm of an older picture stays quiet`() {
         TruppWatch.apply(context, Watch(listOf(alarm("1", 6)), null))
         WatchReceiver().onReceive(context, Intent(TruppWatch.RING).putExtra(TruppWatch.TRUPP, "1").putExtra(TruppWatch.AT, now))
@@ -141,8 +154,12 @@ class TruppWatchTest {
     }
 
     @Test fun `a restarted phone sets them again and rings a missed one once`() {
-        TruppWatch.apply(context, Watch(listOf(alarm("1", 6), alarm("2", -5), alarm("3", -90)), clock(3)))
-        context.getSystemService(NotificationManager::class.java).cancelAll()
+        TruppWatch.apply(context, Watch(listOf(alarm("1", 100), alarm("2", 89), alarm("3", 4)), clock(3)))
+        // the phone was off for 94 minutes: all kept times lie that much earlier
+        val prefs = context.getSharedPreferences("trupp-watch", Context.MODE_PRIVATE)
+        val kept = org.json.JSONObject(prefs.getString("watch", null)!!)
+        kept.getJSONArray("alarms").let { list -> (0 until 3).map(list::getJSONObject).forEach { it.put("at", it.getLong("at") - 94 * 60_000L) } }
+        prefs.edit().putString("watch", kept.toString()).commit()
         WatchReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
         assertEquals(1, rings().size)
         assertNotNull(ringing("2"))
