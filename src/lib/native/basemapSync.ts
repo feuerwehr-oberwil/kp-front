@@ -2,6 +2,7 @@
 // them out of swisstopo's download files (backend app/offline_map). Each comes as one file and is
 // kept tile by tile under the address the map asks for, so the map needs no other code offline.
 // Runs at the start and on `kp-native-sync` (lib/nativeMapWarmup); its state is stationRasterStatus.
+import { Capacitor } from '@capacitor/core'
 import { builtinLayers } from '../../data/demoIncident'
 import { apiRequestRaw, ApiError, throwResponseError } from '../api'
 import { idbRead, idbSet } from '../idb'
@@ -18,8 +19,9 @@ type Held = Partial<Record<string, { etag: string; urls: string[] }>>
 const CHECK_KEY = 'native-station-raster-check'
 const HELD_KEY = 'native-station-maps'
 const DOWNLOAD_TIMEOUT_MS = 5 * 60_000
-/** The record of an Einsatz must always find room: nothing is loaded below this. */
-const FREE_FLOOR = 500_000_000
+/** The record of an Einsatz must always find room: nothing is loaded below this. Android's web view
+ *  can clear all its data once the phone has less than 2 GB free. */
+const freeFloor = () => Capacitor.getPlatform() === 'android' ? 2_500_000_000 : 500_000_000
 
 // Read again after async work: the radio can change state in the middle.
 const linkOffline = () => navigator.onLine === false
@@ -93,7 +95,7 @@ export async function syncBasemap(signal: AbortSignal) {
       if (answer.status === 404) { missing = true; continue }
       if (!answer.ok) await throwResponseError(answer)
       const budget = await estimateStorage()
-      if (budget && budget.free < FREE_FLOOR) return await finish('partial')
+      if (budget && budget.free < freeFloor()) return await finish('partial')
       const file = await answer.arrayBuffer()
       const tiles = unpackMap(file, template, type)
       run.loadedBytes += file.byteLength

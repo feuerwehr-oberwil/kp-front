@@ -5,6 +5,8 @@
 // looked at it (only /admin did), so «Alles für offline laden» would happily push a 3 km area
 // into a nearly-full bucket and the first casualty was whatever got written next.
 
+import { deviceFree } from './native/areaNetwork'
+
 /** Bytes a single raster map tile costs in Cache Storage. Measured from the basemap providers we
  *  use (Carto/swisstopo/OSM 256px PNG/JPEG land in the 15–40 KB band); 30 KB is a deliberately
  *  middling figure, and the pre-flight rounds AGAINST the operator by adding headroom below. */
@@ -47,7 +49,7 @@ export async function estimateStorage(): Promise<StorageBudget | null> {
     if (!s?.estimate) return null
     const { usage, quota } = await s.estimate()
     if (typeof usage !== 'number' || typeof quota !== 'number' || quota <= 0) return null
-    return { usage, quota, free: Math.max(0, quota - usage) }
+    return { usage, quota, free: Math.max(0, Math.min(quota - usage, await deviceFree() ?? Infinity)) }
   } catch {
     return null
   }
