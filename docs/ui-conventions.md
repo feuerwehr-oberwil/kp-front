@@ -610,7 +610,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     `Meldeleiste · MeldungTitle`); the underline is only the signal where the title is the ONLY
     door. **Every row can be put ASIDE on this device** (owner, 24.12.2026: «no message is
     persistently there»): the arrow on the first row or a swipe up takes the whole strip into one
-    sign in the top bar (`MeldungenSign`: the tone, the words and the number), a tap brings it back.
+    sign in the top bar (`MeldungenSign`: the tone, «Meldungen» and the number), a tap brings it back.
     The Atemschutz alarm and the Notfall too; their tone, the OS notification and the other devices
     go on. A row comes back alone when it gets worse – a louder tone, or a new entry in its `facts`
     (`lib/meldungenFold`) – never by a timer. So the ✕ is only for ENDING a message, and a new row

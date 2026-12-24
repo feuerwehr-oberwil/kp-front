@@ -42,8 +42,9 @@ describe('messages put aside', () => {
     expect(titles()).toEqual([])
     // the most important one speaks for them
     expect(sign()!.className).toContain('t-alarm')
-    expect(sign()!.textContent).toContain('Atemschutz überfällig')
-    expect(sign()!.textContent).toContain('2')
+    expect(sign()!.getAttribute('aria-label')).toBe(`${C.region} (2): Atemschutz überfällig`)
+    // …with one short word and the number: its own words were cut on a tablet
+    expect(sign()!.textContent).toBe(`${C.region}2`)
     fireEvent.click(sign()!)
     expect(titles()).toEqual(['Atemschutz überfällig', 'Neue Version bereit'])
     expect(sign()).toBeNull()
@@ -54,7 +55,7 @@ describe('messages put aside', () => {
     putAside()
     rerender(<Screen items={[update, contact('a')]} />)
     expect(titles()).toEqual(['Atemschutz überfällig'])
-    expect(sign()!.textContent).toContain('Neue Version bereit')
+    expect(sign()!.getAttribute('aria-label')).toContain('Neue Version bereit')
   })
 
   it('a row comes back when it gets worse: one more Trupp, or a louder tone', () => {
