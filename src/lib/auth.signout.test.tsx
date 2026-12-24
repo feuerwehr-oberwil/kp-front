@@ -15,6 +15,8 @@ vi.mock('./authMediaCache', () => ({ syncMediaCacheAuth: vi.fn() }))
 vi.mock('./api/workspaceCacheOwner', () => ({ denyWorkspaceCache: vi.fn(), setWorkspaceCacheOwner: vi.fn() }))
 const { forgetPushRegistration } = vi.hoisted(() => ({ forgetPushRegistration: vi.fn() }))
 vi.mock('./push', () => ({ forgetPushRegistration }))
+const { noteSignedIn } = vi.hoisted(() => ({ noteSignedIn: vi.fn(async () => undefined) }))
+vi.mock('../native/station', () => ({ noteSignedIn }))
 
 import * as deploymentConfig from './deploymentConfig'
 import { ApiError } from './api'
@@ -54,6 +56,21 @@ describe('AuthProvider — «Abmelden» and this browser’s push registration',
     expect(sent).toEqual(['push cleanup', 'POST /api/auth/logout'])
     expect(apiPost).toHaveBeenCalledWith('/api/auth/logout', native ? { token: 'phone' } : undefined)
     expect(app.current.user).toBeNull()
+  })
+
+  it('tells the phone app who is signed in only once it is sure, and after a sign-out without a network that nobody is', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+    noteSignedIn.mockClear()
+    let answer = (_user: typeof EDITOR_USER) => {}
+    apiGet.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await act(async () => undefined)
+    expect(noteSignedIn).not.toHaveBeenCalled()
+    await act(async () => answer(EDITOR_USER))
+    await waitFor(() => expect(noteSignedIn.mock.calls).toEqual([[true]]))
+    apiPost.mockRejectedValue(new TypeError('no network'))
+    await act(() => result.current.logout())
+    await waitFor(() => expect(noteSignedIn.mock.calls).toEqual([[true], [false]]))
   })
 
   it('a cleanup that hangs does not hold the logout back', async () => {

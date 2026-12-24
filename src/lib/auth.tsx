@@ -402,7 +402,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // probe settles, logout/session expiry clears media, a user change changes cache ownership,
   // and an Einsatz-Link becomes network-only without consuming the station cache.
   useEffect(() => {
-    if (!loading) syncMediaCacheAuth(user)
+    if (loading) return
+    syncMediaCacheAuth(user)
+    if (isNativeApp()) void import('../native/station').then((m) => m.noteSignedIn(!!user && !user.link_scoped))
   }, [loading, user])
 
   // Throws ApiError on a bad PIN (401) or cooldown (429) so LoginScreen can show

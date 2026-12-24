@@ -10,11 +10,15 @@ const plugin = registerPlugin<{
   choose(o: { url: string; take: boolean }): Promise<StationAnswer>
   /** The app starts again right after the answer. */
   leave(): Promise<void>
+  signedIn(o: { yes: boolean }): Promise<void>
 }>('Station')
 
 export const currentStation: typeof Shared.currentStation = async () => (await plugin.current()).url
 export const askStation: typeof Shared.askStation = (url) => plugin.choose({ url, take: false })
 export const takeStation: typeof Shared.takeStation = (url) => plugin.choose({ url, take: true })
+/** What waits on the phone for one person (shares, notices) needs it: after a sign-out without a network the
+ *  cookies still name the account. */
+export const noteSignedIn: typeof Shared.noteSignedIn = (yes) => plugin.signedIn({ yes }).catch(() => undefined)
 /** Every trace of the station on this device goes: session, copies, databases, alarms, inbox, plan
  *  PDFs. An older web view keeps caches and worker when it deletes a site's data, so they go first. */
 export const leaveStation: typeof Shared.leaveStation = async () => {

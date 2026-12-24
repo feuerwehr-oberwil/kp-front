@@ -16,6 +16,9 @@ export async function takeStation(url: string): Promise<StationAnswer> {
   return answer
 }
 
+/** Whether somebody is signed in, once the page is sure. The proxy hears it from the station itself. */
+export const noteSignedIn = async (_yes: boolean): Promise<void> => undefined
+
 /** Public, with invented data; the App Review uses it too. */
 export const DEMO_STATION = 'https://demo.kp-front.ch'
 
