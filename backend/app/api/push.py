@@ -331,8 +331,19 @@ async def _send_test(
         send = partial(_send_one, sub, payload, urgency="high")
     test.outcome = await asyncio.to_thread(send)
     if test.outcome == "gone":
+        # only what was tried: the device may have registered anew, or for somebody else, meanwhile
+        dead = (
+            delete(NativePushToken).where(NativePushToken.token == row.token, NativePushToken.user_id == user_id)
+            if isinstance(row, NativePushToken)
+            else delete(PushSubscription).where(
+                PushSubscription.id == row.id,
+                PushSubscription.user_id == user_id,
+                PushSubscription.p256dh == row.p256dh,
+                PushSubscription.auth == row.auth,
+            )
+        )
         async with factory() as db, db.begin():
-            await db.delete(row)
+            await db.execute(dead)
 
 
 @router.post("/test/result")

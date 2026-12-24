@@ -13,7 +13,7 @@
 // «Alarmabruf unterbrochen» when it fails (lib/alarmPollHealth); a phone shows the dot
 // alone. A tap shows the connection and the rows above («Mitteilungen») in a popover.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { cx } from '../../lib/cx'
 import { fillTemplate, formatTime } from '../../lib/format'
@@ -29,7 +29,7 @@ import {
   LATER_DAYS, alarmReady, nudgeDue, patchReadinessStore, readinessSummary,
   type ReadinessFix, type ReadinessRow, type ReadinessState,
 } from '../../lib/alarmReadiness'
-import { disablePush, enablePush, ensurePushSubscription, renewPushSubscription, sendTestPush } from '../../lib/push'
+import { disablePush, enablePush, ensurePushSubscription, renewPushSubscription, sendTestPush, subscribeTestPush, testPushRunning } from '../../lib/push'
 import { useAlarmPollHealth } from '../../lib/alarmPollHealth'
 import { BAR_POP_OFFSET, Popover } from '../../lib/overlays'
 import { Button, IconButton } from '../Button'
@@ -42,8 +42,7 @@ const DAY = 24 * 3600 * 1000
 /** The fixes. Each ends in a re-read so the row it belongs to answers at once. */
 function useFixes(refresh: () => void) {
   const [guide, setGuide] = useState(false)
-  /** a Testalarm is on its way: a second tap would only be refused (one a minute) */
-  const [testing, setTesting] = useState(false)
+  const testing = useSyncExternalStore(subscribeTestPush, testPushRunning)
   const A = appConfig.copy.karte.device.alarm
   const run = async (fix: ReadinessFix) => {
     if (fix === 'install') { setGuide(true); return }
@@ -58,9 +57,7 @@ function useFixes(refresh: () => void) {
   const test = async () => {
     // a desktop has no silent switch and nobody locks it for a test
     const phone = ['ios', 'android'].includes(getInstallPlatform())
-    setTesting(true)
     const r = await sendTestPush((n) => toast(fillTemplate(phone ? A.testLock : A.testSoon, { n: String(n) }), { icon: 'bell', duration: n * 1000, kind: 'alarm-test' }))
-    setTesting(false)
     const text = r === 'sent' ? (phone ? A.testSentPhone : A.testSent) : r === 'wait' ? A.testWait : r === 'unknown' ? A.testUnknown : r === 'unavailable' ? A.unavailable : r === 'unregistered' ? A.testUnregistered : A.testFailed
     toast(text, { kind: 'alarm-test', ...(r === 'sent' ? { icon: 'bell' } : { icon: 'warn', tone: r === 'failed' || r === 'unavailable' ? 'fail' : 'warn' }) })
     refresh()

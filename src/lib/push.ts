@@ -210,12 +210,18 @@ async function retireRegistration(endpoint: string, gone: boolean): Promise<bool
 
 /** Test this browser only. Repair a missing registration or a dead endpoint at most once.
  *  The server sends it some seconds later: `onScheduled` tells the person to lock the phone now. */
-export function sendTestPush(onScheduled: (delaySeconds: number) => void = () => {}): Promise<TestPushOutcome> {
-  // one at a time on this page: closing and opening «Einstellungen» again joins the one under way
-  running ??= runTestPush(onScheduled).finally(() => { running = null })
-  return running
+export async function sendTestPush(onScheduled: (delaySeconds: number) => void = () => {}): Promise<TestPushOutcome> {
+  setTestRunning(true)
+  try { return await runTestPush(onScheduled) } finally { setTestRunning(false) }
 }
-let running: Promise<TestPushOutcome> | null = null
+
+/** Is a Testalarm of this page on its way? For every «Test» button, also one that is drawn anew
+ *  meanwhile («Einstellungen» closed and opened again): a second tap would only be refused. */
+export const testPushRunning = () => testRunning
+export const subscribeTestPush = (l: () => void) => { testListeners.add(l); return () => { testListeners.delete(l) } }
+let testRunning = false
+const testListeners = new Set<() => void>()
+const setTestRunning = (on: boolean) => { testRunning = on; for (const l of testListeners) l() }
 
 async function runTestPush(onScheduled: (delaySeconds: number) => void): Promise<TestPushOutcome> {
   if (linkPageOwnsSession() || readReadinessStore().optedOut) return 'unregistered'

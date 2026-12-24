@@ -8,15 +8,17 @@ import { patchReadinessStore } from '../../lib/alarmReadiness'
 // home's card, and a slip turned alarm push off without a word. It answers with the house undo
 // toast now, and «Rückgängig» switches push on again.
 
-const { disablePush, enablePush, register, sendTestPush } = vi.hoisted(() => ({
-  sendTestPush: vi.fn<typeof import('../../lib/push').sendTestPush>(),
+const { disablePush, enablePush, register, testPush } = vi.hoisted(() => ({
+  testPush: { running: false, changed: () => {}, send: vi.fn<typeof import('../../lib/push').sendTestPush>() },
   // never answers, as in a browser with no service worker (navigator.serviceWorker.ready)
   disablePush: vi.fn(() => new Promise<void>(() => {})), enablePush: vi.fn(() => Promise.resolve(true)), register: vi.fn(),
 }))
 vi.mock('../../lib/push', () => ({
   disablePush, enablePush,
   pushAvailable: () => Promise.resolve(true),
-  ensurePushSubscription: register, renewPushSubscription: vi.fn(), sendTestPush,
+  ensurePushSubscription: register, renewPushSubscription: vi.fn(), sendTestPush: testPush.send,
+  testPushRunning: () => testPush.running,
+  subscribeTestPush: (l: () => void) => { testPush.changed = l; return () => { testPush.changed = () => {} } },
 }))
 vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }))
 vi.mock('../../lib/installPrompt', () => ({
@@ -44,16 +46,26 @@ it('the Testalarm asks for a locked phone, takes no second tap meanwhile, and th
   vi.stubGlobal('Notification', { permission: 'granted' })
   patchReadinessStore({ subscribedAt: Date.now() })
   let done = (_: 'sent') => {}
-  sendTestPush.mockImplementation((onScheduled) => { onScheduled?.(10); return new Promise((r) => { done = r }) })
-  render(<><AlarmNudgeCard inIncident={false} phone /><Overlays /></>)
-  const button = await screen.findByRole('button', { name: A.test })
-  fireEvent.click(button)
-
+  const running = (on: boolean) => { testPush.running = on; testPush.changed() }
+  testPush.send.mockImplementation((onScheduled) => {
+    running(true)
+    onScheduled?.(10)
+    return new Promise((r) => { done = (how) => { running(false); r(how) } })
+  })
+  const button = () => screen.findByRole('button', { name: A.test })
+  const card = render(<AlarmNudgeCard inIncident={false} phone />)
+  render(<Overlays />)
+  fireEvent.click(await button())
   expect(await screen.findByText(A.testLock.replace('{n}', '10'))).toBeTruthy()
-  expect(button).toHaveProperty('disabled', true)
+  expect(await button()).toHaveProperty('disabled', true)
+
+  // «Einstellungen» closed and opened again: the same test is still on its way
+  card.unmount()
+  render(<AlarmNudgeCard inIncident={false} phone />)
+  expect(await button()).toHaveProperty('disabled', true)
   await act(async () => done('sent'))
   expect(await screen.findByText(A.testSentPhone)).toBeTruthy()
-  expect(button).toHaveProperty('disabled', false)
+  expect(await button()).toHaveProperty('disabled', false)
 })
 
 describe('«Mitteilungen ausschalten» on the readiness card', () => {
