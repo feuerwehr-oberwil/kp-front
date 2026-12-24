@@ -398,7 +398,7 @@
    border, exactly where the 12px corner stops curving, and the sliced row read as broken against
    the radius. 16 sets the cut in a padded band of its own. (The phone's sheet is flush with the
    screen and pays its inset on the list instead, 15-mobile.) */
-.journal-drawer { position: fixed; top: 88px; right: 92px; bottom: 16px; width: 612px; max-width: calc(100vw - 108px); z-index: var(--z-drawer);
+.journal-drawer { position: fixed; top: calc(88px + env(safe-area-inset-top)); right: 92px; bottom: 16px; width: 612px; max-width: calc(100vw - 108px); z-index: var(--z-drawer);
   display: flex; flex-direction: column; background: linear-gradient(var(--glass), var(--glass)) var(--surface);
   border-radius: var(--r-surface); box-shadow: var(--e4); padding: var(--sp-3) var(--sp-3) var(--sp-4);
   animation: drawerIn .18s var(--ease); }
@@ -414,7 +414,7 @@
    its insets (13-incident.css · `.is-kb`, 30.09.2026). The phone's drawer is a bottom sheet
    (15-mobile), hence the tablet-only gate — the complement of its query. */
 @media (--not-phone) {
-  .journal-drawer.is-kb { top: calc(88px + var(--vv-pan, 0px)); }
+  .journal-drawer.is-kb { top: calc(88px + env(safe-area-inset-top) + var(--vv-pan, 0px)); }
 }
 .journal-head { display: flex; align-items: center; gap: 8px; padding: 4px 4px var(--sp-2); }
 /* the drawer's title is THE sheet title, `--sheet-title` 16/800 (hill climb r35, 06.11.2026: it was
