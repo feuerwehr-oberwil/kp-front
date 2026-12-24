@@ -27,7 +27,9 @@
 // tone/wake-lock + service-worker notification, plus – once the deployment sets VAPID keys
 // (`app.gen_vapid`) – server-side Web Push for killed apps: `backend/app/push.py` re-derives
 // due-ness from the synced data (no mirror API) and also pushes «Neuer Einsatz» when a new
-// Divera alarm lands in the pool. Fail-closed: no keys → `/api/push/vapid-key` serves `null`
+// Divera alarm lands in the pool. That notification says those two words and no text of the
+// alarm, because a lock screen is not behind the login (`push.py` · NEW_ALARM_TITLE,
+// `public/sw-notify.js`). Fail-closed: no keys → `/api/push/vapid-key` serves `null`
 // and no sweep runs. Every stamp counts in `serverNow()` (`lib/serverClock`).
 
 let ctx: AudioContext | null = null
@@ -199,21 +201,22 @@ export function notificationsSupported(): boolean {
  * browser ignores it. Safe to call repeatedly; resolves true once granted, false if denied
  * or unsupported. No-op (returns current state) when already decided.
  */
-export async function ensureNotifyPermission(): Promise<boolean> {
+export async function requestNotifyPermission(): Promise<boolean> {
   try {
     if (typeof Notification === 'undefined') return false
     if (Notification.permission === 'denied') return false
-    const granted =
-      Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted'
-    if (granted) {
-      // permission in hand → register this browser for server push (killed-app alarms).
-      // Lazy import: alarm.ts is loaded early, the push plumbing only matters post-grant.
-      void import('./push').then((m) => m.ensurePushSubscription(true)).catch(() => {})
-    }
-    return granted
+    return Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted'
   } catch {
     return false
   }
+}
+
+/** Trupps and reminders also need registration. The device settings handle that step themselves. */
+export async function ensureNotifyPermission(): Promise<boolean> {
+  const granted = await requestNotifyPermission()
+  // Keep the push code out of the early audio boot path.
+  if (granted) void import('./push').then((m) => m.ensurePushSubscription(true)).catch(() => {})
+  return granted
 }
 
 /**

@@ -172,6 +172,7 @@ async def append_system_row(
     subject: str | None = None,
     at: datetime | None = None,
     row_id: str | None = None,
+    kp_rueck_number: str | None = None,
 ) -> None:
     """Server-authored boundary row (Einsatz abgeschlossen / wiedereröffnet). `t` stays empty —
     clients localise the display time from `at` (the server clock is UTC).
@@ -212,6 +213,8 @@ async def append_system_row(
     # (lib/verlauf · repeatRuns) ends a run when something else happens to that subject
     if subject:
         row["subjectId"] = subject
+    if kp_rueck_number:
+        row["kpRueckNumber"] = kp_rueck_number
     await append_rows(db, incident_id, [row])
 
 

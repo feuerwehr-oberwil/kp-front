@@ -67,6 +67,10 @@ initServiceWorker()
 // fire early and is lost if nothing listens) — the InstallGuide then offers one-tap install.
 initInstallPrompt()
 
+const bootPath = window.location.pathname
+/** the main route: everything but the capture poster, /admin and the link door */
+const fieldRoute = !bootPath.startsWith('/e/') && !bootPath.startsWith('/admin') && !bootPath.startsWith('/l/') && bootPath !== '/terminal'
+
 // The home-screen badge a «Neuer Einsatz» push sets (public/sw-notify.js) goes whenever the app
 // is in front – opened from its icon, switched back to, on the login screen too – not only on a
 // tap on the notification: open, the app shows the alarm itself (landing card / banner). It
@@ -75,8 +79,10 @@ initInstallPrompt()
 const clearBadgeInFront = () => {
   if (document.visibilityState === 'visible') navigator.clearAppBadge?.().catch(() => { /* not supported */ })
 }
-clearBadgeInFront()
-document.addEventListener('visibilitychange', clearBadgeInFront)
+if (fieldRoute) {
+  clearBadgeInFront()
+  document.addEventListener('visibilitychange', clearBadgeInFront)
+}
 
 // The field app itself (App → IncidentWorkspace → MapView → maplibre, ~2 MB of script) is a
 // lazy chunk too, so the capture poster (/e/) and /admin no longer download and parse it — the
@@ -88,9 +94,6 @@ document.addEventListener('visibilitychange', clearBadgeInFront)
 const loadApp = () => import('./App')
 // eslint-disable-next-line react-refresh/only-export-components -- the entry is never hot-swapped
 const App = lazy(loadApp)
-const bootPath = window.location.pathname
-/** the main route: everything but the capture poster, /admin and the link door */
-const fieldRoute = !bootPath.startsWith('/e/') && !bootPath.startsWith('/admin') && !bootPath.startsWith('/l/') && bootPath !== '/terminal'
 // ⚠️ …and only once an account is known (hunt 24.11.2026, performance F3). A signed-in device
 // knows it from its cached user, read here at once (lib/userCache), so the chunk still loads beside
 // the awaits below; a kiosk with nobody signed in renders its PIN pad first instead of sharing

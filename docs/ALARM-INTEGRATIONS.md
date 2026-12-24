@@ -51,6 +51,9 @@ attends is kept out of the statistics afterwards (`editor_opened_at`,
   alarm reaches KP Front afterwards (or while its poll is opening it), it joins the hand-over's
   Einsatz instead of opening a second one, and its vehicle times land there. Both fields or
   neither (`422`). (Hunt 11.12.2026 kp-front-X1; both orders since 12.12.2026.)
+  The incident list returns KP Rück card numbers in `kp_rueck_numbers` from the system handover rows.
+  The two history views search those numbers even when another source opened the Einsatz.
+  The opening source keeps its own `source_ref` and `source_number`.
   A hand-over that lands on an Einsatz already here – a joined one, or a repeat of the same
   hand-over – with another `address` changes nothing by itself: the crew gets «Alarm
   aktualisiert» to take the address and its pin, or keep its own (Astra hunt kp-front-X6). Its

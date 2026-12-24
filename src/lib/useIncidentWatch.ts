@@ -43,7 +43,7 @@ export function useIncidentWatch(
 
   // The cadence, the foreground resume and the one-round-at-a-time guard are useResumingPoll's;
   // this is only what a round does. The first round shares the boot's request (listIncidentsShared).
-  // Every round reports to the readiness sign (lib/alarmPollHealth · «Bereit für Alarme»): the
+  // Every round reports to the readiness sign (lib/alarmPollHealth · «Alarmabruf aktiv»): the
   // device's cached list is no answer from the server.
   const refresh = useCallback(async () => {
     const { list, offline } = await listIncidentsShared().catch((e: unknown) => {

@@ -405,7 +405,7 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
  *  desktop/tablet; on phones App floats it in the top-right .phone-wx read-out
  *  instead (the bar is too narrow — it clipped at the screen edge).
  *  `weather` null = the reading is still on its way: the chip's room is held, empty, for a bar with
- *  something standing after it (the Karte home's «Bereit für Alarme» and running-Einsatz chip). */
+ *  something standing after it (the Karte home's «Alarmabruf aktiv» and running-Einsatz chip). */
 export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false, covered = false }: { weather: WeatherData | null; onOpenMeteo?: () => void
   /** the host's Karte camera (lib/liveBearing · useMapBearing) – the arrow turns with the map */
   camera: LiveValue<MapCamera>

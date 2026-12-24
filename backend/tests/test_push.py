@@ -979,10 +979,10 @@ async def test_notify_new_alarm_noop_without_vapid_keys(db_session, monkeypatch)
         raise AssertionError("broadcast called with push disabled")
 
     monkeypatch.setattr(push_mod, "broadcast", boom)
-    assert await push_mod.notify_new_alarm(db_session, tag="divera-1", title="Brand", address=None) == 0
+    assert await push_mod.notify_new_alarm(db_session, tag="divera-1") == 0
 
 
-async def test_notify_new_alarm_broadcasts_stichwort_and_address(db_session, monkeypatch):
+async def test_notify_new_alarm_broadcasts_after_the_commit_without_the_alarms_text(db_session, monkeypatch):
     import asyncio
 
     import app.push as push_mod
@@ -998,7 +998,7 @@ async def test_notify_new_alarm_broadcasts_stichwort_and_address(db_session, mon
 
     monkeypatch.setattr(push_mod, "broadcast", fake_broadcast)
     await db_session.execute(select(1))  # the real intake has an open write transaction here
-    n = await push_mod.notify_new_alarm(db_session, tag="divera-99", title="Zimmerbrand", address="Teststrasse 1")
+    n = await push_mod.notify_new_alarm(db_session, tag="divera-99")
     assert n == 1  # queued, but never sent before the alarm transaction commits
     assert calls == []
     await db_session.commit()
@@ -1006,7 +1006,8 @@ async def test_notify_new_alarm_broadcasts_stichwort_and_address(db_session, mon
     assert calls == [
         {
             "title": "Neuer Einsatz",
-            "body": "Zimmerbrand — Teststrasse 1",
+            "new_alarm": True,
+            "body": "",
             "tag": "divera-99",
             "target": "divera",
             "user_ids": [],  # no editor account in this DB: nobody (see test_who_hears_which_push)
@@ -1015,6 +1016,101 @@ async def test_notify_new_alarm_broadcasts_stichwort_and_address(db_session, mon
             "urgency": "high",
         }
     ]
+
+
+@pytest.mark.parametrize(
+    ("path", "alarm", "tag"),
+    [
+        (
+            "/api/divera/webhook",
+            {"id": 4712, "title": "Zimmerbrand", "text": "Rauch im 3. OG", "address": "Teststrasse 1"},
+            "divera-4712",
+        ),
+        (
+            "/api/alarms",
+            {"source": "leitstelle", "source_id": "815", "title": "Zimmerbrand", "address": "Teststrasse 1"},
+            "alarm-leitstelle-815",
+        ),
+        (
+            "/api/firehub/webhook",
+            {
+                "operation": {"opsID": 42, "title": "Zimmerbrand", "street": "Teststrasse 1"},
+                "trigger": {"action": "start"},
+            },
+            "firehub-42",
+        ),
+    ],
+    ids=["divera", "generic", "firehub"],
+)
+async def test_a_dispatch_push_says_neuer_einsatz_and_nothing_else(
+    client, editor, db_session, monkeypatch, path, alarm, tag
+):
+    """Owner, 21.12.2026: the lock screen shows a notification to whoever holds the phone, so the
+    Stichwort and the address stay inside the app. Every intake sends the same payload, and it
+    still travels as a dispatch (~2 h, `Urgency: high`)."""
+    import asyncio
+
+    import pywebpush
+
+    import app.alarms as alarms_mod
+    import app.push as push_mod
+    from app.config import settings
+    from app.models import PushSubscription
+
+    for secret in ("divera_webhook_secret", "alarm_webhook_secret"):
+        monkeypatch.setattr(settings, secret, "hook-secret-123")
+    monkeypatch.setattr(settings, "vapid_private_key", "priv")
+    monkeypatch.setattr(settings, "vapid_public_key", "pub")
+
+    async def no_geocode(_address):
+        return None
+
+    monkeypatch.setattr(alarms_mod, "geocode", no_geocode)
+    db_session.add(
+        PushSubscription(user_id=editor.id, endpoint="https://fcm.googleapis.com/fcm/send/editor", p256dh="k", auth="a")
+    )
+    await db_session.commit()
+    sent: list[dict] = []
+
+    def fake_webpush(subscription_info, data, **kw):
+        sent.append({"payload": json.loads(data), "ttl": kw["ttl"], "headers": kw["headers"]})
+
+    monkeypatch.setattr(pywebpush, "webpush", fake_webpush)
+    r = await client.post(f"{path}?secret=hook-secret-123", json=alarm)
+    assert r.status_code in (200, 201), r.text
+    await asyncio.gather(*tuple(push_mod._inflight))  # the push leaves after the commit
+    assert sent == [
+        {
+            # the whole payload: one more field would be one more place for text
+            "payload": {"title": "Neuer Einsatz", "body": "", "tag": tag, "target": None, "newAlarm": True},
+            "ttl": push_mod.NEW_ALARM_TTL_SECONDS,
+            "headers": {"Urgency": "high"},
+        }
+    ]
+
+
+async def test_the_sender_drops_text_a_caller_puts_on_a_dispatch(db_session, monkeypatch):
+    """The last gate: whatever a caller passes with ``new_alarm``, the alarm leaves without it."""
+    import pywebpush
+
+    import app.push as push_mod
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "vapid_private_key", "priv")
+    monkeypatch.setattr(settings, "vapid_public_key", "pub")
+    _add_sub(db_session, "https://fcm.googleapis.com/fcm/send/gate")
+    await db_session.flush()
+    payloads: list[dict] = []
+
+    def fake_webpush(subscription_info, data, **_kw):
+        payloads.append(json.loads(data))
+
+    monkeypatch.setattr(pywebpush, "webpush", fake_webpush)
+    sent = await push_mod.broadcast(
+        db_session, title="Zimmerbrand", body="Teststrasse 1", tag="divera-1", target="divera", new_alarm=True
+    )
+    assert sent == 1
+    assert payloads == [{"title": "Neuer Einsatz", "body": "", "tag": "divera-1", "target": "divera", "newAlarm": True}]
 
 
 async def test_who_hears_which_push(db_session, monkeypatch):
@@ -1061,7 +1157,7 @@ async def test_who_hears_which_push(db_session, monkeypatch):
 
     monkeypatch.setattr(pywebpush, "webpush", fake_webpush)
     await db_session.execute(select(1))
-    await push_mod.notify_new_alarm(db_session, tag="divera-1", title="Brand", address=None)
+    await push_mod.notify_new_alarm(db_session, tag="divera-1")
     await db_session.commit()
     await asyncio.gather(*tuple(push_mod._inflight))
     await push_mod.check_and_push(db_session, NOW)
@@ -1361,11 +1457,13 @@ async def test_delivery_hints_reach_the_push_service(db_session, monkeypatch):
         body="b",
         tag="divera-1",
         target="divera",
+        new_alarm=True,
         ttl=push_mod.NEW_ALARM_TTL_SECONDS,
         urgency=push_mod.NEW_ALARM_URGENCY,
     )
     await push_mod.broadcast(db_session, title="Atemschutz", body="b", tag="atemschutz-1", target="atemschutz")
     assert [(k["ttl"], k["headers"]) for k in seen] == [(7200, {"Urgency": "high"}), (120, None)]
+    assert [json.loads(k["data"]).get("newAlarm", False) for k in seen] == [True, False]
 
 
 async def test_renew_without_a_session_takes_the_subscription_as_its_credential(

@@ -62,10 +62,13 @@ describe('IncidentHistoryView — what a row says', () => {
 
 // Astra hunt kp-front-X5: the KP says «Einsatz 14» – KP Rück's number finds the hand-over
 describe('IncidentHistoryView — the search', () => {
-  it('finds a hand-over by the sender\'s Einsatz number', async () => {
+  it.each([
+    { source: 'kp-rueck', source_number: 'E-142' },
+    { source: 'divera', kp_rueck_numbers: ['E-142'] },
+  ])('finds a hand-over by its card number when $source opened it', async (origin) => {
     listAllIncidents.mockResolvedValue([
       closed,
-      { ...closed, id: 'inc-2', title: 'BMA Schulhaus', source: 'kp-rueck', source_number: 'E-142' },
+      { ...closed, id: 'inc-2', title: 'BMA Schulhaus', ...origin },
     ])
     render(<IncidentHistoryView />)
     await screen.findByText('BMA Schulhaus')

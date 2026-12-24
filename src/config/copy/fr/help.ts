@@ -114,12 +114,12 @@ export const helpCopy: Localizable<HelpCopy> = {
       {
         id: 'alarme', title: 'Alarmes sur cet appareil', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: 'Une nouvelle alarme réveille chaque appareil connecté avec un compte **Éditeur** et qui autorise les alarmes – comme «Nouvelle intervention», même app fermée.' },
+          { kind: 'lead', text: '**Suivi des alarmes actif** indique que l’app ouverte a récemment joint le serveur.' },
           { kind: 'list', items: [
-            'Si cet appareil est prêt, **Réglages › Cet appareil** le dit avec **Alarme prête** : installée comme app, notifications autorisées, abonnement alarme, connexion. Ce qui manque est affiché, avec le bouton correspondant ; **Alarme test** vérifie tout le chemin.',
-            'Les comptes **Chef d’intervention** et **Observateur** ne sont pas réveillés par «Nouvelle intervention» – sous «Alarme prête», la ligne **Compte** le dit.',
+            'Vérifiez les notifications dans **Réglages › Cet appareil**. Envoyez une **Alarme test** et vérifiez sa réception sur cet appareil.',
+            'Les **Éditeurs** reçoivent «Neuer Einsatz». La ligne **Compte** indique les restrictions pour les **Chefs d’intervention** et les **Observateurs**.',
             'Les alarmes **PR** (en retard, pression d’alarme, urgence) sonnent sur chaque appareil qui a l’intervention ouverte, avec n’importe quel compte.',
-            '**Pas d’alarmes sur cet appareil** les coupe ici ; **Activer** les remet.',
+            '**Désactiver les notifications** les coupe sur cet appareil. Les alarmes restent actives dans l’app ouverte.',
           ] },
         ],
       },

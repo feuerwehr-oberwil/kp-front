@@ -20223,6 +20223,13 @@
             ],
             "title": "Source Number"
           },
+          "kp_rueck_numbers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Kp Rueck Numbers"
+          },
           "auto_opened": {
             "type": "boolean",
             "title": "Auto Opened",
@@ -20550,6 +20557,13 @@
               }
             ],
             "title": "Source Number"
+          },
+          "kp_rueck_numbers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Kp Rueck Numbers"
           },
           "auto_opened": {
             "type": "boolean",
