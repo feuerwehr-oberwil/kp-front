@@ -2049,8 +2049,10 @@ function IncidentWorkspaceView({
     twinLayers, twinLayerOpacity, activePlanId: openPlanId, liveVehicles, livePeople, isVisible, mapEntities,
   })
   const { linkedPlans, georefPlanRasters, floorPack } = georefFits
-  const storeysComing = useStoreysComing(canSeedStack && !building && !replayActive
+  const storeysPending = useStoreysComing(canSeedStack && !building && !replayActive
     && (objectPlans.storeysUnknown || !!(floorPack?.floors.length && floorPack.aspect)), objectPlans.lookedUp)
+  // the Umrisse opened as such, by the step back from storeys, are what was asked for: shown at once
+  const storeysComing = storeysPending && activePlanId === gebaeudeDoc.id
 
   // The journal is append-only: every action pushes a row, and nothing ever edits
   // or removes one — undo/redo log their own lines. So the stream stays a faithful

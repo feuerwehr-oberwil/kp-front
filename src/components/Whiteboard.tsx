@@ -2052,14 +2052,15 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // a Verlauf row asked to revisit a plan point. Apply once per request (tracked
   // by nonce); if it arrives mid mode-switch before the stage is measured, the
   // fit deps re-run this once fit lands. Declared after the activeId reset effect
-  // so it wins when both fire in the same render.
+  // so it wins when both fire in the same render. While the storeys are still coming there is
+  // nothing to go to yet: it waits for them (a follower's presenter may be zoomed in already).
   const appliedFocus = useRef(0)
   // `focus.flash` asks to SHOW an anno rather than open it: outlined for a few seconds, nothing
   // selected. «Leitung zeigen» on an Atemschutz card uses it — the operator wants to know where
   // the hose is, not to edit it, and a selected line puts draggable nodes under their finger.
   const [flashId, setFlashId] = useState<string | null>(null)
   useEffect(() => {
-    if (!focus || focus.nonce === appliedFocus.current || !fit.w || !fit.h) return
+    if (!focus || focus.nonce === appliedFocus.current || !fit.w || !fit.h || storeysComing) return
     setTool('pan')
     // …and the flash ends an earlier selection, as the Lage's «Leitung zeigen» does
     // (IncidentWorkspace · focusMapDrawing): shown, not opened, and nothing else left open
@@ -2078,7 +2079,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       centerOnPoint(focus.x, focus.y, focus.floor, at == null ? undefined : clampScale(at))
     })
     appliedFocus.current = focus.nonce
-  }, [focus, fit.w, fit.h]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [focus, fit.w, fit.h, storeysComing]) // eslint-disable-line react-hooks/exhaustive-deps
   // the outline fades out on its own — it is a pointing gesture, not a state
   useEffect(() => {
     if (!flashId) return

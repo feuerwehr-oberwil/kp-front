@@ -394,16 +394,18 @@ it('«Gebäude» without storeys after a corrected Einsatzort is the Umrisse, ne
 // screen after the storeys had come
 it('«Gebäude» tapped before its storeys are there waits, and shows them when they come', async () => {
   let publish = (_: Response) => {}
+  let near = building('castle', ['modul6'])
   const floors = new Promise<Response>((done) => { publish = done })
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input)
-    if (url.endsWith('/objects')) return json(building('castle', ['modul6']))
-    if (url.includes('/alignments')) return floors
+    if (url.endsWith('/objects')) return json(near)
+    if (url.includes('/alignments')) return url.includes('school') ? new Promise<Response>(() => {}) : floors
     return url.includes('plan-scales') ? json({}) : json({}, 404)
   }))
-  const sync = new WorkspaceSync(meta().id), save = vi.spyOn(sync, 'save')
-  await mount({ sync })
+  const m = meta(), sync = new WorkspaceSync(m.id), save = vi.spyOn(sync, 'save')
+  const view = render(workspaceTree(m, { sync }).tree)
+  await settle()
   fireEvent.click(screen.getByRole('button', { name: 'Gebäude' }))
   await waitFor(() => expect(lastBoard()).toMatchObject({ activeId: 'osm', storeysComing: true }), { timeout: 10_000 })
   // an older build shows the first module under a saved «gebaeude» without storeys
@@ -417,6 +419,10 @@ it('«Gebäude» tapped before its storeys are there waits, and shows them when 
   // …and the step back to the outlines, by hand, stays
   act(() => (lastBoard()!.onBuildingFace as (face: 'pick' | 'stack') => void)('pick'))
   expect(lastBoard()?.activeId).toBe('osm')
+  // also while the storeys of a corrected address are coming: the outlines are what was asked for
+  near = building('school', ['modul6'])
+  view.rerender(workspaceTree({ ...m, address: 'Schulweg 2' }, { sync }).tree)
+  await waitFor(() => expect(lastBoard()).toMatchObject({ activeId: 'osm', building: null, storeysComing: false }))
 })
 
 describe('(d) the render budget', () => {
