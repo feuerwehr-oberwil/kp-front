@@ -6,6 +6,9 @@ import { personsOverview } from '../lib/personsOverview'
 import type { Entity } from '../types'
 
 afterEach(cleanup)
+// jsdom has no layout: the scroll of an opened head is a spy
+const scrolled = vi.fn(function (this: Element) { return this.textContent })
+Element.prototype.scrollIntoView = scrolled
 
 /* The «Personen» chip and its card (24.12.2026): shown only with a counted symbol, a head per
  * Status that folds, «gerettet» shut at each opening, a row goes to its symbol. */
@@ -52,8 +55,12 @@ describe('PersonsChip', () => {
   it('a tap on a head folds or opens its rows, and each opening of the card starts again', () => {
     render(<PersonsChip overview={scene} onGo={() => {}} />)
     fireEvent.click(chip())
+    scrolled.mockClear()
     fireEvent.click(head('gerettet'))
+    // the opened rows come into sight: the last row, then the head
+    expect(scrolled.mock.results.map((r) => r.value)).toEqual(['7Klasse 5aKarte', '7gerettet1 Symbol'])
     fireEvent.click(head('vermisst'))
+    expect(scrolled).toHaveBeenCalledTimes(2)
     expect(rows()).toEqual(['7Klasse 5aKarte', '4PatientensammelstelleVorplatz NordKarte'])
     fireEvent.click(chip())
     fireEvent.click(chip())
