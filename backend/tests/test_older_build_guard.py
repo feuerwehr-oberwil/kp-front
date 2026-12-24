@@ -113,7 +113,33 @@ async def test_the_record_slice_takes_the_same_rule(client, editor):
     )
     assert r.status_code == 200, r.text
     stored = (await _stored(client, inc))["workspace"]
-    assert stored["schemaVersion"] == NEWER  # a slice never re-stamps the blob
+    assert stored["schemaVersion"] == NEWER
+
+
+async def test_a_record_slice_without_newer_data_leaves_the_stamp(client, editor):
+    """A slice speaks for its own keys, not for the blob: a current build's Mittel save – which
+    carries the empty list of the newer key too – does not lock the older builds out."""
+    inc, rev = await _seeded(client, editor, UNVERSIONED_SLICE_VERSION)
+    record = {"schemaVersion": 4, "mittel": [{"id": "m1", "label": "Schaum", "unit": "l"}], "handoverSignatures": []}
+    r = await client.put(f"/api/incidents/{inc}/workspace/record", json={"workspace": record, "base_rev": rev})
+    assert r.status_code == 200, r.text
+    assert (await _stored(client, inc))["workspace"]["schemaVersion"] == UNVERSIONED_SLICE_VERSION
+
+
+async def test_the_first_receiver_s_signature_through_the_record_slice_locks_the_older_builds_out(client, editor):
+    """An `el` phone signs an Einsatz only an older build has saved so far: without the new stamp
+    that build's next full save, at the current revision, deleted the signature."""
+    inc, rev = await _seeded(client, editor, 3)
+    receiver = {"id": "h1", "name": "Muster Sabine", "at": "2026-12-24T01:40:00.000Z", "scope": "a" * 64}
+    record = {"schemaVersion": 4, "handoverSignatures": [receiver]}
+    r = await client.put(f"/api/incidents/{inc}/workspace/record", json={"workspace": record, "base_rev": rev})
+    assert r.status_code == 200, r.text
+    rev = r.json()["workspace_rev"]
+    assert (await _stored(client, inc))["workspace"]["schemaVersion"] == 4
+    v3 = {"schemaVersion": 3, "trupps": [TRUPP], "reportMeta": {"summary": "ergänzt"}}
+    _refused(await client.put(f"/api/incidents/{inc}/workspace", json={"workspace": v3, "base_rev": rev}), 4)
+    after = await _stored(client, inc)
+    assert after["workspace_rev"] == rev and after["workspace"]["handoverSignatures"] == [receiver]
 
 
 async def test_a_build_from_before_the_handover_cannot_delete_the_receiver_s_signature(client, editor):

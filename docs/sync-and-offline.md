@@ -282,6 +282,11 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
     before. The first save of a v4 build stamps the Einsatz 4; from then on every v3 build is
     read-only on THAT Einsatz until it has updated – its load gate drops the key, so its save
     would delete a signature, and the server refuses it (`tests/test_older_build_guard.py`).
+    A slice does not re-stamp the blob – it speaks for its own keys only – with one exception: a
+    record slice that brings DATA of a key newer than the stored stamp raises the stamp in the
+    same write (`workspace_kinds · record_slice_stamp`, the versions in
+    `backend/app/data/record_slice_keys.json · since`). Without it the first signature of an `el`
+    phone on an Einsatz a v3 build saved last stayed deletable by that build's next full save.
     Not guarded: the capture page (a fresh read and a pure change on
     the raw blob per tap — it never skipped anything) and the server's own writers. Data safety
     over an old phone's convenience (lead call 30.10.2026): an older build's Rapport correction on

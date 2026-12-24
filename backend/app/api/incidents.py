@@ -76,7 +76,12 @@ from ..schemas import (
     _scrub_drawing_props,
 )
 from ..vehicle_presence import keep_server_gps
-from ..workspace_kinds import UNVERSIONED_SLICE_VERSION, keep_newer_board_kinds, schema_version_of
+from ..workspace_kinds import (
+    UNVERSIONED_SLICE_VERSION,
+    keep_newer_board_kinds,
+    record_slice_stamp,
+    schema_version_of,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -742,6 +747,10 @@ async def put_workspace_record(
     new_ws = {**stored, **{k: body.workspace[k] for k in RECORD_WORKSPACE_KEYS if k in body.workspace}}
     if RECORD_CREW_FILED_KEY in body.workspace and "trupps" in stored:
         new_ws["trupps"] = _fold_crew_filed(stored["trupps"], body.workspace[RECORD_CREW_FILED_KEY])
+    version = schema_version_of(body.workspace.get("schemaVersion"), UNVERSIONED_SLICE_VERSION)
+    # the first signature on an Einsatz an older build saved last: that build must not delete it
+    if (stamp := record_slice_stamp(body.workspace, stored, version)) is not None:
+        new_ws["schemaVersion"] = stamp
     # The incoming WorkspacePut is validated already; carrying over the editors' own keys must
     # not re-reject unchanged legacy fields (same reasoning as the trupps slice above).
     scoped = WorkspacePut.model_construct(workspace=new_ws, base_rev=body.base_rev)
@@ -753,7 +762,7 @@ async def put_workspace_record(
         source="el" if user.role == "el" else "client",
         inc=inc,
         writer=writer,
-        version=schema_version_of(body.workspace.get("schemaVersion"), UNVERSIONED_SLICE_VERSION),
+        version=version,
         save=body.save,
     )
     # Only the revision goes back — the caller sent a slice and reads nothing but the rev.
